@@ -190,6 +190,8 @@ export async function play(worker, result, report, query, user, place, addon={})
  // `both` in the query runs it on the server as well, and `end=<n>` lets it run to step n.
  probe:{script:'probe.luau',both:query.includes('both'),at:240,says:'PROBE',keys:[],end:+(query.match(/end=(\d+)/)||[])[1]||300},
  mouse:{keys:[],acts:[[120,{mouse:[480,270]}],[121,{button:2,down:true}],[150,{motion:[240,0]}],[180,{button:2,down:false}],[210,{wheel:-4}]],end:300},
+ // A tool the server puts in the player's Backpack, equipped with the 1 key through Roblox's own hotbar.
+ backpack:{script:'backpack.luau',both:true,at:120,says:'BACKPACK',keys:[[300,'Digit1',true],[305,'Digit1',false]],end:420,needs:'BACKPACK client equipped CheckTool'},
  // The add-on check's (run it with ADDON=addon-check): its scripts and page do their part, J reaches the game and K,
  // which the add-on keeps, does not.
  addon:{says:'ADDON',keys:[[200,'KeyJ',true],[205,'KeyJ',false],[220,'KeyK',true],[225,'KeyK',false]],end:300,needs:'ADDON fired string:key'},

@@ -124,7 +124,7 @@ const tests={
  // Roblox's own top bar, chat and logo button are hidden, as in the editor this lab copies.
  look(){
  const r=run('look','play-paced-look-shot&steps=600'),[step,packet,draw]=r.timing.mean;
- assert.deepEqual(said(r,'BARE'),['top bar off','logo off']);
+ assert.deepEqual(said(r,'BARE'),['logo off']);
  assert(r.initial.changed>3000,'the whole place was drawn');assert(r.pixels.colors>1000,'the picture is not flat');
  assert(step+packet+draw<8,'a frame costs under half its time');
  return `${r.n} frames for ${r.steps} steps in ${(r.elapsed/1000).toFixed(1)} s; a frame costs ${(step+packet+draw).toFixed(1)} ms`+errors(r).map(line=>'\n   known: '+line).join('')},
@@ -143,6 +143,12 @@ const tests={
  assert.equal(lines.at(-1),'loaded true');
  assert.deepEqual(said(r,'SKIN client').filter((_,i)=>i!==2),lines.filter((_,i)=>i!==2),'the client sees and hears what the server did');
  return lines[1]},
+ // A world's tools are the player's to hold: Roblox's hotbar is on, and its 1 key equips the tool the server gave.
+ backpack(){
+ const r=run('backpack','play-paced-backpack-shot',{WORLD:here+'baseplate.rbxlx'}),lines=said(r,'BACKPACK');
+ assert(lines.includes('client hotbar true'),'the hotbar is off: '+JSON.stringify(lines));
+ assert(lines.includes('client equipped CheckTool'),'the 1 key equipped nothing: '+JSON.stringify(lines));
+ return 'the 1 key equipped the tool from the hotbar'},
  // `user=<name>` in the page's address: Roblox says who that is, and the character wears their avatar.
  user(){
  const r=run('user','play-paced-skin-shot&user=builderman',{WORLD:here+'baseplate.rbxlx'}),lines=said(r,'SKIN server');

@@ -9,7 +9,7 @@ const launched=process.cwd();
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 const manual=process.argv.includes('--serve');
 // The tab's own files, which the page asks for by name.
-const own=['index.html','worker.js','browser.js','browser.wasm','world','draw.js','draw_bg.wasm','play.js','perf.js','sound.js','prompt.luau','fall.luau','drive.luau','dash.luau','ignite.luau','insert.luau','align.luau','slide.luau','still.luau','pose.luau','jump.luau','sound.luau','bare.luau','view.luau','probe.luau','skin.luau','probe'];
+const own=['index.html','worker.js','browser.js','browser.wasm','world','draw.js','draw_bg.wasm','play.js','perf.js','sound.js','prompt.luau','fall.luau','drive.luau','dash.luau','ignite.luau','insert.luau','align.luau','slide.luau','still.luau','pose.luau','jump.luau','sound.luau','bare.luau','view.luau','probe.luau','skin.luau','backpack.luau','probe'];
 // An add-on (addon.mjs): ADDON names its folder, from where this server was started. It takes none of the tab's names.
 const addon=process.env.ADDON?await loadAddon(process.env.ADDON,launched,new Set([...own,'addon','result','input','perf','relay','relay-stats','sync','shot','favicon.ico','packages']),{manual,world:process.env.WORLD}):null;
 // What each kind of file is served as, by its name's ending.
