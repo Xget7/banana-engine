@@ -93,13 +93,11 @@ impl<'de> serde::Deserialize<'de> for GuiRamp {
         #[derive(serde::Deserialize)]
         struct Ramp(u64, #[serde(with = "crate::byte_strings::buffer")] Vec<u8>);
         let Ramp(key, bytes) = serde::Deserialize::deserialize(deserializer)?;
-        let texels: Vec<[u8; 4]> = bytes
-            .chunks_exact(4)
-            .map(|texel| [texel[0], texel[1], texel[2], texel[3]])
-            .collect();
-        let texels = texels
-            .try_into()
-            .map_err(|_| serde::de::Error::custom("a gradient ramp has 256 texels"))?;
+        let wrong = || serde::de::Error::custom("a gradient ramp has 256 texels");
+        let (texels, []) = bytes.as_chunks::<4>() else {
+            return Err(wrong());
+        };
+        let texels = <[[u8; 4]; GuiRamp::TEXELS]>::try_from(texels).map_err(|_| wrong())?;
         Ok(Self { key, texels })
     }
 }
@@ -318,4 +316,40 @@ pub struct GlyphMask {
     /// inside and falling outside, so a renderer draws the glyph's edge
     /// where they cross 128 (Roblox's GUI shader draws text this way).
     pub distance: bool,
+}
+
+#[cfg(all(test, feature = "serde"))]
+mod tests {
+    use super::*;
+
+    fn ramp() -> GuiRamp {
+        GuiRamp {
+            key: 7,
+            texels: std::array::from_fn(|i| [i as u8, 1, 2, 3]),
+        }
+    }
+
+    #[test]
+    fn a_ramp_comes_back_through_its_bytes() {
+        let bytes = rmp_serde::to_vec(&ramp()).unwrap();
+        assert_eq!(rmp_serde::from_slice::<GuiRamp>(&bytes).unwrap(), ramp());
+    }
+
+    /// A stray byte past the last whole texel is a damaged ramp, not one
+    /// to read the whole texels of.
+    #[test]
+    fn a_ramp_with_a_part_texel_is_refused() {
+        let mut bytes = ramp().texels.as_flattened().to_vec();
+        bytes.push(0);
+        let short = rmp_serde::to_vec(&(7u64, serde_bytes(&bytes))).unwrap();
+        assert!(rmp_serde::from_slice::<GuiRamp>(&short).is_err());
+        let short = rmp_serde::to_vec(&(7u64, serde_bytes(&bytes[..1020]))).unwrap();
+        assert!(rmp_serde::from_slice::<GuiRamp>(&short).is_err());
+    }
+
+    fn serde_bytes(bytes: &[u8]) -> impl serde::Serialize + '_ {
+        #[derive(serde::Serialize)]
+        struct Buffer<'a>(#[serde(with = "crate::byte_strings::buffer")] &'a [u8]);
+        Buffer(bytes)
+    }
 }
