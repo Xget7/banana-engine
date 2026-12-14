@@ -193,12 +193,18 @@ export async function play(worker, result, report, query, user, place) {
  // to the test's last; the outcome carries the times.
  if(paced&&query.includes('profile')){plan.push([+(query.match(/profile=(\d+)/)||[])[1]||0,()=>worker.postMessage({profile:true})]);plan.sort((a,b)=>a[0]-b[0])}
  const schedule=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(tick)};
+ // The game's clock is the wall clock, 60 steps a second: the steps due are asked for when a display tick
+ // comes and when a frame lands, so a frame that takes longer than a tick doesn't wait out the rest of the next one.
+ const pump=()=>{
+ const t=performance.now();
+ if(prev)debt=Math.min(4,debt+(t-prev)*.06);
+ prev=t;
+ if(!busy&&debt>=1){const advance=Math.floor(debt);debt-=advance;busy=true;steps+=advance;flush();asked=t;advanced=advance;worker.postMessage({advance,check:paced&&steps>=paced.end})}
+ };
  const tick=t=>{
  if(document.hidden)return;
  perf.tick(t);
- if(prev)debt=Math.min(4,debt+(t-prev)*.06);
- prev=t;
- if(!busy&&debt>=1){const advance=Math.floor(debt);debt-=advance;busy=true;steps+=advance;flush();asked=performance.now();advanced=advance;worker.postMessage({advance,check:paced&&steps>=paced.end})}
+ pump();
  schedule()
  };
  document.onvisibilitychange=()=>{release();perf.pause();if(!document.hidden&&!test)schedule()};
@@ -268,6 +274,7 @@ export async function play(worker, result, report, query, user, place) {
  if(paced.hears&&!(told.peak>0.01&&heard.sent>=96000&&told.played===heard.sent))outcome.failure='the page played no sound, or not all of it';
  return shot()}).then(()=>report(outcome));return
  }
+ if(n>1&&!document.hidden)pump();
  }
  }catch(e){fail(e)}
  };
