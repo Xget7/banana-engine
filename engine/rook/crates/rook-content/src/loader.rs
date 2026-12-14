@@ -37,6 +37,36 @@ const FETCHERS: usize = 4;
 /// Jobs queued or running on every loader in the process.
 static IN_FLIGHT: AtomicUsize = AtomicUsize::new(0);
 
+// One instance of the simulation per tab. Count after ticket coalescing,
+// including work that both starts and finishes between scene packets.
+#[cfg(target_os = "emscripten")]
+mod progress {
+    use super::*;
+
+    pub(super) static REQUESTED: AtomicUsize = AtomicUsize::new(0);
+    pub(super) static CANCELLED: AtomicUsize = AtomicUsize::new(0);
+    pub(super) static FAILED: AtomicUsize = AtomicUsize::new(0);
+    pub(super) static RESOLVE_US: AtomicU64 = AtomicU64::new(0);
+    pub(super) static DECODE_US: AtomicU64 = AtomicU64::new(0);
+
+    /// Jobs requested, still pending and failed, followed by elapsed
+    /// resolver and decoder time in microseconds and cancellations. Relay
+    /// requests are timed separately by the host.
+    pub fn load_progress() -> [u64; 6] {
+        [
+            REQUESTED.load(Ordering::Relaxed) as u64,
+            jobs_in_flight() as u64,
+            FAILED.load(Ordering::Relaxed) as u64,
+            RESOLVE_US.load(Ordering::Relaxed),
+            DECODE_US.load(Ordering::Relaxed),
+            CANCELLED.load(Ordering::Relaxed) as u64,
+        ]
+    }
+}
+
+#[cfg(target_os = "emscripten")]
+pub use progress::load_progress;
+
 static IDLE_SINCE: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Jobs queued or running on every loader in the process: 0 once
@@ -129,12 +159,31 @@ impl Want {
 
 type Job = (ContentRef, Want);
 
+/// Optional host decode service. The loader owns the file until a poll
+/// has filled it. A declined or failed job runs on the local path.
+#[cfg(target_os = "emscripten")]
+pub struct AsyncDecoder {
+    pub start: fn(Want, &[u8]) -> Option<u32>,
+    pub poll: fn(u32, Want, &mut Fetched) -> std::task::Poll<bool>,
+    pub cancel: fn(u32),
+}
+
+#[cfg(target_os = "emscripten")]
+static DECODER: OnceLock<AsyncDecoder> = OnceLock::new();
+
+#[cfg(target_os = "emscripten")]
+pub fn set_async_decoder(decoder: AsyncDecoder) {
+    let _ = DECODER.set(decoder);
+}
+
 #[derive(Debug)]
 pub struct Loader {
     resolver: Arc<Resolver>,
     workers: Option<Workers>,
     #[cfg(target_os = "emscripten")]
     local: Queue<Job, ()>,
+    #[cfg(target_os = "emscripten")]
+    decoding: Vec<(u32, Job, Fetched)>,
     next: u64,
     /// Tickets waiting on each reference in flight (one resolution serves
     /// them all).
@@ -148,6 +197,8 @@ impl Loader {
             workers: None,
             #[cfg(target_os = "emscripten")]
             local: Queue::new(),
+            #[cfg(target_os = "emscripten")]
+            decoding: Vec::new(),
             next: 0,
             waiting: FxHashMap::default(),
         }
@@ -183,6 +234,7 @@ impl Loader {
         IN_FLIGHT.fetch_add(1, Ordering::Relaxed);
         #[cfg(target_os = "emscripten")]
         {
+            progress::REQUESTED.fetch_add(1, Ordering::Relaxed);
             self.local.push(job, (), priority);
             return ticket;
         }
@@ -247,13 +299,47 @@ impl Loader {
         /// How long a frame's call goes on finishing jobs.
         const SLICE: std::time::Duration = std::time::Duration::from_millis(4);
         let began = Instant::now();
+        // Collect ready results even if a different worker is still busy.
+        // A synchronous wait cannot process host messages, so reclaim
+        // outstanding jobs and decode from their retained input instead.
+        if let Some(service) = DECODER.get() {
+            let mut i = 0;
+            while i < self.decoding.len() {
+                let (id, job, file) = &mut self.decoding[i];
+                let started = Instant::now();
+                let applied = if wait {
+                    (service.cancel)(*id);
+                    false
+                } else if let std::task::Poll::Ready(ok) = (service.poll)(*id, job.1, file) {
+                    ok
+                } else {
+                    i += 1;
+                    continue;
+                };
+                let (_, job, file) = self.decoding.remove(i);
+                let outcome = if applied {
+                    Ok(file)
+                } else {
+                    decode(job.1, file)
+                };
+                progress::DECODE_US
+                    .fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+                self.deliver(out, job, outcome);
+                if !wait && began.elapsed() >= SLICE {
+                    return;
+                }
+            }
+        }
         let mut unanswered = Vec::new();
         while let Some((job, (), priority)) = self.local.try_pop() {
+            let resolving = Instant::now();
             let (fetched, waiting) = if wait {
                 (self.resolver.resolve_as(&job.0, job.1), false)
             } else {
                 crate::resolver::without_blocking(|| self.resolver.resolve_as(&job.0, job.1))
             };
+            progress::RESOLVE_US
+                .fetch_add(resolving.elapsed().as_micros() as u64, Ordering::Relaxed);
             if waiting {
                 unanswered.push((job, priority));
                 if unanswered.len() == AHEAD {
@@ -261,23 +347,47 @@ impl Loader {
                 }
                 continue;
             }
+            if !wait
+                && let Ok(file) = &fetched
+                && needs_decoding(job.1, file)
+                && let Some(service) = DECODER.get()
+                && let Some(id) = (service.start)(job.1, &file.bytes)
+            {
+                self.decoding.push((id, job, file.clone()));
+                if began.elapsed() >= SLICE {
+                    break;
+                }
+                continue;
+            }
             let outcome = fetched.and_then(|file| {
                 if needs_decoding(job.1, &file) {
-                    decode(job.1, file)
+                    let decoding = Instant::now();
+                    let decoded = decode(job.1, file);
+                    progress::DECODE_US
+                        .fetch_add(decoding.elapsed().as_micros() as u64, Ordering::Relaxed);
+                    decoded
                 } else {
                     Ok(file)
                 }
             });
-            job_done();
-            for ticket in self.waiting.remove(&job).unwrap_or_default() {
-                out.push((ticket, outcome.clone()));
-            }
+            self.deliver(out, job, outcome);
             if !wait && began.elapsed() >= SLICE {
                 break;
             }
         }
         for (job, priority) in unanswered {
             self.local.push(job, (), priority);
+        }
+    }
+
+    #[cfg(target_os = "emscripten")]
+    fn deliver(&mut self, out: &mut Vec<(Ticket, Outcome)>, job: Job, outcome: Outcome) {
+        if outcome.is_err() {
+            progress::FAILED.fetch_add(1, Ordering::Relaxed);
+        }
+        job_done();
+        for ticket in self.waiting.remove(&job).unwrap_or_default() {
+            out.push((ticket, outcome.clone()));
         }
     }
 
@@ -298,6 +408,23 @@ impl Loader {
         }
         out.sort_by_key(|(t, _)| *t);
         out
+    }
+}
+
+// A game can remove an owner before its outstanding tickets are
+// delivered. Its local queue will never be polled again.
+#[cfg(target_os = "emscripten")]
+impl Drop for Loader {
+    fn drop(&mut self) {
+        if let Some(service) = DECODER.get() {
+            for (id, _, _) in self.decoding.drain(..) {
+                (service.cancel)(id);
+            }
+        }
+        progress::CANCELLED.fetch_add(self.waiting.len(), Ordering::Relaxed);
+        for _ in 0..self.waiting.len() {
+            job_done();
+        }
     }
 }
 

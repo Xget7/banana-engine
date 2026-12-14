@@ -11,6 +11,8 @@ pub mod resolver;
 
 use decode::{audio, image, mesh};
 
+#[cfg(target_os = "emscripten")]
+pub use loader::{AsyncDecoder, load_progress, set_async_decoder};
 pub use loader::{Loader, Ticket, Want, idle_since, set_decode_threads, set_script_compiler};
 pub use reference::{ContentRef, MaterialMap, Target, Thumbnail, ThumbnailKind, image_url_rewrite};
 pub use resolver::{Config, ProviderKind, Resolver};
