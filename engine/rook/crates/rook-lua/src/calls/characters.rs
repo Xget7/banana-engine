@@ -77,6 +77,50 @@ impl Runtime {
         self.dispatch_since(start);
     }
 
+    /// Before physics: `Occupant`, `SeatPart` and `Sit` follow the seat
+    /// welds.
+    pub fn keep_seats(&self) {
+        self.guarded(|| {
+            crate::api::methods::characters::seats::keep(&self.lua);
+            crate::runtime::threads::drain_deferred(&self.lua);
+        });
+    }
+
+    /// On the server, `part` began touching `other`: a free seat takes
+    /// the character that touched it.
+    pub fn seat_touched(&self, part: InstanceId, other: InstanceId) {
+        self.guarded(|| crate::api::methods::characters::seats::touched(&self.lua, part, other));
+    }
+
+    /// On a client: the seats its Humanoids got up from since the last
+    /// call, for the server.
+    pub fn take_seats_left(&self) -> Vec<InstanceId> {
+        self.world_mut().seats.take_stood()
+    }
+
+    /// On the server: `player`'s client says its character got up from
+    /// `seat`.
+    pub fn leave_seat(&self, player: InstanceId, seat: InstanceId) {
+        self.guarded(|| {
+            crate::api::methods::characters::seats::left_by(&self.lua, player, seat);
+            crate::runtime::threads::drain_deferred(&self.lua);
+        });
+    }
+
+    /// On a client: the VehicleSeat its character sits in, with its
+    /// `ThrottleFloat` and `SteerFloat` now.
+    pub fn driving(&self) -> Option<(InstanceId, [f32; 2])> {
+        crate::api::methods::characters::seats::driving(&self.world())
+    }
+
+    /// On the server: `player`'s client says how it drives `seat`.
+    pub fn drive_seat(&self, player: InstanceId, seat: InstanceId, controls: [f32; 2]) {
+        self.guarded(|| {
+            crate::api::methods::characters::seats::driven_by(&self.lua, player, seat, controls);
+            crate::runtime::threads::drain_deferred(&self.lua);
+        });
+    }
+
     /// The Humanoid controller stepped: its reports' property changes and
     /// state events.
     pub fn humanoids_stepped(&self, reports: Vec<rook_physics::humanoid::Report>) {

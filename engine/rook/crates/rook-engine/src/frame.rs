@@ -55,6 +55,7 @@ impl DataModel {
         self.runtime.step_animations(dt);
         self.fire(rs, "Stepped", (now, dt));
         self.fire(rs, "PreSimulation", dt);
+        self.runtime.keep_seats();
         self.simulate(dt);
         self.fire(rs, "PostSimulation", dt);
         self.fire(rs, "Heartbeat", dt);
@@ -339,6 +340,7 @@ impl DataModel {
                 }
                 if server && t.began {
                     self.runtime.tool_touched(part, other);
+                    self.runtime.seat_touched(part, other);
                 }
             }
         }

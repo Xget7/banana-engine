@@ -310,6 +310,14 @@ pub(crate) fn set(
             Some(done)
         }
         ("CFrame", Value::CFrame(c)) if w.dom.is_a(id, "BasePart") => Some(set_cframe(w, id, *c)),
+        ("Throttle" | "ThrottleFloat" | "Steer" | "SteerFloat", v)
+            if w.dom.class_name(id) == "VehicleSeat" =>
+        {
+            let v = v.as_number()? as f32;
+            Some(crate::api::methods::characters::seats::set_control(
+                w, id, name, v,
+            ))
+        }
         // Observed in Studio 0.747: a zero direction isn't taken, the old
         // one stays.
         ("LightDirection", Value::Vector3(v))

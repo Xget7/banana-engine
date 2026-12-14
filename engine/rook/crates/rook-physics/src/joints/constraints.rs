@@ -44,6 +44,36 @@ pub(crate) fn attachments(dom: &Dom, id: InstanceId) -> Option<[InstanceId; 2]> 
     ])
 }
 
+/// The parts that constraints between attachments tie `part` to: the other
+/// end of every enabled Constraint that has both attachments and one of
+/// them on `part`, whether or not Rook simulates its class. A
+/// NoCollisionConstraint ties nothing (measured on Roblox's servers:
+/// docs/behavior/physics/ownership.md).
+pub(crate) fn tied(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
+    let mut out = Vec::new();
+    for &att in dom.children(part) {
+        if dom.class_name(att) != "Attachment" {
+            continue;
+        }
+        for &(holder, _) in dom.referrers(att) {
+            if !dom.is_a(holder, "Constraint") || dom.class_name(holder) == "NoCollisionConstraint"
+            {
+                continue;
+            }
+            let Some(ends) = attachments(dom, holder) else {
+                continue;
+            };
+            for end in ends {
+                match attachment(dom, end) {
+                    Some((other, _)) if other != part && !out.contains(&other) => out.push(other),
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
+}
+
 /// The joint a constraint makes, with its frames in each attachment's part.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Spec {

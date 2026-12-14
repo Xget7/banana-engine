@@ -1,13 +1,15 @@
-//! Network ownership: which machine simulates each unanchored assembly
+//! Network ownership: which machine simulates each unanchored mechanism
 //! (creator-docs "Network ownership"; docs/behavior/physics/ownership.md).
-//! A player's client simulates its own character and what a server script
-//! made it the owner of (`SetNetworkOwner`, kept by physics); the server
-//! simulates the rest.
+//! A player's client simulates its own character with everything joined
+//! to it, a vehicle it sits in included, and what a server script made it
+//! the owner of (`SetNetworkOwner`, kept by physics); the server simulates
+//! the rest.
 
 use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_physics::Authority;
-use rook_physics::assembly::Assembly;
+use rook_physics::assembly::{Assembly, mechanism};
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::api::methods::ret_instance;
 use crate::ctx::args::Args;
@@ -18,10 +20,13 @@ use crate::runtime::world::World;
 /// which its host keeps up to date.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnedHere {
-    /// Parts of the assemblies a script set this client as the owner of.
+    /// Parts of the mechanisms this client simulates besides its own
+    /// character: those a script set it as the owner of, and what its
+    /// character is joined to.
     pub parts: Vec<InstanceId>,
     /// Whether this client simulates its character: false once a script
-    /// gave it to the server or another player.
+    /// gave it to the server or another player, or it rides in a
+    /// mechanism another player's client simulates.
     pub character: bool,
 }
 
@@ -42,6 +47,52 @@ fn client_characters(w: &World) -> Vec<(InstanceId, InstanceId)> {
         .collect()
 }
 
+/// Who simulates what on a server, by a script's setting first and the
+/// automatic rule after.
+struct Owners {
+    /// What scripts set, by part.
+    set: FxHashMap<InstanceId, rook_physics::ownership::Owner>,
+    /// The parts of each client character's mechanism that no script set
+    /// an owner for, by player: the character's own, and what it's joined
+    /// to. With two characters in one mechanism it is the player's who
+    /// joined the game first (Approximation: on Roblox it stays with who
+    /// got into the mechanism first, creator-docs "Network ownership").
+    joined: Vec<(InstanceId, Vec<InstanceId>)>,
+}
+
+impl Owners {
+    fn of(w: &mut World) -> Self {
+        profiling::scope!("Owners::of");
+        let set: FxHashMap<_, _> = w.physics.network_settings(&w.dom).into_iter().collect();
+        let mut taken = FxHashSet::default();
+        let mut joined = Vec::new();
+        for (player, _) in client_characters(w) {
+            let Some(root) = super::character_root(&w.dom, player) else {
+                continue;
+            };
+            if set.contains_key(&root) || taken.contains(&root) {
+                continue;
+            }
+            let mut parts = mechanism(&w.dom, root);
+            parts.retain(|p| !set.contains_key(p));
+            taken.extend(parts.iter().copied());
+            joined.push((player, parts));
+        }
+        Self { set, joined }
+    }
+
+    /// The player whose client simulates `part`, which is in an
+    /// unanchored assembly.
+    fn owner(&self, part: InstanceId) -> Option<InstanceId> {
+        match self.set.get(&part) {
+            Some(owner) => *owner,
+            None => (self.joined.iter())
+                .find(|(_, parts)| parts.contains(&part))
+                .map(|(player, _)| *player),
+        }
+    }
+}
+
 /// What this DataModel's physics simulates: a server everything but what
 /// its clients own, a client only what it owns.
 pub fn authority(w: &mut World) -> Authority {
@@ -57,41 +108,52 @@ pub fn authority(w: &mut World) -> Authority {
         owned.dedup();
         return Authority::Only(owned);
     }
-    let settings = w.physics.network_settings(&w.dom);
-    let set: rustc_hash::FxHashSet<InstanceId> = settings.iter().map(|&(p, _)| p).collect();
+    let owners = Owners::of(w);
+    // A character is its client's unless a script gave it away, whatever
+    // it's joined to: one a seat holds still is in no mechanism.
     let mut owned: Vec<InstanceId> = client_characters(w)
         .into_iter()
         .filter(|&(p, _)| {
-            crate::api::methods::characters::character_root(&w.dom, p)
-                .is_none_or(|root| !set.contains(&root))
+            super::character_root(&w.dom, p).is_none_or(|root| !owners.set.contains_key(&root))
         })
         .map(|(_, c)| c)
         .collect();
     owned.extend(
-        (settings.iter())
+        (owners.set.iter())
             .filter(|(_, owner)| owner.is_some_and(|p| w.client_players.contains(&p)))
-            .map(|&(part, _)| part),
+            .map(|(&part, _)| part),
     );
+    owned.extend(owners.joined.iter().flat_map(|(_, parts)| parts));
     owned.sort_unstable();
     owned.dedup();
     Authority::Except(owned)
 }
 
-/// What a client was made the owner of, by the server's ids, for its
-/// host to send: the parts a script set `player` as the owner of, sorted,
-/// and whether its character is still its own.
+/// What a client simulates, by the server's ids, for its host to send:
+/// the parts outside its character that a script set `player` as the
+/// owner of or that its character is joined to, sorted, and whether its
+/// character is still its own.
 pub fn owned_by(w: &mut World, player: InstanceId) -> OwnedHere {
-    let settings = w.physics.network_settings(&w.dom);
-    let root = crate::api::methods::characters::character_root(&w.dom, player);
-    let character = root.is_none_or(|root| {
-        settings
-            .iter()
-            .find(|&&(p, _)| p == root)
-            .is_none_or(|&(_, owner)| owner == Some(player))
+    let owners = Owners::of(w);
+    let root = super::character_root(&w.dom, player);
+    let character = root.is_none_or(|root| match owners.set.get(&root) {
+        Some(owner) => *owner == Some(player),
+        None => {
+            owners.owner(root) == Some(player)
+                || Assembly::of(&w.dom, root).is_some_and(|a| a.anchored)
+        }
     });
-    let mut parts: Vec<InstanceId> = (settings.iter())
-        .filter(|&&(_, owner)| owner == Some(player))
-        .map(|&(p, _)| p)
+    let own = w.dom.ref_property(player, "Character");
+    let outside = |p: &InstanceId| own.is_none_or(|c| !w.dom.is_ancestor_of(c, *p));
+    let mut parts: Vec<InstanceId> = (owners.set.iter())
+        .filter(|&(_, owner)| *owner == Some(player))
+        .map(|(&p, _)| p)
+        .chain(
+            (owners.joined.iter())
+                .filter(|(who, _)| *who == player)
+                .flat_map(|(_, parts)| parts.iter().copied()),
+        )
+        .filter(outside)
         .collect();
     parts.sort_unstable();
     OwnedHere { parts, character }
@@ -99,22 +161,21 @@ pub fn owned_by(w: &mut World, player: InstanceId) -> OwnedHere {
 
 /// The player whose client simulates `part`'s assembly, if any: none for
 /// an anchored one, which the server keeps. A script's setting wins;
-/// otherwise a character's assembly is its player's.
+/// otherwise the mechanism a character is in is its player's.
 pub fn network_owner(w: &mut World, part: InstanceId) -> Option<InstanceId> {
     let asm = Assembly::of(&w.dom, part)?;
+    assembly_owner(w, &asm, part)
+}
+
+/// [`network_owner`] of `part`, whose assembly `asm` is already found.
+pub fn assembly_owner(w: &mut World, asm: &Assembly, part: InstanceId) -> Option<InstanceId> {
     if asm.anchored {
         return None;
     }
     if let Some(owner) = w.physics.network_setting(&w.dom, part) {
         return owner;
     }
-    let characters = client_characters(w);
-    asm.members.iter().find_map(|m| {
-        characters
-            .iter()
-            .find(|(_, c)| w.dom.is_ancestor_of(*c, m.part))
-            .map(|(p, _)| *p)
-    })
+    Owners::of(w).owner(part)
 }
 
 /// The errors Roblox raises for the ownership API, in its order

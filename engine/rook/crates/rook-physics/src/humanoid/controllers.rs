@@ -150,6 +150,22 @@ impl Physics {
         self.controllers = controllers;
     }
 
+    /// Once a frame, the Humanoids whose root this world can't move (one
+    /// welded to an anchored seat) go through the states that need no
+    /// body: they still sit down, get up and die.
+    pub(crate) fn update_held_humanoids(&mut self) {
+        if self.controllers.is_empty() {
+            return;
+        }
+        let mut controllers = std::mem::take(&mut self.controllers);
+        for c in controllers.values_mut() {
+            if self.rooted(c.drive.root).is_none() {
+                c.transition_held();
+            }
+        }
+        self.controllers = controllers;
+    }
+
     /// Sense the floor, a truss or ladder ahead and water. Seated feels
     /// none of them (measured: FloorMaterial is Air, on a seat or the
     /// floor).

@@ -39,6 +39,44 @@ const STANDS_UP_Y: f32 = 0.7;
 /// rose as if the first half of it were weightless).
 const JUMP_LIFT: f32 = 1.0 / 120.0;
 
+impl Controller {
+    /// The states of a Humanoid whose root nothing here can move, once a
+    /// frame: Seated and Dead, which need no body. The rest wait for one.
+    pub(super) fn transition_held(&mut self) {
+        let d = &self.drive;
+        let next = if self.state == State::Dead {
+            None
+        } else if d.dead {
+            Some(State::Dead)
+        } else if self.state == State::Seated {
+            if d.jump {
+                self.clear_jump = true;
+                self.clear_sit = true;
+                Some(State::Running)
+            } else {
+                (!d.sit).then_some(State::Running)
+            }
+        } else {
+            d.sit.then_some(State::Seated)
+        };
+        if let Some(next) = next
+            && self.enabled(next)
+        {
+            self.changes.push((self.state, next));
+            self.rising = self.state == State::Seated;
+            self.state = next;
+            self.time = 0.0;
+            self.unsupported = 0.0;
+        }
+        if self.clear_jump {
+            self.drive.jump = false;
+        }
+        if self.clear_sit {
+            self.drive.sit = false;
+        }
+    }
+}
+
 impl Physics {
     pub(super) fn transition(&mut self, c: &mut Controller, r: &Rooted, dt: f32) {
         c.time += dt;

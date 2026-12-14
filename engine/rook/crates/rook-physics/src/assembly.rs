@@ -16,7 +16,7 @@ mod moves;
 
 pub use clusters::Clusters;
 use clusters::{Joints, anchored_members};
-pub use moves::{move_part, move_parts, part_velocity, set_velocity};
+pub use moves::{move_part, move_parts, part_velocity, set_velocity, take_pose};
 
 use std::collections::VecDeque;
 
@@ -58,6 +58,7 @@ impl Assembly {
 
     /// [`Assembly::of`], reusing clusters found for earlier parts.
     pub fn of_with(dom: &Dom, part: InstanceId, clusters: &mut Clusters) -> Option<Self> {
+        profiling::scope!("Assembly::of");
         let ws = dom.find_service("Workspace")?;
         if !is_part(dom, part) || !crate::shape::in_workspace_world(dom, ws, part) {
             return None;
@@ -251,6 +252,39 @@ pub fn connected_parts(dom: &Dom, part: InstanceId, recursive: bool) -> Vec<Inst
             }
         }
         next += 1;
+    }
+    parts
+}
+
+/// The parts of `part`'s mechanism: its assembly and every assembly
+/// joined to it, however many joints away, by what lets them move against
+/// each other: the legacy hinges, and constraints and springs between
+/// attachments. Network ownership is a mechanism's (creator-docs "Network
+/// ownership"; which joints count was measured on Roblox's servers,
+/// docs/behavior/physics/ownership.md). An anchored assembly is in no
+/// mechanism and nothing is reached through one, so this is empty when
+/// `part`'s own assembly is anchored, or when it has none.
+pub fn mechanism(dom: &Dom, part: InstanceId) -> Vec<InstanceId> {
+    let mut clusters = Clusters::default();
+    let mut parts = Vec::new();
+    let mut seen = FxHashSet::default();
+    let mut queue = vec![part];
+    while let Some(p) = queue.pop() {
+        if seen.contains(&p) {
+            continue;
+        }
+        let Some(asm) = Assembly::of_with(dom, p, &mut clusters) else {
+            continue;
+        };
+        seen.extend(asm.members.iter().map(|m| m.part));
+        if asm.anchored {
+            continue;
+        }
+        for m in &asm.members {
+            parts.push(m.part);
+            queue.extend(crate::joints::constraints::tied(dom, m.part));
+        }
+        queue.extend(asm.hinges.iter().flat_map(|j| [j.part0, j.part1]));
     }
     parts
 }

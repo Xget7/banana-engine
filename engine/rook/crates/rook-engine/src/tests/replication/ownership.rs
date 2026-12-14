@@ -145,3 +145,161 @@ fn the_ownership_api_answers_as_studio_does() {
         [format!("false {only}"), format!("false {only}")]
     );
 }
+
+/// A crate with parts joined to it every way that was measured, each
+/// named for its joint.
+const MECHANISM: &str = r#"
+    local base = Vector3.new(0, 800, 0)
+    parts = {}
+    function add(name, x, anchored)
+        local p = Instance.new("Part")
+        p.Name = name
+        p.Size = Vector3.new(2, 2, 2)
+        p.Position = base + Vector3.new(x, 0, 0)
+        p.Anchored = anchored or false
+        p.Parent = workspace
+        table.insert(parts, p)
+        return p
+    end
+    function constraint(class, a, b)
+        local c = Instance.new(class)
+        local x, y = Instance.new("Attachment"), Instance.new("Attachment")
+        x.Parent, y.Parent = a, b
+        c.Attachment0, c.Attachment1 = x, y
+        c.Parent = a
+        return c
+    end
+    function joint(class, a, b)
+        local j = Instance.new(class)
+        j.Part0, j.Part1 = a, b
+        j.Parent = a
+        return j
+    end
+    function report(label)
+        local line = { label }
+        for _, p in parts do
+            local ok, auto = pcall(p.GetNetworkOwnershipAuto, p)
+            table.insert(line, p.Name .. "=" .. (ok and (auto and "auto" or "SET") or "err"))
+        end
+        print(table.concat(line, " "))
+    end
+    A = add("A", 0)
+    joint("Weld", A, add("Welded", 4))
+    hinged = add("Hinged", 8)
+    hinge = constraint("HingeConstraint", A, hinged)
+    constraint("HingeConstraint", hinged, add("HingedToHinged", 12))
+    constraint("SpringConstraint", A, add("Sprung", 16))
+    constraint("RopeConstraint", A, add("Roped", 20))
+    joint("Rotate", A, add("Rotate", 24))
+    joint("Motor", A, add("Motor", 28))
+    local free = Instance.new("NoCollisionConstraint")
+    free.Part0, free.Part1 = A, add("NoCollision", 36)
+    free.Parent = A
+    local ground = add("Anchored", 40, true)
+    constraint("HingeConstraint", A, ground)
+    constraint("HingeConstraint", ground, add("PastAnchored", 44))
+    add("Lone", 48)
+"#;
+
+/// An owner set on one assembly is set on every assembly of its
+/// mechanism, and so is automatic ownership; a constraint added puts the
+/// mechanism back to automatic and one removed doesn't (measured on
+/// Roblox's servers, docs/behavior/physics/ownership.md).
+#[test]
+fn an_owner_is_set_for_the_whole_mechanism() {
+    let s = session_with(SETUP, &[], 0.2, &Options::default());
+    let script = format!(
+        r#"{MECHANISM}
+        report("before")
+        A:SetNetworkOwner(nil)
+        report("set")
+        hinged:SetNetworkOwnershipAuto()
+        report("auto")
+        A:SetNetworkOwner(nil)
+        local late = add("Later", 52)
+        local lateHinge = constraint("HingeConstraint", A, late)
+        report("joined")
+        A:SetNetworkOwner(nil)
+        lateHinge:Destroy()
+        hinge:Destroy()
+        report("parted")
+        "#
+    );
+    s.server().run_extra_script(&script).unwrap();
+    let all = |state: &str, rest: &str| {
+        let reached = [
+            "A",
+            "Welded",
+            "Hinged",
+            "HingedToHinged",
+            "Sprung",
+            "Roped",
+            "Rotate",
+            "Motor",
+        ]
+        .map(|n| format!("{n}={state}"))
+        .join(" ");
+        format!("{reached} NoCollision=auto Anchored=err PastAnchored=auto Lone=auto{rest}")
+    };
+    assert_eq!(
+        lines(s.server()),
+        [
+            format!("before {}", all("auto", "")),
+            format!("set {}", all("SET", "")),
+            format!("auto {}", all("auto", "")),
+            format!("joined {}", all("auto", " Later=auto")),
+            format!("parted {}", all("SET", " Later=SET")),
+        ]
+    );
+}
+
+/// The owner of a mechanism simulates every assembly of it: a client
+/// given a crate moves, with a mover of its own, the trailer roped to it.
+#[test]
+fn the_owner_simulates_the_whole_mechanism() {
+    let mut s = session_with(SETUP, &["A"], 1.0, &Options::default());
+    s.server()
+        .run_extra_script(
+            r#"
+            local crate = workspace.Crate
+            local trailer = crate:Clone()
+            trailer.Name = "Trailer"
+            trailer.Position = Vector3.new(20, 1, 24)
+            trailer.Parent = workspace
+            local rope = Instance.new("RopeConstraint")
+            local x, y = Instance.new("Attachment"), Instance.new("Attachment")
+            x.Parent, y.Parent = crate, trailer
+            rope.Attachment0, rope.Attachment1 = x, y
+            rope.Length = 8
+            rope.Parent = crate
+            crate:SetNetworkOwner(game.Players.A)
+            print(trailer:GetNetworkOwner(), trailer:GetNetworkOwnershipAuto())
+            "#,
+        )
+        .unwrap();
+    assert_eq!(lines(s.server()), ["A false"]);
+    s.run_for(0.2);
+    s.client(0)
+        .unwrap()
+        .run_extra_script(
+            r#"
+            local mover = Instance.new("BodyPosition")
+            mover.P = 25000
+            mover.D = 1500
+            mover.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+            mover.Position = Vector3.new(20, 5, 24)
+            mover.Parent = workspace.Trailer
+            "#,
+        )
+        .unwrap();
+    s.run_for(2.0);
+    let w = s.server().runtime.world();
+    let ws = w.dom.find_service("Workspace").unwrap();
+    let trailer = w.dom.find_first_child(ws, "Trailer", false).unwrap();
+    drop(w);
+    let held = position(s.server(), trailer);
+    assert!(
+        held.distance(glam::Vec3::new(20.0, 5.0, 24.0)) < 0.5,
+        "the server sees the client lift the trailer: {held}"
+    );
+}

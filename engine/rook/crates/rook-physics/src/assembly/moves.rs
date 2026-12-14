@@ -35,10 +35,18 @@ pub fn set_velocity(
     name: &str,
     value: glam::Vec3,
 ) -> Result<(), DomError> {
-    let members = match Assembly::of(dom, part) {
-        Some(asm) => asm.members.iter().map(|m| m.part).collect(),
-        None => vec![part],
-    };
+    match Assembly::of(dom, part) {
+        Some(asm) => write_velocity(dom, asm.members.iter().map(|m| m.part), name, value),
+        None => write_velocity(dom, [part], name, value),
+    }
+}
+
+fn write_velocity(
+    dom: &mut Dom,
+    members: impl IntoIterator<Item = InstanceId>,
+    name: &str,
+    value: glam::Vec3,
+) -> Result<(), DomError> {
     // Observed: a NaN or infinite number anywhere writes zero.
     let value = if value.is_finite() {
         value
@@ -50,6 +58,28 @@ pub fn set_velocity(
         dom.set_property_by_name(m, name, value.clone())?;
     }
     Ok(())
+}
+
+/// Put `asm`, the assembly of `part`, where a simulation of it has it:
+/// [`move_part`] and [`set_velocity`] for its linear and angular
+/// velocities, without finding the assembly again for each. A client
+/// sends such a pose for every assembly it simulates, every frame.
+pub fn take_pose(
+    dom: &mut Dom,
+    asm: &Assembly,
+    part: InstanceId,
+    cf: CFrame,
+    [linear, angular]: [glam::Vec3; 2],
+) -> Result<(), DomError> {
+    let cf = cf.written().orthonormalize();
+    if asm.members.len() > 1 {
+        asm.place_around(dom, part, cf)?;
+    } else {
+        write_cframe(dom, part, cf)?;
+    }
+    let members = || asm.members.iter().map(|m| m.part);
+    write_velocity(dom, members(), "AssemblyLinearVelocity", linear)?;
+    write_velocity(dom, members(), "AssemblyAngularVelocity", angular)
 }
 
 /// Set a part's CFrame the way a script does: its whole assembly moves

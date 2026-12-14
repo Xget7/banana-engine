@@ -18,6 +18,7 @@ impl Physics {
     pub fn step(&mut self, dt: f64) {
         profiling::scope!("Physics::step");
         self.last_dt = dt;
+        self.update_held_humanoids();
         if !self.moves_anything() {
             self.pending = 0.0;
             self.before_last_step.clear();

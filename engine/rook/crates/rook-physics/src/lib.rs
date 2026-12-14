@@ -382,6 +382,17 @@ impl Physics {
             .is_some_and(|h| !self.bodies[&h].asm.anchored && !self.bodies[&h].remote)
     }
 
+    /// Whether `part` is this world's to answer for: it simulates the
+    /// part's assembly, or would if the assembly weren't anchored (a
+    /// character welded to an anchored seat is still its client's).
+    pub fn answers_for(&self, dom: &Dom, part: InstanceId) -> bool {
+        match self.parts.get(&part) {
+            Some(Home::Body(h)) if !self.bodies[h].asm.anchored => !self.bodies[h].remote,
+            Some(_) => self.authority.simulates(dom, [part]),
+            None => false,
+        }
+    }
+
     /// The body of `part`'s assembly; a static part has none.
     pub(crate) fn body_of(&self, part: InstanceId) -> Option<RigidBodyHandle> {
         match self.parts.get(&part)? {

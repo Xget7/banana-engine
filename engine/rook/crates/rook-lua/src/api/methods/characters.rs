@@ -6,6 +6,7 @@ mod emotes;
 pub(crate) mod movement;
 pub(crate) mod ownership;
 mod rigs;
+pub(crate) mod seats;
 pub(crate) mod spawning;
 mod wearing;
 mod worn;
@@ -105,6 +106,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("BasePart", "SetNetworkOwnershipAuto") => ownership::set_network_ownership_auto,
         ("BasePart", "CanSetNetworkOwnership") => ownership::can_set_network_ownership,
         ("Team", "GetPlayers") => team_players,
+        ("Seat" | "VehicleSeat", "Sit") => seats::sit,
         ("Player", "Move") => movement::move_player,
         _ => return None,
     })

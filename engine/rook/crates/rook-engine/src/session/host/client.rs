@@ -19,6 +19,8 @@ pub struct ClientHost {
     /// The pose last sent for each assembly the client owns, by the
     /// server's id of its root, so a still one sends nothing.
     pub(super) last_poses: FxHashMap<InstanceId, ToServer>,
+    /// The VehicleSeat driven and its controls, as last sent.
+    last_driving: Option<(InstanceId, [f32; 2])>,
     /// What the server last said this client owns, by the server's ids.
     pub(super) owned: rook_lua::OwnedHere,
     /// ClickDetector hovers the frame's own mouse refresh found, to send.
@@ -95,6 +97,7 @@ impl ClientHost {
             next_call: 0,
             early_effects: Vec::new(),
             last_poses: FxHashMap::default(),
+            last_driving: None,
             owned: rook_lua::OwnedHere::default(),
             hover_out: Vec::new(),
         })
@@ -347,6 +350,21 @@ impl ClientHost {
                 self.last_poses.insert(part, pose.clone());
                 out.push(pose);
             }
+        }
+        for seat in self.client.runtime().take_seats_left() {
+            if let Some(seat) = self.sink.server_id(seat) {
+                out.push(ToServer::LeaveSeat { seat });
+            }
+        }
+        let driving = (self.client.runtime().driving())
+            .and_then(|(seat, controls)| Some((self.sink.server_id(seat)?, controls)));
+        if driving != self.last_driving {
+            // Letting go of a seat needs no message: the server lets go of
+            // its controls as its weld goes.
+            if let Some((seat, controls)) = driving {
+                out.push(ToServer::Drive { seat, controls });
+            }
+            self.last_driving = driving;
         }
         for ToolMove { tool, parent, grip } in self.client.runtime().take_tool_moves() {
             if let (Some(tool), Some(parent)) =

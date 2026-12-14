@@ -331,6 +331,8 @@ pub struct World {
     pub(crate) topbar_transparency: FxHashMap<InstanceId, f32>,
     /// Humanoids' walks and disabled states.
     pub(crate) movement: crate::api::methods::characters::movement::Movement,
+    /// Who sits in which seat.
+    pub(crate) seats: crate::api::methods::characters::seats::Seats,
     /// Cameras moving by `Camera:Interpolate`.
     pub(crate) interpolations:
         FxHashMap<InstanceId, crate::api::methods::camera::moves::Interpolation>,
@@ -409,6 +411,7 @@ impl World {
             spawn_random: crate::types::random::LRandom::new(1),
             topbar_transparency: FxHashMap::default(),
             movement: Default::default(),
+            seats: Default::default(),
             interpolations: FxHashMap::default(),
             camera_rolls: FxHashMap::default(),
             animation: Default::default(),
@@ -481,6 +484,7 @@ impl World {
         self.interpolations.remove(&id);
         self.camera_rolls.remove(&id);
         self.movement.forget(id);
+        self.seats.forget(id);
         self.styles.forget(id);
         self.input.forget(id);
         self.animation.forget(id);
@@ -495,6 +499,12 @@ impl World {
     /// it's trimmed.
     pub fn note_style_changes(&mut self) {
         self.styles.note_changes(&self.dom);
+    }
+
+    /// Note the welds that may have begun to seat a character, before
+    /// the journal is trimmed.
+    pub fn note_seats(&mut self) {
+        self.seats.note_changes(&self.dom);
     }
 
     /// Bring the audio graph's instances up to date, before the journal

@@ -1,0 +1,260 @@
+//! Seats against what Roblox's servers answered
+//! (docs/behavior/characters/seats.md): the server seats a character that
+//! touches a seat, and the client that simulates it gets it up.
+
+use crate::tests::*;
+
+const FLOOR: &str = r#"local b = Instance.new("Part")
+    b.Anchored = true
+    b.Size = Vector3.new(400, 2, 400)
+    b.Position = Vector3.new(0, -1, 0)
+    b.Parent = workspace
+    "#;
+
+/// What the server and the client printed while `local` (a LocalScript
+/// body, run once the character `c`, its Humanoid `h` and root `r` are
+/// there) ran for `seconds`, with `setup` a server Script's source.
+fn play(setup: &str, local: &str, seconds: f64) -> (Vec<String>, Vec<String>) {
+    let server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    let source = format!(
+        r#"local RunService = game:GetService("RunService")
+        local p = game.Players.LocalPlayer
+        local c = p.Character or p.CharacterAdded:Wait()
+        local h = c:WaitForChild("Humanoid")
+        local r = c:WaitForChild("HumanoidRootPart")
+        task.wait(0.5)
+        local function frames(n) for _ = 1, n do RunService.Heartbeat:Wait() end end
+        {local}"#
+    );
+    add_local_script(&server, "Play", &source);
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(seconds + 1.0);
+    let client = lines(session.client(0).unwrap());
+    (lines(session.server()), client)
+}
+
+/// A character that lands on an anchored Seat is welded to it, 2 studs
+/// above its center on an R6 body (measured), and both sides say who sits
+/// where; a jump gets it up and frees the seat.
+#[test]
+fn a_seat_takes_who_touches_it_and_a_jump_leaves_it() {
+    let setup = r#"local s = Instance.new("Seat")
+        s.Name = "Bench"
+        s.Anchored = true
+        s.Size = Vector3.new(2, 1, 2)
+        s.Position = Vector3.new(10, 0.5, 0)
+        s.Parent = workspace
+        s:GetPropertyChangedSignal("Occupant"):Connect(function()
+            local o, w = s.Occupant, s:FindFirstChild("SeatWeld")
+            print("occupant", o and o.Parent.Name or "nil", o and o.SeatPart == s, w ~= nil)
+            if w then print("weld", w.Part0 == s, w.Part1.Name, w.C0.Position, w.C1.Position) end
+        end)"#;
+    let local = r#"local s = workspace:WaitForChild("Bench")
+        h.Seated:Connect(function(active, seat)
+            print("seated", active, seat and seat.Name or "nil")
+        end)
+        c:PivotTo(CFrame.new(10, 5, 0))
+        frames(60)
+        print(string.format("sat %s %s %s %.2f", tostring(h.SeatPart == s),
+            tostring(s.Occupant == h), h:GetState().Name, r.Position.Y - s.Position.Y))
+        h.Jump = true
+        frames(30)
+        print(string.format("left %s %s %s %s", tostring(h.SeatPart), tostring(s.Occupant),
+            tostring(s:FindFirstChild("SeatWeld")), tostring(h.Sit)))"#;
+    let (server, client) = play(setup, local, 3.0);
+    assert!(
+        server.iter().any(|l| l == "occupant A true true"),
+        "{server:?}"
+    );
+    assert!(
+        (server.iter()).any(|l| l == "weld true HumanoidRootPart 0, 0.5, 0 0, -1.5, 0"),
+        "{server:?}"
+    );
+    assert!(
+        server.iter().any(|l| l == "occupant nil nil false"),
+        "{server:?}"
+    );
+    assert!(client.iter().any(|l| l == "seated true Bench"), "{client:?}");
+    assert!(
+        client.iter().any(|l| l == "sat true true Seated 2.00"),
+        "{client:?}"
+    );
+    assert!(client.iter().any(|l| l == "seated false nil"), "{client:?}");
+    assert!(
+        client.iter().any(|l| l == "left nil nil nil false"),
+        "{client:?}"
+    );
+}
+
+/// A seat its sitter just left refuses it for 3 seconds (creator-docs
+/// Seat), a disabled one takes nobody, and an occupied one warns
+/// (measured).
+#[test]
+fn seats_refuse_as_roblox_does() {
+    let setup = r#"local function seat(name, x)
+            local s = Instance.new("Seat")
+            s.Name = name
+            s.Anchored = true
+            s.Position = Vector3.new(x, 50, 0)
+            s.Parent = workspace
+            return s
+        end
+        local a, b = seat("A", 0), seat("B", 20)
+        local p = game.Players.PlayerAdded:Wait()
+        local c = p.Character or p.CharacterAdded:Wait()
+        local h = c:WaitForChild("Humanoid")
+        c.Archivable = true
+        local other = c:Clone()
+        other.Parent = workspace
+        b.Disabled = true
+        b:Sit(h)
+        print("disabled", b.Occupant)
+        b.Disabled = false
+        a:Sit(h)
+        print("sat", a.Occupant == h, h.SeatPart == a, h.Sit)
+        a:Sit(other.Humanoid)
+        print("second", a.Occupant == h, other.Humanoid.SeatPart)
+        b:Sit(h)
+        print("moved", a.Occupant, b.Occupant, h.Sit)
+        a:Sit(h)
+        print("again", a.Occupant)
+        a:Sit(other.Humanoid)
+        print("other", a.Occupant == other.Humanoid)
+        task.wait(3.2)
+        b:Sit(h)
+        print("later", b.Occupant == h)"#;
+    let (server, _) = play(setup, "", 5.0);
+    for line in [
+        "disabled nil",
+        "sat true true true",
+        "second true nil",
+        "moved nil nil false",
+        "again nil",
+        "other true",
+        "later true",
+    ] {
+        assert!(server.iter().any(|l| l == line), "{line}: {server:?}");
+    }
+    assert!(
+        server.iter().any(|l| l == "Sit : This Seat is occupied"),
+        "{server:?}"
+    );
+}
+
+/// A loose VehicleSeat carries its driver: the driver's client simulates
+/// the whole of it, the server hears how it's driven, and the controls
+/// let go when the driver gets up.
+#[test]
+fn a_vehicle_seat_carries_its_driver() {
+    let setup = r#"local s = Instance.new("VehicleSeat")
+        s.Name = "Kart"
+        s.Size = Vector3.new(4, 1, 4)
+        s.Position = Vector3.new(10, 0.5, 0)
+        s.Parent = workspace
+        local push = Instance.new("BodyVelocity")
+        push.MaxForce = Vector3.new(1e6, 0, 1e6)
+        push.Velocity = Vector3.zero
+        push.Parent = s
+        s:GetPropertyChangedSignal("Throttle"):Connect(function()
+            print("throttle", s.Throttle, s.ThrottleFloat)
+            push.Velocity = Vector3.new(0, 0, -20 * s.Throttle)
+        end)
+        s:GetPropertyChangedSignal("Occupant"):Connect(function()
+            if s.Occupant then return end
+            print(string.format("drove %.0f", s.Position.Z))
+        end)"#;
+    let local = r#"local s = workspace:WaitForChild("Kart")
+        c:PivotTo(CFrame.new(10, 5, 0))
+        frames(60)
+        print("driver", h.SeatPart == s, h:GetState().Name)
+        s.ThrottleFloat = 1
+        frames(60)
+        print(string.format("rode %.0f %.2f", s.Position.Z, r.Position.Y - s.Position.Y))
+        h.Jump = true
+        frames(20)
+        print("out", h.SeatPart, s.Throttle)"#;
+    let (server, client) = play(setup, local, 4.0);
+    assert!(client.iter().any(|l| l == "driver true Seated"), "{client:?}");
+    assert!(server.iter().any(|l| l == "throttle 1 1"), "{server:?}");
+    let rode = client
+        .iter()
+        .find(|l| l.starts_with("rode "))
+        .unwrap_or_else(|| panic!("{client:?}"));
+    let mut words = rode.split(' ').skip(1);
+    let z: f32 = words.next().unwrap().parse().unwrap();
+    assert!(z < -10.0, "{rode}");
+    assert_eq!(words.next(), Some("2.00"), "{rode}");
+    assert!(server.iter().any(|l| l == "throttle 0 0"), "{server:?}");
+    assert!(client.iter().any(|l| l == "out nil 0"), "{client:?}");
+    let drove = server
+        .iter()
+        .find(|l| l.starts_with("drove "))
+        .unwrap_or_else(|| panic!("{server:?}"));
+    let at: f32 = drove[6..].parse().unwrap();
+    assert!(at < -10.0, "{drove}");
+}
+
+/// Who sits in a vehicle simulates all of it (creator-docs "Network
+/// ownership": the sitter "gains physical ownership of the entire
+/// vehicle"): the trailer hinged to the cart answers the sitter, moves by
+/// the sitter's own mover, and goes back to the server when they get up.
+#[test]
+fn who_sits_in_a_vehicle_simulates_all_of_it() {
+    let setup = r#"local cart = Instance.new("Seat")
+        cart.Name = "Cart"
+        cart.Size = Vector3.new(4, 1, 4)
+        cart.Position = Vector3.new(10, 0.5, 0)
+        cart.Parent = workspace
+        local trailer = Instance.new("Part")
+        trailer.Name = "Trailer"
+        trailer.Size = Vector3.new(2, 1, 2)
+        trailer.Position = Vector3.new(10, 0.5, 6)
+        trailer.Parent = workspace
+        local rope = Instance.new("RopeConstraint")
+        local x, y = Instance.new("Attachment"), Instance.new("Attachment")
+        x.Parent, y.Parent = cart, trailer
+        rope.Attachment0, rope.Attachment1 = x, y
+        rope.Length = 12
+        rope.Parent = cart
+        local function owner()
+            local who = trailer:GetNetworkOwner()
+            return who and who.Name or "nil", trailer:GetNetworkOwnershipAuto()
+        end
+        print("empty", owner())
+        cart:GetPropertyChangedSignal("Occupant"):Connect(function()
+            print(cart.Occupant and "taken" or "free", owner())
+            if not cart.Occupant then
+                task.wait(1)
+                print("trailer", trailer.Position.Y < 1)
+            end
+        end)"#;
+    let local = r#"local trailer = workspace:WaitForChild("Trailer")
+        c:PivotTo(CFrame.new(10, 5, 0))
+        frames(60)
+        local mover = Instance.new("BodyPosition")
+        mover.P = 25000
+        mover.D = 1500
+        mover.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+        mover.Position = Vector3.new(10, 6, 6)
+        mover.Parent = trailer
+        frames(90)
+        print("lifted", h.SeatPart ~= nil, math.round(trailer.Position.Y))
+        h.Jump = true"#;
+    let (server, client) = play(setup, local, 5.0);
+    assert_eq!(client, ["lifted true 6"], "{server:?}");
+    assert_eq!(
+        server,
+        ["empty nil true", "taken A true", "free nil true", "trailer true"],
+        "{client:?}"
+    );
+}

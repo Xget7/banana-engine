@@ -133,6 +133,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("ServiceProvider", "GetService" | "service") => get_service,
         ("ServiceProvider", "FindService") => find_service,
         ("DataModel", "IsLoaded") => true_,
+        // Measured on Roblox's servers: true (the PGS solver is the only
+        // one left; A-Chassis cars ask before they build themselves).
+        ("Workspace", "PGSIsEnabled") => true_,
         ("DataModel", "BindToClose") => bind_to_close,
         ("Debris", "AddItem" | "addItem") => debris_add_item,
         ("RunService", "IsRunning") => true_,

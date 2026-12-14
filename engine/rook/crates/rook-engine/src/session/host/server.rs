@@ -400,19 +400,19 @@ impl ServerHost {
         cframe: rook_types::CFrame,
         [linear, angular]: [glam::Vec3; 2],
     ) {
+        profiling::scope!("Server::apply_pose");
         let mut w = self.server.runtime().world_mut();
-        if rook_lua::network_owner(&mut w, part) != Some(player) {
+        // Found once for all of it: a vehicle's is hundreds of parts, and
+        // its client sends a pose every frame.
+        let Some(asm) = rook_physics::assembly::Assembly::of(&w.dom, part) else {
+            return;
+        };
+        if rook_lua::assembly_owner(&mut w, &asm, part) != Some(player) {
             return;
         }
         let start = w.dom.journal().end();
-        let dom = &mut w.dom;
-        let moved = rook_physics::assembly::move_part(dom, part, cframe)
-            .and_then(|()| {
-                rook_physics::assembly::set_velocity(dom, part, "AssemblyLinearVelocity", linear)
-            })
-            .and_then(|()| {
-                rook_physics::assembly::set_velocity(dom, part, "AssemblyAngularVelocity", angular)
-            });
+        let moved =
+            rook_physics::assembly::take_pose(&mut w.dom, &asm, part, cframe, [linear, angular]);
         if let Err(e) = moved {
             tracing::warn!("a client's character move failed: {e}");
         }
@@ -449,6 +449,8 @@ impl ServerHost {
                 rt.deliver_tool_activation(Some(player), activation);
             }
             ToServer::Prompt(action) => rt.deliver_prompt_action(player, action),
+            ToServer::LeaveSeat { seat } => rt.leave_seat(player, seat),
+            ToServer::Drive { seat, controls } => rt.drive_seat(player, seat, controls),
             ToServer::Pose {
                 part,
                 cframe,

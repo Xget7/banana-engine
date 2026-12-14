@@ -1,15 +1,18 @@
-//! Who scripts made simulate an assembly (`BasePart:SetNetworkOwner`),
+//! Who scripts made simulate a mechanism (`BasePart:SetNetworkOwner`),
 //! kept by physics as the owner of assemblies
-//! (docs/behavior/physics/ownership.md). A setting holds the assembly as it
-//! was when it was made: a joint made or broken on it, or anchoring one of
-//! its parts, sends it back to automatic, as Roblox does (measured). Leaving
-//! Workspace and coming back keeps it (measured).
+//! (docs/behavior/physics/ownership.md). A setting is for every assembly of
+//! the part's mechanism, and holds the parts as they were when it was made:
+//! a joint made or broken on one of them, a constraint that comes to tie
+//! one, or anchoring a part of a lone assembly, sends them all back to
+//! automatic, as Roblox does (measured). Leaving Workspace and coming back
+//! keeps it (measured).
 
 use rook_dom::{Change, Dom, InstanceId};
 use rustc_hash::FxHashMap;
 
 use crate::Physics;
-use crate::assembly::Assembly;
+use crate::assembly::{Assembly, mechanism};
+use crate::joints::constraints::{attachment, attachments};
 use crate::joints::{endpoints, is_joint};
 
 /// Who simulates an assembly a script set: a player's client, or the
@@ -46,7 +49,18 @@ impl Ownership {
         }
     }
 
-    /// Reset the settings of assemblies the journal shows joined, split
+    /// Whether the setting `part` is under is for one assembly alone, the
+    /// one `part` is in now.
+    fn is_lone(&self, dom: &Dom, part: InstanceId) -> bool {
+        let Some(set) = self.by_part.get(&part).map(|id| &self.sets[id]) else {
+            return false;
+        };
+        Assembly::of(dom, part).is_none_or(|asm| {
+            (set.parts.iter()).all(|p| asm.members.iter().any(|m| m.part == *p))
+        })
+    }
+
+    /// Reset the settings of mechanisms the journal shows joined, split
     /// or anchored since the last call.
     fn refresh(&mut self, dom: &Dom) {
         let end = dom.journal().end();
@@ -56,19 +70,34 @@ impl Ownership {
         }
         let db = dom.database();
         let mut reset = Vec::new();
+        // The parts `id` ties now, if it's a constraint between
+        // attachments: one that came to tie them resets them, one that
+        // stopped (removed, disabled) doesn't (measured).
+        let tied = |id: InstanceId, reset: &mut Vec<InstanceId>| {
+            if dom.is_a(id, "Constraint") {
+                let ends = attachments(dom, id).into_iter().flatten();
+                reset.extend(ends.filter_map(|a| Some(attachment(dom, a)?.0)));
+            }
+        };
         for change in dom.journal().since(self.cursor) {
             match change {
                 Change::Property { id, property } => match db.property(*property).name {
-                    "Anchored" => reset.push(*id),
+                    // Anchoring one assembly of a mechanism leaves the
+                    // setting to the others, and to it once it's
+                    // unanchored (creator-docs "Network ownership").
+                    "Anchored" if self.is_lone(dom, *id) => reset.push(*id),
                     "Part0" | "Part1" | "Enabled" if is_joint(dom, *id) => {
                         reset.extend(endpoints(dom, *id).into_iter().flatten());
                     }
+                    "Attachment0" | "Attachment1" | "Enabled" => tied(*id, &mut reset),
                     _ => {}
                 },
                 Change::Reparented { subtree, .. } => {
                     for &i in subtree {
                         if is_joint(dom, i) {
                             reset.extend(endpoints(dom, i).into_iter().flatten());
+                        } else {
+                            tied(i, &mut reset);
                         }
                     }
                 }
@@ -91,7 +120,7 @@ impl Physics {
         self.ownership.refresh(dom);
     }
 
-    /// What a script set `part`'s assembly to (`Some(owner)`), or `None`
+    /// What a script set `part`'s mechanism to (`Some(owner)`), or `None`
     /// while ownership is automatic.
     pub fn network_setting(&mut self, dom: &Dom, part: InstanceId) -> Option<Owner> {
         self.ownership.refresh(dom);
@@ -99,14 +128,15 @@ impl Physics {
         Some(self.ownership.sets[id].owner)
     }
 
-    /// Set who simulates `part`'s assembly (`Some`), or make it automatic
-    /// again (`None`): every part of the assembly as it is now.
+    /// Set who simulates `part`'s mechanism (`Some`), or make it automatic
+    /// again (`None`): every part of each of its assemblies as they are
+    /// now.
     pub fn set_network_owner(&mut self, dom: &Dom, part: InstanceId, setting: Option<Owner>) {
         self.ownership.refresh(dom);
-        let parts: Vec<InstanceId> = match Assembly::of(dom, part) {
-            Some(asm) => asm.members.iter().map(|m| m.part).collect(),
-            None => vec![part],
-        };
+        let mut parts = mechanism(dom, part);
+        if parts.is_empty() {
+            parts.push(part);
+        }
         for &p in &parts {
             self.ownership.clear(p);
         }

@@ -58,7 +58,28 @@ The API (Studio 0.747, 2026-11-15):
   `GetNetworkOwnershipAuto` included. `CanSetNetworkOwnership()` returns
   true, or false and that message, without raising.
 
+## Mechanisms
+
+Measured on Roblox's servers on 2026-12-13 (Open Cloud Luau execution, no players): an unanchored part A, and parts joined to it by a `Weld`, a `Motor`, a `Motor6D`, a `Rotate`, a `HingeConstraint` (and one hinged to that one), a `SpringConstraint`, a `RopeConstraint` and a `NoCollisionConstraint`, one beyond an anchored part hinged to A, and one alone.
+
+- The welded part and those on the `Motor` and the `Motor6D` are in A's assembly.
+  Those on the `Rotate`, the hinge, the spring and the rope are assemblies of their own.
+- `A:SetNetworkOwner(owner)` sets all of them at once, the part hinged to the hinged one too: each answers the owner, with automatic ownership off.
+  A setting is for the mechanism, every assembly that constraints and moving joints tie together.
+- A `NoCollisionConstraint` ties nothing, and neither does an anchored part: the part beyond it kept automatic ownership.
+- `SetNetworkOwnershipAuto()` on any part of the mechanism turns all of it back to automatic, and `SetNetworkOwner` on any part sets all of it.
+- A new constraint on a part of a set mechanism puts the whole of it back to automatic at once.
+  Destroying a constraint keeps the setting on both sides, the part that was cut off included.
+
+Not measured there (no player): who owns a mechanism automatically.
+Roblox documents that the engine picks one owner for a whole mechanism, and that a player's character joined to it (a driver welded to a seat) makes it that player's (creator-docs "Network ownership").
+
 ## In Rook
+
+- A script's setting and the automatic rule are both for the mechanism.
+  A client simulates its character with everything joined to it, so a car is its driver's while the seat weld holds, and the server's again when the driver gets up.
+  With two characters in one mechanism it is the player's who joined the game first (Approximation: on Roblox it stays with who got in first).
+  A passenger's client then doesn't simulate its own character, so it can't jump out yet.
 
 - Who owns what is physics' to keep, as the owner of assemblies
   (`rook_physics::ownership`): a script's setting holds the assembly's

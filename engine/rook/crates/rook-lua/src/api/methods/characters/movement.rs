@@ -283,7 +283,10 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         let Some(root) = root_part(dom, model) else {
             continue;
         };
-        if !w.physics.simulates(root) {
+        // A Humanoid held in an anchored seat has no body to simulate, and
+        // still sits and gets up.
+        let held = w.seats.seat_of(humanoid).is_some() && w.physics.answers_for(dom, root);
+        if !w.physics.simulates(root) && !held {
             continue;
         }
         let (Some(root_cf), Some(root_size)) = (
@@ -420,6 +423,9 @@ pub(crate) fn stepped(lua: &Lua, reports: Vec<Report>) -> ApiResult<()> {
             );
         }
         fire_state_events(lua, &r)?;
+        if r.changes.iter().any(|&(old, _)| old == State::Seated) {
+            super::seats::stood_up(lua, id);
+        }
     }
     Ok(())
 }
@@ -451,10 +457,10 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
         let args = [state_item(lua, old)?, state_item(lua, new)?];
         fire(lua, &SignalKey::event(id, "StateChanged"), &args);
         if let Some(event) = active_event(old) {
-            fire(lua, &SignalKey::event(id, event), &active_args(old, false));
+            fire(lua, &SignalKey::event(id, event), &active_args(lua, id, old, false)?);
         }
         if let Some(event) = active_event(new) {
-            fire(lua, &SignalKey::event(id, event), &active_args(new, true));
+            fire(lua, &SignalKey::event(id, event), &active_args(lua, id, new, true)?);
         }
         if speed_event(new).is_some() {
             with_world(lua, |w| w.movement.speeds.remove(&id));
@@ -494,13 +500,23 @@ fn active_event(state: State) -> Option<&'static str> {
     })
 }
 
-fn active_args(state: State, active: bool) -> Vec<LuaValue> {
+/// An `active` event's arguments: Seated passes the seat sat in, and nil
+/// on getting up or sitting on the ground (creator-docs Humanoid.Seated).
+fn active_args(
+    lua: &Lua,
+    humanoid: InstanceId,
+    state: State,
+    active: bool,
+) -> mlua::Result<Vec<LuaValue>> {
     let mut args = vec![LuaValue::Boolean(active)];
     if state == State::Seated {
-        // TODO: pass the seat once the controller's report carries it.
-        args.push(LuaValue::Nil);
+        let seat = (active.then(|| with_world(lua, |w| w.seats.seat_of(humanoid)))).flatten();
+        args.push(match seat {
+            Some(seat) => LuaValue::UserData(crate::api::instance::push_instance(lua, seat)?),
+            None => LuaValue::Nil,
+        });
     }
-    args
+    Ok(args)
 }
 
 fn speed_event(state: State) -> Option<&'static str> {

@@ -4,5 +4,6 @@
 mod animation;
 mod looks;
 mod movement;
+mod seats;
 mod spawning;
 mod tools;
