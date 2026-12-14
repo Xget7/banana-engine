@@ -236,7 +236,7 @@ impl Renderer {
             self.frame_clock.as_ref().and_then(FrameClock::end_writes),
         );
         if let Some(timer) = &mut self.timer {
-            timer.resolve(&mut encoder, shadow.is_some());
+            timer.shadowed = shadow.is_some();
         }
         rook_types::count!(ShadowDraws, shadow_runs.counts.draws);
         rook_types::count!(ShadowRuns, shadow_runs.runs.len());

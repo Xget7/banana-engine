@@ -13,7 +13,7 @@ pub(crate) struct GpuTimer {
     resolved: wgpu::Buffer,
     readback: wgpu::Buffer,
     /// Whether the last frame had a shadow pass.
-    shadowed: bool,
+    pub(crate) shadowed: bool,
 }
 
 impl GpuTimer {
@@ -54,14 +54,6 @@ impl GpuTimer {
             end_of_pass_write_index: Some(pass * 2 + 1),
         }
     }
-
-    /// Copy the frame's timestamps out, at the end of its encoder.
-    pub(crate) fn resolve(&mut self, encoder: &mut wgpu::CommandEncoder, shadowed: bool) {
-        self.shadowed = shadowed;
-        let count = if shadowed { QUERIES } else { 2 };
-        encoder.resolve_query_set(&self.queries, 0..count, &self.resolved, 0);
-        encoder.copy_buffer_to_buffer(&self.resolved, 0, &self.readback, 0, None);
-    }
 }
 
 /// The GPU's time for a frame's passes, in milliseconds.
@@ -89,14 +81,28 @@ impl Renderer {
     /// How long the GPU took over the last frame's passes; waits for it.
     pub fn gpu_times(&self) -> Option<GpuTimes> {
         let timer = self.timer.as_ref()?;
-        let slice = timer.readback.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        self.device
-            .poll(wgpu::PollType::Wait {
+        let wait = || {
+            self.device.poll(wgpu::PollType::Wait {
                 submission_index: None,
                 timeout: None,
             })
-            .ok()?;
+        };
+        // Copied out once the GPU is done with the frame, not by the
+        // frame's own commands: a pass's last timestamp can land after
+        // the commands that follow it have run (Metal's do).
+        wait().ok()?;
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("rook pass times"),
+            });
+        let count = if timer.shadowed { QUERIES } else { 2 };
+        encoder.resolve_query_set(&timer.queries, 0..count, &timer.resolved, 0);
+        encoder.copy_buffer_to_buffer(&timer.resolved, 0, &timer.readback, 0, None);
+        self.queue.submit([encoder.finish()]);
+        let slice = timer.readback.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |_| {});
+        wait().ok()?;
         let ticks: Vec<u64> = bytemuck::cast_slice(&slice.get_mapped_range().ok()?).to_vec();
         timer.readback.unmap();
         let ms = f64::from(self.queue.get_timestamp_period()) / 1e6;
@@ -105,5 +111,27 @@ impl Renderer {
             shadow: if timer.shadowed { span(1) } else { 0.0 },
             main: span(0),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every frame's main pass is timed.
+    #[test]
+    fn every_frame_times_its_main_pass() {
+        let Ok(mut r) = Renderer::headless() else {
+            return;
+        };
+        if !r.time_gpu() {
+            return;
+        }
+        let camera = Camera::look_at(Vec3::new(0.0, 0.0, 20.0), Vec3::ZERO);
+        for frame in 0..8 {
+            r.render_to_image(256, 256, &camera).unwrap();
+            let times = r.gpu_times().unwrap();
+            assert!(times.main > 0.0, "frame {frame}: {times:?}");
+        }
     }
 }
