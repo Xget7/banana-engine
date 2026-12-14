@@ -76,7 +76,7 @@ fn load_asset(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let helper: Function = lua.named_registry_value("rook.load_asset")?;
     Ok(Outcome::Call(
         helper,
-        MultiValue::from_vec(vec![LuaValue::Integer(id)]),
+        MultiValue::from_vec(vec![LuaValue::Number(id as f64)]),
     ))
 }
 
@@ -91,7 +91,7 @@ pub(crate) fn require_asset(lua: &Lua, n: f64) -> ApiResult<Outcome> {
     let helper: Function = lua.named_registry_value("rook.require_asset")?;
     Ok(Outcome::Call(
         helper,
-        MultiValue::from_vec(vec![LuaValue::Integer(id)]),
+        MultiValue::from_vec(vec![LuaValue::Number(id as f64)]),
     ))
 }
 
