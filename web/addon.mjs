@@ -6,7 +6,9 @@
 //   world    the place file it plays when WORLD names none
 //   title    the page's title
 //   styles   stylesheets the page links
-//   page     modules the page imports; each exports attach(api) and may return hooks (play.js says which)
+//   page     modules the page imports; each exports attach(api) and may return hooks (play.js says what api
+//            holds and which hooks). Game positions are in api.viewport(), the game's [width, height] in CSS
+//            pixels; api.canvas has more pixels than that on a dense display.
 //   server   Luau run on the server, in this order, once the place has loaded
 //   client   Luau run as the player's, in this order, after the tab's own (bare.luau)
 //   events   names of the BindableEvents in ServerStorage the page may fire, with plain values only
