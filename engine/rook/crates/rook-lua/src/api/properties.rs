@@ -9,6 +9,7 @@ use rook_types::{CFrame, Color3, Value, Vector3};
 use crate::api::methods::characters::spawning;
 use crate::types::color::closest_brick_color;
 
+mod animation;
 mod attachment;
 mod clock;
 mod grip;
@@ -56,6 +57,11 @@ pub(crate) fn rejected(w: &World, id: InstanceId, name: &str, value: &Value) -> 
 )]
 pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     let dom = &w.dom;
+    if dom.class_name(id) == "AnimationTrack"
+        && let Some(v) = animation::get(w, id, name)
+    {
+        return Some(v);
+    }
     if dom.is_a(id, "Attachment")
         && let Some(v) = attachment::get(w, id, name)
     {
@@ -222,6 +228,11 @@ pub(crate) fn set(
 ) -> Option<Result<(), DomError>> {
     if w.dom.is_a(id, "Sound") {
         return set_sound(w, id, name, value);
+    }
+    if w.dom.class_name(id) == "AnimationTrack"
+        && let Some(done) = animation::set(w, id, name, value)
+    {
+        return Some(done);
     }
     if w.dom.is_a(id, "Attachment")
         && let Some(done) = attachment::set(w, id, name, value)

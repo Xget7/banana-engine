@@ -1,6 +1,7 @@
-//! Characters (docs/behavior/characters/): rigs and spawning, movement and
-//! Tools.
+//! Characters (docs/behavior/characters/): rigs and spawning, movement,
+//! animation and Tools.
 
+mod animation;
 mod movement;
 mod spawning;
 mod tools;

@@ -1,3 +1,4 @@
+mod animate;
 mod appearance;
 mod emotes;
 pub(crate) mod movement;
@@ -17,6 +18,7 @@ use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::runtime::world::World;
 
+pub use animate::{AnimateSource, BuildAnimate};
 pub(crate) use appearance::request as request_avatar;
 pub use appearance::{Avatar, Scales};
 pub use rigs::{BuildRig, RigSource, RigType};
@@ -223,6 +225,7 @@ pub(crate) fn spawn_character(lua: &Lua, player: InstanceId) -> ApiResult<Instan
         {
             copy_children(dom, scripts, character)?;
         }
+        animate::install(w, character)?;
         spawning::protect(w, character, spawn)?;
         let dom = &mut w.dom;
         refill_backpack(dom, player)?;

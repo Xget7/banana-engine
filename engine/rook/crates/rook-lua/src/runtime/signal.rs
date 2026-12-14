@@ -25,6 +25,8 @@ pub enum SignalKind {
     /// CollectionService's `GetInstanceAddedSignal(tag)` (`added`) and
     /// `GetInstanceRemovedSignal(tag)`, kept on the DataModel's root.
     Tag { tag: String, added: bool },
+    /// AnimationTrack's `GetMarkerReachedSignal(name)`.
+    Marker(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -42,6 +42,7 @@ fn step(rt: &Runtime) {
     rt.render_step(dt);
     rt.restyle();
     rt.resume_due(Queue::Legacy);
+    rt.step_animations(dt);
     let rs = rt.world().dom.find_service("RunService");
     if let Some(rs) = rs {
         rt.fire_event(rs, "Heartbeat", dt);
@@ -56,6 +57,7 @@ fn expect(source: &str, frames: u32, lines: &[&str]) {
     assert_eq!(out, lines, "\nsource:\n{source}");
 }
 
+mod animation;
 mod characters;
 mod gui;
 mod lighting;

@@ -17,6 +17,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::threads::dispatch;
 use crate::runtime::world::World;
 
+pub(crate) mod animation;
 pub(crate) mod audio;
 pub(crate) mod camera;
 pub(crate) mod characters;
@@ -89,6 +90,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             web::native,
             localization::native,
             core::native,
+            animation::native,
         ],
         owner,
         name,

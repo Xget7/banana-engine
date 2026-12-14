@@ -311,6 +311,10 @@ pub struct World {
     /// Builds R15 bodies from Roblox's rig file; the engine sets it on
     /// servers. Without it, characters are R6, which Rook builds itself.
     pub rigs: Option<crate::api::methods::characters::RigSource>,
+    /// Builds characters' `Animate` scripts from Roblox's client
+    /// packages; the engine sets it on servers. Without it, characters
+    /// get none.
+    pub animate: Option<crate::api::methods::characters::AnimateSource>,
     /// Players' looks from the avatar API; the rest have the default look.
     pub(crate) avatars: FxHashMap<InstanceId, crate::api::methods::characters::Avatar>,
     /// Players whose look is still on its way, whose first spawn waits.
@@ -330,6 +334,8 @@ pub struct World {
         FxHashMap<InstanceId, crate::api::methods::camera::moves::Interpolation>,
     /// Scriptable cameras' `SetRoll`, in radians, for those a script rolled.
     pub(crate) camera_rolls: FxHashMap<InstanceId, f32>,
+    /// Animators' tracks and the clips they play.
+    pub(crate) animation: crate::animation::Animations,
 }
 
 /// SpawnLocation, which the DOM indexes so a respawn needn't walk
@@ -391,6 +397,7 @@ impl World {
             effect_calls: Vec::new(),
             spawned: FxHashSet::default(),
             rigs: None,
+            animate: None,
             avatars: FxHashMap::default(),
             avatars_pending: FxHashSet::default(),
             client_players: FxHashSet::default(),
@@ -401,6 +408,7 @@ impl World {
             movement: Default::default(),
             interpolations: FxHashMap::default(),
             camera_rolls: FxHashMap::default(),
+            animation: Default::default(),
         }
     }
 
@@ -471,6 +479,7 @@ impl World {
         self.movement.forget(id);
         self.styles.forget(id);
         self.input.forget(id);
+        self.animation.forget(id);
     }
 
     /// The roll `camera` is drawn with (`Camera:SetRoll`), in radians.

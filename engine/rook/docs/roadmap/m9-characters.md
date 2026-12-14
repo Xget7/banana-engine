@@ -127,7 +127,7 @@ the packages, as it does the CoreScripts, and never ships them (decided
      changes and joint breaking; what removing the Neck does; regen rate.
    - *Done when*: conformance cases for damage and death pass, and a
      killed character falls apart and respawns as in Studio.
-6. **Animation**, enough for the Animate scripts: Animator (964 files),
+6. [**Animation**](../behavior/characters/animation.md), enough for the Animate scripts: Animator (964 files),
    `LoadAnimation`, `AnimationTrack` play, stop, fade, `AdjustSpeed`
    (1,172 files), `AdjustWeight`, `Looped`, priorities and blending (the
    Animate scripts rely on them so tool holds win over walking),

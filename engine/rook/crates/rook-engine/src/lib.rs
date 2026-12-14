@@ -5,6 +5,7 @@
 //! scripting world so script queries reach it). Servers simulate; clients
 //! only query theirs. See `docs/design/architecture/scripting.md#signals-and-scheduler-rook-luas-signal-and-scheduler` for the frame order.
 
+mod animate;
 mod bridges;
 mod building;
 mod chat;

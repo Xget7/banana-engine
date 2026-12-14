@@ -1,0 +1,30 @@
+//! The engine's animation step: once a frame, after
+//! `RunService.PreAnimation` and before physics, Animators move their
+//! tracks on and pose their rigs (creator-docs RunService.PreAnimation).
+
+use crate::Runtime;
+
+impl Runtime {
+    /// Step every Animator `dt` seconds, then fire what the tracks reached
+    /// (`KeyframeReached`, markers, `DidLoop`, `Stopped`, `Ended`).
+    ///
+    /// The joints' new `Transform`s go into the journal for physics and
+    /// drawing without firing `Changed` (Inference: as physics' writes).
+    pub fn step_animations(&self, dt: f64) {
+        let events = {
+            let mut w = self.world_mut();
+            if w.animation.is_idle() {
+                return;
+            }
+            let w = &mut *w;
+            crate::animation::step(&mut w.dom, &mut w.animation, dt)
+        };
+        if events.is_empty() {
+            return;
+        }
+        self.guarded(|| {
+            crate::api::methods::animation::fire_events(&self.lua, events);
+            crate::runtime::threads::drain_deferred(&self.lua);
+        });
+    }
+}

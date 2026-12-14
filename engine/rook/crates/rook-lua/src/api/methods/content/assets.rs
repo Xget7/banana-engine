@@ -39,6 +39,8 @@ pub struct AssetRequests {
 enum Waiter {
     LoadAsset(Thread),
     Require(i64),
+    /// An Animator's clip (`crate::animation`): no thread waits.
+    Animation(i64),
 }
 
 impl AssetRequests {
@@ -46,6 +48,11 @@ impl AssetRequests {
         self.next += 1;
         self.outbox.push((self.next, asset));
         self.waiting.insert(self.next, waiter);
+    }
+
+    /// Fetch an animation's asset for `crate::animation::loaded`.
+    pub(crate) fn queue_animation(&mut self, asset: i64) {
+        self.queue(asset, Waiter::Animation(asset));
     }
 }
 
@@ -148,6 +155,9 @@ pub(crate) fn deliver(lua: &Lua, request: u64, result: AssetModel) {
         return;
     };
     match waiter {
+        Waiter::Animation(id) => with_world(lua, |w| {
+            crate::animation::loaded(&mut w.dom, &mut w.animation, id, result.ok())
+        }),
         Waiter::LoadAsset(thread) => match result {
             Ok(model) => {
                 name_model(lua, model, "Model".into());

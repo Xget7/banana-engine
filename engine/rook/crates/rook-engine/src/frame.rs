@@ -10,7 +10,8 @@ impl DataModel {
     /// Run one frame.
     ///
     /// Order (Inference from the creator-docs task scheduler diagram):
-    /// legacy resumption (`wait`, `spawn`, `delay`), Stepped/PreSimulation,
+    /// legacy resumption (`wait`, `spawn`, `delay`), PreAnimation and the
+    /// Animators' step, Stepped/PreSimulation,
     /// [physics], PostSimulation, Heartbeat, `task` resumption; then, on a
     /// client, the render step and GUI layout, just before it's drawn.
     pub fn step(&mut self) {
@@ -48,6 +49,10 @@ impl DataModel {
         self.advance_sounds(dt);
         self.update_audio(dt);
         self.runtime.resume_due(Queue::Legacy);
+        // Animators pose their rigs after PreAnimation and before
+        // PreSimulation (Confirmed: creator-docs RunService.PreAnimation).
+        self.fire(rs, "PreAnimation", dt);
+        self.runtime.step_animations(dt);
         self.fire(rs, "Stepped", (now, dt));
         self.fire(rs, "PreSimulation", dt);
         self.simulate(dt);
