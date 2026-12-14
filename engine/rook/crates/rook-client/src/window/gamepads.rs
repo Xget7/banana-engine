@@ -6,6 +6,7 @@
 
 #[cfg(windows)]
 mod sony;
+#[cfg(any(windows, test))]
 mod sony_reports;
 mod system;
 

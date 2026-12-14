@@ -24,6 +24,10 @@ impl Model {
     /// The feature report (id, length) whose read makes a pad on
     /// Bluetooth send full reports, not the short ones it starts with:
     /// its calibration report.
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "only Windows opens pads over HID")
+    )]
     pub(super) fn full_reports_feature(self) -> (u8, usize) {
         match self {
             Self::DualShock4 => (0x02, 37),
@@ -143,6 +147,13 @@ mod tests {
         for (model, bluetooth, r) in cases {
             check(parse(model, bluetooth, &r).unwrap());
         }
+    }
+
+    #[test]
+    fn only_sonys_pads_are_models() {
+        assert_eq!(Model::of(0x09cc), Some(Model::DualShock4));
+        assert_eq!(Model::of(0x0df2), Some(Model::DualSense));
+        assert_eq!(Model::of(0x0268), None, "a DualShock 3");
     }
 
     #[test]
