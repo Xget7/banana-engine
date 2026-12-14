@@ -5,10 +5,17 @@
 -- EasingDirection). Easing curves are the standard formulas; their exact
 -- constants are Inference until checked against TweenService:GetValue in
 -- Studio. Tweens advance on Heartbeat (Inference).
+--
+-- Every playing tween is stepped from one Heartbeat connection, the newest
+-- first (the order a connection each ran them in), and a tween keeps its
+-- TweenInfo's values as plain fields: a place plays hundreds at once (a
+-- texture scrolling on every water part), and a connection each, read back
+-- from the TweenInfo each step, cost more than the stepping.
 
 local std = ...
 local set_internal, fire, new_instance = std.set_internal, std.fire, std.new_instance
 local error, typeof, type, pairs, next, setmetatable, math = std.error, std.typeof, std.type, std.pairs, std.next, std.setmetatable, std.math
+local pcall = pcall
 local heartbeat = std.heartbeat
 
 local PI = math.pi
@@ -93,18 +100,39 @@ local states = setmetatable({}, { __mode = "k" })
 local owners = setmetatable({}, { __mode = "k" })
 
 local PlaybackState = Enum.PlaybackState
+local DELAYED = PlaybackState.Delayed
+
+-- A tween's state: what it changes, and its TweenInfo's values (a
+-- TweenInfo never changes once made).
+local function newState(target, info, goals)
+	return {
+		target = target, goals = goals, state = PlaybackState.Begin,
+		time = info.Time, delay = info.DelayTime,
+		style = info.EasingStyle.Value, direction = info.EasingDirection.Value,
+		reverses = info.Reverses, repeatCount = info.RepeatCount,
+	}
+end
 
 local function setState(s, state)
 	s.state = state
+	s.delayed = state == DELAYED
 	if s.tween then
 		set_internal(s.tween, "PlaybackState", state)
 	end
 end
 
+-- The tweens playing, in the order they started; `false` where one stopped
+-- since the last step closed the gaps. `s.slot` is where `s` is.
+local playing = {}
+local gaps = 0
+-- The Heartbeat connection that steps them, held while any plays.
+local stepper
+
 local function stop(s)
-	if s.conn then
-		s.conn:Disconnect()
-		s.conn = nil
+	if s.slot then
+		playing[s.slot] = false
+		s.slot = nil
+		gaps += 1
 	end
 	for name in s.goals do
 		local byProp = owners[s.target]
@@ -127,39 +155,74 @@ end
 
 local function step(s, dt)
 	s.elapsed += dt
-	local info = s.info
-	if s.state == PlaybackState.Delayed then
-		if s.elapsed < info.DelayTime then
+	if s.delayed then
+		if s.elapsed < s.delay then
 			return
 		end
-		s.elapsed -= info.DelayTime
+		s.elapsed -= s.delay
 		setState(s, PlaybackState.Playing)
 	end
-	local time = info.Time
+	local time = s.time
 	local raw = if time > 0 then math.min(s.elapsed / time, 1) else 1
 	local alpha = if s.reversing then 1 - raw else raw
-	local eased = ease(info.EasingStyle.Value, info.EasingDirection.Value, alpha)
+	local eased = ease(s.style, s.direction, alpha)
+	local target, starts = s.target, s.starts
 	for name, goal in s.goals do
-		s.target[name] = lerp(s.starts[name], goal, eased)
+		target[name] = lerp(starts[name], goal, eased)
 	end
 	if raw < 1 then
 		return
 	end
 	-- One pass finished: reverse, repeat, or complete.
 	s.elapsed = 0
-	if info.Reverses and not s.reversing then
+	if s.reverses and not s.reversing then
 		s.reversing = true
 		return
 	end
 	s.reversing = false
-	if info.RepeatCount < 0 or s.repeats < info.RepeatCount then
+	if s.repeatCount < 0 or s.repeats < s.repeatCount then
 		s.repeats += 1
-		if info.DelayTime > 0 then
+		if s.delay > 0 then
 			setState(s, PlaybackState.Delayed)
 		end
 		return
 	end
 	finish(s, PlaybackState.Completed)
+end
+
+-- Step every tween that was playing when the Heartbeat fired, the newest
+-- first: one that starts during the step waits for the next, and one that
+-- stops is passed over. A tween whose step fails (a property that refuses
+-- the value) says so and keeps playing, without holding up the others.
+local function stepAll(dt)
+	for i = #playing, 1, -1 do
+		local s = playing[i]
+		if s then
+			local ok, problem = pcall(step, s, dt)
+			if not ok then
+				task.spawn(error, problem, 0)
+			end
+		end
+	end
+	if gaps > 0 then
+		local kept = 0
+		for i = 1, #playing do
+			local s = playing[i]
+			if s then
+				kept += 1
+				playing[kept] = s
+				s.slot = kept
+			end
+		end
+		for i = #playing, kept + 1, -1 do
+			playing[i] = nil
+		end
+		gaps = 0
+	end
+	if #playing == 0 and stepper then
+		stepper:Disconnect()
+		stepper = nil
+	end
 end
 
 local function play(s)
@@ -186,12 +249,14 @@ local function play(s)
 			byProp[name] = s
 		end
 	end
-	setState(s, if s.info.DelayTime > 0 and s.elapsed == 0 and s.state ~= PlaybackState.Paused
+	setState(s, if s.delay > 0 and s.elapsed == 0 and s.state ~= PlaybackState.Paused
 		then PlaybackState.Delayed
 		else PlaybackState.Playing)
-	s.conn = heartbeat:Connect(function(dt)
-		step(s, dt)
-	end)
+	s.slot = #playing + 1
+	playing[s.slot] = s
+	if not stepper then
+		stepper = heartbeat:Connect(stepAll)
+	end
 end
 
 local tween = {}
@@ -227,7 +292,9 @@ function tween.create(count, instance, info, goals)
 	local t = new_instance("Tween")
 	set_internal(t, "Instance", instance)
 	set_internal(t, "TweenInfo", info)
-	states[t] = { tween = t, target = instance, info = info, goals = copy, state = PlaybackState.Begin }
+	local s = newState(instance, info, copy)
+	s.tween = t
+	states[t] = s
 	return t
 end
 
@@ -274,7 +341,7 @@ function tween.gui(object, goals, direction, style, time, override, callback)
 		finish(running, PlaybackState.Cancelled)
 	end
 	local info = TweenInfo.new(time or 1, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out)
-	local s = { target = object, info = info, goals = goals, state = PlaybackState.Begin }
+	local s = newState(object, info, goals)
 	s.done = function(state)
 		if guiTweens[object] == s then
 			guiTweens[object] = nil

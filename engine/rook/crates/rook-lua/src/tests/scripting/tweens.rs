@@ -108,3 +108,89 @@ fn tweens_cancel_and_override() {
         ],
     );
 }
+
+/// Tweens playing together are stepped by one connection: each reaches its
+/// goal, one that stops or starts while they're stepped leaves the others
+/// alone, and one whose property refuses the value says so each step
+/// without holding the rest up.
+#[test]
+fn tweens_play_together() {
+    let out = run(
+        r#"
+        local TweenService = game:GetService("TweenService")
+        local quick = TweenInfo.new(0.2, Enum.EasingStyle.Linear)
+        local parts, tweens = {}, {}
+        for i = 1, 5 do
+            parts[i] = Instance.new("Part")
+            parts[i].Transparency = 0
+            -- The fourth takes twice as long, so it's half way when the others end.
+            local info = if i == 4 then TweenInfo.new(0.4, Enum.EasingStyle.Linear) else quick
+            tweens[i] = TweenService:Create(parts[i], info, { Transparency = 1 })
+        end
+        local late = Instance.new("Part")
+        late.Reflectance = 0
+        local last = TweenService:Create(late, quick, { Reflectance = 1 })
+        -- The second, as it ends, stops the fourth and starts another.
+        tweens[2].Completed:Connect(function()
+            tweens[4]:Cancel()
+            last:Play()
+            print("started", last.PlaybackState, late.Reflectance)
+        end)
+        -- A property that can't be written: its tween fails every step.
+        local stuck = TweenService:Create(Instance.new("Part"), TweenInfo.new(0.1), { Mass = 5 })
+        stuck:Play()
+        for i = 1, 5 do tweens[i]:Play() end
+        task.wait(0.3)
+        for i = 1, 5 do
+            print(i, tweens[i].PlaybackState, math.round(parts[i].Transparency * 10) / 10)
+        end
+        last.Completed:Wait()
+        print("last", last.PlaybackState, late.Reflectance)
+        "#,
+        60,
+    );
+    let (failures, lines): (Vec<_>, Vec<_>) = out.iter().partition(|l| l.starts_with("ERR "));
+    assert_eq!(
+        lines.iter().map(|l| l.as_str()).collect::<Vec<_>>(),
+        [
+            "started Enum.PlaybackState.Playing 0",
+            "1 Enum.PlaybackState.Completed 1",
+            "2 Enum.PlaybackState.Completed 1",
+            "3 Enum.PlaybackState.Completed 1",
+            "4 Enum.PlaybackState.Cancelled 0.5",
+            "5 Enum.PlaybackState.Completed 1",
+            "last Enum.PlaybackState.Completed 1",
+        ]
+    );
+    assert!(failures.len() > 1, "the stuck tween fails each step: {out:?}");
+}
+
+/// However many tweens play, Heartbeat holds one connection for them all,
+/// and none once the last has stopped. A connection each ran a handler
+/// thread a tween a step, which a place playing hundreds at once (a
+/// texture scrolling on every water part) paid for on every step.
+#[test]
+fn playing_tweens_share_one_connection() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local TweenService = game:GetService("TweenService")
+        for i = 1, 50 do
+            TweenService:Create(Instance.new("Part"), TweenInfo.new(0.1), { Transparency = 1 }):Play()
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    let connections = || {
+        let rs = rt.world().dom.find_service("RunService").unwrap();
+        let heartbeat = crate::runtime::signal::SignalKey::event(rs, "Heartbeat");
+        rt.world_mut().signals.take_handlers(&heartbeat).len()
+    };
+    assert_eq!(connections(), 1);
+    for _ in 0..12 {
+        step(&rt);
+    }
+    assert_eq!(connections(), 0, "every tween finished");
+}
