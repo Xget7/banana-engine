@@ -20,6 +20,7 @@ cd host
 export ROOK_BUILD_CONFIG="$lab/rook-offline.toml"
 build_args=()
 if [ "${REPLAY:-0}" = 1 ]; then build_args+=(--features replay); fi
+if [ "${VISIBILITY:-0}" = 1 ]; then build_args+=(--features rook-render/visibility-lab); fi
 cargo build ${build_args[@]+"${build_args[@]}"} --offline --locked --manifest-path "$lab/draw/Cargo.toml" --release --target-dir "$PWD/target" --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir "$out" target/wasm32-unknown-unknown/release/draw.wasm
 cd "$out"
@@ -28,7 +29,7 @@ import {initSync} from './draw.js';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const wasm = initSync({module:readFileSync('draw_bg.wasm')});
-for (const method of ['camera','frame','resize','stats']) assert.equal(typeof wasm['view_'+method], 'function');
+for (const method of ['camera','frame','resize','stats','stage','enable_interactive','backlogged']) assert.equal(typeof wasm['view_'+method], 'function');
 console.log('Renderer instantiated and View exports verified');
 JS
 if [ "${REPLAY:-0}" = 1 ]; then node "$lab/render-lab/seal.mjs"; fi

@@ -59,6 +59,27 @@ const full = (r) => r.mode === 'full' && valid(r) && r.wall.p50 > 0;
 const clean = (r) =>
   [r.content, r.atStart].every((c) => c?.failed === 0 && c.pending === 0 && c.cancelled === 0);
 const stable = (xs) => Math.max(...xs) / Math.min(...xs) <= 1.15;
+// Diagnostic only. The promotion gate below still requires all counters
+// to match. A visibility experiment must explain every removed primitive
+// while preserving camera, scene, quality settings and exact output pixels.
+export function visibilityEvidence(control, candidate) {
+  if (!full(control) || !full(candidate) || !same(signature(control), signature(candidate)))
+    return { error: 'Visibility comparison requires matching full-resolution runs' };
+  const frames = candidate.checkpoints.map((point, i) => {
+    const { mainTriangles, shadowTriangles, ...image } = point;
+    const { mainTriangles: main, shadowTriangles: shadow, ...before } = control.checkpoints[i];
+    const removed = [+main - +mainTriangles, +shadow - +shadowTriangles];
+    return {
+      index: point.index,
+      identical: same(before, image),
+      nonIncreasing: removed.every((n) => Number.isSafeInteger(n) && n >= 0),
+      mainRemoved: removed[0],
+      shadowRemoved: removed[1],
+    };
+  });
+  return { completeWorld: clean(control) && clean(candidate), frames };
+}
+
 export function compare(pairs) {
   if (pairs.length !== 6 || !pairs.every((p) => p.length === 2 && p.every(full)))
     return { decision: 'invalid', reason: 'need six complete full-resolution pairs' };

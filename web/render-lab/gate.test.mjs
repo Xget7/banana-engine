@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { describe } from '../perf.js';
-import { calibrate, compare, diagnose, pixelDiff } from './gate.mjs';
+import { calibrate, compare, diagnose, pixelDiff, visibilityEvidence } from './gate.mjs';
 import { summarizeLive } from './live.mjs';
 import { rejection } from './stop.mjs';
 
@@ -179,4 +179,26 @@ test('a possible success must finish even when the first pair misses aggregate b
   assert.equal(compare(data).decision, 'verify-live');
   assert.equal(rejection([trial(20), trial(23)], []), undefined);
   assert.equal(rejection([trial(20), trial(24)], []), 'stableMedians');
+});
+
+test('visibility evidence isolates saved work and never relaxes promotion', () => {
+  const suite = pairs();
+  const [a, b] = suite[0];
+  b.checkpoints[0].mainTriangles--;
+  assert.deepEqual(visibilityEvidence(a, b).frames[0], {
+    index: 0,
+    identical: true,
+    nonIncreasing: true,
+    mainRemoved: 1,
+    shadowRemoved: 0,
+  });
+  assert.equal(compare(suite).decision, 'hold');
+  b.checkpoints[1].shadowTriangles++;
+  assert.equal(visibilityEvidence(a, b).frames[1].nonIncreasing, false);
+  b.checkpoints[2].rgba = 'f'.repeat(64);
+  assert.equal(visibilityEvidence(a, b).frames[2].identical, false);
+  b.checkpoints[0].camera[0]++;
+  assert.equal(visibilityEvidence(a, b).frames[0].identical, false);
+  b.tape = 'd'.repeat(64);
+  assert.match(visibilityEvidence(a, b).error, /matching/);
 });

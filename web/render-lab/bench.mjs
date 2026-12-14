@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, release, totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { openTab, rgba } from '../tab.mjs';
-import { calibrate, compare, diagnose, pixelDiff } from './gate.mjs';
+import { calibrate, compare, diagnose, pixelDiff, visibilityEvidence } from './gate.mjs';
 
 import { monitor, quiet } from './host.mjs';
 import { rejection } from './stop.mjs';
@@ -170,7 +170,19 @@ result ??= {
 };
 writeFileSync(
   report,
-  JSON.stringify({ runs, result, totalMs: performance.now() - started }, null, 2),
+  JSON.stringify(
+    {
+      runs,
+      result,
+      visibility:
+        process.env.VISIBILITY === '1'
+          ? pairs.map(([control, test]) => visibilityEvidence(control, test))
+          : undefined,
+      totalMs: performance.now() - started,
+    },
+    null,
+    2,
+  ),
   { flag: 'wx' },
 );
 console.log(result);
