@@ -32,6 +32,10 @@ type ShapeKey = (usize, [u32; 3]);
 /// What identifies a blob: a shared one's hash, another's bytes.
 type BlobKey = Arc<[u8]>;
 
+/// A shape as [`Shared`] keeps it: the geometry it was built from, and
+/// the shape, neither kept alive.
+type WeakShape = (Weak<SavedCollision>, Option<Weak<dyn Shape>>);
+
 #[derive(Default)]
 pub(crate) struct SavedShapes {
     /// Geometry decoded so far, by its blob: copies of a part share it.
@@ -53,7 +57,7 @@ struct Shared {
     decoded: FxHashMap<BlobKey, Weak<SavedCollision>>,
     /// The geometry's `Weak` keeps the key's address from being reused. No
     /// shape is a block, or geometry with nothing solid in it.
-    shapes: FxHashMap<ShapeKey, (Weak<SavedCollision>, Option<Weak<dyn Shape>>)>,
+    shapes: FxHashMap<ShapeKey, WeakShape>,
     /// How many entries the two hold before the dead ones are dropped.
     sweep_at: usize,
 }
