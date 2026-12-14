@@ -7,6 +7,7 @@ mod inputs;
 mod passes;
 mod pipelines;
 mod readback;
+mod scene_target;
 mod setup;
 mod stats;
 mod timing;
@@ -32,6 +33,8 @@ use draws::worlds::World;
 use passes::tonemap::{FRAME_FORMAT, Tonemap};
 use passes::transparent::TransparentParts;
 use passes::viewports::Viewports;
+pub use scene_target::Antialiasing;
+pub(crate) use scene_target::SceneTarget;
 pub(crate) use setup::adapter;
 
 /// Water's phase wraps here: a whole number of its 25 normal frames'
@@ -47,6 +50,8 @@ pub struct Renderer {
     /// The GPU, its backend and driver, for logs and crash reports.
     gpu: String,
     color_format: wgpu::TextureFormat,
+    /// What the main pass and the ViewportFrames' pictures draw into.
+    scene_target: SceneTarget,
     /// See [`UploadContext::view_formats`].
     view_formats: bool,
     /// See [`UploadContext::block_compression`].
@@ -115,8 +120,8 @@ pub struct Renderer {
     /// speed changes (observed: Studio's water stops where it is at speed
     /// 0 and goes on from there), wrapped at [`WATER_PHASE_PERIOD`].
     pub(crate) water_phase: f64,
-    /// The depth target, its view, a depth-only view the post passes
-    /// read, and its size.
+    /// The depth target (with the scene's samples), its view, a
+    /// depth-only view the Highlight and post passes read, and its size.
     depth: Option<(
         wgpu::Texture,
         wgpu::TextureView,

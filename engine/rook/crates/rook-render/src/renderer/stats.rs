@@ -45,4 +45,10 @@ impl Renderer {
     pub fn color_format(&self) -> wgpu::TextureFormat {
         self.color_format
     }
+
+    /// How the scene's edges are smoothed: what was asked for, where the
+    /// adapter could.
+    pub fn antialiasing(&self) -> Antialiasing {
+        self.scene_target.antialiasing()
+    }
 }

@@ -201,14 +201,15 @@ impl HighlightParts {
 }
 
 /// A mask pipeline: each part's Highlight number where it covers, over
-/// everything (`on_top`) or only where nothing nearer is drawn.
+/// everything (`on_top`) or only where nothing nearer is drawn, tested
+/// against the main pass's depth (`scene`'s), sample by sample.
 pub(crate) fn pipeline(
     device: &wgpu::Device,
     globals: &wgpu::BindGroupLayout,
     shader: &wgpu::ShaderModule,
     buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
-    on_top: bool,
-    cull: Option<wgpu::Face>,
+    (on_top, cull): (bool, Option<wgpu::Face>),
+    scene: SceneTarget,
 ) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("rook highlights"),
@@ -229,10 +230,11 @@ pub(crate) fn pipeline(
             ..Default::default()
         },
         depth_stencil: Some(wgpu::DepthStencilState {
-            format: main_depth_format(device),
+            format: scene.depth,
             depth_write_enabled: Some(false),
             // The part's own surface ties with the depth it left (the same
-            // vertices through the same invariant maths).
+            // vertices through the same invariant maths, at the same
+            // samples).
             depth_compare: Some(if on_top {
                 wgpu::CompareFunction::Always
             } else {
@@ -241,7 +243,7 @@ pub(crate) fn pipeline(
             stencil: Default::default(),
             bias: Default::default(),
         }),
-        multisample: Default::default(),
+        multisample: scene.multisample(),
         fragment: Some(wgpu::FragmentState {
             module: shader,
             entry_point: Some("fs_highlight"),

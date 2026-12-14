@@ -20,7 +20,11 @@ struct Params {
 // Linear, clamped to the edge.
 @group(0) @binding(3) var bilinear: sampler;
 @group(0) @binding(4) var<uniform> params: Params;
-// The main pass's depth: reverse Z, the sky at 0.
+// The main pass's depth: reverse Z, the sky at 0. With several samples a
+// pixel, the first stands for the pixel (`textureLoad(depth, p, 0)`).
+@if(multisampled)
+@group(0) @binding(5) var depth: texture_depth_multisampled_2d;
+@else
 @group(0) @binding(5) var depth: texture_depth_2d;
 
 struct Full {

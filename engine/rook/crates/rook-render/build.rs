@@ -1,7 +1,9 @@
 //! Builds the shaders: the WESL modules in `src/shaders` linked into one
 //! WGSL source per entry module, for each way draws reach their images
-//! (`image_table` on or off). Each source is checked with naga here, and
-//! an error is reported at the file and line it came from.
+//! (`image_table` on or off), and for the passes reading the main pass's
+//! targets, for each way it draws them (`multisampled` on or off). Each
+//! source is checked with naga here, and an error is reported at the file
+//! and line it came from.
 
 use std::error::Error;
 use std::ops::Range;
@@ -26,15 +28,29 @@ const ENTRIES: [&str; 11] = [
     "gui/world_gui",
 ];
 
+/// The entry modules reading the main pass's targets, linked a second
+/// time with `multisampled` on (artifacts ending `_ms`) for a scene drawn
+/// with several samples a pixel.
+const MULTISAMPLED: [&str; 2] = ["tonemap", "post/post"];
+
 fn main() {
     // Not `CompileResult::emit_rerun_if_changed`: it names each module's
     // `.wesl` as well as its `.wgsl`, and a file cargo can't find reruns
     // this script, so every build recompiled this crate and all above it.
     println!("cargo::rerun-if-changed=src/shaders");
     for entry in ENTRIES {
-        for table in [false, true] {
+        let samples: &[bool] = if MULTISAMPLED.contains(&entry) {
+            &[false, true]
+        } else {
+            &[false]
+        };
+        for (table, multisampled) in [false, true]
+            .into_iter()
+            .flat_map(|t| samples.iter().map(move |&m| (t, m)))
+        {
             let mut options = CompileOptions::default();
             options.features.set("image_table", table);
+            options.features.set("multisampled", multisampled);
             // The package is all of src/shaders, whichever folder the
             // entry is in, so package:: imports mean the same everywhere.
             let module = ModulePath::new(
@@ -46,11 +62,11 @@ fn main() {
                 .unwrap_or_else(|e| panic!("{e}"));
             check(&result, entry);
             let name = entry.rsplit('/').next().unwrap_or(entry);
-            let artifact = if table {
-                format!("{name}_table")
-            } else {
-                name.to_string()
-            };
+            let artifact = format!(
+                "{name}{}{}",
+                if table { "_table" } else { "" },
+                if multisampled { "_ms" } else { "" }
+            );
             result.write_artifact(&artifact);
         }
     }

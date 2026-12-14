@@ -6,6 +6,7 @@ use rook_types::{NormalDetail, SurfacePattern};
 
 use super::*;
 
+mod edges;
 mod glass;
 mod gui;
 mod images;

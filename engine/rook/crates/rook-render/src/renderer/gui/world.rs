@@ -134,6 +134,8 @@ pub(crate) struct WorldGui {
     tested: wgpu::RenderPipeline,
     on_top: wgpu::RenderPipeline,
     shader: wgpu::ShaderModule,
+    /// What the pipelines draw into: the main pass's targets.
+    scene: SceneTarget,
     /// Group 3: the light group's entries, then the canvases' frames and
     /// what runs draw with. Groups 0 to 2 are the parts', so drawing
     /// canvases among the transparent parts leaves the parts' images
@@ -168,6 +170,7 @@ impl WorldGui {
         layouts: BindLayouts<'_>,
         table: bool,
         (glyphs, ramps): (&wgpu::TextureView, &wgpu::TextureView),
+        scene: SceneTarget,
     ) -> Self {
         let texture = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -211,11 +214,12 @@ impl WorldGui {
             label: Some("rook world gui"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
-        let [tested, on_top] = pipelines(device, layouts, &group_layout, &shader);
+        let [tested, on_top] = pipelines(device, layouts, &group_layout, &shader, scene);
         Self {
             tested,
             on_top,
             shader,
+            scene,
             group_layout,
             glyphs: glyphs.clone(),
             ramps: ramps.clone(),
@@ -235,6 +239,12 @@ impl WorldGui {
     /// Make the pipelines again for the parts' new image layout (the
     /// table grew).
     pub(crate) fn rebuild(&mut self, device: &wgpu::Device, layouts: BindLayouts<'_>) {
-        [self.tested, self.on_top] = pipelines(device, layouts, &self.group_layout, &self.shader);
+        [self.tested, self.on_top] = pipelines(
+            device,
+            layouts,
+            &self.group_layout,
+            &self.shader,
+            self.scene,
+        );
     }
 }

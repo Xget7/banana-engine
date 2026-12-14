@@ -330,8 +330,7 @@ pub(crate) fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     shader: &wgpu::ShaderModule,
-    color_format: wgpu::TextureFormat,
-    depth_format: wgpu::TextureFormat,
+    scene: SceneTarget,
 ) -> wgpu::RenderPipeline {
     let attrs = wgpu::vertex_attr_array![
         0 => Float32x3, 1 => Float32x2, 2 => Float32x4, 3 => Float32, 4 => Float32, 5 => Uint32,
@@ -347,22 +346,23 @@ pub(crate) fn pipeline(
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &attrs,
         }],
-        (color_format, depth_format),
+        scene,
         wgpu::CompareFunction::Greater,
     )
 }
 
-/// A pipeline drawing over the frame as particles do: premultiplied color
-/// added to what's behind, which is dimmed by the coverage in alpha; depth
-/// compared by `depth_compare`, not written; both sides drawn. `entries`
-/// are the shader and its vertex and fragment entry points.
+/// A pipeline drawing over the scene's frame as particles do:
+/// premultiplied color added to what's behind, which is dimmed by the
+/// coverage in alpha; depth compared by `depth_compare`, not written; both
+/// sides drawn. `entries` are the shader and its vertex and fragment entry
+/// points.
 pub(crate) fn blended_pipeline(
     device: &wgpu::Device,
     label: &str,
     layout: &wgpu::PipelineLayout,
     (shader, vertex, fragment): (&wgpu::ShaderModule, &str, &str),
     buffers: &[wgpu::VertexBufferLayout<'_>],
-    (color_format, depth_format): (wgpu::TextureFormat, wgpu::TextureFormat),
+    scene: SceneTarget,
     depth_compare: wgpu::CompareFunction,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -376,19 +376,19 @@ pub(crate) fn blended_pipeline(
         },
         primitive: Default::default(),
         depth_stencil: Some(wgpu::DepthStencilState {
-            format: depth_format,
+            format: scene.depth,
             depth_write_enabled: Some(false),
             depth_compare: Some(depth_compare),
             stencil: Default::default(),
             bias: Default::default(),
         }),
-        multisample: Default::default(),
+        multisample: scene.multisample(),
         fragment: Some(wgpu::FragmentState {
             module: shader,
             entry_point: Some(fragment),
             compilation_options: Default::default(),
             targets: &[Some(wgpu::ColorTargetState {
-                format: color_format,
+                format: scene.color,
                 blend: Some(wgpu::BlendState {
                     color: wgpu::BlendComponent {
                         src_factor: wgpu::BlendFactor::One,

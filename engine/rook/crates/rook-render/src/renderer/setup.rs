@@ -18,13 +18,29 @@ pub(crate) fn adapter(
 
 impl Renderer {
     /// Create a renderer drawing into `color_format` targets, on a device
-    /// made from `adapter`.
+    /// made from `adapter`, one sample a pixel.
     pub fn new(
         adapter: &wgpu::Adapter,
         device: wgpu::Device,
         queue: wgpu::Queue,
         color_format: wgpu::TextureFormat,
     ) -> Self {
+        Self::with_antialiasing(adapter, device, queue, color_format, Antialiasing::Off)
+    }
+
+    /// Create a renderer drawing into `color_format` targets, on a device
+    /// made from `adapter`, its scene smoothed by `antialiasing` where the
+    /// adapter can ([`Renderer::antialiasing`] says what it got). Fixed
+    /// for the renderer's life: every pipeline drawing the scene is made
+    /// for its samples.
+    pub fn with_antialiasing(
+        adapter: &wgpu::Adapter,
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        color_format: wgpu::TextureFormat,
+        antialiasing: Antialiasing,
+    ) -> Self {
+        let scene_target = SceneTarget::new(adapter, &device, antialiasing);
         let view_formats = adapter
             .get_downlevel_capabilities()
             .flags
@@ -77,7 +93,7 @@ impl Renderer {
         let lights = GpuLights::new(&device);
         let pipelines = Pipelines::new(
             &device,
-            FRAME_FORMAT,
+            scene_target,
             BindLayouts {
                 globals: &layout,
                 main: &main_layout,
@@ -132,8 +148,8 @@ impl Renderer {
             "{} ({:?}, driver {} {})",
             info.name, info.backend, info.driver, info.driver_info
         );
-        let tonemap = Tonemap::new(&device, color_format);
-        let post = crate::renderer::passes::post::Post::new(&device);
+        let tonemap = Tonemap::new(&device, color_format, scene_target);
+        let post = crate::renderer::passes::post::Post::new(&device, scene_target);
         let scatter = crate::batch::scatter::Scatter::new(&device);
         let gui = GuiPass::new(
             &device,
@@ -145,12 +161,14 @@ impl Renderer {
                 lights: &lights.layout,
             },
             table.is_some(),
+            scene_target,
         );
         let mut renderer = Self {
             gpu,
             device,
             queue,
             color_format,
+            scene_target,
             view_formats,
             block_compression,
             pipelines,
@@ -257,20 +275,33 @@ impl Renderer {
         Self::headless_with(Self::device_descriptor)
     }
 
+    /// A renderer without a window, its scene smoothed by `antialiasing`.
+    pub fn headless_antialiased(antialiasing: Antialiasing) -> Result<Self, RenderError> {
+        Self::headless_on(Self::device_descriptor, antialiasing)
+    }
+
     /// A renderer without a window on a device `descriptor` asks for.
     pub(crate) fn headless_with(
         descriptor: impl FnOnce(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>,
+    ) -> Result<Self, RenderError> {
+        Self::headless_on(descriptor, Antialiasing::Off)
+    }
+
+    fn headless_on(
+        descriptor: impl FnOnce(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>,
+        antialiasing: Antialiasing,
     ) -> Result<Self, RenderError> {
         let instance =
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
         let adapter = adapter(&instance, None)?;
         let (device, queue) = pollster::block_on(adapter.request_device(&descriptor(&adapter)))
             .map_err(|e| RenderError::Device(e.to_string()))?;
-        Ok(Self::new(
+        Ok(Self::with_antialiasing(
             &adapter,
             device,
             queue,
             wgpu::TextureFormat::Rgba8UnormSrgb,
+            antialiasing,
         ))
     }
 }

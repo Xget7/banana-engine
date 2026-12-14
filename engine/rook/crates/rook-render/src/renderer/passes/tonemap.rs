@@ -35,11 +35,22 @@ struct ToneUniform {
 /// same encoding without its banding.
 pub(crate) const FRAME_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
+/// The targets a frame draws: the frame, which the main pass draws (or,
+/// with samples, resolves its samples into), the Highlight mask (with the
+/// scene's samples, as the depth it's tested against) and the GUI layer.
+#[derive(Debug, Clone)]
+pub(crate) struct FrameViews {
+    pub(crate) frame: wgpu::TextureView,
+    /// The main pass's samples, with more than one a pixel; kept only
+    /// until the pass resolves them.
+    pub(crate) samples: Option<wgpu::TextureView>,
+    pub(crate) mask: wgpu::TextureView,
+    pub(crate) gui: wgpu::TextureView,
+}
+
 #[derive(Debug)]
 struct Frame {
-    view: wgpu::TextureView,
-    mask: wgpu::TextureView,
-    gui: wgpu::TextureView,
+    views: FrameViews,
     /// The bind group reading them and the post passes' views, with the
     /// number of those views ([`Post::views_changed`]).
     group: Option<(wgpu::BindGroup, u64)>,
@@ -52,13 +63,18 @@ pub(crate) struct Tonemap {
     layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
     sampler: wgpu::Sampler,
-    /// The frame's and the Highlight mask's views, their size, and the
-    /// bind group reading them.
+    /// What the main pass draws into.
+    scene: SceneTarget,
+    /// The frame's targets, their size, and the bind group reading them.
     frame: Option<Frame>,
 }
 
 impl Tonemap {
-    pub(crate) fn new(device: &wgpu::Device, color_format: wgpu::TextureFormat) -> Self {
+    pub(crate) fn new(
+        device: &wgpu::Device,
+        color_format: wgpu::TextureFormat,
+        scene: SceneTarget,
+    ) -> Self {
         // Bloom, the SunRays and Blur's picture, smaller than the frame and
         // read between their texels.
         let post_view = |binding| wgpu::BindGroupLayoutEntry {
@@ -100,7 +116,7 @@ impl Tonemap {
                     ty: wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Uint,
                         view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
+                        multisampled: scene.multisampled(),
                     },
                     count: None,
                 },
@@ -125,9 +141,14 @@ impl Tonemap {
                 },
             ],
         });
+        let source = if scene.multisampled() {
+            include_wesl!("tonemap_ms")
+        } else {
+            include_wesl!("tonemap")
+        };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("rook tone"),
-            source: wgpu::ShaderSource::Wgsl(include_wesl!("tonemap").into()),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("rook tone"),
@@ -176,22 +197,18 @@ impl Tonemap {
             layout,
             uniform,
             sampler,
+            scene,
             frame: None,
         }
     }
 
-    /// The frame, the Highlight mask and the GUI layer for a `width` ×
-    /// `height` target, made again when the size changes.
-    pub(crate) fn frame(
-        &mut self,
-        device: &wgpu::Device,
-        width: u32,
-        height: u32,
-    ) -> (wgpu::TextureView, wgpu::TextureView, wgpu::TextureView) {
+    /// The frame's targets for a `width` × `height` target, made again
+    /// when the size changes.
+    pub(crate) fn frame(&mut self, device: &wgpu::Device, width: u32, height: u32) -> FrameViews {
         if let Some(f) = &self.frame
             && f.size == (width, height)
         {
-            return (f.view.clone(), f.mask.clone(), f.gui.clone());
+            return f.views.clone();
         }
         let texture = |label, format| {
             device
@@ -212,17 +229,33 @@ impl Tonemap {
                 })
                 .create_view(&Default::default())
         };
-        let view = texture("rook frame", FRAME_FORMAT);
-        let mask = texture("rook highlight mask", MASK_FORMAT);
-        let gui = texture("rook gui layer", GUI_FORMAT);
+        let scene = self.scene;
+        let sampled = |label, format, usage| {
+            (scene.texture(device, label, format, (width, height), usage))
+                .create_view(&Default::default())
+        };
+        let views = FrameViews {
+            frame: texture("rook frame", FRAME_FORMAT),
+            samples: (scene.multisampled()).then(|| {
+                sampled(
+                    "rook frame samples",
+                    FRAME_FORMAT,
+                    wgpu::TextureUsages::empty(),
+                )
+            }),
+            mask: sampled(
+                "rook highlight mask",
+                MASK_FORMAT,
+                wgpu::TextureUsages::TEXTURE_BINDING,
+            ),
+            gui: texture("rook gui layer", GUI_FORMAT),
+        };
         self.frame = Some(Frame {
-            view: view.clone(),
-            mask: mask.clone(),
-            gui: gui.clone(),
+            views: views.clone(),
             group: None,
             size: (width, height),
         });
-        (view, mask, gui)
+        views
     }
 
     /// Bind the frame's views with the post passes' `views` (numbered
@@ -248,13 +281,13 @@ impl Tonemap {
             label: Some("rook tone"),
             layout: &self.layout,
             entries: &[
-                view(0, &frame.view),
+                view(0, &frame.views.frame),
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: self.uniform.as_entire_binding(),
                 },
-                view(2, &frame.mask),
-                view(3, &frame.gui),
+                view(2, &frame.views.mask),
+                view(3, &frame.views.gui),
                 view(4, &post.bloom),
                 view(5, &post.rays),
                 view(6, &post.blur),

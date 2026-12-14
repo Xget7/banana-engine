@@ -157,8 +157,7 @@ pub(crate) fn pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     shader: &wgpu::ShaderModule,
-    color_format: wgpu::TextureFormat,
-    depth_format: wgpu::TextureFormat,
+    scene: SceneTarget,
 ) -> wgpu::RenderPipeline {
     let attrs = wgpu::vertex_attr_array![
         0 => Float32x3, 1 => Float32x2, 2 => Float32x4, 3 => Float32, 4 => Uint32, 5 => Float32,
@@ -174,7 +173,7 @@ pub(crate) fn pipeline(
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &attrs,
         }],
-        (color_format, depth_format),
+        scene,
         wgpu::CompareFunction::Greater,
     )
 }

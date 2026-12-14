@@ -41,11 +41,14 @@ struct ViewportWorld {
     stale: bool,
 }
 
-/// What a frame's world is drawn into, at its size.
+/// What a frame's world is drawn into, at its size, with the scene's
+/// samples: the picture the GUI draws, its samples (with more than one a
+/// pixel, resolved into it) and the depth.
 #[derive(Debug)]
 struct Picture {
     size: [u32; 2],
     color: wgpu::TextureView,
+    samples: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
     globals: wgpu::Buffer,
     globals_group: wgpu::BindGroup,
@@ -215,6 +218,17 @@ impl Renderer {
                 resource: globals.as_entire_binding(),
             }],
         });
+        let scene = self.scene_target;
+        let sampled = |label, format| {
+            (scene.texture(
+                &self.device,
+                label,
+                format,
+                (width, height),
+                wgpu::TextureUsages::empty(),
+            ))
+            .create_view(&Default::default())
+        };
         Picture {
             size: [width, height],
             color: target(
@@ -222,11 +236,9 @@ impl Renderer {
                 FRAME_FORMAT,
                 attachment | wgpu::TextureUsages::TEXTURE_BINDING,
             ),
-            depth: target(
-                "rook viewport depth",
-                main_depth_format(&self.device),
-                attachment,
-            ),
+            samples: (scene.multisampled())
+                .then(|| sampled("rook viewport picture samples", FRAME_FORMAT)),
+            depth: sampled("rook viewport depth", scene.depth),
             globals,
             globals_group,
         }
@@ -250,34 +262,31 @@ impl Renderer {
             // The picture holds light as the frame does, sqrt(units / 4):
             // half the value the GUI shows (`gui_paint`).
             let [r, g, b, a] = look.background.map(f64::from);
+            let background = wgpu::Color {
+                r: r * 0.5,
+                g: g * 0.5,
+                b: b * 0.5,
+                a,
+            };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("rook viewport"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &picture.color,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: r * 0.5,
-                            g: g * 0.5,
-                            b: b * 0.5,
-                            a,
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
+                color_attachments: &[Some(SceneTarget::color_attachment(
+                    &picture.color,
+                    picture.samples.as_ref(),
+                    background,
+                ))],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &picture.depth,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0.0),
                         store: wgpu::StoreOp::Discard,
                     }),
-                    stencil_ops: main_depth_format(&self.device)
-                        .has_stencil_aspect()
-                        .then_some(wgpu::Operations {
+                    stencil_ops: (self.scene_target.depth).has_stencil_aspect().then_some(
+                        wgpu::Operations {
                             load: wgpu::LoadOp::Clear(0),
                             store: wgpu::StoreOp::Discard,
-                        }),
+                        },
+                    ),
                 }),
                 timestamp_writes: None,
                 occlusion_query_set: None,

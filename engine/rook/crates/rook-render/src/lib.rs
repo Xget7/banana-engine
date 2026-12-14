@@ -44,7 +44,7 @@ use batch::*;
 use gpu::pool::{GpuMesh, MeshPool};
 use gpu::*;
 
-pub use renderer::Renderer;
+pub use renderer::{Antialiasing, Renderer};
 pub use window_surface::WindowSurface;
 
 /// The shadow map's depth, and the main pass's where the device has no

@@ -87,10 +87,12 @@ pub(crate) struct Pipelines {
 }
 
 impl Pipelines {
-    /// Pipelines drawing into a `frame_format` frame (`tonemap.rs`).
+    /// Pipelines drawing the scene into `scene`'s frame and depth
+    /// (`tonemap.rs`); the shadow map's and the Highlight mask's have
+    /// their own.
     pub(crate) fn new(
         device: &wgpu::Device,
-        frame_format: wgpu::TextureFormat,
+        scene: SceneTarget,
         layouts: BindLayouts<'_>,
         table: bool,
     ) -> Self {
@@ -145,7 +147,7 @@ impl Pipelines {
         // The shadow pass moves terrain's waves and blades as the main
         // pass does, so it reads their vertices' uv and face too.
         let shadow_buffers = buffers.clone();
-        let depth_format = main_depth_format(device);
+        let depth_format = scene.depth;
         // See-through Glass's filter and surface each draw a pixel once
         // per part: the first fragment there stamps the part's reference
         // (`Renderer::record` gives each Glass run its own) and ties with
@@ -196,13 +198,13 @@ impl Pipelines {
                     stencil,
                     bias,
                 }),
-                multisample: Default::default(),
+                multisample: scene.multisample(),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(fragment),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: frame_format,
+                        format: scene.color,
                         blend,
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
@@ -217,8 +219,8 @@ impl Pipelines {
                 layouts.globals,
                 &shader,
                 &buffers,
-                on_top,
-                cull,
+                (on_top, cull),
+                scene,
             )
         };
         let make = |label, fragment, blend, depth_write, compare, bias, stencil| {
@@ -423,13 +425,13 @@ impl Pipelines {
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
-                multisample: Default::default(),
+                multisample: scene.multisample(),
                 fragment: Some(wgpu::FragmentState {
                     module: &sky_shader,
                     entry_point: Some(fragment),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
-                        format: frame_format,
+                        format: scene.color,
                         blend: None,
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
@@ -442,20 +444,10 @@ impl Pipelines {
             label: Some("rook particles"),
             source: wgpu::ShaderSource::Wgsl(particles.into()),
         });
-        let particles = super::effects::particles::pipeline(
-            device,
-            &pipeline_layout,
-            &particle_shader,
-            frame_format,
-            depth_format,
-        );
-        let ribbons = super::effects::ribbons::pipeline(
-            device,
-            &pipeline_layout,
-            &particle_shader,
-            frame_format,
-            depth_format,
-        );
+        let particles =
+            super::effects::particles::pipeline(device, &pipeline_layout, &particle_shader, scene);
+        let ribbons =
+            super::effects::ribbons::pipeline(device, &pipeline_layout, &particle_shader, scene);
         Self {
             particles,
             ribbons,

@@ -8,6 +8,7 @@ use crate::batch::cull::seen_runs;
 use crate::renderer::draws::detail::DetailView;
 use crate::renderer::draws::runs::{Pipe, Runs, Source};
 use crate::renderer::passes::highlights::HighlightRun;
+use crate::renderer::passes::tonemap::FrameViews;
 use crate::renderer::passes::transparent::TransparentRun;
 
 impl Renderer {
@@ -48,20 +49,14 @@ impl Renderer {
         {
             return (view.clone(), read.clone());
         }
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("rook depth"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: main_depth_format(&self.device),
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
+        let scene = self.scene_target;
+        let texture = scene.texture(
+            &self.device,
+            "rook depth",
+            scene.depth,
+            (width, height),
+            wgpu::TextureUsages::TEXTURE_BINDING,
+        );
         let view = texture.create_view(&Default::default());
         let read = texture.create_view(&wgpu::TextureViewDescriptor {
             label: Some("rook depth read"),
@@ -147,7 +142,11 @@ impl Renderer {
 
         stage(&mut times.draws);
         let (depth, depth_read) = self.depth_view(width, height);
-        let (frame, mask, gui_layer) = self.tonemap.frame(&self.device, width, height);
+        let views = self.tonemap.frame(&self.device, width, height);
+        let highlighted = !mask_runs.runs.is_empty();
+        // The depth is kept past the main pass only for a pass that reads
+        // it: on a tiled GPU, and with samples, storing it costs most.
+        let keep_depth = highlighted || self.post.reads_depth(sun);
         self.lights.fill(
             &self.queue,
             &mut encoder,
@@ -165,23 +164,27 @@ impl Renderer {
         }
         self.main_pass(
             &mut encoder,
-            [&frame, &depth],
+            (&views, &depth, keep_depth),
             &mut main_runs,
             starts[1],
             (&ribbon_runs, &particle_runs, &world_gui_runs),
         );
-        let highlighted = !mask_runs.runs.is_empty();
         if highlighted {
-            self.highlight_pass(&mut encoder, [&mask, &depth], &mut mask_runs, starts[2]);
+            self.highlight_pass(
+                &mut encoder,
+                [&views.mask, &depth],
+                &mut mask_runs,
+                starts[2],
+            );
         }
         let looks = highlighted.then_some(&looks);
         let gui = self
             .gui
-            .record(&self.queue, &mut encoder, &gui_layer, (width, height));
+            .record(&self.queue, &mut encoder, &views.gui, (width, height));
         let post = self.post.record(
             (&self.device, &self.queue),
             &mut encoder,
-            (&frame, &depth_read),
+            (&views.frame, &depth_read),
             (camera, aspect, sun),
             (width, height),
         );
@@ -344,11 +347,13 @@ impl Renderer {
         self.record(&self.world, &mut pass, runs, start, |_, _| {});
     }
 
-    /// The sky, the parts, the effects and the world GUI into the frame.
+    /// The sky, the parts, the effects and the world GUI into the frame
+    /// (through its samples, with them), the depth kept after if
+    /// `keep_depth`.
     fn main_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
-        [frame, depth]: [&wgpu::TextureView; 2],
+        (views, depth, keep_depth): (&FrameViews, &wgpu::TextureView, bool),
         runs: &mut Runs,
         start: usize,
         (ribbons, particles, world_gui): (&[RibbonRun], &[ParticleRun], &WorldRuns),
@@ -356,28 +361,28 @@ impl Renderer {
         profiling::scope!("main pass");
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("rook parts"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: frame,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    // The sky covers every pixel first.
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
+            // The sky covers every pixel first.
+            color_attachments: &[Some(SceneTarget::color_attachment(
+                &views.frame,
+                views.samples.as_ref(),
+                wgpu::Color::BLACK,
+            ))],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
+                    store: if keep_depth {
+                        wgpu::StoreOp::Store
+                    } else {
+                        wgpu::StoreOp::Discard
+                    },
                 }),
-                stencil_ops: main_depth_format(&self.device)
-                    .has_stencil_aspect()
-                    .then_some(wgpu::Operations {
+                stencil_ops: (self.scene_target.depth).has_stencil_aspect().then_some(
+                    wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0),
                         store: wgpu::StoreOp::Discard,
-                    }),
+                    },
+                ),
             }),
             timestamp_writes: self.timer.as_ref().map(|t| t.writes(0)),
             occlusion_query_set: None,

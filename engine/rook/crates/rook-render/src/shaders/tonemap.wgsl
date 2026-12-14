@@ -22,7 +22,11 @@ struct Tone {
 
 @group(0) @binding(0) var frame_texture: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> tone: Tone;
-// Each pixel's Highlight number, 0 for none.
+// Each pixel's Highlight number, 0 for none: at each of its samples when
+// the main pass draws several a pixel.
+@if(multisampled)
+@group(0) @binding(2) var mask: texture_multisampled_2d<u32>;
+@else
 @group(0) @binding(2) var mask: texture_2d<u32>;
 // The GUI, premultiplied sRGB (`gui.wgsl`).
 @group(0) @binding(3) var gui_layer: texture_2d<f32>;
@@ -94,22 +98,46 @@ fn corrected(linear: vec3<f32>) -> vec3<f32> {
     return srgb_to_linear(clamp(c, vec3(0.0), vec3(1.0)));
 }
 
-fn mask_at(p: vec2<i32>) -> u32 {
+@if(multisampled)
+fn mask_samples() -> u32 {
+    return textureNumSamples(mask);
+}
+@else
+fn mask_samples() -> u32 {
+    return 1u;
+}
+
+// The Highlight number at sample `s` of pixel `p` (the mask's level with
+// one sample a pixel, where `s` is 0).
+fn mask_at(p: vec2<i32>, s: u32) -> u32 {
     let last = vec2<i32>(textureDimensions(mask)) - 1;
-    return textureLoad(mask, clamp(p, vec2(0), last), 0).r;
+    return textureLoad(mask, clamp(p, vec2(0), last), s).r;
 }
 
 // The finished pixel `linear` at `p` with Highlights over it (measured in
 // Studio 0.742, docs/behavior/rendering/highlight.md): the fill over what its parts
 // cover, and a 2-pixel outline centered on the edge of what they cover,
-// both mixed in over the screen's sRGB pixels.
+// both mixed in over the screen's sRGB pixels. With several samples a
+// pixel, each is mixed on its own and the pixel takes their mean, so the
+// fill's and the outline's edges are as smooth as the parts'.
 fn highlighted(p: vec2<i32>, linear: vec3<f32>) -> vec3<f32> {
-    let own = mask_at(p);
+    let under = linear_to_srgb(linear);
+    let samples = mask_samples();
+    var sum = vec3(0.0);
+    for (var s = 0u; s < samples; s++) {
+        sum += highlighted_sample(p, s, under);
+    }
+    return srgb_to_linear(sum / f32(samples));
+}
+
+// The sRGB pixel `under` with the Highlights at sample `s` of `p` over it.
+fn highlighted_sample(p: vec2<i32>, s: u32, under: vec3<f32>) -> vec3<f32> {
+    let own = mask_at(p, s);
     let around = array<u32, 4>(
-        mask_at(p + vec2(1, 0)),
-        mask_at(p - vec2(1, 0)),
-        mask_at(p + vec2(0, 1)),
-        mask_at(p - vec2(0, 1)),
+        mask_at(p + vec2(1, 0), s),
+        mask_at(p - vec2(1, 0), s),
+        mask_at(p + vec2(0, 1), s),
+        mask_at(p - vec2(0, 1), s),
     );
     // Inside, the edge is where a neighbor isn't ours; outside, it's
     // the first Highlight next to us.
@@ -123,7 +151,7 @@ fn highlighted(p: vec2<i32>, linear: vec3<f32>) -> vec3<f32> {
             edge = n;
         }
     }
-    var c = linear_to_srgb(linear);
+    var c = under;
     if own != 0u {
         let fill = tone.looks[(own - 1u) * 2u];
         c = mix(c, fill.rgb, fill.a);
@@ -132,5 +160,5 @@ fn highlighted(p: vec2<i32>, linear: vec3<f32>) -> vec3<f32> {
         let outline = tone.looks[(edge - 1u) * 2u + 1u];
         c = mix(c, outline.rgb, outline.a);
     }
-    return srgb_to_linear(c);
+    return c;
 }

@@ -109,6 +109,7 @@ pub(super) fn pipelines(
     layouts: BindLayouts<'_>,
     group_layout: &wgpu::BindGroupLayout,
     shader: &wgpu::ShaderModule,
+    scene: SceneTarget,
 ) -> [wgpu::RenderPipeline; 2] {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("rook world gui"),
@@ -139,7 +140,7 @@ pub(super) fn pipelines(
                     attributes: &ids,
                 },
             ],
-            (FRAME_FORMAT, main_depth_format(device)),
+            scene,
             compare,
         )
     })

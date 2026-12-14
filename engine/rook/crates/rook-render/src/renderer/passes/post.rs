@@ -14,7 +14,7 @@ mod rays;
 use wesl_core::include_wesl;
 
 use super::*;
-use crate::scene::{ColorCorrection, GraphicsQuality, PostEffects, SunRays};
+use crate::scene::{ColorCorrection, DepthOfField, GraphicsQuality, PostEffects, SunRays};
 use bloom::BloomChain;
 use blur::BlurTargets;
 use focus::FocusTargets;
@@ -131,7 +131,9 @@ pub(crate) struct Post {
 }
 
 impl Post {
-    pub(crate) fn new(device: &wgpu::Device) -> Self {
+    /// The passes, reading the main pass's depth as `scene` draws it
+    /// (with samples, the first sample of each pixel).
+    pub(crate) fn new(device: &wgpu::Device, scene: SceneTarget) -> Self {
         let texture = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -170,7 +172,7 @@ impl Post {
                     ty: wgpu::BindingType::Texture {
                         sample_type: wgpu::TextureSampleType::Depth,
                         view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
+                        multisampled: scene.multisampled(),
                     },
                     count: None,
                 },
@@ -182,9 +184,14 @@ impl Post {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
+        let source = if scene.multisampled() {
+            include_wesl!("post_ms")
+        } else {
+            include_wesl!("post")
+        };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("rook post"),
-            source: wgpu::ShaderSource::Wgsl(include_wesl!("post").into()),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("rook post"),
@@ -320,10 +327,10 @@ impl Post {
         size: (u32, u32),
     ) -> ToneInputs {
         let effects = self.effects;
-        let deep = self.quality.depth_effects();
         let mut remade = false;
 
-        if let Some(dof) = effects.depth_of_field.filter(|_| deep) {
+        let focus = self.depth_of_field();
+        if let Some(dof) = focus {
             if self.focus.as_ref().is_none_or(|t| t.size != size) {
                 self.focus = Some(FocusTargets::new(self, device, (frame, depth), size));
             }
@@ -341,8 +348,7 @@ impl Post {
             chain.record(&self.pipelines, queue, encoder, look);
         }
 
-        let lit = |r: &SunRays| r.intensity > 0.0 && r.color.iter().any(|&c| c > 0.0);
-        let rays = effects.sun_rays.filter(|r| deep && sun.y > 0.0 && lit(r));
+        let rays = self.sun_rays(sun);
         if let Some(r) = rays {
             if self.rays.as_ref().is_none_or(|t| t.size != size) {
                 self.rays = Some(RaysTargets::new(self, device, depth, size));
@@ -385,9 +391,7 @@ impl Post {
         }
         // What doesn't draw keeps no targets.
         let dropped = [
-            self.focus
-                .take_if(|_| !(deep && effects.depth_of_field.is_some()))
-                .is_some(),
+            self.focus.take_if(|_| focus.is_none()).is_some(),
             self.bloom.take_if(|_| bloom.is_none()).is_some(),
             self.rays.take_if(|_| rays.is_none()).is_some(),
             self.blur.take_if(|_| blur.is_none()).is_some(),
@@ -400,6 +404,26 @@ impl Post {
             rays: rays.is_some(),
             blur: blur.is_some(),
         }
+    }
+
+    /// Whether this frame's passes read the main pass's depth, for the
+    /// sun at `sun`: DepthOfField's, and the SunRays' sky mask.
+    pub(crate) fn reads_depth(&self, sun: Vec3) -> bool {
+        self.depth_of_field().is_some() || self.sun_rays(sun).is_some()
+    }
+
+    /// The DepthOfField that draws, where the quality level draws depth
+    /// effects.
+    fn depth_of_field(&self) -> Option<DepthOfField> {
+        (self.effects.depth_of_field).filter(|_| self.quality.depth_effects())
+    }
+
+    /// The SunRays that draw for the sun at `sun`: where the quality level
+    /// draws depth effects, the sun is up and they add any light.
+    fn sun_rays(&self, sun: Vec3) -> Option<SunRays> {
+        let lit = |r: &SunRays| r.intensity > 0.0 && r.color.iter().any(|&c| c > 0.0);
+        let deep = self.quality.depth_effects();
+        (self.effects.sun_rays).filter(|r| deep && sun.y > 0.0 && lit(r))
     }
 
     pub(crate) fn tone_views(&self) -> ToneViews {

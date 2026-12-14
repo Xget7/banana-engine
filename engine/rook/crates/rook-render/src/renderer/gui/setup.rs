@@ -9,6 +9,7 @@ impl GuiPass {
         queue: &wgpu::Queue,
         layouts: BindLayouts<'_>,
         table: bool,
+        scene: SceneTarget,
     ) -> Self {
         let texture = |binding| wgpu::BindGroupLayoutEntry {
             binding,
@@ -105,7 +106,7 @@ impl GuiPass {
         let screen = Target::new(device, binds);
         let overlay = Target::new(device, binds);
         let cursor = Target::new(device, binds);
-        let world = WorldGui::new(device, layouts, table, (&glyphs, &ramps_view));
+        let world = WorldGui::new(device, layouts, table, (&glyphs, &ramps_view), scene);
         Self {
             pipeline,
             screen,
