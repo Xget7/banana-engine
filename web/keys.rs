@@ -112,7 +112,8 @@ pub(crate) fn roblox_key(code: &str) -> Option<&'static str> {
         .map(|(_, name)| *name)
 }
 
-#[cfg(test)]
+// Roblox's KeyCode names come from Rook's reflection database, which only the `keys` test target turns on.
+#[cfg(all(test, feature = "reflection"))]
 mod tests {
     use super::{KEYS, roblox_key};
 
