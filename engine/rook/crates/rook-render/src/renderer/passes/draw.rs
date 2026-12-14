@@ -4,7 +4,8 @@ use super::effects::particles::ParticleRun;
 use super::effects::ribbons::RibbonRun;
 use super::*;
 use crate::batch::CULL_SLOTS;
-use crate::batch::cull::seen_runs;
+use crate::batch::cull::{seen_runs, visible_spans};
+use crate::batch::occlusion::Coverage;
 use crate::renderer::draws::detail::DetailView;
 use crate::renderer::draws::runs::{Pipe, Runs, Source};
 use crate::renderer::passes::highlights::HighlightRun;
@@ -500,7 +501,13 @@ impl Renderer {
         );
         if let Some((sun, shadowed)) = &shadowed {
             for k in (0..shadowed.len()).filter(|&k| shadowed[k]) {
-                self.push_opaque(world, &mut shadow_runs, Pipe::Shadow, (sun, margin), k);
+                self.push_opaque(
+                    world,
+                    &mut shadow_runs,
+                    Pipe::Shadow,
+                    (sun, margin, None),
+                    k,
+                );
             }
         }
         // A canvas farther than a transparent part it overlaps on the
@@ -520,11 +527,13 @@ impl Renderer {
         let instances =
             (world.transparent.picks().iter().zip(distances)).map(|(&(_, w), &d)| (w, d));
         let places = (self.cuts).places(view_proj, margin, instances, &among);
+        let coverage = (cfg!(feature = "visibility-lab") && world.entries > 10_000)
+            .then(|| Coverage::build(&world.opaque, &seen, view_proj));
         let seen = (seen, layers_seen);
         self.push_world(
             world,
             &mut main_runs,
-            (view, margin),
+            (view, margin, coverage.as_ref()),
             seen,
             transparent_runs,
             &places,
@@ -558,13 +567,13 @@ impl Renderer {
         &self,
         world: &World,
         runs: &mut Runs,
-        (view, margin): (&Frustum, f32),
+        (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
         (opaque_seen, layers_seen): (Vec<bool>, Vec<bool>),
         transparent_runs: Vec<TransparentRun>,
         places: &[u32],
     ) {
         for k in (0..opaque_seen.len()).filter(|&k| opaque_seen[k]) {
-            self.push_opaque(world, runs, Pipe::Opaque, (view, margin), k);
+            self.push_opaque(world, runs, Pipe::Opaque, (view, margin, coverage), k);
         }
         for k in (0..layers_seen.len()).filter(|&k| layers_seen[k]) {
             let (key, instances, chunks, z) = world.layers.draw(k);
@@ -579,7 +588,15 @@ impl Renderer {
             let source = Source::Layers;
             let picked = |at| world.layers.picked(k, at);
             for run in seen_runs(view, chunks, CULL_SLOTS, margin, instances) {
-                self.push_draws(runs, pipe, source, mesh, key, run, picked);
+                self.push_visible(
+                    runs,
+                    (pipe, source),
+                    mesh,
+                    key,
+                    run,
+                    picked,
+                    (view, margin, coverage),
+                );
             }
         }
         let picked = |at: u32| world.transparent.picks()[at as usize];
@@ -596,13 +613,29 @@ impl Renderer {
                 let upto = cut + places[cut..].partition_point(|&p| p == at);
                 if at > start {
                     let run = start..at;
-                    self.push_draws(runs, pipe, source, mesh, &key, run, picked);
+                    self.push_visible(
+                        runs,
+                        (pipe, source),
+                        mesh,
+                        &key,
+                        run,
+                        picked,
+                        (view, margin, coverage),
+                    );
                     start = at;
                 }
                 runs.cut(upto);
                 cut = upto;
             }
-            self.push_draws(runs, pipe, source, mesh, &key, start..end, picked);
+            self.push_visible(
+                runs,
+                (pipe, source),
+                mesh,
+                &key,
+                start..end,
+                picked,
+                (view, margin, coverage),
+            );
         }
         // Those placed after every part, still before the effects.
         if cut < places.len() {
@@ -617,7 +650,7 @@ impl Renderer {
         world: &World,
         runs: &mut Runs,
         pipe: Pipe,
-        (view, margin): (&Frustum, f32),
+        (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
         k: usize,
     ) {
         let (key, instances, chunks, _) = world.opaque.draw(k);
@@ -626,7 +659,44 @@ impl Renderer {
         };
         let picked = |at| world.opaque.picked(k, at);
         for run in seen_runs(view, chunks, CULL_SLOTS, margin, instances) {
-            self.push_draws(runs, pipe, Source::Opaque, mesh, key, run, picked);
+            self.push_visible(
+                runs,
+                (pipe, Source::Opaque),
+                mesh,
+                key,
+                run,
+                picked,
+                (view, margin, coverage),
+            );
+        }
+    }
+
+    /// Filter only within the original run. This keeps sorted blending and
+    /// intervening world UI in order. On-top and mask passes ignore depth.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "draw bindings and pass visibility"
+    )]
+    fn push_visible(
+        &self,
+        runs: &mut Runs,
+        (pipe, source): (Pipe, Source),
+        mesh: &GpuMesh,
+        key: &BatchKey,
+        run: std::ops::Range<u32>,
+        picked: impl Fn(u32) -> (u32, Aabb),
+        (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
+    ) {
+        if !cfg!(feature = "visibility-lab") || mesh.level(0).len() < 3 * 256 || pipe == Pipe::OnTop
+        {
+            self.push_draws(runs, pipe, source, mesh, key, run, picked);
+            return;
+        }
+        for span in visible_spans(run, |at| {
+            let b = picked(at).1;
+            view.sees(b, margin) && !coverage.is_some_and(|grid| grid.hides(b, margin))
+        }) {
+            self.push_draws(runs, pipe, source, mesh, key, span, &picked);
         }
     }
 

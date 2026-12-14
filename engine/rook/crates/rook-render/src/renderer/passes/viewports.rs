@@ -181,7 +181,7 @@ impl Renderer {
         self.push_world(
             world,
             &mut runs,
-            (&view, MOTION_STUDS),
+            (&view, MOTION_STUDS, None),
             seen,
             transparent,
             &[],

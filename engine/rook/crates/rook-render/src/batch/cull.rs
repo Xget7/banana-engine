@@ -146,10 +146,40 @@ pub(crate) fn seen_runs<'a>(
     })
 }
 
+/// A visible chunk may have only one visible instance. For dense meshes the
+/// extra draw boundaries cost less than sending thousands of clipped triangles.
+/// Keep adjacent slots together and test against the pass's own view.
+pub(crate) fn visible_spans(
+    mut slots: Range<u32>,
+    mut visible: impl FnMut(u32) -> bool,
+) -> impl Iterator<Item = Range<u32>> {
+    std::iter::from_fn(move || {
+        let first = slots.find(|&i| visible(i))?;
+        let last = slots.find(|&i| !visible(i)).unwrap_or(slots.end);
+        Some(first..last)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Camera;
+
+    #[test]
+    fn dense_spans_preserve_order_and_reject_empty_or_clipped_slots() {
+        let view = Frustum::of(Mat4::IDENTITY);
+        let bounds = [
+            Aabb::EMPTY,
+            cube(Vec3::ZERO),
+            cube(Vec3::ZERO),
+            cube(Vec3::splat(20.)),
+            Aabb::EMPTY,
+            cube(Vec3::ZERO),
+        ];
+        let spans = visible_spans(10..16, |i| view.sees(bounds[i as usize - 10], 0.));
+        assert_eq!(spans.collect::<Vec<_>>(), [11..13, 15..16]);
+        assert_eq!(visible_spans(0..4, |_| false).next(), None);
+    }
 
     fn cube(at: Vec3) -> Aabb {
         Aabb {

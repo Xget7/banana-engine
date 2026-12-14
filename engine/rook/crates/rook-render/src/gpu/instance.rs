@@ -249,6 +249,36 @@ impl Instance {
         self.flags & (MAPS | 3 << PATTERN_SHIFT) == 0 && self.tile[3] != 0.0
     }
 
+    /// An inset rectangle inside an opaque block, parallel to its largest
+    /// face. Exclude shader-facing, growing and degenerate geometry.
+    pub(crate) fn block_interior(&self) -> Option<[Vec3; 4]> {
+        let size = Vec3::from(self.size);
+        if size.min_element() <= 0.
+            || size.max_element() < 8.
+            || self.flags & FACES_CAMERA != 0
+            || self.grows()
+        {
+            return None;
+        }
+        let axes = glam::Mat3::from_cols(self.right.into(), self.up.into(), self.back.into());
+        if axes.determinant() < 0.99 {
+            return None;
+        }
+        let i = (if size.x <= size.y && size.x <= size.z {
+            0
+        } else if size.y <= size.z {
+            1
+        } else {
+            2
+        } + 1)
+            % 3;
+        let j = (i + 1) % 3;
+        let a = axes.col(i) * size[i] * 0.49;
+        let b = axes.col(j) * size[j] * 0.49;
+        let c = Vec3::from(self.position);
+        Some([c - a - b, c + a - b, c + a + b, c - a + b])
+    }
+
     /// The box around what this instance draws in the world, before the
     /// shader moves any vertex. A free slot (all zeroes) draws nothing,
     /// nor does one placed where a value isn't a number: its box is empty,

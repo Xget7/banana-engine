@@ -3,6 +3,7 @@
 
 pub(crate) mod cull;
 mod instances;
+pub(crate) mod occlusion;
 pub(crate) mod scatter;
 
 use instances::InstancePool;
