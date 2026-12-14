@@ -149,11 +149,11 @@ fn hints_and_messages() {
 }
 
 /// Screen text 34 pixels or bigger is drawn from distance fields, smaller
-/// text from masks at its size (Inference from Studio's flags); needs the
-/// install's fonts.
+/// text from masks at its size (Inference from Studio's flags); needs
+/// Roblox's fonts.
 #[test]
 fn big_screen_text_draws_from_distance_fields() {
-    let Some(config) = installed() else {
+    let Some(config) = font_content() else {
         return;
     };
     let (mut dom, player_gui) = client();
@@ -197,10 +197,10 @@ fn big_screen_text_draws_from_distance_fields() {
 /// on a whole display pixel, and an outline stays under its glyph as the
 /// text moves a fraction of a pixel. The size fields start from is the
 /// size as drawn on the display. A new density is a new look; one that
-/// can't be is ignored. Needs the install's fonts.
+/// can't be is ignored. Needs Roblox's fonts.
 #[test]
 fn small_text_is_drawn_at_the_display_density() {
-    let Some(config) = installed() else {
+    let Some(config) = font_content() else {
         return;
     };
     let (mut dom, player_gui) = client();
@@ -562,10 +562,10 @@ fn moves_inside_a_tree_lay_out_only_where_they_happen() {
 
 /// A text object's color and transparency reach its glyphs, and change
 /// only how it's drawn: the rest of its tree isn't laid out again. Needs
-/// the install's fonts.
+/// Roblox's fonts.
 #[test]
 fn text_colors_draw_again_without_laying_out() {
-    let Some(config) = installed() else {
+    let Some(config) = font_content() else {
         return;
     };
     let (mut dom, player_gui) = client();
@@ -759,11 +759,11 @@ fn incremental_draws(behavior: &str, mut seed: u32, steps: u32) {
 /// The focused TextBox's caret is a mid gray pixel column right of its
 /// stop, as tall as the line, whatever the text's color; it shows for
 /// 0.3 s and hides for 0.3 s, each turn ending on the first frame at or
-/// past 0.3 s, and shows again on focus (Studio's answers); needs the
-/// install's fonts.
+/// past 0.3 s, and shows again on focus (Studio's answers); needs
+/// Roblox's fonts.
 #[test]
 fn caret_blinks_mid_gray() {
-    let Some(config) = installed() else {
+    let Some(config) = font_content() else {
         return;
     };
     let (mut dom, player_gui) = client();

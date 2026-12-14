@@ -17,6 +17,8 @@ use rook_dom::{Dom, InstanceId};
 use rook_types::Font;
 
 pub(crate) use distance::FIELD_PX;
+#[cfg(test)]
+pub(crate) use fonts::FALLBACK_FAMILY;
 use fonts::Picked;
 pub(crate) use fonts::{FaceId, Fonts};
 pub(crate) use glyphs::Glyphs;

@@ -14,18 +14,38 @@ mod layouts;
 mod scrolling;
 mod world;
 
-/// Content from the Roblox install the fonts come from, offline: the
-/// folder `ROOK_ROBLOX_INSTALL` names, as the engine reads it (the
-/// folder of Roblox's packages Rook downloaded works as one), else the
-/// newest install found. Tests that need fonts skip without one.
-pub(crate) fn installed() -> Option<rook_content::Config> {
+/// What tests that draw text read Roblox's fonts from, offline: the
+/// folder `ROOK_ROBLOX_INSTALL` names, as the engine reads it (the folder
+/// of Roblox's packages Rook downloaded works as one), else the newest
+/// install found. Without fonts a test that needs them is skipped, unless
+/// `ROOK_TEST_FONTS=required` (what scripts/check sets) makes that a
+/// failure, so a run that must test text can't pass without drawing any.
+pub(crate) fn font_content() -> Option<rook_content::Config> {
     use rook_content::resolver::install::{Places, newest_from};
     let chosen = std::env::var_os("ROOK_ROBLOX_INSTALL");
     let places = Places::from_env(|n| std::env::var_os(n));
     let mut config = rook_content::Config::empty();
-    config.install = Some(newest_from(chosen.as_deref(), &places)?);
+    config.install = newest_from(chosen.as_deref(), &places);
     config.network = false;
-    Some(config)
+    let family = rook_content::ContentRef::parse(text::FALLBACK_FAMILY).expect("a file");
+    if rook_content::Resolver::new(config.clone())
+        .locate_local(&family)
+        .is_some()
+    {
+        return Some(config);
+    }
+    let missing = format!(
+        "no Roblox fonts: {} is in no Roblox install ({})",
+        text::FALLBACK_FAMILY,
+        config
+            .install
+            .as_ref()
+            .map_or("none found".to_owned(), |i| i.root.display().to_string()),
+    );
+    let required = std::env::var("ROOK_TEST_FONTS").is_ok_and(|v| v == "required");
+    assert!(!required, "{missing}, and ROOK_TEST_FONTS=required");
+    eprintln!("skipped: {missing}");
+    None
 }
 
 fn set(dom: &mut Dom, id: InstanceId, name: &str, value: Value) {

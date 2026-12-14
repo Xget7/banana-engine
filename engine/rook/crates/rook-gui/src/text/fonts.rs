@@ -24,7 +24,7 @@ const STAND_INS: &[(&str, &str)] = &[
 ];
 
 /// What text falls back to while its face loads, or when it can't.
-const FALLBACK_FAMILY: &str = "rbxasset://fonts/families/SourceSansPro.json";
+pub(crate) const FALLBACK_FAMILY: &str = "rbxasset://fonts/families/SourceSansPro.json";
 
 /// Measured: Legacy draws Arimo half as big again as `TextSize` (its
 /// `TextBounds` at 24 are Arial's at 36, at every size from 1 to 100).

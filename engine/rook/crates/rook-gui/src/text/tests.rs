@@ -1,6 +1,5 @@
 //! Text laid out against values measured in Studio 0.743 (TextLabels in a
-//! ScreenGui), with the fonts of the user's Roblox install; skipped when
-//! there's none.
+//! ScreenGui), with Roblox's fonts ([`crate::tests::font_content`]).
 
 use std::sync::Arc;
 
@@ -11,7 +10,7 @@ use super::*;
 
 fn fonts() -> Option<Fonts> {
     let mut fonts = Fonts::default();
-    fonts.set_resolver(Arc::new(Resolver::new(crate::tests::installed()?)));
+    fonts.set_resolver(Arc::new(Resolver::new(crate::tests::font_content()?)));
     Some(fonts)
 }
 
@@ -49,10 +48,7 @@ macro_rules! need_fonts {
     () => {
         match fonts() {
             Some(f) => f,
-            None => {
-                eprintln!("skipped: no Roblox install found");
-                return;
-            }
+            None => return,
         }
     };
 }
