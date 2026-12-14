@@ -15,4 +15,13 @@ rustflags = [
   "-C", "link-arg=-sEXIT_RUNTIME=1",
   # Luau is C++ built with WebAssembly exceptions; the link step must pull the matching C++ runtime.
   "-C", "link-arg=-fwasm-exceptions",
+  # 128-bit SIMD (every browser with WebGPU has it): Rapier's solver and glam are written for
+  # four lanes, and without the feature each lane is worked one at a time.
+  "-C", "target-feature=+simd128",
+  "-C", "link-arg=-msimd128",
 ]
+
+# The C and C++ in the module (Luau, the codecs) is compiled for the same SIMD as the Rust.
+[env]
+CFLAGS_wasm32_unknown_emscripten = "-msimd128"
+CXXFLAGS_wasm32_unknown_emscripten = "-msimd128"
