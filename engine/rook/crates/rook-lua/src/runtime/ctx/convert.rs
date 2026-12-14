@@ -86,6 +86,13 @@ pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Valu
         PropertyType::Enum(e) => enums::coerce(lua, v, e).map(Value::Enum),
         PropertyType::Value(vt) => {
             let fail = || expected(variant_name(vt), v);
+            let loose_number = |v: &LuaValue| {
+                if v.is_nil() {
+                    nil_number(lua);
+                    return Some(0.0);
+                }
+                loose_number(v)
+            };
             Ok(match vt {
                 // Confirmed (conformance instance/property_coercion): booleans
                 // take Lua truthiness, so "", 0 and {} are true, nil is false.
@@ -149,9 +156,21 @@ pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Valu
     }
 }
 
+/// nil for a number property (measured on Roblox's servers, on float,
+/// double and int properties): the property becomes 0, and the output
+/// gets an error line the script goes on past. A-Chassis cars count on
+/// it: their stock Tune names no `RAntiRoll`, which a BodyGyro's `D`
+/// takes.
+fn nil_number(lua: &Lua) {
+    let message = "value of type nil cannot be converted to a number".to_owned();
+    crate::runtime::ctx::with_world(lua, |w| {
+        w.push_log(crate::runtime::world::MessageType::Error, message);
+    });
+}
+
 /// Numbers for number properties. Confirmed (conformance
 /// instance/property_coercion): unparsable strings and booleans become 0.
-/// Whether nil and other types also do is Inference; they raise for now.
+/// Whether other types also do is Inference; they raise for now.
 fn loose_number(v: &LuaValue) -> Option<f64> {
     match v {
         LuaValue::String(_) => Some(number_of(v).unwrap_or(0.0)),
