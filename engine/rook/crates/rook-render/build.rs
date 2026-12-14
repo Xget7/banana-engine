@@ -52,6 +52,10 @@ fn main() {
             let mut options = CompileOptions::default();
             options.features.set("image_table", table);
             options.features.set("multisampled", multisampled);
+            options.features.set(
+                "compact_transparency",
+                cfg!(feature = "compact-transparency-lab"),
+            );
             // The package is all of src/shaders, whichever folder the
             // entry is in, so package:: imports mean the same everywhere.
             let module = ModulePath::new(

@@ -2,6 +2,14 @@ use wesl_core::include_wesl;
 
 use super::*;
 
+fn vertex_for(fragment: &str) -> &'static str {
+    if cfg!(feature = "compact-transparency-lab") && fragment == "fs_mapless" {
+        "vs_mapless"
+    } else {
+        "vs_main"
+    }
+}
+
 /// The shaders (`shaders/`, linked by the build script): parts and
 /// terrain, the skybox, and particles, for how draws reach their images
 /// (a table, or a set bound per draw).
@@ -184,7 +192,7 @@ impl Pipelines {
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(vertex_for(fragment)),
                     compilation_options: Default::default(),
                     buffers: &buffers,
                 },
@@ -524,4 +532,53 @@ fn shadow(
         multiview_mask: None,
         cache: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use naga::{Binding, BuiltIn, Interpolation, TypeInner};
+
+    /// Naga validates individual stages at build time. Check the pairings
+    /// we actually request from wgpu, including both ways to bind images.
+    #[test]
+    fn mapless_shader_interface_matches_the_selected_vertex_stage() {
+        for table in [false, true] {
+            let module = naga::front::wgsl::parse_str(shaders(table)[0]).unwrap();
+            let entry = |name: &str| module.entry_points.iter().find(|e| e.name == name).unwrap();
+            for fragment in ["fs_main", "fs_layer", "fs_mapless"] {
+                let vertex = &entry(vertex_for(fragment)).function;
+                let output = vertex.result.as_ref().unwrap().ty;
+                assert_eq!(output, entry(fragment).function.arguments[0].ty);
+            }
+            let compact = cfg!(feature = "compact-transparency-lab");
+            assert_eq!(
+                module.entry_points.iter().any(|e| e.name == "vs_mapless"),
+                compact
+            );
+            if !compact {
+                continue;
+            }
+            let input = entry("fs_mapless").function.arguments[0].ty;
+            let TypeInner::Struct { members, .. } = &module.types[input].inner else {
+                panic!("expected structured mapless inputs");
+            };
+            assert_eq!(members.len(), 7);
+            assert_eq!(
+                members[0].binding,
+                Some(Binding::BuiltIn(BuiltIn::Position { invariant: true }))
+            );
+            for member in &members[1..] {
+                let Some(Binding::Location { interpolation, .. }) = member.binding else {
+                    panic!("expected mapless varying");
+                };
+                let mode = match member.name.as_deref() {
+                    Some("color" | "normal" | "uv" | "world") => Interpolation::Perspective,
+                    Some("images" | "material") => Interpolation::Flat,
+                    _ => panic!("unexpected varying {:?}", member.name),
+                };
+                assert_eq!(interpolation, Some(mode));
+            }
+        }
+    }
 }

@@ -490,6 +490,40 @@ fn table_and_multi_draws_draw_what_bound_sets_draw() {
     }
 }
 
+#[cfg(feature = "bundles-lab")]
+#[test]
+fn direct_bundles_reuse_stable_draws_and_follow_changed_ranges() {
+    let Ok(mut cached) = Renderer::headless_with(|_| wgpu::DeviceDescriptor::default()) else {
+        return;
+    };
+    let (mut scene, images) = busy_scene();
+    let camera = Camera::look_at(Vec3::new(0., 4., 14.), Vec3::ZERO);
+    cached.take_images(images.clone());
+    cached.set_scene(&scene);
+    cached.finish_uploads();
+    let first = cached.render_to_image(96, 64, &camera).unwrap();
+    let (hits, recorded) = cached.bundle_counts();
+    assert_eq!(hits, 0);
+    assert!(recorded > 0);
+    assert_eq!(cached.render_to_image(96, 64, &camera).unwrap(), first);
+    assert_eq!(cached.bundle_counts(), (recorded, 0));
+
+    scene
+        .parts
+        .push(part(PartShape::Ball, 0., [1., 0., 0.], 0.));
+    cached.set_scene(&scene);
+    cached.finish_uploads();
+    let changed = cached.render_to_image(96, 64, &camera).unwrap();
+    assert!(cached.bundle_counts().1 > 0);
+    let Ok(mut fresh) = Renderer::headless_with(|_| wgpu::DeviceDescriptor::default()) else {
+        return;
+    };
+    fresh.take_images(images);
+    fresh.set_scene(&scene);
+    fresh.finish_uploads();
+    assert_eq!(changed, fresh.render_to_image(96, 64, &camera).unwrap());
+}
+
 /// A mesh dropped from the pool leaves room that a later mesh takes, and
 /// both draw as they would in a fresh renderer.
 #[test]

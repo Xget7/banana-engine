@@ -5,6 +5,8 @@ pub(crate) mod cull;
 mod instances;
 pub(crate) mod occlusion;
 pub(crate) mod scatter;
+#[cfg(feature = "spatial-chunks-lab")]
+mod spatial;
 
 use instances::InstancePool;
 #[cfg(test)]
@@ -104,9 +106,48 @@ pub(crate) struct Batches {
     /// Batches with changes since their boxes were last worked out.
     changed: Vec<usize>,
     pool: InstancePool,
+    #[cfg(feature = "spatial-chunks-lab")]
+    spatial: Option<spatial::Grid>,
+}
+
+pub(crate) struct OpaqueView<'a> {
+    batches: &'a Batches,
+    view: &'a Frustum,
+    margin: f32,
+    #[cfg(feature = "spatial-chunks-lab")]
+    cells: Vec<spatial::State>,
+}
+
+impl OpaqueView<'_> {
+    pub(crate) fn runs(&self, k: usize) -> impl Iterator<Item = Range<u32>> {
+        let (_, instances, chunks, _) = self.batches.draw(k);
+        let runs = cull::seen_runs(self.view, chunks, CULL_SLOTS, self.margin, instances);
+        #[cfg(feature = "spatial-chunks-lab")]
+        let runs = runs.flat_map(move |run| self.refine(self.batches.order[k], run));
+        runs
+    }
 }
 
 impl Batches {
+    /// Enable the index for Workspace's opaque pool before its first upload.
+    #[cfg(feature = "spatial-chunks-lab")]
+    pub(crate) fn index_space(&mut self) {
+        self.spatial.get_or_insert_default();
+    }
+
+    pub(crate) fn opaque_view<'a>(&'a self, view: &'a Frustum, margin: f32) -> OpaqueView<'a> {
+        OpaqueView {
+            batches: self,
+            view,
+            margin,
+            #[cfg(feature = "spatial-chunks-lab")]
+            cells: self
+                .spatial
+                .as_ref()
+                .map_or_else(Vec::new, |g| g.classify(view, margin)),
+        }
+    }
+
     /// Read before upload drains the list of changed instances. Moving,
     /// vacating and reusing a slot all go through set.
     #[cfg(feature = "shadow-cache-lab")]
@@ -241,13 +282,20 @@ impl Batches {
                 let from = c as usize * CULL_SLOTS as usize;
                 let run = &used[from..(from + CULL_SLOTS as usize).min(used.len())];
                 let mut complete = true;
-                *chunk = run.iter().fold(Aabb::EMPTY, |all, i| {
-                    let bounds = i.world_box();
-                    if cfg!(feature = "hlod-lab") {
-                        complete &= !bounds.is_empty();
-                    }
-                    all.union(bounds)
-                });
+                *chunk = run
+                    .iter()
+                    .enumerate()
+                    .fold(Aabb::EMPTY, |all, (_slot, instance)| {
+                        let bounds = instance.world_box();
+                        #[cfg(feature = "spatial-chunks-lab")]
+                        if let Some(grid) = &mut self.spatial {
+                            grid.update(i, from + _slot, bounds);
+                        }
+                        if cfg!(feature = "hlod-lab") {
+                            complete &= !bounds.is_empty();
+                        }
+                        all.union(bounds)
+                    });
                 #[cfg(feature = "hlod-lab")]
                 {
                     b.complete[c as usize] = complete;

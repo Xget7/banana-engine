@@ -30,6 +30,22 @@ import package::terrain::{
     BLADE_FOOT_SUN, BLADE_TIP_SUN, blade_drawn,
 };
 
+// Inverse-transpose of a rotation times a scale: rotate n / size.
+fn scaled_normal(v: VertexIn) -> vec3<f32> {
+    return normalize(v.normal / max(abs(v.i_size), vec3(1e-4)) * sign(v.i_size));
+}
+
+fn part_color(v: VertexIn, raw: bool) -> vec4<f32> {
+    if (v.i_flags.x & VERTEX_COLORS) != 0u {
+        let c = vec3((v.face >> 8u) & 255u, (v.face >> 16u) & 255u, v.face >> 24u);
+        return vec4(srgb_to_linear(vec3<f32>(c) / 255.0), v.i_color.a);
+    }
+    if raw {
+        return v.i_color;
+    }
+    return vec4(srgb_to_linear(v.i_color.rgb), v.i_color.a);
+}
+
 @vertex
 fn vs_main(v: VertexIn) -> VertexOut {
     var world = world_position(v);
@@ -37,8 +53,7 @@ fn vs_main(v: VertexIn) -> VertexOut {
     if packed >= TERRAIN_FACE && packed != 255u {
         world = terrain_motion(world, packed, v.uv);
     }
-    // Inverse-transpose of a rotation times a scale: rotate n / size.
-    let local_normal = normalize(v.normal / max(abs(v.i_size), vec3(1e-4)) * sign(v.i_size));
+    let local_normal = scaled_normal(v);
     var out: VertexOut;
     out.clip = g.view_proj * vec4(world, 1.0);
     if packed >= TERRAIN_FACE && packed != 255u && (packed & TERRAIN_BLADES) != 0u
@@ -48,19 +63,12 @@ fn vs_main(v: VertexIn) -> VertexOut {
     out.world = world;
     out.view = world - g.camera_pos.xyz;
     out.normal = normalize(instance_rotation(v) * local_normal);
-    out.color = vec4(srgb_to_linear(v.i_color.rgb), v.i_color.a);
     let is_terrain = packed >= TERRAIN_FACE && packed != 255u;
     let terrain_mode = (v.i_flags.x >> SURFACES_SHIFT) & 3u;
-    if is_terrain && (v.i_flags.x & MAPS) != 0u
-        && (terrain_mode == TERRAIN_RECOLOR || terrain_mode == TERRAIN_TINT) {
-        // Not a linear color: how the color map is recolored (`recolor`),
-        // or the sRGB tint it's multiplied by.
-        out.color = v.i_color;
-    }
-    if (v.i_flags.x & VERTEX_COLORS) != 0u {
-        let c = vec3((v.face >> 8u) & 255u, (v.face >> 16u) & 255u, v.face >> 24u);
-        out.color = vec4(srgb_to_linear(vec3<f32>(c) / 255.0), v.i_color.a);
-    }
+    // Terrain recoloring and tinting both take the original sRGB color.
+    let raw = is_terrain && (v.i_flags.x & MAPS) != 0u
+        && (terrain_mode == TERRAIN_RECOLOR || terrain_mode == TERRAIN_TINT);
+    out.color = part_color(v, raw);
     out.uv = v.uv;
     if is_terrain && (packed & TERRAIN_BLADES) != 0u {
         // A blade's foot (its vertices at height 0) and tip take their
@@ -424,11 +432,41 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     return vec4(out, alpha);
 }
 
+// Keep the same interpolation and precision for every input fs_mapless
+// reads. It needs no box projection, terrain animation or glass lighting.
+@if(compact_transparency)
+struct MaplessOut {
+    @builtin(position) @invariant clip: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) color: vec4<f32>,
+    @location(3) uv: vec2<f32>,
+    @location(4) @interpolate(flat) material: vec3<f32>,
+    @location(5) @interpolate(flat) images: vec3<u32>,
+};
+@else
+alias MaplessOut = VertexOut;
+
+@if(compact_transparency)
+@vertex
+fn vs_mapless(v: VertexIn) -> MaplessOut {
+    let world = world_position(v);
+    var out: MaplessOut;
+    out.clip = g.view_proj * vec4(world, 1.0);
+    out.world = world;
+    out.normal = normalize(instance_rotation(v) * scaled_normal(v));
+    out.color = part_color(v, false);
+    out.uv = v.uv;
+    out.material = v.i_material.xyz;
+    out.images = v.i_flags.yzw;
+    return out;
+}
+
 // Pass::Mapless excludes terrain, special materials, patterns and maps.
 // The base image, back-face lighting and source-over blending still apply.
 // Only zero alpha contributes nothing here. This pipeline never writes depth.
 @fragment
-fn fs_mapless(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn fs_mapless(in: MaplessOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let image = sample_image(in.images, in.uv);
     var alpha = in.color.a;
     if in.color.a < 1.0 {

@@ -4,6 +4,9 @@
 //! adapter can't start indirect draws past the first instance, a run's
 //! draws go one by one instead, still binding nothing between them.
 
+#[cfg(feature = "bundles-lab")]
+pub(crate) mod bundles;
+
 use std::ops::Range;
 
 use super::*;
@@ -11,7 +14,7 @@ use crate::renderer::draws::detail::DetailView;
 
 /// One instanced draw's arguments, laid out as indirect draws read them.
 #[repr(C)]
-#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq, Eq, Hash)]
 pub(crate) struct DrawArgs {
     index_count: u32,
     instance_count: u32,
@@ -23,6 +26,14 @@ pub(crate) struct DrawArgs {
 /// Whether `device` draws many runs in one call (`multi_draw_*indirect`
 /// with each draw's own first instance).
 pub(crate) fn multi_draw(device: &wgpu::Device) -> bool {
+    // Direct commands can be recorded once. GPU culling still needs
+    // writable indirect arguments when the two experiments are combined.
+    if cfg!(all(
+        feature = "bundles-lab",
+        not(feature = "gpu-driven-lab")
+    )) {
+        return false;
+    }
     device
         .features()
         .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
@@ -127,6 +138,15 @@ impl Runs {
 }
 
 impl Renderer {
+    /// Direct indexed draws reused and recorded in the last main pass.
+    pub fn bundle_counts(&self) -> (usize, usize) {
+        #[cfg(feature = "bundles-lab")]
+        if let Ok(cache) = self.bundles.lock() {
+            return cache.counts;
+        }
+        (0, 0)
+    }
+
     /// Number of indexed draw commands sent through GPU visibility last frame.
     /// Triangle counts in the CPU stats precede this optional filtering.
     pub fn gpu_driven_draws(&self) -> u32 {
@@ -300,8 +320,12 @@ impl Renderer {
         // draws each pixel once (`Pipelines::new`). After 255 runs the
         // references come round again.
         let mut stencil = 0u32;
+        #[cfg(feature = "bundles-lab")]
+        let first = self.bundle_prefix(world, pass, runs);
+        #[cfg(not(feature = "bundles-lab"))]
+        let first = 0;
         let mut cuts = runs.cuts.iter().peekable();
-        for (i, run) in runs.runs.iter().enumerate() {
+        for (i, run) in runs.runs.iter().enumerate().skip(first) {
             while let Some(&(_, canvases)) = cuts.next_if(|c| c.0 == i) {
                 cut(pass, canvases);
                 // The GUI binds its own pipeline and vertex buffers 0 and

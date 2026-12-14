@@ -105,6 +105,8 @@ pub struct Renderer {
     /// (the adapter takes a first instance in indirect draws), or one by
     /// one.
     pub(crate) multi_draw: bool,
+    #[cfg(feature = "bundles-lab")]
+    bundles: std::sync::Mutex<draws::runs::bundles::Cache>,
     /// The frame's draws' arguments, and how many it has room for.
     indirect: Option<(wgpu::Buffer, usize)>,
     /// Where world canvases cut in among the transparent parts.

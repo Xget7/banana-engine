@@ -44,6 +44,8 @@ impl Renderer {
         {
             profiling::scope!("opaque and layers");
             let world = &mut self.world;
+            #[cfg(feature = "spatial-chunks-lab")]
+            world.opaque.index_space();
             (world.opaque).upload(&self.device, &self.queue, encoder, &self.scatter);
             (world.layers).upload(&self.device, &self.queue, encoder, &self.scatter);
             rook_types::gauge!(RenderSlots, world.opaque.slots() + world.layers.slots());
@@ -521,12 +523,14 @@ impl Renderer {
             || world.layers.seen(view, margin),
         );
         if let Some((sun, shadowed)) = &shadowed {
+            let visible = world.opaque.opaque_view(sun, margin);
             for k in (0..shadowed.len()).filter(|&k| shadowed[k]) {
                 self.push_opaque(
                     world,
                     &mut shadow_runs,
                     Pipe::Shadow,
                     (sun, margin, None),
+                    &visible,
                     k,
                 );
             }
@@ -618,8 +622,16 @@ impl Renderer {
         transparent_runs: Vec<TransparentRun>,
         places: &[u32],
     ) {
+        let visible = world.opaque.opaque_view(view, margin);
         for k in (0..opaque_seen.len()).filter(|&k| opaque_seen[k]) {
-            self.push_opaque(world, runs, Pipe::Opaque, (view, margin, coverage), k);
+            self.push_opaque(
+                world,
+                runs,
+                Pipe::Opaque,
+                (view, margin, coverage),
+                &visible,
+                k,
+            );
         }
         for k in (0..layers_seen.len()).filter(|&k| layers_seen[k]) {
             let (key, instances, chunks, z) = world.layers.draw(k);
@@ -700,14 +712,15 @@ impl Renderer {
         runs: &mut Runs,
         pipe: Pipe,
         (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
+        visible: &OpaqueView<'_>,
         k: usize,
     ) {
-        let (key, instances, chunks, _) = world.opaque.draw(k);
+        let (key, ..) = world.opaque.draw(k);
         let Some(mesh) = self.meshes.get(&key.shape) else {
             return;
         };
         let picked = |at| world.opaque.picked(k, at);
-        for run in seen_runs(view, chunks, CULL_SLOTS, margin, instances) {
+        for run in visible.runs(k) {
             #[cfg(feature = "shadow-cache-lab")]
             if pipe == Pipe::Shadow && mesh.animated_shadow {
                 runs.animated_shadow = true;

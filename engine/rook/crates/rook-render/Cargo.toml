@@ -36,6 +36,9 @@ gpu-driven-lab = []
 hlod-lab = []
 clusters-lab = []
 shadow-cache-lab = []
+spatial-chunks-lab = []
+compact-transparency-lab = ["mapless-lab"]
+bundles-lab = []
 # Opt-in for matched transparent shader comparisons.
 mapless-lab = []
 # The scene types as data, for a renderer that runs somewhere else
@@ -46,6 +49,7 @@ serde = ["dep:serde", "glam/serde", "rook-types/serde", "rook-content/serde", "r
 workspace = true
 
 [dev-dependencies]
+naga.workspace = true
 rook-types = { workspace = true, features = ["counters"] }
 rook-platform = { workspace = true, features = ["native"] }
 

@@ -194,6 +194,8 @@ impl Renderer {
             meshes,
             pool,
             multi_draw,
+            #[cfg(feature = "bundles-lab")]
+            bundles: Default::default(),
             indirect: None,
             cuts: crate::renderer::passes::cuts::Cuts::default(),
             images: GpuCache::new(),
