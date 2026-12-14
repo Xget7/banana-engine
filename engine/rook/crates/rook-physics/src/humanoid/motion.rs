@@ -76,8 +76,10 @@ impl Physics {
             s if s.grounded() => {
                 let felt = c.floor.and_then(|f| {
                     let e = root.position.y - (f.y + c.drive.standing_height);
-                    // A floor the root was moved away from holds nothing.
-                    (e <= floor::REACH).then_some((f, e))
+                    // A floor the root was moved away from holds nothing: one
+                    // out of reach below it, or one above its center, where
+                    // it feels none.
+                    (-c.drive.standing_height < e && e <= floor::REACH).then_some((f, e))
                 });
                 match felt {
                     Some((floor, e)) => {

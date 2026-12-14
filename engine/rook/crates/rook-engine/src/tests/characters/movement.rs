@@ -194,6 +194,28 @@ fn walking_off_a_ledge_waits_before_freefall() {
     assert!(near(wait, 0.1, 0.02), "{out:?}");
 }
 
+/// A root a script moves down into open air falls from where it was put:
+/// the floor it stood on, now above it, doesn't push it up.
+#[test]
+fn a_root_moved_below_its_floor_falls() {
+    let setup = r#"local l = Instance.new("Part")
+        l.Anchored = true
+        l.Size = Vector3.new(10, 2, 10)
+        l.Position = Vector3.new(0, 59, 0)
+        l.Parent = workspace"#;
+    let local = r#"r.CFrame -= Vector3.new(0, 40, 0)
+        local from, rise = r.Position.Y, -math.huge
+        for _ = 1, 15 do
+            RunService.Heartbeat:Wait()
+            rise = math.max(rise, r.AssemblyLinearVelocity.Y)
+        end
+        print(("moved %.2f %.2f"):format(rise, r.Position.Y - from))"#;
+    let out = drive(setup, "CFrame.new(0, 63, 0)", local, 1.5);
+    let moved = numbers(&out, "moved");
+    let (rise, fell) = (moved[0], moved[1]);
+    assert!(rise <= 0.0 && fell < -3.0, "{out:?}");
+}
+
 /// Measured (R6 and R15): steps up to the root part's bottom, 2 studs
 /// up, are walked up; taller ones stop the body.
 #[test]
