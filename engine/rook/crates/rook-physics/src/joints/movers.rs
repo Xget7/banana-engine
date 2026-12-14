@@ -1,11 +1,12 @@
 //! Movers: instances that push an assembly with forces each 240 Hz step.
 //! The legacy BodyMovers act on the assembly of the part they're parented
-//! to; VectorForce, Torque and SpringConstraint act through attachments.
+//! to; VectorForce, Torque, SpringConstraint, AlignPosition,
+//! AlignOrientation and LinearVelocity act through attachments.
 //! What Studio showed of each is in `docs/behavior/physics/movers.md`.
 
 use rustc_hash::FxHashMap;
 
-use glam::{Mat3, Vec3};
+use glam::{Mat3, Quat, Vec2, Vec3};
 use rapier3d::prelude::*;
 use rook_dom::{Dom, InstanceId};
 use rook_types::CFrame;
@@ -26,11 +27,61 @@ pub(crate) fn is_mover(class: &str) -> bool {
             | "VectorForce"
             | "Torque"
             | "SpringConstraint"
+            | "AlignPosition"
+            | "AlignOrientation"
+            | "LinearVelocity"
     )
 }
 
 /// A frame fixed in a body: the body and the frame's pose in it.
 pub(crate) type Frame = (RigidBodyHandle, CFrame);
+
+/// Where an aligner brings its frame: a frame fixed in the world, or one
+/// fixed in a body.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Goal {
+    World(CFrame),
+    Frame(Frame),
+}
+
+/// The most force or torque a mover may use.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Limit {
+    None,
+    Magnitude(f32),
+    /// On each axis of the world, or of a frame.
+    PerAxis(Vec3, Option<Frame>),
+}
+
+/// How an aligner that isn't rigid closes on its goal.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Approach {
+    pub responsiveness: f32,
+    /// The most speed, linear or angular.
+    pub max_speed: f32,
+    pub limit: Limit,
+}
+
+/// Which of its frame's axes an AlignOrientation turns to the goal's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Axes {
+    All,
+    /// The X axes point the same way; the turn about them is free.
+    Parallel,
+    /// The X axes are at a right angle.
+    Perpendicular,
+    /// X points at this place in the world.
+    LookAt(Vec3),
+}
+
+/// The velocity a LinearVelocity keeps, in its frame.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Wanted {
+    Vector(Vec3),
+    Line(Vec3, f32),
+    /// Two tangents and the speed along each.
+    Plane([Vec3; 2], Vec2),
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Mover {
@@ -93,6 +144,31 @@ pub(crate) enum Kind {
         free_length: f32,
         max_force: f32,
     },
+    /// Brings the mover's frame to the goal's place, pulling at the frame
+    /// or at the center of mass (AlignPosition). Rigid without an
+    /// `approach`.
+    AlignPosition {
+        goal: Goal,
+        at_center: bool,
+        reaction: bool,
+        approach: Option<Approach>,
+    },
+    /// Turns the mover's frame as the goal's (AlignOrientation).
+    AlignOrientation {
+        goal: Goal,
+        axes: Axes,
+        reaction: bool,
+        approach: Option<Approach>,
+    },
+    /// Keeps the body's velocity, in the world's axes or `relative` to a
+    /// frame and its body's motion (LinearVelocity).
+    LinearVelocity {
+        wanted: Wanted,
+        relative: Option<Frame>,
+        /// The body `relative` is fixed in is pushed back.
+        reaction: bool,
+        limit: Limit,
+    },
 }
 
 /// How BodyPosition's and BodyGyro's D acts. The settled approach speed
@@ -137,12 +213,31 @@ impl Mover {
             Some((body, offset * cf))
         };
         // Constraints act through Attachment0 (and Attachment1).
-        if matches!(class, "VectorForce" | "Torque" | "SpringConstraint") {
+        if matches!(
+            class,
+            "VectorForce"
+                | "Torque"
+                | "SpringConstraint"
+                | "AlignPosition"
+                | "AlignOrientation"
+                | "LinearVelocity"
+        ) {
             if dom.is_destroyed(id) || !dom.bool_property(id, "Enabled").unwrap_or(true) {
                 return None;
             }
             let a0 = dom.ref_property(id, "Attachment0")?;
             let at = in_frame(a0)?;
+            let other = || dom.ref_property(id, "Attachment1").and_then(in_frame);
+            let flag = |name| dom.bool_property(id, name).unwrap_or(false);
+            let number = |name, or| dom.float_property(id, name).unwrap_or(or);
+            let vector = |name| dom.vector3_property(id, name).unwrap_or(Vec3::ZERO);
+            let frame_named = |name| match dom.enum_item_property(id, name) {
+                Some("Attachment0") => Some(Some(at)),
+                Some("Attachment1") => other().map(Some),
+                _ => Some(None),
+            };
+            let one = dom.enum_item_property(id, "Mode") == Some("OneAttachment");
+            let rigid = flag("RigidityEnabled");
             let relative = || match dom.enum_item_property(id, "RelativeTo") {
                 Some("Attachment1") => dom.ref_property(id, "Attachment1").and_then(in_frame),
                 Some("World") => None,
@@ -161,6 +256,89 @@ impl Mover {
                     torque: dom.vector3_property(id, "Torque").unwrap_or(Vec3::ZERO),
                     relative: relative(),
                 },
+                "AlignPosition" => Kind::AlignPosition {
+                    goal: if one {
+                        Goal::World(CFrame::from_position(vector("Position")))
+                    } else {
+                        Goal::Frame(other()?)
+                    },
+                    at_center: flag("ApplyAtCenterOfMass"),
+                    reaction: flag("ReactionForceEnabled"),
+                    approach: (!rigid).then_some(()).and_then(|()| {
+                        Some(Approach {
+                            responsiveness: number("Responsiveness", 10.0),
+                            max_speed: number("MaxVelocity", f32::INFINITY),
+                            limit: match dom.enum_item_property(id, "ForceLimitMode") {
+                                Some("PerAxis") => Limit::PerAxis(
+                                    vector("MaxAxesForce"),
+                                    frame_named("ForceRelativeTo")?,
+                                ),
+                                _ => Limit::Magnitude(number("MaxForce", 0.0)),
+                            },
+                        })
+                    }),
+                },
+                "AlignOrientation" => Kind::AlignOrientation {
+                    goal: if one {
+                        Goal::World(dom.cframe_property(id, "CFrame").unwrap_or(CFrame::IDENTITY))
+                    } else {
+                        Goal::Frame(other()?)
+                    },
+                    // The names AlignType's items had before AllAxes
+                    // existed applied only with PrimaryAxisOnly.
+                    axes: match dom.enum_item_property(id, "AlignType") {
+                        Some("PrimaryAxisParallel") => Axes::Parallel,
+                        Some("PrimaryAxisPerpendicular") => Axes::Perpendicular,
+                        Some("Parallel") if flag("PrimaryAxisOnly") => Axes::Parallel,
+                        Some("Perpendicular") if flag("PrimaryAxisOnly") => Axes::Perpendicular,
+                        Some("PrimaryAxisLookAt") if one => Axes::LookAt(vector("LookAtPosition")),
+                        _ => Axes::All,
+                    },
+                    reaction: flag("ReactionTorqueEnabled"),
+                    approach: (!rigid).then(|| Approach {
+                        responsiveness: number("Responsiveness", 10.0),
+                        max_speed: number("MaxAngularVelocity", f32::INFINITY),
+                        limit: Limit::Magnitude(number("MaxTorque", 0.0)),
+                    }),
+                },
+                "LinearVelocity" => {
+                    let relative = frame_named("RelativeTo")?;
+                    let mode = dom.enum_item_property(id, "VelocityConstraintMode");
+                    let per_axis = dom.enum_item_property(id, "ForceLimitMode") == Some("PerAxis");
+                    let plane = |name| {
+                        let v = dom.vector2_property(id, name).map_or(Vec2::ZERO, |v| v.0);
+                        Vec3::new(v.x, v.y, 0.0)
+                    };
+                    Kind::LinearVelocity {
+                        wanted: match mode {
+                            Some("Line") => Wanted::Line(
+                                vector("LineDirection").normalize_or_zero(),
+                                number("LineVelocity", 0.0),
+                            ),
+                            Some("Plane") => Wanted::Plane(
+                                [
+                                    vector("PrimaryTangentAxis").normalize_or_zero(),
+                                    vector("SecondaryTangentAxis").normalize_or_zero(),
+                                ],
+                                plane("PlaneVelocity").truncate(),
+                            ),
+                            _ => Wanted::Vector(vector("VectorVelocity")),
+                        },
+                        relative,
+                        reaction: dom.enum_item_property(id, "RelativeTo") == Some("Attachment1")
+                            && dom.bool_property(id, "ReactionForceEnabled").unwrap_or(true),
+                        limit: if !dom.bool_property(id, "ForceLimitsEnabled").unwrap_or(true) {
+                            Limit::None
+                        } else if per_axis && mode == Some("Plane") {
+                            // Read against the two tangents, held as X and Y.
+                            Limit::PerAxis(plane("MaxPlanarAxesForce"), relative)
+                        } else if per_axis && mode != Some("Line") {
+                            Limit::PerAxis(vector("MaxAxesForce"), relative)
+                        } else {
+                            Limit::Magnitude(number("MaxForce", 0.0))
+                        },
+                    }
+                }
                 _ => {
                     let [_, a1] = attachments(dom, id)?;
                     Kind::Spring {
@@ -238,6 +416,7 @@ struct State {
     w: Vec3,
     mass: f32,
     inertia: AngularInertia,
+    inv_inertia: AngularInertia,
     dynamic: bool,
     /// Awake and moving fast enough to wake what a mover joins it to.
     wakes: bool,
@@ -252,6 +431,10 @@ struct State {
 const NEIGHBOR_SPEED: f32 = 0.48;
 const NEIGHBOR_TURN_SPEED: f32 = 0.59;
 
+/// How far from its goal, in studs or radians, an aligner still wakes its
+/// body: closer, it holds still and the body may sleep (Approximation).
+const ALIGNED: f32 = 0.01;
+
 impl State {
     fn of(rb: &RigidBody) -> Self {
         Self {
@@ -261,6 +444,7 @@ impl State {
             w: rb.angvel(),
             mass: rb.mass(),
             inertia: rb.mass_properties().effective_angular_inertia(),
+            inv_inertia: rb.mass_properties().effective_world_inv_inertia,
             dynamic: rb.is_dynamic(),
             wakes: rb.is_dynamic()
                 && !rb.is_sleeping()
@@ -277,6 +461,81 @@ impl State {
     /// The torque that gives angular acceleration `alpha`.
     fn torque_for(&self, alpha: Vec3) -> Vec3 {
         self.inertia * alpha
+    }
+
+    /// The acceleration each unit of force gives the point the force is
+    /// applied at: `p`, or the center of mass. Nothing for a body that
+    /// forces don't move.
+    fn give(&self, p: Option<Vec3>) -> Mat3 {
+        if !self.dynamic {
+            return Mat3::ZERO;
+        }
+        let straight = Mat3::from_diagonal(Vec3::splat(1.0 / self.mass));
+        let Some(r) = p.map(|p| p - self.com) else {
+            return straight;
+        };
+        let turned = |axis: Vec3| (self.inv_inertia * r.cross(axis)).cross(r);
+        straight + Mat3::from_cols(turned(Vec3::X), turned(Vec3::Y), turned(Vec3::Z))
+    }
+
+    /// The angular acceleration each unit of torque gives.
+    fn give_turn(&self) -> Mat3 {
+        if !self.dynamic {
+            return Mat3::ZERO;
+        }
+        let inv = self.inv_inertia;
+        Mat3::from_cols(inv * Vec3::X, inv * Vec3::Y, inv * Vec3::Z)
+    }
+}
+
+impl Approach {
+    /// The velocity that closes the gap `err`, in a step of `h`: the gap
+    /// times Responsiveness a second, taken implicitly so that no
+    /// Responsiveness overshoots, and no faster than the most speed.
+    fn velocity(&self, err: Vec3, h: f32) -> Vec3 {
+        let rate = self.responsiveness.max(0.0);
+        (err * rate / (1.0 + rate * h)).clamp_length_max(self.max_speed.abs())
+    }
+}
+
+/// The velocity an aligner asks to close `err`: all of it within the step
+/// when rigid.
+fn closing(approach: &Option<Approach>, err: Vec3, h: f32) -> Vec3 {
+    match approach {
+        Some(a) => a.velocity(err, h),
+        None => err / h,
+    }
+}
+
+impl Limit {
+    /// `f` held to the limit; `rotation_of` gives a frame's axes in the
+    /// world.
+    fn hold(&self, f: Vec3, rotation_of: impl Fn(Option<Frame>) -> Option<Mat3>) -> Vec3 {
+        match *self {
+            Self::None => f,
+            Self::Magnitude(max) => f.clamp_length_max(max.abs()),
+            Self::PerAxis(max, frame) => match rotation_of(frame) {
+                Some(r) => r * clamp_axes(r.transpose() * f, max),
+                None => Vec3::ZERO,
+            },
+        }
+    }
+}
+
+/// The turn from rotation `from` to `to`, as its axis times its angle.
+fn turn(from: Mat3, to: Mat3) -> Vec3 {
+    let q = Quat::from_mat3(&(to * from.transpose())).normalize();
+    let (axis, angle) = if q.w < 0.0 { -q } else { q }.to_axis_angle();
+    axis * angle
+}
+
+/// The turn that brings direction `x` to `angle` from direction `to`.
+/// Nothing when the two are in line, where no one turn is the shortest.
+fn swing(x: Vec3, to: Vec3, angle: f32) -> Vec3 {
+    let across = x.cross(to);
+    match across.try_normalize() {
+        Some(axis) => axis * (across.length().atan2(x.dot(to)) - angle),
+        None => Vec3::ZERO,
     }
 }
 
@@ -313,6 +572,13 @@ struct Push {
     torque: Vec3,
     /// Forces at points (force, world point).
     at: Vec<(Vec3, Vec3)>,
+    /// What a rigid aligner gives at once, before the step: an impulse at
+    /// the center, impulses at points, and a turning one. A force is
+    /// spread over the step by the solver, which moves the body with
+    /// less than the velocity asked.
+    sudden: Vec3,
+    sudden_at: Vec<(Vec3, Vec3)>,
+    sudden_turn: Vec3,
     /// Whether the push wakes the body: holding still doesn't.
     wake: bool,
 }
@@ -322,6 +588,11 @@ impl Mover {
         let other = match &self.kind {
             Kind::Force { relative, .. } | Kind::Torque { relative, .. } => relative.map(|f| f.0),
             Kind::Spring { other, .. } => Some(other.0),
+            Kind::AlignPosition { goal, .. } | Kind::AlignOrientation { goal, .. } => match goal {
+                Goal::Frame(f) => Some(f.0),
+                Goal::World(_) => None,
+            },
+            Kind::LinearVelocity { relative, .. } => relative.map(|f| f.0),
             _ => None,
         };
         std::iter::once(self.at.0).chain(other)
@@ -334,6 +605,11 @@ impl Mover {
             Kind::Velocity { target, .. } | Kind::AngularVelocity { target, .. } => {
                 *target != Vec3::ZERO
             }
+            Kind::LinearVelocity { wanted, .. } => match wanted {
+                Wanted::Vector(v) => *v != Vec3::ZERO,
+                Wanted::Line(_, speed) => *speed != 0.0,
+                Wanted::Plane(_, v) => *v != Vec2::ZERO,
+            },
             Kind::Rocket { target, radius, .. } => {
                 (s.pose * self.at.1).position.distance(*target) > *radius
             }
@@ -379,6 +655,15 @@ pub(crate) fn apply<'a>(
         rb.add_torque(push.torque, wake);
         for (f, p) in push.at {
             rb.add_force_at_point(f, p, wake);
+        }
+        // A sleeping body left asleep isn't stepped, and would keep the
+        // velocity given.
+        if wake || !rb.is_sleeping() {
+            rb.apply_impulse(push.sudden, wake);
+            rb.apply_torque_impulse(push.sudden_turn, wake);
+            for (j, p) in push.sudden_at {
+                rb.apply_impulse_at_point(j, p, wake);
+            }
         }
         forced.push(b);
     }
@@ -496,6 +781,161 @@ fn pushes<'a>(
                 let alpha = gyro_accel(look.cross(aim), s.w, *turn_p, *turn_d, h);
                 let local = clamp_axes(r.transpose() * alpha, *max_accel);
                 pushes.entry(body).or_default().torque += s.torque_for(r * local);
+            }
+            Kind::AlignPosition {
+                goal,
+                at_center,
+                reaction,
+                approach,
+            } => {
+                let p0 = world_frame.position;
+                // The goal's place, how fast it moves, and its body when
+                // that one is pushed back.
+                let (p1, v1, back) = match goal {
+                    Goal::World(cf) => (cf.position, (Vec3::ZERO, Vec3::ZERO), None),
+                    Goal::Frame((b, f)) => {
+                        let Some(o) = states.get(b) else {
+                            continue;
+                        };
+                        let p1 = (o.pose * *f).position;
+                        let falls = if o.dynamic { gravity } else { Vec3::ZERO };
+                        let back = (*reaction && o.dynamic).then_some((*b, o));
+                        (p1, (o.velocity_at(p1), falls), back)
+                    }
+                };
+                let err = p1 - p0;
+                // The pull gives its point the closing velocity on top of
+                // the goal's, and all through the step holds it against
+                // gravity as the goal falls.
+                let (v1, falls) = v1;
+                let dv = closing(approach, err, h) + v1 - s.velocity_at(p0);
+                let held = falls - gravity;
+                let (r0, r1) = if *at_center {
+                    (None, None)
+                } else {
+                    (Some(p0), Some(p1))
+                };
+                let mass = (s.give(r0) + back.map_or(Mat3::ZERO, |(_, o)| o.give(r1))).inverse();
+                // A rigid one gives the velocity at once, the others as
+                // much of it as their force can in the step.
+                let (f, sudden) = match approach {
+                    Some(a) => (a.limit.hold(mass * (dv / h + held), rotation_of), Vec3::ZERO),
+                    None => (mass * held, mass * dv),
+                };
+                let wake = err.length() > ALIGNED;
+                let mut pull = |b: RigidBodyHandle, at: Option<Vec3>, sign: f32| {
+                    let push = pushes.entry(b).or_default();
+                    push.wake |= wake;
+                    match at {
+                        Some(p) => {
+                            push.at.push((sign * f, p));
+                            push.sudden_at.push((sign * sudden, p));
+                        }
+                        None => {
+                            push.force += sign * f;
+                            push.sudden += sign * sudden;
+                        }
+                    }
+                };
+                pull(body, r0, 1.0);
+                if let Some((b, _)) = back {
+                    pull(b, r1, -1.0);
+                }
+            }
+            Kind::AlignOrientation {
+                goal,
+                axes,
+                reaction,
+                approach,
+            } => {
+                let r0 = world_frame.rotation;
+                let (r1, w1, back) = match goal {
+                    Goal::World(cf) => (cf.rotation, Vec3::ZERO, None),
+                    Goal::Frame((b, f)) => {
+                        let Some(o) = states.get(b) else {
+                            continue;
+                        };
+                        let back = (*reaction && o.dynamic).then_some((*b, o));
+                        ((o.pose * *f).rotation, o.w, back)
+                    }
+                };
+                let err = match axes {
+                    Axes::All => turn(r0, r1),
+                    Axes::Parallel => swing(r0.x_axis, r1.x_axis, 0.0),
+                    Axes::Perpendicular => {
+                        swing(r0.x_axis, r1.x_axis, std::f32::consts::FRAC_PI_2)
+                    }
+                    Axes::LookAt(p) => match (*p - world_frame.position).try_normalize() {
+                        Some(to) => swing(r0.x_axis, to, 0.0),
+                        None => Vec3::ZERO,
+                    },
+                };
+                let mut dw = closing(approach, err, h) + w1 - s.w;
+                // The turn about the one axis aligned is left alone.
+                if *axes != Axes::All {
+                    dw -= r0.x_axis * dw.dot(r0.x_axis);
+                }
+                let give = s.give_turn() + back.map_or(Mat3::ZERO, |(_, o)| o.give_turn());
+                let turn = give.inverse() * dw;
+                // At once when rigid, as with AlignPosition.
+                let (torque, sudden) = match approach {
+                    Some(a) => (a.limit.hold(turn / h, rotation_of), Vec3::ZERO),
+                    None => (Vec3::ZERO, turn),
+                };
+                for (b, sign) in [(Some(body), 1.0), (back.map(|(b, _)| b), -1.0)] {
+                    let Some(b) = b else {
+                        continue;
+                    };
+                    let push = pushes.entry(b).or_default();
+                    push.wake |= err.length() > ALIGNED;
+                    push.torque += sign * torque;
+                    push.sudden_turn += sign * sudden;
+                }
+            }
+            Kind::LinearVelocity {
+                wanted,
+                relative,
+                reaction,
+                limit,
+            } => {
+                let Some(r) = rotation_of(*relative) else {
+                    continue;
+                };
+                // Against the body the frame is fixed in, when it's another.
+                let base = relative
+                    .filter(|f| f.0 != body)
+                    .and_then(|f| states.get(&f.0).map(|o| (f.0, o)));
+                let back = base.filter(|(_, o)| *reaction && o.dynamic);
+                let falls = |o: &State| if o.dynamic { gravity } else { Vec3::ZERO };
+                let rest = base.map_or(Vec3::ZERO, |(_, o)| o.v + falls(o) * h);
+                let dv = rest - s.v - gravity * h;
+                // The change of velocity asked, on the axes the mode holds.
+                let dv = match wanted {
+                    Wanted::Vector(v) => r * *v + dv,
+                    Wanted::Line(dir, speed) => {
+                        let dir = r * *dir;
+                        dir * (*speed + dv.dot(dir))
+                    }
+                    Wanted::Plane(tangents, v) => {
+                        let [t0, t1] = tangents.map(|t| r * t);
+                        t0 * (v.x + dv.dot(t0)) + t1 * (v.y + dv.dot(t1))
+                    }
+                };
+                let give = 1.0 / s.mass + back.map_or(0.0, |(_, o)| 1.0 / o.mass);
+                let f = dv / (h * give);
+                let f = match (wanted, limit) {
+                    // A plane's two limits are along its tangents.
+                    (Wanted::Plane(tangents, _), Limit::PerAxis(max, _)) => {
+                        let [t0, t1] = tangents.map(|t| r * t);
+                        t0 * f.dot(t0).clamp(-max.x.abs(), max.x.abs())
+                            + t1 * f.dot(t1).clamp(-max.y.abs(), max.y.abs())
+                    }
+                    _ => limit.hold(f, rotation_of),
+                };
+                pushes.entry(body).or_default().force += f;
+                if let Some((b, _)) = back {
+                    pushes.entry(b).or_default().force -= f;
+                }
             }
             Kind::Spring {
                 other,

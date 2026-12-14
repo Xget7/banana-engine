@@ -35,3 +35,52 @@ Observed in Studio unless marked otherwise:
   mover wakes it. A mover asking for motion keeps it awake: BodyVelocity
   at 0.03 studs/s and BodyAngularVelocity at 0.05 rad/s did, at 0.01
   neither did (Approximation: any nonzero target keeps it awake).
+
+## AlignPosition, AlignOrientation and LinearVelocity
+
+Not measured.
+What follows is Roblox's documentation (the class references and the constraint guides, read on 2026-12-13), and where that says nothing, Rook's reading of it, marked Approximation.
+The session Rook measures Roblox through steps no physics, so none of it could be checked there.
+
+All three act through `Attachment0`, on the assembly of its part.
+
+AlignPosition, as documented:
+
+- It moves `Attachment0` to `Attachment1`, or to `Position` when `Mode` is OneAttachment.
+- The force is applied at `Attachment0`, so a pull off the center of mass turns the assembly too; with `ApplyAtCenterOfMass` it is applied at the center of mass.
+- Only the first assembly is pushed, unless `ReactionForceEnabled`, which pushes the other one back as hard.
+- With `RigidityEnabled` it closes as fast as the solver can, and `MaxForce`, `MaxVelocity` and `Responsiveness` are not used.
+- Otherwise `MaxForce` and `MaxVelocity` are the most it may use, and `Responsiveness` sets how fast it closes.
+  `ForceLimitMode` PerAxis limits each axis by `MaxAxesForce` instead, on the axes of `ForceRelativeTo` (World, Attachment0 or Attachment1).
+
+AlignOrientation, as documented:
+
+- It turns `Attachment0` as `Attachment1`, or as `CFrame` when `Mode` is OneAttachment, by a torque on the assembly.
+- `AlignType` AllAxes matches all three axes.
+  PrimaryAxisParallel and PrimaryAxisPerpendicular only keep the attachments' primary (X) axes parallel or at a right angle, and PrimaryAxisLookAt (OneAttachment only) points the primary axis at `LookAtPosition`; the turn about the primary axis is then left free.
+- `ReactionTorqueEnabled`, `RigidityEnabled`, `MaxTorque`, `MaxAngularVelocity` and `Responsiveness` are as AlignPosition's.
+
+LinearVelocity, as documented:
+
+- It holds a velocity: `VectorVelocity` on all three axes (`VelocityConstraintMode` Vector), `LineVelocity` along `LineDirection` (Line), or `PlaneVelocity` along `PrimaryTangentAxis` and `SecondaryTangentAxis` (Plane).
+  The axes it doesn't hold are left to gravity and everything else.
+- `RelativeTo` gives the axes those are read on: the world's, `Attachment0`'s or `Attachment1`'s.
+- It uses at most `MaxForce`, or per axis `MaxAxesForce` (Vector) and `MaxPlanarAxesForce` (Plane) when `ForceLimitMode` is PerAxis, and any force when `ForceLimitsEnabled` is off.
+- `ReactionForceEnabled` pushes `Attachment1`'s assembly back when the velocity is relative to it.
+
+Approximation, Rook's reading where the documentation is silent:
+
+- How `Responsiveness` closes the gap.
+  Each step an aligner asks for the velocity `gap × R / (1 + R h)`, R being `Responsiveness` and h the step, no faster than `MaxVelocity`: the gap falls by 1/e every 1/R seconds, and no value of R overshoots.
+  Its force is the one that gives that velocity within the step, gravity counted, up to `MaxForce`.
+- A rigid aligner gives the whole velocity at once, as an impulse, and arrives in one step.
+  Nothing in Rook moves faster than 400 studs a second or turns more than an eighth of a turn in a step (the physics library's limits), so a farther goal takes more steps, and the assembly stops dead on arriving.
+- Relative to another assembly, an aligner follows that assembly's velocity as well as its place, so it doesn't trail behind a moving goal.
+- Parallel means the same direction, not the opposite one.
+- AlignOrientation's legacy `PrimaryAxisOnly` reads as PrimaryAxisParallel.
+- LinearVelocity sets the velocity of the assembly's center of mass, not that of the attachment's point, and relative to `Attachment1` the velocity asked is on top of that assembly's own.
+- An aligner farther than 0.01 studs or radians from its goal keeps its assembly awake, so one something blocks never sleeps; at its goal the assembly sleeps like any resting one.
+  A LinearVelocity keeps its assembly awake with any nonzero target, like BodyVelocity.
+
+Not simulated yet: UniversalConstraint, PlaneConstraint, RigidConstraint, LineForce, TorsionSpringConstraint and AnimationConstraint.
+A model that has one loads, and the constraint does nothing.

@@ -4,6 +4,7 @@ use rook_types::{CFrame, PartShape, Value, Vector3};
 
 use super::*;
 
+mod aligners;
 mod constraints;
 mod contacts;
 mod forces;
