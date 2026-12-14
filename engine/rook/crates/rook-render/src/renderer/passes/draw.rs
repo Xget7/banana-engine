@@ -17,6 +17,19 @@ use crate::renderer::passes::transparent::TransparentRun;
 pub(crate) const MIN_RENDER_SCALE: f32 = 0.25;
 
 impl Renderer {
+    /// Cumulative (reused, redrawn) shadow maps in the cache experiment.
+    /// Frames without a shadow map contribute to neither counter.
+    pub fn shadow_cache_counts(&self) -> (u64, u64) {
+        #[cfg(feature = "shadow-cache-lab")]
+        {
+            (self.shadow_cache.hits, self.shadow_cache.misses)
+        }
+        #[cfg(not(feature = "shadow-cache-lab"))]
+        {
+            (0, 0)
+        }
+    }
+
     /// Upload the instances changed since the last frame (scattered into
     /// place by `encoder`'s commands), and the transparent ones `view`
     /// reaches sorted back to front for `camera`. Returns the transparent
@@ -149,6 +162,10 @@ impl Renderer {
         if let Some(clock) = &mut self.frame_clock {
             clock.begin(&mut encoder);
         }
+        #[cfg(feature = "shadow-cache-lab")]
+        if std::mem::take(&mut self.pool.shadow_dirty) || self.world.opaque.has_changes() {
+            self.shadow_cache.invalidate();
+        }
         let transparent_runs = {
             profiling::scope!("upload instances");
             self.upload_instances(&mut encoder, camera, &view, margin)
@@ -175,15 +192,18 @@ impl Renderer {
 
         let (highlight_runs, looks) = self.highlights.upload(&self.device, &self.queue);
         // Each pass's draws, joined into runs that share what's bound.
-        let ([mut shadow_runs, mut main_runs, mut mask_runs], starts) = self.build_draws(
-            (shadow, camera),
-            &view,
-            (margin, view_proj),
-            (transparent_runs, &world_gui_runs),
-            highlight_runs,
-            &viewport_runs,
-        );
+        let ([mut shadow_runs, mut main_runs, mut mask_runs], starts, draw_shadow) = self
+            .build_draws(
+                (shadow, camera),
+                &view,
+                (margin, view_proj),
+                (transparent_runs, &world_gui_runs),
+                highlight_runs,
+                &viewport_runs,
+            );
 
+        #[cfg(feature = "gpu-driven-lab")]
+        self.filter_draws(&mut encoder, &main_runs, starts[1], &view, shadow, margin);
         stage(&mut times.draws);
         let scene_size = self.scene_size_for(width, height);
         let (depth, depth_read) = self.depth_view(scene_size.0, scene_size.1);
@@ -206,7 +226,7 @@ impl Renderer {
         // A ViewportFrame can sit in a CanvasGroup: its picture first.
         self.record_viewports(&mut encoder, &mut viewport_runs, &starts[3..]);
         self.gui.record_groups(&self.queue, &mut encoder);
-        if shadow.is_some() {
+        if draw_shadow {
             self.shadow_pass(&mut encoder, &mut shadow_runs, starts[0]);
         }
         self.main_pass(
@@ -249,7 +269,7 @@ impl Renderer {
             self.frame_clock.as_ref().and_then(FrameClock::end_writes),
         );
         if let Some(timer) = &mut self.timer {
-            timer.shadowed = shadow.is_some();
+            timer.shadowed = draw_shadow;
         }
         rook_types::count!(ShadowDraws, shadow_runs.counts.draws);
         rook_types::count!(ShadowRuns, shadow_runs.runs.len());
@@ -465,7 +485,8 @@ impl Renderer {
     /// Each pass's draws, joined into runs that share what's bound, with
     /// their arguments uploaded: (the shadow, main and Highlight mask
     /// passes, where each pass's arguments start, then each of
-    /// `viewports`' after them). The world GUI's canvases cut into the
+    /// `viewports`' after them, whether to redraw the shadow map).
+    /// The world GUI's canvases cut into the
     /// transparent draws where they sort among them.
     fn build_draws(
         &mut self,
@@ -475,7 +496,7 @@ impl Renderer {
         (transparent_runs, world_gui): (Vec<TransparentRun>, &WorldRuns),
         highlight_runs: Vec<HighlightRun>,
         viewports: &[(u64, Runs)],
-    ) -> ([Runs; 3], Vec<usize>) {
+    ) -> ([Runs; 3], Vec<usize>, bool) {
         profiling::scope!("build draws");
         let detail = DetailView::of(camera);
         let mut shadow_runs = Runs::seen_from(detail);
@@ -550,12 +571,37 @@ impl Renderer {
             };
             let source = Source::Highlights;
             let picked = |at: u32| self.highlights.picks()[at as usize];
-            self.push_draws(&mut mask_runs, pipe, source, mesh, &key, instances, picked);
+            self.push_draws(
+                &mut mask_runs,
+                pipe,
+                source,
+                mesh,
+                &key,
+                instances,
+                None,
+                picked,
+            );
         }
+        #[cfg(feature = "shadow-cache-lab")]
+        let draw_shadow = {
+            if shadow_runs.animated_shadow {
+                self.shadow_cache.invalidate();
+            }
+            let redraw =
+                self.shadow_cache
+                    .redraw(shadow, margin, bytemuck::cast_slice(&shadow_runs.args));
+            if !redraw {
+                // Omit cached draws from argument upload, GPU culling and statistics.
+                shadow_runs = Runs::seen_from(detail);
+            }
+            redraw
+        };
+        #[cfg(not(feature = "shadow-cache-lab"))]
+        let draw_shadow = shadow.is_some();
         let mut passes = vec![&shadow_runs, &main_runs, &mask_runs];
         passes.extend(viewports.iter().map(|(_, runs)| runs));
         let starts = self.upload_args(&passes);
-        ([shadow_runs, main_runs, mask_runs], starts)
+        ([shadow_runs, main_runs, mask_runs], starts, draw_shadow)
     }
 
     /// Add `world`'s draws seen by `view` to `runs`: its opaque batches
@@ -594,6 +640,7 @@ impl Renderer {
                     mesh,
                     key,
                     run,
+                    world.layers.group_source(k),
                     picked,
                     (view, margin, coverage),
                 );
@@ -619,6 +666,7 @@ impl Renderer {
                         mesh,
                         &key,
                         run,
+                        None,
                         picked,
                         (view, margin, coverage),
                     );
@@ -633,6 +681,7 @@ impl Renderer {
                 mesh,
                 &key,
                 start..end,
+                None,
                 picked,
                 (view, margin, coverage),
             );
@@ -659,12 +708,17 @@ impl Renderer {
         };
         let picked = |at| world.opaque.picked(k, at);
         for run in seen_runs(view, chunks, CULL_SLOTS, margin, instances) {
+            #[cfg(feature = "shadow-cache-lab")]
+            if pipe == Pipe::Shadow && mesh.animated_shadow {
+                runs.animated_shadow = true;
+            }
             self.push_visible(
                 runs,
                 (pipe, Source::Opaque),
                 mesh,
                 key,
                 run,
+                world.opaque.group_source(k),
                 picked,
                 (view, margin, coverage),
             );
@@ -684,20 +738,28 @@ impl Renderer {
         mesh: &GpuMesh,
         key: &BatchKey,
         run: std::ops::Range<u32>,
+        groups: Option<&crate::batch::Batch>,
         picked: impl Fn(u32) -> (u32, Aabb),
         (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
     ) {
         if !cfg!(feature = "visibility-lab") || mesh.level(0).len() < 3 * 256 || pipe == Pipe::OnTop
         {
-            self.push_draws(runs, pipe, source, mesh, key, run, picked);
+            self.push_draws(runs, pipe, source, mesh, key, run, groups, picked);
             return;
         }
+        let mut hidden = 0;
         for span in visible_spans(run, |at| {
             let b = picked(at).1;
-            view.sees(b, margin) && !coverage.is_some_and(|grid| grid.hides(b, margin))
+            if !view.sees(b, margin) {
+                return false;
+            }
+            let occluded = coverage.is_some_and(|grid| grid.hides(b, margin));
+            hidden += u32::from(occluded);
+            !occluded
         }) {
-            self.push_draws(runs, pipe, source, mesh, key, span, &picked);
+            self.push_draws(runs, pipe, source, mesh, key, span, groups, &picked);
         }
+        runs.counts.occluded_instances += hidden;
     }
 
     /// Build the sky's reflection cube again if the sky changed: from the

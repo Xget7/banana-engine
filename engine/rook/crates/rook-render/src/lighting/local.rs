@@ -108,4 +108,9 @@ pub(crate) struct GpuLights {
     filled: u32,
 }
 
-impl GpuLights {}
+impl GpuLights {
+    /// Number of light references currently uploaded to the cluster index.
+    pub(crate) fn light_references(&self) -> usize {
+        self.hash.entries.len()
+    }
+}

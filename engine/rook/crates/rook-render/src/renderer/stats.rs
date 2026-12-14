@@ -4,6 +4,11 @@
 use super::*;
 
 impl Renderer {
+    /// Light indices in the voxel clusters, including hash collisions.
+    pub fn light_references(&self) -> usize {
+        self.lights.light_references()
+    }
+
     /// The GPU memory the scene's images hold.
     pub fn image_bytes(&self) -> usize {
         self.images.uploaded().map(|i| i.bytes).sum()

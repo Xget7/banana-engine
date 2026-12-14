@@ -6,6 +6,8 @@ mod adaptive;
 pub(crate) mod detail;
 pub(crate) mod placement;
 pub(crate) mod runs;
+#[cfg(feature = "gpu-driven-lab")]
+pub(crate) mod visibility;
 pub(crate) mod waiting;
 pub(crate) mod worlds;
 

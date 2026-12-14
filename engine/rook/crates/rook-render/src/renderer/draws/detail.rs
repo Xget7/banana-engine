@@ -7,6 +7,8 @@
 //! Levels are picked only for instances in runs a pass draws, so the cost
 //! follows what's seen, not the place's size.
 
+use crate::batch::Batch;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use super::*;
@@ -84,6 +86,51 @@ impl Renderer {
 }
 
 impl Detail {
+    /// Visit adjacent equal-level spans in slot order. Group boundaries
+    /// never split a draw and empty slots stay with their neighbours.
+    pub(super) fn spans(
+        &self,
+        view: &DetailView,
+        mesh: &GpuMesh,
+        instances: Range<u32>,
+        groups: Option<&Batch>,
+        picked: impl Fn(u32) -> (u32, Aabb),
+        mut emit: impl FnMut(usize, Range<u32>),
+    ) -> u32 {
+        let (mut start, mut level) = (instances.start, None);
+        let mut cursor = start;
+        let mut grouped = 0;
+        let mut next_group = start;
+        while cursor < instances.end {
+            let n = cursor;
+            cursor += 1;
+            let group = groups.filter(|_| n == next_group).and_then(|batch| {
+                let (stop, chunk) = batch.group(n, instances.end);
+                next_group = stop;
+                let (entries, bounds) = chunk?;
+                let choice = self.group_level(view, mesh, entries, bounds)?;
+                cursor = stop;
+                grouped += 1;
+                Some(choice)
+            });
+            let Some(now) = group.or_else(|| {
+                let (entry, world) = picked(n);
+                self.pick(view, entry, mesh, world)
+            }) else {
+                continue;
+            };
+            if let Some(was) = level
+                && was != now
+            {
+                emit(was, start..n);
+                start = n;
+            }
+            level = Some(now);
+        }
+        emit(level.unwrap_or(0), start..instances.end);
+        grouped
+    }
+
     pub(crate) fn clear(&mut self) {
         self.last = None;
         self.governor = Default::default();
@@ -106,6 +153,58 @@ impl Detail {
         self.fidelity[i] = part.fidelity;
     }
 
+    fn allowed(&self, owner: usize, mesh: &GpuMesh) -> usize {
+        match self.fidelity[owner] {
+            Fidelity::Precise => 1,
+            Fidelity::Automatic => mesh.high_quality,
+            Fidelity::Performance => mesh.levels.len(),
+        }
+        .min(THRESHOLDS.len() + 1)
+    }
+
+    /// A spatial group can use one authored level only when both distance
+    /// extrema force it, regardless of history. Otherwise descend to slots.
+    pub(super) fn group_level(
+        &self,
+        view: &DetailView,
+        mesh: &GpuMesh,
+        entries: &[u32],
+        bounds: Aabb,
+    ) -> Option<usize> {
+        if entries.len() < 4 || bounds.is_empty() {
+            return None;
+        }
+        let owner = |i: u32| self.owners[i as usize] as usize;
+        let allowed = self.allowed(owner(entries[0]), mesh);
+        if entries[1..]
+            .iter()
+            .any(|&i| self.allowed(owner(i), mesh) != allowed)
+        {
+            return None;
+        }
+        if allowed == 1 {
+            return Some(0);
+        }
+        let near = (view.eye.clamp(bounds.min, bounds.max) - view.eye).length_squared();
+        let far = (bounds.min - view.eye)
+            .abs()
+            .max((bounds.max - view.eye).abs());
+        // Adaptive scaling can spare large landmarks and apply to their
+        // smaller neighbours. Bound both cases without assuming either.
+        let scale = self.governor.distance_scale();
+        let far = far.length_squared() / (scale * scale);
+        let level = reached(&view.coarser, allowed, near);
+        if level != reached(&view.finer, allowed, far) {
+            return None;
+        }
+        // Crossing a boundary on a later frame must see the same history
+        // as if every owner had been evaluated separately.
+        for &i in entries {
+            self.levels[owner(i)].store(level as u8, Ordering::Relaxed);
+        }
+        Some(level)
+    }
+
     /// The level entry `i` draws `mesh` at seen from `view`, its box in
     /// the world `world` (`None` for an empty box, which draws nothing at
     /// any level).
@@ -120,12 +219,7 @@ impl Detail {
             return None;
         }
         let owner = self.owners[i as usize] as usize;
-        let allowed = match self.fidelity[owner] {
-            Fidelity::Precise => 1,
-            Fidelity::Automatic => mesh.high_quality,
-            Fidelity::Performance => mesh.levels.len(),
-        }
-        .min(THRESHOLDS.len() + 1);
+        let allowed = self.allowed(owner, mesh);
         if allowed == 1 {
             return Some(0);
         }
@@ -138,10 +232,10 @@ impl Detail {
         } else {
             d2
         };
-        let reached = |limits: &[f32]| limits[..allowed - 1].iter().filter(|&&l| d2 >= l).count();
         // Coarser as soon as a threshold is passed; finer only once the
         // camera is a margin nearer than it.
-        let (least, most) = (reached(&view.coarser), reached(&view.finer));
+        let least = reached(&view.coarser, allowed, d2);
+        let most = reached(&view.finer, allowed, d2);
         let last = self.levels[owner].load(Ordering::Relaxed);
         let level = match last {
             UNSET => least,
@@ -152,6 +246,10 @@ impl Detail {
     }
 }
 
+fn reached(limits: &[f32], allowed: usize, d2: f32) -> usize {
+    limits[..allowed - 1].iter().filter(|&&l| d2 >= l).count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,6 +257,8 @@ mod tests {
     fn mesh(levels: usize, high_quality: usize) -> GpuMesh {
         GpuMesh {
             terrain: false,
+            #[cfg(feature = "shadow-cache-lab")]
+            animated_shadow: false,
             page: 0,
             vertices: 0..3,
             indices: 0..3 * levels as u32,
@@ -271,5 +371,98 @@ mod tests {
         let (v, b) = at(245.0, 70.0);
         assert_eq!(d.pick(&v, 1, &m, b), Some(1));
         assert_eq!(d.pick(&v, 1, &m, Aabb::EMPTY), None);
+    }
+
+    #[cfg(feature = "hlod-lab")]
+    #[test]
+    fn grouped_spans_preserve_slots_and_owner_history_across_camera_cuts() {
+        let mesh = mesh(5, 3);
+        let key = BatchKey {
+            shape: DrawShape::Head,
+            images: Default::default(),
+            double_sided: false,
+        };
+        let mut batches = Batches::default();
+        let mut scalar = Detail::default();
+        let mut grouped = Detail::default();
+        for i in 0..64 {
+            let mut part = PartInstance::plain(
+                key.shape,
+                Vec3::new((i % 4) as f32, 0., 0.),
+                glam::Mat3::IDENTITY,
+                Vec3::ONE,
+            );
+            part.fidelity = match i {
+                16..32 => Fidelity::Precise,
+                32..48 => Fidelity::Automatic,
+                _ => Fidelity::Performance,
+            };
+            if i >= 48 {
+                part.drawn_over = Some(i - 48);
+            }
+            scalar.set(i, &part);
+            grouped.set(i, &part);
+            let instance = Instance::new(&part, (Vec3::splat(-1.), Vec3::ONE), [0; 3]);
+            batches.occupy(0, key, i as u32, instance);
+        }
+        batches.vacate(0, 35);
+        batches.refit();
+        let (_, range, ..) = batches.draw(0);
+        let clipped = range.start + 2..range.end - 1;
+        let mut fast = 0;
+        for step in [251., 245., 236., 3001., 2999., 180., 6000.] {
+            if step == 180. {
+                for _ in 0..120 {
+                    for d in [&mut scalar, &mut grouped] {
+                        d.governor.sample(0.025, 500_000);
+                    }
+                }
+            }
+            let (view, _) = at(step, 70.);
+            let spans = |detail: &Detail, groups| {
+                let mut spans = Vec::new();
+                let count = detail.spans(
+                    &view,
+                    &mesh,
+                    clipped.clone(),
+                    groups,
+                    |at| batches.picked(0, at),
+                    |level, span| spans.push((level, span)),
+                );
+                (spans, count)
+            };
+            let (expected, _) = spans(&scalar, None);
+            let (actual, count) = spans(&grouped, batches.group_source(0));
+            assert_eq!(actual, expected, "camera at {step}");
+            fast += count;
+            for (a, b) in scalar.levels.iter().zip(&grouped.levels) {
+                assert_eq!(a.load(Ordering::Relaxed), b.load(Ordering::Relaxed));
+            }
+        }
+        assert!(fast > 7, "resolve more than the Precise group");
+    }
+
+    #[cfg(feature = "hlod-lab")]
+    #[test]
+    fn mixed_fidelity_threshold_and_landmark_groups_fall_back_to_exact_picks() {
+        let mesh = mesh(5, 3);
+        let mut d = entry(Fidelity::Performance);
+        let mut part =
+            PartInstance::plain(DrawShape::Head, Vec3::ZERO, glam::Mat3::IDENTITY, Vec3::ONE);
+        part.fidelity = Fidelity::Automatic;
+        d.set(1, &part);
+        let (v, mut b) = at(251., 70.);
+        assert_eq!(d.group_level(&v, &mesh, &[0, 0, 0, 1], b), None);
+        b.max.z += 5.;
+        assert_eq!(d.group_level(&v, &mesh, &[0; 4], b), None);
+        for _ in 0..120 {
+            d.governor.sample(0.025, 500_000);
+        }
+        let (v, _) = at(190., 70.);
+        let landmark = Aabb {
+            min: Vec3::splat(-20.),
+            max: Vec3::splat(20.),
+        };
+        assert_eq!(d.group_level(&v, &mesh, &[0; 4], landmark), None);
     }
 }

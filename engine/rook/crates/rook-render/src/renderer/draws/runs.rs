@@ -83,12 +83,25 @@ pub(crate) struct Runs {
     /// world GUI's canvases up to `.1` (`Runs::cut`).
     pub(crate) cuts: Vec<(usize, usize)>,
     pub(crate) counts: PassCounts,
+    #[cfg(feature = "shadow-cache-lab")]
+    pub(crate) animated_shadow: bool,
     /// The camera mesh files' levels of detail are picked for: its
     /// world's (the shadow pass draws the camera's levels too).
     detail: DetailView,
 }
 
 impl Runs {
+    /// Only this prefix of the main pass uses the opaque pool. In particular,
+    /// decals and transparent draws can have the same instance numbers.
+    #[cfg(feature = "gpu-driven-lab")]
+    pub(super) fn opaque_len(&self) -> usize {
+        self.runs
+            .iter()
+            .take_while(|run| run.source == Source::Opaque)
+            .last()
+            .map_or(0, |run| run.args.end)
+    }
+
     /// No draws yet, picking levels of detail for `detail`.
     pub(crate) fn seen_from(detail: DetailView) -> Self {
         Self {
@@ -96,6 +109,8 @@ impl Runs {
             runs: Vec::new(),
             cuts: Vec::new(),
             counts: PassCounts::default(),
+            #[cfg(feature = "shadow-cache-lab")]
+            animated_shadow: false,
             detail,
         }
     }
@@ -112,6 +127,16 @@ impl Runs {
 }
 
 impl Renderer {
+    /// Number of indexed draw commands sent through GPU visibility last frame.
+    /// Triangle counts in the CPU stats precede this optional filtering.
+    pub fn gpu_driven_draws(&self) -> u32 {
+        #[cfg(feature = "gpu-driven-lab")]
+        if let Some(visibility) = &self.visibility {
+            return visibility.dispatched;
+        }
+        0
+    }
+
     /// Add a batch's draws of `mesh` to `runs`: `instances` (in their
     /// source's buffer), a draw for each stretch at one level of detail.
     /// `picked(n)` is instance `n`'s scene entry and box in the world; free
@@ -125,28 +150,20 @@ impl Renderer {
         mesh: &GpuMesh,
         key: &BatchKey,
         instances: Range<u32>,
+        groups: Option<&crate::batch::Batch>,
         picked: impl Fn(u32) -> (u32, Aabb),
     ) {
         if mesh.levels.len() == 1 {
             self.push_draw(runs, (pipe, source), mesh, key, 0, instances);
             return;
         }
-        let (mut start, mut level) = (instances.start, None);
-        for n in instances.clone() {
-            let (entry, world) = picked(n);
-            let Some(now) = self.detail.pick(&runs.detail, entry, mesh, world) else {
-                continue;
-            };
-            if let Some(was) = level
-                && was != now
-            {
-                self.push_draw(runs, (pipe, source), mesh, key, was, start..n);
-                start = n;
-            }
-            level = Some(now);
-        }
-        let level = level.unwrap_or(0);
-        self.push_draw(runs, (pipe, source), mesh, key, level, start..instances.end);
+        let view = runs.detail;
+        let grouped = self
+            .detail
+            .spans(&view, mesh, instances, groups, picked, |level, span| {
+                self.push_draw(runs, (pipe, source), mesh, key, level, span);
+            });
+        runs.counts.hlod_groups += grouped;
     }
 
     /// Add a draw of `mesh` at `level` to `runs`, joining the last run if
@@ -182,6 +199,9 @@ impl Renderer {
             first_instance: instances.start,
         });
         runs.counts.draws += 1;
+        if cfg!(feature = "mapless-lab") && pipe == Pipe::Mapless {
+            runs.counts.mapless_draws += 1;
+        }
         runs.counts.triangles += indices.len() as u64 / 3 * instances.len() as u64;
         if level > 0 {
             let slots = instances.len() as u64;
@@ -229,10 +249,17 @@ impl Renderer {
             .is_none_or(|(_, capacity)| *capacity < len)
         {
             let capacity = len * 2;
+            let usage = wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST;
+            #[cfg(feature = "gpu-driven-lab")]
+            let usage = if self.visibility.is_some() {
+                usage | wgpu::BufferUsages::STORAGE
+            } else {
+                usage
+            };
             let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("rook draws"),
                 size: (capacity * size_of::<DrawArgs>()) as u64,
-                usage: wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_DST,
+                usage,
                 mapped_at_creation: false,
             });
             self.indirect = Some((buffer, capacity));

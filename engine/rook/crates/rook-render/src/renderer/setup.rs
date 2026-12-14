@@ -142,6 +142,8 @@ impl Renderer {
             meshes.insert(shape, pool.add(&mesh::build(shape)));
         }
         let multi_draw = crate::renderer::draws::runs::multi_draw(&device);
+        #[cfg(feature = "gpu-driven-lab")]
+        let visibility = draws::visibility::Visibility::new(adapter, &device);
 
         let info = adapter.get_info();
         let gpu = format!(
@@ -176,6 +178,8 @@ impl Renderer {
             globals_layout: layout,
             bind_group,
             shadow_view,
+            #[cfg(feature = "shadow-cache-lab")]
+            shadow_cache: Default::default(),
             surfaces_view,
             water_view,
             sky_cube,
@@ -219,6 +223,8 @@ impl Renderer {
             scene_size: (0, 0),
             gui_size: None,
             scale_governor: None,
+            #[cfg(feature = "gpu-driven-lab")]
+            visibility,
             frame_clock: None,
         };
         renderer.ensure_group(lone_image(None));

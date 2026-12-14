@@ -89,6 +89,18 @@ impl GpuLight {
         self.color[..3] == [0.0; 3]
     }
 
+    /// A light may move by SLACK in any direction without rebuilding.
+    /// Keep a whole cluster when even its nearest point can enter that
+    /// sphere. Retain ambiguous cells at large world coordinates.
+    fn reaches_cluster(&self, cube: [i32; 3], cell: f32) -> bool {
+        let at = self.at();
+        let min = Vec3::from_array(cube.map(|axis| axis as f32)) * cell;
+        let delta = (min - at).max(at - (min + cell)).max(Vec3::ZERO);
+        let error = 8.0 * f32::EPSILON * (at.abs().max_element() + cell + MAX_RANGE);
+        let radius = self.position[3] + SLACK + error;
+        delta.length_squared() <= radius * radius
+    }
+
     /// Parts block it, and it lights something to block.
     pub(super) fn shadows(&self) -> bool {
         self.kind[2] > 0.5 && !self.dark()
@@ -143,6 +155,10 @@ pub(crate) struct LightHash {
 
 impl LightHash {
     pub(crate) fn build(lights: &[GpuLight]) -> Self {
+        Self::build_clusters(lights, cfg!(feature = "clusters-lab"))
+    }
+
+    fn build_clusters(lights: &[GpuLight], refine: bool) -> Self {
         profiling::scope!("LightHash::build");
         let reaches: Vec<(u32, Aabb)> = (lights.iter().enumerate())
             .filter(|(_, l)| !l.dark())
@@ -175,7 +191,10 @@ impl LightHash {
                 for x in lo[0]..=hi[0] {
                     for y in lo[1]..=hi[1] {
                         for z in lo[2]..=hi[2] {
-                            f(bucket([x, y, z], mask), i);
+                            let cube = [x, y, z];
+                            if !refine || lights[i as usize].reaches_cluster(cube, cell) {
+                                f(bucket(cube, mask), i);
+                            }
                         }
                     }
                 }
@@ -234,6 +253,39 @@ mod tests {
             shadows: false,
             part: (at, at),
         })
+    }
+
+    #[test]
+    fn cluster_pruning_keeps_every_lit_voxel_even_at_the_rehash_limit() {
+        let mut lights = [
+            point(Vec3::new(-16.0, 0.0, 24.0), 60.0),
+            point(Vec3::splat(15.75), 18.0),
+            point(Vec3::new(0.0, -16.0, 0.0), 120.0),
+            point(Vec3::ZERO, 8.0),
+        ];
+        lights[3].color = [0.0; 4];
+        let old = LightHash::build_clusters(&lights, false);
+        let new = LightHash::build_clusters(&lights, true);
+        assert_eq!(new.cell, old.cell);
+        assert!(new.entries.len() < old.entries.len());
+        assert!(!new.entries.contains(&3));
+        for x in -30..=30 {
+            for y in -30..=30 {
+                for z in -30..=30 {
+                    let v = Vec3::new(x as f32, y as f32, z as f32) * VOXEL + VOXEL * 0.5;
+                    let active = |i: &&u32| {
+                        let light = lights[**i as usize];
+                        light.at().distance(v) <= light.position[3] + SLACK
+                    };
+                    assert!(
+                        old.at(v)
+                            .iter()
+                            .filter(active)
+                            .eq(new.at(v).iter().filter(active))
+                    );
+                }
+            }
+        }
     }
 
     #[test]

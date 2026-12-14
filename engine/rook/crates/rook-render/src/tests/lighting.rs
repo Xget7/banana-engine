@@ -101,8 +101,8 @@ fn parts_out_of_view_still_cast_shadows() {
     assert_eq!(r.draw_counts().main.draws, 1, "the tower is out of view");
     assert_eq!(r.draw_counts().shadow.draws, 2);
     assert_ne!(lit, shadowed);
-    // Updating just the authored filter must alter the shadow without
-    // changing which geometry is submitted.
+    // Updating the receiver filter changes the shadow's appearance.
+    // The cached depth is still valid and the main geometry stays put.
     let counts = r.draw_counts();
     scene.lighting.shadow_softness = 0.0;
     r.update_lighting(&scene);
@@ -111,7 +111,13 @@ fn parts_out_of_view_still_cast_shadows() {
     r.update_lighting(&scene);
     let soft = r.render_to_image(64, 64, &camera).unwrap();
     assert_ne!(sharp, soft);
-    assert_eq!(r.draw_counts(), counts);
+    assert_eq!(r.draw_counts().main, counts.main);
+    if cfg!(feature = "shadow-cache-lab") {
+        assert_eq!(r.draw_counts().shadow, Default::default());
+        assert_eq!(r.shadow_cache_counts(), (2, 2));
+    } else {
+        assert_eq!(r.draw_counts().shadow, counts.shadow);
+    }
 }
 
 /// Without PrioritizeLightingQuality the sun shadows through the light

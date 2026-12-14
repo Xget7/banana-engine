@@ -9,6 +9,11 @@ use glam::{Mat3, Mat4, Vec3};
 
 use crate::Camera;
 
+#[cfg(feature = "shadow-cache-lab")]
+mod cache;
+#[cfg(feature = "shadow-cache-lab")]
+pub(crate) use cache::ShadowCache;
+
 /// The shadow map's width and height in texels.
 pub(crate) const SHADOW_SIZE: u32 = 2048;
 /// How far from the camera shadows reach, in studs. They fade out over the

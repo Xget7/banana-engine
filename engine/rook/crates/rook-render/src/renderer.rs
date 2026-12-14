@@ -67,6 +67,8 @@ pub struct Renderer {
     /// for ([`Renderer::adapt_render_scale`]), and the clock giving them,
     /// where the adapter has timestamps.
     scale_governor: Option<render_scale::Governor>,
+    #[cfg(feature = "gpu-driven-lab")]
+    visibility: Option<draws::visibility::Visibility>,
     frame_clock: Option<FrameClock>,
     /// See [`UploadContext::view_formats`].
     view_formats: bool,
@@ -80,6 +82,8 @@ pub struct Renderer {
     /// pass through `main_bind_group`, with the surface patterns, water's
     /// normal frames, the sky's reflection cube and the BRDF table.
     shadow_view: wgpu::TextureView,
+    #[cfg(feature = "shadow-cache-lab")]
+    shadow_cache: crate::lighting::shadow::ShadowCache,
     surfaces_view: wgpu::TextureView,
     water_view: wgpu::TextureView,
     sky_cube: SkyCube,
@@ -195,11 +199,17 @@ pub struct DrawCounts {
 pub struct PassCounts {
     pub calls: u32,
     pub draws: u32,
+    /// Transparent mesh draws routed through the specialized shader.
+    pub mapless_draws: u32,
     pub triangles: u64,
     /// Instance slots submitted at reduced detail and triangles avoided
     /// compared with submitting the same slots at level zero.
     pub reduced_instances: u64,
     pub triangles_saved: u64,
+    /// Spatial groups resolved without per-instance distance tests.
+    pub hlod_groups: u32,
+    /// Instances inside the frustum rejected by the coverage pyramid.
+    pub occluded_instances: u32,
 }
 
 impl Renderer {}

@@ -43,7 +43,7 @@ impl Aabb {
 /// from -w to w, z from 0 to w), in world space.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Frustum {
-    planes: [Vec4; 6],
+    pub(crate) planes: [Vec4; 6],
 }
 
 impl Frustum {

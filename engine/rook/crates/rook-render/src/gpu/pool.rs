@@ -89,6 +89,8 @@ pub(crate) struct VertexAttributes {
 #[derive(Debug, Clone)]
 pub(crate) struct GpuMesh {
     pub(crate) terrain: bool,
+    #[cfg(feature = "shadow-cache-lab")]
+    pub(crate) animated_shadow: bool,
     pub(crate) page: usize,
     pub(crate) vertices: Range<u32>,
     pub(crate) indices: Range<u32>,
@@ -258,6 +260,9 @@ pub(crate) struct MeshPool {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pub(crate) pages: Vec<Page>,
+    /// Reallocated ranges can hold different vertices at the same address.
+    #[cfg(feature = "shadow-cache-lab")]
+    pub(crate) shadow_dirty: bool,
 }
 
 impl MeshPool {
@@ -266,6 +271,8 @@ impl MeshPool {
             device: device.clone(),
             queue: queue.clone(),
             pages: Vec::new(),
+            #[cfg(feature = "shadow-cache-lab")]
+            shadow_dirty: false,
         }
     }
 
@@ -276,6 +283,8 @@ impl MeshPool {
         let (vertices, indices) = (data.vertices.len() as u32, data.indices.len() as u32);
         let empty = GpuMesh {
             terrain: false,
+            #[cfg(feature = "shadow-cache-lab")]
+            animated_shadow: false,
             page: 0,
             vertices: 0..0,
             indices: 0..0,
@@ -340,8 +349,14 @@ impl MeshPool {
         let starts = std::iter::once(0).chain(data.levels.starts.iter().copied());
         let ends = data.levels.starts.iter().copied().chain([indices]);
         let levels: Box<[Range<u32>]> = starts.zip(ends).map(|(s, e)| i + s..i + e).collect();
+        #[cfg(feature = "shadow-cache-lab")]
+        {
+            self.shadow_dirty = true;
+        }
         GpuMesh {
             terrain: false,
+            #[cfg(feature = "shadow-cache-lab")]
+            animated_shadow: animated_shadow(data),
             page,
             vertices: v..v + vertices,
             indices: i..i + indices,
@@ -353,10 +368,24 @@ impl MeshPool {
 
     pub(crate) fn remove(&mut self, mesh: &GpuMesh) {
         if let Some(page) = self.pages.get_mut(mesh.page) {
+            #[cfg(feature = "shadow-cache-lab")]
+            {
+                self.shadow_dirty = true;
+            }
             page.vertex_ranges.free(mesh.vertices.clone());
             page.index_ranges.free(mesh.indices.clone());
         }
     }
+}
+
+/// mesh::files gives every vertex of a terrain mesh the same mapping.
+/// Waves and blades move in vs_shadow, independently of instance updates.
+#[cfg(feature = "shadow-cache-lab")]
+fn animated_shadow(data: &mesh::MeshData) -> bool {
+    data.vertices.first().is_some_and(|v| {
+        let face = v.face & 255;
+        face == mesh::TERRAIN_FACE + 2 || face == mesh::TERRAIN_FACE + 4
+    })
 }
 
 #[cfg(test)]

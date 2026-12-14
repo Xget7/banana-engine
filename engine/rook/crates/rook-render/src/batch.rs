@@ -43,12 +43,36 @@ pub(crate) struct Batch {
     /// skip the runs out of its view. Widened and worked out afresh with
     /// `bounds`.
     chunks: Vec<Aabb>,
+    /// A free slot or invalid box forces per-entry LOD for its chunk.
+    #[cfg(feature = "hlod-lab")]
+    complete: Vec<bool>,
     /// The chunks changed since their boxes were last worked out.
     dirty: Vec<u32>,
 }
 
 /// How many slots share a box for culling within a batch.
 pub(crate) const CULL_SLOTS: u32 = 16;
+
+impl Batch {
+    /// The part of the current spatial group inside this draw span. The
+    /// full chunk's box bounds even a span clipped by per-instance culling.
+    pub(crate) fn group(&self, at: u32, end: u32) -> (u32, Option<(&[u32], Aabb)>) {
+        let start = at - self.region.start;
+        let chunk = start / CULL_SLOTS;
+        let stop = ((chunk + 1) * CULL_SLOTS).min(end - self.region.start);
+        #[cfg(feature = "hlod-lab")]
+        let complete = self.complete[chunk as usize];
+        #[cfg(not(feature = "hlod-lab"))]
+        let complete = false;
+        let group = complete.then(|| {
+            (
+                &self.entries[start as usize..stop as usize],
+                self.chunks[chunk as usize],
+            )
+        });
+        (self.region.start + stop, group)
+    }
+}
 
 /// How many batches, in drawing order, share a box for culling.
 const CULL_BATCHES: usize = 32;
@@ -83,6 +107,13 @@ pub(crate) struct Batches {
 }
 
 impl Batches {
+    /// Read before upload drains the list of changed instances. Moving,
+    /// vacating and reusing a slot all go through set.
+    #[cfg(feature = "shadow-cache-lab")]
+    pub(crate) fn has_changes(&self) -> bool {
+        !self.changed.is_empty()
+    }
+
     pub(crate) fn clear(&mut self) {
         *self = Self::default();
     }
@@ -134,6 +165,8 @@ impl Batches {
                     free: Vec::new(),
                     entries: Vec::new(),
                     chunks: Vec::new(),
+                    #[cfg(feature = "hlod-lab")]
+                    complete: Vec::new(),
                     dirty: Vec::new(),
                 });
                 self.z.push(z);
@@ -190,13 +223,15 @@ impl Batches {
 
     /// Work out the changed chunks' boxes afresh from their instances, and
     /// their batches' from the chunks, tight again.
-    fn refit(&mut self) {
+    pub(crate) fn refit(&mut self) {
         let (list, bounds, pool) = (&mut self.list, &mut self.bounds, &self.pool);
         for i in self.changed.drain(..) {
             let b = &mut list[i];
             let start = b.region.start as usize;
             let used = &pool.instances[start..start + b.len as usize];
             b.chunks.truncate(used.len().div_ceil(CULL_SLOTS as usize));
+            #[cfg(feature = "hlod-lab")]
+            b.complete.resize(b.chunks.len(), false);
             b.dirty.sort_unstable();
             b.dirty.dedup();
             for c in b.dirty.drain(..) {
@@ -205,7 +240,18 @@ impl Batches {
                 };
                 let from = c as usize * CULL_SLOTS as usize;
                 let run = &used[from..(from + CULL_SLOTS as usize).min(used.len())];
-                *chunk = (run.iter()).fold(Aabb::EMPTY, |all, i| all.union(i.world_box()));
+                let mut complete = true;
+                *chunk = run.iter().fold(Aabb::EMPTY, |all, i| {
+                    let bounds = i.world_box();
+                    if cfg!(feature = "hlod-lab") {
+                        complete &= !bounds.is_empty();
+                    }
+                    all.union(bounds)
+                });
+                #[cfg(feature = "hlod-lab")]
+                {
+                    b.complete[c as usize] = complete;
+                }
             }
             bounds[i] = b.chunks.iter().fold(Aabb::EMPTY, |all, c| all.union(*c));
         }
@@ -248,6 +294,10 @@ impl Batches {
                 }
             });
         out
+    }
+
+    pub(crate) fn group_source(&self, k: usize) -> Option<&Batch> {
+        cfg!(feature = "hlod-lab").then(|| &self.list[self.order[k]])
     }
 
     /// The scene entry and world box of the instance at `at` in the shared

@@ -9,6 +9,20 @@ use glam::{Mat4, Vec2};
 const W: usize = 256;
 const H: usize = 144;
 const HALF: Vec2 = Vec2::new(W as f32 / 2., H as f32 / 2.);
+const LEVELS: usize = W.ilog2() as usize + 1;
+
+// One allocation for all mip levels. A partial row at the bottom survives
+// reduction, including the odd-height 16x9 level.
+const OFFSETS: [usize; LEVELS + 1] = {
+    let mut offsets = [0; LEVELS + 1];
+    let mut level = 0;
+    while level < LEVELS {
+        let side = 1 << level;
+        offsets[level + 1] = offsets[level] + W.div_ceil(side) * H.div_ceil(side);
+        level += 1;
+    }
+    offsets
+};
 
 #[derive(Debug)]
 pub(crate) struct Coverage {
@@ -18,9 +32,14 @@ pub(crate) struct Coverage {
 
 impl Coverage {
     pub(crate) fn build(opaque: &Batches, seen: &[bool], transform: Mat4) -> Self {
+        let count = if cfg!(feature = "hierarchy-lab") {
+            OFFSETS[LEVELS]
+        } else {
+            W * H
+        };
         let mut grid = Self {
             transform,
-            depths: vec![f32::INFINITY; W * H],
+            depths: vec![f32::INFINITY; count],
         };
         for k in (0..seen.len()).filter(|&k| seen[k]) {
             let (key, slots, ..) = opaque.draw(k);
@@ -41,7 +60,29 @@ impl Coverage {
                 }
             }
         }
+        if cfg!(feature = "hierarchy-lab") {
+            grid.reduce();
+        }
         grid
+    }
+
+    /// A parent can only prove occlusion if all its children can. An
+    /// uncovered child therefore propagates infinity up the pyramid.
+    fn reduce(&mut self) {
+        self.depths.resize(OFFSETS[LEVELS], f32::INFINITY);
+        for level in 1..LEVELS {
+            let width = W >> (level - 1);
+            let (lower, upper) = self.depths.split_at_mut(OFFSETS[level]);
+            let rows = lower[OFFSETS[level - 1]..].chunks(2 * width);
+            for (rows, output) in rows.zip(upper.chunks_exact_mut(width / 2)) {
+                let (a, b) = rows.split_at(width);
+                let b = if b.is_empty() { a } else { b };
+                let pairs = a.as_chunks::<2>().0.iter().zip(b.as_chunks::<2>().0);
+                for ((a, b), depth) in pairs.zip(output) {
+                    *depth = a[0].max(a[1]).max(b[0].max(b[1]));
+                }
+            }
+        }
     }
 
     fn cover(&mut self, quad: [Vec3; 4]) {
@@ -105,15 +146,24 @@ impl Coverage {
                 }
             }
         }
-        let x = (low.x as usize).min(W - 1)..=(high.x as usize).min(W - 1);
-        for y in (low.y as usize).min(H - 1)..=(high.y as usize).min(H - 1) {
-            for col in x.clone() {
-                if self.depths[y * W + col] + 1. >= near {
-                    return false;
-                }
-            }
-        }
-        true
+        let cell = |p: Vec2| [(p.x as usize).min(W - 1), (p.y as usize).min(H - 1)];
+        self.covered(cell(low), cell(high), near)
+    }
+
+    fn covered(&self, [x, y]: [usize; 2], [right, bottom]: [usize; 2], near: f32) -> bool {
+        let test = |level: usize| {
+            let width = W >> level;
+            (y >> level..=bottom >> level).all(|row| {
+                let offset = OFFSETS[level] + row * width;
+                self.depths[offset + (x >> level)..=offset + (right >> level)]
+                    .iter()
+                    .all(|&depth| depth + 1. < near)
+            })
+        };
+        // Test at most four parents. If their extra footprint includes a
+        // gap outside the candidate, refine to the exact touched cells.
+        let side = (right - x).max(bottom - y) + 1;
+        (self.depths.len() > W * H && side >= 4 && test(side.ilog2() as usize)) || test(0)
     }
 }
 
@@ -136,10 +186,34 @@ mod tests {
             Vec3::new(-4., 4., -10.),
         ];
         grid.cover(wall);
+        grid.reduce();
         assert!(grid.hides(target(0., -30.), 0.));
         assert!(!grid.hides(target(0., -6.), 0.));
         assert!(!grid.hides(target(12., -30.), 0.));
         assert!(!grid.hides(target(6., -30.), 6.));
         assert!(!grid.hides(target(0., 0.), 0.));
+    }
+
+    #[test]
+    fn hierarchy_matches_fine_grid_including_gaps_and_the_bottom_row() {
+        let mut grid = Coverage::build(&Batches::default(), &[], Mat4::IDENTITY);
+        grid.depths[..W * H].fill(8.);
+        grid.depths[W * H - 1] = 40.;
+        grid.reduce();
+        assert_eq!(grid.depths[OFFSETS[LEVELS - 1]], 40.);
+        assert!(grid.covered([0, 0], [W - 1, H - 1], 42.));
+        assert!(!grid.covered([0, 0], [W - 1, H - 1], 41.));
+        grid.depths[W + 1] = f32::INFINITY;
+        grid.reduce();
+        assert_eq!(grid.depths[OFFSETS[LEVELS - 1]], f32::INFINITY);
+        for size in [1, 2, 3, 4, 7, 16, 63, 128, 256] {
+            for (x, y) in [(0, 0), (1, 1), (2, 2), (71, 84), (122, H - 1)] {
+                let right = (x + size - 1).min(W - 1);
+                let bottom = (y + size - 1).min(H - 1);
+                let fine = (y..=bottom)
+                    .all(|row| (x..=right).all(|col| grid.depths[row * W + col] + 1. < 20.));
+                assert_eq!(grid.covered([x, y], [right, bottom], 20.), fine);
+            }
+        }
     }
 }
