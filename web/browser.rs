@@ -525,6 +525,21 @@ pub fn viewport(width: u32, height: u32) {
             .set_viewport(width, height)
     })
 }
+/// How many of the display's pixels the canvas has to each of the
+/// page's (`devicePixelRatio`), the size [`viewport`] gives being in the
+/// page's: small screen text is made at the display's pixels. 1 until the
+/// page gives one.
+#[unsafe(no_mangle)]
+pub fn density(density: f32) {
+    with(|s| {
+        s.session
+            .as_mut()
+            .unwrap()
+            .client_mut(0)
+            .unwrap()
+            .set_density(density)
+    })
+}
 /// Runs the reserved bytes as a script, on the server or on the player's
 /// client. Returns what stopped it from starting, or nothing.
 #[unsafe(no_mangle)]
