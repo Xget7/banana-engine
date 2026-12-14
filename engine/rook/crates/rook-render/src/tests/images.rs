@@ -192,10 +192,16 @@ fn a_table_grown_past_its_first_slots_still_draws() {
         h[..4].copy_from_slice(&i.to_le_bytes());
         ImageHash(h)
     };
-    // As many images as the table has slots: with the defaults' two, more
-    // than it holds.
+    // As many images as the table has slots, each drawn by a block (an
+    // image goes up only once something draws it): with the defaults' two,
+    // more than it holds.
     r.take_images((0..first).map(|i| (hash(i), solid(RED, 1, false))));
-    r.set_scene(&mapped_block(hash(first - 1)));
+    r.set_scene(&Scene {
+        parts: (0..first)
+            .flat_map(|i| mapped_block(hash(i)).parts)
+            .collect(),
+        ..Scene::default()
+    });
     r.finish_uploads();
     let red = drawn_middle(&mut r);
     let renderer::ImageBinding::Table(table) = &r.image_binding else {
