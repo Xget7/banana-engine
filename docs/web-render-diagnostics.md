@@ -1,4 +1,4 @@
-# Clearview and full web suite measurements
+# BananaEngine and full web suite measurements
 
 Measurements from 2026-12-14 use the M4 Pro unless a report names another machine.
 All generated worlds, builds, logs and reports stay in ignored `out/render-lab`, except for the live probe in `out/load-lab`.

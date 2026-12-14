@@ -42,7 +42,7 @@ A quick screen cannot approve a renderer.
 ## Isolated and combined screens
 
 Each row is one fresh browser tab on an M4 Pro.
-The two screens used one Clearview recording with 127 failed jobs.
+The two screens used one BananaEngine recording with 127 failed jobs.
 A tab measures 69 frames plus three untimed images at 1280 by 812, full LOD, full render scale and four samples.
 All images matched their respective screen's first control exactly.
 Use the two controls in each screen to see timing drift.
@@ -84,7 +84,7 @@ Compare builds within a row, since the host CPU, OS, browser and graphics backen
 | Apple M4 Pro, Metal | 104.7, 104.0 | 78.3, 77.6 | 152.3, 168.7 | 135.5, 121.8 |
 | GeForce RTX 2060, Linux Vulkan | 50.1, 49.0 | 52.5, 54.4 | 62.3, 59.3 | 65.4, 61.5 |
 
-The four Mac Clearview runs matched at every checkpoint.
+The four Mac BananaEngine runs matched at every checkpoint.
 In the small scene, both builds produced the same two frame-71 hashes, separated by 31 pixels with at most one channel level of difference.
 The small recording had two failed jobs.
 The Linux runner's earlier attempt lost its WebGPU device during another renderer stress test.
@@ -110,7 +110,7 @@ That single 9.1% reduction falls short of the 10% threshold and has no paired re
 The two outer control images differed at frame 35, so the screen cannot establish image stability.
 
 A new five-tab small-world screen on the Mac gave identical images in all five tabs and medians between 8.0 and 8.1 ms for both builds.
-Normal Clearview gameplay used the existing offline simulation, a 1280 by 813 canvas and the adaptive player.
+Normal BananaEngine gameplay used the existing offline simulation, a 1280 by 813 canvas and the adaptive player.
 Every run ended at 0.5 render scale with 178,830 parts, 1,970 meshes and 146 failed jobs.
 The probe measures submitted frames and includes scheduling delay in the queue callback.
 

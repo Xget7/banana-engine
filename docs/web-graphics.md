@@ -1,6 +1,6 @@
 # Web graphics collaboration
 
-The [web lab](../web) and [Clearview player](../player) use the Rook engine in this repository.
+The [web lab](../web) and [BananaEngine player](../player) use the Rook engine in this repository.
 The standalone Rust kernel has separate entry points.
 
 Use the [shared agreement and handoff log](../web/GRAPHICS.md) before editing.
@@ -90,4 +90,4 @@ The page draw time measures CPU work through submission.
 It does not measure GPU execution.
 
 See [Studio model imports](studio-models.md) for file loading, compatibility diagnostics and tests.
-For startup, crew and editor tests, see the [Clearview player](../player/README.md).
+For startup, crew and editor tests, see the [BananaEngine player](../player/README.md).

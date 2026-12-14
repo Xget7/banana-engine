@@ -32,17 +32,17 @@ The table shows medians of tab statistics in ms and largest sampled process tree
 Reject direct.
 Small took 23.88 s for all six pairs with essentially zero median paired gain.
 Only the last control showed the 31-pixel difference.
-Clearview took 224.97 s with paired gains of 13.45%, 2.21%, −1.14%, −0.75%, 15.31% and 13.51%.
+BananaEngine took 224.97 s with paired gains of 13.45%, 2.21%, −1.14%, −0.75%, 15.31% and 13.51%.
 The median paired gain of 7.83% misses 10%, two pairs lost and pair three regressed p95 from 201.7 to 239.2 ms.
-All 36 Clearview checkpoints agreed.
-The 12 Clearview runs detected no concurrent headless browser.
+All 36 BananaEngine checkpoints agreed.
+The 12 BananaEngine runs detected no concurrent headless browser.
 They showed peak tree CPU of 182–191% and no increase in host swap-outs, although swap-ins continued.
 The control medians rose from 131.6 to 173.7 ms and then fell to 144.3 ms.
 Synchronous submit stayed between 5.0 and 5.5 ms on that arm.
 Most drift is in the fence wait.
 AC power and the absence of a recorded macOS thermal warning at a spot check do not establish constant clocks.
 
-Re-evaluating these complete logs, the equal first small pair would have stopped after two tabs and the Clearview spread after four (71.88 s spent in those tabs).
+Re-evaluating these complete logs, the equal first small pair would have stopped after two tabs and the BananaEngine spread after four (71.88 s spent in those tabs).
 Both reproduce the final hold.
 These are retrospective rejection points, separate from the full suite timing.
 
@@ -69,6 +69,6 @@ The control and candidate took 8.2 and 8.6 ms respectively.
 Frame 71 again differed in 31 pixels by at most one channel level, with exactly the two hashes already observed on the unchanged control.
 This does not establish that the shader caused the difference.
 Both the pixel mismatch and non-faster pair independently prevent promotion under the existing rules.
-No Clearview timing or speed claim for this candidate follows from a failed small-world pair.
+No BananaEngine timing or speed claim for this candidate follows from a failed small-world pair.
 Both patches remain private.
 The original control, installed files and live service were left in place.

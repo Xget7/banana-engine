@@ -1,6 +1,6 @@
-# CITY-001 · Simulated players for the Clearview crew
+# CITY-001 · Simulated players for the BananaEngine crew
 
-Completed locally · Clearview 4174 · Codex
+Completed locally · BananaEngine 4174 · Codex
 
 ## Goal
 
@@ -19,11 +19,11 @@ Keep the local user's controls independent.
 - Equip, activate and stow real tools.
   Start construction only at the assigned site and keep progress safe across interruptions.
 - Preserve the billboard, construction previews, simultaneous jobs, pause/resume, review and the user's own character and inventory.
-- Exercise the runtime and Clearview browser flow, record evidence and limits, then publish to the local player.
+- Exercise the runtime and BananaEngine browser flow, record evidence and limits, then publish to the local player.
 
 ## Delivery
 
-The [Clearview add-on](../../player) now runs on 127.0.0.1 port 4173.
+The [BananaEngine add-on](../../player) now runs on 127.0.0.1 port 4173.
 The editor shows Reef as Bubbles and Alma as Pixel.
 
 [Building](CITY-001-building.png) · [Review after zoom](CITY-001-review.png)
@@ -55,7 +55,7 @@ The model server suite needs the installed player running.
 | `node tests/planner.mjs` and `R15=1 node tests/planner.mjs` | Both passed assignment, effects, placement, pause, review, edit, removal and cancellation. |
 | `node tests/planner.mjs --players` and the same with `--jump`, repeated with `R15=1` | All four passed. Track playback and shoulder transforms on both sides, grip, inventory isolation, wall detour or jumping and falling, respawn, blocked site and recovery. |
 | `R15=1 node tests/planner.mjs --asset` | Cached asset 507766666 loaded with positive duration on both sides. |
-| `node tests/crew.mjs` | Clearview passed two concurrent jobs, hover, zoom, native acceptance and rejection in Chrome, repeated after installation. |
+| `node tests/crew.mjs` | BananaEngine passed two concurrent jobs, hover, zoom, native acceptance and rejection in Chrome, repeated after installation. |
 | `node tests/placement.mjs` and `node tests/composer.mjs` | Passed point selection, batch construction, drag, persistence and immersive mode. |
 | `node --test tests/model-server.test.mjs` | Five passed against the installed server including byte comparisons. |
 | `sh bake-opening.sh` and `sh test-opening.sh` | Refreshed the optional opening and verified the live frame. |

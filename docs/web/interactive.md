@@ -36,7 +36,7 @@ It motivated keeping that floor optional in the final build.
 
 The previous renderer submitted bursts and then stalled.
 The new default advanced the game closer to its 60 Hz target and reduced long stalls, but average draw throughput fell slightly.
-Clearview remains far below a smooth frame rate.
+BananaEngine remains far below a smooth frame rate.
 The interactive run entered at 13.0 s and settled at 35.0 s.
 All runs had 109 failed content jobs.
 The previous run reached 168,293 parts while the two interactive runs reached 178,830.
@@ -47,12 +47,12 @@ For a new sharp run, set `QUERY='play&sharp'` on the live probe.
 
 ## Visibility results
 
-The first opaque-only Clearview pair (`banana-vis-compare1`) reduced submitted main triangles by 8.46 to 10.49 million and shadow triangles by 8.09 to 8.13 million across three checkpoints.
+The first opaque-only BananaEngine pair (`banana-vis-compare1`) reduced submitted main triangles by 8.46 to 10.49 million and shadow triangles by 8.09 to 8.13 million across three checkpoints.
 The exact RGBA hashes matched at all three frames at 1280 by 812, full detail and 4x MSAA.
 The median serialized frame time was 115.1 ms for the control and 95.5 ms for this prototype.
 This is a single pair with 127 failed jobs on the tape.
 The second prototype includes depth-tested layers and transparent geometry.
-Its Clearview run had competing browser activity and cannot support a timing comparison.
+Its BananaEngine run had competing browser activity and cannot support a timing comparison.
 In the small-world pair (`banana-small-compare2`), frame 71 differed at 31 pixels by at most one channel level.
 The control has exhibited this variation before.
 The ordinary gate still holds these builds and the visibility feature stays off by default.

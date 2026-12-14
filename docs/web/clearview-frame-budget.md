@@ -1,4 +1,4 @@
-# Clearview at 60 FPS
+# BananaEngine at 60 FPS
 
 Follow-up to [GPU-003 and GPU-004](../tickets/GPU.md), 14 December 2026.
 **Held.**
@@ -140,7 +140,7 @@ The first footprint trial stalled before emitting a sample and was restarted.
 
 ## Reproduce
 
-Use the [private replay setup](../web-render-loop.md) with the same Clearview recording and fresh labels.
+Use the [private replay setup](../web-render-loop.md) with the same BananaEngine recording and fresh labels.
 The earlier padded-sphere renderer is the sealed `final6-clusters` from the original [strategy run](../tickets/GPU.md#reproduce) at `f6080ec`.
 Keep benchmarks on one idle GPU and alternate run order.
 Run the following in Bash from the project root.

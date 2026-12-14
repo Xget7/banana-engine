@@ -1,6 +1,6 @@
 # Measuring the simulation to renderer boundary
 
-Clearview's recorded game steps marked 39 of 1,899 lights dirty per frame in the measured window.
+BananaEngine's recorded game steps marked 39 of 1,899 lights dirty per frame in the measured window.
 The worker still encoded the entire light list every time.
 A moved entry also carried its material, textures and every other appearance field.
 The worker and renderer run in different WASM modules and pass MessagePack through a transferable buffer.
@@ -90,9 +90,9 @@ Each row reports a 72-step window, with median and p95 in milliseconds for the c
 | clearview | 1,118 | 48,472,910 | 27,252,134 | 2.337 | 1.184 | 2.677 | 1.513 |
 | jobs-clearview-2 | 1,123 | 41,791,026 | 20,597,175 | 2.368 | 1.207 | 2.752 | 1.589 |
 
-Counting the entire Clearview recordings including loading, the traffic reduction was about 10.1% on both.
+Counting the entire BananaEngine recordings including loading, the traffic reduction was about 10.1% on both.
 The window had much larger savings because startup still carries the actual textures and meshes.
-The small-world tapes had two failed content jobs each and the Clearview tapes had 127 and 124.
+The small-world tapes had two failed content jobs each and the BananaEngine tapes had 127 and 124.
 The baseplate smoke test sent 207,586 bytes across its 32 frames compared with 384,246 for the installed sender.
 The isolated browser pair is in `out/packet-lab/pair1`.
 The private WebGPU renderer built and passed its WASM export check.

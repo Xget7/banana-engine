@@ -1,7 +1,7 @@
 # M4 Pro replay baseline
 
 Measured on an Apple M4 Pro with 24 GiB of memory, 12 logical processors exposed to Chrome, the Apple Metal 3 adapter and headless Chrome 158.
-The local Clearview tape manifest starts with SHA-256 `554ef6eaaafa5be3` and the sealed JS and WASM pair with `6a7490db11f6fe9b`.
+The local BananaEngine tape manifest starts with SHA-256 `554ef6eaaafa5be3` and the sealed JS and WASM pair with `6a7490db11f6fe9b`.
 The tape stores 884,295,401 compressed packet bytes and preloads 55,498,121 decoded bytes for the warm-up and measured window.
 No resource timing entry started in either measured series.
 These sizes describe the recording protocol and do not estimate the game's download.
@@ -31,7 +31,7 @@ The half-size target missed the 20% sensitivity criterion in the isolated series
 Drawing was over budget in all six runs and the exact split between pixel work, geometry, shadow passes and other costs needs further isolation.
 
 Both batches return `repeat`.
-The capture ended with 127 failed jobs for Clearview and two for the smaller world.
+The capture ended with 127 failed jobs for BananaEngine and two for the smaller world.
 The cycle returned `hold` before running a candidate.
 The checkpoint agreement applies to the captured content only.
 The first useful investigation is to time the main and shadow passes separately and bound in-flight work while retaining identical images and workload.

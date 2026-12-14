@@ -43,11 +43,11 @@ Dejar explícitos política de actualización, límites y paso futuro a CDN.
 
 ## 4. Integración y decisión
 
-Ejecutar pruebas de regresión y comparar el mismo mundo pequeño y Clearview bajo condiciones iguales.
+Ejecutar pruebas de regresión y comparar el mismo mundo pequeño y BananaEngine bajo condiciones iguales.
 Separar caché de relay y paquete.
 Registrar artefactos, hardware, modo, primer frame, listo, volumen, fallos, cola, trabajadores, frame p95 y evidencia de dibujo.
 Verificar que el progreso no adelanta a la cola y que se preservan los objetos.
-Criterio de promoción para Clearview con relay caliente, mediana de tres corridas por modo, reducción de al menos 20 % hasta listo contra control, sin nuevas pérdidas ni regresión superior al 10 % en p95 estable.
+Criterio de promoción para BananaEngine con relay caliente, mediana de tres corridas por modo, reducción de al menos 20 % hasta listo contra control, sin nuevas pérdidas ni regresión superior al 10 % en p95 estable.
 No confundir tiempos CPU con GPU.
 Sin evidencia suficiente dejar la aceleración experimental seleccionable y documentar qué faltó.
 Cerrar con instrucciones reproducibles y rollback.

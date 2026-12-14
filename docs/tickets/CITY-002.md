@@ -1,6 +1,6 @@
 # CITY-002 — Local crew inference and native review
 
-The Clearview add-on runs on port 4173.
+The BananaEngine add-on runs on port 4173.
 The default command parser works offline.
 Switch AI on in the composer for Apple Foundation Models.
 Alma (Pixel in the editor) turns a request into one or two orders.
@@ -26,7 +26,7 @@ Paid providers, remote deployments and snapshot persistence are outside this ver
 On a Mac with Apple Intelligence available and Node 26, run sh setup.sh from control on first setup.
 On subsequent launches use CONVEX_AGENT_MODE=anonymous npx convex dev --typecheck disable from control.
 The local secret stays in the ignored environment file.
-Start the installed Clearview player with sh start-city.sh.
+Start the installed BananaEngine player with sh start-city.sh.
 The proxy is resolved relative to the player.
 Use the [integrated player](../../player) and run tests/ai.mjs from there.
 

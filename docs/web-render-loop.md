@@ -8,7 +8,7 @@ A fast capture with missing content is useful for diagnosis and cannot approve a
 
 Use the shared lab's existing Chrome, Rust, wasm-bindgen, built simulation, local fixtures and offline relay cache.
 On a fresh checkout prepare the lab according to [the web graphics agreement](../web/GRAPHICS.md).
-For a fresh Clearview recording, install the [player add-on](../player/README.md) and check that `player/addon.mjs` and its Luau scripts are present.
+For a fresh BananaEngine recording, install the [player add-on](../player/README.md) and check that `player/addon.mjs` and its Luau scripts are present.
 Replay and the small recording work without the editor.
 Keep recordings private because the packets contain world data.
 Use fresh names for each recording, build and report.

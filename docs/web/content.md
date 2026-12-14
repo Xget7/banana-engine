@@ -24,12 +24,12 @@ HTTP requests and dependent instances have different cardinality.
 The original captures retain only counters.
 New recordings `jobs-small-2` and `jobs-clearview-2` used the same world files, offline relay and private simulation `898cd95d841e6033`.
 They are separate generations.
-Clearview again requested 3165 jobs, with 124 failures across 108 distinct keys.
+BananaEngine again requested 3165 jobs, with 124 failures across 108 distinct keys.
 The old recording had 127 failures.
 No attribution of the three-job difference is possible from the old counters.
 Both small keys recur in the city, including the audio twice.
 
-| Recorded cause | Clearview jobs | Small jobs | Evidence |
+| Recorded cause | BananaEngine jobs | Small jobs | Evidence |
 | --- | ---: | ---: | --- |
 | Offline cache miss | 54 | 0 | 52 Texture(0), 2 Image |
 | Forbidden | 53 | 0 | 28 Audio, 22 Texture(0), 2 Mesh, 1 Model |

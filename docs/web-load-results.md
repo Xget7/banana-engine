@@ -1,4 +1,4 @@
-# Clearview · Decisión de carga web
+# BananaEngine · Decisión de carga web
 
 **Mantener la aceleración como experimento.**
 En Chrome la mediana hasta retirar la pantalla bajó de 54,4 a 29,2 s.
@@ -27,7 +27,7 @@ Se verificó la segunda apertura pequeña y el aislamiento por mundo antes de la
 La revisión detectó que el arranque síncrono podía agotar el plazo del índice.
 Tras corregirlo, las tres aperturas medidas consumieron bloques sin fallos de integridad.
 
-| Corrida de Clearview | Primer frame (s) | Retirada (s) | Cola GPU completada (s) | Fallos al abrir | P95 posterior (ms) | Cuerpos de datos (MB) |
+| Corrida de BananaEngine | Primer frame (s) | Retirada (s) | Cola GPU completada (s) | Fallos al abrir | P95 posterior (ms) | Cuerpos de datos (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Control 1 | 8,83 | 54,36 | 55,80 | 126 | 567,8 | 597,6 |
 | Control 2 | 7,99 | 48,42 | 49,34 | 126 | 669,7 | 596,6 |
@@ -127,7 +127,7 @@ Pasaron 79 pruebas Node sin omisiones y 27 casos del jugador instalado.
 Las pruebas de guardado usan un servidor simulado.
 La prueba de cámara usó la alternativa disponible cuando Chrome headless rechaza el bloqueo del puntero.
 El laboratorio pequeño registró 60 FPS en el ensayo de rendimiento.
-En Clearview permanecen tirones largos.
+En BananaEngine permanecen tirones largos.
 
 - `node web/checks/loading/focus.mjs` verificó 6 plazas con foco, 1 sin foco y 6 al volver.
   Hubo trabajo solapado en Chrome y 0 caídas de workers.

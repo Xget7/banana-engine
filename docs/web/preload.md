@@ -63,12 +63,12 @@ All entries are in milliseconds.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Small 1 | 2156 | 2030 | 31 | 465 | 27 | 159 | 640 | 6367 |
 | Small 4 | 1936 | 1946 | 32 | 328 | 13 | 161 | 632 | 5988 |
-| Clearview 1 | 20946 | 19942 | 39 | 8200 | 93 | 1092 | 9873 | 62094 |
-| Clearview 4 | 17862 | 17518 | 27 | 5625 | 59 | 1082 | 10052 | 53104 |
+| BananaEngine 1 | 20946 | 19942 | 39 | 8200 | 93 | 1092 | 9873 | 62094 |
+| BananaEngine 4 | 17862 | 17518 | 27 | 5625 | 59 | 1082 | 10052 | 53104 |
 
 Small's prelude fell by 29.5% and the three-tab total by 6.0%.
 Its six controls matched at all checkpoints and both frame medians were 8.4 ms.
-Clearview's prelude fell by 31.4% and the three-tab total by 14.5%.
+BananaEngine's prelude fell by 31.4% and the three-tab total by 14.5%.
 The full frame median was 130.4 versus 130.8 ms.
 All six controls agreed at all three checkpoints.
 The spreads were 17.9% and 7.5%.
