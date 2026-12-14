@@ -61,3 +61,15 @@ fn checked_lines_parse() {
     );
     assert!(behavior::checked("Measured in Studio 0.742 on 2026-10-16.").is_none());
 }
+
+#[test]
+fn unchecked_lines_say_so_in_full() {
+    assert!(behavior::unchecked(
+        "Not yet checked against Studio: written on 2026-12-12 from creator-docs."
+    ));
+    assert!(behavior::unchecked("Not yet checked against Studio."));
+    assert!(!behavior::unchecked("Not yet checked against Studios."));
+    assert!(!behavior::unchecked(
+        "Measured on Roblox's servers on 2026-12-13."
+    ));
+}

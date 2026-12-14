@@ -96,7 +96,9 @@ Docs follow the code's rules: one topic per page, grouped in folders by
 area, named so you can guess the path, and every fact in one place that
 the others link to. Each page under `docs/behavior/` opens with the Studio
 version and day it was last checked against (`Checked against Studio 0.743
-on 2026-10-21.`), updated whenever its findings are measured again. Headings
+on 2026-10-21.`), updated whenever its findings are measured again; a page
+written from other sources opens with `Not yet checked against Studio:`
+and what it was written from, until it is. Headings
 name topics: no section numbers (link a heading by its anchor instead) and
 no roadmap steps (the changelog records those). Rook's own words use
 American spelling, as Roblox's API does; names taken from elsewhere keep
@@ -161,7 +163,7 @@ or plan it as its own step; don't land the shortcut quietly.
 - Only `rook-engine` and the apps may read environment variables: settings are resolved in `rook-engine`'s `settings` module and passed down as plain values.
 - Outside `rook-dom`, properties are read with `Dom`'s typed readers (`float_property`, `enum_item_property`, ...), not `property_by_name` (clippy's `disallowed-methods`); a raw read needs an `#[expect]` saying why.
 - Crates in `crates/` reach the host only through `rook-platform`: clippy bans `std::fs`, `std::thread::spawn` and `std::thread::Builder` there (`apps/clippy.toml` lifts the ban for the apps), and cargo-deny (`deny.toml`) lets only the listed crates depend on `winit`, `cpal`, `ureq` and `rayon`. The known exceptions carry an `#[expect]` with the reason.
-- Docs: every link and every repository path in inline code must lead somewhere, and a link's `#anchor` to a heading; every doc under `docs/` is listed in [docs/README.md](docs/README.md) (or its folder's README), has one `#` title its file name is taken from, and isn't alone in its folder; behavior pages carry their "Checked against Studio" line (one checked over 90 days ago is pointed out); the roadmap's ✅/🟨/⬜ marks agree with each milestone's steps; and the changelog's releases run newest first.
+- Docs: every link and every repository path in inline code must lead somewhere, and a link's `#anchor` to a heading; every doc under `docs/` is listed in [docs/README.md](docs/README.md) (or its folder's README), has one `#` title its file name is taken from, and isn't alone in its folder; behavior pages carry their "Checked against Studio" line (one checked over 90 days ago, or marked "Not yet checked against Studio", is pointed out); the roadmap's ✅/🟨/⬜ marks agree with each milestone's steps; and the changelog's releases run newest first.
 - Workspace lints include `unreachable_pub`, `needless_pass_by_value`, `match_same_arms`, `unnecessary_wraps`, `redundant_closure_for_method_calls` and `needless_pass_by_ref_mut`; where one is wrong, `#[expect]` it with the reason.
 
 ### Behavior provenance

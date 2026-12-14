@@ -1,13 +1,17 @@
 //! Every page under `docs/behavior/` opens, under its title, with when it
 //! was last checked against Studio: `Checked against Studio 0.743 on
 //! 2026-10-21.` Roblox changes Studio every week, so a page checked long
-//! ago is pointed out as worth checking again.
+//! ago is pointed out as worth checking again. A page written from other
+//! sources says so instead (`Not yet checked against Studio: written on
+//! ... from creator-docs`), and is pointed out the same way: a version and
+//! a day it wasn't checked on would be a false record.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{Doc, Report, days};
 
 const PREFIX: &str = "Checked against Studio ";
+const UNCHECKED: &str = "Not yet checked against Studio";
 
 /// How old a check can get before the page is pointed out.
 const MAX_AGE_DAYS: i64 = 90;
@@ -24,6 +28,9 @@ pub(super) fn check(docs: &[Doc], report: &mut Report) {
         };
         let place = format!("{}:{line}", doc.path);
         match checked(text) {
+            None if unchecked(text) => report.warnings.push(format!(
+                "{place}: not yet checked against Studio; worth checking"
+            )),
             None => report.errors.push(format!(
                 "{place}: under the title, say when the page was checked: \"{PREFIX}0.743 on 2026-10-21.\""
             )),
@@ -34,6 +41,13 @@ pub(super) fn check(docs: &[Doc], report: &mut Report) {
             Some(_) => {}
         }
     }
+}
+
+/// Whether a page says it hasn't been checked against Studio: the
+/// marker, then the end of the sentence or what it was written from.
+pub(super) fn unchecked(text: &str) -> bool {
+    text.strip_prefix(UNCHECKED)
+        .is_some_and(|rest| rest.starts_with([':', '.']))
 }
 
 /// The day of a `Checked against Studio <version> on <date>` line.
