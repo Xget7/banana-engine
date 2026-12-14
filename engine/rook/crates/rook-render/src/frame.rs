@@ -12,9 +12,10 @@ use rook_types::{GuiQuad, WorldCanvases, WorldPlace};
 use crate::{EffectSlots, ImageHash, MeshHash, Renderer, Scene, TerrainVoxels};
 
 /// What a frame changed in a [`Scene`].
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SceneChange {
+    #[default]
     None,
     /// These entries (indices into `scene.parts`, which may have grown),
     /// and maybe what the whole scene shares.
@@ -82,12 +83,6 @@ pub struct ToRender {
     /// Larger versions of images the renderer has (textures streaming
     /// in), to replace them.
     pub upgraded: Vec<(ImageHash, Arc<Image>)>,
-}
-
-impl Default for SceneChange {
-    fn default() -> Self {
-        Self::None
-    }
 }
 
 impl ToRender {
