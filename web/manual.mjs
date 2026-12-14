@@ -2,13 +2,18 @@
 // It reports nothing by itself, so this watches it from outside through the browser's debugging port (tab.mjs): waits
 // for the first frame, walks with a real W, drags with the right button, and keeps what the window showed before and
 // after in ../out/tab/manual-1.png and manual-2.png. It fails on anything the page or the browser complained of.
+// Until the first frame the page says the game is loading; a page that fails takes that away to show why.
 import {strict as assert} from 'node:assert';
 import {openTab,wait} from './tab.mjs';
-const tab=await openTab();
-const {origin,send,read,keep,picture,complaints}=tab;
-let failed;
+// Each time the loading screen shows or hides, watched from the page's first moment: whether it is hidden after.
+const loading=`new MutationObserver(changes=>{for(const change of changes)if(change.target.id==='joining')(window.loadingSeen??=[]).push(change.oldValue===null)})
+ .observe(document,{subtree:true,attributes:true,attributeFilter:['hidden'],attributeOldValue:true})`;
+let failed,tab;
 try{
+ tab=await openTab({early:[loading]});
+ const {origin,send,read,keep,picture,complaints}=tab;
  const first=await tab.firstFrame();
+ const shown={seen:await read('window.loadingSeen'),hidden:await read('document.getElementById("joining")?.hidden'),said:await read('document.getElementById("joining")?.textContent')};
  // Let the place's content arrive, then look.
  await wait(6000);
  const state=()=>read('({canvas:[document.querySelector("canvas").width,document.querySelector("canvas").height],window:[innerWidth,innerHeight],fill:document.documentElement.className,cursor:document.querySelector("canvas").style.cursor})');
@@ -21,15 +26,28 @@ try{
  await mouse('mouseReleased',880,400,{button:'right',clickCount:1});
  await wait(1000);
  const after={...(await state()),picture:await picture(),said:await read('document.getElementById("out").textContent')};await keep('manual-2');
- console.log(JSON.stringify({origin,firstFrameMs:first,before,after,complaints},null,1));
+ // Without a key this server can save nothing, so the page offers nothing.
+ const offers=!await read('document.getElementById("sync").hidden');
+ await tab.close();tab=null;
+ // A place id that is not one: the page fails before its first frame.
+ tab=await openTab({query:'play&place=abc',early:[loading]});
+ await tab.until('document.getElementById("out").textContent.includes("failure")','the page says it failed');
+ const failing={seen:await tab.read('window.loadingSeen'),said:await tab.read('document.getElementById("out").textContent')};
+ await tab.keep('manual-failed');
+ console.log(JSON.stringify({origin,firstFrameMs:first,loading:shown,before,after,complaints,failing},null,1));
+ assert.equal(shown.seen?.[0],false,'the page never said the game was loading');
+ assert.equal(shown.seen.at(-1),true,'the loading screen stayed over the first frame');
+ assert.equal(shown.hidden,true,'the loading screen is still there');
+ assert.match(shown.said,/Loading/,'the loading screen does not say what it waits for');
  assert.deepEqual(before.canvas,before.window,'the canvas fills the window');
  assert(before.picture[0]>1000,'the picture is not flat');
  assert.notEqual(before.picture[1],after.picture[1],'the picture changed after a walk and a drag');
  assert.equal(after.said,'','the page reported a failure');
- // Without a key this server can save nothing, so the page offers nothing.
- assert.equal(await read('document.getElementById("sync").hidden'),true,'the page offers a save it cannot make');
+ assert.equal(offers,false,'the page offers a save it cannot make');
  assert.deepEqual(complaints,[],'the page or the browser complained');
+ assert.match(failing.said,/not a Roblox place id/,'the failed page does not say why');
+ assert.deepEqual(failing.seen,[false,true],'the loading screen stayed over the failure');
  console.log('PASS manual');
 }catch(e){failed=e;console.log('FAIL manual:',e.message)}
-await tab.close();
+await tab?.close();
 process.exitCode=failed?1:0;

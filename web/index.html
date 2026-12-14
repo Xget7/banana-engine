@@ -15,7 +15,14 @@
 #sync button{font:inherit;color:#fff;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:4px 10px;cursor:pointer}
 #sync button:hover,#sync button:focus-visible{background:rgba(0,0,0,.8);border-color:#fff}
 #sync button:disabled{opacity:.5;cursor:default}
+/* Over everything until the first frame, or until the page fails and says why. An add-on may put its own inside. */
+#joining:not([hidden]){position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#1e2022;color:#f5f6f7;font:500 14px/20px "SF Pro Text","Helvetica Neue",system-ui,sans-serif}
+#joining>span{display:flex;align-items:center;gap:10px;padding:11px 17px;background:#26282b;border-radius:12px;box-shadow:0 4px 15px #0008}
+#joining>span::before{content:"";width:12px;height:12px;border:2px solid #ffffffce;border-bottom-color:transparent;border-radius:50%;animation:joining .8s linear infinite}
+@keyframes joining{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#joining>span::before{animation:none}}
 </style>
+<div id="joining" role="status" hidden><span>Loading the game…</span></div>
 <pre id="out"></pre><div id="hint"></div><div id="sync" hidden></div><canvas width="960" height="540"></canvas>
 <script type=module>
 const result={agent:navigator.userAgent,isolated:crossOriginIsolated};
@@ -24,7 +31,10 @@ const result={agent:navigator.userAgent,isolated:crossOriginIsolated};
 // Both are taken out first, so a word inside one turns nothing on.
 const asked=new URLSearchParams(location.search),user=asked.get('user'),place=asked.get('place');
 const query=location.search.replace(/([?&])(user|place)=[^&]*&?/g,'$1');
-const report=async data=>{Object.assign(result,data);out.textContent=JSON.stringify(result,null,2);await fetch('/result',{method:'POST',body:out.textContent})};
+// A person who opens the game sees it loading until its first frame (play.js); a test sees the page as it is.
+const playing=/play|gpu/.test(query);
+if(playing&&!/gpu|paced/.test(query))joining.hidden=false;
+const report=async data=>{if(data.failure)joining.hidden=true;Object.assign(result,data);out.textContent=JSON.stringify(result,null,2);await fetch('/result',{method:'POST',body:out.textContent})};
 // What the server's add-on brings the page (addon.mjs): its title and styles here, its modules in play.js.
 const addon=fetch('addon').then(answer=>answer.json()).then(brought=>{
  if(brought.title)document.title=brought.title;
@@ -41,8 +51,8 @@ try {
  else if(data.test){const bytes=data.buffer?new Uint8Array(data.buffer):shared;worker.postMessage(bytes[data.test-1])}
  else report(data)
  };
- if(/play|gpu/.test(query)&&!adapter) throw Error("WebGPU adapter unavailable");
- if(/play|gpu/.test(query)) await (await import('./play.js')).play(worker,result,report,query,user,place,await addon);
+ if(playing&&!adapter) throw Error("WebGPU adapter unavailable");
+ if(playing) await (await import('./play.js')).play(worker,result,report,query,user,place,await addon);
  else worker.postMessage({query,user,place});
 } catch(e){report({failure:String(e)})}
 </script>

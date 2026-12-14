@@ -266,7 +266,7 @@ export async function play(worker, result, report, query, user, place, addon={})
  if(speaker&&audio.state==='running'){heard.sent+=data.sound.length/2;speaker.port.postMessage(data.sound,[data.sound.buffer])}}
  for(const line of data.host||[])if(!line.startsWith('[host] request')||query.includes('requests'))if(host.length<400)host.push(line);
  ask('read',data.logs||[],data.host||[]);
- if(n===1){ready=true;result.initial={startupToSubmitMs:performance.now()-started,changed,cam,submitMs:performance.now()-t,bytes:f.byteLength,loadMs:data.load,boot:data.boot};hint.textContent='WASD to move · Space to jump · right-drag to look · wheel to zoom';setTimeout(()=>hint.classList.add('gone'),10000);if(!test)sync()}
+ if(n===1){ready=true;joining.hidden=true;result.initial={startupToSubmitMs:performance.now()-started,changed,cam,submitMs:performance.now()-t,bytes:f.byteLength,loadMs:data.load,boot:data.boot};hint.textContent='WASD to move · Space to jump · right-drag to look · wheel to zoom';setTimeout(()=>hint.classList.add('gone'),10000);if(!test)sync()}
  if(!test){hold(data.pointer);
  // For a paced test's report: the camera twice a second, and each change in how the game holds and shows the mouse.
  if(paced&&steps>=track.next){track.next+=30;track.cams.push([steps,...cam.slice(0,3).map(v=>+v.toFixed(2))])}

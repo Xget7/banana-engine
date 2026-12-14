@@ -31,10 +31,11 @@ function rgba(png){
 
 /**
  * Starts the server (with `env` added to its environment and `node` to its own arguments), opens `query` and
- * resolves once the page is there. `complaints` fills with what the page or the browser complains of, `heard`
- * with the lines the server writes to its error output.
+ * resolves once the page is on its way. The tab is watched from before the page's first script: `complaints` fills
+ * with what the page or the browser complains of from then on, and each of `early`, a script, runs in the page
+ * before the page's own. `heard` fills with the lines the server writes to its error output.
  */
-export async function openTab({query='play',env={},node=[]}={}){
+export async function openTab({query='play',env={},node=[],early=[]}={}){
  const server=spawn(process.execPath,[...node,'run.mjs','play','--serve'],{env:{...process.env,...env,PORT:'0'},stdio:['ignore','pipe','pipe']});
  const heard=[];
  server.stderr.on('data',text=>{process.stderr.write(text);heard.push(...String(text).split('\n').filter(Boolean))});
@@ -42,11 +43,17 @@ export async function openTab({query='play',env={},node=[]}={}){
  const profile=mkdtempSync('./chrome-');
  // The browser has no use for a key: it is started without one, the server's own or a test's.
  const {ROBLOX_OPEN_CLOUD_API_KEY:_,...keyless}=process.env;
- const chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--window-size=1280,900','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--user-data-dir='+process.cwd()+'/'+profile,origin+'/?'+query],{stdio:'ignore',env:keyless});
- const close=async()=>{chrome.kill();server.kill();await wait(300);rmSync(profile,{recursive:true,force:true,maxRetries:5})};
+ const chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--window-size=1280,900','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--user-data-dir='+process.cwd()+'/'+profile,'about:blank'],{stdio:'ignore',env:keyless});
+ // A process told to stop, once it is gone; one that takes more than five seconds is killed outright.
+ const stop=child=>new Promise(gone=>{
+  if(child.exitCode!==null||child.signalCode!==null)return gone();
+  const late=setTimeout(()=>child.kill('SIGKILL'),5000);
+  child.once('exit',()=>{clearTimeout(late);gone()});child.kill()});
+ // The browser writes its profile until it has stopped.
+ const close=async()=>{await Promise.all([stop(chrome),stop(server)]);rmSync(profile,{recursive:true,force:true,maxRetries:5})};
  try{
   let port;for(let i=0;i<200&&!port;i++){try{port=readFileSync(profile+'/DevToolsActivePort','utf8').split('\n')[0]}catch{await wait(50)}}
-  let page;for(let i=0;i<100&&!page;i++){page=(await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(page=>page.url.startsWith(origin));if(!page)await wait(50)}
+  let page;for(let i=0;i<100&&!page;i++){page=(await (await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(page=>page.type==='page');if(!page)await wait(50)}
   const socket=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((opened,refused)=>{socket.onopen=opened;socket.onerror=refused});
   const waiting=new Map(),complaints=[];let last=0;
@@ -72,8 +79,12 @@ export async function openTab({query='play',env={},node=[]}={}){
    const {data}=await send('Page.captureScreenshot',{format:'png',clip:{x:0,y:0,width,height,scale:96/width}});
    const pixels=new Uint32Array(rgba(Buffer.from(data,'base64')).buffer);
    return [new Set(pixels).size,pixels.reduce((h,v)=>Math.imul(h^v,16777619),2166136261)>>>0]};
-  await send('Runtime.enable');await send('Log.enable');
+  // The browser runs a script on each new document only while it reports on the page.
+  await send('Runtime.enable');await send('Log.enable');await send('Page.enable');
+  for(const source of early)await send('Page.addScriptToEvaluateOnNewDocument',{source});
+  // A person types the address: the browser's own navigation, from no site.
   const began=Date.now();
+  await send('Page.navigate',{url:origin+'/?'+query});
   /** Waits for the game's first frame (the page then shows the keys to play with): how long it took, in ms. */
   const firstFrame=async()=>{
    let hint='';while(!hint.includes('WASD')&&Date.now()-began<60000){await wait(100);hint=await read('document.getElementById("hint").textContent')}
