@@ -1,0 +1,8 @@
+/model-inspect/target/
+/chrome-*/
+/shot.png
+/browser.js
+/browser.wasm
+/browser.wasm.gz
+/draw.js
+/draw_bg.wasm

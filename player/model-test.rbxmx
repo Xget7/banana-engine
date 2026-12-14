@@ -1,0 +1,19 @@
+<roblox version="4">
+ <Item class="Model" referent="A">
+  <Properties><string name="Name">GateFixture</string><Ref name="PrimaryPart">B</Ref></Properties>
+  <Item class="Part" referent="B">
+   <Properties><string name="Name">Panel</string><bool name="Anchored">true</bool><Vector3 name="size"><X>5</X><Y>4</Y><Z>1</Z></Vector3></Properties>
+   <Item class="Attachment" referent="C"><Properties><string name="Name">Anchor</string></Properties></Item>
+   <Item class="PointLight" referent="D"><Properties><float name="Range">12</float></Properties></Item>
+   <Item class="ProximityPrompt" referent="E"><Properties><string name="ActionText">Open</string></Properties></Item>
+  </Item>
+  <Item class="ObjectValue" referent="F"><Properties><string name="Name">Target</string><Ref name="Value">B</Ref></Properties></Item>
+  <Item class="ModuleScript" referent="G"><Properties><string name="Name">Logic</string><ProtectedString name="Source">return 42</ProtectedString></Properties></Item>
+  <Item class="Script" referent="H"><Properties><ProtectedString name="Source"><![CDATA[
+   local m=script.Parent
+   print("MODEL_TEST ran",m.PrimaryPart==m.Target.Value,require(m.Logic),m.Panel.Position)
+  ]]></ProtectedString></Properties></Item>
+ </Item>
+ <Item class="Tool" referent="I"><Properties><string name="Name">Marker</string><bool name="RequiresHandle">false</bool></Properties></Item>
+ <Item class="ScreenGui" referent="J"><Properties><string name="Name">FixtureGui</string></Properties></Item>
+</roblox>
