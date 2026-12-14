@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { collectFailures } from './failures.js';
-import { passTimes } from './passes.js';
+import { passProbe, passTimes } from './passes.js';
 import { preload } from './preload.js';
 import { verdict } from './verdict.mjs';
 
@@ -104,4 +104,52 @@ test('throughput bounds outstanding frames and times the final drain', async () 
   assert.equal(r.framesPerSecond, 100);
   assert.equal(r.rows.length, 5);
   assert.equal(r.rows[4].latency, 19);
+});
+
+test('live omission skips only matching main draws while keeping every state change', (t) => {
+  const events = [];
+  class Encoder {
+    beginRenderPass({ label }) {
+      return {
+        setPipeline({ label: name }) {
+          events.push(name);
+        },
+        drawIndexedIndirect() {
+          events.push(label);
+        },
+        end() {},
+      };
+    }
+  }
+  for (const [name, value] of Object.entries({ GPUCommandEncoder: Encoder, GPUBufferUsage: {} })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => {
+      if (old) Object.defineProperty(globalThis, name, old);
+      else delete globalThis[name];
+    });
+  }
+  const device = {
+    features: new Set(['timestamp-query']),
+    createQuerySet() {},
+    createBuffer() {},
+  };
+  passProbe(device, 'intact', 'transparent');
+  for (const label of ['rook shadow map', 'rook parts']) {
+    const pass = new Encoder().beginRenderPass({ label, depthStencilAttachment: {} });
+    pass.setPipeline({ label: 'rook transparent' });
+    pass.drawIndexedIndirect();
+    pass.setPipeline({ label: 'rook transparent without material maps' });
+    pass.drawIndexedIndirect();
+    pass.end();
+  }
+  assert.deepEqual(events, [
+    'rook transparent',
+    'rook shadow map',
+    'rook transparent without material maps',
+    'rook shadow map',
+    'rook transparent',
+    'rook transparent without material maps',
+    'rook parts',
+  ]);
 });

@@ -1,6 +1,6 @@
-// Disposable replay only. Read queries after the fence (Metal may finish a pass
+// Disposable lab tabs only. Read queries after the fence (Metal may finish a pass
 // after later commands). Never replace the frame clock's own timestamp writes.
-export function passProbe(device, mode) {
+export function passProbe(device, mode, omit = '') {
   const split = mode === 'split' || mode === 'detail';
   const detail = mode === 'detail';
   if (!device.features.has('timestamp-query')) throw Error('timestamp-query unavailable');
@@ -100,6 +100,16 @@ export function passProbe(device, mode) {
               for (const [method, values] of states.values()) pass[method](...values);
             }
           } else if (name.startsWith('draw')) {
+            // A live diagnostic may suppress one pipeline family to bound its cost.
+            // Never skip state changes or draws in a different pass.
+            if (
+              main &&
+              omit &&
+              (omit === 'glass' ? /^rook glass /.test(pipeline) : pipeline === 'rook ' + omit)
+            ) {
+              counts.omitted = (counts.omitted || 0) + 1;
+              return;
+            }
             const key = pipeline + ' ' + name;
             counts[key] = (counts[key] || 0) + 1;
           } else if (cut && section < cuts.length && name === 'end') {
