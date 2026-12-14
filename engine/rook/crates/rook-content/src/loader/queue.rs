@@ -82,12 +82,13 @@ impl<K: Hash + Eq + Clone, V> Queue<K, V> {
         *rank = new;
     }
 
+    /// The most urgent item and its priority, if there is one.
     #[cfg(target_os = "emscripten")]
-    pub(super) fn try_pop(&self) -> Option<(K, V)> {
+    pub(super) fn try_pop(&self) -> Option<(K, V, f32)> {
         let mut s = self.state.lock().expect("work queue");
         let (_, key) = s.order.pop_first()?;
-        let (_, value) = s.items.remove(&key).expect("queued item");
-        Some((key, value))
+        let (rank, value) = s.items.remove(&key).expect("queued item");
+        Some((key, value, f32::from_bits(rank.0)))
     }
 
     /// The most urgent item and its priority, waiting for one; `None`

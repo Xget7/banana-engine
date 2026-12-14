@@ -214,21 +214,8 @@ impl Loader {
     /// Results finished since the last call, without waiting.
     pub fn poll(&mut self) -> Vec<(Ticket, Outcome)> {
         let mut out = Vec::new();
-        // Offline Worker: one priority-ordered job per poll, with no blocking receive.
         #[cfg(target_os = "emscripten")]
-        if let Some((job, ())) = self.local.try_pop() {
-            let outcome = self.resolver.resolve_as(&job.0, job.1).and_then(|file| {
-                if needs_decoding(job.1, &file) {
-                    decode(job.1, file)
-                } else {
-                    Ok(file)
-                }
-            });
-            job_done();
-            for ticket in self.waiting.remove(&job).unwrap_or_default() {
-                out.push((ticket, outcome.clone()));
-            }
-        }
+        self.work(&mut out, false);
         let Some(workers) = &self.workers else {
             return out;
         };
@@ -241,13 +228,64 @@ impl Loader {
         out
     }
 
+    /// A host without threads does the jobs here, on the thread that
+    /// asks, the most urgent first.
+    ///
+    /// Without `wait`, as a frame calls it, a job's web requests don't
+    /// block: one whose answer isn't here yet is started, the job goes
+    /// back in the queue and a later call finds the answer. That starts
+    /// up to [`AHEAD`] jobs' requests at once, and the frame goes on
+    /// while they arrive. Jobs whose bytes are here are decoded until
+    /// [`SLICE`] has passed, one at least.
+    ///
+    /// With `wait`, every job is done before it returns, each request
+    /// blocking.
+    #[cfg(target_os = "emscripten")]
+    fn work(&mut self, out: &mut Vec<(Ticket, Outcome)>, wait: bool) {
+        /// Jobs a call may leave waiting for an answer.
+        const AHEAD: usize = 16;
+        /// How long a frame's call goes on finishing jobs.
+        const SLICE: std::time::Duration = std::time::Duration::from_millis(4);
+        let began = Instant::now();
+        let mut unanswered = Vec::new();
+        while let Some((job, (), priority)) = self.local.try_pop() {
+            let (fetched, waiting) = if wait {
+                (self.resolver.resolve_as(&job.0, job.1), false)
+            } else {
+                crate::resolver::without_blocking(|| self.resolver.resolve_as(&job.0, job.1))
+            };
+            if waiting {
+                unanswered.push((job, priority));
+                if unanswered.len() == AHEAD {
+                    break;
+                }
+                continue;
+            }
+            let outcome = fetched.and_then(|file| {
+                if needs_decoding(job.1, &file) {
+                    decode(job.1, file)
+                } else {
+                    Ok(file)
+                }
+            });
+            job_done();
+            for ticket in self.waiting.remove(&job).unwrap_or_default() {
+                out.push((ticket, outcome.clone()));
+            }
+            if !wait && began.elapsed() >= SLICE {
+                break;
+            }
+        }
+        for (job, priority) in unanswered {
+            self.local.push(job, (), priority);
+        }
+    }
+
     /// Wait for every request in flight (tools and tests).
     pub fn wait_all(&mut self) -> Vec<(Ticket, Outcome)> {
         let mut out = Vec::new();
         #[cfg(target_os = "emscripten")]
-        while !self.waiting.is_empty() {
-            out.extend(self.poll());
-        }
+        self.work(&mut out, true);
         #[cfg(not(target_os = "emscripten"))]
         while !self.waiting.is_empty() {
             let Some(workers) = &self.workers else { break };

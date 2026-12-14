@@ -39,6 +39,8 @@ use crate::{ContentRef, Failure, FailureKind, Fetched, MaterialMap, SourceKind, 
 use cache::{Cache, Cached};
 use delivery::Delivery;
 pub(crate) use delivery::being_generated;
+#[cfg(target_os = "emscripten")]
+pub(crate) use web::without_blocking;
 use install::Install;
 use packages::Packages;
 use thumbnails::Thumbnails;
@@ -175,6 +177,8 @@ impl Resolver {
             && matches!(f.kind, FailureKind::Network | FailureKind::Offline)
             && !being_generated(f)
             && !larger
+            // Nor one whose request is still on its way.
+            && !web::waiting()
         {
             self.failed
                 .lock()

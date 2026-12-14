@@ -2,6 +2,7 @@
 //! host's network (`rook_platform::network`), waiting and trying again
 //! while Roblox says to slow down (HTTP 429).
 
+use std::cell::Cell;
 use std::time::Duration;
 
 use rook_platform::network::{Request, Response};
@@ -11,9 +12,57 @@ use crate::{Failure, FailureKind};
 /// Tries per request when Roblox says to slow down.
 const TRIES: u32 = 4;
 
+thread_local! {
+    /// Whether requests on this thread may come back unanswered
+    /// ([`without_blocking`]).
+    static MAY_WAIT: Cell<bool> = const { Cell::new(false) };
+    /// Whether one did.
+    static WAITING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The failure of a request whose answer isn't here yet.
+const WAITING_MESSAGE: &str = "the answer has not arrived yet";
+
+/// Run `resolve` with requests that don't block: one whose answer isn't
+/// here yet is started and fails, and so does every request after it.
+/// The flag says whether that happened: what `resolve` returned is then
+/// not its answer, and running it again later finds the request
+/// answered. Only a host with one thread leaves a request unanswered
+/// ([`rook_platform::network::Network::try_send`]).
+#[cfg_attr(not(target_os = "emscripten"), expect(dead_code, reason = "only a host with one thread asks this way"))]
+pub(crate) fn without_blocking<T>(resolve: impl FnOnce() -> T) -> (T, bool) {
+    MAY_WAIT.set(true);
+    WAITING.set(false);
+    let out = resolve();
+    MAY_WAIT.set(false);
+    (out, WAITING.replace(false))
+}
+
+/// Whether a request on this thread is still waiting for its answer:
+/// what was resolved since [`without_blocking`] began isn't final.
+pub(crate) fn waiting() -> bool {
+    WAITING.get()
+}
+
 /// The answer, whatever its status; `Err` when none came, or Roblox still
 /// said to slow down after [`TRIES`].
 pub(super) fn send(request: &Request<'_>) -> Result<Response, Failure> {
+    if MAY_WAIT.get() {
+        // After the first unanswered request nothing else is started:
+        // what comes next may depend on its answer.
+        let answer = if WAITING.get() {
+            None
+        } else {
+            rook_platform::get().network.try_send(request)
+        };
+        return match answer {
+            Some(answer) => answer.map_err(|e| Failure::new(FailureKind::Network, e)),
+            None => {
+                WAITING.set(true);
+                Err(Failure::new(FailureKind::Network, WAITING_MESSAGE))
+            }
+        };
+    }
     for attempt in 1..=TRIES {
         let response = rook_platform::get()
             .network

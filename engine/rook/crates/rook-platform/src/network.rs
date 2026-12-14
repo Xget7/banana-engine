@@ -35,6 +35,15 @@ pub trait Network: Send + Sync + Debug {
     /// Blocks until the answer has arrived. `Err` is a failure to get one
     /// at all (no connection, a timeout), described.
     fn send(&self, request: &Request<'_>) -> Result<Response, String>;
+
+    /// The answer if it is here already, without blocking. `None` means
+    /// the request is on its way and the same call later finds it: a host
+    /// with one thread (a browser tab's worker) answers that way, so
+    /// what asks can go on with a frame. A host that only blocks
+    /// answers at once.
+    fn try_send(&self, request: &Request<'_>) -> Option<Result<Response, String>> {
+        Some(self.send(request))
+    }
 }
 
 /// HTTPS through ureq (rustls, gzip), a minute per request at most.
