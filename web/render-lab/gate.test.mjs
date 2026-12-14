@@ -9,6 +9,7 @@ import {
   pixelDiff,
   visibilityEvidence,
 } from './gate.mjs';
+import { lightingEvidence } from './lighting.mjs';
 import { summarizeLive } from './live.mjs';
 import { rejection } from './stop.mjs';
 import { summarizeStrategies } from './strategies.mjs';
@@ -314,4 +315,28 @@ test('image evidence rejects partial runs, changed conditions and malformed hash
   const result = imageEvidence(runs);
   assert.equal(result.candidates[0].exactImages, false);
   assert.deepEqual(result.candidates[0].settings, [10]);
+});
+
+test('light probes compare the same active frames without turning missing work into zero', () => {
+  const runs = ['a', 'b', 'a'].map((binary) => {
+    const rows = Array.from({ length: 72 }, (_, index) => ({
+      index,
+      passes: {},
+      counts: {},
+    })).filter((r) => ![0, 35, 71].includes(r.index));
+    return { ...trial(20, 'full', binary), profile: 'intact', build: binary, rows };
+  });
+  for (const run of runs) run.rows[2].passes.lightVolume = 3;
+  runs[1].rows[2].passes.lightVolume = 2;
+  runs[1].rows[4].passes.lightVolume = 10;
+  runs[1].rows[4].counts.lightRebuilds = 1;
+  runs[0].rows[4].passes.lightVolume = null;
+  const result = lightingEvidence(runs);
+  assert.deepEqual(result.indices, [3]);
+  assert.deepEqual(result.tabs[1], { build: 'b', lightMs: 2, fills: 2, rebuilds: 1 });
+  runs[1].adapter = ['other'];
+  assert.throws(() => lightingEvidence(runs));
+  runs[1].adapter = runs[0].adapter;
+  runs[2].rows[2].passes.lightVolume = null;
+  assert.throws(() => lightingEvidence(runs), /no shared/);
 });

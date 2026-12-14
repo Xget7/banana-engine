@@ -48,6 +48,8 @@ Measure actual surviving vertices before expanding this to full stream compactio
 
 ## GPU-003
 
+The [60 FPS follow-up](../web/clearview-frame-budget.md#how-far-can-mesh-lod-go) measures projected size, the coarsest allowed levels and single-level geometry.
+
 [Hierarchical levels of detail](https://gamma-web.iacs.umd.edu/HLOD/paper/HLOD.pdf) use groups to make coarser decisions at distance.
 Here the hierarchy can choose a shared authored level when group bounds prove every member would pick it.
 Fall back to individual choices near boundaries, across mixed fidelity and where hysteresis matters.
@@ -60,6 +62,8 @@ Group selection still walks owners to preserve fidelity.
 Measure that walk on a scene with more repeated meshes before considering a change to the default.
 
 ## GPU-004
+
+The [lighting follow-up](../web/clearview-frame-budget.md#where-the-lighting-time-went) compares active GPU pass times with the narrower voxel-center bounds.
 
 [Clustered shading](https://www.cse.chalmers.se/~uffe/clustered_shading_preprint.pdf) restricts each region to lights that can reach it.
 Rook already clusters lights in world space for its voxel compute shader.

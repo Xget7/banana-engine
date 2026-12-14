@@ -19,10 +19,10 @@ const signature = (r) => [
   r.atStart,
 ];
 const digest = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
-function valid(r) {
+function valid(r, profile = undefined) {
   const images = r.mode === 'images';
   return (
-    !r.profile &&
+    r.profile === profile &&
     !r.competing &&
     digest(r.tape) &&
     digest(r.binary) &&
@@ -56,6 +56,10 @@ function valid(r) {
     )
   );
 }
+export function matchingPassProbe(reference, run) {
+  return run.mode === 'full' && valid(run, 'intact') && same(signature(reference), signature(run));
+}
+
 const full = (r) => r.mode === 'full' && valid(r) && r.wall.p50 > 0;
 const clean = (r) =>
   [r.content, r.atStart].every((c) => c?.failed === 0 && c.pending === 0 && c.cancelled === 0);

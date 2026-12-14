@@ -1,0 +1,49 @@
+--- a/engine/rook/crates/rook-render/src/renderer.rs
++++ b/engine/rook/crates/rook-render/src/renderer.rs
+@@ -203,4 +203,6 @@
+     pub mapless_draws: u32,
+     pub triangles: u64,
++    /// Triangle counts by material pass and available levels (diagnostics).
++    pub census: [[u64; 3]; 5],
+     /// Instance slots submitted at reduced detail and triangles avoided
+     /// compared with submitting the same slots at level zero.
+--- a/engine/rook/crates/rook-render/src/renderer/draws/runs.rs
++++ b/engine/rook/crates/rook-render/src/renderer/draws/runs.rs
+@@ -203,5 +203,21 @@
+             runs.counts.mapless_draws += 1;
+         }
+-        runs.counts.triangles += indices.len() as u64 / 3 * instances.len() as u64;
++        let triangles = indices.len() as u64 / 3 * instances.len() as u64;
++        runs.counts.triangles += triangles;
++        let pass = match pipe {
++            Pipe::Opaque => 0,
++            Pipe::Layer => 1,
++            Pipe::Transparent | Pipe::Mapless => 2,
++            Pipe::GlassDepth | Pipe::GlassFilter | Pipe::GlassSurface => 3,
++            _ => 4,
++        };
++        let category = if mesh.levels.len() == 1 {
++            0
++        } else if level + 1 == mesh.levels.len() {
++            1
++        } else {
++            2
++        };
++        runs.counts.census[pass][category] += triangles;
+         if level > 0 {
+             let slots = instances.len() as u64;
+--- a/web/draw/src/lib.rs
++++ b/web/draw/src/lib.rs
+@@ -225,5 +225,5 @@
+                 " lodScale {:.2} multiLevelMeshes {} particles {} particleCalls {} mainCalls {} shadowCalls {} effectsAndGuiCpuMs {:.3} lightsCpuMs {:.3} recordCpuMs {:.3}",
+                 " samples {} renderScale {:.2} sceneSize {}x{} gpuFrameMs {} mapless {}",
+-                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {}",
++                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {} triangleCensus {:?}",
+             ),
+             self.install,
+@@ -280,4 +280,5 @@
+             shadow_misses,
+             draws.main.mapless_draws,
++            draws.main.census,
+         )
+     }

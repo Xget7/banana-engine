@@ -202,3 +202,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
 - GPU-004 follow-up, Codex, 2026-12-14.
   Measure voxel lighting work separately from scene rendering using private replay builds.
   Keep the shared renderer, simulation and defaults unchanged.
+  The [60 FPS follow-up](../docs/web/clearview-frame-budget.md) includes the measured light pass, direct draw and LOD trials.
+  Full-frame comparisons use separate private builds that finish pending lighting work before capture.
+  Neither timed replays nor the installed player changed their lighting budget.
+  Keep the experiments off because the world is incomplete and the target frame budget was missed.

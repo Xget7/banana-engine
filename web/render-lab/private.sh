@@ -6,7 +6,7 @@ root=$PWD
 kind=$1
 label=$2
 case "$kind" in
-failures | direct | control | alpha | decal | frustum | angular | coarsest | settled) ;;
+failures | direct | control | alpha | decal | frustum | angular | coarsest | settled | census | footprint) ;;
 *)
   echo "unknown experiment" >&2; exit 2
   ;;
