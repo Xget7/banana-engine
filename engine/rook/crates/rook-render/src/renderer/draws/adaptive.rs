@@ -13,16 +13,23 @@ pub(super) struct Governor {
 impl Governor {
     pub(super) fn sample(&mut self, seconds: f32, triangles: u64) {
         if !(0.0..0.2).contains(&seconds) {
-            *self = Self::default();
+            // A stall provides no timing evidence against the detail already
+            // chosen. Resetting to full here kept busy scenes at full detail.
+            self.recovered = 0;
             return;
         }
         self.frames += 1;
         self.seconds += seconds;
         self.heavy += u32::from(triangles >= 250_000);
-        if self.frames < 60 {
+        // Geometry-heavy views can take seconds to present 60 frames. Give
+        // them a shorter first response while retaining the recovery window.
+        let overloaded = self.frames >= 15
+            && self.heavy == self.frames
+            && self.seconds > self.frames as f32 / 30.;
+        if !overloaded && self.frames < 60 {
             return;
         }
-        if self.seconds > 1.2 && self.heavy >= 45 {
+        if overloaded || (self.seconds > 1.2 && self.heavy >= 45) {
             self.step = (self.step + 1).min(2);
             self.recovered = 0;
         } else if self.seconds < 1.06 || self.heavy < 15 {
@@ -69,6 +76,22 @@ mod tests {
         }
         assert_eq!(g.distance_scale(), 0.85);
         g.sample(1., 500_000);
+        assert_eq!(g.distance_scale(), 0.85);
+        for _ in 0..180 {
+            g.sample(1. / 60., 500_000);
+        }
         assert_eq!(g.distance_scale(), 1.);
+    }
+
+    #[test]
+    fn stalls_do_not_keep_heavy_scenes_at_full_detail() {
+        let mut g = Governor::default();
+        for _ in 0..3 {
+            for _ in 0..10 {
+                g.sample(0.05, 5_000_000);
+            }
+            g.sample(0.8, 5_000_000);
+        }
+        assert_eq!(g.distance_scale(), 0.7);
     }
 }
