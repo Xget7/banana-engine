@@ -14,7 +14,8 @@
 use std::collections::VecDeque;
 use std::hash::Hash;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::Instant;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 

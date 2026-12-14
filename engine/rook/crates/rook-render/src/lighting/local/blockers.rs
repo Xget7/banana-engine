@@ -8,7 +8,8 @@
 //! docs/behavior/lighting/sun.md).
 
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::Instant;
 
 use glam::{IVec2, IVec3, Mat3};
 

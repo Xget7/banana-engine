@@ -1,7 +1,8 @@
 //! The renderer owns a window's surface as it owns its device, so apps
 //! never touch the GPU API.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::Instant;
 
 use crate::{Camera, RenderError, Renderer};
 

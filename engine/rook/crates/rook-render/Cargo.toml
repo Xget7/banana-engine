@@ -32,3 +32,6 @@ workspace = true
 [dev-dependencies]
 rook-types = { workspace = true, features = ["counters"] }
 rook-platform = { workspace = true, features = ["native"] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+web-time = "1"
