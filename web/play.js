@@ -117,6 +117,8 @@ export async function play(worker, result, report, query, user, place, addon = {
   //   key(e)            a key going down while the game takes input: true keeps it from the game
   //   read(logs, host)  each frame's lines from the game and from the host
   //   frame(bytes)      each scene packet, before it is drawn
+  //   playAfter         successful content jobs required for automatic partial play
+  //   progress(status)  initial load counters while streaming and once on settlement
   //   batch()           how many game steps run between two draws while it says so (one otherwise)
   // A hook that throws is dropped, and what it threw goes with the page's complaints.
   const hooks = [];
@@ -157,6 +159,9 @@ export async function play(worker, result, report, query, user, place, addon = {
     });
   // Add-ons may replace the loading art. Leave it in place and give
   // progress its own element after they have attached.
+  const playAfter = hooks.find(
+    (h) => Number.isSafeInteger(h.playAfter) && h.playAfter > 0,
+  )?.playAfter;
   const progress = document.createElement('small');
   const partial = document.createElement('button');
   partial.textContent = 'Enter while content is still loading';
@@ -164,7 +169,8 @@ export async function play(worker, result, report, query, user, place, addon = {
   partial.onclick = () => {
     if (!load.enterPartial(performance.now())) return;
     joining.hidden = true;
-    hint.textContent = 'Still loading world content…';
+    if (!playAfter) hint.textContent = 'Still loading world content…';
+    ask('progress', load.status);
   };
   if (!joining.hidden) joining.append(progress, partial);
   const controlsHint = 'WASD to move · Space to jump · right-drag to look · wheel to zoom';
@@ -791,9 +797,12 @@ export async function play(worker, result, report, query, user, place, addon = {
       const f = new Uint8Array(data.buffer);
       ask('frame', f);
       const t = performance.now();
-      const stage = covered(t, !joining.hidden, data.content.pending, f.byteLength);
+      // Consume every delta, but avoid queuing old camera views behind a
+      // busy GPU. Always present a settling frame before reporting readiness.
+      const stage =
+        covered(t, !joining.hidden, data.content.pending, f.byteLength) ||
+        (!test && !paced && view.backlogged?.());
       const changed = stage ? view.stage(f) : view.frame(f, steps / 60);
-      if (stage) load.status.staged = (load.status.staged || 0) + 1;
       n++;
       const cam = [...view.camera()];
       // Where a frame's time went: the worker's steps, its packet, and the page's draw; the slowest of each, and the bytes.
@@ -801,7 +810,16 @@ export async function play(worker, result, report, query, user, place, addon = {
       const submittedAt = performance.now();
       if (lastSubmitted) frameMs = submittedAt - lastSubmitted;
       lastSubmitted = submittedAt;
-      const openedNow = load.submitted(performance.now(), steps, data.content, cost);
+      const openedNow = load.submitted(submittedAt, steps, data.content, cost, !stage);
+      if (
+        !joining.hidden &&
+        !stage &&
+        playAfter &&
+        ready &&
+        load.enterPartial(submittedAt, playAfter)
+      )
+        joining.hidden = true;
+      if (load.status.state === 'partial' || openedNow) ask('progress', load.status);
       if (openedNow && (!joining.hidden || load.status.enteredMs)) opened();
       else if (!joining.hidden) {
         const { requested, completed, failed, cancelled, pending } = load.status;
@@ -818,6 +836,7 @@ export async function play(worker, result, report, query, user, place, addon = {
       if (data.files) loadedAt = steps;
       if (asked)
         perf.sample({
+          staged: stage,
           at: performance.now(),
           trip: t - asked,
           step: cost[0],

@@ -4,6 +4,7 @@ export function loading() {
   const status = {
     state: 'loading',
     frames: 0,
+    staged: 0,
     firstFrameMs: null,
     idleMs: null,
     readyMs: null,
@@ -14,11 +15,11 @@ export function loading() {
   let idleStep,
     settled = false;
 
-  // Call after drawing each packet. The simulation can request more jobs
+  // Call after applying each packet. The simulation can request more jobs
   // while applying a previous batch, including while taking the snapshot.
   // Check for half a simulated second of inactivity AND another submission.
   // Time passing while the page is suspended can never clear this gate.
-  function submitted(at, step, content, cost) {
+  function submitted(at, step, content, cost, presented = true) {
     if (status.state === 'error') return false;
     const { requested, pending, failed, cancelled } = content;
     if (
@@ -29,11 +30,13 @@ export function loading() {
       throw Error('Invalid content counters from the simulation');
     const active = pending > 0 || requested !== status.requested;
     Object.assign(status, content, { completed: requested - pending - cancelled, step });
-    status.frames++;
+    if (presented) {
+      status.frames++;
+      status.firstFrameMs ??= at;
+    } else status.staged++;
     status.stepsMs += cost[0];
     status.packetMs += cost[1];
     status.drawMs += cost[2];
-    status.firstFrameMs ??= at;
     // Later streaming still updates the counters, without reopening the screen.
     if (status.readyMs !== null) return false;
     if (active) {
@@ -49,22 +52,29 @@ export function loading() {
       settled = step - idleStep >= 30;
       return false;
     }
+    if (!presented) return false;
     status.readyMs = at;
     status.state = failed || cancelled ? 'degraded' : 'ready';
     status.atReady = { ...status };
     return true;
   }
-  // A continuous stream may never settle. Only the player can opt into
-  // a partial scene. No timeout can set readyMs or synthesize completion.
-  function enterPartial(at) {
+  // An add-on can opt into early play after a successful asset count.
+  // Manual entry remains available after 15 s. Neither marks content ready.
+  function enterPartial(at, after) {
     if (
       status.state !== 'loading' ||
       status.firstFrameMs === null ||
-      at - status.firstFrameMs < 15000
+      (after === undefined
+        ? at - status.firstFrameMs < 15000
+        : !Number.isSafeInteger(after) ||
+          after <= 0 ||
+          !status.pending ||
+          status.completed - status.failed < after)
     )
       return false;
     status.state = 'partial';
     status.enteredMs = at;
+    status.loadedAtEntry = status.completed - status.failed;
     return true;
   }
   return { status, submitted, enterPartial };

@@ -127,3 +127,53 @@ test('entering a continuous stream is explicit and never fabricates readiness', 
   assert.equal(gate.status.state, 'ready');
   assert.equal(gate.status.atReady.pending, 0);
 });
+
+test('early entry counts successful loads and keeps the real settlement gate', () => {
+  const gate = loading();
+  const frame = (step, pending) =>
+    gate.submitted(
+      step * 20,
+      step,
+      { requested: 2922, pending, failed: 39, cancelled: 3 },
+      [0, 0, 0],
+    );
+  assert.equal(gate.enterPartial(1, 440), false);
+  frame(1, 2441);
+  assert.equal(gate.enterPartial(20, 440), false);
+  frame(2, 2440);
+  assert.equal(gate.enterPartial(40, 440), true);
+  assert.equal(gate.status.loadedAtEntry, 440);
+  assert.equal(gate.status.readyMs, null);
+  assert.equal(gate.enterPartial(50, 440), false);
+  assert.equal(frame(3, 0), false);
+  assert.equal(frame(33, 0), false);
+  assert.equal(frame(34, 0), true);
+  assert.equal(gate.status.state, 'degraded');
+  assert.equal(gate.status.enteredMs, 40);
+  assert.equal(gate.status.readyMs, 680);
+});
+
+test('a finished batch skips partial entry', () => {
+  const gate = loading();
+  gate.submitted(0, 0, { requested: 500, pending: 0, failed: 0, cancelled: 0 }, [0, 0, 0]);
+  assert.equal(gate.enterPartial(1, 440), false);
+});
+
+test('a staged snapshot waits for a presentation before reporting ready', () => {
+  const gate = loading();
+  const frame = (step, presented) =>
+    gate.submitted(
+      step * 20,
+      step,
+      { requested: 2, pending: 0, failed: 0, cancelled: 0 },
+      [0, 0, 0],
+      presented,
+    );
+  frame(0, true);
+  frame(30, false);
+  assert.equal(frame(31, false), false);
+  assert.equal(gate.status.readyMs, null);
+  assert.equal(frame(32, true), true);
+  assert.equal(gate.status.frames, 2);
+  assert.equal(gate.status.staged, 2);
+});

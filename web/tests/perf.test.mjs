@@ -70,3 +70,16 @@ test('the meter keeps only its last frames', () => {
   assert.equal(m.summary().frames, 10);
   assert.equal(m.summary().total, 50);
 });
+
+test('staged updates count toward simulation speed but never inflate display fps', () => {
+  const m = meter();
+  m.sample({ at: 0 });
+  for (let i = 1; i <= 6; i++)
+    m.sample({ at: (i * 100) / 6, steps: 1, staged: i < 6, draw: 1, bytes: 100 });
+  const { frames, fps, slowdown, bytes, draw } = m.summary();
+  assert.equal(frames, 1);
+  assert.equal(fps, 10);
+  assert.equal(slowdown, 1);
+  assert.equal(bytes.mean, 600);
+  assert.equal(draw.mean, 6);
+});

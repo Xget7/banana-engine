@@ -1,6 +1,6 @@
 // Where a played frame's time goes, measured in the page that plays it.
 //
-// A frame is one trip: the page asks the worker to advance the game, the worker steps it and builds a packet,
+// A frame includes one or more trips: the page asks the worker to advance the game, the worker steps it and builds a packet,
 // the page draws the packet. Each trip is one sample of these phases, in milliseconds:
 //   frame   from one drawn frame to the next: what the player sees (1000 / frame = frames a second)
 //   trip    from the page's ask to the worker's answer arriving
@@ -45,7 +45,8 @@ export function meter(size = 240) {
     ticks = [];
   let lastFrame = null,
     lastTick = null,
-    total = 0;
+    total = 0,
+    pending;
   return {
     /** One animation frame of the browser, at `t` milliseconds. */
     tick(t) {
@@ -56,7 +57,31 @@ export function meter(size = 240) {
       lastTick = t;
     },
     /** One drawn frame: `at` when it was drawn, and what its trip cost. */
-    sample({ at, trip = 0, step = 0, packet = 0, draw = 0, steps = 0, bytes = 0, files = 0 }) {
+    sample({
+      at,
+      staged = false,
+      trip = 0,
+      step = 0,
+      packet = 0,
+      draw = 0,
+      steps = 0,
+      bytes = 0,
+      files = 0,
+    }) {
+      if (pending) {
+        trip += pending.trip;
+        step += pending.step;
+        packet += pending.packet;
+        draw += pending.draw;
+        steps += pending.steps;
+        bytes += pending.bytes;
+        files += pending.files;
+      }
+      if (staged) {
+        pending = { trip, step, packet, draw, steps, bytes, files };
+        return;
+      }
+      pending = undefined;
       const first = lastFrame === null,
         frame = first ? 0 : at - lastFrame;
       lastFrame = at;
@@ -78,6 +103,7 @@ export function meter(size = 240) {
     },
     /** After a pause (a hidden tab), the next frame is not timed from the one before it. */
     pause() {
+      pending = undefined;
       lastFrame = null;
       lastTick = null;
     },

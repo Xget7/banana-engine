@@ -1,6 +1,10 @@
 include!("../../host.rs");
 #[path = "../../wire.rs"]
 mod wire;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
@@ -50,6 +54,10 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
         format,
         queue,
         size,
+        interactive: false,
+        sharp: false,
+        density: 1.0,
+        pending: Arc::default(),
         scene: Default::default(),
         camera: None,
         install: String::new(),
@@ -67,6 +75,10 @@ pub struct View {
     queue: wgpu::Queue,
     /// The canvas's size in pixels.
     size: (u32, u32),
+    interactive: bool,
+    sharp: bool,
+    density: f32,
+    pending: Arc<AtomicU32>,
     /// The page's copy of the worker's scene, equal to it after each packet.
     scene: rook_render::Scene,
     camera: Option<Camera>,
@@ -75,12 +87,25 @@ pub struct View {
 }
 #[wasm_bindgen]
 impl View {
+    /// Bound latency independently of the optional higher resolution floor.
+    /// The existing resize path tracks changes in display density and zoom.
+    pub fn enable_interactive(&mut self, sharp: bool) {
+        self.sharp = sharp;
+        self.interactive = true;
+    }
+
+    /// Keep one GPU frame in flight and at most one waiting behind it.
+    /// Staging packets while busy still updates the camera and scene.
+    pub fn backlogged(&self) -> bool {
+        self.pending.load(Ordering::Acquire) >= 2
+    }
+
     /// Take a `wire::Packet` and draw it. Returns how many scene entries it changed.
     pub fn frame(&mut self, data: &[u8], time: f32) -> Result<usize, JsValue> {
         self.consume(data, Some(time))
     }
-    /// Apply the full delta behind an opaque loading screen. The caller
-    /// still presents periodically to flush uploads and warm pipelines.
+    /// Consume the full delta while the GPU is busy or loading hides the scene.
+    /// The next presentation flushes uploads and draws the latest camera.
     pub fn stage(&mut self, data: &[u8]) -> Result<usize, JsValue> {
         self.consume(data, None)
     }
@@ -140,10 +165,21 @@ impl View {
         #[cfg(feature = "replay")]
         self.renderer
             .adapt_render_scale(std::time::Duration::from_secs(1));
+        let floor = (1.25 / self.density).min(1.0);
+        if self.sharp && self.renderer.render_scale() < floor {
+            self.renderer.set_render_scale(floor);
+        }
         self.renderer.set_time(time);
         let (width, height) = self.size;
         self.renderer.render(&view, width, height, &packet.camera);
         self.queue.present(frame);
+        if self.interactive {
+            let pending = Arc::clone(&self.pending);
+            pending.fetch_add(1, Ordering::Release);
+            self.queue.on_submitted_work_done(move || {
+                pending.fetch_sub(1, Ordering::Release);
+            });
+        }
         self.camera = Some(packet.camera);
         Ok(changed)
     }
@@ -157,6 +193,7 @@ impl View {
             return;
         }
         let gui = (gui_width > 0 && gui_height > 0).then_some((gui_width, gui_height));
+        self.density = gui.map_or(1., |(_, h)| height as f32 / h as f32);
         self.renderer.set_gui_size(gui);
         if (width, height) == self.size {
             return;

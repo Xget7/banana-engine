@@ -392,6 +392,7 @@
   padding: 10px 12px;
 }
 #planner :is(aside, form, .overhead, .options, output:not(:empty)),
+#world-progress,
 body:has(#planner) #models {
   border-radius: 19px;
   background: #171f2df7;

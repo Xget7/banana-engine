@@ -1,6 +1,6 @@
 // The shared player handles rendering. This add-on owns the city's loading art and death sound.
 export function attach({ view, audio, query, user, place, ready }) {
-  // The web player shows this before startup and hides it on failure or the first frame.
+  // The web player owns the transition to gameplay and the final content warning.
   const joining = document.querySelector('#joining');
   if (!joining.hidden) {
     joining.classList.add('city');
@@ -14,6 +14,8 @@ export function attach({ view, audio, query, user, place, ready }) {
   }
   const local = !user && !place && !query.includes('gpu');
   const bake = local && query.includes('bake');
+  if (local && !bake && !query.includes('paced'))
+    view.enable_interactive?.(new URLSearchParams(query).has('sharp'));
   if (local && !bake && query.includes('opening')) {
     fetch('opening')
       .then((r) => (r.status === 200 ? r.arrayBuffer() : null))
@@ -55,7 +57,32 @@ export function attach({ view, audio, query, user, place, ready }) {
     source.start();
   }
 
+  let meter;
+  function progress({ state, requested, pending }) {
+    if (state !== 'partial') {
+      meter?.remove();
+      return;
+    }
+    if (!meter) {
+      meter = document.createElement('label');
+      meter.id = 'world-progress';
+      meter.innerHTML = '<span>Loading world</span><b></b><progress max="100"></progress>';
+      document.body.append(meter);
+    }
+    // Count resolved jobs, including failures. The existing warning reports
+    // missing content on settlement. More requests can arrive during play.
+    const percent = requested
+      ? Math.min(99, Math.floor((100 * (requested - pending)) / requested))
+      : 0;
+    if (!meter.lastElementChild.hasAttribute('value') || meter.lastElementChild.value !== percent) {
+      meter.querySelector('b').textContent = percent + '%';
+      meter.lastElementChild.value = percent;
+    }
+  }
+
   return {
+    playAfter: local && !bake ? 440 : undefined,
+    progress,
     frame(bytes) {
       if (ready()) return;
       if (bake) fetch('opening', { method: 'POST', body: bytes });

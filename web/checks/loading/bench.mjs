@@ -47,9 +47,17 @@ function observe() {
               if (event.data?.buffer && window.rookLoad) {
                 const t = performance.now(),
                   load = window.rookLoad;
-                b.frames.push(t);
+                if (load.frames === b.frames.length) return result;
+                b.frames.push({ at: t, step: load.step });
                 b.maxPending = Math.max(b.maxPending || 0, load.pending);
-                if (!load.readyMs && document.getElementById('joining').hidden) b.early++;
+                if (!load.readyMs && document.getElementById('joining').hidden) {
+                  if (
+                    load.state === 'partial' &&
+                    document.querySelector('#world-progress progress')?.offsetWidth
+                  )
+                    b.streamingFrames = (b.streamingFrames || 0) + 1;
+                  else b.early++;
+                }
                 if (load.readyMs && !b.atReady) {
                   b.atReady = structuredClone(load.atReady || load);
                   b.submitsAtReady = b.submits;
@@ -102,9 +110,11 @@ for (let run = 1; run <= +count; run++) {
       '({...bench,renderRows:window.renderRows,end:rookLoad,hidden:document.getElementById("joining").hidden,cores:navigator.hardwareConcurrency,focus:document.hasFocus(),agent:navigator.userAgent})',
     );
     const { frames, renderRows, ...metrics } = b;
-    const gaps = frames
-      .slice(1)
-      .flatMap((v, i) => (frames[i] > b.fence + 2000 ? [v - frames[i]] : []));
+    const steady = frames.filter(({ at }) => at > b.fence + 2000);
+    assert(steady.length >= 31, 'insufficient steady gameplay frames');
+    const gaps = steady.slice(1).map(({ at }, i) => at - steady[i].at);
+    const elapsed = steady.at(-1).at - steady[0].at;
+    const simulationHz = (1000 * (steady.at(-1).step - steady[0].step)) / elapsed;
     const perf = readFileSync(env.PERF, 'utf8')
       .trim()
       .split('\n')
@@ -129,7 +139,12 @@ for (let run = 1; run <= +count; run++) {
       gpuFrameMs: perf?.gpuFrameMs,
       renderScale: perf?.renderScale,
       canvas: perf?.canvas,
-      steady: { n: gaps.length, ...describe(gaps) },
+      steady: {
+        n: gaps.length,
+        fps: (1000 * gaps.length) / elapsed,
+        simulationHz,
+        ...describe(gaps),
+      },
       complaints: tab.complaints.slice(0, 5),
     };
     writeFileSync(path + '.json', JSON.stringify(record, null, 2) + '\n');
@@ -139,7 +154,7 @@ for (let run = 1; run <= +count; run++) {
     );
     assert(b.hidden && b.focus && b.early === 0 && b.atReady.pending === 0);
     assert.equal(b.atReady.completed + b.atReady.cancelled, b.atReady.requested);
-    assert(b.submitsAtReady > 0 && picture[0] > 1000 && gaps.length >= 30 && record.scene);
+    assert(b.submitsAtReady > 0 && picture[0] > 1000 && simulationHz > 0 && record.scene);
     assert.deepEqual(tab.complaints, []);
   } finally {
     process.off('SIGINT', stop);

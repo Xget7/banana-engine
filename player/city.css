@@ -281,3 +281,58 @@
     }
   }
 }
+
+/* This survives immersive mode. It never captures movement or clicks. */
+#world-progress {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  padding: 10px 14px;
+  width: min(190px, 44vw);
+  box-sizing: border-box;
+  font: var(--type-tag);
+  font-variant-numeric: tabular-nums;
+  color: white;
+  pointer-events: none;
+  animation: banana-enter var(--motion-panel) var(--ease-out);
+}
+#world-progress b {
+  font: inherit;
+  color: var(--banana);
+}
+#world-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  border: 0;
+  background: #ffffff30;
+  border-radius: 6px;
+  overflow: hidden;
+  accent-color: var(--banana);
+}
+#world-progress progress::-webkit-progress-bar {
+  background: none;
+}
+#world-progress progress::-webkit-progress-value {
+  background: var(--banana);
+  border-radius: 6px;
+  transition: width var(--motion-panel) var(--ease-out);
+}
+#out:not(:empty) ~ #world-progress {
+  display: none;
+}
+@media (max-width: 620px) {
+  #world-progress {
+    top: auto;
+    bottom: 12px;
+    right: 8px;
+    width: min(170px, 38vw);
+    gap: 4px;
+    padding: 7px 10px;
+  }
+}
