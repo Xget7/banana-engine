@@ -267,7 +267,8 @@ impl DataModel {
     /// simulates what it owns (`rook_lua::authority`): a client its own
     /// character, the server the rest, with Explosions going off first.
     /// Parts that fell below Workspace.FallenPartsDestroyHeight are
-    /// destroyed on the server.
+    /// destroyed on the server, which kills a Humanoid that loses its
+    /// head or torso that way.
     fn simulate(&mut self, dt: f64) {
         let server = self.role == Role::Server;
         let authority = rook_lua::authority(&mut self.runtime.world_mut());
@@ -320,9 +321,28 @@ impl DataModel {
         self.runtime.drain_deferred();
         if server {
             for id in fallen {
+                let humanoid = self.humanoid_needing(id);
                 self.runtime.destroy(id);
+                if let Some(humanoid) = humanoid {
+                    self.set_property(humanoid, "Health_XML", Value::Float32(0.0));
+                }
             }
         }
+    }
+
+    /// The Humanoid that dies without `part`: its Head, or the Torso or
+    /// UpperTorso the Head must stay attached to (creator-docs Humanoid:
+    /// "or the Humanoid will die immediately"), unless `RequiresNeck` is
+    /// off. Approximation: only parts that fall out of the world are
+    /// asked about; a script that removes one, or the Neck, doesn't kill.
+    fn humanoid_needing(&self, part: InstanceId) -> Option<InstanceId> {
+        let w = self.runtime.world();
+        let dom = &w.dom;
+        if !matches!(dom.name(part), "Head" | "Torso" | "UpperTorso") {
+            return None;
+        }
+        let humanoid = dom.find_first_child_of_class(dom.parent(part)?, "Humanoid")?;
+        (dom.bool_property(humanoid, "RequiresNeck") != Some(false)).then_some(humanoid)
     }
 }
 

@@ -195,6 +195,28 @@ fn players_respawn_after_dying() {
     );
 }
 
+/// A character that falls out of the world dies, and its player respawns:
+/// the fall takes its Head and Torso (creator-docs Humanoid: the Head "must
+/// be attached to a part named Torso, or the Humanoid will die
+/// immediately"). With nothing under it, a character falls from 103 studs
+/// to the default -500 in 2.5 s.
+#[test]
+fn players_respawn_after_falling_out_of_the_world() {
+    let setup = r#"game.Players.RespawnTime = 1
+        game.Players.PlayerAdded:Connect(function(p)
+            p.CharacterAdded:Connect(function(c)
+                print("added", math.round(time() * 10) / 10)
+                c:WaitForChild("Humanoid").Died:Connect(function() print("died", math.round(time() * 10) / 10) end)
+            end)
+        end)
+        "#;
+    let session = session_with(setup, &["A"], 4.0, &Options::default());
+    assert_eq!(
+        lines(session.server()),
+        ["added 0", "died 2.5", "added 3.5"]
+    );
+}
+
 /// What a `Died` handler changes after the server's step reaches every
 /// reader of the journal before the session trims it: a script it moves
 /// into ServerScriptService starts, and an Explosion it makes goes off.
