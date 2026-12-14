@@ -239,8 +239,18 @@ struct State {
     mass: f32,
     inertia: AngularInertia,
     dynamic: bool,
-    awake: bool,
+    /// Awake and moving fast enough to wake what a mover joins it to.
+    wakes: bool,
 }
+
+/// How fast an awake assembly moves, and how fast the farthest point of
+/// its bounding sphere turns, before it wakes a resting one joined to it
+/// (creator-docs physics/sleep-system.md: Neighbor Linear Velocity 0.48
+/// studs/s, Neighbor Rotational Velocity 0.59). An awake neighbor slower
+/// than both leaves it asleep: two assemblies a spring joins would
+/// otherwise keep each other up for good.
+const NEIGHBOR_SPEED: f32 = 0.48;
+const NEIGHBOR_TURN_SPEED: f32 = 0.59;
 
 impl State {
     fn of(rb: &RigidBody) -> Self {
@@ -252,7 +262,11 @@ impl State {
             mass: rb.mass(),
             inertia: rb.mass_properties().effective_angular_inertia(),
             dynamic: rb.is_dynamic(),
-            awake: rb.is_dynamic() && !rb.is_sleeping(),
+            wakes: rb.is_dynamic()
+                && !rb.is_sleeping()
+                && (rb.linvel().length() > NEIGHBOR_SPEED
+                    || rb.angvel().length() * rb.mass_properties().max_extent()
+                        > NEIGHBOR_TURN_SPEED),
         }
     }
 
@@ -396,7 +410,7 @@ fn pushes<'a>(
         let world_frame = s.pose * frame;
         // A mover wakes its body when it asks for motion, or when a body
         // it reads moves.
-        let moved = |b: RigidBodyHandle| states.get(&b).is_some_and(|o| o.awake);
+        let moved = |b: RigidBodyHandle| states.get(&b).is_some_and(|o| o.wakes);
         pushes.entry(body).or_default().wake |=
             m.asks_motion(s) || m.bodies().any(|b| b != body && moved(b));
         match &m.kind {
@@ -507,7 +521,7 @@ fn pushes<'a>(
                 pushes.entry(body).or_default().at.push((f * n, p0));
                 let o = pushes.entry(other.0).or_default();
                 o.at.push((-f * n, p1));
-                o.wake |= s.awake;
+                o.wake |= s.wakes;
             }
         }
     }

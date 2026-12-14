@@ -42,6 +42,14 @@ on an anchored floor) unless marked otherwise:
   In a stack of five 2-stud cubes each block sat about 0.05 studs lower
   than the one below it would hold it ideally (the top contact 0.02).
 
+Documented by Roblox (creator-docs, `physics/sleep-system.md`, read 2026-12-13), not measured here:
+
+- Sleep is per assembly.
+  The thresholds are 0.33 studs/s linear and 0.42 studs/s rotational (at the bounding sphere), and 0.24 studs/s² of linear or rotational acceleration.
+- An assembly that shares a constraint with an awake neighbor stays awake only while that neighbor moves faster than 0.48 studs/s, or turns faster than 0.59 studs/s at its bounding sphere.
+  Below that it is checked for sleep on its own, so a mechanism at rest sleeps part by part.
+- An assembly holding a `VehicleSeat` with a seated character stays awake.
+
 ## Rook today
 
 Rapier puts a body to sleep when its farthest point moved less than twice
@@ -51,13 +59,22 @@ corrections included). Rook sets the threshold to half of 0.33 studs/s and
 the time to 0.5 s on every body, so a block sleeps under the speed
 Roblox's does, and judges spin by the body's bounding sphere, a little
 more strictly than Studio. Rapier has no acceleration rule, so each step
-Rook restarts the sleep timer of a body whose farthest point sped up or
-slowed down by 0.25 studs/s² or more over it. Rook starts the half-second
+Rook restarts the sleep timer of a body whose farthest point speeds up or
+slows down by 0.25 studs/s² or more. Rook starts the half-second
 once the body is under 0.33 studs/s, so a body slowing through that speed
 can sleep up to about 0.3 s later than in Studio (see *When the
 half-second starts*). The BodyPosition block above comes to rest at
 1004.969 in Rook against Studio's 1004.990; whether sleep or the
 BodyPosition's own pull makes the 0.02 isn't pinned down.
+
+The acceleration is told over a tenth of a second, not over one step: each awake body keeps a running mean of its velocity, and its acceleration is how far its velocity has got from that mean (Approximation: what Roblox judges it over isn't pinned down).
+A steady 0.25 studs/s² reads the same either way, so the Studio blocks above behave as before.
+Over a single 240 Hz step, the little a solver leaves moving in a mechanism at rest reads as acceleration: the parts of a parked sprung, hinged car (255 parts in 9 assemblies) moved at about 0.003 studs/s and changed by up to 0.017 from one step to the next, up to 16 times the bound, and none of them ever slept.
+A script that sets a body's velocity restarts its mean, so a block set sliding still stops 0.51 s later.
+
+A spring wakes the body at its other end only when the body at this end moves faster than Roblox's neighbor thresholds (0.48 and 0.59 studs/s).
+Before, any awake body on a spring kept the other awake, and the two never slept.
+Rook doesn't yet keep an assembly awake for a seated `VehicleSeat` alone.
 
 Rapier pushes resting contacts apart once they're deeper than
 `normalized_allowed_linear_error × length_unit`. Rook leaves

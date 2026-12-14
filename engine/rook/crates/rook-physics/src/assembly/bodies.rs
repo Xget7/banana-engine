@@ -55,6 +55,14 @@ const SLEEP_AFTER: f32 = 0.5;
 /// restarts the timer of a body accelerating this fast, its farthest
 /// point's acceleration judged as its speed is.
 pub(crate) const SLEEP_ACCELERATION: f32 = 0.25;
+/// The seconds that acceleration is judged over. Over one step alone, the
+/// little a solver leaves moving in a mechanism at rest reads as several
+/// times that acceleration (a parked car's sprung body and wheels drift
+/// at about 0.003 studs/s and change by up to 0.017 from one 240 Hz step
+/// to the next), and it never sleeps (Approximation: what Roblox judges
+/// it over isn't pinned down; a tenth of a second still tells a steady
+/// 0.3 studs/s² within 0.2 s, well inside the half second sleep takes).
+pub(crate) const SLEEP_ACCELERATION_OVER: f32 = 0.1;
 
 impl Physics {
     /// Rebuild the assemblies of `seeds` and of every part that shared an
@@ -576,6 +584,9 @@ impl Physics {
         rook_types::count!(PhysicsBodiesTouched, 1);
         // Drawn where it was put, not on the way there.
         self.before_last_step.remove(&h);
+        // The velocity a script gives it is where it starts from, not a
+        // change it made.
+        self.steady.remove(&h);
         let rb = &mut self.world.bodies[h];
         rb.set_position(pose_of(&root), true);
         if rb.is_dynamic() {

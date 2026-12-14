@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::assembly::bodies::SLEEP_ACCELERATION;
+use crate::assembly::bodies::{SLEEP_ACCELERATION, SLEEP_ACCELERATION_OVER};
 
 /// Whether the server's step is split by stage into the work counters
 /// (the `counters` feature, for `--bench`): Rapier's stage timers and
@@ -228,20 +228,31 @@ impl Physics {
         }
     }
 
-    /// Restart the sleep timer of each body that sped up or slowed down
-    /// at [`SLEEP_ACCELERATION`] or more over the step just taken, as
-    /// Roblox keeps such an assembly awake however slow it moves.
+    /// Restart the sleep timer of each body that speeds up or slows down
+    /// at [`SLEEP_ACCELERATION`] or more, as Roblox keeps such an assembly
+    /// awake however slow it moves. Its acceleration is how far its
+    /// velocity has got from the running mean of the last
+    /// [`SLEEP_ACCELERATION_OVER`] seconds.
     fn keep_accelerating_awake(&mut self, h: f32) {
-        let most = SLEEP_ACCELERATION * h;
+        let over = SLEEP_ACCELERATION_OVER.max(h);
+        let most = SLEEP_ACCELERATION * over;
+        // Rebuilt from the bodies awake for this step, so one that slept
+        // starts afresh when it wakes.
+        let was = std::mem::take(&mut self.steady);
+        self.steady.reserve(self.before_step.len());
         for &(handle, v, w) in &self.before_step {
             let Some(rb) = self.world.bodies.get_mut(handle) else {
                 continue;
             };
+            let (mean_v, mean_w) = was.get(&handle).copied().unwrap_or((v, w));
+            let (dv, dw) = (rb.linvel() - mean_v, rb.angvel() - mean_w);
             let reach = rb.mass_properties().max_extent();
-            let change = (rb.linvel() - v).length() + (rb.angvel() - w).length() * reach;
-            if change >= most {
+            if dv.length() + dw.length() * reach >= most {
                 rb.activation_mut().time_since_can_sleep = 0.0;
             }
+            let blend = h / over;
+            self.steady
+                .insert(handle, (mean_v + dv * blend, mean_w + dw * blend));
         }
     }
 
