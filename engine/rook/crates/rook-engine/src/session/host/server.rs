@@ -26,6 +26,9 @@ pub struct ServerHost {
     /// Humanoids that died, and when their players respawn (`None`
     /// without `CharacterAutoLoads`).
     pub(super) dead: FxHashMap<InstanceId, (InstanceId, Option<f64>)>,
+    /// Looks put on whose changes have gone out in
+    /// [`ServerHost::updates`]: the clients hear of them next.
+    dressed: Vec<rook_lua::Dressed>,
     /// Stepped only when told ([`ServerHost::set_lockstep`]).
     lockstep: bool,
 }
@@ -49,6 +52,7 @@ impl ServerHost {
             next_call: 0,
             spawning: Vec::new(),
             dead: FxHashMap::default(),
+            dressed: Vec::new(),
             lockstep: true,
         }
     }
@@ -143,6 +147,7 @@ impl ServerHost {
             let w = self.server.runtime().world();
             (source.snapshot(&w.dom), w.signal_behavior)
         };
+        let dressed = self.server.runtime().dressed();
         self.clients.push(Link {
             source,
             player,
@@ -154,6 +159,7 @@ impl ServerHost {
                 snapshot,
                 player,
                 signal_behavior,
+                dressed,
             },
         ))
     }
@@ -270,6 +276,9 @@ impl ServerHost {
                 .collect()
         };
         self.server.trim_journal();
+        // What the looks put on wear is in these updates, so the clients
+        // can hear of them from now.
+        self.dressed.extend(self.server.runtime().take_dressed());
         updates
     }
 
@@ -303,6 +312,11 @@ impl ServerHost {
         } else if !self.server.drawn() {
             // No client and no renderer of its own: nobody draws them.
             self.server.runtime().world_mut().effect_calls.clear();
+        }
+        // Every client hears of a look put on, after the updates that
+        // carry it.
+        for dressed in std::mem::take(&mut self.dressed) {
+            out.extend((0..self.clients.len()).map(|i| (i, ToClient::Dressed(dressed))));
         }
         // A server script's activation reaches the client whose character
         // holds the Tool.

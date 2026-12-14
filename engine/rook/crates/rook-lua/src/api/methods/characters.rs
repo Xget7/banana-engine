@@ -25,8 +25,10 @@ use crate::runtime::world::World;
 pub use animate::{AnimateSource, BuildAnimate};
 pub(crate) use appearance::request as request_avatar;
 pub use appearance::{Avatar, Scales};
+pub use dressing::Dressed;
 pub(crate) use dressing::Looks;
 pub(crate) use dressing::arrived as look_arrived;
+pub(crate) use dressing::replicated as look_replicated;
 pub use rigs::{BuildRig, RigSource, RigType};
 pub(crate) use worn::Slot;
 

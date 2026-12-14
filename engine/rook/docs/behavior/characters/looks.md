@@ -25,6 +25,8 @@ Every asset is fetched by id as a published model through the content loader, th
 Once every asset has come or failed, they go on together, in this order: body parts, then the head, clothes, the face and accessories (Inference: Roblox's order isn't documented; a fixed one gives the same character whatever order the downloads finish in).
 Then `Player.CharacterAppearanceLoaded` fires with the character, and `Player:HasAppearanceLoaded()` is true (Confirmed: creator-docs Player.CharacterAppearanceLoaded).
 It doesn't fire for a StarterCharacter, which is used as it is (Confirmed: same page).
+Each client hears the same once the look has replicated to it: `CharacterAppearanceLoaded` fires there after the changes that put the look on have arrived, and `HasAppearanceLoaded()` is true from then (Inference: creator-docs list neither as server-only, and LocalScripts wait on them; not checked against Studio).
+A client that joins later finds the looks already on as loaded, and hears nothing for them (Inference: nothing fires for what happened before a join).
 
 An asset that can't be had leaves its slot as the plain look, with one warning in the output, never an error:
 

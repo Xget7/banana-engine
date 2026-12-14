@@ -28,6 +28,18 @@ pub(crate) struct Looks {
     /// Characters whose look has all been put on
     /// (`Player:HasAppearanceLoaded`).
     pub(super) loaded: FxHashSet<InstanceId>,
+    /// Looks put on since the clients were last told, kept on a server
+    /// that has clients.
+    finished: Vec<Dressed>,
+}
+
+/// A look that has all been put on, as a server tells its clients.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Dressed {
+    pub character: InstanceId,
+    /// The player whose `CharacterAppearanceLoaded` it fires: a spawn's
+    /// look, not one a script's `ApplyDescription` put on.
+    pub player: Option<InstanceId>,
 }
 
 #[derive(Debug)]
@@ -52,6 +64,36 @@ impl Looks {
     pub(crate) fn forget(&mut self, character: InstanceId) {
         self.put_on.remove(&character);
         self.loaded.remove(&character);
+        self.finished.retain(|d| d.character != character);
+    }
+
+    /// The looks put on since the last call, for the clients to hear of.
+    pub(crate) fn take_finished(&mut self) -> Vec<Dressed> {
+        std::mem::take(&mut self.finished)
+    }
+
+    /// The characters whose look is all on, as a joining client finds
+    /// them.
+    pub(crate) fn loaded(&self) -> Vec<InstanceId> {
+        let mut loaded: Vec<InstanceId> = self.loaded.iter().copied().collect();
+        loaded.sort_unstable();
+        loaded
+    }
+}
+
+/// On a client: the server put a look on, and it has replicated here.
+/// The character counts as loaded and its player, if the look came with
+/// its spawn, hears `CharacterAppearanceLoaded`.
+pub(crate) fn replicated(lua: &Lua, dressed: Dressed) {
+    with_world(lua, |w| w.looks.loaded.insert(dressed.character));
+    if let Some(player) = dressed.player
+        && let Ok(ud) = push_instance(lua, dressed.character)
+    {
+        fire(
+            lua,
+            &SignalKey::event(player, "CharacterAppearanceLoaded"),
+            &[LuaValue::UserData(ud)],
+        );
     }
 }
 
@@ -194,7 +236,15 @@ fn finish(lua: &Lua, mut d: Dressing) {
         });
     }
     crate::runtime::threads::dispatch(lua, start);
-    with_world(lua, |w| w.looks.loaded.insert(d.character));
+    with_world(lua, |w| {
+        w.looks.loaded.insert(d.character);
+        if alive && !w.client_players.is_empty() {
+            w.looks.finished.push(Dressed {
+                character: d.character,
+                player: d.player,
+            });
+        }
+    });
     if let Some(player) = d.player
         && alive
         && let Ok(ud) = push_instance(lua, d.character)

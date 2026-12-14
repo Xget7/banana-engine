@@ -40,6 +40,29 @@ impl Runtime {
         self.world().looks.loading()
     }
 
+    /// On a server: the looks put on since the last call, which its
+    /// clients hear of once the changes that carry them have gone out.
+    pub fn take_dressed(&self) -> Vec<crate::Dressed> {
+        self.world_mut().looks.take_finished()
+    }
+
+    /// On a server: the characters whose look is all on, as a client that
+    /// joins now finds them.
+    pub fn dressed(&self) -> Vec<InstanceId> {
+        self.world().looks.loaded()
+    }
+
+    /// On a client: a look the server put on has replicated here, so the
+    /// character's look is loaded (`Player:HasAppearanceLoaded`) and its
+    /// player, if the look came with its spawn, hears
+    /// `CharacterAppearanceLoaded`.
+    pub fn look_replicated(&self, dressed: crate::Dressed) {
+        self.guarded(|| {
+            crate::api::methods::characters::look_replicated(&self.lua, dressed);
+            crate::runtime::threads::drain_deferred(&self.lua);
+        });
+    }
+
     /// A part touched a SpawnLocation (team changes on touch).
     pub fn spawn_touched(&self, spawn: InstanceId, part: InstanceId) {
         let start = self.world().dom.journal().end();

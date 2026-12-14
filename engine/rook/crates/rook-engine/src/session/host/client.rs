@@ -77,6 +77,16 @@ impl ClientHost {
             patch.install(&client);
         }
         client.note_camera_scripts();
+        // Looks already on when the snapshot was taken are loaded here
+        // from the start; nobody hears of them.
+        for &character in &joined.dressed {
+            if let Some(character) = sink.client_id(character) {
+                client.runtime().look_replicated(rook_lua::Dressed {
+                    character,
+                    player: None,
+                });
+            }
+        }
         client.start();
         Ok(Self {
             client,
@@ -191,6 +201,15 @@ impl ClientHost {
             ToClient::Owned(owned) => {
                 self.owned = owned.clone();
                 self.apply_owned();
+            }
+            &ToClient::Dressed(dressed) => {
+                // A character that went since isn't dressed here.
+                if let Some(character) = self.sink.client_id(dressed.character) {
+                    rt.look_replicated(rook_lua::Dressed {
+                        character,
+                        player: dressed.player.and_then(|p| self.sink.client_id(p)),
+                    });
+                }
             }
             &ToClient::ActivateTool(activation) => {
                 if let Some(tool) = self.sink.client_id(activation.tool) {

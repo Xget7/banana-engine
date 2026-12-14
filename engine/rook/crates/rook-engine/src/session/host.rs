@@ -40,6 +40,9 @@ pub enum ToClient {
     /// What scripts made this client the owner of now (network
     /// ownership), sent when it changes.
     Owned(rook_lua::OwnedHere),
+    /// A character's look has all been put on, with the server's instance
+    /// ids: sent after the updates that carry what it wears.
+    Dressed(rook_lua::Dressed),
 }
 
 /// From a client to the server, with the server's instance ids.
@@ -86,4 +89,7 @@ pub struct Joined {
     pub player: InstanceId,
     /// The client handles signals the way the server does.
     pub signal_behavior: rook_lua::SignalBehavior,
+    /// The characters in the snapshot whose look is all on, by the
+    /// server's instance ids.
+    pub dressed: Vec<InstanceId>,
 }

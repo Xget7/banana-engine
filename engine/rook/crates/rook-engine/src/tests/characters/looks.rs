@@ -170,6 +170,11 @@ fn dressed_assets() -> Vec<(u64, Vec<u8>)> {
 /// A server and session whose one player, A, wears [`DRESSED_R6`], with a
 /// script printing `loaded` when its look is all on.
 fn dressed_session(name: &str) -> Session {
+    dressed_session_with(name, None)
+}
+
+/// [`dressed_session`], with `local` as a LocalScript every client runs.
+fn dressed_session_with(name: &str, local: Option<&str>) -> Session {
     let base = answer_after(Duration::ZERO, DRESSED_R6);
     let options = Options {
         endpoints: Some(Arc::new(Endpoints::new(
@@ -194,10 +199,48 @@ fn dressed_session(name: &str) -> Session {
         end)
         "#,
     );
+    if let Some(local) = local {
+        add_local_script(&server, "Local", local);
+    }
     server.start();
     let mut session = Session::new(server, options);
     session.join("A", 1).unwrap();
     session
+}
+
+/// A client hears its player's look go on once the look has replicated to
+/// it: `CharacterAppearanceLoaded` fires there with the dressed character,
+/// and `HasAppearanceLoaded` is true from then. A client that joins later
+/// finds the looks already on as loaded.
+#[test]
+fn clients_hear_looks_go_on() {
+    let local = r#"
+        local Players = game:GetService("Players")
+        local p = Players.LocalPlayer
+        print(p.Name, "starts", p:HasAppearanceLoaded())
+        p.CharacterAppearanceLoaded:Connect(function(c)
+            local worn = c:FindFirstChild("TestHat") ~= nil
+            print(p.Name, "loaded", c == p.Character, worn, p:HasAppearanceLoaded())
+        end)
+        for _, other in Players:GetPlayers() do
+            if other ~= p then
+                print(p.Name, "sees", other.Name, other:HasAppearanceLoaded())
+            end
+        end
+    "#;
+    let mut session = dressed_session_with("looks-client", Some(local));
+    session.run_for(0.5);
+    assert_eq!(
+        lines(session.client(0).unwrap()),
+        ["A starts false", "A loaded true true true"]
+    );
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.5);
+    assert_eq!(
+        lines(session.client(b).unwrap()),
+        ["B starts false", "B sees A true", "B loaded true true true"]
+    );
+    assert_eq!(lines(session.client(0).unwrap()), [] as [&str; 0]);
 }
 
 /// A run stepped when told waits for the look's assets as for the
