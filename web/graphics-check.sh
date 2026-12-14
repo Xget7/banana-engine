@@ -22,6 +22,11 @@ build_args=()
 if [ "${REPLAY:-0}" = 1 ]; then build_args+=(--features replay); fi
 if [ "${MAPLESS:-0}" = 1 ]; then build_args+=(--features mapless-lab); fi
 if [ "${VISIBILITY:-0}" = 1 ]; then build_args+=(--features rook-render/visibility-lab); fi
+if [ "${HIERARCHY:-0}" = 1 ]; then build_args+=(--features rook-render/hierarchy-lab); fi
+if [ "${GPU_DRIVEN:-0}" = 1 ]; then build_args+=(--features rook-render/gpu-driven-lab); fi
+if [ "${HLOD:-0}" = 1 ]; then build_args+=(--features rook-render/hlod-lab); fi
+if [ "${CLUSTERS:-0}" = 1 ]; then build_args+=(--features rook-render/clusters-lab); fi
+if [ "${SHADOW_CACHE:-0}" = 1 ]; then build_args+=(--features rook-render/shadow-cache-lab); fi
 cargo build ${build_args[@]+"${build_args[@]}"} --offline --locked --manifest-path "$lab/draw/Cargo.toml" --release --target-dir "$PWD/target" --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir "$out" target/wasm32-unknown-unknown/release/draw.wasm
 cd "$out"

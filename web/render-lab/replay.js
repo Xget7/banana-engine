@@ -14,8 +14,7 @@ async function read(id) {
 function focused() {
   if (document.hidden || !document.hasFocus()) throw Error('lost focus');
 }
-function quality(view) {
-  const stats = view.stats();
+function quality(view, stats) {
   const scene = stats.split(' mainTriangles')[0];
   const fields = Object.fromEntries(
     stats
@@ -117,6 +116,9 @@ export async function run(mode) {
   performance.setResourceTimingBufferSize(2048);
   performance.clearResourceTimings();
   const measuredFrom = performance.now();
+  // Read counters only outside timed frames. Keep experimental fields
+  // separate from the invariants compared by the image gate.
+  const counters = [];
   const checkpoints = [],
     wall = [],
     submit = [],
@@ -133,12 +135,15 @@ export async function run(mode) {
       queue.submit([]);
     } else view.frame(packets[i], (m.startStep + i + 1) / 60);
     const sent = performance.now();
-    if (inspect)
+    if (inspect) {
+      const stats = view.stats();
+      counters.push({ index, stats });
       checkpoints.push({
-        ...quality(view),
+        ...quality(view, stats),
         index,
         rgba: mode === 'full' ? await snapshot(canvas) : null,
       });
+    }
     await queue.onSubmittedWorkDone();
     const end = performance.now();
     const gpu = probe && !stage ? await probe() : undefined;
@@ -172,6 +177,7 @@ export async function run(mode) {
     reads: reads.length,
     stats,
     checkpoints,
+    counters,
     wall: describe(wall),
     submit: describe(submit),
     wait: describe(wait),

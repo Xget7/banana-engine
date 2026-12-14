@@ -4,6 +4,7 @@ import { describe } from '../perf.js';
 import { calibrate, compare, diagnose, pixelDiff, visibilityEvidence } from './gate.mjs';
 import { summarizeLive } from './live.mjs';
 import { rejection } from './stop.mjs';
+import { summarizeStrategies } from './strategies.mjs';
 
 function trial(time = 20, mode = 'full', binary = 'a') {
   const content = { pending: 0, failed: 0, cancelled: 0, requested: 3 };
@@ -201,4 +202,60 @@ test('visibility evidence isolates saved work and never relaxes promotion', () =
   assert.equal(visibilityEvidence(a, b).frames[0].identical, false);
   b.tape = 'd'.repeat(64);
   assert.match(visibilityEvidence(a, b).error, /matching/);
+});
+
+test('strategy screens use bookend controls and reject mixed or missing evidence', () => {
+  const runs = [
+    'base',
+    'flat',
+    'hierarchy',
+    'indirect',
+    'hlod',
+    'clusters',
+    'shadows',
+    'shader',
+    'combined',
+    'base',
+  ].map((key, i) => {
+    const run = trial(12 + i, 'full', String(i % 9));
+    const stats =
+      'occludedInstances 0 gpuDrivenDraws 1 hlodGroups 2 lightReferences 3 shadowHits 4 shadowMisses 5 maplessDraws 6';
+    return {
+      ...run,
+      build: 'test-' + key,
+      rows: run.frames.map(() => ({ submit: 1 })),
+      counters: run.checkpoints.map(({ index }) => ({ index, stats })),
+    };
+  });
+  const screen = { runs, result: { decision: 'diagnostic' } };
+  runs[1].checkpoints[1].rgba = 'a'.repeat(64);
+  const { decision, summary } = summarizeStrategies([screen]);
+  assert.equal(decision, 'diagnostic');
+  assert.equal(summary[0].p50, 16.5);
+  assert.deepEqual(summary[1].mismatches, [[35]]);
+  assert.equal(summary[2].counters[0][0].shadowHits, 4);
+  const reverse = { ...screen, runs: runs.toReversed() };
+  assert.equal(summarizeStrategies([screen, reverse]).summary[1].tabs.length, 2);
+  const unstable = structuredClone(screen);
+  unstable.runs.at(-1).checkpoints[2].rgba = 'f'.repeat(64);
+  assert.equal(summarizeStrategies([screen, unstable]).stableControlImages, false);
+  const duo = { ...runs[1], build: 'test-duo' };
+  const shorter = { ...screen, runs: [runs[0], duo, runs[8], runs[8], duo, runs[9]] };
+  assert.deepEqual(
+    summarizeStrategies([shorter]).summary.map((r) => r.p50),
+    [16.5, 13, 20],
+  );
+  assert.throws(() => summarizeStrategies([screen, shorter]));
+  for (const change of [
+    (rs) => rs.pop(),
+    (rs) => (rs[2].adapter = ['other']),
+    (rs) => (rs[3].binary = rs[0].binary),
+    (rs) => (rs[4].counters[1].stats = ''),
+    (rs) => (rs[5].competing = true),
+    (rs) => (rs[6].rows[0].submit = null),
+  ]) {
+    const next = structuredClone(screen);
+    change(next.runs);
+    assert.throws(() => summarizeStrategies([screen, next]));
+  }
 });

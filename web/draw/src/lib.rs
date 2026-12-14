@@ -215,6 +215,7 @@ impl View {
         let post = &s.post;
         let draws = self.renderer.draw_counts();
         let times = self.renderer.stage_times();
+        let (shadow_hits, shadow_misses) = self.renderer.shadow_cache_counts();
         let (particles, particle_calls) = self.renderer.particle_counts();
         format!(
             concat!(
@@ -223,6 +224,7 @@ impl View {
                 " shadowSoftness {} mainTriangles {} shadowTriangles {} reducedSlots {} lodSavedTriangles {}",
                 " lodScale {:.2} multiLevelMeshes {} particles {} particleCalls {} mainCalls {} shadowCalls {} effectsAndGuiCpuMs {:.3} lightsCpuMs {:.3} recordCpuMs {:.3}",
                 " samples {} renderScale {:.2} sceneSize {}x{} gpuFrameMs {} mapless {}",
+                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {}",
             ),
             self.install,
             s.parts
@@ -270,6 +272,13 @@ impl View {
                 .gpu_frame_ms()
                 .map_or("none".to_owned(), |ms| format!("{ms:.2}")),
             u8::from(cfg!(feature = "mapless-lab")),
+            draws.main.occluded_instances,
+            self.renderer.gpu_driven_draws(),
+            draws.main.hlod_groups + draws.shadow.hlod_groups,
+            self.renderer.light_references(),
+            shadow_hits,
+            shadow_misses,
+            draws.main.mapless_draws,
         )
     }
 }

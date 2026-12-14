@@ -191,3 +191,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The audio check failed on the previous checkout too and subsequently passed on this checkout with 119,200 frames and zero drops.
   The installed renderer and simulation were unchanged.
   All four timed web checks passed together on the final rerun.
+- Six renderer experiments, Codex, 2026-12-14.
+  Track hypotheses, ownership and paired controls in [the GPU board](../docs/tickets/GPU.md).
+  Work in rook-render and private graphics builds only.
+  Leave the live binaries and simulation interface unchanged.
+  Measured each feature alone and in combination with matched WebGPU binaries on Metal and Vulkan.
+  The [before and after results](../docs/tickets/GPU.md#measurements) cover submission, frame time, GPU passes and the control image differences on Linux.
+  Held every experiment because the recordings are incomplete.
+  No shared renderer or simulation output changed.
