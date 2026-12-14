@@ -81,9 +81,10 @@ impl Source {
             .map(|&s| (server.class_name(s).to_owned(), self.node(server, s)))
             .collect();
         self.cursor = server.journal().end();
-        let mut root = self.node(server, server.root());
-        root.children.clear();
-        Snapshot { root, services }
+        Snapshot {
+            root: self.alone(server, server.root()),
+            services,
+        }
     }
 
     pub fn updates(&mut self, server: &Dom) -> Vec<Update> {
@@ -194,15 +195,29 @@ impl Source {
 
     /// `id` and its visible subtree as the server has it now.
     fn node(&self, server: &Dom, id: InstanceId) -> Node {
-        let inst = server.get(id).expect("visible instance exists");
-        let mut properties: Vec<(PropertyId, Value)> = inst
-            .properties()
-            .ids()
-            .filter_map(|p| Some((p, replicated_value(server, id, p)?)))
-            // A Terrain's voxels, which it doesn't hold as a property:
-            // a new copy takes them whole.
-            .chain(server.voxel_property(id))
+        let mut node = self.alone(server, id);
+        node.children = server
+            .children(id)
+            .iter()
+            .filter(|c| self.visible(server, **c))
+            .map(|&c| self.node(server, c))
             .collect();
+        node
+    }
+
+    /// `id` as the server has it now, without what is under it.
+    fn alone(&self, server: &Dom, id: InstanceId) -> Node {
+        let inst = server.get(id).expect("visible instance exists");
+        // Most of what is set is sent, so room for all of it is taken at
+        // once: growing each list as it filled was four tenths of the walk.
+        let set = inst.properties().ids();
+        let mut properties: Vec<(PropertyId, Value)> = Vec::with_capacity(set.size_hint().0);
+        properties.extend(
+            set.filter_map(|p| Some((p, replicated_value(server, id, p)?)))
+                // A Terrain's voxels, which it doesn't hold as a property:
+                // a new copy takes them whole.
+                .chain(server.voxel_property(id)),
+        );
         properties.shrink_to_fit();
         Node {
             id,
@@ -214,12 +229,7 @@ impl Source {
             properties,
             attributes: inst.attributes.clone(),
             tags: inst.tags().to_vec(),
-            children: server
-                .children(id)
-                .iter()
-                .filter(|c| self.visible(server, **c))
-                .map(|&c| self.node(server, c))
-                .collect(),
+            children: Vec::new(),
         }
     }
 }

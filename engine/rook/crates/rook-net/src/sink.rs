@@ -52,7 +52,11 @@ impl Sink {
         journaled: bool,
     ) {
         let key = (cid, property);
-        if let Some(old) = self.waiting.remove(&key)
+        // Only a reference waits, and what replaces one in its property
+        // is a reference too: a first copy, which stores every property of
+        // the place, looks up none of the others.
+        if matches!(value, Value::Ref(_))
+            && let Some(old) = self.waiting.remove(&key)
             && let Some(set) = self.waiting_for.get_mut(&old)
         {
             set.remove(&key);
@@ -171,22 +175,10 @@ impl Sink {
                 client.attach_unchecked(c, cid);
             }
         }
-        // References to instances created later in the walk.
         self.copy_data(&snapshot.root, client, client.root(), false);
-        for (_, service) in &snapshot.services {
-            self.copy_tree(service, client);
-        }
+        // References to instances created later in the walk.
         self.resolve_arrived(client, false);
         client.journal_mut().set_enabled(was);
-    }
-
-    fn copy_tree(&mut self, node: &Node, client: &mut Dom) {
-        if let Some(c) = self.client_id(node.id) {
-            self.copy_data(node, client, c, false);
-        }
-        for child in &node.children {
-            self.copy_tree(child, client);
-        }
     }
 
     /// Apply updates from the server. The caller fires client signals for
@@ -286,6 +278,7 @@ impl Sink {
     }
 
     fn copy_data(&mut self, node: &Node, client: &mut Dom, cid: InstanceId, journaled: bool) {
+        client.expect_properties(cid, node.properties.len());
         for (property, value) in &node.properties {
             self.store(client, cid, *property, value, journaled);
         }

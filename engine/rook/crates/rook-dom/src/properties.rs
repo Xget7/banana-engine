@@ -179,6 +179,16 @@ impl Dom {
         let _ = self.store(id, property, value);
     }
 
+    /// Make room for the `count` properties about to load into `id`, as
+    /// from a file or the server: letting its lists grow as they filled was
+    /// a third of what storing a large place's properties cost.
+    /// [`Dom::settle_properties`] releases what they leave over.
+    pub fn expect_properties(&mut self, id: InstanceId, count: usize) {
+        if let Ok(inst) = self.inst_mut(id) {
+            inst.properties.reserve(count);
+        }
+    }
+
     /// Release the room `id`'s properties grew into while a batch of them
     /// loaded, as from a file or the server.
     pub fn settle_properties(&mut self, id: InstanceId) {

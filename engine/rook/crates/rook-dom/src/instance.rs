@@ -217,6 +217,13 @@ impl Properties {
         self.remove_value(property)
     }
 
+    /// Make room for `additional` more properties, whichever they turn out
+    /// to be, before a batch of them loads.
+    pub(crate) fn reserve(&mut self, additional: usize) {
+        self.values.reserve(additional);
+        self.defaulted.reserve(additional);
+    }
+
     /// Release the room left over from growing, once loading is done.
     pub(crate) fn shrink_to_fit(&mut self) {
         self.values.shrink_to_fit();

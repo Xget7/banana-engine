@@ -204,6 +204,7 @@ impl<T: Tree> Placing<T> {
         let db = dom.database();
         let map = &self.map;
         let map_ref = |r| map.get(&r).map(|id: &InstanceId| id.to_ref());
+        dom.expect_properties(id, count);
         text_size_from_font_size(dom, id, &props);
         weld_constraint_enabled_from_state(dom, id, &props);
         for (name, variant) in props {

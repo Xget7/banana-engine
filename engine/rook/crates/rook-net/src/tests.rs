@@ -44,6 +44,53 @@ fn initial_copy_skips_server_only_containers() {
     );
 }
 
+/// A reference in the first copy points at its target wherever that sits
+/// in the tree: after its holder, in a later service, or in an earlier one.
+/// One to something the client can't see is nil.
+#[test]
+fn the_initial_copy_points_references_at_instances_built_later() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let rs = server.find_service("ReplicatedStorage").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    let holder = |server: &mut Dom, name: &str, parent| {
+        let v = server.create_by_name("ObjectValue").unwrap();
+        server.set_name(v, name.into()).unwrap();
+        server.set_parent(v, Some(parent)).unwrap();
+        v
+    };
+    let point = |server: &mut Dom, v, at: InstanceId| {
+        server
+            .set_property_by_name(v, "Value", Value::Ref(Some(at.to_ref())))
+            .unwrap();
+    };
+    let folder = server.create_by_name("Folder").unwrap();
+    server.set_parent(folder, Some(ws)).unwrap();
+    let to_sibling = holder(&mut server, "ToSibling", folder);
+    let to_parent = holder(&mut server, "ToParent", folder);
+    let to_later_service = holder(&mut server, "ToLaterService", ws);
+    let to_hidden = holder(&mut server, "ToHidden", ws);
+    let sibling = part(&mut server, "Sibling", folder);
+    let stored = part(&mut server, "Stored", rs);
+    let to_earlier_service = holder(&mut server, "ToEarlierService", rs);
+    let secret = part(&mut server, "Secret", ss);
+    point(&mut server, to_sibling, sibling);
+    point(&mut server, to_parent, folder);
+    point(&mut server, to_later_service, stored);
+    point(&mut server, to_hidden, secret);
+    point(&mut server, to_earlier_service, sibling);
+
+    r.initial(&server, &mut client);
+    let held = |v| client.property_by_name(r.client_id(v).unwrap(), "Value");
+    let copy = |id: InstanceId| Some(Value::Ref(Some(r.client_id(id).unwrap().to_ref())));
+    assert_eq!(held(to_sibling), copy(sibling));
+    assert_eq!(held(to_parent), copy(folder));
+    assert_eq!(held(to_later_service), copy(stored));
+    assert_eq!(held(to_earlier_service), copy(sibling));
+    assert_eq!(held(to_hidden), Some(Value::Ref(None)));
+    assert_eq!(client.name(r.client_id(sibling).unwrap()), "Sibling");
+}
+
 #[test]
 fn changes_follow_the_server() {
     let (mut server, mut client, mut r) = setup();

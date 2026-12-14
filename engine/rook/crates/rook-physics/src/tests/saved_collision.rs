@@ -3,6 +3,8 @@
 
 use super::*;
 
+use std::sync::Arc;
+
 use rook_content::decode::mesh::union::physics;
 use rook_types::Hull;
 
@@ -199,4 +201,57 @@ fn moving_non_colliding_parts_keep_their_box() {
     let mut physics = Physics::new();
     saved(&mut dom, u, gap());
     assert_eq!(ray_at(&mut physics, &mut dom, 0.0), Some(4.0));
+}
+
+/// The shape a simulation's collider for `part` holds.
+fn shape_of(physics: &mut Physics, dom: &mut Dom, part: InstanceId) -> SharedShape {
+    ray_at(physics, dom, 0.0);
+    let (&collider, _) = (physics.colliders.iter())
+        .find(|(_, p)| **p == part)
+        .expect("the part has a collider");
+    physics.world.colliders[collider].shared_shape().clone()
+}
+
+/// A session's server and its clients each simulate their own copy of one
+/// place. They share what its saved geometry was worked into, and it goes
+/// with the last of them.
+#[test]
+fn simulations_of_one_place_share_its_saved_shapes() {
+    // Geometry no other test has, so no other test shares these shapes.
+    let blob = || {
+        Value::BinaryString(
+            physics::encode(&[
+                cuboid(Vec3::new(-3.0, -1.0, -1.0), Vec3::new(-0.5, 1.0, 1.0)),
+                cuboid(Vec3::new(0.5, -1.0, -1.0), Vec3::new(3.0, 1.0, 1.0)),
+            ])
+            .into(),
+        )
+    };
+    let place = |size: Vec3| {
+        let mut dom = Dom::new();
+        let u = union(&mut dom, Vec3::ZERO, true);
+        saved(&mut dom, u, blob());
+        set(&mut dom, u, "Size", v3(size.x, size.y, size.z));
+        (dom, u, Physics::new())
+    };
+    let size = Vec3::new(6.0, 2.0, 2.0);
+    let (mut server_dom, server_part, mut server) = place(size);
+    let (mut client_dom, client_part, mut client) = place(size);
+    let (mut other_dom, other_part, mut other) = place(size * 2.0);
+    let on_server = shape_of(&mut server, &mut server_dom, server_part);
+    let on_client = shape_of(&mut client, &mut client_dom, client_part);
+    let resized = shape_of(&mut other, &mut other_dom, other_part);
+    assert!(Arc::ptr_eq(&on_server.0, &on_client.0));
+    assert!(!Arc::ptr_eq(&on_server.0, &resized.0));
+    // The copy's rays see the gap the shared shape has.
+    assert_eq!(ray_at(&mut client, &mut client_dom, 0.0), None);
+    assert_eq!(ray_at(&mut client, &mut client_dom, 2.0), Some(4.0));
+
+    let shape = Arc::downgrade(&on_server.0);
+    drop((on_server, on_client, server, client));
+    assert!(shape.upgrade().is_none(), "nothing else kept the shape");
+    // A simulation started after the others closed works it out again.
+    let (mut later_dom, later_part, mut later) = place(size);
+    shape_of(&mut later, &mut later_dom, later_part);
+    assert_eq!(ray_at(&mut later, &mut later_dom, 0.0), None);
 }

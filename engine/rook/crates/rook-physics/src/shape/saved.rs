@@ -12,7 +12,7 @@
 //! scaled as its drawn geometry is.
 
 use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use rapier3d::prelude::*;
 use rustc_hash::FxHashMap;
@@ -29,14 +29,87 @@ const CACHE_LIMIT: usize = 4096;
 /// A geometry (by address) at a scale (by bits).
 type ShapeKey = (usize, [u32; 3]);
 
+/// What identifies a blob: a shared one's hash, another's bytes.
+type BlobKey = Arc<[u8]>;
+
 #[derive(Default)]
 pub(crate) struct SavedShapes {
-    /// Geometry decoded so far, by the blob's hash or bytes: copies of a
-    /// part share it. Asking for a part's mass decodes too, from `&self`.
-    decoded: RefCell<FxHashMap<Vec<u8>, Option<Arc<SavedCollision>>>>,
+    /// Geometry decoded so far, by its blob: copies of a part share it.
+    /// Asking for a part's mass decodes too, from `&self`.
+    decoded: RefCell<FxHashMap<BlobKey, Option<Arc<SavedCollision>>>>,
     /// Copies of a part share their geometry, so their shapes are built once
     /// per size. The `Arc` keeps the key's address from being reused.
     cache: FxHashMap<ShapeKey, (Arc<SavedCollision>, Option<SharedShape>)>,
+}
+
+/// The geometry and shapes of every simulation in the process. A session's
+/// server and each of its clients simulate the same place, and working a
+/// place's hulls into shapes is most of what starting a simulation of it
+/// costs (a place of 135,000 parts with 3,850 such shapes: 0.4 s of 1.1 s),
+/// so the second one takes the first one's. Nothing is kept alive here: an
+/// entry lasts while a simulation uses what it points at.
+#[derive(Default)]
+struct Shared {
+    decoded: FxHashMap<BlobKey, Weak<SavedCollision>>,
+    /// The geometry's `Weak` keeps the key's address from being reused. No
+    /// shape is a block, or geometry with nothing solid in it.
+    shapes: FxHashMap<ShapeKey, (Weak<SavedCollision>, Option<Weak<dyn Shape>>)>,
+    /// How many entries the two hold before the dead ones are dropped.
+    sweep_at: usize,
+}
+
+impl Shared {
+    fn get() -> MutexGuard<'static, Self> {
+        static SHARED: OnceLock<Mutex<Shared>> = OnceLock::new();
+        // The maps hold nothing half written: each change is one insert.
+        SHARED
+            .get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn geometry(&self, key: &[u8]) -> Option<Arc<SavedCollision>> {
+        self.decoded.get(key)?.upgrade()
+    }
+
+    /// The shape built for `key`, if a simulation still uses it: `Some(None)`
+    /// for geometry known to make none.
+    fn shape(&self, key: &ShapeKey) -> Option<Option<SharedShape>> {
+        match &self.shapes.get(key)?.1 {
+            Some(shape) => Some(Some(SharedShape(shape.upgrade()?))),
+            None => Some(None),
+        }
+    }
+
+    fn keep_geometry(&mut self, key: BlobKey, geometry: &Arc<SavedCollision>) {
+        self.sweep();
+        self.decoded.insert(key, Arc::downgrade(geometry));
+    }
+
+    fn keep_shape(
+        &mut self,
+        key: ShapeKey,
+        geometry: &Arc<SavedCollision>,
+        shape: Option<&SharedShape>,
+    ) {
+        self.sweep();
+        let shape = shape.map(|s| Arc::downgrade(&s.0));
+        self.shapes.insert(key, (Arc::downgrade(geometry), shape));
+    }
+
+    /// Drop what no simulation uses any more, once there is twice what
+    /// the last sweep left: scripts resizing parts every frame, or a place
+    /// that was closed.
+    fn sweep(&mut self) {
+        if self.decoded.len() + self.shapes.len() < self.sweep_at.max(CACHE_LIMIT) {
+            return;
+        }
+        self.decoded.retain(|_, geometry| geometry.strong_count() > 0);
+        self.shapes.retain(|_, (geometry, shape)| {
+            geometry.strong_count() > 0 && shape.as_ref().is_none_or(|s| s.strong_count() > 0)
+        });
+        self.sweep_at = 2 * (self.decoded.len() + self.shapes.len());
+    }
 }
 
 /// The saved blob of `property`, if it holds geometry or a block, with what
@@ -84,11 +157,17 @@ impl SavedShapes {
     fn geometry(&self, dom: &Dom, part: InstanceId) -> Option<Arc<SavedCollision>> {
         let (key, value) = blob_of(dom, part)?;
         let mut decoded = self.decoded.borrow_mut();
-        if let Some(known) = decoded.get(&key) {
+        if let Some(known) = decoded.get(key.as_slice()) {
             return known.clone();
         }
-        let geometry = match physics::decode(bytes_of(&value)) {
-            Ok(g) => Some(Arc::new(g)),
+        let key = BlobKey::from(key);
+        let shared = Shared::get().geometry(&key);
+        let geometry = shared.or_else(|| match physics::decode(bytes_of(&value)) {
+            Ok(g) => {
+                let g = Arc::new(g);
+                Shared::get().keep_geometry(key.clone(), &g);
+                Some(g)
+            }
             Err(e) => {
                 tracing::debug!(
                     target: "physics",
@@ -97,7 +176,7 @@ impl SavedShapes {
                 );
                 None
             }
-        };
+        });
         decoded.insert(key, geometry.clone());
         geometry
     }
@@ -114,10 +193,15 @@ impl SavedShapes {
         if self.cache.len() >= CACHE_LIMIT {
             self.cache.clear();
         }
-        let (_, shape) = self
-            .cache
-            .entry(key)
-            .or_insert_with(|| (geometry.clone(), build(&geometry, scale)));
+        let (_, shape) = self.cache.entry(key).or_insert_with(|| {
+            let shared = Shared::get().shape(&key);
+            let shape = shared.unwrap_or_else(|| {
+                let shape = build(&geometry, scale);
+                Shared::get().keep_shape(key, &geometry, shape.as_ref());
+                shape
+            });
+            (geometry.clone(), shape)
+        });
         shape.clone()
     }
 
