@@ -16,7 +16,7 @@ struct Globals {
     fog_range: vec4<f32>,
     // World to the shadow map's clip space (reverse Z).
     shadow_view_proj: mat4x4<f32>,
-    // x = a texel in uv, y = normal offset in studs, z = depth bias,
+    // x = shadow filter spacing in uv, y = normal offset in studs, z = depth bias,
     // w = how far shadows reach (0: no shadows this frame)
     shadow: vec4<f32>,
     // Each face's image right (even) and up (odd) in part axes, in

@@ -267,7 +267,9 @@ impl Renderer {
                 .to_cols_array_2d(),
             shadow: match shadow {
                 Some(s) => [
-                    1.0 / SHADOW_SIZE as f32,
+                    // Approximation: at 0.5 keep the original one-texel
+                    // filter spacing. Zero needs just one comparison.
+                    2.0 * l.shadow_softness / SHADOW_SIZE as f32,
                     s.normal_offset,
                     s.depth_bias,
                     SHADOW_DISTANCE,

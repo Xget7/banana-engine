@@ -101,6 +101,17 @@ fn parts_out_of_view_still_cast_shadows() {
     assert_eq!(r.draw_counts().main.draws, 1, "the tower is out of view");
     assert_eq!(r.draw_counts().shadow.draws, 2);
     assert_ne!(lit, shadowed);
+    // Updating just the authored filter must alter the shadow without
+    // changing which geometry is submitted.
+    let counts = r.draw_counts();
+    scene.lighting.shadow_softness = 0.0;
+    r.update_lighting(&scene);
+    let sharp = r.render_to_image(64, 64, &camera).unwrap();
+    scene.lighting.shadow_softness = 1.0;
+    r.update_lighting(&scene);
+    let soft = r.render_to_image(64, 64, &camera).unwrap();
+    assert_ne!(sharp, soft);
+    assert_eq!(r.draw_counts(), counts);
 }
 
 /// Without PrioritizeLightingQuality the sun shadows through the light

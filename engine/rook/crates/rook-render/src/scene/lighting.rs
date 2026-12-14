@@ -62,6 +62,9 @@ pub struct Lighting {
     /// The tone curve the frame goes through last
     /// (`ColorGradingEffect.TonemapperPreset`).
     pub tonemapper: Tonemapper,
+    /// Authored penumbra, 0 to 1. Keep last for older scene packets.
+    #[cfg_attr(feature = "serde", serde(default = "default_softness"))]
+    pub shadow_softness: f32,
 }
 
 /// `ColorGradingEffect.TonemapperPreset`: how light becomes the screen's
@@ -85,6 +88,10 @@ impl Lighting {
     }
 }
 
+fn default_softness() -> f32 {
+    0.5
+}
+
 impl Default for Lighting {
     fn default() -> Self {
         Self {
@@ -106,6 +113,7 @@ impl Default for Lighting {
             environment_diffuse: 0.0,
             exposure: 1.0,
             tonemapper: Tonemapper::Default,
+            shadow_softness: default_softness(),
         }
     }
 }

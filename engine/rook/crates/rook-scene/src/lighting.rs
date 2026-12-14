@@ -41,6 +41,12 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     if let Some(s) = dom.bool_property(id, "GlobalShadows") {
         l.global_shadows = s;
     }
+    if let Some(softness) = dom
+        .float_property(id, "ShadowSoftness")
+        .filter(|v| v.is_finite())
+    {
+        l.shadow_softness = softness.clamp(0.0, 1.0);
+    }
     // Off when unsaved, as archive places open in Studio (observed: the
     // user's archive place had it off, and turning it on brought the
     // shadow map's ring). New places save it on.

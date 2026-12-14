@@ -125,7 +125,10 @@ the hidden property).
 **Rook** (`sunlit` in `shaders/voxels/light_volume.wgsl`, `voxel_sun_visibility`
 in `shaders/lighting.wgsl`; Approximation, fitted): with
 `PrioritizeLightingQuality` on, the shadow map as before, one 2048²
-cascade out to 300 studs, fading over the last 60. With it off, no
+cascade out to 300 studs, fading over the last 60. In this mode
+`ShadowSoftness` scales the spacing of the 3 by 3 comparison filter
+from zero to two texels. At zero a single filtered comparison suffices.
+This is an approximation. With the quality setting off, no
 shadow pass: the light volume also holds how much of the sun reaches
 each voxel, through a cone towards the sun (voxel cone tracing, as in
 Crassin's 2011 global illumination). The sun cover

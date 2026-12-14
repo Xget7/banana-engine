@@ -160,6 +160,10 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
         return 1.0;
     }
     let reference = p.z + g.shadow.z;
+    let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
+    if g.shadow.x == 0.0 {
+        return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
+    }
     var lit = 0.0;
     for (var y = -1; y <= 1; y++) {
         for (var x = -1; x <= 1; x++) {
@@ -167,7 +171,6 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
             lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, reference);
         }
     }
-    let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
     return mix(lit / 9.0, 1.0, fade);
 }
 
