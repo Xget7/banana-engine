@@ -1,0 +1,57 @@
+--- a/web/browser.rs
++++ b/web/browser.rs
+@@ -7,3 +7,4 @@
+ mod mesh_lod;
+ mod trace;
++mod codec;
+ mod wire;
+@@ -215,6 +216,7 @@
+     /// The canvas's size in pixels.
+     view: (u32, u32),
+     packet: Vec<u8>,
++    sender: codec::Sender,
+     input: Vec<u8>,
+     session: Option<Session>,
+     /// A place loaded to be asked about, not played ([`still`]).
+@@ -694,7 +696,7 @@
+             install,
+             frame,
+         };
+-        s.packet = rmp_serde::to_vec(&packet).expect("a frame is plain data");
++        s.packet = s.sender.encode(packet);
+         s.carried += &format!(
+             " found {:.1} packed {:.1}",
+             found.as_secs_f64() * 1e3,
+--- a/web/draw/src/lib.rs
++++ b/web/draw/src/lib.rs
+@@ -1,6 +1,7 @@
+ include!("../../host.rs");
+ #[path = "../../wire.rs"]
+ mod wire;
++mod codec;
+ use wasm_bindgen::prelude::*;
+ #[wasm_bindgen]
+ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
+@@ -51,6 +52,7 @@
+         queue,
+         size,
+         scene: Default::default(),
++        receiver: Default::default(),
+         camera: None,
+         install: String::new(),
+     })
+@@ -69,6 +71,7 @@
+     size: (u32, u32),
+     /// The page's copy of the worker's scene, equal to it after each packet.
+     scene: rook_render::Scene,
++    receiver: codec::Receiver,
+     camera: Option<Camera>,
+     /// What the first packet brought from Roblox's packages, for the checks.
+     install: String,
+@@ -88,5 +91,5 @@
+     fn consume(&mut self, data: &[u8], present: Option<f32>) -> Result<usize, JsValue> {
+-        let packet: wire::Packet = rmp_serde::from_slice(data).map_err(|e| e.to_string())?;
++        let packet = self.receiver.decode(data, &self.scene)?;
+         if let Some(install) = &packet.install {
+             self.install = format!(
+                 "head {} surfaces {} water {} brdf {}",
