@@ -113,7 +113,12 @@ pub(super) fn spawn_threads<K, V>(
         if spawned.is_err() && i > 0 {
             break;
         }
-        spawned.expect("starting a content thread");
+        // PROBE ONLY (lemonade wasm probe): a host with no threads keeps running, and
+        // content jobs simply never finish. A real fix pumps the queue on the caller's thread.
+        if let Err(e) = spawned {
+            tracing::warn!(target: "content", "no content thread ({e}): content will not load");
+            break;
+        }
     }
 }
 
