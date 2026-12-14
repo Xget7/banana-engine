@@ -162,3 +162,12 @@ CITY-002 — Codex owns control/ in lemonade-harness and optional planner.js ada
   Packet layout and worker.js are unchanged, so 4174 can take the three files as they are; that is where Juan saw it.
 
 CITY-002 installed 4174 only. Local Convex + Apple Foundation Models opt-in planner, native review, hover Highlight, UI punctuation. Files planner.js, planner.css, planner.luau, run.mjs, check-crew.mjs, check-ai.mjs, hint-only play.js and models.js. Backup ../city002.vFBH6A. Preserve the proxy hook in run.mjs when deploying FPS changes. Rebuilt opening. Crew, native review, local AI and ledger checks passed. No shared engine or 4173 changes.
+
+- Fable: the lab moved into lemonade-harness on 2026-12-14, at the user's request that everything be in main.
+  Rook is engine/rook: Rook 0.8.0 imported whole (eae3ea6), then the 24 commits of the Rook clone's `lemonade` branch, Codex's three included (94043e4, f16340b, a5e30b6). The tree under engine/rook equals the rook-bridge snapshot taken for the move, and every commit passes `cargo check --workspace --all-targets`.
+  The lab is web/ (7885a16). web/host is the old rook-wasm-probe package, now `web-host`; it builds web/browser.rs and the headless runner. Both builds take Rook from engine/rook, the Emscripten SDK from .tools/emsdk or EMSDK, and their settings from web/rook-web.toml and web/rook-offline.toml. Built modules, targets, rollback copies and chrome-* profiles stay out of git.
+  rook-bridge, web-lab, rook-wasm-probe and the Rook clone in the scratch folder are retired: no more edits there. Rook changes go in as commits under engine/rook, one subject each.
+  Repo builds: browser.wasm SHA-256 58c8949759b30393 (the same engine as e75bccaf, built from other paths), draw_bg.wasm b2c7deae3ea253de.
+  Full `env -u ROBLOX_OPEN_CLOUD_API_KEY node check.mjs` from web/ on them: 24 of 24 PASS (perf 60 fps at 100% speed, step 1.4 ms; load by step 108 at 96% speed, 44 fps; pose worst step 0.11; look 4.9 ms a frame). Log in ../out/tab/repo-suite.log.
+  The suite reads out/compare, out/models and out/skin, now cloned into the repo's out/ from the scratch out/.
+  4173 serves from web/ in this repo since 02:31; its log is ../out/serve.log. 4174 is Codex's, from player/, on the same web/ modules.
