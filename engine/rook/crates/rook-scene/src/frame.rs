@@ -285,8 +285,8 @@ added.Position = Vector3.new(0, 20, 0)
         use rook_render::Scene;
         use rook_render::remote::{RemoteFrame, RemoteScene};
 
-        fn cross(frame: RemoteFrame, far: &mut Scene) -> ToRender {
-            let bytes = rmp_serde::to_vec(&frame).unwrap();
+        fn cross(frame: &RemoteFrame, far: &mut Scene) -> ToRender {
+            let bytes = rmp_serde::to_vec(frame).unwrap();
             let frame: RemoteFrame = rmp_serde::from_slice(&bytes).unwrap();
             frame.changes_in(far)
         }
@@ -299,7 +299,7 @@ added.Position = Vector3.new(0, 20, 0)
         let mut far = Scene::default();
 
         let whole = kept.whole();
-        let whole = cross(remote.frame(&kept.scene, whole), &mut far);
+        let whole = cross(&remote.frame(&kept.scene, whole), &mut far);
         assert_eq!(whole.change, SceneChange::Full);
         assert_eq!(far, kept.scene);
         assert!(!far.parts.is_empty());
@@ -308,7 +308,7 @@ added.Position = Vector3.new(0, 20, 0)
         for _ in 0..16 {
             dm.run_for(0.1);
             let update = kept.update(&mut dm, Vec3::ZERO);
-            let update = cross(remote.frame(&kept.scene, update), &mut far);
+            let update = cross(&remote.frame(&kept.scene, update), &mut far);
             match update.change {
                 SceneChange::None => kinds[0] = true,
                 SceneChange::Parts { .. } => kinds[1] = true,
