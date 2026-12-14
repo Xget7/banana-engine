@@ -273,23 +273,27 @@ struct Realtime {
 }
 
 impl Realtime {
-    #[allow(unsafe_code)]
     fn ensure(&mut self) {
-        if std::mem::replace(&mut self.tried, true) {
-            return;
-        }
-        #[cfg(windows)]
-        {
-            use windows_sys::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
-            let task: Vec<u16> = "Pro Audio".encode_utf16().chain([0]).collect();
-            let mut index = 0u32;
-            // SAFETY: `task` is a NUL-terminated UTF-16 string that outlives
-            // the call, and `index` is a valid u32 to write to. A failure
-            // (MMCSS service stopped) returns a null handle and leaves the
-            // thread at its priority.
-            unsafe {
-                AvSetMmThreadCharacteristicsW(task.as_ptr(), &mut index);
-            }
+        if !std::mem::replace(&mut self.tried, true) {
+            Self::raise();
         }
     }
+
+    #[cfg(windows)]
+    #[allow(unsafe_code)]
+    fn raise() {
+        use windows_sys::Win32::System::Threading::AvSetMmThreadCharacteristicsW;
+        let task: Vec<u16> = "Pro Audio".encode_utf16().chain([0]).collect();
+        let mut index = 0u32;
+        // SAFETY: `task` is a NUL-terminated UTF-16 string that outlives
+        // the call, and `index` is a valid u32 to write to. A failure
+        // (MMCSS service stopped) returns a null handle and leaves the
+        // thread at its priority.
+        unsafe {
+            AvSetMmThreadCharacteristicsW(task.as_ptr(), &mut index);
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn raise() {}
 }
