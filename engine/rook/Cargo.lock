@@ -3922,6 +3922,7 @@ dependencies = [
  "profiling",
  "rook-content",
  "rook-dom",
+ "rook-engine",
  "rook-reflection",
  "rook-types",
  "rustc-hash 2.1.3",

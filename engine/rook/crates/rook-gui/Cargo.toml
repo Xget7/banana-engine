@@ -24,6 +24,11 @@ profiling.workspace = true
 
 [dev-dependencies]
 rook-types = { workspace = true, features = ["counters"] }
+# Where the engine finds Roblox's fonts (its settings and data folder),
+# for the tests that draw text, taking the developer settings that choose
+# them (`ROOK_ROBLOX_INSTALL`, `ROOK_DATA_DIR`) as a developer build does.
+# rook-engine depends on this crate, so this is a cycle only tests see.
+rook-engine = { workspace = true, features = ["developer-overrides"] }
 
 [lints]
 workspace = true

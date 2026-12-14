@@ -14,18 +14,18 @@ mod layouts;
 mod scrolling;
 mod world;
 
-/// What tests that draw text read Roblox's fonts from, offline: the
-/// folder `ROOK_ROBLOX_INSTALL` names, as the engine reads it (the folder
-/// of Roblox's packages Rook downloaded works as one), else the newest
-/// install found. Without fonts a test that needs them is skipped, unless
+/// What tests that draw text read Roblox's fonts from, offline: where
+/// the engine finds them, Roblox's packages in Rook's data folder (as the
+/// player downloads them) and the Roblox install (`ROOK_ROBLOX_INSTALL`,
+/// else the newest found), with nothing else of the engine's content.
+/// Without fonts a test that needs them is skipped, unless
 /// `ROOK_TEST_FONTS=required` (what scripts/check sets) makes that a
 /// failure, so a run that must test text can't pass without drawing any.
 pub(crate) fn font_content() -> Option<rook_content::Config> {
-    use rook_content::resolver::install::{Places, newest_from};
-    let chosen = std::env::var_os("ROOK_ROBLOX_INSTALL");
-    let places = Places::from_env(|n| std::env::var_os(n));
+    let engine = rook_engine::settings::content_config(false);
     let mut config = rook_content::Config::empty();
-    config.install = newest_from(chosen.as_deref(), &places);
+    config.install = engine.install;
+    config.packages = engine.packages;
     config.network = false;
     let family = rook_content::ContentRef::parse(text::FALLBACK_FAMILY).expect("a file");
     if rook_content::Resolver::new(config.clone())
@@ -35,8 +35,15 @@ pub(crate) fn font_content() -> Option<rook_content::Config> {
         return Some(config);
     }
     let missing = format!(
-        "no Roblox fonts: {} is in no Roblox install ({})",
+        "no Roblox fonts: {} is in neither Rook's packages ({}) nor a Roblox install ({})",
         text::FALLBACK_FAMILY,
+        config
+            .packages
+            .as_ref()
+            .map_or("no data folder".to_owned(), |p| p
+                .dir()
+                .display()
+                .to_string()),
         config
             .install
             .as_ref()
