@@ -75,6 +75,9 @@ client = ["dep:rook-client"]
 intel_tex_2 = { path = "shims/intel_tex_2" }
 # Rook's profiling scopes, summed inside the module for the page to read (`?profile`).
 profiling = { path = "shims/profiling" }
+# Rapier 0.36.1 with one change (web/vendor/rapier3d/VENDORED.md): a collider re-posed on its parent
+# keeps its broad-phase leaf, so an animated character does not cost a refit of the whole tree each step.
+rapier3d = { path = "../vendor/rapier3d" }
 
 [[bin]]
 name = "browser"

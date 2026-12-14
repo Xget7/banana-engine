@@ -1,0 +1,163 @@
+
+--- a/src/geometry/broad_phase_bvh/mod.rs	2006-07-23 22:21:28
++++ b/src/geometry/broad_phase_bvh/mod.rs	2026-12-14 02:18:55
+@@ -268,7 +268,7 @@
+ mod test {
+     #[allow(unused_imports)]
+     use crate::alloc_prelude::*;
+-    use crate::math::Vector;
++    use crate::math::{Real, Vector};
+     use crate::prelude::{
+         CCDSolver, ColliderBuilder, ColliderSet, DefaultBroadPhase, ImpulseJointSet,
+         IntegrationParameters, IslandManager, MultibodyJointSet, NarrowPhase, PhysicsPipeline,
+@@ -329,5 +329,60 @@
+                 "ball did not rest on the floor: y = {y}"
+             );
+         }
++    }
++
++    /// A collider re-posed on its parent (an animated limb) keeps its leaf, which is
++    /// rewritten only once the collider leaves its margin, as any moved collider's is.
++    /// Taking the leaf out and inserting it again, which a collider given another parent
++    /// needs, costs a refit of the whole tree at every step of the animation.
++    #[test]
++    fn a_pose_on_the_parent_keeps_the_leaf() {
++        let mut bodies = RigidBodySet::new();
++        let mut colliders = ColliderSet::new();
++        let mut impulse_joints = ImpulseJointSet::new();
++        let mut multibody_joints = MultibodyJointSet::new();
++        let mut soft_bodies = SoftBodySet::new();
++        let mut pipeline = PhysicsPipeline::new();
++        let mut islands = IslandManager::new();
++        let mut broad_phase = DefaultBroadPhase::new();
++        let mut narrow_phase = NarrowPhase::new();
++        let mut ccd = CCDSolver::new();
++        let params = IntegrationParameters::default();
++
++        let body = bodies.insert(RigidBodyBuilder::fixed());
++        colliders.insert_with_parent(ColliderBuilder::ball(0.5), body, &mut bodies);
++        let limb = colliders.insert_with_parent(
++            ColliderBuilder::ball(0.5).translation(Vector::new(2.0, 0.0, 0.0)),
++            body,
++            &mut bodies,
++        );
++
++        // Steps once with the limb at `x` on its parent, and says whether its leaf was rewritten.
++        let mut pose = |x: Real, colliders: &mut ColliderSet, bodies: &mut RigidBodySet| {
++            colliders[limb].set_translation_wrt_parent(Vector::new(x, 0.0, 0.0));
++            pipeline.step(
++                Vector::new(0.0, -9.81, 0.0),
++                &params,
++                &mut islands,
++                &mut broad_phase,
++                &mut narrow_phase,
++                bodies,
++                colliders,
++                &mut impulse_joints,
++                &mut multibody_joints,
++                &mut soft_bodies,
++                &mut ccd,
++                &(),
++                &(),
++            );
++            assert_eq!(colliders[limb].translation().x, x, "the pose is applied");
++            broad_phase.updated_colliders.contains(&limb)
++        };
++
++        assert!(pose(2.0, &mut colliders, &mut bodies), "a new leaf");
++        assert!(pose(3.0, &mut colliders, &mut bodies), "rewritten with a margin");
++        let inside_the_margin = 3.0 + 0.1 * DefaultBroadPhase::CHANGE_DETECTION_FACTOR;
++        assert!(!pose(inside_the_margin, &mut colliders, &mut bodies));
++        assert!(pose(5.0, &mut colliders, &mut bodies), "out of its margin");
+     }
+ }
+
+--- a/src/geometry/collider.rs	2006-07-23 22:21:28
++++ b/src/geometry/collider.rs	2026-12-14 02:05:52
+@@ -418,7 +418,7 @@
+     /// Does nothing if the collider has no parent.
+     pub fn set_translation_wrt_parent(&mut self, translation: Vector) {
+         if let Some(parent) = self.parent.as_mut() {
+-            self.changes.insert(ColliderChanges::PARENT);
++            self.changes.insert(ColliderChanges::PARENT_POSE);
+             parent.pos_wrt_parent.translation = translation;
+         }
+     }
+@@ -428,7 +428,7 @@
+     /// Rotates the collider relative to its parent. Does nothing if no parent.
+     pub fn set_rotation_wrt_parent(&mut self, rotation: AngVector) {
+         if let Some(parent) = self.parent.as_mut() {
+-            self.changes.insert(ColliderChanges::PARENT);
++            self.changes.insert(ColliderChanges::PARENT_POSE);
+             parent.pos_wrt_parent.rotation = rotation_from_angle(rotation);
+         }
+     }
+@@ -438,7 +438,7 @@
+     /// Does nothing if the collider is not attached to a rigid-body.
+     pub fn set_position_wrt_parent(&mut self, pos_wrt_parent: Pose) {
+         if let Some(parent) = self.parent.as_mut() {
+-            self.changes.insert(ColliderChanges::PARENT);
++            self.changes.insert(ColliderChanges::PARENT_POSE);
+             parent.pos_wrt_parent = pos_wrt_parent;
+         }
+     }
+
+--- a/src/geometry/collider_components.rs	2006-07-23 22:21:28
++++ b/src/geometry/collider_components.rs	2026-12-14 02:05:52
+@@ -35,6 +35,13 @@
+         /// following its particles): BF & NF updates, no NF pair workspace invalidation, never
+         /// recycled.
+         const DEFORMED = 1 << 9;
++        /// Flag indicating that the collider's pose relative to its parent was changed, the
++        /// parent staying what it was (`PARENT` is for a collider given another parent, or
++        /// none): BF & NF updates and a parent mass-properties update. Nothing a pair filter
++        /// reads changes with it, so the broad-phase moves the leaf like any other moved
++        /// collider's instead of removing and re-inserting it, which costs a refit of the
++        /// whole tree (every step, for a body whose colliders are animated).
++        const PARENT_POSE = 1 << 10;
+     }
+ }
+ 
+@@ -49,6 +56,7 @@
+     pub fn needs_broad_phase_update(self) -> bool {
+         self.intersects(
+             ColliderChanges::PARENT
++                | ColliderChanges::PARENT_POSE
+                 | ColliderChanges::POSITION
+                 | ColliderChanges::SHAPE
+                 | ColliderChanges::ENABLED_OR_DISABLED
+
+--- a/src/pipeline/user_changes.rs	2006-07-23 22:21:28
++++ b/src/pipeline/user_changes.rs	2026-12-14 02:05:52
+@@ -17,7 +17,10 @@
+         // NOTE: we use `get` because the collider may no longer
+         //       exist if it has been removed.
+         if let Some(co) = colliders.get_mut_internal(*handle) {
+-            if co.changes.contains(ColliderChanges::PARENT) {
++            if co
++                .changes
++                .intersects(ColliderChanges::PARENT | ColliderChanges::PARENT_POSE)
++            {
+                 if let Some(co_parent) = co.parent {
+                     let parent_rb = &bodies[co_parent.handle];
+ 
+@@ -30,7 +33,8 @@
+                 ColliderChanges::SHAPE
+                     | ColliderChanges::LOCAL_MASS_PROPERTIES
+                     | ColliderChanges::ENABLED_OR_DISABLED
+-                    | ColliderChanges::PARENT,
++                    | ColliderChanges::PARENT
++                    | ColliderChanges::PARENT_POSE,
+             ) {
+                 if let Some(rb) = co
+                     .parent
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -543,3 +543,7 @@
+     'cfg(feature, values("dim2", "f64", "std", "alloc", "bytemuck"))',
+     'cfg(target_arch, values("spirv"))',
+ ]
++
++# Not in the crates.io package: this folder is its own workspace, so the repository's root workspace
++# does not claim it and `cargo test` runs here. See VENDORED.md.
++[workspace]
