@@ -317,8 +317,8 @@ impl Post {
 
     /// The post passes for this frame, recorded into `encoder` after the
     /// main pass drew `frame` and `depth` (a depth-only view) at `size`,
-    /// `scale` of the target's pixels to each of the target's: what the
-    /// tone pass is to take from them.
+    /// `scale` of its pixels to each of the GUI's: what the tone pass is
+    /// to take from them.
     pub(crate) fn record(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
@@ -339,7 +339,7 @@ impl Post {
             targets.record(&self.pipelines, queue, encoder, dof);
         }
 
-        // Bloom's and Blur's sizes are the target's pixels.
+        // Bloom's and Blur's sizes are the GUI's pixels.
         let bloom = bloom::look(&effects, self.quality).map(|b| crate::scene::Bloom {
             size: b.size * scale,
             ..b

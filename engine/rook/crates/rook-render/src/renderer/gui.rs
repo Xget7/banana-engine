@@ -36,6 +36,10 @@ use world::{WorldDraw, WorldGui, WorldRuns};
 /// The GUI layer's format: 8-bit sRGB values, blended as stored.
 pub(crate) const GUI_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+/// The size GUI is laid out at, in its pixels, and the size of what it's
+/// drawn into, in that target's.
+pub(crate) type GuiSizes = ((u32, u32), (u32, u32));
+
 #[derive(Debug)]
 pub(crate) struct GuiPass {
     pipeline: wgpu::RenderPipeline,

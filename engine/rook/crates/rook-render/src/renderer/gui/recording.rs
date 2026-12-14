@@ -12,42 +12,48 @@ impl GuiPass {
     /// Draw the groups into their textures, inner ones first, before
     /// anything that shows them.
     pub(crate) fn record_groups(&self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder) {
-        for (target, view, size) in self.groups.drawn() {
-            self.draw(queue, encoder, target, view, size, true);
+        for (target, view, sizes) in self.groups.drawn() {
+            self.draw(queue, encoder, target, view, sizes, true);
         }
     }
 
     /// Draw the GUI layer into `target`, if there's any GUI: the untoned
-    /// world canvases, then the screen's, then the cursor. Whether there
-    /// was.
+    /// world canvases, then the screen's, then the cursor, laid out at
+    /// `gui` pixels over the target's `size`. Whether there was.
     pub(crate) fn record(
         &self,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
-        size: (u32, u32),
+        sizes: GuiSizes,
     ) -> bool {
-        let under = self.draw(queue, encoder, &self.overlay, target, size, true);
-        let over = self.draw(queue, encoder, &self.screen, target, size, !under);
-        let cursor = self.draw(queue, encoder, &self.cursor, target, size, !under && !over);
+        let under = self.draw(queue, encoder, &self.overlay, target, sizes, true);
+        let over = self.draw(queue, encoder, &self.screen, target, sizes, !under);
+        let cursor = self.draw(queue, encoder, &self.cursor, target, sizes, !under && !over);
         under || over || cursor
     }
 
-    /// Draw `quads` into `view`, cleared first when `clear`. Whether there
-    /// were any.
+    /// Draw `quads`, laid out at `gui` pixels, into `view`, `size` pixels,
+    /// cleared first when `clear`. Whether there were any.
     pub(super) fn draw(
         &self,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         quads: &Target,
         view: &wgpu::TextureView,
-        (width, height): (u32, u32),
+        (gui, (width, height)): GuiSizes,
         clear: bool,
     ) -> bool {
         let Some((buffer, count)) = &quads.quads else {
             return false;
         };
-        let size = [width as f32, height as f32, 0.0, 0.0];
+        let (gui_width, gui_height) = (gui.0.max(1) as f32, gui.1.max(1) as f32);
+        let size = [
+            gui_width,
+            gui_height,
+            width as f32 / gui_width,
+            height as f32 / gui_height,
+        ];
         queue.write_buffer(&quads.size, 0, bytemuck::bytes_of(&size));
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("rook gui"),

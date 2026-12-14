@@ -217,6 +217,7 @@ impl Renderer {
             stage_times: StageTimes::default(),
             render_scale: 1.0,
             scene_size: (0, 0),
+            gui_size: None,
             scale_governor: None,
             frame_clock: None,
         };

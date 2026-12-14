@@ -41,11 +41,14 @@ struct ViewportWorld {
     stale: bool,
 }
 
-/// What a frame's world is drawn into, at its size, with the scene's
-/// samples: the picture the GUI draws, its samples (with more than one a
-/// pixel, resolved into it) and the depth.
+/// What a frame's world is drawn into, at its size in the target's
+/// pixels, with the scene's samples: the picture the GUI draws, its
+/// samples (with more than one a pixel, resolved into it) and the depth.
 #[derive(Debug)]
 struct Picture {
+    /// Its size in GUI pixels, which lengths in its world are given in,
+    /// and in the target's.
+    shown: [u32; 2],
     size: [u32; 2],
     color: wgpu::TextureView,
     samples: Option<wgpu::TextureView>,
@@ -124,9 +127,11 @@ impl Renderer {
                 continue;
             };
             if let Some(look) = w.look {
-                let size = shown.size.map(|v| v.max(1));
-                if w.picture.as_ref().is_none_or(|p| p.size != size) {
-                    w.picture = Some(self.picture(size));
+                let density = self.gui.density();
+                let gui = shown.size.map(|v| v.max(1));
+                let size = gui.map(|v| ((v as f32 * density).ceil() as u32).max(1));
+                if (w.picture.as_ref()).is_none_or(|p| (p.shown, p.size) != (gui, size)) {
+                    w.picture = Some(self.picture(gui, size));
                     self.viewports.views_changed = true;
                     w.stale = true;
                 }
@@ -155,12 +160,13 @@ impl Renderer {
         };
         let [width, height] = picture.size;
         let aspect = width as f32 / height as f32;
+        let shown_height = picture.shown[1];
         let globals = Globals {
             sun_dir: rgb(look.towards_light.to_array(), 0.0),
             sun_color: rgb(look.light_color.map(|c| c * c), 0.0),
             ambient: rgb(look.ambient, 0.0),
             fog_color: [FOG_COLOR, FOG_COLOR, FOG_COLOR, 0.0],
-            fog_range: [0.0, FOG_END, EXPOSURE, pixel_studs(&camera, height)],
+            fog_range: [0.0, FOG_END, EXPOSURE, pixel_studs(&camera, shown_height)],
             ..self.view_globals(&camera, aspect)
         };
         (self.queue).write_buffer(&picture.globals, 0, bytemuck::bytes_of(&globals));
@@ -183,8 +189,9 @@ impl Renderer {
         runs
     }
 
-    /// A new picture of `size` pixels, and its globals.
-    fn picture(&self, [width, height]: [u32; 2]) -> Picture {
+    /// A new picture of `size` pixels, shown `shown` GUI pixels big, and
+    /// its globals.
+    fn picture(&self, shown: [u32; 2], [width, height]: [u32; 2]) -> Picture {
         let target = |label, format, usage| {
             (self.device)
                 .create_texture(&wgpu::TextureDescriptor {
@@ -230,6 +237,7 @@ impl Renderer {
             .create_view(&Default::default())
         };
         Picture {
+            shown,
             size: [width, height],
             color: target(
                 "rook viewport picture",

@@ -8,7 +8,8 @@
 import package::gui::gui_paint::{gui_gradient, gui_paint, gui_shape, ramp_uv};
 
 struct Screen {
-    // xy: the target's size in pixels.
+    // xy: the size the GUI is laid out at, in its pixels, which every
+    // length a quad gives is in; zw: the target's pixels to each of them.
     size: vec4<f32>,
 };
 
@@ -48,7 +49,8 @@ struct Quad {
 struct Varyings {
     @builtin(position) at: vec4<f32>,
     @location(0) color: vec4<f32>,
-    @location(1) clip: vec4<f32>,
+    // The same at every corner, and no clip is beyond any number.
+    @location(1) @interpolate(flat) clip: vec4<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) @interpolate(flat) mode: f32,
     // Where in its shape, from the center, unturned.
@@ -72,10 +74,12 @@ fn vs_gui(@builtin(vertex_index) i: u32, q: Quad) -> Varyings {
     var out: Varyings;
     out.at = vec4(ndc, 0.0, 1.0);
     out.color = q.color;
-    out.clip = q.clip;
+    // Tested against the target's pixels.
+    out.clip = q.clip * screen.size.zwzw;
     let t = corners[i] * 0.5 + 0.5;
     out.uv = mix(q.uv.xy, q.uv.zw, t);
-    out.mode = q.mode;
+    // An outline's width (`gui_paint`) in the target's pixels.
+    out.mode = select(q.mode, 6.0 + (q.mode - 6.0) * screen.size.w, q.mode > 5.5);
     let d = p - q.shape_rect.xy;
     out.shape_at = vec2(d.x * q.turn.y + d.y * q.turn.x, d.y * q.turn.y - d.x * q.turn.x);
     out.shape_half = q.shape_rect.zw;

@@ -58,6 +58,15 @@ impl Renderer {
         };
     }
 
+    /// Lay the GUI out at `size` pixels from the next frame on, whatever
+    /// the target's size, as a page lays it out in CSS pixels over a
+    /// canvas of the display's: every length the GUI and the game give in
+    /// pixels is one of these, drawn at the target's pixels. `None` (as
+    /// at first) lays it out at the target's own size.
+    pub fn set_gui_size(&mut self, size: Option<(u32, u32)>) {
+        self.gui_size = size.map(|(w, h)| (w.max(1), h.max(1)));
+    }
+
     /// The size the scene is drawn at for a `width` × `height` target.
     fn scene_size_for(&self, width: u32, height: u32) -> (u32, u32) {
         let scale = self.render_scale;
@@ -112,6 +121,10 @@ impl Renderer {
         stage(&mut times.uploads);
         let l = self.lighting;
         let aspect = width as f32 / height.max(1) as f32;
+        // Every length given in pixels is one of the GUI's.
+        let gui_size = self.gui_size.unwrap_or((width.max(1), height.max(1)));
+        self.gui
+            .set_density(&self.device, height.max(1) as f32 / gui_size.1 as f32);
         let sun = l.sun_direction.normalize_or(Vec3::Y);
         // No shadow pass at all with GlobalShadows off, or with the sun
         // below the horizon, where it lights nothing from above; without
@@ -123,7 +136,7 @@ impl Renderer {
         let view_proj = camera.view_projection(aspect);
         let view = Frustum::of(view_proj);
         let margin = MOTION_STUDS.max(self.terrain.wave_size.abs());
-        self.write_globals(camera, (aspect, height), sun, shadow);
+        self.write_globals(camera, (aspect, gui_size.1), sun, shadow);
 
         stage(&mut times.setup);
         // One command buffer for the whole frame, uploads' copies first.
@@ -155,7 +168,7 @@ impl Renderer {
             &self.images,
             &self.lights,
             (camera, &view),
-            (width, height),
+            gui_size,
         );
         stage(&mut times.effects);
 
@@ -211,15 +224,14 @@ impl Renderer {
             );
         }
         let looks = highlighted.then_some(&looks);
-        let gui = self
-            .gui
-            .record(&self.queue, &mut encoder, &views.gui, (width, height));
+        let sizes = (gui_size, (width, height));
+        let gui = (self.gui).record(&self.queue, &mut encoder, &views.gui, sizes);
         let post = self.post.record(
             (&self.device, &self.queue),
             &mut encoder,
             (&views.frame, &depth_read),
             (camera, aspect, sun),
-            (scene_size, scene_size.1 as f32 / height.max(1) as f32),
+            (scene_size, scene_size.1 as f32 / gui_size.1 as f32),
         );
         let post_views = &self.post;
         self.tonemap.bind(

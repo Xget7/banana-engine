@@ -60,6 +60,9 @@ pub struct Renderer {
     render_scale: f32,
     /// The size the last frame's scene was drawn at.
     scene_size: (u32, u32),
+    /// The size the GUI is laid out at, when not the target's
+    /// ([`Renderer::set_gui_size`]).
+    gui_size: Option<(u32, u32)>,
     /// What sets the render scale from the GPU's frame times, once asked
     /// for ([`Renderer::adapt_render_scale`]), and the clock giving them,
     /// where the adapter has timestamps.

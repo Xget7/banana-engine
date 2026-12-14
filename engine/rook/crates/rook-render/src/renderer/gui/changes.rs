@@ -173,6 +173,20 @@ impl GuiPass {
         self.cursor.set(device, queue, &packed);
     }
 
+    /// Draw the GUI at `density` of the target's pixels to each of its own
+    /// from now on: groups and ViewportFrames' pictures at the target's.
+    pub(crate) fn set_density(&mut self, device: &wgpu::Device, density: f32) {
+        if let Some(views) = self.groups.set_density(device, density) {
+            self.images.set_groups(views);
+            self.world.forget_groups();
+        }
+    }
+
+    /// The target's pixels to each of the GUI's.
+    pub(crate) fn density(&self) -> f32 {
+        self.groups.density()
+    }
+
     /// Where each world GUI canvas is from now on.
     pub(crate) fn place(&mut self, places: impl IntoIterator<Item = (usize, Option<WorldPlace>)>) {
         self.world.place(places);
@@ -224,8 +238,8 @@ impl GuiPass {
     }
 
     /// Bind the images the GUI draws that are on the GPU now (`cache`),
-    /// and upload the world GUI's canvases `camera` sees this frame in a
-    /// `size` window, the untoned ones as screen quads.
+    /// and upload the world GUI's canvases `camera` sees this frame with
+    /// the GUI laid out at `size`, the untoned ones as screen quads.
     pub(crate) fn upload(
         &mut self,
         device: &wgpu::Device,
