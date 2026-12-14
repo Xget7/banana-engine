@@ -4,7 +4,8 @@
 import {spawnSync} from 'node:child_process';
 import {strict as assert} from 'node:assert';
 import {fileURLToPath} from 'node:url';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
+import {rgba} from './tab.mjs';
 const here=fileURLToPath(new URL('.',import.meta.url));
 function run(name,query,env={}){
  const done=spawnSync(process.execPath,['run.mjs',query],{cwd:here,encoding:'utf8',maxBuffer:1<<28,stdio:['ignore','pipe','ignore'],
@@ -120,6 +121,19 @@ const tests={
  const r=run('resize','play-paced-resize-fill-shot'),lines=said(r,'VIEW');
  assert.equal(lines.at(-1),'1000, 600');assert.deepEqual(r.canvas,[1000,600,1000,600]);
  return 'viewport '+lines.join(' then ')},
+ // The same window on a display with two pixels to each CSS pixel: the canvas has a pixel for each of the display's,
+ // the game lays its GUI out in CSS pixels and draws it at the display's, a 100 by 50 frame at (20, 20) on 200 by 100
+ // of them at (40, 40), and a press in the middle of the window lands on the button in the middle of the GUI.
+ dense(){
+ const r=run('dense','play-paced-dense-fill-shot',{WORLD:here+'baseplate.rbxlx',SCALE:'2'}),lines=said(r,'DENSE');
+ assert.equal(lines.filter(line=>line.startsWith('view')).at(-1),'view 1000, 600');assert.deepEqual(r.canvas,[2000,1200,1000,600]);
+ assert(lines.includes('pressed'),'the press reached the button: '+JSON.stringify(lines));
+ const png=readFileSync(here+'../out/tab/check-dense.png'),width=png.readUInt32BE(16),pixels=rgba(png),box=[Infinity,Infinity,-1,-1];
+ let magenta=0;
+ for(let i=0;i<pixels.length;i+=4)if(pixels[i]>240&&pixels[i+1]<16&&pixels[i+2]>240){
+ const x=i/4%width,y=Math.floor(i/4/width);magenta++;box[0]=Math.min(box[0],x);box[1]=Math.min(box[1],y);box[2]=Math.max(box[2],x+1);box[3]=Math.max(box[3],y+1)}
+ assert.equal(width,2000,'the shot is the canvas');assert.deepEqual(box,[40,40,240,140]);assert.equal(magenta,200*100);
+ return 'canvas 2000 by 1200 for a 1000 by 600 viewport; the frame on '+magenta+' display pixels'},
  // Ten seconds standing still: the place's content arrives and the game keeps to the clock.
  // Roblox's own top bar, chat and logo button are hidden, as in the editor this lab copies.
  look(){

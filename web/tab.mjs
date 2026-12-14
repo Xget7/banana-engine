@@ -8,7 +8,7 @@ process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 export const wait=ms=>new Promise(done=>setTimeout(done,ms));
 
 /** A PNG's pixels, four bytes each: 8 bits a channel, with or without alpha, not interlaced (what a browser's screenshot is). */
-function rgba(png){
+export function rgba(png){
  let width,height,channels;const packed=[];
  for(let at=8;at<png.length;){
   const length=png.readUInt32BE(at),type=png.toString('latin1',at+4,at+8),data=png.subarray(at+8,at+8+length);

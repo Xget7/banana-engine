@@ -1,6 +1,7 @@
 const now=()=>performance.now();
-// The first message starts the run: the page's query string and, to play, the canvas's size.
-onmessage=async({data:{query,user,place,view}})=>{
+// The first message starts the run: the page's query string and, to play, the view's size in CSS pixels and the
+// display's pixels to each of them.
+onmessage=async({data:{query,user,place,view,density}})=>{
 const r={};
 try{
  // What an add-on brings the game (addon.mjs): the names of its events, and its scripts' sources, fetched meanwhile.
@@ -93,6 +94,8 @@ try{
  const addon=await addonReady;
  for(const source of addon.server)script(source,true);
  if(view)M._viewport(...view);
+ // The display's pixels to each of the view's, for small text; a game built before it had none.
+ if(density)M._density?.(density);
  // Without Roblox's scripts, the lab's own: WASD and a camera that follows from behind.
  if(!core)M._controls();
  // With them, Roblox's own interface is hidden unless the query says `chrome`.
@@ -133,7 +136,7 @@ try{
  else if('button' in d)M._mouse_button(d.button,+d.down);
  else if('wheel' in d)M._wheel(d.wheel);
  else if('focus' in d)M._focus(+d.focus);
- else if('view' in d)M._viewport(...d.view);
+ else if('view' in d){M._viewport(...d.view);if(d.density)M._density?.(d.density)}
  else if('profile' in d){if(M._profile){M._profile(1);profiling=true}}
  else if('script' in d)script(d.script,d.server);
  else if('fire' in d)fire(d.fire);

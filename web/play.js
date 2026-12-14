@@ -17,16 +17,26 @@ export async function play(worker, result, report, query, user, place, addon={})
  window.addEventListener('error',e=>record(e.message));
  window.addEventListener('unhandledrejection',e=>record(e.reason));
  // To play, the canvas fills the window and follows its size; a test keeps 960 by 540 unless the query says `fill`.
- // The game lays its GUI out in the canvas's pixels, so a canvas pixel is a CSS pixel: a sharper picture on a
- // dense display (`sharp` in the query) also makes the GUI smaller.
+ // The canvas has a pixel for each of the display's, and the game lays its GUI out in CSS pixels (`gui`), as a page
+ // does: the view draws the GUI's lengths at the canvas's pixels and the game makes small text at the display's.
  const fill=!test&&(!query.includes('paced')||query.includes('fill'));
- const dense=query.includes('sharp')?devicePixelRatio:1;
- const fit=()=>{canvas.width=Math.max(1,Math.round(canvas.clientWidth*dense));canvas.height=Math.max(1,Math.round(canvas.clientHeight*dense))};
- if(fill){document.documentElement.classList.add('fill');fit()}
+ if(fill)document.documentElement.classList.add('fill');
+ else{canvas.style.width=canvas.width+'px';canvas.style.height=canvas.height+'px'}
+ let gui=[1,1];
+ // The canvas's size on the display: the device-pixel box a ResizeObserver measured, where the browser gives one,
+ // which lands each canvas pixel on one of the display's; else the CSS box at the display's pixels to each CSS pixel.
+ const fit=seen=>{
+ gui=[Math.max(1,canvas.clientWidth),Math.max(1,canvas.clientHeight)];
+ const box=seen?.devicePixelContentBoxSize?.[0];
+ canvas.width=box?.inlineSize||Math.round(gui[0]*devicePixelRatio);canvas.height=box?.blockSize||Math.round(gui[1]*devicePixelRatio)};
+ // The display's pixels to each GUI pixel, for the game's text: the canvas's own, which the view draws the GUI at.
+ const density=()=>canvas.height/gui[1];
+ fit();
  const draw=await import('./draw.js');
  await draw.default();
  let view;
  try{view=await draw.init(canvas)}catch(e){return fail(e)}
+ view.resize(canvas.width,canvas.height,...gui);
  // Where each frame's time goes (perf.js): shown with `perf` in the query or F2, and told to the server.
  const {watch}=await import('./perf.js');
  const perf=watch(query,()=>({canvas:[canvas.width,canvas.height],window:[innerWidth,innerHeight],dpr:devicePixelRatio,scene:(view.stats().match(/parts \d+ meshes \d+ lights \d+/)||[''])[0]}));
@@ -34,10 +44,12 @@ export async function play(worker, result, report, query, user, place, addon={})
  let asked=0,advanced=0;
  // The last step at which the game still asked for a file: the place had loaded by then.
  let loadedAt=0;
- if(fill)new ResizeObserver(()=>{
- const before=[canvas.width,canvas.height];fit();
- if(canvas.width===before[0]&&canvas.height===before[1])return;
- view.resize(canvas.width,canvas.height);if(ready)worker.postMessage({view:[canvas.width,canvas.height]})}).observe(canvas);
+ // A new window size or display density (another screen, the page zoomed) sizes the canvas again.
+ const resized=new ResizeObserver(([seen])=>{
+ const before=[canvas.width,canvas.height,...gui];fit(seen);
+ if([canvas.width,canvas.height,...gui].every((v,i)=>v===before[i]))return;
+ view.resize(canvas.width,canvas.height,...gui);if(ready)worker.postMessage({view:gui,density:density()})});
+ try{resized.observe(canvas,{box:'device-pixel-content-box'})}catch{resized.observe(canvas)}
  // Sound: the worker mixes what the player hears, a worklet plays it (sound.js). A browser lets a page be heard
  // only after a key or a press, so the first one starts it; what was mixed before that is not played.
  let audio,speaker;const heard={frames:0,sent:0,peak:0};
@@ -56,6 +68,9 @@ export async function play(worker, result, report, query, user, place, addon={})
  // A hook that throws is dropped, and what it threw goes with the page's complaints.
  const hooks=[];
  const api={worker,canvas,view,audio,query,user,place,ready:()=>ready,wake,
+ // The game's viewport, [width, height] in CSS pixels: what its camera's ViewportSize, ViewportPointToRay and its GUI
+ // measure in. The canvas has more pixels than that on a dense display.
+ viewport:()=>[...gui],
  // One of the add-on's events in ServerStorage, fired with plain values (worker.js says which it takes).
  fire:(event,...args)=>worker.postMessage({fire:{event,args}})};
  for(const name of addon.page||[])try{hooks.push({name,...(await import('./'+name)).attach(api)})}catch(e){record('add-on '+name+': '+e);console.error(e)}
@@ -75,11 +90,11 @@ export async function play(worker, result, report, query, user, place, addon={})
  const flush=()=>{
  if(moved[0]||moved[1]){worker.postMessage({motion:moved});moved=[0,0]}
  if(at){worker.postMessage({mouse:at});at=null}};
- const point=e=>{const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height]};
+ const point=e=>{const b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*gui[0]/b.width,(e.clientY-b.top)*gui[1]/b.height]};
  const holding=()=>document.pointerLockElement===canvas;
  canvas.onpointermove=e=>{
  if(!ready)return;
- if(holding()||wanted){const b=canvas.getBoundingClientRect();moved[0]+=e.movementX*canvas.width/b.width;moved[1]+=e.movementY*canvas.height/b.height}
+ if(holding()||wanted){const b=canvas.getBoundingClientRect();moved[0]+=e.movementX*gui[0]/b.width;moved[1]+=e.movementY*gui[1]/b.height}
  else at=point(e)};
  // Roblox counts the buttons left, right, middle; the browser left, middle, right.
  const button=(e,down)=>{
@@ -184,6 +199,9 @@ export async function play(worker, result, report, query, user, place, addon={})
  [180,'mouseReleased',{button:'right',clickCount:1}],[210,'mouseWheel',{deltaX:0,deltaY:400}]],end:300,turns:true},
  // The window changes size while the game runs (run it with `fill`): the canvas and the game's viewport follow.
  resize:{script:'view.luau',says:'VIEW',keys:[],real:[[120,'Emulation.setDeviceMetricsOverride',{width:1000,height:600,deviceScaleFactor:1,mobile:false}]],end:240,needs:'VIEW 1000, 600'},
+ // The same window on a display with two pixels to each CSS pixel (run it with `fill`): the canvas takes the
+ // display's pixels, the game's viewport stays in CSS pixels, and a press in the middle lands on the button drawn there.
+ dense:{script:'dense.luau',says:'DENSE',keys:[],real:[[120,'Emulation.setDeviceMetricsOverride',{width:1000,height:600,deviceScaleFactor:2,mobile:false}],[200,'mouseMoved',{}],[205,'mousePressed',{button:'left',buttons:1,clickCount:1}],[210,'mouseReleased',{button:'left',clickCount:1}]],end:300,needs:'DENSE pressed'},
  // The character wears its player's Roblox avatar: the game says what it has on, seen from the front.
  skin:{script:'skin.luau',both:true,at:240,says:'SKIN',keys:[],end:300,needs:'SKIN client loaded true'},
  // Runs probe.luau, a script written for the occasion, in the game and reports its lines that say PROBE.
@@ -302,5 +320,5 @@ export async function play(worker, result, report, query, user, place, addon={})
  }
  }catch(e){fail(e)}
  };
- worker.postMessage({query:'?play&'+query.slice(1),user,place,view:[canvas.width,canvas.height]})
+ worker.postMessage({query:'?play&'+query.slice(1),user,place,view:gui,density:density()})
 }

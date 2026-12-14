@@ -9,7 +9,7 @@ const launched=process.cwd();
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 const manual=process.argv.includes('--serve');
 // The tab's own files, which the page asks for by name.
-const own=['index.html','worker.js','browser.js','browser.wasm','world','draw.js','draw_bg.wasm','play.js','perf.js','sound.js','prompt.luau','fall.luau','drive.luau','dash.luau','ignite.luau','insert.luau','align.luau','slide.luau','still.luau','pose.luau','jump.luau','sound.luau','bare.luau','view.luau','probe.luau','skin.luau','backpack.luau','probe'];
+const own=['index.html','worker.js','browser.js','browser.wasm','world','draw.js','draw_bg.wasm','play.js','perf.js','sound.js','prompt.luau','fall.luau','drive.luau','dash.luau','ignite.luau','insert.luau','align.luau','slide.luau','still.luau','pose.luau','jump.luau','sound.luau','bare.luau','view.luau','dense.luau','probe.luau','skin.luau','backpack.luau','probe'];
 // An add-on (addon.mjs): ADDON names its folder, from where this server was started. It takes none of the tab's names.
 const addon=process.env.ADDON?await loadAddon(process.env.ADDON,launched,new Set([...own,'addon','result','input','perf','relay','relay-stats','sync','shot','favicon.ico','packages']),{manual,world:process.env.WORLD}):null;
 // What each kind of file is served as, by its name's ending.
@@ -106,7 +106,10 @@ function close(code){addon?.close();clearTimeout(timer);process.exitCode=code;se
 process.on('SIGINT',()=>close(130));process.on('SIGTERM',()=>close(143));
 if(!manual){
  profile=mkdtempSync('./chrome-');
- chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--window-size=1280,900','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--user-data-dir='+process.cwd()+'/'+profile,origin+'/?'+(process.argv[2]||'')],{stdio:['ignore','ignore','inherit'],env:keyless});
+ // SCALE: the display's pixels to each CSS pixel, as on a dense display; the browser's own otherwise. Emulating one
+ // through the debugging port changes devicePixelRatio but not the pixels the page is drawn into.
+ const scale=process.env.SCALE?['--force-device-scale-factor='+process.env.SCALE]:[];
+ chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--window-size=1280,900',...scale,'--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--user-data-dir='+process.cwd()+'/'+profile,origin+'/?'+(process.argv[2]||'')],{stdio:['ignore','ignore','inherit'],env:keyless});
  timer=setTimeout(()=>close(2),+process.env.TIMEOUT||60000);
  chrome.once('exit',()=>{rmSync(profile,{recursive:true,force:true,maxRetries:5});if(server.listening)close(3)});
 }
