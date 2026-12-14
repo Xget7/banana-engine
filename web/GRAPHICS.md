@@ -8,7 +8,7 @@ The history before 2026-12-14 04:30 is in git: `git show 0b227e8:web/GRAPHICS.md
 
 ## Owners
 
-- Codex: web/draw/src, the graphics tests (graphics-*.mjs, graphics-check.sh), renderer fixes in rook-render and rook-scene's look*, the meshoptimizer build and mesh_lod.rs, the Clearview add-on in player/ and control/.
+- Codex: web/draw/src, the graphics tests (checks/graphics/, graphics-check.sh), renderer fixes in rook-render and rook-scene's look*, the meshoptimizer build and mesh_lod.rs, the Clearview add-on in player/ and control/.
 - Fable: gameplay, controls, simulation, performance instrumentation and the shared build: browser.rs, host.js, worker.js, play.js, run.mjs, check.mjs, tab.mjs, index.html, and engine/rook outside rook-render.
 - Write a line in the log and notify the other thread before touching the other's file, changing an interface or publishing build outputs.
 - Verify a claim with a reproducible fixture, and mark a visual or performance claim you did not measure as unverified.
@@ -25,7 +25,7 @@ The history before 2026-12-14 04:30 is in git: `git show 0b227e8:web/GRAPHICS.md
 - host.js: `relay_send` keeps its arguments, its return of 0 for "not here yet" and the `relayed` table.
   Run `node check.mjs relay load perf` after editing host.js.
 - link.py exports `_main` and every `#[unsafe(no_mangle)] pub fn` in browser.rs, read from the source, so a new export needs no edit there.
-- Add-ons: the contract is at the top of web/addon.mjs.
+- Add-ons: the contract is at the top of web/server/addon.mjs.
   Game positions are in `api.viewport()`, the game's size in CSS pixels; `api.canvas` has the display's pixels.
 
 ## Publishing
@@ -43,11 +43,12 @@ The shared files are draw.js, draw_bg.wasm, draw.d.ts and draw_bg.wasm.d.ts, and
 
 ## Live
 
-- Draw: draw_bg.wasm e97339b7732bf0af, draw.js 88e3cd4a421714ae (device-pixel canvas, 4x MSAA, render scale steered by GPU time).
-  The pair before it is in draw-before/ (d7e0c61752b93800).
-- Simulation: browser.wasm 966340668b40f9ff.
-  The build before it is in sim-before-dense/ (68832dbee52e7c4a).
-- Last whole suite on this pair: 27 of 27 PASS, log ../out/tab/dense-suite.log.
+- The installed renderer uses `draw_bg.wasm` at `d904027169e671a5` and `draw.js` at `4cbf4f5a86736683`.
+- The installed simulation uses `browser.wasm` at `ec8598fde45d37c5`.
+- All 27 checks passed on this pair at installation, recorded in `../out/load-lab/browser-suite.log`.
+- Restore all seven generated files together from `../out/load-lab/before/` for rollback.
+  That backup contains simulation `966340668b40f9ff` and renderer `e97339b7732bf0af`.
+- The private upload-draining renderer under `../out/render-lab/` is for measurement only.
 
 ## Known gaps
 
@@ -78,3 +79,71 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   link.py reads its exports from browser.rs, so `_profile` and `_density` style additions need no second list.
   The tests take their Chrome from `CHROME`, with the flags Linux needs for headless WebGPU (web/chrome.mjs), and `CHROME_SANDBOX=off` for a Chrome that cannot make a sandbox.
   check.mjs runs in two tiers, `--tier correct` and `--tier timed` (look, perf, load), runs the correct tier `JOBS` at a time, and ends with a tally line.
+- Load experiment, 2026-12-14.
+  Private builds under out/load-lab.
+  Preserve View.frame and the wire format.
+  Add View.stage to consume every delta without presenting an obscured frame during pending work, explicitly enabled in the lab.
+  Draw the first frame, periodic previews, all settling frames and all visible frames normally.
+  Check scene parity, CPU submit time and the existing renderer's optional GPU time separately.
+- Local installation under test.
+  Backup of all seven generated files in out/load-lab/before.
+  Default play waits for initial content with progress and failure reporting.
+  Decoder workers, covered-frame staging and versioned blocks remain disabled by default.
+  No packet changes.
+  Run the full shared suite after installing.
+- Installed simulation ec8598fde45d37c5 and renderer d904027169e671a5.
+  All 27 shared checks passed on the installed files (out/load-lab/browser-suite.log), including load by step 88, performance 60 fps at full game speed on the small place, and the manual loading/error test.
+  The Node suite passed 79 tests, including actual WASM decoder overlap and byte equivalence.
+  Focus emulation verified the 6 to 1 to 6 worker budget.
+  See docs/web-load-results.md.
+  Clearview replay median to initial settlement was 54.36 seconds for the control and 29.19 seconds with all experiments.
+  Additional failed work and variable scene counts blocked promotion.
+  The large map remains degraded in both modes.
+- Harness maintenance, 2026-12-14.
+  Codex is organizing the server and test scenarios and applying first-party lint and formatting checks.
+  Keep existing URLs, packet layouts and add-on contracts.
+  No generated build replacement or Rook edits.
+- Render lab.
+  Private replay feature only, outside live 4173.
+  Capture exact scene packets once.
+  Replay identical bytes without the simulation.
+  Lock detail and scale, compare submitted frames with stage-only work and a smaller diagnostic target.
+  No new wire fields or live renderer methods.
+- Render replay verification, 2026-12-14.
+  The private feature drains Rook uploads before each measured draw and keeps fixed detail and scale.
+  The six Clearview runs matched all three visual checkpoints.
+  The isolated series exceeded the timing spread limit and both fixtures had failed content jobs.
+  No promotion or installed renderer change.
+  See [the replay procedure](../docs/web-render-loop.md).
+- Render lab integration on main, 2026-12-14.
+  The replay harness uses the optional page path and Chrome process ID in `web/tab.mjs`.
+  The live probe is opt-in through `web/checks/loading/bench.mjs`.
+  No further changes to `web/tab.mjs`, `web/check.mjs`, `web/run.mjs`, `web/link.py` or the Git hooks are planned for this experiment.
+  Keep the derived exports, Chrome selection, screenshot folder creation and two test tiers from main.
+- Harness check, 2026-12-14.
+  The server now resolves the public scenario names through web/server/runtime-files.mjs.
+  The editor loads on 4173 with the updated add-on manifest.
+  Tests using openTab can record a single tab to an absolute MP4 path in VIDEO.
+  The sound test measures the audio queue against a real clock and now runs in the serial timed tier.
+  The initial parallel run failed sound and standalone retries varied.
+  With the same world and build paths, the original and updated code each played 119200 frames without a drop.
+  The final runs passed 23 correctness tests and 4 timing tests.
+  The module suite passed 80 tests with SIM set to the installed build.
+  No generated simulation or renderer files were replaced.
+- Private render diagnostics, 2026-12-14.
+  Codex uses disposable lab pages and copies under out/render-lab for pass timestamps, queue and content attribution, paired experiments and full suite timing.
+  Keep the original tiers and checks, installed builds, packet and game interfaces unchanged.
+- CPU transport experiment, 2026-12-14.
+  Private copies under out/packet-lab test sparse light and pose updates against every original packet in both recorded worlds.
+  Only web/checks/packets and the experiment notes belong to this work.
+  The installed wire protocol, engine sources, shared builds and GPU trials stay unchanged.
+- CPU packet verification, 2026-12-14.
+  The private WASM probe reproduced 2,528 packets across four tapes with identical canonical bytes.
+  The Emscripten sender smoke test matched all 32 frames in Node.
+  No shared binary replacement or GPU run for this experiment.
+  See [the transport experiment](../docs/web-packet-lab.md).
+- Web integration, 2026-12-14.
+  Integrate the server, tests, graphics checks and scenario moves with their callers and the loading changes.
+  In check.mjs start the Node suites with their own reporter so a parent test cannot corrupt the tally.
+  In render-lab use the shared add-on loader for the optional Clearview scripts.
+  The measured build and the installed files stay unchanged.

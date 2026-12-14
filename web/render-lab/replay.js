@@ -1,0 +1,181 @@
+import load, { init } from './draw.js';
+import { describe } from './perf.js';
+import { preload } from './preload.js';
+
+const hash = async (data) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), (n) =>
+    n.toString(16).padStart(2, '0'),
+  ).join('');
+async function read(id) {
+  const response = await fetch('tape/' + id);
+  if (!response.ok) throw Error('missing packet ' + id);
+  return new Uint8Array(await response.arrayBuffer());
+}
+function focused() {
+  if (document.hidden || !document.hasFocus()) throw Error('lost focus');
+}
+function quality(view) {
+  const stats = view.stats();
+  const scene = stats.split(' mainTriangles')[0];
+  const fields = Object.fromEntries(
+    stats
+      .matchAll(
+        /(samples|lodScale|renderScale|sceneSize|particles|mainTriangles|shadowTriangles) ([0-9.x]+)/g,
+      )
+      .map(([, name, value]) => [name, value]),
+  );
+  if (Object.keys(fields).length !== 7 || +fields.renderScale !== 1) throw Error(stats);
+  return { camera: Array.from(view.camera()), scene, ...fields };
+}
+async function snapshot(canvas) {
+  const copy = document.createElement('canvas');
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  const ctx = copy.getContext('2d');
+  ctx.drawImage(canvas, 0, 0);
+  const rgba = ctx.getImageData(0, 0, copy.width, copy.height).data;
+  const pixels = new Uint32Array(rgba.buffer);
+  const colors = new Set();
+  for (let i = 0; i < pixels.length && colors.size < 64; i += 13) colors.add(pixels[i]);
+  if (colors.size < 16) throw Error('blank picture');
+  window.shots ??= [];
+  window.shots.push(copy);
+  return hash(rgba);
+}
+export async function run(mode) {
+  const started = performance.now();
+  const phases = {};
+  let since = started;
+  const lap = (name) => {
+    const now = performance.now();
+    phases[name] = now - since;
+    since = now;
+  };
+  focused();
+  const raw = await read('manifest.json');
+  const m = JSON.parse(new TextDecoder().decode(raw));
+  const { prelude, warm, samples, entries, size } = m;
+  if (
+    m.version !== 1 ||
+    entries.length !== prelude + warm + samples ||
+    samples !== 72 ||
+    warm !== 12 ||
+    prelude < 1 ||
+    size.join() !== '1280,812'
+  )
+    throw Error('invalid fixture');
+  const packet = async (i) => {
+    const data = await read(i);
+    if (data.length !== entries[i][1] || (await hash(data)) !== entries[i][0])
+      throw Error('corrupt packet ' + i);
+    return data;
+  };
+  let device, adapter;
+  const errors = [];
+  const request = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = async function (...args) {
+    adapter = [this.info.vendor, this.info.architecture, this.info.description];
+    device = await request.apply(this, args);
+    device.addEventListener('uncapturederror', (e) => errors.push(e.error.message));
+    device.lost.then((info) => errors.push(info.message));
+    return device;
+  };
+  const canvas = document.querySelector('canvas');
+  const divisor = mode === 'half' ? 2 : 1;
+  canvas.width = size[0] / divisor;
+  canvas.height = size[1] / divisor;
+  await load();
+  const view = await init(canvas);
+  GPUAdapter.prototype.requestDevice = request;
+  view.resize(canvas.width, canvas.height, ...size);
+  const queue = device.queue;
+  lap('init');
+  let bytes = 0;
+  const width = window.packetWidth;
+  let staged = 0;
+  for await (const data of preload(entries, 0, prelude, packet, width)) {
+    staged++;
+    view.stage(data);
+    bytes += data.length;
+    if (bytes > 12 * 1024 * 1024 || staged === prelude) {
+      queue.submit([]);
+      await queue.onSubmittedWorkDone();
+      bytes = 0;
+    }
+  }
+  lap('prelude');
+  const packets = [];
+  const inputBytes = entries.slice(prelude).reduce((sum, e) => sum + e[1], 0);
+  if (inputBytes > 256 * 1024 * 1024) throw Error('sample window too large');
+  for await (const data of preload(entries, prelude, entries.length, packet, width))
+    packets.push(data);
+  lap('window');
+  const probe = window.profilePasses
+    ? (await import('./passes.js')).passProbe(device, window.profilePasses)
+    : null;
+  const rows = [];
+  performance.setResourceTimingBufferSize(2048);
+  performance.clearResourceTimings();
+  const measuredFrom = performance.now();
+  const checkpoints = [],
+    wall = [],
+    submit = [],
+    wait = [];
+  for (let i = 0; i < packets.length; i++) {
+    const index = i - warm;
+    const inspect = [0, 35, 71].includes(index);
+    const stage = mode === 'apply' && index >= 0;
+    focused();
+    if (index === 0) lap('warmup');
+    const start = performance.now();
+    if (stage) {
+      view.stage(packets[i]);
+      queue.submit([]);
+    } else view.frame(packets[i], (m.startStep + i + 1) / 60);
+    const sent = performance.now();
+    if (inspect)
+      checkpoints.push({
+        ...quality(view),
+        index,
+        rgba: mode === 'full' ? await snapshot(canvas) : null,
+      });
+    await queue.onSubmittedWorkDone();
+    const end = performance.now();
+    const gpu = probe && !stage ? await probe() : undefined;
+    if (index >= 0 && !inspect) {
+      rows.push({ index, submit: sent - start, wait: end - sent, ...gpu });
+      wall.push(end - start);
+      submit.push(sent - start);
+      wait.push(end - sent);
+    }
+    if (errors.length) throw Error(errors.join(', '));
+  }
+  focused();
+  lap('measurement');
+  const stats = view.stats();
+  const reads = performance.getEntriesByType('resource').filter((e) => e.startTime >= measuredFrom);
+  if (reads.length) throw Error('resource requested during replay ' + reads[0].name);
+  return {
+    mode,
+    phases,
+    width,
+    rows,
+    profile: window.profilePasses,
+    tape: await hash(raw),
+    adapter,
+    threads: navigator.hardwareConcurrency,
+    browser: navigator.userAgent,
+    content: m.content,
+    atStart: m.atStart,
+    inputBytes,
+    tapeBytes: entries.reduce((n, e) => n + e[2], 0),
+    reads: reads.length,
+    stats,
+    checkpoints,
+    wall: describe(wall),
+    submit: describe(submit),
+    wait: describe(wait),
+    frames: wall,
+    gpuMs: mode === 'apply' ? null : Number(/gpuFrameMs ([0-9.]+)/.exec(stats)?.[1]) || null,
+  };
+}

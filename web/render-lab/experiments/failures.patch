@@ -1,0 +1,42 @@
+--- a/engine/rook/crates/rook-content/src/loader.rs
++++ b/engine/rook/crates/rook-content/src/loader.rs
+@@ -324,7 +324,7 @@
+                 };
+                 progress::DECODE_US
+                     .fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
+-                self.deliver(out, job, outcome);
++                self.deliver(out, job, outcome, "decode");
+                 if !wait && began.elapsed() >= SLICE {
+                     return;
+                 }
+@@ -359,6 +359,7 @@
+                 }
+                 continue;
+             }
++            let stage = if fetched.is_err() { "resolve" } else { "decode" };
+             let outcome = fetched.and_then(|file| {
+                 if needs_decoding(job.1, &file) {
+                     let decoding = Instant::now();
+@@ -370,7 +371,7 @@
+                     Ok(file)
+                 }
+             });
+-            self.deliver(out, job, outcome);
++            self.deliver(out, job, outcome, stage);
+             if !wait && began.elapsed() >= SLICE {
+                 break;
+             }
+@@ -381,8 +382,11 @@
+     }
+
+     #[cfg(target_os = "emscripten")]
+-    fn deliver(&mut self, out: &mut Vec<(Ticket, Outcome)>, job: Job, outcome: Outcome) {
+-        if outcome.is_err() {
++    fn deliver(&mut self, out: &mut Vec<(Ticket, Outcome)>, job: Job, outcome: Outcome, stage: &str) {
++        if let Err(reason) = &outcome {
++            let key = blake3::hash(format!("{:?}", job).as_bytes());
++            let miss = reason.message.contains("not in replay cache");
++            println!("[lab-job] {key} {:?} {stage} {} {miss}", job.1, reason.kind.name());
+             progress::FAILED.fetch_add(1, Ordering::Relaxed);
+         }
+         job_done();

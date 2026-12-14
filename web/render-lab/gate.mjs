@@ -1,0 +1,174 @@
+// The experiment unit is a fresh tab. Consecutive frames share GPU and cache state.
+import { isDeepStrictEqual as same } from 'node:util';
+import { describe } from '../perf.js';
+
+export const median = (values) => {
+  const xs = values.toSorted((a, b) => a - b);
+  return (xs[Math.floor((xs.length - 1) / 2)] + xs[Math.floor(xs.length / 2)]) / 2;
+};
+const signature = (r) => [
+  r.machine,
+  r.browser,
+  r.adapter,
+  r.threads,
+  r.width ?? 1,
+  r.tape,
+  r.inputBytes,
+  r.tapeBytes,
+  r.content,
+  r.atStart,
+];
+const digest = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+function valid(r) {
+  return (
+    !r.profile &&
+    !r.competing &&
+    digest(r.tape) &&
+    digest(r.binary) &&
+    r.browser &&
+    r.adapter?.length &&
+    r.machine?.length &&
+    r.threads > 0 &&
+    r.inputBytes > 0 &&
+    r.tapeBytes > 0 &&
+    r.reads === 0 &&
+    Number.isFinite(r.peakKiB) &&
+    r.peakKiB > 0 &&
+    r.frames?.length === 69 &&
+    r.frames.every((v) => Number.isFinite(v) && v >= 0) &&
+    same(describe(r.frames), r.wall) &&
+    r.checkpoints?.length === 3 &&
+    r.checkpoints.every(
+      (c, i) =>
+        c.index === [0, 35, 71][i] &&
+        c.scene?.match(/parts [1-9]\d* meshes \d+ lights \d+/) &&
+        c.camera?.length === 3 &&
+        c.camera.every(Number.isFinite) &&
+        +c.samples === 4 &&
+        +c.mainTriangles > 0 &&
+        +c.shadowTriangles >= 0 &&
+        +c.particles >= 0 &&
+        +c.lodScale === 1 &&
+        +c.renderScale === 1 &&
+        c.sceneSize === (r.mode === 'half' ? '640x406' : '1280x812') &&
+        (r.mode !== 'full' || digest(c.rgba)),
+    )
+  );
+}
+const full = (r) => r.mode === 'full' && valid(r) && r.wall.p50 > 0;
+const clean = (r) =>
+  [r.content, r.atStart].every((c) => c?.failed === 0 && c.pending === 0 && c.cancelled === 0);
+const stable = (xs) => Math.max(...xs) / Math.min(...xs) <= 1.15;
+export function compare(pairs) {
+  if (pairs.length !== 6 || !pairs.every((p) => p.length === 2 && p.every(full)))
+    return { decision: 'invalid', reason: 'need six complete full-resolution pairs' };
+  const runs = pairs.flat(),
+    [a, b] = pairs[0];
+  const gains = pairs.map(([x, y]) => 1 - y.wall.p50 / x.wall.p50);
+  const ratio = (field) => median(pairs.map(([x, y]) => field(y) / field(x)));
+  const checks = {
+    sameConditions: runs.every((r) => same(signature(r), signature(a))),
+    fixedBuilds: pairs.every(([x, y]) => x.binary === a.binary && y.binary === b.binary),
+    distinctBuilds: a.binary !== b.binary,
+    completeWorld: runs.every(clean),
+    identicalQuality: runs.every((r) => same(r.checkpoints, a.checkpoints)),
+    stableMedians: [0, 1].every((i) => stable(pairs.map((p) => p[i].wall.p50))),
+    faster: median(gains) >= 0.1 && gains.every((g) => g > 0),
+    tail:
+      ratio((r) => r.wall.p95) <= 1.05 && pairs.every(([x, y]) => y.wall.p95 <= 1.15 * x.wall.p95),
+    memory:
+      Math.max(...pairs.map((p) => p[1].peakKiB)) <=
+      1.1 * Math.max(...pairs.map((p) => p[0].peakKiB)),
+  };
+  return {
+    decision: Object.values(checks).every(Boolean) ? 'verify-live' : 'hold',
+    checks,
+    gains,
+    medianGain: median(gains),
+  };
+}
+
+export function diagnose(groups) {
+  const a = groups[0]?.[0];
+  if (
+    !a ||
+    !groups.every(
+      (group) =>
+        group.length === 3 &&
+        group.every(
+          (r, i) =>
+            r.mode === ['full', 'apply', 'half'][i] &&
+            valid(r) &&
+            r.binary === a.binary &&
+            same(signature(r), signature(a)) &&
+            r.checkpoints.every(
+              (c, j) =>
+                same(c.camera, a.checkpoints[j].camera) && c.scene === a.checkpoints[j].scene,
+            ),
+        ),
+    )
+  )
+    return { decision: 'invalid' };
+  const summary = groups[0].map(({ mode }, i) => {
+    const rs = groups.map((g) => g[i]);
+    const mid = (f) => median(rs.map(f));
+    return {
+      mode,
+      p50: mid((r) => r.wall.p50),
+      p95: mid((r) => r.wall.p95),
+      submit: mid((r) => r.submit.p50),
+      gpu: rs.every((r) => r.gpuMs > 0) ? mid((r) => r.gpuMs) : null,
+    };
+  });
+  const repeatable =
+    groups.length >= 3 &&
+    groups.every((g) => same(g[0].checkpoints, a.checkpoints)) &&
+    [0, 2].every((i) => stable(groups.map((g) => g[i].wall.p50)));
+  const render = groups.every(([f, s]) => f.wall.p50 > 2 * s.wall.p50 && f.wall.p95 > 1000 / 60);
+  const pixels = groups.every(
+    ([f, , h]) => h.wall.p50 < 0.8 * f.wall.p50 && h.gpuMs > 0 && h.gpuMs < 0.8 * f.gpuMs,
+  );
+  return {
+    decision: !repeatable
+      ? 'repeat'
+      : !render
+        ? 'budget-pressure-unproven'
+        : pixels
+          ? 'probe-pixel-cost'
+          : 'probe-draw-and-queue',
+    completeWorld: clean(a),
+    drawOverBudget: render,
+    pixelSensitive: pixels,
+    exactCheckpoints: groups.every((g) => same(g[0].checkpoints, a.checkpoints)),
+    repeatable,
+    summary,
+  };
+}
+
+export function pixelDiff(a, b) {
+  if (a.length !== b.length || a.length % 4) throw Error('invalid RGBA dimensions');
+  let changed = 0,
+    max = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    let delta = 0;
+    for (let j = i; j < i + 4; j++) delta = Math.max(delta, Math.abs(a[j] - b[j]));
+    if (delta) changed++;
+    max = Math.max(max, delta);
+  }
+  return { changed, max };
+}
+
+export function calibrate(runs) {
+  const a = runs[0];
+  if (
+    runs.length !== 3 ||
+    !runs.every((r) => full(r) && same(signature(r), signature(a)) && r.binary === a.binary)
+  )
+    return { decision: 'invalid' };
+  const checks = {
+    identicalQuality: runs.every((r) => same(r.checkpoints, a.checkpoints)),
+    stableMedians: stable(runs.map((r) => r.wall.p50)),
+    completeWorld: runs.every(clean),
+  };
+  return { decision: Object.values(checks).every(Boolean) ? 'calibrated' : 'hold', checks };
+}

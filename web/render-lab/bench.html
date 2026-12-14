@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><canvas></canvas>
+<script type="module">
+try {
+ const mode=location.search.slice(1);
+ const lab=await import(mode==='record'?'./capture.js':'./replay.js');
+ window.result=await lab.run(mode);
+} catch(error) {
+ window.result={error:String(error),stack:error.stack};
+}
+</script>
