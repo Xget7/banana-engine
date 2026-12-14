@@ -4,28 +4,40 @@ export function passProbe(device, mode) {
   const split = mode === 'split' || mode === 'detail';
   const detail = mode === 'detail';
   if (!device.features.has('timestamp-query')) throw Error('timestamp-query unavailable');
-  const querySet = device.createQuerySet({ type: 'timestamp', count: 10 });
+  const querySet = device.createQuerySet({ type: 'timestamp', count: 12 });
   const resolved = device.createBuffer({
-    size: 80,
+    size: 96,
     usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC,
   });
   const result = device.createBuffer({
-    size: 80,
+    size: 96,
     usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
   });
   const begin = GPUCommandEncoder.prototype.beginRenderPass;
   let labels = [],
     counts = {};
-  function timed(encoder, descriptor, label) {
+  function timed(encoder, descriptor, label, start = begin) {
     if (descriptor.timestampWrites || labels.includes(label))
       throw Error('unexpected pass ' + label);
     const i = 2 * labels.length;
     labels.push(label);
-    return begin.call(encoder, {
+    return start.call(encoder, {
       ...descriptor,
       timestampWrites: { querySet, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 },
     });
   }
+  const compute = GPUCommandEncoder.prototype.beginComputePass;
+  GPUCommandEncoder.prototype.beginComputePass = function (d) {
+    return d?.label === 'rook light volume fill'
+      ? timed(this, d, 'lightVolume', compute)
+      : compute.call(this, d);
+  };
+  const create = device.createBuffer.bind(device);
+  device.createBuffer = (descriptor) => {
+    if (descriptor.label === 'rook light entries')
+      counts.lightRebuilds = (counts.lightRebuilds || 0) + 1;
+    return create(descriptor);
+  };
   GPUCommandEncoder.prototype.beginRenderPass = function (d) {
     const main = d.label === 'rook parts';
     if (!main && d.label !== 'rook shadow map') return begin.call(this, d);

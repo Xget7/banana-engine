@@ -1,6 +1,6 @@
 --- a/engine/rook/crates/rook-render/src/renderer/setup.rs
 +++ b/engine/rook/crates/rook-render/src/renderer/setup.rs
-@@ -141,7 +141,9 @@
+@@ -141,6 +141,8 @@
          for shape in DrawShape::ALL {
              meshes.insert(shape, pool.add(&mesh::build(shape)));
          }
@@ -8,6 +8,5 @@
 +        // Private WebGPU experiment: the browser expands these into one
 +        // indirect API call per argument. Keep Rook's direct fallback instead.
 +        let multi_draw = false;
-
-         let info = adapter.get_info();
-         let gpu = format!(
+         #[cfg(feature = "gpu-driven-lab")]
+         let visibility = draws::visibility::Visibility::new(adapter, &device);

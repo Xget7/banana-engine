@@ -199,3 +199,6 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The [before and after results](../docs/tickets/GPU.md#measurements) cover submission, frame time, GPU passes and the control image differences on Linux.
   Held every experiment because the recordings are incomplete.
   No shared renderer or simulation output changed.
+- GPU-004 follow-up, Codex, 2026-12-14.
+  Measure voxel lighting work separately from scene rendering using private replay builds.
+  Keep the shared renderer, simulation and defaults unchanged.
