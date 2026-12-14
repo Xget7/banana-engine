@@ -40,6 +40,32 @@ pub(crate) struct ShadowView {
     pub depth_bias: f32,
 }
 
+impl Camera {
+    /// Test world regions against both render views, including distant
+    /// geometry and off-screen sun casters. Keep the neighborhood of
+    /// Camera.Focus too: the light voxels extend 512 studs on each side
+    /// of a center displaced up to 236 studs ahead, with recenter slack.
+    pub fn geometry_demand(
+        &self,
+        aspect: f32,
+        lighting: &crate::Lighting,
+    ) -> impl Fn(Vec3, Vec3) -> bool + use<> {
+        use crate::{Aabb, Frustum};
+        let view = Frustum::of(self.view_projection(aspect));
+        let sun = lighting.sun_direction.normalize_or(Vec3::Y);
+        let shadow = (lighting.global_shadows && lighting.prioritize_quality && sun.y > 0.)
+            .then(|| Frustum::of(ShadowView::fit(self, aspect, sun).view_proj));
+        let focus = self.focus();
+        move |min, max| {
+            let region = Aabb { min, max };
+            !focus.is_finite()
+                || (focus - focus.clamp(min, max)).abs().max_element() <= 1024.
+                || view.sees(region, 0.)
+                || shadow.is_some_and(|v| v.sees(region, 0.))
+        }
+    }
+}
+
 impl ShadowView {
     /// The sun's view for `camera` at `aspect`, with `sun` pointing towards
     /// the sun (unit length).

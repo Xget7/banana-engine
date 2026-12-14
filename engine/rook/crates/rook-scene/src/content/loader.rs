@@ -299,6 +299,11 @@ impl Files {
         FileState::Loading
     }
 
+    #[cfg(feature = "spatial-loading-lab")]
+    pub(crate) fn started(&self, key: &FileRef) -> bool {
+        self.states.contains_key(key)
+    }
+
     pub(crate) fn failure(&self, key: &FileRef) -> Option<&Failure> {
         self.failures.get(key)
     }

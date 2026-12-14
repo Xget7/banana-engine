@@ -8,6 +8,9 @@ authors.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+spatial-loading-lab = []
+
 [dependencies]
 rustc-hash.workspace = true
 rook-platform.workspace = true

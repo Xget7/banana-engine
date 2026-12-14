@@ -94,6 +94,8 @@ impl SceneCache {
             let Some(cf) = dom.drawn_cframe(*id) else {
                 continue;
             };
+            #[cfg(feature = "spatial-loading-lab")]
+            self.request_moved_mesh(*id, cf.position);
             let layers = [&self.layers, &self.adornment_layers].map(|l| l.get(id));
             let entries = std::iter::once(i).chain(layers.into_iter().flatten().flatten().copied());
             for i in entries {

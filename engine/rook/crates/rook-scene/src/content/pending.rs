@@ -30,6 +30,8 @@ impl SceneCache {
     /// wait until none is loading, and redraw them all. Returns the entries
     /// that changed.
     pub(crate) fn poll_files(&mut self, dom: &Dom, wait: bool) -> Vec<usize> {
+        #[cfg(feature = "spatial-loading-lab")]
+        self.request_regions(wait);
         let finished = self.files.poll(wait);
         for (hash, image) in self.files.take_upgraded() {
             self.images.upgrade(hash, image);
@@ -178,6 +180,10 @@ impl SceneCache {
         profiling::scope!("SceneCache::follow_camera");
         self.ranked_from = camera;
         for (key, parts) in &self.waiting {
+            #[cfg(feature = "spatial-loading-lab")]
+            if !self.files.started(key) {
+                continue;
+            }
             let nearest = parts
                 .iter()
                 .filter_map(|&id| {

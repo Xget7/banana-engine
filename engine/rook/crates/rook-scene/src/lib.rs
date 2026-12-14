@@ -90,6 +90,8 @@ pub struct SceneCache {
     /// indices stay put and the renderer can update entries one by one.
     free: Vec<usize>,
     files: Files,
+    #[cfg(feature = "spatial-loading-lab")]
+    deferred: content::spatial::Deferred,
     /// Parts waiting for each file, redrawn when it arrives.
     waiting: FxHashMap<FileRef, FxHashSet<InstanceId>>,
     /// Parts whose files arrived, drawn again a frame's budget at a time.
@@ -158,6 +160,8 @@ impl SceneCache {
             layers: FxHashMap::default(),
             adornment_layers: FxHashMap::default(),
             files: Files::new(content),
+            #[cfg(feature = "spatial-loading-lab")]
+            deferred: Default::default(),
             waiting: FxHashMap::default(),
             arrivals: Default::default(),
             focus: camera,
@@ -195,6 +199,8 @@ impl SceneCache {
     /// Rebuild everything (parts added, removed or moved).
     pub(crate) fn rebuild(&mut self, dom: &Dom) {
         profiling::scope!("SceneCache::rebuild");
+        #[cfg(feature = "spatial-loading-lab")]
+        self.clear_deferred();
         self.model_highlights.clear();
         self.scene.highlights.clear();
         self.scene.parts.clear();

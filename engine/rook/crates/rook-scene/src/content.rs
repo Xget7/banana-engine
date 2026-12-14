@@ -4,4 +4,6 @@ pub(crate) mod installed;
 pub(super) mod loader;
 pub(super) mod pending;
 pub(super) mod report;
+#[cfg(feature = "spatial-loading-lab")]
+pub(super) mod spatial;
 pub(super) mod streaming;
