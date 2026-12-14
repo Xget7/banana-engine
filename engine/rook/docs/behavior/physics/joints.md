@@ -96,3 +96,26 @@ Every other part is treated as its box (a wedge's side triangles as
 rectangles). Balls, cylinders and corner wedges are boxes too: in
 Studio a ball's Hinge makes a Rotate and its Studs a Snap, and a
 cylinder's caps and curved side join, all framed at the box face.
+
+## PrismaticConstraint and CylindricalConstraint
+
+Not measured.
+What follows is Roblox's documentation (the class references and the constraint guides, read on 2026-12-13), and where that says nothing, Rook's reading of it, marked Approximation.
+
+As documented:
+
+- A PrismaticConstraint lets its attachments slide along `Attachment0`'s X axis and nothing else: no turn, no move across it.
+- A CylindricalConstraint slides the same way and also turns about one axis.
+  That axis is `Attachment0`'s X turned `InclinationAngle` degrees in its XY plane: 0 is the sliding axis itself, 90 the axis across it, the way a wheel hangs from a suspension.
+- `CurrentPosition` is `Attachment1`'s offset along `Attachment0`'s X axis, and with `LimitsEnabled` it stays between `LowerLimit` and `UpperLimit`.
+- `ActuatorType` Motor slides at `Velocity` studs a second with at most `MotorMaxForce`; Servo goes to `TargetPosition` at `Speed` with at most `ServoMaxForce`.
+- A CylindricalConstraint's turn has the same three: `AngularLimitsEnabled` with `LowerAngle` and `UpperAngle`, and `AngularActuatorType` with `AngularVelocity` and `MotorMaxTorque`, or `TargetAngle`, `AngularSpeed` and `ServoMaxTorque`.
+  `CurrentAngle` is in degrees.
+
+Approximation, Rook's reading where the documentation is silent:
+
+- `Attachment1`'s X axis lies along the rotation axis, so with an inclination the second attachment is turned by it relative to the first.
+- `InclinationAngle` is taken to the nearest quarter turn (0, 90, 180, -90): one joint frees only axes of its own frame.
+  A wheel given a few degrees of camber by its inclination turns upright.
+- Motors and servos are as HingeConstraint's: a motor is at its velocity within a step or two unless its force is too small, and a servo slows over its last stretch.
+- `MotorMaxAcceleration`, `MotorMaxAngularAcceleration`, `LinearResponsiveness`, `AngularResponsiveness`, `Restitution` and `AngularRestitution` are not read.

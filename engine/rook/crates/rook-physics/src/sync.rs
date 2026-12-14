@@ -148,7 +148,7 @@ impl Physics {
                     self.drives.get_mut(&j.id),
                     joints::drives::hinge_input(dom, &j),
                 ) {
-                    d.source = DriveSource::Surface(input);
+                    d.turn = Some((JointAxis::AngX, DriveSource::Surface(input)));
                 }
             }
         }

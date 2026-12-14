@@ -303,7 +303,7 @@ impl Physics {
             return Vec::new();
         };
         self.step_motors(dom, &props);
-        self.write_hinge_angles(dom, &props);
+        self.write_constraint_readings(dom, &props);
         let mut fallen = Vec::new();
         let active = self.world.islands.active_bodies();
         let far = self.playback.moved().iter().copied();
@@ -383,9 +383,10 @@ impl Physics {
         }
     }
 
-    /// HingeConstraint.CurrentAngle, in degrees.
-    fn write_hinge_angles(&self, dom: &mut Dom, props: &Props) {
-        for &id in &self.hinge_constraints {
+    /// CurrentAngle, in degrees, of the constraints that turn, and
+    /// CurrentPosition of those that slide.
+    fn write_constraint_readings(&self, dom: &mut Dom, props: &Props) {
+        for &id in &self.measured {
             let c = &self.constraints[&id];
             let (Some(j), Some(rb1), Some(rb2)) = (
                 self.world.impulse_joints.get(c.joint),
@@ -394,12 +395,28 @@ impl Physics {
             ) else {
                 continue;
             };
-            let angle = revolute_angle(&j.data, rb1.position(), rb2.position());
-            rook_dom::ignore_stale(dom.set_property(
-                id,
-                props.hinge_angle,
-                Value::Float32(angle.to_degrees()),
-            ));
+            let (at1, at2) = (rb1.position(), rb2.position());
+            if let Some((axis, sign)) = c.spec.turns() {
+                let angle = sign * revolute_angle(&j.data, axis, at1, at2);
+                let property = if c.spec.slides() {
+                    props.cylinder_angle
+                } else {
+                    props.hinge_angle
+                };
+                rook_dom::ignore_stale(dom.set_property(
+                    id,
+                    property,
+                    Value::Float32(angle.to_degrees()),
+                ));
+            }
+            if c.spec.slides() {
+                let at = slide_position(&j.data, at1, at2);
+                rook_dom::ignore_stale(dom.set_property(
+                    id,
+                    props.slide_position,
+                    Value::Float32(at),
+                ));
+            }
         }
     }
 

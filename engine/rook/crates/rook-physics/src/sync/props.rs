@@ -34,6 +34,10 @@ pub(crate) struct Props {
     pub(crate) motor: [PropertyId; 3],
     /// HingeConstraint.CurrentAngle, written for every hinge each frame.
     pub(crate) hinge_angle: PropertyId,
+    /// CylindricalConstraint.CurrentAngle and, for it and for
+    /// PrismaticConstraint, CurrentPosition, written the same way.
+    pub(crate) cylinder_angle: PropertyId,
+    pub(crate) slide_position: PropertyId,
 }
 
 impl Props {
@@ -87,6 +91,11 @@ impl Props {
                 ]
             },
             hinge_angle: p(db.class_by_name("HingeConstraint")?.id, "CurrentAngle")?,
+            cylinder_angle: p(db.class_by_name("CylindricalConstraint")?.id, "CurrentAngle")?,
+            slide_position: p(
+                db.class_by_name("SlidingBallConstraint")?.id,
+                "CurrentPosition",
+            )?,
         })
     }
 

@@ -35,7 +35,7 @@ use assembly::bodies::{Body, Home, Static};
 use assembly::{Assembly, is_massless};
 use contacts::groups::CollisionGroups;
 use convert::{between, cframe_of, pose_of};
-use joints::constraints::{Drive, Spec, apply_drive, hinge_constraint_drive, revolute_angle};
+use joints::constraints::{Drive, Spec, apply_drive, revolute_angle, slide_position};
 use joints::drives::{BuiltConstraint, DriveSource, Driven};
 use joints::movers::Mover;
 use joints::{Joint, JointKind, active_joint, endpoints, is_joint};
@@ -224,9 +224,10 @@ pub struct Physics {
     #[cfg(test)]
     reread: Vec<InstanceId>,
     constraints: FxHashMap<InstanceId, BuiltConstraint>,
-    /// The HingeConstraints among `constraints`, sorted: each step writes
-    /// their `CurrentAngle`, in this order.
-    hinge_constraints: Vec<InstanceId>,
+    /// The constraints with an angle or a place along their axis to
+    /// write back each frame (HingeConstraint, PrismaticConstraint,
+    /// CylindricalConstraint), in id order.
+    measured: Vec<InstanceId>,
     /// Driven revolute joints: RotateV, RotateP and HingeConstraints.
     drives: FxHashMap<InstanceId, Driven>,
     /// Bodies added or moved since the last step, whose colliders queries
@@ -325,7 +326,7 @@ impl Physics {
             reread: Vec::new(),
             generation: 0,
             constraints: FxHashMap::default(),
-            hinge_constraints: Vec::new(),
+            measured: Vec::new(),
             drives: FxHashMap::default(),
             stale: FxHashSet::default(),
             stale_statics: FxHashSet::default(),

@@ -16,6 +16,7 @@ mod ownership;
 mod queries;
 mod saved_collision;
 mod sleeping;
+mod sliders;
 mod world_models;
 
 fn set(dom: &mut Dom, id: InstanceId, name: &str, value: Value) {

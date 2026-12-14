@@ -4,14 +4,17 @@ use crate::*;
 pub(crate) enum DriveSource {
     /// RotateV or RotateP.
     Surface(HingeInput),
-    /// A HingeConstraint's actuator.
+    /// A constraint's actuator.
     Actuator(Drive),
 }
 
 #[derive(Debug)]
 pub(crate) struct Driven {
     pub(crate) joint: ImpulseJointHandle,
-    pub(crate) source: DriveSource,
+    /// What turns it, and about which axis of its joint.
+    pub(crate) turn: Option<(JointAxis, DriveSource)>,
+    /// What slides it along its joint's X axis.
+    pub(crate) slide: Option<Drive>,
     /// How long a Sin input has run.
     time: f64,
     /// RotateP's angle, which steps toward its input; `None` until the
@@ -114,7 +117,8 @@ impl Physics {
                 id,
                 Driven {
                     joint: handle,
-                    source: DriveSource::Surface(input),
+                    turn: Some((JointAxis::AngX, DriveSource::Surface(input))),
+                    slide: None,
                     time: 0.0,
                     angle: None,
                 },
@@ -207,8 +211,8 @@ impl Physics {
                 (None, wanted) => {
                     if let Some(old) = self.constraints.remove(&id) {
                         self.world.remove_impulse_joint(old.joint);
-                        if let Ok(at) = self.hinge_constraints.binary_search(&id) {
-                            self.hinge_constraints.remove(at);
+                        if let Ok(at) = self.measured.binary_search(&id) {
+                            self.measured.remove(at);
                         }
                     }
                     wanted.map(|(spec, bodies, offsets)| {
@@ -217,10 +221,10 @@ impl Physics {
                             bodies[1],
                             spec.joint(offsets),
                         );
-                        if matches!(spec.kind, constraints::Kind::Hinge { .. })
-                            && let Err(at) = self.hinge_constraints.binary_search(&id)
+                        if (spec.turns().is_some() || spec.slides())
+                            && let Err(at) = self.measured.binary_search(&id)
                         {
-                            self.hinge_constraints.insert(at, id);
+                            self.measured.insert(at, id);
                         }
                         self.constraints.insert(
                             id,
@@ -235,19 +239,25 @@ impl Physics {
                     })
                 }
             };
-            match joint.filter(|_| dom.class_name(id) == "HingeConstraint") {
-                Some(joint) => {
-                    let source = DriveSource::Actuator(hinge_constraint_drive(dom, id));
+            let drives = joint
+                .zip(self.constraints.get(&id))
+                .map(|(joint, c)| (joint, c.spec.drives(dom, id)));
+            match drives {
+                Some((joint, [turn, slide])) if turn.is_some() || slide.is_some() => {
+                    let turn = turn.map(|(axis, drive)| (axis, DriveSource::Actuator(drive)));
+                    let slide = slide.map(|(_, drive)| drive);
                     let d = self.drives.entry(id).or_insert(Driven {
                         joint,
-                        source,
+                        turn,
+                        slide,
                         time: 0.0,
                         angle: None,
                     });
                     d.joint = joint;
-                    d.source = source;
+                    d.turn = turn;
+                    d.slide = slide;
                 }
-                None => {
+                _ => {
                     self.drives.remove(&id);
                 }
             }
@@ -268,32 +278,42 @@ impl Physics {
             ) else {
                 continue;
             };
-            let angle = revolute_angle(&j.data, rb1.position(), rb2.position());
-            let drive = match d.source {
-                DriveSource::Actuator(drive) => drive,
-                DriveSource::Surface(input) => {
-                    d.time = if input.input == SurfaceInput::Sin {
-                        d.time + dt
-                    } else {
-                        0.0
-                    };
-                    let value = input.value(d.time);
-                    if input.stepping {
-                        let held = *d.angle.get_or_insert(angle);
-                        let max = ROTATE_P_STEP * steps as f32;
-                        let next = value.map_or(held, |v| held + (v - held).clamp(-max, max));
-                        d.angle = Some(next);
-                        Drive::Angle { angle: next }
-                    } else {
-                        // NoInput holds the hinge against anything.
-                        Drive::Speed {
-                            speed: ROTATE_V_SPEED * value.unwrap_or(0.0),
-                            max_torque: value.map_or(Real::MAX, |v| input.strength * v.abs()),
+            let (at1, at2) = (rb1.position(), rb2.position());
+            let mut driven = None;
+            if let Some((axis, source)) = d.turn {
+                let angle = revolute_angle(&j.data, axis, at1, at2);
+                let drive = match source {
+                    DriveSource::Actuator(drive) => drive,
+                    DriveSource::Surface(input) => {
+                        d.time = if input.input == SurfaceInput::Sin {
+                            d.time + dt
+                        } else {
+                            0.0
+                        };
+                        let value = input.value(d.time);
+                        if input.stepping {
+                            let held = *d.angle.get_or_insert(angle);
+                            let max = ROTATE_P_STEP * steps as f32;
+                            let next = value.map_or(held, |v| held + (v - held).clamp(-max, max));
+                            d.angle = Some(next);
+                            Drive::Angle { angle: next }
+                        } else {
+                            // NoInput holds the hinge against anything.
+                            Drive::Speed {
+                                speed: ROTATE_V_SPEED * value.unwrap_or(0.0),
+                                max_torque: value.map_or(Real::MAX, |v| input.strength * v.abs()),
+                            }
                         }
                     }
-                }
-            };
-            if let Some(new) = apply_drive(&j.data, drive, angle)
+                };
+                driven = apply_drive(&j.data, axis, drive, angle);
+            }
+            if let Some(drive) = d.slide {
+                let at = slide_position(&j.data, at1, at2);
+                let so_far = driven.unwrap_or(j.data);
+                driven = apply_drive(&so_far, JointAxis::LinX, drive, at).or(driven);
+            }
+            if let Some(new) = driven
                 && let Some(j) = self.world.impulse_joints.get_mut(d.joint, true)
             {
                 j.data = new;
