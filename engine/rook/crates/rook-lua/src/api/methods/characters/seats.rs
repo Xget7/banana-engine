@@ -140,20 +140,14 @@ fn seats(dom: &Dom, weld: InstanceId) -> Option<Sitting> {
     Some(Sitting { seat, humanoid })
 }
 
-fn set(w: &mut World, id: InstanceId, name: &str, value: Value) -> Result<(), DomError> {
-    if w.dom.property_by_name(id, name).as_ref() == Some(&value) {
-        return Ok(());
-    }
-    w.dom.set_property_by_name(id, name, value)
-}
-
 /// `weld` began to seat someone: the seat and the Humanoid say so.
 fn began(w: &mut World, weld: InstanceId, s: Sitting) -> Result<(), DomError> {
     w.seats.sitting.insert(weld, s);
     let (seat, humanoid) = (s.seat.to_ref(), s.humanoid.to_ref());
-    set(w, s.seat, "Occupant", Value::Ref(Some(humanoid)))?;
-    set(w, s.humanoid, "SeatPart", Value::Ref(Some(seat)))?;
-    set(w, s.humanoid, "Sit", Value::Bool(true))
+    let dom = &mut w.dom;
+    dom.set_property_by_name(s.seat, "Occupant", Value::Ref(Some(humanoid)))?;
+    dom.set_property_by_name(s.humanoid, "SeatPart", Value::Ref(Some(seat)))?;
+    dom.set_property_by_name(s.humanoid, "Sit", Value::Bool(true))
 }
 
 /// `weld` seats its Humanoid no more: the seat is free, though not for
@@ -166,14 +160,17 @@ fn ended(w: &mut World, weld: InstanceId, s: Sitting) -> Result<(), DomError> {
     let now = w.scheduler.now();
     w.seats.left.insert((s.humanoid, s.seat), now);
     if !w.dom.is_destroyed(s.seat) {
-        set(w, s.seat, "Occupant", Value::Ref(None))?;
+        w.dom
+            .set_property_by_name(s.seat, "Occupant", Value::Ref(None))?;
         if w.dom.is_a(s.seat, "VehicleSeat") {
             set_controls(w, s.seat, 0.0, 0.0)?;
         }
     }
     if !w.dom.is_destroyed(s.humanoid) {
-        set(w, s.humanoid, "Sit", Value::Bool(false))?;
-        set(w, s.humanoid, "SeatPart", Value::Ref(None))?;
+        w.dom
+            .set_property_by_name(s.humanoid, "Sit", Value::Bool(false))?;
+        w.dom
+            .set_property_by_name(s.humanoid, "SeatPart", Value::Ref(None))?;
     }
     Ok(())
 }
@@ -248,11 +245,12 @@ fn seat_on(lua: &Lua, seat: InstanceId, humanoid: InstanceId) {
         let (c0, c1) = frames(&w.dom, seat, humanoid, root);
         let weld = w.dom.create_by_name("Weld")?;
         w.dom.set_name(weld, WELD.to_owned())?;
-        set(w, weld, "Part0", Value::Ref(Some(seat.to_ref())))?;
-        set(w, weld, "Part1", Value::Ref(Some(root.to_ref())))?;
-        set(w, weld, "C0", Value::CFrame(c0))?;
-        set(w, weld, "C1", Value::CFrame(c1))?;
-        w.dom.set_parent(weld, Some(seat))?;
+        let dom = &mut w.dom;
+        dom.set_property_by_name(weld, "Part0", Value::Ref(Some(seat.to_ref())))?;
+        dom.set_property_by_name(weld, "Part1", Value::Ref(Some(root.to_ref())))?;
+        dom.set_property_by_name(weld, "C0", Value::CFrame(c0))?;
+        dom.set_property_by_name(weld, "C1", Value::CFrame(c1))?;
+        dom.set_parent(weld, Some(seat))?;
         began(w, weld, Sitting { seat, humanoid })
     });
     if let Err(e) = result {
@@ -379,8 +377,9 @@ pub(crate) fn set_controls(
         ("Steer", "SteerFloat", steer),
     ] {
         let value = value.clamp(-1.0, 1.0);
-        set(w, seat, fraction, Value::Float32(value))?;
-        set(w, seat, whole, Value::Int32(value.round() as i32))?;
+        let dom = &mut w.dom;
+        dom.set_property_by_name(seat, fraction, Value::Float32(value))?;
+        dom.set_property_by_name(seat, whole, Value::Int32(value.round() as i32))?;
     }
     Ok(())
 }
