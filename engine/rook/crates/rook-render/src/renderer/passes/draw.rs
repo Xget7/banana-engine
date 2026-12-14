@@ -11,6 +11,10 @@ use crate::renderer::passes::highlights::HighlightRun;
 use crate::renderer::passes::tonemap::FrameViews;
 use crate::renderer::passes::transparent::TransparentRun;
 
+/// The smallest render scale ([`Renderer::set_render_scale`]): a quarter
+/// of the target's width and height.
+pub(crate) const MIN_RENDER_SCALE: f32 = 0.25;
+
 impl Renderer {
     /// Upload the instances changed since the last frame (scattered into
     /// place by `encoder`'s commands), and the transparent ones `view`
@@ -37,8 +41,31 @@ impl Renderer {
     /// surface is configured: a frame at a new size otherwise makes them
     /// itself, and a driver can take a long time over the first ones.
     pub fn size_targets(&mut self, width: u32, height: u32) {
-        self.depth_view(width, height);
-        self.tonemap.frame(&self.device, width, height);
+        let scene = self.scene_size_for(width, height);
+        self.depth_view(scene.0, scene.1);
+        self.tonemap.frame(&self.device, (width, height), scene);
+    }
+
+    /// Draw the scene at `scale` of the target's width and height from
+    /// the next frame on, stretched over the target by the tone pass, the
+    /// GUI still at the target's own size: from a quarter to one, where
+    /// the scene is drawn at the target's size as without a scale.
+    pub fn set_render_scale(&mut self, scale: f32) {
+        self.render_scale = if scale.is_nan() {
+            1.0
+        } else {
+            scale.clamp(MIN_RENDER_SCALE, 1.0)
+        };
+    }
+
+    /// The size the scene is drawn at for a `width` × `height` target.
+    fn scene_size_for(&self, width: u32, height: u32) -> (u32, u32) {
+        let scale = self.render_scale;
+        if scale == 1.0 {
+            return (width, height);
+        }
+        let side = |v: u32| ((v as f32 * scale).round() as u32).max(1);
+        (side(width), side(height))
     }
 
     /// The depth target's view, and a depth-only view of it to read.
@@ -141,8 +168,11 @@ impl Renderer {
         );
 
         stage(&mut times.draws);
-        let (depth, depth_read) = self.depth_view(width, height);
-        let views = self.tonemap.frame(&self.device, width, height);
+        let scene_size = self.scene_size_for(width, height);
+        let (depth, depth_read) = self.depth_view(scene_size.0, scene_size.1);
+        let views = self
+            .tonemap
+            .frame(&self.device, (width, height), scene_size);
         let highlighted = !mask_runs.runs.is_empty();
         // The depth is kept past the main pass only for a pass that reads
         // it: on a tiled GPU, and with samples, storing it costs most.
@@ -186,7 +216,7 @@ impl Renderer {
             &mut encoder,
             (&views.frame, &depth_read),
             (camera, aspect, sun),
-            (width, height),
+            (scene_size, scene_size.1 as f32 / height.max(1) as f32),
         );
         let post_views = &self.post;
         self.tonemap.bind(
@@ -220,6 +250,7 @@ impl Renderer {
         self.queue.submit([commands]);
         stage(&mut times.passes);
         self.stage_times = times;
+        self.scene_size = scene_size;
         self.record_time = start.elapsed();
     }
 

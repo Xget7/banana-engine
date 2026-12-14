@@ -316,7 +316,8 @@ impl Post {
     }
 
     /// The post passes for this frame, recorded into `encoder` after the
-    /// main pass drew `frame` and `depth` (a depth-only view): what the
+    /// main pass drew `frame` and `depth` (a depth-only view) at `size`,
+    /// `scale` of the target's pixels to each of the target's: what the
     /// tone pass is to take from them.
     pub(crate) fn record(
         &mut self,
@@ -324,7 +325,7 @@ impl Post {
         encoder: &mut wgpu::CommandEncoder,
         (frame, depth): (&wgpu::TextureView, &wgpu::TextureView),
         (camera, aspect, sun): (&Camera, f32, Vec3),
-        size: (u32, u32),
+        (size, scale): ((u32, u32), f32),
     ) -> ToneInputs {
         let effects = self.effects;
         let mut remade = false;
@@ -338,7 +339,11 @@ impl Post {
             targets.record(&self.pipelines, queue, encoder, dof);
         }
 
-        let bloom = bloom::look(&effects, self.quality);
+        // Bloom's and Blur's sizes are the target's pixels.
+        let bloom = bloom::look(&effects, self.quality).map(|b| crate::scene::Bloom {
+            size: b.size * scale,
+            ..b
+        });
         if let Some(look) = bloom {
             if self.bloom.as_ref().is_none_or(|t| t.size != size) {
                 self.bloom = Some(BloomChain::new(self, device, (frame, depth), size));
@@ -358,7 +363,7 @@ impl Post {
             targets.record(&self.pipelines, queue, encoder, r, (camera, aspect, sun));
         }
 
-        let blur = (effects.blur > 0.0).then(|| blur::sigma(effects.blur));
+        let blur = (effects.blur > 0.0).then(|| blur::sigma(effects.blur) * scale);
         if let Some(sigma) = blur {
             let by = blur::shrink_by(sigma);
             // What it blurs: the frame, with Bloom and the SunRays when

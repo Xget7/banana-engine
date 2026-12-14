@@ -51,4 +51,15 @@ impl Renderer {
     pub fn antialiasing(&self) -> Antialiasing {
         self.scene_target.antialiasing()
     }
+
+    /// The scene's width and height as a share of the target's
+    /// ([`Renderer::set_render_scale`]).
+    pub fn render_scale(&self) -> f32 {
+        self.render_scale
+    }
+
+    /// The size the last frame's scene was drawn at, in pixels.
+    pub fn scene_size(&self) -> (u32, u32) {
+        self.scene_size
+    }
 }

@@ -52,6 +52,11 @@ pub struct Renderer {
     color_format: wgpu::TextureFormat,
     /// What the main pass and the ViewportFrames' pictures draw into.
     scene_target: SceneTarget,
+    /// The scene's width and height as a share of the target's
+    /// ([`Renderer::set_render_scale`]).
+    render_scale: f32,
+    /// The size the last frame's scene was drawn at.
+    scene_size: (u32, u32),
     /// See [`UploadContext::view_formats`].
     view_formats: bool,
     /// See [`UploadContext::block_compression`].

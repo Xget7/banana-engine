@@ -7,7 +7,8 @@ import package::tone::{FRAME_LIGHT, linear_to_srgb, srgb_to_linear, studio_light
 
 struct Tone {
     // x: the curve (0 Default, 1 Retro); y: 1 when the mask holds
-    // Highlights; z: 1 when the GUI layer holds GUI.
+    // Highlights; z: 1 when the GUI layer holds GUI; w: 1 when the scene
+    // (the frame and the mask) is drawn smaller than the target.
     curve: vec4<f32>,
     // x: Bloom's intensity (0 for none); y: 1 with SunRays; z: 1 when
     // Blur's picture stands in for the frame; w: 1 with ColorCorrection.
@@ -20,6 +21,7 @@ struct Tone {
     looks: array<vec4<f32>, 62>,
 };
 
+// The scene's size: the target's, or smaller.
 @group(0) @binding(0) var frame_texture: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> tone: Tone;
 // Each pixel's Highlight number, 0 for none: at each of its samples when
@@ -28,7 +30,7 @@ struct Tone {
 @group(0) @binding(2) var mask: texture_multisampled_2d<u32>;
 @else
 @group(0) @binding(2) var mask: texture_2d<u32>;
-// The GUI, premultiplied sRGB (`gui.wgsl`).
+// The GUI, premultiplied sRGB (`gui.wgsl`), at the target's size.
 @group(0) @binding(3) var gui_layer: texture_2d<f32>;
 // Bloom's glow and the SunRays in light units, and Blur's picture in the
 // frame's encoding (`renderer/passes/post.rs`), each smaller than the
@@ -47,13 +49,21 @@ fn vs_tonemap(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
 @fragment
 fn fs_tonemap(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<i32>(at.xy);
-    let uv = at.xy / vec2<f32>(textureDimensions(frame_texture));
+    let uv = at.xy / vec2<f32>(textureDimensions(gui_layer));
+    // The scene's pixel this one is (or, drawn smaller, stretches from).
+    let stretched = tone.curve.w == 1.0;
+    let scene = select(p, vec2<i32>(uv * vec2<f32>(textureDimensions(frame_texture))), stretched);
     var units: vec3<f32>;
     if tone.post.z == 1.0 {
         let v = textureSampleLevel(blurred, between, uv, 0.0).rgb;
         units = v * v * FRAME_LIGHT;
     } else {
-        let v = textureLoad(frame_texture, p, 0).rgb;
+        var v: vec3<f32>;
+        if stretched {
+            v = stretched_frame(uv);
+        } else {
+            v = textureLoad(frame_texture, p, 0).rgb;
+        }
         units = v * v * FRAME_LIGHT;
         // Added in light units before the curve, as Studio's composite
         // adds them (`shaders_glsl3.pack`).
@@ -76,7 +86,7 @@ fn fs_tonemap(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         out = corrected(out);
     }
     if tone.curve.y == 1.0 {
-        out = highlighted(p, out);
+        out = highlighted(scene, out);
     }
     if tone.curve.z == 1.0 {
         // Over the screen's sRGB pixels, as Roblox blends GUI.
@@ -84,6 +94,40 @@ fn fs_tonemap(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
         out = srgb_to_linear(g.rgb + linear_to_srgb(out) * (1.0 - g.a));
     }
     return vec4(out, 1.0);
+}
+
+// The frame at `uv` where it's drawn smaller than the target: a
+// Catmull-Rom spline through the 4 × 4 texels around it, sharper than a
+// blend of the nearest four, in five reads between texels with the
+// corners' small weights left out (the usual way). Kept between the
+// nearest four texels' least and most, as the spline overshoots at a
+// hard edge: a light ring along it otherwise.
+fn stretched_frame(uv: vec2<f32>) -> vec3<f32> {
+    let size = vec2<f32>(textureDimensions(frame_texture));
+    let texel = uv * size;
+    let center = floor(texel - 0.5) + 0.5;
+    let f = texel - center;
+    let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    let w3 = f * f * (-0.5 + 0.5 * f);
+    let w12 = w1 + w2;
+    let t0 = (center - 1.0) / size;
+    let t12 = (center + w2 / w12) / size;
+    let t3 = (center + 2.0) / size;
+    var sum = textureSampleLevel(frame_texture, between, vec2(t12.x, t0.y), 0.0).rgb * (w12.x * w0.y);
+    sum += textureSampleLevel(frame_texture, between, vec2(t0.x, t12.y), 0.0).rgb * (w0.x * w12.y);
+    sum += textureSampleLevel(frame_texture, between, t12, 0.0).rgb * (w12.x * w12.y);
+    sum += textureSampleLevel(frame_texture, between, vec2(t3.x, t12.y), 0.0).rgb * (w3.x * w12.y);
+    sum += textureSampleLevel(frame_texture, between, vec2(t12.x, t3.y), 0.0).rgb * (w12.x * w3.y);
+    let weight = w12.x * (w0.y + w12.y + w3.y) + (w0.x + w3.x) * w12.y;
+    let first = vec2<i32>(center - 0.5);
+    let last = vec2<i32>(size) - 1;
+    let a = textureLoad(frame_texture, clamp(first, vec2(0), last), 0).rgb;
+    let b = textureLoad(frame_texture, clamp(first + vec2(1, 0), vec2(0), last), 0).rgb;
+    let c = textureLoad(frame_texture, clamp(first + vec2(0, 1), vec2(0), last), 0).rgb;
+    let d = textureLoad(frame_texture, clamp(first + vec2(1, 1), vec2(0), last), 0).rgb;
+    return clamp(sum / weight, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
 }
 
 // ColorCorrection on the screen's sRGB pixel (measured in Studio 0.749):

@@ -13,6 +13,7 @@ mod images;
 mod lighting;
 mod maps;
 mod parts;
+mod scale;
 
 fn part(shape: PartShape, x: f32, color: [f32; 3], transparency: f32) -> PartInstance {
     PartInstance {
