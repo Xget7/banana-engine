@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { coveredFrames, loading } from '../loading.js';
+
+function fixture() {
+  const { status, submitted } = loading();
+  const frame = (step, requested = 0, pending = 0, failed = 0, cancelled = 0) =>
+    submitted(1000 + step * 20, step, { requested, pending, failed, cancelled }, [4, 2, 3]);
+  return { status, frame };
+}
+
+test('an empty world needs simulation progress and a further frame', () => {
+  const { status, frame } = fixture();
+  assert.equal(frame(0), false);
+  assert.equal(frame(0), false);
+  assert.equal(frame(30), false);
+  assert.equal(frame(31), true);
+  assert.equal(status.state, 'ready');
+  assert.equal(status.firstFrameMs, 1000);
+  assert.equal(status.idleMs, 1000);
+  assert.equal(status.readyMs, 1620);
+  assert.deepEqual([status.frames, status.stepsMs, status.packetMs, status.drawMs], [4, 16, 8, 12]);
+});
+
+test('a later request blocks release even on the last frame, regardless of elapsed time', () => {
+  const { status, frame } = fixture();
+  frame(0);
+  frame(30);
+  assert.equal(frame(31, 2, 2), false);
+  assert.equal(frame(310000, 2, 1), false);
+  assert.equal(status.idleMs, null);
+  assert.equal(status.completed, 1);
+  assert.equal(frame(310010, 2), false);
+  assert.equal(frame(310040, 2), false);
+  assert.equal(frame(310041, 2), true);
+  assert.equal(status.idleMs, 1000 + 310010 * 20);
+});
+
+test('work entirely between frames restarts settling, subsequent streaming never reopens it', () => {
+  const { status, frame } = fixture();
+  frame(0, 2, 2);
+  frame(1, 2);
+  frame(31, 2);
+  assert.equal(frame(32, 3), false);
+  assert.equal(frame(61, 3), false);
+  assert.equal(frame(62, 3), false);
+  assert.equal(frame(63, 3), true);
+  assert.equal(frame(64, 6, 3), false);
+  assert.equal(status.atReady.pending, 0);
+  assert.equal(status.atReady.requested, 3);
+  assert.equal(status.pending, 3);
+  assert.equal(frame(100, 6), false);
+  assert.equal(frame(131, 6), false);
+  assert.equal(frame(132, 6), false);
+  assert.equal(status.readyMs, 1000 + 63 * 20);
+});
+
+test('failed and cancelled work cannot be reported as success', () => {
+  for (const [failed, cancelled] of [
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ]) {
+    const { status, frame } = fixture();
+    frame(0, 3, 1);
+    frame(1, 3, 0, failed, cancelled);
+    frame(31, 3, 0, failed, cancelled);
+    assert.equal(frame(32, 3, 0, failed, cancelled), true);
+    assert.equal(status.state, 'degraded');
+    assert.equal(status.completed - status.failed, 3 - failed - cancelled);
+  }
+});
+
+test('a fatal error remains visible even if another packet arrives', () => {
+  const { status, frame } = fixture();
+  frame(0);
+  frame(30);
+  status.state = 'error';
+  assert.equal(frame(31), false);
+  assert.equal(status.readyMs, null);
+  assert.equal(status.state, 'error');
+});
+
+test('inconsistent counters fail explicitly', () => {
+  const { frame } = fixture();
+  assert.throws(() => frame(1, 1, 2), /Invalid content/);
+  assert.throws(() => frame(1, 4, 2, 2, 1), /Invalid content/);
+  frame(2, 4, 1);
+  assert.throws(() => frame(3, 3), /Invalid content/);
+});
+
+test('stage only covered packets with pending work, preserving periodic and settling draws', () => {
+  const stage = coveredFrames(true);
+  assert.equal(stage(0, true, 1, 100), false);
+  assert.equal(stage(10, true, 1, 100), true);
+  assert.equal(stage(11, true, 0, 100), false);
+  assert.equal(stage(15, false, 8, 100), false);
+  assert.equal(stage(16, true, 8, 16 * 1024 * 1024), false);
+  assert.equal(stage(215, true, 1, 100), true);
+  assert.equal(stage(216, true, 1, 100), false);
+  const off = coveredFrames(false);
+  off(0, true, 10, 1);
+  assert.equal(off(1, true, 10, 1), false);
+});
+
+test('entering a continuous stream is explicit and never fabricates readiness', () => {
+  const gate = loading();
+  const frame = (step, pending) =>
+    gate.submitted(
+      1000 + step * 20,
+      step,
+      { requested: 9, pending, failed: 0, cancelled: 0 },
+      [1, 2, 3],
+    );
+  assert.equal(gate.enterPartial(100000), false);
+  frame(0, 7);
+  assert.equal(gate.enterPartial(15999), false);
+  frame(750, 7);
+  assert.equal(gate.status.state, 'loading');
+  assert.equal(gate.enterPartial(16000), true);
+  assert.equal(gate.status.state, 'partial');
+  assert.equal(gate.status.readyMs, null);
+  assert.equal(gate.enterPartial(16001), false);
+  frame(751, 0);
+  frame(781, 0);
+  assert(frame(782, 0));
+  assert.equal(gate.status.state, 'ready');
+  assert.equal(gate.status.atReady.pending, 0);
+});

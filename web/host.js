@@ -1,5 +1,24 @@
 // What the simulation module imports from the worker it runs in: the tab's network.
 addToLibrary({
+  decoder_start: function (kind, ptr, size) {
+    return Module['decodePool']?.start(kind, HEAPU8.subarray(ptr >>> 0, (ptr >>> 0) + size)) || 0;
+  },
+  decoder_cancel: function (id) {
+    Module['decodePool']?.cancel(id);
+  },
+  decoder_take__deps: ['malloc'],
+  decoder_take: function (id, len) {
+    const bytes = Module['decodePool']?.take(id);
+    len >>>= 0;
+    if (!bytes) {
+      HEAPU32[len >>> 2] = bytes === null ? 0 : 1;
+      return 0;
+    }
+    const ptr = _malloc(bytes.length) >>> 0;
+    if (ptr) HEAPU8.set(bytes, ptr);
+    HEAPU32[len >>> 2] = ptr ? bytes.length : 1;
+    return ptr;
+  },
   // Answers that arrived for requests that didn't wait, and the requests on their way, by what was asked.
   $relayed: { answers: new Map(), asked: new Set(), swept: 0 },
   // How many requests may be on their way at once: the browser sends six at a time to one server.
@@ -32,8 +51,11 @@ addToLibrary({
   // arrive between the worker's messages, when it is not running the game.
   relay_send: function (meta, metaLen, body, bodyLen, wait, lenOut) {
     // Wasm i32 pointers can arrive as negative JS numbers above 2 GiB.
-    meta >>>= 0; body >>>= 0; lenOut >>>= 0;
-    const asked = UTF8ToString(meta, metaLen), lines = asked.split('\n');
+    meta >>>= 0;
+    body >>>= 0;
+    lenOut >>>= 0;
+    const asked = UTF8ToString(meta, metaLen),
+      lines = asked.split('\n');
     const headers = { 'x-relay-method': lines[0], 'x-relay-url': lines[1] };
     for (const line of lines.slice(2)) {
       const cut = line.indexOf(': ');
@@ -41,7 +63,9 @@ addToLibrary({
     }
     const sent = bodyLen ? HEAPU8.slice(body, body + bodyLen) : null;
     if (wait) {
-      let status = 0, head = '', bytes = new Uint8Array(0);
+      let status = 0,
+        head = '',
+        bytes = new Uint8Array(0);
       try {
         const xhr = new XMLHttpRequest();
         xhr.open('POST', 'relay', false);
@@ -60,10 +84,12 @@ addToLibrary({
       }
       return relayPack(status, head, bytes, lenOut);
     }
-    const now = performance.now(), key = asked + '\n\n' + (sent ? Array.from(sent).join(',') : '');
+    const now = performance.now(),
+      key = asked + '\n\n' + (sent ? Array.from(sent).join(',') : '');
     if (now - relayed.swept > 1000) {
       relayed.swept = now;
-      for (const [old, answer] of relayed.answers) if (now - answer.read > RELAY_KEPT_MS) relayed.answers.delete(old);
+      for (const [old, answer] of relayed.answers)
+        if (now - answer.read > RELAY_KEPT_MS) relayed.answers.delete(old);
     }
     const answer = relayed.answers.get(key);
     if (answer) {
@@ -73,21 +99,37 @@ addToLibrary({
     if (!relayed.asked.has(key) && relayed.asked.size < RELAY_AT_ONCE) {
       relayed.asked.add(key);
       // Roblox saying to slow down (429) is asked again after the wait it names, a few times.
-      const ask = tries => fetch('relay', { method: 'POST', headers, body: sent }).then(async got => {
-        if (!got.headers.get('x-relay')) return { status: 0, head: got.headers.get('x-relay-error') || 'the relay answered ' + got.status, bytes: new Uint8Array(0) };
-        if (got.status === 429 && tries < 3) {
-          const seconds = Math.min(30, +got.headers.get('retry-after') || 2 << tries);
-          return new Promise(later => setTimeout(later, seconds * 1000)).then(() => ask(tries + 1));
-        }
-        let head = '';
-        for (const [name, value] of got.headers) head += name + ': ' + value + '\r\n';
-        return { status: got.status, head, bytes: new Uint8Array(await got.arrayBuffer()) };
-      }, e => ({ status: 0, head: String(e), bytes: new Uint8Array(0) }));
-      ask(0).then(answer => {
-        answer.read = performance.now();
-        relayed.answers.set(key, answer);
-        relayed.asked.delete(key);
-      });
+      const ask = (tries) =>
+        fetch('relay', { method: 'POST', headers, body: sent }).then(
+          async (got) => {
+            if (!got.headers.get('x-relay'))
+              return {
+                status: 0,
+                head: got.headers.get('x-relay-error') || 'the relay answered ' + got.status,
+                bytes: new Uint8Array(0),
+              };
+            if (got.status === 429 && tries < 3) {
+              const seconds = Math.min(30, +got.headers.get('retry-after') || 2 << tries);
+              return new Promise((later) => setTimeout(later, seconds * 1000)).then(() =>
+                ask(tries + 1),
+              );
+            }
+            let head = '';
+            for (const [name, value] of got.headers) head += name + ': ' + value + '\r\n';
+            return { status: got.status, head, bytes: new Uint8Array(await got.arrayBuffer()) };
+          },
+          (e) => ({ status: 0, head: String(e), bytes: new Uint8Array(0) }),
+        );
+      // Sum of elapsed times, including retries and browser queueing.
+      // Requests overlap. This is not time the simulation was blocked.
+      ask(0)
+        .catch((e) => ({ status: 0, head: String(e), bytes: new Uint8Array(0) }))
+        .then((answer) => {
+          Module['relayIO'] = (Module['relayIO'] || 0) + performance.now() - now;
+          answer.read = performance.now();
+          relayed.answers.set(key, answer);
+          relayed.asked.delete(key);
+        });
     }
     HEAPU32[lenOut >>> 2] = 0;
     return 0;

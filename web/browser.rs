@@ -1,6 +1,8 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+#[cfg(target_os = "emscripten")]
+mod decoder;
 mod keys;
 mod mesh_lod;
 mod trace;
@@ -246,6 +248,8 @@ fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
     STATE.with_borrow_mut(f)
 }
 fn main() {
+    #[cfg(target_os = "emscripten")]
+    decoder::install();
     trace::install();
     rayon::ThreadPoolBuilder::new()
         .num_threads(1)
@@ -392,6 +396,22 @@ pub fn player(id: f64) {
 pub fn core_scripts(on: bool) {
     with(|s| s.core = on)
 }
+/// A decoder worker calls only reserve, decode_asset and ptr. Its WASM
+/// instance never mounts packages, loads a place or starts a session.
+#[cfg(target_os = "emscripten")]
+#[unsafe(no_mangle)]
+pub fn decode_asset(kind: u32) -> usize {
+    decoder::decode_asset(kind)
+}
+
+/// The simulation worker reads these counters after generating the scene
+/// packet, since taking the snapshot can request more content.
+#[cfg(target_os = "emscripten")]
+#[unsafe(no_mangle)]
+pub fn load_stat(index: usize) -> f64 {
+    rook_content::load_progress()[index] as f64
+}
+
 #[unsafe(no_mangle)]
 pub fn step() {
     with(|s| s.session.as_mut().unwrap().step())

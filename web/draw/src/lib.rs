@@ -77,6 +77,15 @@ pub struct View {
 impl View {
     /// Take a `wire::Packet` and draw it. Returns how many scene entries it changed.
     pub fn frame(&mut self, data: &[u8], time: f32) -> Result<usize, JsValue> {
+        self.consume(data, Some(time))
+    }
+    /// Apply the full delta behind an opaque loading screen. The caller
+    /// still presents periodically to flush uploads and warm pipelines.
+    pub fn stage(&mut self, data: &[u8]) -> Result<usize, JsValue> {
+        self.consume(data, None)
+    }
+
+    fn consume(&mut self, data: &[u8], present: Option<f32>) -> Result<usize, JsValue> {
         let packet: wire::Packet = rmp_serde::from_slice(data).map_err(|e| e.to_string())?;
         if let Some(install) = &packet.install {
             self.install = format!(
@@ -97,6 +106,19 @@ impl View {
             SceneChange::Full => self.scene.parts.len(),
         };
         changes.apply(&self.scene, &mut self.renderer);
+        // A wall-clock upload budget otherwise changes which parts are visible
+        // at each checkpoint. Charge late uploads to both arms of the replay.
+        #[cfg(feature = "replay")]
+        {
+            self.renderer.finish_uploads();
+            if self.renderer.is_uploading() {
+                return Err("pending replay upload".into());
+            }
+        }
+        let Some(time) = present else {
+            self.camera = Some(packet.camera);
+            return Ok(changed);
+        };
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t)
             | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
@@ -106,11 +128,18 @@ impl View {
             format: Some(self.format),
             ..Default::default()
         });
+        #[cfg(not(feature = "replay"))]
         self.renderer.adapt_web_detail();
         // The scene drawn smaller while the GPU's frames take longer than
         // the simulation's step, the GUI still at the canvas's size.
+        #[cfg(not(feature = "replay"))]
         self.renderer
             .adapt_render_scale(std::time::Duration::from_secs(1) / 60);
+        // Keep GPU timestamps, but lock full resolution in private replays.
+        // The governor discards samples over 250 ms, below this budget.
+        #[cfg(feature = "replay")]
+        self.renderer
+            .adapt_render_scale(std::time::Duration::from_secs(1));
         self.renderer.set_time(time);
         let (width, height) = self.size;
         self.renderer.render(&view, width, height, &packet.camera);

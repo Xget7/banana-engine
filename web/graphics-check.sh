@@ -6,7 +6,9 @@ cd "$(dirname "$0")"
 out=${1:-$(mktemp -d)}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-if [ -n "$(ls -A "$out")" ]; then echo "Expected an empty output folder" >&2; exit 1; fi
+if [ -n "$(ls -A "$out")" ]; then
+  echo "Expected an empty output folder" >&2; exit 1
+fi
 echo "Graphics check output: $out"
 lab=$PWD
 rustc --edition 2024 --test --crate-name graphics_checks -o "$out/checks" - <<RUST
@@ -16,7 +18,9 @@ RUST
 "$out/checks"
 cd host
 export ROOK_BUILD_CONFIG="$lab/rook-offline.toml"
-cargo build --offline --locked --manifest-path "$lab/draw/Cargo.toml" --release --target-dir "$PWD/target" --target wasm32-unknown-unknown
+build_args=()
+if [ "${REPLAY:-0}" = 1 ]; then build_args+=(--features replay); fi
+cargo build ${build_args[@]+"${build_args[@]}"} --offline --locked --manifest-path "$lab/draw/Cargo.toml" --release --target-dir "$PWD/target" --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir "$out" target/wasm32-unknown-unknown/release/draw.wasm
 cd "$out"
 node --input-type=module <<'JS'
@@ -27,3 +31,4 @@ const wasm = initSync({module:readFileSync('draw_bg.wasm')});
 for (const method of ['camera','frame','resize','stats']) assert.equal(typeof wasm['view_'+method], 'function');
 console.log('Renderer instantiated and View exports verified');
 JS
+if [ "${REPLAY:-0}" = 1 ]; then node "$lab/render-lab/seal.mjs"; fi
