@@ -4,21 +4,34 @@ import {readFileSync,writeFileSync,appendFileSync,mkdirSync,mkdtempSync,rmSync} 
 import {fileURLToPath} from 'node:url';
 import {packageFile,packageIndex,relay,relayStats} from './relay.mjs';
 import {sync} from './sync.mjs';
+import {loadAddon} from './addon.mjs';
+const launched=process.cwd();
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
-// The place the tab loads: WORLD names another file than the usual one.
-const fixture=process.env.WORLD||fileURLToPath(new URL('../fixtures/xget.rbxl',import.meta.url));
 const manual=process.argv.includes('--serve');
+// The tab's own files, which the page asks for by name.
+const own=['index.html','worker.js','browser.js','browser.wasm','world','draw.js','draw_bg.wasm','play.js','perf.js','sound.js','prompt.luau','fall.luau','drive.luau','dash.luau','ignite.luau','insert.luau','align.luau','slide.luau','still.luau','pose.luau','jump.luau','sound.luau','bare.luau','view.luau','probe.luau','skin.luau','probe'];
+// An add-on (addon.mjs): ADDON names its folder, from where this server was started. It takes none of the tab's names.
+const addon=process.env.ADDON?await loadAddon(process.env.ADDON,launched,new Set([...own,'addon','result','input','perf','relay','relay-stats','sync','shot','favicon.ico','packages']),{manual,world:process.env.WORLD}):null;
+// What each kind of file is served as, by its name's ending.
+const types=new Map(Object.entries({js:'text/javascript',mjs:'text/javascript',wasm:'application/wasm',html:'text/html',css:'text/css',json:'application/json',svg:'image/svg+xml',png:'image/png',txt:'text/plain'}));
+// The place the tab loads: WORLD names another file than the usual one, or the add-on does.
+const fixture=process.env.WORLD||addon?.world||fileURLToPath(new URL('../fixtures/xget.rbxl',import.meta.url));
 const server=createServer((req,res)=>{
  const url=new URL(req.url,origin);
- const path=url.pathname.slice(1)||'index.html';
+ // An add-on's page is asked for by its address and is a file of the add-on's.
+ const page=addon?.page(url.pathname.slice(1));
+ const path=page||url.pathname.slice(1)||'index.html';
  // Who may ask: this server under its own name (not another site's name pointed at this machine), and its own
- // page. Another site can send its visitor to the page, as a link does; it gets nothing else, its own requests
+ // pages. Another site can send its visitor to a page, as a link does; it gets nothing else, its own requests
  // refused whether the browser names their origin or only says they come from elsewhere.
- const elsewhere=req.headers['sec-fetch-site']==='cross-site',visit=req.headers['sec-fetch-mode']==='navigate'&&path==='index.html';
+ const elsewhere=req.headers['sec-fetch-site']==='cross-site',visit=req.headers['sec-fetch-mode']==='navigate'&&(path==='index.html'||page);
  if(req.headers.host!==origin.slice(7)||req.headers.origin&&req.headers.origin!==origin||elsewhere&&!visit){res.writeHead(403).end();return}
+ const whole=done=>{const parts=[];req.on('data',b=>parts.push(b));req.on('end',()=>done(Buffer.concat(parts)))};
+ // What the add-on answers itself, then what the page and the worker are told of it.
+ if(addon?.route(req,res,{path,url,whole,origin}))return;
+ if(path==='addon'){res.setHeader('Content-Type','application/json');res.end(JSON.stringify(addon?.manifest||{}));return}
  if(path==='result'&&req.method==='POST'){
  let data='';req.on('data',b=>data+=b);req.on('end',()=>{console.log(data);res.end('ok');if(!manual)close(data.includes('"failure"')?1:0)});return}
- const whole=done=>{const parts=[];req.on('data',b=>parts.push(b));req.on('end',()=>done(Buffer.concat(parts)))};
  // A test's page asks here for input the browser itself delivers, as a player's would be (`input` below).
  if(path==='input'&&req.method==='POST'&&!manual){whole(body=>Promise.resolve().then(()=>input(JSON.parse(body))).then(()=>res.end('ok'),e=>res.writeHead(500).end(String(e))));return}
  // What a played page measured (perf.js), a line each time it tells: kept for a session someone plays by hand.
@@ -43,15 +56,18 @@ const server=createServer((req,res)=>{
  // What the canvas showed, as a PNG, for a run asked to keep it (?shot): SHOT names the file.
  if(path==='shot'&&req.method==='POST'){
  whole(png=>{writeFileSync(process.env.SHOT||'shot.png',png);res.end('ok')});return}
- if(!['index.html','worker.js','browser.js','browser.wasm','world','draw.js','draw_bg.wasm','play.js','perf.js','sound.js','prompt.luau','fall.luau','drive.luau','dash.luau','ignite.luau','insert.luau','align.luau','slide.luau','still.luau','pose.luau','jump.luau','sound.luau','bare.luau','view.luau','probe.luau','skin.luau','probe'].includes(path)){res.writeHead(404).end();return}
+ const added=!own.includes(path)&&addon?.file(path);
+ if(!own.includes(path)&&!added){res.writeHead(404).end();return}
  if(process.argv[2]?.includes('bridge')){
  res.setHeader('Cross-Origin-Opener-Policy','same-origin');
  res.setHeader('Cross-Origin-Embedder-Policy','require-corp');
  }
  res.setHeader('Cache-Control','no-store');
  res.setHeader('Cross-Origin-Resource-Policy','same-origin');
- res.setHeader('Content-Security-Policy',"default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'");
- res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':path.endsWith('wasm')?'application/wasm':path.endsWith('html')?'text/html':'application/octet-stream');
+ // The tab may frame an add-on's page; nothing else may frame any of them.
+ res.setHeader('Content-Security-Policy',"default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data:; frame-ancestors "+(page?"'self'":"'none'"));
+ res.setHeader('Content-Type',types.get(path.split('.').pop())||'application/octet-stream');
+ if(added){res.end(added);return}
  if(path==='browser.wasm')res.setHeader('Content-Encoding','gzip');
  const variant=process.argv[2]||'';
  const binary=variant.includes('compact')?'compact':variant.includes('small')?'small':'browser';
@@ -86,7 +102,7 @@ async function input({method,params}){
  return (method,params)=>new Promise((done,failed)=>{const id=++last;waiting.set(id,answer=>answer.error?failed(Error(answer.error.message)):done(answer.result));socket.send(JSON.stringify({id,method,params}))});
  })();
  return (await debug)(method,params)}
-function close(code){clearTimeout(timer);process.exitCode=code;server.close();server.closeAllConnections();chrome?.kill()}
+function close(code){addon?.close();clearTimeout(timer);process.exitCode=code;server.close();server.closeAllConnections();chrome?.kill()}
 process.on('SIGINT',()=>close(130));process.on('SIGTERM',()=>close(143));
 if(!manual){
  profile=mkdtempSync('./chrome-');

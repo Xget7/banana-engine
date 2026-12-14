@@ -191,6 +191,18 @@ const tests={
  const done=spawnSync(process.execPath,['--test','roblox.test.mjs'],{cwd:here,encoding:'utf8'});
  assert.equal(done.status,0,done.stdout.split('\n').filter(line=>line.startsWith('✖')).join(' ')||'exit '+done.status);
  return done.stdout.match(/pass (\d+)/)[1]+' commands hold'},
+ // An add-on (addon.mjs; here addon-check): what the server serves of it (addon.test.mjs), and in a played place its
+ // scripts run on both sides, its page fires its event with plain values and asks its own route, a key it keeps stays
+ // from the game, and an event it does not name is refused.
+ addon(){
+ const done=spawnSync(process.execPath,['--test','addon.test.mjs'],{cwd:here,encoding:'utf8'});
+ assert.equal(done.status,0,done.stdout.split('\n').filter(line=>line.includes('✖')).join(' ')||'exit '+done.status);
+ const r=run('addon','play-paced-addon-shot',{ADDON:'addon-check',WORLD:here+'baseplate.rbxlx'}),lines=said(r,'ADDON');
+ for(const line of ['server ran','client ran','fired string:values number:7 number:-2.5 boolean:true string:quote " bracket ]] slash \\ accent é string:styled','fired string:route string:pong','fired string:key string:KeyK','game heard J'])
+ assert(lines.includes(line),'the game never said ADDON '+line+': '+JSON.stringify(lines));
+ assert(!lines.includes('game heard K'),'a key the add-on kept reached the game');
+ assert(r.host.some(line=>line.startsWith('[addon] refused Nope')),'an event the add-on does not name was fired: '+JSON.stringify(r.host));
+ return done.stdout.match(/pass (\d+)/)[1]+' rules hold; scripts, page, route and keys work in play'},
  // The page a person opens to play, watched from outside (manual.mjs): it fills the window, walks and turns, and complains of nothing.
  manual(){
  // It checks the page of a server with no key, whatever this shell has.

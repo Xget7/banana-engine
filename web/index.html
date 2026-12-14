@@ -25,6 +25,11 @@ const result={agent:navigator.userAgent,isolated:crossOriginIsolated};
 const asked=new URLSearchParams(location.search),user=asked.get('user'),place=asked.get('place');
 const query=location.search.replace(/([?&])(user|place)=[^&]*&?/g,'$1');
 const report=async data=>{Object.assign(result,data);out.textContent=JSON.stringify(result,null,2);await fetch('/result',{method:'POST',body:out.textContent})};
+// What the server's add-on brings the page (addon.mjs): its title and styles here, its modules in play.js.
+const addon=fetch('addon').then(answer=>answer.json()).then(brought=>{
+ if(brought.title)document.title=brought.title;
+ for(const href of brought.styles||[])document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href}));
+ return brought});
 try {
  const adapter=await navigator.gpu?.requestAdapter();
  result.adapter=adapter&&[adapter.info.vendor,adapter.info.architecture,adapter.info.description,adapter.isFallbackAdapter,adapter.features.has('texture-compression-bc')];
@@ -37,7 +42,7 @@ try {
  else report(data)
  };
  if(/play|gpu/.test(query)&&!adapter) throw Error("WebGPU adapter unavailable");
- if(/play|gpu/.test(query)) await (await import('./play.js')).play(worker,result,report,query,user,place);
+ if(/play|gpu/.test(query)) await (await import('./play.js')).play(worker,result,report,query,user,place,await addon);
  else worker.postMessage({query,user,place});
 } catch(e){report({failure:String(e)})}
 </script>

@@ -3,6 +3,11 @@ const now=()=>performance.now();
 onmessage=async({data:{query,user,place,view}})=>{
 const r={};
 try{
+ // What an add-on brings the game (addon.mjs): the names of its events, and its scripts' sources, fetched meanwhile.
+ const text=name=>fetch(name).then(answer=>{if(!answer.ok)throw Error('the add-on\'s '+name+' could not be loaded: HTTP '+answer.status);return answer.text()});
+ const addonReady=fetch('addon').then(answer=>answer.json()).then(async({events=[],server=[],client=[]})=>({events:new Set(events),server:await Promise.all(server.map(text)),client:await Promise.all(client.map(text))}));
+ // Only a played place waits for it; elsewhere a failure to load it is no one's.
+ addonReady.catch(()=>{});
  const start=now();importScripts('browser.js');
  const bytes=await (await fetch('browser.wasm')).arrayBuffer();
  const t=now();
@@ -85,11 +90,24 @@ try{
  // The first packet is the whole scene; each one after is what changed since.
  const packet=()=>{const len=M._snapshot(), p=M._ptr()>>>0;return M.HEAPU8.slice(p,p+len).buffer};
  if(query.includes('play')){
+ const addon=await addonReady;
+ for(const source of addon.server)script(source,true);
  if(view)M._viewport(...view);
  // Without Roblox's scripts, the lab's own: WASD and a camera that follows from behind.
  if(!core)M._controls();
  // With them, Roblox's own interface is hidden unless the query says `chrome`.
  else if(!query.includes('chrome'))script(await (await fetch('bare.luau')).text(),false);
+ for(const source of addon.client)script(source,false);
+ // One of the add-on's events in ServerStorage, fired with the page's values: an event it names, and values written
+ // into the script as numbers, true or false, and text as its bytes escaped, so no value is ever Luau of its own.
+ // One refused is told with the host's lines.
+ const literal=value=>typeof value==='boolean'||typeof value==='number'&&Number.isFinite(value)?String(value)
+ :typeof value==='string'&&value.length<=1000?'"'+Array.from(new TextEncoder().encode(value),byte=>'\\'+String(byte).padStart(3,'0')).join('')+'"':undefined;
+ const fire=({event,args})=>{
+ const values=Array.isArray(args)&&args.length<=8?args.map(literal):[undefined];
+ if(!addon.events.has(event)){said.push('[addon] refused '+String(event).slice(0,40)+': not an event the add-on names');return}
+ if(values.includes(undefined)){said.push('[addon] refused '+event+': up to 8 values, each a number, true or false, or a text of up to 1000 characters');return}
+ script(`local event = game:GetService("ServerStorage"):FindFirstChild("${event}")\nif event and event:IsA("BindableEvent") then event:Fire(${values.join(', ')}) else warn("the add-on's event ${event} is not in ServerStorage") end`,true)};
  // What the game said while it started goes with the first frame.
  run(3);const early=logs();
  // What the player hears over the steps just run: 800 frames a step at 48 kHz, left and right interleaved.
@@ -118,6 +136,7 @@ try{
  else if('view' in d)M._viewport(...d.view);
  else if('profile' in d){if(M._profile){M._profile(1);profiling=true}}
  else if('script' in d)script(d.script,d.server);
+ else if('fire' in d)fire(d.fire);
  // The place file this tab loaded goes back to Roblox as a new version, through the server (sync.mjs);
  // the page hears how it went.
  else if('save' in d)fetch('sync/save'+(d.save.publish?'?publish=1':''),{method:'POST',body:world})

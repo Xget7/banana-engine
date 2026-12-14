@@ -1,6 +1,7 @@
 // `query` is the page's query without `user`, the Roblox name or id of who plays, and `place`, the id of the place
-// to pull from Roblox; `gpu` in it runs the first test this page had.
-export async function play(worker, result, report, query, user, place) {
+// to pull from Roblox; `gpu` in it runs the first test this page had. `addon` is what the server's add-on brings
+// (addon.mjs), of which the page runs the modules.
+export async function play(worker, result, report, query, user, place, addon={}) {
  const started=performance.now(),test=query.includes('gpu');
  const canvas=document.querySelector('canvas'), diagnostics=[];
  // Whether the game has drawn its first frame and takes input.
@@ -47,6 +48,20 @@ export async function play(worker, result, report, query, user, place) {
  speaker.connect(audio.destination);
  }catch(e){record('no sound: '+e)}
  const wake=()=>{if(audio&&audio.state==='suspended')audio.resume().catch(record)};
+ // The add-on's modules. Each one's attach(api) is given the page's means and may return hooks, which the page calls:
+ //   key(e)            a key going down while the game takes input: true keeps it from the game
+ //   read(logs, host)  each frame's lines from the game and from the host
+ //   frame(bytes)      each scene packet, before it is drawn
+ //   batch()           how many game steps run between two draws while it says so (one otherwise)
+ // A hook that throws is dropped, and what it threw goes with the page's complaints.
+ const hooks=[];
+ const api={worker,canvas,view,audio,query,user,place,ready:()=>ready,wake,
+ // One of the add-on's events in ServerStorage, fired with plain values (worker.js says which it takes).
+ fire:(event,...args)=>worker.postMessage({fire:{event,args}})};
+ for(const name of addon.page||[])try{hooks.push({name,...(await import('./'+name)).attach(api)})}catch(e){record('add-on '+name+': '+e);console.error(e)}
+ const ask=(hook,...args)=>hooks.map(h=>{
+ if(typeof h[hook]!=='function')return;
+ try{return h[hook](...args)}catch(e){record('add-on '+h.name+' '+hook+': '+e);console.error(e);delete h[hook]}});
  // The worklet's own count of what it played, for a paced test's report.
  const played=()=>speaker?new Promise(done=>{speaker.port.onmessage=({data})=>done({...data,state:audio.state});speaker.port.postMessage('report');setTimeout(()=>done({state:audio.state,silent:true}),500)}):Promise.resolve({state:'none'});
  // Every key goes to the game by its code; the host knows which ones Roblox names.
@@ -93,12 +108,13 @@ export async function play(worker, result, report, query, user, place) {
  if(down)held.add(code);else if(!held.delete(code))return;
  flush();worker.postMessage({key:code,down})}
  onkeydown=e=>{
- // A key pressed on one of the page's own buttons is the button's.
- if(e.target instanceof HTMLButtonElement)return;
+ // A key pressed in one of the page's own controls (a button, a field, an add-on's panel) is the control's.
+ if(e.target instanceof Element&&e.target!==document.body&&e.target!==canvas)return;
  // Shortcuts stay the browser's. macOS sends no keyup for a key pressed with Command, so it would stick.
  const shortcut=e.metaKey||e.ctrlKey||/^F\d+$/.test(e.code);
  if(!shortcut)e.preventDefault();
  wake();
+ if(ready&&ask('key',e).includes(true))return;
  if(!e.metaKey||e.code.startsWith('Meta'))key(e.code,true)};
  onkeyup=e=>key(e.code,false);
  let busy=true,prev=0,debt=0,n=0,steps=0;
@@ -174,6 +190,9 @@ export async function play(worker, result, report, query, user, place) {
  // `both` in the query runs it on the server as well, and `end=<n>` lets it run to step n.
  probe:{script:'probe.luau',both:query.includes('both'),at:240,says:'PROBE',keys:[],end:+(query.match(/end=(\d+)/)||[])[1]||300},
  mouse:{keys:[],acts:[[120,{mouse:[480,270]}],[121,{button:2,down:true}],[150,{motion:[240,0]}],[180,{button:2,down:false}],[210,{wheel:-4}]],end:300},
+ // The add-on check's (run it with ADDON=addon-check): its scripts and page do their part, J reaches the game and K,
+ // which the add-on keeps, does not.
+ addon:{says:'ADDON',keys:[[200,'KeyJ',true],[205,'KeyJ',false],[220,'KeyK',true],[225,'KeyK',false]],end:300,needs:'ADDON fired string:key'},
  };
  const paced=query.includes('paced')&&tests[Object.keys(tests).find(name=>query.includes(name))||'walk'];
  const source=paced.script&&await (await fetch(paced.script)).text(),said=[];
@@ -199,7 +218,8 @@ export async function play(worker, result, report, query, user, place) {
  const t=performance.now();
  if(prev)debt=Math.min(4,debt+(t-prev)*.06);
  prev=t;
- if(!busy&&debt>=1){const advance=Math.floor(debt);debt-=advance;busy=true;steps+=advance;flush();asked=t;advanced=advance;worker.postMessage({advance,check:paced&&steps>=paced.end})}
+ const batch=Math.max(1,...ask('batch').filter(Number.isInteger));
+ if(!busy&&debt>=batch){const advance=Math.floor(debt);debt-=advance;busy=true;steps+=advance;flush();asked=t;advanced=advance;worker.postMessage({advance,check:paced&&steps>=paced.end})}
  };
  const tick=t=>{
  if(document.hidden)return;
@@ -227,6 +247,7 @@ export async function play(worker, result, report, query, user, place) {
  if(data.failure)return fail(data.failure);
  if(data.saved)return saved(data.saved);
  const f=new Uint8Array(data.buffer);
+ ask('frame',f);
  const t=performance.now();const changed=view.frame(f,steps/60);n++;const cam=[...view.camera()];
  // Where a frame's time went: the worker's steps, its packet, and the page's draw; the slowest of each, and the bytes.
  const cost=[...(data.ms||[0,0]),performance.now()-t,f.byteLength];
@@ -242,6 +263,7 @@ export async function play(worker, result, report, query, user, place) {
  heard.frames+=data.sound.length/2;for(const sample of data.sound)heard.peak=Math.max(heard.peak,Math.abs(sample));
  if(speaker&&audio.state==='running'){heard.sent+=data.sound.length/2;speaker.port.postMessage(data.sound,[data.sound.buffer])}}
  for(const line of data.host||[])if(!line.startsWith('[host] request')||query.includes('requests'))if(host.length<400)host.push(line);
+ ask('read',data.logs||[],data.host||[]);
  if(n===1){ready=true;result.initial={startupToSubmitMs:performance.now()-started,changed,cam,submitMs:performance.now()-t,bytes:f.byteLength,loadMs:data.load,boot:data.boot};hint.textContent='WASD to move · Space to jump · right-drag to look · wheel to zoom';setTimeout(()=>hint.classList.add('gone'),10000);if(!test)sync()}
  if(!test){hold(data.pointer);
  // For a paced test's report: the camera twice a second, and each change in how the game holds and shows the mouse.
