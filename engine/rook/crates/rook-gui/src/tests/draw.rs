@@ -192,6 +192,114 @@ fn big_screen_text_draws_from_distance_fields() {
     assert_eq!(fields(&drawn(&mut gui, &dom)), [false, false, true, true]);
 }
 
+/// On a display with two pixels to each of the GUI's, small text's masks
+/// are made at the display's pixels: as big on the screen as at one, each
+/// on a whole display pixel, and an outline stays under its glyph as the
+/// text moves a fraction of a pixel. The size fields start from is the
+/// size as drawn on the display. A new density is a new look; one that
+/// can't be is ignored. Needs the install's fonts.
+#[test]
+fn small_text_is_drawn_at_the_display_density() {
+    let Some(config) = installed() else {
+        return;
+    };
+    let (mut dom, player_gui) = client();
+    let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
+    let label = child(
+        &mut dom,
+        "TextLabel",
+        screen,
+        &[
+            ("Size", udim2(0.0, 400, 0.0, 100)),
+            ("Text", Value::String("Ab".into())),
+            // 15 pixels a line: 30 on the display, under fields' 34.
+            ("TextSize", Value::Float32(10.0)),
+            ("TextStrokeTransparency", Value::Float32(0.0)),
+            ("BackgroundTransparency", Value::Float32(1.0)),
+        ],
+    );
+    set_enum(&mut dom, label, "Font", "SourceSans");
+    let mut gui = Gui::default();
+    gui.set_content(std::sync::Arc::new(rook_content::Resolver::new(config)));
+    // The label's left edge `x` GUI pixels in; its glyphs and their
+    // outlines, in order.
+    type Drawn = (Vec<GuiQuad>, Vec<GuiQuad>);
+    let at = |gui: &mut Gui, dom: &mut Dom, x: f32| -> Drawn {
+        set(dom, label, "Position", udim2(x / 1561.0, 0, 0.0, 10));
+        gui.sync(dom);
+        let quads = drawn(gui, dom);
+        let glyph = |q: &&GuiQuad| matches!(&q.paint, Paint::Glyph(_));
+        let outline = |q: &&GuiQuad| matches!(&q.paint, Paint::Outline(..));
+        let glyphs = quads.iter().filter(glyph).cloned().collect();
+        (glyphs, quads.iter().filter(outline).cloned().collect())
+    };
+    let mask = |q: &GuiQuad| match &q.paint {
+        Paint::Glyph(m) => m.clone(),
+        other => panic!("not a glyph: {other:?}"),
+    };
+    let one = at(&mut gui, &mut dom, 100.0);
+    let generation = gui.generation();
+    gui.set_density(2.0);
+    assert_ne!(gui.generation(), generation, "a new density draws again");
+    let two = at(&mut gui, &mut dom, 100.0);
+    assert_eq!((one.0.len(), two.0.len()), (2, 2));
+    for (a, b) in one.0.iter().zip(&two.0) {
+        let (ma, mb) = (mask(a), mask(b));
+        assert!(!mb.distance, "30 display pixels are still masks");
+        let pixels = Vec2::new(mb.width as f32, mb.height as f32);
+        assert_eq!(b.size * 2.0, pixels, "a mask pixel to each display pixel");
+        let twice = Vec2::new(ma.width as f32, ma.height as f32) * 2.0;
+        assert!(
+            (pixels - twice).abs().max_element() <= 3.0,
+            "made at the display's size: {pixels} for {twice}"
+        );
+        assert!(
+            (b.center - a.center).abs().max_element() <= 1.0
+                && (b.size - a.size).abs().max_element() <= 1.5,
+            "as big and where it was: {b:?} for {a:?}"
+        );
+        let corner = (b.center - b.size * 0.5) * 2.0;
+        assert!(
+            corner.abs_diff_eq(corner.round(), 1e-3),
+            "on whole display pixels: {corner}"
+        );
+    }
+    // The text moved by quarters of a pixel: its glyphs snap to the
+    // display's pixels, and their outlines with them.
+    let under = |(glyphs, outlines): &Drawn| -> Vec<Vec2> {
+        glyphs
+            .iter()
+            .zip(outlines)
+            .map(|(g, o)| o.center - g.center)
+            .collect()
+    };
+    let first = under(&two);
+    for step in 1..4 {
+        let moved = at(&mut gui, &mut dom, 100.0 + step as f32 * 0.25);
+        for (got, want) in under(&moved).iter().zip(&first) {
+            assert!(
+                got.abs_diff_eq(*want, 1e-3),
+                "outline off its glyph by {} after moving {step}/4 of a pixel",
+                *got - *want
+            );
+        }
+    }
+    // 21 pixels a line, 42 on the display: from fields; masks at one.
+    set(&mut dom, label, "TextSize", Value::Float32(14.0));
+    let fields = |gui: &mut Gui, dom: &mut Dom| -> Vec<bool> {
+        let (glyphs, _) = at(gui, dom, 100.0);
+        glyphs.iter().map(|q| mask(q).distance).collect()
+    };
+    assert_eq!(fields(&mut gui, &mut dom), [true, true]);
+    gui.set_density(1.0);
+    assert_eq!(fields(&mut gui, &mut dom), [false, false]);
+    let generation = gui.generation();
+    for same_or_none in [1.0, 0.0, -1.0, f32::NAN, f32::INFINITY] {
+        gui.set_density(same_or_none);
+        assert_eq!(gui.generation(), generation, "density {same_or_none}");
+    }
+}
+
 /// A UICorner rounds the object's own quads and drops its border, a
 /// UIGradient colors them, a UIStroke is a band over them, and a
 /// CanvasGroup draws what it holds into its own quads, from its top left.

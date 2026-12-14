@@ -73,9 +73,11 @@ impl Gui {
         fresh.sort_unstable();
         let missing: Vec<InstanceId> = fresh.iter().map(|&i| self.world_drawn[i].gui).collect();
         let focus = self.drawn_focus();
+        // World text is drawn from distance fields, at no one density.
         let mut text = draw::Text {
             fonts: &mut self.fonts,
             glyphs: &mut self.glyphs,
+            density: 1.0,
         };
         let drawn = draw::world(
             dom,

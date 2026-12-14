@@ -8,16 +8,16 @@ use crate::draw::Text;
 use crate::layout::Placed;
 use crate::text::{FIELD_PX, PlacedGlyph, TextBlock};
 
-/// Screen text this big or bigger, in pixels as drawn, is drawn from
-/// distance fields; smaller text from masks at its size. Inference from
-/// Roblox's flags (docs/behavior/gui/text.md#drawing): SDF fonts are on,
-/// with a bitmap fallback threshold of 34.
+/// Screen text this big or bigger, in the display's pixels as drawn, is
+/// drawn from distance fields; smaller text from masks at its size.
+/// Inference from Roblox's flags (docs/behavior/gui/text.md#drawing): SDF
+/// fonts are on, with a bitmap fallback threshold of 34.
 const FIELDS_FROM: f32 = 34.0;
 
 /// Glyphs are drawn from distance fields, which stay sharp at any size,
 /// when `world` or [`FIELDS_FROM`] says so; otherwise from masks at the
-/// size they're drawn. A UIStroke's `outline` (color, width) takes the
-/// place of the text's own stroke.
+/// size they're drawn on the display. A UIStroke's `outline` (color,
+/// width) takes the place of the text's own stroke.
 pub(in crate::draw) fn emit(
     block: &TextBlock,
     (p, clip): (Placed, [f32; 4]),
@@ -26,8 +26,10 @@ pub(in crate::draw) fn emit(
     text: &mut Text<'_>,
     out: &mut Vec<GuiQuad>,
 ) {
+    let fields =
+        |g: &PlacedGlyph, text: &Text<'_>| world || g.px * p.scale * text.density >= FIELDS_FROM;
     let glyph = |g: &PlacedGlyph, nudge, color, text: &mut Text<'_>, out: &mut Vec<GuiQuad>| {
-        let quad = if world || g.px * p.scale >= FIELDS_FROM {
+        let quad = if fields(g, text) {
             field_glyph(g, p, nudge, color, clip, text)
         } else {
             glyph(g, p, nudge, color, clip, text)
@@ -58,11 +60,12 @@ pub(in crate::draw) fn emit(
         // its transparency, the glyph's field grown by its thickness, not
         // copies that darken where they overlap.
         if let Some((color, thickness)) = stroke.filter(|(c, _)| c[3] > 0.0) {
-            // Under a mask glyph, on the whole pixel that glyph sits on.
-            let masked = !(world || g.px * p.scale >= FIELDS_FROM) && p.rotation == 0.0;
+            // Under a mask glyph, on the whole display pixel that glyph
+            // sits on.
+            let masked = !fields(g, text) && p.rotation == 0.0;
             let pen = p.screen_point(g.pen);
             let snap = if masked {
-                pen.round() - pen
+                on_pixels(pen, text.density) - pen
             } else {
                 Vec2::ZERO
             };
@@ -83,8 +86,16 @@ pub(in crate::draw) fn emit(
     }
 }
 
-/// One glyph, its pen moved `nudge` screen pixels. Unturned text sits on
-/// whole pixels, as Roblox's does (Inference: it looks crisp in Studio).
+/// `at`, in GUI pixels, moved to the nearest whole pixel of a display
+/// with `density` of them to each GUI pixel.
+fn on_pixels(at: Vec2, density: f32) -> Vec2 {
+    (at * density).round() / density
+}
+
+/// One glyph, its pen moved `nudge` screen pixels, from a mask made at
+/// the display's pixels: one mask pixel to each of them. Unturned text
+/// sits on whole display pixels, as Roblox's does (Inference: it looks
+/// crisp in Studio).
 fn glyph(
     g: &PlacedGlyph,
     p: Placed,
@@ -93,11 +104,14 @@ fn glyph(
     clip: [f32; 4],
     text: &mut Text<'_>,
 ) -> Option<GuiQuad> {
-    let raster = text.glyphs.get(text.fonts, g.face, g.id, g.px * p.scale)?;
-    let size = Vec2::new(raster.mask.width as f32, raster.mask.height as f32);
-    let corner = Vec2::new(raster.left, raster.top);
+    let d = text.density;
+    let raster = text
+        .glyphs
+        .get(text.fonts, g.face, g.id, g.px * p.scale * d)?;
+    let size = Vec2::new(raster.mask.width as f32, raster.mask.height as f32) / d;
+    let corner = Vec2::new(raster.left, raster.top) / d;
     let center = if p.rotation == 0.0 {
-        let pen = (p.screen_point(g.pen) + nudge).round();
+        let pen = on_pixels(p.screen_point(g.pen) + nudge, d);
         pen + corner + size * 0.5
     } else {
         let local = g.pen + (corner + size * 0.5 + nudge) / p.scale;

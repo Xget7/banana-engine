@@ -26,6 +26,8 @@ use crate::order::{self, Clip, Stacked};
 pub(crate) struct Text<'a> {
     pub(crate) fonts: &'a mut crate::text::Fonts,
     pub(crate) glyphs: &'a mut crate::text::Glyphs,
+    /// The display's pixels to each GUI pixel ([`crate::Gui::set_density`]).
+    pub(crate) density: f32,
 }
 
 pub(crate) use objects::image::all_images;
@@ -257,6 +259,7 @@ impl Gui {
         let mut text = draw::Text {
             fonts: &mut self.fonts,
             glyphs: &mut self.glyphs,
+            density: self.density,
         };
         let (layout, messages) = (&self.layout, &self.messages);
         (self.screen).draw(dom, layout, (&mut text, &mut self.images), focus, messages)

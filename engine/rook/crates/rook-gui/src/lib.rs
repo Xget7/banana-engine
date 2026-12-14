@@ -170,6 +170,8 @@ pub struct Gui {
     fonts: text::Fonts,
     glyphs: text::Glyphs,
     images: images::Images,
+    /// The display's pixels to each GUI pixel ([`Gui::set_density`]).
+    density: f32,
 }
 
 impl Default for Gui {
@@ -212,6 +214,7 @@ impl Default for Gui {
             fonts: text::Fonts::default(),
             glyphs: text::Glyphs::default(),
             images: images::Images::default(),
+            density: 1.0,
         }
     }
 }
@@ -222,6 +225,22 @@ impl Gui {
     pub fn set_content(&mut self, resolver: Arc<rook_content::Resolver>) {
         self.fonts.set_resolver(resolver);
         self.screen_changed();
+    }
+
+    /// How many of the display's pixels the screen's GUI is drawn at to
+    /// each of its own: 2 on a display with twice the pixels a side, where
+    /// the GUI is laid out at the same size and the renderer draws it
+    /// sharper. Every size and position stays in GUI pixels; small text's
+    /// masks are made at the display's pixels, so they land one to one on
+    /// them. 1 until set; a density that isn't a positive number is
+    /// ignored. A new one draws the screen again.
+    pub fn set_density(&mut self, density: f32) {
+        if !(density.is_finite() && density > 0.0) || density == self.density {
+            return;
+        }
+        self.density = density;
+        self.laid_out += 1;
+        self.screen.forget();
     }
 
     /// Everything lays out again, on the screen as it is now.

@@ -121,10 +121,12 @@ small caps are drawn as capitals (Approximation).
   100; its UI pixel shader has a bitmap mode and a distance field mode
   ([world GUI](world.md#drawing)). Inference: screen text 34 pixels or
   bigger is drawn from distance fields, smaller from bitmaps. Rook does
-  so, by the size drawn (UIScales count); world GUI text always uses
-  fields. Not yet: the deny list.
+  so, by the size drawn on the display (UIScales count, and so does a
+  display with more pixels to each GUI pixel, `Gui::set_density`);
+  world GUI text always uses fields. Not yet: the deny list.
 - Bitmap glyphs are drawn from their outlines (unhinted) into an 8-bit
-  atlas at their size, on whole pixels unless the object is turned;
+  atlas at their size on the display, on whole display pixels unless
+  the object is turned;
   field glyphs are stretched from one field per glyph. Either is drawn
   over the object's background and clipped with it, in `TextColor3` at
   `TextTransparency`.
