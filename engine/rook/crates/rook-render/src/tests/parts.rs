@@ -431,6 +431,9 @@ fn far_meshes_draw_their_lower_level() {
         meshes: FxHashMap::from_iter([(mesh, Arc::new(two))]),
         ..Scene::default()
     });
+    // Both files up before the first frame, whose budget of time may let
+    // only the mesh go up on a busy machine and leave the decal unplaced.
+    r.finish_uploads();
     let mut triangles = |z: f32| {
         let camera = Camera::look_at(Vec3::new(0.0, 0.0, z), Vec3::ZERO);
         r.render_to_image(16, 16, &camera).unwrap();
