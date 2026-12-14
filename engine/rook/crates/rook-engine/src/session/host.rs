@@ -74,11 +74,16 @@ pub enum ToServer {
     /// The player's character got up from a seat here (a jump, `Sit`
     /// turned off): the server removes the seat's weld, as Roblox's
     /// server does when the client says so.
-    LeaveSeat { seat: InstanceId },
+    LeaveSeat {
+        seat: InstanceId,
+    },
     /// How the player drives the VehicleSeat its character sits in: its
     /// `ThrottleFloat` and `SteerFloat`, which the server's scripts read
     /// (creator-docs VehicleSeat).
-    Drive { seat: InstanceId, controls: [f32; 2] },
+    Drive {
+        seat: InstanceId,
+        controls: [f32; 2],
+    },
     /// Where the client's simulation put an assembly it owns (its
     /// character, or what a script made it the owner of): the root part,
     /// which the rest of the assembly follows.

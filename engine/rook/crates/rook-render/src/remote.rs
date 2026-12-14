@@ -129,8 +129,7 @@ impl RemoteScene {
         patch.highlights = highlights.then(|| scene.highlights.clone());
         patch.post = post.then_some(scene.post);
         patch.lights = (full || !changes.lights.is_empty()).then(|| scene.lights.clone());
-        patch.viewports =
-            (full || !changes.viewports.is_empty()).then(|| scene.viewports.clone());
+        patch.viewports = (full || !changes.viewports.is_empty()).then(|| scene.viewports.clone());
         let all = EffectSlots {
             emitters: every(scene.emitters.len()),
             beams: every(scene.beams.len()),

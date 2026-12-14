@@ -208,8 +208,8 @@ pub(crate) fn keep(lua: &Lua) {
             };
             // Measured: one seat holds one Humanoid, one Humanoid sits in
             // one seat.
-            let taken = (w.seats.sitting.values())
-                .any(|o| o.seat == s.seat || o.humanoid == s.humanoid);
+            let taken =
+                (w.seats.sitting.values()).any(|o| o.seat == s.seat || o.humanoid == s.humanoid);
             if !taken {
                 began(w, weld, s)?;
             }
@@ -226,7 +226,10 @@ pub(crate) fn keep(lua: &Lua) {
 /// half the seat, half the root and [`UNDER_R6`] or [`UNDER_R15`] above
 /// the seat's center.
 fn frames(dom: &Dom, seat: InstanceId, humanoid: InstanceId, root: InstanceId) -> (CFrame, CFrame) {
-    let half = |part| dom.vector3_property(part, "Size").map_or(0.5, |s| s.y / 2.0);
+    let half = |part| {
+        dom.vector3_property(part, "Size")
+            .map_or(0.5, |s| s.y / 2.0)
+    };
     let r15 = dom.enum_item_property(humanoid, "RigType") == Some("R15");
     let under = if r15 { UNDER_R15 } else { UNDER_R6 };
     let at = |y| CFrame {
@@ -273,8 +276,8 @@ fn vacate(lua: &Lua, weld: InstanceId, s: Sitting) {
 fn takes(w: &World, seat: InstanceId, humanoid: InstanceId) -> bool {
     let dom = &w.dom;
     let taken = (w.seats.sitting.values()).any(|s| s.seat == seat || s.humanoid == humanoid);
-    let cooling = (w.seats.left.get(&(humanoid, seat)))
-        .is_some_and(|&at| w.scheduler.now() - at < COOLDOWN);
+    let cooling =
+        (w.seats.left.get(&(humanoid, seat))).is_some_and(|&at| w.scheduler.now() - at < COOLDOWN);
     dom.bool_property(seat, "Disabled") != Some(true)
         && !taken
         && !cooling
@@ -355,8 +358,7 @@ pub(super) fn stood_up(lua: &Lua, humanoid: InstanceId) {
 pub(crate) fn left_by(lua: &Lua, player: InstanceId, seat: InstanceId) {
     let found = with_world(lua, |w| {
         let character = w.dom.ref_property(player, "Character")?;
-        (w.seats)
-            .held(|s| s.seat == seat && w.dom.parent(s.humanoid) == Some(character))
+        (w.seats).held(|s| s.seat == seat && w.dom.parent(s.humanoid) == Some(character))
     });
     if let Some((weld, s)) = found {
         vacate(lua, weld, s);

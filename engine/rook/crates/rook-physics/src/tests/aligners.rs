@@ -58,9 +58,21 @@ fn pair(dom: &mut Dom) -> (InstanceId, InstanceId, InstanceId, InstanceId) {
 fn the_enums_these_tests_set_mean_what_they_say() {
     let mut dom = Dom::new();
     let (_, _, a0, a1) = pair(&mut dom);
-    let align = constrain(&mut dom, "AlignPosition", a0, Some(a1), &[("Mode", Value::Enum(0))]);
+    let align = constrain(
+        &mut dom,
+        "AlignPosition",
+        a0,
+        Some(a1),
+        &[("Mode", Value::Enum(0))],
+    );
     assert_eq!(dom.enum_item_property(align, "Mode"), Some("OneAttachment"));
-    let turn = constrain(&mut dom, "AlignOrientation", a0, Some(a1), &[("Mode", Value::Enum(0))]);
+    let turn = constrain(
+        &mut dom,
+        "AlignOrientation",
+        a0,
+        Some(a1),
+        &[("Mode", Value::Enum(0))],
+    );
     assert_eq!(dom.enum_item_property(turn, "Mode"), Some("OneAttachment"));
     let drive = constrain(
         &mut dom,
@@ -72,10 +84,19 @@ fn the_enums_these_tests_set_mean_what_they_say() {
             ("RelativeTo", Value::Enum(0)),
         ],
     );
-    assert_eq!(dom.enum_item_property(drive, "VelocityConstraintMode"), Some("Line"));
-    assert_eq!(dom.enum_item_property(drive, "RelativeTo"), Some("Attachment0"));
+    assert_eq!(
+        dom.enum_item_property(drive, "VelocityConstraintMode"),
+        Some("Line")
+    );
+    assert_eq!(
+        dom.enum_item_property(drive, "RelativeTo"),
+        Some("Attachment0")
+    );
     set(&mut dom, drive, "VelocityConstraintMode", Value::Enum(1));
-    assert_eq!(dom.enum_item_property(drive, "VelocityConstraintMode"), Some("Plane"));
+    assert_eq!(
+        dom.enum_item_property(drive, "VelocityConstraintMode"),
+        Some("Plane")
+    );
 }
 
 #[test]
@@ -126,7 +147,13 @@ fn align_position_keeps_to_its_speed_and_force() {
     let mut dom = Dom::new();
     weightless(&mut dom);
     let (slow, _, a0, a1) = pair(&mut dom);
-    constrain(&mut dom, "AlignPosition", a0, Some(a1), &[("MaxVelocity", Value::Float32(2.0))]);
+    constrain(
+        &mut dom,
+        "AlignPosition",
+        a0,
+        Some(a1),
+        &[("MaxVelocity", Value::Float32(2.0))],
+    );
     let weak = block(&mut dom, Vec3::new(0.0, 1000.0, 20.0), false);
     let w0 = attachment(&mut dom, weak, CFrame::IDENTITY);
     constrain(
@@ -187,8 +214,16 @@ fn align_position_pulls_at_its_attachment_unless_told_the_center() {
         let free = cube(&mut dom, 0.0);
         let post = block(&mut dom, Vec3::new(10.0, 1000.0, 0.0), true);
         set(&mut dom, post, "CanCollide", Value::Bool(false));
-        let a0 = attachment(&mut dom, free, CFrame::from_position(Vec3::new(0.0, 0.0, 1.0)));
-        let a1 = attachment(&mut dom, post, CFrame::from_position(Vec3::new(0.0, 0.0, 1.0)));
+        let a0 = attachment(
+            &mut dom,
+            free,
+            CFrame::from_position(Vec3::new(0.0, 0.0, 1.0)),
+        );
+        let a1 = attachment(
+            &mut dom,
+            post,
+            CFrame::from_position(Vec3::new(0.0, 0.0, 1.0)),
+        );
         constrain(
             &mut dom,
             "AlignPosition",
@@ -224,13 +259,19 @@ fn a_rigid_align_position_arrives_at_once() {
             "AlignPosition",
             a0,
             Some(a1),
-            &[("RigidityEnabled", Value::Bool(true)), ("MaxForce", Value::Float32(1.0))],
+            &[
+                ("RigidityEnabled", Value::Bool(true)),
+                ("MaxForce", Value::Float32(1.0)),
+            ],
         );
         let mut physics = Physics::new();
         run(&mut physics, &mut dom, seconds);
         let cf = dom.cframe_property(free, "CFrame").unwrap();
         let at = cf.position + cf.rotation * Vec3::new(0.0, 0.0, off);
-        assert!(at.distance(Vec3::new(10.0, 1000.0, 0.0)) < 0.05, "{off} {at}");
+        assert!(
+            at.distance(Vec3::new(10.0, 1000.0, 0.0)) < 0.05,
+            "{off} {at}"
+        );
         if off == 0.0 {
             assert_eq!(velocity(&dom, free), Vec3::ZERO);
         }
@@ -336,7 +377,10 @@ fn a_rigid_align_orientation_arrives_at_once() {
         "AlignOrientation",
         a0,
         Some(a1),
-        &[("RigidityEnabled", Value::Bool(true)), ("MaxTorque", Value::Float32(1.0))],
+        &[
+            ("RigidityEnabled", Value::Bool(true)),
+            ("MaxTorque", Value::Float32(1.0)),
+        ],
     );
     let mut physics = Physics::new();
     run(&mut physics, &mut dom, FRAME);
@@ -354,7 +398,10 @@ fn linear_velocity_holds_a_velocity() {
         "LinearVelocity",
         a0,
         None,
-        &[("VectorVelocity", v3(3.0, 0.0, 0.0)), ("MaxForce", Value::Float32(1e6))],
+        &[
+            ("VectorVelocity", v3(3.0, 0.0, 0.0)),
+            ("MaxForce", Value::Float32(1e6)),
+        ],
     );
     let mut physics = Physics::new();
     run(&mut physics, &mut dom, FRAME);
@@ -362,7 +409,10 @@ fn linear_velocity_holds_a_velocity() {
     run(&mut physics, &mut dom, 1.0);
     // Along its vector, and not falling.
     let at = position(&dom, free);
-    assert!((at - Vec3::new(3.0 + 3.0 / 60.0, 1000.0, 0.0)).length() < 0.02, "{at}");
+    assert!(
+        (at - Vec3::new(3.0 + 3.0 / 60.0, 1000.0, 0.0)).length() < 0.02,
+        "{at}"
+    );
 }
 
 #[test]
@@ -431,7 +481,10 @@ fn linear_velocity_in_a_plane_drives_both_tangents() {
             ("VelocityConstraintMode", Value::Enum(1)),
             ("PrimaryTangentAxis", v3(1.0, 0.0, 0.0)),
             ("SecondaryTangentAxis", v3(0.0, 0.0, 1.0)),
-            ("PlaneVelocity", Value::Vector2(Vector2(glam::Vec2::new(2.0, -3.0)))),
+            (
+                "PlaneVelocity",
+                Value::Vector2(Vector2(glam::Vec2::new(2.0, -3.0))),
+            ),
             ("MaxForce", Value::Float32(1e6)),
         ],
     );

@@ -70,10 +70,7 @@ pub mod buffer {
 pub mod buffers {
     use super::{Buffer, Bytes, Deserialize, Deserializer, SerializeSeq, Serializer};
 
-    pub fn serialize<S: Serializer>(
-        buffers: &[Vec<u8>],
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
+    pub fn serialize<S: Serializer>(buffers: &[Vec<u8>], serializer: S) -> Result<S::Ok, S::Error> {
         let mut seq = serializer.serialize_seq(Some(buffers.len()))?;
         for bytes in buffers {
             seq.serialize_element(&Bytes(bytes))?;

@@ -7,9 +7,9 @@
 //! diffuse light"; docs/behavior/lighting/local-lights.md, "Shadows";
 //! docs/behavior/lighting/sun.md).
 
+use crate::Instant;
 use std::ops::Range;
 use std::time::Duration;
-use crate::Instant;
 
 use glam::{IVec2, IVec3, Mat3};
 

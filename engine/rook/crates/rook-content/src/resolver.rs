@@ -39,11 +39,11 @@ use crate::{ContentRef, Failure, FailureKind, Fetched, MaterialMap, SourceKind, 
 use cache::{Cache, Cached};
 use delivery::Delivery;
 pub(crate) use delivery::being_generated;
-#[cfg(target_os = "emscripten")]
-pub(crate) use web::without_blocking;
 use install::Install;
 use packages::Packages;
 use thumbnails::Thumbnails;
+#[cfg(target_os = "emscripten")]
+pub(crate) use web::without_blocking;
 
 pub use config::{ApiKey, Config, ProviderKind, parse_switch};
 

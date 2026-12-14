@@ -19,10 +19,20 @@ const SERVO: u32 = 2;
 /// an attachment at the cube's center turned `a1` and one in the same
 /// place on the base turned `a0`. They slide along the first's X axis.
 fn slider(dom: &mut Dom, class: &str, a0: CFrame, a1: CFrame) -> (InstanceId, InstanceId) {
-    let base = part(dom, Vec3::new(0.0, 1000.0, 0.0), Vec3::new(4.0, 1.0, 4.0), true);
+    let base = part(
+        dom,
+        Vec3::new(0.0, 1000.0, 0.0),
+        Vec3::new(4.0, 1.0, 4.0),
+        true,
+    );
     let cube = block(dom, Vec3::new(0.0, 1003.0, 0.0), false);
     let up = CFrame::from_position(Vec3::new(0.0, 3.0, 0.0));
-    let a0 = child(dom, "Attachment", base, &[("CFrame", Value::CFrame(up * a0))]);
+    let a0 = child(
+        dom,
+        "Attachment",
+        base,
+        &[("CFrame", Value::CFrame(up * a0))],
+    );
     let a1 = child(dom, "Attachment", cube, &[("CFrame", Value::CFrame(a1))]);
     let held = child(
         dom,
@@ -47,17 +57,28 @@ fn number(dom: &Dom, id: InstanceId, name: &str) -> f32 {
 
 /// How far the cube has turned about world Y.
 fn yaw(dom: &Dom, cube: InstanceId) -> f32 {
-    dom.cframe_property(cube, "CFrame").unwrap().to_orientation().1
+    dom.cframe_property(cube, "CFrame")
+        .unwrap()
+        .to_orientation()
+        .1
 }
 
 #[test]
 fn the_enum_these_tests_set_means_what_they_say() {
     let mut dom = Dom::new();
-    let (_, held) = slider(&mut dom, "CylindricalConstraint", CFrame::IDENTITY, CFrame::IDENTITY);
+    let (_, held) = slider(
+        &mut dom,
+        "CylindricalConstraint",
+        CFrame::IDENTITY,
+        CFrame::IDENTITY,
+    );
     set(&mut dom, held, "ActuatorType", Value::Enum(MOTOR));
     set(&mut dom, held, "AngularActuatorType", Value::Enum(SERVO));
     assert_eq!(dom.enum_item_property(held, "ActuatorType"), Some("Motor"));
-    assert_eq!(dom.enum_item_property(held, "AngularActuatorType"), Some("Servo"));
+    assert_eq!(
+        dom.enum_item_property(held, "AngularActuatorType"),
+        Some("Servo")
+    );
     // Unset, the rotation axis is the sliding one.
     assert_eq!(number(&dom, held, "InclinationAngle"), 0.0);
 }
@@ -66,7 +87,12 @@ fn the_enum_these_tests_set_means_what_they_say() {
 fn a_prismatic_constraint_holds_all_but_its_axis() {
     // Its axis level, the cube neither falls nor turns.
     let mut dom = Dom::new();
-    let (cube, held) = slider(&mut dom, "PrismaticConstraint", CFrame::IDENTITY, CFrame::IDENTITY);
+    let (cube, held) = slider(
+        &mut dom,
+        "PrismaticConstraint",
+        CFrame::IDENTITY,
+        CFrame::IDENTITY,
+    );
     let mut physics = Physics::new();
     run(&mut physics, &mut dom, 1.0);
     let at = position(&dom, cube);
@@ -100,7 +126,12 @@ fn a_prismatic_constraint_slides_to_its_limit() {
 #[test]
 fn a_prismatic_motor_and_servo() {
     let mut dom = Dom::new();
-    let (cube, held) = slider(&mut dom, "PrismaticConstraint", CFrame::IDENTITY, CFrame::IDENTITY);
+    let (cube, held) = slider(
+        &mut dom,
+        "PrismaticConstraint",
+        CFrame::IDENTITY,
+        CFrame::IDENTITY,
+    );
     set(&mut dom, held, "ActuatorType", Value::Enum(MOTOR));
     set(&mut dom, held, "Velocity", Value::Float32(3.0));
     set(&mut dom, held, "MotorMaxForce", Value::Float32(1e9));
@@ -114,7 +145,11 @@ fn a_prismatic_motor_and_servo() {
     // A weak motor speeds up by MotorMaxForce / mass.
     set(&mut dom, held, "MotorMaxForce", Value::Float32(5.6));
     set(&mut dom, held, "Velocity", Value::Float32(100.0));
-    let speed = |dom: &Dom| dom.vector3_property(cube, "AssemblyLinearVelocity").unwrap().x;
+    let speed = |dom: &Dom| {
+        dom.vector3_property(cube, "AssemblyLinearVelocity")
+            .unwrap()
+            .x
+    };
     let before = speed(&dom);
     run(&mut physics, &mut dom, 0.5);
     let gained = speed(&dom) - before;
@@ -182,14 +217,22 @@ fn a_cylindrical_constraint_turns_about_its_inclined_axis() {
     for (inclination, a1, way) in [(90.0, upright(), 1.0), (-90.0, upright().inverse(), -1.0)] {
         let mut dom = Dom::new();
         let (cube, held) = slider(&mut dom, "CylindricalConstraint", CFrame::IDENTITY, a1);
-        set(&mut dom, held, "InclinationAngle", Value::Float32(inclination));
+        set(
+            &mut dom,
+            held,
+            "InclinationAngle",
+            Value::Float32(inclination),
+        );
         set(&mut dom, held, "AngularActuatorType", Value::Enum(MOTOR));
         set(&mut dom, held, "AngularVelocity", Value::Float32(2.0));
         set(&mut dom, held, "MotorMaxTorque", Value::Float32(1e9));
         let mut physics = Physics::new();
         run(&mut physics, &mut dom, 0.5);
         let at = position(&dom, cube);
-        assert!((at - Vec3::new(0.0, 1003.0, 0.0)).length() < 0.02, "{inclination} {at}");
+        assert!(
+            (at - Vec3::new(0.0, 1003.0, 0.0)).length() < 0.02,
+            "{inclination} {at}"
+        );
         let turned = yaw(&dom, cube);
         assert!((turned - way).abs() < 0.05, "{inclination} {turned}");
         let read = number(&dom, held, "CurrentAngle");

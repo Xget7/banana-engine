@@ -11,11 +11,11 @@
 //! the GPU's is the one kept, as engines free a texture's CPU copy after
 //! upload (Unity unless a texture is marked readable, Unreal's bulk data).
 
+use crate::Instant;
 use std::collections::VecDeque;
 use std::hash::Hash;
 use std::sync::Arc;
 use std::time::Duration;
-use crate::Instant;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 

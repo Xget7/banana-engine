@@ -29,7 +29,10 @@ const WAITING_MESSAGE: &str = "the answer has not arrived yet";
 /// not its answer, and running it again later finds the request
 /// answered. Only a host with one thread leaves a request unanswered
 /// ([`rook_platform::network::Network::try_send`]).
-#[cfg_attr(not(target_os = "emscripten"), expect(dead_code, reason = "only a host with one thread asks this way"))]
+#[cfg_attr(
+    not(target_os = "emscripten"),
+    expect(dead_code, reason = "only a host with one thread asks this way")
+)]
 pub(crate) fn without_blocking<T>(resolve: impl FnOnce() -> T) -> (T, bool) {
     MAY_WAIT.set(true);
     WAITING.set(false);

@@ -82,10 +82,7 @@ impl GuiRamp {
 impl serde::Serialize for GuiRamp {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         #[derive(serde::Serialize)]
-        struct Ramp<'a>(
-            u64,
-            #[serde(with = "crate::byte_strings::buffer")] &'a [u8],
-        );
+        struct Ramp<'a>(u64, #[serde(with = "crate::byte_strings::buffer")] &'a [u8]);
         Ramp(self.key, self.texels.as_flattened()).serialize(serializer)
     }
 }
@@ -94,10 +91,7 @@ impl serde::Serialize for GuiRamp {
 impl<'de> serde::Deserialize<'de> for GuiRamp {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         #[derive(serde::Deserialize)]
-        struct Ramp(
-            u64,
-            #[serde(with = "crate::byte_strings::buffer")] Vec<u8>,
-        );
+        struct Ramp(u64, #[serde(with = "crate::byte_strings::buffer")] Vec<u8>);
         let Ramp(key, bytes) = serde::Deserialize::deserialize(deserializer)?;
         let texels: Vec<[u8; 4]> = bytes
             .chunks_exact(4)

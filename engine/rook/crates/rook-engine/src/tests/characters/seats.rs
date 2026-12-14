@@ -84,7 +84,10 @@ fn a_seat_takes_who_touches_it_and_a_jump_leaves_it() {
         server.iter().any(|l| l == "occupant nil nil false"),
         "{server:?}"
     );
-    assert!(client.iter().any(|l| l == "seated true Bench"), "{client:?}");
+    assert!(
+        client.iter().any(|l| l == "seated true Bench"),
+        "{client:?}"
+    );
     assert!(
         client.iter().any(|l| l == "sat true true Seated 2.00"),
         "{client:?}"
@@ -184,7 +187,10 @@ fn a_vehicle_seat_carries_its_driver() {
         frames(20)
         print("out", h.SeatPart, s.Throttle)"#;
     let (server, client) = play(setup, local, 4.0);
-    assert!(client.iter().any(|l| l == "driver true Seated"), "{client:?}");
+    assert!(
+        client.iter().any(|l| l == "driver true Seated"),
+        "{client:?}"
+    );
     assert!(server.iter().any(|l| l == "throttle 1 1"), "{server:?}");
     let rode = client
         .iter()
@@ -254,7 +260,12 @@ fn who_sits_in_a_vehicle_simulates_all_of_it() {
     assert_eq!(client, ["lifted true 6"], "{server:?}");
     assert_eq!(
         server,
-        ["empty nil true", "taken A true", "free nil true", "trailer true"],
+        [
+            "empty nil true",
+            "taken A true",
+            "free nil true",
+            "trailer true"
+        ],
         "{client:?}"
     );
 }

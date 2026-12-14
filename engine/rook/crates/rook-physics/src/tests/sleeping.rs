@@ -83,15 +83,16 @@ fn accelerating_assemblies_stay_awake_as_in_studio() {
 fn sprung_assemblies_sleep_at_rest_and_wake_each_other() {
     let mut dom = Dom::new();
     let at = |y: f32| Value::CFrame(rook_types::CFrame::from_position(Vec3::new(0.0, y, 0.0)));
-    let joined = |dom: &mut Dom, class: &str, on: [(InstanceId, f32); 2], props: &[(&str, Value)]| {
-        let [a0, a1] = on.map(|(part, y)| child(dom, "Attachment", part, &[("CFrame", at(y))]));
-        let mut all = vec![
-            ("Attachment0", Value::Ref(Some(a0.to_ref()))),
-            ("Attachment1", Value::Ref(Some(a1.to_ref()))),
-        ];
-        all.extend(props.iter().cloned());
-        child(dom, class, on[0].0, &all);
-    };
+    let joined =
+        |dom: &mut Dom, class: &str, on: [(InstanceId, f32); 2], props: &[(&str, Value)]| {
+            let [a0, a1] = on.map(|(part, y)| child(dom, "Attachment", part, &[("CFrame", at(y))]));
+            let mut all = vec![
+                ("Attachment0", Value::Ref(Some(a0.to_ref()))),
+                ("Attachment1", Value::Ref(Some(a1.to_ref()))),
+            ];
+            all.extend(props.iter().cloned());
+            child(dom, class, on[0].0, &all);
+        };
     // A rod from an anchored base holds one block, and a spring from that
     // one holds another: its weight (5.6 × 196.2) stretches the spring by 1.
     let base = block(&mut dom, Vec3::new(0.0, 1000.0, 0.0), true);
@@ -104,14 +105,24 @@ fn sprung_assemblies_sleep_at_rest_and_wake_each_other() {
         ("Damping", Value::Float32(50.0)),
         ("FreeLength", Value::Float32(2.0)),
     ];
-    joined(&mut dom, "SpringConstraint", [(held, -1.0), (sprung, 1.0)], &spring);
+    joined(
+        &mut dom,
+        "SpringConstraint",
+        [(held, -1.0), (sprung, 1.0)],
+        &spring,
+    );
     let mut physics = Physics::new();
     let asleep =
         |physics: &Physics, p| physics.world.bodies[physics.body_of(p).unwrap()].is_sleeping();
     run(&mut physics, &mut dom, 4.0);
     assert!(asleep(&physics, held), "the held block at rest");
     assert!(asleep(&physics, sprung), "the sprung block at rest");
-    set(&mut dom, sprung, "AssemblyLinearVelocity", v3(0.0, -2.0, 0.0));
+    set(
+        &mut dom,
+        sprung,
+        "AssemblyLinearVelocity",
+        v3(0.0, -2.0, 0.0),
+    );
     run(&mut physics, &mut dom, 0.1);
     assert!(!asleep(&physics, held), "pulled by its moving neighbor");
 }
@@ -132,23 +143,58 @@ fn sprung_car(dom: &mut Dom) -> (InstanceId, Vec<InstanceId>) {
         ]
     };
     floor(dom);
-    let body = part(dom, Vec3::new(0.0, 2.0, 0.0), Vec3::new(4.0, 1.0, 8.0), false);
+    let body = part(
+        dom,
+        Vec3::new(0.0, 2.0, 0.0),
+        Vec3::new(4.0, 1.0, 8.0),
+        false,
+    );
     let mut arms = Vec::new();
     for (sx, sz) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
         let z = sz * 3.0;
-        let arm = part(dom, Vec3::new(sx * 3.75, 2.0, z), Vec3::new(3.0, 1.0, 2.0), false);
-        let foot = part(dom, Vec3::new(sx * 4.75, 1.0, z), Vec3::new(1.0, 1.0, 2.0), false);
+        let arm = part(
+            dom,
+            Vec3::new(sx * 3.75, 2.0, z),
+            Vec3::new(3.0, 1.0, 2.0),
+            false,
+        );
+        let foot = part(
+            dom,
+            Vec3::new(sx * 4.75, 1.0, z),
+            Vec3::new(1.0, 1.0, 2.0),
+            false,
+        );
         let weld = [
             ("Part0", Value::Ref(Some(arm.to_ref()))),
             ("Part1", Value::Ref(Some(foot.to_ref()))),
             ("C0", cf(Vec3::new(sx, -1.0, 0.0))),
         ];
         child(dom, "Weld", arm, &weld);
-        let h0 = child(dom, "Attachment", body, &[("CFrame", along(Vec3::new(sx * 2.0, 0.0, z)))]);
-        let h1 = child(dom, "Attachment", arm, &[("CFrame", along(Vec3::new(sx * -1.75, 0.0, 0.0)))]);
+        let h0 = child(
+            dom,
+            "Attachment",
+            body,
+            &[("CFrame", along(Vec3::new(sx * 2.0, 0.0, z)))],
+        );
+        let h1 = child(
+            dom,
+            "Attachment",
+            arm,
+            &[("CFrame", along(Vec3::new(sx * -1.75, 0.0, 0.0)))],
+        );
         child(dom, "HingeConstraint", body, &pair(h0, h1));
-        let s0 = child(dom, "Attachment", body, &[("CFrame", cf(Vec3::new(sx * 4.0, 2.0, z)))]);
-        let s1 = child(dom, "Attachment", arm, &[("CFrame", cf(Vec3::new(sx * 0.25, 0.5, 0.0)))]);
+        let s0 = child(
+            dom,
+            "Attachment",
+            body,
+            &[("CFrame", cf(Vec3::new(sx * 4.0, 2.0, z)))],
+        );
+        let s1 = child(
+            dom,
+            "Attachment",
+            arm,
+            &[("CFrame", cf(Vec3::new(sx * 0.25, 0.5, 0.0)))],
+        );
         let mut spring = pair(s0, s1).to_vec();
         spring.extend([
             ("Stiffness", Value::Float32(2750.0)),

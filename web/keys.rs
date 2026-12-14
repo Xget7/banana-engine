@@ -107,7 +107,9 @@ const KEYS: &[(&str, &str)] = &[
 
 /// The `Enum.KeyCode` name of the key a page calls `code`, if Roblox has one.
 pub(crate) fn roblox_key(code: &str) -> Option<&'static str> {
-    KEYS.iter().find(|(page, _)| *page == code).map(|(_, name)| *name)
+    KEYS.iter()
+        .find(|(page, _)| *page == code)
+        .map(|(_, name)| *name)
 }
 
 #[cfg(test)]

@@ -104,7 +104,8 @@ impl Shared {
         if self.decoded.len() + self.shapes.len() < self.sweep_at.max(CACHE_LIMIT) {
             return;
         }
-        self.decoded.retain(|_, geometry| geometry.strong_count() > 0);
+        self.decoded
+            .retain(|_, geometry| geometry.strong_count() > 0);
         self.shapes.retain(|_, (geometry, shape)| {
             geometry.strong_count() > 0 && shape.as_ref().is_none_or(|s| s.strong_count() > 0)
         });

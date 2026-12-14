@@ -280,7 +280,10 @@ impl Mover {
                 },
                 "AlignOrientation" => Kind::AlignOrientation {
                     goal: if one {
-                        Goal::World(dom.cframe_property(id, "CFrame").unwrap_or(CFrame::IDENTITY))
+                        Goal::World(
+                            dom.cframe_property(id, "CFrame")
+                                .unwrap_or(CFrame::IDENTITY),
+                        )
                     } else {
                         Goal::Frame(other()?)
                     },
@@ -326,7 +329,9 @@ impl Mover {
                         },
                         relative,
                         reaction: dom.enum_item_property(id, "RelativeTo") == Some("Attachment1")
-                            && dom.bool_property(id, "ReactionForceEnabled").unwrap_or(true),
+                            && dom
+                                .bool_property(id, "ReactionForceEnabled")
+                                .unwrap_or(true),
                         limit: if !dom.bool_property(id, "ForceLimitsEnabled").unwrap_or(true) {
                             Limit::None
                         } else if per_axis && mode == Some("Plane") {
@@ -819,7 +824,10 @@ fn pushes<'a>(
                 // A rigid one gives the velocity at once, the others as
                 // much of it as their force can in the step.
                 let (f, sudden) = match approach {
-                    Some(a) => (a.limit.hold(mass * (dv / h + held), rotation_of), Vec3::ZERO),
+                    Some(a) => (
+                        a.limit.hold(mass * (dv / h + held), rotation_of),
+                        Vec3::ZERO,
+                    ),
                     None => (mass * held, mass * dv),
                 };
                 let wake = err.length() > ALIGNED;
@@ -862,9 +870,7 @@ fn pushes<'a>(
                 let err = match axes {
                     Axes::All => turn(r0, r1),
                     Axes::Parallel => swing(r0.x_axis, r1.x_axis, 0.0),
-                    Axes::Perpendicular => {
-                        swing(r0.x_axis, r1.x_axis, std::f32::consts::FRAC_PI_2)
-                    }
+                    Axes::Perpendicular => swing(r0.x_axis, r1.x_axis, std::f32::consts::FRAC_PI_2),
                     Axes::LookAt(p) => match (*p - world_frame.position).try_normalize() {
                         Some(to) => swing(r0.x_axis, to, 0.0),
                         None => Vec3::ZERO,

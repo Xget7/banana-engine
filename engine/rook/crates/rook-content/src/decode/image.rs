@@ -94,10 +94,7 @@ pub struct Image {
     /// Level 0 first; level `i` is `max(1, width >> i)` by
     /// `max(1, height >> i)` pixels, rows packed (in blocks, rows of
     /// blocks, a partial block counting whole).
-    #[cfg_attr(
-        feature = "serde",
-        serde(with = "rook_types::byte_strings::buffers")
-    )]
+    #[cfg_attr(feature = "serde", serde(with = "rook_types::byte_strings::buffers"))]
     pub mips: Vec<Vec<u8>>,
     /// Whether any pixel is less than fully opaque.
     pub translucent: bool,

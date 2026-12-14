@@ -505,7 +505,11 @@ pub fn hear(rate: u32, frames: u32) -> bool {
 /// The last [`hear`]'s frames: left and right interleaved, two floats a frame.
 #[unsafe(no_mangle)]
 pub fn heard() -> *const f32 {
-    with(|s| s.sound.as_ref().map_or(std::ptr::null(), |sound| sound.mixed.as_ptr()))
+    with(|s| {
+        s.sound
+            .as_ref()
+            .map_or(std::ptr::null(), |sound| sound.mixed.as_ptr())
+    })
 }
 /// The canvas's size in pixels, which prompts, the mouse ray and GUI layout
 /// read. Until the page gives one, no ProximityPrompt shows.
@@ -668,7 +672,10 @@ pub fn snapshot() -> usize {
 /// frame's time and bytes went.
 fn carried(changes: &rook_render::ToRender) -> String {
     use rook_render::SceneChange;
-    let pixels = |images: &[(rook_render::ImageHash, std::sync::Arc<rook_content::decode::image::Image>)]| {
+    let pixels = |images: &[(
+        rook_render::ImageHash,
+        std::sync::Arc<rook_content::decode::image::Image>,
+    )]| {
         images
             .iter()
             .map(|(_, image)| image.mips.iter().map(Vec::len).sum::<usize>())

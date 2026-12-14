@@ -12,16 +12,19 @@ use std::time::{Duration, Instant};
 
 use rook_engine::session::Session;
 use rook_engine::{DataModel, InputEvent, Options};
+use rook_platform::Platform;
 use rook_platform::clipboard::Clipboard;
 use rook_platform::credentials::Credentials;
 use rook_platform::files::{Entry, Files};
 use rook_platform::network::{Network, Request, Response};
 use rook_platform::parallel::Serial;
 use rook_platform::threads::Threads;
-use rook_platform::Platform;
 
 fn absent(path: &Path) -> io::Error {
-    io::Error::new(io::ErrorKind::NotFound, format!("no file system: {}", path.display()))
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        format!("no file system: {}", path.display()),
+    )
 }
 
 /// A tab has no disk: reads find nothing, writes are dropped.
@@ -62,7 +65,10 @@ struct NoThreads;
 impl Threads for NoThreads {
     fn spawn(&self, name: &str, _: Box<dyn FnOnce() + Send>) -> io::Result<()> {
         println!("[host] thread refused: {name}");
-        Err(io::Error::new(io::ErrorKind::Unsupported, "this host has no threads"))
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "this host has no threads",
+        ))
     }
 }
 
@@ -104,7 +110,10 @@ impl Credentials for NoCredentials {
 
 fn print_log(side: &str, model: &DataModel) {
     for entry in model.take_log() {
-        println!("[{side} {:?} t={:.2}] {}", entry.kind, entry.time, entry.message);
+        println!(
+            "[{side} {:?} t={:.2}] {}",
+            entry.kind, entry.time, entry.message
+        );
     }
 }
 
@@ -135,7 +144,9 @@ print(string.format("{moment}: instances=%d parts=%d character=%s position=%s st
 fn main() {
     let mut args = std::env::args().skip(1);
     let place_path = args.next().expect("usage: headless <place> [seconds]");
-    let seconds: f64 = args.next().map_or(10.0, |s| s.parse().expect("seconds is a number"));
+    let seconds: f64 = args
+        .next()
+        .map_or(10.0, |s| s.parse().expect("seconds is a number"));
 
     // No threads here, and Rapier's solver asks rayon's global pool for them.
     // Making this thread the pool's only worker, before Rook sizes the pool,
@@ -160,14 +171,24 @@ fn main() {
     let place = std::fs::read(&place_path).expect("the place file is readable");
     // Sounds load in the background, as in the player: waiting for them inside a
     // frame would wait forever in a host whose content loader has no thread.
-    let options = Options { wait_for_sounds: false, ..Options::default() };
+    let options = Options {
+        wait_for_sounds: false,
+        ..Options::default()
+    };
 
     let loading = Instant::now();
     let mut server = DataModel::load_place(&place, &options).expect("the place loads");
-    println!("[host] loaded {} bytes in {:.0} ms", place.len(), loading.elapsed().as_secs_f64() * 1e3);
+    println!(
+        "[host] loaded {} bytes in {:.0} ms",
+        place.len(),
+        loading.elapsed().as_secs_f64() * 1e3
+    );
 
     server.start();
-    println!("[host] server scripts started: {}", server.started_scripts());
+    println!(
+        "[host] server scripts started: {}",
+        server.started_scripts()
+    );
     print_log("server", &server);
 
     let mut session = Session::new(server, options);
@@ -202,7 +223,10 @@ fn main() {
     if let Some(client) = session.client(player) {
         report("client", "before walking", client);
     }
-    let key = |down| InputEvent::Key { code: "W".into(), down };
+    let key = |down| InputEvent::Key {
+        code: "W".into(),
+        down,
+    };
     session.input(player, key(true));
     for _ in 0..120 {
         session.step();

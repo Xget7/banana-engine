@@ -55,9 +55,8 @@ impl Ownership {
         let Some(set) = self.by_part.get(&part).map(|id| &self.sets[id]) else {
             return false;
         };
-        Assembly::of(dom, part).is_none_or(|asm| {
-            (set.parts.iter()).all(|p| asm.members.iter().any(|m| m.part == *p))
-        })
+        Assembly::of(dom, part)
+            .is_none_or(|asm| (set.parts.iter()).all(|p| asm.members.iter().any(|m| m.part == *p)))
     }
 
     /// Reset the settings of mechanisms the journal shows joined, split

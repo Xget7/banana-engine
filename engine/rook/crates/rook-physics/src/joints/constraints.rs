@@ -141,7 +141,12 @@ impl Turn {
     /// Attachment1's frame turned back, so that its X axis lies along the
     /// axis of Attachment0's frame the joint frees.
     fn untilted(self, frame: CFrame) -> CFrame {
-        frame * CFrame::angles(0.0, 0.0, -f32::from(self.quarters) * std::f32::consts::FRAC_PI_2)
+        frame
+            * CFrame::angles(
+                0.0,
+                0.0,
+                -f32::from(self.quarters) * std::f32::consts::FRAC_PI_2,
+            )
     }
 }
 
@@ -421,7 +426,11 @@ pub(crate) fn revolute_angle(
     let r1 = pose1.rotation * joint.local_frame1.rotation;
     let r2 = pose2.rotation * joint.local_frame2.rotation;
     let rel = r1.inverse() * r2;
-    let about = if axis == JointAxis::AngY { rel.y } else { rel.x };
+    let about = if axis == JointAxis::AngY {
+        rel.y
+    } else {
+        rel.x
+    };
     let angle = about.clamp(-1.0, 1.0).asin() * 2.0;
     if rel.w < 0.0 { -angle } else { angle }
 }

@@ -91,7 +91,10 @@ impl Props {
                 ]
             },
             hinge_angle: p(db.class_by_name("HingeConstraint")?.id, "CurrentAngle")?,
-            cylinder_angle: p(db.class_by_name("CylindricalConstraint")?.id, "CurrentAngle")?,
+            cylinder_angle: p(
+                db.class_by_name("CylindricalConstraint")?.id,
+                "CurrentAngle",
+            )?,
             slide_position: p(
                 db.class_by_name("SlidingBallConstraint")?.id,
                 "CurrentPosition",

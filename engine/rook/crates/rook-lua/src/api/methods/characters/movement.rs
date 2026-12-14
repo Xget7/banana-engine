@@ -457,10 +457,18 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
         let args = [state_item(lua, old)?, state_item(lua, new)?];
         fire(lua, &SignalKey::event(id, "StateChanged"), &args);
         if let Some(event) = active_event(old) {
-            fire(lua, &SignalKey::event(id, event), &active_args(lua, id, old, false)?);
+            fire(
+                lua,
+                &SignalKey::event(id, event),
+                &active_args(lua, id, old, false)?,
+            );
         }
         if let Some(event) = active_event(new) {
-            fire(lua, &SignalKey::event(id, event), &active_args(lua, id, new, true)?);
+            fire(
+                lua,
+                &SignalKey::event(id, event),
+                &active_args(lua, id, new, true)?,
+            );
         }
         if speed_event(new).is_some() {
             with_world(lua, |w| w.movement.speeds.remove(&id));
