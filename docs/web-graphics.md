@@ -24,6 +24,8 @@ The latter uses the web lab's Chrome test runner and prints the capture director
 - **Frame timing.**
   On the web, sustained slow frames in geometry-heavy views can move transitions closer to the camera.
   The distance multiplier goes from 1 to 0.85 to 0.70.
+  A window of 15 geometry-heavy frames averaging over 33 ms can trigger a step early.
+  A stall of 200 ms or longer supplies no useful timing sample and preserves the selected level.
   Three healthy 60-frame windows restore one step.
   Precise objects stay full detail.
 - **Terrain and visibility.**
@@ -40,6 +42,58 @@ The latter uses the web lab's Chrome test runner and prints the capture director
   Places that enable quality shadows can vary the shadow filter through ShadowSoftness.
   Voxel shadows use a separate path.
   The filter approximates the authored setting without changing the lighting mode.
+
+## Interactive rendering
+
+The local Banana player can enter a partially loaded world on a presented frame after 440 successful content jobs.
+This threshold is half the 881 loaded in the reported example, rounded down.
+It does not estimate the final number of requests or certify that a particular mesh has arrived.
+The progress bar reports resolved jobs as a share of known requests, capped at 99% until settlement.
+Requests can arrive during play and move the percentage back.
+The normal settlement check still requires 30 quiet simulation steps and a later submitted frame.
+Failed or cancelled work retains its warning.
+
+The simulation owns time, input and scene changes.
+The page applies every ordered delta, including camera updates, while the GPU processes up to two presented frames.
+A queue completion callback frees a slot without a blocking readback.
+Only the next fresh packet is drawn when a slot is available.
+F2 accumulates the simulation work between submissions and counts only submitted frames for FPS.
+The live probe measures callback delay, which includes browser scheduling and cannot establish physical input-to-display latency.
+
+A sharp HUD beside a jagged world can come from independent render targets.
+At a 1280 by 813 canvas the old governor reached 640 by 407 with four samples per pixel.
+[Normal play](http://127.0.0.1:4173/?play) keeps the existing dynamic resolution governor.
+[Sharp mode](http://127.0.0.1:4173/?play&sharp) clamps the scene scale to at least `min(1, 1.25 / displayDensity)`, using the actual canvas-to-CSS height ratio after resize.
+This spends additional GPU time on dense views.
+The GUI, shadow settings, sampling request and authored mesh fidelity stay independent.
+
+## Visibility experiment
+
+[Hierarchical Z-Buffer Visibility](https://www.cs.princeton.edu/courses/archive/spr01/cs598b/papers/greene93.pdf) combines object and image space rejection.
+The [SIGGRAPH GPU-driven pipelines presentation](https://advances.realtimerendering.com/s2015/aaltonenhaar_siggraph2015_combined_final_footer_220dpi.pdf#page=20) motivates rejecting instances before expanding draw lists.
+[GPU Gems 2, chapter 6](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-6-hardware-occlusion-queries-made-useful) describes the cost of synchronously waiting on visibility queries.
+
+This prototype reuses Rook's bounding hierarchy and uses one CPU coverage grid, rebuilt from the current view.
+It has no GPU query dependency or previous-frame visibility cache.
+In worlds above 10,000 entries, inset rectangles from opaque blocks write the farthest blocker depth only into completely covered cells.
+A mesh with at least 256 triangles can be skipped if its expanded box lies behind every touched cell.
+Unknown coverage keeps the draw.
+The sun uses its own frustum without camera occlusion.
+The filter preserves contiguous source ranges and never reorders transparent draws across world GUI.
+On-top geometry and highlight masks bypass it.
+
+The feature stays off in the normal build.
+Use fresh labels and a quiet host with the [offline replay fixtures](web-render-loop.md) from the repository root.
+
+```sh
+REPLAY=1 bash web/graphics-check.sh ../out/render-lab/base-new
+VISIBILITY=1 REPLAY=1 bash web/graphics-check.sh ../out/render-lab/visibility-new
+VISIBILITY=1 REJECT_EARLY=1 node web/render-lab/bench.mjs clearview visibility-report base-new visibility-new
+```
+
+The report separates the number of removed triangles from equality of camera, scene, settings and exact RGBA at frames 0, 35 and 71.
+This diagnostic cannot approve a build or relax the ordinary comparison.
+See [the measured limitations](web-render-diagnostics.md#banana-interactive-player).
 
 ## Reproduce the measurements
 

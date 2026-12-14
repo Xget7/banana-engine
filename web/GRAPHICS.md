@@ -43,11 +43,11 @@ The shared files are draw.js, draw_bg.wasm, draw.d.ts and draw_bg.wasm.d.ts, and
 
 ## Live
 
-- The installed renderer uses `draw_bg.wasm` at `d904027169e671a5` and `draw.js` at `4cbf4f5a86736683`.
+- The installed renderer uses `draw_bg.wasm` at `7207576a0101654b` and `draw.js` at `3489cd1db7e9635c`.
 - The installed simulation uses `browser.wasm` at `ec8598fde45d37c5`.
-- All 27 checks passed on this pair at installation, recorded in `../out/load-lab/browser-suite.log`.
-- Restore all seven generated files together from `../out/load-lab/before/` for rollback.
-  That backup contains simulation `966340668b40f9ff` and renderer `e97339b7732bf0af`.
+- The shared suite log for this pair is `../out/banana/adaptive-suite.log`.
+- Restore all seven generated files together from `graphics-before-banana/` for rollback.
+  That backup contains simulation `ec8598fde45d37c5` and renderer `d904027169e671a5`.
 - The private upload-draining renderer under `../out/render-lab/` is for measurement only.
 
 ## Known gaps
@@ -153,3 +153,25 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
 - Linux runner, Claude, 2026-12-14.
   Touched Codex's rook-render with notice: 2d27147 shares one Vulkan instance between headless renderers (the loader crashed under parallel tests), e60d6f5 and 4a06f90 fix two tests that never ran or ran on timing.
   rook-content links libstdc++ on Linux (dbb950a), and the Linux tests drive chrome-headless-shell (7b7116d).
+- Banana progressive entry and image quality, Codex, 2026-12-14.
+  Notified the shared player owner.
+  Add an optional progressive entry policy in play.js and loading.js, keep the full readiness gate and check it in the loading lab.
+  Measure the installed renderer's sample count, LOD and scene resolution in Clearview before testing a private build.
+  Extend the private test to bound pending presentations, keep consuming every packet, retain adaptive detail through stalls and test dense meshes against each pass's frustum.
+  Test conservative coverage from solid opaque blocks in the current view, independently of shadows.
+  Compare the same recorded packets with fixed full-resolution rendering before installation.
+  Count presented frames separately from packets in the web meter.
+  Accumulate simulation work across deferred draws so F2 shows gameplay rate.
+  Publish the ordinary interactive renderer only after the private movement, progressive entry and mesh detail checks.
+  Leave the new visibility experiment disabled and keep the installed simulation.
+  Private tests verified partial entry, placement during streaming, walking after settlement and authored and generated mesh levels.
+  Installed the ordinary draw build `0861f496e451b413` with unchanged simulation `ec8598fde45d37c5`.
+  All 27 browser checks passed with four correctness workers and sequential timed checks.
+  The small fixture ran at 60 fps and full simulation speed.
+  See [the separate Clearview measurements](../docs/web-render-diagnostics.md#banana-interactive-player).
+  The full-resolution floor left Clearview at 3.9 draws per second in the live probe.
+  Revise the installation to keep the original resolution governor for normal play and make the floor available with `?play&sharp`.
+  Keep the queue limit in both modes.
+  Installed draw build `7207576a0101654b` with simulation `ec8598fde45d37c5` after verifying the live queue and walking through the sharp view.
+  The intermediate full-resolution pair is backed up in `graphics-before-adaptive/`.
+  All 27 shared checks passed again on the final pair, with the small fixture at 60 fps and full game speed.
