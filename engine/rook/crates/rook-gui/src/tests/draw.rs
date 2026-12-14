@@ -153,13 +153,9 @@ fn hints_and_messages() {
 /// install's fonts.
 #[test]
 fn big_screen_text_draws_from_distance_fields() {
-    use rook_content::resolver::install::{Places, newest_from};
-    let Some(install) = newest_from(None, &Places::from_env(|n| std::env::var_os(n))) else {
+    let Some(config) = installed() else {
         return;
     };
-    let mut config = rook_content::Config::empty();
-    config.install = Some(install);
-    config.network = false;
     let (mut dom, player_gui) = client();
     let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
     let label = |dom: &mut Dom, size: f32| {
@@ -461,13 +457,9 @@ fn moves_inside_a_tree_lay_out_only_where_they_happen() {
 /// the install's fonts.
 #[test]
 fn text_colors_draw_again_without_laying_out() {
-    use rook_content::resolver::install::{Places, newest_from};
-    let Some(install) = newest_from(None, &Places::from_env(|n| std::env::var_os(n))) else {
+    let Some(config) = installed() else {
         return;
     };
-    let mut config = rook_content::Config::empty();
-    config.install = Some(install);
-    config.network = false;
     let (mut dom, player_gui) = client();
     let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
     for _ in 0..20 {
@@ -663,13 +655,9 @@ fn incremental_draws(behavior: &str, mut seed: u32, steps: u32) {
 /// install's fonts.
 #[test]
 fn caret_blinks_mid_gray() {
-    use rook_content::resolver::install::{Places, newest_from};
-    let Some(install) = newest_from(None, &Places::from_env(|n| std::env::var_os(n))) else {
+    let Some(config) = installed() else {
         return;
     };
-    let mut config = rook_content::Config::empty();
-    config.install = Some(install);
-    config.network = false;
     let (mut dom, player_gui) = client();
     let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
     let text_box = child(

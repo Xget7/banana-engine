@@ -4,19 +4,14 @@
 
 use std::sync::Arc;
 
-use rook_content::resolver::install::{Places, newest_from};
-use rook_content::{Config, Resolver};
+use rook_content::Resolver;
 use rook_types::font_from_enum;
 
 use super::*;
 
 fn fonts() -> Option<Fonts> {
-    let install = newest_from(None, &Places::from_env(|n| std::env::var_os(n)))?;
-    let mut config = Config::empty();
-    config.install = Some(install);
-    config.network = false;
     let mut fonts = Fonts::default();
-    fonts.set_resolver(Arc::new(Resolver::new(config)));
+    fonts.set_resolver(Arc::new(Resolver::new(crate::tests::installed()?)));
     Some(fonts)
 }
 

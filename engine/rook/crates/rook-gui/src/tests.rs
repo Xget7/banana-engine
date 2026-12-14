@@ -14,6 +14,20 @@ mod layouts;
 mod scrolling;
 mod world;
 
+/// Content from the Roblox install the fonts come from, offline: the
+/// folder `ROOK_ROBLOX_INSTALL` names, as the engine reads it (the
+/// folder of Roblox's packages Rook downloaded works as one), else the
+/// newest install found. Tests that need fonts skip without one.
+pub(crate) fn installed() -> Option<rook_content::Config> {
+    use rook_content::resolver::install::{Places, newest_from};
+    let chosen = std::env::var_os("ROOK_ROBLOX_INSTALL");
+    let places = Places::from_env(|n| std::env::var_os(n));
+    let mut config = rook_content::Config::empty();
+    config.install = Some(newest_from(chosen.as_deref(), &places)?);
+    config.network = false;
+    Some(config)
+}
+
 fn set(dom: &mut Dom, id: InstanceId, name: &str, value: Value) {
     dom.set_property_by_name(id, name, value).unwrap();
 }
