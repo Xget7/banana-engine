@@ -88,6 +88,7 @@ pub(crate) struct VertexAttributes {
 /// count from its first vertex).
 #[derive(Debug, Clone)]
 pub(crate) struct GpuMesh {
+    pub(crate) terrain: bool,
     pub(crate) page: usize,
     pub(crate) vertices: Range<u32>,
     pub(crate) indices: Range<u32>,
@@ -274,6 +275,7 @@ impl MeshPool {
         let bounds = data.bounds();
         let (vertices, indices) = (data.vertices.len() as u32, data.indices.len() as u32);
         let empty = GpuMesh {
+            terrain: false,
             page: 0,
             vertices: 0..0,
             indices: 0..0,
@@ -339,6 +341,7 @@ impl MeshPool {
         let ends = data.levels.starts.iter().copied().chain([indices]);
         let levels: Box<[Range<u32>]> = starts.zip(ends).map(|(s, e)| i + s..i + e).collect();
         GpuMesh {
+            terrain: false,
             page,
             vertices: v..v + vertices,
             indices: i..i + indices,

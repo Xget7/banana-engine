@@ -35,6 +35,7 @@ pub(crate) struct BindLayouts<'a> {
 #[derive(Debug)]
 pub(crate) struct Surfaces {
     pub(crate) opaque: wgpu::RenderPipeline,
+    pub(crate) mapless: Option<wgpu::RenderPipeline>,
     pub(crate) transparent: wgpu::RenderPipeline,
     /// See-through Glass's nearest depth, before its filter, so a union's
     /// overlapping shells filter once (Inference: Studio shows an
@@ -308,6 +309,18 @@ impl Pipelines {
                 Default::default(),
                 Default::default(),
             ),
+            mapless: cfg!(feature = "mapless-lab").then(|| {
+                make_faces(
+                    cull,
+                    "rook transparent without material maps",
+                    "fs_mapless",
+                    Some(wgpu::BlendState::ALPHA_BLENDING),
+                    false,
+                    wgpu::CompareFunction::Greater,
+                    Default::default(),
+                    Default::default(),
+                )
+            }),
             glass_depth: make_faces(
                 cull,
                 "rook glass depth",

@@ -222,7 +222,7 @@ impl View {
                 " trails {} wires {} bloom {} rays {} dof {} blur {} colorCorrection {}",
                 " shadowSoftness {} mainTriangles {} shadowTriangles {} reducedSlots {} lodSavedTriangles {}",
                 " lodScale {:.2} multiLevelMeshes {} particles {} particleCalls {} mainCalls {} shadowCalls {} effectsAndGuiCpuMs {:.3} lightsCpuMs {:.3} recordCpuMs {:.3}",
-                " samples {} renderScale {:.2} sceneSize {}x{} gpuFrameMs {}",
+                " samples {} renderScale {:.2} sceneSize {}x{} gpuFrameMs {} mapless {}",
             ),
             self.install,
             s.parts
@@ -269,6 +269,7 @@ impl View {
             self.renderer
                 .gpu_frame_ms()
                 .map_or("none".to_owned(), |ms| format!("{ms:.2}")),
+            u8::from(cfg!(feature = "mapless-lab")),
         )
     }
 }

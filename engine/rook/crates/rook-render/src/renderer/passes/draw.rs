@@ -605,7 +605,7 @@ impl Renderer {
             let Some(mesh) = self.meshes.get(&key.shape) else {
                 continue;
             };
-            let (pipe, source) = (pass.pipe(), Source::Transparent);
+            let (pipe, source) = (pass.pipe(mesh.terrain), Source::Transparent);
             let (mut start, end) = (instances.start, instances.end);
             // The canvases placed before each instance of this run, but
             // its first (cut before the run).

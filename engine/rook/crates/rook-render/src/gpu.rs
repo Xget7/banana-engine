@@ -64,6 +64,9 @@ impl Upload for Mesh {
 
     fn upload(&self, pool: &mut MeshPool) -> GpuMesh {
         profiling::scope!("upload mesh");
-        pool.add(&mesh::files::from_file(self))
+        GpuMesh {
+            terrain: self.terrain.is_some(),
+            ..pool.add(&mesh::files::from_file(self))
+        }
     }
 }

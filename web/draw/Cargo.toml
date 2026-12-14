@@ -22,3 +22,4 @@ crate-type=["cdylib"]
 
 [features]
 replay = []
+mapless-lab = ["rook-render/mapless-lab"]

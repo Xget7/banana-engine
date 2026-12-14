@@ -30,6 +30,8 @@ naga.workspace = true
 [features]
 # Explicit opt-in for the recorded visibility and pixel comparisons.
 visibility-lab = []
+# Opt-in for matched transparent shader comparisons.
+mapless-lab = []
 # The scene types as data, for a renderer that runs somewhere else
 # (`rook_render::remote`).
 serde = ["dep:serde", "glam/serde", "rook-types/serde", "rook-content/serde", "rook-terrain/serde"]

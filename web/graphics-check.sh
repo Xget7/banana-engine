@@ -20,6 +20,7 @@ cd host
 export ROOK_BUILD_CONFIG="$lab/rook-offline.toml"
 build_args=()
 if [ "${REPLAY:-0}" = 1 ]; then build_args+=(--features replay); fi
+if [ "${MAPLESS:-0}" = 1 ]; then build_args+=(--features mapless-lab); fi
 if [ "${VISIBILITY:-0}" = 1 ]; then build_args+=(--features rook-render/visibility-lab); fi
 cargo build ${build_args[@]+"${build_args[@]}"} --offline --locked --manifest-path "$lab/draw/Cargo.toml" --release --target-dir "$PWD/target" --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir "$out" target/wasm32-unknown-unknown/release/draw.wasm

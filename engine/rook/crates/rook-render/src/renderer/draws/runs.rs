@@ -35,6 +35,7 @@ pub(crate) enum Pipe {
     Opaque,
     Layer,
     Transparent,
+    Mapless,
     /// Terrain water's depth, then its color where it is nearest.
     WaterDepth,
     /// Terrain water, both sides.
@@ -341,6 +342,7 @@ impl Renderer {
             Pipe::Shadow => &surfaces.shadow,
             Pipe::Opaque => &surfaces.opaque,
             Pipe::Layer => &p.layer,
+            Pipe::Mapless => surfaces.mapless.as_ref().unwrap_or(&surfaces.transparent),
             Pipe::Transparent => &surfaces.transparent,
             Pipe::WaterDepth => &p.water_depth,
             Pipe::Water => &p.water,

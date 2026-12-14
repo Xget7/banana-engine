@@ -158,6 +158,7 @@ mod tests {
 
     fn mesh(levels: usize, high_quality: usize) -> GpuMesh {
         GpuMesh {
+            terrain: false,
             page: 0,
             vertices: 0..3,
             indices: 0..3 * levels as u32,

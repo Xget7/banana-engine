@@ -12,6 +12,7 @@ use crate::renderer::draws::runs::Pipe;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pass {
     Part,
+    Mapless,
     /// Terrain water's depth, all of it before any of its color, so each
     /// pixel shows only the nearest water surface, as Studio draws it,
     /// whatever order its chunks come in.
@@ -32,8 +33,11 @@ pub(crate) enum Pass {
 }
 
 impl Pass {
-    pub(crate) fn pipe(self) -> Pipe {
+    pub(crate) fn pipe(self, terrain: bool) -> Pipe {
         match self {
+            // Terrain chunks also use file meshes. Their vertex data drives blending.
+            Pass::Mapless if terrain => Pipe::Transparent,
+            Pass::Mapless => Pipe::Mapless,
             Pass::Part => Pipe::Transparent,
             Pass::WaterDepth => Pipe::WaterDepth,
             Pass::Water => Pipe::Water,
@@ -58,6 +62,17 @@ impl Pass {
             }
             (Layer::Base, Material::ForceField) => &[Pass::ForceField],
             (Layer::Base, Material::Water) => &[Pass::Water],
+            (Layer::Base, material)
+                if cfg!(feature = "mapless-lab")
+                    && material != Material::Neon
+                    && p.light == Light::Lit
+                    && !p.maps.any()
+                    && !p.maps.on_mesh_uv
+                    && p.surfaces.iter().all(Option::is_none)
+                    && matches!(p.shape, DrawShape::File(_)) =>
+            {
+                &[Pass::Mapless]
+            }
             (Layer::Base, _) => &[Pass::Part],
         }
     }
@@ -88,19 +103,20 @@ struct Entry {
 
 impl Entry {
     fn new(entry: u32, part: &PartInstance, instance: Instance) -> Self {
+        let passes = Pass::of(part);
         Self {
             entry,
             position: part.position,
             image: part.layer != Layer::Base,
             on_top: part.on_top,
-            water: Pass::of(part) == [Pass::Water],
-            glass: Pass::of(part).contains(&Pass::GlassDepth),
+            water: passes == [Pass::Water],
+            glass: passes.contains(&Pass::GlassDepth),
             key: BatchKey {
                 shape: part.shape,
                 images: image_set(part),
                 double_sided: part.double_sided,
             },
-            passes: Pass::of(part),
+            passes,
             instance,
             world: instance.world_box(),
         }
@@ -463,6 +479,57 @@ mod tests {
     use glam::Mat3;
 
     use super::*;
+
+    #[cfg(feature = "mapless-lab")]
+    #[test]
+    fn mapless_only_specializes_lit_files_without_surface_effects() {
+        let mut part = PartInstance::plain(
+            DrawShape::File(crate::MeshHash([7; 32])),
+            Vec3::ZERO,
+            Mat3::IDENTITY,
+            Vec3::ONE,
+        );
+        part.transparency = 0.45;
+        assert_eq!(Pass::of(&part), [Pass::Mapless]);
+        assert_eq!(Pass::Mapless.pipe(true), Pipe::Transparent);
+        assert_eq!(Pass::Mapless.pipe(false), Pipe::Mapless);
+        for material in [
+            Material::Glass,
+            Material::Water,
+            Material::Neon,
+            Material::ForceField,
+        ] {
+            assert!(!Pass::of(&PartInstance { material, ..part }).contains(&Pass::Mapless));
+        }
+        for other in [
+            PartInstance {
+                light: Light::Unlit,
+                ..part
+            },
+            PartInstance {
+                light: Light::Exact,
+                ..part
+            },
+            PartInstance {
+                shape: DrawShape::Head,
+                ..part
+            },
+            PartInstance {
+                on_top: true,
+                ..part
+            },
+        ] {
+            assert!(!Pass::of(&other).contains(&Pass::Mapless));
+        }
+        part.surfaces[0] = Some(rook_types::SurfacePattern::Studs);
+        assert_eq!(Pass::of(&part), [Pass::Part]);
+        part.surfaces[0] = None;
+        part.maps.on_mesh_uv = true;
+        assert_eq!(Pass::of(&part), [Pass::Part]);
+        part.maps.on_mesh_uv = false;
+        part.maps.normal = Some(crate::ImageHash([3; 32]));
+        assert_eq!(Pass::of(&part), [Pass::Part]);
+    }
 
     /// Water draws before every other transparent part, even one farther
     /// than its chunk's point, its depth first, and counts as farthest for

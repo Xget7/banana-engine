@@ -424,6 +424,23 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     return vec4(out, alpha);
 }
 
+// Pass::Mapless excludes terrain, special materials, patterns and maps.
+// The base image, back-face lighting and source-over blending still apply.
+// Only zero alpha contributes nothing here. This pipeline never writes depth.
+@fragment
+fn fs_mapless(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let image = sample_image(in.images, in.uv);
+    var alpha = in.color.a;
+    if in.color.a < 1.0 {
+        alpha *= image.a;
+    }
+    if alpha == 0.0 { return vec4(0.0); }
+    let albedo = in.color.rgb * image.rgb;
+    let normal = select(-in.normal, in.normal, front);
+    let lit = shade_pbr(albedo_units(albedo), in.world, normal, in.material.y, in.material.z, in.material.x);
+    return vec4(frame(lit), alpha);
+}
+
 // A SurfaceAppearance's color (linear) and opacity from its color map
 // `c` (creator docs, checked in Studio 0.742 with a map whose see-through
 // pixels are white): the map times its tint (`Color`), where Overlay shows

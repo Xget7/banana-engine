@@ -20,8 +20,14 @@ if (profile)
     'pass probes are single-run diagnostics',
   );
 const root = resolve('../out/render-lab');
-const [fixture, label, base, candidate] = process.argv.slice(2);
-for (const name of [fixture, label, base, ...(candidate ? [candidate] : [])])
+const [fixture, label, base, ...variants] = process.argv.slice(2);
+const [candidate] = variants;
+const screen = process.env.SCREEN === '1';
+assert(
+  screen ? !profile && !early : variants.length <= 1,
+  'use SCREEN=1 for a full-resolution diagnostic series',
+);
+for (const name of [fixture, label, base, ...variants])
   assert(name && /^[a-z0-9_-]+$/.test(name), 'usage: bench.mjs fixture report base [candidate]');
 const tape = resolve(root, fixture);
 const report = resolve(root, label + '.json');
@@ -133,7 +139,19 @@ if (candidate) {
   process.once('SIGTERM', cancel);
 }
 let result;
-if (profile) {
+if (screen) {
+  // One fresh tab per arm. Every image is compared to the first control
+  // on this adapter. Diagnostics cannot bypass the six-pair gate.
+  for (const build of [base, ...variants]) {
+    const trial = await run(build, 'full');
+    runs.push(trial);
+    if (interrupted) break;
+  }
+  result = {
+    decision: 'diagnostic',
+    comparisons: runs.slice(1).map((r) => visibilityEvidence(runs[0], r)),
+  };
+} else if (profile) {
   runs.push(await run(base, 'full'));
   result = { decision: 'diagnostic', profile };
 } else if (candidate === base) {
