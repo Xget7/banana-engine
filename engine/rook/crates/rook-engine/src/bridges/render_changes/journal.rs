@@ -94,6 +94,11 @@ impl DataModel {
             }
         };
         let adornment = |id: InstanceId| is_adornment(dom, id);
+        // The parts whose moves are already taken: physics journals only
+        // an assembly's root when it all moves, but a move a script or a
+        // client's simulation made journals every member, and each of
+        // those brings the whole assembly again.
+        let mut moved: rustc_hash::FxHashSet<InstanceId> = Default::default();
         for c in journal {
             match c {
                 Change::Voxels { id, bounds } => changes.terrain_edits.push((*id, *bounds)),
@@ -118,11 +123,13 @@ impl DataModel {
                             .map(|&(r, _)| r);
                         changes.viewports.extend(frames);
                     } else if *property == ids.cframe && !dom.is_a_class(*id, ids.terrain) {
-                        part_moved(dom, changes, *id);
-                        // Physics journals only an assembly's root when it
-                        // all moves.
-                        for p in world.physics.moved_with(*id).filter(|p| p != id) {
-                            part_moved(dom, changes, p);
+                        if moved.insert(*id) {
+                            part_moved(dom, changes, *id);
+                            for p in world.physics.moved_with(*id) {
+                                if moved.insert(p) {
+                                    part_moved(dom, changes, p);
+                                }
+                            }
                         }
                     } else if lights_scene(*id) {
                         changes.lighting = true;
