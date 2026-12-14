@@ -501,10 +501,7 @@ pub(super) fn fast_read(
         (w.dom.property(id, pid), enum_id)
     };
     Ok(match value {
-        (Some(Value::Ref(Some(r))), _) => (
-            LuaValue::LightUserData(key_of(InstanceId::from_ref(r))),
-            Some(1),
-        ),
+        (Some(Value::Ref(Some(r))), _) => (key_of(InstanceId::from_ref(r)).value(), Some(1)),
         (Some(v), enum_id) => (to_lua(lua, &v, enum_id)?, None),
         (None, _) => (LuaValue::Nil, None),
     })

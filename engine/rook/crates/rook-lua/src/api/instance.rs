@@ -4,19 +4,14 @@
 //! events, then children named `Key`. Unknown keys raise
 //! `Key is not a valid member of Class "Full.Name"`.
 
-use std::ffi::c_void;
-
 use crate::runtime::signal::SignalKind;
-use mlua::{
-    AnyUserData, Function, LightUserData, Lua, MultiValue, UserData, UserDataFields,
-    Value as LuaValue,
-};
+use mlua::{AnyUserData, Function, Lua, MultiValue, UserData, UserDataFields, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_reflection::members::Security;
 use rook_reflection::{
     ClassId, EnumId, PropertyFlags, PropertyId, PropertyType, Scriptability, database, members,
 };
-use rook_types::{InstanceRef, Value};
+use rook_types::Value;
 use rustc_hash::FxHashMap;
 
 use super::{methods, properties, signal::LSignal};
@@ -28,13 +23,16 @@ use crate::runtime::threads::dispatch;
 mod access;
 mod calls;
 mod kept;
+mod key;
 mod lookup;
 
 use access::*;
 use calls::*;
+use key::{Key, id_of};
 use lookup::*;
 
 pub(crate) use access::{read_property, write_property};
+pub(crate) use key::key_of;
 pub(crate) use lookup::{
     Identity, MemberTable, get_member, runtime_properties, settle_joints, settle_joints_within,
 };
@@ -57,17 +55,6 @@ impl UserData for LuaInstance {
             lua.named_registry_value::<Function>("rook.instance.tostring")
         });
     }
-}
-
-/// An instance's key: what tables of per-instance state are keyed by, since
-/// the instance outlives any one userdata for it (a userdata no script
-/// holds is collected and made again on next use).
-pub(crate) fn key_of(id: InstanceId) -> LightUserData {
-    LightUserData(id.to_ref().0 as usize as *mut c_void)
-}
-
-fn id_of(key: LightUserData) -> InstanceId {
-    InstanceId::from_ref(InstanceRef(key.0 as usize as u64))
 }
 
 /// The userdata for `id`, created on first use.
@@ -119,7 +106,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     // function for every instance of a class (and methods come before
     // children in the lookup order), so a third result tells the shim to
     // keep it in the class's method cache, which it reads first next time.
-    let index = lua.create_function(|lua, (key, name): (LightUserData, mlua::LuaString)| {
+    let index = lua.create_function(|lua, (key, name): (Key, mlua::LuaString)| {
         let name = name.to_str()?;
         profiling::scope!("Instance.__index", &name);
         Ok(match get_member(lua, id_of(key), &name) {
@@ -128,7 +115,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         })
     })?;
     let newindex = lua.create_function(
-        |lua, (key, name, value): (LightUserData, mlua::LuaString, LuaValue)| {
+        |lua, (key, name, value): (Key, mlua::LuaString, LuaValue)| {
             let name = name.to_str()?;
             profiling::scope!("Instance.__newindex", &name);
             Ok(set_member(lua, id_of(key), &name, value).err().map(|e| e.0))
@@ -145,10 +132,10 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         set_member(lua, id, &key, value)?;
         Outcome::ret(lua, ())
     })?;
-    let create = lua.create_function(|lua, key: LightUserData| push_instance(lua, id_of(key)))?;
+    let create = lua.create_function(|lua, key: Key| push_instance(lua, id_of(key)))?;
     let fast_index = {
         let c = ctx(lua);
-        lua.create_function(move |lua, (key, member): (LightUserData, u32)| {
+        lua.create_function(move |lua, (key, member): (Key, u32)| {
             fast_read(lua, &c, id_of(key), member)
         })?
     };

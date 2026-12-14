@@ -103,7 +103,7 @@ pub(super) fn fast_method(
 ) -> mlua::Result<Function> {
     let c = ctx(lua);
     let fast = lua.create_function(
-        move |_, (key, arg, flag): (LightUserData, Option<String>, LuaValue)| {
+        move |_, (key, arg, flag): (Key, Option<String>, LuaValue)| {
             let found = core(
                 &c.world.borrow(),
                 id_of(key),
@@ -113,7 +113,7 @@ pub(super) fn fast_method(
             Ok(match found {
                 methods::instances::tree::Found::Bool(b) => (LuaValue::Boolean(b), None),
                 methods::instances::tree::Found::Instance(Some(id)) => {
-                    (LuaValue::LightUserData(key_of(id)), Some(1))
+                    (key_of(id).value(), Some(1))
                 }
                 methods::instances::tree::Found::Instance(None) => (LuaValue::Nil, None),
             })
@@ -130,7 +130,7 @@ pub(super) fn fast_method(
 /// inside every change to the children (`kept.rs`).
 pub(super) fn kept_children(lua: &Lua, general: Function) -> mlua::Result<Function> {
     let c = ctx(lua);
-    let fast = lua.create_function(move |lua, (key, kept): (LightUserData, Option<u64>)| {
+    let fast = lua.create_function(move |lua, (key, kept): (Key, Option<u64>)| {
         let w = c.world.borrow();
         let id = id_of(key);
         let version = w.dom.children_version(id);
