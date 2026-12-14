@@ -101,7 +101,8 @@ Grip (0, -1, 0) on each arm; Foot (0, -1, 0) on each leg.
 A player's look comes from the `avatar` web domain
 ([web endpoints](../../design/web-endpoints.md)): `GET
 /v1/users/{id}/avatar`, read for `playerAvatarType`, `bodyColors`
-(BrickColor numbers) and `scales`. The first spawn waits for the answer.
+(BrickColor numbers) and `scales`. The first spawn waits for the answer,
+for at most 5 seconds ([the first spawn's wait](looks.md#the-first-spawns-wait)).
 With no endpoint, or when it fails, the look is Roblox's classic
 default: Bright yellow head and arms, Bright blue torso, Br. yellowish
 green legs.
@@ -141,8 +142,9 @@ other scale types are M11's.
 applied description's scales to the new ones, and keeps a copy;
 `GetAppliedDescription` returns a copy of it.
 `Players:GetHumanoidDescriptionFromUserId` reads the same avatar answer
-into a new HumanoidDescription. Body part meshes, clothes, accessories,
-faces and animations from descriptions are M11's.
+into a new HumanoidDescription. Body part meshes, clothes, accessories
+and faces from descriptions are in [Looks](looks.md); animations from
+descriptions are M11's.
 
 ### Emotes
 

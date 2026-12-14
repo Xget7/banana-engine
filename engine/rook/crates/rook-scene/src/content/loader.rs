@@ -168,6 +168,12 @@ impl Files {
 
     /// Treat `hash` as a texture that loaded small at `side` with larger
     /// levels to come, or with none (`whole`).
+    /// Take `key` as loaded under `hash`, without asking for it.
+    #[cfg(test)]
+    pub(crate) fn loaded_for_test(&mut self, key: FileRef, hash: [u8; 32]) {
+        self.states.insert(key, FileState::Loaded(hash));
+    }
+
     #[cfg(test)]
     pub(crate) fn stream_for_test(&mut self, hash: ImageHash, side: u32, whole: bool) {
         let mut s = Streamed::new(

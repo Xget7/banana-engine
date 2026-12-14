@@ -125,3 +125,102 @@ fn parts_are_drawn_in_their_nearest_frames_world() {
     assert_eq!(space(stored), None);
     assert_eq!(space(loose), None);
 }
+
+/// A MeshPart named Head, its mesh failing to load (an unreadable URL
+/// fails at once), in a model with a Humanoid or not; what it draws.
+fn failed_head(in_character: bool) -> PartInstance {
+    failed_head_with(in_character, |_, _| ()).1
+}
+
+/// As [`failed_head`], with `extra` adding to the head first; also
+/// whether it wears the default face.
+fn failed_head_with(
+    in_character: bool,
+    extra: impl FnOnce(&mut Dom, InstanceId),
+) -> (bool, PartInstance) {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let model = dom.create_by_name("Model").unwrap();
+    dom.set_parent(model, Some(ws)).unwrap();
+    if in_character {
+        let humanoid = dom.create_by_name("Humanoid").unwrap();
+        dom.set_parent(humanoid, Some(model)).unwrap();
+    }
+    let head = dom.create_by_name("MeshPart").unwrap();
+    dom.set_name(head, "Head".into()).unwrap();
+    dom.set_parent(head, Some(model)).unwrap();
+    let url = rook_types::Content::from_uri("not a url".to_owned());
+    dom.set_property_by_name(head, "MeshContent", Value::Content(url))
+        .unwrap();
+    let size = Vector3::new(1.2, 1.2, 1.2);
+    dom.set_property_by_name(head, "Size", Value::Vector3(size))
+        .unwrap();
+    extra(&mut dom, head);
+    let content = Arc::new(Resolver::new(rook_content::Config::empty()));
+    let mut cache = SceneCache::new(&dom, Floors::default(), content, Vec3::ZERO);
+    let part = cache.part(&dom, head).unwrap().part;
+    (decals::default_face(&dom, head, &part).is_some(), part)
+}
+
+/// A character's head whose mesh can't be had draws the classic head
+/// fitted to its box rather than nothing, so the character keeps a head
+/// (Rook's choice: Roblox's own heads always load there); any other
+/// MeshPart that fails draws nothing, as in Studio.
+#[test]
+fn a_characters_head_that_fails_draws_the_classic_head() {
+    let head = failed_head(true);
+    assert_eq!(head.shape, DrawShape::Head);
+    assert_eq!(head.transparency, 0.0);
+    assert!(
+        (head.size - Vec3::splat(0.96)).abs().max_element() < 1e-5,
+        "{}",
+        head.size
+    );
+    assert_eq!(failed_head(false).transparency, 1.0);
+}
+
+/// That classic head wears the default face unless it has a face Decal of
+/// its own.
+#[test]
+fn a_fallback_head_wears_the_default_face_unless_it_has_one() {
+    assert!(failed_head_with(true, |_, _| ()).0);
+    let (with_own, _) = failed_head_with(true, |dom, head| {
+        let face = dom.create_by_name("Decal").unwrap();
+        dom.set_name(face, "face".into()).unwrap();
+        dom.set_parent(face, Some(head)).unwrap();
+    });
+    assert!(!with_own);
+    assert!(!failed_head_with(false, |_, _| ()).0);
+}
+
+/// An R6 character's head (a Part with a SpecialMesh) given a file mesh
+/// that can't be had keeps the classic head, as a MeshPart head does.
+#[test]
+fn an_r6_head_whose_file_mesh_fails_draws_the_classic_head() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let model = dom.create_by_name("Model").unwrap();
+    dom.set_parent(model, Some(ws)).unwrap();
+    let humanoid = dom.create_by_name("Humanoid").unwrap();
+    dom.set_parent(humanoid, Some(model)).unwrap();
+    let head = dom.create_by_name("Part").unwrap();
+    dom.set_name(head, "Head".into()).unwrap();
+    dom.set_parent(head, Some(model)).unwrap();
+    let size = Vector3::new(2.0, 1.0, 1.0);
+    dom.set_property_by_name(head, "Size", Value::Vector3(size))
+        .unwrap();
+    add_mesh(
+        &mut dom,
+        head,
+        "SpecialMesh",
+        Some(MeshType::FileMesh),
+        "not a url",
+    );
+    let content = Arc::new(Resolver::new(rook_content::Config::empty()));
+    let mut cache = SceneCache::new(&dom, Floors::default(), content, Vec3::ZERO);
+    let drawn = cache.part(&dom, head).unwrap().part;
+    assert_eq!(drawn.shape, DrawShape::Head);
+    assert_eq!(drawn.transparency, 0.0);
+    // With no face Decal, it wears the default face too.
+    assert!(decals::default_face(&dom, head, &drawn).is_some());
+}

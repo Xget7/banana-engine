@@ -49,7 +49,9 @@ fn asset_options(name: &str) -> Options {
     asset_options_with(name, Vec::new())
 }
 
-fn asset_options_with(name: &str, extra: Vec<(u64, Vec<u8>)>) -> Options {
+/// Options whose content comes from a cache of test models: 100 (a
+/// MainModule) and 101 (a Part), and `extra`.
+pub(in crate::tests) fn asset_options_with(name: &str, extra: Vec<(u64, Vec<u8>)>) -> Options {
     let dir = std::env::temp_dir()
         .join("rook-engine-tests")
         .join(format!("{name}-{}", std::process::id()));

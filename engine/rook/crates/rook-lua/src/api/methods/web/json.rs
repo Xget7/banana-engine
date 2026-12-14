@@ -39,18 +39,19 @@ pub(super) fn decode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         LuaValue::String(s) => s.as_bytes().to_vec(),
         _ => a.string(0)?.into_bytes(),
     };
-    let mut parser = Parser {
-        lua,
-        text: &text,
-        at: 0,
-    };
+    Outcome::ret(lua, read(lua, &text)?)
+}
+
+/// JSON text as Lua values, read as `JSONDecode` reads it.
+pub(crate) fn read(lua: &Lua, text: &[u8]) -> ApiResult<LuaValue> {
+    let mut parser = Parser { lua, text, at: 0 };
     parser.space();
     let value = parser.value(0)?;
     parser.space();
     if parser.at != text.len() {
         return Err(ScriptError(CANT_PARSE.into()));
     }
-    Outcome::ret(lua, value)
+    Ok(value)
 }
 
 fn write_value(lua: &Lua, v: &LuaValue, depth: usize, out: &mut String) -> ApiResult<()> {

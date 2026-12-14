@@ -165,6 +165,18 @@ fn mark_part(dom: &Dom, changes: &mut RenderChanges, part: Option<InstanceId>) {
     }
 }
 
+/// Clothing draws on the parts of the character it's in (a model with a
+/// Humanoid): they redraw when it arrives, changes or leaves.
+fn mark_wearer(dom: &Dom, changes: &mut RenderChanges, model: Option<InstanceId>) {
+    let Some(model) = model.filter(|&m| dom.find_first_child_of_class(m, "Humanoid").is_some())
+    else {
+        return;
+    };
+    for &part in dom.children(model) {
+        mark_part(dom, changes, Some(part));
+    }
+}
+
 /// The adornments drawn on `part` changed: they alone redraw. Only a
 /// Highlight draws on a Model.
 fn mark_adorned(dom: &Dom, changes: &mut RenderChanges, part: Option<InstanceId>) {
@@ -274,6 +286,9 @@ pub(crate) struct RenderIds {
     /// What draws on its parent part: meshes, decals and textures,
     /// SurfaceAppearances.
     decorations: [ClassId; 3],
+    /// What draws on its parent model's parts: Shirt and Pants
+    /// (Clothing), ShirtGraphic.
+    clothing: [ClassId; 2],
     /// See [`is_adornment`].
     adornments: [ClassId; 6],
     highlight: ClassId,
@@ -319,6 +334,7 @@ impl RenderIds {
                 material_service: class("MaterialService"),
                 material_variant: class("MaterialVariant"),
                 decorations: ["DataModelMesh", "FaceInstance", "SurfaceAppearance"].map(class),
+                clothing: ["Clothing", "ShirtGraphic"].map(class),
                 adornments: [
                     "InstanceAdornment",
                     "PVAdornment",

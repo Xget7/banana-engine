@@ -148,6 +148,8 @@ pub struct SceneCache {
     gui_arrived: Vec<(String, Option<rook_gui::GuiImage>)>,
     /// The images loaded, and those the renderer is still to take.
     images: content::images::LoadedImages,
+    /// Clothing templates' pixels, and the clothing painted from them.
+    wardrobe: look::clothing::Wardrobe,
     /// The ClickDetector hand's image once made, and its size in pixels.
     hand: Option<(ImageHash, Vec2)>,
     /// The camera and view size textures are sized on screen by
@@ -196,6 +198,7 @@ impl SceneCache {
             gui_waiting: FxHashMap::default(),
             gui_arrived: Vec::new(),
             images,
+            wardrobe: Default::default(),
             hand: None,
             view: None,
             streaming: FxHashSet::default(),

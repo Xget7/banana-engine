@@ -74,6 +74,7 @@ impl SceneCache {
                     self.scene.meshes.insert(hash, mesh);
                 }
                 Ok(Loaded::Image(hash, image)) => {
+                    self.wardrobe.keep(&key, &image);
                     self.images.add(hash, image);
                     let info = self.images.info(hash).expect("just added");
                     self.gui_file_done(&key, Some(crate::gui::gui_image(hash, info)));

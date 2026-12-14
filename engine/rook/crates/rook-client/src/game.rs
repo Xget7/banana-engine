@@ -107,6 +107,8 @@ pub struct Setup {
     /// The player's settings file; `None` for runs that aren't played,
     /// whose changes aren't saved.
     pub user_settings: Option<PathBuf>,
+    /// The local player's `UserId` (Play mode), whose avatar they wear.
+    pub user_id: i64,
 }
 
 impl Loading {
@@ -123,8 +125,12 @@ impl Loading {
         };
         let script = setup.script.clone();
         let (stage, script) = if setup.play {
-            let starting =
-                ServerThread::spawn(bytes, options.clone(), script, Some(("Player1", 1)))?;
+            let starting = ServerThread::spawn(
+                bytes,
+                options.clone(),
+                script,
+                Some(("Player1", setup.user_id)),
+            )?;
             (Stage::Server(starting), None)
         } else {
             (Stage::Run(bytes), script)

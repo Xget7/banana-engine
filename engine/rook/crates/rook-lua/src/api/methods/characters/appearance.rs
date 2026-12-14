@@ -1,19 +1,21 @@
 //! How characters look: a player's avatar from the `avatar` web domain
-//! ([`crate::api::methods::web::requests`]) when it has an endpoint, else Roblox's classic
-//! default look, and HumanoidDescriptions as far as body colors and
-//! scales.
+//! ([`crate::api::methods::web::requests`]) when it has an endpoint, else
+//! Roblox's classic default look, and HumanoidDescriptions: body colors,
+//! scales, and the assets worn (docs/behavior/characters/looks.md).
 
 use mlua::{Lua, MultiValue};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Color3, Value, Vector3};
 use serde_json::Value as Json;
 
+use super::dressing;
 use super::rigs::RigType;
+use super::worn::{self, Slot, Worn};
 use crate::api::instance::push_instance;
 use crate::api::methods::web::requests::{self as web, WebRequest};
 use crate::api::methods::{mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Avatar {
@@ -22,6 +24,8 @@ pub struct Avatar {
     /// Head, torso, left arm, right arm, left leg, right leg.
     pub colors: [Color3; 6],
     pub scales: Scales,
+    /// The assets it wears.
+    pub worn: Worn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -114,6 +118,7 @@ impl Default for Avatar {
             rig: RigType::R15,
             colors: DEFAULT_COLORS.map(brick),
             scales: Scales::default(),
+            worn: Worn::default(),
         }
     }
 }
@@ -173,14 +178,32 @@ fn from_json(json: &Json) -> Avatar {
             body_type: scale("bodyType", defaults.body_type),
             proportion: scale("proportion", defaults.proportion),
         },
+        worn: Worn::from_json(&json["assets"]),
     }
 }
 
 /// Ask the `avatar` domain for `player`'s look, kept for its spawns; with
-/// no endpoint it has the default look at once. Returns whether an answer
-/// is on its way.
+/// no endpoint, or `CanLoadCharacterAppearance` false (Confirmed:
+/// creator-docs, the player then has the default look), it has the
+/// default look at once. The look is `CharacterAppearanceId`'s, else
+/// `UserId`'s (Confirmed: creator-docs Player.CharacterAppearanceId).
+/// Returns whether an answer is on its way.
 pub(crate) fn request(lua: &Lua, player: InstanceId) -> bool {
-    let user = with_world(lua, |w| w.dom.number_property(player, "UserId")).unwrap_or(0.0) as i64;
+    let (allowed, user) = with_world(lua, |w| {
+        let appearance = worn::id_property(&w.dom, player, "CharacterAppearanceId");
+        let allowed = w.dom.bool_property(player, "CanLoadCharacterAppearance") != Some(false);
+        (
+            allowed,
+            if appearance > 0 {
+                appearance
+            } else {
+                worn::id_property(&w.dom, player, "UserId")
+            },
+        )
+    });
+    if !allowed {
+        return false;
+    }
     let Some(url) = web::url(lua, "avatar", &format!("/v1/users/{user}/avatar")) else {
         return false;
     };
@@ -241,6 +264,7 @@ fn paint(dom: &mut Dom, model: InstanceId, colors: &[Color3; 6]) -> Result<(), D
 }
 
 fn write_description(dom: &mut Dom, d: InstanceId, avatar: &Avatar) -> Result<(), DomError> {
+    avatar.worn.write(dom, d)?;
     for (name, c) in DESCRIPTION_COLORS.iter().zip(&avatar.colors) {
         dom.set_property_by_name(d, name, Value::Color3(*c))?;
     }
@@ -275,6 +299,7 @@ fn read_description(dom: &Dom, d: InstanceId) -> Avatar {
         body_type: scale("BodyTypeScale", s.body_type),
         proportion: scale("ProportionScale", s.proportion),
     };
+    avatar.worn = Worn::read(dom, d);
     avatar
 }
 
@@ -383,6 +408,38 @@ fn hip_height(dom: &Dom, model: InstanceId) -> Option<f32> {
     Some(-lowest - root_half)
 }
 
+/// The size factor a part named `name` has on `character` now: by its
+/// Humanoid's description's scales when it scales automatically, else 1.
+pub(super) fn current_factor(dom: &Dom, character: InstanceId, name: &str) -> glam::Vec3 {
+    let Some(humanoid) = dom.find_first_child_of_class(character, "Humanoid") else {
+        return glam::Vec3::ONE;
+    };
+    if dom.enum_item_property(humanoid, "RigType") != Some("R15")
+        || dom.bool_property(humanoid, "AutomaticScalingEnabled") == Some(false)
+    {
+        return glam::Vec3::ONE;
+    }
+    let scales = dom
+        .find_first_child_of_class(humanoid, "HumanoidDescription")
+        .map_or(Scales::UNSCALED, |d| read_description(dom, d).scales);
+    part_factor(name, scales)
+}
+
+/// After a body's parts changed: each goes where its joints hold it and
+/// an automatically scaled R15 Humanoid's HipHeight fits its legs.
+pub(super) fn refit(dom: &mut Dom, character: InstanceId) -> Result<(), DomError> {
+    snap(dom, character)?;
+    let Some(humanoid) = dom.find_first_child_of_class(character, "Humanoid") else {
+        return Ok(());
+    };
+    let fits = dom.enum_item_property(humanoid, "RigType") == Some("R15")
+        && dom.bool_property(humanoid, "AutomaticScalingEnabled") != Some(false);
+    if fits && let Some(hip) = hip_height(dom, character) {
+        dom.set_property_by_name(humanoid, "HipHeight", Value::Float32(hip))?;
+    }
+    Ok(())
+}
+
 /// Put each part where its joints hold it, from the root part out.
 fn snap(dom: &mut Dom, model: InstanceId) -> Result<(), DomError> {
     let Some(root) = super::root_part(dom, model) else {
@@ -426,15 +483,71 @@ fn snap(dom: &mut Dom, model: InstanceId) -> Result<(), DomError> {
     Ok(())
 }
 
-/// `Humanoid:ApplyDescription(description)`: the body takes its colors
-/// and scales (creator-docs; the rest of a description is M11's), and the
+/// Put on what `player`'s look wears, on the character just spawned for
+/// it: not on a StarterCharacter, which is used as it is (Confirmed:
+/// creator-docs Player.CharacterAppearanceLoaded doesn't fire for one).
+/// `CharacterAppearanceLoaded` fires once everything has come.
+pub(super) fn wear(lua: &Lua, player: InstanceId, character: InstanceId) {
+    let assets = with_world(lua, |w| {
+        let starter = w
+            .dom
+            .find_service("StarterPlayer")
+            .and_then(|sp| w.dom.find_first_child(sp, "StarterCharacter", false))
+            .is_some_and(|c| w.dom.is_a(c, "Model"));
+        (!starter).then(|| {
+            w.avatars
+                .get(&player)
+                .map(|a| a.worn.assets())
+                .unwrap_or_default()
+        })
+    });
+    if let Some(assets) = assets {
+        dressing::start(lua, character, Some(player), assets, None);
+    }
+}
+
+/// `Player:HasAppearanceLoaded()`: whether its character's look is all on
+/// (creator-docs).
+pub(super) fn has_appearance_loaded(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let loaded = with_world(lua, |w| {
+        w.dom
+            .ref_property(this, "Character")
+            .is_some_and(|c| w.looks.loaded.contains(&c))
+    });
+    Outcome::ret(lua, loaded)
+}
+
+/// `Humanoid:ApplyDescription(description)` and its Async name: the body
+/// takes the description's colors and scales at once, then what it wears
+/// changes where it differs from what the last description put on, and
+/// the call returns once that's on (Confirmed: creator-docs, it yields,
+/// and assumes nothing else changed the character between calls). The
 /// Humanoid keeps a copy as its applied description.
 pub(super) fn apply_description(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    apply(lua, this, a, false)
+}
+
+/// `Humanoid:ApplyDescriptionReset(description)` and its Async name: as
+/// ApplyDescription, but everything worn comes off first, whatever put it
+/// on (Confirmed: creator-docs, it always makes the look match).
+pub(super) fn apply_description_reset(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    apply(lua, this, a, true)
+}
+
+/// The classes a reset takes off a character.
+const TAKEN_OFF: [&str; 4] = ["Accessory", "Shirt", "Pants", "ShirtGraphic"];
+
+fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcome> {
     let description = a.instance(0)?;
-    mutate(lua, |w| {
+    if with_world(lua, |w| w.is_client) {
+        return Err(ScriptError(
+            "Humanoid::ApplyDescription() can only be called by the backend server".into(),
+        ));
+    }
+    let load = mutate(lua, |w| {
         let dom = &mut w.dom;
         let Some(model) = dom.parent(this) else {
-            return Ok(());
+            return Ok(None);
         };
         let to = read_description(dom, description);
         let current = dom.find_first_child_of_class(this, "HumanoidDescription");
@@ -456,9 +569,41 @@ pub(super) fn apply_description(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
         if let Some(copy) = dom.clone_instance(description) {
             dom.set_parent(copy, Some(this))?;
         }
-        Ok(())
+        let wanted = to.worn.assets();
+        let mut worn = w.looks.put_on.remove(&model).unwrap_or_default();
+        if reset {
+            for c in w.dom.children(model).to_vec() {
+                if TAKEN_OFF.iter().any(|class| w.dom.is_a(c, class)) {
+                    w.dom.destroy(c)?;
+                }
+            }
+            worn.retain(|&(slot, ..)| slot.is_body());
+        }
+        // Off comes what the description no longer lists; body parts stay
+        // until another replaces them (Approximation: Roblox puts the
+        // default part back).
+        let mut kept = Vec::new();
+        for (slot, id, instance) in worn {
+            if slot.is_body() || wanted.contains(&(slot, id)) {
+                kept.push((slot, id, instance));
+            } else if !w.dom.is_destroyed(instance) {
+                w.dom.destroy(instance)?;
+            }
+        }
+        let load: Vec<(Slot, i64)> = wanted
+            .into_iter()
+            .filter(|&(slot, id)| !kept.iter().any(|&(s, i, _)| (s, i) == (slot, id)))
+            .collect();
+        w.looks.put_on.insert(model, kept);
+        Ok(Some((model, load)))
     })?;
-    Outcome::ret(lua, ())
+    let Some((model, load)) = load else {
+        return Outcome::ret(lua, ());
+    };
+    if dressing::start(lua, model, None, load, Some(lua.current_thread())) {
+        return Outcome::ret(lua, ());
+    }
+    Ok(Outcome::Yield)
 }
 
 /// `Humanoid:GetAppliedDescription()`: a copy of the description the body
@@ -501,5 +646,28 @@ pub(super) fn description_from_user_id(lua: &Lua, _: InstanceId, a: &Args) -> Ap
         lua,
         WebRequest::get(url),
         Box::new(move |lua, answer| make(lua, &from_json(&web::json(answer)?))),
+    )
+}
+
+/// `Players:GetCharacterAppearanceInfoAsync(userId)`: the avatar API's
+/// answer for the user as a table, read as `JSONDecode` reads it
+/// (Confirmed: creator-docs lists the same fields, `assets`,
+/// `bodyColors`, `scales`, `playerAvatarType` and the rest, as the API
+/// gives them). With no `avatar` endpoint it fails as Roblox does
+/// offline (Inference).
+pub(super) fn character_appearance_info(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let user = a.number(0)? as i64;
+    let Some(url) = web::url(lua, "avatar", &format!("/v1/users/{user}/avatar")) else {
+        return Err(ScriptError("HttpError: ConnectFail".into()));
+    };
+    web::call(
+        lua,
+        WebRequest::get(url),
+        Box::new(move |lua, answer| {
+            let json = web::json(answer)?;
+            let text = serde_json::to_vec(&json).map_err(|e| e.to_string())?;
+            let value = crate::api::methods::web::json::read(lua, &text).map_err(|e| e.0)?;
+            Ok(MultiValue::from_vec(vec![value]))
+        }),
     )
 }

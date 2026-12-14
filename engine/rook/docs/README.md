@@ -29,6 +29,7 @@
     - [The audio API](behavior/audio/audio-api.md): AudioPlayer, wires, emitters and listeners, effects
   - Characters
     - [Rigs and looks](behavior/characters/rigs.md): R15 and R6 bodies, StarterCharacter, avatars and HumanoidDescriptions
+    - [Looks](behavior/characters/looks.md): accessories, faces and heads, body parts and classic clothes from a player's avatar
     - [Spawning and teams](behavior/characters/spawning.md): which spawn, where on it, team assignment, respawning
     - [Overhead names and health](behavior/characters/overhead.md): which show, how far, and how they look
     - [Tools](behavior/characters/tools.md): the grip, equipping, activating, dropping and picking up, HopperBin

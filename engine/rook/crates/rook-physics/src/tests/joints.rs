@@ -336,3 +336,21 @@ fn anchoring_a_part_splits_its_simulated_assembly() {
     assert_eq!(physics.root_of(b), Some(a));
     assert_eq!(position(&dom, b), Vec3::new(2.0, 20.0, 0.0));
 }
+
+/// Parts in an accessory weigh nothing once welded to something else,
+/// and don't become its root, though their own Massless is false
+/// (creator-docs Accoutrement).
+#[test]
+fn accessory_parts_add_no_mass() {
+    let mut dom = Dom::new();
+    let a = block(&mut dom, Vec3::ZERO, false);
+    let handle = part(&mut dom, Vec3::new(0.0, 3.0, 0.0), Vec3::splat(4.0), false);
+    let accessory = dom.create_by_name("Accessory").unwrap();
+    let ws = dom.get_service("Workspace").unwrap();
+    dom.set_parent(accessory, Some(ws)).unwrap();
+    dom.set_parent(handle, Some(accessory)).unwrap();
+    weld(&mut dom, a, handle);
+    let asm = assembly::Assembly::of(&dom, a).unwrap();
+    assert_eq!(asm.root(), a);
+    assert!((asm.mass(&dom, &Physics::new()) - 8.0 * 0.7).abs() < 1e-4);
+}

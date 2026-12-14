@@ -33,6 +33,18 @@ impl SceneCache {
             }
             FileDraw::Empty => {}
             FileDraw::Nothing => {
+                if is_fallback_head(self, dom, id, &url)
+                    && let MeshLook::Head { scale } = MeshKind::Head.look(size, Vec3::ONE)
+                {
+                    // Rook's choice: Roblox's own heads always load, so a
+                    // character whose head can't be had (a refused asset)
+                    // keeps the classic head, fitted to its box as a Head
+                    // SpecialMesh of Scale 1 is, its face drawn through
+                    // the head's UVs.
+                    out.shape = DrawShape::Head;
+                    out.size = scale;
+                    return (out, Decals::MeshUv);
+                }
                 out.transparency = 1.0;
                 return (out, Decals::None);
             }
@@ -67,4 +79,19 @@ impl SceneCache {
             FileState::Failed => {}
         }
     }
+}
+
+/// Whether `part` is a character's head (named Head, in a model with a
+/// Humanoid) whose mesh file `url` failed: it draws the classic head.
+pub(super) fn is_fallback_head(
+    cache: &mut SceneCache,
+    dom: &Dom,
+    part: InstanceId,
+    url: &str,
+) -> bool {
+    dom.name(part) == "Head"
+        && dom
+            .parent(part)
+            .is_some_and(|m| dom.find_first_child_of_class(m, "Humanoid").is_some())
+        && matches!(cache.file_state(part, url, Want::Mesh), FileState::Failed)
 }

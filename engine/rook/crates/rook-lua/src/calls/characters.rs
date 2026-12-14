@@ -34,6 +34,12 @@ impl Runtime {
         crate::api::methods::characters::request_avatar(&self.lua, player)
     }
 
+    /// Whether a character is still waiting for assets its look wears:
+    /// a run that must repeat exactly waits for them as for sounds.
+    pub fn looks_loading(&self) -> bool {
+        self.world().looks.loading()
+    }
+
     /// A part touched a SpawnLocation (team changes on touch).
     pub fn spawn_touched(&self, spawn: InstanceId, part: InstanceId) {
         let start = self.world().dom.journal().end();

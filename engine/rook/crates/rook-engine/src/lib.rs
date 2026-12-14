@@ -192,6 +192,9 @@ struct Content {
         rook_formats::Placing<Arc<rook_formats::Loaded>>,
     )>,
     wait_for_sounds: bool,
+    /// Wait for the assets characters' looks wear while any are loading
+    /// ([`DataModel::set_wait_for_looks`]).
+    wait_for_looks: bool,
 }
 
 impl DataModel {

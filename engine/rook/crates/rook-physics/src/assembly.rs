@@ -259,8 +259,15 @@ fn is_anchored(dom: &Dom, part: InstanceId) -> bool {
     dom.bool_property(part, "Anchored") == Some(true)
 }
 
+/// Whether `part` weighs nothing unless it's its assembly's root: its own
+/// `Massless`, or being inside an accessory (creator-docs Accoutrement:
+/// its parts are massless once attached to other parts, so a hat neither
+/// weighs on its wearer nor becomes the character's root). Approximation:
+/// the page's exception for an accessory welded to a massless part isn't
+/// made.
 pub(crate) fn is_massless(dom: &Dom, part: InstanceId) -> bool {
     dom.bool_property(part, "Massless") == Some(true)
+        || dom.ancestors(part).any(|a| dom.is_a(a, "Accoutrement"))
 }
 
 /// The root of an unanchored cluster (creator-docs "Assemblies"; order

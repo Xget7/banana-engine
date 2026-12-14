@@ -41,6 +41,12 @@ enum Waiter {
     Require(i64),
     /// An Animator's clip (`crate::animation`): no thread waits.
     Animation(i64),
+    /// An asset a character's look wears (`characters::dressing`).
+    Look {
+        dressing: u64,
+        slot: crate::api::methods::characters::Slot,
+        asset: i64,
+    },
 }
 
 impl AssetRequests {
@@ -53,6 +59,23 @@ impl AssetRequests {
     /// Fetch an animation's asset for `crate::animation::loaded`.
     pub(crate) fn queue_animation(&mut self, asset: i64) {
         self.queue(asset, Waiter::Animation(asset));
+    }
+
+    /// Fetch an asset a look wears, for `characters::dressing`.
+    pub(crate) fn queue_look(
+        &mut self,
+        asset: i64,
+        dressing: u64,
+        slot: crate::api::methods::characters::Slot,
+    ) {
+        self.queue(
+            asset,
+            Waiter::Look {
+                dressing,
+                slot,
+                asset,
+            },
+        );
     }
 }
 
@@ -158,6 +181,11 @@ pub(crate) fn deliver(lua: &Lua, request: u64, result: AssetModel) {
         Waiter::Animation(id) => with_world(lua, |w| {
             crate::animation::loaded(&mut w.dom, &mut w.animation, id, result.ok())
         }),
+        Waiter::Look {
+            dressing,
+            slot,
+            asset,
+        } => crate::api::methods::characters::look_arrived(lua, dressing, slot, asset, result),
         Waiter::LoadAsset(thread) => match result {
             Ok(model) => {
                 name_model(lua, model, "Model".into());

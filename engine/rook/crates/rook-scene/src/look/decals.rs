@@ -13,6 +13,25 @@ impl SceneCache {
         decals: Decals,
     ) -> Vec<PartInstance> {
         let mut out = Vec::new();
+        if let Some(url) = default_face(dom, id, part)
+            && let FileState::Loaded(hash) = self.file_state(id, url, Want::Texture(0))
+        {
+            out.push(PartInstance {
+                color: [1.0; 3],
+                texture: None,
+                surfaces: [None; 6],
+                material: Material::SmoothPlastic,
+                maps: MaterialMaps::NONE,
+                double_sided: false,
+                layer: Layer::Image {
+                    image: ImageHash(hash),
+                    placement: ImagePlacement::MeshUv,
+                    z: 1,
+                    on_transparent: part.transparency > 0.0,
+                },
+                ..*part
+            });
+        }
         for &child in dom.children(id) {
             let class = dom.class_name(child);
             if class != "Decal" && class != "Texture" {
@@ -71,4 +90,22 @@ impl SceneCache {
         }
         out
     }
+}
+
+/// Roblox's default face, which a character's head drawn as the classic
+/// head in place of its own mesh file ([`super::meshes::is_fallback_head`])
+/// wears when it has no face Decal: such heads (dynamic heads) draw their
+/// face in their own texture, which can't be had either (Rook's choice;
+/// Observed: user 1's dynamic head shows this face in Roblox's thumbnail).
+pub(super) fn default_face(dom: &Dom, id: InstanceId, part: &PartInstance) -> Option<&'static str> {
+    // Only a fallback draws the classic head from a MeshPart or a file
+    // mesh; a Head SpecialMesh without a face shows none.
+    let file = dom.class_name(id) == "MeshPart"
+        || part_mesh(dom, id).is_some_and(|(kind, ..)| kind == MeshKind::File);
+    let fallback = part.shape == DrawShape::Head && file;
+    let has_face = dom
+        .children(id)
+        .iter()
+        .any(|&c| dom.is_a(c, "Decal") && dom.name(c).eq_ignore_ascii_case("face"));
+    (fallback && !has_face).then_some("rbxasset://textures/face.png")
 }

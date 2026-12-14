@@ -252,6 +252,7 @@ fn obey(
         Command::Step => return frames.send(frame(host)).is_ok(),
         Command::Run(on) => {
             *running = on;
+            host.set_lockstep(!on);
             *next = Instant::now();
         }
         Command::Deliver(msg) => host.deliver(0, msg),

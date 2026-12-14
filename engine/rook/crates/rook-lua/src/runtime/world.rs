@@ -319,6 +319,8 @@ pub struct World {
     pub(crate) avatars: FxHashMap<InstanceId, crate::api::methods::characters::Avatar>,
     /// Players whose look is still on its way, whose first spawn waits.
     pub avatars_pending: FxHashSet<InstanceId>,
+    /// Characters' avatar assets loading and put on.
+    pub(crate) looks: crate::api::methods::characters::Looks,
     /// Players whose clients simulate their characters (a server's).
     pub client_players: FxHashSet<InstanceId>,
     /// What this client's server made it the owner of (a client's).
@@ -400,6 +402,7 @@ impl World {
             animate: None,
             avatars: FxHashMap::default(),
             avatars_pending: FxHashSet::default(),
+            looks: Default::default(),
             client_players: FxHashSet::default(),
             owned_here: crate::OwnedHere::default(),
             // A fixed seed: runs repeat exactly.
@@ -471,6 +474,7 @@ impl World {
         self.spawned.remove(&id);
         self.avatars.remove(&id);
         self.avatars_pending.remove(&id);
+        self.looks.forget(id);
         self.client_players.remove(&id);
         self.physics.forget_network_owner(id);
         self.topbar_transparency.remove(&id);

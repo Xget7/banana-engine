@@ -21,18 +21,27 @@ pub struct ServerHost {
     pub(super) calls: FxHashMap<u64, (usize, u64)>,
     pub(super) next_call: u64,
     /// Players whose first character spawns at the start of a step, once
-    /// their look has arrived.
-    pub(super) spawning: Vec<InstanceId>,
+    /// their look has arrived, with the server time they joined at.
+    pub(super) spawning: Vec<(InstanceId, f64)>,
     /// Humanoids that died, and when their players respawn (`None`
     /// without `CharacterAutoLoads`).
     pub(super) dead: FxHashMap<InstanceId, (InstanceId, Option<f64>)>,
+    /// Stepped only when told ([`ServerHost::set_lockstep`]).
+    lockstep: bool,
 }
+
+/// Seconds of server time a first spawn waits on its player's avatar
+/// before it goes ahead with the default look. Rook's choice: Roblox's own
+/// wait isn't documented, and a player kept without a character for long
+/// sees nothing at all.
+pub const LOOK_WAIT: f64 = 5.0;
 
 impl ServerHost {
     /// Host a server (its scripts already started).
     pub fn new(mut server: DataModel) -> Self {
         // Each client's source reads the frame's changes before they go.
         server.set_auto_trim(false);
+        server.set_wait_for_looks(true);
         Self {
             server,
             clients: Vec::new(),
@@ -40,7 +49,19 @@ impl ServerHost {
             next_call: 0,
             spawning: Vec::new(),
             dead: FxHashMap::default(),
+            lockstep: true,
         }
+    }
+
+    /// Whether the server steps only when told (the default), as runs
+    /// that must repeat exactly do, rather than by itself in real time.
+    /// Stepped when told, a step that would spawn a player waits for the
+    /// avatar's answer however long the network takes (bounded by its
+    /// timeout), since simulated time there outruns any answer, and each
+    /// frame waits for the assets characters' looks wear.
+    pub fn set_lockstep(&mut self, on: bool) {
+        self.lockstep = on;
+        self.server.set_wait_for_looks(on);
     }
 
     pub fn server(&self) -> &DataModel {
@@ -69,6 +90,8 @@ impl ServerHost {
             let player = dom.create_by_name("Player")?;
             dom.set_name(player, name.to_owned())?;
             dom.set_property_by_name(player, "UserId", Value::Int64(user_id))?;
+            // Confirmed: creator-docs, it's the UserId unless set.
+            dom.set_property_by_name(player, "CharacterAppearanceId", Value::Int64(user_id))?;
             dom.set_property_by_name(player, "DisplayName", Value::String(name.to_owned()))?;
             for container in ["Backpack", "PlayerGui"] {
                 let c = dom.create_by_name(container)?;
@@ -113,7 +136,7 @@ impl ServerHost {
                 != Some(false)
         });
         if auto_loads {
-            self.spawning.push(player);
+            self.spawning.push((player, self.server.now()));
         }
         let mut source = Source::new(Some(player));
         let (snapshot, signal_behavior) = {
@@ -141,14 +164,34 @@ impl ServerHost {
     pub fn step(&mut self) {
         let now = self.server.now();
         let mut due = Vec::new();
+        if self.lockstep && self.waiting_on_avatars() {
+            self.server.wait_for_web();
+        }
         let pending = self.server.runtime().world().avatars_pending.clone();
-        self.spawning.retain(|&p| {
-            let waiting = pending.contains(&p);
-            if !waiting {
+        let mut late = Vec::new();
+        self.spawning.retain(|&(p, since)| {
+            if !pending.contains(&p) {
                 due.push(p);
+            } else if now - since >= LOOK_WAIT - 1e-9 {
+                late.push(p);
+            } else {
+                return true;
             }
-            waiting
+            false
         });
+        for player in late {
+            let mut w = self.server.runtime().world_mut();
+            w.avatars_pending.remove(&player);
+            let name = w.dom.name(player).to_owned();
+            w.push_log(
+                rook_lua::MessageType::Warning,
+                format!(
+                    "{name}'s avatar didn't come within {LOOK_WAIT} s: they spawn with the default look"
+                ),
+            );
+            drop(w);
+            due.push(player);
+        }
         self.dead.retain(|_, (p, at)| {
             let respawn = at.is_some_and(|at| at <= now + 1e-9);
             if respawn {
@@ -168,6 +211,14 @@ impl ServerHost {
         }
         self.server.step();
         self.notice_deaths();
+    }
+
+    /// Whether a player waiting to spawn waits on their avatar's answer.
+    fn waiting_on_avatars(&self) -> bool {
+        let w = self.server.runtime().world();
+        self.spawning
+            .iter()
+            .any(|(p, _)| w.avatars_pending.contains(p))
     }
 
     /// Fire `Died` for players' Humanoids whose health reached 0, and set
@@ -419,7 +470,7 @@ impl ServerHost {
 
 /// StarterPlayer's properties a joining Player copies, as (StarterPlayer
 /// name, Player name).
-pub const STARTER_PLAYER_COPIES: [(&str, &str); 12] = [
+pub const STARTER_PLAYER_COPIES: [(&str, &str); 13] = [
     ("CameraMaxZoomDistance", "CameraMaxZoomDistance"),
     ("CameraMinZoomDistance", "CameraMinZoomDistance"),
     ("CameraMode", "CameraMode"),
@@ -432,4 +483,6 @@ pub const STARTER_PLAYER_COPIES: [(&str, &str); 12] = [
     ("AutoJumpEnabled", "AutoJumpEnabled"),
     ("HealthDisplayDistance", "HealthDisplayDistance"),
     ("NameDisplayDistance", "NameDisplayDistance"),
+    // Confirmed: creator-docs Player.CanLoadCharacterAppearance.
+    ("LoadCharacterAppearance", "CanLoadCharacterAppearance"),
 ];

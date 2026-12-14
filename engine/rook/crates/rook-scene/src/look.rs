@@ -1,3 +1,4 @@
+pub(crate) mod clothing;
 mod decals;
 pub(super) mod materials;
 mod meshes;
@@ -7,6 +8,7 @@ mod truss;
 mod union;
 
 use super::*;
+use meshes::is_fallback_head;
 use truss::truss;
 use union::is_union;
 
@@ -59,9 +61,9 @@ impl SceneCache {
         self.material_maps(dom, id, &mut part);
         let images: Vec<(PartInstance, Pose)> = match decals {
             Decals::None => Vec::new(),
-            Decals::Faces | Decals::Stretched | Decals::MeshUv => self
-                .images(dom, id, &part, decals)
+            Decals::Faces | Decals::Stretched | Decals::MeshUv => (self.clothing(dom, id, &part))
                 .into_iter()
+                .chain(self.images(dom, id, &part, decals))
                 .map(|layer| (layer, pose))
                 .collect(),
         };
@@ -168,6 +170,11 @@ impl SceneCache {
                 FileDraw::Empty => MeshKind::EmptyFile
                     .look_on(host, size, scale)
                     .unwrap_or(MeshLook::PartShape),
+                // As for a MeshPart head (`mesh_part`): a character's
+                // head keeps the classic head when its file can't be had.
+                FileDraw::Nothing if is_fallback_head(self, dom, id, &url) => {
+                    MeshKind::Head.look(size, Vec3::ONE)
+                }
                 FileDraw::Nothing => MeshLook::Nothing,
             };
         }

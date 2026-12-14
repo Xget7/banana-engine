@@ -138,10 +138,30 @@ impl DataModel {
     /// Send scripts' new web requests and deliver the answers that came
     /// back, all of them when runs must repeat exactly (as for sounds).
     fn update_web(&mut self) {
+        self.exchange_web(self.content.wait_for_sounds);
+    }
+
+    /// Send scripts' new web requests and wait for the answer to every
+    /// request in flight, each bounded by the network's timeout, delivering
+    /// them: for a run stepped when told, whose simulated time would
+    /// otherwise outrun an answer something waits on.
+    pub fn wait_for_web(&mut self) {
+        self.exchange_web(true);
+    }
+
+    /// Whether each frame waits, while a character's look is loading, for
+    /// every content download in flight (each bounded by the network's
+    /// timeout): for a run stepped when told, so the look goes on in the
+    /// same frame every run.
+    pub fn set_wait_for_looks(&mut self, on: bool) {
+        self.content.wait_for_looks = on;
+    }
+
+    fn exchange_web(&mut self, wait: bool) {
         for (id, request) in self.runtime.take_web_requests() {
             self.web.send(id, request);
         }
-        for (id, answer) in self.web.finished(self.content.wait_for_sounds) {
+        for (id, answer) in self.web.finished(wait) {
             self.runtime.deliver_web(id, answer);
         }
     }
@@ -157,6 +177,7 @@ impl DataModel {
         rook_content::ContentRef,
         Result<rook_content::Fetched, rook_content::Failure>,
     )> {
+        let looks = self.content.wait_for_looks && self.runtime.looks_loading();
         let requests = self.runtime.take_content_requests();
         let mut results = self.runtime.take_content_answers();
         let assets = self.runtime.take_asset_requests();
@@ -213,9 +234,10 @@ impl DataModel {
                 None => self.runtime.world_mut().gui.font_arrived(&url, None),
             }
         }
-        // Runs that must repeat exactly wait for fonts as for sounds.
+        // Runs that must repeat exactly wait for fonts as for sounds, and
+        // for looks' assets.
         let waiting = !self.sounds.tickets.is_empty() || !content.fonts.is_empty();
-        let finished = if content.wait_for_sounds && waiting {
+        let finished = if content.wait_for_sounds && waiting || looks {
             loader.wait_all()
         } else {
             loader.poll()

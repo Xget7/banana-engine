@@ -56,6 +56,7 @@ impl DataModel {
         // A mesh decides how its parent part looks (SpecialMesh, BlockMesh,
         // CylinderMesh, FileMesh), and decals and textures draw on it.
         let decorates = |id: InstanceId| any_of(id, &ids.decorations);
+        let dresses = |id: InstanceId| any_of(id, &ids.clothing);
         let light = |id: InstanceId| dom.is_a_class(id, ids.light);
         let effect = |id: InstanceId| is_effect_class(dom.class_name(id));
         let wire = |id: InstanceId| dom.class_name(id) == "FloorWire";
@@ -147,6 +148,8 @@ impl DataModel {
                         changes.effects.insert(*id);
                     } else if decorates(*id) {
                         mark_part(changes, dom.parent(*id));
+                    } else if dresses(*id) {
+                        mark_wearer(dom, changes, dom.parent(*id));
                     } else if adornment(*id) {
                         adorn(changes, adorned, *id, false, Some(*property));
                         if wire(*id) {
@@ -203,6 +206,10 @@ impl DataModel {
                     if changes.placed.len() == before && decorates(*id) {
                         mark_part(changes, *old_parent);
                         mark_part(changes, *new_parent);
+                    }
+                    if dresses(*id) {
+                        mark_wearer(dom, changes, *old_parent);
+                        mark_wearer(dom, changes, *new_parent);
                     }
                 }
                 Change::Collected(id) => {

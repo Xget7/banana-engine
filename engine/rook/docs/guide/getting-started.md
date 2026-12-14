@@ -38,6 +38,7 @@ rook-player place.rbxl --seconds 5 --screenshot out.png   # run scripts for 5 s 
 rook-player place.rbxl --seconds 20 --record-audio out.wav  # mix 20 s of sound to a file, silently
 rook-player place.rbxl --script extra.luau                # also run a Luau file as a server script
 rook-player place.rbxl --client-script extra.luau         # also run a Luau file as a LocalScript of the player
+rook-player place.rbxl --user-id 156                      # play as user 156, wearing their avatar when the avatar web domain is on
 rook-player place.rbxl --uncapped                         # draw as fast as possible
 rook-player place.rbxl --framerate-cap 30                 # at most 30 frames a second, whatever the player's FramerateCap
 rook-player place.rbxl --frame-times                      # print frame and step times every second, and a summary at exit

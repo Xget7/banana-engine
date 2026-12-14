@@ -1,5 +1,5 @@
 //! Content reaching a place: assets, preloading and the web APIs.
 
-mod assets;
+pub(super) mod assets;
 mod preload;
 mod web;

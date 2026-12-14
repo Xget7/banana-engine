@@ -115,6 +115,10 @@ struct Args {
     /// menu's volume is kept with the player's settings).
     #[arg(long)]
     volume: Option<f32>,
+    /// The local player's Roblox user id, whose avatar their character
+    /// wears when the `avatar` web domain has an endpoint.
+    #[arg(long, default_value_t = 1, allow_hyphen_values = true)]
+    user_id: i64,
     /// Don't show the `>` command prompt in the terminal.
     #[cfg(feature = "repl")]
     #[arg(long)]
@@ -237,6 +241,7 @@ fn play(args: &Args) -> anyhow::Result<()> {
         wait_for_sounds: args.record_audio.is_some(),
         core_scripts,
         user_settings: None,
+        user_id: args.user_id,
     };
     if args.windowed() && !args.crash_test {
         // The player's settings, which only a window's player changes.

@@ -1,10 +1,14 @@
+mod accessories;
 mod animate;
 mod appearance;
+mod dressing;
 mod emotes;
 pub(crate) mod movement;
 pub(crate) mod ownership;
 mod rigs;
 pub(crate) mod spawning;
+mod wearing;
+mod worn;
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
@@ -21,7 +25,10 @@ use crate::runtime::world::World;
 pub use animate::{AnimateSource, BuildAnimate};
 pub(crate) use appearance::request as request_avatar;
 pub use appearance::{Avatar, Scales};
+pub(crate) use dressing::Looks;
+pub(crate) use dressing::arrived as look_arrived;
 pub use rigs::{BuildRig, RigSource, RigType};
+pub(crate) use worn::Slot;
 
 /// The names a character's root part goes by, in the order they're looked
 /// for.
@@ -70,9 +77,20 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Players", "GetPlayerByUserId") => player_by_user_id,
         ("Player", "LoadCharacter" | "LoadCharacterAsync") => load_character,
         ("Humanoid", "TakeDamage") => take_damage,
-        ("Players", "GetHumanoidDescriptionFromUserId") => appearance::description_from_user_id,
-        ("Humanoid", "ApplyDescription" | "ApplyDescriptionReset") => appearance::apply_description,
+        (
+            "Players",
+            "GetHumanoidDescriptionFromUserId" | "GetHumanoidDescriptionFromUserIdAsync",
+        ) => appearance::description_from_user_id,
+        ("Players", "GetCharacterAppearanceInfoAsync") => appearance::character_appearance_info,
+        ("Player", "HasAppearanceLoaded") => appearance::has_appearance_loaded,
+        ("Humanoid", "ApplyDescription" | "ApplyDescriptionAsync") => appearance::apply_description,
+        ("Humanoid", "ApplyDescriptionReset" | "ApplyDescriptionResetAsync") => {
+            appearance::apply_description_reset
+        }
         ("Humanoid", "GetAppliedDescription") => appearance::get_applied_description,
+        ("Humanoid", "AddAccessory") => accessories::add_accessory,
+        ("Humanoid", "GetAccessories") => accessories::get_accessories,
+        ("Humanoid", "RemoveAccessories") => accessories::remove_accessories,
         ("HumanoidDescription", "GetEmotes") => emotes::get_emotes,
         ("HumanoidDescription", "SetEmotes") => emotes::set_emotes,
         ("HumanoidDescription", "AddEmote") => emotes::add_emote,
@@ -243,6 +261,7 @@ pub(crate) fn spawn_character(lua: &Lua, player: InstanceId) -> ApiResult<Instan
         let workspace = w.dom.find_service("Workspace").ok_or(DomError::Stale)?;
         w.dom.set_parent(character, Some(workspace))
     })?;
+    appearance::wear(lua, player, character);
     Ok(character)
 }
 
