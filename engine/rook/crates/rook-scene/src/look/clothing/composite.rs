@@ -33,7 +33,9 @@ impl<'a> Template<'a> {
     /// `image`'s largest level, if it's RGBA8 (an uploaded PNG or JPEG is).
     pub(super) fn of(image: &'a Image, tint: [f32; 3]) -> Option<Self> {
         let pixels = image.mips.first()?;
-        (image.encoding == rook_content::decode::image::Encoding::Rgba8
+        (image.width > 0
+            && image.height > 0
+            && image.encoding == rook_content::decode::image::Encoding::Rgba8
             && pixels.len() == image.width as usize * image.height as usize * 4)
             .then_some(Self {
                 width: image.width,
@@ -43,14 +45,37 @@ impl<'a> Template<'a> {
             })
     }
 
-    /// The pixel at `at` (0 to 1 across and down), nearest.
+    /// Clamp to texel centres and interpolate premultiplied samples.
+    /// Transparent template pixels must not bleed their RGB into seams.
     fn sample(&self, at: [f32; 2]) -> [f32; 4] {
-        let x = ((at[0] * self.width as f32) as i64).clamp(0, i64::from(self.width) - 1);
-        let y = ((at[1] * self.height as f32) as i64).clamp(0, i64::from(self.height) - 1);
-        let i = (y as usize * self.width as usize + x as usize) * 4;
-        let p = &self.pixels[i..i + 4];
-        let c = |k: usize| f32::from(p[k]) / 255.0 * self.tint[k];
-        [c(0), c(1), c(2), f32::from(p[3]) / 255.0]
+        let axis = |uv: f32, n: u32| {
+            let last = n as usize - 1;
+            let p = (uv * n as f32 - 0.5).clamp(0., last as f32);
+            let i = p as usize;
+            (i, (i + 1).min(last), p - i as f32)
+        };
+        let (x, right, u) = axis(at[0], self.width);
+        let (y, down, v) = axis(at[1], self.height);
+        let mut sum = [0.; 4];
+        for (col, row, w) in [
+            (x, y, (1. - u) * (1. - v)),
+            (right, y, u * (1. - v)),
+            (x, down, (1. - u) * v),
+            (right, down, u * v),
+        ] {
+            let i = (row * self.width as usize + col) * 4;
+            let p = &self.pixels[i..i + 4];
+            let a = w * f32::from(p[3]);
+            for k in 0..3 {
+                sum[k] += f32::from(p[k]) * a;
+            }
+            sum[3] += a;
+        }
+        if sum[3] == 0. {
+            return [0.; 4];
+        }
+        let rgb = |k: usize| sum[k] * self.tint[k] / (255. * sum[3]);
+        [rgb(0), rgb(1), rgb(2), sum[3] / 255.]
     }
 }
 
@@ -106,6 +131,9 @@ impl Canvas {
             let uv = mesh.uvs.get(i)?;
             Some(([p[0], h - p[1]], *uv))
         };
+        // The edge tolerance admits both triangles sharing a seam. Paint
+        // each destination once so translucent edges do not get darker.
+        let mut covered = vec![false; self.pixels.len() / 4];
         for tri in mesh.indices[..full].as_chunks::<3>().0 {
             let (Some(a), Some(b), Some(c)) = (corner(tri[0]), corner(tri[1]), corner(tri[2]))
             else {
@@ -125,6 +153,10 @@ impl Canvas {
                     // A little past the edges, so neighbouring triangles
                     // leave no unpainted seam between them.
                     if weights.iter().any(|&l| l < -1e-3) {
+                        continue;
+                    }
+                    let index = (y * self.width + x) as usize;
+                    if std::mem::replace(&mut covered[index], true) {
                         continue;
                     }
                     let at = [0, 1]
@@ -190,6 +222,40 @@ mod tests {
             255, 0, 0, 255, 0, 255, 0, 255, //
             0, 0, 255, 255, 0, 0, 0, 0,
         ]
+    }
+
+    #[test]
+    fn bilinear_filter_ignores_clear_rgb_and_clamps_edges() {
+        let t = Template {
+            width: 2,
+            height: 1,
+            pixels: &[255, 0, 0, 255, 0, 255, 0, 0],
+            tint: [0.5, 1., 1.],
+        };
+        assert_eq!(t.sample([0.5, 0.5]), [0.5, 0., 0., 0.5]);
+        assert_eq!(t.sample([-2., 1.]), [0.5, 0., 0., 1.]);
+        assert_eq!(t.sample([1., 0.]), [0.; 4]);
+        let pixels = template();
+        let quad = Template {
+            width: 2,
+            height: 2,
+            pixels: &pixels,
+            tint: [1.; 3],
+        };
+        assert_eq!(quad.sample([0.5, 0.5]), [1. / 3., 1. / 3., 1. / 3., 0.75]);
+    }
+
+    #[test]
+    fn translucent_shared_diagonal_is_painted_once() {
+        let t = Template {
+            width: 1,
+            height: 1,
+            pixels: &[255, 0, 0, 128],
+            tint: [1.; 3],
+        };
+        let mut canvas = Canvas::new(4, 4);
+        canvas.paint(&quad(4., 4., [0., 0.], [1., 1.]), &[Paint::Template(t)]);
+        assert!(canvas.pixels.chunks_exact(4).all(|p| p == [255, 0, 0, 128]));
     }
 
     fn pixel(canvas: &Canvas, x: u32, y: u32) -> [u8; 4] {

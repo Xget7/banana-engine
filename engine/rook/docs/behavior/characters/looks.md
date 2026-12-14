@@ -77,7 +77,8 @@ Body part assets (Torso, Left Arm, Right Arm, Left Leg, Right Leg; asset types 2
 - Each replaces the body's part of its name: it takes that part's place, its color and how it behaves in the world (anchoring, collisions, massless and the like: Inference), is scaled as the body is, and the old part's joints, Decals and other children move to it except its attachments, which come from the new part.
 - Then every Motor6D's frames are set from its two parts' attachments named after it plus `RigAttachment` (Confirmed: creator-docs Humanoid:BuildRigFromAttachments builds joints from such pairs), the parts go where their joints hold them, and `HipHeight` fits the new legs.
 - An R6 body takes the asset's CharacterMesh as a child of the character (Confirmed: creator-docs CharacterMesh).
-  Rook doesn't draw CharacterMeshes yet, so an R6 body keeps its blocks.
+  A loaded mesh replaces the matching R6 part visually. The ordinary part stays visible while the asset loads or if it fails.
+  Rook scales the mesh by the ratio of the part size to its standard R6 size and draws the base and overlay textures below and above classic clothing. This is an approximation tested with a package torso, without a pixel comparison to Studio.
 
 ## Classic clothing
 
@@ -97,9 +98,9 @@ Their vertices are positions on that picture and their UVs points on the templat
 UpperTorso and LowerTorso read the torso's; each arm and hand its arm's.
 The packages have no leg meshes, so legs and feet read the arm layouts with the Pants template (Inference: the template's legs sit where its arms do).
 
-R6: each face of a body part's box shows its template rectangle, the right way up as the template shows it (Approximation: Roblox's R6 limbs are bevelled meshes whose UVs it lays the template on; a box face is its flat stand-in).
+For a package limb, the matching Composit mesh maps clothing to the 1024 by 512 atlas. For a plain R6 limb, each face of the box shows its template rectangle, the right way up as the template shows it (Approximation: Roblox's R6 limbs are bevelled meshes whose UVs it lays the template on; a box face is its flat stand-in).
 
-The templates are sampled nearest-pixel when the picture is made.
+Template sampling uses bilinear interpolation with premultiplied alpha. A shared triangle edge receives each layer once.
 A template image some GUI loaded before any character wore it isn't kept, and that clothing isn't drawn (Rook's choice: the scene keeps no image's pixels otherwise).
 
 ## Descriptions
@@ -113,4 +114,4 @@ A template image some GUI loaded before any character wore it isn't kept, and th
 - `Humanoid:ApplyDescriptionReset(description)` takes off every Accessory, Shirt, Pants and ShirtGraphic first, whatever put it on (Confirmed: creator-docs).
 - `Humanoid:GetAppliedDescription()` returns a copy of the description last applied.
 
-Not done: layered clothing, dynamic heads' FaceControls, emote and animation packs from the avatar, and drawing R6 CharacterMeshes.
+Not done: layered clothing, dynamic heads' FaceControls, and emote and animation packs from the avatar.

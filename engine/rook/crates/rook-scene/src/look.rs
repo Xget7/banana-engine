@@ -1,3 +1,4 @@
+mod character;
 pub(crate) mod clothing;
 mod decals;
 pub(super) mod materials;
@@ -45,6 +46,7 @@ pub(super) enum Decals {
     Stretched,
     /// Through the mesh's own UVs (`MeshKind::decals_follow_uvs`).
     MeshUv,
+    Character(InstanceId),
 }
 
 impl SceneCache {
@@ -61,7 +63,7 @@ impl SceneCache {
         self.material_maps(dom, id, &mut part);
         let images: Vec<(PartInstance, Pose)> = match decals {
             Decals::None => Vec::new(),
-            Decals::Faces | Decals::Stretched | Decals::MeshUv => (self.clothing(dom, id, &part))
+            _ => (self.clothing(dom, id, &part, decals))
                 .into_iter()
                 .chain(self.images(dom, id, &part, decals))
                 .map(|layer| (layer, pose))
@@ -140,6 +142,11 @@ impl SceneCache {
         };
         if class == "MeshPart" {
             return Some(self.mesh_part(dom, id, size, out));
+        }
+        if class == "Part"
+            && let Some(package) = self.character_mesh(dom, id, &mut out)
+        {
+            return Some((out, Decals::Character(package)));
         }
         let Some((kind, mesh, url)) = part_mesh(dom, id) else {
             if is_union(dom, id) {

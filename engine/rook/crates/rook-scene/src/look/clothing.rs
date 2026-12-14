@@ -104,6 +104,7 @@ impl SceneCache {
         dom: &Dom,
         id: InstanceId,
         part: &PartInstance,
+        decals: Decals,
     ) -> Vec<PartInstance> {
         let Some(character) = dom.parent(id) else {
             return Vec::new();
@@ -114,16 +115,23 @@ impl SceneCache {
         {
             return Vec::new();
         }
+        let package = match decals {
+            Decals::Character(m) => Some(m),
+            _ => None,
+        };
         let painted = match part.shape {
+            DrawShape::File(_) if package.is_some() => r15::package_region(dom.name(id))
+                .and_then(|region| self.mesh_clothing(dom, id, character, region))
+                .map(|image| vec![(image, ImagePlacement::MeshUv)]),
             DrawShape::File(_) if dom.class_name(id) == "MeshPart" => r15::region(dom.name(id))
-                .and_then(|region| self.r15_clothing(dom, id, character, region))
+                .and_then(|region| self.mesh_clothing(dom, id, character, region))
                 .map(|image| vec![(image, ImagePlacement::MeshUv)]),
             DrawShape::Part(rook_types::PartShape::Block) => {
                 r6::limb(dom.name(id)).and_then(|limb| self.r6_clothing(dom, id, character, limb))
             }
             _ => None,
         };
-        let layer = |(image, placement)| PartInstance {
+        let layer = |(image, placement), z| PartInstance {
             color: [1.0; 3],
             texture: None,
             surfaces: [None; 6],
@@ -133,12 +141,33 @@ impl SceneCache {
             layer: Layer::Image {
                 image,
                 placement,
-                z: CLOTHING_Z,
+                z,
                 on_transparent: part.transparency > 0.0,
             },
             ..*part
         };
-        painted.unwrap_or_default().into_iter().map(layer).collect()
+        let mut layers = Vec::new();
+        if let Some(mesh) = package {
+            // Package textures use the same mesh atlas as the clothes.
+            for (content, legacy, z) in [
+                ("BaseTextureContent", "BaseTextureId", CLOTHING_Z),
+                ("OverlayTextureContent", "OverlayTextureId", CLOTHING_Z + 2),
+            ] {
+                if let Some(url) = character::asset(dom, mesh, content, legacy)
+                    && let FileState::Loaded(hash) = self.file_state(id, &url, Want::Texture(0))
+                {
+                    layers.push(layer((ImageHash(hash), ImagePlacement::MeshUv), z));
+                }
+            }
+        }
+        let z = CLOTHING_Z + i32::from(package.is_some());
+        layers.extend(
+            painted
+                .unwrap_or_default()
+                .into_iter()
+                .map(|image| layer(image, z)),
+        );
+        layers
     }
 
     /// The templates `character` wears that `shows` covers, in the order

@@ -287,8 +287,8 @@ pub(crate) struct RenderIds {
     /// SurfaceAppearances.
     decorations: [ClassId; 3],
     /// What draws on its parent model's parts: Shirt and Pants
-    /// (Clothing), ShirtGraphic.
-    clothing: [ClassId; 2],
+    /// (Clothing), ShirtGraphic and R6 CharacterMesh.
+    clothing: [ClassId; 3],
     /// See [`is_adornment`].
     adornments: [ClassId; 6],
     highlight: ClassId,
@@ -334,7 +334,7 @@ impl RenderIds {
                 material_service: class("MaterialService"),
                 material_variant: class("MaterialVariant"),
                 decorations: ["DataModelMesh", "FaceInstance", "SurfaceAppearance"].map(class),
-                clothing: ["Clothing", "ShirtGraphic"].map(class),
+                clothing: ["Clothing", "ShirtGraphic", "CharacterMesh"].map(class),
                 adornments: [
                     "InstanceAdornment",
                     "PVAdornment",

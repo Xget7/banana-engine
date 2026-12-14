@@ -59,10 +59,29 @@ pub(super) fn region(part: &str) -> Option<Region> {
     })
 }
 
+/// The classic package uses one 1024 x 512 atlas. Each compositing
+/// mesh addresses the region sampled by the corresponding limb.
+pub(super) fn package_region(part: &str) -> Option<Region> {
+    let (mesh, shows) = match part {
+        "Torso" => ("CompositTorsoBase.mesh", TORSO),
+        "Left Arm" => ("CompositLeftArmBase.mesh", ARM),
+        "Right Arm" => ("CompositRightArmBase.mesh", ARM),
+        "Left Leg" => ("CompositLeftLegBase.mesh", LEG),
+        "Right Leg" => ("CompositRightLegBase.mesh", LEG),
+        _ => return None,
+    };
+    Some(Region {
+        mesh,
+        width: 1024,
+        height: 512,
+        shows,
+    })
+}
+
 impl SceneCache {
     /// The image `part` draws through its UVs, once its compositing mesh
     /// and the templates have loaded.
-    pub(super) fn r15_clothing(
+    pub(super) fn mesh_clothing(
         &mut self,
         dom: &Dom,
         part: InstanceId,
@@ -73,7 +92,7 @@ impl SceneCache {
         let url = format!("{COMPOSITING}{}", region.mesh);
         let mesh = self.file_state(part, &url, Want::Mesh);
         let mut key = blake3::Hasher::new();
-        key.update(b"rook clothing r15\0");
+        key.update(b"rook clothing mesh v2\0");
         let worn = self.worn(dom, part, character, region.shows, &mut key)?;
         let FileState::Loaded(mesh_hash) = mesh else {
             return None;

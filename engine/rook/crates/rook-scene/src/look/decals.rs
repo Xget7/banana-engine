@@ -49,7 +49,7 @@ impl SceneCache {
                 .and_then(NormalId::from_u32)
                 .unwrap_or(NormalId::Front);
             let placement = match (decals, class) {
-                (Decals::MeshUv, _) => ImagePlacement::MeshUv,
+                (Decals::MeshUv | Decals::Character(_), _) => ImagePlacement::MeshUv,
                 (Decals::Faces, "Texture") => ImagePlacement::Tiled(
                     face,
                     Tiling {
