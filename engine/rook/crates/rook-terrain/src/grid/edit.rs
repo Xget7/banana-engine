@@ -21,6 +21,7 @@ pub use shape::Shape;
 
 /// Voxels from `min` to `max`, both inclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Bounds {
     pub min: IVec3,
     pub max: IVec3,

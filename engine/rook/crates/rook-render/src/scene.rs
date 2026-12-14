@@ -29,15 +29,18 @@ pub use terrain::{TerrainLook, TerrainVoxels};
 /// A mesh file, by the BLAKE3 hash of its bytes: parts that use the same
 /// file share one GPU mesh, however they refer to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MeshHash(pub [u8; 32]);
 
 /// An image (a decal, texture or mesh texture), by the BLAKE3 hash of its
 /// file: parts using the same image share one GPU texture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ImageHash(pub [u8; 32]);
 
 /// What a scene entry draws: a part, or an image on a part.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Layer {
     /// The part (or its mesh) itself.
     Base,
@@ -60,6 +63,7 @@ pub enum Layer {
 /// Where an image goes on a part's shape (`rook_types::NormalId` has the
 /// face rules).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ImagePlacement {
     /// Stretched over one face (a Decal).
     Face(NormalId),
@@ -74,6 +78,7 @@ pub enum ImagePlacement {
 /// `Enum.AlphaMode` (observed in Studio 0.742 and the creator docs), the
 /// built-in materials' always as a tint mask (Studio's part shaders).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MapAlpha {
     /// Ignored: MaterialVariants, terrain's textures (which say their own
     /// way, [`TerrainColor`]), and `Opaque`.
@@ -94,6 +99,7 @@ pub enum MapAlpha {
 /// leaves the material's plain value: white for color, a flat normal, and
 /// the part's roughness and metalness.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MaterialMaps {
     /// Multiplies the part's color (sRGB).
     pub color: Option<ImageHash>,
@@ -130,6 +136,7 @@ pub struct MaterialMaps {
 /// How a terrain surface's color takes its color map
 /// (`rook_terrain::Coloring`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TerrainColor {
     /// Multiplies it, as a part's does.
     #[default]
@@ -174,6 +181,7 @@ impl MaterialMaps {
 /// ⌊2.6651442 *r*⌋) × `shift` repeats; across a triangle the three
 /// corners' copies blend by their weights.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Detile {
     /// Repeats per step of *r*: 1 / the table's `detiling` (0: none).
     pub shift: f32,
@@ -191,6 +199,7 @@ impl Detile {
 /// A mesh the renderer draws: a primitive part shape, a built-in mesh
 /// that isn't one (the SpecialMesh Head), or a mesh file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DrawShape {
     Part(PartShape),
     /// Rook's own head mesh, at its own size (about 1.2 studs each way).
@@ -220,6 +229,7 @@ impl DrawShape {
 /// shapes (extents -0.5..0.5). Hole sizes are in 255ths of the outer
 /// size, so nearby sizes share a mesh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum AdornShape {
     /// A cone along Z: its base at z = 0.5, its tip at -0.5 (a
     /// ConeHandleAdornment points along its CFrame's LookVector).
@@ -247,6 +257,7 @@ impl AdornShape {
 
 /// How a piece keeps its size on screen whatever its distance.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Grow {
     /// As Studio draws Handles: its offset from `anchor` (world studs) and
     /// its size scale with its distance from the camera × `per_stud`, so
@@ -260,6 +271,7 @@ pub enum Grow {
 
 /// How light falls on a part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Light {
     #[default]
     Lit,
@@ -272,6 +284,7 @@ pub enum Light {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PartInstance {
     pub shape: DrawShape,
     pub position: Vec3,
@@ -350,6 +363,7 @@ pub struct PartInstance {
 /// ViewportFrame's own ([`Scene::viewports`]), which nothing of
 /// Workspace's lighting, shadows or effects reaches.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Space {
     #[default]
     Workspace,
@@ -360,6 +374,7 @@ pub enum Space {
 /// A ViewportFrame's world as it's drawn into its picture
 /// (docs/behavior/gui/viewport-frames.md).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Viewport {
     /// Its `CurrentCamera`; without one only the background draws.
     pub camera: Option<Camera>,
@@ -378,6 +393,7 @@ pub struct Viewport {
 /// `MeshPart.RenderFidelity`; SpecialMeshes and everything else draw only
 /// the full one (docs/behavior/meshes/file-meshes.md).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Fidelity {
     #[default]
     Precise,
@@ -389,6 +405,7 @@ pub enum Fidelity {
 
 /// A Highlight's look on the parts it covers ([`PartInstance::highlight`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Highlight {
     /// sRGB colors and their opacity (1 - transparency).
     pub fill: [f32; 4],
@@ -433,6 +450,7 @@ impl PartInstance {
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Scene {
     pub parts: Vec<PartInstance>,
     /// The local lights in Workspace (disabled ones at brightness 0).
@@ -466,6 +484,7 @@ pub struct Scene {
 /// ([`Renderer::update_effects`](crate::Renderer::update_effects)):
 /// indices into [`Scene::emitters`], `beams`, `trails` and `floor_wires`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EffectSlots {
     pub emitters: Vec<usize>,
     pub beams: Vec<usize>,
@@ -491,6 +510,7 @@ const EDIT_FOCUS: f32 = 20.0;
 
 /// A camera: Roblox convention, looking down its -Z axis, Y up.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Camera {
     pub position: Vec3,
     pub rotation: Mat3,

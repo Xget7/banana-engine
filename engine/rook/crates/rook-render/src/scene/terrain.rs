@@ -5,6 +5,7 @@ use super::*;
 
 /// How the terrain's water and grass move (`docs/behavior/terrain/water.md`).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TerrainLook {
     /// `Terrain.WaterWaveSize`: how high the waves are, in studs.
     pub wave_size: f32,
@@ -32,6 +33,7 @@ impl Default for TerrainLook {
 /// and the sky's light: docs/behavior/lighting/sun.md), sharing the
 /// DataModel's chunks (copy on write).
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TerrainVoxels {
     /// All of them, in place of what the renderer had.
     Whole(Grid),

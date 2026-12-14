@@ -17,6 +17,7 @@ pub const SKYBOX_FACES: [(Vec3, Vec3, Vec3); 6] = [
 
 /// Scene lighting, mapped from the Lighting service.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Lighting {
     /// Unit vector pointing towards the sun, or towards the moon while
     /// the sun is down: where [`sun_color`](Self::sun_color) comes from.
@@ -66,6 +67,7 @@ pub struct Lighting {
 /// `ColorGradingEffect.TonemapperPreset`: how light becomes the screen's
 /// pixels (docs/behavior/lighting/tone-mapping.md).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Tonemapper {
     /// Studio's curve, which darkens the darks and rolls off the brights;
     /// places without a ColorGradingEffect get it too.
@@ -110,6 +112,7 @@ impl Default for Lighting {
 
 /// How a [`LocalLight`] shines.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum LightShape {
     /// A PointLight: every way from `position`.
     Point,
@@ -126,6 +129,7 @@ pub enum LightShape {
 /// (`docs/behavior/lighting/local-lights.md`). The renderer turns its Roblox properties
 /// into light as Studio does.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LocalLight {
     pub position: Vec3,
     pub shape: LightShape,

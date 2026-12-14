@@ -5,14 +5,18 @@
 
 mod batch;
 mod effects;
+mod frame;
 mod gpu;
 mod lighting;
 mod mesh;
+#[cfg(feature = "serde")]
+pub mod remote;
 mod renderer;
 mod scene;
 mod surfaces;
 mod window_surface;
 
+pub use frame::{GuiChanges, SceneChange, ToRender};
 pub use scene::{
     AdornShape, Anchor, Beam, Bloom, Camera, ColorCorrection, Curve, DepthOfField, Detile,
     DrawShape, EffectSlots, Emitter, EmitterLook, EmitterShape, Fidelity, Flipbook, FlipbookMode,

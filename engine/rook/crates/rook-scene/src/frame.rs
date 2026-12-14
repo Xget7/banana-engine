@@ -2,11 +2,9 @@ use std::sync::Arc;
 
 use glam::Vec3;
 use rook_content::Resolver;
-use rook_content::decode::image::Image;
 use rook_engine::{DataModel, RenderChanges};
-use rook_render::{EffectSlots, ImageHash, MeshHash, Renderer, TerrainVoxels};
+use rook_render::{Renderer, ToRender};
 
-use crate::gui::GuiUpdate;
 use crate::{Floors, SceneCache, SceneChange};
 
 impl SceneCache {
@@ -84,10 +82,19 @@ impl SceneCache {
     /// Give `renderer`, new or drawing something else, the whole scene
     /// and the images it hasn't had.
     pub fn show_all(&mut self, renderer: &mut Renderer) {
-        renderer.take_images(self.images.take_fresh());
-        renderer.replace_images(self.images.take_upgraded());
-        renderer.set_scene(&self.scene);
-        renderer.update_terrain_voxels(self.light_voxels());
+        self.whole().apply(&self.scene, renderer);
+    }
+
+    /// The whole scene as a frame's changes, with the images not handed
+    /// over yet: what a renderer that has none of it takes first.
+    pub fn whole(&mut self) -> ToRender {
+        ToRender {
+            change: SceneChange::Full,
+            terrain: Some(self.light_voxels()),
+            images: self.images.take_fresh(),
+            upgraded: self.images.take_upgraded(),
+            ..ToRender::default()
+        }
     }
 
     /// How many distinct images have loaded.
@@ -102,7 +109,7 @@ impl SceneCache {
     pub fn refresh(&mut self, dm: &mut DataModel, renderer: &mut Renderer, camera: Vec3) -> bool {
         let update = self.update(dm, camera);
         let changed = update.changed();
-        update.apply(self, renderer);
+        update.apply(&self.scene, renderer);
         changed
     }
 
@@ -179,99 +186,6 @@ fn with_arrivals(change: SceneChange, loaded: Vec<usize>, lighting: bool) -> Sce
     }
 }
 
-/// A frame's changes for the renderer: what [`SceneCache::update`] found,
-/// handed over by [`ToRender::apply`]. The hand-over is pipelined
-/// rendering's extract, the one moment both the main thread and the
-/// renderer hold the frame, so it only copies what changed.
-#[must_use = "the renderer draws the last frame's scene until it's applied"]
-#[derive(Debug)]
-pub struct ToRender {
-    gui: GuiUpdate,
-    change: SceneChange,
-    lights: Vec<usize>,
-    /// The ViewportFrames whose looks changed (`Scene::viewports`' keys).
-    viewports: Vec<u64>,
-    /// What changed of the terrain's voxels, for the light voxels.
-    terrain: Option<TerrainVoxels>,
-    effects: EffectSlots,
-    dropped: Vec<MeshHash>,
-    /// Images loaded since the last hand-over: the renderer takes their
-    /// pixels, and the scene keeps none.
-    images: Vec<(ImageHash, Arc<Image>)>,
-    /// Larger versions of images the renderer has (textures streaming
-    /// in), to replace them.
-    upgraded: Vec<(ImageHash, Arc<Image>)>,
-}
-
-impl ToRender {
-    pub fn changed(&self) -> bool {
-        self.gui.laid_out()
-            || !matches!(self.change, SceneChange::None)
-            || !self.lights.is_empty()
-            || !self.viewports.is_empty()
-            || self.terrain.is_some()
-            || !self.effects.is_empty()
-            || !self.upgraded.is_empty()
-    }
-
-    /// Give `renderer` the changes, reading them from `cache`, which
-    /// mustn't have changed since the update that made them.
-    pub fn apply(self, cache: &SceneCache, renderer: &mut Renderer) {
-        profiling::scope!("ToRender::apply");
-        let scene = &cache.scene;
-        // First: what follows may draw them.
-        renderer.take_images(self.images);
-        renderer.replace_images(self.upgraded);
-        self.gui.apply(renderer);
-        match &self.change {
-            SceneChange::None => {}
-            SceneChange::Parts {
-                changed,
-                moved,
-                lighting,
-                highlights,
-                post,
-            } => {
-                if *lighting {
-                    renderer.update_lighting(scene);
-                }
-                if *highlights {
-                    renderer.update_highlights(scene);
-                }
-                if *post {
-                    renderer.update_post(scene);
-                }
-                if !changed.is_empty() {
-                    renderer.update_parts(scene, changed);
-                }
-                renderer.move_parts(scene, moved);
-            }
-            SceneChange::Full => renderer.set_scene(scene),
-        }
-        // A new scene takes every light and effect anyway.
-        if !matches!(self.change, SceneChange::Full) {
-            if !self.lights.is_empty() {
-                renderer.update_lights(scene, &self.lights);
-            }
-            if !self.effects.is_empty() {
-                renderer.update_effects(scene, &self.effects);
-            }
-            // After the parts: a frame gone keeps its world while any
-            // entry is drawn in it.
-            if !self.viewports.is_empty() {
-                renderer.update_viewports(scene, &self.viewports);
-            }
-        }
-        // A new scene keeps the terrain's voxels the renderer has.
-        if let Some(voxels) = self.terrain {
-            renderer.update_terrain_voxels(voxels);
-        }
-        for mesh in self.dropped {
-            renderer.drop_mesh(mesh);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +233,96 @@ mod tests {
                 post: false,
             }
         );
+    }
+
+    const PLACE: &str = r#"<roblox version="4">
+<Item class="Workspace" referent="W"><Properties><string name="Name">Workspace</string></Properties>
+<Item class="Part" referent="P"><Properties><string name="Name">Holder</string><bool name="Anchored">true</bool></Properties>
+<Item class="Fire" referent="F"><Properties><string name="Name">Fire</string></Properties></Item>
+<Item class="Decal" referent="D"><Properties><string name="Name">Decal</string></Properties></Item>
+</Item>
+<Item class="Part" referent="Q"><Properties><string name="Name">Gone</string><bool name="Anchored">true</bool></Properties></Item>
+</Item>
+<Item class="ServerScriptService" referent="SS"><Properties><string name="Name">ServerScriptService</string></Properties>
+<Item class="Script" referent="X"><Properties><string name="Name">Script</string><ProtectedString name="Source"><![CDATA[
+local holder = workspace.Holder
+task.wait(0.2)
+holder.Position = Vector3.new(10, 0, 0)
+task.wait(0.2)
+local lamp = Instance.new("PointLight")
+lamp.Parent = holder
+local smoke = Instance.new("Smoke")
+smoke.Parent = holder
+task.wait(0.2)
+game.Lighting.ClockTime = 6
+game.Lighting.Ambient = Color3.new(1, 0, 0)
+Instance.new("BloomEffect").Parent = game.Lighting
+task.wait(0.2)
+local added = Instance.new("Part")
+added.Anchored = true
+added.Shape = Enum.PartType.Ball
+added.Parent = workspace
+local glow = Instance.new("Highlight")
+glow.Parent = added
+task.wait(0.2)
+workspace.Gone:Destroy()
+holder.Fire:Destroy()
+lamp.Brightness = 3
+task.wait(0.2)
+holder.Transparency = 0.5
+added.Position = Vector3.new(0, 20, 0)
+]]></ProtectedString></Properties></Item></Item>
+</roblox>"#;
+
+    /// A renderer that shares no memory with the scene draws from a scene
+    /// of its own, brought up to date by each frame's changes as bytes. It
+    /// must equal the kept scene after every frame, or the two renderers
+    /// would draw different things: here through parts moving, coming and
+    /// going, lights, effects, the lighting, post effects and highlights.
+    #[test]
+    fn a_far_scene_equals_the_kept_one_after_every_frame() {
+        use rook_engine::Options;
+        use rook_render::Scene;
+        use rook_render::remote::{RemoteFrame, RemoteScene};
+
+        fn cross(frame: RemoteFrame, far: &mut Scene) -> ToRender {
+            let bytes = rmp_serde::to_vec(&frame).unwrap();
+            let frame: RemoteFrame = rmp_serde::from_slice(&bytes).unwrap();
+            frame.changes_in(far)
+        }
+
+        let mut dm = DataModel::load_place(PLACE.as_bytes(), &Options::default()).unwrap();
+        dm.start();
+        let content = Arc::new(Resolver::new(rook_engine::settings::content_config(false)));
+        let mut kept = SceneCache::for_data_model(&mut dm, &content, Vec3::ZERO);
+        let mut remote = RemoteScene::default();
+        let mut far = Scene::default();
+
+        let whole = kept.whole();
+        let whole = cross(remote.frame(&kept.scene, whole), &mut far);
+        assert_eq!(whole.change, SceneChange::Full);
+        assert_eq!(far, kept.scene);
+        assert!(!far.parts.is_empty());
+
+        let mut kinds = [false; 3];
+        for _ in 0..16 {
+            dm.run_for(0.1);
+            let update = kept.update(&mut dm, Vec3::ZERO);
+            let update = cross(remote.frame(&kept.scene, update), &mut far);
+            match update.change {
+                SceneChange::None => kinds[0] = true,
+                SceneChange::Parts { .. } => kinds[1] = true,
+                SceneChange::Full => kinds[2] = true,
+            }
+            assert_eq!(far, kept.scene);
+        }
+        // The script made frames that change entries and frames that
+        // don't; the lights, effects and looks it touched are in the far
+        // scene.
+        assert!(kinds[0] && kinds[1], "{kinds:?}");
+        assert_eq!(far.lights.len(), 1);
+        assert_eq!(far.lights[0].brightness, 3.0);
+        assert_eq!(far.highlights.len(), 1);
+        assert!(far.post.bloom.is_some());
     }
 }

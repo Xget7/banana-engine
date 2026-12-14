@@ -15,6 +15,7 @@ use rook_types::NormalId;
 
 /// A decoded mesh, in the file's own units and axes.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Mesh {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
@@ -41,6 +42,7 @@ pub struct Mesh {
 /// full-detail triangles, then each lower level's, coarser as they go. All
 /// share the vertices.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Levels {
     /// Where each level after the first starts in `indices`; empty for a
     /// mesh of one level.
@@ -53,6 +55,7 @@ pub struct Levels {
 /// A terrain seam vertex: which of its triangle's corners it is, and
 /// which corners' layer the mesh draws (a bit per corner).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TerrainCorner {
     pub corner: u8,
     pub drawn: u8,
@@ -61,6 +64,7 @@ pub struct TerrainCorner {
 /// How terrain lays its material's textures (Studio's terrain material
 /// table, `docs/behavior/terrain/materials.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TerrainMapping {
     /// Onto whichever of 18 planes (the 6 axes' and the 12 at 45 degrees
     /// between two) faces the surface most.

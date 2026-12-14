@@ -9,6 +9,7 @@ pub use looks::{MaterialSet, NormalDetail, TilePattern};
 /// `Enum.Material`, by value (read from Studio 0.742's
 /// `Enum.Material:GetEnumItems()`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Material {
     Plastic = 256,
     SmoothPlastic = 272,

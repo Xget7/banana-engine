@@ -178,7 +178,7 @@ pub fn bench(
         let offscreen = thread.hand_over(frame_start, None);
         s.wait = t.elapsed();
         let t = Instant::now();
-        update.apply(&cache, &mut offscreen.renderer);
+        update.apply(&cache.scene, &mut offscreen.renderer);
         s.hand_over = t.elapsed();
         let drawn_clock = (clock % 3600.0) as f32;
         thread.send(move |o| {

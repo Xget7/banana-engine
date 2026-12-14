@@ -51,6 +51,7 @@ fn long_axis_of(s: Vec3) -> usize {
 /// 2 × 2 × 2 and 2 × 3 × 2 trusses; the export of a 2 × 2 × 2 truss has no
 /// braces).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TrussStyle {
     /// Every segment braced on all four sides, the braces leaning one way
     /// and then the other from segment to segment (the default).
@@ -79,6 +80,7 @@ impl TrussStyle {
 /// draw the same have equal shapes (a one-segment truss is
 /// [`TrussStyle::NoSupports`] whatever its Style), so they share one mesh.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TrussShape {
     pub style: TrussStyle,
     pub segments: u16,

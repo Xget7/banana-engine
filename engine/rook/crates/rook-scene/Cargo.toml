@@ -29,6 +29,8 @@ profiling.workspace = true
 
 [dev-dependencies]
 rook-platform = { workspace = true, features = ["native"] }
+rook-render = { workspace = true, features = ["serde"] }
+rmp-serde.workspace = true
 
 [lints]
 workspace = true

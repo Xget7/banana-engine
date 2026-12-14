@@ -28,6 +28,7 @@ impl Lerp for [f32; 3] {
 /// A value over a particle's life (or along a ribbon): keypoints of (time,
 /// 0 to 1, value), linear between them and flat past the ends.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Curve<T = f32>(pub Vec<(f32, T)>);
 
 impl<T: Lerp> Curve<T> {
@@ -66,6 +67,7 @@ impl<T: Lerp> Curve<T> {
 /// up to their envelope, chosen per particle (creator-docs
 /// ParticleEmitter.Size).
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sequence {
     pub curve: Curve,
     /// Each keypoint's envelope; empty when all are 0.
@@ -106,6 +108,7 @@ impl From<Curve> for Sequence {
 
 /// Where an emitter's particles are born.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Spawn {
     /// Evenly within this many studs of the emitter (Fire, Smoke,
     /// Sparkles).
@@ -136,6 +139,7 @@ impl Spawn {
 
 /// `Enum.ParticleEmitterShape`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum EmitterShape {
     /// Anywhere in the box; particles go along the direction.
     Box,
@@ -152,6 +156,7 @@ pub enum EmitterShape {
 /// `Enum.ParticleEmitterShapeInOut`: which way particles go from the
 /// shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum InOut {
     Outward,
     Inward,
@@ -161,6 +166,7 @@ pub enum InOut {
 
 /// `Enum.ParticleOrientation`: how a particle's square turns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Orientation {
     #[default]
     FacingCamera,
@@ -174,6 +180,7 @@ pub enum Orientation {
 
 /// A texture of frames in a grid, left to right then top to bottom.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Flipbook {
     pub columns: u32,
     pub rows: u32,
@@ -186,6 +193,7 @@ pub struct Flipbook {
 
 /// `Enum.ParticleFlipbookMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum FlipbookMode {
     Loop,
     /// Once over the particle's life.
@@ -204,6 +212,7 @@ impl Flipbook {
 
 /// How an emitter's particles are born, move and look.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EmitterLook {
     /// Its image, in [`super::Scene::images`]; none draws nothing.
     pub texture: Option<ImageHash>,
@@ -301,6 +310,7 @@ impl Default for EmitterLook {
 /// born stays where it was born when the emitter moves, unless the look
 /// is `locked`.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Emitter {
     /// Which emitter it is (its instance and layer): its particles stay
     /// with it while the scene's list changes around it.

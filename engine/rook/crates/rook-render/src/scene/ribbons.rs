@@ -8,6 +8,7 @@ use super::emitters::{Curve, Sequence};
 
 /// An Attachment where it is now, in the world.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Anchor {
     pub position: Vec3,
     /// Its axes: x is its Axis, y its SecondaryAxis.
@@ -16,6 +17,7 @@ pub struct Anchor {
 
 /// `Enum.TextureMode`: how a ribbon's image repeats along it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TextureMode {
     /// `TextureLength` times over its whole length.
     #[default]
@@ -29,6 +31,7 @@ pub enum TextureMode {
 
 /// How a ribbon looks: shared by Beam and Trail.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RibbonLook {
     /// Its image; none draws it in its color alone.
     pub texture: Option<ImageHash>,
@@ -54,6 +57,7 @@ pub struct RibbonLook {
 /// each end across their SecondaryAxis (measured: the width runs along the
 /// Attachments' up).
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Beam {
     /// Off (or without both Attachments): not drawn.
     pub enabled: bool,
@@ -74,6 +78,7 @@ pub struct Beam {
 /// A Trail: while enabled, the line between its Attachments is laid down
 /// as they move, and each piece fades over `lifetime` seconds.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Trail {
     /// Which Trail it is: its pieces stay with it.
     pub key: u64,
@@ -98,6 +103,7 @@ pub struct Trail {
 /// spacings and `velocity` studs a second towards that end (measured,
 /// docs/behavior/rendering/adornments.md).
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FloorWire {
     /// Its corners from `From` to `To`, each leg along a world axis.
     pub path: Vec<Vec3>,

@@ -352,7 +352,7 @@ impl App {
         };
         let surface = gfx.frames.hand_over(self.last_frame, period);
         if let Some(scene) = drawn.scene {
-            scene.apply(&self.scene, surface.renderer_mut());
+            scene.apply(&self.scene.scene, surface.renderer_mut());
         }
         let cursor_drawn =
             (self.scene).show_cursor(self.game.view(), surface.renderer_mut(), &look, at);

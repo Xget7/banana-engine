@@ -15,6 +15,7 @@
 use glam::{Vec2, Vec3};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum NormalId {
     Right,
     Top,
@@ -102,6 +103,7 @@ impl NormalId {
 /// 2 × 1.5 the whole tiles start at the top-left corner, and an offset of
 /// 0.5 studs moved them 0.5 studs towards the left).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Tiling {
     pub studs_per_tile: Vec2,
     pub offset: Vec2,
@@ -168,6 +170,7 @@ impl SurfaceType {
 /// `studs.dds`, whose sixteen tiles are four variants each of studs, the
 /// lattice, inlets and universal, in that order; measured).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SurfacePattern {
     Studs = 0,
     Lattice = 1,

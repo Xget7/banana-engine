@@ -7,6 +7,7 @@ use glam::{Mat3, Vec2, Vec3};
 
 /// A filled rectangle on the screen, drawn over everything before it.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GuiQuad {
     /// The rectangle's center, in pixels from the window's top left.
     pub center: Vec2,
@@ -35,6 +36,7 @@ impl GuiQuad {
 /// A rectangle with rounded or cut corners a [`GuiQuad`] is cut to,
 /// turned with it, or the band inside its edge (a stroke).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GuiShape {
     /// Its center, in the quad's pixels.
     pub center: Vec2,
@@ -54,6 +56,7 @@ pub struct GuiShape {
 /// at `t` (0 to 1, held at the ends), where `t` is 0.5 at `origin` and
 /// grows by `step` per pixel.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GuiGradient {
     pub ramp: Arc<GuiRamp>,
     pub origin: Vec2,
@@ -73,8 +76,43 @@ impl GuiRamp {
     pub const TEXELS: usize = 256;
 }
 
+/// As its key and its texels' bytes: serde derives arrays only up to 32
+/// elements.
+#[cfg(feature = "serde")]
+impl serde::Serialize for GuiRamp {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(serde::Serialize)]
+        struct Ramp<'a>(
+            u64,
+            #[serde(with = "crate::byte_strings::buffer")] &'a [u8],
+        );
+        Ramp(self.key, self.texels.as_flattened()).serialize(serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for GuiRamp {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        struct Ramp(
+            u64,
+            #[serde(with = "crate::byte_strings::buffer")] Vec<u8>,
+        );
+        let Ramp(key, bytes) = serde::Deserialize::deserialize(deserializer)?;
+        let texels: Vec<[u8; 4]> = bytes
+            .chunks_exact(4)
+            .map(|texel| [texel[0], texel[1], texel[2], texel[3]])
+            .collect();
+        let texels = texels
+            .try_into()
+            .map_err(|_| serde::de::Error::custom("a gradient ramp has 256 texels"))?;
+        Ok(Self { key, texels })
+    }
+}
+
 /// What a [`GuiQuad`] is filled with, in its color.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Paint {
     Solid,
     /// The color drawn through a glyph's coverage, stretched over the
@@ -96,6 +134,7 @@ pub enum Paint {
 
 /// The picture a [`Paint::Viewport`] shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GuiViewport {
     /// The ViewportFrame's key: its world's, among the renderer's scene's
     /// viewports.
@@ -106,6 +145,7 @@ pub struct GuiViewport {
 
 /// Quads a [`Paint::Group`] draws into its texture.
 #[derive(Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GuiGroup {
     /// Names this group's drawing among all others, so a renderer can keep
     /// its texture while it's unchanged.
@@ -117,6 +157,7 @@ pub struct GuiGroup {
 
 /// Part of an image stretched over a [`GuiQuad`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ImagePaint {
     /// The image file, by the BLAKE3 hash of its bytes (how renderers keep
     /// images).
@@ -134,6 +175,7 @@ pub struct ImagePaint {
 
 /// A SurfaceGui's or BillboardGui's drawing (docs/behavior/gui/world.md).
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WorldCanvas {
     /// Bottom first, in pixels from the canvas's top left. Unclipped GUI
     /// spills past the canvas, and draws there too.
@@ -160,6 +202,7 @@ pub struct WorldCanvas {
 /// heads, so it can grow or shrink; indices past its old end are among
 /// those given).
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum WorldCanvases {
     List(Vec<Arc<WorldCanvas>>),
     Changed {
@@ -170,6 +213,7 @@ pub enum WorldCanvases {
 
 /// Where a [`WorldCanvas`] is this frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum WorldPlace {
     /// Laid on a face: the canvas's top left corner, and the world step
     /// for one canvas pixel right and one down.
@@ -268,11 +312,13 @@ impl WorldPlace {
 /// its coverage at one size, or a distance field that draws it sharp at
 /// any size.
 #[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GlyphMask {
     /// Names this mask among all others, so a renderer can keep it.
     pub key: u64,
     pub width: u32,
     pub height: u32,
+    #[cfg_attr(feature = "serde", serde(with = "crate::byte_strings::buffer"))]
     pub pixels: Vec<u8>,
     /// The bytes are a signed distance field: 128 on the outline, rising
     /// inside and falling outside, so a renderer draws the glyph's edge

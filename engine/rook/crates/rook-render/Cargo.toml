@@ -9,6 +9,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+serde = { workspace = true, optional = true, features = ["rc"] }
 rook-types.workspace = true
 rook-content.workspace = true
 rook-terrain.workspace = true
@@ -25,6 +26,11 @@ wesl-core.workspace = true
 [build-dependencies]
 wesl.workspace = true
 naga.workspace = true
+
+[features]
+# The scene types as data, for a renderer that runs somewhere else
+# (`rook_render::remote`).
+serde = ["dep:serde", "glam/serde", "rook-types/serde", "rook-content/serde", "rook-terrain/serde"]
 
 [lints]
 workspace = true

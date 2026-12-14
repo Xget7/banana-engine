@@ -27,6 +27,7 @@ const CHUNK_LEN: usize = (CHUNK_VOXELS * CHUNK_VOXELS * CHUNK_VOXELS) as usize;
 /// is `(b + 1) / 256` full, so 255 is full (Confirmed: a place built with
 /// known bytes reads back in Studio's `ReadVoxels` as exactly that).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Voxel {
     pub material: TerrainMaterial,
     /// How full of its material it is (of water, for a Water voxel).
@@ -97,6 +98,7 @@ impl Voxel {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum Chunk {
     /// Every voxel the same (most chunks of a large map are all air or
     /// all one material).
@@ -117,6 +119,7 @@ fn index(v: IVec3) -> usize {
 /// Every voxel of a Terrain. Voxels outside its chunks are air. Cloning
 /// shares the chunks' voxels, at the cost of the chunk count.
 #[derive(Debug, Clone, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Grid {
     chunks: FxHashMap<IVec3, Chunk>,
 }

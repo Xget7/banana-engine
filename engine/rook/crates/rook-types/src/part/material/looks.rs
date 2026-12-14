@@ -11,6 +11,7 @@ use super::Material;
 /// Materials added in 2022 or later (Cardboard, Carpet, ...) have one set
 /// of textures shared by both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MaterialSet {
     /// The materials before 2022: grayscale textures the part's Color
     /// tints. What places without `Use2022Materials` get.
@@ -32,6 +33,7 @@ impl MaterialSet {
 /// How a material's textures repeat across a surface: `MaterialPattern`
 /// for MaterialVariants, plus the Wang tiles some built-in materials use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TilePattern {
     /// Plainly, every `studs_per_tile` studs.
     #[default]
@@ -46,6 +48,7 @@ pub enum TilePattern {
 
 /// How a material's detail normal map lies over its normal map.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NormalDetail {
     /// Its repeats per repeat of the material's textures: a whole number,
     /// at least 1.

@@ -16,6 +16,7 @@ use std::borrow::Cow;
 use super::Image;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Encoding {
     /// Four bytes a pixel, rows packed.
     Rgba8,

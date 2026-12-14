@@ -13,6 +13,7 @@ macro_rules! terrain_materials {
     ($($name:ident = $index:literal),* $(,)?) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
         #[repr(u8)]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
         pub enum TerrainMaterial {
             #[default]
             $($name = $index,)*

@@ -9,6 +9,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+serde = { workspace = true, optional = true, features = ["rc"] }
 rook-platform.workspace = true
 base64.workspace = true
 bcdec_rs.workspace = true
@@ -37,6 +38,11 @@ rook-platform = { workspace = true, features = ["native"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_System_Threading"] }
+
+[features]
+# The scene types as data, for a renderer that runs somewhere else
+# (`rook_render::remote`).
+serde = ["dep:serde", "glam/serde", "rook-types/serde"]
 
 [lints]
 workspace = true

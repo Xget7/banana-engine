@@ -9,6 +9,7 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+serde = { workspace = true, optional = true, features = ["rc"] }
 rook-types.workspace = true
 glam.workspace = true
 rustc-hash.workspace = true
@@ -17,6 +18,11 @@ thiserror.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+
+[features]
+# The scene types as data, for a renderer that runs somewhere else
+# (`rook_render::remote`).
+serde = ["dep:serde", "glam/serde", "rook-types/serde"]
 
 [lints]
 workspace = true

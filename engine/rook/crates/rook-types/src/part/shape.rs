@@ -5,6 +5,7 @@ use glam::Vec3;
 
 /// `Enum.PartType` shapes, plus the wedge classes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PartShape {
     Block,
     Wedge,

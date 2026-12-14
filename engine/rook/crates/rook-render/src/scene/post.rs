@@ -4,6 +4,7 @@
 /// What the place's enabled post effects ask of the frame, those under
 /// Lighting and those under `Workspace.CurrentCamera` together.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PostEffects {
     /// The largest `BlurEffect.Size` in pixels, 0 without a Blur.
     pub blur: f32,
@@ -17,6 +18,7 @@ pub struct PostEffects {
 /// their TintColors (sRGB) multiplied, applied once to the screen's
 /// pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ColorCorrection {
     pub brightness: f32,
     pub contrast: f32,
@@ -45,6 +47,7 @@ impl ColorCorrection {
 /// The BloomEffects: Intensities summed, the largest Size (pixels) and the
 /// lowest Threshold (light units).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Bloom {
     pub intensity: f32,
     pub size: f32,
@@ -54,6 +57,7 @@ pub struct Bloom {
 /// The SunRaysEffects: Intensities summed and the largest Spread, with the
 /// rays' color at the time of day in light units per unit of Intensity.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SunRays {
     pub intensity: f32,
     pub spread: f32,
@@ -62,6 +66,7 @@ pub struct SunRays {
 
 /// The DepthOfFieldEffects, each property the largest of them.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DepthOfField {
     pub far_intensity: f32,
     pub near_intensity: f32,
@@ -74,6 +79,7 @@ pub struct DepthOfField {
 /// Studio's graphics quality level (`EditQualityLevel` and the in-game
 /// slider): which post effects draw at all.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GraphicsQuality {
     /// Studio's default, which draws neither Bloom nor Neon's glow, nor
     /// SunRays or DepthOfField.

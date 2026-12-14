@@ -21,7 +21,7 @@ use rook_engine::RenderChanges;
 use rook_physics::{is_part, part_shape, workspace_parts};
 use rook_render::{
     Curve, DrawShape, Fidelity, ImageHash, ImagePlacement, Layer, Lighting, MapAlpha, MaterialMaps,
-    MeshHash, PartInstance, Scene, Sequence, Space,
+    MeshHash, PartInstance, Scene, SceneChange, Sequence, Space,
 };
 use rook_types::{
     CFrame, Color3, Material, MaterialSet, MeshHost, MeshKind, MeshLook, MeshType, NormalId,
@@ -41,7 +41,7 @@ mod viewports;
 
 pub use camera::initial_camera;
 pub use content::installed::Installed;
-pub use frame::ToRender;
+pub use rook_render::ToRender;
 
 use adornments::floor_wire::Floors;
 use content::pending::*;
@@ -69,25 +69,6 @@ struct Drawn {
     pose: Pose,
     images: Vec<(PartInstance, Pose)>,
     adornments: Vec<(PartInstance, Pose)>,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum SceneChange {
-    None,
-    /// These entries (indices into `scene.parts`, which may have grown),
-    /// and maybe what the whole scene shares.
-    Parts {
-        changed: Vec<usize>,
-        /// Entries that only moved: same look, new place.
-        moved: Vec<usize>,
-        /// The lighting or the terrain's look changed.
-        lighting: bool,
-        /// A Highlight's look changed ([`Scene::highlights`]).
-        highlights: bool,
-        /// The post effects changed ([`Scene::post`]).
-        post: bool,
-    },
-    Full,
 }
 
 /// The render scene for a DataModel, kept between frames so that only the

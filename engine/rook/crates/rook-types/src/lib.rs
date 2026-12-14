@@ -8,6 +8,8 @@
 //! [`Value`] is the dynamic property value. It mirrors `rbx_types::Variant`
 //! one-to-one so conversion in either direction is lossless.
 
+#[cfg(feature = "serde")]
+pub mod byte_strings;
 mod cast;
 mod clock;
 pub mod counters;

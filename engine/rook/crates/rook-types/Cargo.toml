@@ -9,14 +9,20 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+serde = { workspace = true, optional = true, features = ["rc"] }
 rbx_types.workspace = true
 glam.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
 rook-reflection.workspace = true
+rmp-serde.workspace = true
+serde_json.workspace = true
 
 [features]
+# The scene types as data, for a renderer that runs somewhere else
+# (`rook_render::remote`).
+serde = ["dep:serde", "glam/serde"]
 # Per-frame work counters (`counters`): the apps turn it on, `cargo dist`
 # leaves it out.
 counters = []

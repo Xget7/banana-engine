@@ -4,36 +4,10 @@
 
 use rook_engine::{DataModel, RenderChanges};
 use rook_gui::{Gui, GuiImage};
-use rook_render::Renderer;
-use rook_types::{GuiQuad, WorldCanvases, WorldPlace};
+use rook_render::{GuiChanges, Renderer};
 
 use crate::content::images::ImageInfo;
 use crate::*;
-
-/// The GUI a frame hands the renderer (see [`crate::ToRender`]).
-#[derive(Debug)]
-pub(crate) struct GuiUpdate {
-    /// The screen's pieces, when they were laid out or drawn again.
-    screen: Option<Arc<[Arc<[GuiQuad]>]>>,
-    /// The world canvases that changed, or all of them.
-    world: Option<WorldCanvases>,
-    /// Where world canvases are now, by index: all of them, or those
-    /// that moved.
-    places: Vec<(usize, Option<WorldPlace>)>,
-}
-
-impl GuiUpdate {
-    pub(crate) fn laid_out(&self) -> bool {
-        self.screen.is_some() || self.world.is_some()
-    }
-
-    pub(crate) fn apply(self, renderer: &mut Renderer) {
-        if self.laid_out() {
-            renderer.set_gui(self.screen.as_ref(), self.world.as_ref());
-        }
-        renderer.place_world_gui(self.places);
-    }
-}
 
 impl SceneCache {
     /// Give the renderer the DataModel's GUI when it was laid out again
@@ -60,7 +34,7 @@ impl SceneCache {
         &mut self,
         dm: &DataModel,
         changes: Option<&RenderChanges>,
-    ) -> GuiUpdate {
+    ) -> GuiChanges {
         dm.runtime().sync_gui();
         let mut world = dm.runtime().world_mut();
         let world = &mut *world;
@@ -83,7 +57,7 @@ impl SceneCache {
             }
             None => world.gui.world_places_drawn(&world.dom, [], true),
         };
-        GuiUpdate {
+        GuiChanges {
             screen,
             world: canvases,
             places,
