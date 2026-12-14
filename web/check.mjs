@@ -260,8 +260,10 @@ const tests = {
         : ', the browser refused to hold the mouse: ' + r.refused)
     );
   },
-  // One of Roblox's sounds, played by the game after a real key press, comes out of the page whole.
+  // One of Roblox's sounds, played by the game after a real key press, comes out of the page whole. The speaker
+  // (sound.test.mjs) loses nothing to a device that pauses or drifts, and catches up to time without a gap.
   sound() {
+    moduleTests('tests/sound.test.mjs');
     const r = run('sound', 'play-paced-sound-shot'),
       lines = said(r, 'SOUND');
     assert.match(lines[0], /^loaded 2\.58/);
