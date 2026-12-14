@@ -118,11 +118,18 @@ impl View {
         self.camera = Some(packet.camera);
         Ok(changed)
     }
-    /// The canvas is `width` by `height` pixels now: the frames after
-    /// this are drawn at that size. A size with nothing to draw into is
-    /// ignored.
-    pub fn resize(&mut self, width: u32, height: u32) {
-        if width == 0 || height == 0 || (width, height) == self.size {
+    /// The canvas is `width` by `height` pixels now, and the game's GUI
+    /// is laid out at `gui_width` by `gui_height` (the page's CSS pixels;
+    /// 0 for the canvas's own): the frames after this are drawn at the
+    /// canvas's size, every length the game gives in pixels a GUI pixel.
+    /// A canvas size with nothing to draw into is ignored.
+    pub fn resize(&mut self, width: u32, height: u32, gui_width: u32, gui_height: u32) {
+        if width == 0 || height == 0 {
+            return;
+        }
+        let gui = (gui_width > 0 && gui_height > 0).then_some((gui_width, gui_height));
+        self.renderer.set_gui_size(gui);
+        if (width, height) == self.size {
             return;
         }
         self.config.width = width;
