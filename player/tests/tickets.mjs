@@ -19,6 +19,8 @@ try {
   const frame = 'document.querySelector("#ticket-board iframe").contentDocument';
   const live = (selector) => frame + '.querySelector(' + JSON.stringify(selector) + ')';
   await until(live('.live'), 'session build');
+  assert.match(await read('document.title'), /BananaEngine/);
+  assert.equal(await read(live('#project') + '.textContent.trim()'), 'BananaEngine');
   await read(live('[data-open^="RUN-"]') + '.click()');
   await until(live('[data-op=test]'), 'build ready for approval', 60000);
   await read(live('[data-op=test]') + '.click()');

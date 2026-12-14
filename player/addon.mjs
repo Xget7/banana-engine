@@ -4,14 +4,14 @@ import { inspect, modelResponse } from './server/model-server.mjs';
 import { opening } from './server/opening.mjs';
 import { world as fixture } from './server/world.mjs';
 
-export default async function clearview({ manual, world }) {
+export default async function bananaEngine({ manual, world }) {
   const showOpening = opening(world || fixture, manual);
   const control = await import(
     process.env.CITY_CONTROL || new URL('../control/proxy.mjs', import.meta.url)
   ).catch(() => null);
   return {
     world: fixture,
-    title: 'Clearview | Banana',
+    title: 'BananaEngine | Banana',
     styles: ['design.css', 'city.css', 'planner.css'],
     page: ['city.js', 'models.js', 'items.js', 'planner.js'],
     server: ['spawn.luau', 'items.luau', 'models.luau', 'planner.luau', 'crew-motion.luau'],

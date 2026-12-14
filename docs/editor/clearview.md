@@ -1,6 +1,6 @@
-# Use the Clearview editor
+# Use the BananaEngine editor
 
-[Start Clearview](../../player/README.md) before trying the controls.
+[Start BananaEngine](../../player/README.md) before trying the controls.
 The [reference image](../references/lemonade-planner.png) informed the Banana editor panel.
 
 ## Editor
@@ -38,8 +38,8 @@ Restart the player after first configuring the proxy.
 ## Quest board
 
 Open the [quest board](http://127.0.0.1:4173/tickets) to plan without loading the game.
-Choose **Quests** beside Clearview in the editor to include live builds.
-The Clearview menu hides sample quests.
+Choose **Quests** beside BananaEngine in the editor to include live builds.
+The BananaEngine menu hides sample quests.
 The search button opens filters and list view.
 Press / to search.
 
@@ -66,7 +66,7 @@ The player batches four simulation steps per draw while the board is open.
 
 ## In-world controls
 
-The [Clearview add-on](http://127.0.0.1:4173/?play) uses the installed Backpack CoreScript for slots, selection and numeric input.
+The [BananaEngine add-on](http://127.0.0.1:4173/?play) uses the installed Backpack CoreScript for slots, selection and numeric input.
 Press E by the blue beacon to pick it up.
 The Models menu contains the gear-as-light importer.
 

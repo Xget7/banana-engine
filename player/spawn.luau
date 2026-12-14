@@ -1,5 +1,5 @@
 local players = game:GetService("Players")
--- Clearview has no spawn. Keep any authored spawns and their rules.
+-- BananaEngine has no spawn. Keep any authored spawns and their rules.
 if not workspace:FindFirstChildWhichIsA("SpawnLocation", true) then
   local hit = workspace:Raycast(Vector3.new(320, 900, 2500), Vector3.new(0, -830, 0))
   local center = Vector3.new(320, hit and hit.Position.Y or 421.83, 2500)

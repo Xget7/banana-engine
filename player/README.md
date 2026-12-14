@@ -1,6 +1,6 @@
-# Banana editor and Clearview player
+# Banana editor and BananaEngine player
 
-Clearview is an [add-on](addon.mjs) to the [web player](../web) on port 4173.
+BananaEngine is an [add-on](addon.mjs) to the [web player](../web) on port 4173.
 The editor and Quest Board share the same server and the web player loads one set of runtime files.
 
 ## Start
@@ -43,7 +43,7 @@ Normal play shows a full-window loading screen until the first interactive frame
 Only an explicit opening benchmark requests the compressed first-frame Rook render packet.
 Custom player names and alternate place IDs skip the preview.
 
-Use `sh bake-opening.sh` to generate a local opening for a changed Clearview build, then `sh test-opening.sh` to measure preview and playable times separately.
+Use `sh bake-opening.sh` to generate a local opening for a changed BananaEngine build, then `sh test-opening.sh` to measure preview and playable times separately.
 The interactive server never accepts replacement preview packets.
 The cache key includes the world, simulation, worker, renderer and startup scripts.
 

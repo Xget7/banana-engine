@@ -229,7 +229,7 @@ function planner({
   <aside aria-label="Banana planner">
    <header>${mark}<strong>Banana</strong><span title="Builds reset on reload">Local</span><button class="sound" type="button"></button></header>
    <section class="project">
-    <h2>Clearview <button type="button" class="tickets">${icon('tickets')}Quests</button></h2>
+    <h2>BananaEngine <button type="button" class="tickets">${icon('tickets')}Quests</button></h2>
    </section>
    <section class="crew">
     <nav><button data-do="workers">Workers <span>2</span></button><button data-do="builds">Builds <span>0</span></button></nav>
@@ -298,7 +298,7 @@ function planner({
     dismiss();
     const dialog = document.createElement('dialog');
     dialog.id = 'ticket-board';
-    dialog.setAttribute('aria-label', 'Clearview quests');
+    dialog.setAttribute('aria-label', 'BananaEngine quests');
     function close() {
       if (dialog.classList.contains('leaving')) return;
       dialog.classList.add('leaving');

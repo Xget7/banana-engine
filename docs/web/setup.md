@@ -51,7 +51,7 @@ Set `WORLD` to an absolute path for a different place.
 ```
 
 The server listens on 127.0.0.1 only.
-See [Clearview setup](../../player/README.md) for the editor.
+See [BananaEngine setup](../../player/README.md) for the editor.
 
 An add-on brings a game's own tools, such as an editor or a world's spawn, to the same server and page.
 `ADDON` names the directory containing `addon.mjs`.
