@@ -26,7 +26,7 @@ function quality(view, stats) {
   if (Object.keys(fields).length !== 7 || +fields.renderScale !== 1) throw Error(stats);
   return { camera: Array.from(view.camera()), scene, ...fields };
 }
-async function snapshot(canvas) {
+async function snapshot(canvas, retain) {
   const copy = document.createElement('canvas');
   copy.width = canvas.width;
   copy.height = canvas.height;
@@ -37,8 +37,10 @@ async function snapshot(canvas) {
   const colors = new Set();
   for (let i = 0; i < pixels.length && colors.size < 64; i += 13) colors.add(pixels[i]);
   if (colors.size < 16) throw Error('blank picture');
-  window.shots ??= [];
-  window.shots.push(copy);
+  if (retain) {
+    window.shots ??= [];
+    window.shots.push(copy);
+  }
   return hash(rgba);
 }
 export async function run(mode) {
@@ -125,7 +127,7 @@ export async function run(mode) {
     wait = [];
   for (let i = 0; i < packets.length; i++) {
     const index = i - warm;
-    const inspect = [0, 35, 71].includes(index);
+    const inspect = mode === 'images' ? index >= 0 : [0, 35, 71].includes(index);
     const stage = mode === 'apply' && index >= 0;
     focused();
     if (index === 0) lap('warmup');
@@ -141,7 +143,7 @@ export async function run(mode) {
       checkpoints.push({
         ...quality(view, stats),
         index,
-        rgba: mode === 'full' ? await snapshot(canvas) : null,
+        rgba: mode === 'full' || mode === 'images' ? await snapshot(canvas, mode === 'full') : null,
       });
     }
     await queue.onSubmittedWorkDone();

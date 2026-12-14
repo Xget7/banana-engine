@@ -20,6 +20,7 @@ const signature = (r) => [
 ];
 const digest = (s) => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
 function valid(r) {
+  const images = r.mode === 'images';
   return (
     !r.profile &&
     !r.competing &&
@@ -34,13 +35,13 @@ function valid(r) {
     r.reads === 0 &&
     Number.isFinite(r.peakKiB) &&
     r.peakKiB > 0 &&
-    r.frames?.length === 69 &&
+    r.frames?.length === (images ? 0 : 69) &&
     r.frames.every((v) => Number.isFinite(v) && v >= 0) &&
     same(describe(r.frames), r.wall) &&
-    r.checkpoints?.length === 3 &&
+    r.checkpoints?.length === (images ? 72 : 3) &&
     r.checkpoints.every(
       (c, i) =>
-        c.index === [0, 35, 71][i] &&
+        c.index === (images ? i : [0, 35, 71][i]) &&
         c.scene?.match(/parts [1-9]\d* meshes \d+ lights \d+/) &&
         c.camera?.length === 3 &&
         c.camera.every(Number.isFinite) &&
@@ -51,7 +52,7 @@ function valid(r) {
         +c.lodScale === 1 &&
         +c.renderScale === 1 &&
         c.sceneSize === (r.mode === 'half' ? '640x406' : '1280x812') &&
-        (r.mode !== 'full' || digest(c.rgba)),
+        ((!images && r.mode !== 'full') || digest(c.rgba)),
     )
   );
 }
@@ -78,6 +79,51 @@ export function visibilityEvidence(control, candidate) {
     };
   });
   return { completeWorld: clean(control) && clean(candidate), frames };
+}
+
+// Untimed. Never turn an unstable reference into a relaxed pixel tolerance.
+export function imageEvidence(runs) {
+  const first = runs[0],
+    last = runs.at(-1);
+  if (
+    runs.length < 3 ||
+    first.binary !== last.binary ||
+    !runs.every((r) => r.mode === 'images' && valid(r) && same(signature(first), signature(r))) ||
+    runs.slice(1, -1).some((r) => r.binary === first.binary)
+  )
+    return {
+      decision: 'invalid',
+      reason: 'need matching image series with two identical control builds',
+    };
+  const differences = (run) => {
+    const pixels = [],
+      settings = [],
+      geometry = [];
+    run.checkpoints.forEach(({ rgba, mainTriangles, shadowTriangles, ...rest }, i) => {
+      const {
+        rgba: ref,
+        mainTriangles: main,
+        shadowTriangles: shadow,
+        ...before
+      } = first.checkpoints[i];
+      if (rgba !== ref) pixels.push(i);
+      if (!same(rest, before)) settings.push(i);
+      if (mainTriangles !== main || shadowTriangles !== shadow) geometry.push(i);
+    });
+    return { pixels, settings, geometry };
+  };
+  const control = differences(last);
+  const unstable = new Set([...control.pixels, ...control.settings, ...control.geometry]);
+  const candidates = runs.slice(1, -1).map((r) => {
+    const changes = differences(r);
+    return {
+      build: r.build,
+      ...changes,
+      changedOnStableFrames: changes.pixels.filter((i) => !unstable.has(i)),
+      exactImages: !unstable.size && !changes.pixels.length && !changes.settings.length,
+    };
+  });
+  return { decision: 'diagnostic', completeWorld: runs.every(clean), control, candidates };
 }
 
 export function compare(pairs) {

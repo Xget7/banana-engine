@@ -5,7 +5,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus, release, totalmem } from 'node:os';
 import { resolve } from 'node:path';
 import { openTab, rgba } from '../tab.mjs';
-import { calibrate, compare, diagnose, pixelDiff, visibilityEvidence } from './gate.mjs';
+import {
+  calibrate,
+  compare,
+  diagnose,
+  imageEvidence,
+  pixelDiff,
+  visibilityEvidence,
+} from './gate.mjs';
 
 import { monitor, quiet } from './host.mjs';
 import { rejection } from './stop.mjs';
@@ -22,10 +29,15 @@ if (profile)
 const root = resolve('../out/render-lab');
 const [fixture, label, base, ...variants] = process.argv.slice(2);
 const [candidate] = variants;
+const images = process.env.IMAGES === '1';
 const screen = process.env.SCREEN === '1';
 assert(
-  screen ? !profile && !early : variants.length <= 1,
-  'use SCREEN=1 for a full-resolution diagnostic series',
+  images
+    ? candidate && !screen && !profile && !early
+    : screen
+      ? !profile && !early
+      : variants.length <= 1,
+  'use IMAGES=1 with a control and candidates, or SCREEN=1 for a timed series',
 );
 for (const name of [fixture, label, base, ...variants])
   assert(name && /^[a-z0-9_-]+$/.test(name), 'usage: bench.mjs fixture report base [candidate]');
@@ -95,7 +107,8 @@ async function run(build, mode) {
     assert.equal(binary, fingerprint());
     assert.equal(r.tape, manifest);
     assert.equal(r.reads, 0);
-    console.log(build, mode, r.wall.p50, r.wall.p95, r.submit.p50, r.gpuMs, peakKiB);
+    if (images) console.log(build, mode, r.checkpoints.length);
+    else console.log(build, mode, r.wall.p50, r.wall.p95, r.submit.p50, r.gpuMs, peakKiB);
     if (mode === 'full') {
       r.differences = [];
       for (const [i, c] of r.checkpoints.entries()) {
@@ -139,7 +152,14 @@ if (candidate) {
   process.once('SIGTERM', cancel);
 }
 let result;
-if (screen) {
+if (images) {
+  // A second control identifies changes in the unchanged renderer itself.
+  for (const build of [base, ...variants, base]) {
+    runs.push(await run(build, 'images'));
+    if (interrupted) break;
+  }
+  if (!interrupted) result = imageEvidence(runs);
+} else if (screen) {
   // One fresh tab per arm. Every image is compared to the first control
   // on this adapter. Diagnostics cannot bypass the six-pair gate.
   for (const build of [base, ...variants]) {

@@ -1,0 +1,11 @@
+--- a/engine/rook/crates/rook-render/src/lighting/local/blockers.rs
++++ b/engine/rook/crates/rook-render/src/lighting/local/blockers.rs
+@@ -35,5 +35,7 @@
+ /// meanwhile (Studio's grid also moves in chunks, keeping the old one for
+ /// a while: docs/behavior/lighting/local-lights.md).
+-const BUDGET: Duration = Duration::from_millis(1);
++// Untimed image diagnostics only. Finish the same lighting work for
++// every camera position regardless of host scheduling.
++const BUDGET: Duration = Duration::MAX;
+ /// How far from the origin a blocker may reach, in studs: voxel indices
+ /// stay far inside an i32 (and the box isn't NaN).

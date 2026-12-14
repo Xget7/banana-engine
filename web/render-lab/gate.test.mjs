@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { describe } from '../perf.js';
-import { calibrate, compare, diagnose, pixelDiff, visibilityEvidence } from './gate.mjs';
+import {
+  calibrate,
+  compare,
+  diagnose,
+  imageEvidence,
+  pixelDiff,
+  visibilityEvidence,
+} from './gate.mjs';
 import { summarizeLive } from './live.mjs';
 import { rejection } from './stop.mjs';
 import { summarizeStrategies } from './strategies.mjs';
@@ -258,4 +265,53 @@ test('strategy screens use bookend controls and reject mixed or missing evidence
     change(next.runs);
     assert.throws(() => summarizeStrategies([screen, next]));
   }
+});
+
+function images(binary) {
+  const r = trial(20, 'images', binary);
+  r.frames = [];
+  r.wall = describe([]);
+  r.checkpoints = Array.from({ length: 72 }, (_, index) => ({ ...r.checkpoints[0], index }));
+  return r;
+}
+
+test('untimed image comparisons catch differences between normal checkpoints', () => {
+  const runs = [images('a'), images('b'), images('a')];
+  const candidate = runs[1];
+  const evidence = () => imageEvidence(runs).candidates[0];
+  assert.equal(evidence().exactImages, true);
+  candidate.checkpoints[17].mainTriangles = 39;
+  assert.deepEqual(evidence().geometry, [17]);
+  assert.equal(evidence().exactImages, true);
+  candidate.checkpoints[17].rgba = '1'.repeat(64);
+  assert.deepEqual(evidence().changedOnStableFrames, [17]);
+  runs[2].checkpoints[17].rgba = '2'.repeat(64);
+  assert.deepEqual(imageEvidence(runs).control.pixels, [17]);
+  assert.deepEqual(evidence().changedOnStableFrames, []);
+  assert.equal(evidence().exactImages, false);
+  candidate.checkpoints[17].rgba = '0'.repeat(64);
+  assert.equal(evidence().exactImages, false);
+  assert.equal(compare([[runs[0], candidate]]).decision, 'invalid');
+});
+
+test('image evidence rejects partial runs, changed conditions and malformed hashes', () => {
+  const runs = [images('a'), images('b'), images('a')];
+  for (const invalidate of [
+    (rs) => rs.pop(),
+    (rs) => rs[1].checkpoints.pop(),
+    (rs) => rs[1].checkpoints[4].index++,
+    (rs) => (rs[1].checkpoints[4].rgba = null),
+    (rs) => (rs[1].checkpoints[4].renderScale = 0.5),
+    (rs) => (rs[1].adapter = ['other']),
+    (rs) => (rs[1].binary = rs[0].binary),
+    (rs) => (rs[2].binary = rs[1].binary),
+  ]) {
+    const invalid = structuredClone(runs);
+    invalidate(invalid);
+    assert.equal(imageEvidence(invalid).decision, 'invalid');
+  }
+  runs[1].checkpoints[10].camera = [1, 2, 3];
+  const result = imageEvidence(runs);
+  assert.equal(result.candidates[0].exactImages, false);
+  assert.deepEqual(result.candidates[0].settings, [10]);
 });
