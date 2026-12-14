@@ -252,6 +252,7 @@ impl Game {
 
     /// Whether the window's DataModel has anything a mixer could play
     /// ([`DataModel::hears_anything`]).
+    #[cfg(feature = "window")]
     pub(crate) fn hears_anything(&self) -> bool {
         self.view().hears_anything()
     }
