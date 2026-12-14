@@ -34,7 +34,14 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
     let format = config.format.add_srgb_suffix();
     config.view_formats = vec![format];
     surface.configure(&device, &config);
-    let renderer = rook_render::Renderer::new(&adapter, device.clone(), queue.clone(), format);
+    // Edges smoothed with four samples a pixel, where the adapter can.
+    let renderer = rook_render::Renderer::with_antialiasing(
+        &adapter,
+        device.clone(),
+        queue.clone(),
+        format,
+        rook_render::Antialiasing::Msaa4,
+    );
     Ok(View {
         renderer,
         surface,
@@ -138,6 +145,7 @@ impl View {
                 " trails {} wires {} bloom {} rays {} dof {} blur {} colorCorrection {}",
                 " shadowSoftness {} mainTriangles {} shadowTriangles {} reducedSlots {} lodSavedTriangles {}",
                 " lodScale {:.2} multiLevelMeshes {} particles {} particleCalls {} mainCalls {} shadowCalls {} effectsAndGuiCpuMs {:.3} lightsCpuMs {:.3} recordCpuMs {:.3}",
+                " samples {}",
             ),
             self.install,
             s.parts
@@ -177,6 +185,7 @@ impl View {
             times.effects.as_secs_f64() * 1000.0,
             times.lights.as_secs_f64() * 1000.0,
             self.renderer.record_time().as_secs_f64() * 1000.0,
+            self.renderer.antialiasing().samples(),
         )
     }
 }
