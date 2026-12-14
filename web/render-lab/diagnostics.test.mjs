@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { collectFailures } from './failures.js';
+import { passTimes } from './passes.js';
+import { preload } from './preload.js';
+import { verdict } from './verdict.mjs';
+
+test('read ahead is bounded and preserves application order and bytes', async () => {
+  const pending = [];
+  const entries = [4, 4, 2, 11, 1].map((n) => ['', n]);
+  const read = (i) =>
+    new Promise((done) => pending.push(() => done(new Uint8Array(entries[i][1]).fill(i))));
+  const iter = preload(entries, 0, 5, read, 3, 8);
+  const next = iter.next();
+  assert.equal(pending.length, 2);
+  pending[1]();
+  pending[0]();
+  assert.deepEqual((await next).value, new Uint8Array(4));
+  for (let i = 1; i < 5; i++) {
+    const item = iter.next();
+    assert.equal(pending.length, [0, 3, 3, 4, 5][i]);
+    pending[i]();
+    assert.deepEqual((await item).value, new Uint8Array(entries[i][1]).fill(i));
+  }
+  assert.equal((await iter.next()).done, true);
+});
+test('later corruption cannot be skipped or applied out of order', async () => {
+  const read = async (i) => {
+    if (i === 2) throw Error('corrupt packet');
+    return new Uint8Array([i]);
+  };
+  const seen = [];
+  await assert.rejects(async () => {
+    for await (const bytes of preload(Array(5).fill(['', 1]), 0, 5, read, 2)) seen.push(bytes[0]);
+  }, /corrupt packet/);
+  assert.deepEqual(seen, [0, 1]);
+});
+test('job attribution rejects gaps and never counts a relay request as a job', () => {
+  const key = 'a'.repeat(64);
+  const jobs = [];
+  collectFailures(
+    jobs,
+    ['[host] request failed: GET', '[lab-job] ' + key + ' Texture(0) resolve network true'],
+    7,
+    1,
+  );
+  assert.deepEqual(jobs, [
+    { frame: 7, key, want: 'Texture(0)', stage: 'resolve', kind: 'network', replayMiss: true },
+  ]);
+  collectFailures(jobs, ['[lab-job] ' + key + ' Mesh decode invalid false'], 8, 2);
+  assert.equal(jobs[1].stage, 'decode');
+  assert.throws(() => collectFailures(jobs, [], 9, 3), /disagrees/);
+  assert.throws(() => collectFailures(jobs, ['[lab-job] unexpected'], 10, 3), /invalid/);
+});
+test('suite rejects missing, duplicate, skipped, failed and wrong-tier cases', () => {
+  const stdout = 'PASS look: ok\nPASS perf: ok\nPASS sound: ok\nPASS load: ok\n4 of 4 PASS\n';
+  const run = (s, status = 0) => verdict('timed', { status, stdout: s }).passed;
+  assert(run(stdout));
+  assert(!run(stdout, 1));
+  assert(!run(stdout.replace('look', 'perf')));
+  assert(!run(stdout.replace('look', 'walk')));
+  assert(!run(stdout.replace('ok', 'skipped: missing fixture')));
+  assert(!run(stdout.replace('PASS', 'FAIL')));
+  assert(!run(stdout.replace('PASS sound: ok\n', '').replace('4 of 4', '3 of 3')));
+  assert(!run('PASS sound: ok\n' + stdout));
+});
+
+test('GPU spans preserve overlap and missing queries without rounding raw timestamps', () => {
+  const t = 1n << 60n;
+  const row = passTimes(
+    ['shadow', 'main', 'end', 'missing'],
+    [t, t + 4000000n, t + 1n, t + 8000000n, t, t, 0n, 1n],
+  );
+  assert.deepEqual(row.spans, { shadow: [0, 4], main: [0.000001, 8], end: null, missing: null });
+  assert.deepEqual(row.passes, { shadow: 4, main: 7.999999, end: null, missing: null });
+});
