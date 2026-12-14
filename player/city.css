@@ -336,3 +336,23 @@
     padding: 7px 10px;
   }
 }
+
+#gameplay-benchmark {
+  position: fixed;
+  z-index: 6;
+  top: 12px;
+  right: 12px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  border: 0;
+  color: var(--banana-ink);
+  background: var(--banana);
+  font: var(--type-tag);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+#gameplay-benchmark:disabled {
+  pointer-events: none;
+  color: white;
+  background: #171f2df7;
+}

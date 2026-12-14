@@ -62,7 +62,12 @@ export async function play(worker, result, report, query, user, place, addon = {
   }
   view.resize(canvas.width, canvas.height, ...gui);
   // Where each frame's time goes (perf.js): shown with `perf` in the query or F2, and told to the server.
-  const { watch } = await import('./perf.js');
+  const { watch, benchmark } = await import('./perf.js');
+  const options = new URLSearchParams(query);
+  let measure;
+  if (options.has('benchmark')) {
+    measure = benchmark(canvas, load.status, view, result.adapter, options.has('sharp'));
+  }
   const perf = watch(query, () => {
     const stats = view.stats();
     return {
@@ -819,6 +824,7 @@ export async function play(worker, result, report, query, user, place, addon = {
         load.enterPartial(submittedAt, playAfter)
       )
         joining.hidden = true;
+      if (!stage) measure?.(submittedAt);
       if (load.status.state === 'partial' || openedNow) ask('progress', load.status);
       if (openedNow && (!joining.hidden || load.status.enteredMs)) opened();
       else if (!joining.hidden) {

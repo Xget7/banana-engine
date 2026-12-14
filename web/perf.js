@@ -153,6 +153,7 @@ export function lines(s, context = {}) {
  * `context()` gives what else to show and send: the canvas's size and the scene's counts.
  */
 export function watch(query, context = () => ({})) {
+  const local = new URLSearchParams(query).has('benchmark');
   const m = meter(),
     panel = document.createElement('pre');
   panel.id = 'perf';
@@ -171,7 +172,7 @@ export function watch(query, context = () => ({})) {
     const c = context();
     if (!panel.hidden) panel.textContent = lines(s, c).join('\n');
     // Not while a test's page reports its own result: a test asks the meter itself.
-    if (!query.includes('paced') && performance.now() - told >= 2000) {
+    if (!local && !query.includes('paced') && performance.now() - told >= 2000) {
       told = performance.now();
       fetch('/perf', {
         method: 'POST',
@@ -181,4 +182,110 @@ export function watch(query, context = () => ({})) {
   };
   setInterval(show, 500);
   return m;
+}
+
+// A local, portable gameplay sample. Keep the report independent of the
+// rolling F2 meter. A hidden tab or changed viewport needs a fresh window.
+export function gameplayTrial() {
+  let warmupUntil, start, last, firstStep, size;
+  const gaps = [];
+  return function sample(at, status, canvas, hidden) {
+    const dimensions = canvas.width + 'x' + canvas.height;
+    if (hidden || !status.readyMs || dimensions !== size) {
+      size = dimensions;
+      gaps.length = 0;
+      last = undefined;
+      warmupUntil = undefined;
+      if (hidden || !status.readyMs) return;
+    }
+    warmupUntil ??= at + 2000;
+    if (at < warmupUntil) return;
+    if (last === undefined) {
+      firstStep = status.step;
+      start = at;
+    } else gaps.push(at - last);
+    last = at;
+    const duration = at - start;
+    if (duration < 15000) return { remaining: Math.ceil((15000 - duration) / 1000) };
+    return {
+      durationMs: Math.round(duration),
+      frames: gaps.length,
+      fps: (1000 * gaps.length) / duration,
+      simulationHz: (1000 * (status.step - firstStep)) / duration,
+      gapMs: describe(gaps),
+      dimensions,
+      requested: status.requested,
+      pending: status.pending,
+      failed: status.failed,
+      cancelled: status.cancelled,
+    };
+  };
+}
+
+// Export only counters and coarse GPU information. No automatic upload,
+// URLs, user names, game content, screenshots or raw scene diagnostics.
+export function benchmarkReport(sample, adapter, stats) {
+  const [vendor, architecture, , fallback] = adapter || [];
+  const field = (name) => stats.match(new RegExp('\\b' + name + ' ([0-9.x]+)'))?.[1];
+  const number = (name) => {
+    const value = Number(field(name));
+    return Number.isFinite(value) ? value : null;
+  };
+  return {
+    version: 1,
+    adapter: { vendor, architecture, fallback: fallback ?? null },
+    mapless: number('mapless'),
+    ...sample,
+    sceneSize: field('sceneSize'),
+    renderScale: number('renderScale'),
+    lodScale: number('lodScale'),
+    samples: number('samples'),
+    gpuFrameMs: number('gpuFrameMs') || null,
+    mainTriangles: number('mainTriangles'),
+    shadowTriangles: number('shadowTriangles'),
+    parts: number('parts'),
+    meshes: number('meshes'),
+  };
+}
+
+export function benchmark(canvas, load, view, adapter, sharp) {
+  const sample = gameplayTrial();
+  const panel = document.createElement('button');
+  panel.id = 'gameplay-benchmark';
+  panel.disabled = true;
+  panel.hidden = true;
+  document.body.append(panel);
+  const reset = () => sample(0, load, canvas, true);
+  document.addEventListener('visibilitychange', reset);
+  let remaining,
+    finished = false;
+  return (at) => {
+    if (finished) return;
+    const trial = sample(at, load, canvas, document.hidden);
+    if (!trial) {
+      panel.hidden = true;
+      remaining = undefined;
+      return;
+    }
+    panel.hidden = false;
+    if (trial.remaining) {
+      if (remaining !== trial.remaining) panel.textContent = 'Measuring · ' + trial.remaining + 's';
+      remaining = trial.remaining;
+      return;
+    }
+    finished = true;
+    document.removeEventListener('visibilitychange', reset);
+    const report = { ...benchmarkReport(trial, adapter, view.stats()), sharp };
+    panel.textContent = trial.fps.toFixed(1) + ' FPS · Save report';
+    panel.disabled = false;
+    panel.onclick = () => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(
+        new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' }),
+      );
+      link.download = 'banana-performance.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+  };
 }

@@ -175,3 +175,19 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Installed draw build `7207576a0101654b` with simulation `ec8598fde45d37c5` after verifying the live queue and walking through the sharp view.
   The intermediate full-resolution pair is backed up in `graphics-before-adaptive/`.
   All 27 shared checks passed again on the final pair, with the small fixture at 60 fps and full game speed.
+- Cross-adapter Clearview measurement, Codex, 2026-12-14.
+  Run isolated shader and geometry experiments and combinations against the same offline camera tape on the local Mac and the project's NVIDIA runner.
+  Keep diagnostic variants separate from the installed renderer.
+  Add an opt-in benchmark to the shared player meter with a local report download for other adapters.
+  Use the existing simulation step and submission clock and leave ordinary sessions unchanged.
+  Commit `4a7f80c` adds the private MAPLESS builds and diagnostic series.
+  Identical sealed WebGPU builds on the M4 Pro and RTX 2060 produced different results, and the Mac gameplay gain did not repeat in reverse order.
+  Keep the specialized shader opt-in.
+  [Measurements and controls](../docs/web-render-diagnostics.md#cross-adapter-shader-experiments) include the missing content, image variation and interrupted Linux run.
+  [Field testing](../docs/web-graphics.md#testing-on-another-gpu) uses `?play&benchmark`.
+  A real Chrome download contained 15 seconds of submissions with no periodic performance posts.
+  Rook's gate and the 132 renderer tests with the feature enabled passed locally.
+  The shared web run passed 26 of 27 checks.
+  The audio check failed on the previous checkout too and subsequently passed on this checkout with 119,200 frames and zero drops.
+  The installed renderer and simulation were unchanged.
+  All four timed web checks passed together on the final rerun.

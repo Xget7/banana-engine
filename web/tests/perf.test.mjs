@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { describe, lines, meter } from '../perf.js';
+import { benchmarkReport, describe, gameplayTrial, lines, meter } from '../perf.js';
 
 test('describe gives the middle, the worst twentieth, the worst and the mean', () => {
   const d = describe(Array.from({ length: 100 }, (_, i) => i + 1));
@@ -82,4 +82,62 @@ test('staged updates count toward simulation speed but never inflate display fps
   assert.equal(slowdown, 1);
   assert.equal(bytes.mean, 600);
   assert.equal(draw.mean, 6);
+});
+
+test('benchmark waits for settlement and restarts when hidden or resized', () => {
+  const sample = gameplayTrial();
+  const load = {
+    step: 0,
+    readyMs: null,
+    requested: 42,
+    pending: 0,
+    failed: 2,
+    cancelled: 0,
+    secret: 'private',
+  };
+  const canvas = { width: 800, height: 600 };
+  const frame = (at, hidden = false) => sample(at, load, canvas, hidden);
+  assert.equal(frame(100), undefined);
+  load.readyMs = 1000;
+  frame(1000);
+  assert.deepEqual(frame(3000), { remaining: 15 });
+  frame(4500, true);
+  assert.equal(frame(9500), undefined);
+  frame(11500);
+  canvas.width = 900;
+  assert.equal(frame(13500), undefined);
+  frame(15500);
+  let result;
+  for (let i = 1; i <= 150; i++) {
+    load.step += 6;
+    result = frame(15500 + 100 * i);
+  }
+  assert.equal(result.simulationHz, 60);
+  assert.equal(result.fps, 10);
+  assert.equal(result.gapMs.p95, 100);
+  assert.equal(result.failed, 2);
+  assert.equal(result.dimensions, '900x600');
+  const report = benchmarkReport(
+    result,
+    ['vendor', 'architecture', 'private', false],
+    'private parts 10 meshes 2 mainTriangles 50 shadowTriangles 0 samples 4 lodScale 0.70 renderScale 1.00 sceneSize 900x600 gpuFrameMs 0.00 mapless 0',
+  );
+  assert.equal(report.mapless, 0);
+  assert.equal(report.samples, 4);
+  assert.equal(report.sceneSize, '900x600');
+  assert.equal(report.shadowTriangles, 0);
+  assert.equal(report.gpuFrameMs, null);
+  assert.equal(JSON.stringify(report).includes('private'), false);
+});
+
+test('older renderers and private adapter fields remain distinguishable from controls', () => {
+  const { adapter, mapless, gpuFrameMs, samples } = benchmarkReport(
+    { fps: 24 },
+    ['', '', 'exact model', true],
+    'parts 10 meshes 2 gpuFrameMs none',
+  );
+  assert.deepEqual(adapter, { vendor: '', architecture: '', fallback: true });
+  assert.equal(mapless, null);
+  assert.equal(gpuFrameMs, null);
+  assert.equal(samples, null);
 });
