@@ -5,7 +5,12 @@ set -eu
 cd "$(dirname "$0")/.."
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+# Tests that draw text need Roblox's fonts: fetch them into Rook's data
+# folder as the player does (with no network, what is there answers),
+# and fail those tests instead of skipping them if there are none
+# (crates/rook-gui/src/tests.rs).
+cargo xtask content rbxasset://fonts/families/SourceSansPro.json > /dev/null
+ROOK_TEST_FONTS=required cargo test --workspace
 # Only the allowed crates depend on winit, cpal, ureq and rayon (deny.toml).
 cargo deny check bans
 # Code drift (copied functions, long comment blocks, environment reads

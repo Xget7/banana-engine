@@ -212,6 +212,9 @@ Run the full check (format, lints, tests and dependency bans; it needs [cargo-de
 
 On Windows, use `scripts\check.ps1`. CI runs the same script on every pull request and every push to main ([.github/workflows/check.yml](.github/workflows/check.yml)).
 
+Tests that draw text use Roblox's fonts, from Roblox's packages in Rook's data folder or a Roblox install (`ROOK_ROBLOX_INSTALL`).
+The check downloads the fonts package as the player does and fails those tests when no fonts are found (`ROOK_TEST_FONTS=required`); a plain `cargo test` skips them, saying so.
+
 Format tests use [rojo-rbx/rbx-test-files](https://github.com/rojo-rbx/rbx-test-files), which isn't committed:
 
 ```sh

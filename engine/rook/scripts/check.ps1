@@ -6,8 +6,17 @@ cargo fmt --all -- --check
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 cargo clippy --workspace --all-targets -- -D warnings
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-cargo test --workspace
+# Tests that draw text need Roblox's fonts: fetch them into Rook's data
+# folder as the player does (with no network, what is there answers),
+# and fail those tests instead of skipping them if there are none
+# (crates/rook-gui/src/tests.rs).
+cargo xtask content rbxasset://fonts/families/SourceSansPro.json > $null
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$env:ROOK_TEST_FONTS = "required"
+cargo test --workspace
+$tests = $LASTEXITCODE
+Remove-Item Env:ROOK_TEST_FONTS
+if ($tests -ne 0) { exit $tests }
 # Only the allowed crates depend on winit, cpal, ureq and rayon (deny.toml).
 cargo deny check bans
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
