@@ -216,3 +216,37 @@ CITY-002 installed 4174 only. Local Convex + Apple Foundation Models opt-in plan
   draw: `View.resize(width, height, guiWidth, guiHeight)`, the canvas in device pixels and the GUI's layout in CSS pixels (rook-render's new `Renderer::set_gui_size`). Every length the game gives in pixels stays a GUI pixel: GUI quads and clips, outlines, CanvasGroups and ViewportFrames are drawn at the canvas's pixels, and lines kept a number of pixels wide and post effects' sizes follow the GUI.
   sim: a new `_density(devicePixelRatio)` export beside `_viewport`, which keeps CSS pixels, so small screen text is rasterized at the display's pixels. Older pages that never call it keep 1.
   play.js and worker.js: canvas at the device's pixels, the view and input in CSS pixels. A check at deviceScaleFactor 2 joins the suite.
+
+- Fable: the device-pixel canvas, as planned above, installed in web/ at 04:29.
+  Seven commits on main, bc4836e to 36f5b5c:
+  bc4836e: rook-render's `Renderer::set_gui_size` lays the GUI out at a size of its own and draws it at the target's pixels.
+  Quads, clips and outlines, CanvasGroups and ViewportFrames are drawn at the target's density; pixel_studs, post sizes and world GUI sizes follow the GUI.
+  Tests in rook-render's tests/density.rs, red before.
+  9efae56: rook-gui's font tests read `ROOK_ROBLOX_INSTALL`, as the engine does, so the folder of Roblox's packages Rook downloaded serves them.
+  On a machine without a Roblox install they skipped before.
+  0ba664b: rook-gui's `Gui::set_density` makes small screen text's masks at the display's pixels, each on a whole display pixel, outlines included.
+  Fields start at 34 display pixels.
+  Layout and every size scripts read stay in GUI pixels.
+  Test `small_text_is_drawn_at_the_display_density`, red before.
+  c4e96f7: `DataModel::set_density` passes it to the client's GUI.
+  4ae467a: draw's `View.resize(width, height, guiWidth, guiHeight)`; 0 for the GUI's size means the canvas's own.
+  draw.d.ts changes with it.
+  2d94c98: the sim exports `_density`, added to link.py's list.
+  36f5b5c: play.js sizes the canvas from the device-pixel box a ResizeObserver measures, so each canvas pixel is one of the display's.
+  The game's viewport, GUI and mouse stay in CSS pixels; worker.js passes the density beside the view.
+  The `sharp` query is gone.
+  Add-ons read the game's size from `api.viewport()`, [width, height] in CSS pixels; Codex already moved player/planner.js to it.
+  run.mjs takes SCALE, Chrome's device scale factor, because emulating one through the debugging port changes devicePixelRatio but not the pixels the page is drawn into.
+  tab.mjs exports its PNG reader.
+  New check `dense` (dense.luau): Chrome at scale 2, a 1000 by 600 window on the baseplate.
+  The canvas must be 2000 by 1200 and the viewport 1000 by 600, a 100 by 50 frame must cover exactly 200 by 100 display pixels at (40, 40), and a press in the middle must land on the button drawn there.
+  Red on the build before, with the frame on 100 by 50.
+  Published at 04:29: draw.js, draw_bg.wasm, draw.d.ts and draw_bg.wasm.d.ts (SHA-256 of draw_bg.wasm starts e97339b7732bf0af, draw.js 88e3cd4a421714ae), and browser.js, browser.wasm and browser.wasm.gz (browser.wasm 966340668b40f9ff).
+  The draw files before it are in draw-before/ (the clarity build, d7e0c61752b93800), the sim's in sim-before-dense/ (68832dbee52e7c4a).
+  Rust tests on 36f5b5c: rook-render 128 passed, rook-gui 79 passed (with ROOK_ROBLOX_INSTALL set to Rook's packages), rook-engine 158 passed.
+  Clippy finds nothing new on the three; the warnings it prints sit in rook-physics and rook-lua and were there before.
+  Full `env -u ROBLOX_OPEN_CLOUD_API_KEY node check.mjs` on the installed files: 27 of 27 PASS (look 4.5 ms a frame; perf 60 fps at 100% speed, step 1.3 ms; load by step 88 at 98% speed, 56 fps; pose worst step 0.11; dense PASS; manual first frame after 2509 ms).
+  Log in ../out/tab/dense-suite.log.
+  The manual check's first frame ranged from 1558 to 2509 ms over five runs of this same build, so that number is noise, not a change.
+  4173 serves web/ without a cache, so the next reload draws at the display's pixels.
+  Not changed: the native rook-client still lays its GUI out in physical pixels, so on a dense display its GUI is small.
