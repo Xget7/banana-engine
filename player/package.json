@@ -1,8 +1,9 @@
 {
   "name": "clearview-player",
   "private": true,
+  "type": "module",
   "scripts": {
     "start": "sh start-city.sh",
-    "test": "node planner-test.mjs && node planner-test.mjs --players"
+    "test": "node --test tests/quests.test.mjs tests/feedback.test.mjs && node tests/planner.mjs && node tests/planner.mjs --players"
   }
 }

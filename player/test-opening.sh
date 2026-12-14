@@ -2,16 +2,18 @@
 set -eu
 cd "$(dirname "$0")"
 . ./world.sh
-export SHOT="../out/clearview/opening.png" TIMEOUT=150000
-node run.mjs 'play-paced-look-fill-opening-shot&steps=110' >../out/clearview/opening.log 2>../out/clearview/opening.err
 node --input-type=module <<'JS'
-import {readFileSync} from 'node:fs';
+import {openTab} from '../web/tab.mjs';
 import assert from 'node:assert/strict';
-const s=readFileSync('../out/clearview/opening.log','utf8');
-const j=JSON.parse(s.slice(s.indexOf('{')));
-const {startupToSubmitMs,previewMs,loadMs,changed}=j.initial;
-console.log({previewMs,startupToSubmitMs,loadMs,changed});
-assert(previewMs>0&&previewMs<startupToSubmitMs);
-assert(changed>100000);
-assert.deepEqual(j.diagnostics||[],[]);
+const tab=await openTab({query:'play&opening',env:{ADDON:'../player'}});
+try{
+ await tab.firstFrame();
+ const times=await tab.read('performance.getEntriesByType("mark").filter(m=>m.name.startsWith("city-")).map(m=>[m.name,m.startTime])');
+ const marks=Object.fromEntries(times);
+ console.log(marks);
+ assert(marks['city-preview']>0 && marks['city-preview']<marks['city-frame']);
+ assert((await tab.picture())[0]>100);
+ await tab.keep('opening');
+ assert.deepEqual(tab.complaints,[]);
+}finally{await tab.close()}
 JS

@@ -80,12 +80,12 @@ Humanoids steer toward waypoints, equip Tools and recover their jobs after respa
 Each bot runs in the local simulation.
 The [optional AI planner](tickets/CITY-002.md) can issue orders without creating network accounts.
 
-Hover a working builder or their name badge to inspect a task.
-A local BillboardGui sits above the builder’s head and stays open while the pointer moves into the controls.
-Rook renders the card and handles its TextButton events.
-The compact layout appears when there is less vertical space.
-Edit directly on the card.
-The sidebar handles jobs outside the visible work area.
+Hover a working builder or click their badge to inspect a task.
+The client projects the character’s head into the editor so the text stays sharp as the camera moves.
+The builder or architect presents a 3D miniature when work is ready.
+Select it to test, edit or accept the build.
+Open the title to inspect steps or reject the build.
+An offscreen owner keeps the review until the camera returns.
 Click the builder to pin it, then use Escape or click empty ground to dismiss it.
 Accepted jobs remain available in Builds.
 
@@ -100,13 +100,13 @@ The active edge pulses and builders lower their tools on pause or present the wo
 Run `node tests/placement.mjs` for the full-screen loader, picking and batch construction.
 
 Drag the command bar by its logo.
-The browser remembers its position.
+It stays in place through immersive mode and recenters on reload.
 Double-click the logo to reset, or focus it and use the arrow keys and Home.
 F8 hides the editor and crew badges while gameplay and construction continue.
 Press Escape or F8 to restore them.
 
 In the [player directory](../player), run `node tests/crew.mjs` to exercise worker actions in Clearview.
-Run `node tests/planner.mjs` for character bindings, states and effects and `node tests/composer.mjs` for dragging, saving, resetting and immersive mode.
+Run `node tests/planner.mjs` for character bindings, states and effects and `node tests/composer.mjs` for dragging, centering, resetting and immersive mode.
 
 ### Startup
 

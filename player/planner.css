@@ -1,204 +1,1051 @@
-/* Waypoint overlays leave the game canvas and its native hotbar interactive. */
-:root { --rail: clamp(240px,19vw,286px); --inset: 12px }
+/* Banana overlays leave the game canvas and its native hotbar interactive. */
+:root {
+  --rail: clamp(240px, 19vw, 286px);
+  --inset: 12px;
+}
 #planner {
- --line: #ffffff21; --dim: #c2c6cf; --lime: #ddfc72; --mint: #91edb4;
- --glass: #2b3039e8; --shadow: 0 12px 34px #10192940, 0 2px 5px #11192424;
- position: fixed; inset: 0; z-index: 4; pointer-events: none; color: #f7f8fc;
- font: 13px/1.4 "SF Pro Text","Helvetica Neue",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
- font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+  font: var(--type-body);
+  --line: #ffffff21;
+  --dim: #c2c6cf;
+  --accent: var(--banana);
+  --complete: #abcfff;
+  --surface: #151a25;
+  --shadow: 0 12px 34px #10192940, 0 2px 5px #11192424;
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  color: #f7f8fc;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
-#planner * { box-sizing: border-box }
-#planner [hidden], #planner.folded aside { display: none }
-#planner :is(aside,form,.task,[data-do=toggle]) { position: absolute; pointer-events: auto }
-#planner :is(button,select,input) { font: inherit; color: inherit; border: 0; border-radius: 8px; background: transparent }
-#planner :is(button,select) { cursor: pointer; font-weight: 550 }
-#planner button { display: inline-flex; justify-content: center; align-items: center; gap: 6px; padding: 6px 9px; transition: background .15s }
-#planner button:hover,#planner select:hover { background: #ffffff23 }
-#planner :focus-visible { outline: 2px solid var(--lime); outline-offset: 1px }
-#planner svg { width: 16px; height: 16px; flex: none }
-#planner :is(h2,h3,p) { margin: 0 }
-#planner b { font-weight: 600 }
-#planner small { font-size: 12px; display: block; color: var(--dim) }
+#planner * {
+  box-sizing: border-box;
+}
+#planner.folded aside {
+  display: none;
+}
+#planner :is(aside, form, [data-do="toggle"]) {
+  position: absolute;
+  pointer-events: auto;
+}
+#planner :is(button, select, input) {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
+#planner :is(button, select) {
+  font: var(--type-label);
+  cursor: pointer;
+}
+#planner button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+}
+#planner button:hover,
+#planner select:hover {
+  background: #ffffff23;
+}
+#planner :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#planner svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+#planner :is(h2, h3, p) {
+  margin: 0;
+}
+#planner b {
+  font: var(--type-label);
+}
+#planner small {
+  font: var(--type-meta);
+  display: block;
+  color: var(--dim);
+}
 #planner aside {
- inset: 0 auto 0 0; width: var(--rail); padding: 0 9px 10px; display: flex; flex-direction: column;
- gap: 9px; background: linear-gradient(165deg,#333942f7,#282c34f5); border-right: 1px solid var(--line);
- box-shadow: 8px 0 40px #0910211f; backdrop-filter: blur(20px); overflow: auto; scrollbar-width: thin;
+  top: var(--inset);
+  left: var(--inset);
+  max-height: calc(100dvh - 2 * var(--inset));
+  width: var(--rail);
+  padding: 0 9px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow: auto;
+  scrollbar-width: thin;
 }
-#planner header { min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 5px 9px 0 }
-#planner header strong { letter-spacing: -.6px; font-size: 18px; font-weight: 850 }
-#planner header svg { width: 27px; height: 27px; color: var(--lime) }
-#planner header span { margin-left: auto; background: #e2fd7b18; color: var(--lime); border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 650 }
-#planner aside section,#planner footer { padding: 11px; border: 1px solid var(--line); border-radius: 15px; background: #ffffff0b }
-#planner .project h2 { display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 650; margin-bottom: 9px }
-#planner .project h2 svg { color: var(--dim) }
-#planner .events div { display: flex; gap: 9px; align-items: center; padding: 5px 4px; color: var(--dim); font-size: 12px }
-#planner .events div:first-child { background: #0002; padding: 6px 7px; margin: 0 -3px 2px; border-radius: 7px; color: white }
-#planner .events svg { width: 14px }
-#planner .events div:first-child svg { color: var(--lime) }
-#planner .crew { flex: 1; display: flex; flex-direction: column; padding: 5px; min-height: 226px; overflow: hidden }
-#planner nav,#planner .controls { background: #0002; display: flex; gap: 3px; padding: 4px; border-radius: 11px; align-items: center }
-#planner nav button { flex: 1; font-size: 12px; color: var(--dim) }
-#planner nav button[aria-pressed=true] { background: #ffffff26; color:white; box-shadow: 0 1px 3px #0002 }
-#planner nav span { opacity: .7 }
-#planner .roster { flex: 1; overflow: auto; scrollbar-width: thin; padding-top: 5px }
-#planner .roster p { padding: 14px 9px; color: var(--dim) }
-#planner h3 { font-size: 12px; font-weight: 500; color: var(--dim); display: flex; align-items: center; gap: 7px; margin: 9px 6px }
-#planner h3 svg { color: var(--lime) }
-#planner .roster button { width: 100%; justify-content: flex-start; text-align: left; gap: 9px; padding: 9px 7px; margin-bottom: 4px; border-radius: 10px }
-#planner .roster button[aria-pressed=true] { background: #ffffff12 }
-#planner .roster button>span,#planner .roster button>svg:last-child { margin-left: auto; font-size: 11px; color: var(--dim) }
-#planner .portrait { width: 31px; height: 31px; filter: drop-shadow(0 2px 2px #0002) }
-#planner .b1 { color: #ffad30 }
-#planner .b2 { color: #2ed4bc }
-#planner .roster small { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-weight: 450 }
-#planner .review { color: var(--lime) }
-#planner .building { color: #8ae0ff }
-#planner .kept { color: var(--mint) }
-#planner .controls { justify-content: space-between; padding: 9px; font-size: 12px }
-#planner .controls button { background: #ffffff13; padding: 7px 9px }
-#planner .controls button:hover { background: #ffffff28 }
-#planner footer { display: flex; align-items: center; gap: 11px }
-#planner footer>div:first-child,#planner .emblem { width: 34px; height: 34px; display: grid; place-items: center; background: #1d212a; border: 1px solid var(--line); border-radius: 50%; color: var(--lime) }
-#planner [data-do=toggle] { left: var(--rail); top: 50%; transform: translateY(-50%); background: var(--glass); padding: 14px 1px; border-radius: 0 8px 8px 0 }
-#planner.folded [data-do=toggle] { left: 0; padding: 12px 7px; color: var(--lime); box-shadow: var(--shadow) }
-#planner .task,#planner form { background: var(--glass); border-radius: 17px; border: 1px solid #ffffff40; box-shadow: var(--shadow); backdrop-filter: blur(22px) saturate(130%) }
-#planner .task { width: 246px; top:0; left:0; padding: 12px; background: linear-gradient(155deg,#3b4964db,#263348e6); max-height: calc(100% - 16px); overflow: auto; scrollbar-width: thin }
-#planner .by,#planner .task h2,#planner .task li,#planner .progress,#planner .tools,#planner .prompt { display: flex; align-items: center; gap: 7px }
-#planner .by { font-size: 12px; color: #e2ecff; font-weight: 500 }
-#planner .by .portrait { width: 23px; height: 23px }
-#planner .by button { padding: 4px; margin-left: auto }
-#planner .task h2 { font-size: 15px; font-weight: 650; margin: 12px 0 8px }
-#planner .task h2 svg { color: var(--lime); width: 18px; height: 18px }
-#planner ol { margin: 0; padding: 0; list-style: none }
-#planner .task li { font-size: 12px; line-height: 23px; color: #d7e0ef }
-#planner .task li span { display: grid; place-items: center; width: 16px; height: 16px; color: var(--dim); font-size: 10px; font-weight: 650 }
-#planner .task li svg { width: 12px; height: 12px; stroke-width: 2.6 }
-#planner .task .done span { color: var(--mint) }
-#planner .task .current { font-weight: 600; color: white }
-#planner .task .current span { color: var(--lime) }
-#planner .bar { height: 4px; background: #0003; border-radius: 6px; overflow: hidden; margin: 11px 0 5px }
-#planner .bar div { height: 100%; background: var(--mint) }
-#planner .progress { justify-content: space-between; font-size: 11px; color: #d3dceb; margin-bottom: 10px }
-#planner .actions { display: flex; gap: 5px }
-#planner .task button:not(.by button),#planner .tools :is(button,select) { flex: 1; background: #ffffff10; border: 1px solid #ffffff38; font-size: 12px; padding: 6px; border-radius: 7px }
-#planner .task button:not(.by button):hover,#planner .tools :is(button,select):hover { background: #ffffff27 }
-#planner .task .actions button.accept { background: var(--mint); color: #192e28 }
-#planner .task .actions button.accept:hover { background: #acffca }
-#planner .task>button { width: 100% }
-#planner .choices,#planner .options:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 6px }
-#planner form { right: clamp(20px,6vw,150px); bottom: 28px; width: clamp(360px,32vw,510px); padding: 10px 12px; border-radius: 19px;
- background: linear-gradient(125deg,#414956bf,#252c37cc),#12192540;
- backdrop-filter: blur(22px) saturate(145%);
- border: 1px solid #ffffff38;
- box-shadow: inset 0 1px #ffffff14, 0 6px 26px #0a122839, 0 2px 4px #101b3020 }
-#planner .emblem { position: absolute; left: -17px; top: -19px; width: 38px; height: 38px; box-shadow: 0 3px 9px #07132345 }
-#planner .emblem svg { width: 21px; height: 21px }
-#planner .prompt { padding: 2px 0 10px 4px }
-#planner input { flex: 1; min-width: 0; font-size: 15px; font-weight: 400; padding: 5px; outline: none }
-#planner input::placeholder { color: #d3d5db }
-#planner input:focus-visible { outline: none }
-#planner form:focus-within { border-color: #ffffff69 }
-#planner .go { background: var(--lime); color: #253125; height: 31px; width: 31px; border-radius: 9px }
-#planner .go:hover { background: #ebffaa }
-#planner .tools :is(button,select) { flex:none; border-color: #ffffff13; padding: 5px 8px; font-weight: 500; background:#ffffff10 }
-#planner .tools span { color: var(--dim); font-size: 11px }
-#planner .tools .immerse { margin-left:auto; background:none; border-color:transparent; color:#dfe5ec }
-#planner .tools .immerse:hover { background:#ffffff1f }
-#planner select { color-scheme: dark }
-#planner option { background: #292e38 }
-#planner .options,#planner output:not(:empty) { position: absolute; bottom: calc(100% + 16px); right: 0; background: #282e39f5; padding: 10px; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow) }
-#planner .options { width: 100% }
-#planner .options button { justify-content: flex-start }
-#planner .options svg { color: var(--lime) }
-#planner output:not(:empty) { max-width: 94%; padding: 10px 14px }
-body:has(#planner) #models { left: calc(var(--rail) + var(--inset)); top: var(--inset); background: #292e39ed; border-color: #ffffff35; box-shadow: 0 3px 12px #11192924; border-radius: 12px; backdrop-filter: blur(18px) }
-body:has(#planner.folded) #models { left: var(--inset) }
-body:has(#models[open]) #planner .task { display: none }
-body:has(#planner:not(.folded)) :is(#hint,#out,#perf) { left: calc(var(--rail) + 22px) }
-body:has(#planner) #hint { max-width: calc(50vw - var(--rail) - 72px) }
-@media(max-width:1350px) {
- #planner form { bottom: 100px; right: 18px }
+#planner header {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 32px 0 5px;
 }
-@media(max-height:660px) {
- #planner .events div:nth-child(n+2) { display:none }
- #planner aside { gap: 6px }
- #planner header { min-height: 42px }
- #planner footer { padding: 6px 10px }
+#planner header strong {
+  font: var(--type-section);
+  letter-spacing: -0.6px;
 }
-@media(max-width:920px) {
- #planner form { right: 12px; width: 320px; bottom: 94px }
- #planner .tools span { display:none }
+#planner header img {
+  width: 27px;
+  height: 27px;
+  color: var(--accent);
 }
-@media(max-width:720px) {
- #planner:not(.folded) form { bottom: 95px; right: auto; left: 9px; width: calc(var(--rail) - 18px); padding: 8px }
- #planner:not(.folded) aside { padding-bottom: 200px }
- #planner:not(.folded) footer { display: none }
- #planner input { font-size: 13px }
- body:has(#planner:not(.folded)) #models[open] { left: 10px }
+#planner header span {
+  font: var(--type-tag);
+  margin-left: auto;
+  background: #ffffff12;
+  color: var(--accent);
+  border-radius: 6px;
+  padding: 2px 7px;
 }
-@media(max-width:535px) {
- #planner.folded form { width: min(318px,90vw) }
- #planner:not(.folded) form { width: min(318px,90vw) }
- body:has(#planner) #models { left: auto; right: 8px }
- body:has(#planner) #models summary { padding: 8px }
+#planner aside section,
+#planner footer {
+  padding: 11px;
+  border-radius: 15px;
+  background: #ffffff0b;
 }
-#planner .architect{display:flex;gap:6px;align-items:center}
-#planner .architect .portrait{width:27px;height:27px}
-#planner .controls{padding:7px 4px;font-size:11px}
-#planner .controls button{font-size:11px;white-space:nowrap;padding:7px 5px}
-#planner .controls small{font-size:10px}
-#planner form{cursor:grab;touch-action:none;max-width:calc(100vw - 32px);z-index:3}
-#planner form input{cursor:text;touch-action:auto}
-#planner form .emblem{cursor:grab;touch-action:none;padding:6px;user-select:none;display:grid}
-#planner form .emblem svg{pointer-events:none}
-#planner form.moving,#planner form.moving .emblem{cursor:grabbing;user-select:none}
-#planner form.moving{border-color:var(--lime)}
-#planner form.below :is(.options,output:not(:empty)){top:calc(100% + 9px);bottom:auto}
-#planner .immerse svg{width:14px;height:14px}
-body.immersive :is(#planner,#models,#sync,#hint,#perf){display:none!important}
-#return-editor{display:none}
-body.immersive #return-editor{display:block;position:fixed;z-index:20;top:0;left:50%;transform:translateX(-50%);background:#16202bed;color:#fff;opacity:0;border:0;padding:10px 15px;border-radius:0 0 10px 10px;cursor:pointer;transition:opacity .15s}
-body.immersive #return-editor:is(:hover,:focus-visible){opacity:1}
-@media(pointer:coarse){body.immersive #return-editor{opacity:.7}}
+#planner .project h2 {
+  font: var(--type-item);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#planner .project h2 svg {
+  color: var(--accent);
+}
+#planner .crew {
+  display: flex;
+  flex-direction: column;
+  padding: 5px;
+  min-height: 112px;
+  overflow: hidden;
+}
+#planner nav,
+#planner .controls {
+  background: #0002;
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 11px;
+  align-items: center;
+}
+#planner nav button {
+  font: var(--type-tag);
+  flex: 1;
+  color: var(--dim);
+}
+#planner nav button[aria-pressed="true"] {
+  background: #ffffff26;
+  color: white;
+  box-shadow: 0 1px 3px #0002;
+}
+#planner nav span {
+  opacity: 0.7;
+}
+#planner .roster {
+  flex: auto;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-top: 5px;
+}
+#planner .roster p {
+  padding: 14px 9px;
+  color: var(--dim);
+}
+#planner .roster button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 9px;
+  padding: 9px 7px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+}
+#planner .roster button[aria-pressed="true"] {
+  background: #ffffff12;
+}
+#planner .roster button > span,
+#planner .roster button > svg:last-child {
+  font: var(--type-meta);
+  margin-left: auto;
+  color: var(--dim);
+}
+#planner .portrait {
+  width: 31px;
+  height: 31px;
+  filter: drop-shadow(0 2px 2px #0002);
+}
+#planner .b1 {
+  color: #ffad30;
+}
+#planner .b2 {
+  color: #8ebaff;
+}
+#planner .roster small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+#planner .roster .review {
+  color: var(--accent);
+}
+#planner .roster .building {
+  color: #8ae0ff;
+}
+#planner .kept {
+  color: var(--complete);
+}
+
+#planner .controls {
+  justify-content: space-between;
+  font: var(--type-meta);
+  padding: 7px 4px;
+  gap: 6px;
+}
+#planner .controls b,
+#planner .controls button {
+  font: var(--type-tag);
+}
+#planner .controls button {
+  flex: none;
+  background: #ffffff13;
+  white-space: nowrap;
+  padding: 7px 5px;
+}
+#planner .controls button:hover {
+  background: #ffffff28;
+}
+#planner footer {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+#planner footer > div:first-child,
+#planner .emblem {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: #17171a;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--accent);
+}
+#planner [data-do="toggle"] {
+  left: calc(var(--rail) + var(--inset) - 40px);
+  top: calc(var(--inset) + 15px);
+  color: var(--dim);
+  padding: 6px;
+}
+#planner.folded [data-do="toggle"] {
+  top: var(--inset);
+  left: var(--inset);
+  border-radius: 19px;
+  background: var(--surface);
+  padding: 9px 10px;
+  color: var(--accent);
+  box-shadow: var(--shadow);
+}
+#planner .crew:has(.task:not([hidden])) {
+  height: min(440px, 55dvh);
+}
+#planner .crew:has(.task:not([hidden])) .roster {
+  display: none;
+}
+#planner .crew .task {
+  flex: 1;
+  min-height: 0;
+  margin-top: 5px;
+  padding: 9px;
+  background: #101723;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#planner .by,
+#planner .task h2,
+#planner .task li,
+#planner .progress,
+#planner .tools {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#planner .by {
+  font: var(--type-meta);
+  color: #e2ecff;
+}
+#planner .by .portrait {
+  width: 23px;
+  height: 23px;
+}
+#planner .by button {
+  padding: 4px;
+  margin-left: auto;
+}
+#planner .task h2 {
+  font: var(--type-item);
+  margin: 12px 0 8px;
+}
+#planner .task h2 svg {
+  color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+#planner ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#planner .task li {
+  font: var(--type-meta);
+  min-height: 23px;
+  color: #d7e0ef;
+}
+#planner .task li span {
+  font: var(--type-tag);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  color: var(--dim);
+}
+#planner .task li svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+}
+#planner .task .done span {
+  color: var(--complete);
+}
+#planner .task .current {
+  font: var(--type-tag);
+  color: white;
+}
+#planner .task .current span {
+  color: var(--accent);
+}
+#planner .bar {
+  height: 4px;
+  background: #0003;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 11px 0 5px;
+}
+#planner .bar div {
+  height: 100%;
+  background: var(--complete);
+}
+#planner .progress {
+  font: var(--type-meta);
+  justify-content: space-between;
+  color: #d3dceb;
+  margin-bottom: 10px;
+}
+#planner .actions {
+  display: flex;
+  gap: 5px;
+}
+#planner .task button:not(.by button),
+#planner .tools :is(button, select) {
+  font: var(--type-tag);
+  flex: 1;
+  background: #ffffff10;
+  border: 1px solid #ffffff38;
+  padding: 6px;
+  border-radius: 7px;
+}
+#planner .task button:not(.by button):hover,
+#planner .tools :is(button, select):hover {
+  background: #ffffff27;
+}
+#planner .task > button {
+  width: 100%;
+}
+#planner .options:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+#planner form {
+  cursor: grab;
+  touch-action: none;
+  max-width: calc(100vw - 24px);
+  z-index: 3;
+  container-type: inline-size;
+  inset-inline: 0;
+  margin-inline: auto;
+  bottom: 94px;
+  width: clamp(400px, 38vw, 540px);
+}
+#planner :is(form, .overhead) {
+  padding: 10px 12px;
+}
+#planner :is(aside, form, .overhead, .options, output:not(:empty)),
+body:has(#planner) #models {
+  border-radius: 19px;
+  background: #171f2df7;
+  border: 1px solid #ffffff38;
+  box-shadow:
+    inset 0 1px #ffffff14,
+    0 6px 26px #0a122839,
+    0 2px 4px #101b3020;
+}
+#planner .emblem {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+}
+#planner .emblem img {
+  width: 26px;
+  height: 26px;
+}
+#planner .prompt {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 10px;
+}
+#planner input {
+  font: var(--type-input);
+  min-width: 0;
+  padding: 5px;
+  outline: none;
+}
+#planner input::placeholder {
+  color: #d3d5db;
+}
+#planner input:focus-visible {
+  outline: none;
+}
+#planner form:focus-within {
+  border-color: #ffffff69;
+  box-shadow:
+    0 0 0 2px #ffda5838,
+    0 10px 28px #08122345;
+}
+#planner .go,
+#planner .overhead .tools button[data-do="accept"] {
+  background: var(--accent);
+  color: var(--banana-ink);
+  height: 32px;
+}
+#planner .go {
+  width: 32px;
+  border-radius: 50%;
+}
+#planner .go:hover,
+#planner .overhead .tools button[data-do="accept"]:hover {
+  background: var(--banana-hover);
+}
+#planner .tools :is(button, select) {
+  flex: none;
+  border-color: #ffffff13;
+  padding: 5px 8px;
+  background: #ffffff10;
+}
+#planner .tools .immerse {
+  background: none;
+  border-color: transparent;
+  color: #dfe5ec;
+}
+#planner .tools .immerse:hover {
+  background: #ffffff1f;
+}
+#planner select {
+  color-scheme: dark;
+}
+#planner option {
+  background: #1a1a1e;
+}
+#planner .options,
+#planner output:not(:empty) {
+  position: absolute;
+  bottom: calc(100% + 16px);
+  right: 0;
+  padding: 10px;
+}
+#planner .options {
+  width: 100%;
+}
+#planner .options button {
+  justify-content: flex-start;
+}
+#planner .options svg {
+  color: var(--accent);
+}
+#planner output:not(:empty) {
+  max-width: 94%;
+  padding: 10px 14px;
+}
+body:has(#planner) #models {
+  left: calc(var(--rail) + var(--inset) * 2);
+  top: var(--inset);
+}
+body:has(#planner.folded) #models {
+  left: 88px;
+}
+body:has(#models[open]) #planner .task {
+  display: none;
+}
+body:has(#planner:not(.folded)) :is(#hint, #out, #perf) {
+  left: calc(var(--rail) + 22px);
+}
+body:has(#planner) #hint {
+  max-width: calc(50vw - var(--rail) - 72px);
+}
+@media (max-height: 660px) {
+  #planner aside {
+    gap: 6px;
+  }
+  #planner header {
+    min-height: 42px;
+  }
+  #planner footer {
+    padding: 6px 10px;
+  }
+}
+@media (max-width: 920px) {
+  #planner:not(.folded) aside {
+    max-height: calc(100dvh - 208px);
+  }
+  #planner:not(.folded) footer {
+    display: none;
+  }
+  body:has(#planner:not(.folded)) #models[open] {
+    left: 10px;
+  }
+}
+@media (max-width: 535px) {
+  body:has(#planner) #models,
+  body:has(#planner.folded) #models {
+    left: auto;
+    right: 8px;
+  }
+  body:has(#planner) #models summary {
+    padding: 8px;
+  }
+}
+#planner .architect {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#planner .architect .portrait {
+  width: 27px;
+  height: 27px;
+}
+#planner form input {
+  cursor: text;
+  touch-action: auto;
+}
+#planner form .emblem {
+  cursor: grab;
+  touch-action: none;
+  padding: 3px;
+  user-select: none;
+  display: grid;
+}
+#planner form .emblem img {
+  pointer-events: none;
+}
+#planner form.moving,
+#planner form.moving .emblem {
+  cursor: grabbing;
+  user-select: none;
+}
+#planner form.moving {
+  border-color: var(--accent);
+}
+#planner form.below :is(.options, output:not(:empty)) {
+  top: calc(100% + 9px);
+  bottom: auto;
+}
+#planner .immerse svg {
+  width: 14px;
+  height: 14px;
+}
+body.immersive :is(#planner, #models, #sync, #hint, #perf) {
+  display: none !important;
+}
+#return-editor {
+  display: none;
+}
+body.immersive #return-editor {
+  display: block;
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #16202bed;
+  color: #fff;
+  opacity: 0;
+  border: 0;
+  padding: 10px 15px;
+  border-radius: 0 0 10px 10px;
+  cursor: pointer;
+  transition: opacity var(--motion-fast);
+}
+body.immersive #return-editor:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  body.immersive #return-editor {
+    opacity: 0.7;
+  }
+}
 
 /* Placement controls stay in one row as the command bar changes width. */
-canvas.pointing { cursor:crosshair!important }
-#planner form { container-type:inline-size; width:clamp(400px,34vw,510px) }
-#planner .tools { gap:5px }
-#planner .tools .modes { display:flex; background:#ffffff10; border-radius:8px }
-#planner .modes button { padding:5px 7px; gap:4px; background:none; border-color:transparent }
-#planner .modes button[aria-pressed=true] { color:var(--lime); background:#ddfc721a }
-#planner kbd { font:500 10px/16px system-ui; background:#ffffff1c; padding:0 4px; border-radius:4px }
-#planner .tools [data-do=menu] { margin-left:auto }
-#planner .tools .immerse { margin-left:0 }
-#planner .sites:not([hidden]) { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--lime); margin:-4px 0 5px 5px }
-#planner .sites button {color:white}
-@container (max-width:385px) { #planner kbd {display:none} #planner .tools :is(button,select) { padding-inline:4px } }
-@container (max-width:320px) { #planner .modes svg {display:none} #planner .tools select {flex:1;min-width:0} }
-#planner .task { width:min(246px,calc(100vw - 16px)); z-index:4 }
-#planner .crew .task { position:static; transform:none!important; width:100%; flex-shrink:0; max-height:70%; padding:9px }
-
-#planner .tools .ai[aria-pressed=true] { color:var(--lime);background:#ddfc721a;border-color:#ddfc7244 }
-#planner .go:disabled { opacity:.55;cursor:progress }
-@container (max-width:425px) { #planner .modes kbd {display:none} #planner .tools select { min-width:0;max-width:26% } }
+canvas.pointing {
+  cursor: crosshair !important;
+}
+#planner .tools {
+  gap: 5px;
+}
+#planner .tools .modes {
+  display: flex;
+  background: #ffffff10;
+  border-radius: 8px;
+}
+#planner .modes button {
+  padding: 5px 7px;
+  gap: 4px;
+  background: none;
+  border-color: transparent;
+}
+#planner .modes button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #ffffff1a;
+}
+#planner kbd {
+  font: var(--type-tag);
+  background: #ffffff1c;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+#planner .tools [data-do="menu"] {
+  margin-left: auto;
+}
+#planner .sites:not([hidden]) {
+  font: var(--type-meta);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--accent);
+  margin: -4px 0 5px 5px;
+}
+#planner .sites button {
+  color: white;
+}
+@container (max-width: 385px) {
+  #planner kbd {
+    display: none;
+  }
+  #planner .tools :is(button, select) {
+    padding-inline: 4px;
+  }
+}
+@container (max-width: 320px) {
+  #planner .modes svg {
+    display: none;
+  }
+  #planner .tools select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+#planner .tools .ai[aria-pressed="true"] {
+  color: var(--accent);
+  background: #ffffff1a;
+  border-color: #ffffff44;
+}
+#planner .go:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+@container (max-width: 425px) {
+  #planner .modes kbd {
+    display: none;
+  }
+  #planner .tools select {
+    min-width: 0;
+    max-width: 26%;
+  }
+}
 
 /* Public, per-turn model output. No timed or simulated stages. */
-#planner .agent-feed { margin:0 0 6px 6px; border:1px solid #ffffff1c; border-radius:11px; background:linear-gradient(120deg,#96b9ff1c,#ffffff05); overflow:hidden }
-#planner .agent-feed button { width:100%; justify-content:flex-start; font-size:12px; padding:6px 9px }
-#planner .agent-feed button:disabled { cursor:default; background:none }
-#planner .agent-feed button svg:first-child { width:14px; color:var(--lime) }
-#planner .agent-feed button svg:last-child { margin-left:auto; width:13px; transition:transform .18s }
-#planner .agent-feed button:disabled svg:last-child { visibility:hidden }
-#planner .agent-feed button[aria-expanded=true] svg:last-child { transform:rotate(90deg) }
-#planner #agent-steps { max-height:min(132px,24vh); overflow:auto; scrollbar-width:thin }
-#planner #agent-steps>div { display:grid; grid-template-columns:24px 1fr auto; align-items:center; gap:7px; font-size:11px; padding:5px 9px; border-top:1px solid #ffffff12 }
-#planner #agent-steps .portrait { width:24px; height:24px }
-#planner #agent-steps>div>div { min-width:0 }
-#planner #agent-steps small { font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#planner #agent-steps span { color:var(--dim); font-size:10px }
-#planner #agent-steps .failed b { color:#ffc5b8 }
-#planner #agent-steps .working b { color:var(--lime) }
-@media(prefers-reduced-motion:no-preference) {
- #planner .agent-feed.running button svg:first-child { animation:agent-pulse .8s ease-in-out infinite alternate }
- @keyframes agent-pulse { to { opacity:.45; transform:scale(.8) } }
+#planner .agent-feed {
+  margin: 0 0 6px 6px;
+  border: 1px solid #ffffff1c;
+  border-radius: 11px;
+  background: linear-gradient(120deg, #96b9ff1c, #ffffff05);
+  overflow: hidden;
+}
+#planner .agent-feed button {
+  font: var(--type-tag);
+  width: 100%;
+  justify-content: flex-start;
+  padding: 6px 9px;
+}
+#planner .agent-feed button:disabled {
+  cursor: default;
+  background: none;
+}
+#planner .agent-feed button svg:first-child {
+  width: 14px;
+  color: var(--accent);
+}
+#planner .agent-feed button svg:last-child {
+  margin-left: auto;
+  width: 13px;
+  transition: transform var(--motion-fast);
+}
+#planner .agent-feed button:disabled svg:last-child {
+  visibility: hidden;
+}
+#planner .agent-feed button[aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
+}
+#planner #agent-steps {
+  max-height: min(132px, 24vh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#planner #agent-steps > div {
+  font: var(--type-meta);
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-top: 1px solid #ffffff12;
+}
+#planner #agent-steps .portrait {
+  width: 24px;
+  height: 24px;
+}
+#planner #agent-steps > div > div {
+  min-width: 0;
+}
+#planner #agent-steps small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planner #agent-steps span {
+  color: var(--dim);
+}
+#planner #agent-steps .failed b {
+  color: #ffc5b8;
+}
+#planner #agent-steps .working b {
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .agent-feed.running button svg:first-child {
+    animation: agent-pulse 0.8s ease-in-out infinite alternate;
+  }
+  @keyframes agent-pulse {
+    to {
+      opacity: 0.45;
+      transform: scale(0.8);
+    }
+  }
+}
+
+#planner .project h2 .tickets {
+  font: var(--type-tag);
+  border: 1px solid var(--line);
+  padding: 5px 8px;
+  background: #ffffff0e;
+}
+#planner .project h2 .tickets:hover {
+  background: #ffffff20;
+}
+#ticket-board {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #c0f2fa;
+}
+#ticket-board iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+#planner .roster button > div {
+  min-width: 0;
+}
+#planner .roster [data-quest] {
+  align-items: flex-start;
+  background: #ffffff0a;
+}
+#planner .roster [data-quest]:is(:hover, [aria-pressed="true"]) {
+  background: #ffffff18;
+}
+#planner .roster .owner {
+  font: var(--type-tag);
+  margin: 0 0 2px;
+}
+#planner .roster [data-quest] b {
+  font: var(--type-item);
+}
+#planner .roster b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+#planner .task h2,
+#planner .quest-note {
+  overflow-wrap: anywhere;
+}
+#planner .quest-note {
+  font: var(--type-meta);
+  color: var(--dim);
+  margin-bottom: 10px;
+}
+/* The plan stays on the owner. Leave its screen space clear. */
+#planner.review-clear :is(aside, [data-do="toggle"]) {
+  visibility: hidden;
+}
+#planner .tools button[aria-pressed="true"] {
+  color: var(--banana);
+  background: #ffda581a;
+}
+#return-editor {
+  font: var(--type-label);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:has(#joining[hidden]) #planner form {
+    animation: banana-reveal var(--motion-panel) var(--ease-out);
+  }
+  @keyframes banana-reveal {
+    from {
+      opacity: 0;
+    }
+  }
+  #ticket-board[open] {
+    animation: banana-enter var(--motion-panel) var(--ease-out);
+  }
+  #ticket-board[open].leaving {
+    animation: banana-exit var(--motion-fast) ease-in;
+    pointer-events: none;
+  }
+  #planner .task:not([hidden]) {
+    animation: banana-enter var(--motion-fast) var(--ease-out);
+  }
+}
+#planner .sound {
+  padding: 6px;
+  color: var(--dim);
+}
+#planner .sound[aria-pressed="true"] {
+  color: var(--banana);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner button {
+    transition:
+      transform var(--motion-fast) var(--ease-out),
+      background var(--motion-fast),
+      color var(--motion-fast);
+  }
+  #planner button:not([data-do="toggle"], .emblem):active {
+    transform: scale(0.96);
+  }
+  #planner .go:hover,
+  #planner .overhead .tools button[data-do="accept"]:hover {
+    transform: translateY(-1px);
+  }
+  #planner .go svg {
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+  #planner .go:hover svg {
+    transform: translateX(2px);
+  }
+  #planner .emblem img {
+    transition: transform var(--motion-panel) var(--ease-out);
+  }
+  #planner .emblem:hover img {
+    transform: rotate(-12deg);
+  }
+  #planner form:not(.moving) {
+    transition:
+      box-shadow var(--motion-panel),
+      border-color var(--motion-panel);
+  }
+  #planner .options:not([hidden]),
+  #planner .agent-feed:not([hidden]),
+  #planner .sites:not([hidden]),
+  #planner output:not(:empty),
+  #models[open] section {
+    animation: banana-pop var(--motion-panel) var(--ease-out);
+  }
+  #planner .roster button:hover .portrait {
+    transform: translateY(-2px);
+  }
+  #planner .portrait {
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+}
+/* Floating controls use the command bar's surface, type and two-row rhythm. */
+#planner .overhead {
+  position: absolute;
+  z-index: 4;
+  width: min(288px, calc(100vw - 16px));
+  pointer-events: auto;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#planner .overhead .prompt {
+  gap: 5px;
+}
+#planner .overhead [data-do="details"] {
+  font: var(--type-item);
+  padding: 4px;
+  justify-content: flex-start;
+}
+#planner .overhead [data-do="details"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planner .overhead [data-do="details"] svg {
+  color: var(--dim);
+  transform: rotate(90deg);
+  transition: transform var(--motion-fast);
+}
+#planner .overhead [aria-expanded="true"] svg {
+  transform: rotate(-90deg);
+}
+#planner .overhead .tools button {
+  flex: 1;
+  white-space: nowrap;
+  padding: 6px;
+}
+#planner .overhead .tools [data-do="accept"] {
+  flex: 1.4;
+  font: var(--type-label);
+  border-radius: 20px;
+  padding: 5px;
+  border: 0;
+}
+#planner .overhead .tools small {
+  padding-inline: 8px;
+}
+#planner #plan-notes {
+  padding: 0 5px 10px;
+  font: var(--type-meta);
+  color: var(--dim);
+}
+#planner #plan-notes p {
+  overflow-wrap: anywhere;
+  margin-bottom: 6px;
+}
+#planner #plan-notes div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 2px;
+}
+#planner #plan-notes div svg,
+#planner .overhead .passed {
+  color: #92e5ba;
+}
+#planner #plan-notes button {
+  font: var(--type-tag);
+  color: #ffb1ae;
+  margin-top: 6px;
+  padding: 6px 3px;
+}
+#planner .replacements {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+#planner .replacements button {
+  font: var(--type-tag);
+  background: #ffffff10;
+  justify-content: flex-start;
+}
+#planner .replacements button:hover {
+  background: #ffffff23;
+}
+#planner .replacements svg {
+  color: var(--accent);
+}
+#planner .nameplate {
+  position: absolute;
+  translate: -50% -50%;
+  padding: 3px 10px 3px 4px;
+  border-radius: 18px;
+  gap: 5px;
+  background: #171f2df7;
+  box-shadow: 0 2px 6px #10192938;
+  color: white;
+  font: var(--type-label);
+  pointer-events: auto;
+}
+#planner .nameplate:disabled,
+#planner.placing .nameplate {
+  pointer-events: none;
+}
+#planner .nameplate .portrait {
+  width: 24px;
+  height: 24px;
+}
+#planner .nameplate:not(.ready) svg:last-child {
+  display: none;
+}
+#planner .nameplate.working span {
+  padding-bottom: 3px;
+  background:
+    linear-gradient(to right, var(--accent) var(--progress), #ffffff35 var(--progress)) bottom /
+    100% 2px no-repeat;
+}
+#planner .nameplate.ready {
+  color: var(--accent);
+  padding-right: 6px;
+}
+#planner .nameplate:enabled:hover {
+  background: #2a3549;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .overhead:not([hidden]),
+  #planner #plan-notes:not([hidden]),
+  #planner .replacements {
+    animation: banana-enter var(--motion-fast) var(--ease-out);
+  }
+  #planner .nameplate.ready,
+  #planner .overhead .passed svg {
+    animation: banana-pop var(--motion-panel) var(--ease-out);
+  }
+  #planner .nameplate:hover .portrait,
+  #planner .overhead .portrait:hover {
+    transform: rotate(-8deg) translateY(-2px);
+  }
+}
+
+#planner [hidden] {
+  display: none;
 }

@@ -1,0 +1,283 @@
+#models {
+  font: var(--type-body);
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  z-index: 5;
+  color: #eef5ff;
+  background: #101925f5;
+  border: 1px solid #ffffff36;
+  border-radius: 12px;
+  box-shadow: 0 3px 15px #0003;
+  max-height: 90vh;
+  overflow: auto;
+}
+#models summary {
+  font: var(--type-label);
+  cursor: pointer;
+  padding: 9px 13px;
+  list-style: none;
+}
+#models section {
+  width: min(330px, 82vw);
+  padding: 0 14px 14px;
+  display: grid;
+  gap: 10px;
+}
+#models .drop {
+  border: 1px dashed #87bde4;
+  border-radius: 8px;
+  text-align: center;
+  padding: 13px;
+  cursor: pointer;
+}
+#models .drop:hover,
+#models button:hover {
+  background: #324765;
+}
+#models input[type="file"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+}
+#models form,
+#models .imports > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#models input,
+#models button {
+  background: #243246;
+  color: inherit;
+  padding: 8px;
+  border: 1px solid #ffffff38;
+  border-radius: 6px;
+  font: inherit;
+  min-width: 0;
+}
+#models button {
+  cursor: pointer;
+}
+#models form input,
+#models .imports span {
+  flex: 1;
+}
+#models fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+#models label {
+  display: block;
+  margin-bottom: 5px;
+}
+#models fieldset button {
+  font: var(--type-label);
+  width: 100%;
+  background: var(--banana);
+  color: #141b27;
+}
+#models small {
+  font: var(--type-meta);
+  color: #c1ccdc;
+}
+#models pre {
+  font: var(--type-meta);
+  white-space: pre-wrap;
+  max-height: 190px;
+  overflow: auto;
+}
+#models section > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#models .imports > div {
+  padding: 7px 0;
+  border-top: 1px solid #ffffff30;
+}
+#planner .options[hidden] {
+  display: none;
+}
+/* Static sky, small animated pieces. Hiding the overlay stops every animation. */
+#joining:not([hidden]) {
+  font: var(--type-title);
+  place-content: center;
+  background: linear-gradient(#36c6e2, #77e4ee 48%, #d4f6fc 84%, #f1fbff);
+  letter-spacing: -0.04em;
+  color: #153450;
+}
+#joining.city > small {
+  font: var(--type-meta);
+}
+#joining.city > button {
+  font: var(--type-label);
+  border: 0;
+  border-radius: 12px;
+  background: var(--banana);
+  color: var(--banana-ink);
+}
+#joining.city > button:hover {
+  background: var(--banana-hover);
+}
+/* Use the same sky while the renderer initializes and before city.js attaches. */
+#joining:not(.city) > span {
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  padding: 0;
+}
+#joining:not(.city) > span::before {
+  display: none;
+}
+#joining.city .mascot {
+  position: relative;
+  font-size: clamp(68px, 17vmin, 156px);
+  width: 1em;
+  height: 1em;
+  transform: rotate(-6deg);
+}
+#joining.city .mascot::before {
+  content: "";
+  position: absolute;
+  inset: -0.18em -0.09em 0.24em;
+  border: 0.1em solid #19233b;
+  border-radius: 55% 55% 26% 26%;
+  box-shadow:
+    0 -0.028em #ffcf21,
+    inset 0 0.04em #efac13;
+}
+#joining.city .face {
+  position: absolute;
+  inset: 0;
+  border-radius: 29%;
+  background: radial-gradient(ellipse at 37% 29%, #fff, #f2f4fe 54%, #d0daea 80%, #9caec8);
+  box-shadow:
+    inset 0.02em 0.035em 0.025em #ffffff9c,
+    inset -0.025em -0.048em 0.07em #394c7338;
+}
+#joining.city .eyes {
+  position: absolute;
+  top: 33%;
+  left: 23%;
+  background: #151827;
+  width: 0.084em;
+  height: 0.166em;
+  border-radius: 50%;
+  box-shadow: 0.32em 0 #151827;
+}
+#joining.city .face::after {
+  content: "";
+  position: absolute;
+  left: 20%;
+  top: 57%;
+  width: 39%;
+  height: 18%;
+  border: solid #151827;
+  border-width: 0 0.045em 0.047em;
+  border-radius: 0 0 0.28em 0.28em;
+}
+#joining.city .ear {
+  position: absolute;
+  top: 24%;
+  width: 0.21em;
+  height: 0.46em;
+  border-radius: 0.12em;
+  background: linear-gradient(110deg, #ffe772, #ffd027 46%, #f4a413);
+  box-shadow:
+    inset 0.018em 0.023em 0.02em #fff5ab,
+    inset -0.02em -0.025em 0.035em #c87a1466,
+    -0.08em 0 0 0.016em #172036;
+}
+#joining.city .ear:first-child {
+  left: -0.17em;
+  transform: scaleX(-0.77);
+}
+#joining.city .ear:last-child {
+  right: -0.17em;
+}
+#joining.city .sparkle {
+  position: absolute;
+  left: -0.53em;
+  top: 0.12em;
+  width: 0.17em;
+  height: 0.21em;
+  background: white;
+  clip-path: polygon(50% 0, 64% 34%, 100% 50%, 64% 63%, 50% 100%, 36% 63%, 0 50%, 36% 34%);
+}
+#joining.city .sparkle + .sparkle {
+  left: 1.32em;
+  top: 0.76em;
+  width: 0.11em;
+  height: 0.14em;
+}
+#joining.city .shade {
+  width: clamp(74px, 19vmin, 168px);
+  height: clamp(10px, 2vmin, 20px);
+  background: radial-gradient(ellipse, #116d9e55, transparent 70%);
+  margin: 3vmin 0;
+}
+#joining.city .dots {
+  position: absolute;
+  display: inline-flex;
+  gap: 0.09em;
+  margin: 0.85em 0 0 0.12em;
+}
+#joining.city .dots i {
+  width: 0.16em;
+  height: 0.16em;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #joining.city:not([hidden]) .mascot {
+    animation: hop 1.65s ease-in-out infinite;
+  }
+  #joining.city:not([hidden]) .shade {
+    animation: shrink 1.65s ease-in-out infinite;
+  }
+  #joining.city:not([hidden]) .eyes {
+    animation: blink 3.3s infinite;
+  }
+  #joining.city:not([hidden]) .dots i {
+    animation: skip 1.05s ease-in-out infinite;
+  }
+  #joining.city:not([hidden]) .dots i:nth-child(2) {
+    animation-delay: 0.14s;
+  }
+  #joining.city:not([hidden]) .dots i:nth-child(3) {
+    animation-delay: 0.28s;
+  }
+  @keyframes hop {
+    50% {
+      transform: translateY(-0.15em) rotate(5deg);
+    }
+  }
+  @keyframes shrink {
+    50% {
+      transform: scaleX(0.74);
+      opacity: 0.5;
+    }
+  }
+  @keyframes blink {
+    0%,
+    42%,
+    48%,
+    100% {
+      transform: scaleY(1);
+    }
+    45% {
+      transform: scaleY(0.08);
+    }
+  }
+  @keyframes skip {
+    0%,
+    50%,
+    100% {
+      transform: none;
+    }
+    25% {
+      transform: translateY(-0.18em);
+    }
+  }
+}

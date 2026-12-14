@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Quests · Clearview | Banana</title>
+<link rel="icon" href="./banana.svg">
+<link rel="stylesheet" href="./design.css">
+<link rel="stylesheet" href="./tickets.css">
+<script type="module" src="./tickets.js"></script>
+</head>
+<body>
+
+<header>
+ <div class="brand"><img src="./banana.svg" alt="Banana" width="28" height="28"><span aria-hidden="true">Banana</span></div>
+ <span class="slash">/</span>
+ <button type="button" id="project" popovertarget="workspace" data-icon="box">Clearview <i data-icon="down"></i></button>
+ <div id="workspace" popover>
+  <strong>Clearview</strong>
+  <button class="sound" type="button"></button>
+  <p id="storage">Quests are saved in this browser.</p>
+  <button type="button" id="examples" data-icon="stack"></button>
+ </div>
+ <a id="editor" href="/?play" data-icon="play">Open editor</a>
+</header>
+<main>
+ <div class="heading">
+  <div class="mission">
+   <h1>Quest board</h1>
+   <div class="completion"><div class="meter"><div></div></div><span id="score"></span></div>
+  </div>
+  <svg class="crew-art" viewBox="181 0 178 168" aria-hidden="true">
+   <defs>
+    <radialGradient id="porcelain" cx=".36" cy=".26" r=".78">
+     <stop stop-color="#fff"/><stop offset=".54" stop-color="#f3f5ff"/><stop offset=".83" stop-color="#d2d9e8"/><stop offset="1" stop-color="#8d9fb7"/>
+    </radialGradient>
+    <linearGradient id="casing" x2=".15" y2="1">
+     <stop stop-color="white"/><stop offset=".64" stop-color="#f5f7ff"/><stop offset="1" stop-color="#c5cee4"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".25" y2="1">
+     <stop stop-color="#33476d"/><stop offset=".35" stop-color="#18253f"/><stop offset="1" stop-color="#080d19"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".35" y2="1">
+     <stop stop-color="#fff6a3"/><stop offset=".22" stop-color="#ffe460"/><stop offset=".6" stop-color="#ffca19"/><stop offset="1" stop-color="#ed8a00"/>
+    </linearGradient>
+    <radialGradient id="shade"><stop stop-color="#026897" stop-opacity=".33"/><stop offset="1" stop-color="#026897" stop-opacity="0"/></radialGradient>
+    <path id="glint" d="M0-11Q1-1 10 0 1 1 0 11-1 1-10 0-1-1 0-11" fill="white"/>
+   </defs>
+   <ellipse cx="270" cy="154" rx="91" ry="11" fill="url(#shade)"/>
+   <use href="#glint" transform="translate(192 52)"/>
+   <use href="#glint" transform="translate(350 110) scale(.75)"/>
+   <g class="hero-bot">
+    <g transform="translate(270 81) rotate(-6)">
+     <path d="M-58 1C-62-89 63-89 58 1" stroke="#ffcf27" stroke-width="15" fill="none"/>
+     <path d="M-58 1C-62-86 63-86 58 1" stroke="url(#ink)" stroke-width="11" fill="none"/>
+     <rect x="-68" y="-21" width="20" height="44" rx="9" fill="#1a2033"/>
+     <rect x="-54" y="-49" width="108" height="108" rx="29" fill="url(#porcelain)"/>
+     <path d="M-43-33Q-35-45-19-44L12-44" stroke="#fff" stroke-width="3" opacity=".8" fill="none" stroke-linecap="round"/>
+     <g class="eyes" fill="#141725"><ellipse cx="-26" cy="-6" rx="4.6" ry="9.2"/><ellipse cx="7" cy="-6" rx="4.6" ry="9.2"/></g>
+     <path d="M-31 17C-25 37 4 40 14 17" fill="none" stroke="#141725" stroke-width="5" stroke-linecap="round"/>
+     <rect x="45" y="-24" width="24" height="52" rx="12" fill="url(#ink)"/>
+     <rect x="-73" y="-21" width="14" height="43" rx="7" fill="url(#gold)"/>
+     <rect x="55" y="-22" width="21" height="48" rx="10.5" fill="url(#gold)"/>
+     <path d="M60-15v12" stroke="#fff2a1" stroke-width="3" stroke-linecap="round"/>
+     <path d="M-61-20l4-10m116 10-4-10" stroke="#e5edff" stroke-width="10"/>
+    </g>
+   </g>
+  </svg>
+  <div class="tools">
+   <button type="button" id="filter" aria-label="Find quests and change view" title="Find quests and change view" popovertarget="filters" data-icon="search"></button>
+   <button type="button" id="new" class="primary" data-icon="plus">New quest</button>
+  </div>
+ </div>
+ <div id="filters" popover>
+  <div class="section"><strong>Find a quest</strong><button type="button" id="reset">Reset</button></div>
+  <input type="search" id="search" aria-label="Find a quest" placeholder="Search…" autocomplete="off" autofocus>
+  <fieldset class="views" aria-label="View">
+   <button type="button" data-view="board" data-icon="board" aria-pressed="true">Board</button>
+   <button type="button" data-view="list" data-icon="list" aria-pressed="false">List</button>
+  </fieldset>
+  <label>Stage<select id="status"></select></label>
+  <label>Helper<select id="owner"></select></label>
+  <details><summary>More filters</summary>
+   <label>Priority<select id="priority"></select></label>
+   <label>Label<select id="tag"></select></label>
+  </details>
+ </div>
+ <button type="button" id="clear" data-icon="close" hidden>Clear filters</button>
+ <p id="notice" role="status" hidden></p>
+ <div id="results" class="board"></div>
+</main>
+<dialog id="detail" aria-labelledby="ticket-id">
+ <div class="section"><strong id="ticket-id"></strong><button type="button" id="close" data-icon="close" aria-label="Close"></button></div>
+ <form id="form"></form>
+</dialog>
+</body>
+</html>
