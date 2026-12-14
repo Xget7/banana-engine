@@ -3,5 +3,5 @@
 [webDomains]
 clientsettings = "off"
 setup = "off"
-# A player's avatar (what they wear, their body colors and scale) comes from Roblox, as in Lemonade.
+# A player's avatar (what they wear, their body colors and scale) comes from Roblox.
 avatar = "https://avatar.roblox.com"

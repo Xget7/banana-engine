@@ -9,12 +9,12 @@ StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true)
 -- for TopbarEnabled false would hide the hotbar too. The editor shows none of it. Roblox would refuse a game's script
 -- here; Rook lets this one reach it.
 task.spawn(function()
-	local folder = game:GetService("CoreGui"):WaitForChild("TopBarApp", 30)
-	local gui = folder and folder:WaitForChild("TopBarApp", 30)
-	if gui then
-		gui.Enabled = false
-		print("BARE logo off")
-	else
-		print("BARE no top bar to hide")
-	end
+  local folder = game:GetService("CoreGui"):WaitForChild("TopBarApp", 30)
+  local gui = folder and folder:WaitForChild("TopBarApp", 30)
+  if gui then
+    gui.Enabled = false
+    print("BARE logo off")
+  else
+    print("BARE no top bar to hide")
+  end
 end)

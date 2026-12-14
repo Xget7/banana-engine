@@ -11,6 +11,7 @@ extracted beside the target and moved into place.
     python3 packages.py                 # what the folder holds and lacks
     python3 packages.py extracontent-models.zip content-sounds.zip
 """
+
 import hashlib
 import io
 import os
@@ -47,11 +48,16 @@ def manifest(text):
     if not lines or lines[0] != "v0":
         raise SystemExit("the package manifest isn't one this reads (no v0 header)")
     rows = lines[1:]
-    return {rows[i].lower(): (rows[i + 1], int(rows[i + 2])) for i in range(0, len(rows) - 3, 4)}
+    return {
+        rows[i].lower(): (rows[i + 1], int(rows[i + 2]))
+        for i in range(0, len(rows) - 3, 4)
+    }
 
 
 def fetch(url, most):
-    request = urllib.request.Request(url, headers={"user-agent": "Mozilla/5.0 (compatible; asset-relay)"})
+    request = urllib.request.Request(
+        url, headers={"user-agent": "Mozilla/5.0 (compatible; asset-relay)"}
+    )
     with urllib.request.urlopen(request, timeout=120) as answer:
         body = answer.read(most + 1)
     if len(body) > most:
@@ -75,7 +81,10 @@ def extract(body, to):
 
 
 def main(names):
-    root = Path(os.environ.get("ROBLOX_PACKAGES") or Path.home() / "Library/Application Support/Rook/content/packages")
+    root = Path(
+        os.environ.get("ROBLOX_PACKAGES")
+        or Path.home() / "Library/Application Support/Rook/content/packages"
+    )
     version = (root / "version.txt").read_text().strip()
     packages = manifest((root / "manifest.txt").read_text())
     if not names:
@@ -103,7 +112,9 @@ def main(names):
         target.parent.mkdir(parents=True, exist_ok=True)
         partial.rename(target)
         files = sum(1 for at in target.rglob("*") if at.is_file())
-        print(f"{name}: {len(body) / 1e6:.1f} MB for {version}, {files} files in {target}")
+        print(
+            f"{name}: {len(body) / 1e6:.1f} MB for {version}, {files} files in {target}"
+        )
 
 
 if __name__ == "__main__":

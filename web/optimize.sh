@@ -1,7 +1,9 @@
 #!/bin/bash
 # Alternate build in a separate Cargo profile. Leave the playable build intact.
 set -e
-cd "$(dirname "$0")"; L=$PWD; cd host
+cd "$(dirname "$0")"
+L=$PWD
+cd host
 . "$HOME/.cargo/env"
 . "${EMSDK:-$L/../.tools/emsdk}/emsdk_env.sh" >/dev/null 2>&1
 export ROOK_BUILD_CONFIG="$L/rook-offline.toml"
@@ -9,5 +11,5 @@ cargo --config 'profile.compact.inherits="release"' --config 'profile.compact.op
 cp target/wasm32-unknown-emscripten/compact/browser.js "$L/compact.js"
 cp target/wasm32-unknown-emscripten/compact/browser.wasm "$L/compact.wasm"
 cd "$L"
-gzip -9cn compact.wasm > compact.wasm.gz
+gzip -9cn compact.wasm >compact.wasm.gz
 node sizes.mjs compact.wasm

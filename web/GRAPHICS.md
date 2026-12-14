@@ -147,3 +147,6 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   In check.mjs start the Node suites with their own reporter so a parent test cannot corrupt the tally.
   In render-lab use the shared add-on loader for the optional Clearview scripts.
   The measured build and the installed files stay unchanged.
+- Web integration follow-up, 2026-12-14.
+  Integrate the shared formatting pass on the web scripts, scenario helpers and add-on fixture after the tests moved.
+  Keep the existing renderer, simulation, runner tiers and derived export list.
