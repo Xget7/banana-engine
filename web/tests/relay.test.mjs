@@ -1,0 +1,340 @@
+// The relay's rules, with Roblox played by a stand-in (no request leaves this machine): `node --test tests/relay.test.mjs`.
+
+import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const cache = mkdtempSync(join(tmpdir(), 'relay-test-'));
+process.env.RELAY_CACHE = cache;
+delete process.env.ROBLOX_OPEN_CLOUD_API_KEY;
+const { relay, relayStats } = await import('../server/relay.mjs');
+// The clock the relay reads, so a test can let time pass.
+const clock = Date.now;
+let ahead = 0;
+Date.now = () => clock() + ahead;
+process.on('exit', () => rmSync(cache, { recursive: true, force: true }));
+
+const refusal = JSON.stringify({
+  errors: [{ code: 403, message: 'Authentication required to access Asset.' }],
+});
+const anonymous = (id) => 'https://assetdelivery.roblox.com/v2/assetId/' + id;
+// Every request the relay made, and Roblox's answers: an asset is refused without a key and located with one.
+const asked = [];
+// It goes where it is sent, as `fetch` does unless told otherwise, and takes the request's headers along.
+globalThis.fetch = async (url, init) => {
+  let answer = await roblox(url, init);
+  const elsewhere = () =>
+    answer.status >= 300 && answer.status < 400 && answer.headers.has('location');
+  if (elsewhere() && init.redirect === 'error') throw new TypeError('fetch failed');
+  while (elsewhere() && (init.redirect ?? 'follow') === 'follow')
+    answer = await roblox(new URL(answer.headers.get('location'), url), init);
+  return answer;
+};
+const roblox = async (url, { method, headers, body }) => {
+  asked.push({ url: String(url), method, headers: { ...headers }, body });
+  // `moved` is where the next request is sent on to, whoever it was for.
+  if (moved) {
+    const to = moved;
+    moved = undefined;
+    return new Response(null, { status: 302, headers: { location: to } });
+  }
+  const answer = (status, text) =>
+    new Response(text, {
+      status,
+      headers: { 'content-type': 'application/json', 'set-cookie': 'session=1' },
+    });
+  if (String(url).startsWith('https://assetdelivery.roblox.com/')) return answer(200, refusal);
+  if (String(url).startsWith('https://apis.roblox.com/asset-delivery-api/v1/assetId/'))
+    return headers['x-api-key'] === 'test-key'
+      ? answer(200, JSON.stringify({ location: 'https://sc0.rbxcdn.com/abc?sig=1' }))
+      : answer(401, '{}');
+  // A user's avatar is whatever `wearing` says now; `down` is Roblox out of reach, or busy.
+  if (String(url).startsWith('https://avatar.roblox.com/')) {
+    if (down === 'unreachable') throw Error('fetch failed');
+    if (down === 'busy') return answer(503, '{}');
+    return answer(200, JSON.stringify({ assets: [{ name: wearing }] }));
+  }
+  return answer(200, 'bytes');
+};
+let wearing = 'cap',
+  down,
+  moved;
+// One request through the relay as the tab sends it; what the tab gets back.
+async function through(target, headers = {}, method = 'GET') {
+  const out = {};
+  const res = {
+    writeHead(status, headers) {
+      out.status = status;
+      out.headers = headers;
+      return this;
+    },
+    end(body) {
+      out.body = body ? String(body) : '';
+      out.done = true;
+    },
+  };
+  await relay(
+    { headers: { 'x-relay-url': target, 'x-relay-method': method, ...headers } },
+    res,
+    Buffer.alloc(0),
+  );
+  assert(out.done, 'the relay answered');
+  return out;
+}
+
+test('only Roblox over https is reachable', async () => {
+  for (const target of [
+    'https://example.com/x',
+    'http://assetdelivery.roblox.com/v2/assetId/1',
+    'https://roblox.com.example.com/x',
+    'https://notroblox.com/x',
+  ]) {
+    const before = asked.length;
+    assert.equal((await through(target)).status, 403, target);
+    assert.equal(asked.length, before, 'nothing was asked for ' + target);
+  }
+});
+
+test("the tab's own credentials are dropped and no cookie comes back", async () => {
+  const answer = await through('https://users.roblox.com/v1/users/1', {
+    'x-relay-h-x-api-key': 'stolen',
+    'x-relay-h-cookie': 'a=b',
+    'x-relay-h-authorization': 'Bearer c',
+    'x-relay-h-accept': 'application/json',
+  });
+  const sent = asked.at(-1).headers;
+  assert.equal(sent.accept, 'application/json');
+  for (const name of ['x-api-key', 'cookie', 'authorization'])
+    assert(!(name in sent), name + ' was forwarded');
+  assert(!('set-cookie' in answer.headers));
+});
+
+test('without a key a refusal passes through and is asked once', async () => {
+  const first = await through(anonymous(11));
+  assert.equal(first.body, refusal);
+  const before = asked.length;
+  assert.equal((await through(anonymous(11))).body, refusal);
+  assert.equal(asked.length, before, 'the refusal was answered from disk');
+  assert(
+    asked.every((request) => !('x-api-key' in request.headers)),
+    'no key was sent',
+  );
+});
+
+test('with a key a refused asset is asked from Open Cloud, and the key goes nowhere else', async () => {
+  process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'test-key';
+  try {
+    const start = asked.length,
+      upgraded = relayStats().upgraded;
+    // The refusal kept from before the key does not stand.
+    const answer = await through(anonymous(11));
+    assert.equal(JSON.parse(answer.body).location, 'https://sc0.rbxcdn.com/abc?sig=1');
+    assert.equal(relayStats().upgraded, upgraded + 1);
+    const [plain, keyed] = asked.slice(start);
+    assert.equal(plain.url, anonymous(11));
+    assert(!('x-api-key' in plain.headers), 'the anonymous request carried the key');
+    assert.equal(keyed.url, 'https://apis.roblox.com/asset-delivery-api/v1/assetId/11');
+    assert.equal(keyed.headers['x-api-key'], 'test-key');
+    // A version asked for is the version asked from Open Cloud.
+    await through(anonymous('12/version/3'));
+    assert.equal(
+      asked.at(-1).url,
+      'https://apis.roblox.com/asset-delivery-api/v1/assetId/12/version/3',
+    );
+    // The file itself comes from the CDN without the key.
+    await through('https://sc0.rbxcdn.com/abc?sig=1');
+    assert(!('x-api-key' in asked.at(-1).headers), 'the CDN was sent the key');
+    assert(!JSON.stringify(answer.headers).includes('test-key'), 'the tab was sent the key');
+  } finally {
+    delete process.env.ROBLOX_OPEN_CLOUD_API_KEY;
+  }
+});
+
+test('a key Roblox turns down leaves the refusal as it was, says so, and another key asks again', async () => {
+  const said = [],
+    error = console.error;
+  console.error = (line) => said.push(line);
+  process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'wrong-key';
+  try {
+    const before = relayStats().turnedDown;
+    assert.equal((await through(anonymous(13))).body, refusal);
+    assert.equal((await through(anonymous(14))).body, refusal);
+    assert.equal(relayStats().turnedDown, before + 2);
+    assert.equal(said.length, 1, 'said once');
+    assert.match(said[0], /HTTP 401/);
+    assert(!said[0].includes('wrong-key'), 'the key was printed');
+    // The same key again within minutes: from disk. Another key: asked at once.
+    const asks = asked.length;
+    await through(anonymous(13));
+    assert.equal(asked.length, asks);
+    process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'test-key';
+    assert.equal(
+      JSON.parse((await through(anonymous(13))).body).location,
+      'https://sc0.rbxcdn.com/abc?sig=1',
+    );
+  } finally {
+    delete process.env.ROBLOX_OPEN_CLOUD_API_KEY;
+    console.error = error;
+  }
+});
+
+test('what the API says of a user is asked again after minutes, and the last answer stands while Roblox is away', async () => {
+  const avatar = 'https://avatar.roblox.com/v1/users/1/avatar',
+    worn = async () => JSON.parse((await through(avatar)).body).assets[0].name;
+  assert.equal(await worn(), 'cap');
+  // The user changes hats. Within minutes the tab still sees the cap, from disk; after them, the new hat.
+  wearing = 'top hat';
+  let asks = asked.length;
+  assert.equal(await worn(), 'cap');
+  assert.equal(asked.length, asks, 'answered from disk');
+  ahead += 11 * 60 * 1000;
+  assert.equal(await worn(), 'top hat');
+  // Roblox out of reach or busy, minutes later: the last answer, not a failure.
+  ahead += 11 * 60 * 1000;
+  wearing = 'crown';
+  const stale = relayStats().stale;
+  try {
+    for (down of ['unreachable', 'busy']) assert.equal(await worn(), 'top hat', down);
+    assert.equal(relayStats().stale, stale + 2);
+  } finally {
+    down = undefined;
+  }
+  assert.equal(await worn(), 'crown');
+  // A file on the CDN is named by its hash, so it is never asked twice.
+  await through('https://tr.rbxcdn.com/hat.png');
+  asks = asked.length;
+  ahead += 30 * 24 * 60 * 60 * 1000;
+  await through('https://tr.rbxcdn.com/hat.png');
+  assert.equal(asked.length, asks, 'the file was asked again');
+});
+
+test("sent on by Roblox, the relay goes to another of Roblox's hosts and to no other", async () => {
+  // As the asset API sends a file's request on to the CDN.
+  moved = 'https://sc0.rbxcdn.com/file21';
+  const answer = await through('https://assetdelivery.roblox.com/v1/asset?id=21');
+  assert.equal(answer.status, 200);
+  assert.equal(answer.body, 'bytes');
+  assert.equal(asked.at(-1).url, 'https://sc0.rbxcdn.com/file21');
+  for (const to of [
+    'https://elsewhere.example/x',
+    'http://127.0.0.1:8080/admin',
+    'http://sc0.rbxcdn.com/plain',
+  ]) {
+    const before = asked.length;
+    moved = to;
+    const turned = await through('https://www.roblox.com/out?to=' + encodeURIComponent(to));
+    assert.equal(turned.status, 502, to);
+    assert.match(turned.headers['x-relay-error'], /not a Roblox host|not https/, to);
+    assert.deepEqual(
+      asked.slice(before).map((request) => request.url),
+      ['https://www.roblox.com/out?to=' + encodeURIComponent(to)],
+      'the relay went to ' + to,
+    );
+  }
+});
+
+test('sent elsewhere by Open Cloud, the relay does not go, so the key stays with Roblox', async () => {
+  const said = [],
+    error = console.error;
+  console.error = (line) => said.push(line);
+  process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'test-key';
+  try {
+    const start = asked.length;
+    // The anonymous request is refused as ever; the one with the key is sent on.
+    const first = fetch;
+    let count = 0;
+    globalThis.fetch = (url, init) => {
+      if (++count === 2) moved = 'https://elsewhere.example/keys';
+      return first(url, init);
+    };
+    try {
+      assert.equal((await through(anonymous(31))).body, refusal);
+    } finally {
+      globalThis.fetch = first;
+    }
+    const keyed = asked.slice(start).filter((request) => 'x-api-key' in request.headers);
+    assert.deepEqual(
+      keyed.map((request) => request.url),
+      ['https://apis.roblox.com/asset-delivery-api/v1/assetId/31'],
+      'the key went on to another host',
+    );
+    assert(
+      asked.slice(start).every((request) => !request.url.includes('elsewhere.example')),
+      'the relay went elsewhere',
+    );
+    assert.match(said[0], /HTTP 302/);
+  } finally {
+    delete process.env.ROBLOX_OPEN_CLOUD_API_KEY;
+    console.error = error;
+  }
+});
+
+test('a key with a character no key has is not sent, is said once, and stops nothing', async () => {
+  const said = [],
+    error = console.error;
+  console.error = (line) => said.push(line);
+  process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'secret\rpart';
+  try {
+    const start = asked.length;
+    assert.equal((await through(anonymous(41))).body, refusal);
+    assert.equal((await through(anonymous(42))).body, refusal);
+    assert(
+      asked.slice(start).every((request) => !('x-api-key' in request.headers)),
+      'the key was sent',
+    );
+    assert.equal(said.length, 1, 'said once');
+    assert.match(said[0], /ROBLOX_OPEN_CLOUD_API_KEY/);
+    assert(!said[0].includes('secret'), 'the key was printed');
+    // A key with a line break after it, as a file leaves one, is the key without it.
+    process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'test-key\n';
+    assert.equal(
+      JSON.parse((await through(anonymous(43))).body).location,
+      'https://sc0.rbxcdn.com/abc?sig=1',
+    );
+    assert.equal(asked.at(-1).headers['x-api-key'], 'test-key');
+  } finally {
+    delete process.env.ROBLOX_OPEN_CLOUD_API_KEY;
+    console.error = error;
+  }
+});
+
+test('benchmark replay freezes expired responses and never contacts upstream on misses', async () => {
+  const url = 'https://users.roblox.com/v1/users/42';
+  const stored = await through(url);
+  ahead += 86400000;
+  const before = asked.length,
+    misses = relayStats().replayMiss;
+  process.env.RELAY_REPLAY = '1';
+  try {
+    assert.equal((await through(url)).body, stored.body);
+    assert.equal((await through(url + '0')).status, 503);
+    assert.equal((await through(url, {}, 'POST')).status, 503);
+    assert.equal(asked.length, before);
+    assert.equal(relayStats().replayMiss, misses + 2);
+  } finally {
+    delete process.env.RELAY_REPLAY;
+  }
+});
+
+test('a malformed cache entry is a replay miss and is repaired by a normal fetch', async () => {
+  const url = 'https://users.roblox.com/v1/users/949494';
+  const file = join(cache, createHash('sha256').update(url).digest('hex'));
+  const before = asked.length;
+  writeFileSync(file, 'stale');
+  process.env.RELAY_REPLAY = '1';
+  try {
+    for (const invalid of ['{', 'null', '{"status":200,"at":1,"headers":[42]}']) {
+      writeFileSync(file + '.json', invalid);
+      assert.equal((await through(url)).status, 503);
+    }
+    assert.equal(asked.length, before);
+  } finally {
+    delete process.env.RELAY_REPLAY;
+  }
+  assert.equal((await through(url)).body, 'bytes');
+  assert.equal((await through(url)).body, 'bytes');
+  assert.equal(asked.length, before + 1);
+});
