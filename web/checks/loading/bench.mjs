@@ -132,6 +132,7 @@ for (let run = 1; run <= +count; run++) {
       replay: true,
       draw: sha(resolve(process.env.DRAW || '.', 'draw_bg.wasm')),
       ...metrics,
+      renderStats: profileRender ? await tab.read('window.finalRenderStats?.()') : undefined,
       render: profileRender ? summarizeLive(renderRows, b.fence, describe) : undefined,
       relay,
       picture,

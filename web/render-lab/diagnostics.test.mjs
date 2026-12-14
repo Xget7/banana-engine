@@ -74,3 +74,34 @@ test('GPU spans preserve overlap and missing queries without rounding raw timest
   assert.deepEqual(row.spans, { shadow: [0, 4], main: [0.000001, 8], end: null, missing: null });
   assert.deepEqual(row.passes, { shadow: 4, main: 7.999999, end: null, missing: null });
 });
+
+test('throughput bounds outstanding frames and times the final drain', async () => {
+  const { throughput } = await import('./throughput.js');
+  let t = 0;
+  let outstanding = 0;
+  let peak = 0;
+  const done = [];
+  const measurement = throughput(
+    5,
+    (i) => {
+      assert.equal(i, done.length);
+      peak = Math.max(peak, ++outstanding);
+      t++;
+    },
+    () => new Promise((resolve) => done.push(resolve)),
+    () => t,
+  );
+  for (let i = 0; i < 5; i++) {
+    assert.equal(done.length, Math.min(5, i + 2));
+    t += 9;
+    outstanding--;
+    done[i]();
+    await new Promise(setImmediate);
+  }
+  const r = await measurement;
+  assert.equal(peak, 2);
+  assert.equal(r.elapsed, 50);
+  assert.equal(r.framesPerSecond, 100);
+  assert.equal(r.rows.length, 5);
+  assert.equal(r.rows[4].latency, 19);
+});

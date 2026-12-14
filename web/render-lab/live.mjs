@@ -37,6 +37,7 @@ export function liveProbe() {
     const draw = View.prototype.frame;
     View.prototype.frame = function (...args) {
       if (!window.rookLoad?.readyMs) return draw.apply(this, args);
+      window.finalRenderStats ??= () => this.stats();
       const start = performance.now();
       queue = null;
       frame = {

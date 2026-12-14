@@ -80,7 +80,7 @@ export default async function lab({ world }) {
   }
   return {
     pages: { bench: 'bench.html' },
-    files: ['capture.js', 'replay.js', 'passes.js', 'preload.js', 'failures.js'],
+    files: ['capture.js', 'replay.js', 'passes.js', 'throughput.js', 'preload.js', 'failures.js'],
     route,
     server,
     client,

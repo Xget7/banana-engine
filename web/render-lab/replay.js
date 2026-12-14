@@ -1,6 +1,7 @@
 import load, { init } from './draw.js';
 import { describe } from './perf.js';
 import { preload } from './preload.js';
+import { throughput } from './throughput.js';
 
 const hash = async (data) =>
   Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), (n) =>
@@ -115,6 +116,7 @@ export async function run(mode) {
     ? (await import('./passes.js')).passProbe(device, window.profilePasses)
     : null;
   const rows = [];
+  let pipeline;
   performance.setResourceTimingBufferSize(2048);
   performance.clearResourceTimings();
   const measuredFrom = performance.now();
@@ -131,6 +133,23 @@ export async function run(mode) {
     const stage = mode === 'apply' && index >= 0;
     focused();
     if (index === 0) lap('warmup');
+    if (index === 0 && mode === 'throughput') {
+      pipeline = await throughput(
+        samples,
+        (n) => {
+          focused();
+          view.frame(packets[warm + n], (m.startStep + warm + n + 1) / 60);
+        },
+        () => queue.onSubmittedWorkDone(),
+      );
+      if (errors.length) throw Error(errors.join(', '));
+      const stats = view.stats();
+      checkpoints.push({ ...quality(view, stats), index: samples - 1 });
+      counters.push({ stats, index: samples - 1 });
+      rows.push(...pipeline.rows);
+      for (const row of rows) submit.push(row.submit);
+      break;
+    }
     const start = performance.now();
     if (stage) {
       view.stage(packets[i]);
@@ -180,9 +199,14 @@ export async function run(mode) {
     stats,
     checkpoints,
     counters,
-    wall: describe(wall),
+    pipeline: pipeline && {
+      elapsed: pipeline.elapsed,
+      framesPerSecond: pipeline.framesPerSecond,
+      latency: describe(rows.map((row) => row.latency)),
+    },
+    wall: pipeline ? undefined : describe(wall),
     submit: describe(submit),
-    wait: describe(wait),
+    wait: pipeline ? undefined : describe(wait),
     frames: wall,
     gpuMs: mode === 'apply' ? null : Number(/gpuFrameMs ([0-9.]+)/.exec(stats)?.[1]) || null,
   };

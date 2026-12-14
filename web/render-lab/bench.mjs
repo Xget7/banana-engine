@@ -31,12 +31,15 @@ const [fixture, label, base, ...variants] = process.argv.slice(2);
 const [candidate] = variants;
 const images = process.env.IMAGES === '1';
 const screen = process.env.SCREEN === '1';
+const throughput = process.env.THROUGHPUT === '1';
+if (throughput) assert(!screen && !profile && !images && !early, 'throughput is diagnostic only');
 assert(
-  images
-    ? candidate && !screen && !profile && !early
-    : screen
-      ? !profile && !early
-      : variants.length <= 1,
+  throughput ||
+    (images
+      ? candidate && !screen && !profile && !early
+      : screen
+        ? !profile && !early
+        : variants.length <= 1),
   'use IMAGES=1 with a control and candidates, or SCREEN=1 for a timed series',
 );
 for (const name of [fixture, label, base, ...variants])
@@ -108,6 +111,8 @@ async function run(build, mode) {
     assert.equal(r.tape, manifest);
     assert.equal(r.reads, 0);
     if (images) console.log(build, mode, r.checkpoints.length);
+    else if (throughput)
+      console.log(build, mode, r.pipeline.framesPerSecond, r.submit.p50, r.pipeline.latency.p95);
     else console.log(build, mode, r.wall.p50, r.wall.p95, r.submit.p50, r.gpuMs, peakKiB);
     if (mode === 'full') {
       r.differences = [];
@@ -152,7 +157,13 @@ if (candidate) {
   process.once('SIGTERM', cancel);
 }
 let result;
-if (images) {
+if (throughput) {
+  for (const build of [base, ...variants]) {
+    runs.push(await run(build, 'throughput'));
+    if (interrupted) break;
+  }
+  result = { decision: 'diagnostic', outstanding: 2 };
+} else if (images) {
   // A second control identifies changes in the unchanged renderer itself.
   for (const build of [base, ...variants, base]) {
     runs.push(await run(build, 'images'));
