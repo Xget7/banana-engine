@@ -1,0 +1,18 @@
+# getrandom 0.3 picks its browser backend from a cfg flag, not only a feature.
+[target.wasm32-unknown-unknown]
+rustflags = ['--cfg', 'getrandom_backend="wasm_js"']
+
+# Emscripten link settings for the headless run under Node:
+# real file access for the one place read, a heap that can grow, and a stack
+# deep enough for Luau and Rust recursion (Emscripten's default is 64 KB).
+[target.wasm32-unknown-emscripten]
+# Link as C++: Luau is C++, and only the C++ driver adds its runtime (libc++abi) in the matching variant.
+linker = "em++"
+rustflags = [
+  "-C", "link-arg=-sNODERAWFS=1",
+  "-C", "link-arg=-sALLOW_MEMORY_GROWTH=1",
+  "-C", "link-arg=-sSTACK_SIZE=8MB",
+  "-C", "link-arg=-sEXIT_RUNTIME=1",
+  # Luau is C++ built with WebAssembly exceptions; the link step must pull the matching C++ runtime.
+  "-C", "link-arg=-fwasm-exceptions",
+]

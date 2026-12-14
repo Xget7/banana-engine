@@ -1,0 +1,7 @@
+# Compile-probe stand-in for intel_tex_2 0.5.0, whose ISPC runtime does not build for wasm32.
+# Same call surface Rook uses; output is zeroed blocks, so this is NOT a working encoder.
+[package]
+name = "intel_tex_2"
+version = "0.5.0"
+edition = "2021"
+publish = false

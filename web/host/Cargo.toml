@@ -1,0 +1,88 @@
+# Rook built for a browser tab: the simulation the page runs in a Worker (web/browser.rs),
+# and a headless runner of the same under Node. Rook itself is engine/rook.
+[package]
+name = "web-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+# A play session with no window, run under Node as WebAssembly (Emscripten target).
+[[bin]]
+name = "headless"
+path = "src/bin/headless.rs"
+required-features = ["engine", "platform"]
+
+[dependencies]
+# rbx_types -> rand 0.8 -> getrandom 0.2, which needs the "js" backend in a browser.
+getrandom = { version = "0.2", features = ["js"] }
+# Newer getrandom lines pulled by other dependencies; each needs its own browser switch.
+getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+# Rapier's parallel solver runs on rayon's global pool; the headless host sizes it itself.
+rayon = { version = "1", optional = true }
+
+# The frame the browser host posts to the page (web/wire.rs).
+serde = { version = "1", features = ["derive"], optional = true }
+rmp-serde = { version = "1.3", optional = true }
+
+# The recorder behind Rook's profiling scopes (shims/profiling), which the browser host switches and reads.
+profiling = { version = "1", optional = true }
+
+# Rook's own messages, printed by the browser host (web/trace.rs).
+tracing = { version = "0.1", optional = true }
+
+rook-types      = { path = "../../engine/rook/crates/rook-types", optional = true }
+rook-reflection = { path = "../../engine/rook/crates/rook-reflection", optional = true }
+rook-terrain    = { path = "../../engine/rook/crates/rook-terrain", optional = true }
+rook-dom        = { path = "../../engine/rook/crates/rook-dom", optional = true }
+rook-formats    = { path = "../../engine/rook/crates/rook-formats", optional = true }
+rook-net        = { path = "../../engine/rook/crates/rook-net", optional = true }
+rook-platform   = { path = "../../engine/rook/crates/rook-platform", optional = true }
+rook-content    = { path = "../../engine/rook/crates/rook-content", optional = true }
+rook-gui        = { path = "../../engine/rook/crates/rook-gui", optional = true }
+rook-physics    = { path = "../../engine/rook/crates/rook-physics", optional = true }
+rook-render     = { path = "../../engine/rook/crates/rook-render", optional = true, features = ["serde"] }
+rook-audio      = { path = "../../engine/rook/crates/rook-audio", optional = true, default-features = false }
+rook-lua        = { path = "../../engine/rook/crates/rook-lua", optional = true }
+# developer-overrides: the browser host names its own data folder (`dataFolder`).
+rook-engine     = { path = "../../engine/rook/crates/rook-engine", optional = true, features = ["developer-overrides"] }
+rook-scene      = { path = "../../engine/rook/crates/rook-scene", optional = true }
+rook-client     = { path = "../../engine/rook/crates/rook-client", optional = true }
+
+[features]
+types = ["dep:rook-types"]
+reflection = ["dep:rook-reflection"]
+terrain = ["dep:rook-terrain"]
+dom = ["dep:rook-dom"]
+formats = ["dep:rook-formats"]
+net = ["dep:rook-net"]
+platform = ["dep:rook-platform"]
+content = ["dep:rook-content"]
+gui = ["dep:rook-gui"]
+physics = ["dep:rook-physics"]
+render = ["dep:rook-render", "dep:serde", "dep:rmp-serde"]
+audio = ["dep:rook-audio"]
+lua = ["dep:rook-lua"]
+engine = ["dep:rook-engine", "dep:rayon", "dep:tracing", "dep:profiling"]
+scene = ["dep:rook-scene"]
+client = ["dep:rook-client"]
+
+# Native-only dependencies swapped for stand-ins, so the probe can see past them.
+[patch.crates-io]
+intel_tex_2 = { path = "shims/intel_tex_2" }
+# Rook's profiling scopes, summed inside the module for the page to read (`?profile`).
+profiling = { path = "shims/profiling" }
+
+[[bin]]
+name = "browser"
+path = "../browser.rs"
+required-features = ["engine", "platform"]
+
+# The browser host's key table, checked against Roblox's KeyCode names on this machine.
+[[test]]
+name = "keys"
+path = "../keys.rs"
+required-features = ["reflection"]

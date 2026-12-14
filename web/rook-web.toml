@@ -1,0 +1,7 @@
+# The tab's build: asset delivery and thumbnails go to Roblox (through the page's relay), and
+# Roblox's client packages are files the page's server already has, so the tab never downloads them.
+[webDomains]
+clientsettings = "off"
+setup = "off"
+# A player's avatar (what they wear, their body colors and scale) comes from Roblox, as in Lemonade.
+avatar = "https://avatar.roblox.com"

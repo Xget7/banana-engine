@@ -1,0 +1,178 @@
+include!("../../host.rs");
+#[path = "../../wire.rs"]
+mod wire;
+use wasm_bindgen::prelude::*;
+#[wasm_bindgen]
+pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
+    std::panic::set_hook(Box::new(|e| {
+        web_sys::console::error_1(&e.to_string().into())
+    }));
+    install_host();
+    let canvas_size = (canvas.width(), canvas.height());
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let surface = instance
+        .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
+        .map_err(|e| e.to_string())?;
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    let (device, queue) = adapter
+        .request_device(&rook_render::Renderer::device_descriptor(&adapter))
+        .await
+        .map_err(|e| e.to_string())?;
+    let size = (canvas_size.0.max(1), canvas_size.1.max(1));
+    let mut config = surface
+        .get_default_config(&adapter, size.0, size.1)
+        .ok_or("the adapter can't draw to the canvas")?;
+    // Rook draws for an sRGB target, which its own window picks from the
+    // surface's formats. A canvas offers none, but gives a view of one:
+    // without it every pixel comes out as its light, far too dark.
+    let format = config.format.add_srgb_suffix();
+    config.view_formats = vec![format];
+    surface.configure(&device, &config);
+    let renderer = rook_render::Renderer::new(&adapter, device.clone(), queue.clone(), format);
+    Ok(View {
+        renderer,
+        surface,
+        device,
+        config,
+        format,
+        queue,
+        size,
+        scene: Default::default(),
+        camera: None,
+        install: String::new(),
+    })
+}
+use rook_render::{Camera, SceneChange};
+#[wasm_bindgen]
+pub struct View {
+    renderer: rook_render::Renderer,
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    config: wgpu::SurfaceConfiguration,
+    /// The format frames are drawn in: the canvas's, as sRGB.
+    format: wgpu::TextureFormat,
+    queue: wgpu::Queue,
+    /// The canvas's size in pixels.
+    size: (u32, u32),
+    /// The page's copy of the worker's scene, equal to it after each packet.
+    scene: rook_render::Scene,
+    camera: Option<Camera>,
+    /// What the first packet brought from Roblox's packages, for the checks.
+    install: String,
+}
+#[wasm_bindgen]
+impl View {
+    /// Take a `wire::Packet` and draw it. Returns how many scene entries it changed.
+    pub fn frame(&mut self, data: &[u8], time: f32) -> Result<usize, JsValue> {
+        let packet: wire::Packet = rmp_serde::from_slice(data).map_err(|e| e.to_string())?;
+        if let Some(install) = &packet.install {
+            self.install = format!(
+                "head {} surfaces {} water {} brdf {}",
+                install.head.as_ref().map_or(0, |m| m.positions.len()),
+                install.surfaces.as_ref().map_or(0, |i| i.width),
+                install.water.as_ref().map_or(0, Vec::len),
+                install.brdf_size,
+            );
+            for file in install.apply(&mut self.renderer) {
+                web_sys::console::warn_1(&format!("{file} isn't laid out as expected").into());
+            }
+        }
+        let changes = packet.frame.changes_in(&mut self.scene);
+        let changed = match &changes.change {
+            SceneChange::None => 0,
+            SceneChange::Parts { changed, moved, .. } => changed.len() + moved.len(),
+            SceneChange::Full => self.scene.parts.len(),
+        };
+        changes.apply(&self.scene, &mut self.renderer);
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            other => return Err(format!("surface {other:?}").into()),
+        };
+        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(self.format),
+            ..Default::default()
+        });
+        self.renderer.adapt_web_detail();
+        self.renderer.set_time(time);
+        let (width, height) = self.size;
+        self.renderer.render(&view, width, height, &packet.camera);
+        self.queue.present(frame);
+        self.camera = Some(packet.camera);
+        Ok(changed)
+    }
+    /// The canvas is `width` by `height` pixels now: the frames after
+    /// this are drawn at that size. A size with nothing to draw into is
+    /// ignored.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if width == 0 || height == 0 || (width, height) == self.size {
+            return;
+        }
+        self.config.width = width;
+        self.config.height = height;
+        self.surface.configure(&self.device, &self.config);
+        self.renderer.size_targets(width, height);
+        self.size = (width, height);
+    }
+    /// Where the last frame's camera was.
+    pub fn camera(&self) -> Vec<f32> {
+        self.camera.map_or(Vec::new(), |c| c.position.to_array().to_vec())
+    }
+    /// What the page's scene holds, for the checks.
+    pub fn stats(&self) -> String {
+        let s = &self.scene;
+        let post = &s.post;
+        let draws = self.renderer.draw_counts();
+        let times = self.renderer.stage_times();
+        let (particles, particle_calls) = self.renderer.particle_counts();
+        format!(
+            concat!(
+                "{} heads {} parts {} meshes {} lights {} emitters {} beams {} highlights {} sun {:?}",
+                " trails {} wires {} bloom {} rays {} dof {} blur {} colorCorrection {}",
+                " shadowSoftness {} mainTriangles {} shadowTriangles {} reducedSlots {} lodSavedTriangles {}",
+                " lodScale {:.2} multiLevelMeshes {} particles {} particleCalls {} mainCalls {} shadowCalls {} effectsAndGuiCpuMs {:.3} lightsCpuMs {:.3} recordCpuMs {:.3}",
+            ),
+            self.install,
+            s.parts
+                .iter()
+                .filter(|p| p.shape == rook_render::DrawShape::Head)
+                .map(|p| format!("{:?}/{:?}/{}", p.position, p.size, p.transparency))
+                .collect::<Vec<_>>()
+                .join(";"),
+            s.parts.len(),
+            s.meshes.len(),
+            s.lights.len(),
+            s.emitters.iter().flatten().count(),
+            s.beams.iter().flatten().count(),
+            s.highlights.len(),
+            s.lighting.sun_direction,
+            s.trails.iter().flatten().count(),
+            s.floor_wires.iter().flatten().count(),
+            post.bloom.is_some(),
+            post.sun_rays.is_some(),
+            post.depth_of_field.is_some(),
+            post.blur,
+            !post.color.is_identity(),
+            s.lighting.shadow_softness,
+            draws.main.triangles,
+            draws.shadow.triangles,
+            draws.main.reduced_instances,
+            draws.main.triangles_saved,
+            self.renderer.detail_distance_scale(),
+            s.meshes.values().filter(|m| !m.levels.starts.is_empty()).count(),
+            particles,
+            particle_calls,
+            draws.main.calls,
+            draws.shadow.calls,
+            times.effects.as_secs_f64() * 1000.0,
+            times.lights.as_secs_f64() * 1000.0,
+            self.renderer.record_time().as_secs_f64() * 1000.0,
+        )
+    }
+}
