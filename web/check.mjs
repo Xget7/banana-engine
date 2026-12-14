@@ -1,7 +1,10 @@
-// The tab's tests, one after another in headless Chrome: `node check.mjs`, or `node check.mjs walk sound` for some.
+// The tab's tests in headless Chrome: `node check.mjs`, or `node check.mjs walk sound` for some.
 // Each plays the place the way a player would (run.mjs, play.js) and this checks what the page reported.
 // A test's screenshot is kept in ../out/tab/check-<name>.png.
-import {spawnSync} from 'node:child_process';
+// Two tiers. The timed tests (`timed` below) hold this machine's CPU and GPU to a frame budget, so they run
+// one at a time after the rest, on a machine doing nothing else. `--tier correct` or `--tier timed` runs one
+// tier; JOBS=<n> runs n correct tests at once, each in its own process. The last line is the tally.
+import {spawn,spawnSync} from 'node:child_process';
 import {strict as assert} from 'node:assert';
 import {fileURLToPath} from 'node:url';
 import {existsSync,readFileSync} from 'node:fs';
@@ -232,9 +235,27 @@ const tests={
  const report=JSON.parse(done.stdout.slice(0,done.stdout.lastIndexOf('}')+1));
  return `first frame after ${report.firstFrameMs} ms, canvas ${report.before.canvas.join(' by ')}`},
 };
-const wanted=process.argv.slice(2);let failed=0;
-for(const [name,test] of Object.entries(tests)){
- if(wanted.length&&!wanted.includes(name))continue;
- try{console.log('PASS',name+':',test())}catch(e){failed++;console.log('FAIL',name+':',e.message)}
-}
-process.exitCode=failed?1:0;
+// The tests that measure time rather than behavior.
+const timed=new Set(['look','perf','load']);
+const args=process.argv.slice(2),at=args.indexOf('--tier'),tier=at>=0?args.splice(at,2)[1]:null;
+if(tier&&!['correct','timed'].includes(tier))throw new Error('--tier is correct or timed, not '+tier);
+const unknown=args.filter(name=>!(name in tests));
+if(unknown.length)throw new Error('no such test: '+unknown.join(', '));
+const chosen=Object.keys(tests).filter(name=>(!args.length||args.includes(name))&&(!tier||(tier==='timed')===timed.has(name)));
+const results=[];
+const record=line=>{console.log(line);results.push(line)};
+const one=name=>{try{record('PASS '+name+': '+tests[name]())}catch(e){record('FAIL '+name+': '+e.message)}};
+// One test in a process of its own, for JOBS: its PASS or FAIL line, whatever else it printed, and its exit.
+const apart=name=>new Promise(done=>{
+ const child=spawn(process.execPath,[fileURLToPath(import.meta.url),name],{cwd:here,stdio:['ignore','pipe','inherit']});
+ let out='';child.stdout.on('data',text=>out+=text);
+ child.on('close',code=>{const line=out.split('\n').find(line=>/^(PASS|FAIL) /.test(line));record(line||'FAIL '+name+': exit '+code+' without a result');done()})});
+const jobs=Math.max(1,Number(process.env.JOBS)||1),correct=chosen.filter(name=>!timed.has(name));
+if(jobs>1&&correct.length>1){
+ const queue=[...correct];
+ await Promise.all(Array.from({length:Math.min(jobs,queue.length)},async()=>{while(queue.length)await apart(queue.shift())}));
+}else correct.forEach(one);
+chosen.filter(name=>timed.has(name)).forEach(one);
+const failed=results.filter(line=>line.startsWith('FAIL')).map(line=>line.slice(5,line.indexOf(':')));
+console.log(`${results.length-failed.length} of ${results.length} PASS`+(failed.length?`; FAIL: ${failed.join(', ')}`:''));
+process.exitCode=failed.length?1:0;
