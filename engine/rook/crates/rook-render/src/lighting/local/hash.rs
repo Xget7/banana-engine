@@ -89,13 +89,17 @@ impl GpuLight {
         self.color[..3] == [0.0; 3]
     }
 
-    /// A light may move by SLACK in any direction without rebuilding.
-    /// Keep a whole cluster when even its nearest point can enter that
-    /// sphere. Retain ambiguous cells at large world coordinates.
+    /// The compute pass samples only centers at 4k + 2. Every hash cell
+    /// spans whole voxels. Inset both faces by half a voxel to bound all
+    /// possible samples, including cells below the world origin.
+    /// Keep the full movement allowance and ambiguous float boundaries.
     fn reaches_cluster(&self, cube: [i32; 3], cell: f32) -> bool {
         let at = self.at();
         let min = Vec3::from_array(cube.map(|axis| axis as f32)) * cell;
-        let delta = (min - at).max(at - (min + cell)).max(Vec3::ZERO);
+        let half = VOXEL * 0.5;
+        let delta = (min + half - at)
+            .max(at - (min + cell - half))
+            .max(Vec3::ZERO);
         let error = 8.0 * f32::EPSILON * (at.abs().max_element() + cell + MAX_RANGE);
         let radius = self.position[3] + SLACK + error;
         delta.length_squared() <= radius * radius
@@ -253,6 +257,25 @@ mod tests {
             shadows: false,
             part: (at, at),
         })
+    }
+
+    #[test]
+    fn cluster_faces_exclude_empty_space_but_keep_tangent_samples() {
+        for cell in [MIN_CELL, MIN_CELL * 2.0, MIN_CELL * 4.0] {
+            for x in [-2, -1, 0, 1] {
+                let cube = [x, 0, 0];
+                let mut light = point(Vec3::new(0., 2., 2.), 16.);
+                let radius = light.position[3] + SLACK;
+                for side in [-1., 1.] {
+                    let face = (x as f32 + (side + 1.) * 0.5) * cell;
+                    // The sphere reaches into the cube but falls short of its first sample.
+                    light.position[0] = face + side * (radius - 1.);
+                    assert!(!light.reaches_cluster(cube, cell));
+                    light.position[0] = face + side * (radius - VOXEL * 0.5);
+                    assert!(light.reaches_cluster(cube, cell));
+                }
+            }
+        }
     }
 
     #[test]
