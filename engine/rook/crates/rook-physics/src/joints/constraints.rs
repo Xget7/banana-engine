@@ -130,7 +130,7 @@ impl Turn {
     /// The axis of the joint's frame it turns about, and whether the
     /// turn counts the other way about it.
     fn axis(self) -> (JointAxis, f32) {
-        let axis = if self.quarters % 2 == 0 {
+        let axis = if self.quarters.is_multiple_of(2) {
             JointAxis::AngX
         } else {
             JointAxis::AngY
