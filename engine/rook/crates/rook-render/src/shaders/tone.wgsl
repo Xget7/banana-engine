@@ -35,34 +35,27 @@ const FRAME_LIGHT: f32 = 4.0;
 const CURVE_IN = array<f32, 11>(0.0, 0.0156, 0.0625, 0.141, 0.25, 0.393, 0.567, 1.0, 2.24, 3.5, 8.0);
 const CURVE_OUT = array<f32, 11>(0.0, 0.00437, 0.0284, 0.104, 0.239, 0.381, 0.533, 0.745, 0.939, 0.982, 1.0);
 
-// Piecewise linear through (`xs`, `ys`), flat past the last point.
-fn through(v: f32, xs: array<f32, 11>, ys: array<f32, 11>) -> f32 {
-    if v >= xs[10] {
-        return ys[10];
+// Piecewise linear through (`xs`, `ys`), flat past either end: `ys[0]`
+// with each segment's rise over the part of it below `v` added. No search
+// and no branch, so with the points constant it is ten multiply-adds a
+// channel, the same for every pixel.
+fn through(v: vec3<f32>, xs: array<f32, 11>, ys: array<f32, 11>) -> vec3<f32> {
+    var out = vec3(ys[0]);
+    for (var i = 0; i < 10; i++) {
+        let run = xs[i + 1] - xs[i];
+        out += (ys[i + 1] - ys[i]) / run * clamp(v - xs[i], vec3(0.0), vec3(run));
     }
-    var i = 0;
-    while i < 9 && v > xs[i + 1] {
-        i++;
-    }
-    return mix(ys[i], ys[i + 1], clamp((v - xs[i]) / (xs[i + 1] - xs[i]), 0.0, 1.0));
-}
-
-fn studio_light(v: f32) -> f32 {
-    return through(v, CURVE_IN, CURVE_OUT);
+    return out;
 }
 
 fn studio_light3(v: vec3<f32>) -> vec3<f32> {
-    return vec3(studio_light(v.x), studio_light(v.y), studio_light(v.z));
+    return through(v, CURVE_IN, CURVE_OUT);
 }
 
 // The light units the default curve draws as linear light `v`: how Rook's
 // looks fitted to Studio's pixels reach the frame.
-fn light_units(v: f32) -> f32 {
-    return through(v, CURVE_OUT, CURVE_IN);
-}
-
 fn light_units3(v: vec3<f32>) -> vec3<f32> {
-    return vec3(light_units(v.x), light_units(v.y), light_units(v.z));
+    return through(v, CURVE_OUT, CURVE_IN);
 }
 
 // Light units as the frame holds them.
