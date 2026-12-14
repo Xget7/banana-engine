@@ -246,7 +246,7 @@ const tests = {
   },
   // The same through the browser's own mouse events and the page's listeners.
   pointer() {
-    const r = run('pointer', 'play-paced-pointer-shot');
+    const r = run('pointer', 'play-paced-pointer-shot', { HELD_MOUSE: '1' });
     assert.deepEqual(
       r.pointers.map(([, pointer]) => pointer),
       [256, 258, 256],
