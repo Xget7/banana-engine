@@ -26,6 +26,14 @@ impl DataModel {
         self.sync_viewport_size();
     }
 
+    /// How many of the display's pixels the GUI is drawn at to each of
+    /// the window's (`Gui::set_density`): small text is made at the
+    /// display's pixels, while every size scripts and layout read stays
+    /// in the window's pixels [`DataModel::set_viewport`] gives.
+    pub fn set_density(&mut self, density: f32) {
+        self.runtime.world_mut().gui.set_density(density);
+    }
+
     /// Give the current camera the window's size as its ViewportSize, which
     /// `Camera:ViewportPointToRay` and friends and GUI layout read. A
     /// change fires Changed, as a resize does in Roblox. Nothing happens

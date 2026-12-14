@@ -213,6 +213,43 @@ fn resizing_the_window_lays_gui_out_again() {
     );
 }
 
+/// A display with more pixels to each of the window's draws the GUI again
+/// at its density, and changes nothing scripts or layout read: sizes
+/// stay in the window's pixels.
+#[test]
+fn a_display_density_draws_gui_again_at_the_same_size() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    add_under(&server, starter, "ScreenGui", "Hud", "");
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Dense", 1).unwrap();
+    session.client_mut(index).unwrap().set_viewport(800, 600);
+    session.run_for(0.2);
+    let client = session.client_mut(index).unwrap();
+    let drawn = client.runtime().world().gui.generation();
+    client.set_density(2.0);
+    session.step();
+    let client = session.client_mut(index).unwrap();
+    let world = client.runtime().world();
+    assert_ne!(world.gui.generation(), drawn);
+    let camera = client.current_camera().unwrap();
+    assert_eq!(
+        world.dom.vector2_property(camera, "ViewportSize"),
+        Some(rook_types::Vector2::new(800.0, 600.0))
+    );
+    let hud = world
+        .dom
+        .local_player()
+        .and_then(|p| world.dom.find_first_child(p, "PlayerGui", false))
+        .and_then(|g| world.dom.find_first_child(g, "Hud", false))
+        .unwrap();
+    assert_eq!(
+        world.dom.vector2_property(hud, "AbsoluteSize"),
+        Some(rook_types::Vector2::new(800.0, 542.0))
+    );
+}
+
 /// The TextBox keys type into has one record, which scripts and the
 /// drawn caret both read: releasing focus clears it even after the box
 /// has left the arena, where a second copy for scripts was cleared alone
