@@ -5,6 +5,8 @@
 //! behind it, which is dimmed by its coverage: opacity × (1 −
 //! LightEmission), so 0 blends and 1 adds.
 
+mod batch;
+
 use std::ops::Range;
 
 use glam::Mat3;
@@ -49,6 +51,8 @@ pub(crate) struct ParticleInstance {
 #[derive(Debug, Default)]
 pub(crate) struct GpuParticles {
     pub(crate) sim: Particles,
+    drawn: usize,
+    calls: usize,
     /// The frame's instances, and how many it has room for.
     buffer: Option<(wgpu::Buffer, usize)>,
 }
@@ -182,9 +186,16 @@ impl Renderer {
         }
     }
 
+    /// Visible particle instances and the draws needed for them last frame.
+    pub fn particle_counts(&self) -> (usize, usize) {
+        (self.particles.drawn, self.particles.calls)
+    }
+
     /// Upload the particles `view` reaches, back to front from `camera`,
     /// and return their runs by image.
     pub(crate) fn upload_particles(&mut self, camera: &Camera, view: &Frustum) -> Vec<ParticleRun> {
+        self.particles.drawn = 0;
+        self.particles.calls = 0;
         if self.particles.sim.is_empty() {
             return Vec::new();
         }
@@ -247,6 +258,11 @@ impl Renderer {
         // With a table every particle draws in one go; otherwise a run per
         // image in a row.
         let table = matches!(self.image_binding, ImageBinding::Table(_));
+        if !table && emitters.iter().any(|e| e.look.light_emission >= 1.0) {
+            batch::group_additive(&mut order, &textures, |i| {
+                emitters[i].look.light_emission >= 1.0
+            });
+        }
         let mut runs: Vec<ParticleRun> = Vec::new();
         for (i, &(_, e, _)) in order.iter().enumerate() {
             let i = i as u32;
@@ -259,6 +275,8 @@ impl Renderer {
         for (texture, _) in &runs {
             self.ensure_group(lone_image(Some(*texture)));
         }
+        self.particles.drawn = order.len();
+        self.particles.calls = runs.len();
         rook_types::count!(ParticlesDrawn, order.len());
         let instances: Vec<ParticleInstance> = order
             .iter()

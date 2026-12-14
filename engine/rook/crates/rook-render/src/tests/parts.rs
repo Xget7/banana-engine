@@ -468,10 +468,19 @@ fn table_and_multi_draws_draw_what_bound_sets_draw() {
         frames.push(r.render_to_image(96, 64, &camera).unwrap());
     }
     assert_eq!(frames[0], frames[1]);
+    let table = matches!(fast.image_binding, renderer::ImageBinding::Table(_));
+    let multi = fast.multi_draw;
     let (fast, plain) = (fast.draw_counts().main, plain.draw_counts().main);
     assert_eq!(plain.calls, plain.draws);
     assert_eq!(fast.draws, plain.draws);
-    if fast.calls < fast.draws {
+    assert_eq!(fast.triangles, plain.triangles);
+    if !multi {
+        assert_eq!(fast.calls, fast.draws);
+    } else if !table {
+        // Metal can support indirect first instances without binding
+        // arrays. Different image sets still require separate calls.
+        assert!(fast.calls < fast.draws, "{fast:?}");
+    } else {
         // Opaque, layer and the transparent passes (three for Glass) each
         // need a call.
         assert!(fast.calls <= 7, "{fast:?}");

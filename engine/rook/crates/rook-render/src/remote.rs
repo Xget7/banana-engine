@@ -162,6 +162,12 @@ impl RemoteScene {
 }
 
 impl RemoteFrame {
+    /// Newly transmitted meshes only. A transport may append derived
+    /// render levels via Arc::make_mut without changing the source scene.
+    pub fn new_meshes_mut(&mut self) -> impl Iterator<Item = &mut Arc<Mesh>> {
+        self.scene.meshes.iter_mut().map(|(_, mesh)| mesh)
+    }
+
     /// Bring `scene`, the far side's own, up to the frame, and give
     /// `renderer` the frame's changes from it.
     pub fn apply(self, scene: &mut Scene, renderer: &mut Renderer) {

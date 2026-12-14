@@ -29,6 +29,8 @@ pub(crate) struct Detail {
     /// Each scene entry's own entry or the part it's drawn over, whose
     /// level it shares.
     owners: Vec<u32>,
+    governor: super::adaptive::Governor,
+    last: Option<crate::Instant>,
     fidelity: Vec<Fidelity>,
     /// Each entry's last level. Atomic so passes can pick while sharing the
     /// renderer; a level is only ever set to what the same inputs give.
@@ -64,8 +66,27 @@ impl DetailView {
     }
 }
 
+impl Renderer {
+    /// Opt in once per presented frame. Offline renders use fixed ranges.
+    pub fn adapt_web_detail(&mut self) {
+        let now = crate::Instant::now();
+        if let Some(last) = self.detail.last.replace(now) {
+            self.detail.governor.sample(
+                now.saturating_duration_since(last).as_secs_f32(),
+                self.draw_counts.main.triangles,
+            );
+        }
+    }
+
+    pub fn detail_distance_scale(&self) -> f32 {
+        self.detail.governor.distance_scale()
+    }
+}
+
 impl Detail {
     pub(crate) fn clear(&mut self) {
+        self.last = None;
+        self.governor = Default::default();
         self.owners.clear();
         self.fidelity.clear();
         self.levels.clear();
@@ -109,6 +130,14 @@ impl Detail {
             return Some(0);
         }
         let d2 = (view.eye.clamp(world.min, world.max) - view.eye).length_squared();
+        // Protect landmarks that occupy much of the screen. Use the
+        // same adjusted range for a mesh and its decals and shadow.
+        let scale = self.governor.distance_scale();
+        let d2 = if scale < 1.0 && (world.max - world.min).length_squared() * 64. < d2 {
+            d2 / (scale * scale)
+        } else {
+            d2
+        };
         let reached = |limits: &[f32]| limits[..allowed - 1].iter().filter(|&&l| d2 >= l).count();
         // Coarser as soon as a threshold is passed; finer only once the
         // camera is a margin nearer than it.
@@ -201,6 +230,29 @@ mod tests {
         assert_eq!(level(236.0), 0);
         // A jump past several thresholds goes straight there.
         assert_eq!(level(2500.0), 3);
+    }
+
+    #[test]
+    fn adaptive_ranges_protect_close_large_and_precise_parts() {
+        let m = mesh(3, 3);
+        for fidelity in [Fidelity::Automatic, Fidelity::Precise] {
+            let mut d = entry(fidelity);
+            for _ in 0..120 {
+                d.governor.sample(0.025, 500_000);
+            }
+            let (v, b) = at(190., 70.);
+            assert_eq!(
+                d.pick(&v, 0, &m, b),
+                Some(usize::from(fidelity != Fidelity::Precise))
+            );
+            let landmark = Aabb {
+                min: Vec3::splat(-20.),
+                max: Vec3::splat(20.),
+            };
+            assert_eq!(d.pick(&v, 0, &m, landmark), Some(0));
+            let (near, b) = at(100., 70.);
+            assert_eq!(d.pick(&near, 0, &m, b), Some(0));
+        }
     }
 
     /// A layer draws at its part's level, whatever its own history.

@@ -182,6 +182,12 @@ impl Renderer {
         });
         runs.counts.draws += 1;
         runs.counts.triangles += indices.len() as u64 / 3 * instances.len() as u64;
+        if level > 0 {
+            let slots = instances.len() as u64;
+            runs.counts.reduced_instances += slots;
+            let skipped = mesh.level(0).len().saturating_sub(indices.len());
+            runs.counts.triangles_saved += skipped as u64 / 3 * slots;
+        }
         let cut = runs.cuts.last().is_some_and(|c| c.0 == runs.runs.len());
         match runs.runs.last_mut() {
             Some(r)

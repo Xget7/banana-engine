@@ -175,6 +175,10 @@ pub struct PassCounts {
     pub calls: u32,
     pub draws: u32,
     pub triangles: u64,
+    /// Instance slots submitted at reduced detail and triangles avoided
+    /// compared with submitting the same slots at level zero.
+    pub reduced_instances: u64,
+    pub triangles_saved: u64,
 }
 
 impl Renderer {}

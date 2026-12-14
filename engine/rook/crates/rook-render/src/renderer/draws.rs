@@ -2,6 +2,7 @@
 //! waits for, levels of detail, the runs draws are recorded in, and the
 //! worlds they belong to.
 
+mod adaptive;
 pub(crate) mod detail;
 pub(crate) mod placement;
 pub(crate) mod runs;
