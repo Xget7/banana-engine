@@ -41,7 +41,11 @@ const addon=fetch('addon').then(answer=>answer.json()).then(brought=>{
  for(const href of brought.styles||[])document.head.append(Object.assign(document.createElement('link'),{rel:'stylesheet',href}));
  return brought});
 try {
- const adapter=await navigator.gpu?.requestAdapter();
+ // Chrome on Linux with Vulkan answers the first request with null while its GPU process starts (null after 0.4 s,
+ // an adapter at 0.5 s), so a page asks again for up to five seconds before it says there is none.
+ let adapter=await navigator.gpu?.requestAdapter();
+ for(const end=performance.now()+5000;navigator.gpu&&!adapter&&performance.now()<end;adapter=await navigator.gpu.requestAdapter())
+  await new Promise(go=>setTimeout(go,100));
  result.adapter=adapter&&[adapter.info.vendor,adapter.info.architecture,adapter.info.description,adapter.isFallbackAdapter,adapter.features.has('texture-compression-bc')];
  const worker=new Worker('./worker.js');
  worker.onerror=e=>report({failure:e.message+' '+e.lineno});
