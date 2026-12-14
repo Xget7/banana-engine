@@ -33,6 +33,7 @@
     - [Spawning and teams](behavior/characters/spawning.md): which spawn, where on it, team assignment, respawning
     - [Overhead names and health](behavior/characters/overhead.md): which show, how far, and how they look
     - [Tools](behavior/characters/tools.md): the grip, equipping, activating, dropping and picking up, HopperBin
+    - [Seats](behavior/characters/seats.md): the SeatWeld, sitting down and getting up, VehicleSeat controls, who simulates the car
     - [Humanoid movement and states](behavior/characters/movement.md): standing, walking, jumping, climbing, swimming, MoveTo, the state machine
     - [Character animation](behavior/characters/animation.md): the Animate script, Animators, tracks, keyframe sequences, blending
     - [The default camera and controls](behavior/characters/camera.md): Roblox's PlayerModule, the camera's subject, zoom and occlusion, the mouse, `Camera:Interpolate`
