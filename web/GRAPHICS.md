@@ -150,3 +150,6 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
 - Web integration follow-up, 2026-12-14.
   Integrate the shared formatting pass on the web scripts, scenario helpers and add-on fixture after the tests moved.
   Keep the existing renderer, simulation, runner tiers and derived export list.
+- Linux runner, Claude, 2026-12-14.
+  Touched Codex's rook-render with notice: 2d27147 shares one Vulkan instance between headless renderers (the loader crashed under parallel tests), e60d6f5 and 4a06f90 fix two tests that never ran or ran on timing.
+  rook-content links libstdc++ on Linux (dbb950a), and the Linux tests drive chrome-headless-shell (7b7116d).
