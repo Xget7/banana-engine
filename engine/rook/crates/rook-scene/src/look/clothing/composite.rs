@@ -255,7 +255,8 @@ mod tests {
         };
         let mut canvas = Canvas::new(4, 4);
         canvas.paint(&quad(4., 4., [0., 0.], [1., 1.]), &[Paint::Template(t)]);
-        assert!(canvas.pixels.chunks_exact(4).all(|p| p == [255, 0, 0, 128]));
+        let (pixels, rest) = canvas.pixels.as_chunks::<4>();
+        assert!(rest.is_empty() && pixels.iter().all(|p| *p == [255, 0, 0, 128]));
     }
 
     fn pixel(canvas: &Canvas, x: u32, y: u32) -> [u8; 4] {
