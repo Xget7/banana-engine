@@ -122,7 +122,8 @@ impl View {
     }
     /// Where the last frame's camera was.
     pub fn camera(&self) -> Vec<f32> {
-        self.camera.map_or(Vec::new(), |c| c.position.to_array().to_vec())
+        self.camera
+            .map_or(Vec::new(), |c| c.position.to_array().to_vec())
     }
     /// What the page's scene holds, for the checks.
     pub fn stats(&self) -> String {
@@ -165,7 +166,10 @@ impl View {
             draws.main.reduced_instances,
             draws.main.triangles_saved,
             self.renderer.detail_distance_scale(),
-            s.meshes.values().filter(|m| !m.levels.starts.is_empty()).count(),
+            s.meshes
+                .values()
+                .filter(|m| !m.levels.starts.is_empty())
+                .count(),
             particles,
             particle_calls,
             draws.main.calls,
