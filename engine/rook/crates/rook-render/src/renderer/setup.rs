@@ -296,9 +296,15 @@ impl Renderer {
         descriptor: impl FnOnce(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>,
         antialiasing: Antialiasing,
     ) -> Result<Self, RenderError> {
-        let instance =
-            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
-        let adapter = adapter(&instance, None)?;
+        // One instance for every renderer without a window in the process,
+        // as a program has one: tests make them on many threads at once,
+        // and on Linux the Vulkan loader crashes naming objects
+        // (vkSetDebugUtilsObjectNameEXT) while other instances come and go.
+        static INSTANCE: std::sync::OnceLock<wgpu::Instance> = std::sync::OnceLock::new();
+        let instance = INSTANCE.get_or_init(|| {
+            wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
+        });
+        let adapter = adapter(instance, None)?;
         let (device, queue) = pollster::block_on(adapter.request_device(&descriptor(&adapter)))
             .map_err(|e| RenderError::Device(e.to_string()))?;
         Ok(Self::with_antialiasing(
