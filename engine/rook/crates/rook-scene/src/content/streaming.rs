@@ -221,9 +221,9 @@ fn half_extents(
     reaches: &mut Reaches,
 ) -> Vec3 {
     match part.shape {
-        DrawShape::File(mesh) => meshes.get(&mesh).map_or(part.size / 2.0, |m| {
-            reaches.of(mesh, m) * part.size.abs()
-        }),
+        DrawShape::File(mesh) => meshes
+            .get(&mesh)
+            .map_or(part.size / 2.0, |m| reaches.of(mesh, m) * part.size.abs()),
         DrawShape::Head => Vec3::splat(0.6) * part.size.abs(),
         _ => part.size.abs() / 2.0,
     }
@@ -328,7 +328,11 @@ mod tests {
         assert_eq!(reaches.of(hash, &first), Vec3::new(4.0, 2.0, 0.25));
         // The kept reach answers for the same mesh without reading it.
         reaches.0.get_mut(&hash).unwrap().1 = Vec3::ONE;
-        assert_eq!(reaches.of(hash, &first), Vec3::ONE, "kept, not measured again");
+        assert_eq!(
+            reaches.of(hash, &first),
+            Vec3::ONE,
+            "kept, not measured again"
+        );
 
         let second = mesh(9.0);
         assert_eq!(

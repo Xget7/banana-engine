@@ -162,7 +162,10 @@ fn tweens_play_together() {
             "last Enum.PlaybackState.Completed 1",
         ]
     );
-    assert!(failures.len() > 1, "the stuck tween fails each step: {out:?}");
+    assert!(
+        failures.len() > 1,
+        "the stuck tween fails each step: {out:?}"
+    );
 }
 
 /// However many tweens play, Heartbeat holds one connection for them all,
