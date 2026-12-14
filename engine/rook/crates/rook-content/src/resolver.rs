@@ -188,6 +188,9 @@ impl Resolver {
     /// content needed at startup, such as the head mesh.
     pub fn resolve_local(&self, r: &ContentRef) -> Option<Fetched> {
         let (kind, file) = self.locate_local(r)?;
+        #[cfg(target_os = "emscripten")]
+        let bytes = rook_platform::get().files.read(&file).ok()?;
+        #[cfg(not(target_os = "emscripten"))]
         #[expect(
             clippy::disallowed_methods,
             reason = "the content cache, install lookup and decode workers are rook-platform's known exception (docs/design/architecture.md#crate-layout)"
@@ -330,6 +333,10 @@ fn find_file(root: &Path, path: &str) -> Option<PathBuf> {
         return None;
     }
     let direct: PathBuf = parts.iter().fold(root.to_path_buf(), |p, c| p.join(c));
+    #[cfg(target_os = "emscripten")]
+    if rook_platform::get().files.exists(&direct) {
+        return Some(direct);
+    }
     if direct.is_file() {
         return Some(direct);
     }

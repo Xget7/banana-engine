@@ -133,6 +133,8 @@ type Job = (ContentRef, Want);
 pub struct Loader {
     resolver: Arc<Resolver>,
     workers: Option<Workers>,
+    #[cfg(target_os = "emscripten")]
+    local: Queue<Job, ()>,
     next: u64,
     /// Tickets waiting on each reference in flight (one resolution serves
     /// them all).
@@ -144,6 +146,8 @@ impl Loader {
         Self {
             resolver,
             workers: None,
+            #[cfg(target_os = "emscripten")]
+            local: Queue::new(),
             next: 0,
             waiting: FxHashMap::default(),
         }
@@ -176,17 +180,27 @@ impl Loader {
             return ticket;
         }
         self.waiting.insert(job.clone(), vec![ticket]);
-        let workers = self
-            .workers
-            .get_or_insert_with(|| spawn_fetchers(&self.resolver));
         IN_FLIGHT.fetch_add(1, Ordering::Relaxed);
-        workers.jobs.push(job, (), priority);
-        ticket
+        #[cfg(target_os = "emscripten")]
+        {
+            self.local.push(job, (), priority);
+            return ticket;
+        }
+        #[cfg(not(target_os = "emscripten"))]
+        {
+            let workers = self
+                .workers
+                .get_or_insert_with(|| spawn_fetchers(&self.resolver));
+            workers.jobs.push(job, (), priority);
+            ticket
+        }
     }
 
     /// Change the priority of a request not picked up yet; nothing once a
     /// worker has it.
     pub fn set_priority(&self, r: ContentRef, want: Want, priority: f32) {
+        #[cfg(target_os = "emscripten")]
+        self.local.set_priority(&(r.clone(), want), priority);
         if let Some(workers) = &self.workers {
             workers.jobs.set_priority(&(r, want), priority);
         }
@@ -200,6 +214,21 @@ impl Loader {
     /// Results finished since the last call, without waiting.
     pub fn poll(&mut self) -> Vec<(Ticket, Outcome)> {
         let mut out = Vec::new();
+        // Offline Worker: one priority-ordered job per poll, with no blocking receive.
+        #[cfg(target_os = "emscripten")]
+        if let Some((job, ())) = self.local.try_pop() {
+            let outcome = self.resolver.resolve_as(&job.0, job.1).and_then(|file| {
+                if needs_decoding(job.1, &file) {
+                    decode(job.1, file)
+                } else {
+                    Ok(file)
+                }
+            });
+            job_done();
+            for ticket in self.waiting.remove(&job).unwrap_or_default() {
+                out.push((ticket, outcome.clone()));
+            }
+        }
         let Some(workers) = &self.workers else {
             return out;
         };
@@ -215,6 +244,11 @@ impl Loader {
     /// Wait for every request in flight (tools and tests).
     pub fn wait_all(&mut self) -> Vec<(Ticket, Outcome)> {
         let mut out = Vec::new();
+        #[cfg(target_os = "emscripten")]
+        while !self.waiting.is_empty() {
+            out.extend(self.poll());
+        }
+        #[cfg(not(target_os = "emscripten"))]
         while !self.waiting.is_empty() {
             let Some(workers) = &self.workers else { break };
             let Ok((job, outcome)) = workers.done.recv() else {
