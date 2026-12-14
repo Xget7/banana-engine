@@ -141,6 +141,8 @@ pub struct SceneCache {
     streaming: FxHashSet<usize>,
     /// When those were last looked over.
     streamed_at: Option<std::time::Instant>,
+    /// How far each mesh file those entries draw reaches, found once a mesh.
+    reaches: content::streaming::Reaches,
 }
 
 impl SceneCache {
@@ -184,6 +186,7 @@ impl SceneCache {
             view: None,
             streaming: FxHashSet::default(),
             streamed_at: None,
+            reaches: content::streaming::Reaches::default(),
         };
         cache.rebuild(dom);
         cache

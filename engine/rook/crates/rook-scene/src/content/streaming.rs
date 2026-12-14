@@ -9,10 +9,12 @@
 //! [`SceneCache::stream_textures`] looks over only those, a few times a
 //! second, and drops each once its textures can't grow. A decal is sized
 //! by its face, a texture by one tile, a mesh's texture by the whole part,
-//! each from the part's point nearest the camera.
+//! each from the part's point nearest the camera. A mesh file's bounds
+//! take a pass over its vertices, so each mesh's are found once
+//! ([`Reaches`]) and not for every part on every look.
 
 use glam::{Vec2, Vec3};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use rook_content::decode::mesh::Mesh;
@@ -28,6 +30,35 @@ const EVERY: Duration = Duration::from_millis(100);
 /// The smallest size a texture in view is wanted at, as `Want::Texture`'s
 /// exponent (64 pixels: Studio asked for 64 for a decal 28 pixels across).
 const SMALLEST: u8 = 6;
+
+/// How far each mesh file's vertices reach from its origin along each
+/// axis, in the file's own units: found once for a mesh and kept while the
+/// scene holds it. A part is looked over many times a second, and finding
+/// this takes a pass over every vertex.
+#[derive(Debug, Default)]
+pub(crate) struct Reaches(FxHashMap<MeshHash, (Weak<Mesh>, Vec3)>);
+
+impl Reaches {
+    /// The reach of `mesh`, the scene's mesh under `hash` now. A different
+    /// mesh under a hash it has kept (a chunk of terrain built again) is
+    /// found afresh: the kept one is known by the mesh itself, not its hash.
+    fn of(&mut self, hash: MeshHash, mesh: &Arc<Mesh>) -> Vec3 {
+        if let Some((kept, reach)) = self.0.get(&hash)
+            && std::ptr::eq(kept.as_ptr(), Arc::as_ptr(mesh))
+        {
+            return *reach;
+        }
+        let (lo, hi) = mesh.bounds();
+        let reach = Vec3::from(lo).abs().max(Vec3::from(hi).abs());
+        self.0.insert(hash, (Arc::downgrade(mesh), reach));
+        reach
+    }
+
+    /// Forget the meshes nothing holds any more.
+    fn forget_gone(&mut self) {
+        self.0.retain(|_, (kept, _)| kept.strong_count() > 0);
+    }
+}
 
 /// The camera and the view's size in pixels, as last given.
 #[derive(Debug, Clone, Copy)]
@@ -108,6 +139,8 @@ impl SceneCache {
         let mut wanted: FxHashMap<ImageHash, (u8, f32)> = FxHashMap::default();
         let per_stud = view.pixels_per_stud();
         let (parts, meshes, files) = (&self.scene.parts, &self.scene.meshes, &self.files);
+        let reaches = &mut self.reaches;
+        reaches.forget_gone();
         self.streaming.retain(|&i| {
             let Some(part) = parts.get(i) else {
                 return false;
@@ -116,7 +149,7 @@ impl SceneCache {
             if images.iter().all(Option::is_none) {
                 return false;
             }
-            let half = half_extents(part, meshes);
+            let half = half_extents(part, meshes, reaches);
             if !view.sees(part.position, half.length()) {
                 return true;
             }
@@ -182,12 +215,14 @@ fn surface_images(part: &PartInstance) -> [Option<(ImageHash, f32)>; 2] {
 
 /// Half the part's size in its own axes, its mesh's bounds for a mesh
 /// file (whose `size` is a scale).
-fn half_extents(part: &PartInstance, meshes: &FxHashMap<MeshHash, Arc<Mesh>>) -> Vec3 {
+fn half_extents(
+    part: &PartInstance,
+    meshes: &FxHashMap<MeshHash, Arc<Mesh>>,
+    reaches: &mut Reaches,
+) -> Vec3 {
     match part.shape {
         DrawShape::File(mesh) => meshes.get(&mesh).map_or(part.size / 2.0, |m| {
-            let (lo, hi) = m.bounds();
-            let far = Vec3::from(lo).abs().max(Vec3::from(hi).abs());
-            far * part.size.abs()
+            reaches.of(mesh, m) * part.size.abs()
         }),
         DrawShape::Head => Vec3::splat(0.6) * part.size.abs(),
         _ => part.size.abs() / 2.0,
@@ -275,6 +310,62 @@ mod tests {
         );
         cache.stream_textures(true);
         assert!(cache.streaming.is_empty(), "its texture became whole");
+    }
+
+    /// A mesh's reach is kept by the mesh the scene holds, so another mesh
+    /// under the same hash is measured afresh and a mesh that's gone is
+    /// forgotten.
+    #[test]
+    fn a_mesh_is_measured_once_while_the_scene_holds_it() {
+        let mesh = |far: f32| {
+            Arc::new(Mesh {
+                positions: vec![[-1.0, 0.5, 0.0], [far, -2.0, 0.25]],
+                ..Mesh::default()
+            })
+        };
+        let (hash, first) = (MeshHash([3; 32]), mesh(4.0));
+        let mut reaches = Reaches::default();
+        assert_eq!(reaches.of(hash, &first), Vec3::new(4.0, 2.0, 0.25));
+        // The kept reach answers for the same mesh without reading it.
+        reaches.0.get_mut(&hash).unwrap().1 = Vec3::ONE;
+        assert_eq!(reaches.of(hash, &first), Vec3::ONE, "kept, not measured again");
+
+        let second = mesh(9.0);
+        assert_eq!(
+            reaches.of(hash, &second),
+            Vec3::new(9.0, 2.0, 0.25),
+            "another mesh under the same hash"
+        );
+        drop(second);
+        reaches.forget_gone();
+        assert!(reaches.0.is_empty(), "nothing holds it");
+    }
+
+    /// A part drawing a mesh file is sized by the mesh's bounds times the
+    /// part's scale, by half its size until the mesh is there.
+    #[test]
+    fn a_mesh_part_reaches_as_far_as_its_mesh() {
+        let hash = MeshHash([3; 32]);
+        let part = PartInstance::plain(
+            DrawShape::File(hash),
+            Vec3::ZERO,
+            glam::Mat3::IDENTITY,
+            Vec3::new(2.0, 2.0, 2.0),
+        );
+        let mut meshes = FxHashMap::default();
+        let mut reaches = Reaches::default();
+        assert_eq!(half_extents(&part, &meshes, &mut reaches), Vec3::ONE);
+        meshes.insert(
+            hash,
+            Arc::new(Mesh {
+                positions: vec![[-1.0, 0.5, 0.0], [4.0, -2.0, 0.25]],
+                ..Mesh::default()
+            }),
+        );
+        assert_eq!(
+            half_extents(&part, &meshes, &mut reaches),
+            Vec3::new(8.0, 4.0, 0.5)
+        );
     }
 
     #[test]
