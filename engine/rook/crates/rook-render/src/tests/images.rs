@@ -168,3 +168,39 @@ fn a_gui_image_draws_its_replacement() {
         "{green:?}"
     );
 }
+
+/// A table that must bind every slot (no partly bound binding arrays)
+/// grows once its first slots are taken, and the pipelines made again for
+/// its new layout still draw into the frame.
+#[test]
+fn a_table_grown_past_its_first_slots_still_draws() {
+    let bound_whole = |adapter: &wgpu::Adapter| {
+        let mut descriptor = Renderer::device_descriptor(adapter);
+        descriptor.required_features &= !wgpu::Features::PARTIALLY_BOUND_BINDING_ARRAY;
+        descriptor
+    };
+    let Ok(mut r) = Renderer::headless_with(bound_whole) else {
+        return;
+    };
+    let renderer::ImageBinding::Table(table) = &r.image_binding else {
+        eprintln!("no image table on this device");
+        return;
+    };
+    let first = table.capacity;
+    let hash = |i: u32| {
+        let mut h = [0xAB; 32];
+        h[..4].copy_from_slice(&i.to_le_bytes());
+        ImageHash(h)
+    };
+    // As many images as the table has slots: with the defaults' two, more
+    // than it holds.
+    r.take_images((0..first).map(|i| (hash(i), solid(RED, 1, false))));
+    r.set_scene(&mapped_block(hash(first - 1)));
+    r.finish_uploads();
+    let red = drawn_middle(&mut r);
+    let renderer::ImageBinding::Table(table) = &r.image_binding else {
+        unreachable!();
+    };
+    assert!(table.capacity > first, "{} slots", table.capacity);
+    assert!(reddish(red), "{red:?}");
+}
