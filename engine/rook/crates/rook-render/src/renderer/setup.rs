@@ -217,6 +217,8 @@ impl Renderer {
             stage_times: StageTimes::default(),
             render_scale: 1.0,
             scene_size: (0, 0),
+            scale_governor: None,
+            frame_clock: None,
         };
         renderer.ensure_group(lone_image(None));
         renderer

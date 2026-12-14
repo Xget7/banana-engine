@@ -132,6 +132,9 @@ impl Renderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("rook frame"),
             });
+        if let Some(clock) = &mut self.frame_clock {
+            clock.begin(&mut encoder);
+        }
         let transparent_runs = {
             profiling::scope!("upload instances");
             self.upload_instances(&mut encoder, camera, &view, margin)
@@ -230,6 +233,7 @@ impl Renderer {
             target,
             (l.tonemapper, post, self.post.color()),
             (looks, gui),
+            self.frame_clock.as_ref().and_then(FrameClock::end_writes),
         );
         if let Some(timer) = &mut self.timer {
             timer.resolve(&mut encoder, shadow.is_some());
@@ -248,6 +252,9 @@ impl Renderer {
             encoder.finish()
         };
         self.queue.submit([commands]);
+        if let Some(clock) = &mut self.frame_clock {
+            clock.submitted(&self.queue);
+        }
         stage(&mut times.passes);
         self.stage_times = times;
         self.scene_size = scene_size;

@@ -1,12 +1,14 @@
 mod assets;
 mod draws;
 mod effects;
+mod frame_clock;
 mod gui;
 mod images;
 mod inputs;
 mod passes;
 mod pipelines;
 mod readback;
+mod render_scale;
 mod scene_target;
 mod setup;
 mod stats;
@@ -20,6 +22,7 @@ use crate::lighting::sky::SkyCube;
 use draws::placement::Placement;
 use effects::particles::GpuParticles;
 use effects::ribbons::GpuRibbons;
+use frame_clock::FrameClock;
 use gui::GuiPass;
 use gui::world::WorldRuns;
 pub(crate) use images::ImageBinding;
@@ -57,6 +60,11 @@ pub struct Renderer {
     render_scale: f32,
     /// The size the last frame's scene was drawn at.
     scene_size: (u32, u32),
+    /// What sets the render scale from the GPU's frame times, once asked
+    /// for ([`Renderer::adapt_render_scale`]), and the clock giving them,
+    /// where the adapter has timestamps.
+    scale_governor: Option<render_scale::Governor>,
+    frame_clock: Option<FrameClock>,
     /// See [`UploadContext::view_formats`].
     view_formats: bool,
     /// See [`UploadContext::block_compression`].

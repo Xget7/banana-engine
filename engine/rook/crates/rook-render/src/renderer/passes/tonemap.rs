@@ -314,7 +314,7 @@ impl Tonemap {
     /// `tonemapper`'s curve onto `target`, stretched over it when drawn
     /// smaller, then `color`'s correction, with the Highlights' `looks`
     /// over it when the mask holds any, and the GUI layer over that when
-    /// it holds GUI.
+    /// it holds GUI. The pass writes `timestamps`, the frame's last.
     pub(crate) fn record(
         &self,
         queue: &wgpu::Queue,
@@ -322,6 +322,7 @@ impl Tonemap {
         target: &wgpu::TextureView,
         (tonemapper, post, color): (Tonemapper, ToneInputs, ColorCorrection),
         (looks, gui): (Option<&Looks>, bool),
+        timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) {
         let Some(Frame {
             group: Some((group, _)),
@@ -361,7 +362,7 @@ impl Tonemap {
                 },
             })],
             depth_stencil_attachment: None,
-            timestamp_writes: None,
+            timestamp_writes: timestamps,
             occlusion_query_set: None,
             multiview_mask: None,
         });

@@ -177,3 +177,41 @@ fn highlights_fill_at_a_smaller_scale() {
     let row: Vec<[u8; 3]> = (0..SIZE).map(|x| at(&pixels, x, 32)).collect();
     assert!(row.iter().any(|c| c[2] > 200 && c[1] < 60), "{row:?}");
 }
+
+/// Adapting the scale measures each frame's GPU time from timestamps,
+/// without waiting for the GPU: frames well within the budget keep the
+/// scene whole, and frames over it draw it smaller, a step a half second.
+#[test]
+fn the_gpu_frame_time_sets_the_scale() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    if !r
+        .device
+        .features()
+        .contains(wgpu::Features::TIMESTAMP_QUERY)
+    {
+        return;
+    }
+    let (scene, camera) = block_on_a_wall();
+    r.set_scene(&scene);
+    assert_eq!(r.gpu_frame_ms(), None);
+    let frames = |r: &mut Renderer, budget: std::time::Duration, count: usize| {
+        for _ in 0..count {
+            r.adapt_render_scale(budget);
+            r.render_to_image(SIZE, SIZE, &camera).unwrap();
+        }
+    };
+    let second = std::time::Duration::from_secs(1);
+    frames(&mut r, second, 40);
+    let ms = r.gpu_frame_ms().expect("a half second of frames measured");
+    assert!(ms > 0.0 && ms < 100.0, "{ms} ms");
+    assert_eq!(r.render_scale(), 1.0);
+    // A budget no frame fits: a step down a window, to half and no less.
+    let none = std::time::Duration::from_nanos(1);
+    frames(&mut r, none, 31);
+    assert!(r.render_scale() < 1.0, "{}", r.render_scale());
+    frames(&mut r, none, 31 * 6);
+    assert_eq!(r.render_scale(), 0.5);
+    assert_eq!(r.scene_size(), (SIZE / 2, SIZE / 2));
+}
