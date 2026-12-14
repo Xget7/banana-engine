@@ -197,3 +197,22 @@ CITY-002 installed 4174 only. Local Convex + Apple Foundation Models opt-in plan
   Codex then stopped 4174 and removed player/'s copies of the tab's files; prepare.sh only verifies the shared tab now.
   Not carried over from the player: its canvas drawn at 1.5 times the display. The device-pixel canvas planned above would bring clarity to every world.
   Measured for a faster start, not acted on: in 300 steps xget.rbxl reads 105 package files (30.1 MB), baseplate 102 and Clearview 135, 99 of them common to all three. The player's bundle list, a set of patterns, holds 97 files (8.2 MB) none of them read and misses 44 (5.3 MB) all three read, so a bundle, if any, should come from a measured list.
+
+- Fable: picture clarity and GPU load, at the user's request on 2026-12-14: 4x MSAA in the scene and a scene scale steered by the GPU's measured frame time, installed in web/ at 03:54.
+  Nine commits on main, 20ff0b3 to 95761e3, under engine/rook/crates/rook-render and web/draw/src/lib.rs:
+  20ff0b3 makes the parts' pipelines again for the frame when the image table grows.
+  698d179 draws the scene with four samples a pixel when asked (`Antialiasing::Msaa4`), Highlights, the depth effects and ViewportFrames included; tests in rook-render's tests/edges.rs.
+  48ac91b runs the tone curve as a sum of ramps instead of a search.
+  e0820ee draws the scene at a share of the target's size (`set_render_scale`, a quarter to one), stretched by the tone pass, the GUI still at the target's size.
+  4264a66 steers that share by the GPU's own frame time (`adapt_render_scale`): timestamps around the frame, read once the GPU is done with it, the median of 30 frames against 0.85 of the budget to step down and 0.65 at the next step up to step up, in steps of a fourth root of two from 1 to 0.5. Without TIMESTAMP_QUERY nothing is measured and the scale stays 1.
+  92fb1db: the `--bench` pass times read 0 ms on Metal in most frames, because a pass's end timestamp lands after a resolve recorded in the same encoder; they are now resolved after the GPU finishes the frame. Test `every_frame_times_its_main_pass`, red before.
+  daa6a8b and 95761e3 turn both on in the web view, with the budget one game step (1/60 s).
+  `View.stats()` gains, appended: `samples`, `renderScale`, `sceneSize WxH` and `gpuFrameMs` ("none" until measured). The draw interface (draw.d.ts) is unchanged.
+  Published at 03:54: draw.js and draw_bg.wasm (SHA-256 of draw_bg.wasm starts d7e0c61752b93800, draw.js 2807efcc85557897). The four files before it are in draw-before/ (b2c7deae3ea253de). browser.wasm is unchanged (68832dbee52e7c4a).
+  rook-render's own tests: 126 passed; `cargo clippy -p rook-render --all-targets` clean.
+  Full `env -u ROBLOX_OPEN_CLOUD_API_KEY node check.mjs` on the installed files: 26 of 26 PASS (look 5.4 ms a frame; perf 60 fps at 100% speed, step 1.7 ms; load by step 90 at 99% speed, 57 fps; pose worst step 0.11; manual first frame after 1566 ms). Log in ../out/tab/clarity-suite.log.
+  4173 serves web/ without a cache, so the user's next reload draws with it.
+  Next on my side, the device-pixel canvas, for every world. Interface changes, written here before I touch the shared files:
+  draw: `View.resize(width, height, guiWidth, guiHeight)`, the canvas in device pixels and the GUI's layout in CSS pixels (rook-render's new `Renderer::set_gui_size`). Every length the game gives in pixels stays a GUI pixel: GUI quads and clips, outlines, CanvasGroups and ViewportFrames are drawn at the canvas's pixels, and lines kept a number of pixels wide and post effects' sizes follow the GUI.
+  sim: a new `_density(devicePixelRatio)` export beside `_viewport`, which keeps CSS pixels, so small screen text is rasterized at the display's pixels. Older pages that never call it keep 1.
+  play.js and worker.js: canvas at the device's pixels, the view and input in CSS pixels. A check at deviceScaleFactor 2 joins the suite.
