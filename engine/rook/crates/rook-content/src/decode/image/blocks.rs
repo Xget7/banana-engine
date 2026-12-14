@@ -10,6 +10,7 @@
 //! Intel's ISPC texture compressor (`intel_tex_2`), decoding (for devices
 //! that can't sample blocks) through `bcdec_rs`.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::borrow::Cow;
 
 use super::Image;
@@ -43,6 +44,12 @@ impl Image {
     /// The image as `encoding`'s blocks, every level (a level under 4 × 4
     /// takes one block, its edge pixels repeated). An image already in
     /// blocks, or whose sides aren't multiples of 4, stays as it is.
+    #[cfg(target_arch = "wasm32")]
+    pub fn compressed(self, _encoding: Encoding) -> Self {
+        self
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn compressed(self, encoding: Encoding) -> Self {
         if self.encoding != Encoding::Rgba8
             || encoding == Encoding::Rgba8
@@ -212,6 +219,7 @@ fn level_size(width: u32, height: u32, level: usize) -> (u32, u32) {
 
 /// An RGBA8 level of `w` × `h`, made whole blocks by repeating its last
 /// column and row, and its new size.
+#[cfg(not(target_arch = "wasm32"))]
 fn padded(level: &[u8], w: u32, h: u32) -> (Cow<'_, [u8]>, u32, u32) {
     let (pw, ph) = (w.next_multiple_of(4), h.next_multiple_of(4));
     if (pw, ph) == (w, h) {

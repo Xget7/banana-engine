@@ -14,7 +14,6 @@ base64.workspace = true
 bcdec_rs.workspace = true
 blake3.workspace = true
 image.workspace = true
-intel_tex_2.workspace = true
 md5.workspace = true
 profiling.workspace = true
 rbx_dom_weak.workspace = true
@@ -29,6 +28,9 @@ thiserror.workspace = true
 tracing.workspace = true
 zip.workspace = true
 zstd.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+intel_tex_2.workspace = true
 
 [dev-dependencies]
 rook-platform = { workspace = true, features = ["native"] }
