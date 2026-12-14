@@ -253,6 +253,52 @@ fn load_animation_needs_the_animator_in_the_game() {
     );
 }
 
+/// A Pose of Weight 0 only holds the poses under it: it keys nothing, so
+/// its joint goes on between the keyframes that do key it, while the
+/// poses under it still key theirs. Roblox's own idle variant has one
+/// for each arm joint on two keyframes of three; read as keys, they
+/// snapped the arms to rest 40 times a second.
+#[test]
+fn a_pose_of_weight_zero_keys_nothing() {
+    expect(
+        &rig(r#"
+            local upper = Instance.new("Part", rig)
+            upper.Name = "UpperTorso"
+            local waist = Instance.new("Motor6D", upper)
+            waist.Name = "Waist"
+            waist.Part0 = torso
+            waist.Part1 = upper
+            local s = Instance.new("KeyframeSequence")
+            for _, key in { { 0, 10, 1, 0 }, { 0.5, 0, 0, 4 }, { 1, 10, 1, 0 } } do
+                local k = Instance.new("Keyframe")
+                k.Time = key[1]
+                local top = Instance.new("Pose")
+                top.Name = "HumanoidRootPart"
+                local lower = Instance.new("Pose")
+                lower.Name = "LowerTorso"
+                lower.CFrame = CFrame.new(key[2], 0, 0)
+                lower.Weight = key[3]
+                local upperPose = Instance.new("Pose")
+                upperPose.Name = "UpperTorso"
+                upperPose.CFrame = CFrame.new(key[4], 0, 0)
+                lower:AddSubPose(upperPose)
+                top:AddSubPose(lower)
+                k:AddPose(top)
+                s:AddKeyframe(k)
+            end
+            print(Instance.new("Pose").Weight)
+            local a = Instance.new("Animation")
+            a.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(s)
+            local track = humanoid:LoadAnimation(a)
+            track:Play(0)
+            frames(30)
+            print(x(), math.floor(waist.Transform.Position.X + 0.5))
+        "#),
+        40,
+        &["1", "10 4"],
+    );
+}
+
 #[test]
 fn a_destroyed_track_lets_its_joint_rest() {
     expect(

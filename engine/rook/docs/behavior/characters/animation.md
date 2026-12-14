@@ -52,7 +52,9 @@ A Pose's name is the part its joint moves (`Part1` of the Motor6D), and its pare
 - `GetMarkerReachedSignal(name)` fires with the marker's `Value` as a KeyframeMarker of that name is passed.
   A keyframe's name fires before its markers (Inference).
 - Keyframes, markers and `DidLoop` fire in the order play passes them, backward at a negative speed; a loop that passes the end reaches the keyframes at the start again (Inference).
-- `Pose.Weight` is unused, as creator-docs Pose.Weight says (Confirmed).
+- A Pose of `Weight` 0 keys nothing: it only holds the poses under it, which key their joints, and its own joint goes on between the keyframes that key it (Confirmed: DevForum announcement "Animation Bug Fix", 2018, poses "with a weight of zero be ignored when the animation plays").
+  Roblox's own R15 idle variant has such placeholders for its arms, head and torsos on two keyframes of three (Observed).
+- Other weights don't change the pose (Approximation: the same announcement says weights are used when interpolating between keyframes, without saying how; creator-docs marks `PoseBase.Weight` deprecated).
 - `KeyframeSequence:AddKeyframe`, `Keyframe:AddPose`, `Keyframe:AddMarker`, `Pose:AddSubPose` and their `Remove` and `Get` partners parent and list children of the right class (Inference: other classes error).
 
 ## Easing

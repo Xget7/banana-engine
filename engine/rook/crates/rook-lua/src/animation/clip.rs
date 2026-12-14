@@ -108,10 +108,14 @@ impl Clip {
     }
 
     /// Add `pose` and the poses under it. A top Pose (the root part's)
-    /// poses no joint: nothing holds the root part.
+    /// poses no joint: nothing holds the root part. Nor does a Pose of
+    /// `Weight` 0, which only holds the poses under it (Confirmed:
+    /// Roblox's 2018 "Animation Bug Fix" announcement, poses "with a
+    /// weight of zero be ignored when the animation plays").
     fn read_pose(&mut self, dom: &Dom, pose: InstanceId, parent: Option<&str>, time: f64) {
         let name = dom.name(pose);
-        if let Some(part0) = parent {
+        let keyed = dom.float_property(pose, "Weight").unwrap_or(1.0) != 0.0;
+        if let Some(part0) = parent.filter(|_| keyed) {
             let key = Key {
                 time,
                 cframe: dom
