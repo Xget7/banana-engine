@@ -2,6 +2,7 @@ import {createServer} from 'node:http';
 import {spawn} from 'node:child_process';
 import {readFileSync,writeFileSync,appendFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {dirname} from 'node:path';
 import {packageFile,packageIndex,relay,relayStats} from './relay.mjs';
 import {sync} from './sync.mjs';
 import {loadAddon} from './addon.mjs';
@@ -56,7 +57,7 @@ const server=createServer((req,res)=>{
  res.setHeader('Content-Type','application/octet-stream');res.end(bytes);return}
  // What the canvas showed, as a PNG, for a run asked to keep it (?shot): SHOT names the file.
  if(path==='shot'&&req.method==='POST'){
- whole(png=>{writeFileSync(process.env.SHOT||'shot.png',png);res.end('ok')});return}
+ whole(png=>{const file=process.env.SHOT||'shot.png';mkdirSync(dirname(file),{recursive:true});writeFileSync(file,png);res.end('ok')});return}
  const added=!own.includes(path)&&addon?.file(path);
  if(!own.includes(path)&&!added){res.writeHead(404).end();return}
  if(process.argv[2]?.includes('bridge')){
