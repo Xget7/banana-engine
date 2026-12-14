@@ -5,7 +5,7 @@ The editor and Quest Board share the same server and the web player loads one se
 
 ## Start
 
-Build the web simulation and renderer first with `bash web/build.sh` and `bash web/draw.sh` from the repo root.
+Follow the [web build guide](../docs/web/setup.md) if the installed simulation or renderer is missing.
 From this directory run
 
 ```sh
@@ -27,59 +27,25 @@ Omit ADDON to run the web lab alone.
 Use an absolute path for WORLD when starting the web server directly.
 
 The browser needs WebGPU.
-The automated browser tests expect Google Chrome on macOS.
+See [test inputs](../docs/contributing/testing.md#web-test-inputs) for Chrome paths and private fixtures.
 The relay looks in the local Rook content packages directory or ROBLOX_PACKAGES.
 Asset availability affects appearance and the idle test.
 
-## Editor
+See [editor controls and the quest board](../docs/editor/clearview.md) for placement, builders and review.
 
-The build prompt starts centered above the hotbar on every load.
-Drag the Banana grip or focus it and press the arrow keys to move it.
-Double-click the grip or press Home while it has focus to recenter.
-See [DESIGN.md](../DESIGN.md) for layout and typography.
+## Startup
 
-Point selects one site and Many selects two.
-The local parser handles street lights, benches, trees and paths.
-When a build is ready, look for a miniature above its owner.
-Click the miniature, hover over the character or select the assigned row in **Workers**.
-Test, accept, edit and reject using the controls above the character.
-Press Esc to dismiss the plan.
-The speaker beside **Local** toggles interface sounds and leaves the game audio alone.
-Accepted changes last for the session.
-F8 hides the editor.
+The simulation loads alongside WebGPU initialization.
+The server bundles frequently read package files at startup and serves other files on demand.
+Restart the local server if you change installed packages.
 
-The AI button uses [local Apple inference and Convex](../docs/tickets/CITY-002.md) when configured.
-Leave it off to use the parser offline.
-Restart the player after first configuring the proxy.
+Normal play shows a full-window loading screen until the first interactive frame.
+Only an explicit opening benchmark requests the compressed first-frame Rook render packet.
+Custom player names and alternate place IDs skip the preview.
 
-## Quest board
-
-Open the [quest board](http://127.0.0.1:4173/tickets) to plan without loading the game.
-Choose **Quests** beside Clearview in the editor to include live builds.
-The Clearview menu hides sample quests.
-The search button opens filters and list view.
-Press / to search.
-
-Give a quest a name and pick a bench, tree, lights or path under **Build in the world**.
-**Open in editor** carries the quest into the game.
-**Build now** starts the work.
-Pip and Bubbles are builders.
-Choosing anyone else lets a free builder take the job.
-Choose Pixel as helper to put the review above the architect.
-Pixel and Bubbles are the display names for Alma and Reef.
-
-Open the linked worker in **Workers** to read the quest and follow live steps in the editor.
-Pause or resume work there.
-The review moves into the scene when the last step finishes.
-Click the miniature or **Review** above the owner to test, edit or accept the build.
-Select the title to reveal the notes, construction steps and **Reject build**.
-If its owner is out of view, turn toward the character to see the pinned plan.
-The in-game board follows the same job.
-In **Try it**, test the parts, accept the build or reject it.
-Acceptance moves a linked quest to **Done!** and rejection returns it to **Ideas**.
-Plans, notes and outcomes stay in this browser for the current origin.
-Live progress and world changes last for the game session.
-The player batches four simulation steps per draw while the board is open.
+Use `sh bake-opening.sh` to generate a local opening for a changed Clearview build, then `sh test-opening.sh` to measure preview and playable times separately.
+The interactive server never accepts replacement preview packets.
+The cache key includes the world, simulation, worker, renderer and startup scripts.
 
 ## Tests
 
@@ -96,14 +62,12 @@ The following tests start the shared web server with the editor add-on on a temp
 | `node tests/tickets.mjs` | Live review, local persistence, ticket actions and responsive layouts |
 | `node tests/crew.mjs` | Assignment, review, test, edit and the shared prompt style |
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
-| `node tests/placement.mjs` | Point and Many |
+| `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |
+| `node tests/planner.mjs` | Character bindings, states and effects |
 | `node tests/viewport.mjs` | Worker cards, display resolution and placement rays at double canvas resolution before and after resize |
 | `node tests/ai.mjs` | Local model sessions, activity and two builds |
 | `sh life-test.sh` | Death sound and respawn |
 | `sh items-test.sh` | Pickup, activation and asset import |
 | `bash models-test.sh` | XML, binary and simulated ID import |
-
-Use `sh bake-opening.sh` and then `sh test-opening.sh` for the optional first-frame preview.
-Regular play uses the animated loader and skips the preview download.
 
 See [graphics](../docs/web-graphics.md) and [model imports](../docs/studio-models.md) for details.

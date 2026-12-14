@@ -4,10 +4,12 @@ The Clearview add-on runs on port 4173.
 The default command parser works offline.
 Switch AI on in the composer for Apple Foundation Models.
 Alma (Pixel in the editor) turns a request into one or two orders.
-Each available builder selects a recipe in a separate session.
-A mismatched recipe rejects the batch.
-Only four known recipe names can reach the simulation.
+Each assigned builder classifies one order in a separate inference session.
+A classification that conflicts with the object named in the order rejects the batch.
+The simulation accepts four build types from the planner, `bench`, `tree`, `lights` and `path`.
 Changes remain local to this game session.
+
+See the [control API input and output specification](../banana-harness.md#2-implemented-control-api) for field types, validation rules and HTTP responses.
 
 The expandable activity panel reports actual orders, choices, latency and failures.
 It does not display private reasoning.
@@ -36,6 +38,6 @@ The latter prints CARD followed by JSON.
 Pass that JSON as one quoted argument after the path to crew-hover.png to node validate.mjs in control.
 The validator samples five registered color regions, compares the Accept button bounds with the uploaded reference and checks projected dimensions.
 It does not claim full pixel equality.
-The native card has four recipe steps, smaller unboxed numerals, a schematic thumbnail and live builder state.
-Test it checks part names, sizes and positions against the recipe.
+The native card shows four construction steps, smaller unboxed numerals, a schematic thumbnail and live builder state.
+Test it compares part names, sizes and positions with the expected geometry for the selected build type.
 It does not run gameplay or physics tests.
