@@ -53,6 +53,8 @@ rook-scene      = { path = "../../engine/rook/crates/rook-scene", optional = tru
 rook-client     = { path = "../../engine/rook/crates/rook-client", optional = true }
 
 [features]
+# Keep the packet at authored detail for an offline bake and its matching player.
+offline-geometry = []
 types = ["dep:rook-types"]
 reflection = ["dep:rook-reflection"]
 terrain = ["dep:rook-terrain"]

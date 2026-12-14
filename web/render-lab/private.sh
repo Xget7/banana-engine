@@ -6,7 +6,7 @@ root=$PWD
 kind=$1
 label=$2
 case "$kind" in
-failures | direct | control | alpha | decal | frustum | angular | coarsest | settled | census | footprint) ;;
+failures | direct | control | alpha | decal | frustum | angular | coarsest | settled | census | footprint | shorter) ;;
 *)
   echo "unknown experiment" >&2; exit 2
   ;;
@@ -27,7 +27,7 @@ fi
   tar --exclude=engine/rook/target -cf - engine | tar -xf - -C "$src"
 )
 cp -R web/host/{.cargo,Cargo.*,shims,src} "$src/web/host/"
-cp -R web/{*.rs,*.toml,host.js,link.py,*.sh,draw,vendor,controls.luau,sample.*} "$src/web/"
+cp -R web/{*.rs,*.toml,host.js,link.py,*.sh,draw,mesh_lod,vendor,controls.luau,sample.*} "$src/web/"
 cp web/render-lab/seal.mjs "$src/web/render-lab/"
 cache="$root/out/render-lab/cargo-cache"
 mkdir -p "$cache"

@@ -37,13 +37,13 @@
 @@ -225,5 +225,5 @@
                  " lodScale {:.2} multiLevelMeshes {} particles {} particleCalls {} mainCalls {} shadowCalls {} effectsAndGuiCpuMs {:.3} lightsCpuMs {:.3} recordCpuMs {:.3}",
                  " samples {} renderScale {:.2} sceneSize {}x{} gpuFrameMs {} mapless {}",
--                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {}",
-+                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {} triangleCensus {:?}",
+-                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {} bundleHits {} bundleMisses {}",
++                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {} bundleHits {} bundleMisses {} triangleCensus {:?}",
              ),
              self.install,
 @@ -280,4 +280,5 @@
-             shadow_misses,
-             draws.main.mapless_draws,
+             self.renderer.bundle_counts().0,
+             self.renderer.bundle_counts().1,
 +            draws.main.census,
          )
      }

@@ -1,4 +1,15 @@
 include!("../../host.rs");
+#[cfg(feature = "baked-lod")]
+#[path = "../../mesh_lod/baked.rs"]
+mod baked;
+#[cfg(any(feature = "baked-lod", feature = "welded-mesh"))]
+#[path = "../../mesh_lod/eligible.rs"]
+mod eligible;
+#[cfg(feature = "welded-mesh")]
+#[path = "../../mesh_lod/welded.rs"]
+mod welded;
+#[cfg(any(feature = "baked-lod", feature = "welded-mesh"))]
+use rook_content::decode::mesh::Mesh;
 #[path = "../../wire.rs"]
 mod wire;
 use std::sync::{
@@ -6,6 +17,23 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 use wasm_bindgen::prelude::*;
+
+// Keep the private data tables out of the async initializer. Inlining
+// their byte arrays into multiple codegen units duplicates them in wasm.
+#[cfg(feature = "welded-mesh")]
+#[inline(never)]
+fn welds() -> Result<welded::Bank, String> {
+    static BYTES: &[u8] = include_bytes!(env!("ROOK_WELDED_MESHES"));
+    rmp_serde::from_slice(BYTES).map_err(|e| e.to_string())
+}
+
+#[cfg(feature = "baked-lod")]
+#[inline(never)]
+fn levels() -> Result<baked::Bank, String> {
+    static BYTES: &[u8] = include_bytes!(env!("ROOK_BAKED_LODS"));
+    rmp_serde::from_slice(BYTES).map_err(|e| e.to_string())
+}
+
 #[wasm_bindgen]
 pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
     std::panic::set_hook(Box::new(|e| {
@@ -47,6 +75,10 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
         rook_render::Antialiasing::Msaa4,
     );
     Ok(View {
+        #[cfg(feature = "welded-mesh")]
+        welds: welds()?,
+        #[cfg(feature = "baked-lod")]
+        levels: levels()?,
         renderer,
         surface,
         device,
@@ -66,6 +98,10 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
 use rook_render::{Camera, SceneChange};
 #[wasm_bindgen]
 pub struct View {
+    #[cfg(feature = "welded-mesh")]
+    welds: welded::Bank,
+    #[cfg(feature = "baked-lod")]
+    levels: baked::Bank,
     renderer: rook_render::Renderer,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -112,6 +148,17 @@ impl View {
 
     fn consume(&mut self, data: &[u8], present: Option<f32>) -> Result<usize, JsValue> {
         let packet: wire::Packet = rmp_serde::from_slice(data).map_err(|e| e.to_string())?;
+        #[cfg(any(feature = "baked-lod", feature = "welded-mesh"))]
+        let packet = {
+            let mut packet = packet;
+            for mesh in packet.frame.new_meshes_mut() {
+                #[cfg(feature = "baked-lod")]
+                self.levels.apply(mesh)?;
+                #[cfg(feature = "welded-mesh")]
+                self.welds.apply(mesh)?;
+            }
+            packet
+        };
         if let Some(install) = &packet.install {
             self.install = format!(
                 "head {} surfaces {} water {} brdf {}",
@@ -224,7 +271,7 @@ impl View {
                 " shadowSoftness {} mainTriangles {} shadowTriangles {} reducedSlots {} lodSavedTriangles {}",
                 " lodScale {:.2} multiLevelMeshes {} particles {} particleCalls {} mainCalls {} shadowCalls {} effectsAndGuiCpuMs {:.3} lightsCpuMs {:.3} recordCpuMs {:.3}",
                 " samples {} renderScale {:.2} sceneSize {}x{} gpuFrameMs {} mapless {}",
-                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {}",
+                " occludedInstances {} gpuDrivenDraws {} hlodGroups {} lightReferences {} shadowHits {} shadowMisses {} maplessDraws {} bundleHits {} bundleMisses {}",
             ),
             self.install,
             s.parts
@@ -279,6 +326,8 @@ impl View {
             shadow_hits,
             shadow_misses,
             draws.main.mapless_draws,
+            self.renderer.bundle_counts().0,
+            self.renderer.bundle_counts().1,
         )
     }
 }

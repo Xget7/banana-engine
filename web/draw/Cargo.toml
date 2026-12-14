@@ -11,6 +11,8 @@ glam="0.33"
 rook-render={path="../../engine/rook/crates/rook-render",features=["serde"]}
 serde={version="1",features=["derive"]}
 rmp-serde="1.3"
+blake3={version="1",optional=true}
+bytemuck={version="1",optional=true}
 wgpu={version="30",default-features=false,features=["webgpu","wgsl","fragile-send-sync-non-atomic-wasm"]}
 wasm-bindgen="=0.2.130"
 wasm-bindgen-futures="0.4"
@@ -22,4 +24,6 @@ crate-type=["cdylib"]
 
 [features]
 replay = []
+baked-lod = ["dep:blake3", "dep:bytemuck"]
+welded-mesh = ["dep:blake3", "dep:bytemuck"]
 mapless-lab = ["rook-render/mapless-lab"]

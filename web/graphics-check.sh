@@ -27,6 +27,21 @@ if [ "${GPU_DRIVEN:-0}" = 1 ]; then build_args+=(--features rook-render/gpu-driv
 if [ "${HLOD:-0}" = 1 ]; then build_args+=(--features rook-render/hlod-lab); fi
 if [ "${CLUSTERS:-0}" = 1 ]; then build_args+=(--features rook-render/clusters-lab); fi
 if [ "${SHADOW_CACHE:-0}" = 1 ]; then build_args+=(--features rook-render/shadow-cache-lab); fi
+if [ "${CHUNKS:-0}" = 1 ]; then build_args+=(--features rook-render/spatial-chunks-lab); fi
+if [ "${COMPACT_TRANSPARENCY:-0}" = 1 ]; then build_args+=(--features rook-render/compact-transparency-lab); fi
+if [ "${BUNDLES:-0}" = 1 ]; then build_args+=(--features rook-render/bundles-lab); fi
+if [ -n "${ROOK_BAKED_LODS:-}" ]; then
+  [[ "$ROOK_BAKED_LODS" = /* && -f "$ROOK_BAKED_LODS" ]] || {
+    echo "Expected an absolute mesh sidecar path" >&2; exit 1
+  }
+  build_args+=(--features baked-lod)
+fi
+if [ -n "${ROOK_WELDED_MESHES:-}" ]; then
+  [[ "$ROOK_WELDED_MESHES" = /* && -f "$ROOK_WELDED_MESHES" ]] || {
+    echo "Expected an absolute weld sidecar path" >&2; exit 1
+  }
+  build_args+=(--features welded-mesh)
+fi
 cargo build ${build_args[@]+"${build_args[@]}"} --offline --locked --manifest-path "$lab/draw/Cargo.toml" --release --target-dir "$PWD/target" --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir "$out" target/wasm32-unknown-unknown/release/draw.wasm
 cd "$out"
