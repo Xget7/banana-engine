@@ -4,6 +4,7 @@ import {spawn} from 'node:child_process';
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {inflateSync} from 'node:zlib';
+import {chromePath,chromeFlags} from './chrome.mjs';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 export const wait=ms=>new Promise(done=>setTimeout(done,ms));
 
@@ -43,7 +44,7 @@ export async function openTab({query='play',env={},node=[],early=[]}={}){
  const profile=mkdtempSync('./chrome-');
  // The browser has no use for a key: it is started without one, the server's own or a test's.
  const {ROBLOX_OPEN_CLOUD_API_KEY:_,...keyless}=process.env;
- const chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--window-size=1280,900','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--user-data-dir='+process.cwd()+'/'+profile,'about:blank'],{stdio:'ignore',env:keyless});
+ const chrome=spawn(chromePath,['--headless',...chromeFlags,'--window-size=1280,900','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--user-data-dir='+process.cwd()+'/'+profile,'about:blank'],{stdio:'ignore',env:keyless});
  // A process told to stop, once it is gone; one that takes more than five seconds is killed outright.
  const stop=child=>new Promise(gone=>{
   if(child.exitCode!==null||child.signalCode!==null)return gone();

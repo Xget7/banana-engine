@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {packageFile,packageIndex,relay,relayStats} from './relay.mjs';
 import {sync} from './sync.mjs';
 import {loadAddon} from './addon.mjs';
+import {chromePath,chromeFlags} from './chrome.mjs';
 const launched=process.cwd();
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
 const manual=process.argv.includes('--serve');
@@ -109,7 +110,7 @@ if(!manual){
  // SCALE: the display's pixels to each CSS pixel, as on a dense display; the browser's own otherwise. Emulating one
  // through the debugging port changes devicePixelRatio but not the pixels the page is drawn into.
  const scale=process.env.SCALE?['--force-device-scale-factor='+process.env.SCALE]:[];
- chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless','--window-size=1280,900',...scale,'--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--user-data-dir='+process.cwd()+'/'+profile,origin+'/?'+(process.argv[2]||'')],{stdio:['ignore','ignore','inherit'],env:keyless});
+ chrome=spawn(chromePath,['--headless',...chromeFlags,'--window-size=1280,900',...scale,'--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--user-data-dir='+process.cwd()+'/'+profile,origin+'/?'+(process.argv[2]||'')],{stdio:['ignore','ignore','inherit'],env:keyless});
  timer=setTimeout(()=>close(2),+process.env.TIMEOUT||60000);
  chrome.once('exit',()=>{rmSync(profile,{recursive:true,force:true,maxRetries:5});if(server.listening)close(3)});
 }
