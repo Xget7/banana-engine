@@ -107,6 +107,10 @@ impl View {
             ..Default::default()
         });
         self.renderer.adapt_web_detail();
+        // The scene drawn smaller while the GPU's frames take longer than
+        // the simulation's step, the GUI still at the canvas's size.
+        self.renderer
+            .adapt_render_scale(std::time::Duration::from_secs(1) / 60);
         self.renderer.set_time(time);
         let (width, height) = self.size;
         self.renderer.render(&view, width, height, &packet.camera);
@@ -145,7 +149,7 @@ impl View {
                 " trails {} wires {} bloom {} rays {} dof {} blur {} colorCorrection {}",
                 " shadowSoftness {} mainTriangles {} shadowTriangles {} reducedSlots {} lodSavedTriangles {}",
                 " lodScale {:.2} multiLevelMeshes {} particles {} particleCalls {} mainCalls {} shadowCalls {} effectsAndGuiCpuMs {:.3} lightsCpuMs {:.3} recordCpuMs {:.3}",
-                " samples {}",
+                " samples {} renderScale {:.2} sceneSize {}x{} gpuFrameMs {}",
             ),
             self.install,
             s.parts
@@ -186,6 +190,12 @@ impl View {
             times.lights.as_secs_f64() * 1000.0,
             self.renderer.record_time().as_secs_f64() * 1000.0,
             self.renderer.antialiasing().samples(),
+            self.renderer.render_scale(),
+            self.renderer.scene_size().0,
+            self.renderer.scene_size().1,
+            self.renderer
+                .gpu_frame_ms()
+                .map_or("none".to_owned(), |ms| format!("{ms:.2}")),
         )
     }
 }
