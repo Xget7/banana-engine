@@ -64,9 +64,14 @@ impl Upload for Mesh {
 
     fn upload(&self, pool: &mut MeshPool) -> GpuMesh {
         profiling::scope!("upload mesh");
+        let data = mesh::files::from_file(self);
+        #[cfg(feature = "distance-proxy-lab")]
+        if self.terrain.is_none() {
+            return mesh::proxy::upload(pool, data);
+        }
         GpuMesh {
             terrain: self.terrain.is_some(),
-            ..pool.add(&mesh::files::from_file(self))
+            ..pool.add(&data)
         }
     }
 }

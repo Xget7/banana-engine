@@ -32,6 +32,7 @@ naga.workspace = true
 visibility-lab = []
 prepared-visibility-lab = []
 projected-size-lab = ["prepared-visibility-lab"]
+distance-proxy-lab = ["projected-size-lab"]
 hierarchy-lab = ["visibility-lab"]
 # Independent experiments for fixed-input replay. No vendor selection.
 gpu-driven-lab = []

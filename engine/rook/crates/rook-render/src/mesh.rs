@@ -4,6 +4,8 @@
 mod adorn;
 pub(crate) mod files;
 mod head;
+#[cfg(feature = "distance-proxy-lab")]
+pub(crate) mod proxy;
 mod shapes;
 mod truss;
 

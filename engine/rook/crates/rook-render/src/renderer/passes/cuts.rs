@@ -107,6 +107,9 @@ impl Cuts {
         instances: impl ExactSizeIterator<Item = (Aabb, f32)> + Clone,
         canvases: &[(Rect, f32)],
     ) -> Vec<u32> {
+        if canvases.is_empty() {
+            return Vec::new();
+        }
         let n = instances.len();
         let distances: Vec<f32> = instances.clone().map(|(_, d)| d).collect();
         self.grid(view_proj, margin, instances.map(|(b, _)| b));

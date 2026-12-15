@@ -5,12 +5,13 @@ use super::{Aabb, OpaqueView, Range, cull};
 use crate::{Camera, Lighting, SHADOW_DISTANCE, ShadowView};
 use glam::Vec3;
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub(super) struct Slot {
     pub bounds: Aabb,
     pub casts: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Receivers {
     eye: Vec3,
     sun: Vec3,
@@ -50,16 +51,25 @@ impl OpaqueView<'_> {
         let batch = &self.batches.list[self.batches.order[k]];
         cull::visible_spans(run, move |at| {
             let slot = &batch.prepared[(at - batch.region.start) as usize];
-            self.view.sees(slot.bounds, self.margin)
-                && self.receivers.as_ref().is_none_or(|r| {
-                    // A cached map may be reused with a different camera position.
-                    slot.casts
-                        && (cfg!(feature = "shadow-cache-lab")
-                            || r.reached_by(slot.bounds, self.margin))
-                })
+            self.keeps(slot)
         })
     }
+
+    fn keeps(&self, slot: &Slot) -> bool {
+        self.view.sees(slot.bounds, self.margin)
+            && self.receivers.as_ref().is_none_or(|r| {
+                // A cached map may be reused with a different camera position.
+                slot.casts
+                    && (cfg!(feature = "shadow-cache-lab")
+                        || r.reached_by(slot.bounds, self.margin))
+            })
+    }
 }
+
+#[cfg(feature = "distance-proxy-lab")]
+mod selection;
+#[cfg(feature = "distance-proxy-lab")]
+pub(super) use selection::Selection;
 
 #[cfg(test)]
 mod tests {

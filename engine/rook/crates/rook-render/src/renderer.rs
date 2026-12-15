@@ -212,6 +212,9 @@ pub struct PassCounts {
     pub hlod_groups: u32,
     /// Instances inside the frustum rejected by the coverage pyramid.
     pub occluded_instances: u32,
+    /// Distant mesh instances using a reduced silhouette.
+    #[cfg(feature = "distance-proxy-lab")]
+    pub proxy_instances: u32,
 }
 
 impl Renderer {}

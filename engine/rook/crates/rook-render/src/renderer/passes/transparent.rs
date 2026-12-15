@@ -196,6 +196,8 @@ pub(crate) struct TransparentParts {
     moved: Vec<usize>,
     is_moved: Vec<bool>,
     drawn_for: Option<DrawnFor>,
+    #[cfg(feature = "distance-proxy-lab")]
+    screen: Option<crate::batch::cull::Footprint>,
     runs: Vec<TransparentRun>,
     /// Per slot: whether the last view reached it, and whether it's in
     /// `order`.
@@ -220,6 +222,14 @@ pub(crate) struct TransparentParts {
 }
 
 impl TransparentParts {
+    #[cfg(feature = "distance-proxy-lab")]
+    pub(crate) fn set_screen(&mut self, screen: crate::batch::cull::Footprint) {
+        if self.screen != Some(screen) {
+            self.drawn_for = None;
+            self.screen = Some(screen);
+        }
+    }
+
     pub(crate) fn clear(&mut self) {
         *self = Self {
             buffer: self.buffer.take(),
@@ -246,8 +256,25 @@ impl TransparentParts {
     }
 
     pub(crate) fn set(&mut self, t: usize, entry: u32, part: &PartInstance, instance: Instance) {
-        self.slots[t] = Some(Entry::new(entry, part, instance));
-        self.relook = true;
+        let next = Entry::new(entry, part, instance);
+        #[cfg(feature = "distance-proxy-lab")]
+        {
+            // A change of tint or transform need not invalidate the sort
+            // and draw metadata of every transparent part.
+            self.relook |= self.slots[t].is_none_or(|old| {
+                old.entry != next.entry
+                    || old.key != next.key
+                    || old.passes != next.passes
+                    || old.image != next.image
+                    || old.on_top != next.on_top
+            });
+            self.mark_changed(t);
+        }
+        #[cfg(not(feature = "distance-proxy-lab"))]
+        {
+            self.relook = true;
+        }
+        self.slots[t] = Some(next);
     }
 
     /// The part in slot `t` moved to where `part` is, its look the same.
@@ -256,13 +283,19 @@ impl TransparentParts {
             e.position = part.position;
             e.instance = e.instance.placed(part);
             e.world = e.instance.world_box();
-            if !std::mem::replace(&mut self.is_moved[t], true) {
-                self.moved.push(t);
-            }
+            self.mark_changed(t);
+        }
+    }
+
+    fn mark_changed(&mut self, t: usize) {
+        if !std::mem::replace(&mut self.is_moved[t], true) {
+            self.moved.push(t);
         }
     }
 
     pub(crate) fn vacate(&mut self, t: usize) {
+        #[cfg(feature = "distance-proxy-lab")]
+        self.mark_changed(t);
         self.slots[t] = None;
         self.free.push(t);
         self.relook = true;
@@ -310,7 +343,8 @@ impl TransparentParts {
         self.drawn_for = Some(drawn_for);
         let relook = std::mem::take(&mut self.relook);
         let moved = std::mem::take(&mut self.moved);
-        self.reorder(camera, view, margin, view_changed || relook, &moved);
+        let all = view_changed || (relook && !cfg!(feature = "distance-proxy-lab"));
+        self.reorder(camera, view, margin, all, &moved);
         let same = !relook
             && self.order.len() == self.previous.len()
             && (self.order.iter().zip(&self.previous)).all(|(a, b)| a.slot == b.slot);
@@ -339,9 +373,13 @@ impl TransparentParts {
     ) {
         let slots = &self.slots;
         let sees = |t: usize| {
-            slots[t]
-                .as_ref()
-                .is_some_and(|e| view.sees(e.world, margin))
+            slots[t].as_ref().is_some_and(|e| {
+                #[cfg(feature = "distance-proxy-lab")]
+                if !e.water && !e.on_top && self.screen.is_some_and(|p| p.tiny(e.world)) {
+                    return false;
+                }
+                view.sees(e.world, margin)
+            })
         };
         if all {
             for (t, seen) in self.seen.iter_mut().enumerate() {
@@ -766,5 +804,16 @@ mod tests {
         t.moved(slots[0], &at(20.0));
         assert_eq!(upload(&mut t, Vec3::new(0.0, 10.0, 41.0)), 3);
         assert_eq!(entries(&t), [1, 2, 0], "the moved part is nearest now");
+        let stationary = Vec3::new(0.0, 10.0, 41.0);
+        t.set(slots[2], 2, &at(100.), r.instance(&at(100.)));
+        upload(&mut t, stationary);
+        assert_eq!(entries(&t), [1, 0]);
+        t.vacate(slots[1]);
+        upload(&mut t, stationary);
+        assert_eq!(entries(&t), [0]);
+        assert_eq!(t.occupy(3, &at(-5.), r.instance(&at(-5.))), slots[1]);
+        t.moved(slots[2], &at(0.));
+        upload(&mut t, stationary);
+        assert_eq!(entries(&t), [3, 2, 0]);
     }
 }

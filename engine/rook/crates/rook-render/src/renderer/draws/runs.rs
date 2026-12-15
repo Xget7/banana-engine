@@ -105,6 +105,11 @@ pub(crate) struct Runs {
 }
 
 impl Runs {
+    #[cfg(feature = "distance-proxy-lab")]
+    pub(crate) fn enable_proxies(&mut self) {
+        self.detail.proxies = true;
+    }
+
     /// Only this prefix of the main pass uses the opaque pool. In particular,
     /// decals and transparent draws can have the same instance numbers.
     #[cfg(feature = "gpu-driven-lab")]
@@ -178,11 +183,21 @@ impl Renderer {
         groups: Option<&crate::batch::Batch>,
         picked: impl Fn(u32) -> (u32, Aabb),
     ) {
-        if mesh.levels.len() == 1 {
+        #[cfg(feature = "distance-proxy-lab")]
+        let has_proxy = runs.detail.proxies && mesh.proxy.is_some() && pipe != Pipe::OnTop;
+        #[cfg(not(feature = "distance-proxy-lab"))]
+        let has_proxy = false;
+        if mesh.levels.len() == 1 && !has_proxy {
             self.push_draw(runs, (pipe, source), mesh, key, 0, instances);
             return;
         }
         let view = runs.detail;
+        #[cfg(feature = "distance-proxy-lab")]
+        let view = {
+            let mut current = view;
+            current.proxies = has_proxy;
+            current
+        };
         let grouped = self
             .detail
             .spans(&view, mesh, instances, groups, picked, |level, span| {
@@ -230,6 +245,10 @@ impl Renderer {
         runs.counts.triangles += indices.len() as u64 / 3 * instances.len() as u64;
         if level > 0 {
             let slots = instances.len() as u64;
+            #[cfg(feature = "distance-proxy-lab")]
+            if level == mesh.levels.len() {
+                runs.counts.proxy_instances += instances.len() as u32;
+            }
             runs.counts.reduced_instances += slots;
             let skipped = mesh.level(0).len().saturating_sub(indices.len());
             runs.counts.triangles_saved += skipped as u64 / 3 * slots;

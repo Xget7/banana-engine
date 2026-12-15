@@ -45,6 +45,8 @@ pub(crate) struct Batch {
     entries: Vec<u32>,
     #[cfg(feature = "prepared-visibility-lab")]
     prepared: Vec<prepared::Slot>,
+    #[cfg(feature = "distance-proxy-lab")]
+    selection: prepared::Selection,
     /// A box like [`Batches::bounds`] per run of `CULL_SLOTS` slots, so a pass can
     /// skip the runs out of its view. Widened and worked out afresh with
     /// `bounds`.
@@ -177,6 +179,10 @@ impl Batches {
                 bounds: world,
                 casts: instance.casts_shadow(),
             };
+            #[cfg(feature = "distance-proxy-lab")]
+            if b.prepared.get(slot as usize) != Some(&record) {
+                b.selection.invalidate();
+            }
             if slot as usize == b.prepared.len() {
                 b.prepared.push(record);
             } else {
@@ -227,6 +233,8 @@ impl Batches {
                     entries: Vec::new(),
                     #[cfg(feature = "prepared-visibility-lab")]
                     prepared: Vec::new(),
+                    #[cfg(feature = "distance-proxy-lab")]
+                    selection: Default::default(),
                     chunks: Vec::new(),
                     #[cfg(feature = "hlod-lab")]
                     complete: Vec::new(),

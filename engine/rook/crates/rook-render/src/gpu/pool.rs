@@ -99,6 +99,8 @@ pub(crate) struct GpuMesh {
     pub(crate) levels: Box<[Range<u32>]>,
     /// How many of `levels` the file counts as high quality.
     pub(crate) high_quality: usize,
+    #[cfg(feature = "distance-proxy-lab")]
+    pub(crate) proxy: Option<Range<u32>>,
     /// The mesh's bounds in its own units.
     pub(crate) bounds: (Vec3, Vec3),
 }
@@ -106,6 +108,12 @@ pub(crate) struct GpuMesh {
 impl GpuMesh {
     /// Level `level`'s indices, or the coarsest's past the last.
     pub(crate) fn level(&self, level: usize) -> Range<u32> {
+        #[cfg(feature = "distance-proxy-lab")]
+        if level == self.levels.len()
+            && let Some(proxy) = &self.proxy
+        {
+            return proxy.clone();
+        }
         self.levels[level.min(self.levels.len() - 1)].clone()
     }
 }
@@ -290,6 +298,8 @@ impl MeshPool {
             indices: 0..0,
             levels: std::iter::once(0..0).collect(),
             high_quality: 1,
+            #[cfg(feature = "distance-proxy-lab")]
+            proxy: None,
             bounds,
         };
         let most = page_bytes(&self.device);
@@ -361,6 +371,8 @@ impl MeshPool {
             vertices: v..v + vertices,
             indices: i..i + indices,
             high_quality: usize::from(data.levels.high_quality).clamp(1, levels.len()),
+            #[cfg(feature = "distance-proxy-lab")]
+            proxy: None,
             levels,
             bounds,
         }

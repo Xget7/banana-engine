@@ -168,6 +168,10 @@ impl Renderer {
         if std::mem::take(&mut self.pool.shadow_dirty) || self.world.opaque.has_changes() {
             self.shadow_cache.invalidate();
         }
+        #[cfg(feature = "distance-proxy-lab")]
+        self.world
+            .transparent
+            .set_screen(crate::batch::cull::Footprint::new(view_proj, height));
         let transparent_runs = {
             profiling::scope!("upload instances");
             self.upload_instances(&mut encoder, camera, &view, margin)
@@ -505,6 +509,10 @@ impl Renderer {
         let mut main_runs = Runs::seen_from(detail);
         #[cfg(feature = "projected-size-lab")]
         {
+            #[cfg(feature = "distance-proxy-lab")]
+            {
+                main_runs.enable_proxies();
+            }
             main_runs.footprint = Some(crate::batch::cull::Footprint::new(view_proj, _height));
         }
         let world = &self.world;
@@ -639,6 +647,8 @@ impl Renderer {
                 k,
             );
         }
+        #[cfg(feature = "distance-proxy-lab")]
+        let layers = world.layers.opaque_view(view, margin);
         for k in (0..layers_seen.len()).filter(|&k| layers_seen[k]) {
             let (key, instances, chunks, z) = world.layers.draw(k);
             let Some(mesh) = self.meshes.get(&key.shape) else {
@@ -651,6 +661,13 @@ impl Renderer {
             };
             let source = Source::Layers;
             let picked = |at| world.layers.picked(k, at);
+            #[cfg(feature = "distance-proxy-lab")]
+            if runs.footprint.is_some() && coverage.is_none() {
+                layers.selected(k, runs.footprint.filter(|_| !mesh.terrain), |span| {
+                    self.push_draws(runs, pipe, source, mesh, key, span, None, picked);
+                });
+                continue;
+            }
             for run in seen_runs(view, chunks, CULL_SLOTS, margin, instances) {
                 self.push_visible(
                     runs,
@@ -726,6 +743,17 @@ impl Renderer {
             return;
         };
         let picked = |at| world.opaque.picked(k, at);
+        #[cfg(feature = "distance-proxy-lab")]
+        if (runs.footprint.is_some() || pipe == Pipe::Shadow) && coverage.is_none() {
+            visible.selected(k, runs.footprint.filter(|_| !mesh.terrain), |span| {
+                #[cfg(feature = "shadow-cache-lab")]
+                if pipe == Pipe::Shadow && mesh.animated_shadow {
+                    runs.animated_shadow = true;
+                }
+                self.push_draws(runs, pipe, Source::Opaque, mesh, key, span, None, picked);
+            });
+            return;
+        }
         let spans = visible.runs(k);
         #[cfg(feature = "prepared-visibility-lab")]
         let spans = spans.flat_map(|run| visible.prepare(k, run));
@@ -764,6 +792,11 @@ impl Renderer {
         picked: impl Fn(u32) -> (u32, Aabb),
         (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
     ) {
+        #[cfg(feature = "distance-proxy-lab")]
+        if source == Source::Transparent && runs.footprint.is_some() && coverage.is_none() {
+            self.push_draws(runs, pipe, source, mesh, key, run, groups, picked);
+            return;
+        }
         let prepared = cfg!(feature = "prepared-visibility-lab") && source != Source::Opaque;
         let projected =
             cfg!(feature = "projected-size-lab") && pipe != Pipe::Shadow && !mesh.terrain;

@@ -139,11 +139,19 @@ fn prepared_slots_follow_relocation_motion_and_reuse_without_mixing_passes() {
                 ShadowView::fit(&eye, 1., Vec3::Y),
             );
         }
-        pass.runs(0)
+        let direct = pass
+            .runs(0)
             .flat_map(|r| pass.prepare(0, r))
             .flatten()
             .map(|i| pool.picked(0, i).0)
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        #[cfg(feature = "distance-proxy-lab")]
+        for _ in 0..2 {
+            let mut cached = Vec::new();
+            pass.selected(0, None, |r| cached.extend(r.map(|i| pool.picked(0, i).0)));
+            assert_eq!(cached, direct);
+        }
+        direct
     };
     pool.refit();
     assert_eq!(entries(&pool, false), [0, 1]);

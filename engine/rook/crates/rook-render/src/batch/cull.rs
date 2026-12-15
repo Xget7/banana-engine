@@ -163,7 +163,7 @@ pub(crate) fn visible_spans(
 /// Main camera only. Shadow casters, terrain, UI and viewport worlds keep
 /// their own visibility rules. Use the output height even at reduced scale.
 #[cfg(feature = "projected-size-lab")]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Footprint {
     depth: Vec4,
     units_per_pixel: f32,
