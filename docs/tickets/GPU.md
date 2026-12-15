@@ -21,6 +21,8 @@ No vendor name selects a path, and a technique with no eligible work has no perf
 | [GPU-010](../web/bananaengine-geometry.md#transparent-shaders) | Shaders | Held | Compact transparent stage interface | Same eligible draws, pixels and GPU timing |
 | [GPU-011](../web/bananaengine-gameplay.md#isolating-material-sampling) | Shaders | Held | Constant sample indices, packed channels and early exits | Live frame gaps, equal sampling and exact images |
 | [GPU-012](../web/bananaengine-gameplay.md#gameplay-on-both-backends) | Integration | Held | Live player on both GPU backends | CPU phases, queue pressure, camera and quality scales |
+| [GPU-013](../web/bananaengine-transparency.md#fragment-shading) | Shaders | Held | Fixed-pattern transparent materials | Paired live pass time, exact replay hashes and frame gaps |
+| [GPU-014](../web/bananaengine-transparency.md#instance-uploads) | Integration | Held | Trim unchanged transparent uploads | Byte equality, upload volume and live frame gaps |
 
 ## GPU-001
 

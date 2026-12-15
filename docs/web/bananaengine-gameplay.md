@@ -6,6 +6,8 @@ Missing assets and long frame gaps prevent promotion.
 Keep the experiments private until the [release gate](../web-render-loop.md) and live checks pass.
 The [geometry guide](bananaengine-geometry.md) covers the offline pipeline, controls and fixed-input measurements.
 
+See [tiled transparency on the M4 Pro](bananaengine-transparency.md) for the subsequent shader and upload trials.
+
 ## Gameplay on both backends
 
 The follow-up runs use the same fixture and an isolated relay cache of asset payloads and unsigned lookup records.

@@ -217,3 +217,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Profile the live spawn camera, make pipeline omissions diagnostic only and test constant indices, early alpha exit and worker overlap in disposable copies.
   The [live results](../docs/web/bananaengine-gameplay.md#gameplay-on-both-backends) distinguish GPU windows, CPU draw time and actual draw gaps.
   Keep the shared player unchanged.
+- GPU-013 and GPU-014, Codex, 2026-12-14.
+  The [M4 Pro investigation](../docs/web/bananaengine-transparency.md) compares the same draw order with general and specialized fragment entry points.
+  A separate flag limits writes to the changed span of sorted transparent instances.
+  Both experiments retain the existing packet and player interface.
+  No shared build files changed.

@@ -1,0 +1,157 @@
+# BananaEngine transparency on Apple silicon
+
+**Held for frame time and incomplete content.**
+The two experiments in `e100ae6` are independent.
+Neither selects a GPU vendor or changes the installed player.
+The [previous experiments](bananaengine-gameplay.md#isolating-material-sampling) describe the constant-index sampling control.
+
+## Fragment shading
+
+The M4 Pro ran Chrome 158 on WebGPU over Metal.
+In a diagnostic that kept the draws but replaced the main material, decal and glass shaders with constant color, the main pass took a median 5.77 ms.
+That deliberately incorrect picture bounds the cost of the remaining work.
+It also lets the compiler remove unused interpolants, so the difference includes vertex output work.
+
+The control's last eleven seconds of system-wide AGX counters showed median renderer utilization of 99% and tiler utilization of 10%.
+The split-scene counter stayed at zero.
+These samples support the fragment timing diagnosis but cannot identify a register spill or attribute other processes' work to this tab.
+Apple describes [dynamic register allocation](https://developer.apple.com/videos/play/tech-talks/111375/) and [profiling occupancy](https://developer.apple.com/videos/play/tech-talks/111374/).
+No per-shader occupancy or spill counters were captured here.
+
+The [pass selector](../../engine/rook/crates/rook-render/src/renderer/passes/transparent.rs) separates lit file meshes with tiled maps by the same pattern stored on the instance.
+The mesh has to be resident before the renderer can exclude terrain.
+Glass, water, force fields, unlit objects, surface patterns, mesh UV materials and draws on top retain their existing paths.
+The [fragment entry points](../../engine/rook/crates/rook-render/src/shaders/parts.wgsl) share projection, normal perturbation, texture gradients, tint, lighting and blending with the general shader.
+A fixed pattern makes the number of texture taps predictable and excludes unused material branches.
+No alpha threshold, texture substitution or distance limit is added.
+
+The [paired probe](../../web/render-lab/tiled.mjs) substitutes only the general fragment entry point for control frames in the same tab.
+It alternates the order of 24 pairs after a ten-second quiet window.
+The paired shader trial at spawn issued 929 specialized draw commands in its first measured frame.
+Count calls at the WebGPU boundary.
+In wgpu 30.0.2 the web backend expands a multi-draw into individual indexed indirect commands.
+The probe rejects a change of camera position or render settings, missing timestamps and empty treatment groups.
+Simulation and animated objects continue to advance between measurements.
+
+| Live main pass, 24 pairs | General p50 | Specialized p50 | Median paired saving | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Exclude terrain and fix the tile pattern | 122.03 ms | 78.91 ms | 41.68 ms | 22 |
+| Also specialize map, glass, surface and adornment branches | 126.62 ms | 59.05 ms | 66.78 ms | 24 |
+
+The final trial's p95 was 173.87 ms for the control and 85.92 ms for the specialized shader.
+A paired saving uses the difference inside each pair.
+These numbers measure intact main passes and exclude other GPU passes, simulation, presentation and the wait for completion callbacks.
+
+## Where the work remains
+
+A diagnostic replaced color writes with additive coverage counters in the four channels of the floating-point scene target.
+It kept depth tests and resolved the four samples before readback.
+At 640 × 407, 16,302 of 260,480 pixels received tiled transparency.
+The maximum was 174 layers at a pixel and the 99th percentile across the screen was 22.75.
+Fractional counts reflect partial MSAA coverage.
+These numbers measure coverage after depth testing and exclude helper invocations.
+
+| Filtered base texture alpha times part opacity | Share of tiled coverage |
+| --- | ---: |
+| Zero | 3.1% |
+| Above zero and below 0.002 | 16.0% |
+| 0.002 to below 0.05 | 32.8% |
+| At least 0.05 | 48.1% |
+
+About 77% of tiled coverage was within 300 studs.
+The scopes for an exact zero-alpha shortcut and for distant mesh simplification are therefore limited.
+Dropping small nonzero contributions would change blending.
+
+In a separate eight-round screen, the median intact main pass was 60.36 ms.
+Replacing material shading with a base image and PBR on the interpolated normal took 14.32 ms.
+Keeping mapped materials but substituting a simple output for final PBR took 27.23 ms.
+Flat outputs took 5.60 ms.
+These substitutions change the picture, can eliminate upstream work and cannot be added together.
+
+For a CPU diagnostic, the regular, tiled, mapless and image fragment entries returned the interpolated color.
+At 1280 × 813 the real player then averaged 60.00 FPS over 839 intervals with a 7.27 ms final GPU window.
+The p95 gap was still 21.7 ms.
+Requesting the next batch during drawing with the [overlap experiment](../../web/render-lab/experiments/overlap.patch) averaged 60.01 FPS over 844 intervals with a 28.6 ms p95 gap.
+One representative steady packet carried 511,632 bytes with 446 changed parts, 432 moves, five GUI places and 39 lights.
+Neither diagnostic qualifies as a playable result.
+
+## Instance uploads
+
+A separate upload trace compared the sorted transparent buffer at 134 sampled intervals.
+Each comparison found 87 changed records among 8,817, spanning 722 positions.
+The shader experiment leaves order unchanged.
+The [upload experiment](../../engine/rook/crates/rook-render/src/renderer/passes/transparent.rs) compares each destination's bytes when rebuilding the list, including repeated passes and recycled slots.
+One write covers the first through last changed instance, including gaps.
+A replacement GPU buffer always receives the whole active range.
+
+At spawn, median transparent bytes written fell from 1,304,916 to 106,856 per drawn frame.
+Median bytes across all buffer writes fell from 1,581,380 to 383,360 and CPU time in those writes fell from 0.4 to 0.1 ms.
+The change in gameplay FPS was too small to attribute to the upload experiment.
+
+## Live gameplay
+
+These local-cache runs used the same camera position near (321.45, 429.78, 2511.45) and the same authored simulation.
+Each ended with 178,830 parts, 1,970 meshes, 1,899 lights and 150 failed requests out of 3,215.
+The cache differs from the sanitized cross-device comparison.
+The adaptive scene was 640 × 407 with 4× MSAA, a 0.50 render scale and a 0.70 LOD scale.
+GPU time here is the final 30-frame window reported by the renderer.
+The FPS column uses elapsed gameplay time after warmup.
+The simulation can step at 60 Hz while the player renders much more slowly.
+
+| Build | Drawn FPS | p95 gap | GPU window | Gaps within 16.67 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Constant-index control | 8.88 | 156.1 ms | 102.89 ms | 0/124 |
+| Fixed pattern and terrain exclusion | 11.76 | 134.5 ms | 81.79 ms | 0/165 |
+| Specialized shader | 16.11 | 99.6 ms | 62.91 ms | 0/226 |
+| Specialized shader and trimmed uploads | 16.14 | 99.0 ms | 61.41 ms | 0/227 |
+| Closing constant-index control | 8.53 | 168.2 ms | 112.66 ms | 0/120 |
+
+The separate `sharp` run forced 1280 × 813 at 4× MSAA with the same adaptive 0.70 LOD scale.
+The combined build drew 10.28 FPS with a 128.6 ms p95 gap, a 96.40 ms final GPU window and zero of 144 gaps within budget.
+The full-resolution live result excludes any claim that the adaptive run represents native-resolution performance.
+
+## Image gate
+
+The first standalone shader reached 18.93 FPS but changed 25 of 72 replay hashes.
+In each of six inspected mismatches, one pixel changed by one channel step.
+That version was rejected.
+The shared shader implementation, with and without upload trimming, matched repeated control hashes, geometry and settings at all 72 recorded views at 1280 × 812, 4× MSAA and unit render and LOD scales.
+The earlier fixed-pattern shader with trimmed uploads also matched.
+This route cannot certify every camera or the missing assets.
+
+## Reproduction
+
+Prepare the authored simulation, recording and vertex table with the [geometry pipeline](bananaengine-geometry.md#offline-geometry).
+Use fresh output names and run the tabs serially.
+The first loop builds normal players from the same snapshot.
+The second set of builds drains uploads and completes lighting work for repeatable image checks.
+
+```bash
+set -eu
+export SIM="$PWD/out/banana/authored" ROOK_WELDED_MESHES="$PWD/out/banana/prepared/vertices.msgpack"
+export HIERARCHY=1 MAPLESS=1 CHUNKS=1
+unset TILED TRIM_UPLOADS REPLAY
+bash web/render-lab/private.sh taps material-test
+src="$PWD/out/render-lab/material-test/source"
+for arm in control tiled both; do
+  case "$arm" in
+    control) export TILED=0 TRIM_UPLOADS=0 ;;
+    tiled) export TILED=1 TRIM_UPLOADS=0 ;;
+    both) export TILED=1 TRIM_UPLOADS=1 ;;
+  esac
+  export DRAW="$PWD/out/banana/material-$arm"
+  bash "$src/web/graphics-check.sh" "$DRAW"
+  STABLE_CONTENT=1 RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview "material-$arm" 1
+done
+node web/render-lab/live-passes.mjs material-pairs tiled
+QUERY='play&sharp' STABLE_CONTENT=1 RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview material-sharp 1
+unset DRAW TILED TRIM_UPLOADS
+bash web/render-lab/private.sh settled material-reference material-test
+settled="$PWD/out/render-lab/material-reference/source"
+REPLAY=1 TILED=1 bash "$settled/web/graphics-check.sh" "$PWD/out/render-lab/material-tiled"
+REPLAY=1 TILED=1 TRIM_UPLOADS=1 bash "$settled/web/graphics-check.sh" "$PWD/out/render-lab/material-both"
+IMAGES=1 node web/render-lab/bench.mjs authored material-images material-reference material-tiled material-both
+```
+
+Read `comparison` in the paired report and `render.steady.transparentBytes` in each live report.
+The full [promotion gate](../web-render-loop.md) still applies.
