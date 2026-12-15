@@ -38,16 +38,18 @@ The shared files are draw.js, draw_bg.wasm, draw.d.ts and draw_bg.wasm.d.ts, and
 4. `look` needs a warm relay cache, so run it twice before calling it a failure.
    `manual`'s first frame ranges from 1558 to 2509 ms on one build, so it is noise, not a result.
 
-4173 serves web/ without a cache, with Clearview as its add-on (player/start-city.sh, `ADDON=../player`; log ../out/serve.log), so a publish is live at the user's next reload.
+The default port for player/start-city.sh is 4173 (`ADDON=../player`, log ../out/serve.log).
+The server reads web/ from the checkout where it started.
+Check its working directory before reporting a live update.
 4174 is retired.
 
 ## Live
 
-- The installed renderer uses `draw_bg.wasm` at `7207576a0101654b` and `draw.js` at `3489cd1db7e9635c`.
+- The installed renderer uses `draw_bg.wasm` at `ddb5e0489d51432f` and `draw.js` at `367f42244dea1c08`.
 - The installed simulation uses `browser.wasm` at `ec8598fde45d37c5`.
-- The shared suite log for this pair is `../out/banana/adaptive-suite.log`.
-- Restore all seven generated files together from `graphics-before-banana/` for rollback.
-  That backup contains simulation `ec8598fde45d37c5` and renderer `d904027169e671a5`.
+- The shared suite log for this pair is `../out/banana/occlusion-suite.log`.
+- Restore all seven generated files together from `graphics-before-occlusion/` for rollback.
+  That backup contains simulation `ec8598fde45d37c5` and renderer `7207576a0101654b`.
 - The private upload-draining renderer under `../out/render-lab/` is for measurement only.
 
 ## Known gaps
@@ -263,3 +265,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Preserve shadow draws, LOD history and the installed player.
   The [72-view replay](../docs/web/visibility.md#matched-replay-results) saved 26.5% of camera triangles with exact RGBA and unchanged shadow counts.
   The recording has missing content.
+- Browser occlusion rollout, Codex, 2026-12-15.
+  Test the camera depth hierarchy and transparent fragment specialization against the ordinary renderer without a baked mesh bank.
+  Plan to install the verified renderer with the existing simulation and restore the backup on repeated suite failure.
+  The player interface, wire format and server remain unchanged.
+  Installed draw `ddb5e0489d51432f` with simulation `ec8598fde45d37c5` in this checkout.
+  All 27 shared checks passed in `../out/banana/occlusion-suite.log`.
+  Port 4173 served a separate checkout at verification time.
+  See [the matched replay and GPU probes](../docs/web/visibility.md#player-settings) for image equality, frame timings and missing content.

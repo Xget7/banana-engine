@@ -4,7 +4,7 @@ Part of the [December 2026 measurements](../web-render-diagnostics.md).
 Run commands from the repository root with fresh labels in a private lab.
 
 The [interactive rendering notes](../web-graphics.md#interactive-rendering) describe the queue and resolution policy.
-See the [visibility experiment](visibility.md) for the separate prototype.
+See [camera occlusion](visibility.md) for the current web renderer and its controls.
 Run the live probe with the regular build on a quiet host, one Chrome profile at a time.
 Keep videos off for timings.
 The control and candidate use the same player, offline cache and world with different renderer binaries.
@@ -55,4 +55,5 @@ The second prototype includes depth-tested layers and transparent geometry.
 Its BananaEngine run had competing browser activity and cannot support a timing comparison.
 In the small-world pair (`banana-small-compare2`), frame 71 differed at 31 pixels by at most one channel level.
 The control has exhibited this variation before.
-The ordinary gate still holds these builds and the visibility feature stays off by default.
+The ordinary gate held these prototypes.
+See the [current player results](visibility.md#player-settings) for the subsequent hierarchical implementation.

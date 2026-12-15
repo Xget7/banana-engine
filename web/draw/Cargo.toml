@@ -23,6 +23,8 @@ getrandom04={package="getrandom",version="0.4",features=["wasm_js"]}
 crate-type=["cdylib"]
 
 [features]
+# Ordinary player builds. Explicit lab variants select their own renderer features.
+default = ["rook-render/hierarchy-lab", "rook-render/tiled-transparency-lab"]
 replay = []
 distance-proxy-lab = ["rook-render/distance-proxy-lab"]
 fixed-detail-lab = []

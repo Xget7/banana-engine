@@ -52,6 +52,9 @@ if [ -n "${ROOK_WELDED_MESHES:-}" ]; then
   }
   build_args+=(--features welded-mesh)
 fi
+# With no variant flags this must match draw.sh. A replay control or a
+# single-feature experiment must not silently inherit the player switches.
+if [ "${#build_args[@]}" -gt 0 ]; then build_args+=(--no-default-features); fi
 # Cargo drops its lock before bindgen reads draw.wasm. Hold the same
 # open descriptor through packaging, including builds sharing a symlinked target.
 mkdir -p target

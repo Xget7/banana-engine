@@ -1,10 +1,10 @@
-# Visibility experiment
+# Camera occlusion in the web player
 
 [Hierarchical Z-Buffer Visibility](https://www.cs.princeton.edu/courses/archive/spr01/cs598b/papers/greene93.pdf) combines object and image space rejection.
 The [SIGGRAPH GPU-driven pipelines presentation](https://advances.realtimerendering.com/s2015/aaltonenhaar_siggraph2015_combined_final_footer_220dpi.pdf#page=20) motivates rejecting instances before expanding draw lists.
 [GPU Gems 2, chapter 6](https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-6-hardware-occlusion-queries-made-useful) describes the cost of synchronously waiting on visibility queries.
 
-This prototype reuses Rook's bounding hierarchy and uses one CPU coverage grid, rebuilt from the current view.
+The web player reuses Rook's bounding hierarchy and builds a CPU coverage grid from the current view.
 It has no GPU query dependency or previous-frame visibility cache.
 For worlds above 10,000 entries, the camera projects inset rectangles inside opaque blocks onto a 256 × 144 grid.
 It excludes blocks that cross the near plane, grow or face the camera in the shader, or fail the camera's size test.
@@ -44,7 +44,9 @@ Rebuild the grid every frame so camera cuts and moving doors need no cache inval
 See the [matched 72-view test](../../web/render-lab/visibility/README.md#camera-occlusion) to isolate occlusion from frustum rejection.
 The older comparison below also changes dense mesh frustum tests, including those in the shadow pass.
 
-The feature stays off in the normal build.
+The ordinary web build enables hierarchical visibility and the tiled transparency shader.
+Explicit experiment flags in `graphics-check.sh` start from the original control so single-feature tests stay independent.
+The commands below reproduce the older flat grid trial.
 Use fresh labels and a quiet host with the [offline replay fixtures](../web-render-loop.md) from the repository root.
 
 ```sh
@@ -77,3 +79,59 @@ Median wall times were 99.8, 99.3, 99.0 and 100.6 ms respectively.
 Median CPU submission times were 4.7, 5.9, 6.0 and 4.9 ms.
 This small wall time difference and higher submission cost do not establish a gameplay speedup.
 The first timing series had competing browser activity and was discarded.
+
+## Player settings
+
+The `active01-images` run repeated the 72 views without a baked mesh bank.
+It used the original renderer, hierarchical visibility, visibility with the [tiled shader](bananaengine-transparency.md#fragment-shading), then the original renderer again.
+All four runs had identical RGBA at every step and the same 110 failed jobs.
+The original averaged 20,535,510 main triangles, compared with 9,348,819 for each candidate.
+That 54.47% reduction includes individual frustum tests for dense meshes.
+Those tests also reduced shadow submissions from 10,341,575 to 2,056,428 on average.
+The camera depth grid never rejects a shadow caster.
+Both candidates had the same geometry counts and averaged 1,648 rejected camera slots per frame.
+The recording remains diagnostic because of the missing content.
+
+Use fresh labels to reproduce the comparison and time the player at spawn.
+
+```sh
+bash web/render-lab/private.sh settled old
+HIERARCHY=1 bash web/render-lab/private.sh control depth old
+HIERARCHY=1 TILED=1 bash web/render-lab/private.sh control combined old
+IMAGES=1 node web/render-lab/bench.mjs bananaengine-raw player-images old depth combined
+bash web/graphics-check.sh "$PWD/out/render-lab/current-player/player"
+export DRAW="$PWD/out/render-lab/current-player/player"
+node web/render-lab/live-passes.mjs current-materials materials
+node web/render-lab/live-passes.mjs current-tiled tiled
+bash web/render-lab/visibility/live.sh current player walk
+```
+
+The adaptive walk with the ordinary renderer (`active02-player-20261215-130040-walk`) moved 18.55 studs along Z.
+It averaged 9.94 draws per second over 143 intervals, with 4× MSAA, scene scale 0.50 and LOD scale 0.70.
+The final sample rejected 2,106 slots.
+This instrumented walk had 103 failed jobs and no matched control.
+
+## Fragment cost after culling
+
+In `active04-materials` the disposable player alternated the normal frame with a flat fragment output for one pipeline at a time.
+It used 12 pairs per pipeline in both orders at 640 × 407 with 4× MSAA, after ten seconds of stable requests.
+The camera position, scales and targeted draw counts matched.
+The table shows the median within-pair change in WebGPU main-pass timestamps.
+
+| Pipeline replaced | Indexed draws | Median saving | Faster pairs |
+| --- | ---: | ---: | ---: |
+| Opaque | 1,488 | 17.43 ms | 11/12 |
+| General transparent | 1,543 | 21.95 ms | 12/12 |
+| Tiled transparent | 913 | 27.53 ms | 12/12 |
+
+Flat color changes the image and can eliminate vertex outputs and texture reads.
+These differences cannot be added or treated as available speedups.
+The player keeps full shading, depth and blending.
+
+The separate `active04-tiled` run compared the actual specialized shader against the general shader on the same 913 tiled draws.
+Median main-pass time was 246.22 ms with the general shader and 151.26 ms with specialization.
+The specialized shader won all 24 pairs with a median paired saving of 90.31 ms.
+Both live probes had 103 failed jobs.
+Absolute times varied substantially between sessions, so compare only within each pair.
+Trials that overlapped other headless browsers were discarded.
+These timings exclude simulation, other passes and presentation.
