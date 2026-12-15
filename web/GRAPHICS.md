@@ -307,3 +307,18 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   [Clearview gameplay](../docs/web/visibility.md#clearview-walk-on-apple-m4-pro) averaged 56.94 FPS at full resolution and 58.79 FPS with [adaptive resolution](../docs/web/visibility.md#adaptive-resolution-recovery).
   These runs had 103 failed requests and visible differences on distant surfaces.
   Windows performance remains unverified.
+- 2026-12-15 15:37 ART · Codex · Compare the renderer on the running 4173 player with the tested LOD and material build on main.
+  Plan a draw-only installation in the serving checkout after a successful walk, with the existing simulation and UI unchanged.
+  The live player redirects ordinary play to a profile.
+  Move interactive activation into play.js so profiles and imported worlds also use LOD and shaders.
+  The compatibility change on 4173 will keep the existing profile redirect, add-on and editor sources intact.
+- 2026-12-15 15:47 ART · Codex · Installed renderer `baa9647b4a773a80` with `draw.js` at `fb7cb0b721ab0de2` and the play.js startup fix in the checkout serving 4173.
+  Simulation `ec8598fde45d37c5` is unchanged.
+  The server returned matching bytes for all four files.
+  All 27 browser checks passed in that checkout (`../out/banana/lod-suite.log`).
+  Its rollback is the seven generated files and play.js in `graphics-before-lod/`.
+  The first offline profile walk lacked 1,332 of 3,069 asset jobs, so its timing is not representative of the full world.
+- 2026-12-15 15:49 ART · Codex · Repeated the profile walk with the main replay cache and missing profile responses from the serving checkout.
+  The offline run `lod-profile-pair` still lacked 101 of 3,225 asset jobs.
+  On Apple M4 Pro in Chrome, the 1280 × 813 walk averaged 58.21 FPS at full scale with a 22.8 ms p95 submission gap.
+  The last frame had 3,215 mesh proxies, 12,982 instances using the distant shader and 706 camera occlusion rejections.

@@ -302,8 +302,10 @@ The scene had 178,923 parts, 1,970 meshes and 103 failed requests out of 3,215.
 
 ## Interactive detail in large worlds
 
-The local player combines conservative camera occlusion with two lossy optimizations.
-The latter run in the main camera when interactive play is enabled, the world exceeds 10,000 entries and `sharp` is absent.
+The web player combines conservative camera occlusion with two lossy optimizations.
+Ordinary play enables interactive rendering with or without a profile, place ID or add-on.
+GPU tests, paced captures and opening bakes keep their controlled rendering path.
+The two optimizations run in the main camera when interactive play is enabled, the world exceeds 10,000 entries and `sharp` is absent.
 The original coverage test still runs with `sharp`.
 The main camera's size cutoff also applies to candidate blockers, so an omitted block cannot hide geometry.
 

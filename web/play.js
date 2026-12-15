@@ -63,6 +63,10 @@ export async function play(worker, result, report, query, user, place, addon = {
     return fail(e);
   }
   view.resize(canvas.width, canvas.height, ...gui);
+  // Rendering policy follows the session, independent of the loaded avatar,
+  // place and add-ons. Captures and GPU tests control their own timing.
+  if (!test && !query.includes('paced') && !query.includes('bake'))
+    view.enable_interactive?.(options.has('sharp'));
   // Where each frame's time goes (perf.js): shown with `perf` in the query or F2, and told to the server.
   const { watch, benchmark } = await import('./perf.js');
   let measure;
