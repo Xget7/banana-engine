@@ -50,9 +50,15 @@ if [ "${PREPARED_PLAYER:-0}" = 1 ]; then
     patch -F0 -p1 <"$root/web/render-lab/visibility/horizon.patch"
     patch -F0 -p1 <"$root/web/render-lab/experiments/zero.patch"
   fi
+  if [ "${TEMPORAL:-0}" = 1 ]; then
+    patch -F0 -p1 <"$root/web/render-lab/visibility/temporal.patch"
+  fi
   for shader in sky organic uv opaque; do
     patch -F0 -p1 <"$root/web/render-lab/experiments/$shader.patch"
   done
+  if [ "${EDGE_REST:-0}" = 1 ]; then
+    patch -F0 -p1 <"$root/web/render-lab/spatial/edge.patch"
+  fi
   export PREPARED_VISIBILITY=1 TILED=1 TRIM_UPLOADS=1
   REPLAY=0 bash web/graphics-check.sh "$out/player"
   exit 0
@@ -61,6 +67,10 @@ if [ "$kind" = two-pixels ]; then
   patch -F0 -p1 <"$root/web/render-lab/visibility/two-pixels.patch"
 elif [ "$kind" != control ]; then
   patch -F0 -p1 <"$root/web/render-lab/experiments/$kind.patch"
+fi
+if [ "${HALF_REPLAY:-0}" = 1 ]; then
+  test "$kind" = settled
+  patch -F0 -p1 <"$root/web/render-lab/visibility/half.patch"
 fi
 if [ "$kind" = failures ]; then
   EMSDK="${EMSDK:-$root/.tools/emsdk}" bash web/build.sh "$out"

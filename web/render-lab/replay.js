@@ -24,7 +24,8 @@ function quality(view, stats) {
       )
       .map(([, name, value]) => [name, value]),
   );
-  if (Object.keys(fields).length !== 7 || +fields.renderScale !== 1) throw Error(stats);
+  if (Object.keys(fields).length !== 7 || +fields.renderScale !== (window.halfScene ? 0.5 : 1))
+    throw Error(stats);
   return { camera: Array.from(view.camera()), scene, ...fields };
 }
 async function snapshot(canvas, retain) {

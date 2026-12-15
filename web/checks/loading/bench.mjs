@@ -10,7 +10,7 @@ import { liveProbe, summarizeLive } from '../../render-lab/live.mjs';
 import { openTab } from '../../tab.mjs';
 
 import { observeContent } from './steady.mjs';
-import { verifyWalk, walk } from './walk.mjs';
+import { checkRest, verifyWalk, walk } from './walk.mjs';
 
 const adaptiveWalk = process.env.WALK === 'adaptive';
 const walking = adaptiveWalk || process.env.WALK === '1';
@@ -179,6 +179,10 @@ for (let run = 1; run <= +count; run++) {
     if (walking) {
       assert(!competing, 'competing browser during walk');
       record.walk = verifyWalk(record, walkStart, adaptiveWalk);
+      if (process.env.REST_CHECK === '1') {
+        record.rest = await checkRest(tab);
+        assert(!competing, 'competing browser during camera transitions');
+      }
     }
     writeFileSync(path + '.json', JSON.stringify(record, null, 2) + '\n');
     console.log(

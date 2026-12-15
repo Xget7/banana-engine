@@ -104,3 +104,35 @@ SCREEN=1 node "$bench" bananaengine-raw screen-01 native-01-img quality-01-img
 IMAGES=1 node "$bench" bananaengine-raw images-01 native-01-img quality-01-img
 node web/render-lab/visibility/report.mjs out/render-lab/{screen-01,images-01}.json
 ```
+
+## Temporal reconstruction and still cameras
+
+Both private builds use the fast material and geometry settings.
+The `temporal` build uses prior frames while moving.
+The `edge-rest` build uses the [single-frame edge filter](../spatial/edge.patch) instead.
+Each renders at half width and height in motion, then at canvas resolution after half a second with a stable camera.
+The UI always renders at canvas resolution.
+Translation, rotation and field of view are measured against the start of the pause so a slow pan resets it.
+The `rest` benchmark checks the scene dimensions after releasing movement, moving again and stopping a second time.
+The extra key presses happen after the timed walk.
+
+```bash
+lab=web/render-lab/visibility
+bash "$lab/run.sh" spatial-control baseline-01
+bash "$lab/run.sh" temporal temporal-01
+bash "$lab/run.sh" edge-rest edge-01
+bash "$lab/live.sh" temporal-01 player rest
+bash "$lab/live.sh" edge-01 player rest
+bash "$lab/run.sh" play temporal-01
+```
+
+The control creates a full-resolution replay and one with the original spatial filter at half scale.
+The temporal replay holds the scene at half scale so a pause cannot hide the cost or change the comparison.
+The first renderer in the command below supplies the full-resolution reference.
+All later builds must draw the same geometry at 640 × 406 onto a 1280 × 812 canvas.
+The normal full-resolution gate remains separate.
+
+```bash
+UPSCALE=1 SCREEN=1 SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw reconstruct-01 baseline-01-full baseline-01-img edge-01-img temporal-01-img
+node web/render-lab/visibility/report.mjs out/render-lab/reconstruct-01.json
+```

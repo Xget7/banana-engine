@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeContent } from '../checks/loading/steady.mjs';
-import { verifyWalk, walk } from '../checks/loading/walk.mjs';
+import { checkRest, verifyWalk, walk } from '../checks/loading/walk.mjs';
 import { coveredFrames, loading } from '../loading.js';
 
 test('the walking route releases each key even on an interrupted hold', async () => {
@@ -253,4 +253,28 @@ test('a staged snapshot waits for a presentation before reporting ready', () => 
   assert.equal(frame(32, true), true);
   assert.equal(gate.status.frames, 2);
   assert.equal(gate.status.staged, 2);
+});
+
+test('a still camera must return to canvas resolution after walking', async () => {
+  const events = [];
+  const create = (last) => {
+    const sizes = ['1280x813', '640x407', last];
+    return {
+      until: async () => {},
+      read: async (query) =>
+        query === 'renderRows.length'
+          ? 1
+          : {
+              width: 1280,
+              height: 813,
+              camera: [0, 0, sizes.length],
+              scene: sizes.shift(),
+            },
+      send: async (_, { type }) => events.push(type),
+    };
+  };
+  const record = await checkRest(create('1280x813'));
+  assert.equal(record.moving.scene, '640x407');
+  assert.deepEqual(events, ['keyDown', 'keyUp']);
+  await assert.rejects(checkRest(create('640x407')), /1280x813/);
 });

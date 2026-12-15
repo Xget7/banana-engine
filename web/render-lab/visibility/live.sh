@@ -8,11 +8,15 @@ arm=${2:-player}
 export DRAW="$PWD/out/render-lab/$label-player/$arm"
 test -f "$DRAW/draw_bg.wasm"
 trial="$label-$arm-$(date +%Y%m%d-%H%M%S)"
-unset SIM VIDEO WALK QUERY ROBLOX_OPEN_CLOUD_API_KEY
+unset REST_CHECK SIM VIDEO WALK QUERY ROBLOX_OPEN_CLOUD_API_KEY
 case "${3:-spawn}" in
 full)
   export WALK=1
   trial="$trial-full"
+  ;;
+rest)
+  export WALK=adaptive REST_CHECK=1
+  trial="$trial-rest"
   ;;
 walk)
   export WALK=adaptive
@@ -20,7 +24,7 @@ walk)
   ;;
 spawn) ;;
 *)
-  echo "Expected spawn, walk or full" >&2; exit 2
+  echo "Expected spawn, walk, rest or full" >&2; exit 2
   ;;
 esac
 export STABLE_CONTENT=1 RENDER_PROBE=1

@@ -31,6 +31,9 @@ const [fixture, label, base, ...variants] = process.argv.slice(2);
 const [candidate] = variants;
 const images = process.env.IMAGES === '1';
 const screen = process.env.SCREEN === '1';
+const upscale = process.env.UPSCALE === '1';
+if (upscale)
+  assert(screen && candidate, 'upscale needs SCREEN=1, a native control and a candidate');
 const throughput = process.env.THROUGHPUT === '1';
 if (throughput) assert(!screen && !profile && !images && !early, 'throughput is diagnostic only');
 assert(
@@ -80,6 +83,7 @@ async function run(build, mode) {
     query: mode,
     early: [
       'window.packetWidth=' + width,
+      ...(upscale && runs.length ? ['window.halfScene=true'] : []),
       ...(profile ? ['window.profilePasses=' + JSON.stringify(profile)] : []),
     ],
     focused: true,
@@ -184,7 +188,30 @@ if (throughput) {
   }
   result = {
     decision: 'diagnostic',
-    comparisons: runs.slice(1).map((r) => visibilityEvidence(runs[0], r)),
+    comparisons: runs.slice(1).map((r) => {
+      if (!upscale) return visibilityEvidence(runs[0], r);
+      const control = runs[0];
+      assert(!control.competing && !r.competing, 'competing browser during upscale comparison');
+      assert.deepEqual(r.adapter, control.adapter);
+      assert.equal(r.checkpoints.length, 3);
+      for (const [i, c] of r.checkpoints.entries()) {
+        const a = control.checkpoints[i];
+        assert.equal(a.sceneSize, '1280x812');
+        assert.equal(c.sceneSize, '640x406');
+        assert.equal(+c.renderScale, 0.5);
+        for (const field of [
+          'index',
+          'camera',
+          'scene',
+          'samples',
+          'lodScale',
+          'mainTriangles',
+          'shadowTriangles',
+        ])
+          assert.deepEqual(c[field], a[field], 'upscale mismatch in ' + field);
+      }
+      return { build: r.build, meanRgbError: r.differences.map((d) => d.meanRgbError) };
+    }),
   };
 } else if (profile) {
   runs.push(await run(base, 'full'));

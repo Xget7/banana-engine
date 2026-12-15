@@ -1,0 +1,376 @@
+--- a/engine/rook/crates/rook-render/src/renderer/passes/draw.rs
++++ b/engine/rook/crates/rook-render/src/renderer/passes/draw.rs
+@@ -153,5 +153,11 @@
+         let view = Frustum::of(view_proj);
+         let margin = MOTION_STUDS.max(self.terrain.wave_size.abs());
+-        self.write_globals(camera, (aspect, gui_size.1), sun, shadow);
++        // Jitter the rasterizer only. Keep culling, shadows and the UI stable.
++        let scene_size = self.scene_size_for(width, height);
++        let views = self
++            .tonemap
++            .frame(&self.device, (width, height), scene_size);
++        let offset = self.tonemap.prepare(camera, aspect, self.time);
++        self.write_globals(camera, (aspect, gui_size.1), sun, shadow, offset);
+
+         stage(&mut times.setup);
+@@ -212,13 +218,9 @@
+         self.filter_draws(&mut encoder, &main_runs, starts[1], &view, shadow, margin);
+         stage(&mut times.draws);
+-        let scene_size = self.scene_size_for(width, height);
+         let (depth, depth_read) = self.depth_view(scene_size.0, scene_size.1);
+-        let views = self
+-            .tonemap
+-            .frame(&self.device, (width, height), scene_size);
+         let highlighted = !mask_runs.runs.is_empty();
+         // The depth is kept past the main pass only for a pass that reads
+         // it: on a tiled GPU, and with samples, storing it costs most.
+-        let keep_depth = highlighted || self.post.reads_depth(sun);
++        let keep_depth = scene_size != (width, height) || highlighted || self.post.reads_depth(sun);
+         self.lights.fill(
+             &self.queue,
+@@ -264,4 +266,5 @@
+         self.tonemap.bind(
+             &self.device,
++            &depth_read,
+             || post_views.tone_views(),
+             post_views.views_changed,
+@@ -318,4 +321,5 @@
+         sun: Vec3,
+         shadow: Option<ShadowView>,
++        offset: glam::Vec2,
+     ) {
+         let l = self.lighting;
+@@ -331,5 +335,8 @@
+         }
+         let rgb = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
++        let shift = glam::Mat4::from_translation(offset.extend(0.0));
+         let globals = Globals {
++            view_proj: (shift * camera.view_projection(aspect)).to_cols_array_2d(),
++            sky_from_clip: (camera.sky_from_clip(aspect) * shift.inverse()).to_cols_array_2d(),
+             sun_dir: rgb(sun.to_array(), 0.0),
+             sun_color: rgb(l.sun_color, 0.0),
+--- a/engine/rook/crates/rook-render/src/renderer/passes/tonemap.rs
++++ b/engine/rook/crates/rook-render/src/renderer/passes/tonemap.rs
+@@ -31,4 +31,7 @@
+     tint: [f32; 4],
+     looks: Looks,
++    reprojection: [[f32; 4]; 4],
++    // Current UV offset and whether history is usable.
++    temporal: [f32; 4],
+ }
+
+@@ -55,5 +58,10 @@
+     /// The bind group reading them and the post passes' views, with the
+     /// number of those views ([`Post::views_changed`]).
+-    group: Option<(wgpu::BindGroup, u64)>,
++    groups: [Option<(wgpu::BindGroup, u64)>; 2],
++    history: [wgpu::TextureView; 2],
++    phase: usize,
++    previous: Option<(Camera, f32)>,
++    reprojection: glam::Mat4,
++    temporal: [f32; 4],
+     /// The target's size (the GUI layer's), and the scene's (the frame's,
+     /// its samples' and the mask's).
+@@ -139,4 +147,15 @@
+                 post_view(5),
+                 post_view(6),
++                post_view(8),
++                wgpu::BindGroupLayoutEntry {
++                    binding: 9,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Texture {
++                        sample_type: wgpu::TextureSampleType::Depth,
++                        view_dimension: wgpu::TextureViewDimension::D2,
++                        multisampled: scene.multisampled(),
++                    },
++                    count: None,
++                },
+                 wgpu::BindGroupLayoutEntry {
+                     binding: 7,
+@@ -177,9 +196,16 @@
+                 entry_point: Some("fs_tonemap"),
+                 compilation_options: Default::default(),
+-                targets: &[Some(wgpu::ColorTargetState {
+-                    format: color_format,
+-                    blend: None,
+-                    write_mask: wgpu::ColorWrites::ALL,
+-                })],
++                targets: &[
++                    Some(wgpu::ColorTargetState {
++                        format: color_format,
++                        blend: None,
++                        write_mask: wgpu::ColorWrites::ALL,
++                    }),
++                    Some(wgpu::ColorTargetState {
++                        format: FRAME_FORMAT,
++                        blend: None,
++                        write_mask: wgpu::ColorWrites::ALL,
++                    }),
++                ],
+             }),
+             multiview_mask: None,
+@@ -263,8 +289,50 @@
+         self.frame = Some(Frame {
+             views: views.clone(),
+-            group: None,
++            groups: [None, None],
++            history: std::array::from_fn(|_| texture("rook history", FRAME_FORMAT, target)),
++            phase: 0,
++            previous: None,
++            reprojection: glam::Mat4::IDENTITY,
++            temporal: [0.0; 4],
+             sizes: [target, scene],
+         });
+         views
++    }
++
++    /// Four subpixel offsets sample a square around the center. History is
++    /// always in unjittered screen space. Resizing replaces the whole frame.
++    pub(crate) fn prepare(&mut self, camera: &Camera, aspect: f32, time: f32) -> glam::Vec2 {
++        let frame = self.frame.as_mut().expect("frame allocated");
++        let [target, scene] = frame.sizes;
++        if target == scene {
++            return glam::Vec2::ZERO;
++        }
++        let valid = frame.previous.filter(|(prev, last)| {
++            (0.0..=0.25).contains(&(time - last))
++                && camera.position.distance_squared(prev.position) < 32.0 * 32.0
++                && camera.rotation.z_axis.dot(prev.rotation.z_axis) > 0.94
++                && (camera.fov_y - prev.fov_y).abs() < 5.0
++        });
++        frame.reprojection = valid.map_or(glam::Mat4::IDENTITY, |(prev, _)| {
++            // Remove the common world origin before inverting the camera.
++            let mut relative = *camera;
++            relative.position -= prev.position;
++            let prev = Camera {
++                position: glam::Vec3::ZERO,
++                ..prev
++            };
++            prev.view_projection(aspect) * relative.view_projection(aspect).inverse()
++        });
++        frame.phase = if valid.is_some() {
++            (frame.phase + 1) % 4
++        } else {
++            0
++        };
++        frame.previous = Some((*camera, time));
++        let (x, y) = [(-0.16, -0.16), (0.16, 0.16), (0.16, -0.16), (-0.16, 0.16)][frame.phase];
++        let x = x / scene.0 as f32;
++        let y = y / scene.1 as f32;
++        frame.temporal = [x, y, f32::from(u8::from(valid.is_some())), 0.0];
++        glam::vec2(2.0 * x, -2.0 * y)
+     }
+
+@@ -274,4 +342,5 @@
+         &mut self,
+         device: &wgpu::Device,
++        depth: &wgpu::TextureView,
+         views: impl FnOnce() -> ToneViews,
+         generation: u64,
+@@ -280,5 +349,9 @@
+             return;
+         };
+-        if frame.group.as_ref().is_some_and(|(_, g)| *g == generation) {
++        let write = frame.phase % 2;
++        if frame.groups[write]
++            .as_ref()
++            .is_some_and(|(_, g)| *g == generation)
++        {
+             return;
+         }
+@@ -302,4 +375,6 @@
+                 view(5, &post.rays),
+                 view(6, &post.blur),
++                view(8, &frame.history[1 - write]),
++                view(9, depth),
+                 wgpu::BindGroupEntry {
+                     binding: 7,
+@@ -308,5 +383,5 @@
+             ],
+         });
+-        frame.group = Some((group, generation));
++        frame.groups[write] = Some((group, generation));
+     }
+
+@@ -325,10 +400,8 @@
+         timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
+     ) {
+-        let Some(Frame {
+-            group: Some((group, _)),
+-            sizes: [full, scene],
+-            ..
+-        }) = &self.frame
+-        else {
++        let Some(frame) = &self.frame else { return };
++        let [full, scene] = frame.sizes;
++        let write = frame.phase % 2;
++        let Some((group, _)) = &frame.groups[write] else {
+             return;
+         };
+@@ -348,4 +421,6 @@
+             correction: [color.brightness, color.contrast, color.saturation, 0.0],
+             tint: [color.tint[0], color.tint[1], color.tint[2], 0.0],
++            reprojection: frame.reprojection.to_cols_array_2d(),
++            temporal: frame.temporal,
+             looks: looks.copied().unwrap_or([[0.0; 4]; 2 * HIGHLIGHT_LIMIT]),
+         };
+@@ -353,13 +428,24 @@
+         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+             label: Some("rook tone"),
+-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+-                view: target,
+-                depth_slice: None,
+-                resolve_target: None,
+-                ops: wgpu::Operations {
+-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+-                    store: wgpu::StoreOp::Store,
+-                },
+-            })],
++            color_attachments: &[
++                Some(wgpu::RenderPassColorAttachment {
++                    view: target,
++                    depth_slice: None,
++                    resolve_target: None,
++                    ops: wgpu::Operations {
++                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
++                        store: wgpu::StoreOp::Store,
++                    },
++                }),
++                Some(wgpu::RenderPassColorAttachment {
++                    view: &frame.history[write],
++                    depth_slice: None,
++                    resolve_target: None,
++                    ops: wgpu::Operations {
++                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
++                        store: wgpu::StoreOp::Store,
++                    },
++                }),
++            ],
+             depth_stencil_attachment: None,
+             timestamp_writes: timestamps,
+--- a/engine/rook/crates/rook-render/src/shaders/tonemap.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/tonemap.wgsl
+@@ -20,4 +20,6 @@
+     // number - 1 (`renderer/passes/highlights.rs`).
+     looks: array<vec4<f32>, 62>,
++    reprojection: mat4x4<f32>,
++    temporal: vec4<f32>,
+ };
+
+@@ -41,4 +43,15 @@
+ @group(0) @binding(7) var between: sampler;
+
++@group(0) @binding(8) var history: texture_2d<f32>;
++@if(multisampled)
++@group(0) @binding(9) var depth: texture_depth_multisampled_2d;
++@else
++@group(0) @binding(9) var depth: texture_depth_2d;
++
++struct Output {
++    @location(0) display: vec4<f32>,
++    @location(1) saved: vec4<f32>,
++}
++
+ @vertex
+ fn vs_tonemap(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+@@ -48,5 +61,5 @@
+
+ @fragment
+-fn fs_tonemap(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
++fn fs_tonemap(@builtin(position) at: vec4<f32>) -> Output {
+     let p = vec2<i32>(at.xy);
+     let uv = at.xy / vec2<f32>(textureDimensions(gui_layer));
+@@ -54,4 +67,5 @@
+     let stretched = tone.curve.w == 1.0;
+     let scene = select(p, vec2<i32>(uv * vec2<f32>(textureDimensions(frame_texture))), stretched);
++    var saved = vec4(0.0, 0.0, 0.0, -1.0);
+     var units: vec3<f32>;
+     if tone.post.z == 1.0 {
+@@ -61,5 +75,6 @@
+         var v: vec3<f32>;
+         if stretched {
+-            v = stretched_frame(uv);
++            saved = reconstruct(uv);
++            v = saved.rgb;
+         } else {
+             v = textureLoad(frame_texture, p, 0).rgb;
+@@ -94,38 +109,50 @@
+         out = srgb_to_linear(g.rgb + linear_to_srgb(out) * (1.0 - g.a));
+     }
+-    return vec4(out, 1.0);
+-}
+-
+-// The frame at `uv` where it's drawn smaller than the target: a
+-// Catmull-Rom spline through the 4 × 4 texels around it, sharper than a
+-// blend of the nearest four, in five reads between texels with the
+-// corners' small weights left out (the usual way). Kept between the
+-// nearest four texels' least and most, as the spline overshoots at a
+-// hard edge: a light ring along it otherwise.
+-fn stretched_frame(uv: vec2<f32>) -> vec3<f32> {
++    // History excludes the GUI, Highlights, bloom and display transform.
++    return Output(vec4(out, 1.0), saved);
++}
++
++// Reproject unjittered output pixels through the current reverse-Z depth.
++// The previous frame stores its depth in alpha. A negative value marks a
++// frame without usable depth, for example while Blur was active.
++fn reconstruct(uv: vec2<f32>) -> vec4<f32> {
+     let size = vec2<f32>(textureDimensions(frame_texture));
+-    let texel = uv * size;
+-    let center = floor(texel - 0.5) + 0.5;
+-    let f = texel - center;
+-    let w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+-    let w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+-    let w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+-    let w3 = f * f * (-0.5 + 0.5 * f);
+-    let w12 = w1 + w2;
+-    let t0 = (center - 1.0) / size;
+-    let t12 = (center + w2 / w12) / size;
+-    let t3 = (center + 2.0) / size;
+-    var sum = textureSampleLevel(frame_texture, between, vec2(t12.x, t0.y), 0.0).rgb * (w12.x * w0.y);
+-    sum += textureSampleLevel(frame_texture, between, vec2(t0.x, t12.y), 0.0).rgb * (w0.x * w12.y);
+-    sum += textureSampleLevel(frame_texture, between, t12, 0.0).rgb * (w12.x * w12.y);
+-    sum += textureSampleLevel(frame_texture, between, vec2(t3.x, t12.y), 0.0).rgb * (w3.x * w12.y);
+-    sum += textureSampleLevel(frame_texture, between, vec2(t12.x, t3.y), 0.0).rgb * (w12.x * w3.y);
+-    let weight = w12.x * (w0.y + w12.y + w3.y) + (w0.x + w3.x) * w12.y;
+-    let first = vec2<i32>(center - 0.5);
++    let texel = (uv + tone.temporal.xy) * size;
+     let last = vec2<i32>(size) - 1;
++    let first = vec2<i32>(floor(texel - 0.5));
++    let f = fract(texel - 0.5);
+     let a = textureLoad(frame_texture, clamp(first, vec2(0), last), 0).rgb;
+     let b = textureLoad(frame_texture, clamp(first + vec2(1, 0), vec2(0), last), 0).rgb;
+     let c = textureLoad(frame_texture, clamp(first + vec2(0, 1), vec2(0), last), 0).rgb;
+     let d = textureLoad(frame_texture, clamp(first + vec2(1, 1), vec2(0), last), 0).rgb;
+-    return clamp(sum / weight, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
++    // Compensate for blur from the MSAA resolve and repeated bilinear
++    // history sampling. Limit overshoot to the current four source texels.
++    let low = min(min(a, b), min(c, d));
++    let high = max(max(a, b), max(c, d));
++    let base = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
++    let step_uv = 1.0 / size;
++    let at = uv + tone.temporal.xy;
++    let dx = vec2(step_uv.x, 0.0);
++    let dy = vec2(0.0, step_uv.y);
++    let across = textureSampleLevel(frame_texture, between, at + dx, 0.0).rgb
++        + textureSampleLevel(frame_texture, between, at - dx, 0.0).rgb;
++    let down = textureSampleLevel(frame_texture, between, at + dy, 0.0).rgb
++        + textureSampleLevel(frame_texture, between, at - dy, 0.0).rgb;
++    let current = clamp(base + 0.21 * (4.0 * base - across - down), low, high);
++    let pixel = clamp(vec2<i32>(texel), vec2(0), last);
++    let z = textureLoad(depth, pixel, 0);
++    let clip = tone.reprojection * vec4(uv * vec2(2.0, -2.0) + vec2(-1.0, 1.0), z, 1.0);
++    let prev = clip.xyz / max(clip.w, 0.000001);
++    let prior_uv = prev.xy * vec2(0.5, -0.5) + 0.5;
++    let old = textureSampleLevel(history, between, prior_uv, 0.0);
++    let valid = old.a >= 0.0 && tone.temporal.z > 0.0 && clip.w > 0.0 && all(abs(prev.xy) < vec2(1.0))
++        && abs(old.a - prev.z) <= max(0.000001, prev.z * 0.04);
++    // Reject stale colors on moving and translucent surfaces even when
++    // their depths agree. Give an aligned sample more weight than a fill.
++    let bounded = clamp(old.rgb, low, high);
++    let delta = abs(old.rgb - base);
++    let reactive = smoothstep(0.04, 0.23, max(max(delta.x, delta.y), delta.z));
++    let dist = min(f, 1.0 - f);
++    let weight = mix(0.25, 0.80, min(1.0, 2.0 * (dist.x + dist.y))) * (1.0 - reactive);
++    return vec4(mix(current, bounded, select(0.0, weight, valid)), z);
+ }

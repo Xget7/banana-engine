@@ -10,6 +10,8 @@ mod eligible;
 mod welded;
 #[cfg(any(feature = "baked-lod", feature = "welded-mesh"))]
 use rook_content::decode::mesh::Mesh;
+#[cfg(feature = "rest-lab")]
+mod rest;
 #[path = "../../wire.rs"]
 mod wire;
 use std::sync::{
@@ -107,6 +109,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
         size,
         interactive: false,
         sharp: false,
+        #[cfg(feature = "rest-lab")]
+        rest: rest::Rest::default(),
         density: 1.0,
         pending: Arc::default(),
         scene: Default::default(),
@@ -134,6 +138,8 @@ pub struct View {
     size: (u32, u32),
     interactive: bool,
     sharp: bool,
+    #[cfg(feature = "rest-lab")]
+    rest: rest::Rest,
     density: f32,
     pending: Arc<AtomicU32>,
     /// The page's copy of the worker's scene, equal to it after each packet.
@@ -256,6 +262,18 @@ impl View {
         #[cfg(any(feature = "replay", feature = "full-resolution-lab"))]
         self.renderer
             .adapt_render_scale(std::time::Duration::from_secs(1));
+        #[cfg(feature = "rest-lab")]
+        if self.interactive {
+            let c = &packet.camera;
+            let settled = self.rest.settled(
+                time,
+                c.position.to_array(),
+                c.rotation.to_cols_array(),
+                c.fov_y,
+            );
+            self.renderer
+                .set_render_scale(if settled { 1.0 } else { 0.5 });
+        }
         let floor = (1.25 / self.density).min(1.0);
         if self.sharp && self.renderer.render_scale() < floor {
             self.renderer.set_render_scale(floor);

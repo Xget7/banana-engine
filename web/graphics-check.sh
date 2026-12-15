@@ -14,12 +14,15 @@ lab=$PWD
 rustc --edition 2024 --test --crate-name graphics_checks -o "$out/checks" - <<RUST
 #[path="$lab/../engine/rook/crates/rook-render/src/renderer/effects/particles/batch.rs"]
 mod batch;
+#[path="$lab/draw/src/rest.rs"]
+mod rest;
 RUST
 "$out/checks"
 cd host
 export ROOK_BUILD_CONFIG="$lab/rook-offline.toml"
 build_args=()
 if [ "${REPLAY:-0}" = 1 ]; then build_args+=(--features replay); fi
+if [ "${REST_MODE:-0}" = 1 ]; then build_args+=(--features rest-lab); fi
 if [ "${FIXED_DETAIL:-0}" = 1 ]; then build_args+=(--features fixed-detail-lab); fi
 if [ "${MAPLESS:-0}" = 1 ]; then build_args+=(--features mapless-lab); fi
 if [ "${FULL_RESOLUTION:-0}" = 1 ]; then build_args+=(--features full-resolution-lab); fi

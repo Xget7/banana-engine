@@ -249,3 +249,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
 - GPU-022, Codex, 2026-12-15.
   Private full-resolution distance trials with original foreground shading, replay comparisons and focused walks.
   No shared player or protocol changes.
+- GPU-023, Codex, 2026-12-15.
+  Private camera reprojection and temporal reconstruction in the visibility lab.
+  Compare full canvas renders to half-scale scenes, with the GUI outside history.
+  Keep the shared renderer, server and packet format unchanged.

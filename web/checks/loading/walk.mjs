@@ -53,3 +53,41 @@ export function verifyWalk({ idleSince, render, renderStats }, started, adaptive
   };
   return { zSpan, adaptive, renderScale: range('renderScale'), lodScale: range('lodScale') };
 }
+
+// Run after taking the walking measurements. Wait for actual presentations
+// at each scale so a stalled tab cannot pass by keeping the previous image.
+export async function checkRest(tab) {
+  const read = async (scale) => {
+    const before = await tab.read('renderRows.length');
+    await tab.until(
+      `renderRows.length > ${before + 2} && Number(/renderScale ([0-9.]+)/.exec(finalRenderStats())?.[1]) === ${scale}`,
+      'camera render scale ' + scale,
+      6000,
+    );
+    const sample = await tab.read(`(() => {
+      const canvas = document.querySelector('canvas');
+      return {
+        scene: /sceneSize ([0-9x]+)/.exec(finalRenderStats())[1],
+        width: canvas.width, height: canvas.height,
+        camera: renderRows.at(-1).camera, at: renderRows.at(-1).at
+      };
+    })()`);
+    assert.equal(
+      sample.scene,
+      Math.round(sample.width * scale) + 'x' + Math.round(sample.height * scale),
+    );
+    return sample;
+  };
+  const stopped = await read(1);
+  const event = { code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87 };
+  await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+  let moving;
+  try {
+    moving = await read(0.5);
+    assert.notDeepEqual(moving.camera, stopped.camera);
+  } finally {
+    await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+  }
+  const stoppedAgain = await read(1);
+  return { stopped, moving, stoppedAgain };
+}

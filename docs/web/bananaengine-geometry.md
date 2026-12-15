@@ -251,6 +251,68 @@ The main pass includes sampling shadows.
 Clearview still had 152 failed content jobs.
 The private trial remains below 60 FPS and has no Windows measurement.
 
+### Temporal reconstruction and still cameras
+
+The [private temporal trial](../../web/render-lab/visibility/temporal.patch) changes the projection by 0.16 scene pixels on each axis, cycling through four offsets.
+It uses the original projection for visibility, the shadow map and camera controls.
+The final color pass reads the current depth and uses both cameras to find the previous position of a stationary surface.
+Two full-resolution RGBA16F textures alternate between reading the last frame and storing this one.
+The alpha channel stores reverse depth.
+The two textures together use 16 bytes per output pixel, about 16 MiB at 1280 × 813.
+
+The shader rejects history off screen or at incompatible depth, limits prior colors to the current neighborhood and reduces their weight when colors disagree.
+It resets history on resize, render-scale changes, camera cuts and long frame gaps.
+The recorded history excludes screen UI, highlights, bloom and the display transform.
+The approach follows the [reprojection principles in GPUOpen's temporal upscaling guide](https://gpuopen.com/manuals/fidelityfx_sdk/techniques/super-resolution-temporal/).
+Rook has no per-object motion vectors in this trial.
+Moving characters, particles and translucent surfaces can leave trails.
+
+The [still-camera controller](../../web/draw/src/rest.rs) uses half width and height during movement.
+After 0.5 seconds of stable camera time, the next frame draws at full canvas size.
+Turning, zooming or walking resets the interval.
+The simulation and scene animation keep running.
+This restores resolution while retaining the fast materials and mesh settings.
+
+```mermaid
+flowchart LR
+    A{Still for 0.5 s?} -->|Yes| B[Native scene]
+    A -->|No| C[Half-size scene and depth]
+    C --> D[Reproject and limit history]
+    D --> E[Full-size scene]
+    E --> D
+    E --> F[Display transform]
+    B --> F
+    F --> G[Full-size UI]
+```
+
+#### Clearview reconstruction on M4 Pro
+
+The [reproduction scripts](../../web/render-lab/visibility/README.md#temporal-reconstruction-and-still-cameras) use the same fast materials, prepared meshes, 4× MSAA and output dimensions for each replay.
+The 1280 × 812 reference isolates resolution and reconstruction from the earlier lighting tradeoffs.
+Each candidate draws 640 × 406 into the same canvas.
+The camera and main and shadow triangle counts matched at frames 0, 35 and 71.
+
+| Filter | Mean absolute RGB error out of 255 | Edge error |
+| --- | ---: | ---: |
+| Existing spatial filter | 2.854 | 32.365 |
+| Edge-aware spatial filter | 2.775 | 31.556 |
+| First temporal trial | 2.879 | 33.661 |
+| Revised temporal trial | 2.715 | 32.190 |
+
+Edge error measures how much the brightness step between neighboring pixels differs from the native view, for steps of at least 16 in the reference.
+The first temporal trial used a quarter-pixel offset and interpolated the current frame without sharpening.
+The revised trial reduces that offset and sharpens before blending.
+It reduced average color error by 4.9% relative to the original filter.
+The spatial candidate gave the closest edge gradients.
+Three checkpoints cannot establish freedom from shimmer or trails.
+
+In one focused Clearview walk per build, the edge-aware filter drew 42.5 FPS and the revised temporal filter drew 40.0 FPS.
+Simulation ran at 60 Hz in both.
+Both passed the stop, restart and stop check at 1280 × 813, 640 × 407 and 1280 × 813.
+From the last sampled moving frame to the next full-size sample took about 650 ms and 629 ms respectively.
+Both runs reported 109 failed content jobs.
+These are partial-scene results on macOS, with Windows and sustained 60 FPS still unverified.
+
 ### Reproduction
 
 Run the [scripts](../../web/render-lab/visibility/README.md) from the repository root.

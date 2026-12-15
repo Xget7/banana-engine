@@ -1,0 +1,10 @@
+--- a/web/draw/src/lib.rs
++++ b/web/draw/src/lib.rs
+@@ -262,4 +262,7 @@
+         }
++        // Replay the same packets and keep the GUI at the original canvas size.
++        #[cfg(feature = "replay")]
++        self.renderer.set_render_scale(0.5);
+         self.renderer.set_time(time);
+         let (width, height) = self.size;
+         self.renderer.render(&view, width, height, &packet.camera);
