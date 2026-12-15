@@ -503,7 +503,7 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
     }
     if distant {
         if !general && alpha == 0.0 { return vec4(0.0); }
-        return vec4(frame(distant_light(albedo_units(albedo), in.world, normal, in.material.xyz)), alpha);
+        return vec4(frame(distant_light(albedo_units(albedo), in.world, normal)), alpha);
     }
     let lit = shade_pbr(albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x);
     var out = frame(lit);

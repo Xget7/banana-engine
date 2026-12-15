@@ -258,7 +258,7 @@ fn diffuse_light(albedo: vec3<f32>, world: vec3<f32>, n: vec3<f32>, sun: vec3<f3
 
 // One trilinear volume read supplies local RGB and sky visibility at
 // the same position. Keep the original direct light, shadow and fog.
-fn distant_light(albedo: vec3<f32>, world: vec3<f32>, normal: vec3<f32>, material: vec3<f32>) -> vec3<f32> {
+fn distant_light(albedo: vec3<f32>, world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
     let n = normalize(normal);
     var voxel = vec4(0.0, 0.0, 0.0, 1.0);
     if light_volume.origin.w != 0.0 || light_volume.size.w != 0.0 {
@@ -271,12 +271,11 @@ fn distant_light(albedo: vec3<f32>, world: vec3<f32>, normal: vec3<f32>, materia
     let sky = mix(sky_covered(), sky_light(n), voxel.a);
     let cosine = max(dot(n, g.sun_dir.xyz), 0.0);
     let sun = g.sun_color.rgb * cosine * filtered_sun(world, n, true);
-    // Approximate the rough reflection by the local sky color. Preserve
-    // material tint for metals and reflectance for polished surfaces.
-    let metal = material.z * g.sky_horizon.w;
-    let reflected = mix(sky_covered(), sky, voxel.a) * mix(vec3(0.04), albedo, metal) * g.sky_horizon.w;
-    let diffuse = mix(albedo, sky, material.x) * (a * a + (sky + sun) * (1.0 - metal) + voxel.rgb);
-    return fog_units(diffuse + reflected, world);
+    // Use the dielectric base reflectance from shade_pbr. A mapped
+    // material's metalness input is a multiplier, not a measured value.
+    // Using it without the map would turn foliage into solid metal.
+    let reflected = mix(sky_covered(), sky, voxel.a) * 0.04 * g.sky_horizon.w;
+    return fog_units(albedo * (a * a + sky + voxel.rgb + sun) + reflected, world);
 }
 
 // Sun, ambient and fog on an albedo, without highlights (decals), in

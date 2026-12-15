@@ -115,7 +115,7 @@
      }
      if general && surface_bits(in) != 0u && !on_uv && !terrain {
 @@ -457,5 +434,5 @@
-         return vec4(frame(distant_light(albedo_units(albedo), in.world, normal, in.material.xyz)), alpha);
+         return vec4(frame(distant_light(albedo_units(albedo), in.world, normal)), alpha);
      }
 -    let lit = shade_pbr(albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x);
 +    let lit = shade(albedo_units(albedo), in.world, normal);
