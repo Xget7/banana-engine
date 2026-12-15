@@ -12,7 +12,8 @@ import { openTab } from '../../tab.mjs';
 import { observeContent } from './steady.mjs';
 import { verifyWalk, walk } from './walk.mjs';
 
-const walking = process.env.WALK === '1';
+const adaptiveWalk = process.env.WALK === 'adaptive';
+const walking = adaptiveWalk || process.env.WALK === '1';
 const waitForContent = walking || process.env.STABLE_CONTENT === '1';
 const warmupMs = waitForContent ? 10000 : 2000;
 const profileRender = walking || process.env.RENDER_PROBE === '1';
@@ -20,9 +21,9 @@ const [world = 'small', label = 'control', count = '1'] = process.argv.slice(2);
 assert(['small', 'clearview'].includes(world) && /^[a-zA-Z0-9_-]+$/.test(label));
 assert(Number.isInteger(+count) && +count > 0 && +count <= 10);
 const folder = resolve('../out/load-lab'),
-  query = process.env.QUERY || (walking ? 'play&sharp' : 'play');
-if (walking)
-  assert(world === 'clearview' && query === 'play&sharp', 'walk the full-resolution city');
+  route = walking && !adaptiveWalk ? 'play&sharp' : 'play',
+  query = process.env.QUERY || route;
+if (walking) assert(world === 'clearview' && query === route, 'unexpected walking configuration');
 const file = resolve('../fixtures', world === 'small' ? 'xget.rbxl' : 'clearview.rbxl');
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const build = sha(resolve(process.env.SIM || '.', 'browser.wasm'));
@@ -177,7 +178,7 @@ for (let run = 1; run <= +count; run++) {
     };
     if (walking) {
       assert(!competing, 'competing browser during walk');
-      record.walk = verifyWalk(record, walkStart);
+      record.walk = verifyWalk(record, walkStart, adaptiveWalk);
     }
     writeFileSync(path + '.json', JSON.stringify(record, null, 2) + '\n');
     console.log(

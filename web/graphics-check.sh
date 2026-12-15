@@ -22,6 +22,7 @@ build_args=()
 if [ "${REPLAY:-0}" = 1 ]; then build_args+=(--features replay); fi
 if [ "${FIXED_DETAIL:-0}" = 1 ]; then build_args+=(--features fixed-detail-lab); fi
 if [ "${MAPLESS:-0}" = 1 ]; then build_args+=(--features mapless-lab); fi
+if [ "${DISTANCE_PROXY:-0}" = 1 ]; then build_args+=(--features distance-proxy-lab); fi
 if [ "${PROJECTED_SIZE:-0}" = 1 ]; then build_args+=(--features rook-render/projected-size-lab); fi
 if [ "${PREPARED_VISIBILITY:-0}" = 1 ]; then build_args+=(--features rook-render/prepared-visibility-lab); fi
 if [ "${VISIBILITY:-0}" = 1 ]; then build_args+=(--features rook-render/visibility-lab); fi

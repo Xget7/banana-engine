@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: bash web/render-lab/visibility/run.sh [all|build|images|speed|diff|report|play|play-distance] [label] [tape]
+# Usage: bash web/render-lab/visibility/run.sh [all|build|proxy|fast|images|speed|diff|report|play|play-distance] [label] [tape]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 mode=${1:-all}
@@ -18,7 +18,7 @@ cpu="$label-cpu"
 demo="$label-demo"
 small="$label-distance"
 echo "Run $label"
-unset PREPARED_PLAYER PREPARED_VISIBILITY PROJECTED_SIZE CHUNKS HIERARCHY TILED TRIM_UPLOADS
+unset FAST_LIGHT DISTANCE_PROXY PREPARED_PLAYER PREPARED_VISIBILITY PROJECTED_SIZE CHUNKS HIERARCHY TILED TRIM_UPLOADS
 unset ROOK_BAKED_LODS ROOK_WELDED_MESHES REPLAY FIXED_DETAIL VISIBILITY SHADOW_CACHE
 unset GPU_DRIVEN HLOD CLUSTERS BUNDLES COMPACT_TRANSPARENCY MAPLESS
 
@@ -33,10 +33,8 @@ geometry_cache() {
   echo "$out/geometry-$key"
 }
 
-build_variants() {
-  local ROOK_WELDED_MESHES ROOK_BAKED_LODS TILED TRIM_UPLOADS PREPARED_VISIBILITY PROJECTED_SIZE CHUNKS HIERARCHY
-  local cache recording="$out/$tape"
-  cache=$(geometry_cache)
+bake() {
+  local cache=$1 recording="$out/$tape"
   mkdir -p "$cache"
   local baker=(cargo run --offline --locked --release --manifest-path web/lod-bake/Cargo.toml --)
   if [ ! -f "$cache/vertices" ]; then
@@ -46,6 +44,21 @@ build_variants() {
   if [ ! -f "$cache/levels" ]; then
     "${baker[@]}" --two-levels "$recording" "$cache/levels-$$"
     mv "$cache/levels-$$" "$cache/levels"
+  fi
+}
+
+build_variants() {
+  local ROOK_WELDED_MESHES ROOK_BAKED_LODS TILED TRIM_UPLOADS PREPARED_VISIBILITY PROJECTED_SIZE CHUNKS HIERARCHY DISTANCE_PROXY
+  local cache
+  cache=$(geometry_cache)
+  bake "$cache"
+  if [ "$mode" = proxy ] || [ "$mode" = fast ]; then
+    if [ "$mode" = fast ]; then export FAST_LIGHT=1; fi
+    export ROOK_WELDED_MESHES="$cache/vertices" ROOK_BAKED_LODS="$cache/levels"
+    export DISTANCE_PROXY=1 TILED=1 TRIM_UPLOADS=1
+    PREPARED_PLAYER=1 bash "$lab/private.sh" control "$label-player"
+    bash "$lab/private.sh" settled "$label-img" "$label-player"
+    return
   fi
   bash "$lab/private.sh" settled "$base"
   PREPARED_VISIBILITY=1 bash "$lab/private.sh" control "$cpu" "$base"
@@ -60,7 +73,7 @@ build_variants() {
 
 main() {
   case "$mode" in
-  all | build) build_variants ;;
+  all | build | proxy | fast) build_variants ;;
   diff)
     local cache
     cache=$(geometry_cache)

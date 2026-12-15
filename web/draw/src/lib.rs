@@ -65,6 +65,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
     let adapter = instance
         .request_adapter(&wgpu::RequestAdapterOptions {
             compatible_surface: Some(&surface),
+            #[cfg(feature = "distance-proxy-lab")]
+            power_preference: wgpu::PowerPreference::HighPerformance,
             ..Default::default()
         })
         .await
@@ -110,6 +112,8 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
         scene: Default::default(),
         camera: None,
         install: String::new(),
+        #[cfg(feature = "distance-proxy-lab")]
+        cpu_samples: Default::default(),
     })
 }
 use rook_render::{Camera, SceneChange};
@@ -137,6 +141,8 @@ pub struct View {
     camera: Option<Camera>,
     /// What the first packet brought from Roblox's packages, for the checks.
     install: String,
+    #[cfg(feature = "distance-proxy-lab")]
+    cpu_samples: std::collections::VecDeque<[f64; 3]>,
 }
 #[wasm_bindgen]
 impl View {
@@ -147,10 +153,20 @@ impl View {
         self.interactive = true;
     }
 
-    /// Keep one GPU frame in flight and at most one waiting behind it.
     /// Staging packets while busy still updates the camera and scene.
     pub fn backlogged(&self) -> bool {
-        self.pending.load(Ordering::Acquire) >= 2
+        // A completion callback can arrive more than one display tick
+        // after the work finished. Allow one extra pending callback only
+        // while the measured GPU window fits the gameplay budget.
+        let limit = 2;
+        #[cfg(feature = "distance-proxy-lab")]
+        let limit = limit
+            + u32::from(
+                self.renderer
+                    .gpu_frame_ms()
+                    .is_some_and(|ms| ms < 1000. / 60.),
+            );
+        self.pending.load(Ordering::Acquire) >= limit
     }
 
     /// Take a `wire::Packet` and draw it. Returns how many scene entries it changed.
@@ -247,6 +263,18 @@ impl View {
         self.renderer.set_time(time);
         let (width, height) = self.size;
         self.renderer.render(&view, width, height, &packet.camera);
+        #[cfg(feature = "distance-proxy-lab")]
+        {
+            if self.cpu_samples.len() == 120 {
+                self.cpu_samples.pop_front();
+            }
+            let times = self.renderer.stage_times();
+            self.cpu_samples.push_back([
+                times.draws.as_secs_f64() * 1000.,
+                self.renderer.record_time().as_secs_f64() * 1000.,
+                self.renderer.draw_counts().main.triangles as f64,
+            ]);
+        }
         self.queue.present(frame);
         if self.interactive {
             let pending = Arc::clone(&self.pending);
@@ -292,7 +320,7 @@ impl View {
         let times = self.renderer.stage_times();
         let (shadow_hits, shadow_misses) = self.renderer.shadow_cache_counts();
         let (particles, particle_calls) = self.renderer.particle_counts();
-        format!(
+        let stats = format!(
             concat!(
                 "{} heads {} parts {} meshes {} lights {} emitters {} beams {} highlights {} sun {:?}",
                 " trails {} wires {} bloom {} rays {} dof {} blur {} colorCorrection {}",
@@ -356,6 +384,27 @@ impl View {
             draws.main.mapless_draws,
             self.renderer.bundle_counts().0,
             self.renderer.bundle_counts().1,
-        )
+        );
+        #[cfg(feature = "distance-proxy-lab")]
+        let stats = {
+            let mut stats = stats;
+            let n = self.cpu_samples.len();
+            if n > 0 {
+                use std::fmt::Write;
+                let percentile = |column: usize, percent: usize| {
+                    let mut samples: Vec<_> =
+                        self.cpu_samples.iter().map(|row| row[column]).collect();
+                    samples.sort_unstable_by(f64::total_cmp);
+                    samples[(n * percent).div_ceil(100) - 1]
+                };
+                write!(&mut stats,
+                    " proxyInstances {} cpuSamples {} drawPrepP50Ms {:.3} drawPrepP95Ms {:.3} recordP50Ms {:.3} recordP95Ms {:.3} peakMainTriangles {:.0} instancesCpuMs {:.3} passesCpuMs {:.3}",
+                    draws.main.proxy_instances, n, percentile(0, 50), percentile(0, 95),
+                    percentile(1, 50), percentile(1, 95), percentile(2, 100),
+                    times.instances.as_secs_f64() * 1000., times.passes.as_secs_f64() * 1000.).unwrap();
+            }
+            stats
+        };
+        stats
     }
 }

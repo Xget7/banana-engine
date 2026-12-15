@@ -1,0 +1,130 @@
+--- a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
+@@ -92,10 +92,5 @@
+         return 1.0;
+     }
+-    let q = world + n * VOXEL_OFFSET;
+-    let t = normalize(cross(n, select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(n.y) > 0.9)));
+-    let b = cross(n, t);
+-    let s = SKY_SPREAD;
+-    return 0.25 * (sky_voxel(q + (t + b) * s) + sky_voxel(q + (t - b) * s)
+-        + sky_voxel(q - (t + b) * s) + sky_voxel(q - (t - b) * s));
++    return sky_voxel(world + n * VOXEL_OFFSET);
+ }
+
+@@ -162,15 +157,6 @@
+     let reference = p.z + g.shadow.z;
+     let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
+-    if g.shadow.x == 0.0 {
+-        return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
+-    }
+-    var lit = 0.0;
+-    for (var y = -1; y <= 1; y++) {
+-        for (var x = -1; x <= 1; x++) {
+-            let offset = vec2(f32(x), f32(y)) * g.shadow.x;
+-            lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, reference);
+-        }
+-    }
+-    return mix(lit / 9.0, 1.0, fade);
++    // One comparison sample with hardware filtering.
++    return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
+ }
+
+@@ -242,7 +228,16 @@
+ fn diffuse_light(albedo: vec3<f32>, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+     let a = ambient_color();
+-    let covered = sky_covered();
+-    let sky = mix(covered, sky_light(n), sky_visibility(world, normalize(n)));
+-    return albedo * (a * a + sky + local_light(world, n) + sun);
++    // The volume packs local light in RGB and sky visibility in A.
++    // One filtered lookup suffices at the same surface offset.
++    var local = vec3(0.0);
++    var open = 1.0;
++    if light_volume.origin.w != 0.0 {
++        let at = volume_at(world + n * VOXEL_OFFSET);
++        let voxel = textureSampleLevel(light_voxels, light_sampler, at.xyz, 0.0);
++        local = voxel.rgb * at.w;
++        open = select(1.0, voxel.a, at.w > 0.0 && light_volume.size.w != 0.0);
++    }
++    let sky = mix(sky_covered(), sky_light(n), open);
++    return albedo * (a * a + sky + local + sun);
+ }
+
+--- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
+@@ -375,19 +375,10 @@
+         return blade_surface(in, dp_x, dp_y);
+     }
+-    // Where the textures are read, their repeats broken up as Studio
+-    // breaks them (`tile_taps`, `terrain_taps`).
+-    var taps = one_tap(uv);
+-    if terrain {
+-        taps = terrain_taps(planar, max(in.tile.x, 1e-3), in.tile.z, in.tile.w);
+-    } else if !on_uv {
+-        let pattern = select(pattern_hint, (in.flags >> PATTERN_SHIFT) & 3u, general);
+-        taps = tile_taps(uv, pattern);
+-    }
+     // Only a DoubleSided mesh shows its back faces, lit as if they faced
+     // the viewer (`gl_FrontFacing` in `shaders_glsl3.pack`).
+     let facing = select(-in.normal, in.normal, front);
+-    var normal = facing;
+-    var roughness = in.material.y;
+-    var metalness = in.material.z;
++    // Use one color sample, the mesh normal and diffuse lighting.
++    let normal = facing;
++    let roughness = in.material.y;
+     var alpha = in.color.a;
+     if in.color.a < 1.0 {
+@@ -402,5 +393,5 @@
+         // Terrain's color maps are recolored by the material's color in
+         // sRGB, before Studio's shader squares them (`recolor`).
+-        let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
++        let c = sample_map(in.images, COLOR_MAP, uv, duv_x, duv_y);
+         albedo = srgb_to_linear(recolor(linear_to_srgb(c.rgb), in.color.rgb));
+     } else if terrain && mapped && (surface_bits(in) & 3u) == TERRAIN_TINT {
+@@ -408,5 +399,5 @@
+         // alpha says, in sRGB, as Studio's terrain shader does
+         // (`rook_terrain::Coloring::Tint`).
+-        let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
++        let c = sample_map(in.images, COLOR_MAP, uv, duv_x, duv_y);
+         albedo = srgb_to_linear(mix(vec3(1.0), in.color.rgb, c.a) * linear_to_srgb(c.rgb));
+     } else if mapped && in.material.w > 0.0 {
+@@ -414,22 +405,8 @@
+         // map's alpha says, in sRGB (Studio's part shaders: mix(1, color,
+         // alpha) x map), so a brick's mortar keeps its own pale color.
+-        let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
++        let c = sample_map(in.images, COLOR_MAP, uv, duv_x, duv_y);
+         albedo = image.rgb * srgb_to_linear(mix(vec3(1.0), linear_to_srgb(in.color.rgb), c.a) * linear_to_srgb(c.rgb));
+     } else if mapped {
+-        albedo *= sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y).rgb;
+-    }
+-    if mapped {
+-        roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
+-        metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
+-        var t = normal_taps(in.images, taps, duv_x, duv_y);
+-        if !terrain && !on_uv {
+-            t = vec3(t.xy + detail_slopes(in, uv, duv_x, duv_y), t.z);
+-        }
+-        if !terrain {
+-            t = faded_normal(t, in.view);
+-        }
+-        if !glass {
+-            normal = perturb(facing, t, dp_x, dp_y, duv_x, duv_y);
+-        }
++        albedo *= sample_map(in.images, COLOR_MAP, uv, duv_x, duv_y).rgb;
+     }
+     if general && surface_bits(in) != 0u && !on_uv && !terrain {
+@@ -457,5 +434,5 @@
+         return vec4(frame(lit.rgb), lit.a);
+     }
+-    let lit = shade_pbr(albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x);
++    let lit = shade(albedo_units(albedo), in.world, normal);
+     var out = frame(lit);
+     if terrain && (in.face >> TERRAIN_DRAWN_SHIFT) != 0u {
+@@ -508,5 +485,5 @@
+     let albedo = in.color.rgb * image.rgb;
+     let normal = select(-in.normal, in.normal, front);
+-    let lit = shade_pbr(albedo_units(albedo), in.world, normal, in.material.y, in.material.z, in.material.x);
++    let lit = shade(albedo_units(albedo), in.world, normal);
+     return vec4(frame(lit), alpha);
+ }

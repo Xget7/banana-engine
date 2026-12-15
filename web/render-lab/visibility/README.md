@@ -40,3 +40,36 @@ node web/render-lab/visibility/report.mjs out/render-lab/trial-01-images.json
 Check for a competing browser before interpreting any timings.
 Replay throughput excludes simulation and display pacing.
 The GPU column reports the final timing window.
+
+## Gameplay trial
+
+Use fresh labels for the proxy control and the faster diffuse player.
+Both reuse the recording's prepared geometry and the installed simulation.
+The fast build also raises the projected radius cutoff from 1.5 to 2 pixels.
+See the [tradeoffs and measurements](../../../docs/web/bananaengine-geometry.md#distant-proxies-and-gameplay-lighting).
+
+```bash
+lab=web/render-lab/visibility
+bash "$lab/run.sh" proxy control-01
+bash "$lab/run.sh" fast game-01
+bash "$lab/live.sh" game-01
+bash "$lab/live.sh" game-01 player walk
+node "$lab/report.mjs" out/load-lab/clearview-game-01-player-*.json
+bash "$lab/run.sh" play game-01
+```
+
+The walk uses the normal adaptive player in a focused tab with alternating forward and backward input.
+It checks camera movement, stable content, scale samples and 4× MSAA.
+Use the existing fixed-detail walk for full-resolution acceptance.
+Each live command prints a report path.
+The draw preparation and recording percentiles cover the final 120 frames.
+The gameplay frame rate covers the entire steady window.
+
+For the 72-view comparison and intact GPU timings, use the replay builds from the same commands.
+
+```bash
+bench=web/render-lab/bench.mjs
+IMAGES=1 node "$bench" bananaengine-raw views-01 control-01-img game-01-img
+PASS_PROBE=intact node "$bench" bananaengine-raw passes-01 game-01-img
+node web/render-lab/visibility/report.mjs out/render-lab/{views-01,passes-01}.json
+```

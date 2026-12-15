@@ -45,5 +45,5 @@
              self.renderer.bundle_counts().0,
              self.renderer.bundle_counts().1,
 +            draws.main.census,
-         )
-     }
+         );
+         #[cfg(feature = "distance-proxy-lab")]

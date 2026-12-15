@@ -28,16 +28,28 @@ export async function walk(tab, warmupMs, hold = delay) {
   return idleSince;
 }
 
-export function verifyWalk({ idleSince, render, renderStats }, started) {
+export function verifyWalk({ idleSince, render, renderStats }, started, adaptive = false) {
   assert.equal(idleSince, started, 'content changed during walking');
   const samples = render.rows.filter((r) => 'renderScale' in r || 'lodScale' in r);
-  assert(
-    samples.length && samples.every((r) => r.renderScale === 1 && r.lodScale === 1),
-    'walking requires full resolution and fixed detail',
-  );
+  if (adaptive) {
+    assert(
+      samples.length &&
+        samples.every((r) => [r.renderScale, r.lodScale].every((s) => s > 0 && s <= 1)),
+      'invalid adaptive scales',
+    );
+  } else
+    assert(
+      samples.length && samples.every((r) => r.renderScale === 1 && r.lodScale === 1),
+      'walking requires full resolution and fixed detail',
+    );
   assert.match(renderStats, /\bsamples 4\b/);
   const z = render.rows.map((r) => r.camera[2]);
   const zSpan = Math.max(...z) - Math.min(...z);
   assert(Number.isFinite(zSpan) && zSpan > 1, 'camera did not move along the walking route');
-  return { zSpan };
+  if (!adaptive) return { zSpan };
+  const range = (key) => {
+    const values = samples.map((r) => r[key]);
+    return [Math.min(...values), Math.max(...values)];
+  };
+  return { zSpan, adaptive, renderScale: range('renderScale'), lodScale: range('lodScale') };
 }

@@ -8,7 +8,17 @@ arm=${2:-player}
 export DRAW="$PWD/out/render-lab/$label-player/$arm"
 test -f "$DRAW/draw_bg.wasm"
 trial="$label-$arm-$(date +%Y%m%d-%H%M%S)"
-unset SIM VIDEO WALK ROBLOX_OPEN_CLOUD_API_KEY
+unset SIM VIDEO WALK QUERY ROBLOX_OPEN_CLOUD_API_KEY
+case "${3:-spawn}" in
+walk)
+  export WALK=adaptive
+  trial="$trial-walk"
+  ;;
+spawn) ;;
+*)
+  echo "Expected spawn or walk" >&2; exit 2
+  ;;
+esac
 export STABLE_CONTENT=1 RENDER_PROBE=1
 node --input-type=module - clearview "$trial" 1 <<'JS'
 import { quiet } from './web/render-lab/host.mjs';

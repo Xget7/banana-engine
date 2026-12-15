@@ -100,6 +100,87 @@ At frames 0, 35 and 71 respectively, 369, 397 and 373 pixels changed at 1.5 pixe
 The highest channel delta was 151 at 1.5 pixels and 209 at 2 pixels.
 Neither threshold has passed a perceptual review.
 
+### Distant proxies and gameplay lighting
+
+The private [proxy builder](../../engine/rook/crates/rook-render/src/mesh/proxy.rs) clusters each eligible imported mesh or union in a 6 × 6 × 6 grid on the CPU at upload.
+It appends one reduced index range to the GPU allocation, sharing existing vertices and material bindings.
+At more than 400 studs from the nearest box point, a mesh whose diagonal is under a tenth of that distance can use the proxy.
+This includes Precise meshes in the experiment.
+A building made of separate parts still has separate draws.
+The trial can change silhouettes, normals and texture seams.
+Terrain and the shadow map keep their original mesh levels.
+
+The [visibility cache](../../engine/rook/crates/rook-render/src/batch/prepared/selection.rs) reuses ranges for an unchanged camera or sun pass.
+A change to bounds or shadow casting invalidates the batch.
+Transparent slots below the projected radius cutoff leave the sort before drawing.
+The scene still simulates and processes changed objects on every frame.
+
+```mermaid
+flowchart LR
+    A[CPU mesh upload] --> B[Original and proxy indices]
+    C[Camera and bounds] --> D[Visible ranges]
+    D --> E[Choose mesh detail]
+    B --> E
+    E --> F[WebGPU main pass]
+    G[Sun and nearby receivers] --> H[Shadow map]
+    H --> F
+    F --> I[Full size UI]
+```
+
+The proxy trial with a 1.5-pixel cutoff averaged 1,778,248 main triangles and peaked at 2,272,069 over 72 recorded views.
+At spawn it drew 2,328,060 main and 425,553 shadow triangles at 23.08 FPS.
+In the last 120 frames, building draws took a median 1.2 ms and recording the frame took 2.4 ms.
+The earlier 7.7 ms reading included the rest of recording.
+
+With fixed 1280 × 812 replay inputs, two diagnostic runs of 69 timed frames isolated the shading cost.
+Median main-pass GPU time was 46.33 ms on the proxy control and 18.74 ms on the first diffuse trial.
+Median shadow-map time was 0.13 ms in each.
+The first diffuse trial also requested the high-performance WebGPU adapter.
+Both used 4× MSAA and the same 1.5-pixel cutoff.
+The three image checkpoints matched triangle counts and changed 792,472, 772,788 and 797,668 pixels.
+The simpler material loses normal-map detail, reflections on ordinary surfaces and randomized tiling.
+Shadows have harder edges.
+
+The [gameplay shader](../../web/render-lab/visibility/diffuse.patch) shares a voxel lookup for local lights and sky visibility, uses one filtered shadow comparison and retains diffuse textures, decals, transparency, glass and fog.
+The fast build uses a 2-pixel radius cutoff, 8× anisotropic filtering and 4× MSAA.
+It requests the high-performance WebGPU adapter at initialization.
+The browser chooses the device.
+
+The fast build averaged 1,691,280 main triangles with a peak of 2,173,082 across the same 72 views.
+All views changed relative to the proxy control.
+Direct and indirect commands gave the same image at each view.
+Direct commands did not establish a gameplay advantage, so the player keeps the original command path.
+
+#### Focused walk on the M4 Pro
+
+The browser can deliver completion callbacks after the GPU has finished.
+The private player allows three pending callbacks when the GPU timing window is below 16.67 ms.
+It uses two when timings are unavailable or the GPU exceeds the budget.
+This can increase input latency.
+Callback durations include the queue and browser scheduling.
+
+The final focused walk moved 20.02 studs along the camera's Z axis in headless Chrome.
+It used the installed simulation, a 1280 × 813 canvas, a 640 × 407 scene, unit LOD scale and 4× MSAA.
+Clearview ended with 178,830 parts, 1,970 meshes, 1,899 lights and 150 failed content jobs.
+The player counted 862 frame intervals after warmup at 60.00 FPS and 60.07 simulation steps per second.
+The median gap was 13.9 ms and p95 was 32.5 ms.
+Only 636 intervals met 16.67 ms.
+The median callback delay was 26.9 ms.
+These timings describe browser submissions, without a measurement of input to display latency.
+
+| Last 120 frames | Median | p95 |
+| --- | ---: | ---: |
+| CPU draw preparation | 1.9 ms | 2.0 ms |
+| Full CPU recording including draw preparation | 4.3 ms | 4.5 ms |
+
+The final GPU timing window was 13.89 ms.
+Main triangles peaked at 2,281,429 in the last 120 frames.
+The last frame drew 432,475 shadow triangles.
+An earlier walk with two callbacks averaged 59.38 FPS and 19.1 ms p95.
+A separate spawn test with two callbacks measured 46.92 FPS.
+The host scheduler changed between trials, so these measurements do not isolate the effect of queue depth.
+The result needs repetitions on a stable host, Windows testing and a complete scene before promotion.
+
 ### Reproduction
 
 Run the [scripts](../../web/render-lab/visibility/README.md) from the repository root.

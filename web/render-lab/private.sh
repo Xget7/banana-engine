@@ -41,6 +41,10 @@ if [ "${PREPARED_PLAYER:-0}" = 1 ]; then
     echo "Use PREPARED_PLAYER=1 with control and a fresh label" >&2
     exit 2
   }
+  if [ "${FAST_LIGHT:-0}" = 1 ]; then
+    patch -F0 -p1 <"$root/web/render-lab/visibility/diffuse.patch"
+    patch -F0 -p1 <"$root/web/render-lab/visibility/two-pixels.patch"
+  fi
   for shader in sky organic uv opaque; do
     patch -F0 -p1 <"$root/web/render-lab/experiments/$shader.patch"
   done

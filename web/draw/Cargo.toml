@@ -24,6 +24,7 @@ crate-type=["cdylib"]
 
 [features]
 replay = []
+distance-proxy-lab = ["rook-render/distance-proxy-lab"]
 fixed-detail-lab = []
 baked-lod = ["dep:blake3", "dep:bytemuck"]
 welded-mesh = ["dep:blake3", "dep:bytemuck"]

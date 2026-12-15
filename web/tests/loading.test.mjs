@@ -34,7 +34,7 @@ test('the walking route releases each key even on an interrupted hold', async ()
 
 test('walking measurements require motion, stable content, full scales and 4x MSAA', () => {
   const sample = { renderScale: 1, lodScale: 1, camera: [0, 0, 12] };
-  const check = (override, idleSince = 85, renderStats = 'samples 4') =>
+  const check = (override, idleSince = 85, renderStats = 'samples 4', adaptive = false) =>
     verifyWalk(
       {
         idleSince,
@@ -42,8 +42,17 @@ test('walking measurements require motion, stable content, full scales and 4x MS
         render: { rows: [{ ...sample, ...override }, { camera: [0, 0, 4] }] },
       },
       85,
+      adaptive,
     );
   assert.deepEqual(check({}), { zSpan: 8 });
+  assert.deepEqual(check({ renderScale: 0.5 }, 85, 'samples 4', true), {
+    zSpan: 8,
+    adaptive: true,
+    renderScale: [0.5, 0.5],
+    lodScale: [1, 1],
+  });
+  assert.throws(() => check({ renderScale: NaN }, 85, 'samples 4', true), /adaptive scales/);
+  assert.throws(() => check({ camera: [0, 0, 4] }, 85, 'samples 4', true), /camera/);
   assert.throws(() => check({ camera: [1, 1, 4] }), /camera/);
   assert.throws(() => check({ lodScale: 0.7 }), /fixed detail/);
   assert.throws(() => check({ renderScale: 0.5 }), /full resolution/);

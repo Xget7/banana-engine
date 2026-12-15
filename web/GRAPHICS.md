@@ -237,3 +237,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
 - GPU-018, Codex, 2026-12-14.
   [Private WebGPU draw preparation and shadow caster filtering](../docs/web/bananaengine-geometry.md#cpu-visibility-and-shadow-receivers) in rook-render and graphics-check.sh.
   Shared player and packet format unchanged.
+- GPU-020, Codex, 2026-12-15.
+  Private distant geometry proxies and CPU draw preparation in rook-render.
+  Compare private diffuse lighting and texture filtering with an explicit adaptive walk in the loading benchmark.
+  Keep the shared binaries and simulation unchanged.
