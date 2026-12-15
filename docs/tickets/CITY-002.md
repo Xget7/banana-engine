@@ -1,7 +1,7 @@
 # CITY-002 · Local crew inference and native review
 
 Historical implementation record.
-Use the [control setup](../../control/README.md) for the current service.
+Use the [control setup](../../player/README.md#optional-ai-control-adapter) for the current service.
 
 The BananaEngine add-on runs on port 4173.
 The default command parser works offline.
@@ -12,7 +12,7 @@ A classification that conflicts with the object named in the order rejects the b
 The simulation accepts four build types from the planner, `bench`, `tree`, `lights` and `path`.
 Changes remain local to this game session.
 
-See the [control API input and output specification](../banana-harness.md#2-implemented-control-api) for field types, validation rules and HTTP responses.
+See the [control API input and output specification](https://github.com/Xget7/banana-harness/blob/d619fccdae17eea7aa22c708dce49c99b46c7387/docs/banana-harness.md#2-implemented-control-api) for field types, validation rules and HTTP responses.
 
 The expandable activity panel reports actual orders, choices, latency and failures.
 It does not display private reasoning.

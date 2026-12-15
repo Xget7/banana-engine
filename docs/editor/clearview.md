@@ -1,7 +1,7 @@
 # Use the BananaEngine editor
 
 [Start BananaEngine](../../player/README.md) before trying the controls.
-The [reference image](../references/lemonade-planner.png) informed the Banana editor panel.
+The [reference image](https://github.com/Xget7/banana-harness/blob/d619fccdae17eea7aa22c708dce49c99b46c7387/docs/references/lemonade-planner.png) informed the Banana editor panel.
 
 ## Editor
 

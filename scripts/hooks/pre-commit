@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+node_modules/.bin/lint-staged --relative --config scripts/quality/staged.mjs
+node scripts/quality/audit.mjs --check --staged
+# A shared checkout can have a new hook before the checker is in the index.
+if git cat-file -e :scripts/quality/guides.mjs 2>/dev/null; then
+  node scripts/quality/guides.mjs --staged
+fi
+exec node "$(dirname "$0")/rules.mjs" staged

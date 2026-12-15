@@ -33,6 +33,31 @@ Asset availability affects appearance and the idle test.
 
 See [editor controls and the quest board](../docs/editor/clearview.md) for placement, builders and review.
 
+## Optional AI control adapter
+
+The editor runs local commands without a backend.
+To enable inference, set `CITY_CONTROL` to an absolute module path or a local `file:///` URL and restart the editor.
+The module runs inside the Node server with the server's privileges.
+Only the host should select this trusted file.
+
+```sh
+CITY_CONTROL=/absolute/path/to/adapter.mjs WORLD=../web/baseplate.rbxlx sh start-city.sh
+```
+
+The [loader](server/control.mjs) requires the named export `version` equal to `banana-control-v1` and a function `handle(req, res, path, origin)`.
+It passes the original Node request and response objects and the server's exact origin.
+The adapter owns request validation, response bodies, stream cleanup on disconnect and optional `shutdown()` on editor exit.
+The host validates the request method, Host, Fetch Metadata and Origin headers before dispatch.
+
+| Browser request | Adapter path | Expected response |
+| --- | --- | --- |
+| `POST /api/turn` | `api/turn` | JSON plan or rejection |
+| `GET /api/hud` | `api/hud` | Server-sent events using `text/event-stream` |
+
+Both routes return HTTP 503 when the adapter is absent or incompatible.
+An invalid configuration also logs a warning without exposing the module's initialization error.
+Cross-origin requests to an enabled adapter return HTTP 403.
+
 ## Startup
 
 The simulation loads alongside WebGPU initialization.
@@ -49,7 +74,8 @@ The cache key includes the world, simulation, worker, renderer and startup scrip
 
 ## Tests
 
-Run `npm test` after verifying the web build.
+Run `npm run test:unit` for local quest, feedback and control adapter checks with no renderer, simulation build, private world or AI service.
+Run `npm test` to additionally test the planner and simulated players against `web/browser.js` and `web/browser.wasm.gz` using a synthetic world.
 Run `cargo test --locked --manifest-path model-inspect/Cargo.toml` for the inspector.
 With the server running, use `node --test tests/model-server.test.mjs` to check the installed scripts and import endpoints.
 
@@ -65,7 +91,7 @@ The following tests start the shared web server with the editor add-on on a temp
 | `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |
 | `node tests/planner.mjs` | Character bindings, states and effects |
 | `node tests/viewport.mjs` | Worker cards, display resolution and placement rays at double canvas resolution before and after resize |
-| `node tests/ai.mjs` | Local model sessions, activity and two builds |
+| `node tests/ai.mjs` | Local model sessions, activity and two builds with a configured [control adapter](#optional-ai-control-adapter) |
 | `sh life-test.sh` | Death sound and respawn |
 | `sh items-test.sh` | Pickup, activation and asset import |
 | `bash models-test.sh` | XML, binary and simulated ID import |

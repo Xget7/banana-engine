@@ -1,0 +1,51 @@
+# Verify Banana Engine
+
+Run `npm run check` before finishing a change.
+The source checks include the Rust dependency policy, geometry and graphics feature tests, documentation, bundle integrity tests and editor unit tests.
+
+| Command | Additional inputs and coverage |
+| --- | --- |
+| `npm run check:engine` | Chrome and the built simulation in `web/` or `SIM`. Runs web and render lab tests, including the worker codec comparison. Requires `browser.js`, `browser.wasm` and `browser.wasm.gz`. |
+| `npm run check:editor` | Local simulation build. Runs the planner and two-player integration tests against a synthetic world. |
+| `npm run test:probe` | Local simulation or `BANANA_ENGINE_PROBE` pointing to a packaged entry point. Tests both sides against the included baseplate and checks failure handling. |
+| `npm run check:rook` | Rook's separate full workspace check, including [external fixtures, assets and cargo-deny](../../engine/rook/CONTRIBUTING.md). |
+| `npm run test:editor`, `npm run test:bundle` | Isolated adapter, editor and packaging tests without generated binaries. |
+| `npm run check:docs`, `npm run test:quality` | Local links and headings, dependency constraints, hooks and verification tooling. |
+
+The full Rook check is separate from the renderer and scene checks in the root suite.
+For the daily grade report, see [quality audit](audit.md).
+For a failing web test, see [video evidence](evidence.md).
+
+## Web test inputs
+
+Private-map experiments may require local `fixtures/xget.rbxl`, `fixtures/clearview.rbxl`, `out/compare`, `out/models` and `out/skin`.
+Set `ROBLOX_PACKAGES` to the local Roblox packages if they are outside the default location.
+Keep these inputs private.
+Missing assets can produce 404 responses.
+
+Use the [web build instructions](../web/setup.md) if the simulation or renderer is missing.
+Tests use Google Chrome from `/Applications` by default on macOS.
+On Linux set `CHROME` to Chrome for Testing's `chrome-headless-shell` and `CHROME_FULL` to the same version of full Chrome for held-mouse tests.
+See [Chrome selection and flags](../../web/chrome.mjs).
+
+## Web suite
+
+Run correctness first, then run timed checks on a quiet machine with recording off.
+Choose `JOBS` for the available CPU and memory.
+The timed tier runs look, perf, load and sound serially.
+
+```sh
+cd web
+env -u ROBLOX_OPEN_CLOUD_API_KEY -u VIDEO JOBS=4 node check.mjs --tier correct
+env -u ROBLOX_OPEN_CLOUD_API_KEY -u VIDEO node check.mjs --tier timed
+```
+
+Omit `--tier` to run the whole suite.
+Follow the [publishing agreement](../../web/GRAPHICS.md#publishing) when replacing shared builds.
+
+## GitHub Actions
+
+The [engine workflow](../../.github/workflows/engine.yml) checks source dependencies, documentation, hooks, editor units and bundle integrity on pushes to main and pull requests.
+Manually dispatch the same workflow for the Rust and WASM builds, root checks, editor integration and packaged probe tests.
+Successful manual runs retain the probe artifact for 14 days.
+Run the Chrome-based engine suite and private-world tests on a configured machine.

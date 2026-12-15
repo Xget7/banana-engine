@@ -1,0 +1,35 @@
+{
+  "name": "banana-engine",
+  "private": true,
+  "scripts": {
+    "check": "node scripts/quality/run.mjs check && npm run check:docs && npm run test:quality && npm run test:bundle && npm run test:editor",
+    "check:engine": "node scripts/quality/run.mjs check --scope=engine && sh scripts/quality/engine.sh",
+    "check:editor": "node scripts/quality/run.mjs check --scope=editor && npm --prefix player test",
+    "check:docs": "node scripts/quality/guides.mjs",
+    "check:rook": "engine/rook/scripts/check.sh",
+    "test:editor": "npm --prefix player run test:unit",
+    "test:quality": "node --test scripts/quality/*.test.mjs",
+    "test:bundle": "node --test scripts/bundle.test.mjs",
+    "build:sim": "bash web/build.sh",
+    "build:draw": "bash web/draw.sh",
+    "build": "npm run build:sim && npm run build:draw && cargo build --locked --manifest-path player/model-inspect/Cargo.toml",
+    "bundle:probe": "node scripts/bundle.mjs create",
+    "verify:probe": "node scripts/bundle.mjs verify",
+    "start": "WORLD=\"${WORLD:-$PWD/web/baseplate.rbxlx}\" npm --prefix player start",
+    "audit:quality": "node scripts/quality/audit.mjs",
+    "fix": "node scripts/quality/run.mjs fix",
+    "hooks": "git config --local core.hooksPath scripts/hooks",
+    "test:probe": "node --test scripts/probe.test.mjs",
+    "fetch:build": "cargo fetch --locked --manifest-path web/host/Cargo.toml --target wasm32-unknown-emscripten && cargo fetch --locked --manifest-path web/draw/Cargo.toml --target wasm32-unknown-unknown"
+  },
+  "devDependencies": {
+    "@ast-grep/lang-rust": "0.0.8",
+    "@ast-grep/napi": "0.51.4",
+    "@biomejs/biome": "2.6.11",
+    "@johnnymorganz/stylua-bin": "2.7.0",
+    "@wasm-fmt/shfmt": "0.3.0",
+    "github-slugger": "2.0.0",
+    "lint-staged": "17.7.0",
+    "marked": "18.4.1"
+  }
+}

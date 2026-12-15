@@ -42,7 +42,7 @@ An experiment can be in the source tree while the installed player still serves 
 
 The [editor](../../player/planner.js) can send an event to [Luau in the session](../../player/planner.luau) to build something.
 That edit reaches the screen through the same scene updates as movement.
-The [optional AI service and offline spatial kernel](../banana-harness.md) have separate jobs outside the normal frame loop.
+The [optional AI service and offline spatial kernel](https://github.com/Xget7/banana-harness/blob/d619fccdae17eea7aa22c708dce49c99b46c7387/docs/banana-harness.md) have separate jobs outside the normal frame loop.
 
 ## One key press
 

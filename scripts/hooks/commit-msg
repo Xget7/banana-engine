@@ -1,0 +1,3 @@
+#!/bin/sh
+# A commit message keeps the repository's rules (rules.mjs).
+exec node "$(dirname "$0")/rules.mjs" message "$1"

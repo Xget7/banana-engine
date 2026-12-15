@@ -1,0 +1,79 @@
+name: Banana Engine
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm run check:docs
+      - run: npm run test:quality
+      - run: npm run test:editor
+      - run: npm run test:bundle
+      - run: node scripts/quality/audit.mjs --check
+
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    needs: contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      CC_wasm32_unknown_unknown: clang
+      AR_wasm32_unknown_unknown: llvm-ar
+      CARGO_BUILD_JOBS: 2
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm shellcheck libasound2-dev libudev-dev
+          pipx install uv
+          rustup target add wasm32-unknown-emscripten
+          cargo install wasm-bindgen-cli --locked --version 0.2.130
+          git clone https://github.com/emscripten-core/emsdk .tools/emsdk
+          git -C .tools/emsdk checkout --detach 5ae2b4675db7bf3f066f9b2c74f6e45837e2c0dd
+          .tools/emsdk/emsdk install 7.0.5
+          .tools/emsdk/emsdk activate 7.0.5
+      - run: npm ci
+      - run: npm run fetch:build
+      - run: npm run check
+      - run: npm run build
+      - run: npm run check:editor
+      - name: Verify the packaged runtime on the baseplate
+        run: |
+          npm run bundle:probe -- out/probe
+          npm run verify:probe -- out/probe
+          BANANA_ENGINE_PROBE="$PWD/out/probe/engine/probe.mjs" npm run test:probe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: banana-probe-v1-${{ github.sha }}
+          path: out/probe/
+          if-no-files-found: error
+          retention-days: 14

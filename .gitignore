@@ -1,0 +1,53 @@
+# Build output
+/target/
+node_modules/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Private worlds: place files stay on this machine
+*.rbxl
+*.rbxlx
+
+# Local data beside the repo: test outputs, private places and models, the relay's cache
+/out/
+# Toolchains kept beside the repo (the Emscripten SDK)
+/.tools/
+
+# Built by web/build.sh and web/draw.sh
+/web/browser.js
+/web/browser.wasm
+/web/browser.wasm.gz
+/web/draw.js
+/web/draw.d.ts
+/web/draw_bg.wasm
+/web/draw_bg.wasm.d.ts
+/web/compact.*
+/web/small.*
+/web/host/target/
+/web/draw/target/
+# Rollback copies of published builds, and what runs leave behind
+/web/sim-before*/
+/web/draw-before/
+/web/graphics-before-*/
+/web/*.log
+/web/*.err
+/web/shot.png
+/web/chrome-*/
+# The lab's own empty world is no private place
+!/web/baseplate.rbxlx
+
+# Staged player integration tests, including temporary Chrome profiles
+/.player-test.*/
+
+# Local worktrees and private place inputs.
+/.claude/worktrees/
+/fixtures/
+*.rbxm
+*.rbxmx
+*.pem
+*.p12
+*.key
+.DS_Store

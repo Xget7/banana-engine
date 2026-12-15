@@ -1,7 +1,7 @@
 # Build and serve the web lab
 
 Read the [ownership and publishing agreement](../../web/GRAPHICS.md) first.
-Use the [Rust and wasm-bindgen toolchain](../kernel/build.md) for the renderer.
+Use the [Rust and wasm-bindgen toolchain](../contributing/setup.md#build-the-player) for the renderer.
 The tab needs the Emscripten SDK, Node and Google Chrome.
 The build scripts look for the SDK in `.tools/emsdk`, or wherever `EMSDK` points.
 

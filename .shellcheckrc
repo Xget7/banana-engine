@@ -1,0 +1,2 @@
+# The local Cargo and Emscripten SDK files are not part of the repository.
+disable=SC1091

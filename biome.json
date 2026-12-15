@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["**", "!!engine/rook", "!!web/vendor", "!!**/package-lock.json"]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error",
+        "noUnusedFunctionParameters": "error"
+      },
+      "suspicious": { "noExplicitAny": "error" },
+      "style": { "useConst": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["player/*.css"],
+      "linter": {
+        "rules": {
+          "style": { "noDescendingSpecificity": "info" },
+          "complexity": { "noImportantStyles": "info" }
+        }
+      }
+    },
+    {
+      "includes": ["web/host.js"],
+      "linter": { "rules": { "complexity": { "useArrowFunction": "off" } } }
+    },
+    {
+      "includes": ["web/index.html"],
+      "linter": { "rules": { "style": { "noDescendingSpecificity": "info" } } }
+    }
+  ]
+}
