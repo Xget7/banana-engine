@@ -125,7 +125,7 @@ async function run(build, mode) {
         const bytes = Buffer.from(png, 'base64');
         const pixels = rgba(bytes);
         assert.equal(createHash('sha256').update(pixels).digest('hex'), c.rgba);
-        if (screen && process.env.SAVE_SHOTS === '1') {
+        if ((screen || profile === 'intact') && process.env.SAVE_SHOTS === '1') {
           writeFileSync(resolve(root, `${label}-${runs.length}-${build}-${c.index}.png`), bytes);
         }
         reference[i] ??= pixels;

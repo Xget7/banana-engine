@@ -273,3 +273,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   All 27 shared checks passed in `../out/banana/occlusion-suite.log`.
   Port 4173 served a separate checkout at verification time.
   See [the matched replay and GPU probes](../docs/web/visibility.md#player-settings) for image equality, frame timings and missing content.
+- Native Metal comparison, Codex, 2026-12-15.
+  Replay the web packets offscreen on Metal and compare real pass timestamps with WebGPU.
+  Test transparent material specialization in private builds before publishing any player change.
+  Keep the simulation and wire format unchanged.

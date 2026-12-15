@@ -135,3 +135,42 @@ Both live probes had 103 failed jobs.
 Absolute times varied substantially between sessions, so compare only within each pair.
 Trials that overlapped other headless browsers were discarded.
 These timings exclude simulation, other passes and presentation.
+
+## Native Metal replay
+
+On macOS the [native example](../../web/draw/examples/metal.rs) sends the same camera packets and Rook shaders to wgpu's Metal backend without a browser.
+It requires a Metal adapter with 4× MSAA and GPU pass timestamps.
+It uses the same packet verifier as the geometry baker, stages the prelude, drains uploads and preloads the 84-frame window.
+The three readbacks and twelve warmup frames are excluded from timings.
+Use fresh names, run one process at a time and keep the GPU quiet.
+
+```sh
+export ROOK_BUILD_CONFIG="$PWD/web/rook-offline.toml"
+lab=out/render-lab
+REPLAY=1 HIERARCHY=1 TILED=1 bash web/graphics-check.sh "$PWD/$lab/web-control"
+PASS_PROBE=intact SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw web-times web-control
+cargo build --release --locked --manifest-path web/draw/Cargo.toml --target-dir web/host/target \
+  --example metal --no-default-features --features rook-render/hierarchy-lab,rook-render/tiled-transparency-lab
+for mode in native sets; do
+  METAL_SHOTS="$lab/$mode-times-shots" web/host/target/release/examples/metal \
+    "$lab/bananaengine-raw" "$mode" > "$lab/$mode-times.json"
+  node web/render-lab/metal.mjs web-times "$mode-times"
+done
+```
+
+The `sets` mode disables the native texture table.
+The [comparison](../../web/render-lab/metal.mjs) checks the recording digest, content counters, camera positions, geometry, scales and the hash of each image before reporting differences.
+The script measures the intact main pass.
+It excludes simulation, display pacing, other GPU passes and presentation.
+
+On the M4 Pro, `metal01-webtime` measured 136.90 ms median across 69 main passes.
+The following native and separate-binding runs (`metal02`) measured 56.65 and 58.07 ms.
+In reverse order, `metal03` measured 28.40 ms with separate bindings, 32.26 ms with native bindings and 160.76 ms in Chrome.
+The variability rules out a stable multiplier.
+The comparison changes both compiler and runtime, so it cannot assign the difference to a particular shader translation.
+The recording still has 110 failed jobs.
+
+In the second series the native binding modes matched each other exactly.
+Against Chrome, 205, 265 and 169 of 1,039,360 pixels changed at views 0, 35 and 71 respectively.
+Maximum channel differences were 2, 1 and 1 out of 255.
+The comparison does not establish pixel equality across backends.

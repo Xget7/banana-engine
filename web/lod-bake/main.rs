@@ -1,8 +1,8 @@
 //! Bake missing render levels from a recorded tape without starting a browser.
-use flate2::read::GzDecoder;
+#[path = "../render-lab/packet.rs"]
+mod packet;
 use serde::{Deserialize, de::IgnoredAny};
-use sha2::{Digest, Sha256};
-use std::{env, fs, io::Read, path::Path, sync::Arc};
+use std::{env, fs, path::Path, sync::Arc};
 
 #[path = "../mesh_lod/baked.rs"]
 mod baked;
@@ -66,29 +66,15 @@ struct Mesh {
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-fn read_packet(path: &Path, (hash, size, compressed): &(String, usize, usize)) -> Result<Packet> {
-    let file = fs::File::open(path)?;
-    if *size > 256 * 1024 * 1024 || file.metadata()?.len() != *compressed as u64 {
-        return Err("invalid packet length".into());
-    }
-    let mut data = Vec::with_capacity(*size);
-    GzDecoder::new(file)
-        .take(*size as u64 + 1)
-        .read_to_end(&mut data)?;
-    if data.len() != *size || hex::encode(Sha256::digest(&data)) != *hash {
-        return Err("packet size or SHA-256 mismatch".into());
-    }
-    Ok(rmp_serde::from_slice(&data)?)
-}
-
 fn visit(tape: &Path, mut consume: impl FnMut(Mesh) -> Result<()>) -> Result<usize> {
     let manifest: Manifest = serde_json::from_slice(&fs::read(tape.join("manifest.json"))?)?;
     if manifest.version != 1 || manifest.frames == 0 || manifest.frames != manifest.entries.len() {
         return Err("invalid tape manifest".into());
     }
     for (frame, entry) in manifest.entries.iter().enumerate() {
-        let Packet(_, _, (patch, _)) = read_packet(&tape.join(frame.to_string()), entry)
+        let bytes = packet::read(&tape.join(frame.to_string()), entry)
             .map_err(|e| format!("frame {frame}: {e}"))?;
+        let Packet(_, _, (patch, _)) = rmp_serde::from_slice(&bytes)?;
         for (_, mesh) in patch.2 {
             consume(mesh)?;
         }
