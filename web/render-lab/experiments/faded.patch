@@ -1,0 +1,11 @@
+--- a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
+@@ -162,4 +162,8 @@
+     let reference = p.z + g.shadow.z;
+     let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
++    // At full fade the comparison result has zero weight in either path.
++    if fade >= 1.0 {
++        return 1.0;
++    }
+     if g.shadow.x == 0.0 {
+         return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
