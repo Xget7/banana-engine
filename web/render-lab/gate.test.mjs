@@ -157,6 +157,7 @@ test('match each stall to the draw in that same interval', () => {
     gap: i < 2 ? 150 : 1000 / 60,
     draw: i === 1 ? 140 : 5,
     bytes: 100,
+    transparentBytes: i < 2 ? 400 : 80,
     submit: 1,
     acquire: 1,
     buffer: 0,
@@ -166,6 +167,8 @@ test('match each stall to the draw in that same interval', () => {
   assert.equal(result.stalls, 2);
   assert.equal(result.within60FpsBudget, 29);
   assert.equal(result.drawDominated, 1);
+  assert.equal(result.steady.transparentBytes.p50, 80);
+  assert.equal(result.slow.transparentBytes.p50, 400);
 });
 
 test('live summaries exclude gaps crossing the end of the content warmup', () => {

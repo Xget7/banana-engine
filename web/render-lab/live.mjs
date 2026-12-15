@@ -20,9 +20,11 @@ export function liveProbe() {
         frame.submissions++;
       }
       if (key === 'buffer') {
-        const [, , data, offset = 0, size] = args;
+        const [target, , data, offset = 0, size] = args;
         const unit = data.BYTES_PER_ELEMENT || 1;
-        frame.bufferBytes += size === undefined ? data.byteLength - offset * unit : size * unit;
+        const bytes = size === undefined ? data.byteLength - offset * unit : size * unit;
+        frame.bufferBytes += bytes;
+        if (target.label === 'rook transparent instances') frame.transparentBytes += bytes;
         frame.writes++;
       }
       const t = performance.now();
@@ -45,6 +47,7 @@ export function liveProbe() {
         submissions: 0,
         writes: 0,
         bufferBytes: 0,
+        transparentBytes: 0,
         submit: 0,
         acquire: 0,
         buffer: 0,
@@ -102,6 +105,7 @@ export function summarizeLive(rows, fence, describe, warmupMs = 2000) {
         'texture',
         'bytes',
         'bufferBytes',
+        'transparentBytes',
         'writes',
         'submissions',
         'ahead',

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { collectFailures } from './failures.js';
 import { passProbe, passTimes } from './passes.js';
 import { preload } from './preload.js';
+import { tiledControls, tiledSchedule, verifyTiled } from './tiled.mjs';
 import { verdict } from './verdict.mjs';
 
 test('read ahead is bounded and preserves application order and bytes', async () => {
@@ -104,6 +105,43 @@ test('throughput bounds outstanding frames and times the final drain', async () 
   assert.equal(r.framesPerSecond, 100);
   assert.equal(r.rows.length, 5);
   assert.equal(r.rows[4].latency, 19);
+});
+
+test('tiled comparison changes only the fragment entry and keeps both culling modes', () => {
+  const device = { createRenderPipeline: (d) => ({ ...d }) };
+  const controls = tiledControls(device);
+  for (const cullMode of ['back', 'none']) {
+    const desc = {
+      label: 'rook transparent tiled',
+      primitive: { cullMode },
+      fragment: { entryPoint: 'fs_organic', targets: [{ blend: {} }] },
+    };
+    const pipeline = device.createRenderPipeline(desc);
+    assert.deepEqual(controls.get(pipeline), {
+      ...desc,
+      fragment: { ...desc.fragment, entryPoint: 'fs_main' },
+    });
+    assert.equal(pipeline.fragment.entryPoint, 'fs_organic');
+    assert(!controls.has(device.createRenderPipeline({ ...desc, label: 'rook transparent' })));
+  }
+});
+
+test('tiled comparison pairs both orders and rejects changed views and missing draws', () => {
+  const rows = tiledSchedule().map((arm, i) => ({
+    ...arm,
+    camera: [1, 2, 3],
+    stats: 'samples 4 renderScale 1.00 lodScale 1.00 sceneSize 1280x812',
+    counts: { 'rook transparent tiled drawIndexedIndirect': 3 },
+    passes: { main: (arm.shader === 'tiled' ? 8 : 12) + Math.floor(i / 2) },
+  }));
+  const result = verifyTiled(rows);
+  assert.equal(result.fasterPairs, 24);
+  assert.equal(result.pairedSavingMs.mean, 4);
+  const changed = (delta) => verifyTiled([...rows.slice(0, -1), { ...rows.at(-1), ...delta }]);
+  assert.throws(() => changed({ camera: [0, 1, 2] }), /camera moved/);
+  assert.throws(() => changed({ stats: rows[0].stats.replace('1.00', '0.50') }), /settings/);
+  assert.throws(() => changed({ counts: {} }), /no specialized/);
+  assert.throws(() => changed({ passes: {} }), /missing main/);
 });
 
 test('live omission skips only matching main draws while keeping every state change', (t) => {

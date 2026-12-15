@@ -1,14 +1,17 @@
 // Time the real spawn view in a disposable player. Omission deliberately changes
-// the image. Neither mode measures ordinary gameplay FPS or certifies a build.
+// the image. No mode measures ordinary gameplay FPS or certifies a build.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openTab } from '../tab.mjs';
 import { monitor, quiet } from './host.mjs';
 import { passProbe, passTimes } from './passes.js';
+import { tiledControls, tiledSchedule, verifyTiled } from './tiled.mjs';
 
 function sample(schedule) {
   const original = GPUAdapter.prototype.requestDevice;
+  const paired = schedule[0].shader !== undefined;
+  let controls, requested;
   let device,
     pending = false,
     from;
@@ -16,6 +19,7 @@ function sample(schedule) {
   window.passSamples = rows;
   GPUAdapter.prototype.requestDevice = async function (...args) {
     device = await original.apply(this, args);
+    if (paired) controls = tiledControls(device);
     return device;
   };
   import(new URL('/draw.js', location.href).href).then(({ View }) => {
@@ -29,14 +33,20 @@ function sample(schedule) {
         window.passFailure
       )
         return draw.apply(this, args);
+      if (paired && (window.rookLoad.pending || requested !== window.rookLoad.requested)) {
+        if (rows.length) window.passFailure = 'content changed during shader comparison';
+        requested = window.rookLoad.requested;
+        from = performance.now();
+        return draw.apply(this, args);
+      }
       from ??= performance.now();
-      if (performance.now() - from < 3000) return draw.apply(this, args);
-      const { mode, omit } = schedule[rows.length];
+      if (performance.now() - from < (paired ? 10000 : 3000)) return draw.apply(this, args);
+      const { mode, omit, shader } = schedule[rows.length];
       const proto = GPUCommandEncoder.prototype;
       const { beginRenderPass, beginComputePass } = proto;
       const create = device.createBuffer;
       try {
-        const read = passProbe(device, mode, omit);
+        const read = passProbe(device, mode, omit, shader === 'general' ? controls : undefined);
         const changes = draw.apply(this, args);
         pending = true;
         const camera = Array.from(this.camera());
@@ -44,7 +54,7 @@ function sample(schedule) {
         device.queue
           .onSubmittedWorkDone()
           .then(read)
-          .then((row) => rows.push({ ...row, mode, omit, camera, stats }))
+          .then((row) => rows.push({ ...row, mode, omit, shader, camera, stats }))
           .catch((e) => {
             window.passFailure = String(e);
           })
@@ -66,8 +76,8 @@ function sample(schedule) {
 
 const [label, experiment = 'split'] = process.argv.slice(2);
 assert(
-  label && /^[a-z0-9_-]+$/.test(label) && ['split', 'omit'].includes(experiment),
-  'live-passes.mjs <fresh-label> [split|omit]',
+  label && /^[a-z0-9_-]+$/.test(label) && ['split', 'omit', 'tiled'].includes(experiment),
+  'live-passes.mjs <fresh-label> [split|omit|tiled]',
 );
 const folder = resolve('../out/render-lab');
 mkdirSync(folder, { recursive: true });
@@ -84,11 +94,13 @@ const groups = [
   'opaque',
 ];
 const schedule =
-  experiment === 'omit'
-    ? Array.from({ length: 4 }, () =>
-        [...groups, ...groups.toReversed()].map((omit) => ({ mode: 'intact', omit })),
-      ).flat()
-    : Array.from({ length: 40 }, (_, i) => ({ mode: i % 2 ? 'detail' : 'intact', omit: '' }));
+  experiment === 'tiled'
+    ? tiledSchedule()
+    : experiment === 'omit'
+      ? Array.from({ length: 4 }, () =>
+          [...groups, ...groups.toReversed()].map((omit) => ({ mode: 'intact', omit })),
+        ).flat()
+      : Array.from({ length: 40 }, (_, i) => ({ mode: i % 2 ? 'detail' : 'intact', omit: '' }));
 await quiet();
 const tab = await openTab({
   focused: true,
@@ -103,6 +115,8 @@ const tab = await openTab({
       passTimes.toString() +
       '\n' +
       passProbe.toString() +
+      '\n' +
+      tiledControls.toString() +
       '\n(' +
       sample.toString() +
       ')(' +
@@ -119,12 +133,13 @@ try {
   await tab.until(
     'window.passSamples.length>=' + schedule.length + '||window.passFailure',
     'live GPU samples',
-    120000,
+    experiment === 'tiled' ? 220000 : 120000,
   );
   const data = await tab.read('({rows:passSamples,error:window.passFailure,end:rookLoad})');
   assert.deepEqual(tab.complaints, []);
   assert(!data.error, data.error);
   assert(!competing, 'competing browser during pass diagnostics');
+  if (experiment === 'tiled') data.comparison = verifyTiled(data.rows);
   assert(
     data.rows.every((r) => !r.omit || r.counts.omitted > 0),
     'missing pipeline for omission',

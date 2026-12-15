@@ -1,6 +1,6 @@
 // Disposable lab tabs only. Read queries after the fence (Metal may finish a pass
 // after later commands). Never replace the frame clock's own timestamp writes.
-export function passProbe(device, mode, omit = '') {
+export function passProbe(device, mode, omit = '', controls) {
   const split = mode === 'split' || mode === 'detail';
   const detail = mode === 'detail';
   if (!device.features.has('timestamp-query')) throw Error('timestamp-query unavailable');
@@ -94,6 +94,12 @@ export function passProbe(device, mode, omit = '') {
         (methods[name] ??= (...args) => {
           if (name === 'setPipeline') {
             pipeline = args[0].label;
+            if (main && controls && pipeline === 'rook transparent tiled') {
+              const control = controls.get(args[0]);
+              if (!control) throw Error('missing tiled control pipeline');
+              // Count the original draw family on both arms.
+              args[0] = control;
+            }
             if (cut && cuts[section]?.[0].test(pipeline)) {
               const label = cuts[section++][1];
               transition(label);
