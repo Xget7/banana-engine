@@ -3,7 +3,13 @@ import test from 'node:test';
 import { collectFailures } from './failures.js';
 import { passProbe, passTimes } from './passes.js';
 import { preload } from './preload.js';
-import { pipelines, shaderControls, shaderSchedule, verifyPairs } from './shader-pairs.mjs';
+import {
+  materials,
+  pipelines,
+  shaderControls,
+  shaderSchedule,
+  verifyPairs,
+} from './shader-pairs.mjs';
 import { verdict } from './verdict.mjs';
 
 test('read ahead is bounded and preserves application order and bytes', async () => {
@@ -198,4 +204,49 @@ test('live omission skips only matching main draws while keeping every state cha
     'rook transparent without material maps',
     'rook parts',
   ]);
+});
+
+test('material probes keep blend, depth and vertex state and isolate one pipeline', () => {
+  const device = {
+    createShaderModule: ({ code }) => ({ code }),
+    createRenderPipeline: (descriptor) => descriptor,
+  };
+  const { replacements } = shaderControls(device, materials.transparent, true);
+  const descriptor = {
+    label: materials.transparent,
+    vertex: { entryPoint: 'vs_main' },
+    fragment: { module: {}, entryPoint: 'fs_main', targets: [{ blend: {} }] },
+    depthStencil: { depthCompare: 'greater', depthWriteEnabled: false },
+  };
+  const pipeline = device.createRenderPipeline(descriptor);
+  const replacement = replacements.get(pipeline);
+  assert.equal(replacement.fragment.entryPoint, 'flat_color');
+  assert.match(replacement.fragment.module.code, /fn flat_color/);
+  assert.equal(replacement.fragment.targets, pipeline.fragment.targets);
+  assert.equal(replacement.vertex, pipeline.vertex);
+  assert.equal(replacement.depthStencil, pipeline.depthStencil);
+  assert(!replacements.has(device.createRenderPipeline({ ...descriptor, label: materials.tiled })));
+});
+
+test('material baselines pair with their own shader in both orders', () => {
+  const delta = { opaque: 2, transparent: 3, tiled: 5 };
+  const rows = shaderSchedule('materials').map((arm, i) => ({
+    ...arm,
+    camera: [0, 1, 2],
+    stats: 'samples 4 renderScale 0.50 lodScale 0.70 sceneSize 640x407',
+    counts: Object.fromEntries(
+      Object.values(materials).map((label) => [`${label} drawIndexed`, 3]),
+    ),
+    passes: { main: 20 + Math.floor(i / 2) - (delta[arm.shader] ?? 0) },
+  }));
+  const results = verifyPairs(rows, 'materials');
+  for (const [key, expected] of Object.entries(delta)) {
+    assert.equal(results[key].pairs, 12);
+    assert.equal(results[key].pairedSavingMs.mean, expected);
+    assert.equal(results[key].fasterPairs, 12);
+  }
+  rows[0].counts['rook opaque drawIndexed']++;
+  assert.throws(() => verifyPairs(rows, 'materials'), /material draw count changed/);
+  delete rows[0].counts['rook opaque drawIndexed'];
+  assert.throws(() => verifyPairs(rows, 'materials'), /no specialized/);
 });

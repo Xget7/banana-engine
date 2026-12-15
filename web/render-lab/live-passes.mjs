@@ -6,7 +6,13 @@ import { resolve } from 'node:path';
 import { openTab } from '../tab.mjs';
 import { monitor, quiet } from './host.mjs';
 import { passProbe, passTimes } from './passes.js';
-import { pipelines, shaderControls, shaderSchedule, verifyPairs } from './shader-pairs.mjs';
+import {
+  materials,
+  pipelines,
+  shaderControls,
+  shaderSchedule,
+  verifyPairs,
+} from './shader-pairs.mjs';
 
 function sample(schedule, pipeline) {
   const original = GPUAdapter.prototype.requestDevice;
@@ -19,7 +25,17 @@ function sample(schedule, pipeline) {
   window.passSamples = rows;
   GPUAdapter.prototype.requestDevice = async function (...args) {
     device = await original.apply(this, args);
-    if (paired) controls = shaderControls(device, pipeline);
+    if (paired) {
+      controls =
+        typeof pipeline === 'string'
+          ? { general: shaderControls(device, pipeline) }
+          : Object.fromEntries(
+              Object.entries(pipeline).map(([key, label]) => [
+                key,
+                shaderControls(device, label, true),
+              ]),
+            );
+    }
     return device;
   };
   import(new URL('/draw.js', location.href).href).then(({ View }) => {
@@ -46,7 +62,7 @@ function sample(schedule, pipeline) {
       const { beginRenderPass, beginComputePass } = proto;
       const create = device.createBuffer;
       try {
-        const read = passProbe(device, mode, omit, shader === 'general' ? controls : undefined);
+        const read = passProbe(device, mode, omit, controls?.[shader]);
         const changes = draw.apply(this, args);
         pending = true;
         const camera = Array.from(this.camera());
@@ -76,8 +92,10 @@ function sample(schedule, pipeline) {
 
 const [label, experiment = 'split'] = process.argv.slice(2);
 assert(
-  label && /^[a-z0-9_-]+$/.test(label) && ['split', 'omit', 'tiled', 'opaque'].includes(experiment),
-  'live-passes.mjs <fresh-label> [split|omit|tiled|opaque]',
+  label &&
+    /^[a-z0-9_-]+$/.test(label) &&
+    ['split', 'omit', 'tiled', 'opaque', 'materials'].includes(experiment),
+  'live-passes.mjs <fresh-label> [split|omit|tiled|opaque|materials]',
 );
 const folder = resolve('../out/render-lab');
 mkdirSync(folder, { recursive: true });
@@ -93,7 +111,8 @@ const groups = [
   'glass',
   'opaque',
 ];
-const schedule = pipelines[experiment]
+const target = experiment === 'materials' ? materials : pipelines[experiment];
+const schedule = target
   ? shaderSchedule(experiment)
   : experiment === 'omit'
     ? Array.from({ length: 4 }, () =>
@@ -122,7 +141,7 @@ const tab = await openTab({
       ')(' +
       JSON.stringify(schedule) +
       ',' +
-      JSON.stringify(pipelines[experiment] ?? null) +
+      JSON.stringify(target ?? null) +
       ')})()',
   ],
 });
@@ -135,13 +154,13 @@ try {
   await tab.until(
     'window.passSamples.length>=' + schedule.length + '||window.passFailure',
     'live GPU samples',
-    pipelines[experiment] ? 220000 : 120000,
+    target ? 220000 : 120000,
   );
   const data = await tab.read('({rows:passSamples,error:window.passFailure,end:rookLoad})');
   assert.deepEqual(tab.complaints, []);
   assert(!data.error, data.error);
   assert(!competing, 'competing browser during pass diagnostics');
-  if (pipelines[experiment]) data.comparison = verifyPairs(data.rows, experiment);
+  if (target) data.comparison = verifyPairs(data.rows, experiment);
   assert(
     data.rows.every((r) => !r.omit || r.counts.omitted > 0),
     'missing pipeline for omission',
