@@ -16,7 +16,7 @@
 +        let triangles = indices.len() as u64 / 3 * instances.len() as u64;
 +        runs.counts.triangles += triangles;
 +        let pass = match pipe {
-+            Pipe::Opaque => 0,
++            Pipe::Opaque | Pipe::OpaquePart => 0,
 +            Pipe::Layer => 1,
 +            Pipe::Transparent | Pipe::Mapless => 2,
 +            Pipe::GlassDepth | Pipe::GlassFilter | Pipe::GlassSurface => 3,

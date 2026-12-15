@@ -1,26 +1,7 @@
---- a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
-+++ b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
-@@ -47,9 +47,9 @@
-     let n = light_volume.size.xyz;
-     let c = (p - light_volume.origin.xyz) / VOXEL;
--    if any(c < vec3(-0.5)) || any(c > n - 0.5) {
--        return vec4(0.0);
--    }
-+    // Clamp before sampling, even for a lane just outside the volume.
-+    // The fourth component still selects the exact exterior light.
-+    let outside = any(c < vec3(-0.5)) || any(c > n - 0.5);
-     let kept = clamp(c, vec3(0.0), n - 1.0) + light_volume.ring.xyz;
--    return vec4((kept + 0.5) / n, 1.0);
-+    return vec4((kept + 0.5) / n, select(1.0, 0.0, outside));
- }
-
-@@ -76,7 +76,5 @@
- fn sky_voxel(p: vec3<f32>) -> f32 {
-     let at = volume_at(p);
--    if at.w == 0.0 {
--        return 1.0;
--    }
--    return textureSampleLevel(light_voxels, light_sampler, at.xyz, 0.0).a;
-+    let sky = textureSampleLevel(light_voxels, light_sampler, at.xyz, 0.0).a;
-+    return select(1.0, sky, at.w > 0.0);
- }
+--- a/web/graphics-check.sh
++++ b/web/graphics-check.sh
+@@ -37,3 +37,3 @@
+ if [ "${SHADOW_CACHE:-0}" = 1 ]; then build_args+=(--features rook-render/shadow-cache-lab); fi
+-if [ "${SKY_SAMPLING:-0}" = 1 ]; then build_args+=(--features rook-render/sky-sampling-lab); fi
++if [ "${SKY_SAMPLING:-1}" = 1 ]; then build_args+=(--features rook-render/sky-sampling-lab); fi
+ if [ "${CHUNKS:-0}" = 1 ]; then build_args+=(--features rook-render/spatial-chunks-lab); fi

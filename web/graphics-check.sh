@@ -35,12 +35,15 @@ if [ "${GPU_DRIVEN:-0}" = 1 ]; then build_args+=(--features rook-render/gpu-driv
 if [ "${HLOD:-0}" = 1 ]; then build_args+=(--features rook-render/hlod-lab); fi
 if [ "${CLUSTERS:-0}" = 1 ]; then build_args+=(--features rook-render/clusters-lab); fi
 if [ "${SHADOW_CACHE:-0}" = 1 ]; then build_args+=(--features rook-render/shadow-cache-lab); fi
+if [ "${SKY_SAMPLING:-0}" = 1 ]; then build_args+=(--features rook-render/sky-sampling-lab); fi
 if [ "${CHUNKS:-0}" = 1 ]; then build_args+=(--features rook-render/spatial-chunks-lab); fi
 if [ "${COMPACT_TRANSPARENCY:-0}" = 1 ]; then build_args+=(--features rook-render/compact-transparency-lab); fi
 if [ "${TILED:-0}" = 1 ]; then build_args+=(--features rook-render/tiled-transparency-lab); fi
+if [ "${ORGANIC_PROJECTION:-0}" = 1 ]; then build_args+=(--features rook-render/organic-projection-lab); fi
 if [ "${MESH_UV:-0}" = 1 ]; then build_args+=(--features rook-render/mesh-uv-lab); fi
 if [ "${TRIM_UPLOADS:-0}" = 1 ]; then build_args+=(--features rook-render/transparent-upload-lab); fi
 if [ "${BUNDLES:-0}" = 1 ]; then build_args+=(--features rook-render/bundles-lab); fi
+if [ "${OPAQUE_PART:-0}" = 1 ]; then build_args+=(--features rook-render/opaque-part-lab); fi
 if [ -n "${ROOK_BAKED_LODS:-}" ]; then
   [[ "$ROOK_BAKED_LODS" = /* && -f "$ROOK_BAKED_LODS" ]] || {
     echo "Expected an absolute mesh sidecar path" >&2; exit 1

@@ -1,16 +1,7 @@
---- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
-+++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
-@@ -255,4 +255,6 @@
- // (Y + Z) size on wedges, 0.7 x (X + Y) on a corner wedge's other slope).
--fn material_position(in: VertexOut, face: u32, at: vec2<f32>) -> vec2<f32> {
--    if (in.flags & SLOPED) == 0u {
-+fn material_position(in: VertexOut, face: u32, at: vec2<f32>, pattern_hint: u32) -> vec2<f32> {
-+    // Only file meshes take the specialized two-tap entry. A wedge,
-+    // even one with organic tiling, uses the general entry.
-+    if pattern_hint == PATTERN_ORGANIC || (in.flags & SLOPED) == 0u {
-         return at;
-@@ -351,3 +353,3 @@
-     let mapped = !general || (in.flags & MAPS) != 0u;
--    let tiled = tiling_position(in, material_position(in, face, at), placed.zw) + in.tile.zw;
-+    let tiled = tiling_position(in, material_position(in, face, at, pattern_hint), placed.zw) + in.tile.zw;
-     var uv = select(tiled / max(in.tile.xy, vec2(1e-3)), in.uv, on_uv);
+--- a/web/graphics-check.sh
++++ b/web/graphics-check.sh
+@@ -41,3 +41,3 @@
+ if [ "${TILED:-0}" = 1 ]; then build_args+=(--features rook-render/tiled-transparency-lab); fi
+-if [ "${ORGANIC_PROJECTION:-0}" = 1 ]; then build_args+=(--features rook-render/organic-projection-lab); fi
++if [ "${ORGANIC_PROJECTION:-1}" = 1 ]; then build_args+=(--features rook-render/organic-projection-lab); fi
+ if [ "${MESH_UV:-0}" = 1 ]; then build_args+=(--features rook-render/mesh-uv-lab); fi
