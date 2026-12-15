@@ -1,0 +1,32 @@
+--- a/engine/rook/crates/rook-render/src/renderer/images.rs
++++ b/engine/rook/crates/rook-render/src/renderer/images.rs
+@@ -166,5 +166,11 @@
+     /// An entry's instance, naming its images' slots in the table.
+     pub(crate) fn instance(&self, part: &PartInstance) -> Instance {
+-        let s = self.image_slots(&image_set(part));
++        let set = image_set(part);
++        let mut s = self.image_slots(&set);
++        // Without binding arrays the shader ignores slot numbers. Encode
++        // whether these two bindings differ so it can reuse a packed read.
++        if matches!(self.image_binding, ImageBinding::Sets(_)) {
++            s[4] = u32::from(set[3] != set[4]);
++        }
+         let images = [s[0] | s[1] << 16, s[2] | s[3] << 16, s[4] | s[5] << 16];
+         Instance::new(part, self.bounds(part.shape), images)
+--- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
+@@ -388,6 +388,12 @@
+     }
+     if (in.flags & MAPS) != 0u {
+-        roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
+-        metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
++        // Slots 3 and 4 share the same linear sampler and gradients.
++        let packed_maps = sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y);
++        roughness *= packed_maps.g;
++        if (in.images.y >> 16u) == (in.images.z & 65535u) {
++            metalness *= packed_maps.r;
++        } else {
++            metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
++        }
+         var t = normal_taps(in.images, taps, duv_x, duv_y);
+         if !terrain && !on_uv {
