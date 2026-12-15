@@ -168,6 +168,19 @@ test('match each stall to the draw in that same interval', () => {
   assert.equal(result.drawDominated, 1);
 });
 
+test('live summaries exclude gaps crossing the end of the content warmup', () => {
+  const rows = Array.from({ length: 32 }, (_, i) => ({
+    at: 10500 + i * 10,
+    gap: 10,
+    lost: i < 2,
+  }));
+  const result = summarizeLive(rows, 500, describe, 10000);
+  assert.equal(result.frames, 30);
+  assert.equal(result.rows[0].at, 10520);
+  assert.throws(() => summarizeLive(rows.slice(0, -1), 500, describe, 10000), /insufficient/);
+  assert.throws(() => summarizeLive(rows, 500, describe), /queue completion/);
+});
+
 function prefix(data) {
   for (let n = 1; n < 6; n++) {
     const partial = data.slice(0, n);

@@ -8,6 +8,10 @@ import { describe } from '../../perf.js';
 import { liveProbe, summarizeLive } from '../../render-lab/live.mjs';
 import { openTab } from '../../tab.mjs';
 
+import { observeContent } from './steady.mjs';
+
+const waitForContent = process.env.STABLE_CONTENT === '1';
+const warmupMs = waitForContent ? 10000 : 2000;
 const profileRender = process.env.RENDER_PROBE === '1';
 const [world = 'small', label = 'control', count = '1'] = process.argv.slice(2);
 assert(['small', 'clearview'].includes(world) && /^[a-zA-Z0-9_-]+$/.test(label));
@@ -23,7 +27,7 @@ mkdirSync('../out/tab', { recursive: true });
 
 // Observe submissions, never block the rendering loop. The fence is evidence of completed
 // work on the queue, not a GPU timestamp or proof of display scan-out.
-function observe() {
+function observe(track) {
   const b = { frames: [], submits: 0, early: 0 };
   window.bench = b;
   let queue;
@@ -47,6 +51,7 @@ function observe() {
               if (event.data?.buffer && window.rookLoad) {
                 const t = performance.now(),
                   load = window.rookLoad;
+                if (track) track(b, load, t);
                 if (load.frames === b.frames.length) return result;
                 b.frames.push({ at: t, step: load.step });
                 b.maxPending = Math.max(b.maxPending || 0, load.pending);
@@ -86,9 +91,10 @@ for (let run = 1; run <= +count; run++) {
     focused: true,
     node: ['--env-file-if-exists=../.env'],
     query,
-    early: [observe, ...(profileRender ? [liveProbe] : [])].map(
-      (fn) => '(' + fn.toString() + ')()',
-    ),
+    early: [
+      `(${observe})(${waitForContent ? observeContent : ''})`,
+      ...(profileRender ? [`(${liveProbe})()`] : []),
+    ],
   });
   const stop = () => tab.close().finally(() => process.exit(130));
   process.once('SIGINT', stop);
@@ -102,15 +108,22 @@ for (let run = 1; run <= +count; run++) {
       await tab.read('document.getElementById("out")?.textContent.slice(0,600)'),
     );
     await tab.until(
-      'window.bench.fence && performance.now()-window.bench.fence>16000',
+      waitForContent
+        ? `bench.fence && bench.idleSince != null && bench.frames.at(-1).at - Math.max(bench.fence, bench.idleSince) >= ${warmupMs + 14000}`
+        : 'window.bench.fence && performance.now()-window.bench.fence>16000',
       'steady-state samples',
-      45000,
+      waitForContent ? 240000 : 45000,
     );
     const b = await tab.read(
       '({...bench,renderRows:window.renderRows,end:rookLoad,hidden:document.getElementById("joining").hidden,cores:navigator.hardwareConcurrency,focus:document.hasFocus(),agent:navigator.userAgent})',
     );
     const { frames, renderRows, ...metrics } = b;
-    const steady = frames.filter(({ at }) => at > b.fence + 2000);
+    const origin = waitForContent ? Math.max(b.fence, b.idleSince) : b.fence;
+    if (waitForContent) {
+      assert(b.idleSince != null && b.end.pending === 0 && b.lastRequested === b.end.requested);
+      assert(frames.at(-1).at - origin >= warmupMs + 14000, 'content changed during measurement');
+    }
+    const steady = frames.filter(({ at }) => at > origin + warmupMs);
     assert(steady.length >= 31, 'insufficient steady gameplay frames');
     const gaps = steady.slice(1).map(({ at }, i) => at - steady[i].at);
     const elapsed = steady.at(-1).at - steady[0].at;
@@ -132,8 +145,9 @@ for (let run = 1; run <= +count; run++) {
       replay: true,
       draw: sha(resolve(process.env.DRAW || '.', 'draw_bg.wasm')),
       ...metrics,
+      ...(waitForContent && { sampleStartMs: origin + warmupMs, warmupMs }),
       renderStats: profileRender ? await tab.read('window.finalRenderStats?.()') : undefined,
-      render: profileRender ? summarizeLive(renderRows, b.fence, describe) : undefined,
+      render: profileRender ? summarizeLive(renderRows, origin, describe, warmupMs) : undefined,
       relay,
       picture,
       scene: perf?.scene,

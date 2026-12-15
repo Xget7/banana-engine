@@ -86,8 +86,8 @@ export function liveProbe() {
     };
   });
 }
-export function summarizeLive(rows, fence, describe) {
-  const steady = rows.filter((r) => r.at - r.gap > fence + 2000);
+export function summarizeLive(rows, fence, describe, warmupMs = 2000) {
+  const steady = rows.filter((r) => r.at - r.gap > fence + warmupMs);
   if (steady.length < 30) throw Error('insufficient live frames');
   if (steady.some((r) => r.lost)) throw Error('queue completion failed');
   const slow = steady.filter((r) => r.gap >= 100);

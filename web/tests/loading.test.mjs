@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { observeContent } from '../checks/loading/steady.mjs';
 import { coveredFrames, loading } from '../loading.js';
+
+test('steady sampling restarts after late requests, even without a new draw', () => {
+  const clock = {};
+  const { status, submitted } = loading();
+  const update = (step, requested, pending, presented = true) => {
+    const at = 1000 + step * 20;
+    submitted(at, step, { requested, pending, failed: 0, cancelled: 0 }, [0, 0, 0], presented);
+    observeContent(clock, status, at);
+    return clock.idleSince;
+  };
+  assert.equal(update(0, 1, 0), null);
+  assert.equal(update(30, 1, 0), null);
+  assert.equal(update(31, 1, 0), 1620);
+  assert.equal(update(32, 1, 0), 1620);
+  assert.equal(update(33, 2, 1, false), null);
+  assert.equal(update(34, 2, 0, false), 1680);
+  assert.equal(update(35, 3, 0, false), 1700);
+  assert.equal(update(36, 3, 0), 1700);
+});
 
 function fixture() {
   const { status, submitted } = loading();
