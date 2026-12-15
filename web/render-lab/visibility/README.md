@@ -136,3 +136,29 @@ The normal full-resolution gate remains separate.
 UPSCALE=1 SCREEN=1 SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw reconstruct-01 baseline-01-full baseline-01-img edge-01-img temporal-01-img
 node web/render-lab/visibility/report.mjs out/render-lab/reconstruct-01.json
 ```
+
+## Distant geometry at rest
+
+The `temporal-detail` player restores native resolution at 0.5 seconds and tightens the small-object and proxy thresholds at 1 second.
+The moving camera uses the same temporal filter as `temporal`.
+The replay for this build holds the final still state at every checkpoint.
+The `detail-reference` replay keeps frustum selection and the authored LODs but disables the size cutoff and proxy substitution.
+Build it from the same label as the temporal detail player.
+Use a new label for each experiment.
+
+```bash
+lab=web/render-lab/visibility
+bash "$lab/run.sh" temporal-detail vista-01
+bash "$lab/run.sh" detail-reference vista-01
+bash "$lab/run.sh" spatial-control baseline-02
+SCREEN=1 SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw horizon-01 vista-01-reference baseline-02-full vista-01-img
+node "$lab/report.mjs" out/render-lab/horizon-01.json
+bash "$lab/live.sh" vista-01 player detail
+bash "$lab/live.sh" vista-01 player spawn
+PORT=4184 bash "$lab/run.sh" play vista-01
+```
+
+The `detail` walk samples the refined view, movement, native resolution and the refined view again.
+Compare geometry at the same camera position.
+A count of proxies can rise when more small objects become visible.
+The `spawn` sample measures sustained still performance separately.

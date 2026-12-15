@@ -278,3 +278,34 @@ test('a still camera must return to canvas resolution after walking', async () =
   assert.deepEqual(events, ['keyDown', 'keyUp']);
   await assert.rejects(checkRest(create('640x407')), /1280x813/);
 });
+
+test('distance detail clears on movement and returns after the native frame', async () => {
+  const run = async (leak) => {
+    const phases = [true, leak, false, true];
+    return checkRest(
+      {
+        until: async () => {},
+        send: async () => {},
+        read: async (query) => {
+          if (query === 'renderRows.length') return 1;
+          const moving = phases.length === 3;
+          const refined = phases.shift();
+          return {
+            width: 1280,
+            height: 813,
+            scene: moving ? '640x407' : '1280x813',
+            camera: [0, 0, moving ? 1 : 0],
+            refined,
+            proxies: refined ? 120 : 200,
+            triangles: refined ? 1220 : 1020,
+          };
+        },
+      },
+      true,
+    );
+  };
+  const record = await run(false);
+  assert.equal(record.native.refined, false);
+  assert.equal(record.stoppedAgain.refined, true);
+  await assert.rejects(run(true), /true !== false/);
+});

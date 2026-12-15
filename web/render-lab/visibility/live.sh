@@ -14,9 +14,9 @@ full)
   export WALK=1
   trial="$trial-full"
   ;;
-rest)
-  export WALK=adaptive REST_CHECK=1
-  trial="$trial-rest"
+rest | detail)
+  export WALK=adaptive REST_CHECK="$3"
+  trial="$trial-$3"
   ;;
 walk)
   export WALK=adaptive
@@ -24,7 +24,7 @@ walk)
   ;;
 spawn) ;;
 *)
-  echo "Expected spawn, walk, rest or full" >&2; exit 2
+  echo "Expected spawn, walk, rest, detail or full" >&2; exit 2
   ;;
 esac
 export STABLE_CONTENT=1 RENDER_PROBE=1

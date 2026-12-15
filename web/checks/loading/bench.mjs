@@ -179,8 +179,8 @@ for (let run = 1; run <= +count; run++) {
     if (walking) {
       assert(!competing, 'competing browser during walk');
       record.walk = verifyWalk(record, walkStart, adaptiveWalk);
-      if (process.env.REST_CHECK === '1') {
-        record.rest = await checkRest(tab);
+      if (['1', 'rest', 'detail'].includes(process.env.REST_CHECK)) {
+        record.rest = await checkRest(tab, process.env.REST_CHECK === 'detail');
         assert(!competing, 'competing browser during camera transitions');
       }
     }

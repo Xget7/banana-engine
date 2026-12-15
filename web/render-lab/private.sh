@@ -53,6 +53,10 @@ if [ "${PREPARED_PLAYER:-0}" = 1 ]; then
   if [ "${TEMPORAL:-0}" = 1 ]; then
     patch -F0 -p1 <"$root/web/render-lab/visibility/temporal.patch"
   fi
+  if [ "${REFINE_DISTANCE:-0}" = 1 ]; then
+    test "${REST_MODE:-0}" = 1
+    patch -F0 -p1 <"$root/web/render-lab/visibility/refine.patch"
+  fi
   for shader in sky organic uv opaque; do
     patch -F0 -p1 <"$root/web/render-lab/experiments/$shader.patch"
   done
@@ -67,6 +71,10 @@ if [ "$kind" = two-pixels ]; then
   patch -F0 -p1 <"$root/web/render-lab/visibility/two-pixels.patch"
 elif [ "$kind" != control ]; then
   patch -F0 -p1 <"$root/web/render-lab/experiments/$kind.patch"
+fi
+if [ "${REFERENCE_DISTANCE:-0}" = 1 ]; then
+  test "$kind" = settled
+  patch -F0 -p1 <"$root/web/render-lab/visibility/reference.patch"
 fi
 if [ "${HALF_REPLAY:-0}" = 1 ]; then
   test "$kind" = settled

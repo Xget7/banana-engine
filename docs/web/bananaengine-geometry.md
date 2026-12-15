@@ -313,6 +313,64 @@ From the last sampled moving frame to the next full-size sample took about 650 m
 Both runs reported 109 failed content jobs.
 These are partial-scene results on macOS, with Windows and sustained 60 FPS still unverified.
 
+### Distant geometry at rest
+
+The [private temporal player](../../web/render-lab/visibility/refine.patch) now has a second, optional step for distance detail.
+The camera position, orientation and field of view must all stay within the original movement tolerances.
+A slow pan eventually leaves the initial tolerance and resets both timers.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Moving
+    Moving --> Native : Stable for 0.5 s
+    Native --> Refined : Stable for 1 s total
+    Native --> Moving : Walk, pan or zoom
+    Refined --> Moving : Walk, pan or zoom
+    Moving : Temporal reconstruction
+    Native : Full canvas resolution
+    Refined : Full canvas and finer geometry
+```
+
+[Temporal reconstruction](https://dev.epicgames.com/documentation/unreal-engine/temporal-super-resolution-in-unreal-engine) reuses detail from earlier samples.
+A mesh omitted from every frame has no samples to reuse.
+[Cesium's camera and screen error controls](https://cesium.com/learn/cesiumjs/ref-doc/Cesium3DTileset.html#foveatedTimeDelay) illustrate another option, delaying detail until camera motion stops.
+Here the geometry is already available locally, so the renderer changes which instances and mesh ranges it draws.
+
+The camera pass uses three times the output height for visibility calculations only.
+At 813 pixels high, the minimum projected radius falls from 2 pixels to about 0.67 pixels.
+Beyond 400 studs, the maximum projected diagonal for a proxy falls from 48 to 16 pixels, subject to the angular limit.
+Opaque parts, decals and transparent parts use the new visibility threshold together.
+This preserves the shadow bounds, authored mesh levels, fast materials and full-size UI.
+
+#### Clearview measurements
+
+[Reproduce the comparison](../../web/render-lab/visibility/README.md#distant-geometry-at-rest) at frames 0, 35 and 71.
+The [reference](../../web/render-lab/visibility/reference.patch) disables the small-object cutoff and distant mesh proxies.
+All three replays use 1280 × 812 with 4× MSAA.
+The camera and shadow triangle counts matched at each checkpoint.
+
+| Still view | Mean main triangles | Mean pixels differing from reference | Mean absolute RGB error out of 255 |
+| --- | ---: | ---: | ---: |
+| Native resolution alone | 1,847,625 | 7,279 | 0.1372 |
+| Native with distance detail | 3,564,477 | 1,004 | 0.0183 |
+| Reference | 13,329,376 | 0 | 0 |
+
+Refining distance reduced mean absolute color error by 86.7% against that reference.
+This measures the effect of visibility and proxies under the fast lighting model.
+It cannot establish original material fidelity or eliminate trails during motion.
+
+The focused M4 Pro walk averaged 56.6 FPS at 640 × 407 with the UI at 1280 × 813.
+After releasing movement, the check sampled the native scene at about 0.58 seconds and finer geometry at 1.10 seconds.
+At the same camera position the main pass grew from 2,404,962 to 4,226,278 triangles.
+A separate stationary run averaged 42.1 FPS at 1280 × 813 with refinement active.
+Simulation ran at 60 Hz in both.
+Each run had 109 failed asset jobs and Windows remains untested.
+
+The player redraws the extra geometry every frame.
+A possible next experiment is to cache distant opaque color and depth at a fixed camera and depth-test moving objects against them.
+Changes in camera, lighting, shadowing, geometry or materials must invalidate affected pixels.
+Animated foliage, particles and transparency still need live updates.
+
 ### Reproduction
 
 Run the [scripts](../../web/render-lab/visibility/README.md) from the repository root.

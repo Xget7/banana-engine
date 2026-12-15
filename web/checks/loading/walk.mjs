@@ -56,18 +56,25 @@ export function verifyWalk({ idleSince, render, renderStats }, started, adaptive
 
 // Run after taking the walking measurements. Wait for actual presentations
 // at each scale so a stalled tab cannot pass by keeping the previous image.
-export async function checkRest(tab) {
-  const read = async (scale) => {
+export async function checkRest(tab, detail = false) {
+  const read = async (scale, refined = false) => {
+    const distance = detail
+      ? ` && finalRenderStats().includes("refinedDistance ${Number(refined)} ")`
+      : '';
     const before = await tab.read('renderRows.length');
     await tab.until(
-      `renderRows.length > ${before + 2} && Number(/renderScale ([0-9.]+)/.exec(finalRenderStats())?.[1]) === ${scale}`,
+      `renderRows.length > ${before + 2} && Number(/renderScale ([0-9.]+)/.exec(finalRenderStats())?.[1]) === ${scale}${distance}`,
       'camera render scale ' + scale,
       6000,
     );
     const sample = await tab.read(`(() => {
       const canvas = document.querySelector('canvas');
+      const stats = finalRenderStats();
       return {
-        scene: /sceneSize ([0-9x]+)/.exec(finalRenderStats())[1],
+        scene: /sceneSize ([0-9x]+)/.exec(stats)[1],
+        refined: stats.includes("refinedDistance 1 "),
+        proxies: Number(/proxyInstances ([0-9]+)/.exec(stats)?.[1]),
+        triangles: Number(/mainTriangles ([0-9]+)/.exec(stats)?.[1]),
         width: canvas.width, height: canvas.height,
         camera: renderRows.at(-1).camera, at: renderRows.at(-1).at
       };
@@ -76,9 +83,13 @@ export async function checkRest(tab) {
       sample.scene,
       Math.round(sample.width * scale) + 'x' + Math.round(sample.height * scale),
     );
+    if (detail) {
+      assert.equal(sample.refined, refined);
+      assert(Number.isFinite(sample.proxies) && sample.triangles > 0);
+    }
     return sample;
   };
-  const stopped = await read(1);
+  const stopped = await read(1, detail);
   const event = { code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87 };
   await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
   let moving;
@@ -88,6 +99,8 @@ export async function checkRest(tab) {
   } finally {
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
   }
-  const stoppedAgain = await read(1);
-  return { stopped, moving, stoppedAgain };
+  const native = await read(1);
+  if (!detail) return { stopped, moving, stoppedAgain: native };
+  const stoppedAgain = await read(1, true);
+  return { stopped, moving, native, stoppedAgain };
 }

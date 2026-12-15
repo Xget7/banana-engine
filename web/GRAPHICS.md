@@ -253,3 +253,6 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Private camera reprojection and temporal reconstruction in the visibility lab.
   Compare full canvas renders to half-scale scenes, with the GUI outside history.
   Keep the shared renderer, server and packet format unchanged.
+- GPU-023, Codex, 2026-12-15.
+  Test a second still-camera step in a private temporal build.
+  Refine small objects and distant mesh selection in the camera pass only.
