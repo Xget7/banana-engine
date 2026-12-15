@@ -6,7 +6,7 @@
     "check:engine": "node scripts/quality/run.mjs check --scope=engine && sh scripts/quality/engine.sh",
     "check:editor": "node scripts/quality/run.mjs check --scope=editor && npm --prefix player test",
     "check:docs": "node scripts/quality/guides.mjs",
-    "check:rook": "engine/rook/scripts/check.sh",
+    "check:rook": "sh engine/rook/scripts/check.sh",
     "test:editor": "npm --prefix player run test:unit",
     "test:quality": "node --test scripts/quality/*.test.mjs",
     "test:bundle": "node --test scripts/bundle.test.mjs",
