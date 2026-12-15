@@ -135,13 +135,7 @@ fn bake(tape: &Path, output: &Path) -> Result<()> {
             return Ok(());
         }
         let mut mesh = Arc::new(mesh);
-        simplify::generate(&mut mesh, &simplify::ERRORS);
-        // Some hard-edged meshes cannot lose 10% at the first error
-        // limit. Retry with the existing second limit, still locking
-        // boundaries. The largest error remains Performance-only.
-        if mesh.levels.starts.is_empty() {
-            simplify::generate(&mut mesh, &simplify::ERRORS[1..]);
-        }
+        simplify::generate(&mut mesh);
         let Some(&start) = mesh.levels.starts.last() else {
             record("no valid reduction", count / 3);
             return Ok(());

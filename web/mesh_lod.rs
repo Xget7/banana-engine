@@ -17,7 +17,7 @@ pub fn prepare(frame: &mut rook_render::remote::RemoteFrame) {
     let mut budget = 60_000;
     for mesh in frame.new_meshes_mut() {
         let count = mesh.indices.len();
-        if (3 * 128..=budget).contains(&count) && simplify::generate(mesh, &simplify::ERRORS) {
+        if (3 * 128..=budget).contains(&count) && simplify::generate(mesh) {
             budget -= count;
         }
     }

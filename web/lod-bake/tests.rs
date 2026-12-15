@@ -112,7 +112,7 @@ fn invalid_and_authored_geometry_never_enters_simplifier() {
         let mut mesh = grid();
         mutate(&mut mesh);
         assert!(baked::fingerprint(&mesh).is_none());
-        assert!(!simplify::generate(&mut Arc::new(mesh), &simplify::ERRORS));
+        assert!(!simplify::generate(&mut Arc::new(mesh)));
     }
 }
 
@@ -162,11 +162,30 @@ fn malformed_levels_are_rejected_before_mutation() {
 }
 
 #[test]
-fn retry_keeps_open_edges_and_reserves_largest_error_for_performance() {
+fn a_failed_first_threshold_cannot_promote_a_coarser_level() -> Result<()> {
+    // This corrugated grid keeps 864 indices at 0.005 error but only 534
+    // at 0.015. A retry would expose the 500-stud mesh at 250 studs.
+    let mut source = grid();
+    for [x, y, z] in &mut source.positions {
+        let (x, y) = (*x as u32, *y as u32);
+        *z = ((26 * x + y + 46 * x * y) % 53) as f32 / 50.;
+    }
+    assert!(baked::fingerprint(&source).is_some());
+    let dir = tempfile::tempdir()?;
+    tape(dir.path(), &source)?;
+    let output = dir.path().join("levels");
+    bake(dir.path(), &output)?;
+    let bank: baked::Bank = rmp_serde::from_slice(&fs::read(output)?)?;
+    assert!(bank.0.is_empty());
+    Ok(())
+}
+
+#[test]
+fn bake_keeps_open_edges_and_reserves_largest_error_for_performance() {
     let mut mesh = Arc::new(grid());
-    assert!(simplify::generate(&mut mesh, &simplify::ERRORS[1..]));
-    assert_eq!(mesh.levels.starts.len(), 2);
-    assert_eq!(mesh.levels.high_quality, 2);
+    assert!(simplify::generate(&mut mesh));
+    assert_eq!(mesh.levels.starts.len(), 3);
+    assert_eq!(mesh.levels.high_quality, 3);
     let mut bounds = mesh.levels.starts.clone();
     bounds.push(mesh.indices.len() as u32);
     for range in bounds.windows(2) {

@@ -18,20 +18,37 @@ use std::sync::{
 };
 use wasm_bindgen::prelude::*;
 
+// The recorded asset ID can change across scenes. Reject impossible
+// lengths before scanning or hashing attributes on the presentation thread.
+// Only the full fingerprint can select an entry.
+#[cfg(any(feature = "baked-lod", feature = "welded-mesh"))]
+struct Candidates<B> {
+    bank: B,
+    sizes: std::collections::BTreeSet<usize>,
+}
+
 // Keep the private data tables out of the async initializer. Inlining
 // their byte arrays into multiple codegen units duplicates them in wasm.
 #[cfg(feature = "welded-mesh")]
 #[inline(never)]
-fn welds() -> Result<welded::Bank, String> {
+fn welds() -> Result<Candidates<welded::Bank>, String> {
     static BYTES: &[u8] = include_bytes!(env!("ROOK_WELDED_MESHES"));
-    rmp_serde::from_slice(BYTES).map_err(|e| e.to_string())
+    let bank: welded::Bank = rmp_serde::from_slice(BYTES).map_err(|e| e.to_string())?;
+    let sizes = bank.0.values().map(Vec::len).collect();
+    Ok(Candidates { bank, sizes })
 }
 
 #[cfg(feature = "baked-lod")]
 #[inline(never)]
-fn levels() -> Result<baked::Bank, String> {
+fn levels() -> Result<Candidates<baked::Bank>, String> {
     static BYTES: &[u8] = include_bytes!(env!("ROOK_BAKED_LODS"));
-    rmp_serde::from_slice(BYTES).map_err(|e| e.to_string())
+    let bank: baked::Bank = rmp_serde::from_slice(BYTES).map_err(|e| e.to_string())?;
+    let sizes = bank
+        .0
+        .values()
+        .filter_map(|t| t.starts.first().map(|&n| n as usize))
+        .collect();
+    Ok(Candidates { bank, sizes })
 }
 
 #[wasm_bindgen]
@@ -99,9 +116,9 @@ use rook_render::{Camera, SceneChange};
 #[wasm_bindgen]
 pub struct View {
     #[cfg(feature = "welded-mesh")]
-    welds: welded::Bank,
+    welds: Candidates<welded::Bank>,
     #[cfg(feature = "baked-lod")]
-    levels: baked::Bank,
+    levels: Candidates<baked::Bank>,
     renderer: rook_render::Renderer,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -153,9 +170,19 @@ impl View {
             let mut packet = packet;
             for mesh in packet.frame.new_meshes_mut() {
                 #[cfg(feature = "baked-lod")]
-                self.levels.apply(mesh)?;
+                if self.levels.sizes.contains(&mesh.indices.len())
+                    && let Err(error) = self.levels.bank.apply(mesh)
+                {
+                    // Both validators reject before mutating. A bad optional
+                    // entry must never discard an incremental scene packet.
+                    web_sys::console::warn_1(&error.into());
+                }
                 #[cfg(feature = "welded-mesh")]
-                self.welds.apply(mesh)?;
+                if self.welds.sizes.contains(&mesh.positions.len())
+                    && let Err(error) = self.welds.bank.apply(mesh)
+                {
+                    web_sys::console::warn_1(&error.into());
+                }
             }
             packet
         };

@@ -11,7 +11,7 @@ pub fn fingerprint(mesh: &Mesh) -> Option<Key> {
         return None;
     }
     let mut hash = blake3::Hasher::new();
-    hash.update(b"rook-mesh-lods-v1");
+    hash.update(b"rook-mesh-lods-v2");
     hash.update(&(mesh.positions.len() as u32).to_le_bytes());
     hash.update(bytemuck::cast_slice(&mesh.positions));
     hash.update(bytemuck::cast_slice(&mesh.normals));
@@ -38,7 +38,7 @@ impl Bank {
         let count = mesh.indices.len();
         if tail.starts.first().copied() != Some(count as u32)
             || tail.starts.len() > 3
-            || !(2..=(1 + tail.starts.len()).min(3) as u8).contains(&tail.high_quality)
+            || tail.high_quality != (1 + tail.starts.len()).min(3) as u8
             || tail.indices.len() > count * 3
             || tail
                 .indices

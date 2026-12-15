@@ -22,11 +22,13 @@ unsafe extern "C" {
     fn meshopt_optimizeVertexCache(dst: *mut u32, src: *const u32, count: usize, vertices: usize);
 }
 
-pub const ERRORS: [f32; 3] = [0.005, 0.015, 0.035];
+// Each slot has a fixed distance in the renderer. Never skip a failed
+// threshold or move a later, looser error limit closer to the camera.
+const ERRORS: [f32; 3] = [0.005, 0.015, 0.035];
 
 /// Returns whether the source was eligible, even if simplification could
 /// not produce a smaller valid level. The worker charges only eligible work.
-pub fn generate(mesh: &mut Arc<Mesh>, errors: &[f32]) -> bool {
+pub fn generate(mesh: &mut Arc<Mesh>) -> bool {
     if super::eligible::check(mesh, false).is_err() {
         return false;
     }
@@ -41,11 +43,12 @@ pub fn generate(mesh: &mut Arc<Mesh>, errors: &[f32]) -> bool {
     let weights = [0.25f32, 0.25, 0.25, 1., 1.];
     let mut dst = vec![0u32; count];
     let mut previous = count;
-    for (divisor, error) in [2, 4, 8].into_iter().zip(errors.iter().copied()) {
+    for (divisor, error) in [2, 4, 8].into_iter().zip(ERRORS) {
         let target = (count / 3 / divisor).max(32) * 3;
         if target >= previous {
             break;
         }
+        let mut measured = f32::NAN;
         // SAFETY: eligible checked every index and all stream lengths. Both
         // arrays are contiguous f32 records, dst holds count indices and
         // does not alias src. Lock open boundaries to keep seams together.
@@ -65,10 +68,11 @@ pub fn generate(mesh: &mut Arc<Mesh>, errors: &[f32]) -> bool {
                 target,
                 error,
                 1,
-                std::ptr::null_mut(),
+                &mut measured,
             )
         };
-        if n < 3
+        if !(0.0..=error).contains(&measured)
+            || n < 3
             || !n.is_multiple_of(3)
             || n > previous * 9 / 10
             || dst[..n].iter().any(|&i| i as usize >= vertices)
@@ -86,7 +90,7 @@ pub fn generate(mesh: &mut Arc<Mesh>, errors: &[f32]) -> bool {
         };
         previous = n;
         // A level generated at 0.035 is reserved for Performance.
-        m.levels.high_quality = (1 + m.levels.starts.len()).min(errors.len()) as u8;
+        m.levels.high_quality = (1 + m.levels.starts.len()).min(ERRORS.len()) as u8;
     }
     true
 }
