@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: bash web/render-lab/visibility/run.sh [lod-map|all|build|proxy|fast|native|quality|temporal|temporal-detail|detail-reference|edge-rest|spatial-control|images|speed|diff|report|play|play-distance] [label] [tape]
+# Usage: bash web/render-lab/visibility/run.sh [occlusion|occlusion-player|lod-map|all|build|proxy|fast|native|quality|temporal|temporal-detail|detail-reference|edge-rest|spatial-control|images|speed|diff|report|play|play-distance] [label] [tape]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 mode=${1:-all}
@@ -83,6 +83,20 @@ build_variants() {
 main() {
   case "$mode" in
   all | build | proxy | fast | native | quality | temporal | temporal-detail | edge-rest | spatial-control) build_variants ;;
+  occlusion-player)
+    cache=$(geometry_cache)
+    bake "$cache"
+    HIERARCHY=1 ROOK_BAKED_LODS="$cache/levels" bash web/graphics-check.sh "$out/$label-player/player"
+    ;;
+  occlusion)
+    cache=$(geometry_cache)
+    bake "$cache"
+    export ROOK_BAKED_LODS="$cache/levels"
+    HIERARCHY=1 bash "$lab/private.sh" settled "$label-cull"
+    bash "$lab/private.sh" frustum "$label-frustum" "$label-cull"
+    IMAGES=1 node "$lab/bench.mjs" "$tape" "$report-images" "$label-frustum" "$label-cull"
+    node "$lab/visibility/occlusion.mjs" "$out/$report-images.json"
+    ;;
   lod-map)
     cache=$(geometry_cache)
     bake "$cache"

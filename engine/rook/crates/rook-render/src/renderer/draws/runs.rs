@@ -10,6 +10,7 @@ pub(crate) mod bundles;
 use std::ops::Range;
 
 use super::*;
+use crate::batch::{cull::visible_spans, occlusion::Coverage};
 use crate::renderer::draws::detail::DetailView;
 
 /// One instanced draw's arguments, laid out as indirect draws read them.
@@ -182,6 +183,7 @@ impl Renderer {
         key: &BatchKey,
         instances: Range<u32>,
         groups: Option<&crate::batch::Batch>,
+        occlusion: Option<(&Coverage, f32)>,
         picked: impl Fn(u32) -> (u32, Aabb),
     ) {
         #[cfg(feature = "distance-proxy-lab")]
@@ -190,11 +192,28 @@ impl Renderer {
             && pipe != Pipe::OnTop;
         #[cfg(not(feature = "distance-proxy-lab"))]
         let has_proxy = false;
+        // Pick first so a hidden mesh tracks the same hysteresis as a visible
+        // one. A door opening must reveal the level it would have drawn.
+        let view = runs.detail;
+        let mut emit = |level, span| {
+            let Some((grid, margin)) = occlusion else {
+                self.push_draw(runs, (pipe, source), mesh, key, level, span);
+                return;
+            };
+            let mut hidden = 0;
+            for visible in visible_spans(span, |at| {
+                let reject = grid.hides(picked(at).1, margin);
+                hidden += u32::from(reject);
+                !reject
+            }) {
+                self.push_draw(runs, (pipe, source), mesh, key, level, visible);
+            }
+            runs.counts.occluded_instances += hidden;
+        };
         if mesh.levels.len() == 1 && !has_proxy {
-            self.push_draw(runs, (pipe, source), mesh, key, 0, instances);
+            emit(0, instances);
             return;
         }
-        let view = runs.detail;
         #[cfg(feature = "distance-proxy-lab")]
         let view = {
             let mut current = view;
@@ -205,9 +224,7 @@ impl Renderer {
         };
         let grouped = self
             .detail
-            .spans(&view, mesh, instances, groups, picked, |level, span| {
-                self.push_draw(runs, (pipe, source), mesh, key, level, span);
-            });
+            .spans(&view, mesh, instances, groups, &picked, emit);
         runs.counts.hlod_groups += grouped;
     }
 

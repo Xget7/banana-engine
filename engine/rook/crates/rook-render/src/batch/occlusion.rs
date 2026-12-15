@@ -9,6 +9,8 @@ use glam::{Mat4, Vec2};
 const W: usize = 256;
 const H: usize = 144;
 const HALF: Vec2 = Vec2::new(W as f32 / 2., H as f32 / 2.);
+// Half a cell plus an inset for raster edge rounding.
+const SUPPORT: f32 = 0.55;
 const LEVELS: usize = W.ilog2() as usize + 1;
 
 // One allocation for all mip levels. A partial row at the bottom survives
@@ -31,7 +33,12 @@ pub(crate) struct Coverage {
 }
 
 impl Coverage {
-    pub(crate) fn build(opaque: &Batches, seen: &[bool], transform: Mat4) -> Self {
+    pub(crate) fn build(
+        opaque: &Batches,
+        seen: &[bool],
+        transform: Mat4,
+        draws: impl Fn(Aabb) -> bool,
+    ) -> Self {
         let count = if cfg!(feature = "hierarchy-lab") {
             OFFSETS[LEVELS]
         } else {
@@ -54,7 +61,7 @@ impl Coverage {
                     let plane = transform.row(3) - transform.row(2);
                     let nearest =
                         Vec3::select(plane.truncate().cmpge(Vec3::ZERO), bounds.min, bounds.max);
-                    if plane.dot(nearest.extend(1.)) > 0. {
+                    if plane.dot(nearest.extend(1.)) > 0. && draws(bounds) {
                         grid.cover(quad);
                     }
                 }
@@ -90,12 +97,17 @@ impl Coverage {
         let mut low = HALF * 2.;
         let mut high = Vec2::ZERO;
         let mut corners = [Vec2::ZERO; 4];
-        for (p, point) in corners.iter_mut().zip(quad) {
+        let mut reciprocal = [0.; 4];
+        for ((p, q), point) in corners.iter_mut().zip(&mut reciprocal).zip(quad) {
             let v = self.transform * point.extend(1.);
             if !v.is_finite() || v.w <= 1. || v.z >= v.w {
                 return;
             }
             *p = HALF + HALF * v.truncate().truncate() / v.w;
+            if !p.is_finite() {
+                return;
+            }
+            *q = v.w.recip();
             far = far.max(v.w);
             low = low.min(*p);
             high = high.max(*p);
@@ -104,60 +116,101 @@ impl Coverage {
         if (high - low).min_element() < 2. {
             return;
         }
-        let sign = (corners[1] - corners[0])
-            .perp_dot(corners[2] - corners[0])
-            .signum();
+        // In screen coordinates q = 1/w is affine on a plane. Solve its
+        // two slopes, then lower the intercept to bound all four vertices
+        // (and hence every convex combination in the projected quad).
+        let a = corners[1] - corners[0];
+        let b = corners[2] - corners[0];
+        let area = a.perp_dot(b);
+        if !area.is_finite() || area.abs() < 1e-4 {
+            return;
+        }
+        let sign = area.signum();
+        let slope = (a * (reciprocal[2] - reciprocal[0]) - b * (reciprocal[1] - reciprocal[0]))
+            .perp()
+            / area;
+        if !slope.is_finite() {
+            return;
+        }
+        let intercept = corners
+            .iter()
+            .zip(reciprocal)
+            .map(|(&p, q)| q - slope.dot(p))
+            .fold(f32::INFINITY, f32::min);
+        // Minimum over the entire square, not just its center. The same
+        // support function gives the inward edge tests below.
+        let floor = intercept - SUPPORT * slope.abs().element_sum();
         let mut edges = [(Vec2::ZERO, 0.); 4];
         for (i, (normal, bias)) in edges.iter_mut().enumerate() {
             let p = corners[i];
             *normal = (corners[(i + 1) % 4] - p).perp() * sign;
             // Test the worst corner of each cell, with an inward safety margin.
-            *bias = normal.dot(p) + normal.abs().element_sum() * 0.55;
+            *bias = normal.dot(p) + normal.abs().element_sum() * SUPPORT;
+            if !bias.is_finite() || normal.dot(corners[(i + 2) % 4]) <= normal.dot(p) {
+                return;
+            }
         }
         for y in low.y.ceil() as usize..(high.y as usize).min(H) {
             for x in low.x.ceil() as usize..(high.x as usize).min(W) {
                 let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
                 if edges.iter().all(|(n, b)| n.dot(p) > *b) {
                     let cell = &mut self.depths[y * W + x];
-                    *cell = cell.min(far);
+                    let q = slope.dot(p) + floor;
+                    let bound = if q.is_finite() && q > 0. {
+                        far.min(q.recip())
+                    } else {
+                        far
+                    };
+                    *cell = cell.min(bound);
                 }
             }
         }
     }
 
     pub(crate) fn hides(&self, bounds: Aabb, margin: f32) -> bool {
-        if bounds.is_empty() {
+        if bounds.is_empty() || !margin.is_finite() || margin < 0. {
             return false;
         }
-        let mut low = HALF * 2.;
-        let mut high = Vec2::ZERO;
+        let mut low = Vec2::splat(f32::INFINITY);
+        let mut high = Vec2::splat(f32::NEG_INFINITY);
         let mut near = f32::INFINITY;
         for x in [bounds.min.x - margin, bounds.max.x + margin] {
             for y in [bounds.min.y - margin, bounds.max.y + margin] {
                 for z in [bounds.min.z - margin, bounds.max.z + margin] {
                     let v = self.transform * Vec3::new(x, y, z).extend(1.);
-                    if !v.is_finite() || v.w <= 1. {
+                    if !v.is_finite() || v.w <= 1. || v.z >= v.w {
                         return false;
                     }
                     near = near.min(v.w);
                     let p = HALF + HALF * v.truncate().truncate() / v.w;
+                    if !p.is_finite() {
+                        return false;
+                    }
                     low = low.min(p);
                     high = high.max(p);
                 }
             }
+        }
+        // Keep frustum rejection separate. Clamping an entirely off-screen
+        // box to a border cell would misattribute it to an occluder.
+        if low.cmpgt(HALF * 2.).any() || high.cmplt(Vec2::ZERO).any() {
+            return false;
         }
         let cell = |p: Vec2| [(p.x as usize).min(W - 1), (p.y as usize).min(H - 1)];
         self.covered(cell(low), cell(high), near)
     }
 
     fn covered(&self, [x, y]: [usize; 2], [right, bottom]: [usize; 2], near: f32) -> bool {
+        // Guard both the near-field depth gap and floating-point precision
+        // at long range. Equality never proves the depth test will fail.
+        let guard = 1_f32.max(near * 1e-4);
         let test = |level: usize| {
             let width = W >> level;
             (y >> level..=bottom >> level).all(|row| {
                 let offset = OFFSETS[level] + row * width;
                 self.depths[offset + (x >> level)..=offset + (right >> level)]
                     .iter()
-                    .all(|&depth| depth + 1. < near)
+                    .all(|&depth| depth + guard < near)
             })
         };
         // Test at most four parents. If their extra footprint includes a
@@ -173,7 +226,10 @@ mod tests {
     #[test]
     fn coverage_requires_a_solid_wall_in_front_of_the_whole_box() {
         let camera = Camera::look_at(Vec3::ZERO, Vec3::NEG_Z);
-        let mut grid = Coverage::build(&Batches::default(), &[], camera.view_projection(1.));
+        let mut grid =
+            Coverage::build(&Batches::default(), &[], camera.view_projection(1.), |_| {
+                true
+            });
         let target = |x: f32, z: f32| Aabb {
             min: Vec3::new(x - 1., -1., z - 1.),
             max: Vec3::new(x + 1., 1., z + 1.),
@@ -195,8 +251,81 @@ mod tests {
     }
 
     #[test]
+    fn tilted_wall_bounds_every_ray_in_each_written_cell() {
+        let mut camera = Camera::look_at(Vec3::ZERO, Vec3::NEG_Z);
+        camera.fov_y = 90.;
+        let mut grid =
+            Coverage::build(&Batches::default(), &[], camera.view_projection(1.), |_| {
+                true
+            });
+        // Depth d = 20 + 5x/3. The far corner is at 30, but rays on
+        // the left pass through the wall before they reach depth 20.
+        grid.cover([
+            Vec3::new(-6., -5., -10.),
+            Vec3::new(6., -5., -30.),
+            Vec3::new(6., 5., -30.),
+            Vec3::new(-6., 5., -10.),
+        ]);
+        grid.reduce();
+        let point = |x| Aabb {
+            min: Vec3::new(x, 0., -20.),
+            max: Vec3::new(x, 0., -20.),
+        };
+        assert!(grid.hides(point(-4.), 0.));
+        assert!(!grid.hides(point(2.), 0.));
+        assert!(!grid.hides(point(-4.), f32::NAN));
+        // Independent ray-plane intersection. Convexity covers the MSAA
+        // samples between the four corners, even at a sloping edge.
+        for (i, &depth) in grid.depths[..W * H].iter().enumerate() {
+            if !depth.is_finite() {
+                continue;
+            }
+            for x in [i % W, i % W + 1] {
+                for y in [i / W, i / W + 1] {
+                    let ray = Vec2::new(x as f32, y as f32) / HALF - Vec2::ONE;
+                    let d = 20. / (1. - ray.x * 5. / 3.);
+                    assert!(d > 0. && d <= depth);
+                    assert!((ray.x * d).abs() <= 6. && (ray.y * d).abs() <= 5.);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn clipped_or_skipped_blocks_never_supply_coverage() {
+        let camera = Camera::look_at(Vec3::ZERO, Vec3::NEG_Z);
+        let transform = camera.view_projection(1.);
+        let shape = DrawShape::Part(PartShape::Block);
+        let key = BatchKey {
+            shape,
+            images: Default::default(),
+            double_sided: false,
+        };
+        let mut batches = Batches::default();
+        let make = |z| {
+            let part = PartInstance::plain(
+                shape,
+                Vec3::Z * z,
+                glam::Mat3::IDENTITY,
+                Vec3::new(20., 20., 16.),
+            );
+            Instance::new(&part, (Vec3::splat(-0.5), Vec3::splat(0.5)), [0; 3])
+        };
+        let (batch, slot) = batches.occupy(0, key, 0, make(-6.));
+        let check = |batches: &Batches, draws| {
+            let grid = Coverage::build(batches, &[true], transform, |_| draws);
+            let at = Vec3::NEG_Z * 50.;
+            grid.hides(Aabb { min: at, max: at }, 0.)
+        };
+        assert!(!check(&batches, true));
+        batches.set(batch, slot, make(-15.));
+        assert!(!check(&batches, false));
+        assert!(check(&batches, true));
+    }
+
+    #[test]
     fn hierarchy_matches_fine_grid_including_gaps_and_the_bottom_row() {
-        let mut grid = Coverage::build(&Batches::default(), &[], Mat4::IDENTITY);
+        let mut grid = Coverage::build(&Batches::default(), &[], Mat4::IDENTITY, |_| true);
         grid.depths[..W * H].fill(8.);
         grid.depths[W * H - 1] = 40.;
         grid.reduce();

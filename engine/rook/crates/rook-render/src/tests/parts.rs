@@ -635,3 +635,68 @@ fn double_sided_backs_draw_lit_towards_the_viewer() {
     assert!(lit[0] > lit[2], "{lit:?}");
     assert!(lit[0] > unlit[0] + 40, "{lit:?} {unlit:?}");
 }
+
+/// A hidden mesh crosses its LOD threshold behind a door. Open the door
+/// inside the hysteresis band and compare with a renderer drawing it all along.
+#[cfg(feature = "visibility-lab")]
+#[test]
+fn occlusion_preserves_pixels_and_lod_history_when_a_door_opens() {
+    let (Ok(mut control), Ok(mut culled)) = (Renderer::headless(), Renderer::headless()) else {
+        return;
+    };
+    let hash = MeshHash([71; 32]);
+    let mut mesh = Arc::unwrap_or_clone(square(60.));
+    mesh.indices = mesh.indices.repeat(128);
+    mesh.levels = rook_content::decode::mesh::Levels {
+        starts: vec![mesh.indices.len() as u32],
+        high_quality: 2,
+    };
+    mesh.indices.extend([0, 1, 2]);
+    let door = PartInstance {
+        size: Vec3::new(20., 20., 1.),
+        position: Vec3::Z * 200.,
+        ..part(PartShape::Block, 0., [0., 1., 0.], 0.)
+    };
+    let target = PartInstance {
+        fidelity: Fidelity::Automatic,
+        color: [1., 0., 0.],
+        ..PartInstance::plain(DrawShape::File(hash), Vec3::ZERO, Mat3::IDENTITY, Vec3::ONE)
+    };
+    let mut scene = Scene {
+        parts: vec![door, target],
+        meshes: FxHashMap::from_iter([(hash, Arc::new(mesh))]),
+        ..Scene::default()
+    };
+    control.set_scene(&scene);
+    // Only the second scene exceeds the coverage grid's activation threshold.
+    scene
+        .parts
+        .resize(10_001, part(PartShape::Wedge, 10000., [0.; 3], 0.));
+    culled.set_scene(&scene);
+    control.finish_uploads();
+    culled.finish_uploads();
+    for (z, open) in [(230., false), (260., false), (245., true)] {
+        if open {
+            scene.parts[0].position.x = 50.;
+            control.move_parts(&scene, &[0]);
+            culled.move_parts(&scene, &[0]);
+        }
+        let camera = Camera::look_at(Vec3::Z * z, Vec3::ZERO);
+        let reference = control.render_to_image(128, 128, &camera).unwrap();
+        let actual = culled.render_to_image(128, 128, &camera).unwrap();
+        assert!(reference == actual, "camera at {z}");
+        let a = control.draw_counts().main;
+        let b = culled.draw_counts().main;
+        assert_eq!(b.occluded_instances, u32::from(!open));
+        assert_eq!(
+            a.triangles - b.triangles,
+            if open {
+                0
+            } else if z < 250. {
+                256
+            } else {
+                1
+            }
+        );
+    }
+}

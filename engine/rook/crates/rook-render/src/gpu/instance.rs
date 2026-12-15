@@ -258,15 +258,17 @@ impl Instance {
     /// face. Exclude shader-facing, growing and degenerate geometry.
     pub(crate) fn block_interior(&self) -> Option<[Vec3; 4]> {
         let size = Vec3::from(self.size);
-        if size.min_element() <= 0.
+        if !size.is_finite()
+            || !Vec3::from(self.position).is_finite()
+            || size.min_element() <= 0.
             || size.max_element() < 8.
-            || self.flags & FACES_CAMERA != 0
+            || self.flags & (FACES_CAMERA | GLASS | FORCE_FIELD) != 0
             || self.grows()
         {
             return None;
         }
         let axes = glam::Mat3::from_cols(self.right.into(), self.up.into(), self.back.into());
-        if axes.determinant() < 0.99 {
+        if !axes.is_finite() || !(0.99..=1.01).contains(&axes.determinant()) {
             return None;
         }
         let i = (if size.x <= size.y && size.x <= size.z {

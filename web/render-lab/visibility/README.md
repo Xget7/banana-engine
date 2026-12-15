@@ -189,3 +189,42 @@ If a competing browser invalidates a run, repeat the captures with a fresh repor
 SCREEN=1 SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw pixels-02 pixels-01-full pixels-01-normal pixels-01-low pixels-01-full
 node web/render-lab/visibility/map.mjs pixels-02
 ```
+
+## Camera occlusion
+
+Run from the repository root with a fresh label and a quiet GPU.
+
+```bash
+lab=web/render-lab/visibility
+bash "$lab/run.sh" occlusion cover-01
+bash "$lab/run.sh" occlusion-player cover-01
+bash "$lab/live.sh" cover-01 player walk
+bash "$lab/run.sh" play cover-01
+```
+
+The first command builds two private renderers from the same source snapshot.
+Both use the same baked mesh levels, dense mesh frustum tests, native resolution, 4× MSAA and settled lighting.
+Only the candidate builds the [camera depth grid](../../../docs/web/visibility.md#proof-for-a-covered-tile).
+The player uses the usual adaptive settings and lighting budget.
+
+The replay runs control, candidate and control again.
+The report checks all 72 RGBA hashes, camera and quality settings, unchanged shadow triangles and agreement between rejected slots and reduced main geometry.
+Slots count draws of an instance, so a multipass object can count more than once.
+The fraction removed uses totals across the recording.
+A recording with missing content remains diagnostic even when every pixel matches.
+
+To repeat an interrupted series without rebuilding, use a new report name.
+
+```bash
+IMAGES=1 node web/render-lab/bench.mjs bananaengine-raw cover-repeat cover-01-frustum cover-01-cull
+node web/render-lab/visibility/occlusion.mjs out/render-lab/cover-repeat.json
+```
+
+Measure wall time separately with both orders on a quiet machine.
+Inspect each row for a competing browser before interpreting its timing.
+The timings include queue completion and exclude the three captured images.
+
+```bash
+SCREEN=1 node web/render-lab/bench.mjs bananaengine-raw cover-01-speed cover-01-frustum cover-01-cull cover-01-cull cover-01-frustum
+bash web/render-lab/visibility/run.sh report cover-01
+```

@@ -258,3 +258,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Refine small objects and distant mesh selection in the camera pass only.
 - UI-024, Codex, 2026-12-15.
   Remove the play controls hint and use the existing first frame timestamp in the tab runner.
+- Camera occlusion, Codex, 2026-12-15.
+  Compare hierarchical block coverage with the same dense mesh frustum tests, settled lighting and baked detail in private replay builds.
+  Preserve shadow draws, LOD history and the installed player.
+  The [72-view replay](../docs/web/visibility.md#matched-replay-results) saved 26.5% of camera triangles with exact RGBA and unchanged shadow counts.
+  The recording has missing content.

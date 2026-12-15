@@ -566,8 +566,18 @@ impl Renderer {
         let instances =
             (world.transparent.picks().iter().zip(distances)).map(|(&(_, w), &d)| (w, d));
         let places = (self.cuts).places(view_proj, margin, instances, &among);
-        let coverage = (cfg!(feature = "visibility-lab") && world.entries > 10_000)
-            .then(|| Coverage::build(&world.opaque, &seen, view_proj));
+        let coverage = (cfg!(feature = "visibility-lab") && world.entries > 10_000).then(|| {
+            // Never use a block the camera's size filter can omit.
+            #[cfg(feature = "projected-size-lab")]
+            let draws = |bounds| {
+                !main_runs
+                    .footprint
+                    .is_some_and(|screen| screen.tiny(bounds))
+            };
+            #[cfg(not(feature = "projected-size-lab"))]
+            let draws = |_| true;
+            Coverage::build(&world.opaque, &seen, view_proj, draws)
+        });
         let seen = (seen, layers_seen);
         self.push_world(
             world,
@@ -596,6 +606,7 @@ impl Renderer {
                 mesh,
                 &key,
                 instances,
+                None,
                 None,
                 picked,
             );
@@ -664,7 +675,7 @@ impl Renderer {
             #[cfg(feature = "distance-proxy-lab")]
             if runs.footprint.is_some() && coverage.is_none() {
                 layers.selected(k, runs.footprint.filter(|_| !mesh.terrain), |span| {
-                    self.push_draws(runs, pipe, source, mesh, key, span, None, picked);
+                    self.push_draws(runs, pipe, source, mesh, key, span, None, None, picked);
                 });
                 continue;
             }
@@ -750,7 +761,17 @@ impl Renderer {
                 if pipe == Pipe::Shadow && mesh.animated_shadow {
                     runs.animated_shadow = true;
                 }
-                self.push_draws(runs, pipe, Source::Opaque, mesh, key, span, None, picked);
+                self.push_draws(
+                    runs,
+                    pipe,
+                    Source::Opaque,
+                    mesh,
+                    key,
+                    span,
+                    None,
+                    None,
+                    picked,
+                );
             });
             return;
         }
@@ -794,7 +815,7 @@ impl Renderer {
     ) {
         #[cfg(feature = "distance-proxy-lab")]
         if source == Source::Transparent && runs.footprint.is_some() && coverage.is_none() {
-            self.push_draws(runs, pipe, source, mesh, key, run, groups, picked);
+            self.push_draws(runs, pipe, source, mesh, key, run, groups, None, picked);
             return;
         }
         let prepared = cfg!(feature = "prepared-visibility-lab") && source != Source::Opaque;
@@ -802,28 +823,28 @@ impl Renderer {
             cfg!(feature = "projected-size-lab") && pipe != Pipe::Shadow && !mesh.terrain;
         let dense = cfg!(feature = "visibility-lab") && mesh.level(0).len() >= 3 * 256;
         if !(prepared || dense || projected) || pipe == Pipe::OnTop {
-            self.push_draws(runs, pipe, source, mesh, key, run, groups, picked);
+            self.push_draws(runs, pipe, source, mesh, key, run, groups, None, picked);
             return;
         }
         #[cfg(feature = "projected-size-lab")]
         let footprint = runs.footprint.filter(|_| projected);
-        let mut hidden = 0;
+        // A decal's slope-dependent depth bias can pull it through a surface.
+        // Terrain can move in the shader. Static meshes need no wave padding.
+        let occlusion = coverage
+            .filter(|_| dense && pipe != Pipe::Layer)
+            .map(|grid| (grid, if mesh.terrain { margin } else { 0. }));
         for span in visible_spans(run, |at| {
             let b = picked(at).1;
-            if !view.sees(b, margin) {
-                return false;
-            }
             #[cfg(feature = "projected-size-lab")]
             if footprint.is_some_and(|screen| screen.tiny(b)) {
                 return false;
             }
-            let occluded = coverage.is_some_and(|grid| grid.hides(b, margin));
-            hidden += u32::from(occluded);
-            !occluded
+            view.sees(b, margin)
         }) {
-            self.push_draws(runs, pipe, source, mesh, key, span, groups, &picked);
+            self.push_draws(
+                runs, pipe, source, mesh, key, span, groups, occlusion, &picked,
+            );
         }
-        runs.counts.occluded_instances += hidden;
     }
 
     /// Build the sky's reflection cube again if the sky changed: from the

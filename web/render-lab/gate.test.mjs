@@ -13,6 +13,7 @@ import { lightingEvidence } from './lighting.mjs';
 import { summarizeLive } from './live.mjs';
 import { rejection } from './stop.mjs';
 import { summarizeStrategies } from './strategies.mjs';
+import { summarizeOcclusion } from './visibility/occlusion.mjs';
 
 function trial(time = 20, mode = 'full', binary = 'a') {
   const content = { pending: 0, failed: 0, cancelled: 0, requested: 3 };
@@ -358,4 +359,24 @@ test('light probes compare the same active frames without turning missing work i
   runs[1].adapter = runs[0].adapter;
   runs[2].rows[2].passes.lightVolume = null;
   assert.throws(() => lightingEvidence(runs), /no shared/);
+});
+
+test('occlusion requires stable pixels, unchanged shadows and attributable camera savings', () => {
+  const runs = [images('a'), images('b'), images('a')];
+  for (const run of runs)
+    run.counters = run.checkpoints.map(({ index }) => ({ index, stats: 'occludedInstances 0' }));
+  const candidate = runs[1];
+  const frame = candidate.checkpoints[37];
+  frame.mainTriangles = 14;
+  assert.throws(() => summarizeOcclusion(runs), /occlusion/);
+  candidate.counters[37].stats = 'occludedInstances 3';
+  const result = summarizeOcclusion(runs);
+  assert.equal(result.framesWithOcclusion, 1);
+  assert.equal(result.meanTrianglesRemoved, 0.5);
+  assert.equal(result.fractionRemoved, 0.01);
+  frame.shadowTriangles--;
+  assert.throws(() => summarizeOcclusion(runs), /shadow/);
+  frame.shadowTriangles++;
+  frame.rgba = 'e'.repeat(64);
+  assert.throws(() => summarizeOcclusion(runs), /RGBA/);
 });

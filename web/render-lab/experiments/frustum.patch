@@ -6,4 +6,4 @@
 -        let dense = cfg!(feature = "visibility-lab") && mesh.level(0).len() >= 3 * 256;
 +        let dense = mesh.level(0).len() >= 3 * 256;
          if !(prepared || dense || projected) || pipe == Pipe::OnTop {
-             self.push_draws(runs, pipe, source, mesh, key, run, groups, picked);
+             self.push_draws(runs, pipe, source, mesh, key, run, groups, None, picked);
