@@ -29,6 +29,12 @@ const ERRORS: [f32; 3] = [0.005, 0.015, 0.035];
 /// Returns whether the source was eligible, even if simplification could
 /// not produce a smaller valid level. The worker charges only eligible work.
 pub fn generate(mesh: &mut Arc<Mesh>) -> bool {
+    generate_levels(mesh, false)
+}
+
+/// The two-level browser trial targets half and one fifth of the source.
+/// Both profiles retain the same seam, error and minimum-size checks.
+pub fn generate_levels(mesh: &mut Arc<Mesh>, two_levels: bool) -> bool {
     if super::eligible::check(mesh, false).is_err() {
         return false;
     }
@@ -43,7 +49,8 @@ pub fn generate(mesh: &mut Arc<Mesh>) -> bool {
     let weights = [0.25f32, 0.25, 0.25, 1., 1.];
     let mut dst = vec![0u32; count];
     let mut previous = count;
-    for (divisor, error) in [2, 4, 8].into_iter().zip(ERRORS) {
+    let divisors: &[usize] = if two_levels { &[2, 5] } else { &[2, 4, 8] };
+    for (&divisor, error) in divisors.iter().zip(ERRORS) {
         let target = (count / 3 / divisor).max(32) * 3;
         if target >= previous {
             break;

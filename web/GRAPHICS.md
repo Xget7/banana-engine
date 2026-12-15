@@ -234,3 +234,6 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   [Opaque built-in shapes](../docs/web/bananaengine-transparency.md#opaque-built-in-shapes) can omit terrain shading in the private renderer.
   Use `FIXED_DETAIL=1` when building for the `WALK=1` loading benchmark.
   The shared player, wire format and adaptive defaults are unchanged.
+- GPU-018, Codex, 2026-12-14.
+  [Private WebGPU draw preparation and shadow caster filtering](../docs/web/bananaengine-geometry.md#cpu-visibility-and-shadow-receivers) in rook-render and graphics-check.sh.
+  Shared player and packet format unchanged.

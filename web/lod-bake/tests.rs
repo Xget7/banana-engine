@@ -284,3 +284,17 @@ fn unsafe_weld_rejected_before_mutation() {
         assert!(Arc::ptr_eq(&mesh, &source));
     }
 }
+
+#[test]
+fn two_level_profile_keeps_the_source_and_targets_half_and_one_fifth() {
+    let original = grid();
+    let count = original.indices.len();
+    let mut mesh = Arc::new(original.clone());
+    assert!(simplify::generate_levels(&mut mesh, true));
+    assert_eq!(&mesh.indices[..count], &original.indices);
+    assert_eq!(mesh.levels.starts.len(), 2);
+    let second = mesh.levels.starts[1] as usize;
+    assert!((second - count).abs_diff(count / 2) <= 6);
+    assert!((mesh.indices.len() - second).abs_diff(count / 5) <= 6);
+    assert_eq!(mesh.levels.high_quality, 3);
+}

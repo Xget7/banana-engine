@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/../../.."
 # Each experiment must still apply to a fresh copy of this checkout.
-for experiment in web/render-lab/experiments/*.patch; do
+for experiment in web/render-lab/experiments/*.patch web/render-lab/visibility/*.patch; do
   git apply --check "$experiment"
 done
 cargo test --locked --manifest-path engine/rook/Cargo.toml \

@@ -104,6 +104,10 @@ fn write_bank(output: &Path, bank: &impl serde::Serialize) -> Result<usize> {
 }
 
 fn bake(tape: &Path, output: &Path) -> Result<()> {
+    bake_with(tape, output, simplify::generate)
+}
+
+fn bake_with(tape: &Path, output: &Path, generate: fn(&mut Arc<Mesh>) -> bool) -> Result<()> {
     let mut bank = baked::Bank::default();
     let (mut seen, mut existing, mut eligible, mut levels) = (0, 0, 0, 0);
     let (mut full, mut last) = (0, 0);
@@ -135,7 +139,7 @@ fn bake(tape: &Path, output: &Path) -> Result<()> {
             return Ok(());
         }
         let mut mesh = Arc::new(mesh);
-        simplify::generate(&mut mesh);
+        generate(&mut mesh);
         let Some(&start) = mesh.levels.starts.last() else {
             record("no valid reduction", count / 3);
             return Ok(());
@@ -174,9 +178,16 @@ fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().collect();
     match args.as_slice() {
         [_, tape, output] => bake(Path::new(tape), Path::new(output)),
+        [_, flag, tape, output] if flag == "--two-levels" => {
+            bake_with(Path::new(tape), Path::new(output), |mesh| {
+                simplify::generate_levels(mesh, true)
+            })
+        }
         [_, flag, tape, output] if flag == "--weld" => {
             weld::run(Path::new(tape), Path::new(output))
         }
-        _ => Err("usage: lod-bake [--weld] <tape-directory> <new-sidecar.msgpack>".into()),
+        _ => Err(
+            "usage: lod-bake [--weld|--two-levels] <tape-directory> <new-sidecar.msgpack>".into(),
+        ),
     }
 }

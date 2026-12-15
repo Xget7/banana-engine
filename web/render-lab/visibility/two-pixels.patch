@@ -1,0 +1,7 @@
+--- a/engine/rook/crates/rook-render/src/batch/cull.rs
++++ b/engine/rook/crates/rook-render/src/batch/cull.rs
+@@ -181,3 +181,3 @@
+         let nearest = self.depth.dot(center.extend(1.)) - radius;
+-        let cutoff = 1.5 * nearest * self.units_per_pixel;
++        let cutoff = 2.0 * nearest * self.units_per_pixel;
+         cutoff.is_finite() && radius < cutoff

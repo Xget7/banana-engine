@@ -10,6 +10,115 @@ The measurements below use a real place with missing relay data.
 They cannot establish release quality.
 Use the [live player measurements](bananaengine-gameplay.md) to check frame pacing and locate GPU and CPU bottlenecks.
 
+## CPU visibility and shadow receivers
+
+The browser build uses the same WebAssembly and WebGPU code on Windows and macOS.
+The M4 Pro ran the tests below.
+Windows adapter performance remains unverified.
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#ffffff","primaryTextColor":"#000000","primaryBorderColor":"#000000","lineColor":"#000000"}}}%%
+flowchart LR
+    Mesh[Source mesh] --> Weld[Local vertex table] --> Buffer[GPU mesh]
+    Update[Object change] --> Slot[Bounds and shadow flag]
+    Slot --> Camera[Camera view]
+    Slot --> Sun[Sun view]
+    Sun --> Cast[Can shadow a nearby surface]
+    Cast --> Depth[Shadow map]
+    Buffer --> Depth
+    Buffer --> Color[Main pass]
+    Camera --> Color
+    Depth --> Color
+```
+
+The [draw counters](../../engine/rook/crates/rook-render/src/renderer/draws/runs.rs) count submitted triangles, including repeated instances and triangles the GPU later clips.
+In one instrumented spawn frame, 698,543 of 11,547,593 shadow triangles belonged to objects whose nearest bounding box point was over 3,571.43 studs away.
+None survived an individual sun view and casting check.
+The previous test let an entire group of 16 slots through when its combined box touched the shadow map.
+
+The [CPU pass](../../engine/rook/crates/rook-render/src/batch/prepared.rs) stores each object's box and casting flag when its slot changes.
+The camera and shadow map refine those groups independently and submit adjacent survivors together.
+The [lighting shader](../../engine/rook/crates/rook-render/src/shaders/lighting.wgsl) fades shadows out by 300 studs from the eye.
+Imagine sliding a sphere of that radius from the eye toward the sun.
+A tower behind the camera can intersect that volume and shadow the road in front.
+A tower far to the side cannot.
+The test accounts for motion, the receiver normal offset and shadow filtering.
+When shadow caching is enabled, the camera-dependent test is skipped so moving the eye cannot invalidate a reused map.
+
+On the incomplete BananaEngine recording, both control runs and the CPU variant matched every pixel at 72 camera positions with 1280 × 812 resolution, 4× MSAA and unit detail.
+The average submitted triangle counts were as follows.
+
+| Pass | Original | CPU visibility |
+| --- | ---: | ---: |
+| Main | 20,535,510 | 12,105,221 |
+| Shadow | 10,341,575 | 290,981 |
+
+The combined private player uses the existing sky, organic, UV and opaque shader experiments, tiled materials and trimmed uploads.
+The optional local table merges identical vertex records and leaves triangle order intact.
+The [visibility runner](../../web/render-lab/visibility/run.sh) caches the vertex and index tables under a digest of the recording manifest and baker sources.
+Only matching meshes use them.
+The live simulation, physics and shared renderer stay in place.
+
+### Distance trial
+
+The [two-level baker](../../web/mesh_lod/simplify.rs) targets 50% and 20% of the original triangles.
+It preserves authored levels, locked boundaries and error limits.
+Of 1,970 mesh uploads, 434 already contained levels.
+The baker added 219 levels across 116 meshes.
+Another 313 eligible meshes failed the reduction or error checks, and 1,030 uploads had face or color data that this simplifier cannot preserve.
+The [distance selector](../../engine/rook/crates/rook-render/src/renderer/draws/detail.rs) already uses 250 and 500 studs at 70° with hysteresis and respects Precise.
+
+The distance variant also tests a projected radius below 1.5 pixels in the main camera.
+It uses camera depth, vertical field of view and output height, with a 480-pixel floor for small previews.
+Terrain, shadow casters in the depth pass and on-top graphics retain their existing rules.
+The same variant enables the 32-stud grid, instanced draws and a [CPU depth pyramid](../../engine/rook/crates/rook-render/src/batch/occlusion.rs) built from opaque block interiors.
+It does not rasterize terrain into the pyramid.
+The sun still uses one map.
+Extra cascades would require separate depth draws and a new image comparison.
+
+### M4 Pro replay on December 15
+
+The combined player and both controls matched all 72 image hashes and settings in a separate run.
+The 1.5-pixel variant changed every image and averaged 5,684,291 main triangles.
+At the final view, WebGPU main calls fell from 3,796 to 1,666, with 5,522 instance rejections from the depth pyramid.
+Rejections measure objects skipped, not the number of pixels shaded more than once.
+
+| Single throughput run | Frames/s | Median CPU submission | Final GPU window |
+| --- | ---: | ---: | ---: |
+| Original | 7.11 | 4.70 ms | 158.86 ms |
+| Combined | 12.64 | 5.50 ms | 80.22 ms |
+| Combined with distance trial | 13.05 | 8.30 ms | 92.01 ms |
+
+These are offscreen draws with two submissions in flight and a settled lighting budget.
+No competing browser was detected.
+They exclude simulation and presentation.
+The last GPU window varies across runs and cannot establish a sustained 50% improvement.
+No variant reached 2.5 million main triangles or 1.5 ms CPU submission.
+
+In a separate timed replay with a fence per frame, the median frame took 133.2 ms for the original, 68.7 ms at 1.5 pixels and 69.8 ms at 2 pixels.
+At frames 0, 35 and 71 respectively, 369, 397 and 373 pixels changed at 1.5 pixels versus 494, 470 and 487 at 2 pixels.
+The highest channel delta was 151 at 1.5 pixels and 209 at 2 pixels.
+Neither threshold has passed a perceptual review.
+
+### Reproduction
+
+Run the [scripts](../../web/render-lab/visibility/README.md) from the repository root.
+Use a fresh label for each build.
+The default tape is `bananaengine-raw` under `out/render-lab`.
+The command below builds the control, CPU, material and distance variants, checks images and runs throughput in both orders.
+
+```bash
+bash web/render-lab/visibility/run.sh all trial-01
+```
+
+To reuse the builds or read saved measurements, select a step.
+
+```bash
+bash web/render-lab/visibility/run.sh report trial-01
+bash web/render-lab/visibility/run.sh play trial-01
+bash web/render-lab/visibility/run.sh play-distance trial-01
+```
+
 ## Offline geometry
 
 Roblox documents [instance streaming](https://create.roblox.com/docs/workspace/streaming) and [SLIM](https://create.roblox.com/docs/workspace/streaming/slim).

@@ -26,6 +26,7 @@ No vendor name selects a path, and a technique with no eligible work has no perf
 | [GPU-015](../web/bananaengine-transparency.md#sky-sampling) | Shaders | Held | Sample clamped sky voxels before selecting exterior light | Paired pass time, exact replay hashes and gameplay across render scales |
 | [GPU-016](../web/bananaengine-transparency.md#material-projection) | Shaders | Held | Organic projection and dedicated mesh UV shading | Isolated and combined image tests, frame pacing and a full-resolution run |
 | [GPU-017](../web/bananaengine-transparency.md#opaque-built-in-shapes) | Shaders | Held | Opaque built-in shapes without terrain code | Replay equality for each mesh class and full-detail walking with a control |
+| [GPU-018](../web/bananaengine-geometry.md#cpu-visibility-and-shadow-receivers) | Visibility | Held | Prepare camera and shadow slots before submission | Exact replay, distance cutoffs, CPU submission and M4 throughput |
 | [GPU-019](../web/bananaengine-transparency.md#zero-opacity) | Shaders | Held | Skip shading at exactly zero opacity | Exact images and full-detail walks against the opaque built-in control |
 
 ## GPU-001

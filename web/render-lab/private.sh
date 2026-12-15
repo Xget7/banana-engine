@@ -6,6 +6,7 @@ root=$PWD
 kind=$1
 label=$2
 case "$kind" in
+two-pixels) ;;
 failures | direct | control | alpha | decal | frustum | angular | coarsest | settled | census | footprint | shorter | primitives | taps | early | faded | packed | sky | organic | uv | opaque | zero) ;;
 *)
   echo "unknown experiment" >&2; exit 2
@@ -33,7 +34,23 @@ cache="$root/out/render-lab/cargo-cache"
 mkdir -p "$cache"
 ln -s "$cache" "$src/web/host/target"
 cd "$src"
-if [ "$kind" != control ]; then
+if [ "${PREPARED_PLAYER:-0}" = 1 ]; then
+  # Compose the browser player once in a fresh copy. Use this copy as
+  # the parent of a separate settled replay to check rendered images.
+  [[ "$kind" = control && "$#" = 2 ]] || {
+    echo "Use PREPARED_PLAYER=1 with control and a fresh label" >&2
+    exit 2
+  }
+  for shader in sky organic uv opaque; do
+    patch -F0 -p1 <"$root/web/render-lab/experiments/$shader.patch"
+  done
+  export PREPARED_VISIBILITY=1 TILED=1 TRIM_UPLOADS=1
+  REPLAY=0 bash web/graphics-check.sh "$out/player"
+  exit 0
+fi
+if [ "$kind" = two-pixels ]; then
+  patch -F0 -p1 <"$root/web/render-lab/visibility/two-pixels.patch"
+elif [ "$kind" != control ]; then
   patch -F0 -p1 <"$root/web/render-lab/experiments/$kind.patch"
 fi
 if [ "$kind" = failures ]; then

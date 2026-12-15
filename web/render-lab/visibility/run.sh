@@ -1,0 +1,100 @@
+#!/bin/bash
+# Usage: bash web/render-lab/visibility/run.sh [all|build|images|speed|diff|report|play|play-distance] [label] [tape]
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+mode=${1:-all}
+label=${2:-visibility-$(date +%Y%m%d-%H%M%S)}
+tape=${3:-bananaengine-raw}
+report=${4:-$label}
+for name in "$label" "$tape" "$report"; do
+  [[ "$name" =~ ^[a-z0-9_-]+$ ]] || {
+    echo "Invalid label or tape name" >&2; exit 2
+  }
+done
+lab=web/render-lab
+out="$PWD/out/render-lab"
+base="$label-base"
+cpu="$label-cpu"
+demo="$label-demo"
+small="$label-distance"
+echo "Run $label"
+unset PREPARED_PLAYER PREPARED_VISIBILITY PROJECTED_SIZE CHUNKS HIERARCHY TILED TRIM_UPLOADS
+unset ROOK_BAKED_LODS ROOK_WELDED_MESHES REPLAY FIXED_DETAIL VISIBILITY SHADOW_CACHE
+unset GPU_DRIVEN HLOD CLUSTERS BUNDLES COMPACT_TRANSPARENCY MAPLESS
+
+unset IMAGES THROUGHPUT SCREEN REJECT_EARLY PASS_PROBE
+
+geometry_cache() {
+  local recording="$out/$tape" key
+  test -f "$recording/manifest.json" || {
+    echo "Missing recording $recording" >&2; exit 1
+  }
+  key=$(cat "$recording/manifest.json" web/lod-bake/{Cargo.lock,*.rs} web/mesh_lod/*.rs | shasum -a 256 | cut -d' ' -f1)
+  echo "$out/geometry-$key"
+}
+
+build_variants() {
+  local ROOK_WELDED_MESHES ROOK_BAKED_LODS TILED TRIM_UPLOADS PREPARED_VISIBILITY PROJECTED_SIZE CHUNKS HIERARCHY
+  local cache recording="$out/$tape"
+  cache=$(geometry_cache)
+  mkdir -p "$cache"
+  local baker=(cargo run --offline --locked --release --manifest-path web/lod-bake/Cargo.toml --)
+  if [ ! -f "$cache/vertices" ]; then
+    "${baker[@]}" --weld "$recording" "$cache/vertices-$$"
+    mv "$cache/vertices-$$" "$cache/vertices"
+  fi
+  if [ ! -f "$cache/levels" ]; then
+    "${baker[@]}" --two-levels "$recording" "$cache/levels-$$"
+    mv "$cache/levels-$$" "$cache/levels"
+  fi
+  bash "$lab/private.sh" settled "$base"
+  PREPARED_VISIBILITY=1 bash "$lab/private.sh" control "$cpu" "$base"
+  export ROOK_WELDED_MESHES="$cache/vertices"
+  PREPARED_PLAYER=1 bash "$lab/private.sh" control "$label-player"
+  export TILED=1 TRIM_UPLOADS=1 PREPARED_VISIBILITY=1
+  bash "$lab/private.sh" settled "$demo" "$label-player"
+  export ROOK_BAKED_LODS="$cache/levels" PROJECTED_SIZE=1 CHUNKS=1 HIERARCHY=1
+  bash "$lab/private.sh" control "$small" "$demo"
+  bash "$out/$label-player/source/web/graphics-check.sh" "$out/$label-player/distance"
+}
+
+main() {
+  case "$mode" in
+  all | build) build_variants ;;
+  diff)
+    local cache
+    cache=$(geometry_cache)
+    export ROOK_WELDED_MESHES="$cache/vertices" ROOK_BAKED_LODS="$cache/levels"
+    export TILED=1 TRIM_UPLOADS=1 PROJECTED_SIZE=1 CHUNKS=1 HIERARCHY=1
+    if [ ! -f "$out/$label-two/replay.sha256" ]; then
+      bash "$lab/private.sh" two-pixels "$label-two" "$small"
+    fi
+    SCREEN=1 node "$lab/bench.mjs" "$tape" "$report-diff" "$base" "$small" "$label-two"
+    node "$lab/visibility/report.mjs" "$out/$report-diff.json"
+    ;;
+  play | play-distance)
+    arm=player
+    if [ "$mode" = play-distance ]; then arm=distance; fi
+    export DRAW="$out/$label-player/$arm" PORT="${PORT:-4180}"
+    test -f "$DRAW/draw_bg.wasm" || {
+      echo "Missing build $DRAW" >&2; exit 1
+    }
+    exec sh player/start-city.sh
+    ;;
+  report | images | speed) ;;
+  *)
+    echo "Unknown command $mode" >&2; exit 2
+    ;;
+  esac
+  if [ "$mode" = images ] || [ "$mode" = all ]; then
+    IMAGES=1 node "$lab/bench.mjs" "$tape" "$report-images" "$base" "$cpu" "$demo" "$small"
+  fi
+  if [ "$mode" = speed ] || [ "$mode" = all ]; then
+    THROUGHPUT=1 node "$lab/bench.mjs" "$tape" "$report-speed" "$base" "$cpu" "$demo" "$small" "$small" "$demo" "$cpu" "$base"
+  fi
+  if [ "$mode" = report ] || [ "$mode" = all ]; then
+    node "$lab/visibility/report.mjs" "$out/$report-images.json" "$out/$report-speed.json"
+  fi
+}
+
+main
