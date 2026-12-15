@@ -1,7 +1,7 @@
 --- a/web/draw/src/lib.rs
 +++ b/web/draw/src/lib.rs
 @@ -257,6 +257,8 @@
-         if self.sharp && self.renderer.render_scale() < floor {
+         } else if self.sharp && self.renderer.render_scale() < floor {
              self.renderer.set_render_scale(floor);
          }
 +        // Spatial lab only. Keep the target, overlay and camera at full size.

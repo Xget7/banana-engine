@@ -114,6 +114,8 @@ test('benchmark waits for settlement and restarts when hidden or resized', () =>
   }
   assert.equal(result.simulationHz, 60);
   assert.equal(result.fps, 10);
+  assert.equal(result.nativeFrames, null);
+  assert.equal(result.within60Hz, 0);
   assert.equal(result.gapMs.p95, 100);
   assert.equal(result.failed, 2);
   assert.equal(result.dimensions, '900x600');
@@ -123,11 +125,58 @@ test('benchmark waits for settlement and restarts when hidden or resized', () =>
     'private parts 10 meshes 2 mainTriangles 50 shadowTriangles 0 samples 4 lodScale 0.70 renderScale 1.00 sceneSize 900x600 gpuFrameMs 0.00 mapless 0',
   );
   assert.equal(report.mapless, 0);
+  assert.equal(report.adapterSource, 'startup');
+  assert.equal(report.backend, null);
   assert.equal(report.samples, 4);
   assert.equal(report.sceneSize, '900x600');
   assert.equal(report.shadowTriangles, 0);
   assert.equal(report.gpuFrameMs, null);
   assert.equal(JSON.stringify(report).includes('private'), false);
+});
+
+test('a new content batch resets resolution and frame budget counts', () => {
+  const sample = gameplayTrial();
+  const load = { readyMs: 1, requested: 1, pending: 0, step: 0 };
+  const frame = (at, native) => sample(at, load, { width: 1200, height: 720 }, false, native);
+  frame(0, false);
+  frame(2000, false);
+  frame(2010, false);
+  load.pending++;
+  assert.equal(frame(3000, false), undefined);
+  load.pending--;
+  frame(4000, true);
+  frame(6000, true);
+  frame(6010, false);
+  load.requested++;
+  assert.equal(frame(6020, true), undefined);
+  frame(8020, true);
+  frame(8036, false);
+  frame(8053, true);
+  const result = frame(23020, true);
+  assert.equal(result.frames, 3);
+  assert.equal(result.nativeFrames, 2);
+  assert.equal(result.within60Hz, 1);
+});
+
+test('only the active device can confirm a DirectX backend', () => {
+  const device = {
+    vendor: 'amd',
+    architecture: 'rdna',
+    description: 'private',
+    isFallbackAdapter: false,
+    backend: 'D3D12',
+  };
+  const report = () => benchmarkReport({}, ['intel', '', 'D3D12', true], '', device);
+  assert.equal(report().backend, 'd3d12');
+  assert.equal(report().adapterSource, 'device');
+  assert.deepEqual(report().adapter, { vendor: 'amd', architecture: 'rdna', fallback: false });
+  assert(!JSON.stringify(report()).includes('private'));
+  device.backend = 'D3D11';
+  assert.equal(report().backend, 'd3d11');
+  device.backend = 'private';
+  assert.equal(report().backend, null);
+  delete device.backend;
+  assert.equal(report().backend, null);
 });
 
 test('older renderers and private adapter fields remain distinguishable from controls', () => {

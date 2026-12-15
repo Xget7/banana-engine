@@ -54,19 +54,27 @@ export async function play(worker, result, report, query, user, place, addon = {
   fit();
   const draw = await import('./draw.js');
   await draw.default();
+  const options = new URLSearchParams(query);
+  const nativeResolution = options.has('nativeResolution');
   let view;
   try {
-    view = await draw.init(canvas);
+    view = await draw.init(canvas, nativeResolution);
   } catch (e) {
     return fail(e);
   }
   view.resize(canvas.width, canvas.height, ...gui);
   // Where each frame's time goes (perf.js): shown with `perf` in the query or F2, and told to the server.
   const { watch, benchmark } = await import('./perf.js');
-  const options = new URLSearchParams(query);
   let measure;
   if (options.has('benchmark')) {
-    measure = benchmark(canvas, load.status, view, result.adapter, options.has('sharp'));
+    measure = benchmark(
+      canvas,
+      load.status,
+      view,
+      result.adapter,
+      options.has('sharp'),
+      nativeResolution,
+    );
   }
   const perf = watch(query, () => {
     const stats = view.stats();

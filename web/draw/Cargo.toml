@@ -24,7 +24,10 @@ crate-type=["cdylib"]
 
 [features]
 # Ordinary player builds. Explicit lab variants select their own renderer features.
-default = ["rook-render/hierarchy-lab", "rook-render/mesh-uv-lab", "mapless-lab"]
+default = [
+    "rook-render/hierarchy-lab", "rook-render/mesh-uv-lab", "mapless-lab",
+    "rook-render/sky-sampling-lab", "rook-render/organic-projection-lab", "rook-render/opaque-part-lab",
+]
 replay = []
 distance-proxy-lab = ["rook-render/distance-proxy-lab"]
 fixed-detail-lab = []

@@ -12,7 +12,8 @@ import { openTab } from '../../tab.mjs';
 import { observeContent } from './steady.mjs';
 import { checkRest, verifyWalk, walk } from './walk.mjs';
 
-const adaptiveWalk = process.env.WALK === 'adaptive';
+const nativeWalk = process.env.WALK === 'native';
+const adaptiveWalk = nativeWalk || process.env.WALK === 'adaptive';
 const walking = adaptiveWalk || process.env.WALK === '1';
 const waitForContent = walking || process.env.STABLE_CONTENT === '1';
 const warmupMs = waitForContent ? 10000 : 2000;
@@ -21,7 +22,7 @@ const [world = 'small', label = 'control', count = '1'] = process.argv.slice(2);
 assert(['small', 'clearview'].includes(world) && /^[a-zA-Z0-9_-]+$/.test(label));
 assert(Number.isInteger(+count) && +count > 0 && +count <= 10);
 const folder = resolve('../out/load-lab'),
-  route = walking && !adaptiveWalk ? 'play&sharp' : 'play',
+  route = nativeWalk ? 'play&nativeResolution' : walking && !adaptiveWalk ? 'play&sharp' : 'play',
   query = process.env.QUERY || route;
 if (walking) assert(world === 'clearview' && query === route, 'unexpected walking configuration');
 const file = resolve('../fixtures', world === 'small' ? 'xget.rbxl' : 'clearview.rbxl');
@@ -179,6 +180,8 @@ for (let run = 1; run <= +count; run++) {
     if (walking) {
       assert(!competing, 'competing browser during walk');
       record.walk = verifyWalk(record, walkStart, adaptiveWalk);
+      if (nativeWalk)
+        assert.deepEqual(record.walk.renderScale, [1, 1], 'resolution dropped during walk');
       if (['1', 'rest', 'detail'].includes(process.env.REST_CHECK)) {
         record.rest = await checkRest(tab, process.env.REST_CHECK === 'detail');
         assert(!competing, 'competing browser during camera transitions');

@@ -80,7 +80,7 @@
 +        self.renderer.refine_distance =
 +            cfg!(feature = "replay") || (self.interactive && self.rest.detailed(time));
          let floor = (1.25 / self.density).min(1.0);
-         if self.sharp && self.renderer.render_scale() < floor {
+         if self.native_resolution {
 @@ -417,6 +420,6 @@
                  };
                  write!(&mut stats,
