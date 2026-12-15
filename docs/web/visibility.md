@@ -299,3 +299,118 @@ Every render scale sample was 1.0 and every mesh detail scale sample was 0.7.
 Gameplay averaged 14.07 FPS with 59.57 simulation steps per second and a 110.3 ms p95 frame gap.
 Six of 202 gaps fit within 16.67 ms.
 The scene had 178,923 parts, 1,970 meshes and 103 failed requests out of 3,215.
+
+## Interactive detail in large worlds
+
+The local player combines conservative camera occlusion with two lossy optimizations.
+The latter run in the main camera when interactive play is enabled, the world exceeds 10,000 entries and `sharp` is absent.
+The original coverage test still runs with `sharp`.
+The main camera's size cutoff also applies to candidate blockers, so an omitted block cannot hide geometry.
+
+* The player tests a bounding sphere against a 1.5-pixel radius at its nearest view depth.
+  The estimate uses physical output height with a 480-pixel minimum.
+  For eligible meshes more than 400 studs from the nearest box point, a reduced index range can replace the authored geometry.
+  It clusters existing vertices into six cells per axis and requires an estimated diagonal below 48 pixels and a diagonal-to-distance ratio below 0.1.
+  This approximation can replace even a Precise mesh.
+  The `proxyInstances` counter tracks these slots.
+* Let $p = 2 \tan(\mathrm{fov}_y/2)/H$ for physical height $H$.
+  The near material shader stays active within $\max(12,1/(32p))$ studs of the nearest point on the object's box.
+  At 813 pixels and 70 degrees this is about 18 studs.
+  A large floor can keep its detailed shading even if its center is far away.
+  Objects beyond the threshold can keep their full geometry while using a cheaper material.
+  The `distantInstances` counter includes those slots and can overlap `proxyInstances`.
+
+Distant surfaces retain the color texture, opacity rules, sun, local lights, fog and filtered shadows.
+The shader samples local light and sky visibility together and uses one hardware-filtered shadow comparison.
+It approximates reflections from the local sky, drops the fine normal, metalness and roughness maps, and uses one texture placement.
+Foliage can appear darker and changes can be visible when crossing a distance threshold.
+Only consecutive slots with the same material choice share a draw.
+Transparent meshes preserve sort order and world GUI boundaries.
+Specialized transparent shaders can exit on zero opacity after taking derivatives.
+Terrain, glass passes, water, overlays and viewport worlds keep their material pipelines.
+
+### Reproduce the comparison
+
+Run each command from the repository root with the offline recording and a quiet GPU.
+Use fresh labels for each run.
+
+```sh
+export HIERARCHY=1 MESH_UV=1 MAPLESS=1 SKY_SAMPLING=1 ORGANIC_PROJECTION=1 OPAQUE_PART=1
+bash web/graphics-check.sh "$PWD/out/render-lab/control-player"
+DRAW="$PWD/out/render-lab/control-player" WALK=native node web/checks/loading/bench.mjs clearview control-native 1
+WEB_DETAIL=1 bash web/graphics-check.sh "$PWD/out/render-lab/detail-player"
+DRAW="$PWD/out/render-lab/detail-player" WALK=native node web/checks/loading/bench.mjs clearview detail-native 1
+bash web/render-lab/private.sh settled control-settled
+WEB_DETAIL=1 bash web/render-lab/private.sh settled detail-settled
+SCREEN=1 SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw detail-images control-settled detail-settled
+```
+
+### Current-frame GPU occlusion
+
+The optional `GPU_DRIVEN=1` build can use the same current-frame coverage pyramid with `HIERARCHY=1`.
+The compute shader bounds each opaque candidate's screen rectangle, selects a mip that covers it with at most four texels and compares its nearest depth to the maximum blocker depth.
+Uncertain projections and holes retain the draw.
+The GPU trims indirect instance ranges without reading visibility back to the CPU.
+The shadow and transparent passes bypass that test.
+
+With distance proxies and the original materials the Clearview walk measured 21.7 FPS without the additional compute pass and 21.1 FPS with it.
+All 72 settled RGBA hashes matched for that pair in `relief01-hiz-images`.
+The extra pass stays opt-in.
+
+### Clearview walk on Apple M4 Pro
+
+The browser builds used the same offline input and the same moving route in Chrome.
+All rendered at 1280 × 813 with 4× MSAA and every sampled render scale at 1.
+The camera traveled about 20 studs along Z and the simulation ran at about 60 steps per second.
+The walk had 103 failed asset jobs out of 3,215.
+Frame gaps measure submissions, which can arrive in bursts.
+The triangle and instance counts below come from the final renderer sample in each run.
+
+| Full-resolution walk | FPS | Median gap | p95 gap | Main triangles | Shadow triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous, `relief01-base` | 16.55 | 61.0 ms | 83.3 ms | 14,229,435 | 2,586,495 |
+| Geometry and upload changes, `relief01-proxy` | 21.72 | 46.3 ms | 66.6 ms | 2,237,976 | 431,915 |
+| Initial shader build, `relief-play` | 51.94 | 16.0 ms | 43.0 ms | 2,237,790 | 431,915 |
+| Installed, `relief-native` | 56.94 | 16.3 ms | 32.1 ms | 2,284,122 | 432,291 |
+
+The initial shader build `0e8c6aa1d3ba2844` used 3,220 proxies and 12,862 instances with simplified materials in the final sample.
+It rejected 675 instances through the coverage grid.
+Of 750 frame gaps, 521 were at most 16.67 ms.
+The installed build `baa9647b4a773a80` recorded 466 of 818 gaps at or below 16.67 ms and a maximum of 36.2 ms.
+Its final sample used 3,221 proxies, 12,862 instances with simplified materials and 674 coverage rejections.
+The remaining long gaps prevent a sustained 60 FPS claim.
+The resolution controller changes below cannot explain the difference between the last two full-resolution walks, which forced scale 1.
+The mesh LOD governor ranged from 0.70 to 0.85 on the first and stayed at 1 on the second.
+Host load and scheduling can also vary between runs.
+
+The separate settled replay `relief-play-pixels` compared frames 0, 35 and 71 with `browse03-img` at 1280 × 812.
+Across the three frames 10.47% of pixels changed.
+Mean absolute RGB error was 0.99 levels out of 255 and the largest single-channel change was 194.
+The recording had 110 failed asset jobs out of 3,165.
+These measurements cover this camera path and hardware only.
+Windows Direct3D 12 and a complete asset set remain unverified.
+
+Ordinary adaptive play with `0e8c6aa1d3ba2844` (`relief-adaptive`) averaged 60.02 FPS with a 32.6 ms p95 gap.
+It rendered the scene at 761 × 483 inside the 1280 × 813 canvas throughout the sampled walk.
+The UI stayed at canvas resolution.
+
+### Adaptive resolution recovery
+
+Fixed geometry work and shadows still take time at smaller scene sizes.
+Assuming every millisecond scales with pixel count can keep the player at a low resolution indefinitely.
+The large-world player now tries one step up after four consecutive 30-sample windows below 80% of the GPU frame budget.
+Each boundary has a 60-window cooldown after a trial.
+The original pixel-based prediction can still authorize a faster recovery when the view gets substantially cheaper.
+One median above budget or two consecutive medians above 92% trigger a reduction.
+Other modes keep the original thresholds.
+The `nativeResolution` option still forces scale 1.
+
+The installed build `baa9647b4a773a80` averaged 58.79 FPS at 905 × 575 in `relief-headroom`, with a 32.7 ms p95 gap.
+That is 42% more scene pixels than the earlier adaptive walk with the same canvas size.
+Of 844 intervals, 697 were within 16.67 ms.
+The change affects resolution selection only.
+
+```sh
+WALK=adaptive node web/checks/loading/bench.mjs clearview detail-adaptive 1
+WALK=native node web/checks/loading/bench.mjs clearview detail-full 1
+```

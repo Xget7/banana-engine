@@ -9,6 +9,9 @@ Use [full-resolution gameplay](http://127.0.0.1:4173/?play&nativeResolution&benc
 This mode requests a high-performance adapter, keeps the usual mesh detail governor and can increase power consumption.
 The browser and operating system choose the GPU.
 Ordinary gameplay still adapts render resolution.
+In local interactive worlds over 10,000 entries, both modes also use [screen-space mesh and material detail](visibility.md#interactive-detail-in-large-worlds).
+To compare authored geometry and full materials at the same physical resolution, use [the sharp control](http://127.0.0.1:4173/?play&sharp&nativeResolution&benchmark).
+This disables the radius cutoff, mesh proxies and distant shader while keeping camera occlusion and the existing authored mesh LOD governor.
 
 1. Use the same world, browser version, window size, zoom and power mode for each pair.
    Leave the camera at spawn for a stationary run.

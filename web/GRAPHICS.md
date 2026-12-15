@@ -45,11 +45,11 @@ Check its working directory before reporting a live update.
 
 ## Live
 
-- The installed renderer uses `draw_bg.wasm` at `2d16ab7b5ed2bde7` and `draw.js` at `fb7cb0b721ab0de2`.
+- The installed renderer uses `draw_bg.wasm` at `baa9647b4a773a80` and `draw.js` at `fb7cb0b721ab0de2`.
 - The installed simulation uses `browser.wasm` at `ec8598fde45d37c5`.
-- The shared suite log for this pair is `../out/banana/browser-native-suite.log`.
-- Restore all seven generated files together from `graphics-before-browser/` for rollback.
-  That backup contains simulation `ec8598fde45d37c5` and renderer `d492d16598f87357`.
+- The shared suite log for this pair is `../out/banana/recovery-suite.log`.
+- Restore all seven generated files together from `graphics-before-recovery/` for rollback.
+  That backup contains simulation `ec8598fde45d37c5` and renderer `0e8c6aa1d3ba2844`.
 - The private upload-draining renderer under `../out/render-lab/` is for measurement only.
 
 ## Known gaps
@@ -295,3 +295,15 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The [full-resolution benchmark](../docs/web/benchmark.md) reported 160 of 160 measured frames at 1280 x 812 in the 2x display test.
   Concurrent builds preclude using that run for timing.
   Windows Direct3D 12 performance remains unverified.
+- 2026-12-15 14:45 ART · Codex · Validate GPU depth filtering, projected mesh detail, transparent foliage and distance shading on the browser walk.
+  Plan a draw-only installation here and append renderer diagnostics to View.stats, leaving simulation and packets unchanged.
+- 2026-12-15 15:11 ART · Codex · Installed `draw_bg.wasm` at `0e8c6aa1d3ba2844` with glue `fb7cb0b721ab0de2` and unchanged simulation `ec8598fde45d37c5`.
+  The intermediate renderer `3776b88e29675a53` darkened distant mapped surfaces and was replaced before the suite.
+  All 27 shared checks passed in `../out/banana/detail-suite.log`.
+  The [interactive detail walk](../docs/web/visibility.md#interactive-detail-in-large-worlds) uses an incomplete asset set.
+  Port 4173 still points at a different checkout.
+- 2026-12-15 15:17 ART · Codex · Installed the adaptive resolution update `baa9647b4a773a80` with unchanged glue `fb7cb0b721ab0de2` and simulation `ec8598fde45d37c5`.
+  All 27 checks passed in `../out/banana/recovery-suite.log`.
+  [Clearview gameplay](../docs/web/visibility.md#clearview-walk-on-apple-m4-pro) averaged 56.94 FPS at full resolution and 58.79 FPS with [adaptive resolution](../docs/web/visibility.md#adaptive-resolution-recovery).
+  These runs had 103 failed requests and visible differences on distant surfaces.
+  Windows performance remains unverified.
