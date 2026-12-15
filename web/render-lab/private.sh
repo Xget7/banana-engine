@@ -6,7 +6,7 @@ root=$PWD
 kind=$1
 label=$2
 case "$kind" in
-two-pixels) ;;
+two-pixels | lod-full | lod-low) ;;
 failures | direct | control | alpha | decal | frustum | angular | coarsest | settled | census | footprint | shorter | primitives | taps | early | faded | packed | sky | organic | uv | opaque | zero) ;;
 *)
   echo "unknown experiment" >&2; exit 2
@@ -67,7 +67,9 @@ if [ "${PREPARED_PLAYER:-0}" = 1 ]; then
   REPLAY=0 bash web/graphics-check.sh "$out/player"
   exit 0
 fi
-if [ "$kind" = two-pixels ]; then
+if [[ "$kind" = lod-full || "$kind" = lod-low ]]; then
+  patch -F0 -p1 <"$root/web/render-lab/visibility/$kind.patch"
+elif [ "$kind" = two-pixels ]; then
   patch -F0 -p1 <"$root/web/render-lab/visibility/two-pixels.patch"
 elif [ "$kind" != control ]; then
   patch -F0 -p1 <"$root/web/render-lab/experiments/$kind.patch"

@@ -162,3 +162,30 @@ The `detail` walk samples the refined view, movement, native resolution and the 
 Compare geometry at the same camera position.
 A count of proxies can rise when more small objects become visible.
 The `spawn` sample measures sustained still performance separately.
+
+## Visible mesh detail
+
+Run `bash web/render-lab/visibility/run.sh lod-map pixels-01` with a fresh label.
+Open `out/render-lab/pixels-01-map.html` next to its PNGs.
+Regenerate the overlays and JSON from the saved shots with `node web/render-lab/visibility/map.mjs pixels-01`.
+
+The private builds use the same baked mesh levels, settled lighting, camera packets, native resolution and 4× MSAA.
+They select the finest level, the usual distance policy, the coarsest permitted level and the finest level again.
+Precise meshes stay at full detail.
+The map checks the saved pixel hashes and compares final RGBA values at frames 0, 35 and 71.
+A pixel that differs between the two reference runs is always marked unstable.
+The optional tolerance of 8 per channel is a diagnostic filter for small differences, with no claim about human perception.
+
+Dark pixels match the reference under both policies.
+Cyan means only normal matches, violet means only coarse matches, and red means neither matches.
+Yellow marks unstable pixels.
+These are whole-frame substitutions, including changes to shadows and postprocessing.
+Matching pixels can include sky, unchanged meshes and covered surfaces.
+The percentages measure sensitivity to mesh detail and cannot predict asset bytes, GPU savings or safe per-object removals.
+
+If a competing browser invalidates a run, repeat the captures with a fresh report label using the same builds.
+
+```bash
+SCREEN=1 SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw pixels-02 pixels-01-full pixels-01-normal pixels-01-low pixels-01-full
+node web/render-lab/visibility/map.mjs pixels-02
+```

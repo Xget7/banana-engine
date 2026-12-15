@@ -1,0 +1,10 @@
+--- a/engine/rook/crates/rook-render/src/renderer/draws/detail.rs
++++ b/engine/rook/crates/rook-render/src/renderer/draws/detail.rs
+@@ -255,5 +255,5 @@
+ }
+
+-fn reached(limits: &[f32], allowed: usize, d2: f32) -> usize {
+-    limits[..allowed - 1].iter().filter(|&&l| d2 >= l).count()
++fn reached(_limits: &[f32], allowed: usize, _d2: f32) -> usize {
++    allowed - 1
+ }

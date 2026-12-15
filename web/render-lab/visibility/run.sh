@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: bash web/render-lab/visibility/run.sh [all|build|proxy|fast|native|quality|temporal|temporal-detail|detail-reference|edge-rest|spatial-control|images|speed|diff|report|play|play-distance] [label] [tape]
+# Usage: bash web/render-lab/visibility/run.sh [lod-map|all|build|proxy|fast|native|quality|temporal|temporal-detail|detail-reference|edge-rest|spatial-control|images|speed|diff|report|play|play-distance] [label] [tape]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 mode=${1:-all}
@@ -83,6 +83,16 @@ build_variants() {
 main() {
   case "$mode" in
   all | build | proxy | fast | native | quality | temporal | temporal-detail | edge-rest | spatial-control) build_variants ;;
+  lod-map)
+    cache=$(geometry_cache)
+    bake "$cache"
+    export ROOK_BAKED_LODS="$cache/levels"
+    bash "$lab/private.sh" settled "$label-normal"
+    bash "$lab/private.sh" lod-full "$label-full" "$label-normal"
+    bash "$lab/private.sh" lod-low "$label-low" "$label-normal"
+    SCREEN=1 SAVE_SHOTS=1 node "$lab/bench.mjs" "$tape" "$report" "$label-full" "$label-normal" "$label-low" "$label-full"
+    node "$lab/visibility/map.mjs" "$report"
+    ;;
   detail-reference)
     cache=$(geometry_cache)
     bake "$cache"

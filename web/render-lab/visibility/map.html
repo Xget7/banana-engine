@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh detail by visible pixel</title>
+<style>
+  body { margin:0; font:14px/1.5 var(--font-sans,system-ui); }
+  main { max-width:1280px; margin:auto; }
+  nav, aside { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; margin:10px 0; }
+  select { color:inherit; font:inherit; background:var(--card,transparent); padding:4px; border:1px solid var(--border,#aaa); border-radius:6px; }
+  div { position:relative; }
+  img { display:block; width:100%; border-radius:var(--radius,8px); }
+  section img { position:absolute; top:0; left:0; image-rendering:pixelated; }
+  main[data-limit="0"] section[data-limit="8"], main[data-limit="8"] section[data-limit="0"] {display:none}
+  main:has(input:checked) section img {visibility:hidden}
+  i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; }
+  b {font-variant-numeric:tabular-nums}
+  footer,small {font-size:13px; opacity:.8}
+</style>
+<main data-limit="0">
+  <nav>
+    <select aria-label="Camera frame" onchange="document.querySelectorAll('article').forEach((a,i)=>a.hidden=i!==this.selectedIndex)">
+      <option>Frame 0</option><option>Frame 35</option><option>Frame 71</option>
+    </select>
+    <select aria-label="Maximum channel difference" onchange="document.querySelector('main').dataset.limit=this.value">
+      <option value="0">Exact match</option><option value="8">Allow 8 / 255 per channel</option>
+    </select>
+    <label><input type="checkbox"> Show original</label>
+  </nav>
+  <!--views-->
+  <small><!--status--></small>
+</main>
