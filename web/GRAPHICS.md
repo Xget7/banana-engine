@@ -206,3 +206,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Full-frame comparisons use separate private builds that finish pending lighting work before capture.
   Neither timed replays nor the installed player changed their lighting budget.
   Keep the experiments off because the world is incomplete and the target frame budget was missed.
+- GPU-007 through GPU-010, Codex, 2026-12-14.
+  Measure offline geometry preparation, spatial visibility, command reuse and transparent vertex work on private builds.
+  Preserve packet compatibility, authored fidelity and the installed player.
+  The opt-in streaming probe belongs in rook-scene content scheduling before relay requests, preserving explicit gameplay loads.
+  [BananaEngine geometry results](../docs/web/bananaengine-geometry.md) cover the original and fresh captures, fixed-input latency and queue throughput.
+  Keep these experiments opt-in.
+  No shared renderer or simulation output changed.
+- GPU-011 and GPU-012, Codex, 2026-12-14.
+  Profile the live spawn camera, make pipeline omissions diagnostic only and test constant indices, early alpha exit and worker overlap in disposable copies.
+  The [live results](../docs/web/bananaengine-gameplay.md#gameplay-on-both-backends) distinguish GPU windows, CPU draw time and actual draw gaps.
+  Keep the shared player unchanged.

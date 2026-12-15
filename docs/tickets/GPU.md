@@ -15,6 +15,12 @@ No vendor name selects a path, and a technique with no eligible work has no perf
 | [GPU-004](#gpu-004) | Integration | Held | Clustered lighting | Fewer light references, same lit voxels |
 | [GPU-005](#gpu-005) | Shadows | Held | Shadow reuse | Hits, invalidations and correct depth |
 | [GPU-006](#gpu-006) | Integration | Held | Shader specialization | Actual specialized draws and identical colors |
+| [GPU-007](../web/bananaengine-geometry.md#offline-geometry) | Geometry | Held | Offline detail and exact vertex reuse | Eligible levels used, fewer vertices, unchanged corners and images |
+| [GPU-008](../web/bananaengine-geometry.md#spatial-work) | Visibility | Held | Spatial drawing and deferred mesh requests | Visible slots, shadow coverage, demand after movement |
+| [GPU-009](../web/bananaengine-geometry.md#command-reuse) | Integration | Held | Persistent render bundles | Cache hits, recording cost and invalidation |
+| [GPU-010](../web/bananaengine-geometry.md#transparent-shaders) | Shaders | Held | Compact transparent stage interface | Same eligible draws, pixels and GPU timing |
+| [GPU-011](../web/bananaengine-gameplay.md#isolating-material-sampling) | Shaders | Held | Constant sample indices, packed channels and early exits | Live frame gaps, equal sampling and exact images |
+| [GPU-012](../web/bananaengine-gameplay.md#gameplay-on-both-backends) | Integration | Held | Live player on both GPU backends | CPU phases, queue pressure, camera and quality scales |
 
 ## GPU-001
 
@@ -26,7 +32,7 @@ An open skyline can make the grid cost more than the geometry it saves.
 Test gaps, camera cuts and near-plane intersections.
 
 The [coverage grid](../../engine/rook/crates/rook-render/src/batch/occlusion.rs) keeps the exact fine test when a coarse cell includes a gap.
-The flat and hierarchical implementations both culled 1,595, 549 and 1,793 instances at the three Clearview checkpoints.
+The flat and hierarchical implementations both culled 1,595, 549 and 1,793 instances at the three BananaEngine checkpoints.
 At the last checkpoint the main pass went from 22,751,823 to 11,696,598 triangles and the sun from 10,584,290 to 2,480,838.
 Both variants also refine per-instance frustum tests, including the sun.
 Only the flat-to-hierarchy comparison isolates the extra depth levels.
@@ -57,7 +63,7 @@ The objective is less CPU selection work with unchanged draw order, decals and t
 This experiment does not bake replacement geometry.
 
 The [selector](../../engine/rook/crates/rook-render/src/renderer/draws/detail.rs) tests up to 16 adjacent slots and updates per-owner history even on a grouped decision.
-Clearview used 439, 387 and 440 group decisions across the camera and sun passes, up from zero, with unchanged triangle counts.
+BananaEngine used 439, 387 and 440 group decisions across the camera and sun passes, up from zero, with unchanged triangle counts.
 Group selection still walks owners to preserve fidelity.
 Measure that walk on a scene with more repeated meshes before considering a change to the default.
 
@@ -72,7 +78,7 @@ Keep the original order and the full allowance for moving lights.
 Expect shorter lists on large lights, at the cost of additional work when rebuilding the index.
 Check grid boundaries, dark lights, movement within the allowance and negative positions.
 
-The [light index](../../engine/rook/crates/rook-render/src/lighting/local/hash.rs) kept 130,658 of 199,287 references in Clearview and 2,509 of 3,882 in the small world.
+The [light index](../../engine/rook/crates/rook-render/src/lighting/local/hash.rs) kept 130,658 of 199,287 references in BananaEngine and 2,509 of 3,882 in the small world.
 The test compares contributing light order at 226,981 voxel centers.
 Smaller lists save space even when a given frame spends little time updating lighting.
 Measure a light-heavy update cycle separately from steady rendering.
@@ -86,7 +92,7 @@ A hit can save at most the cost of the original shadow pass before cache overhea
 Moving casters can leave zero useful hits.
 Test motion, replacement geometry, disabled shadows and repeated static frames.
 
-In Clearview [the cache](../../engine/rook/crates/rook-render/src/lighting/shadow/cache.rs) hit zero times in 71 intervals and redrew every time.
+In BananaEngine [the cache](../../engine/rook/crates/rook-render/src/lighting/shadow/cache.rs) hit zero times in 71 intervals and redrew every time.
 In a static headless test the second draw went from one shadow triangle to zero with byte-identical pixels.
 Motion and mesh replacement forced redraws.
 Investigate reuse by static region only if the measured shadow budget justifies more invalidation logic.
@@ -100,7 +106,7 @@ Keep the general shader for exceptional materials, unlit overlays and terrain.
 Expect cheaper fragments under heavy overdraw, possibly offset by pipeline changes.
 The earlier [two-adapter comparison](../web-render-diagnostics.md#matched-builds-on-two-gpus) gave opposite results, so remeasure it against this revision's control.
 
-The specialized path went from zero to 390, 471 and 411 draws across Clearview checkpoints.
+The specialized path went from zero to 390, 471 and 411 draws across BananaEngine checkpoints.
 No eligible draw appeared in the small world.
 The combined build specialized 367 draws on the last frame, since visibility changes the input list.
 Test on more transparent-heavy paths before selecting a shader policy.
@@ -108,18 +114,18 @@ Test on more transparent-heavy paths before selecting a shader policy.
 ## Measurements
 
 The promotion check `node web/render-lab/cycle.mjs six-check final6-base final6-combined` returned `hold` before calibration.
-The recordings contain 127 failed content jobs in Clearview and two in the small world.
+The recordings contain 127 failed content jobs in BananaEngine and two in the small world.
 Re-record both worlds with complete content and include an independent camera path.
 The current gate also requires unchanged triangle counts, so visibility changes need a separate visibility review.
 These measurements describe a recorded renderer workload.
 They cannot establish live gameplay FPS or performance on untested hardware.
 
-### Clearview, 14 December 2026
+### BananaEngine, 14 December 2026
 
 All times are milliseconds, lower is better.
 The first row is the **before** measurement for each experiment.
 The percentage is the change in median wall time relative to that control.
-The three numbers in each Clearview column are median wall time, p95 wall time and median CPU submission time, in that order.
+The three numbers in each BananaEngine column are median wall time, p95 wall time and median CPU submission time, in that order.
 The GPU column measures median main and shadow pass durations in a separate instrumented Mac run.
 The last column is the small world's median wall time on the Mac.
 
@@ -139,7 +145,7 @@ The main screens ran once in each order on each machine, with two controls per s
 Two observations per candidate expose order effects but give little precision for small differences.
 The M4 Pro used Metal and headless Chrome 158.
 The RTX 2060 used Linux Vulkan and headless Chrome 159 on a Ryzen 5 2600.
-The same sealed WASM and Clearview recording (`554ef6eaaafa5be3`, SHA-256 prefix) were used on both.
+The same sealed WASM and BananaEngine recording (`554ef6eaaafa5be3`, SHA-256 prefix) were used on both.
 Compare each build to its own host control because the browser, CPU and driver change across machines.
 The small-world screen and the separate Mac GPU pass series each ran once.
 

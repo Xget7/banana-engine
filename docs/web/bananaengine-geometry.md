@@ -1,0 +1,244 @@
+# BananaEngine geometry pipeline
+
+The editor now displays BananaEngine.
+Existing recordings, the private fixture, saved quests and command arguments retain the `clearview` identifier.
+
+**Held for performance and incomplete content.**
+The target is steady gameplay with no frame gap above 16.67 ms and unchanged authored appearance.
+Experiments stay private pending the [render gate](../web-render-loop.md).
+The measurements below use a real place with missing relay data.
+They cannot establish release quality.
+Use the [live player measurements](bananaengine-gameplay.md) to check frame pacing and locate GPU and CPU bottlenecks.
+
+## Offline geometry
+
+Roblox documents [instance streaming](https://create.roblox.com/docs/workspace/streaming) and [SLIM](https://create.roblox.com/docs/workspace/streaming/slim).
+Its [SLIM announcement](https://devforum.roblox.com/t/client-beta-introducing-scalable-lightweight-interactive-models-slim/4034709) describes removing internal geometry and generating multiple composite mesh and texture levels in the cloud.
+BananaEngine currently prepares individual meshes locally.
+Collision geometry remains unchanged.
+The current pipeline has no whole-building proxy meshes.
+[World Partition](https://dev.epicgames.com/documentation/unreal-engine/world-partition-in-unreal-engine) describes a similar split between spatial streaming and distant proxy geometry in Unreal Engine.
+
+Use fresh paths in Bash from the repository root after the [web setup](setup.md).
+Capture each place once with the worker's runtime simplifier disabled.
+The recording contains private geometry and only covers encountered assets.
+Repeat the capture after changing assets or expanding the camera route.
+
+```bash
+mkdir -p out/banana
+OFFLINE_GEOMETRY=1 bash web/build.sh out/banana/authored
+export SIM="$PWD/out/banana/authored"
+RELAY_CACHE="$PWD/out/relay-cache" node web/render-lab/record.mjs clearview authored
+bash web/lod-bake/build.sh out/render-lab/authored out/banana/prepared
+DRAW="$PWD/out/banana/prepared/draw" RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview prepared
+unset SIM
+```
+
+The [baker](../../web/lod-bake/main.rs) verifies gzip sizes, decompressed sizes and SHA-256 hashes before decoding packet arrays.
+It emits two private tables compiled into the selected renderer.
+No HTTP fetch or simplification runs on the render loop.
+The renderer indexes each table by possible input lengths before checking full fingerprints.
+It validates remaps and converts matching uploads.
+A malformed matching entry emits a warning and leaves the incoming mesh intact so later scene changes in the same packet can still apply.
+A malformed table file fails initialization.
+Rebake level tables generated before the v2 fingerprint.
+The v2 key prevents older, more permissive levels from matching.
+Missing entries keep the original geometry, and changed attributes cannot accidentally match by asset ID.
+The ordinary worker keeps its existing budget unless built with `OFFLINE_GEOMETRY=1`.
+Use that switch on both capture and gameplay so the bake sees the original geometry.
+
+- The level table appends index ranges to eligible meshes that have no authored levels.
+  It locks open borders and weights normals and UVs.
+  Require a reduction of at least 10% per level.
+  The fixed error limits of 0.005, 0.015 and 0.035 correspond to 250, 500 and 2,000 studs at the reference FOV.
+  Stop at the first failed reduction and check the error reported by meshoptimizer.
+  Retrying at a looser error would silently move coarse geometry closer to the player.
+  The highest allowed error remains exclusive to Performance.
+  The renderer still respects [RenderFidelity](https://create.roblox.com/docs/reference/engine/enums/RenderFidelity) and Precise always uses level zero.
+- The vertex table shares bit-identical position, normal and UV records.
+  It preserves triangle order, winding, unreferenced bounds points, level ranges and hard edges.
+  Normals derived from a face stay separate.
+  Both paths exclude terrain and face or color metadata they cannot preserve.
+
+For a vertex-only draw build that preserves authored levels, use the raw simulation from above and run the following after the bake.
+
+```bash
+ROOK_WELDED_MESHES="$PWD/out/banana/prepared/vertices.msgpack" bash web/graphics-check.sh out/banana/exact
+```
+
+For an isolated experiment use the CLI with `<recording> <new-file>` for levels or `--weld <recording> <new-file>` for vertex reuse.
+Set `ROOK_BAKED_LODS` or `ROOK_WELDED_MESHES` to the absolute file path when building.
+Run `cargo test --offline --locked --release --manifest-path web/lod-bake/Cargo.toml` to exercise the validators.
+
+## Spatial work
+
+`CHUNKS=1` enables the [32-stud grid](../../engine/rook/crates/rook-render/src/batch/spatial.rs) shared across opaque batches.
+The camera and sun classify cells independently, refining edge and oversized entries against their own bounds.
+The renderer preserves instance order and limits extra draws by splitting only across at least 16 hidden slots.
+The test sweep kept all visible instances in order and reduced submitted slots from 9,520 to 6,793 across 20 synthetic views.
+
+`SPATIAL_LOADING=1 bash web/build.sh out/banana/stream` changes when the [scene loader](../../engine/rook/crates/rook-scene/src/content/spatial.rs) first requests distant anchored MeshPart files.
+It groups eligible references into 256-stud cells and considers the camera, sun, lighting volume and nearby parts.
+Shared consumers, moved parts and explicit loads can request files immediately.
+A missing or stale view, unknown dimensions or exhausted cell budget falls back to ordinary loads.
+A synchronous drain requests every remaining file.
+The loader retains loaded files and all gameplay objects.
+It does not evict loaded regions.
+Teleports can expose a cold mesh, and an asset larger than its authored bounds can arrive late.
+
+The saved camera placed 4,025 asset and cell pairs into 448 cells.
+109 of 1,970 distinct mesh requests could wait, and a full drain requested all 1,970.
+This is a view-specific request count, not a byte saving.
+Reproduce with `WORLD="$PWD/../../fixtures/clearview.rbxl" cargo test --offline -p rook-scene --features spatial-loading-lab --lib saved_view_geometry_demand -- --ignored --nocapture` from `engine/rook`.
+
+## Command reuse
+
+`BUNDLES=1` records direct indexed draws into [WebGPU render bundles](https://developer.mozilla.org/en-US/docs/Web/API/GPURenderBundle).
+The prefix ends before a GUI cut, transparency or stencil changes.
+Only matching draw arguments, pipelines, images, buffers and global bindings can reuse a bundle from the preceding pass of that kind.
+Contents of an existing uniform or instance buffer may change.
+The indirect visibility path takes precedence if both modes are on.
+Bundles retain each indexed draw and can save CPU recording work only when the same ranges survive.
+The initial moving-camera run reused 18,652 of 108,515 eligible main draws over 72 frames.
+Re-encoding the rest consumed the expected savings.
+
+## Transparent shaders
+
+`COMPACT_TRANSPARENCY=1` selects a paired vertex and fragment interface for the same mapless file draws as `MAPLESS=1`.
+The compact variant declares 18 interpolated components across 6 locations in place of 42 across 15.
+Actual compiler elimination is adapter dependent.
+The experiment keeps texture sampling, fog, lighting, blending and draw order.
+
+## Measurements
+
+Measured on December 14, 2026 with an M4 Pro on Metal and a GeForce RTX 2060 on Vulkan, driver 595.99.02.
+The original private recording includes 127 failed requests.
+Each timed tab used the same 12 warmup frames, 69 measured frames and 3 image checkpoints at 1280 × 812, 4× MSAA, unit render scale and unit LOD scale.
+Each timing below is the median of a tab's per-frame wall times in milliseconds with a GPU completion wait after each frame.
+Commas separate repeated tabs.
+These values measure serialized latency.
+The independent two-frame test and the player have different scheduling.
+
+| Experiment | M4 Pro | RTX 2060 |
+| --- | ---: | ---: |
+| Visibility, direct draws and mapless control | 64.6, 66.8 | 42.1, 48.1 |
+| Spatial visibility | 63.4 | 46.4, 43.5 |
+| Cached bundles | 65.7 | 47.1, 55.7 |
+| Compact transparent interface | 64.7 | 42.3, 49.3 |
+| All three | 67.6 | 57.5, 41.4 |
+| Additional levels alone | 64.9 | 48.1 |
+| All three plus additional levels | 64.5 | 49.7 |
+
+The RTX compact-interface series had separate controls of 42.0 and 44.0 ms.
+The RTX level tests had controls of 47.5 and 47.7 ms.
+The main and sun counts at the final checkpoint went from 11,696,598 and 2,480,838 to 11,262,234 and 1,969,096 with spatial visibility.
+The main pass required 24 more direct draws.
+The overhead of finding and submitting the smaller ranges matters.
+Changing the vertex interface alone had no repeatable advantage.
+On both adapters the settled controls, compact interface, extra levels, three-way and four-way candidates matched all 72 RGBA checksums within each series.
+These comparisons let lighting finish before capture and are separate from timed runs.
+
+The initial offline prototype retried a missed first level with a larger tolerance.
+Timing trials with supplemental levels used that prototype unless marked v2.
+With the original recording its level table increased multilevel meshes from 538 to 647.
+It changed zero main or shadow triangle counts in all 72 frames.
+The newly covered visible instances used Precise.
+The 1,030 union uploads with additional face or color data were excluded.
+A fresh capture with the worker simplifier disabled had 1,143 packets and 110 failed requests.
+Of 1,970 uploaded meshes, 434 already had levels.
+The initial bake added 498 levels across 213 meshes.
+The corrected v2 bake added 309 across 116, with 97 previously eligible meshes now left at authored detail.
+Those 116 meshes contain 181,555 full-detail triangles and 51,515 at their coarsest levels, before multiplying by instances or applying eligibility, distance and visibility.
+This is a capacity estimate only.
+
+### Fresh geometry check
+
+The M4 Pro repeated the settled image test on the new recording from the unmodified asset stream.
+The original renderer submitted 22,919,525 main and 10,651,397 shadow triangles in the final frame.
+Visibility, spatial cells, mapless shading and exact vertex reuse reduced those counts to 11,359,106 and 1,860,640.
+Both candidates matched both controls on all 72 frames, with and without supplemental levels.
+The main and shadow counts also matched each other on every frame between the two candidates.
+The visible savings on this route came from visibility changes.
+The additional levels made no difference to submitted triangles here.
+The v2 repeat raised the number of multilevel meshes from 434 to 550.
+It matched the two unchanged controls on all 72 frame hashes, both with and without the sampling unroll.
+The early-alpha and combined sampling trials also matched every control image.
+All four optimized arms had the same final main and shadow triangle counts.
+This test covers the recorded camera path and cannot exclude differences from approximation elsewhere.
+
+### Follow-up experiments
+
+Smaller command blocks raised the M4 Pro final checkpoint reuse from 221 to 742 out of 1,532 eligible main draws.
+Their tab took 67.4 ms median and 132.6 ms p95.
+The additional recording boundaries were not a win.
+The initial replay builds reported one call for executing the bundle list.
+The final counter counts every indexed command inside it, and reports hits and misses separately.
+
+The exact vertex table reduced 1,369,876 vertices to 590,915 across 388 unique meshes.
+The per-corner comparison covered 2,892,618 indexed vertices including generated levels.
+The table produced identical settled pixels on both GPUs over 72 frames.
+On the M4 Pro the controls took 63.3 and 66.2 ms.
+Welding took 61.7 and 62.4 ms, or 62.3 ms with spatial visibility.
+On RTX the controls took 48.0 and 42.6 ms and welding took 48.4 and 49.2 ms.
+These short comparisons do not support switching on vertex reuse for every device.
+
+### Throughput versus playback
+
+`THROUGHPUT=1` submits every recorded packet with at most two unfinished frames and times the full window including its final drain.
+It runs without readbacks between frames or a display refresh limit.
+It measures renderer capacity with already prepared input.
+The time spent delivering the final completion callback counts against this rate.
+It does not count distinct screen presentations or run simulation, so an average above 60 cannot satisfy the minimum gameplay target.
+
+| Test | M4 Pro frames/s | RTX 2060 frames/s |
+| --- | ---: | ---: |
+| Initial control | 16.7, 15.1 | 62.8 |
+| Spatial visibility | 17.5 | 59.3 |
+| Reuse, compact interface, spatial visibility and supplemental levels | 19.4 | Untested |
+| Follow-up controls | Untested | 60.6, 63.9 |
+| Exact vertex reuse | Untested | 61.5 |
+| Exact vertex reuse with spatial visibility | Untested | 61.2 |
+
+The RTX combination of bundles, spatial visibility and compact transparency reached 56.2 frames/s.
+The RTX welding run had 53.4 ms p95 time from beginning an individual draw to its completion callback.
+The 60 FPS minimum remains unverified even on the faster replay device.
+
+### Reproduce the comparison
+
+Use the original private recording with SHA-256 manifest prefix `554ef6eaaafa`.
+Run the following from the project root with fresh labels and a single active benchmark.
+The sequence compares independent flags and a combination.
+Use the same build flags on a `settled` copy for image comparisons.
+This diagnostic waits for lighting to finish and must stay out of the timing series.
+
+```bash
+mkdir -p out/banana
+tape=out/render-lab/clearview
+baker=(cargo run --offline --release --locked --manifest-path web/lod-bake/Cargo.toml --)
+"${baker[@]}" "$tape" out/banana/levels.msgpack
+"${baker[@]}" --weld "$tape" out/banana/vertices.msgpack
+levels=$PWD/out/banana/levels.msgpack
+vertices=$PWD/out/banana/vertices.msgpack
+export HIERARCHY=1 MAPLESS=1
+lab=web/render-lab/private.sh
+bash "$lab" direct reference
+CHUNKS=1 bash "$lab" control cells reference
+BUNDLES=1 bash "$lab" control bundles reference
+BUNDLES=1 bash "$lab" shorter short-blocks reference
+COMPACT_TRANSPARENCY=1 bash "$lab" control compact reference
+ROOK_BAKED_LODS="$levels" bash "$lab" control lod reference
+ROOK_WELDED_MESHES="$vertices" bash "$lab" control weld reference
+CHUNKS=1 BUNDLES=1 COMPACT_TRANSPARENCY=1 ROOK_BAKED_LODS="$levels" bash "$lab" control together reference
+bench=web/render-lab/bench.mjs
+SCREEN=1 node "$bench" clearview screen reference cells bundles short-blocks compact lod together reference
+SCREEN=1 node "$bench" clearview reuse reference weld weld reference
+THROUGHPUT=1 node "$bench" clearview capacity reference weld cells together reference
+bash "$lab" settled steady reference
+ROOK_WELDED_MESHES="$vertices" bash "$lab" control welded-steady steady
+IMAGES=1 node "$bench" clearview colors steady welded-steady
+unset HIERARCHY MAPLESS
+```
+
+The private reports are under `out/render-lab/be-{mac,nv}-*.json`.
+No timed tab reported a competing browser or network read.
+Each of these is a diagnostic and remains separate from deployment approval.
