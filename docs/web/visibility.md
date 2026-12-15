@@ -273,3 +273,29 @@ The p95 times were 54.13 and 49.28 ms.
 These are single runs on a partial recording.
 Other builds were running during the experiment.
 The main pass alone still exceeded the 16.67 ms frame budget.
+
+### Integrated player verification
+
+In `browse05-pair-1` through `browse05-pair-4`, the old, new, new and old builds ran in separate Chrome sessions on the M4 Pro.
+Each run collected 69 main-pass timings at 1280 x 812 with 4x MSAA.
+All three timed checkpoints matched across all four runs.
+The monitor detected no competing headless browsers.
+Other processes were active on this shared machine.
+
+| Renderer | Main pass median | Main pass p95 | Median packet to completion |
+| --- | ---: | ---: | ---: |
+| Previous | 32.70 ms | 63.24 ms | 43.50 ms |
+| Updated | 26.48 ms | 38.60 ms | 37.70 ms |
+| Updated | 26.87 ms | 39.98 ms | 38.30 ms |
+| Previous | 31.65 ms | 48.17 ms | 43.20 ms |
+
+The average of the two run medians fell by 17.1% for the main pass.
+The recording lacked 110 of 3,165 asset jobs.
+These diagnostics do not establish a complete-world gain or a Windows result.
+
+The separate `clearview-browse05-walk-1` test used renderer `2d16ab7b5ed2bde7` at 1280 x 813 with 4x MSAA.
+The camera moved 20.1 studs along Z.
+Every render scale sample was 1.0 and every mesh detail scale sample was 0.7.
+Gameplay averaged 14.07 FPS with 59.57 simulation steps per second and a 110.3 ms p95 frame gap.
+Six of 202 gaps fit within 16.67 ms.
+The scene had 178,923 parts, 1,970 meshes and 103 failed requests out of 3,215.

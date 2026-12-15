@@ -45,11 +45,11 @@ Check its working directory before reporting a live update.
 
 ## Live
 
-- The installed renderer uses `draw_bg.wasm` at `d492d16598f87357` and `draw.js` at `367f42244dea1c08`.
+- The installed renderer uses `draw_bg.wasm` at `2d16ab7b5ed2bde7` and `draw.js` at `fb7cb0b721ab0de2`.
 - The installed simulation uses `browser.wasm` at `ec8598fde45d37c5`.
-- The shared suite log for this pair is `../out/banana/materials-suite.log`.
-- Restore all seven generated files together from `graphics-before-materials/` for rollback.
-  That backup contains simulation `ec8598fde45d37c5` and renderer `ddb5e0489d51432f`.
+- The shared suite log for this pair is `../out/banana/browser-native-suite.log`.
+- Restore all seven generated files together from `graphics-before-browser/` for rollback.
+  That backup contains simulation `ec8598fde45d37c5` and renderer `d492d16598f87357`.
 - The private upload-draining renderer under `../out/render-lab/` is for measurement only.
 
 ## Known gaps
@@ -282,3 +282,16 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Port 4173 was running from a different checkout.
   The [native replay](../docs/web/visibility.md#native-metal-replay) compares backend timings and pixels.
   The [web shader comparison](../docs/web/visibility.md#transparent-material-selection) matched all 72 images on the incomplete recording.
+- 2026-12-15 13:49 ART · Codex · Test the web shader paths at full resolution, expose the rendering device's adapter to the opt-in benchmark and add a full-resolution gameplay option.
+  Coordinating small changes to play.js and perf.js and a possible draw-only installation here.
+  Simulation, packets and other checkouts stay unchanged.
+- 2026-12-15 13:56 ART · Codex · Add an optional launch scale to tab.mjs for the full-resolution benchmark.
+  Emulating 2x after navigation left Chrome's physical content box at 640 x 406.
+- 2026-12-15 14:00 ART · Codex · Extend checks/loading/bench.mjs with WALK=native for camera motion at full render scale and adaptive mesh detail.
+  Installed renderer `2d16ab7b5ed2bde7` and glue `fb7cb0b721ab0de2` with simulation `ec8598fde45d37c5` unchanged.
+  All 27 checks passed in `../out/banana/browser-native-suite.log`.
+  Port 4173 was serving another checkout.
+  All 72 recorded views matched both controls in [browser shader testing](../docs/web/visibility.md#full-resolution-browser-shaders).
+  The [full-resolution benchmark](../docs/web/benchmark.md) reported 160 of 160 measured frames at 1280 x 812 in the 2x display test.
+  Concurrent builds preclude using that run for timing.
+  Windows Direct3D 12 performance remains unverified.
