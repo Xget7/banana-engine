@@ -1,0 +1,90 @@
+--- a/engine/rook/crates/rook-render/src/renderer/draws/runs.rs
++++ b/engine/rook/crates/rook-render/src/renderer/draws/runs.rs
+@@ -50,2 +50,3 @@
+     Tiled(rook_types::TilePattern),
++    MeshUv,
+     /// Terrain water's depth, then its color where it is nearest.
+@@ -397,2 +398,3 @@
+             Pipe::Mapless => surfaces.mapless.as_ref().unwrap_or(&surfaces.transparent),
++            Pipe::MeshUv => surfaces.mesh_uv.as_ref().unwrap_or(&surfaces.transparent),
+             Pipe::Tiled(pattern) => surfaces
+--- a/engine/rook/crates/rook-render/src/renderer/passes/transparent.rs
++++ b/engine/rook/crates/rook-render/src/renderer/passes/transparent.rs
+@@ -17,2 +17,3 @@
+     Tiled(TilePattern),
++    MeshUv,
+     /// Terrain water's depth, all of it before any of its color, so each
+@@ -40,3 +41,4 @@
+             // Terrain chunks also use file meshes. Their vertex data drives blending.
+-            Pass::Mapless | Pass::Tiled(_) if terrain => Pipe::Transparent,
++            Pass::Mapless | Pass::Tiled(_) | Pass::MeshUv if terrain => Pipe::Transparent,
++            Pass::MeshUv => Pipe::MeshUv,
+             Pass::Tiled(pattern) => Pipe::Tiled(pattern),
+@@ -85,3 +87,2 @@
+                     && p.maps.any()
+-                    && !p.maps.on_mesh_uv
+                     && p.maps.terrain_color == crate::TerrainColor::Plain
+@@ -89,2 +90,5 @@
+             {
++                if p.maps.on_mesh_uv {
++                    return &[Pass::MeshUv];
++                }
+                 match p.maps.pattern {
+@@ -647,3 +651,12 @@
+         part.maps.on_mesh_uv = true;
+-        assert_eq!(Pass::of(&part), [Pass::Part]);
++        assert_eq!(Pass::of(&part), [Pass::MeshUv]);
++        assert_eq!(Pass::MeshUv.pipe(false), Pipe::MeshUv);
++        assert_eq!(Pass::MeshUv.pipe(true), Pipe::Transparent);
++        assert_eq!(
++            Pass::of(&PartInstance {
++                light: Light::Unlit,
++                ..part
++            }),
++            [Pass::Part]
++        );
+         part.maps.on_mesh_uv = false;
+--- a/engine/rook/crates/rook-render/src/renderer/pipelines.rs
++++ b/engine/rook/crates/rook-render/src/renderer/pipelines.rs
+@@ -49,2 +49,3 @@
+     pub(crate) mapless: Option<wgpu::RenderPipeline>,
++    pub(crate) mesh_uv: Option<wgpu::RenderPipeline>,
+     pub(crate) tiled: Option<[wgpu::RenderPipeline; 3]>,
+@@ -328,2 +329,14 @@
+                     "fs_mapless",
++                    Some(wgpu::BlendState::ALPHA_BLENDING),
++                    false,
++                    wgpu::CompareFunction::Greater,
++                    Default::default(),
++                    Default::default(),
++                )
++            }),
++            mesh_uv: cfg!(feature = "tiled-transparency-lab").then(|| {
++                make_faces(
++                    cull,
++                    "rook transparent mesh UV",
++                    "fs_mesh_uv",
+                     Some(wgpu::BlendState::ALPHA_BLENDING),
+@@ -572,3 +585,3 @@
+             if cfg!(feature = "tiled-transparency-lab") {
+-                for fragment in TILED_FRAGMENTS {
++                for fragment in TILED_FRAGMENTS.into_iter().chain(["fs_mesh_uv"]) {
+                     assert_eq!(
+--- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
+@@ -303,2 +303,10 @@
+ const INSTANCE_PATTERN: u32 = 3u;
++// A shader selector, never packed into instance flags.
++const MESH_UV: u32 = 4u;
++
++@if(tiled_transparency)
++@fragment
++fn fs_mesh_uv(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
++    return shade_part(in, front, MESH_UV);
++}
+
+@@ -348,3 +356,3 @@
+     let general = pattern_hint == INSTANCE_PATTERN;
+-    let on_uv = general && (in.flags & MAPS_UV) != 0u;
++    let on_uv = pattern_hint == MESH_UV || (general && (in.flags & MAPS_UV) != 0u);
+     let glass = general && (in.flags & GLASS) != 0u;

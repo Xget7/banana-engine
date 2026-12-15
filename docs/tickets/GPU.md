@@ -24,6 +24,7 @@ No vendor name selects a path, and a technique with no eligible work has no perf
 | [GPU-013](../web/bananaengine-transparency.md#fragment-shading) | Shaders | Held | Fixed-pattern transparent materials | Paired live pass time, exact replay hashes and frame gaps |
 | [GPU-014](../web/bananaengine-transparency.md#instance-uploads) | Integration | Held | Trim unchanged transparent uploads | Byte equality, upload volume and live frame gaps |
 | [GPU-015](../web/bananaengine-transparency.md#sky-sampling) | Shaders | Held | Sample clamped sky voxels before selecting exterior light | Paired pass time, exact replay hashes and gameplay across render scales |
+| [GPU-016](../web/bananaengine-transparency.md#material-projection) | Shaders | Held | Organic projection and dedicated mesh UV shading | Isolated and combined image tests, frame pacing and a full-resolution run |
 
 ## GPU-001
 

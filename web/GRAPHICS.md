@@ -226,3 +226,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The [sky visibility trial](../docs/web/bananaengine-transparency.md#sky-sampling) reads clamped voxels before selecting the exterior light.
   It passed replay image checks but missed the gameplay target.
   The installed player is unchanged.
+- GPU-016, Codex, 2026-12-14.
+  The [material projection trials](../docs/web/bananaengine-transparency.md#material-projection) specialize lit UV materials and bypass wedge projection on the organic file path.
+  Private builds only.
+  No live player or packet changes.

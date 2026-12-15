@@ -117,6 +117,28 @@ The draw counts use submitted geometry before depth rejection.
 The groups overlap and the changes affect which colors reach the frame.
 Delaying these draws until after loading would leave the same bottleneck in play.
 
+## Material projection
+
+The [organic projection experiment](../../web/render-lab/experiments/organic.patch) removes the wedge calculation from the specialized two-tap file shader.
+Only primitive wedges set the slope flag.
+They continue through the general shader, even when the material uses the organic pattern.
+The first compiled version changed view 40.
+Moving the constant check into the projection function preserved every checkpoint.
+Applying a similar shortcut to regular tiling changed 21 views in an isolated probe.
+
+The [mesh UV experiment](../../web/render-lab/experiments/uv.patch) gives lit file meshes with surface maps on their own coordinates a separate fragment entry.
+It retains the shared alpha calculation, tint, texture gradients, per-pixel lighting and blend order.
+The selector runs after the material exclusions for glass, water and force fields.
+Terrain still falls back when the mesh is resident.
+Tests check selection, fallback, and vertex and fragment interfaces for both binding schemes.
+
+The first mesh UV screen was faster in five of ten rounds.
+A second screen was faster in ten of twelve rounds, with a median intact main pass of 37.4 ms against 47.6 ms.
+An additional exit after computing zero surface alpha took 45.2 ms.
+These screens informed the live tests.
+They do not establish a consistent improvement.
+Separate compiled builds for each projection change and their combination matched the surrounding sky controls on all 72 replay views, including geometry and settings.
+
 ## Instance uploads
 
 A separate upload trace compared the sorted transparent buffer at 134 sampled intervals.
@@ -148,10 +170,23 @@ The simulation can step at 60 Hz while the player renders much more slowly.
 | Specialized shader and trimmed uploads | 16.14 | 99.0 ms | 61.41 ms | 0/227 |
 | Closing constant-index control | 8.53 | 168.2 ms | 112.66 ms | 0/120 |
 | Specialized shader, trimmed uploads and sky sampling | 17.56 | 83.9 ms | 54.13 ms | 0/247 |
+| Sky sampling and organic projection | 18.30 | 83.6 ms | 54.46 ms | 0/258 |
+| Sky sampling and mesh UV shading | 21.16 | 67.2 ms | 43.71 ms | 0/297 |
+| Sky sampling and both projection changes | 23.17 | 61.2 ms | 40.63 ms | 29/327 |
+| Closing sky sampling control | 17.79 | 83.8 ms | 51.58 ms | 0/250 |
 
 The separate `sharp` run forced 1280 × 813 at 4× MSAA with the same adaptive 0.70 LOD scale.
 The combined build drew 10.28 FPS with a 128.6 ms p95 gap, a 96.40 ms final GPU window and zero of 144 gaps within budget.
 The full-resolution live result excludes any claim that the adaptive run represents native-resolution performance.
+
+At the same 1280 × 813 resolution, the fastest adaptive candidate (sky sampling and both projection changes) drew 15.22 FPS.
+Its p95 gap was 89.2 ms, with a final GPU window of 64.82 ms and 0 of 215 gaps in budget.
+The combined projection build had 29 short intervals at half scale.
+These measure consecutive CPU submissions.
+They do not demonstrate that the GPU completed each frame in time.
+Each gameplay variant ran once in this series.
+The two sky controls bracket the projection tests.
+The image comparisons are deterministic on the recorded route, while live animation and the exact number of visible triangles can vary.
 
 ## Image gate
 
@@ -203,6 +238,21 @@ bash web/render-lab/private.sh settled sky-images sky-test
 IMAGES=1 node web/render-lab/bench.mjs authored sky-comparison material-both sky-images
 export DRAW="$PWD/out/banana/sky"
 STABLE_CONTENT=1 RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview sky-live 1
+
+bash web/render-lab/private.sh organic organic-test sky-test
+bash web/render-lab/private.sh uv uv-test sky-test
+bash web/render-lab/private.sh uv combined-test organic-test
+for arm in organic uv combined; do
+  bash web/render-lab/private.sh settled "$arm-images" "$arm-test"
+  bash "out/render-lab/$arm-test/source/web/graphics-check.sh" "$PWD/out/banana/$arm"
+done
+IMAGES=1 node web/render-lab/bench.mjs authored projection-images sky-images organic-images uv-images combined-images
+for arm in organic uv combined sky; do
+  export DRAW="$PWD/out/banana/$arm"
+  STABLE_CONTENT=1 RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview "projection-$arm" 1
+done
+export DRAW="$PWD/out/banana/combined"
+QUERY='play&sharp' STABLE_CONTENT=1 RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview projection-sharp 1
 ```
 
 Read `comparison` in the paired report and `render.steady.transparentBytes` in each live report.
