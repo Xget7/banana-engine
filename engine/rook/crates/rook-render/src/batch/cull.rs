@@ -192,16 +192,16 @@ impl Footprint {
 #[test]
 fn projected_radius_follows_distance_zoom_and_resolution() {
     let screen = |fov: f32, height| {
-        Footprint::new(
-            Mat4::perspective_rh(fov.to_radians(), 1., 0.1, 10000.),
-            height,
-        )
+        let mut camera = crate::Camera::look_at(Vec3::ZERO, Vec3::NEG_Z);
+        camera.fov_y = fov;
+        Footprint::new(camera.view_projection(1.), height)
     };
     let at = |z: f32| Aabb {
         min: Vec3::new(-1., 0., -z),
         max: Vec3::new(1., 0., -z),
     };
     assert!(!screen(90., 1000).tiny(at(0.)));
+    assert!(!screen(90., 16).tiny(at(100.)));
     assert!(!screen(90., 1000).tiny(at(330.)));
     assert!(screen(90., 1000).tiny(at(400.)));
     assert!(!screen(60., 1000).tiny(at(400.)));
