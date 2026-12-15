@@ -46,11 +46,13 @@ const VOXEL_OFFSET: f32 = 6.0;
 fn volume_at(p: vec3<f32>) -> vec4<f32> {
     let n = light_volume.size.xyz;
     let c = (p - light_volume.origin.xyz) / VOXEL;
-    if any(c < vec3(-0.5)) || any(c > n - 0.5) {
-        return vec4(0.0);
-    }
+    // Clamp before sampling, even for a lane just outside the volume.
+    // The fourth component still selects the exact exterior light.
+    let outside = any(c < vec3(-0.5)) || any(c > n - 0.5);
+    @if(!sky_sampling) if outside { return vec4(0.0); }
     let kept = clamp(c, vec3(0.0), n - 1.0) + light_volume.ring.xyz;
-    return vec4((kept + 0.5) / n, 1.0);
+    @if(!sky_sampling) return vec4((kept + 0.5) / n, 1.0);
+    @if(sky_sampling) return vec4((kept + 0.5) / n, select(1.0, 0.0, outside));
 }
 
 // The local lights' light on a surface at `world` with normal `n`, in
@@ -75,10 +77,10 @@ const SKY_SPREAD: f32 = 3.0;
 // it outside the volume.
 fn sky_voxel(p: vec3<f32>) -> f32 {
     let at = volume_at(p);
-    if at.w == 0.0 {
-        return 1.0;
-    }
-    return textureSampleLevel(light_voxels, light_sampler, at.xyz, 0.0).a;
+    @if(!sky_sampling) if at.w == 0.0 { return 1.0; }
+    let sky = textureSampleLevel(light_voxels, light_sampler, at.xyz, 0.0).a;
+    @if(!sky_sampling) return sky;
+    @if(sky_sampling) return select(1.0, sky, at.w > 0.0);
 }
 
 // How much of the sky's diffuse light reaches a surface at `world` facing

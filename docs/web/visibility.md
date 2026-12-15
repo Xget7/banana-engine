@@ -44,7 +44,7 @@ Rebuild the grid every frame so camera cuts and moving doors need no cache inval
 See the [matched 72-view test](../../web/render-lab/visibility/README.md#camera-occlusion) to isolate occlusion from frustum rejection.
 The older comparison below also changes dense mesh frustum tests, including those in the shadow pass.
 
-The ordinary web build enables hierarchical visibility and specialized transparent shaders for tiled materials, mesh UVs and meshes without maps.
+The ordinary web build enables hierarchical visibility, specialized transparent shaders for tiled materials, mesh UVs and meshes without maps, and [full-resolution browser shaders](#full-resolution-browser-shaders).
 Explicit experiment flags in `graphics-check.sh` start from the original control so single-feature tests stay independent.
 The commands below reproduce the older flat grid trial.
 Use fresh labels and a quiet host with the [offline replay fixtures](../web-render-loop.md) from the repository root.
@@ -240,3 +240,36 @@ The final native replay (`metal07-final`) had a 25.63 ms median main pass and a 
 At the three checkpoints, 200, 260 and 169 pixels differed from `final-metal05-web` by at most 2, 1 and 1 channel levels respectively.
 Two earlier native attempts overlapped headless browsers and were discarded.
 The native runner now checks for competing headless browsers and records the executable digest.
+
+## Full-resolution browser shaders
+
+The web build also enables three [material and lighting experiments](bananaengine-transparency.md).
+The sky shader clamps lookup coordinates before sampling and selects exterior light outside the volume.
+The organic file-mesh path skips wedge projection.
+The separate opaque pipeline excludes terrain work only for built-in shapes with a resident non-terrain mesh.
+Imported shapes, shadow draws and terrain retain their existing paths.
+All three use the same WebGPU shaders on Windows and macOS.
+
+Use the [gameplay benchmark](benchmark.md) for actual frame delivery.
+For a fixed-camera-path comparison, run the following from the repository root with fresh labels.
+
+```sh
+export HIERARCHY=1 MESH_UV=1 MAPLESS=1
+bash web/render-lab/private.sh settled prior-images
+bash web/render-lab/private.sh control prior-timing
+export SKY_SAMPLING=1 ORGANIC_PROJECTION=1 OPAQUE_PART=1
+bash web/render-lab/private.sh settled full-images
+bash web/render-lab/private.sh control full-timing
+IMAGES=1 node web/render-lab/bench.mjs bananaengine-raw full-comparison prior-images full-images
+PASS_PROBE=intact node web/render-lab/bench.mjs bananaengine-raw prior-gpu prior-timing
+PASS_PROBE=intact node web/render-lab/bench.mjs bananaengine-raw full-gpu full-timing
+```
+
+The first M4 Pro screen used the three changes in private copies before integrating the switches.
+Both controls and the candidate matched over 72 views in `browse01-images`.
+The integrated switches matched both controls again in `browse03-images`, including settings and geometry.
+In `browse01-timing-metal05-web` and `browse01-timing-browse01-fast`, median main-pass time fell from 32.64 to 27.33 ms over 69 samples per renderer.
+The p95 times were 54.13 and 49.28 ms.
+These are single runs on a partial recording.
+Other builds were running during the experiment.
+The main pass alone still exceeded the 16.67 ms frame budget.

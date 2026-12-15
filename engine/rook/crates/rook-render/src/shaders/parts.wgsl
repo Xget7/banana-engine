@@ -253,10 +253,13 @@ fn perturb(n: vec3<f32>, t: vec3<f32>, dp_x: vec3<f32>, dp_y: vec3<f32>, duv_x: 
 // counts 0.7 x the two sides it spans, not its true length (Confirmed:
 // its part vertex shaders scale a slope's texture coordinate by 0.7 x
 // (Y + Z) size on wedges, 0.7 x (X + Y) on a corner wedge's other slope).
-fn material_position(in: VertexOut, face: u32, at: vec2<f32>) -> vec2<f32> {
-    if (in.flags & SLOPED) == 0u {
+fn material_position(in: VertexOut, face: u32, at: vec2<f32>, pattern_hint: u32) -> vec2<f32> {
+    // Only file meshes take the specialized two-tap entry. A wedge,
+    // even one with organic tiling, uses the general entry.
+    @if(organic_projection) if pattern_hint == PATTERN_ORGANIC || (in.flags & SLOPED) == 0u {
         return at;
     }
+    @if(!organic_projection) if (in.flags & SLOPED) == 0u { return at; }
     let n = normalize(in.local_normal);
     let plane_face = face_of(n);
     let right = g.faces[plane_face * 2u].xyz;
@@ -304,6 +307,11 @@ const INSTANCE_PATTERN: u32 = 3u;
 // A shader selector, never packed into instance flags.
 const MESH_UV: u32 = 4u;
 
+@fragment
+fn fs_opaque_part(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_surface(in, front, INSTANCE_PATTERN, false);
+}
+
 @if(tiled_transparency)
 @fragment
 fn fs_mesh_uv(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
@@ -339,6 +347,10 @@ fn fs_wang(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
 // Transparency 0, 0.02, 0.1 and 0.5), and on adornments drawn without
 // light (an ImageHandleAdornment's image; Inference).
 fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
+    return shade_surface(in, front, pattern_hint, true);
+}
+
+fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool) -> vec4<f32> {
     let image = sample_image(in.images, in.uv);
     var albedo = in.color.rgb * image.rgb;
     let face = face_at(in);
@@ -357,10 +369,10 @@ fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
     let on_uv = pattern_hint == MESH_UV || (general && (in.flags & MAPS_UV) != 0u);
     let glass = general && (in.flags & GLASS) != 0u;
     let mapped = !general || (in.flags & MAPS) != 0u;
-    let tiled = tiling_position(in, material_position(in, face, at), placed.zw) + in.tile.zw;
+    let tiled = tiling_position(in, material_position(in, face, at, pattern_hint), placed.zw) + in.tile.zw;
     var uv = select(tiled / max(in.tile.xy, vec2(1e-3)), in.uv, on_uv);
     let packed = in.face & 255u;
-    let terrain = general && packed >= TERRAIN_FACE && packed != 255u;
+    let terrain = allow_terrain && general && packed >= TERRAIN_FACE && packed != 255u;
     let dp_x = dpdx(in.view);
     let dp_y = dpdy(in.view);
     var planar = vec2(0.0);

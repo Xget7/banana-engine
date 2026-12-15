@@ -753,6 +753,17 @@ impl Renderer {
         let Some(mesh) = self.meshes.get(&key.shape) else {
             return;
         };
+        // Imported geometry can include terrain. Keep all files and
+        // shadows on their original pipelines.
+        let pipe = if cfg!(feature = "opaque-part-lab")
+            && pipe == Pipe::Opaque
+            && !mesh.terrain
+            && !matches!(key.shape, DrawShape::File(_))
+        {
+            Pipe::OpaquePart
+        } else {
+            pipe
+        };
         let picked = |at| world.opaque.picked(k, at);
         #[cfg(feature = "distance-proxy-lab")]
         if (runs.footprint.is_some() || pipe == Pipe::Shadow) && coverage.is_none() {

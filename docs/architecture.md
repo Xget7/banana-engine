@@ -1,8 +1,9 @@
 # Module ownership
 
 This repository contains the runtime, web player and editor.
-Its source history was filtered from [the original checkout](https://github.com/Xget7/banana-harness/tree/d619fccdae17eea7aa22c708dce49c99b46c7387) through commit `d619fcc`.
-The corresponding engine-only base is `ec7f7ef`.
+The initial extraction ends at [source revision d619fcc](https://github.com/Xget7/banana-harness/tree/d619fccdae17eea7aa22c708dce49c99b46c7387), corresponding to engine revision `ec7f7ef`.
+The subsequent [graphics update through 30e584f](https://github.com/Xget7/banana-harness/tree/30e584f5ebe01d79b7cc488748cec8c856f7c137) maps to `8a008d1`.
+The source trees under `engine/rook/` and `web/` match that update at migration.
 Filtering changed commit identifiers.
 Earlier hashes, deployment notes and local port assignments in experiment logs describe the original checkout.
 Read the [current build instructions](contributing/setup.md) before using an older command.

@@ -55,6 +55,13 @@ fn main() {
                 "tiled_transparency",
                 cfg!(feature = "tiled-transparency-lab"),
             );
+            options
+                .features
+                .set("sky_sampling", cfg!(feature = "sky-sampling-lab"));
+            options.features.set(
+                "organic_projection",
+                cfg!(feature = "organic-projection-lab"),
+            );
             options.features.set("multisampled", multisampled);
             options.features.set(
                 "compact_transparency",

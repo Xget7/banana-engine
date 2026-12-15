@@ -45,6 +45,7 @@ pub(crate) fn multi_draw(device: &wgpu::Device) -> bool {
 pub(crate) enum Pipe {
     Shadow,
     Opaque,
+    OpaquePart,
     Layer,
     Transparent,
     Mapless,
@@ -439,6 +440,7 @@ impl Renderer {
         match pipe {
             Pipe::Shadow => &surfaces.shadow,
             Pipe::Opaque => &surfaces.opaque,
+            Pipe::OpaquePart => surfaces.opaque_part.as_ref().expect("opaque part pipeline"),
             Pipe::Layer => &p.layer,
             Pipe::Mapless => surfaces.mapless.as_ref().unwrap_or(&surfaces.transparent),
             Pipe::MeshUv => surfaces.mesh_uv.as_ref().unwrap_or(&surfaces.transparent),

@@ -54,7 +54,11 @@ fn levels() -> Result<Candidates<baked::Bank>, String> {
 }
 
 #[wasm_bindgen]
-pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
+pub async fn init(
+    canvas: web_sys::HtmlCanvasElement,
+    native_resolution: Option<bool>,
+) -> Result<View, JsValue> {
+    let native_resolution = native_resolution.unwrap_or(false);
     std::panic::set_hook(Box::new(|e| {
         web_sys::console::error_1(&e.to_string().into())
     }));
@@ -67,8 +71,12 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
     let adapter = instance
         .request_adapter(&wgpu::RequestAdapterOptions {
             compatible_surface: Some(&surface),
-            #[cfg(feature = "distance-proxy-lab")]
-            power_preference: wgpu::PowerPreference::HighPerformance,
+            // A preference only. Browser and OS policy still choose the device.
+            power_preference: if native_resolution || cfg!(feature = "distance-proxy-lab") {
+                wgpu::PowerPreference::HighPerformance
+            } else {
+                wgpu::PowerPreference::None
+            },
             ..Default::default()
         })
         .await
@@ -108,6 +116,7 @@ pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
         queue,
         size,
         interactive: false,
+        native_resolution,
         sharp: false,
         #[cfg(feature = "rest-lab")]
         rest: rest::Rest::default(),
@@ -137,6 +146,7 @@ pub struct View {
     /// The canvas's size in pixels.
     size: (u32, u32),
     interactive: bool,
+    native_resolution: bool,
     sharp: bool,
     #[cfg(feature = "rest-lab")]
     rest: rest::Rest,
@@ -152,6 +162,20 @@ pub struct View {
 }
 #[wasm_bindgen]
 impl View {
+    /// The device that actually renders can differ from the startup probe.
+    #[cfg(target_arch = "wasm32")]
+    pub fn adapter_info(&self) -> JsValue {
+        self.device
+            .as_webgpu()
+            .map(|device| device.adapter_info().into())
+            .unwrap_or(JsValue::UNDEFINED)
+    }
+
+    /// Read per submission without formatting or parsing the full stats string.
+    pub fn at_native_resolution(&self) -> bool {
+        self.renderer.scene_size() == self.size
+    }
+
     /// Bound latency independently of the optional higher resolution floor.
     /// The existing resize path tracks changes in display density and zoom.
     pub fn enable_interactive(&mut self, sharp: bool) {
@@ -275,7 +299,9 @@ impl View {
                 .set_render_scale(if settled { 1.0 } else { 0.5 });
         }
         let floor = (1.25 / self.density).min(1.0);
-        if self.sharp && self.renderer.render_scale() < floor {
+        if self.native_resolution {
+            self.renderer.set_render_scale(1.0);
+        } else if self.sharp && self.renderer.render_scale() < floor {
             self.renderer.set_render_scale(floor);
         }
         self.renderer.set_time(time);

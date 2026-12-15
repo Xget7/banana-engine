@@ -187,29 +187,38 @@ export function watch(query, context = () => ({})) {
 // A local, portable gameplay sample. Keep the report independent of the
 // rolling F2 meter. A hidden tab or changed viewport needs a fresh window.
 export function gameplayTrial() {
-  let warmupUntil, start, last, firstStep, size;
+  let warmupUntil, start, last, firstStep, size, requested, nativeFrames;
   const gaps = [];
-  return function sample(at, status, canvas, hidden) {
+  return function sample(at, status, canvas, hidden, native) {
     const dimensions = canvas.width + 'x' + canvas.height;
-    if (hidden || !status.readyMs || dimensions !== size) {
+    const loading = !status.readyMs || status.pending > 0;
+    if (hidden || loading || dimensions !== size || status.requested !== requested) {
       size = dimensions;
+      requested = status.requested;
       gaps.length = 0;
+      nativeFrames = 0;
       last = undefined;
       warmupUntil = undefined;
-      if (hidden || !status.readyMs) return;
+      if (hidden || loading) return;
     }
     warmupUntil ??= at + 2000;
     if (at < warmupUntil) return;
     if (last === undefined) {
       firstStep = status.step;
       start = at;
-    } else gaps.push(at - last);
+    } else {
+      gaps.push(at - last);
+      if (native === undefined) nativeFrames = null;
+      else if (native && nativeFrames !== null) nativeFrames++;
+    }
     last = at;
     const duration = at - start;
     if (duration < 15000) return { remaining: Math.ceil((15000 - duration) / 1000) };
     return {
       durationMs: Math.round(duration),
       frames: gaps.length,
+      nativeFrames,
+      within60Hz: gaps.filter((ms) => ms <= 1000 / 60).length,
       fps: (1000 * gaps.length) / duration,
       simulationHz: (1000 * (status.step - firstStep)) / duration,
       gapMs: describe(gaps),
@@ -224,8 +233,11 @@ export function gameplayTrial() {
 
 // Export only counters and coarse GPU information. No automatic upload,
 // URLs, user names, game content, screenshots or raw scene diagnostics.
-export function benchmarkReport(sample, adapter, stats) {
+export function benchmarkReport(sample, adapter, stats, deviceInfo) {
   const [vendor, architecture, , fallback] = adapter || [];
+  // Optional Chromium developer diagnostics. Windows, ANGLE and the startup
+  // probe are insufficient to identify the rendering device's WebGPU backend.
+  const backend = deviceInfo?.backend?.toLowerCase();
   const field = (name) => stats.match(new RegExp('\\b' + name + ' ([0-9.x]+)'))?.[1];
   const number = (name) => {
     const value = Number(field(name));
@@ -233,7 +245,17 @@ export function benchmarkReport(sample, adapter, stats) {
   };
   return {
     version: 1,
-    adapter: { vendor, architecture, fallback: fallback ?? null },
+    backend: ['d3d12', 'd3d11', 'metal', 'vulkan', 'opengl', 'opengles'].includes(backend)
+      ? backend
+      : null,
+    adapterSource: deviceInfo ? 'device' : 'startup',
+    adapter: deviceInfo
+      ? {
+          vendor: deviceInfo.vendor,
+          architecture: deviceInfo.architecture,
+          fallback: deviceInfo.isFallbackAdapter ?? null,
+        }
+      : { vendor, architecture, fallback: fallback ?? null },
     mapless: number('mapless'),
     ...sample,
     sceneSize: field('sceneSize'),
@@ -248,7 +270,7 @@ export function benchmarkReport(sample, adapter, stats) {
   };
 }
 
-export function benchmark(canvas, load, view, adapter, sharp) {
+export function benchmark(canvas, load, view, adapter, sharp, nativeResolution) {
   const sample = gameplayTrial();
   const panel = document.createElement('button');
   panel.id = 'gameplay-benchmark';
@@ -261,7 +283,7 @@ export function benchmark(canvas, load, view, adapter, sharp) {
     finished = false;
   return (at) => {
     if (finished) return;
-    const trial = sample(at, load, canvas, document.hidden);
+    const trial = sample(at, load, canvas, document.hidden, view.at_native_resolution?.());
     if (!trial) {
       panel.hidden = true;
       remaining = undefined;
@@ -275,7 +297,11 @@ export function benchmark(canvas, load, view, adapter, sharp) {
     }
     finished = true;
     document.removeEventListener('visibilitychange', reset);
-    const report = { ...benchmarkReport(trial, adapter, view.stats()), sharp };
+    const report = {
+      ...benchmarkReport(trial, adapter, view.stats(), view.adapter_info?.()),
+      sharp,
+      nativeResolution,
+    };
     panel.textContent = trial.fps.toFixed(1) + ' FPS · Save report';
     panel.disabled = false;
     panel.onclick = () => {

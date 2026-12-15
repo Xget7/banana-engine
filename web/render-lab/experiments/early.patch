@@ -9,7 +9,17 @@
                  false,
 --- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
 +++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
-@@ -306,3 +306,8 @@
+@@ -310,3 +310,3 @@
+ fn fs_opaque_part(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_surface(in, front, INSTANCE_PATTERN, false);
++    return shade_surface(in, front, INSTANCE_PATTERN, false, false);
+ }
+@@ -317,3 +317,3 @@
+ fn fs_mesh_uv(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_part(in, front, MESH_UV);
++    return shade_part(in, front, MESH_UV, true);
+ }
+@@ -321,3 +321,8 @@
  fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
 -    return shade_part(in, front, INSTANCE_PATTERN);
 +    return shade_part(in, front, INSTANCE_PATTERN, false);
@@ -34,10 +44,15 @@
 -    return shade_part(in, front, PATTERN_WANG);
 +    return shade_part(in, front, PATTERN_WANG, true);
  }
-@@ -332,3 +337,3 @@
- // light (an ImageHandleAdornment's image; Inference).
+@@ -348,6 +353,6 @@
 -fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
+-    return shade_surface(in, front, pattern_hint, true);
 +fn shade_part(in: VertexOut, front: bool, pattern_hint: u32, blended: bool) -> vec4<f32> {
++    return shade_surface(in, front, pattern_hint, true, blended);
+ }
+
+-fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool) -> vec4<f32> {
++fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool, blended: bool) -> vec4<f32> {
      let image = sample_image(in.images, in.uv);
 @@ -373,2 +378,9 @@
      }

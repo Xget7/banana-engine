@@ -105,7 +105,7 @@ impl Renderer {
         }
         let shadow = match runs.runs.first().map(|r| r.pipe) {
             Some(Pipe::Shadow) => true,
-            Some(Pipe::Opaque | Pipe::Layer) => false,
+            Some(Pipe::Opaque | Pipe::OpaquePart | Pipe::Layer) => false,
             _ => return 0,
         };
         let limit = runs.cuts.first().map_or(runs.runs.len(), |c| c.0);
@@ -115,7 +115,7 @@ impl Renderer {
                 (if shadow {
                     r.pipe == Pipe::Shadow
                 } else {
-                    matches!(r.pipe, Pipe::Opaque | Pipe::Layer)
+                    matches!(r.pipe, Pipe::Opaque | Pipe::OpaquePart | Pipe::Layer)
                 }) && self.instance_buffer(world, r.source).is_some()
             })
             .count();

@@ -66,6 +66,7 @@ export async function openTab({
   node = [],
   early = [],
   focused = false,
+  deviceScaleFactor,
   pagePath = '',
 } = {}) {
   const server = spawn(process.execPath, [...node, 'run.mjs', 'play', '--serve'], {
@@ -88,6 +89,7 @@ export async function openTab({
     [
       '--headless',
       ...chromeFlags,
+      ...(deviceScaleFactor ? ['--force-device-scale-factor=' + deviceScaleFactor] : []),
       '--window-size=1280,900',
       '--remote-debugging-port=0',
       '--no-first-run',

@@ -45,6 +45,7 @@ pub(crate) struct BindLayouts<'a> {
 /// front (`docs/behavior/meshes/double-sided.md`).
 #[derive(Debug)]
 pub(crate) struct Surfaces {
+    pub(crate) opaque_part: Option<wgpu::RenderPipeline>,
     pub(crate) opaque: wgpu::RenderPipeline,
     pub(crate) mapless: Option<wgpu::RenderPipeline>,
     pub(crate) mesh_uv: Option<wgpu::RenderPipeline>,
@@ -302,6 +303,18 @@ impl Pipelines {
         );
         let surfaces = |cull| Surfaces {
             // Reverse Z: nearer is greater.
+            opaque_part: cfg!(feature = "opaque-part-lab").then(|| {
+                make_faces(
+                    cull,
+                    "rook opaque part",
+                    "fs_opaque_part",
+                    None,
+                    true,
+                    wgpu::CompareFunction::Greater,
+                    Default::default(),
+                    Default::default(),
+                )
+            }),
             opaque: make_faces(
                 cull,
                 "rook opaque",
@@ -577,7 +590,7 @@ mod tests {
         for table in [false, true] {
             let module = naga::front::wgsl::parse_str(shaders(table)[0]).unwrap();
             let entry = |name: &str| module.entry_points.iter().find(|e| e.name == name).unwrap();
-            for fragment in ["fs_main", "fs_layer", "fs_mapless"] {
+            for fragment in ["fs_main", "fs_opaque_part", "fs_layer", "fs_mapless"] {
                 let vertex = &entry(vertex_for(fragment)).function;
                 let output = vertex.result.as_ref().unwrap().ty;
                 assert_eq!(output, entry(fragment).function.arguments[0].ty);
