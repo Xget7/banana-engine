@@ -12,7 +12,7 @@ pub mod resolver;
 use decode::{audio, image, mesh};
 
 #[cfg(target_os = "emscripten")]
-pub use loader::{AsyncDecoder, load_progress, set_async_decoder};
+pub use loader::{AsyncDecoder, begin_load_frame, load_progress, set_async_decoder};
 pub use loader::{Loader, Ticket, Want, idle_since, set_decode_threads, set_script_compiler};
 pub use reference::{ContentRef, MaterialMap, Target, Thumbnail, ThumbnailKind, image_url_rewrite};
 pub use resolver::{Config, ProviderKind, Resolver};
@@ -91,9 +91,17 @@ pub struct Fetched {
     /// A texture's transcode with larger levels than these still to fetch
     /// ([`Want::Texture`]): asked for larger, it can come larger.
     pub larger: bool,
+    /// Private to the non-blocking loader, cleared before delivery.
+    #[cfg(target_os = "emscripten")]
+    pub(crate) material: Option<(u64, MaterialMap)>,
 }
 
 impl Fetched {
+    #[cfg(target_os = "emscripten")]
+    pub fn is_material_recipe(&self) -> bool {
+        self.material.is_some()
+    }
+
     fn new(bytes: impl Into<Arc<[u8]>>, kind: SourceKind, location: String) -> Self {
         let bytes = bytes.into();
         Self {
@@ -105,6 +113,8 @@ impl Fetched {
             audio: None,
             model: None,
             larger: false,
+            #[cfg(target_os = "emscripten")]
+            material: None,
         }
     }
 }

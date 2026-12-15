@@ -74,6 +74,7 @@ export async function play(worker, result, report, query, user, place, addon = {
       canvas: [canvas.width, canvas.height],
       window: [innerWidth, innerHeight],
       dpr: devicePixelRatio,
+      overlap,
       scene: stats.match(/parts \d+ meshes \d+ lights \d+/)?.[0] || '',
       gpuFrameMs: Number(stats.match(/gpuFrameMs ([\d.]+)/)?.[1]) || null,
       renderScale: Number(stats.match(/renderScale ([\d.]+)/)?.[1]) || null,
@@ -82,9 +83,9 @@ export async function play(worker, result, report, query, user, place, addon = {
   const covered = coveredFrames(
     new URLSearchParams(query).get('covered') === 'stage' && typeof view.stage === 'function',
   );
-  // When the page last asked the worker to advance, and by how many steps.
-  let asked = 0,
-    advanced = 0;
+  // The trip the worker is on, or null while it is idle: how many steps it was asked for and when, and the game's step
+  // at its end. The worker holds one at a time, so the next packet is always this trip's. It starts on the first scene.
+  let outstanding = { steps: 0 };
   // Last file activity, retained for the paced tests. Readiness comes from the loader.
   let loadedAt = 0;
   // A new window size or display density (another screen, the page zoomed) sizes the canvas again.
@@ -313,7 +314,7 @@ export async function play(worker, result, report, query, user, place, addon = {
   window.onkeyup = (e) => key(e.code, false);
   let lastSubmitted = 0,
     frameMs = 0,
-    busy = true,
+    stopped = false,
     prev = 0,
     debt = 0,
     n = 0,
@@ -681,6 +682,11 @@ export async function play(worker, result, report, query, user, place, addon = {
   const paced =
     query.includes('paced') &&
     tests[Object.keys(tests).find((name) => query.includes(name)) || 'walk'];
+  // Whether the worker steps the game while the page draws the packet before. A test keeps to one after the other, so
+  // what it sees and does at a step is done before the next: `overlap=on` in the query has a paced one overlap, for a
+  // comparison, and `overlap=off` has play wait.
+  const overlap =
+    !test && (paced ? options.get('overlap') === 'on' : options.get('overlap') !== 'off');
   const source = paced.script && (await (await fetch(paced.script)).text()),
     said = [];
   // A test may give the server a script of its own.
@@ -728,25 +734,28 @@ export async function play(worker, result, report, query, user, place, addon = {
     ]);
     plan.sort((a, b) => a[0] - b[0]);
   }
+  // Does what a paced test plans for the steps up to `step`: once each, before the batch after it is asked for.
+  const act = (step) => {
+    while (plan.length && step >= plan[0][0]) plan.shift()[1]();
+  };
   const schedule = () => {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(tick);
   };
-  // The game's clock is the wall clock, 60 steps a second: the steps due are asked for when a display tick
-  // comes and when a frame lands, so a frame that takes longer than a tick doesn't wait out the rest of the next one.
+  // The game's clock is the wall clock, 60 steps a second: the steps due are asked for when a display tick comes, when a
+  // packet lands and when it is drawn, so a frame that takes longer than a tick doesn't wait out the rest of the next one.
   const pump = () => {
+    if (document.hidden) return;
     const t = performance.now();
     if (prev) debt = Math.min(4, debt + (t - prev) * 0.06);
     prev = t;
     const batch = Math.max(1, ...ask('batch').filter(Number.isInteger));
-    if (!busy && debt >= batch) {
+    if (!outstanding && !stopped && debt >= batch) {
       const advance = Math.floor(debt);
       debt -= advance;
-      busy = true;
       steps += advance;
       flush();
-      asked = t;
-      advanced = advance;
+      outstanding = { steps, advance, asked: t };
       worker.postMessage({ advance, frameMs, check: paced && steps >= paced.end });
     }
   };
@@ -799,15 +808,24 @@ export async function play(worker, result, report, query, user, place, addon = {
     try {
       if (data.failure) return fail(data.failure);
       if (data.saved) return saved(data.saved);
+      if (stopped) return;
       const f = new Uint8Array(data.buffer);
       ask('frame', f);
+      // `steps` runs ahead once the next batch is asked for: what follows counts and times this packet by its own trip.
+      const trip = outstanding;
+      outstanding = null;
+      const ended = paced && trip.steps >= paced.end;
+      if (overlap && ready && !ended) {
+        act(trip.steps);
+        pump();
+      }
       const t = performance.now();
       // Consume every delta, but avoid queuing old camera views behind a
       // busy GPU. Always present a settling frame before reporting readiness.
       const stage =
         covered(t, !joining.hidden, data.content.pending, f.byteLength) ||
         (!test && !paced && view.backlogged?.());
-      const changed = stage ? view.stage(f) : view.frame(f, steps / 60);
+      const changed = stage ? view.stage(f) : view.frame(f, trip.steps / 60);
       n++;
       const cam = [...view.camera()];
       // Where a frame's time went: the worker's steps, its packet, and the page's draw; the slowest of each, and the bytes.
@@ -815,7 +833,7 @@ export async function play(worker, result, report, query, user, place, addon = {
       const submittedAt = performance.now();
       if (lastSubmitted) frameMs = submittedAt - lastSubmitted;
       lastSubmitted = submittedAt;
-      const openedNow = load.submitted(submittedAt, steps, data.content, cost, !stage);
+      const openedNow = load.submitted(submittedAt, trip.steps, data.content, cost, !stage);
       if (
         !joining.hidden &&
         !stage &&
@@ -839,16 +857,16 @@ export async function play(worker, result, report, query, user, place, addon = {
           partial.hidden = false;
         if (progress.textContent !== text) progress.textContent = text;
       }
-      if (data.files) loadedAt = steps;
-      if (asked)
+      if (data.files) loadedAt = trip.steps;
+      if (trip.asked)
         perf.sample({
           staged: stage,
           at: performance.now(),
-          trip: t - asked,
+          trip: t - trip.asked,
           step: cost[0],
           packet: cost[1],
           draw: cost[2],
-          steps: advanced,
+          steps: trip.advance,
           bytes: cost[3],
           files: data.files || 0,
         });
@@ -857,7 +875,7 @@ export async function play(worker, result, report, query, user, place, addon = {
       timing.n++;
       // Each frame's step count and costs, for a report of when the time went (`series` in the query).
       if (query.includes('series') && timing.series.length < 4000)
-        timing.series.push([steps, +cost[0].toFixed(1), +cost[1].toFixed(1)]);
+        timing.series.push([trip.steps, +cost[0].toFixed(1), +cost[1].toFixed(1)]);
       // The slowest packets and what each carried.
       timing.slow.push({ ms: cost[1], bytes: cost[3], n, carried: data.carried });
       timing.slow.sort((a, b) => b.ms - a.ms);
@@ -896,14 +914,14 @@ export async function play(worker, result, report, query, user, place, addon = {
       if (!test) {
         hold(data.pointer);
         // For a paced test's report: the camera twice a second, and each change in how the game holds and shows the mouse.
-        if (paced && steps >= track.next) {
+        if (paced && trip.steps >= track.next) {
           track.next += 30;
-          track.cams.push([steps, ...cam.slice(0, 3).map((v) => +v.toFixed(2))]);
+          track.cams.push([trip.steps, ...cam.slice(0, 3).map((v) => +v.toFixed(2))]);
         }
         if (paced && data.pointer !== track.pointers.at(-1)?.[1])
-          track.pointers.push([steps, data.pointer]);
+          track.pointers.push([trip.steps, data.pointer]);
         if (paced && holding() !== Boolean(track.holds.at(-1)?.[1]))
-          track.holds.push([steps, holding()]);
+          track.holds.push([trip.steps, holding()]);
       }
       if (test) {
         if (n === 1) {
@@ -913,33 +931,40 @@ export async function play(worker, result, report, query, user, place, addon = {
         } else result.trips.push([t - send, changed, f.byteLength]);
         if (n === 31) {
           key('KeyW', false);
-          result.final = { cam, pixels: pixels(), n, steps, logs: data.logs, scene: view.stats() };
+          result.final = {
+            cam,
+            pixels: pixels(),
+            n,
+            steps: trip.steps,
+            logs: data.logs,
+            scene: view.stats(),
+          };
           const kept = shot();
           setTimeout(() => kept.then(() => report({ diagnostics })), 400);
           return;
         }
         requestAnimationFrame(() => {
-          steps += 4;
+          outstanding = { steps: trip.steps + 4 };
           send = performance.now();
           worker.postMessage({ advance: 4, check: n === 30 });
         });
       } else {
-        busy = false;
         if (n === 1) {
           firstTick = performance.now();
           schedule();
           if (paced) result.initial.pixels = pixels();
         }
-        while (plan.length && steps >= plan[0][0]) plan.shift()[1]();
+        act(trip.steps);
         if (paced.says)
           said.push(
             ...data.logs.filter((line) => line.includes(paced.says) || line.includes('Error')),
           );
-        if (paced && steps >= paced.end) {
+        if (ended) {
           cancelAnimationFrame(raf);
           const outcome = {
             elapsed: performance.now() - firstTick,
-            steps,
+            steps: trip.steps,
+            overlap,
             n,
             cam,
             canvas: [canvas.width, canvas.height, innerWidth, innerHeight],
@@ -983,9 +1008,10 @@ export async function play(worker, result, report, query, user, place, addon = {
             .then(() => report(outcome));
           return;
         }
-        if (n > 1 && !document.hidden) pump();
+        if (n > 1) pump();
       }
     } catch (e) {
+      stopped = true;
       fail(e);
     }
   };

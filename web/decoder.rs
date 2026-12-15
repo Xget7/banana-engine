@@ -1,7 +1,8 @@
 //! The game retains original bytes until the worker replies. Only typed,
 //! already decoded data crosses back. An absent or failed worker always
 //! falls through to the original loader, including its detailed errors.
-use rook_content::decode::{image::Image, mesh::Mesh};
+mod model;
+use rook_content::decode::{audio::Audio, image::Image, mesh::Mesh};
 use rook_content::{AsyncDecoder, Fetched, Want};
 use std::{sync::Arc, task::Poll};
 
@@ -14,19 +15,30 @@ unsafe extern "C" {
 const MESH: u32 = 1;
 const IMAGE: u32 = 2;
 const TEXTURE: u32 = 3;
+const AUDIO: u32 = 4;
+const MODEL: u32 = 5;
+const MATERIAL: u32 = 6;
 
 pub(super) fn install() {
     rook_content::set_async_decoder(AsyncDecoder {
-        start: |want, bytes| {
+        start: |want, file| {
+            let bytes = &file.bytes;
             let kind = match want {
                 Want::Mesh => MESH,
+                Want::Image if file.is_material_recipe() => MATERIAL,
                 Want::Image => IMAGE,
                 Want::Texture(_) => TEXTURE,
-                _ => return None,
+                Want::Audio => AUDIO,
+                Want::Model => MODEL,
+                _ => return Poll::Ready(None),
             };
             // SAFETY: the host copies input synchronously before returning.
             let id = unsafe { decoder_start(kind, bytes.as_ptr(), bytes.len()) };
-            (id != 0).then_some(id)
+            match id {
+                0 => Poll::Ready(None),
+                u32::MAX => Poll::Pending,
+                _ => Poll::Ready(Some(id)),
+            }
         },
         poll,
         // SAFETY: the host only forgets the opaque handle.
@@ -57,6 +69,17 @@ fn poll(id: u32, want: Want, file: &mut Fetched) -> Poll<bool> {
                 file.image = rmp_serde::from_slice(bytes).ok().map(Arc::new);
                 file.image.is_some()
             }
+            Want::Audio => {
+                file.audio = Audio::from_prepared(&file.bytes, bytes).map(Arc::new);
+                if file.audio.is_some() {
+                    file.bytes = Arc::from([]);
+                }
+                file.audio.is_some()
+            }
+            Want::Model => {
+                file.model = model::restore(&file.bytes, bytes).map(Arc::new);
+                file.model.is_some()
+            }
             _ => false,
         };
         super::free(ptr.cast());
@@ -76,6 +99,13 @@ pub(super) fn decode_asset(kind: u32) -> usize {
             TEXTURE => Image::decode_texture(&s.input)
                 .ok()
                 .and_then(|v| rmp_serde::to_vec(&v).ok()),
+            AUDIO => Audio::decode(&s.input)
+                .ok()
+                .and_then(|audio| audio.prepared()),
+            MODEL => model::encode(&s.input),
+            MATERIAL => rook_content::materials::build_recipe(&s.input)
+                .ok()
+                .and_then(|image| rmp_serde::to_vec(&image).ok()),
             _ => None,
         };
         s.packet = encoded.unwrap_or_default();

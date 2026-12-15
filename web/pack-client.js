@@ -159,7 +159,76 @@
       if (entry && failed.has(entry[0])) headers['x-pack-recheck'] = entry[0];
       return direct(url, { ...init, headers });
     }
-    return { loaded, fetch, stats };
+    // Speculate within the existing eight-block cache. Only binary assets
+    // eligible for world packs may enter this path. Models stay on demand.
+    async function* assets() {
+      const blocks = new Set(),
+        seen = new Set();
+      for (const [id, offset, length, sha] of table.values()) {
+        if (seen.has(sha)) continue;
+        blocks.add(id);
+        if (blocks.size > 8) break;
+        const data = await block(id);
+        if (!data) continue;
+        const input = data.subarray(offset, offset + length);
+        if (input.length !== length || (await digest(input)) !== sha) continue;
+        seen.add(sha);
+        const tag = String.fromCharCode(...input.subarray(0, 4));
+        if (tag === 'OggS') yield [4, input];
+        else if (tag === 'vers') yield [1, input];
+        else {
+          yield [3, input];
+          if (tag !== 'DDS ') yield [2, input];
+        }
+      }
+    }
+    return { loaded, fetch, stats, assets };
   }
-  globalThis.RookPacks = { key, valid, client, format, maxBlock, maxEntries };
+  // The local client package index is independent of the world and relay.
+  // Read common engine assets alongside WASM startup. Never block a step
+  // on this speculation, and keep the filesystem's ordinary miss path.
+  async function prefetch(entries, ready, direct) {
+    const paths = [];
+    let remaining = 10 * 1024 * 1024;
+    for (const [path, size] of entries) {
+      if (paths.length >= 96) break;
+      if (
+        !/^(?:PlatformContent\/pc\/textures\/(?:water\/[^/]+\.dds|sky\/[^/]+\.tex|(?:studs|brdfLUT)\.dds)|sounds\/[^/]+\.(?:ogg|mp3))$/.test(
+          path,
+        ) &&
+        !path.endsWith('.mesh')
+      )
+        continue;
+      if (size < 1 || size > remaining) continue;
+      remaining -= size;
+      paths.push([path, size]);
+    }
+    const signal = AbortSignal.timeout(1500);
+    async function read() {
+      while (paths.length && !signal.aborted) {
+        const [path, size] = paths.shift();
+        try {
+          const response = await direct(
+            'packages/' + path.split('/').map(encodeURIComponent).join('/'),
+            { signal },
+          );
+          if (!response.ok) continue;
+          const data = new Uint8Array(await response.arrayBuffer());
+          if (data.length === size) ready.set(path, data);
+        } catch {
+          // A miss stays lazy.
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: 4 }, read));
+  }
+  async function* inputs(local, packs) {
+    for (const [path, data] of local) {
+      if (path.endsWith('.mesh')) yield [1, data];
+      else if (path.startsWith('sounds/')) yield [4, data];
+      else if (path.endsWith('.tex')) yield [2, data];
+    }
+    if (packs) yield* packs.assets();
+  }
+  globalThis.RookPacks = { key, valid, client, format, maxBlock, maxEntries, prefetch, inputs };
 })();

@@ -71,7 +71,7 @@ These substitutions change the picture, can eliminate upstream work and cannot b
 For a CPU diagnostic, the regular, tiled, mapless and image fragment entries returned the interpolated color.
 At 1280 × 813 the real player then averaged 60.00 FPS over 839 intervals with a 7.27 ms final GPU window.
 The p95 gap was still 21.7 ms.
-Requesting the next batch during drawing with the [overlap experiment](../../web/render-lab/experiments/overlap.patch) averaged 60.01 FPS over 844 intervals with a 28.6 ms p95 gap.
+Requesting the next batch during drawing with the [overlap experiment](bananaengine-gameplay.md#after-request-activity-settled) averaged 60.01 FPS over 844 intervals with a 28.6 ms p95 gap.
 One representative steady packet carried 511,632 bytes with 446 changed parts, 432 moves, five GUI places and 39 lights.
 Neither diagnostic qualifies as a playable result.
 

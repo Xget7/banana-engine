@@ -41,6 +41,11 @@ pub(crate) fn without_blocking<T>(resolve: impl FnOnce() -> T) -> (T, bool) {
     (out, WAITING.replace(false))
 }
 
+#[cfg(target_os = "emscripten")]
+pub(super) fn asynchronous() -> bool {
+    MAY_WAIT.get()
+}
+
 /// Whether a request on this thread is still waiting for its answer:
 /// what was resolved since [`without_blocking`] began isn't final.
 pub(crate) fn waiting() -> bool {

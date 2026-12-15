@@ -243,9 +243,9 @@ impl Resolver {
                 let pack = materials::pack(*material, *set, *map).ok_or_else(|| {
                     Failure::new(FailureKind::NotFound, "no texture for this material")
                 })?;
-                return self.texture_pack(pack, *map);
+                return self.texture_pack(pack, *map, want);
             }
-            ContentRef::TexturePack(pack, map) => return self.texture_pack(*pack, *map),
+            ContentRef::TexturePack(pack, map) => return self.texture_pack(*pack, *map, want),
             ContentRef::Thumbnail(t) => {
                 if !self.order.contains(&ProviderKind::Delivery) {
                     return Err(Failure::new(

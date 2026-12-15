@@ -15,12 +15,38 @@ const THUMBNAIL_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 /// hundred kilobytes).
 const MAX_THUMBNAIL_BYTES: u64 = 16 << 20;
 
+impl Fetched {
+    /// Exactly the same content key and source on both decoder paths.
+    pub(crate) fn material_image(
+        &self,
+        pack_id: u64,
+        map: MaterialMap,
+        image: Arc<crate::decode::image::Image>,
+    ) -> Self {
+        let name = format!(
+            "{} rbxassetid://{pack_id} {} {}x{}",
+            self.source.location,
+            map.name(),
+            image.width,
+            image.height
+        );
+        let mut fetched = Self::new(name.as_bytes(), self.source.kind, name.clone());
+        fetched.image = Some(image);
+        fetched
+    }
+}
+
 impl Resolver {
     /// One map of a TexturePack asset (a material's, [`materials`], or
     /// terrain's): the pack names an image per map, and both come through
     /// the cache and asset delivery like any asset. Comes decoded; the
     /// bytes only name it.
-    pub(super) fn texture_pack(&self, pack_id: u64, map: MaterialMap) -> Result<Fetched, Failure> {
+    pub(super) fn texture_pack(
+        &self,
+        pack_id: u64,
+        map: MaterialMap,
+        _want: Want,
+    ) -> Result<Fetched, Failure> {
         let not_found = |why: &str| Failure::new(FailureKind::NotFound, why);
         let asset = |id| ContentRef::Asset { id, version: None };
         let pack = self.resolve(&asset(pack_id))?;
@@ -38,6 +64,19 @@ impl Resolver {
             _ => Ok(None),
         };
         let metalness = extra(pack.metalness)?;
+        #[cfg(target_os = "emscripten")]
+        if _want == Want::Image && web::asynchronous() {
+            let mut pending = image;
+            pending.bytes = materials::recipe(
+                map,
+                pack.tint_mask,
+                &pending.bytes,
+                metalness.as_ref().map(|m| &*m.bytes),
+            )
+            .into();
+            pending.material = Some((pack_id, map));
+            return Ok(pending);
+        }
         let decoded = materials::build(
             map,
             &image.bytes,
@@ -45,16 +84,7 @@ impl Resolver {
             pack.tint_mask,
         )
         .map_err(|e| Failure::new(FailureKind::Invalid, e.to_string()))?;
-        let name = format!(
-            "{} rbxassetid://{pack_id} {} {}x{}",
-            image.source.location,
-            map.name(),
-            decoded.width,
-            decoded.height
-        );
-        let mut fetched = Fetched::new(name.as_bytes(), image.source.kind, name.clone());
-        fetched.image = Some(std::sync::Arc::new(decoded));
-        Ok(fetched)
+        Ok(image.material_image(pack_id, map, Arc::new(decoded)))
     }
 
     /// An asset id, from the cache or asset delivery; a kept asset

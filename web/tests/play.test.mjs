@@ -1,0 +1,340 @@
+// The played page's loop (play.js) against a page, a worker and a clock made here, so every order of events is exact.
+// Nothing is drawn: a draw takes `drawMs` of the page's time, and the worker takes `stepMs` for each game step and
+// `firstMs` more for the first batch, as when it waits for a file.
+// Each packet carries the game step it was made at, which is how a test knows what the page took it for.
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+import { beforeEach, mock, test } from 'node:test';
+import { describe } from '../perf.js';
+
+// The renderer is a generated file, absent from a fresh clone.
+const renderer = `data:text/javascript,${encodeURIComponent(
+  'export default async () => {}; export const init = async () => globalThis.fakeView;',
+)}`;
+registerHooks({
+  resolve: (name, context, next) =>
+    name === './draw.js' ? { url: renderer, shortCircuit: true } : next(name, context),
+});
+const { play } = await import('../play.js');
+
+const VSYNC = 1000 / 60;
+let clock;
+beforeEach(() => {
+  mock.reset();
+  mock.method(performance, 'now', () => clock);
+  // The meter's panel and the page's fading hint play no part here.
+  mock.method(globalThis, 'setInterval', () => 0);
+  mock.method(globalThis, 'setTimeout', () => 0);
+});
+
+async function open(
+  query,
+  { stepMs = 2, drawMs = 2, firstMs = 0, backlogged = () => false, onDraw } = {},
+) {
+  clock = 1000;
+  // What happened, in order: `ask`, `input` and `draw` (or `stage`), each with the game step it belongs to.
+  const log = [],
+    trips = [],
+    reports = [],
+    deliveries = [];
+  let frame,
+    ticked = 0,
+    simulated = 0,
+    free = 0,
+    inFlight = 0;
+  const element = () => ({
+    style: {},
+    classList: { add() {} },
+    hidden: true,
+    append() {},
+    addEventListener() {},
+    getContext: () => ({
+      drawImage() {},
+      getImageData: () => ({ data: new Uint8ClampedArray(96 * 54 * 4) }),
+    }),
+  });
+  const canvas = Object.assign(element(), {
+    width: 960,
+    height: 540,
+    clientWidth: 960,
+    clientHeight: 540,
+  });
+  const take = (kind) => (bytes, time) => {
+    const step = new Uint32Array(bytes.buffer)[0];
+    const entry = { kind, step, time };
+    log.push(entry);
+    onDraw?.(step);
+    clock += drawMs;
+    entry.done = clock;
+    return 1;
+  };
+  Object.assign(globalThis, {
+    window: globalThis,
+    joining: Object.assign(element(), { hidden: /paced|gpu/.test(query) }),
+    hint: element(),
+    innerWidth: 960,
+    innerHeight: 540,
+    devicePixelRatio: 1,
+    document: {
+      hidden: false,
+      hasFocus: () => true,
+      addEventListener() {},
+      pointerLockElement: null,
+      documentElement: element(),
+      body: element(),
+      querySelector: () => canvas,
+      getElementById: element,
+      createElement: element,
+    },
+    addEventListener() {},
+    dispatchEvent: (event) => globalThis['on' + event.type](event),
+    KeyboardEvent: class {
+      constructor(type, { code }) {
+        Object.assign(this, { type, code, preventDefault() {} });
+      }
+    },
+    Element: class {},
+    GPUAdapter: class {
+      requestDevice() {}
+    },
+    ResizeObserver: class {
+      observe() {}
+    },
+    requestAnimationFrame: (tick) => {
+      const vsync = Math.max(ticked, Math.floor(clock / VSYNC)) + 1;
+      frame = { tick, vsync, at: vsync * VSYNC };
+      return 1;
+    },
+    cancelAnimationFrame: () => {
+      frame = undefined;
+    },
+    fetch: async () => ({ json: async () => ({}) }),
+    fakeView: {
+      resize() {},
+      stats: () => 'parts 1 meshes 1 lights 1',
+      camera: () => [0, 0, 0],
+      backlogged,
+      frame: take('draw'),
+      stage: take('stage'),
+    },
+  });
+  // Messages are handled in order, as a worker does: what arrives during a batch waits for its end.
+  const deliver = (ms) => {
+    free = Math.max(free, clock) + ms;
+    deliveries.push({
+      at: free,
+      data: {
+        buffer: new Uint32Array([simulated]).buffer,
+        ms: [ms, 0],
+        logs: [],
+        pointer: 256,
+        content: { requested: 0, pending: 0, failed: 0, cancelled: 0 },
+      },
+    });
+  };
+  const worker = {
+    postMessage(message) {
+      if (message.query) return deliver(0);
+      if (!message.advance) {
+        log.push({ kind: 'input', step: simulated, message });
+        return;
+      }
+      assert.equal(++inFlight, 1, 'the worker holds one request at a time');
+      simulated += message.advance;
+      log.push({ kind: 'ask', step: simulated, steps: message.advance, check: message.check });
+      deliver(message.advance * stepMs + (trips.length ? 0 : firstMs));
+      trips.push({ asked: clock });
+    },
+  };
+  await play(worker, {}, (report) => reports.push(report), '?' + query);
+  // Runs the page's events in order of time for `ms`; one that comes while the page is busy waits for it.
+  const run = async (ms) => {
+    const end = clock + ms;
+    for (;;) {
+      const landing = !frame || deliveries[0]?.at <= frame.at;
+      const next = landing ? deliveries[0] : frame;
+      if (!next || next.at > end) break;
+      clock = Math.max(clock, next.at);
+      if (landing) {
+        deliveries.shift();
+        if (inFlight) {
+          inFlight--;
+          trips.at(-1).landed = clock;
+        }
+        worker.onmessage({ data: next.data });
+      } else {
+        frame = undefined;
+        ticked = next.vsync;
+        next.tick(clock);
+      }
+    }
+    clock = Math.max(clock, end);
+    await new Promise(setImmediate);
+  };
+  const of = (...kinds) => log.filter(({ kind }) => kinds.includes(kind));
+  return { run, log, of, trips, reports, load: globalThis.rookLoad };
+}
+
+// Whether a batch was ever asked for before the packet of the one before it was drawn.
+const overlaps = (log) =>
+  log.some(
+    ({ kind, step }, i) => kind === 'ask' && log[i + 1]?.kind === 'draw' && log[i + 1].step < step,
+  );
+// Every packet is used once, in order, as the step it was made at.
+const attributed = (game) => {
+  const used = game.of('draw', 'stage').map(({ step }) => step);
+  const asked = [0, ...game.of('ask').map(({ step }) => step)];
+  assert.deepEqual(used, asked.slice(0, used.length));
+  assert(asked.length - used.length <= 1, 'at most one batch is ahead of the page');
+  for (const { step, time } of game.of('draw')) assert.equal(time, step / 60);
+  const { atReady, readyMs } = game.load;
+  if (atReady)
+    assert.equal(game.of('draw').find(({ step }) => step === atReady.step)?.done, readyMs);
+};
+
+test('the worker steps the game while the page draws, so a slow draw no longer slows the game', async () => {
+  // Each thread alone keeps up with 60 steps a second at these costs; taking turns, they do not.
+  const costs = { stepMs: 12, drawMs: 30 };
+  const speed = async (query) => {
+    const game = await open(query, costs);
+    await game.run(10000);
+    attributed(game);
+    assert.equal(game.load.state, 'ready');
+    return { hz: game.load.step / 10, fps: game.of('draw').length / 10, log: game.log };
+  };
+  const serial = await speed('play&overlap=off'),
+    overlapped = await speed('play');
+  assert.equal(overlaps(serial.log), false);
+  assert(serial.hz < 55, 'one after the other the game runs slow: ' + serial.hz);
+  assert.equal(overlaps(overlapped.log), true);
+  assert(overlapped.hz > 59, 'the game keeps its speed: ' + overlapped.hz);
+  assert(overlapped.fps > 2 * serial.fps, `${serial.fps} to ${overlapped.fps} frames a second`);
+});
+
+test('tests and paced runs keep one batch at a time unless the query asks for the overlap', async () => {
+  for (const [query, expected] of [
+    ['play', true],
+    ['play&overlap=on', true],
+    ['play&overlap=off', false],
+    ['play-paced-look', false],
+    ['play-paced-look&overlap=on', true],
+    ['play-paced-look&overlap=off', false],
+    ['play-gpu&overlap=on', false],
+  ]) {
+    const game = await open(query, { stepMs: 3, drawMs: 20 });
+    await game.run(400);
+    assert.equal(overlaps(game.log), expected, query);
+    attributed(game);
+    assert.deepEqual(game.reports, [], query);
+    if (query.includes('gpu')) assert(game.of('ask').every(({ steps }) => steps === 4));
+  }
+});
+
+test('a paced run reports each trip by its own steps and times, and stops at its last one', async () => {
+  for (const overlap of ['on', 'off']) {
+    const game = await open('play-paced-look-series&steps=200&overlap=' + overlap, {
+      stepMs: 7,
+      drawMs: 19,
+      firstMs: 60,
+    });
+    await game.run(6000);
+    attributed(game);
+    const asks = game.of('ask');
+    const [report] = game.reports;
+    assert.equal(game.reports.length, 1);
+    assert.equal(report.failure, undefined);
+    assert.equal(report.overlap, overlap === 'on');
+    assert.equal(report.steps, asks.at(-1).step);
+    assert.equal(report.n, asks.length + 1);
+    assert.deepEqual(
+      asks.filter(({ check }) => check),
+      [asks.at(-1)],
+      'only the last batch is checked, and none follows it',
+    );
+    assert.deepEqual(report.timing.series, [
+      [0, 0, 0],
+      ...asks.map(({ step, steps }, i) => [step, steps * 7 + (i ? 0 : 60), 0]),
+    ]);
+    // The meter leaves out the first trip, which has no frame before it.
+    const [, ...rest] = asks;
+    assert(rest[0].steps > rest.at(-1).steps, 'the batch after the slow one catches up');
+    const { perf } = report;
+    assert.deepEqual(perf.steps, describe(rest.map(({ steps }) => steps)));
+    assert.deepEqual(perf.step, describe(rest.map(({ steps }) => steps * 7)));
+    assert.deepEqual(
+      perf.trip,
+      describe(game.trips.slice(1).map(({ asked, landed }) => landed - asked)),
+    );
+  }
+});
+
+test('a packet that lands while the GPU is behind is applied without a picture, in its turn', async () => {
+  let packets = 0;
+  const game = await open('play', {
+    stepMs: 7,
+    drawMs: 19,
+    backlogged: () => ++packets % 3 === 0,
+  });
+  await game.run(2000);
+  attributed(game);
+  assert.equal(overlaps(game.log), true);
+  assert(game.load.staged > 10);
+  assert.equal(game.load.staged, game.of('stage').length);
+  assert.equal(game.load.frames, game.of('draw').length);
+});
+
+test("a paced run's inputs reach the game before the batch after their step is asked for", async () => {
+  const planned = [120, 121, 150, 180, 210];
+  for (const overlap of ['on', 'off']) {
+    const game = await open('play-paced-mouse&overlap=' + overlap, { stepMs: 12, drawMs: 14 });
+    await game.run(10000);
+    assert.equal(game.reports.length, 1);
+    assert.equal(overlaps(game.log), overlap === 'on');
+    const inputs = game.of('input').filter(({ message }) => !('foreground' in message));
+    const asked = game.of('ask').map(({ step }) => step);
+    assert.deepEqual(
+      inputs.map(({ step }) => step),
+      planned.map((at) => asked.find((step) => step >= at)),
+    );
+  }
+});
+
+test('a hidden tab takes the batch it had asked for and asks for no more until it shows', async () => {
+  const game = await open('play', { stepMs: 10, drawMs: 10 });
+  await game.run(500);
+  while (game.of('ask').length < game.of('draw').length) await game.run(1);
+  const asked = game.of('ask').length;
+  document.hidden = true;
+  document.onvisibilitychange();
+  await game.run(5000);
+  assert.equal(game.of('ask').length, asked);
+  attributed(game);
+  assert.equal(game.load.step, game.of('ask').at(-1).step);
+  document.hidden = false;
+  document.onvisibilitychange();
+  await game.run(500);
+  attributed(game);
+  const resumed = game.of('ask')[asked];
+  assert.equal(resumed.steps, 1, 'the time spent hidden is not caught up');
+});
+
+test('a draw that fails stops the game and is reported once', async () => {
+  for (const overlap of ['on', 'off']) {
+    const game = await open('play&overlap=' + overlap, {
+      stepMs: 3,
+      drawMs: 20,
+      onDraw: (step) => {
+        if (step > 30) throw Error('surface Lost');
+      },
+    });
+    await game.run(2000);
+    assert.deepEqual(
+      game.reports.map(({ failure }) => failure),
+      ['Error: surface Lost'],
+    );
+    assert.equal(game.log.filter(({ kind, step }) => kind === 'draw' && step > 30).length, 1);
+    const last = game.of('ask').length;
+    await game.run(2000);
+    assert.equal(game.of('ask').length, last);
+  }
+});

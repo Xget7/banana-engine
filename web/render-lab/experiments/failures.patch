@@ -1,38 +1,42 @@
 --- a/engine/rook/crates/rook-content/src/loader.rs
 +++ b/engine/rook/crates/rook-content/src/loader.rs
-@@ -324,7 +324,7 @@
+@@ -349,7 +349,7 @@
                  };
                  progress::DECODE_US
                      .fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
 -                self.deliver(out, job, outcome);
 +                self.deliver(out, job, outcome, "decode");
-                 if !wait && began.elapsed() >= SLICE {
+                 if expired() {
                      return;
                  }
-@@ -359,6 +359,7 @@
+@@ -393,6 +393,7 @@
+                     }
                  }
-                 continue;
              }
 +            let stage = if fetched.is_err() { "resolve" } else { "decode" };
              let outcome = fetched.and_then(|file| {
                  if needs_decoding(job.1, &file) {
                      let decoding = Instant::now();
-@@ -370,7 +371,7 @@
+@@ -404,7 +405,7 @@
                      Ok(file)
                  }
              });
 -            self.deliver(out, job, outcome);
 +            self.deliver(out, job, outcome, stage);
-             if !wait && began.elapsed() >= SLICE {
-                 break;
-             }
-@@ -381,8 +382,11 @@
+         }
+         for (job, priority) in unanswered {
+             self.local.push(job, (), priority);
+@@ -412,12 +413,15 @@
      }
 
      #[cfg(target_os = "emscripten")]
 -    fn deliver(&mut self, out: &mut Vec<(Ticket, Outcome)>, job: Job, outcome: Outcome) {
--        if outcome.is_err() {
 +    fn deliver(&mut self, out: &mut Vec<(Ticket, Outcome)>, job: Job, outcome: Outcome, stage: &str) {
+         let outcome = outcome.map(|file| match (file.material, &file.image) {
+             (Some((id, map)), Some(image)) => file.material_image(id, map, image.clone()),
+             _ => file,
+         });
+-        if outcome.is_err() {
 +        if let Err(reason) = &outcome {
 +            let key = blake3::hash(format!("{:?}", job).as_bytes());
 +            let miss = reason.message.contains("not in replay cache");

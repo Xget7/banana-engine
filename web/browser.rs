@@ -404,6 +404,13 @@ pub fn decode_asset(kind: u32) -> usize {
     decoder::decode_asset(kind)
 }
 
+/// One allowance for every loader and every catch-up step through snapshot.
+#[cfg(target_os = "emscripten")]
+#[unsafe(no_mangle)]
+pub fn begin_load_frame(micros: u32) {
+    rook_content::begin_load_frame(micros);
+}
+
 /// The simulation worker reads these counters after generating the scene
 /// packet, since taking the snapshot can request more content.
 #[cfg(target_os = "emscripten")]

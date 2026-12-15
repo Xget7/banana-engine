@@ -159,11 +159,19 @@ impl Want {
 
 type Job = (ContentRef, Want);
 
+#[cfg(any(test, target_os = "emscripten"))]
+mod budget;
+#[cfg(target_os = "emscripten")]
+pub fn begin_load_frame(micros: u32) {
+    budget::begin_load_frame(micros);
+}
+
 /// Optional host decode service. The loader owns the file until a poll
 /// has filled it. A declined or failed job runs on the local path.
 #[cfg(target_os = "emscripten")]
 pub struct AsyncDecoder {
-    pub start: fn(Want, &[u8]) -> Option<u32>,
+    /// Pending means the pool is full. Retain the resolved file for retry.
+    pub start: fn(Want, &Fetched) -> std::task::Poll<Option<u32>>,
     pub poll: fn(u32, Want, &mut Fetched) -> std::task::Poll<bool>,
     pub cancel: fn(u32),
 }
@@ -183,7 +191,7 @@ pub struct Loader {
     #[cfg(target_os = "emscripten")]
     local: Queue<Job, ()>,
     #[cfg(target_os = "emscripten")]
-    decoding: Vec<(u32, Job, Fetched)>,
+    decoding: Vec<(Option<u32>, Job, Fetched)>,
     next: u64,
     /// Tickets waiting on each reference in flight (one resolution serves
     /// them all).
@@ -267,7 +275,7 @@ impl Loader {
     pub fn poll(&mut self) -> Vec<(Ticket, Outcome)> {
         let mut out = Vec::new();
         #[cfg(target_os = "emscripten")]
-        self.work(&mut out, false);
+        budget::poll(|slice| self.work(&mut out, Some(slice)));
         let Some(workers) = &self.workers else {
             return out;
         };
@@ -287,18 +295,18 @@ impl Loader {
     /// block: one whose answer isn't here yet is started, the job goes
     /// back in the queue and a later call finds the answer. That starts
     /// up to [`AHEAD`] jobs' requests at once, and the frame goes on
-    /// while they arrive. Jobs whose bytes are here are decoded until
-    /// [`SLICE`] has passed, one at least.
+    /// while they arrive. Check the remaining frame budget between jobs.
     ///
     /// With `wait`, every job is done before it returns, each request
     /// blocking.
     #[cfg(target_os = "emscripten")]
-    fn work(&mut self, out: &mut Vec<(Ticket, Outcome)>, wait: bool) {
+    fn work(&mut self, out: &mut Vec<(Ticket, Outcome)>, slice: Option<std::time::Duration>) {
         /// Jobs a call may leave waiting for an answer.
         const AHEAD: usize = 16;
-        /// How long a frame's call goes on finishing jobs.
-        const SLICE: std::time::Duration = std::time::Duration::from_millis(4);
+        use std::task::Poll;
         let began = Instant::now();
+        let wait = slice.is_none();
+        let expired = || slice.is_some_and(|limit| began.elapsed() >= limit);
         // Collect ready results even if a different worker is still busy.
         // A synchronous wait cannot process host messages, so reclaim
         // outstanding jobs and decode from their retained input instead.
@@ -307,17 +315,34 @@ impl Loader {
             while i < self.decoding.len() {
                 let (id, job, file) = &mut self.decoding[i];
                 let started = Instant::now();
-                let applied = if wait {
-                    (service.cancel)(*id);
-                    false
-                } else if let std::task::Poll::Ready(ok) = (service.poll)(*id, job.1, file) {
-                    ok
-                } else {
+                let result = match *id {
+                    Some(handle) if wait => {
+                        (service.cancel)(handle);
+                        Poll::Ready(false)
+                    }
+                    Some(handle) => (service.poll)(handle, job.1, file),
+                    None if wait => Poll::Ready(false),
+                    None => match (service.start)(job.1, file) {
+                        Poll::Ready(None) => Poll::Ready(false),
+                        Poll::Ready(Some(handle)) => {
+                            *id = Some(handle);
+                            Poll::Pending
+                        }
+                        Poll::Pending => Poll::Pending,
+                    },
+                };
+                let Poll::Ready(applied) = result else {
+                    if expired() {
+                        return;
+                    }
                     i += 1;
                     continue;
                 };
                 let (_, job, file) = self.decoding.remove(i);
                 let outcome = if applied {
+                    if let (Some(model), Some(compile)) = (&file.model, SCRIPT_COMPILER.get()) {
+                        model.script_sources().for_each(compile);
+                    }
                     Ok(file)
                 } else {
                     decode(job.1, file)
@@ -325,13 +350,17 @@ impl Loader {
                 progress::DECODE_US
                     .fetch_add(started.elapsed().as_micros() as u64, Ordering::Relaxed);
                 self.deliver(out, job, outcome);
-                if !wait && began.elapsed() >= SLICE {
+                if expired() {
                     return;
                 }
             }
         }
         let mut unanswered = Vec::new();
-        while let Some((job, (), priority)) = self.local.try_pop() {
+        // Bound resolved files retained while the decoder pool is full.
+        while self.decoding.len() < AHEAD
+            && !expired()
+            && let Some((job, (), priority)) = self.local.try_pop()
+        {
             let resolving = Instant::now();
             let (fetched, waiting) = if wait {
                 (self.resolver.resolve_as(&job.0, job.1), false)
@@ -351,13 +380,18 @@ impl Loader {
                 && let Ok(file) = &fetched
                 && needs_decoding(job.1, file)
                 && let Some(service) = DECODER.get()
-                && let Some(id) = (service.start)(job.1, &file.bytes)
             {
-                self.decoding.push((id, job, file.clone()));
-                if began.elapsed() >= SLICE {
-                    break;
+                match (service.start)(job.1, file) {
+                    Poll::Ready(None) => {}
+                    result => {
+                        let id = match result {
+                            Poll::Ready(id) => id,
+                            Poll::Pending => None,
+                        };
+                        self.decoding.push((id, job, file.clone()));
+                        continue;
+                    }
                 }
-                continue;
             }
             let outcome = fetched.and_then(|file| {
                 if needs_decoding(job.1, &file) {
@@ -371,9 +405,6 @@ impl Loader {
                 }
             });
             self.deliver(out, job, outcome);
-            if !wait && began.elapsed() >= SLICE {
-                break;
-            }
         }
         for (job, priority) in unanswered {
             self.local.push(job, (), priority);
@@ -382,6 +413,10 @@ impl Loader {
 
     #[cfg(target_os = "emscripten")]
     fn deliver(&mut self, out: &mut Vec<(Ticket, Outcome)>, job: Job, outcome: Outcome) {
+        let outcome = outcome.map(|file| match (file.material, &file.image) {
+            (Some((id, map)), Some(image)) => file.material_image(id, map, image.clone()),
+            _ => file,
+        });
         if outcome.is_err() {
             progress::FAILED.fetch_add(1, Ordering::Relaxed);
         }
@@ -395,7 +430,7 @@ impl Loader {
     pub fn wait_all(&mut self) -> Vec<(Ticket, Outcome)> {
         let mut out = Vec::new();
         #[cfg(target_os = "emscripten")]
-        self.work(&mut out, true);
+        self.work(&mut out, None);
         #[cfg(not(target_os = "emscripten"))]
         while !self.waiting.is_empty() {
             let Some(workers) = &self.workers else { break };
@@ -418,7 +453,9 @@ impl Drop for Loader {
     fn drop(&mut self) {
         if let Some(service) = DECODER.get() {
             for (id, _, _) in self.decoding.drain(..) {
-                (service.cancel)(id);
+                if let Some(id) = id {
+                    (service.cancel)(id);
+                }
             }
         }
         progress::CANCELLED.fetch_add(self.waiting.len(), Ordering::Relaxed);

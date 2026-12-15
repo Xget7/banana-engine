@@ -24,34 +24,28 @@
              found.as_secs_f64() * 1e3,
 --- a/web/draw/src/lib.rs
 +++ b/web/draw/src/lib.rs
-@@ -1,6 +1,7 @@
- include!("../../host.rs");
+@@ -13,4 +13,5 @@
  #[path = "../../wire.rs"]
  mod wire;
 +mod codec;
- use wasm_bindgen::prelude::*;
- #[wasm_bindgen]
- pub async fn init(canvas: web_sys::HtmlCanvasElement) -> Result<View, JsValue> {
-@@ -51,6 +52,7 @@
-         queue,
-         size,
+ use std::sync::{
+     Arc,
+@@ -111,4 +112,5 @@
+         pending: Arc::default(),
          scene: Default::default(),
 +        receiver: Default::default(),
          camera: None,
          install: String::new(),
-     })
-@@ -69,6 +71,7 @@
-     size: (u32, u32),
+@@ -139,4 +141,5 @@
      /// The page's copy of the worker's scene, equal to it after each packet.
      scene: rook_render::Scene,
 +    receiver: codec::Receiver,
      camera: Option<Camera>,
      /// What the first packet brought from Roblox's packages, for the checks.
-     install: String,
-@@ -88,5 +91,5 @@
+@@ -181,5 +184,5 @@
+
      fn consume(&mut self, data: &[u8], present: Option<f32>) -> Result<usize, JsValue> {
 -        let packet: wire::Packet = rmp_serde::from_slice(data).map_err(|e| e.to_string())?;
 +        let packet = self.receiver.decode(data, &self.scene)?;
-         if let Some(install) = &packet.install {
-             self.install = format!(
-                 "head {} surfaces {} water {} brdf {}",
+         #[cfg(any(feature = "baked-lod", feature = "welded-mesh"))]
+         let packet = {

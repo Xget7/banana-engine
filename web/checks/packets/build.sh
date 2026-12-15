@@ -22,7 +22,7 @@ if [ "$#" -gt 0 ]; then
   pair=$out/$1
   mkdir "$pair"
   cp -R web/host/{Cargo.*,src,shims} "$src/web/host/"
-  cp -R web/{*.rs,*.toml,host.js,link.py,*.sh,vendor,controls.luau,sample.*} "$src/web/"
+  cp -R web/{*.rs,*.toml,host.js,link.py,*.sh,decoder,mesh_lod,vendor,controls.luau,sample.*} "$src/web/"
   cp "$lab/codec.rs" "$src/web/"
   mkdir -p "$out/target"
   ln -s "$out/target" "$src/web/host/target"

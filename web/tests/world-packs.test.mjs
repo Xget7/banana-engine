@@ -259,3 +259,46 @@ test('an evicted block falls back to the single asset instead of a repeated down
   assert.equal(c.stats.evictedMisses, 1);
   assert.equal(c.stats.failures, 0);
 });
+
+test('only verified pack entries are offered to preparation, with duplicate inputs removed', async (t) => {
+  const packs = await openPacks(await fixture(t), a);
+  for (const n of [1, 2]) packs.capture(request(packs.world, n), answer);
+  await packs.flush();
+  const browser = (await serve(t, packs)).open();
+  await browser.loaded;
+  const candidates = await Array.fromAsync(browser.assets());
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0][0], 1);
+  assert.deepEqual(Buffer.from(candidates[0][1]), body);
+  const index = structuredClone(packs.index());
+  index.entries[0][4] = 'f'.repeat(64);
+  index.entries.length = 1;
+  const corrupt = client(packs.world, async (name) =>
+    name.endsWith('/index') ? Response.json(index) : new Response(body),
+  );
+  await corrupt.loaded;
+  assert.deepEqual(await Array.fromAsync(corrupt.assets()), []);
+});
+
+test('local package speculation bounds reads and drops bad replies', async () => {
+  const ready = new Map();
+  const reads = [];
+  const entries = [
+    ['sounds/stereo.ogg', 4],
+    ['pos.mesh', 3],
+    ['bad.mesh', 5],
+    ['missing.mesh', 2],
+    ['tooBig.mesh', 1024 * 1024 * 11],
+    ['PlatformContent/pc/textures/sky/sky512_up.tex', 3],
+    ['ExtraContent/models/ServerCoreScripts.rbxm', 4],
+  ];
+  await RookPacks.prefetch(entries, ready, async (path) => {
+    reads.push(path);
+    if (path.includes('missing')) throw Error('offline');
+    return new Response(path.includes('stereo') ? 'OggS' : 'abc');
+  });
+  assert.equal(reads.length, 5);
+  assert.equal(ready.size, 3);
+  const kinds = (await Array.fromAsync(RookPacks.inputs(ready))).map(([kind]) => kind).sort();
+  assert.deepEqual(kinds, [1, 2, 4]);
+});

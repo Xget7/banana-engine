@@ -15,6 +15,7 @@ path = "src/bin/headless.rs"
 required-features = ["engine", "platform"]
 
 [dependencies]
+rbx_dom_weak = { version = "4.2", optional = true }
 # rbx_types -> rand 0.8 -> getrandom 0.2, which needs the "js" backend in a browser.
 getrandom = { version = "0.2", features = ["js"] }
 # Newer getrandom lines pulled by other dependencies; each needs its own browser switch.
@@ -59,7 +60,7 @@ types = ["dep:rook-types"]
 reflection = ["dep:rook-reflection"]
 terrain = ["dep:rook-terrain"]
 dom = ["dep:rook-dom"]
-formats = ["dep:rook-formats"]
+formats = ["dep:rook-formats", "dep:rbx_dom_weak", "dep:rmp-serde"]
 net = ["dep:rook-net"]
 platform = ["dep:rook-platform"]
 content = ["dep:rook-content"]
@@ -68,7 +69,7 @@ physics = ["dep:rook-physics"]
 render = ["dep:rook-render", "dep:serde", "dep:rmp-serde"]
 audio = ["dep:rook-audio"]
 lua = ["dep:rook-lua"]
-engine = ["dep:rook-engine", "dep:rayon", "dep:tracing", "dep:profiling"]
+engine = ["formats", "dep:rook-engine", "dep:rayon", "dep:tracing", "dep:profiling"]
 scene = ["dep:rook-scene"]
 client = ["dep:rook-client"]
 
@@ -91,3 +92,8 @@ required-features = ["engine", "platform"]
 name = "keys"
 path = "../keys.rs"
 required-features = ["reflection"]
+
+[[test]]
+name = "model"
+path = "../decoder/model.rs"
+required-features = ["formats"]

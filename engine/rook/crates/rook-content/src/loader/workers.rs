@@ -41,6 +41,11 @@ pub(super) fn decode(want: Want, mut fetched: Fetched) -> Outcome {
             })?;
             fetched.mesh = Some(Arc::new(mesh));
         }
+        #[cfg(target_os = "emscripten")]
+        Want::Image if fetched.material.is_some() => {
+            let image = crate::materials::build_recipe(&fetched.bytes).map_err(|e| invalid(&e))?;
+            fetched.image = Some(Arc::new(image));
+        }
         Want::Image => {
             profiling::scope!("decode image");
             let image = Image::decode_gui(&fetched.bytes).map_err(|e| invalid(&e))?;

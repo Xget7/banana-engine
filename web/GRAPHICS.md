@@ -241,3 +241,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Private distant geometry proxies and CPU draw preparation in rook-render.
   Compare private diffuse lighting and texture filtering with an explicit adaptive walk in the loading benchmark.
   Keep the shared binaries and simulation unchanged.
+- CPU-021, Codex, 2026-12-15.
+  The [loading experiments](../docs/web/bananaengine-gameplay.md#simulation-and-loading) cover prepared content, decoder workers and simulation scheduling.
+  Live play can ask for the next due batch before drawing.
+  Use `overlap=off` to serialize them.
+  Keep the shared binaries and renderer protocol unchanged during validation.

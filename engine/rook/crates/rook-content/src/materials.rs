@@ -6,6 +6,13 @@
 
 use rook_types::{Material, MaterialSet};
 
+#[cfg(any(test, target_os = "emscripten"))]
+mod recipe;
+#[cfg(any(test, target_os = "emscripten"))]
+pub use recipe::build_recipe;
+#[cfg(target_os = "emscripten")]
+pub(crate) use recipe::recipe;
+
 use crate::MaterialMap;
 use crate::decode::image::{Encoding, Image, ImageError, ImageFormat, MAX_SIZE};
 

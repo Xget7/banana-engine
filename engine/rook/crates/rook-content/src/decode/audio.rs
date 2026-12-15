@@ -13,6 +13,8 @@
 //! take down a content worker.
 
 mod decoded;
+#[cfg(any(test, target_os = "emscripten"))]
+mod prepared;
 mod reader;
 mod stream;
 mod whole;

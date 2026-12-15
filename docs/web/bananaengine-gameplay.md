@@ -23,16 +23,16 @@ Each row represents one run, so treat small differences as inconclusive.
 
 The exact build uses authored levels with exact vertex reuse, spatial visibility, hierarchical occlusion and mapless specialization.
 The sampling trial adds constant texture sample indices.
-The [overlap trial](../../web/render-lab/experiments/overlap.patch) also lets the worker start the next due simulation batch while the page draws the current one.
+The [player](../../web/play.js) can ask for the next due simulation batch while drawing the current packet.
 It preserves packet order, the current frame's step number and the single outstanding simulation request.
-Apply this patch only to a disposable player copy.
-From that copy's root, use `patch -F0 -p1 <web/render-lab/experiments/overlap.patch` and repeat the live command with the same simulation and renderer.
-It changes when input reaches the worker and needs movement and input-latency verification before any deployment.
+Use `QUERY='play&overlap=off'` for the serial control and `QUERY='play&overlap=on'` for overlap.
+Live play enables overlap by default.
+Paced scenarios opt in so that scripted input timing stays repeatable.
 
 ### After request activity settled
 
-Run `STABLE_CONTENT=1 RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview reference-quiet` for a fresh control.
-In the disposable player copy, repeat with the overlap patch, authored simulation, sampling renderer and a fresh label.
+Run `QUERY='play&overlap=off' STABLE_CONTENT=1 RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview reference-quiet` for a fresh control.
+Repeat with `QUERY='play&overlap=on'`, a fresh label and identical simulation and renderer binaries.
 The [observer](../../web/checks/loading/steady.mjs) waits for the first ready-frame queue completion and ten seconds without pending or new requests.
 Every packet can restart the clock, including a staged update that never reaches the canvas.
 Collect the next fourteen seconds of draws after that warmup.
@@ -86,6 +86,62 @@ The CPU can therefore limit this machine even when its GPU finishes much earlier
 The GPU itself still exceeded 16.67 ms in the last completed window.
 At the last sample the exact build submitted 5.59 million main triangles compared with 21.78 million installed, yet took more CPU time and delivered fewer frames per second.
 A policy selected by triangle count or GPU name alone would miss this regression.
+
+## Simulation and loading
+
+The simulation [worker](../../web/worker.js) starts bounded reads of common local textures, meshes and sounds while the browser compiles the game.
+Four readers share a 10 MiB and 96-file limit.
+The normal filesystem path handles misses, failed requests and size mismatches.
+Set `prefetch=off` to measure lazy reads alone.
+
+In a new simulation build, ordinary play uses [decoder workers](../../web/decode-pool.js) when CPU and memory allow.
+Set `workers=off` for synchronous decoding.
+When the pool fills, the loader retains the resolved file and retries.
+Each loader holds at most 16 such jobs including work in flight.
+A failed or unavailable worker, an unsupported input, an oversized transfer or an explicit synchronous wait uses the local decoder.
+A [material recipe](../../engine/rook/crates/rook-content/src/materials/recipe.rs) keeps the original packing and mip rules for both paths.
+A [model](../../web/decoder/model.rs) crosses as typed instances with its references and script sources intact.
+Legacy XML upgrades stay local.
+For [streaming audio](../../engine/rook/crates/rook-content/src/decode/audio/prepared.rs) only the initial samples travel back, and the mixer keeps the original compressed bytes.
+
+The simulation gives all loader polls in a batch 3 ms together, including any catch-up steps and the following scene snapshot.
+This is a cooperative limit checked between jobs.
+One large copy, a synchronous fallback or applying the resulting changes to the game can still exceed it.
+Set `budget=off` to compare the previous 4 ms per poll.
+Use `window.rookLoad` for pending and failed counts, resolver time, decode time, prefetched reads and pool activity.
+
+With `prepare=on`, before starting play the same workers also decode eligible local packages and verified [world pack](../web-world-packs.md) assets.
+Use an absolute `WORLD_PACKS` directory previously populated for that world to include its CDN assets.
+Preparation has a 350 ms startup allowance and stores up to 32 MiB of inputs and results, or 8 MiB on low-memory devices.
+A result can be consumed once, only for the matching codec and byte-identical input.
+This mode stays opt-in because the preparation delay can exceed the savings during play.
+
+```sh
+export SIM="$PWD/out/cpu-test"
+bash web/build.sh "$SIM"
+SIM="$SIM" node --test web/tests/*.test.mjs web/render-lab/*.test.mjs
+cargo test --locked --manifest-path web/host/Cargo.toml --features formats --test model
+cargo test --locked --manifest-path engine/rook/Cargo.toml -p rook-content --lib
+(cd web && env -u ROBLOX_OPEN_CLOUD_API_KEY -u VIDEO JOBS=4 node check.mjs)
+```
+
+On December 15 the 300-step Linux loading test on the small world made 223 requests and reported 51 unavailable in each of the trials below.
+Times are cumulative on the simulation worker, and FPS covers the meter's sampling window.
+Each row is a single diagnostic run on the Ryzen 5 2600 and RTX 2060.
+The same capture can contain several simulation steps per packet.
+
+| Change | Resolve (ms) | Decode (ms) | FPS | Last request step |
+| --- | ---: | ---: | ---: | ---: |
+| Installed control | 900 | 1,020 | 33.3 | 156 |
+| Workers with per-poll allowance | 947 | 419 | 36.0 | 161 |
+| Workers with shared allowance | 902 | 414 | 37.6 | 225 |
+| Add material workers | 514 | 442 | 41.5 | 200 |
+| Also overlap drawing | 508 | 442 | 44.9 | 196 |
+
+The last request still missed the Linux test's step 140 deadline.
+Increasing the shared allowance to 6 or 8 ms did not reliably resolve this.
+The M4 Pro passed all 27 browser checks with the private simulation and installed renderer on the small world.
+It loaded by step 85 at 53 FPS and measured 60 FPS once settled.
 
 ## M4 Pro experiments
 

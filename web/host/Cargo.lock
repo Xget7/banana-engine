@@ -2763,6 +2763,7 @@ dependencies = [
  "getrandom 0.4.3",
  "profiling",
  "rayon",
+ "rbx_dom_weak",
  "rmp-serde",
  "rook-audio",
  "rook-client",

@@ -29,6 +29,7 @@ fi
 )
 cp -R web/host/{.cargo,Cargo.*,shims,src} "$src/web/host/"
 cp -R web/{*.rs,*.toml,host.js,link.py,*.sh,draw,mesh_lod,vendor,controls.luau,sample.*} "$src/web/"
+if [ -d web/decoder ]; then cp -R web/decoder "$src/web/"; fi
 cp web/render-lab/seal.mjs "$src/web/render-lab/"
 cache="$root/out/render-lab/cargo-cache"
 mkdir -p "$cache"

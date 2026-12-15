@@ -1,7 +1,9 @@
 // What the simulation module imports from the worker it runs in: the tab's network.
 addToLibrary({
   decoder_start: function (kind, ptr, size) {
-    return Module['decodePool']?.start(kind, HEAPU8.subarray(ptr >>> 0, (ptr >>> 0) + size)) || 0;
+    return (
+      Module['decodePool']?.start(kind, HEAPU8.subarray(ptr >>> 0, (ptr >>> 0) + size), true) || 0
+    );
   },
   decoder_cancel: function (id) {
     Module['decodePool']?.cancel(id);

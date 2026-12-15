@@ -21,6 +21,33 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
     // Only a played place waits for it; elsewhere a failure to load it is no one's.
     addonReady.catch(() => {});
     const start = now();
+    const options = new URLSearchParams(query);
+    const live = query.includes('play') && !query.includes('oracle');
+    const local = new Map();
+    importScripts('pack-client.js');
+    const indexed = (async () => {
+      const response = await fetch('packages/index');
+      if (!response.ok) throw Error('Package index unavailable: HTTP ' + response.status);
+      const entries = await response.json();
+      if (!Array.isArray(entries)) throw Error('Invalid package index');
+      for (const entry of entries) {
+        if (!Array.isArray(entry) || entry.length !== 2) throw Error('Invalid package entry');
+        const [path, size] = entry;
+        if (
+          typeof path !== 'string' ||
+          path.split('/').some((part) => !part || part === '.' || part === '..') ||
+          !Number.isSafeInteger(size) ||
+          size < 0
+        )
+          throw Error('Invalid package path or size');
+      }
+      if (live && options.get('prefetch') !== 'off') {
+        RookPacks.prefetch(entries, local, globalThis.fetch.bind(globalThis)).catch(() => {});
+        setTimeout(() => local.clear(), 30000);
+      }
+      return entries;
+    })();
+    indexed.catch(() => {});
     importScripts('browser.js');
     const bytes = await (await fetch('browser.wasm')).arrayBuffer();
     const t = now();
@@ -40,11 +67,8 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
       },
     });
     // Separate workers share immutable compiled code, never game state.
-    if (
-      new URLSearchParams(query).get('workers') === 'auto' &&
-      M._decode_asset &&
-      typeof Worker === 'function'
-    ) {
+    const workers = options.get('workers') ?? (live && M._begin_load_frame ? 'auto' : 'off');
+    if (workers === 'auto' && M._decode_asset && typeof Worker === 'function') {
       try {
         importScripts('decode-pool.js');
         M.decodePool = new DecodePool(mod, { focused: foreground });
@@ -65,23 +89,11 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
       .getEntriesByType('resource')
       .map((e) => [e.name.split('/').pop(), e.encodedBodySize, e.decodedBodySize]);
     // Roblox's client packages as the server lists them, where the host looks for them.
-    // Each is a file whose bytes are fetched the first time something reads it.
+    // Count first reads even when speculation finished before the request.
     const root = M.UTF8ToString(M._packages() >>> 0),
       dirs = new Set();
-    const response = await fetch('packages/index');
-    if (!response.ok) throw Error('Package index unavailable: HTTP ' + response.status);
-    const entries = await response.json();
-    if (!Array.isArray(entries)) throw Error('Invalid package index');
-    for (const entry of entries) {
-      if (!Array.isArray(entry) || entry.length !== 2) throw Error('Invalid package entry');
-      const [path, size] = entry;
-      if (
-        typeof path !== 'string' ||
-        path.split('/').some((part) => !part || part === '.' || part === '..') ||
-        !Number.isSafeInteger(size) ||
-        size < 0
-      )
-        throw Error('Invalid package path or size');
+    const entries = await indexed;
+    for (const [path, size] of entries) {
       const at = root + '/' + path,
         cut = at.lastIndexOf('/'),
         dir = at.slice(0, cut);
@@ -94,12 +106,22 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
       Object.defineProperty(node, 'contents', {
         get() {
           if (!bytes) {
-            const xhr = new XMLHttpRequest();
-            xhr.open('GET', 'packages/' + path.split('/').map(encodeURIComponent).join('/'), false);
-            xhr.responseType = 'arraybuffer';
-            xhr.send();
-            if (xhr.status !== 200) throw new M.FS.ErrnoError(29);
-            bytes = new Uint8Array(xhr.response);
+            bytes = local.get(path);
+            if (bytes) {
+              local.delete(path);
+              r.prefetched = (r.prefetched || 0) + 1;
+            } else {
+              const xhr = new XMLHttpRequest();
+              xhr.open(
+                'GET',
+                'packages/' + path.split('/').map(encodeURIComponent).join('/'),
+                false,
+              );
+              xhr.responseType = 'arraybuffer';
+              xhr.send();
+              if (xhr.status !== 200) throw new M.FS.ErrnoError(29);
+              bytes = new Uint8Array(xhr.response);
+            }
             fetched++;
             r.packageReads = (r.packageReads || 0) + 1;
             r.packageBytes = (r.packageBytes || 0) + bytes.length;
@@ -130,7 +152,6 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
     const version = got.headers.get('x-world-pack');
     if (version && !place && !user && query.includes('play')) {
       try {
-        importScripts('pack-client.js');
         packs = RookPacks.client(version, globalThis.fetch.bind(globalThis));
         globalThis.fetch = packs.fetch;
       } catch {
@@ -141,6 +162,16 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
     // index request before synchronous WASM startup can starve its callbacks.
     const [buffer] = await Promise.all([worldBytes, packs?.loaded]);
     const world = new Uint8Array(buffer);
+    if (M.decodePool && options.get('prepare') === 'on') {
+      const started = now();
+      try {
+        await M.decodePool.prepare(RookPacks.inputs(local, packs));
+      } catch {
+        // The normal verified pack/relay path still owns every request.
+        if (packs) packs.stats.failures++;
+      }
+      r.prepareMs = now() - started;
+    }
     // Roblox's own camera, controls and GUI scripts, unless the query says `nocore`.
     const core = query.includes('play') && !query.includes('nocore');
     M._core_scripts(+core);
@@ -267,6 +298,8 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
         ioMs: M.relayIO || 0,
         pool: M.decodePool?.stats(),
         packs: packs?.stats,
+        prefetched: r.prefetched || 0,
+        prepareMs: r.prepareMs || 0,
       });
       const addon = await addonReady;
       for (const source of addon.server) script(source, true);
@@ -314,6 +347,10 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
         );
       };
       // What the game said while it started goes with the first frame.
+      // One allowance covers the entire advance, including catch-up steps
+      // and the scene snapshot. Zero reproduces per-poll scheduling.
+      const budget = options.get('budget') === 'off' ? 0 : 3000;
+      M._begin_load_frame?.(budget);
       const initialStep = now();
       run(3);
       const initialStepMs = now() - initialStep,
@@ -425,6 +462,7 @@ self.onmessage = async ({ data: { query, user, place, view, density, foreground 
               .then((saved) => postMessage({ saved }));
           else {
             if (d.frameMs) M.decodePool?.frame(d.frameMs);
+            M._begin_load_frame?.(budget);
             const a = now();
             run(1);
             stepped();

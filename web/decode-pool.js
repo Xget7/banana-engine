@@ -1,6 +1,6 @@
 // Classic worker script. A slot owns at most one job, including its unread
-// result. Saturation leaves work on the serial path with its normal slice.
-// No JS queue of resources waiting for another queue of resources.
+// result. Only newer hosts understand the retry handle. Older hosts keep
+// their synchronous fallback and never receive a handle they can't poll.
 globalThis.DecodePool = class DecodePool {
   constructor(
     module,
@@ -18,6 +18,8 @@ globalThis.DecodePool = class DecodePool {
     this.timeout = timeout;
     this.idleMs = idleMs;
     this.slots = [];
+    this.prepared = [];
+    this.prepareLimit = (memory <= 2 ? 8 : 32) * 1024 * 1024;
     this.next = 0;
     this.focused = focused;
     this.capacity = Math.max(0, Math.min(cores - 2, memory <= 2 ? 1 : memory <= 4 ? 3 : 6));
@@ -26,6 +28,10 @@ globalThis.DecodePool = class DecodePool {
     this.outputBytes = 0;
     this.slow = this.fast = 0;
     this.counters = {
+      prepared: 0,
+      preparedHits: 0,
+      preparedBytes: 0,
+      deferred: 0,
       peak: 0,
       dispatched: 0,
       completed: 0,
@@ -77,6 +83,7 @@ globalThis.DecodePool = class DecodePool {
     if (s.job) {
       clearTimeout(s.job.timer);
       s.job.result = undefined;
+      s.job.done?.();
     }
   }
   create() {
@@ -108,6 +115,7 @@ globalThis.DecodePool = class DecodePool {
           this.outputBytes += bytes.length;
           this.counters.peakOutputBytes = Math.max(this.counters.peakOutputBytes, this.outputBytes);
         } else s.job.result = undefined;
+        s.job.done?.();
       };
       s.worker.postMessage({ module: this.module });
     } catch {
@@ -119,17 +127,91 @@ globalThis.DecodePool = class DecodePool {
   get outputLimit() {
     return 16 * 1024 * 1024;
   }
-  start(kind, input) {
-    if (!this.limit || input.length < 4096 || input.length > 4 * 1024 * 1024) return 0;
+  // Before the first step, run the very same decoders on validated pack
+  // entries. At most one request per slot, no speculative backlog in play.
+  async prepare(entries, ms = 350) {
+    if (!this.limit) return;
+    const until = performance.now() + ms;
+    const running = new Map();
+    let timer,
+      closed = false;
+    const stop = new Promise((resolve) => {
+      timer = setTimeout(resolve, ms);
+    });
+    const prime = async () => {
+      for await (const [kind, input] of entries) {
+        if (running.size >= this.limit) await Promise.race(running.values());
+        if (
+          closed ||
+          performance.now() >= until ||
+          this.counters.preparedBytes >= this.prepareLimit
+        )
+          break;
+        const id = this.start(kind, input);
+        if (!id) continue;
+        const job = this.slots.find((s) => s.job?.id === id).job;
+        const done = new Promise((resolve) => {
+          if (job.result !== null) resolve();
+          else job.done = resolve;
+        }).then(() => {
+          running.delete(id);
+          const bytes = this.take(id);
+          if (!bytes) return;
+          const size = input.length + bytes.length;
+          if (this.counters.preparedBytes + size > this.prepareLimit) return;
+          this.prepared.push({ kind, input: input.slice(), bytes });
+          this.counters.preparedBytes += size;
+          this.counters.prepared++;
+        });
+        running.set(id, done);
+      }
+      await Promise.all(running.values());
+    };
+    try {
+      await Promise.race([prime(), stop]);
+    } finally {
+      closed = true;
+      clearTimeout(timer);
+      for (const id of running.keys()) this.cancel(id);
+    }
+  }
+  start(kind, input, retry = false) {
+    if (
+      !this.limit ||
+      !input.length ||
+      (kind < 4 && input.length < 4096) ||
+      input.length > 4 * 1024 * 1024
+    )
+      return 0;
     const active = this.slots.filter((s) => s.job).length;
-    if (active >= this.limit) return 0;
+    if (active >= this.limit) {
+      if (!retry) return 0;
+      this.counters.deferred++;
+      return 0xffffffff;
+    }
     const s =
       this.slots.find((slot) => !slot.dead && !slot.job) ||
       (this.slots.length < this.capacity && this.create());
     if (!s || s.dead) return 0;
-    this.next = (this.next + 1) >>> 0 || 1;
+    this.next = this.next >= 0xfffffffe ? 1 : this.next + 1;
     const id = this.next;
     clearTimeout(s.idleTimer);
+    // A speculative decode is useful only when the exact bytes and the
+    // requested codec agree. Never substitute a GUI image for a texture.
+    const hit = this.prepared.findIndex((p) => {
+      if (p.kind !== kind || p.input.length !== input.length) return false;
+      for (let i = 0; i < input.length; i++) if (p.input[i] !== input[i]) return false;
+      return true;
+    });
+    if (hit >= 0) {
+      const [entry] = this.prepared.splice(hit, 1);
+      this.counters.preparedHits++;
+      this.counters.preparedBytes -= entry.input.length + entry.bytes.length;
+      this.outputBytes += entry.bytes.length;
+      this.counters.peakOutputBytes = Math.max(this.counters.peakOutputBytes, this.outputBytes);
+      s.job = { id, size: 0, result: entry.bytes };
+      return id;
+    }
     const bytes = input.slice();
     s.job = {
       id,
@@ -157,6 +239,10 @@ globalThis.DecodePool = class DecodePool {
       if (index < 0 || s.job) return;
       this.slots.splice(index, 1);
       s.worker.terminate();
+      if (!this.slots.some((slot) => !slot.dead)) {
+        this.prepared.length = 0;
+        this.counters.preparedBytes = 0;
+      }
     }, this.idleMs);
     s.idleTimer.unref?.();
   }
@@ -168,7 +254,7 @@ globalThis.DecodePool = class DecodePool {
     if (result === null) return null;
     this.inputBytes -= size;
     this.outputBytes -= result?.length || 0;
-    this.counters[result ? 'completed' : 'fallbacks']++;
+    if (size) this.counters[result ? 'completed' : 'fallbacks']++;
     s.job = null;
     this.retire(s);
     return result;
@@ -177,6 +263,7 @@ globalThis.DecodePool = class DecodePool {
     const s = this.slots.find((slot) => slot.job?.id === id);
     if (!s) return;
     clearTimeout(s.job.timer);
+    s.job.done?.();
     if (s.job.result === null) {
       // A synchronous wait or a dropped owner cannot accept the reply.
       s.worker.terminate();
