@@ -160,6 +160,54 @@ pub(crate) fn visible_spans(
     })
 }
 
+/// Main camera only. Shadow casters, terrain, UI and viewport worlds keep
+/// their own visibility rules. Use the output height even at reduced scale.
+#[cfg(feature = "projected-size-lab")]
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Footprint {
+    depth: Vec4,
+    units_per_pixel: f32,
+}
+
+#[cfg(feature = "projected-size-lab")]
+impl Footprint {
+    pub(crate) fn new(view_proj: Mat4, height: u32) -> Self {
+        Self {
+            depth: view_proj.row(3),
+            // Keep small previews from dropping whole objects as their targets shrink.
+            units_per_pixel: 2. / (height.max(480) as f32 * view_proj.row(1).truncate().length()),
+        }
+    }
+
+    pub(crate) fn tiny(self, bounds: Aabb) -> bool {
+        let center = bounds.min * 0.5 + bounds.max * 0.5;
+        let radius = (bounds.max - bounds.min).length() * 0.5;
+        let nearest = self.depth.dot(center.extend(1.)) - radius;
+        let cutoff = 1.5 * nearest * self.units_per_pixel;
+        cutoff.is_finite() && radius < cutoff
+    }
+}
+
+#[cfg(all(test, feature = "projected-size-lab"))]
+#[test]
+fn projected_radius_follows_distance_zoom_and_resolution() {
+    let screen = |fov: f32, height| {
+        Footprint::new(
+            Mat4::perspective_rh(fov.to_radians(), 1., 0.1, 10000.),
+            height,
+        )
+    };
+    let at = |z: f32| Aabb {
+        min: Vec3::new(-1., 0., -z),
+        max: Vec3::new(1., 0., -z),
+    };
+    assert!(!screen(90., 1000).tiny(at(0.)));
+    assert!(!screen(90., 1000).tiny(at(330.)));
+    assert!(screen(90., 1000).tiny(at(400.)));
+    assert!(!screen(60., 1000).tiny(at(400.)));
+    assert!(!screen(90., 2000).tiny(at(400.)));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

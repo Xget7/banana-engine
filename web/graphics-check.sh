@@ -22,6 +22,8 @@ build_args=()
 if [ "${REPLAY:-0}" = 1 ]; then build_args+=(--features replay); fi
 if [ "${FIXED_DETAIL:-0}" = 1 ]; then build_args+=(--features fixed-detail-lab); fi
 if [ "${MAPLESS:-0}" = 1 ]; then build_args+=(--features mapless-lab); fi
+if [ "${PROJECTED_SIZE:-0}" = 1 ]; then build_args+=(--features rook-render/projected-size-lab); fi
+if [ "${PREPARED_VISIBILITY:-0}" = 1 ]; then build_args+=(--features rook-render/prepared-visibility-lab); fi
 if [ "${VISIBILITY:-0}" = 1 ]; then build_args+=(--features rook-render/visibility-lab); fi
 if [ "${HIERARCHY:-0}" = 1 ]; then build_args+=(--features rook-render/hierarchy-lab); fi
 if [ "${GPU_DRIVEN:-0}" = 1 ]; then build_args+=(--features rook-render/gpu-driven-lab); fi

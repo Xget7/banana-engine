@@ -198,7 +198,7 @@ impl Renderer {
             .build_draws(
                 (shadow, camera),
                 &view,
-                (margin, view_proj),
+                (margin, view_proj, height),
                 (transparent_runs, &world_gui_runs),
                 highlight_runs,
                 &viewport_runs,
@@ -494,7 +494,7 @@ impl Renderer {
         &mut self,
         (shadow, camera): (Option<ShadowView>, &Camera),
         view: &Frustum,
-        (margin, view_proj): (f32, glam::Mat4),
+        (margin, view_proj, _height): (f32, glam::Mat4, u32),
         (transparent_runs, world_gui): (Vec<TransparentRun>, &WorldRuns),
         highlight_runs: Vec<HighlightRun>,
         viewports: &[(u64, Runs)],
@@ -503,6 +503,10 @@ impl Renderer {
         let detail = DetailView::of(camera);
         let mut shadow_runs = Runs::seen_from(detail);
         let mut main_runs = Runs::seen_from(detail);
+        #[cfg(feature = "projected-size-lab")]
+        {
+            main_runs.footprint = Some(crate::batch::cull::Footprint::new(view_proj, _height));
+        }
         let world = &self.world;
         // The sun's whole view, not just the camera's: a part off screen
         // still shadows what's on it.
@@ -761,15 +765,23 @@ impl Renderer {
         (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
     ) {
         let prepared = cfg!(feature = "prepared-visibility-lab") && source != Source::Opaque;
+        let projected =
+            cfg!(feature = "projected-size-lab") && pipe != Pipe::Shadow && !mesh.terrain;
         let dense = cfg!(feature = "visibility-lab") && mesh.level(0).len() >= 3 * 256;
-        if !(prepared || dense) || pipe == Pipe::OnTop {
+        if !(prepared || dense || projected) || pipe == Pipe::OnTop {
             self.push_draws(runs, pipe, source, mesh, key, run, groups, picked);
             return;
         }
+        #[cfg(feature = "projected-size-lab")]
+        let footprint = runs.footprint.filter(|_| projected);
         let mut hidden = 0;
         for span in visible_spans(run, |at| {
             let b = picked(at).1;
             if !view.sees(b, margin) {
+                return false;
+            }
+            #[cfg(feature = "projected-size-lab")]
+            if footprint.is_some_and(|screen| screen.tiny(b)) {
                 return false;
             }
             let occluded = coverage.is_some_and(|grid| grid.hides(b, margin));

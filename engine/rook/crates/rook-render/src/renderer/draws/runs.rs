@@ -100,6 +100,8 @@ pub(crate) struct Runs {
     /// The camera mesh files' levels of detail are picked for: its
     /// world's (the shadow pass draws the camera's levels too).
     detail: DetailView,
+    #[cfg(feature = "projected-size-lab")]
+    pub(crate) footprint: Option<crate::batch::cull::Footprint>,
 }
 
 impl Runs {
@@ -124,6 +126,8 @@ impl Runs {
             #[cfg(feature = "shadow-cache-lab")]
             animated_shadow: false,
             detail,
+            #[cfg(feature = "projected-size-lab")]
+            footprint: None,
         }
     }
 
