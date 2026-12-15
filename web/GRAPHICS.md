@@ -45,11 +45,11 @@ Check its working directory before reporting a live update.
 
 ## Live
 
-- The installed renderer uses `draw_bg.wasm` at `d492d16598f87357` and `draw.js` at `367f42244dea1c08`.
+- The installed renderer uses `draw_bg.wasm` at `baa9647b4a773a80` and `draw.js` at `fb7cb0b721ab0de2`.
 - The installed simulation uses `browser.wasm` at `ec8598fde45d37c5`.
-- The shared suite log for this pair is `../out/banana/materials-suite.log`.
-- Restore all seven generated files together from `graphics-before-materials/` for rollback.
-  That backup contains simulation `ec8598fde45d37c5` and renderer `ddb5e0489d51432f`.
+- The shared suite log for this pair is `../out/banana/recovery-suite.log`.
+- Restore all seven generated files together from `graphics-before-recovery/` for rollback.
+  That backup contains simulation `ec8598fde45d37c5` and renderer `0e8c6aa1d3ba2844`.
 - The private upload-draining renderer under `../out/render-lab/` is for measurement only.
 
 ## Known gaps
@@ -282,3 +282,43 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Port 4173 was running from a different checkout.
   The [native replay](../docs/web/visibility.md#native-metal-replay) compares backend timings and pixels.
   The [web shader comparison](../docs/web/visibility.md#transparent-material-selection) matched all 72 images on the incomplete recording.
+- 2026-12-15 13:49 ART · Codex · Test the web shader paths at full resolution, expose the rendering device's adapter to the opt-in benchmark and add a full-resolution gameplay option.
+  Coordinating small changes to play.js and perf.js and a possible draw-only installation here.
+  Simulation, packets and other checkouts stay unchanged.
+- 2026-12-15 13:56 ART · Codex · Add an optional launch scale to tab.mjs for the full-resolution benchmark.
+  Emulating 2x after navigation left Chrome's physical content box at 640 x 406.
+- 2026-12-15 14:00 ART · Codex · Extend checks/loading/bench.mjs with WALK=native for camera motion at full render scale and adaptive mesh detail.
+  Installed renderer `2d16ab7b5ed2bde7` and glue `fb7cb0b721ab0de2` with simulation `ec8598fde45d37c5` unchanged.
+  All 27 checks passed in `../out/banana/browser-native-suite.log`.
+  Port 4173 was serving another checkout.
+  All 72 recorded views matched both controls in [browser shader testing](../docs/web/visibility.md#full-resolution-browser-shaders).
+  The [full-resolution benchmark](../docs/web/benchmark.md) reported 160 of 160 measured frames at 1280 x 812 in the 2x display test.
+  Concurrent builds preclude using that run for timing.
+  Windows Direct3D 12 performance remains unverified.
+- 2026-12-15 14:45 ART · Codex · Validate GPU depth filtering, projected mesh detail, transparent foliage and distance shading on the browser walk.
+  Plan a draw-only installation here and append renderer diagnostics to View.stats, leaving simulation and packets unchanged.
+- 2026-12-15 15:11 ART · Codex · Installed `draw_bg.wasm` at `0e8c6aa1d3ba2844` with glue `fb7cb0b721ab0de2` and unchanged simulation `ec8598fde45d37c5`.
+  The intermediate renderer `3776b88e29675a53` darkened distant mapped surfaces and was replaced before the suite.
+  All 27 shared checks passed in `../out/banana/detail-suite.log`.
+  The [interactive detail walk](../docs/web/visibility.md#interactive-detail-in-large-worlds) uses an incomplete asset set.
+  Port 4173 still points at a different checkout.
+- 2026-12-15 15:17 ART · Codex · Installed the adaptive resolution update `baa9647b4a773a80` with unchanged glue `fb7cb0b721ab0de2` and simulation `ec8598fde45d37c5`.
+  All 27 checks passed in `../out/banana/recovery-suite.log`.
+  [Clearview gameplay](../docs/web/visibility.md#clearview-walk-on-apple-m4-pro) averaged 56.94 FPS at full resolution and 58.79 FPS with [adaptive resolution](../docs/web/visibility.md#adaptive-resolution-recovery).
+  These runs had 103 failed requests and visible differences on distant surfaces.
+  Windows performance remains unverified.
+- 2026-12-15 15:37 ART · Codex · Compare the renderer on the running 4173 player with the tested LOD and material build on main.
+  Plan a draw-only installation in the serving checkout after a successful walk, with the existing simulation and UI unchanged.
+  The live player redirects ordinary play to a profile.
+  Move interactive activation into play.js so profiles and imported worlds also use LOD and shaders.
+  The compatibility change on 4173 will keep the existing profile redirect, add-on and editor sources intact.
+- 2026-12-15 15:47 ART · Codex · Installed renderer `baa9647b4a773a80` with `draw.js` at `fb7cb0b721ab0de2` and the play.js startup fix in the checkout serving 4173.
+  Simulation `ec8598fde45d37c5` is unchanged.
+  The server returned matching bytes for all four files.
+  All 27 browser checks passed in that checkout (`../out/banana/lod-suite.log`).
+  Its rollback is the seven generated files and play.js in `graphics-before-lod/`.
+  The first offline profile walk lacked 1,332 of 3,069 asset jobs, so its timing is not representative of the full world.
+- 2026-12-15 15:49 ART · Codex · Repeated the profile walk with the main replay cache and missing profile responses from the serving checkout.
+  The offline run `lod-profile-pair` still lacked 101 of 3,225 asset jobs.
+  On Apple M4 Pro in Chrome, the 1280 × 813 walk averaged 58.21 FPS at full scale with a 22.8 ms p95 submission gap.
+  The last frame had 3,215 mesh proxies, 12,982 instances using the distant shader and 706 camera occlusion rejections.

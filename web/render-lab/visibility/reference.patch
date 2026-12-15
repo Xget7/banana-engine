@@ -13,12 +13,10 @@
      }
 --- a/engine/rook/crates/rook-render/src/renderer/draws/runs.rs
 +++ b/engine/rook/crates/rook-render/src/renderer/draws/runs.rs
-@@ -108,5 +108,5 @@
-     #[cfg(feature = "distance-proxy-lab")]
--    pub(crate) fn enable_proxies(&mut self, studs_per_pixel: f32) {
+@@ -115,4 +115,4 @@
+         }
 -        self.detail.proxy_ratio_squared =
 -            Some(crate::mesh::proxy::diagonal_ratio_squared(studs_per_pixel));
-+    pub(crate) fn enable_proxies(&mut self, _studs_per_pixel: f32) {
-+        // Use the authored mesh levels even at the horizon.
++        let _ = studs_per_pixel;
 +        self.detail.proxy_ratio_squared = None;
      }

@@ -16,7 +16,25 @@ use crate::renderer::passes::transparent::TransparentRun;
 /// of the target's width and height.
 pub(crate) const MIN_RENDER_SCALE: f32 = 0.25;
 
+// Amortize the coverage grid and extra per-slot work on large worlds.
+const LARGE_WORLD_ENTRIES: usize = 10_000;
+
 impl Renderer {
+    /// Use screen-space mesh and material detail in the main world. The
+    /// setting is separate from render scale and never changes viewport UI.
+    #[cfg(feature = "web-detail")]
+    pub fn set_web_detail(&mut self, active: bool) {
+        self.web_detail = active;
+    }
+
+    #[cfg(feature = "projected-size-lab")]
+    pub(in crate::renderer) fn distance_detail(&self) -> bool {
+        #[cfg(feature = "web-detail")]
+        return self.web_detail && self.world.entries > LARGE_WORLD_ENTRIES;
+        #[cfg(not(feature = "web-detail"))]
+        true
+    }
+
     /// Cumulative (reused, redrawn) shadow maps in the cache experiment.
     /// Frames without a shadow map contribute to neither counter.
     pub fn shadow_cache_counts(&self) -> (u64, u64) {
@@ -169,9 +187,12 @@ impl Renderer {
             self.shadow_cache.invalidate();
         }
         #[cfg(feature = "distance-proxy-lab")]
-        self.world
-            .transparent
-            .set_screen(crate::batch::cull::Footprint::new(view_proj, height));
+        {
+            let screen = self
+                .distance_detail()
+                .then(|| crate::batch::cull::Footprint::new(view_proj, height));
+            self.world.transparent.set_screen(screen);
+        }
         let transparent_runs = {
             profiling::scope!("upload instances");
             self.upload_instances(&mut encoder, camera, &view, margin)
@@ -508,7 +529,7 @@ impl Renderer {
         let mut shadow_runs = Runs::seen_from(detail);
         let mut main_runs = Runs::seen_from(detail);
         #[cfg(feature = "projected-size-lab")]
-        {
+        if self.distance_detail() {
             #[cfg(feature = "distance-proxy-lab")]
             {
                 main_runs.enable_proxies(super::viewports::pixel_studs(camera, _height));
@@ -566,18 +587,19 @@ impl Renderer {
         let instances =
             (world.transparent.picks().iter().zip(distances)).map(|(&(_, w), &d)| (w, d));
         let places = (self.cuts).places(view_proj, margin, instances, &among);
-        let coverage = (cfg!(feature = "visibility-lab") && world.entries > 10_000).then(|| {
-            // Never use a block the camera's size filter can omit.
-            #[cfg(feature = "projected-size-lab")]
-            let draws = |bounds| {
-                !main_runs
-                    .footprint
-                    .is_some_and(|screen| screen.tiny(bounds))
-            };
-            #[cfg(not(feature = "projected-size-lab"))]
-            let draws = |_| true;
-            Coverage::build(&world.opaque, &seen, view_proj, draws)
-        });
+        let coverage = (cfg!(feature = "visibility-lab") && world.entries > LARGE_WORLD_ENTRIES)
+            .then(|| {
+                // Never use a block the camera's size filter can omit.
+                #[cfg(feature = "projected-size-lab")]
+                let draws = |bounds| {
+                    !main_runs
+                        .footprint
+                        .is_some_and(|screen| screen.tiny(bounds))
+                };
+                #[cfg(not(feature = "projected-size-lab"))]
+                let draws = |_| true;
+                Coverage::build(&world.opaque, &seen, view_proj, draws)
+            });
         let seen = (seen, layers_seen);
         self.push_world(
             world,
@@ -587,6 +609,10 @@ impl Renderer {
             transparent_runs,
             &places,
         );
+        #[cfg(feature = "gpu-driven-lab")]
+        {
+            main_runs.coverage = coverage;
+        }
         let mut mask_runs = Runs::seen_from(detail);
         for (key, on_top, instances) in highlight_runs {
             let Some(mesh) = self.meshes.get(&key.shape) else {

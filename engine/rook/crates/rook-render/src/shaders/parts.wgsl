@@ -23,7 +23,7 @@ import package::images::{
     sample_image, image_size, sample_map, sample_taps, normal_taps, IMAGE, COLOR_MAP, ROUGHNESS_MAP,
     METALNESS_MAP, DETAIL_NORMAL_MAP,
 };
-import package::lighting::{shade, shade_pbr, shade_glass, glass_vertex, fog_units};
+import package::lighting::{shade, shade_pbr, shade_glass, glass_vertex, fog_units, distant_light};
 import package::tone::{albedo_units, frame, frame_of, linear_to_srgb, srgb_to_linear};
 import package::terrain::{
     terrain_motion, terrain_position, terrain_share, water_surface, recolor, blade_surface,
@@ -309,7 +309,7 @@ const MESH_UV: u32 = 4u;
 
 @fragment
 fn fs_opaque_part(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-    return shade_surface(in, front, INSTANCE_PATTERN, false);
+    return shade_surface(in, front, INSTANCE_PATTERN, false, false);
 }
 
 @if(tiled_transparency)
@@ -347,10 +347,30 @@ fn fs_wang(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
 // Transparency 0, 0.02, 0.1 and 0.5), and on adornments drawn without
 // light (an ImageHandleAdornment's image; Inference).
 fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
-    return shade_surface(in, front, pattern_hint, true);
+    return shade_surface(in, front, pattern_hint, true, false);
 }
 
-fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool) -> vec4<f32> {
+// Keep the choice constant over the draw. The distant pipeline drops
+// detail maps and sharp reflections, preserving color and alpha rules.
+@if(web_detail)
+@fragment
+fn fs_distant(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_surface(in, front, INSTANCE_PATTERN, false, true);
+}
+
+@if(web_detail)
+@fragment
+fn fs_distant_tiled(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_surface(in, front, 0u, false, true);
+}
+
+@if(web_detail)
+@fragment
+fn fs_distant_uv(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_surface(in, front, MESH_UV, false, true);
+}
+
+fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool, distant: bool) -> vec4<f32> {
     let image = sample_image(in.images, in.uv);
     var albedo = in.color.rgb * image.rgb;
     let face = face_at(in);
@@ -388,6 +408,11 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
         duv_x = terrain_position(dp_x, in.normal, cube) / tile;
         duv_y = terrain_position(dp_y, in.normal, cube) / tile;
     }
+    // The two specialized distant entries blend without writing depth.
+    // Texture gradients must be computed before this divergent exit.
+    if distant && !general && in.color.a < 1.0 && image.a == 0.0 {
+        return vec4(0.0);
+    }
     if terrain && (packed & TERRAIN_WATER) != 0u {
         return water_surface(in, dp_x, dp_y);
     }
@@ -399,7 +424,7 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
     var taps = one_tap(uv);
     if terrain {
         taps = terrain_taps(planar, max(in.tile.x, 1e-3), in.tile.z, in.tile.w);
-    } else if !on_uv {
+    } else if !on_uv && !distant {
         let pattern = select(pattern_hint, (in.flags >> PATTERN_SHIFT) & 3u, general);
         taps = tile_taps(uv, pattern);
     }
@@ -438,7 +463,7 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
     } else if mapped {
         albedo *= sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y).rgb;
     }
-    if mapped {
+    if mapped && !distant {
         roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
         metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
         var t = normal_taps(in.images, taps, duv_x, duv_y);
@@ -475,6 +500,10 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
             albedo_units(albedo), in.world, normal, roughness, in.material.x, in.color.a, in.glass,
         );
         return vec4(frame(lit.rgb), lit.a);
+    }
+    if distant {
+        if !general && alpha == 0.0 { return vec4(0.0); }
+        return vec4(frame(distant_light(albedo_units(albedo), in.world, normal)), alpha);
     }
     let lit = shade_pbr(albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x);
     var out = frame(lit);

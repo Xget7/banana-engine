@@ -15,7 +15,7 @@
 @@ -162,15 +157,6 @@
      let reference = p.z + g.shadow.z;
      let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
--    if g.shadow.x == 0.0 {
+-    if distant || g.shadow.x == 0.0 {
 -        return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
 -    }
 -    var lit = 0.0;
@@ -60,7 +60,7 @@
 -    var taps = one_tap(uv);
 -    if terrain {
 -        taps = terrain_taps(planar, max(in.tile.x, 1e-3), in.tile.z, in.tile.w);
--    } else if !on_uv {
+-    } else if !on_uv && !distant {
 -        let pattern = select(pattern_hint, (in.flags >> PATTERN_SHIFT) & 3u, general);
 -        taps = tile_taps(uv, pattern);
 -    }
@@ -98,7 +98,7 @@
      } else if mapped {
 -        albedo *= sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y).rgb;
 -    }
--    if mapped {
+-    if mapped && !distant {
 -        roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
 -        metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
 -        var t = normal_taps(in.images, taps, duv_x, duv_y);
@@ -115,7 +115,7 @@
      }
      if general && surface_bits(in) != 0u && !on_uv && !terrain {
 @@ -457,5 +434,5 @@
-         return vec4(frame(lit.rgb), lit.a);
+         return vec4(frame(distant_light(albedo_units(albedo), in.world, normal)), alpha);
      }
 -    let lit = shade_pbr(albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x);
 +    let lit = shade(albedo_units(albedo), in.world, normal);

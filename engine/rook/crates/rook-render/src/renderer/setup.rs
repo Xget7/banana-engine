@@ -220,6 +220,8 @@ impl Renderer {
             draw_counts: DrawCounts::default(),
             timer: None,
             record_time: Default::default(),
+            #[cfg(feature = "web-detail")]
+            web_detail: false,
             stage_times: StageTimes::default(),
             render_scale: 1.0,
             scene_size: (0, 0),

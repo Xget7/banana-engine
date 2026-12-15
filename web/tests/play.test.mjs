@@ -29,7 +29,7 @@ beforeEach(() => {
 
 async function open(
   query,
-  { stepMs = 2, drawMs = 2, firstMs = 0, backlogged = () => false, onDraw } = {},
+  { stepMs = 2, drawMs = 2, firstMs = 0, backlogged = () => false, onDraw, user, place } = {},
 ) {
   clock = 1000;
   // What happened, in order: `ask`, `input` and `draw` (or `stage`), each with the game step it belongs to.
@@ -111,6 +111,7 @@ async function open(
     fetch: async () => ({ json: async () => ({}) }),
     fakeView: {
       resize() {},
+      enable_interactive: mock.fn(),
       stats: () => 'parts 1 meshes 1 lights 1',
       camera: () => [0, 0, 0],
       backlogged,
@@ -146,7 +147,7 @@ async function open(
       trips.push({ asked: clock });
     },
   };
-  await play(worker, {}, (report) => reports.push(report), '?' + query);
+  await play(worker, {}, (report) => reports.push(report), '?' + query, user, place);
   // Runs the page's events in order of time for `ms`; one that comes while the page is busy waits for it.
   const run = async (ms) => {
     const end = clock + ms;
@@ -191,6 +192,30 @@ const attributed = (game) => {
   if (atReady)
     assert.equal(game.of('draw').find(({ step }) => step === atReady.step)?.done, readyMs);
 };
+
+test('ordinary play enables interactive rendering for profiles and places without an add-on', async () => {
+  for (const [query, identity, sharp] of [
+    ['play', {}, false],
+    ['play', { user: '123' }, false],
+    ['play&nativeResolution', { place: '456' }, false],
+    ['play&sharp', { user: '123', place: '456' }, true],
+  ]) {
+    await open(query, identity);
+    const calls = globalThis.fakeView.enable_interactive.mock.calls;
+    assert.deepEqual(
+      calls.map((call) => call.arguments),
+      [[sharp]],
+      query,
+    );
+  }
+});
+
+test('baking, GPU tests and paced captures keep the controlled render path', async () => {
+  for (const query of ['play&bake', 'play-gpu', 'play-paced-look&fill']) {
+    await open(query);
+    assert.equal(globalThis.fakeView.enable_interactive.mock.callCount(), 0, query);
+  }
+});
 
 test('play accepts movement without a controls hint at startup or after loading', async () => {
   const game = await open('play');

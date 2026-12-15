@@ -149,6 +149,10 @@ const SUN_SHADOWED: f32 = 0.03;
 // comparison samples (each one filtered 2x2 by the sampler), fading out
 // towards the edge of the shadowed distance; or through the voxels.
 fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
+    return filtered_sun(world, n, false);
+}
+
+fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
     let reach = g.shadow.w;
     if reach == 0.0 {
         if light_volume.sun.x != 0.0 {
@@ -161,9 +165,13 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
     if any(uv < vec2(0.0)) || any(uv > vec2(1.0)) || p.z > 1.0 {
         return 1.0;
     }
+    // No shadow lookup can contribute past the end of the fade.
+    if distant && distance(world, g.camera_pos.xyz) >= reach {
+        return 1.0;
+    }
     let reference = p.z + g.shadow.z;
     let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
-    if g.shadow.x == 0.0 {
+    if distant || g.shadow.x == 0.0 {
         return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
     }
     var lit = 0.0;
@@ -246,6 +254,28 @@ fn diffuse_light(albedo: vec3<f32>, world: vec3<f32>, n: vec3<f32>, sun: vec3<f3
     let covered = sky_covered();
     let sky = mix(covered, sky_light(n), sky_visibility(world, normalize(n)));
     return albedo * (a * a + sky + local_light(world, n) + sun);
+}
+
+// One trilinear volume read supplies local RGB and sky visibility at
+// the same position. Keep the original direct light, shadow and fog.
+fn distant_light(albedo: vec3<f32>, world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
+    let n = normalize(normal);
+    var voxel = vec4(0.0, 0.0, 0.0, 1.0);
+    if light_volume.origin.w != 0.0 || light_volume.size.w != 0.0 {
+        let at = volume_at(world + n * VOXEL_OFFSET);
+        let v = textureSampleLevel(light_voxels, light_sampler, at.xyz, 0.0);
+        voxel = vec4(select(vec3(0.0), v.rgb, at.w > 0.0 && light_volume.origin.w != 0.0),
+            select(1.0, v.a, at.w > 0.0 && light_volume.size.w != 0.0));
+    }
+    let a = ambient_color();
+    let sky = mix(sky_covered(), sky_light(n), voxel.a);
+    let cosine = max(dot(n, g.sun_dir.xyz), 0.0);
+    let sun = g.sun_color.rgb * cosine * filtered_sun(world, n, true);
+    // Use the dielectric base reflectance from shade_pbr. A mapped
+    // material's metalness input is a multiplier, not a measured value.
+    // Using it without the map would turn foliage into solid metal.
+    let reflected = mix(sky_covered(), sky, voxel.a) * 0.04 * g.sky_horizon.w;
+    return fog_units(albedo * (a * a + sky + voxel.rgb + sun) + reflected, world);
 }
 
 // Sun, ambient and fog on an albedo, without highlights (decals), in

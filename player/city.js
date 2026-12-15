@@ -14,8 +14,6 @@ export function attach({ view, audio, query, user, place, ready }) {
   }
   const local = !user && !place && !query.includes('gpu');
   const bake = local && query.includes('bake');
-  if (local && !bake && !query.includes('paced'))
-    view.enable_interactive?.(new URLSearchParams(query).has('sharp'));
   if (local && !bake && query.includes('opening')) {
     fetch('opening')
       .then((r) => (r.status === 200 ? r.arrayBuffer() : null))

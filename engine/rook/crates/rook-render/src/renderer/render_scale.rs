@@ -28,6 +28,13 @@ const OVER: f32 = 0.85;
 const ROOM: f32 = 0.65;
 const CALM_WINDOWS: u8 = 4;
 
+// A large scene has fixed geometry and shadow costs. After two seconds
+// below 80% of budget, try the next scale directly. Rate-limit retries
+// at each boundary to avoid cycling when the larger image is too slow.
+const PROBE_ROOM: f32 = 0.80;
+const PROBE_OVER: f32 = 0.92;
+const RETRY_WINDOWS: u8 = 60;
+
 /// A frame longer than this isn't the GPU's pace (a tab in the
 /// background, a stall) and is left out.
 const LONGEST_MS: f32 = 250.0;
@@ -40,6 +47,8 @@ pub(crate) struct Governor {
     window: Vec<f32>,
     /// Windows in a row with room for the next step up.
     calm: u8,
+    probe: bool,
+    retry: [u8; STEPS.len()],
     /// The last window's median GPU frame.
     median: Option<f32>,
 }
@@ -53,6 +62,8 @@ impl Governor {
             budget,
             window: Vec::with_capacity(WINDOW),
             calm: 0,
+            probe: false,
+            retry: [0; STEPS.len()],
             median: None,
         }
     }
@@ -69,8 +80,23 @@ impl Governor {
         self.window.sort_by(f32::total_cmp);
         let median = self.window[WINDOW / 2];
         self.window.clear();
-        self.median = Some(median);
-        if median > OVER * self.budget {
+        let previous = self.median.replace(median);
+        if self.probe {
+            for remaining in &mut self.retry {
+                *remaining = remaining.saturating_sub(1);
+            }
+        }
+        // Fixed costs can take most of a frame even at half resolution.
+        // Drop immediately on a missed budget, but require two consecutive
+        // busy windows for a preemptive reduction in interactive worlds.
+        let overloaded = if self.probe {
+            median > self.budget
+                || (median > PROBE_OVER * self.budget
+                    && previous.is_some_and(|ms| ms > PROBE_OVER * self.budget))
+        } else {
+            median > OVER * self.budget
+        };
+        if overloaded {
             self.step = (self.step + 1).min(STEPS.len() - 1);
             self.calm = 0;
             return;
@@ -79,9 +105,14 @@ impl Governor {
             return;
         };
         let pixels = (STEPS[up] / STEPS[self.step]).powi(2);
-        if median * pixels < ROOM * self.budget {
+        let fits = median * pixels < ROOM * self.budget;
+        let try_larger = self.probe && self.retry[up] == 0 && median < PROBE_ROOM * self.budget;
+        if fits || try_larger {
             self.calm += 1;
             if self.calm == CALM_WINDOWS {
+                if !fits {
+                    self.retry[up] = RETRY_WINDOWS;
+                }
                 self.step = up;
                 self.calm = 0;
             }
@@ -113,10 +144,18 @@ impl Renderer {
         if self.scale_governor.is_none() {
             self.frame_clock = FrameClock::new(&self.device, &self.queue);
         }
+        #[cfg(feature = "web-detail")]
+        let probe = self.distance_detail();
         let governor = self
             .scale_governor
             .get_or_insert_with(|| Governor::new(budget));
         governor.budget = budget;
+        #[cfg(feature = "web-detail")]
+        if governor.probe != probe {
+            governor.probe = probe;
+            governor.calm = 0;
+            governor.retry.fill(0);
+        }
         if let Some(clock) = &mut self.frame_clock {
             for ms in clock.finished(&self.device, &self.queue) {
                 governor.sample(ms);
@@ -186,6 +225,35 @@ mod tests {
         assert_eq!(g.scale(), STEPS[1]);
         run(&mut g, 6.0, 1);
         assert_eq!(g.scale(), 1.0);
+    }
+
+    #[test]
+    fn probes_recover_fixed_cost_views_without_oscillating() {
+        let mut g = Governor::new(BUDGET);
+        g.probe = true;
+        run(&mut g, 20., 3);
+        run(&mut g, 12., CALM_WINDOWS as usize - 1);
+        assert_eq!(g.scale(), STEPS[3]);
+        run(&mut g, 12., 1);
+        assert_eq!(g.scale(), STEPS[2]);
+        run(&mut g, 14., 10);
+        assert_eq!(g.scale(), STEPS[2]);
+        run(&mut g, 16., 1);
+        assert_eq!(g.scale(), STEPS[2]);
+        run(&mut g, 16., 1);
+        assert_eq!(g.scale(), STEPS[3]);
+        run(&mut g, 12., 20);
+        assert_eq!(
+            g.scale(),
+            STEPS[3],
+            "do not immediately retry the failed step"
+        );
+        run(&mut g, 5., CALM_WINDOWS as usize);
+        assert_eq!(
+            g.scale(),
+            STEPS[2],
+            "a cheaper view can still recover immediately"
+        );
     }
 
     #[test]

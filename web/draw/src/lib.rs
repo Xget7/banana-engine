@@ -273,6 +273,9 @@ impl View {
             format: Some(self.format),
             ..Default::default()
         });
+        #[cfg(feature = "web-detail")]
+        self.renderer
+            .set_web_detail(cfg!(feature = "replay") || (self.interactive && !self.sharp));
         // Private walking trials keep the normal upload and queue budgets.
         #[cfg(not(any(feature = "replay", feature = "fixed-detail-lab")))]
         self.renderer.adapt_web_detail();
@@ -432,6 +435,16 @@ impl View {
         #[cfg(feature = "distance-proxy-lab")]
         let stats = {
             let mut stats = stats;
+            #[cfg(feature = "web-detail")]
+            {
+                use std::fmt::Write;
+                write!(
+                    &mut stats,
+                    " distantInstances {}",
+                    draws.main.distant_instances
+                )
+                .unwrap();
+            }
             let n = self.cpu_samples.len();
             if n > 0 {
                 use std::fmt::Write;

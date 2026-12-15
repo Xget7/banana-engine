@@ -33,11 +33,48 @@ struct Views {
     camera_start: u32,
     end: u32,
     margin: f32,
+    has_grid: u32,
+    clip: mat4x4<f32>,
+    mips: array<vec4<u32>, 9>,
 }
 
 @group(0) @binding(0) var<uniform> views: Views;
 @group(0) @binding(1) var<storage, read> slots: array<Slot>;
 @group(0) @binding(2) var<storage, read_write> draws: array<Draw>;
+
+@group(0) @binding(3) var<storage, read> depths: array<f32>;
+
+// Clip-space interval arithmetic encloses the entire box. Divide by both
+// depth extremes because either can be the outer edge on either side of zero.
+// An uncovered child is +infinity, so extra area in the four parents can
+// only keep a draw. The camera and the tile builder share positive Y up.
+fn hidden(centre: vec3<f32>, extent: vec3<f32>) -> bool {
+    let m = views.clip;
+    let c = m * vec4(centre, 1.0);
+    let e = abs(m[0]) * extent.x + abs(m[1]) * extent.y + abs(m[2]) * extent.z;
+    let near = c.w - e.w;
+    if !(near > 1.0 && c.z + e.z < near) { return false; }
+    let far = c.w + e.w;
+    let lo = c.xy - e.xy;
+    let hi = c.xy + e.xy;
+    let half_grid = vec2<f32>(views.mips[0].xy) * 0.5;
+    let lower = half_grid * (1.0 + min(lo / near, lo / far)) - 0.01;
+    let upper = half_grid * (1.0 + max(hi / near, hi / far)) + 0.01;
+    let edge = half_grid * 2.0 - 1.0;
+    let a = vec2<u32>(clamp(lower, vec2(0.0), edge));
+    let b = vec2<u32>(clamp(upper, vec2(0.0), edge));
+    let span = max(b.x - a.x, b.y - a.y);
+    // ceil(log2(span + 1)) with no floating-point rounding at powers of two.
+    let level = 32u - countLeadingZeros(span);
+    let mip = views.mips[level];
+    let first = a >> vec2(level);
+    let last = b >> vec2(level);
+    let y0 = mip.z + first.y * mip.x;
+    let y1 = mip.z + last.y * mip.x;
+    let front = near - max(1.0, near * 1e-4);
+    return depths[y0 + first.x] < front && depths[y0 + last.x] < front
+        && depths[y1 + first.x] < front && depths[y1 + last.x] < front;
+}
 
 fn triple(a: array<f32, 3>) -> vec3<f32> {
     return vec3(a[0], a[1], a[2]);
@@ -72,13 +109,14 @@ fn outside(i: u32, shadow: bool) -> bool {
             return true;
         }
     }
-    return false;
+    return !shadow && views.has_grid != 0u && hidden(centre, extent);
 }
 
 @compute @workgroup_size(64)
 fn trim(@builtin(global_invocation_id) id: vec3<u32>) {
     let draw = id.x;
-    if draw >= views.end || draws[draw].indices < 3u * 256u {
+    if draw >= views.end || (draws[draw].indices < 3u * 256u
+        && (views.has_grid == 0u || draw < views.camera_start)) {
         return;
     }
     let shadow = draw < views.camera_start;

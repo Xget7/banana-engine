@@ -9,7 +9,7 @@
 +    let depth = dot(in.view, vec3(m[0].w, m[1].w, m[2].w));
 +    let footprint = depth * g.fog_range.w;
 +    let detail = select(1.0 - smoothstep(0.25, 0.45, footprint), 1.0, terrain);
-     if mapped {
+     if mapped && !distant {
          roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
          metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
 +    }
@@ -32,7 +32,7 @@
      }
      let reference = p.z + g.shadow.z;
 -    let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
--    if g.shadow.x == 0.0 {
+-    if distant || g.shadow.x == 0.0 {
 +    let radial = distance(world, g.camera_pos.xyz);
 +    if radial >= reach {
 +        return 1.0;
@@ -41,7 +41,7 @@
 +    // Keep the center comparison filtered and shrink the kernel smoothly.
 +    let footprint = radial * g.fog_range.w;
 +    let spread = 1.0 - smoothstep(0.27, 0.41, footprint);
-+    if g.shadow.x == 0.0 || spread == 0.0 {
++    if distant || g.shadow.x == 0.0 || spread == 0.0 {
          return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
      }
 @@ -168,5 +175,5 @@

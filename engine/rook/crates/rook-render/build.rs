@@ -51,6 +51,9 @@ fn main() {
         {
             let mut options = CompileOptions::default();
             options.features.set("image_table", table);
+            options
+                .features
+                .set("web_detail", cfg!(feature = "web-detail"));
             options.features.set(
                 "tiled_transparency",
                 cfg!(feature = "tiled-transparency-lab"),

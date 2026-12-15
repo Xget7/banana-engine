@@ -228,10 +228,10 @@ pub(crate) struct TransparentParts {
 
 impl TransparentParts {
     #[cfg(feature = "distance-proxy-lab")]
-    pub(crate) fn set_screen(&mut self, screen: crate::batch::cull::Footprint) {
-        if self.screen != Some(screen) {
+    pub(crate) fn set_screen(&mut self, screen: Option<crate::batch::cull::Footprint>) {
+        if self.screen != screen {
             self.drawn_for = None;
-            self.screen = Some(screen);
+            self.screen = screen;
         }
     }
 
@@ -585,6 +585,24 @@ mod tests {
     use glam::Mat3;
 
     use super::*;
+
+    #[cfg(feature = "distance-proxy-lab")]
+    #[test]
+    fn resolution_and_quality_changes_invalidate_cached_visibility() {
+        let mut parts = TransparentParts::default();
+        let projection = Camera::look_at(Vec3::ZERO, Vec3::NEG_Z).view_projection(1.);
+        let screen = |height| Some(crate::batch::cull::Footprint::new(projection, height));
+        let previous = || Some((Frustum::of(projection), Vec3::ZERO, 0.));
+        parts.set_screen(screen(800));
+        parts.drawn_for = previous();
+        parts.set_screen(screen(800));
+        assert!(parts.drawn_for.is_some());
+        parts.set_screen(screen(1600));
+        assert!(parts.drawn_for.is_none());
+        parts.drawn_for = previous();
+        parts.set_screen(None);
+        assert!(parts.drawn_for.is_none());
+    }
 
     #[cfg(feature = "mapless-lab")]
     #[test]

@@ -1,5 +1,7 @@
 use wesl_core::include_wesl;
 
+#[cfg(feature = "web-detail")]
+use super::draws::runs::Distant;
 use super::*;
 
 // Indexed by the same TilePattern values as the GPU instance flags.
@@ -45,6 +47,8 @@ pub(crate) struct BindLayouts<'a> {
 /// front (`docs/behavior/meshes/double-sided.md`).
 #[derive(Debug)]
 pub(crate) struct Surfaces {
+    #[cfg(feature = "web-detail")]
+    pub(crate) distant: [wgpu::RenderPipeline; 4],
     pub(crate) opaque_part: Option<wgpu::RenderPipeline>,
     pub(crate) opaque: wgpu::RenderPipeline,
     pub(crate) mapless: Option<wgpu::RenderPipeline>,
@@ -302,6 +306,20 @@ impl Pipelines {
             once.clone(),
         );
         let surfaces = |cull| Surfaces {
+            #[cfg(feature = "web-detail")]
+            distant: Distant::ALL.map(|variant| {
+                let blend = variant != Distant::Opaque;
+                make_faces(
+                    cull,
+                    "rook distant",
+                    variant.shader(),
+                    blend.then_some(wgpu::BlendState::ALPHA_BLENDING),
+                    !blend,
+                    wgpu::CompareFunction::Greater,
+                    Default::default(),
+                    Default::default(),
+                )
+            }),
             // Reverse Z: nearer is greater.
             opaque_part: cfg!(feature = "opaque-part-lab").then(|| {
                 make_faces(
@@ -602,6 +620,20 @@ mod tests {
                         entry("vs_main").function.result.as_ref().unwrap().ty
                     );
                 }
+            }
+            #[cfg(feature = "web-detail")]
+            for (index, variant) in Distant::ALL.into_iter().enumerate() {
+                assert_eq!(variant as usize, index);
+                let shader = variant.shader();
+                assert_eq!(
+                    entry(shader).function.arguments[0].ty,
+                    entry(vertex_for(shader))
+                        .function
+                        .result
+                        .as_ref()
+                        .unwrap()
+                        .ty
+                );
             }
             let compact = cfg!(feature = "compact-transparency-lab");
             assert_eq!(

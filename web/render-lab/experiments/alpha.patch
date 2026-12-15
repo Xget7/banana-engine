@@ -13,8 +13,8 @@
 +++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
 @@ -310,3 +310,3 @@
  fn fs_opaque_part(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
--    return shade_surface(in, front, INSTANCE_PATTERN, false);
-+    return shade_surface(in, front, INSTANCE_PATTERN, false, false);
+-    return shade_surface(in, front, INSTANCE_PATTERN, false, false);
++    return shade_surface(in, front, INSTANCE_PATTERN, false, false, false);
  }
 @@ -317,3 +317,3 @@
  fn fs_mesh_uv(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
@@ -46,15 +46,32 @@
 -    return shade_part(in, front, PATTERN_WANG);
 +    return shade_part(in, front, PATTERN_WANG, true);
  }
-@@ -348,6 +353,6 @@
+@@ -348,4 +353,4 @@
 -fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
--    return shade_surface(in, front, pattern_hint, true);
+-    return shade_surface(in, front, pattern_hint, true, false);
 +fn shade_part(in: VertexOut, front: bool, pattern_hint: u32, blended: bool) -> vec4<f32> {
-+    return shade_surface(in, front, pattern_hint, true, blended);
++    return shade_surface(in, front, pattern_hint, true, false, blended);
  }
 
--fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool) -> vec4<f32> {
-+fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool, blended: bool) -> vec4<f32> {
+@@ -356,3 +361,3 @@
+ fn fs_distant(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_surface(in, front, INSTANCE_PATTERN, false, true);
++    return shade_surface(in, front, INSTANCE_PATTERN, false, true, false);
+ }
+@@ -362,3 +367,3 @@
+ fn fs_distant_tiled(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_surface(in, front, 0u, false, true);
++    return shade_surface(in, front, 0u, false, true, false);
+ }
+@@ -368,3 +373,3 @@
+ fn fs_distant_uv(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_surface(in, front, MESH_UV, false, true);
++    return shade_surface(in, front, MESH_UV, false, true, false);
+ }
+@@ -372,3 +377,3 @@
+
+-fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool, distant: bool) -> vec4<f32> {
++fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: bool, distant: bool, blended: bool) -> vec4<f32> {
      let image = sample_image(in.images, in.uv);
 @@ -455,2 +460,7 @@
      }
