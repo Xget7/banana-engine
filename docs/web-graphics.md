@@ -89,5 +89,5 @@ It excludes off-camera geometry skipped by culling and savings from terrain ring
 The page draw time measures CPU work through submission.
 It does not measure GPU execution.
 
-See [Studio model imports](studio-models.md) for file loading, compatibility diagnostics and tests.
+See [Studio model imports](editor/studio-models.md) for file loading, compatibility diagnostics and tests.
 For startup, crew and editor tests, see the [BananaEngine player](../player/README.md).

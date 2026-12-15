@@ -5,8 +5,8 @@
 | Surface | First read | Second read | Supporting detail |
 | --- | --- | --- | --- |
 | Editor | World and centered build prompt | Project and active workers | Session and key hints |
-| Worker row | Quest title or recipe | Builder and quest ID | Current step, progress and pause state |
-| Build in progress | Quest name and worker | Description and recipe steps | Pause and cancel |
+| Worker row | Quest title or build type | Builder and quest ID | Current step, progress and pause state |
+| Build in progress | Quest name and worker | Description and construction steps | Pause and cancel |
 | Ready plan | Miniature above its owner | Title, Test, Edit and Accept | Expand the title for notes, steps and Reject |
 | Quest board | One page heading and add action | Stage names and counts | Filters, view switch and examples |
 | Quest card | Title | Owner and progress | Live state and action menu |

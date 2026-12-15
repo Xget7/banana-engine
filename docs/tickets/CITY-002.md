@@ -1,4 +1,7 @@
-# CITY-002 — Local crew inference and native review
+# CITY-002 · Local crew inference and native review
+
+Historical implementation record.
+Use the [control setup](../../control/README.md) for the current service.
 
 The BananaEngine add-on runs on port 4173.
 The default command parser works offline.

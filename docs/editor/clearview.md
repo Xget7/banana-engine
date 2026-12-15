@@ -13,10 +13,10 @@ See [DESIGN.md](../../DESIGN.md) for layout and typography.
 The local parser handles street lights, benches, trees and paths.
 Point (Q) selects one flat surface.
 Many (M) selects two sites at least eight studs apart.
-Click them in assignment order, then enter one recipe to repeat or two joined by “and”.
+Click them in assignment order, then enter one build type to repeat or two joined by “and”.
 Both builders must be free for Many.
 Clear or Escape discards the selection.
-The cyan outlines follow the actual recipe geometry.
+The cyan outlines follow the generated part geometry.
 TweenService fades in the plan in layers, then settles each new solid piece into place.
 The active edge pulses and builders lower their tools on pause or present the work at review.
 When a build is ready, look for a miniature above its owner.

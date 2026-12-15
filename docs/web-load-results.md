@@ -1,93 +1,55 @@
-# BananaEngine · Decisión de carga web
+# Clearview loading experiment
 
-**Mantener la aceleración como experimento.**
-En Chrome la mediana hasta retirar la pantalla bajó de 54,4 a 29,2 s.
-La variante rápida terminó con entre 6 y 8 trabajos fallidos adicionales al abrir.
-La identidad de todos los objetos quedó sin verificar.
-Se conserva el camino serie por defecto.
+**Decision on 2026-12-14** · Keep serial loading as the default.
+The accelerated configuration reduced median dismissal time from 54.36 to 29.19 seconds but added six to eight failed jobs at opening.
+Object preservation remained unverified.
+The [acceptance criteria](web/loading-criteria.md) required both speed and preservation.
 
-La señal de carga y la advertencia sí se habilitan.
-El criterio cuenta los trabajos solicitados por Rook después de agrupar tickets.
-Un trabajo puede generar varias solicitudes HTTP.
-Espera 30 pasos de simulación con la cola vacía y sin nuevas solicitudes, más otro envío del render.
-Si más tarde un script pide recursos, los contadores siguen activos sin reabrir la pantalla.
-Tras 15 s desde el primer frame se puede entrar voluntariamente con contenido parcial.
-Eso no marca el juego como listo.
-Un fallo o cancelación deja visible una advertencia.
+[Loading architecture](web/loading.md) · [Versioned packs](web/world-packs.md) · [Current build and rollback](../web/GRAPHICS.md#live)
 
-## Evidencia del 14 de diciembre de 2026
+## Recorded results
 
-[Plan fijado antes de implementar](web-load-plan.md) · [Diseño asíncrono y futura DSL](web-load-design.md) · [Paquetes y versiones](web-world-packs.md)
-
-Un agente a la vez, sobre la misma copia de trabajo.
-Primero se instrumentó el cargador y se reprodujo la apertura en Chrome.
-El segundo agente implementó la conversión paralela.
-Se exigió equivalencia de bytes y solapamiento real antes de iniciar el tercero, que implementó los bloques.
-Se verificó la segunda apertura pequeña y el aislamiento por mundo antes de la revisión independiente.
-La revisión detectó que el arranque síncrono podía agotar el plazo del índice.
-Tras corregirlo, las tres aperturas medidas consumieron bloques sin fallos de integridad.
-
-| Corrida de BananaEngine | Primer frame (s) | Retirada (s) | Cola GPU completada (s) | Fallos al abrir | P95 posterior (ms) | Cuerpos de datos (MB) |
+| Clearview run | First frame (s) | Dismissal (s) | GPU queue drained (s) | Failures at opening | Later p95 (ms) | Body size (MB) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Control 1 | 8,83 | 54,36 | 55,80 | 126 | 567,8 | 597,6 |
-| Control 2 | 7,99 | 48,42 | 49,34 | 126 | 669,7 | 596,6 |
-| Control 3 | 8,21 | 54,67 | 55,91 | 126 | 560,2 | 597,6 |
-| Experimento 1 | 8,61 | 29,19 | 29,40 | 134 | 367,5 | 532,8 |
-| Experimento 2 | 7,57 | 26,66 | 26,81 | 134 | 556,6 | 533,4 |
-| Experimento 3 | 8,84 | 29,30 | 29,53 | 132 | 543,8 | 541,1 |
+| Control 1 | 8.83 | 54.36 | 55.80 | 126 | 567.8 | 597.6 |
+| Control 2 | 7.99 | 48.42 | 49.34 | 126 | 669.7 | 596.6 |
+| Control 3 | 8.21 | 54.67 | 55.91 | 126 | 560.2 | 597.6 |
+| Experiment 1 | 8.61 | 29.19 | 29.40 | 134 | 367.5 | 532.8 |
+| Experiment 2 | 7.57 | 26.66 | 26.81 | 134 | 556.6 | 533.4 |
+| Experiment 3 | 8.84 | 29.30 | 29.53 | 132 | 543.8 | 541.1 |
 
-- Mac con 12 CPU lógicas y 24 GiB.
-  Chrome 158 headless, foco emulado y comprobado, canvas 1280 × 813.
-  Mundo local con add-on.
-  Perfiles nuevos.
-  Mismos binarios de simulación y dibujo.
-  El escalado dinámico existente siguió activo.
-  El SO puede programar trabajo ajeno.
-  No se controlaron temperatura ni batería.
-- El banco obliga al relay a usar su caché sin refrescarla.
-  Los pedidos sin copia reciben un error local.
-  Hubo entre 762 y 779 ausencias por corrida.
-  Son pruebas en condiciones de caché incompleta.
-  Una apertura previa con acceso a red tardó 267,6 s y reenvió 2198 pedidos.
-  Se excluyó del cálculo junto con una corrida interrumpida por presión de memoria.
-  No extrapolar la mejora al primer usuario en Internet.
-- Tiempo desde navegación.
-  La pantalla se retira tras enviar la escena.
-  El banco registra aparte la resolución de `onSubmittedWorkDone()` para el trabajo enviado hasta ese momento.
-  El P95 cubre los intervalos entre entregas de frames entre 2 y 16 s después de esa señal. Los recursos dinámicos pueden seguir llegando.
-  Ni el envío ni la promesa miden el instante físico en pantalla.
-- Los MB son bytes decimales de cuerpos del relay y bloques servidos hasta el final, sin manifiesto, cabeceras, mapa, módulos ni paquetes de instalación.
-  En el experimento, el índice inicial fue creciendo de 1699 a 1746 entradas.
-  Hubo 1642, 1669 y 1671 aciertos al abrir.
-  Las respuestas de Asset Delivery siguen usando el relay.
-- La mediana de tiempo de dibujo en CPU acumulado hasta abrir pasó de 16,44 a 2,88 s.
-  El trabajo de conversión y consumo en el hilo del juego pasó de 4,14 a 1,46 s.
-  El tiempo en los workers transcurre en paralelo.
-  Las sumas no se restan directamente al reloj total.
-- Las seis corridas terminaron con 1970 mallas y 1899 luces.
-  Las piezas variaron entre 167841 y 169249 incluso con el mismo archivo.
-  La cámara de inicio mostró cielo, suelo, personajes y vegetación en ambas variantes.
-  La coincidencia visual de esa cámara no prueba equivalencia de todo el mapa.
-- El control registró un mínimo de 3035 trabajos exitosos al abrir frente a 3034 del experimento.
-  El P95 mediano mejoró 4,2 % y sigue siendo alto.
-  Se cumplieron los objetivos temporales y fallaron los de conservación.
-  El control de activación devuelve código 1 de forma deliberada.
-- Pruebas exploratorias de una sola corrida con el mismo relay, sin paquetes.
-  Aplicar todos los cambios y omitir dibujos tapados dio 34,94 s y 122 fallos.
-  Sumar workers dio 30,94 s y 134 fallos.
-  El aumento de fallos aparece también sin paquetes.
-  Para promover hay que comparar claves y causas de los trabajos, fijar paso y cámara y comparar inventarios antes de atribuir faltantes a un subsistema.
-- En el mundo pequeño, una apertura de control dio 3,99 s y la variante con paquetes 3,53 s.
-  Ambas tuvieron 223 trabajos, 2 fallos, 3148 piezas, 63 mallas y 20 luces.
-  Es una prueba funcional.
-  El índice pequeño agrupó 116 respuestas en 10 bloques, sin volver a escribirlos en la segunda apertura.
+The test used a Mac with 12 logical CPUs and 24 GiB, headless Chrome 158, verified emulated focus, a 1280 × 813 canvas, fresh profiles, the same add-on and binaries, and dynamic scaling.
+Thermals, battery and other workloads were uncontrolled.
+The local relay replay returned errors for 762–779 misses per run.
+The results exclude a networked 267.6-second run with 2,198 forwarded requests and a run interrupted by memory pressure.
 
-## Ejecución y reversión
+Times start at navigation.
+Dismissal follows submission and GPU completion uses `onSubmittedWorkDone()`.
+Neither measures physical display time.
+The p95 covers intervals between submitted frames 2–16 seconds after the GPU signal.
+Body size counts decimal MB from relay responses and packs, excluding headers, manifest, place, modules and installed packages.
 
-Desde la raíz del repositorio.
-El banco usa una instalación local de Chrome para Mac, paquetes de Rook, los dos mundos privados y el caché del laboratorio.
-Los builds usan Emscripten y wasm-bindgen.
-No ejecutar compilaciones mientras se mide.
+- Initial indexes grew from 1,699 to 1,746 entries with 1,642, 1,669 and 1,671 opening hits.
+  Median cumulative CPU draw time fell from 16.44 to 2.88 seconds.
+  Simulation-thread conversion and consumption fell from 4.14 to 1.46 seconds.
+  These overlapping costs cannot be added to wall time.
+- Each run ended with 1,970 meshes and 1,899 lights.
+  Part counts ranged from 167,841 to 169,249.
+  The minimum completed jobs at opening fell from 3,035 to 3,034.
+  Median p95 improved 4.2%.
+  The promotion check intentionally returned exit code 1.
+- Single exploratory runs without packs took 34.94 seconds with covered drawing and 122 failures, then 30.94 seconds with workers and 134 failures.
+  Compare job keys, failure causes and inventories at fixed simulation steps before attributing losses to packing.
+- One small-world control took 3.99 seconds and one packed run took 3.53 seconds.
+  Both had 223 jobs, two failures, 3,148 parts, 63 meshes and 20 lights.
+  The second opening reused ten blocks containing 116 responses.
+
+## Historical reproduction
+
+Use private builds, local packages, both private worlds and the recorded relay cache.
+Run from the repository root with fresh labels and paths to avoid overwriting measurements.
+Keep compilation separate from timed runs.
+The following commands record the original procedure.
 
 ```sh
 web/build.sh out/load-lab/parallel
@@ -110,41 +72,26 @@ node web/checks/loading/bench.mjs clearview full 3
 node web/checks/loading/gate.mjs replay full
 ```
 
-Cada ensayo escribe JSON y muestras de rendimiento en `out/load-lab` y la captura en `out/tab`.
-Elegir carpetas nuevas para el renderer y los paquetes si se repite la preparación.
-Los comandos con la misma etiqueta reemplazan mediciones anteriores.
-La verificación de foco exige que Chrome informe recursos para al menos dos workers.
+Results went to `out/load-lab` and screenshots to `out/tab`.
+Unset `SIM`, `DRAW`, `WORLD_PACKS`, `QUERY` and `RELAY_REPLAY` for normal play.
+See [player setup](../player/README.md) for the installed server.
 
-Para jugar con la configuración predeterminada, quitar las variables `SIM`, `DRAW`, `WORLD_PACKS` y `RELAY_REPLAY`, arrancar `player/start-city.sh` y abrir `/?play` sobre el puerto 4173.
-Para el experimento completo, iniciar el mismo servidor con `WORLD_PACKS="$PWD/out/load-lab/packs"` y abrir `/?play&workers=auto&covered=stage`.
-Volver al arranque normal desactiva las tres opciones.
-Un rollback de código debe restituir juntos los archivos fuente y sus binarios compatibles.
-La compilación anterior carece de los contadores de carga.
+## What the trial verified
 
-## Validación de la instalación
+The original run passed 79 Node tests and 27 player cases.
+Save tests used a mock server.
+The small performance fixture reached 60 FPS.
+Clearview still had long stalls.
 
-Pasaron 79 pruebas Node sin omisiones y 27 casos del jugador instalado.
-Las pruebas de guardado usan un servidor simulado.
-La prueba de cámara usó la alternativa disponible cuando Chrome headless rechaza el bloqueo del puntero.
-El laboratorio pequeño registró 60 FPS en el ensayo de rendimiento.
-En BananaEngine permanecen tirones largos.
-
-- `node web/checks/loading/focus.mjs` verificó 6 plazas con foco, 1 sin foco y 6 al volver.
-  Hubo trabajo solapado en Chrome y 0 caídas de workers.
-  Las pruebas de Node validaron en paralelo y en serie los mismos bytes para imágenes GUI, texturas y mallas, y probaron el respaldo ante una entrada inválida.
-- `node web/checks/loading/partial.mjs` ejercita el acceso voluntario mientras hay una cola activa.
-  Requiere que el mapa tarde más de 15 s desde el primer frame.
-- Límites actuales por tarea delegada de 4 KiB a 4 MiB de entrada y 16 MiB de salida transferida.
-  Las tareas fuera de límites usan el camino serie.
-  El límite no cubre la memoria temporal interna del codec.
-  Con foco, el máximo es de 6 workers y deja al menos 2 CPU lógicas libres del pool.
-  Una máquina con 2 CPU lógicas usa el camino serie.
-  Cuatro frames de más de 40 ms bajan la concurrencia.
-  Un periodo de frames cortos la recupera.
-  Los workers inactivos se liberan tras 30 s.
-- La opción de dibujo cubierto mantiene la primera presentación, aplica cada delta y presenta de nuevo al agotarse un presupuesto de 200 ms o 16 MiB de paquetes.
-  La espera de cola vacía y la vista abierta usan el render completo.
-
-En la prueba de entrada parcial, Chrome abrió el mundo con 1270 trabajos pendientes a los 22,73 s.
-La cola se estabilizó a los 45,89 s y la advertencia mostró los 124 fallos de esa corrida.
-El estado intermedio no adelantó la señal de finalización.
+- Progress counted unique Rook jobs, including chained work.
+  Dismissal required 30 stable empty simulation steps and another draw submission.
+  Optional entry after 15 seconds preserved the pending state.
+  One partial run entered at 22.73 seconds with 1,270 pending jobs and settled at 45.89 seconds with 124 failures.
+- Focus testing showed six active slots, one on focus loss and six after recovery, worker overlap and zero crashes.
+  Serial and parallel output matched for GUI images, textures and meshes.
+  Invalid input exercised fallback.
+- Worker inputs ranged from 4 KiB to 4 MiB with a 16 MiB transferred output cap, excluding codec scratch space.
+  Two logical CPUs remained free.
+  Four frames over 40 ms reduced concurrency and idle workers expired after 30 seconds.
+- Covered staging consumed each delta and presented the first frame, then at 200 ms or 16 MiB of packets.
+  Settlement and visible play resumed full rendering.

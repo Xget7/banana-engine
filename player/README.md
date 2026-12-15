@@ -70,4 +70,4 @@ The following tests start the shared web server with the editor add-on on a temp
 | `sh items-test.sh` | Pickup, activation and asset import |
 | `bash models-test.sh` | XML, binary and simulated ID import |
 
-See [graphics](../docs/web-graphics.md) and [model imports](../docs/studio-models.md) for details.
+See [graphics](../docs/web-graphics.md) and [model imports](../docs/editor/studio-models.md) for details.

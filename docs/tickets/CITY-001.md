@@ -1,6 +1,7 @@
 # CITY-001 · Simulated players for the BananaEngine crew
 
-Completed locally · BananaEngine 4174 · Codex
+Historical implementation record.
+The [current player](../../player/README.md) uses port 4173.
 
 ## Goal
 

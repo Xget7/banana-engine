@@ -110,7 +110,7 @@ One large copy, a synchronous fallback or applying the resulting changes to the 
 Set `budget=off` to compare the previous 4 ms per poll.
 Use `window.rookLoad` for pending and failed counts, resolver time, decode time, prefetched reads and pool activity.
 
-With `prepare=on`, before starting play the same workers also decode eligible local packages and verified [world pack](../web-world-packs.md) assets.
+With `prepare=on`, before starting play the same workers also decode eligible local packages and verified [world pack](world-packs.md) assets.
 Use an absolute `WORLD_PACKS` directory previously populated for that world to include its CDN assets.
 Preparation has a 350 ms startup allowance and stores up to 32 MiB of inputs and results, or 8 MiB on low-memory devices.
 A result can be consumed once, only for the matching codec and byte-identical input.
