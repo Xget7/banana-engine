@@ -28,7 +28,7 @@ impl Renderer {
     }
 
     #[cfg(feature = "projected-size-lab")]
-    fn distance_detail(&self) -> bool {
+    pub(in crate::renderer) fn distance_detail(&self) -> bool {
         #[cfg(feature = "web-detail")]
         return self.web_detail && self.world.entries > LARGE_WORLD_ENTRIES;
         #[cfg(not(feature = "web-detail"))]
