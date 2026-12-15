@@ -587,6 +587,10 @@ impl Renderer {
             transparent_runs,
             &places,
         );
+        #[cfg(feature = "gpu-driven-lab")]
+        {
+            main_runs.coverage = coverage;
+        }
         let mut mask_runs = Runs::seen_from(detail);
         for (key, on_top, instances) in highlight_runs {
             let Some(mesh) = self.meshes.get(&key.shape) else {

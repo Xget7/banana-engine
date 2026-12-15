@@ -33,6 +33,28 @@ pub(crate) struct Coverage {
 }
 
 impl Coverage {
+    // Keep the GPU layout derived from the same rounded dimensions as reduce().
+    #[cfg(feature = "gpu-driven-lab")]
+    pub(crate) const GRID_SIZE: usize = OFFSETS[LEVELS];
+
+    #[cfg(feature = "gpu-driven-lab")]
+    pub(crate) fn gpu_grid(&self) -> Option<(Mat4, &[f32])> {
+        (self.depths.len() == Self::GRID_SIZE).then_some((self.transform, &self.depths))
+    }
+
+    #[cfg(feature = "gpu-driven-lab")]
+    pub(crate) fn mip_layout() -> [[u32; 4]; 9] {
+        const _: () = assert!(LEVELS == 9);
+        std::array::from_fn(|i| {
+            [
+                (W >> i) as u32,
+                H.div_ceil(1 << i) as u32,
+                OFFSETS[i] as u32,
+                0,
+            ]
+        })
+    }
+
     pub(crate) fn build(
         opaque: &Batches,
         seen: &[bool],

@@ -98,6 +98,8 @@ pub(crate) struct Runs {
     /// world GUI's canvases up to `.1` (`Runs::cut`).
     pub(crate) cuts: Vec<(usize, usize)>,
     pub(crate) counts: PassCounts,
+    #[cfg(feature = "gpu-driven-lab")]
+    pub(crate) coverage: Option<Coverage>,
     #[cfg(feature = "shadow-cache-lab")]
     pub(crate) animated_shadow: bool,
     /// The camera mesh files' levels of detail are picked for: its
@@ -129,6 +131,8 @@ impl Runs {
     pub(crate) fn seen_from(detail: DetailView) -> Self {
         Self {
             args: Vec::new(),
+            #[cfg(feature = "gpu-driven-lab")]
+            coverage: None,
             runs: Vec::new(),
             cuts: Vec::new(),
             counts: PassCounts::default(),
