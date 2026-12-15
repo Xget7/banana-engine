@@ -57,6 +57,14 @@ export function liveProbe() {
         const at = performance.now();
         const row = { ...frame, at, draw: at - start, gap: at - last };
         row.otherDraw = Math.max(0, row.draw - row.submit - row.acquire - row.buffer - row.texture);
+        // Position is cheap. The full stats string walks the scene, so only
+        // sample the two adaptive scales once per GPU governor window.
+        row.camera = Array.from(this.camera());
+        if (rows.length % 30 === 0) {
+          const stats = this.stats();
+          row.renderScale = Number(stats.match(/renderScale ([0-9.]+)/)?.[1]);
+          row.lodScale = Number(stats.match(/lodScale ([0-9.]+)/)?.[1]);
+        }
         if (last) rows.push(row);
         // Count pending frame callbacks, not submissions or hardware queue slots.
         if (queue) {
@@ -103,6 +111,7 @@ export function summarizeLive(rows, fence, describe) {
     );
   return {
     frames: steady.length,
+    within60FpsBudget: steady.filter((r) => r.gap <= 1000 / 60).length,
     steady: summarize(steady),
     callbacks: steady.filter((r) => Number.isFinite(r.callbackMs)).length,
     stallsWithOutstanding: slow.filter((r) => r.ahead > 0).length,

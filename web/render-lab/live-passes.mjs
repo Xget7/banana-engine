@@ -39,11 +39,12 @@ function sample(schedule) {
         const read = passProbe(device, mode, omit);
         const changes = draw.apply(this, args);
         pending = true;
+        const camera = Array.from(this.camera());
         const stats = this.stats().match(/parts \d+ meshes .*/)?.[0];
         device.queue
           .onSubmittedWorkDone()
           .then(read)
-          .then((row) => rows.push({ ...row, mode, omit, stats }))
+          .then((row) => rows.push({ ...row, mode, omit, camera, stats }))
           .catch((e) => {
             window.passFailure = String(e);
           })

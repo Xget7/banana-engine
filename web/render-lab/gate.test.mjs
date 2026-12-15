@@ -154,7 +154,7 @@ test('count changed pixels once per pixel and include alpha', () => {
 test('match each stall to the draw in that same interval', () => {
   const rows = Array.from({ length: 31 }, (_, i) => ({
     at: 4000 + i * 200,
-    gap: i < 2 ? 150 : 15,
+    gap: i < 2 ? 150 : 1000 / 60,
     draw: i === 1 ? 140 : 5,
     bytes: 100,
     submit: 1,
@@ -164,6 +164,7 @@ test('match each stall to the draw in that same interval', () => {
   }));
   const result = summarizeLive(rows, 500, describe);
   assert.equal(result.stalls, 2);
+  assert.equal(result.within60FpsBudget, 29);
   assert.equal(result.drawDominated, 1);
 });
 
