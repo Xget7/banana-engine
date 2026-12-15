@@ -1,8 +1,8 @@
 # BananaEngine transparency on Apple silicon
 
 **Held for frame time and incomplete content.**
-The two experiments in `e100ae6` are independent.
-Neither selects a GPU vendor or changes the installed player.
+The two experiments in `e100ae6` and the subsequent sky sampling trial are independent.
+None selects a GPU vendor or changes the installed player.
 The [previous experiments](bananaengine-gameplay.md#isolating-material-sampling) describe the constant-index sampling control.
 
 ## Fragment shading
@@ -75,6 +75,48 @@ Requesting the next batch during drawing with the [overlap experiment](../../web
 One representative steady packet carried 511,632 bytes with 446 changed parts, 432 moves, five GUI places and 39 lights.
 Neither diagnostic qualifies as a playable result.
 
+## Sky sampling
+
+Each sky visibility calculation reads up to four locations in the lighting volume.
+The [sky experiment](../../web/render-lab/experiments/sky.patch) clamps the coordinates before sampling and selects 1.0 outside the volume.
+This moves a decision past each texture read, which may let the compiler schedule more reads together.
+It can also issue unnecessary reads outside the volume.
+Local light and sun lookups retain their exterior checks.
+
+Two interleaved screens on the combined build measured median main passes of 61.01 → 46.27 ms over nine rounds and 53.35 → 48.04 ms over ten.
+The latter was faster in seven rounds.
+Moving the sky calculation earlier in PBR reached 42.73 ms but changed six replay images.
+Reading local light unconditionally as well took 56.23 ms in the second screen.
+Only the sky sampling change went on to a separate compiled player.
+
+## Isolating the last meshes
+
+GPU time rose from 16.06 ms with 1,864 meshes to 53.02 ms with 1,970 meshes as the world finished loading.
+Both readings were at half scale.
+These moving windows also include changes to the scene, lighting and uploads.
+
+To separate the costs, a disposable tab recorded the arguments to indexed indirect draws and switched selected fragment entries to interpolated color.
+It kept the same vertex stages, culling, depth writes and blend states.
+The first observation of a draw used the index buffer, first index and vertex offset as its key.
+Pool growth can give an existing mesh a new key, so the late group describes when those draw ranges appeared.
+It cannot date individual downloads.
+
+| Group with diagnostic shading | First measured triangle count | Median main pass over nine rounds |
+| --- | ---: | ---: |
+| None | 0 | 56.4 ms |
+| Ranges first observed from 1,850 meshes onward | 2,653,614 | 21.0 ms |
+| Tiled transparency within that late group | 759,520 | 30.7 ms |
+| Tiled draws with 1,280 or 576 triangles per instance | 719,680 | 35.4 ms |
+| Other ordinary transparent draws on the general shader | 95,099 | 38.0 ms |
+| All opaque draws | 9,271,744 | 41.7 ms |
+
+The two triangle counts match the grass and bush sizes, but size alone cannot identify a mesh.
+A second, ten-round probe read instance flags.
+The mesh UV group had 58,879 triangles, with a median main pass of 36.4 ms when flattened against 46.0 ms for the control.
+The draw counts use submitted geometry before depth rejection.
+The groups overlap and the changes affect which colors reach the frame.
+Delaying these draws until after loading would leave the same bottleneck in play.
+
 ## Instance uploads
 
 A separate upload trace compared the sorted transparent buffer at 134 sampled intervals.
@@ -105,6 +147,7 @@ The simulation can step at 60 Hz while the player renders much more slowly.
 | Specialized shader | 16.11 | 99.6 ms | 62.91 ms | 0/226 |
 | Specialized shader and trimmed uploads | 16.14 | 99.0 ms | 61.41 ms | 0/227 |
 | Closing constant-index control | 8.53 | 168.2 ms | 112.66 ms | 0/120 |
+| Specialized shader, trimmed uploads and sky sampling | 17.56 | 83.9 ms | 54.13 ms | 0/247 |
 
 The separate `sharp` run forced 1280 × 813 at 4× MSAA with the same adaptive 0.70 LOD scale.
 The combined build drew 10.28 FPS with a 128.6 ms p95 gap, a 96.40 ms final GPU window and zero of 144 gaps within budget.
@@ -117,6 +160,7 @@ In each of six inspected mismatches, one pixel changed by one channel step.
 That version was rejected.
 The shared shader implementation, with and without upload trimming, matched repeated control hashes, geometry and settings at all 72 recorded views at 1280 × 812, 4× MSAA and unit render and LOD scales.
 The earlier fixed-pattern shader with trimmed uploads also matched.
+The compiled sky sampling build matched both surrounding combined controls at all 72 views, including settings and geometry.
 This route cannot certify every camera or the missing assets.
 
 ## Reproduction
@@ -151,6 +195,14 @@ settled="$PWD/out/render-lab/material-reference/source"
 REPLAY=1 TILED=1 bash "$settled/web/graphics-check.sh" "$PWD/out/render-lab/material-tiled"
 REPLAY=1 TILED=1 TRIM_UPLOADS=1 bash "$settled/web/graphics-check.sh" "$PWD/out/render-lab/material-both"
 IMAGES=1 node web/render-lab/bench.mjs authored material-images material-reference material-tiled material-both
+
+export TILED=1 TRIM_UPLOADS=1
+bash web/render-lab/private.sh sky sky-test material-test
+bash out/render-lab/sky-test/source/web/graphics-check.sh "$PWD/out/banana/sky"
+bash web/render-lab/private.sh settled sky-images sky-test
+IMAGES=1 node web/render-lab/bench.mjs authored sky-comparison material-both sky-images
+export DRAW="$PWD/out/banana/sky"
+STABLE_CONTENT=1 RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview sky-live 1
 ```
 
 Read `comparison` in the paired report and `render.steady.transparentBytes` in each live report.

@@ -222,3 +222,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A separate flag limits writes to the changed span of sorted transparent instances.
   Both experiments retain the existing packet and player interface.
   No shared build files changed.
+- GPU-015, Codex, 2026-12-14.
+  The [sky visibility trial](../docs/web/bananaengine-transparency.md#sky-sampling) reads clamped voxels before selecting the exterior light.
+  It passed replay image checks but missed the gameplay target.
+  The installed player is unchanged.
