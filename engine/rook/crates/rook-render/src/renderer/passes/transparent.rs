@@ -7,12 +7,14 @@ use std::ops::Range;
 
 use super::*;
 use crate::renderer::draws::runs::Pipe;
+use rook_types::TilePattern;
 
 /// How a run of transparent instances is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pass {
     Part,
     Mapless,
+    Tiled(TilePattern),
     /// Terrain water's depth, all of it before any of its color, so each
     /// pixel shows only the nearest water surface, as Studio draws it,
     /// whatever order its chunks come in.
@@ -36,7 +38,8 @@ impl Pass {
     pub(crate) fn pipe(self, terrain: bool) -> Pipe {
         match self {
             // Terrain chunks also use file meshes. Their vertex data drives blending.
-            Pass::Mapless if terrain => Pipe::Transparent,
+            Pass::Mapless | Pass::Tiled(_) if terrain => Pipe::Transparent,
+            Pass::Tiled(pattern) => Pipe::Tiled(pattern),
             Pass::Mapless => Pipe::Mapless,
             Pass::Part => Pipe::Transparent,
             Pass::WaterDepth => Pipe::WaterDepth,
@@ -72,6 +75,23 @@ impl Pass {
                     && matches!(p.shape, DrawShape::File(_)) =>
             {
                 &[Pass::Mapless]
+            }
+            // The mesh kind is only known when the file arrives (see pipe).
+            (Layer::Base, material)
+                if cfg!(feature = "tiled-transparency-lab")
+                    && material != Material::Neon
+                    && p.light == Light::Lit
+                    && matches!(p.shape, DrawShape::File(_))
+                    && p.maps.any()
+                    && !p.maps.on_mesh_uv
+                    && p.maps.terrain_color == crate::TerrainColor::Plain
+                    && p.surfaces.iter().all(Option::is_none) =>
+            {
+                match p.maps.pattern {
+                    TilePattern::Regular => &[Pass::Tiled(TilePattern::Regular)],
+                    TilePattern::Organic => &[Pass::Tiled(TilePattern::Organic)],
+                    TilePattern::Wang => &[Pass::Tiled(TilePattern::Wang)],
+                }
             }
             (Layer::Base, _) => &[Pass::Part],
         }
@@ -410,12 +430,16 @@ impl TransparentParts {
         }
     }
 
-    /// A new order: every instance and run made again and uploaded.
+    /// A new order can still share a long prefix and suffix with the old
+    /// buffer. Rebuild all draw metadata, but write only the changed span.
     fn rebuild(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
         let slots = &self.slots;
         let entry = |t: usize| slots[t].as_ref().expect("ordered slots are filled");
-        let mut instances = std::mem::take(&mut self.instances);
-        instances.clear();
+        let instances = &mut self.instances;
+        let mut dirty = 0..0;
+        if !cfg!(feature = "transparent-upload-lab") {
+            instances.clear();
+        }
         self.instance_slots.clear();
         self.runs.clear();
         self.distances.clear();
@@ -424,8 +448,13 @@ impl TransparentParts {
         let (distances, picks) = (&mut self.distances, &mut self.picks);
         let mut push = |t: usize, d: f32, pass: Pass| {
             let e = entry(t);
-            let i = instances.len() as u32;
-            instances.push(e.instance);
+            let next = instance_slots.len();
+            if cfg!(feature = "transparent-upload-lab") {
+                update_instance(instances, next, &e.instance, &mut dirty);
+            } else {
+                instances.push(e.instance);
+            }
+            let i = next as u32;
             instance_slots.push(t as u32);
             distances.push(e.shown(d));
             picks.push((e.entry, e.world));
@@ -450,6 +479,11 @@ impl TransparentParts {
                 push(o.slot, o.distance, pass);
             }
         }
+        if cfg!(feature = "transparent-upload-lab") {
+            instances.truncate(instance_slots.len());
+        } else {
+            dirty = 0..instances.len();
+        }
         if !instances.is_empty() {
             if self
                 .buffer
@@ -465,13 +499,42 @@ impl TransparentParts {
                     mapped_at_creation: false,
                 });
                 self.buffer = Some((buffer, capacity));
+                dirty = 0..instances.len();
             }
-            let (buffer, _) = self.buffer.as_ref().expect("made above");
-            rook_types::count!(RenderSlotsUploaded, instances.len());
-            queue.write_buffer(buffer, 0, bytemuck::cast_slice(&instances));
+            if !dirty.is_empty() {
+                let (buffer, _) = self.buffer.as_ref().expect("made above");
+                let offset = dirty.start * size_of::<Instance>();
+                rook_types::count!(RenderSlotsUploaded, dirty.len());
+                queue.write_buffer(
+                    buffer,
+                    offset as u64,
+                    bytemuck::cast_slice(&instances[dirty]),
+                );
+            }
         }
-        self.instances = instances;
     }
+}
+
+/// Compare by destination, not slot identity. A slot can move, be
+/// recycled or contribute to several passes. Preserve even the sign of zero.
+fn update_instance(
+    instances: &mut Vec<Instance>,
+    index: usize,
+    new: &Instance,
+    dirty: &mut Range<usize>,
+) {
+    if let Some(old) = instances.get_mut(index) {
+        if bytemuck::bytes_of(old) == bytemuck::bytes_of(new) {
+            return;
+        }
+        *old = *new;
+    } else {
+        instances.push(*new);
+    }
+    if dirty.start == dirty.end {
+        dirty.start = index;
+    }
+    dirty.end = index + 1;
 }
 
 #[cfg(test)]
@@ -528,6 +591,66 @@ mod tests {
         assert_eq!(Pass::of(&part), [Pass::Part]);
         part.maps.on_mesh_uv = false;
         part.maps.normal = Some(crate::ImageHash([3; 32]));
+        assert!(!Pass::of(&part).contains(&Pass::Mapless));
+    }
+
+    #[cfg(feature = "tiled-transparency-lab")]
+    #[test]
+    fn tiled_files_preserve_patterns_and_fall_back_for_special_effects() {
+        let mut part = PartInstance::plain(
+            DrawShape::File(crate::MeshHash([8; 32])),
+            Vec3::ZERO,
+            Mat3::IDENTITY,
+            Vec3::ONE,
+        );
+        part.transparency = 0.75;
+        part.maps.roughness = Some(crate::ImageHash([3; 32]));
+        part.maps.metalness = Some(crate::ImageHash([4; 32]));
+        for pattern in [
+            TilePattern::Regular,
+            TilePattern::Organic,
+            TilePattern::Wang,
+        ] {
+            part.maps.pattern = pattern;
+            assert_eq!(Pass::of(&part), [Pass::Tiled(pattern)]);
+            assert_eq!(Pass::Tiled(pattern).pipe(false), Pipe::Tiled(pattern));
+            assert_eq!(Pass::Tiled(pattern).pipe(true), Pipe::Transparent);
+        }
+        for p in [
+            PartInstance {
+                material: Material::Neon,
+                ..part
+            },
+            PartInstance {
+                material: Material::Glass,
+                ..part
+            },
+            PartInstance {
+                material: Material::Water,
+                ..part
+            },
+            PartInstance {
+                light: Light::Unlit,
+                ..part
+            },
+            PartInstance {
+                shape: DrawShape::Head,
+                ..part
+            },
+            PartInstance {
+                on_top: true,
+                ..part
+            },
+        ] {
+            assert!(!Pass::of(&p).iter().any(|p| matches!(p, Pass::Tiled(_))));
+        }
+        part.maps.on_mesh_uv = true;
+        assert_eq!(Pass::of(&part), [Pass::Part]);
+        part.maps.on_mesh_uv = false;
+        part.surfaces[0] = Some(rook_types::SurfacePattern::Studs);
+        assert_eq!(Pass::of(&part), [Pass::Part]);
+        part.surfaces[0] = None;
+        part.maps.terrain_color = crate::TerrainColor::Tint;
         assert_eq!(Pass::of(&part), [Pass::Part]);
     }
 
@@ -570,6 +693,34 @@ mod tests {
             [1, 1, 0, 2]
         );
         assert_eq!(t.distances()[..2], [f32::INFINITY; 2]);
+    }
+
+    #[test]
+    fn upload_span_includes_new_bytes_gaps_and_repeated_instances() {
+        use bytemuck::{Zeroable, bytes_of_mut, cast_slice};
+        let zero = Instance::zeroed();
+        let mut signed_zero = zero;
+        bytes_of_mut(&mut signed_zero)[..4].copy_from_slice(&(-0.0f32).to_ne_bytes());
+        let mut previous = vec![zero; 5];
+        let mut gpu = previous.clone();
+        let mut rebuild = |next: &[Instance]| {
+            let mut dirty = 0..0;
+            for (index, instance) in next.iter().enumerate() {
+                update_instance(&mut previous, index, instance, &mut dirty);
+            }
+            previous.truncate(next.len());
+            gpu.resize(next.len(), zero);
+            gpu[dirty.clone()].copy_from_slice(&previous[dirty.clone()]);
+            assert_eq!(cast_slice::<_, u8>(&gpu), cast_slice::<_, u8>(next));
+            dirty
+        };
+        let changed = [zero, signed_zero, zero, signed_zero, zero];
+        assert_eq!(rebuild(&changed), 1..4);
+        assert_eq!(rebuild(&changed), 0..0);
+        assert_eq!(rebuild(&changed[..2]), 0..0);
+        assert_eq!(rebuild(&changed), 2..5);
+        assert_eq!(rebuild(&[]), 0..0);
+        assert_eq!(rebuild(&changed), 0..5);
     }
 
     /// A camera moving without changing the order uploads nothing but

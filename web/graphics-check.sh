@@ -29,6 +29,8 @@ if [ "${CLUSTERS:-0}" = 1 ]; then build_args+=(--features rook-render/clusters-l
 if [ "${SHADOW_CACHE:-0}" = 1 ]; then build_args+=(--features rook-render/shadow-cache-lab); fi
 if [ "${CHUNKS:-0}" = 1 ]; then build_args+=(--features rook-render/spatial-chunks-lab); fi
 if [ "${COMPACT_TRANSPARENCY:-0}" = 1 ]; then build_args+=(--features rook-render/compact-transparency-lab); fi
+if [ "${TILED:-0}" = 1 ]; then build_args+=(--features rook-render/tiled-transparency-lab); fi
+if [ "${TRIM_UPLOADS:-0}" = 1 ]; then build_args+=(--features rook-render/transparent-upload-lab); fi
 if [ "${BUNDLES:-0}" = 1 ]; then build_args+=(--features rook-render/bundles-lab); fi
 if [ -n "${ROOK_BAKED_LODS:-}" ]; then
   [[ "$ROOK_BAKED_LODS" = /* && -f "$ROOK_BAKED_LODS" ]] || {

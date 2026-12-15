@@ -51,6 +51,10 @@ fn main() {
         {
             let mut options = CompileOptions::default();
             options.features.set("image_table", table);
+            options.features.set(
+                "tiled_transparency",
+                cfg!(feature = "tiled-transparency-lab"),
+            );
             options.features.set("multisampled", multisampled);
             options.features.set(
                 "compact_transparency",

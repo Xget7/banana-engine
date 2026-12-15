@@ -17,7 +17,7 @@ import package::common::{
     instance_rotation, world_position, placed, adorn_bits, CAST, NEON, UNLIT, EXACT, MODE_FACE, MODE_TILED,
     MODE_MESH_UV, UPRIGHT, SURFACES_SHIFT, MAPS, GLASS, SLOPED, MAPS_UV, VERTEX_COLORS,
     UNION_FACE, TERRAIN_FACE, TERRAIN_WATER, TERRAIN_DRAWN_SHIFT, CENTERED, ALPHA_OVERLAY, ALPHA_TRANSPARENCY,
-    ALPHA_TINT_MASK, TERRAIN_RECOLOR, TERRAIN_TINT, TERRAIN_BLADES, PATTERN_SHIFT, one_tap, tile_taps, terrain_taps,
+    ALPHA_TINT_MASK, TERRAIN_RECOLOR, TERRAIN_TINT, TERRAIN_BLADES, PATTERN_SHIFT, PATTERN_ORGANIC, PATTERN_WANG, one_tap, tile_taps, terrain_taps,
 };
 import package::images::{
     sample_image, image_size, sample_map, sample_taps, normal_taps, IMAGE, COLOR_MAP, ROUGHNESS_MAP,
@@ -298,13 +298,39 @@ fn surface_bits(in: VertexOut) -> u32 {
     return in.flags >> SURFACES_SHIFT;
 }
 
+// A tile pattern occupies two flag bits. The unused fourth value keeps
+// the general path, including terrain and per-instance pattern selection.
+const INSTANCE_PATTERN: u32 = 3u;
+
+@fragment
+fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_part(in, front, INSTANCE_PATTERN);
+}
+
+@if(tiled_transparency)
+@fragment
+fn fs_regular(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_part(in, front, 0u);
+}
+
+@if(tiled_transparency)
+@fragment
+fn fs_organic(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_part(in, front, PATTERN_ORGANIC);
+}
+
+@if(tiled_transparency)
+@fragment
+fn fs_wang(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_part(in, front, PATTERN_WANG);
+}
+
 // Parts and their mesh textures. A texture's alpha is ignored on an opaque
 // part, but on one with any Transparency it multiplies the opacity,
 // blended rather than cut (observed on a MeshPart's leaf texture at
 // Transparency 0, 0.02, 0.1 and 0.5), and on adornments drawn without
 // light (an ImageHandleAdornment's image; Inference).
-@fragment
-fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
     let image = sample_image(in.images, in.uv);
     var albedo = in.color.rgb * image.rgb;
     let face = face_at(in);
@@ -317,11 +343,16 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     // The material's textures tile like a Texture, from each face's
     // top-left corner (measured: unrotated, unmirrored), shifted by the
     // part's own start (`MaterialMaps::seed`, in `tile.zw`).
-    let on_uv = (in.flags & MAPS_UV) != 0u;
+    // A fixed pattern is selected only for lit files with tiled maps.
+    // Keep one implementation of projection, blending, normals and PBR.
+    let general = pattern_hint == INSTANCE_PATTERN;
+    let on_uv = general && (in.flags & MAPS_UV) != 0u;
+    let glass = general && (in.flags & GLASS) != 0u;
+    let mapped = !general || (in.flags & MAPS) != 0u;
     let tiled = tiling_position(in, material_position(in, face, at), placed.zw) + in.tile.zw;
     var uv = select(tiled / max(in.tile.xy, vec2(1e-3)), in.uv, on_uv);
     let packed = in.face & 255u;
-    let terrain = packed >= TERRAIN_FACE && packed != 255u;
+    let terrain = general && packed >= TERRAIN_FACE && packed != 255u;
     let dp_x = dpdx(in.view);
     let dp_y = dpdy(in.view);
     var planar = vec2(0.0);
@@ -349,7 +380,8 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     if terrain {
         taps = terrain_taps(planar, max(in.tile.x, 1e-3), in.tile.z, in.tile.w);
     } else if !on_uv {
-        taps = tile_taps(uv, (in.flags >> PATTERN_SHIFT) & 3u);
+        let pattern = select(pattern_hint, (in.flags >> PATTERN_SHIFT) & 3u, general);
+        taps = tile_taps(uv, pattern);
     }
     // Only a DoubleSided mesh shows its back faces, lit as if they faced
     // the viewer (`gl_FrontFacing` in `shaders_glsl3.pack`).
@@ -366,27 +398,27 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
         let a = surface_appearance(in, c);
         albedo = a.rgb;
         alpha *= a.a;
-    } else if terrain && (in.flags & MAPS) != 0u && (surface_bits(in) & 3u) == TERRAIN_RECOLOR {
+    } else if terrain && mapped && (surface_bits(in) & 3u) == TERRAIN_RECOLOR {
         // Terrain's color maps are recolored by the material's color in
         // sRGB, before Studio's shader squares them (`recolor`).
         let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
         albedo = srgb_to_linear(recolor(linear_to_srgb(c.rgb), in.color.rgb));
-    } else if terrain && (in.flags & MAPS) != 0u && (surface_bits(in) & 3u) == TERRAIN_TINT {
+    } else if terrain && mapped && (surface_bits(in) & 3u) == TERRAIN_TINT {
         // The 2022 set's: tinted by the material's color where the map's
         // alpha says, in sRGB, as Studio's terrain shader does
         // (`rook_terrain::Coloring::Tint`).
         let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
         albedo = srgb_to_linear(mix(vec3(1.0), in.color.rgb, c.a) * linear_to_srgb(c.rgb));
-    } else if (in.flags & MAPS) != 0u && in.material.w > 0.0 {
+    } else if mapped && in.material.w > 0.0 {
         // The built-in materials': tinted by the part's color where the
         // map's alpha says, in sRGB (Studio's part shaders: mix(1, color,
         // alpha) x map), so a brick's mortar keeps its own pale color.
         let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
         albedo = image.rgb * srgb_to_linear(mix(vec3(1.0), linear_to_srgb(in.color.rgb), c.a) * linear_to_srgb(c.rgb));
-    } else if (in.flags & MAPS) != 0u {
+    } else if mapped {
         albedo *= sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y).rgb;
     }
-    if (in.flags & MAPS) != 0u {
+    if mapped {
         roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
         metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
         var t = normal_taps(in.images, taps, duv_x, duv_y);
@@ -396,11 +428,11 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
         if !terrain {
             t = faded_normal(t, in.view);
         }
-        if (in.flags & GLASS) == 0u {
+        if !glass {
             normal = perturb(facing, t, dp_x, dp_y, duv_x, duv_y);
         }
     }
-    if surface_bits(in) != 0u && (in.flags & MAPS_UV) == 0u && !terrain {
+    if general && surface_bits(in) != 0u && !on_uv && !terrain {
         let pattern = (surface_bits(in) >> (face * 3u)) & 7u;
         if pattern != 0u {
             // The patterns are gray around 0.5: twice them leaves the
@@ -409,16 +441,16 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
             albedo *= s.rgb * 2.0;
         }
     }
-    if (adorn_bits(in.flags) & EXACT) != 0u {
+    if general && (adorn_bits(in.flags) & EXACT) != 0u {
         return vec4(frame_of(albedo), in.color.a * image.a);
     }
-    if (adorn_bits(in.flags) & UNLIT) != 0u {
+    if general && (adorn_bits(in.flags) & UNLIT) != 0u {
         return vec4(frame(fog_units(albedo_units(albedo), in.world)), in.color.a * image.a);
     }
     if (in.flags & NEON) != 0u {
         return vec4(frame(fog_units(neon(albedo), in.world)), in.color.a);
     }
-    if (in.flags & GLASS) != 0u {
+    if glass {
         let lit = shade_glass(
             albedo_units(albedo), in.world, normal, roughness, in.material.x, in.color.a, in.glass,
         );

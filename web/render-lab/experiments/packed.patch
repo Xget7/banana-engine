@@ -17,7 +17,7 @@
 +++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
 @@ -388,6 +388,12 @@
      }
-     if (in.flags & MAPS) != 0u {
+     if mapped {
 -        roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
 -        metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
 +        // Slots 3 and 4 share the same linear sampler and gradients.

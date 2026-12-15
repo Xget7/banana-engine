@@ -9,22 +9,37 @@
                  false,
 --- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
 +++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
-@@ -306,4 +306,13 @@
- @fragment
+@@ -306,3 +306,8 @@
  fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-+    return shade_part(in, front, false);
+-    return shade_part(in, front, INSTANCE_PATTERN);
++    return shade_part(in, front, INSTANCE_PATTERN, false);
 +}
 +
 +@fragment
 +fn fs_transparent(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-+    return shade_part(in, front, true);
-+}
-+
-+fn shade_part(in: VertexOut, front: bool, blended: bool) -> vec4<f32> {
++    return shade_part(in, front, INSTANCE_PATTERN, true);
+ }
+@@ -312,3 +317,3 @@
+ fn fs_regular(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_part(in, front, 0u);
++    return shade_part(in, front, 0u, true);
+ }
+@@ -318,3 +323,3 @@
+ fn fs_organic(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_part(in, front, PATTERN_ORGANIC);
++    return shade_part(in, front, PATTERN_ORGANIC, true);
+ }
+@@ -324,3 +329,3 @@
+ fn fs_wang(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_part(in, front, PATTERN_WANG);
++    return shade_part(in, front, PATTERN_WANG, true);
+ }
+@@ -332,3 +337,3 @@
+ // light (an ImageHandleAdornment's image; Inference).
+-fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
++fn shade_part(in: VertexOut, front: bool, pattern_hint: u32, blended: bool) -> vec4<f32> {
      let image = sample_image(in.images, in.uv);
-     var albedo = in.color.rgb * image.rgb;
-@@ -344,4 +353,11 @@
-         return blade_surface(in, dp_x, dp_y);
+@@ -373,2 +378,9 @@
      }
 +    // All position and texture derivatives have been evaluated. Ordinary
 +    // source-over draws with no depth writes cannot contribute through a
@@ -34,4 +49,3 @@
 +        return vec4(0.0);
 +    }
      // Where the textures are read, their repeats broken up as Studio
-     // breaks them (`tile_taps`, `terrain_taps`).

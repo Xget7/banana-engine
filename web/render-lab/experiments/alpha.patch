@@ -11,25 +11,37 @@
                  wgpu::CompareFunction::Greater,
 --- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
 +++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
-@@ -297,6 +297,15 @@
- // light (an ImageHandleAdornment's image; Inference).
- @fragment
+@@ -306,3 +306,8 @@
  fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-+    return part_color(in, front, false);
+-    return shade_part(in, front, INSTANCE_PATTERN);
++    return shade_part(in, front, INSTANCE_PATTERN, false);
 +}
 +
 +@fragment
 +fn fs_transparent(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
-+    return part_color(in, front, true);
-+}
-+
-+fn part_color(in: VertexOut, front: bool, blended: bool) -> vec4<f32> {
++    return shade_part(in, front, INSTANCE_PATTERN, true);
+ }
+@@ -312,3 +317,3 @@
+ fn fs_regular(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_part(in, front, 0u);
++    return shade_part(in, front, 0u, true);
+ }
+@@ -318,3 +323,3 @@
+ fn fs_organic(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_part(in, front, PATTERN_ORGANIC);
++    return shade_part(in, front, PATTERN_ORGANIC, true);
+ }
+@@ -324,3 +329,3 @@
+ fn fs_wang(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+-    return shade_part(in, front, PATTERN_WANG);
++    return shade_part(in, front, PATTERN_WANG, true);
+ }
+@@ -332,3 +337,3 @@
+ // light (an ImageHandleAdornment's image; Inference).
+-fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
++fn shade_part(in: VertexOut, front: bool, pattern_hint: u32, blended: bool) -> vec4<f32> {
      let image = sample_image(in.images, in.uv);
-     var albedo = in.color.rgb * image.rgb;
-     let face = face_at(in);
-@@ -416,6 +425,11 @@
-         );
-         return vec4(frame(lit.rgb), lit.a);
+@@ -455,2 +460,7 @@
      }
 +    // Only ordinary source-over fragments without depth writes. Preserve
 +    // derivatives, special material alpha and every draw in the original order.
@@ -37,5 +49,3 @@
 +        return vec4(0.0);
 +    }
      let lit = shade_pbr(albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x);
-     var out = frame(lit);
-     if terrain && (in.face >> TERRAIN_DRAWN_SHIFT) != 0u {

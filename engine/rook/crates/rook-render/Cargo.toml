@@ -37,6 +37,8 @@ hlod-lab = []
 clusters-lab = []
 shadow-cache-lab = []
 spatial-chunks-lab = []
+tiled-transparency-lab = []
+transparent-upload-lab = []
 compact-transparency-lab = ["mapless-lab"]
 bundles-lab = []
 # Opt-in for matched transparent shader comparisons.

@@ -2,6 +2,9 @@ use wesl_core::include_wesl;
 
 use super::*;
 
+// Indexed by the same TilePattern values as the GPU instance flags.
+const TILED_FRAGMENTS: [&str; 3] = ["fs_regular", "fs_organic", "fs_wang"];
+
 fn vertex_for(fragment: &str) -> &'static str {
     if cfg!(feature = "compact-transparency-lab") && fragment == "fs_mapless" {
         "vs_mapless"
@@ -44,6 +47,7 @@ pub(crate) struct BindLayouts<'a> {
 pub(crate) struct Surfaces {
     pub(crate) opaque: wgpu::RenderPipeline,
     pub(crate) mapless: Option<wgpu::RenderPipeline>,
+    pub(crate) tiled: Option<[wgpu::RenderPipeline; 3]>,
     pub(crate) transparent: wgpu::RenderPipeline,
     /// See-through Glass's nearest depth, before its filter, so a union's
     /// overlapping shells filter once (Inference: Studio shows an
@@ -329,6 +333,20 @@ impl Pipelines {
                     Default::default(),
                 )
             }),
+            tiled: cfg!(feature = "tiled-transparency-lab").then(|| {
+                TILED_FRAGMENTS.map(|fragment| {
+                    make_faces(
+                        cull,
+                        "rook transparent tiled",
+                        fragment,
+                        Some(wgpu::BlendState::ALPHA_BLENDING),
+                        false,
+                        wgpu::CompareFunction::Greater,
+                        Default::default(),
+                        Default::default(),
+                    )
+                })
+            }),
             glass_depth: make_faces(
                 cull,
                 "rook glass depth",
@@ -550,6 +568,14 @@ mod tests {
                 let vertex = &entry(vertex_for(fragment)).function;
                 let output = vertex.result.as_ref().unwrap().ty;
                 assert_eq!(output, entry(fragment).function.arguments[0].ty);
+            }
+            if cfg!(feature = "tiled-transparency-lab") {
+                for fragment in TILED_FRAGMENTS {
+                    assert_eq!(
+                        entry(fragment).function.arguments[0].ty,
+                        entry("vs_main").function.result.as_ref().unwrap().ty
+                    );
+                }
             }
             let compact = cfg!(feature = "compact-transparency-lab");
             assert_eq!(
