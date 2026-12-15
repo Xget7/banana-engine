@@ -47,6 +47,34 @@ pub(crate) use web::without_blocking;
 
 pub use config::{ApiKey, Config, ProviderKind, parse_switch};
 
+/// A legacy XML Decal upload, with exactly one instance and an asset URL.
+/// Keep ordinary image data, large files and arbitrary models out of this path.
+fn decal_image(bytes: &[u8]) -> Option<ContentRef> {
+    if bytes.len() > 64 * 1024 || !bytes.starts_with(b"<roblox ") {
+        return None;
+    }
+    // Unrecognized bytes still get the normal image decoder's diagnostic.
+    let loaded = rook_formats::load(bytes).ok()?;
+    let [id] = loaded.dom.root().children() else {
+        return None;
+    };
+    let decal = loaded.dom.get_by_ref(*id)?;
+    if decal.class != "Decal" || !decal.children().is_empty() {
+        return None;
+    }
+    for name in ["TextureContent", "Texture"] {
+        let url = match decal.properties.get(&name.into()) {
+            Some(rbx_types::Variant::ContentId(id)) => id.as_str(),
+            Some(rbx_types::Variant::Content(c)) => c.as_uri()?,
+            _ => continue,
+        };
+        if let Some(asset @ ContentRef::Asset { .. }) = ContentRef::parse(url) {
+            return Some(asset);
+        }
+    }
+    None
+}
+
 /// Resolves references to bytes. Shared by every DataModel and the
 /// [`Loader`](crate::Loader)'s workers.
 #[derive(Debug)]
@@ -185,7 +213,18 @@ impl Resolver {
                 .expect("failure memo")
                 .insert(r.clone(), f.clone());
         }
-        result
+        let file = result?;
+        // A few places put the published Decal id in an image slot. Resolve
+        // just its image, once, via the same providers. A second wrapper is
+        // left for the decoder to reject. Raw and model requests keep the XML.
+        if matches!(want, Want::Texture(_) | Want::Image)
+            && matches!(r, ContentRef::Asset { .. })
+            && let Some(target) = decal_image(&file.bytes)
+            && target != *r
+        {
+            return self.resolve_uncached(&target, want);
+        }
+        Ok(file)
     }
 
     /// Resolve with only the local providers (no network, no cache): for
@@ -258,6 +297,22 @@ impl Resolver {
             ContentRef::File(path) => {
                 if let Some(found) = self.resolve_local(r) {
                     return Ok(found);
+                }
+                // Older player packages used MP3 names for these two cues.
+                // The authored file always wins, including a custom folder.
+                if want == Want::Audio && self.order.contains(&ProviderKind::Defaults) {
+                    let replacement = if path.eq_ignore_ascii_case("sounds/action_falling.mp3") {
+                        Some("sounds/action_falling.ogg")
+                    } else if path.eq_ignore_ascii_case("sounds/uuhhh.mp3") {
+                        Some("sounds/oof.ogg")
+                    } else {
+                        None
+                    };
+                    if let Some(name) = replacement
+                        && let Some(found) = self.resolve_local(&ContentRef::File(name.into()))
+                    {
+                        return Ok(found);
+                    }
                 }
                 // A legacy path that now stands for a public asset.
                 match defaults::legacy_asset(path) {
