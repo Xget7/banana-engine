@@ -248,12 +248,12 @@ impl View {
         self.renderer.adapt_web_detail();
         // The scene drawn smaller while the GPU's frames take longer than
         // the simulation's step, the GUI still at the canvas's size.
-        #[cfg(not(feature = "replay"))]
+        #[cfg(not(any(feature = "replay", feature = "full-resolution-lab")))]
         self.renderer
             .adapt_render_scale(std::time::Duration::from_secs(1) / 60);
-        // Keep GPU timestamps, but lock full resolution in private replays.
+        // Keep timestamps at native resolution in replays and quality trials.
         // The governor discards samples over 250 ms, below this budget.
-        #[cfg(feature = "replay")]
+        #[cfg(any(feature = "replay", feature = "full-resolution-lab"))]
         self.renderer
             .adapt_render_scale(std::time::Duration::from_secs(1));
         let floor = (1.25 / self.density).min(1.0);

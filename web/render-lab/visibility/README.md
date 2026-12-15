@@ -73,3 +73,34 @@ IMAGES=1 node "$bench" bananaengine-raw views-01 control-01-img game-01-img
 PASS_PROBE=intact node "$bench" bananaengine-raw passes-01 game-01-img
 node web/render-lab/visibility/report.mjs out/render-lab/{views-01,passes-01}.json
 ```
+
+## Full resolution
+
+Both players keep scene resolution and LOD scale at 1, including on a high-density canvas.
+Both use distance-based mesh detail, small distant proxies, a 1.5-pixel projected radius cutoff and the original physically based lighting.
+The `quality` build fades fine normal maps and narrows distant shadow filtering as each pixel covers more of the scene.
+Zooming restores detail.
+The `native` control keeps the original material and shadow filters.
+
+```bash
+lab=web/render-lab/visibility
+bash "$lab/run.sh" native native-01
+bash "$lab/run.sh" quality quality-01
+bash "$lab/live.sh" native-01 player full
+bash "$lab/live.sh" quality-01 player full
+bash "$lab/run.sh" play quality-01
+```
+
+Use a settled original renderer as the first argument after the report name to include geometry changes in the comparison.
+Use the native control first to isolate shading changes.
+The screen report compares three frames and counts every changed pixel once, including changes to alpha.
+Mean RGB error is the mean absolute difference per color channel from 0 to 255 across the entire frame.
+Add `SAVE_SHOTS=1` to the screen command to keep verified PNGs next to the JSON report.
+The image run checks every recorded view and repeats the control.
+
+```bash
+bench=web/render-lab/bench.mjs
+SCREEN=1 node "$bench" bananaengine-raw screen-01 native-01-img quality-01-img
+IMAGES=1 node "$bench" bananaengine-raw images-01 native-01-img quality-01-img
+node web/render-lab/visibility/report.mjs out/render-lab/{screen-01,images-01}.json
+```

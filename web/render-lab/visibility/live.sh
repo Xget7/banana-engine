@@ -1,5 +1,5 @@
 #!/bin/bash
-# Sample the ordinary adaptive browser player with the installed simulation.
+# Sample the browser player with the installed simulation.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 label=${1:?Pass the build label}
@@ -10,13 +10,17 @@ test -f "$DRAW/draw_bg.wasm"
 trial="$label-$arm-$(date +%Y%m%d-%H%M%S)"
 unset SIM VIDEO WALK QUERY ROBLOX_OPEN_CLOUD_API_KEY
 case "${3:-spawn}" in
+full)
+  export WALK=1
+  trial="$trial-full"
+  ;;
 walk)
   export WALK=adaptive
   trial="$trial-walk"
   ;;
 spawn) ;;
 *)
-  echo "Expected spawn or walk" >&2; exit 2
+  echo "Expected spawn, walk or full" >&2; exit 2
   ;;
 esac
 export STABLE_CONTENT=1 RENDER_PROBE=1

@@ -46,6 +46,10 @@ if [ "${PREPARED_PLAYER:-0}" = 1 ]; then
     patch -F0 -p1 <"$root/web/render-lab/visibility/diffuse.patch"
     patch -F0 -p1 <"$root/web/render-lab/visibility/two-pixels.patch"
   fi
+  if [ "${DISTANT_MATERIALS:-0}" = 1 ]; then
+    patch -F0 -p1 <"$root/web/render-lab/visibility/horizon.patch"
+    patch -F0 -p1 <"$root/web/render-lab/experiments/zero.patch"
+  fi
   for shader in sky organic uv opaque; do
     patch -F0 -p1 <"$root/web/render-lab/experiments/$shader.patch"
   done

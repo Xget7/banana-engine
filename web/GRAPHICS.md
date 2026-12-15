@@ -246,3 +246,6 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Live play can ask for the next due batch before drawing.
   Use `overlap=off` to serialize them.
   Keep the shared binaries and renderer protocol unchanged during validation.
+- GPU-022, Codex, 2026-12-15.
+  Private full-resolution distance trials with original foreground shading, replay comparisons and focused walks.
+  No shared player or protocol changes.

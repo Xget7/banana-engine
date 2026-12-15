@@ -1,0 +1,53 @@
+--- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
+@@ -419,7 +419,15 @@
+         albedo *= sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y).rgb;
+     }
++    // Studs per screen pixel at the fragment depth. Zoom and larger
++    // framebuffers retain small features farther away.
++    let m = g.view_proj;
++    let depth = dot(in.view, vec3(m[0].w, m[1].w, m[2].w));
++    let footprint = depth * g.fog_range.w;
++    let detail = select(1.0 - smoothstep(0.25, 0.45, footprint), 1.0, terrain);
+     if mapped {
+         roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
+         metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
++    }
++    if mapped && !glass && detail > 0.0 {
+         var t = normal_taps(in.images, taps, duv_x, duv_y);
+         if !terrain && !on_uv {
+@@ -429,7 +437,6 @@
+             t = faded_normal(t, in.view);
+         }
+-        if !glass {
+-            normal = perturb(facing, t, dp_x, dp_y, duv_x, duv_y);
+-        }
++        let fine = perturb(facing, t, dp_x, dp_y, duv_x, duv_y);
++        normal = mix(normalize(facing), fine, detail);
+     }
+     if general && surface_bits(in) != 0u && !on_uv && !terrain {
+--- a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
+@@ -161,6 +161,13 @@
+     }
+     let reference = p.z + g.shadow.z;
+-    let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
+-    if g.shadow.x == 0.0 {
++    let radial = distance(world, g.camera_pos.xyz);
++    if radial >= reach {
++        return 1.0;
++    }
++    let fade = smoothstep(reach * 0.8, reach, radial);
++    // Keep the center comparison filtered and shrink the kernel smoothly.
++    let footprint = radial * g.fog_range.w;
++    let spread = 1.0 - smoothstep(0.27, 0.41, footprint);
++    if g.shadow.x == 0.0 || spread == 0.0 {
+         return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
+     }
+@@ -168,5 +175,5 @@
+     for (var y = -1; y <= 1; y++) {
+         for (var x = -1; x <= 1; x++) {
+-            let offset = vec2(f32(x), f32(y)) * g.shadow.x;
++            let offset = vec2(f32(x), f32(y)) * (g.shadow.x * spread);
+             lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, reference);
+         }

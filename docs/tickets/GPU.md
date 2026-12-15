@@ -29,6 +29,7 @@ No vendor name selects a path, and a technique with no eligible work has no perf
 | [GPU-018](../web/bananaengine-geometry.md#cpu-visibility-and-shadow-receivers) | Visibility | Held | Prepare camera and shadow slots before submission | Exact replay, distance cutoffs, CPU submission and M4 throughput |
 | [GPU-019](../web/bananaengine-transparency.md#zero-opacity) | Shaders | Held | Skip shading at exactly zero opacity | Exact images and full-detail walks against the opaque built-in control |
 | [GPU-020](../web/bananaengine-geometry.md#distant-proxies-and-gameplay-lighting) | Visibility | Held | Distant mesh proxies and diffuse lighting for gameplay | Adaptive walk, 72 views, CPU stages and GPU timestamps |
+| [GPU-022](../web/bananaengine-geometry.md#full-resolution-distance-detail) | Visibility | Held | Full resolution with projected mesh and surface detail | Matched replay images, GPU time and focused walks at unit scale |
 
 ## GPU-001
 

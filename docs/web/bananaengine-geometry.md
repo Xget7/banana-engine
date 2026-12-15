@@ -181,6 +181,76 @@ A separate spawn test with two callbacks measured 46.92 FPS.
 The host scheduler changed between trials, so these measurements do not isolate the effect of queue depth.
 The result needs repetitions on a stable host, Windows testing and a complete scene before promotion.
 
+### Full-resolution distance detail
+
+The [full-resolution players](../../web/render-lab/visibility/README.md#full-resolution) keep the scene at canvas resolution with 4× MSAA.
+They disable the time-based reductions in render scale and mesh detail.
+Both still use authored mesh levels, the local geometry cache and the 1.5-pixel radius cutoff.
+The original player remains available.
+
+The proxy experiment now estimates a mesh's size in pixels from its box diagonal, distance to the nearest box point and camera projection.
+A proxy requires fewer than 48 estimated pixels across the diagonal in addition to the 400-stud and angular limits.
+This rule applies to new builds using `distance-proxy-lab`.
+A narrow field of view or a taller canvas can bring back a more detailed mesh.
+
+The [quality shader](../../web/render-lab/visibility/horizon.patch) uses the same projection to estimate how many studs one screen pixel covers.
+It keeps the original color maps, tiling, roughness, metalness, reflections, local lighting and fog.
+On ordinary surfaces it fades normal maps into the mesh normal between 0.25 and 0.45 studs per pixel.
+At 70° vertical field of view and 813 pixels tall that is about 145 to 261 studs of view depth.
+Terrain keeps its normal maps.
+Glass still uses its geometric normal.
+The shadow filter contracts from nine comparisons to one hardware-filtered comparison between 0.27 and 0.41 studs per pixel, using radial distance.
+The shadow map still fades out by 300 studs.
+The specialized transparent shaders skip lighting for zero opacity.
+
+```mermaid
+flowchart LR
+    A[View angle and height] --> B[Studs per pixel]
+    B --> C{Small and distant?}
+    C -->|Yes| D[Mesh proxy]
+    C -->|No| E[Authored mesh levels]
+    D --> F[Full-resolution shading]
+    E --> F
+    B --> G[Normal detail and shadow filter]
+    G --> F
+```
+
+#### Clearview image checks on the M4 Pro
+
+Three settled frames at 1280 × 812 compared each player against the original renderer on the same recording.
+All used 4× MSAA, unit render scale and unit detail.
+The diffuse build also used the earlier proxy limits and a 2-pixel cutoff.
+It is a comparison with the previous performance experiment, so the differences include geometry.
+
+| Build | Changed pixels across frames 0, 35 and 71 | Mean absolute RGB error out of 255 | Peak channel change |
+| --- | ---: | ---: | ---: |
+| Native, original shading | 0.70% | 0.134 | 194 |
+| Quality, distance shading | 1.61% | 0.138 | 194 |
+| Fast, diffuse shading | 75.80% | 12.495 | 240 |
+
+The lower halves of the three native frames matched the original exactly.
+In the quality frames five pixels out of 1,559,040 in those rows changed by one level each.
+That crop includes the nearby characters and pavement in the middle view.
+It does not establish equality at every foreground surface.
+Differences remain around distant trees and rooflines.
+
+A separate replay compared native, quality and a second native control over all 72 camera positions.
+The two controls matched every frame.
+Distance shading changed all 72 frames while preserving geometry counts.
+The main pass averaged 1,876,168 triangles and peaked at 2,410,705 in that replay.
+
+Both focused walks ran at 1280 × 813 with 4× MSAA and both scales at 1.
+The native walk averaged 14.75 FPS with a 110.2 ms p95 frame gap.
+The quality walk averaged 18.39 FPS with an 82.3 ms p95 gap.
+These are single runs at different times on a shared machine.
+The quality walk moved 21.09 studs on the Z axis with 59.85 simulation steps per second.
+Draw preparation took 2.0 ms at the median over the final 120 frames and main geometry peaked at 2,495,454 triangles in that window.
+The last frame drew 429,577 shadow triangles.
+The separate 69-frame GPU replay measured a median 50.14 ms main pass and 0.13 ms shadow map.
+The main pass includes sampling shadows.
+Clearview still had 152 failed content jobs.
+The private trial remains below 60 FPS and has no Windows measurement.
+
 ### Reproduction
 
 Run the [scripts](../../web/render-lab/visibility/README.md) from the repository root.

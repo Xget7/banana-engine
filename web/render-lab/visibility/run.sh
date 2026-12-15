@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: bash web/render-lab/visibility/run.sh [all|build|proxy|fast|images|speed|diff|report|play|play-distance] [label] [tape]
+# Usage: bash web/render-lab/visibility/run.sh [all|build|proxy|fast|native|quality|images|speed|diff|report|play|play-distance] [label] [tape]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 mode=${1:-all}
@@ -18,7 +18,7 @@ cpu="$label-cpu"
 demo="$label-demo"
 small="$label-distance"
 echo "Run $label"
-unset FAST_LIGHT DISTANCE_PROXY PREPARED_PLAYER PREPARED_VISIBILITY PROJECTED_SIZE CHUNKS HIERARCHY TILED TRIM_UPLOADS
+unset FULL_RESOLUTION DISTANT_MATERIALS FAST_LIGHT DISTANCE_PROXY PREPARED_PLAYER PREPARED_VISIBILITY PROJECTED_SIZE CHUNKS HIERARCHY TILED TRIM_UPLOADS
 unset ROOK_BAKED_LODS ROOK_WELDED_MESHES REPLAY FIXED_DETAIL VISIBILITY SHADOW_CACHE
 unset GPU_DRIVEN HLOD CLUSTERS BUNDLES COMPACT_TRANSPARENCY MAPLESS
 
@@ -52,7 +52,9 @@ build_variants() {
   local cache
   cache=$(geometry_cache)
   bake "$cache"
-  if [ "$mode" = proxy ] || [ "$mode" = fast ]; then
+  if [[ "$mode" =~ ^(proxy|fast|native|quality)$ ]]; then
+    if [ "$mode" = native ] || [ "$mode" = quality ]; then export FULL_RESOLUTION=1; fi
+    if [ "$mode" = quality ]; then export DISTANT_MATERIALS=1; fi
     if [ "$mode" = fast ]; then export FAST_LIGHT=1; fi
     export ROOK_WELDED_MESHES="$cache/vertices" ROOK_BAKED_LODS="$cache/levels"
     export DISTANCE_PROXY=1 TILED=1 TRIM_UPLOADS=1
@@ -73,7 +75,7 @@ build_variants() {
 
 main() {
   case "$mode" in
-  all | build | proxy | fast) build_variants ;;
+  all | build | proxy | fast | native | quality) build_variants ;;
   diff)
     local cache
     cache=$(geometry_cache)

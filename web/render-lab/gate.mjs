@@ -219,14 +219,21 @@ export function diagnose(groups) {
 export function pixelDiff(a, b) {
   if (a.length !== b.length || a.length % 4) throw Error('invalid RGBA dimensions');
   let changed = 0,
+    rgbError = 0,
     max = 0;
   for (let i = 0; i < a.length; i += 4) {
     let delta = 0;
-    for (let j = i; j < i + 4; j++) delta = Math.max(delta, Math.abs(a[j] - b[j]));
+    for (let j = i; j < i + 4; j++) {
+      const difference = Math.abs(a[j] - b[j]);
+      if (j < i + 3) rgbError += difference;
+      delta = Math.max(delta, difference);
+    }
     if (delta) changed++;
     max = Math.max(max, delta);
   }
-  return { changed, max };
+  // Include alpha in exact comparisons. Report mean color error separately.
+  const pixels = a.length / 4;
+  return { changed, max, pixels, meanRgbError: pixels ? rgbError / (3 * pixels) : 0 };
 }
 
 export function calibrate(runs) {

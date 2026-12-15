@@ -118,8 +118,12 @@ async function run(build, mode) {
       r.differences = [];
       for (const [i, c] of r.checkpoints.entries()) {
         const png = await tab.read('shots[' + i + '].toDataURL().split(",")[1]');
-        const pixels = rgba(Buffer.from(png, 'base64'));
+        const bytes = Buffer.from(png, 'base64');
+        const pixels = rgba(bytes);
         assert.equal(createHash('sha256').update(pixels).digest('hex'), c.rgba);
+        if (screen && process.env.SAVE_SHOTS === '1') {
+          writeFileSync(resolve(root, `${label}-${runs.length}-${build}-${c.index}.png`), bytes);
+        }
         reference[i] ??= pixels;
         r.differences.push(pixelDiff(reference[i], pixels));
       }

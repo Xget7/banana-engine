@@ -78,6 +78,10 @@ for (const file of process.argv.slice(2)) {
       runs.map((r) => ({
         ...summarize(r, runs[0]),
         pixelsChanged: r.differences.map((d) => d.changed).join(', '),
+        changedPercent: r.differences
+          .map((d) => d.pixels && ((100 * d.changed) / d.pixels).toFixed(2))
+          .join(', '),
+        meanRgbError: r.differences.map((d) => d.meanRgbError?.toFixed(3)).join(', '),
         maxChannelDelta: Math.max(...r.differences.map((d) => d.max)),
         submitMedianMs: r.submit.p50,
         wallMedianMs: r.wall.p50,

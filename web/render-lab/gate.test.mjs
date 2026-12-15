@@ -148,6 +148,8 @@ test('count changed pixels once per pixel and include alpha', () => {
   assert.deepEqual(pixelDiff([0, 0, 0, 0, 1, 1, 1, 1], [0, 0, 0, 1, 1, 2, 3, 1]), {
     changed: 2,
     max: 2,
+    pixels: 2,
+    meanRgbError: 0.5,
   });
   assert.throws(() => pixelDiff([], [0]));
 });
