@@ -106,8 +106,9 @@ pub(crate) struct Runs {
 
 impl Runs {
     #[cfg(feature = "distance-proxy-lab")]
-    pub(crate) fn enable_proxies(&mut self) {
-        self.detail.proxies = true;
+    pub(crate) fn enable_proxies(&mut self, studs_per_pixel: f32) {
+        self.detail.proxy_ratio_squared =
+            Some(crate::mesh::proxy::diagonal_ratio_squared(studs_per_pixel));
     }
 
     /// Only this prefix of the main pass uses the opaque pool. In particular,
@@ -184,7 +185,9 @@ impl Renderer {
         picked: impl Fn(u32) -> (u32, Aabb),
     ) {
         #[cfg(feature = "distance-proxy-lab")]
-        let has_proxy = runs.detail.proxies && mesh.proxy.is_some() && pipe != Pipe::OnTop;
+        let has_proxy = runs.detail.proxy_ratio_squared.is_some()
+            && mesh.proxy.is_some()
+            && pipe != Pipe::OnTop;
         #[cfg(not(feature = "distance-proxy-lab"))]
         let has_proxy = false;
         if mesh.levels.len() == 1 && !has_proxy {
@@ -195,7 +198,9 @@ impl Renderer {
         #[cfg(feature = "distance-proxy-lab")]
         let view = {
             let mut current = view;
-            current.proxies = has_proxy;
+            if !has_proxy {
+                current.proxy_ratio_squared = None;
+            }
             current
         };
         let grouped = self

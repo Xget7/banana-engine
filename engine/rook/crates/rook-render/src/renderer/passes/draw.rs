@@ -511,7 +511,7 @@ impl Renderer {
         {
             #[cfg(feature = "distance-proxy-lab")]
             {
-                main_runs.enable_proxies();
+                main_runs.enable_proxies(super::viewports::pixel_studs(camera, _height));
             }
             main_runs.footprint = Some(crate::batch::cull::Footprint::new(view_proj, _height));
         }

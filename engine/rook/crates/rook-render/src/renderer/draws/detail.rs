@@ -45,7 +45,7 @@ pub(crate) struct Detail {
 pub(crate) struct DetailView {
     eye: Vec3,
     #[cfg(feature = "distance-proxy-lab")]
-    pub(crate) proxies: bool,
+    pub(crate) proxy_ratio_squared: Option<f32>,
     /// Squared distances from a box where each threshold and its margin
     /// fall in this view.
     coarser: [f32; THRESHOLDS.len()],
@@ -118,7 +118,9 @@ impl Detail {
             let Some(now) = group.or_else(|| {
                 let (entry, world) = picked(n);
                 #[cfg(feature = "distance-proxy-lab")]
-                if view.proxies && crate::mesh::proxy::distant(view.eye, world) {
+                if let Some(limit) = view.proxy_ratio_squared
+                    && crate::mesh::proxy::distant(view.eye, world, limit)
+                {
                     return Some(mesh.levels.len());
                 }
                 self.pick(view, entry, mesh, world)

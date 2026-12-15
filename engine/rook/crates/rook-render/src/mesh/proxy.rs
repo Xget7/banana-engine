@@ -7,12 +7,20 @@ use crate::{Aabb, GpuMesh, MeshPool};
 use glam::Vec3;
 use rustc_hash::FxHashSet;
 
-pub(crate) fn distant(eye: Vec3, bounds: Aabb) -> bool {
+/// Limit a six-cell proxy to about eight pixels per cell. Retain the
+/// angular limit on small canvases. Zoom and large canvases tighten it.
+pub(crate) fn diagonal_ratio_squared(studs_per_pixel: f32) -> f32 {
+    (48. * studs_per_pixel).clamp(0., 0.1).powi(2)
+}
+
+pub(crate) fn distant(eye: Vec3, bounds: Aabb, ratio_squared: f32) -> bool {
     if bounds.is_empty() {
         return false;
     }
     let d2 = eye.distance_squared(eye.clamp(bounds.min, bounds.max));
-    d2.is_finite() && d2 > 400. * 400. && (bounds.max - bounds.min).length_squared() * 100. < d2
+    d2.is_finite()
+        && d2 > 400. * 400.
+        && (bounds.max - bounds.min).length_squared() < d2 * ratio_squared
 }
 
 pub(crate) fn upload(pool: &mut MeshPool, mut data: MeshData) -> GpuMesh {
@@ -101,10 +109,23 @@ mod tests {
             min: Vec3::Z * distance,
             max: Vec3::Z * distance + Vec3::splat(width),
         };
-        assert!(!distant(Vec3::ZERO, Aabb::EMPTY));
-        assert!(!distant(Vec3::ZERO, bounds(400., 1.)));
-        assert!(!distant(Vec3::ZERO, bounds(600., 40.)));
-        assert!(distant(Vec3::ZERO, bounds(600., 5.)));
+        let small = diagonal_ratio_squared(1. / 400.);
+        assert!(!distant(Vec3::ZERO, Aabb::EMPTY, small));
+        assert!(!distant(Vec3::ZERO, bounds(400., 1.), small));
+        assert!(!distant(Vec3::ZERO, bounds(600., 40.), small));
+        assert!(distant(Vec3::ZERO, bounds(600., 5.), small));
+
+        let building = bounds(600., 20.);
+        assert!(distant(
+            Vec3::ZERO,
+            building,
+            diagonal_ratio_squared(1. / 600.)
+        ));
+        assert!(!distant(
+            Vec3::ZERO,
+            building,
+            diagonal_ratio_squared(1. / 1200.)
+        ));
     }
 
     #[test]
