@@ -12,6 +12,10 @@ For a fresh BananaEngine recording, install the [player add-on](../player/README
 Replay and the small recording work without the editor.
 Keep recordings private because the packets contain world data.
 Use fresh names for each recording, build and report.
+Replay, pass probes, suite runs and timed walks reserve the [render lab](../web/render-lab/host.mjs) for the duration of the command in this checkout.
+Other benchmark commands using the reservation wait up to five minutes.
+The operating system releases the reservation when the command exits.
+A browser started outside this mechanism can still invalidate the measurement.
 The recordings called `small` and `clearview` and the private renderer called `locked` already exist on the measurement machine.
 
 ```sh

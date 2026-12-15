@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { openSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 // Only persist aggregate resource use. Process command lines may contain private data.
@@ -19,13 +20,34 @@ export function processes() {
     });
 }
 
+// Keep the reservation between tabs, including the gaps between controls.
+// Like graphics-check.sh, let Python lock an inherited descriptor. The OS
+// releases it when the benchmark exits, even if the process is killed.
+export function tryReserve(fd) {
+  const script = `import fcntl
+try:
+    fcntl.flock(3, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    print("busy")`;
+  return (
+    execFileSync('python3', ['-IS', '-c', script], {
+      stdio: ['ignore', 'pipe', 'inherit', fd],
+    }).length === 0
+  );
+}
+
+let directory;
+let reserved = false;
+
 export async function quiet() {
   const start = performance.now();
-  while (processes().some((row) => row[4])) {
+  directory ??= openSync(new URL('.', import.meta.url), 'r');
+  for (;;) {
+    reserved ||= tryReserve(directory);
+    if (reserved && !processes().some((row) => row[4])) return performance.now() - start;
     if (performance.now() - start > 300000) throw Error('headless browser still busy');
     await delay(1000);
   }
-  return performance.now() - start;
 }
 
 export function monitor(parent) {

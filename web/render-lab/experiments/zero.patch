@@ -1,0 +1,22 @@
+--- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
+@@ -359,4 +359,9 @@
+     var duv_x = dpdx(uv);
+     var duv_y = dpdy(uv);
++    // Compute derivatives before diverging. Mesh UV materials determine
++    // their final opacity after sampling the surface map below.
++    if !general && !on_uv && in.color.a < 1.0 && image.a == 0.0 {
++        return vec4(0.0);
++    }
+     if terrain {
+         let cube = (packed & 1u) != 0u;
+@@ -399,4 +404,9 @@
+         albedo = a.rgb;
+         alpha *= a.a;
++        // The specialized surface pipeline blends without writing depth.
++        // Preserve the general shader's opaque and special-material paths.
++        if !general && alpha == 0.0 {
++            return vec4(0.0);
++        }
+     } else if terrain && mapped && (surface_bits(in) & 3u) == TERRAIN_RECOLOR {
+         // Terrain's color maps are recolored by the material's color in

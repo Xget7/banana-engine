@@ -263,6 +263,52 @@ WALK=1 DRAW="$PWD/out/banana/combined-walk" node web/checks/loading/bench.mjs cl
 WALK=1 node web/checks/loading/bench.mjs clearview opaque-repeat
 ```
 
+## Zero opacity
+
+A pixel can receive many layers of foliage.
+Small alpha values accumulate across those layers.
+The [zero opacity experiment](../../web/render-lab/experiments/zero.patch) returns transparent black when a specialized material contributes exactly zero.
+These pipelines use source alpha blending with depth writes disabled.
+Tiled meshes compute texture derivatives before returning.
+Mesh UV draws wait for the surface alpha mode, since a mask can affect tint while keeping the surface opaque.
+The general shader still handles terrain, glass, neon and the other special cases.
+
+A screen at spawn switched shaders in one warmed tab over 14 rounds at 1280 × 813, 4× MSAA and unit detail.
+These are main pass medians on the M4 Pro.
+The animation continues between frames, so the small timing differences need a gameplay check.
+
+| Fragment change | Main pass | Changed images in a separate compiled replay |
+| --- | ---: | ---: |
+| Opaque built-in control | 40.24 ms | 0 of 72 between controls |
+| WGSL `discard` on zero tiled texture alpha | 45.12 ms | Untested |
+| Return early on zero final mesh UV alpha | 38.21 ms | 0 of 72 |
+| Return early on exact zero for both paths | 38.40 ms | 0 of 72 |
+| Skip effective alpha below 0.002 on translucent tiled parts | 38.73 ms | 15 of 72 |
+| Skip texture alpha below 0.5 on translucent tiled parts | 32.60 ms | 72 of 72 |
+
+Even suppressing every tiled contribution with part opacity below one left a 24.28 ms main pass.
+This diagnostic removes visible surfaces and exceeds the whole frame budget of 16.67 ms.
+The lab keeps the exact zero experiment for comparison.
+
+At full detail the first walk reached 20.26 FPS, the opaque built-in control reached 19.09 FPS and the repeat reached 15.52 FPS.
+The p95 frame gaps were 74.4, 86.8 and 105.4 ms respectively.
+All three runs had 150 unavailable requests out of 3,215.
+The candidate finished on either side of the control, so the trial shows no reliable speedup.
+Keep the shared player unchanged.
+
+After the opaque built-in trial, keep its build flags and compare the same recording with surrounding controls.
+
+```bash
+bash web/render-lab/private.sh zero zero-test opaque-test
+bash web/render-lab/private.sh settled zero-images zero-test
+IMAGES=1 node web/render-lab/bench.mjs authored zero-comparison opaque-images zero-images
+export DRAW="$PWD/out/banana/zero-walk"
+FIXED_DETAIL=1 bash out/render-lab/zero-test/source/web/graphics-check.sh "$DRAW"
+WALK=1 node web/checks/loading/bench.mjs clearview zero-first
+WALK=1 DRAW="$PWD/out/banana/opaque-walk" node web/checks/loading/bench.mjs clearview zero-control
+WALK=1 node web/checks/loading/bench.mjs clearview zero-repeat
+```
+
 ## Metal trace
 
 A separate three-second Metal System Trace targeted the disposable Chrome GPU process at full resolution at spawn after the requests settled.
