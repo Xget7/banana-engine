@@ -46,6 +46,7 @@ test('Metal requires matching inputs and verifies actual checkpoint bytes', () =
   assert.equal(report.checkpoints[0].changed, 1);
   assert.equal(report.checkpoints[0].max, 2);
   assert.throws(() => compare({ tape: 'different' }));
+  assert.throws(() => compare({ competing: true }), /competing browser/);
   assert.throws(() => compare({ rows: rows.slice(1) }), /window/);
   assert.throws(() => compare({}, () => [a, a]));
   native.checkpoints[0].mainTriangles++;

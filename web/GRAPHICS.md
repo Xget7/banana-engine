@@ -45,11 +45,11 @@ Check its working directory before reporting a live update.
 
 ## Live
 
-- The installed renderer uses `draw_bg.wasm` at `ddb5e0489d51432f` and `draw.js` at `367f42244dea1c08`.
+- The installed renderer uses `draw_bg.wasm` at `d492d16598f87357` and `draw.js` at `367f42244dea1c08`.
 - The installed simulation uses `browser.wasm` at `ec8598fde45d37c5`.
-- The shared suite log for this pair is `../out/banana/occlusion-suite.log`.
-- Restore all seven generated files together from `graphics-before-occlusion/` for rollback.
-  That backup contains simulation `ec8598fde45d37c5` and renderer `7207576a0101654b`.
+- The shared suite log for this pair is `../out/banana/materials-suite.log`.
+- Restore all seven generated files together from `graphics-before-materials/` for rollback.
+  That backup contains simulation `ec8598fde45d37c5` and renderer `ddb5e0489d51432f`.
 - The private upload-draining renderer under `../out/render-lab/` is for measurement only.
 
 ## Known gaps
@@ -277,3 +277,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Replay the web packets offscreen on Metal and compare real pass timestamps with WebGPU.
   Test transparent material specialization in private builds before publishing any player change.
   Keep the simulation and wire format unchanged.
+  Installed renderer `d492d16598f87357` with simulation `ec8598fde45d37c5` unchanged in this checkout.
+  All 27 checks passed in `../out/banana/materials-suite.log`.
+  Port 4173 was running from a different checkout.
+  The [native replay](../docs/web/visibility.md#native-metal-replay) compares backend timings and pixels.
+  The [web shader comparison](../docs/web/visibility.md#transparent-material-selection) matched all 72 images on the incomplete recording.

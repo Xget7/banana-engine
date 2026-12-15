@@ -4,7 +4,12 @@
 import assert from 'node:assert/strict';
 import { describe } from '../perf.js';
 
-export const pipelines = { tiled: 'rook transparent tiled', opaque: 'rook opaque part' };
+export const pipelines = {
+  tiled: 'rook transparent tiled',
+  opaque: 'rook opaque part',
+  mapless: 'rook transparent without material maps',
+  uv: 'rook transparent mesh UV',
+};
 export const materials = {
   opaque: 'rook opaque',
   transparent: 'rook transparent',

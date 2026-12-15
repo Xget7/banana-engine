@@ -24,6 +24,7 @@ function timings(rows) {
 
 export function compareMetal(web, native, pixels) {
   assert.equal(web.competing, false);
+  assert(!native.competing, 'competing browser during native replay');
   assert.equal(web.profile, 'intact');
   assert.equal(web.mode, 'full');
   assert.match(native.gpu, /\bMetal\b/);

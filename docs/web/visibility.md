@@ -44,7 +44,7 @@ Rebuild the grid every frame so camera cuts and moving doors need no cache inval
 See the [matched 72-view test](../../web/render-lab/visibility/README.md#camera-occlusion) to isolate occlusion from frustum rejection.
 The older comparison below also changes dense mesh frustum tests, including those in the shadow pass.
 
-The ordinary web build enables hierarchical visibility and the tiled transparency shader.
+The ordinary web build enables hierarchical visibility and specialized transparent shaders for tiled materials, mesh UVs and meshes without maps.
 Explicit experiment flags in `graphics-check.sh` start from the original control so single-feature tests stay independent.
 The commands below reproduce the older flat grid trial.
 Use fresh labels and a quiet host with the [offline replay fixtures](../web-render-loop.md) from the repository root.
@@ -152,8 +152,7 @@ PASS_PROBE=intact SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw we
 cargo build --release --locked --manifest-path web/draw/Cargo.toml --target-dir web/host/target \
   --example metal --no-default-features --features rook-render/hierarchy-lab,rook-render/tiled-transparency-lab
 for mode in native sets; do
-  METAL_SHOTS="$lab/$mode-times-shots" web/host/target/release/examples/metal \
-    "$lab/bananaengine-raw" "$mode" > "$lab/$mode-times.json"
+  node web/render-lab/metal-run.mjs bananaengine-raw "$mode-times" "$mode"
   node web/render-lab/metal.mjs web-times "$mode-times"
 done
 ```
@@ -174,3 +173,70 @@ In the second series the native binding modes matched each other exactly.
 Against Chrome, 205, 265 and 169 of 1,039,360 pixels changed at views 0, 35 and 71 respectively.
 Maximum channel differences were 2, 1 and 1 out of 255.
 The comparison does not establish pixel equality across backends.
+
+## Transparent material selection
+
+A lit, resident file mesh with no material maps can use the short [mapless entry](../../engine/rook/crates/rook-render/src/shaders/parts.wgsl).
+It keeps the base image, opacity, facing, PBR lighting and fog.
+For mapped meshes that carry their own texture coordinates, the mesh UV entry uses those coordinates and retains the shared surface alpha and normal calculations.
+The [selector](../../engine/rook/crates/rook-render/src/renderer/passes/transparent.rs) excludes terrain, surface patterns, on-top and unlit draws, neon and special effects.
+Both paths keep the vertex interface, sorted draw order, blending, depth test and sampling precision.
+
+For an isolated replay use the original hierarchy and tiled control, then add one specialization at a time.
+The live probes switch only the selected fragment entry back to the general shader in alternate frames.
+
+```sh
+HIERARCHY=1 TILED=1 bash web/render-lab/private.sh settled tiled-only
+HIERARCHY=1 TILED=1 MAPLESS=1 bash web/render-lab/private.sh control no-maps tiled-only
+HIERARCHY=1 MESH_UV=1 MAPLESS=1 bash web/render-lab/private.sh control both-paths tiled-only
+IMAGES=1 node web/render-lab/bench.mjs bananaengine-raw material-images tiled-only no-maps both-paths
+bash web/graphics-check.sh "$PWD/out/render-lab/material-player/player"
+export DRAW="$PWD/out/render-lab/material-player/player"
+node web/render-lab/live-passes.mjs material-mapless mapless
+node web/render-lab/live-passes.mjs material-uv uv
+```
+
+On the M4 Pro, the `metal03-pairs` and `metal05-uvpairs` tests alternated 24 pairs per pipeline in both orders after ten seconds of stable requests.
+Both used 640 × 407 with 4× MSAA at spawn, with 103 failed requests.
+The mapless test used the tiled renderer with the mapless feature added.
+The UV test used the final player with both specializations.
+
+| Selected transparent draws | Draws per frame | Median paired saving | Faster pairs |
+| --- | ---: | ---: | ---: |
+| Without material maps | 206 | 21.17 ms | 21/24 |
+| Materials using mesh UVs | 181 | 6.23 ms | 18/24 |
+
+The two tests had different baselines and the simulation continued to animate.
+Do not add their savings or convert main-pass timing to gameplay FPS.
+
+The `metal05-images` series compared the original tiled build, the final combined renderer and the original again.
+Neither geometry, settings nor RGBA changed at any of the 72 checkpoints.
+The earlier `metal04-images` series had competing browser activity and was discarded.
+These comparisons use the settled lighting patch for deterministic image checks.
+
+For timings use the ordinary lighting budget, with a single renderer per run.
+
+```sh
+REPLAY=1 HIERARCHY=1 MESH_UV=1 MAPLESS=1 bash web/graphics-check.sh "$PWD/out/render-lab/web-specialized"
+PASS_PROBE=intact SAVE_SHOTS=1 node web/render-lab/bench.mjs bananaengine-raw optimized-times web-specialized
+```
+
+The `final-metal05-web` run measured a 32.31 ms median main pass and a 47.84 ms p95 over 69 samples.
+Median time from packet consumption to queue completion was 43.10 ms.
+The three checkpoint records matched both earlier browser controls (`metal01-webtime` and `metal03-webtime`), including camera positions, settings, triangle counts and RGBA.
+The reverse control overlapped another headless browser and was discarded.
+These are separate replay runs on an incomplete recording.
+Even the optimized main pass alone exceeded a 16.67 ms frame budget.
+
+To compare the new shaders across backends, build the Metal example with the default features.
+
+```sh
+ROOK_BUILD_CONFIG="$PWD/web/rook-offline.toml" cargo build --release --locked --manifest-path web/draw/Cargo.toml --target-dir web/host/target --example metal
+node web/render-lab/metal-run.mjs bananaengine-raw optimized-native
+node web/render-lab/metal.mjs optimized-times optimized-native
+```
+
+The final native replay (`metal07-final`) had a 25.63 ms median main pass and a 46.64 ms p95.
+At the three checkpoints, 200, 260 and 169 pixels differed from `final-metal05-web` by at most 2, 1 and 1 channel levels respectively.
+Two earlier native attempts overlapped headless browsers and were discarded.
+The native runner now checks for competing headless browsers and records the executable digest.

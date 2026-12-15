@@ -115,6 +115,8 @@ test('throughput bounds outstanding frames and times the final drain', async () 
 
 for (const [variant, entryPoint] of [
   ['tiled', 'fs_organic'],
+  ['mapless', 'fs_mapless'],
+  ['uv', 'fs_mesh_uv'],
   ['opaque', 'fs_opaque_part'],
 ]) {
   test(`${variant} changes only the fragment entry and keeps both culling modes`, () => {

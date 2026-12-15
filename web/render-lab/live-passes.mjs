@@ -94,8 +94,8 @@ const [label, experiment = 'split'] = process.argv.slice(2);
 assert(
   label &&
     /^[a-z0-9_-]+$/.test(label) &&
-    ['split', 'omit', 'tiled', 'opaque', 'materials'].includes(experiment),
-  'live-passes.mjs <fresh-label> [split|omit|tiled|opaque|materials]',
+    ['split', 'omit', ...Object.keys(pipelines), 'materials'].includes(experiment),
+  'live-passes.mjs <fresh-label> [split|omit|tiled|opaque|mapless|uv|materials]',
 );
 const folder = resolve('../out/render-lab');
 mkdirSync(folder, { recursive: true });
