@@ -2,6 +2,10 @@
 # Cover opt-in paths without reading private recordings or publishing a player.
 set -eu
 cd "$(dirname "$0")/../../.."
+# Each experiment must still apply to a fresh copy of this checkout.
+for experiment in web/render-lab/experiments/*.patch; do
+  git apply --check "$experiment"
+done
 cargo test --locked --manifest-path engine/rook/Cargo.toml \
   -p rook-render -p rook-scene --lib --all-features --quiet
 

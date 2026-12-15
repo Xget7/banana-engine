@@ -1,11 +1,11 @@
 --- a/engine/rook/crates/rook-render/src/renderer/passes/draw.rs
 +++ b/engine/rook/crates/rook-render/src/renderer/passes/draw.rs
-@@ -687,7 +687,7 @@
+@@ -755,7 +755,7 @@
          picked: impl Fn(u32) -> (u32, Aabb),
          (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
      ) {
 -        if !cfg!(feature = "visibility-lab") || mesh.level(0).len() < 3 * 256 || pipe == Pipe::OnTop
 +        if mesh.level(0).len() < 3 * 256 || pipe == Pipe::OnTop
          {
-             self.push_draws(runs, pipe, source, mesh, key, run, picked);
+             self.push_draws(runs, pipe, source, mesh, key, run, groups, picked);
              return;
