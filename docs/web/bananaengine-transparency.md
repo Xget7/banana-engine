@@ -176,8 +176,7 @@ The simulation can step at 60 Hz while the player renders much more slowly.
 | Closing sky sampling control | 17.79 | 83.8 ms | 51.58 ms | 0/250 |
 
 The separate `sharp` run forced 1280 × 813 at 4× MSAA with the same adaptive 0.70 LOD scale.
-The combined build drew 10.28 FPS with a 128.6 ms p95 gap, a 96.40 ms final GPU window and zero of 144 gaps within budget.
-The full-resolution live result excludes any claim that the adaptive run represents native-resolution performance.
+The tiled shader with trimmed uploads drew 10.28 FPS with a 128.6 ms p95 gap, a 96.40 ms final GPU window and zero of 144 gaps within budget.
 
 At the same 1280 × 813 resolution, the fastest adaptive candidate (sky sampling and both projection changes) drew 15.22 FPS.
 Its p95 gap was 89.2 ms, with a final GPU window of 64.82 ms and 0 of 215 gaps in budget.
@@ -187,6 +186,39 @@ They do not demonstrate that the GPU completed each frame in time.
 Each gameplay variant ran once in this series.
 The two sky controls bracket the projection tests.
 The image comparisons are deterministic on the recorded route, while live animation and the exact number of visible triangles can vary.
+
+## Walking at full detail
+
+In a separate private copy of the combined projection build, omit the call to `adapt_web_detail` and its conditional compilation attribute in [View](../../web/draw/src/lib.rs).
+Keep the ordinary upload budget, simulation and queue depth.
+Use the `play&sharp` query and confirm unit render and LOD scales in the report.
+In the [loading benchmark](../../web/checks/loading/bench.mjs), begin input 9.3 seconds after the later of the ready fence and the last content change.
+Alternate W and S for twelve 1.25-second holds, releasing each key before the next press.
+Send browser key events through the test tab so audio can start.
+Verify motion from the camera positions in the measured rows.
+
+The camera covered 20.48 studs along Z during 202 measured intervals.
+At 1280 × 813 with 4× MSAA, gameplay averaged **14.11 FPS**, with 59.87 simulation steps per second.
+The median gap was 73.3 ms, p95 was 97.0 ms and the last GPU window was 70.32 ms.
+Zero gaps met the 16.67 ms budget.
+This changes both motion and the LOD setting, so the difference from the still view cannot be attributed to either alone.
+
+## Metal trace
+
+A separate three-second Metal System Trace targeted the disposable Chrome GPU process at full resolution at spawn after the requests settled.
+Collect active `metal-gpu-intervals` for that process, merge overlapping intervals within each encoder ID and channel, and group by the render command label in that capture.
+The busiest group was `Command Buffer 0:Render Command 9`, with 57 encoder IDs.
+
+| Channel | Median active time per encoder | p95 | Active time in the capture |
+| --- | ---: | ---: | ---: |
+| Fragment | 47.14 ms | 66.79 ms | 2,653.18 ms |
+| Vertex | 12.94 ms | 13.08 ms | 693.45 ms |
+
+Channels overlap.
+The trace includes work in flight at its boundaries, and the command numbers are specific to that recording.
+Chrome also submitted compositing work, so counting command buffers as gameplay frames would inflate FPS.
+The trace confirms the larger fragment cost.
+It did not expose per-shader register usage, texture stalls or occupancy.
 
 ## Image gate
 
