@@ -1,0 +1,37 @@
+--- a/engine/rook/crates/rook-render/src/renderer/pipelines.rs
++++ b/engine/rook/crates/rook-render/src/renderer/pipelines.rs
+@@ -311,5 +311,5 @@
+                 cull,
+                 "rook transparent",
+-                "fs_main",
++                "fs_transparent",
+                 Some(wgpu::BlendState::ALPHA_BLENDING),
+                 false,
+--- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
+@@ -306,4 +306,13 @@
+ @fragment
+ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
++    return shade_part(in, front, false);
++}
++
++@fragment
++fn fs_transparent(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
++    return shade_part(in, front, true);
++}
++
++fn shade_part(in: VertexOut, front: bool, blended: bool) -> vec4<f32> {
+     let image = sample_image(in.images, in.uv);
+     var albedo = in.color.rgb * image.rgb;
+@@ -344,4 +353,11 @@
+         return blade_surface(in, dp_x, dp_y);
+     }
++    // All position and texture derivatives have been evaluated. Ordinary
++    // source-over draws with no depth writes cannot contribute through a
++    // zero base image alpha. Solid-color alpha and Neon use other rules.
++    if blended && !terrain && (in.flags & (NEON | GLASS)) == 0u
++        && in.color.a < 1.0 && image.a == 0.0 {
++        return vec4(0.0);
++    }
+     // Where the textures are read, their repeats broken up as Studio
+     // breaks them (`tile_taps`, `terrain_taps`).

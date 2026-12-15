@@ -1,0 +1,9 @@
+--- a/engine/rook/crates/rook-render/src/renderer/passes/transparent.rs
++++ b/engine/rook/crates/rook-render/src/renderer/passes/transparent.rs
+@@ -69,5 +69,5 @@
+                     && !p.maps.on_mesh_uv
+                     && p.surfaces.iter().all(Option::is_none)
+-                    && matches!(p.shape, DrawShape::File(_)) =>
++                    && matches!(p.shape, DrawShape::File(_) | DrawShape::Part(_)) =>
+             {
+                 &[Pass::Mapless]
