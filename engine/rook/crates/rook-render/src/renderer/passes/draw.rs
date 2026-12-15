@@ -524,6 +524,8 @@ impl Renderer {
         );
         if let Some((sun, shadowed)) = &shadowed {
             let visible = world.opaque.opaque_view(sun, margin);
+            #[cfg(feature = "prepared-visibility-lab")]
+            let visible = visible.for_shadow(camera, &self.lighting, shadow.unwrap());
             for k in (0..shadowed.len()).filter(|&k| shadowed[k]) {
                 self.push_opaque(
                     world,
@@ -720,7 +722,10 @@ impl Renderer {
             return;
         };
         let picked = |at| world.opaque.picked(k, at);
-        for run in visible.runs(k) {
+        let spans = visible.runs(k);
+        #[cfg(feature = "prepared-visibility-lab")]
+        let spans = spans.flat_map(|run| visible.prepare(k, run));
+        for run in spans {
             #[cfg(feature = "shadow-cache-lab")]
             if pipe == Pipe::Shadow && mesh.animated_shadow {
                 runs.animated_shadow = true;
@@ -755,8 +760,9 @@ impl Renderer {
         picked: impl Fn(u32) -> (u32, Aabb),
         (view, margin, coverage): (&Frustum, f32, Option<&Coverage>),
     ) {
-        if !cfg!(feature = "visibility-lab") || mesh.level(0).len() < 3 * 256 || pipe == Pipe::OnTop
-        {
+        let prepared = cfg!(feature = "prepared-visibility-lab") && source != Source::Opaque;
+        let dense = cfg!(feature = "visibility-lab") && mesh.level(0).len() >= 3 * 256;
+        if !(prepared || dense) || pipe == Pipe::OnTop {
             self.push_draws(runs, pipe, source, mesh, key, run, groups, picked);
             return;
         }

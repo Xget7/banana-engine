@@ -75,6 +75,11 @@ pub(crate) struct Instance {
 }
 
 impl Instance {
+    #[cfg(feature = "prepared-visibility-lab")]
+    pub(crate) fn casts_shadow(&self) -> bool {
+        self.flags & CAST != 0
+    }
+
     pub(crate) fn new(
         p: &PartInstance,
         (box_min, box_max): (Vec3, Vec3),

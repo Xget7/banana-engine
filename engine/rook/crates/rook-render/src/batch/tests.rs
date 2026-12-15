@@ -100,3 +100,63 @@ fn a_part_moved_back_leaves_its_batch_tight() {
     batches.refit();
     assert!(!batches.seen(&view, 0.0)[0], "gone once it moved back");
 }
+
+#[cfg(feature = "prepared-visibility-lab")]
+#[test]
+fn prepared_slots_follow_relocation_motion_and_reuse_without_mixing_passes() {
+    let shape = DrawShape::Part(PartShape::Block);
+    let key = BatchKey {
+        shape,
+        images: Default::default(),
+        double_sided: false,
+    };
+    let part = |x, casts| {
+        let mut p = PartInstance::plain(shape, Vec3::new(x, 0., 0.5), Mat3::IDENTITY, Vec3::ONE);
+        p.cast_shadow = casts;
+        p
+    };
+    let instance = |x, casts| {
+        Instance::new(
+            &part(x, casts),
+            (Vec3::splat(-0.5), Vec3::splat(0.5)),
+            [0; 3],
+        )
+    };
+    let mut pool = Batches::default();
+    let (batch, slot) = pool.occupy(0, key, 0, instance(0., true));
+    pool.occupy(0, key, 1, instance(0., false));
+    for i in 2..40 {
+        pool.occupy(0, key, i, instance(4000., true));
+    }
+    let camera = Frustum::of(glam::Mat4::IDENTITY);
+    let entries = |pool: &Batches, shadow: bool| {
+        let mut pass = pool.opaque_view(&camera, 0.);
+        if shadow {
+            let eye = Camera::look_at(Vec3::ZERO, Vec3::NEG_Z);
+            pass = pass.for_shadow(
+                &eye,
+                &Lighting::default(),
+                ShadowView::fit(&eye, 1., Vec3::Y),
+            );
+        }
+        pass.runs(0)
+            .flat_map(|r| pass.prepare(0, r))
+            .flatten()
+            .map(|i| pool.picked(0, i).0)
+            .collect::<Vec<_>>()
+    };
+    pool.refit();
+    assert_eq!(entries(&pool, false), [0, 1]);
+    assert_eq!(entries(&pool, true), [0]);
+    pool.moved(batch, slot, &part(4000., true));
+    pool.moved(batch, 2, &part(0., true));
+    pool.refit();
+    assert_eq!(entries(&pool, true), [2]);
+    pool.vacate(batch, 2);
+    pool.refit();
+    assert!(entries(&pool, true).is_empty());
+    assert_eq!(pool.occupy(0, key, 50, instance(0., true)), (batch, 2));
+    pool.refit();
+    assert_eq!(entries(&pool, false), [1, 50]);
+    assert_eq!(entries(&pool, true), [50]);
+}

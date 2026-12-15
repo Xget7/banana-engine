@@ -30,6 +30,7 @@ naga.workspace = true
 [features]
 # Explicit opt-in for the recorded visibility and pixel comparisons.
 visibility-lab = []
+prepared-visibility-lab = []
 hierarchy-lab = ["visibility-lab"]
 # Independent experiments for fixed-input replay. No vendor selection.
 gpu-driven-lab = []

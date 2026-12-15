@@ -67,6 +67,11 @@ impl Camera {
 }
 
 impl ShadowView {
+    #[cfg(feature = "prepared-visibility-lab")]
+    pub(crate) fn texel_size(self) -> f32 {
+        self.normal_offset / NORMAL_OFFSET_TEXELS
+    }
+
     /// The sun's view for `camera` at `aspect`, with `sun` pointing towards
     /// the sun (unit length).
     ///

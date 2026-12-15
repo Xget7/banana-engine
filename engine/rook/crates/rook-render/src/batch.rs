@@ -4,6 +4,8 @@
 pub(crate) mod cull;
 mod instances;
 pub(crate) mod occlusion;
+#[cfg(feature = "prepared-visibility-lab")]
+mod prepared;
 pub(crate) mod scatter;
 #[cfg(feature = "spatial-chunks-lab")]
 mod spatial;
@@ -41,6 +43,8 @@ pub(crate) struct Batch {
     free: Vec<u32>,
     /// The scene entry each slot draws.
     entries: Vec<u32>,
+    #[cfg(feature = "prepared-visibility-lab")]
+    prepared: Vec<prepared::Slot>,
     /// A box like [`Batches::bounds`] per run of `CULL_SLOTS` slots, so a pass can
     /// skip the runs out of its view. Widened and worked out afresh with
     /// `bounds`.
@@ -114,6 +118,8 @@ pub(crate) struct OpaqueView<'a> {
     batches: &'a Batches,
     view: &'a Frustum,
     margin: f32,
+    #[cfg(feature = "prepared-visibility-lab")]
+    receivers: Option<prepared::Receivers>,
     #[cfg(feature = "spatial-chunks-lab")]
     cells: Vec<spatial::State>,
 }
@@ -140,6 +146,8 @@ impl Batches {
             batches: self,
             view,
             margin,
+            #[cfg(feature = "prepared-visibility-lab")]
+            receivers: None,
             #[cfg(feature = "spatial-chunks-lab")]
             cells: self
                 .spatial
@@ -163,6 +171,18 @@ impl Batches {
     pub(crate) fn set(&mut self, batch: usize, slot: u32, instance: Instance) {
         let b = &mut self.list[batch];
         let world = instance.world_box();
+        #[cfg(feature = "prepared-visibility-lab")]
+        {
+            let record = prepared::Slot {
+                bounds: world,
+                casts: instance.casts_shadow(),
+            };
+            if slot as usize == b.prepared.len() {
+                b.prepared.push(record);
+            } else {
+                b.prepared[slot as usize] = record;
+            }
+        }
         self.bounds[batch] = self.bounds[batch].union(world);
         let c = (slot / CULL_SLOTS) as usize;
         if c >= b.chunks.len() {
@@ -205,6 +225,8 @@ impl Batches {
                     len: 0,
                     free: Vec::new(),
                     entries: Vec::new(),
+                    #[cfg(feature = "prepared-visibility-lab")]
+                    prepared: Vec::new(),
                     chunks: Vec::new(),
                     #[cfg(feature = "hlod-lab")]
                     complete: Vec::new(),
@@ -285,8 +307,11 @@ impl Batches {
                 *chunk = run
                     .iter()
                     .enumerate()
-                    .fold(Aabb::EMPTY, |all, (_slot, instance)| {
-                        let bounds = instance.world_box();
+                    .fold(Aabb::EMPTY, |all, (_slot, _instance)| {
+                        #[cfg(not(feature = "prepared-visibility-lab"))]
+                        let bounds = _instance.world_box();
+                        #[cfg(feature = "prepared-visibility-lab")]
+                        let bounds = b.prepared[from + _slot].bounds;
                         #[cfg(feature = "spatial-chunks-lab")]
                         if let Some(grid) = &mut self.spatial {
                             grid.update(i, from + _slot, bounds);
@@ -354,7 +379,11 @@ impl Batches {
     pub(crate) fn picked(&self, k: usize, at: u32) -> (u32, Aabb) {
         let b = &self.list[self.order[k]];
         let entry = b.entries[(at - b.region.start) as usize];
-        (entry, self.pool.instances[at as usize].world_box())
+        #[cfg(not(feature = "prepared-visibility-lab"))]
+        let bounds = self.pool.instances[at as usize].world_box();
+        #[cfg(feature = "prepared-visibility-lab")]
+        let bounds = b.prepared[(at - b.region.start) as usize].bounds;
+        (entry, bounds)
     }
 
     /// The batch `k`th in drawing order: its key, instances in the shared
