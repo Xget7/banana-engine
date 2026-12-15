@@ -127,6 +127,9 @@ impl OpaqueView<'_> {
         // cells. Trim either end freely. Only split across a full hidden chunk.
         let mut remaining = run;
         std::iter::from_fn(move || {
+            if grid.is_none() {
+                return (!remaining.is_empty()).then(|| std::mem::take(&mut remaining));
+            }
             let first = remaining.find(|&slot| visible(slot))?;
             let mut end = first + 1;
             for slot in remaining.by_ref() {
