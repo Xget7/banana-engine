@@ -7,5 +7,5 @@
 +    if fade >= 1.0 {
 +        return 1.0;
 +    }
-     if g.shadow.x == 0.0 {
+     if distant || g.shadow.x == 0.0 {
          return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);

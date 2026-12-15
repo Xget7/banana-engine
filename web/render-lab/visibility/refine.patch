@@ -17,7 +17,7 @@
              gui_size: None,
 --- a/engine/rook/crates/rook-render/src/renderer/passes/draw.rs
 +++ b/engine/rook/crates/rook-render/src/renderer/passes/draw.rs
-@@ -169,8 +169,16 @@
+@@ -185,11 +185,19 @@
              self.shadow_cache.invalidate();
          }
 +        // Tighten the camera's projected error tolerance without resizing
@@ -29,10 +29,15 @@
 +            height
 +        };
          #[cfg(feature = "distance-proxy-lab")]
-         self.world
-             .transparent
--            .set_screen(crate::batch::cull::Footprint::new(view_proj, height));
-+            .set_screen(crate::batch::cull::Footprint::new(view_proj, detail_height));
+         {
+-            let screen = self
+-                .distance_detail()
+-                .then(|| crate::batch::cull::Footprint::new(view_proj, height));
++            let screen = self
++                .distance_detail()
++                .then(|| crate::batch::cull::Footprint::new(view_proj, detail_height));
+             self.world.transparent.set_screen(screen);
+         }
          let transparent_runs = {
              profiling::scope!("upload instances");
 @@ -203,5 +211,5 @@

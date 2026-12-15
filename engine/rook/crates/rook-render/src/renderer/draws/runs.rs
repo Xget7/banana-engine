@@ -43,6 +43,8 @@ pub(crate) fn multi_draw(device: &wgpu::Device) -> bool {
 /// Which pipeline a run draws with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pipe {
+    #[cfg(feature = "web-detail")]
+    Distant(Distant),
     Shadow,
     Opaque,
     OpaquePart,
@@ -66,6 +68,40 @@ pub(crate) enum Pipe {
     /// Into the Highlight mask, over everything or only where seen.
     HighlightOnTop,
     HighlightOccluded,
+}
+
+/// Match the source draw's depth writes and blend state. Glass, overlays,
+/// effects, mapless meshes and shadow draws keep their original pipelines.
+#[cfg(feature = "web-detail")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Distant {
+    Opaque,
+    Transparent,
+    Tiled,
+    MeshUv,
+}
+
+#[cfg(feature = "web-detail")]
+impl Distant {
+    pub(crate) const ALL: [Self; 4] = [Self::Opaque, Self::Transparent, Self::Tiled, Self::MeshUv];
+
+    pub(crate) fn shader(self) -> &'static str {
+        match self {
+            Self::Opaque | Self::Transparent => "fs_distant",
+            Self::Tiled => "fs_distant_tiled",
+            Self::MeshUv => "fs_distant_uv",
+        }
+    }
+
+    fn of(pipe: Pipe) -> Option<Self> {
+        match pipe {
+            Pipe::Opaque | Pipe::OpaquePart => Some(Self::Opaque),
+            Pipe::Transparent => Some(Self::Transparent),
+            Pipe::Tiled(_) => Some(Self::Tiled),
+            Pipe::MeshUv => Some(Self::MeshUv),
+            _ => None,
+        }
+    }
 }
 
 /// Which instance buffer a run's instances are in.
@@ -112,6 +148,13 @@ pub(crate) struct Runs {
 impl Runs {
     #[cfg(feature = "distance-proxy-lab")]
     pub(crate) fn enable_proxies(&mut self, studs_per_pixel: f32) {
+        #[cfg(feature = "web-detail")]
+        {
+            // Keep high-frequency shading while a 1/32-stud feature
+            // covers a pixel, with a floor for the player's surroundings.
+            self.detail.material_distance_squared =
+                Some((0.03125 / studs_per_pixel).max(12.).powi(2));
+        }
         self.detail.proxy_ratio_squared =
             Some(crate::mesh::proxy::diagonal_ratio_squared(studs_per_pixel));
     }
@@ -202,8 +245,25 @@ impl Renderer {
         // one. A door opening must reveal the level it would have drawn.
         let view = runs.detail;
         let mut emit = |level, span| {
-            let Some((grid, margin)) = occlusion else {
+            let mut draw = |span: Range<u32>| {
+                #[cfg(feature = "web-detail")]
+                if !mesh.terrain
+                    && let Some(far) = Distant::of(pipe)
+                {
+                    view.material_spans(
+                        span,
+                        |at| picked(at).1,
+                        |distant, range| {
+                            let pipe = if distant { Pipe::Distant(far) } else { pipe };
+                            self.push_draw(runs, (pipe, source), mesh, key, level, range);
+                        },
+                    );
+                    return;
+                }
                 self.push_draw(runs, (pipe, source), mesh, key, level, span);
+            };
+            let Some((grid, margin)) = occlusion else {
+                draw(span);
                 return;
             };
             let mut hidden = 0;
@@ -212,7 +272,7 @@ impl Renderer {
                 hidden += u32::from(reject);
                 !reject
             }) {
-                self.push_draw(runs, (pipe, source), mesh, key, level, visible);
+                draw(visible);
             }
             runs.counts.occluded_instances += hidden;
         };
@@ -267,6 +327,10 @@ impl Renderer {
             first_instance: instances.start,
         });
         runs.counts.draws += 1;
+        #[cfg(feature = "web-detail")]
+        if matches!(pipe, Pipe::Distant(_)) {
+            runs.counts.distant_instances += instances.len() as u32;
+        }
         if cfg!(feature = "mapless-lab") && pipe == Pipe::Mapless {
             runs.counts.mapless_draws += 1;
         }
@@ -442,6 +506,8 @@ impl Renderer {
         let p = &self.pipelines;
         let surfaces = if double_sided { &p.both } else { &p.front };
         match pipe {
+            #[cfg(feature = "web-detail")]
+            Pipe::Distant(variant) => &surfaces.distant[variant as usize],
             Pipe::Shadow => &surfaces.shadow,
             Pipe::Opaque => &surfaces.opaque,
             Pipe::OpaquePart => surfaces.opaque_part.as_ref().expect("opaque part pipeline"),

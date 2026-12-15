@@ -34,6 +34,7 @@ prepared-visibility-lab = []
 projected-size-lab = ["prepared-visibility-lab"]
 distance-proxy-lab = ["projected-size-lab"]
 hierarchy-lab = ["visibility-lab"]
+web-detail = ["distance-proxy-lab", "hierarchy-lab", "transparent-upload-lab"]
 # Independent experiments for fixed-input replay. No vendor selection.
 gpu-driven-lab = []
 hlod-lab = []

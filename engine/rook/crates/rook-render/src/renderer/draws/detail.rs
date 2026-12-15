@@ -44,6 +44,8 @@ pub(crate) struct Detail {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct DetailView {
     eye: Vec3,
+    #[cfg(feature = "web-detail")]
+    pub(crate) material_distance_squared: Option<f32>,
     #[cfg(feature = "distance-proxy-lab")]
     pub(crate) proxy_ratio_squared: Option<f32>,
     /// Squared distances from a box where each threshold and its margin
@@ -53,6 +55,38 @@ pub(crate) struct DetailView {
 }
 
 impl DetailView {
+    /// Split only adjacent slots inside one visible draw. Sorting by
+    /// material would break translucent blending and world GUI cuts.
+    #[cfg(feature = "web-detail")]
+    pub(super) fn material_spans(
+        &self,
+        span: Range<u32>,
+        bounds: impl Fn(u32) -> Aabb,
+        mut emit: impl FnMut(bool, Range<u32>),
+    ) {
+        if span.is_empty() {
+            return;
+        }
+        let Some(limit) = self.material_distance_squared else {
+            return emit(false, span);
+        };
+        let distant = |at| {
+            let b = bounds(at);
+            !b.is_empty() && self.eye.distance_squared(self.eye.clamp(b.min, b.max)) > limit
+        };
+        let mut start = span.start;
+        let mut current = distant(start);
+        for at in start + 1..span.end {
+            let next = distant(at);
+            if next != current {
+                emit(current, start..at);
+                current = next;
+                start = at;
+            }
+        }
+        emit(current, start..span.end);
+    }
+
     /// Picks for `camera`'s view: a narrower view brings the thresholds
     /// nearer, as it does in Studio.
     pub(crate) fn of(camera: &Camera) -> Self {
@@ -298,6 +332,44 @@ mod tests {
         };
         detail.set(0, &part);
         detail
+    }
+
+    #[cfg(feature = "web-detail")]
+    #[test]
+    fn material_lod_preserves_order_and_protects_large_near_surfaces() {
+        let (mut view, near) = at(12., 70.);
+        let far = Aabb {
+            min: Vec3::splat(100.),
+            max: Vec3::splat(101.),
+        };
+        let floor = Aabb {
+            min: Vec3::new(-10., -1., -500.),
+            max: near.max,
+        };
+        let boxes = [near, far, far, floor, far, near];
+        let spans = |view: DetailView, range| {
+            let mut spans = Vec::new();
+            view.material_spans(
+                range,
+                |at| boxes[at as usize],
+                |distant, span| spans.push((distant, span)),
+            );
+            spans
+        };
+        assert_eq!(spans(view, 0..6), [(false, 0..6)]);
+        view.material_distance_squared = Some(12. * 12.);
+        assert_eq!(
+            spans(view, 0..6),
+            [
+                (false, 0..1),
+                (true, 1..3),
+                (false, 3..4),
+                (true, 4..5),
+                (false, 5..6)
+            ]
+        );
+        assert_eq!(spans(view, 2..3), [(true, 2..3)]);
+        assert!(spans(view, 6..6).is_empty());
     }
 
     /// Studio's thresholds from the box, each fidelity's levels, and a

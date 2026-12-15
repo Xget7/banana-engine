@@ -50,6 +50,8 @@ const WATER_PHASE_PERIOD: f64 = 200.0;
 pub struct Renderer {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
+    #[cfg(feature = "web-detail")]
+    web_detail: bool,
     /// The GPU, its backend and driver, for logs and crash reports.
     gpu: String,
     color_format: wgpu::TextureFormat,
@@ -215,6 +217,9 @@ pub struct PassCounts {
     /// Distant mesh instances using a reduced silhouette.
     #[cfg(feature = "distance-proxy-lab")]
     pub proxy_instances: u32,
+    /// Slots using lower-cost materials, independent of the mesh LOD.
+    #[cfg(feature = "web-detail")]
+    pub distant_instances: u32,
 }
 
 impl Renderer {}
