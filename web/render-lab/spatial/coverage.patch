@@ -1,0 +1,104 @@
+--- a/engine/rook/crates/rook-render/src/renderer/passes/tonemap.rs
++++ b/engine/rook/crates/rook-render/src/renderer/passes/tonemap.rs
+@@ -139,6 +139,16 @@
+                 post_view(5),
+                 post_view(6),
+                 wgpu::BindGroupLayoutEntry {
++                    binding: 8,
++                    visibility: wgpu::ShaderStages::FRAGMENT,
++                    ty: wgpu::BindingType::Texture {
++                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
++                        view_dimension: wgpu::TextureViewDimension::D2,
++                        multisampled: scene.multisampled(),
++                    },
++                    count: None,
++                },
++                wgpu::BindGroupLayoutEntry {
+                     binding: 7,
+                     visibility: wgpu::ShaderStages::FRAGMENT,
+                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+@@ -250,7 +260,7 @@
+                 sampled(
+                     "rook frame samples",
+                     FRAME_FORMAT,
+-                    wgpu::TextureUsages::empty(),
++                    wgpu::TextureUsages::TEXTURE_BINDING,
+                 )
+             }),
+             mask: sampled(
+@@ -301,6 +311,7 @@
+                 view(4, &post.bloom),
+                 view(5, &post.rays),
+                 view(6, &post.blur),
++                view(8, frame.views.samples.as_ref().unwrap_or(&frame.views.frame)),
+                 wgpu::BindGroupEntry {
+                     binding: 7,
+                     resource: wgpu::BindingResource::Sampler(&self.sampler),
+--- a/engine/rook/crates/rook-render/src/renderer/passes/draw.rs
++++ b/engine/rook/crates/rook-render/src/renderer/passes/draw.rs
+@@ -436,14 +436,17 @@
+         (ribbons, particles, world_gui): (&[RibbonRun], &[ParticleRun], &WorldRuns),
+     ) {
+         profiling::scope!("main pass");
++        // Preserve coverage only for the main scene. The tone pass reads it.
++        let mut color = SceneTarget::color_attachment(
++            &views.frame,
++            views.samples.as_ref(),
++            wgpu::Color::BLACK,
++        );
++        color.ops.store = wgpu::StoreOp::Store;
+         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+             label: Some("rook parts"),
+             // The sky covers every pixel first.
+-            color_attachments: &[Some(SceneTarget::color_attachment(
+-                &views.frame,
+-                views.samples.as_ref(),
+-                wgpu::Color::BLACK,
+-            ))],
++            color_attachments: &[Some(color)],
+             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                 view: depth,
+                 depth_ops: Some(wgpu::Operations {
+--- a/engine/rook/crates/rook-render/src/shaders/tonemap.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/tonemap.wgsl
+@@ -40,6 +40,31 @@
+ @group(0) @binding(6) var blurred: texture_2d<f32>;
+ @group(0) @binding(7) var between: sampler;
+
++@if(multisampled)
++@group(0) @binding(8) var coverage: texture_multisampled_2d<f32>;
++
++// At a silhouette the four colors bound the surfaces sharing this texel.
++// Extend the filtered slope around their mean, without assuming an order
++// for the hardware sample locations. Preserve the ordinary filter inside
++// a triangle and rely on its neighbors for texture detail.
++@if(multisampled)
++fn from_coverage(p: vec2<i32>, filtered: vec3<f32>) -> vec3<f32> {
++    let a = textureLoad(coverage, p, 0).rgb;
++    let b = textureLoad(coverage, p, 1).rgb;
++    let c = textureLoad(coverage, p, 2).rgb;
++    let d = textureLoad(coverage, p, 3).rgb;
++    let low = min(min(a, b), min(c, d));
++    let high = max(max(a, b), max(c, d));
++    let center = 0.25 * (a + b + c + d);
++    let range = max(max(high.x - low.x, high.y - low.y), high.z - low.z);
++    let detail = clamp(center + 2.25 * (filtered - center), low, high);
++    return mix(filtered, detail, smoothstep(0.015, 0.08, range));
++}
++@else
++fn from_coverage(p: vec2<i32>, filtered: vec3<f32>) -> vec3<f32> {
++    return filtered;
++}
++
+ @vertex
+ fn vs_tonemap(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+     let xy = vec2(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
+@@ -60,7 +85,7 @@
+     } else {
+         var v: vec3<f32>;
+         if stretched {
+-            v = stretched_frame(uv);
++            v = from_coverage(scene, stretched_frame(uv));
+         } else {
+             v = textureLoad(frame_texture, p, 0).rgb;
+         }
