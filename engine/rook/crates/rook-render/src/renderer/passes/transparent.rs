@@ -15,6 +15,7 @@ pub(crate) enum Pass {
     Part,
     Mapless,
     Tiled(TilePattern),
+    MeshUv,
     /// Terrain water's depth, all of it before any of its color, so each
     /// pixel shows only the nearest water surface, as Studio draws it,
     /// whatever order its chunks come in.
@@ -38,7 +39,8 @@ impl Pass {
     pub(crate) fn pipe(self, terrain: bool) -> Pipe {
         match self {
             // Terrain chunks also use file meshes. Their vertex data drives blending.
-            Pass::Mapless | Pass::Tiled(_) if terrain => Pipe::Transparent,
+            Pass::Mapless | Pass::Tiled(_) | Pass::MeshUv if terrain => Pipe::Transparent,
+            Pass::MeshUv => Pipe::MeshUv,
             Pass::Tiled(pattern) => Pipe::Tiled(pattern),
             Pass::Mapless => Pipe::Mapless,
             Pass::Part => Pipe::Transparent,
@@ -83,10 +85,13 @@ impl Pass {
                     && p.light == Light::Lit
                     && matches!(p.shape, DrawShape::File(_))
                     && p.maps.any()
-                    && !p.maps.on_mesh_uv
+                    && (!p.maps.on_mesh_uv || cfg!(feature = "mesh-uv-lab"))
                     && p.maps.terrain_color == crate::TerrainColor::Plain
                     && p.surfaces.iter().all(Option::is_none) =>
             {
+                if p.maps.on_mesh_uv {
+                    return &[Pass::MeshUv];
+                }
                 match p.maps.pattern {
                     TilePattern::Regular => &[Pass::Tiled(TilePattern::Regular)],
                     TilePattern::Organic => &[Pass::Tiled(TilePattern::Organic)],
@@ -683,7 +688,29 @@ mod tests {
             assert!(!Pass::of(&p).iter().any(|p| matches!(p, Pass::Tiled(_))));
         }
         part.maps.on_mesh_uv = true;
-        assert_eq!(Pass::of(&part), [Pass::Part]);
+        if cfg!(feature = "mesh-uv-lab") {
+            assert_eq!(Pass::of(&part), [Pass::MeshUv]);
+            assert_eq!(Pass::MeshUv.pipe(false), Pipe::MeshUv);
+            assert_eq!(Pass::MeshUv.pipe(true), Pipe::Transparent);
+            for special in [
+                PartInstance {
+                    light: Light::Unlit,
+                    ..part
+                },
+                PartInstance {
+                    material: Material::Glass,
+                    ..part
+                },
+                PartInstance {
+                    on_top: true,
+                    ..part
+                },
+            ] {
+                assert!(!Pass::of(&special).contains(&Pass::MeshUv));
+            }
+        } else {
+            assert_eq!(Pass::of(&part), [Pass::Part]);
+        }
         part.maps.on_mesh_uv = false;
         part.surfaces[0] = Some(rook_types::SurfacePattern::Studs);
         assert_eq!(Pass::of(&part), [Pass::Part]);

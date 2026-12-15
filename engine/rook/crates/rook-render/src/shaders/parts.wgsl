@@ -301,6 +301,14 @@ fn surface_bits(in: VertexOut) -> u32 {
 // A tile pattern occupies two flag bits. The unused fourth value keeps
 // the general path, including terrain and per-instance pattern selection.
 const INSTANCE_PATTERN: u32 = 3u;
+// A shader selector, never packed into instance flags.
+const MESH_UV: u32 = 4u;
+
+@if(tiled_transparency)
+@fragment
+fn fs_mesh_uv(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return shade_part(in, front, MESH_UV);
+}
 
 @fragment
 fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
@@ -346,7 +354,7 @@ fn shade_part(in: VertexOut, front: bool, pattern_hint: u32) -> vec4<f32> {
     // A fixed pattern is selected only for lit files with tiled maps.
     // Keep one implementation of projection, blending, normals and PBR.
     let general = pattern_hint == INSTANCE_PATTERN;
-    let on_uv = general && (in.flags & MAPS_UV) != 0u;
+    let on_uv = pattern_hint == MESH_UV || (general && (in.flags & MAPS_UV) != 0u);
     let glass = general && (in.flags & GLASS) != 0u;
     let mapped = !general || (in.flags & MAPS) != 0u;
     let tiled = tiling_position(in, material_position(in, face, at), placed.zw) + in.tile.zw;

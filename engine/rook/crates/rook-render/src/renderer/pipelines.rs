@@ -47,6 +47,7 @@ pub(crate) struct BindLayouts<'a> {
 pub(crate) struct Surfaces {
     pub(crate) opaque: wgpu::RenderPipeline,
     pub(crate) mapless: Option<wgpu::RenderPipeline>,
+    pub(crate) mesh_uv: Option<wgpu::RenderPipeline>,
     pub(crate) tiled: Option<[wgpu::RenderPipeline; 3]>,
     pub(crate) transparent: wgpu::RenderPipeline,
     /// See-through Glass's nearest depth, before its filter, so a union's
@@ -333,6 +334,18 @@ impl Pipelines {
                     Default::default(),
                 )
             }),
+            mesh_uv: cfg!(feature = "mesh-uv-lab").then(|| {
+                make_faces(
+                    cull,
+                    "rook transparent mesh UV",
+                    "fs_mesh_uv",
+                    Some(wgpu::BlendState::ALPHA_BLENDING),
+                    false,
+                    wgpu::CompareFunction::Greater,
+                    Default::default(),
+                    Default::default(),
+                )
+            }),
             tiled: cfg!(feature = "tiled-transparency-lab").then(|| {
                 TILED_FRAGMENTS.map(|fragment| {
                     make_faces(
@@ -570,7 +583,7 @@ mod tests {
                 assert_eq!(output, entry(fragment).function.arguments[0].ty);
             }
             if cfg!(feature = "tiled-transparency-lab") {
-                for fragment in TILED_FRAGMENTS {
+                for fragment in TILED_FRAGMENTS.into_iter().chain(["fs_mesh_uv"]) {
                     assert_eq!(
                         entry(fragment).function.arguments[0].ty,
                         entry("vs_main").function.result.as_ref().unwrap().ty

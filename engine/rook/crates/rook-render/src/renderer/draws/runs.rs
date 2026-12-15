@@ -49,6 +49,7 @@ pub(crate) enum Pipe {
     Transparent,
     Mapless,
     Tiled(rook_types::TilePattern),
+    MeshUv,
     /// Terrain water's depth, then its color where it is nearest.
     WaterDepth,
     /// Terrain water, both sides.
@@ -440,6 +441,7 @@ impl Renderer {
             Pipe::Opaque => &surfaces.opaque,
             Pipe::Layer => &p.layer,
             Pipe::Mapless => surfaces.mapless.as_ref().unwrap_or(&surfaces.transparent),
+            Pipe::MeshUv => surfaces.mesh_uv.as_ref().unwrap_or(&surfaces.transparent),
             Pipe::Tiled(pattern) => surfaces
                 .tiled
                 .as_ref()
