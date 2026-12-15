@@ -6,9 +6,9 @@ import { resolve } from 'node:path';
 import { openTab } from '../tab.mjs';
 import { monitor, quiet } from './host.mjs';
 import { passProbe, passTimes } from './passes.js';
-import { tiledControls, tiledSchedule, verifyTiled } from './tiled.mjs';
+import { pipelines, shaderControls, shaderSchedule, verifyPairs } from './shader-pairs.mjs';
 
-function sample(schedule) {
+function sample(schedule, pipeline) {
   const original = GPUAdapter.prototype.requestDevice;
   const paired = schedule[0].shader !== undefined;
   let controls, requested;
@@ -19,7 +19,7 @@ function sample(schedule) {
   window.passSamples = rows;
   GPUAdapter.prototype.requestDevice = async function (...args) {
     device = await original.apply(this, args);
-    if (paired) controls = tiledControls(device);
+    if (paired) controls = shaderControls(device, pipeline);
     return device;
   };
   import(new URL('/draw.js', location.href).href).then(({ View }) => {
@@ -76,8 +76,8 @@ function sample(schedule) {
 
 const [label, experiment = 'split'] = process.argv.slice(2);
 assert(
-  label && /^[a-z0-9_-]+$/.test(label) && ['split', 'omit', 'tiled'].includes(experiment),
-  'live-passes.mjs <fresh-label> [split|omit|tiled]',
+  label && /^[a-z0-9_-]+$/.test(label) && ['split', 'omit', 'tiled', 'opaque'].includes(experiment),
+  'live-passes.mjs <fresh-label> [split|omit|tiled|opaque]',
 );
 const folder = resolve('../out/render-lab');
 mkdirSync(folder, { recursive: true });
@@ -93,17 +93,17 @@ const groups = [
   'glass',
   'opaque',
 ];
-const schedule =
-  experiment === 'tiled'
-    ? tiledSchedule()
-    : experiment === 'omit'
-      ? Array.from({ length: 4 }, () =>
-          [...groups, ...groups.toReversed()].map((omit) => ({ mode: 'intact', omit })),
-        ).flat()
-      : Array.from({ length: 40 }, (_, i) => ({ mode: i % 2 ? 'detail' : 'intact', omit: '' }));
+const schedule = pipelines[experiment]
+  ? shaderSchedule(experiment)
+  : experiment === 'omit'
+    ? Array.from({ length: 4 }, () =>
+        [...groups, ...groups.toReversed()].map((omit) => ({ mode: 'intact', omit })),
+      ).flat()
+    : Array.from({ length: 40 }, (_, i) => ({ mode: i % 2 ? 'detail' : 'intact', omit: '' }));
 await quiet();
 const tab = await openTab({
   focused: true,
+  query: process.env.QUERY || 'play',
   env: {
     WORLD: resolve('../fixtures/clearview.rbxl'),
     ADDON: '../player',
@@ -116,11 +116,13 @@ const tab = await openTab({
       '\n' +
       passProbe.toString() +
       '\n' +
-      tiledControls.toString() +
+      shaderControls.toString() +
       '\n(' +
       sample.toString() +
       ')(' +
       JSON.stringify(schedule) +
+      ',' +
+      JSON.stringify(pipelines[experiment] ?? null) +
       ')})()',
   ],
 });
@@ -133,13 +135,13 @@ try {
   await tab.until(
     'window.passSamples.length>=' + schedule.length + '||window.passFailure',
     'live GPU samples',
-    experiment === 'tiled' ? 220000 : 120000,
+    pipelines[experiment] ? 220000 : 120000,
   );
   const data = await tab.read('({rows:passSamples,error:window.passFailure,end:rookLoad})');
   assert.deepEqual(tab.complaints, []);
   assert(!data.error, data.error);
   assert(!competing, 'competing browser during pass diagnostics');
-  if (experiment === 'tiled') data.comparison = verifyTiled(data.rows);
+  if (pipelines[experiment]) data.comparison = verifyPairs(data.rows, experiment);
   assert(
     data.rows.every((r) => !r.omit || r.counts.omitted > 0),
     'missing pipeline for omission',

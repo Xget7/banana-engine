@@ -4,13 +4,14 @@
 import assert from 'node:assert/strict';
 import { describe } from '../perf.js';
 
-export function tiledControls(device) {
-  const controls = new WeakMap();
+export const pipelines = { tiled: 'rook transparent tiled', opaque: 'rook opaque part' };
+export function shaderControls(device, label) {
+  const replacements = new WeakMap();
   const create = device.createRenderPipeline.bind(device);
   device.createRenderPipeline = (descriptor) => {
     const pipeline = create(descriptor);
-    if (descriptor.label === 'rook transparent tiled') {
-      controls.set(
+    if (descriptor.label === label) {
+      replacements.set(
         pipeline,
         create({
           ...descriptor,
@@ -20,19 +21,19 @@ export function tiledControls(device) {
     }
     return pipeline;
   };
-  return controls;
+  return { label, replacements };
 }
 
-export function tiledSchedule() {
-  return Array.from({ length: 12 }, () => ['general', 'tiled', 'tiled', 'general'])
+export function shaderSchedule(variant) {
+  return Array.from({ length: 12 }, () => ['general', variant, variant, 'general'])
     .flat()
     .map((shader) => ({ mode: 'intact', shader }));
 }
 
 // This measures shader cost within one live view. Scripts still animate, so
 // inspect the draw counts in each row and gate image equality on fixed replay.
-export function verifyTiled(rows) {
-  const schedule = tiledSchedule();
+export function verifyPairs(rows, variant) {
+  const schedule = shaderSchedule(variant);
   assert.equal(rows.length, schedule.length);
   const stats = (s) =>
     ['samples', 'renderScale', 'lodScale', 'sceneSize'].map((key) => {
@@ -41,7 +42,7 @@ export function verifyTiled(rows) {
       return value;
     });
   const view = stats(rows[0].stats);
-  const times = { general: [], tiled: [] };
+  const times = { general: [], [variant]: [] };
   const differences = [];
   for (const [i, row] of rows.entries()) {
     assert.equal(row.shader, schedule[i].shader);
@@ -51,17 +52,17 @@ export function verifyTiled(rows) {
     assert.deepEqual(stats(row.stats), view, 'render settings changed');
     assert(
       Object.keys(row.counts).some(
-        (k) => k.startsWith('rook transparent tiled draw') && row.counts[k] > 0,
+        (k) => k.startsWith(pipelines[variant] + ' draw') && row.counts[k] > 0,
       ),
       'no specialized draws',
     );
     assert(Number.isFinite(row.passes.main) && row.passes.main > 0, 'missing main timestamp');
     times[row.shader].push(row.passes.main);
-    if (i % 2) differences.push(times.general.at(-1) - times.tiled.at(-1));
+    if (i % 2) differences.push(times.general.at(-1) - times[variant].at(-1));
   }
   return {
     generalMs: describe(times.general),
-    tiledMs: describe(times.tiled),
+    [variant + 'Ms']: describe(times[variant]),
     pairedSavingMs: describe(differences),
     fasterPairs: differences.filter((n) => n > 0).length,
     pairs: differences.length,

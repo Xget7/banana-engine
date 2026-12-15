@@ -25,7 +25,7 @@ The [fragment entry points](../../engine/rook/crates/rook-render/src/shaders/par
 A fixed pattern makes the number of texture taps predictable and excludes unused material branches.
 No alpha threshold, texture substitution or distance limit is added.
 
-The [paired probe](../../web/render-lab/tiled.mjs) substitutes only the general fragment entry point for control frames in the same tab.
+The [paired probe](../../web/render-lab/shader-pairs.mjs) substitutes only the general fragment entry point for control frames in the same tab.
 It alternates the order of 24 pairs after a ten-second quiet window.
 The paired shader trial at spawn issued 929 specialized draw commands in its first measured frame.
 Count calls at the WebGPU boundary.
@@ -189,19 +189,79 @@ The image comparisons are deterministic on the recorded route, while live animat
 
 ## Walking at full detail
 
-In a separate private copy of the combined projection build, omit the call to `adapt_web_detail` and its conditional compilation attribute in [View](../../web/draw/src/lib.rs).
-Keep the ordinary upload budget, simulation and queue depth.
-Use the `play&sharp` query and confirm unit render and LOD scales in the report.
-In the [loading benchmark](../../web/checks/loading/bench.mjs), begin input 9.3 seconds after the later of the ready fence and the last content change.
-Alternate W and S for twelve 1.25-second holds, releasing each key before the next press.
-Send browser key events through the test tab so audio can start.
-Verify motion from the camera positions in the measured rows.
+The private build switch `FIXED_DETAIL=1` holds the geometry detail scale at one while preserving the ordinary upload budget, simulation and queue depth.
+The [walking benchmark](../../web/checks/loading/walk.mjs) selects `play&sharp`, waits 9.3 seconds after the later of the ready fence and the last content change, and alternates W and S for twelve 1.25-second holds.
+It rejects a stationary camera, a change in content during input, MSAA below four samples or a sampled render or detail scale below one.
+Run these commands after building the combined projection experiment in [Reproduction](#reproduction).
+
+```bash
+export DRAW="$PWD/out/banana/combined-walk"
+FIXED_DETAIL=1 bash out/render-lab/combined-test/source/web/graphics-check.sh "$DRAW"
+WALK=1 node web/checks/loading/bench.mjs clearview combined-walk
+```
 
 The camera covered 20.48 studs along Z during 202 measured intervals.
 At 1280 × 813 with 4× MSAA, gameplay averaged **14.11 FPS**, with 59.87 simulation steps per second.
 The median gap was 73.3 ms, p95 was 97.0 ms and the last GPU window was 70.32 ms.
 Zero gaps met the 16.67 ms budget.
 This changes both motion and the LOD setting, so the difference from the still view cannot be attributed to either alone.
+
+With the same sequence of key presses, the constant-index control drew 4.14 FPS and simulated 29.29 steps per second.
+Its p95 gap was 284.7 ms and the camera covered 8.83 studs.
+Repeating the combined walk gave 13.81 FPS and 59.80 steps per second over 20.73 studs, with a p95 gap of 103.6 ms.
+Neither combined run had a single gap in budget across 399 intervals.
+The control's slower simulation traveled less far, so only the separate replay comparisons hold the camera path fixed.
+
+## Full-resolution shading costs
+
+At spawn the combined walking build submitted 14.09 million triangles in the main pass.
+For ten rounds in alternating order, a diagnostic kept each group's draws, depth tests and blending but returned the interpolated color from its fragment shader.
+The camera position stayed fixed and animation continued.
+The changes also allow the compiler to drop unused vertex outputs.
+The median main pass took 72.48 ms unchanged, 25.30 ms with only transparent shading simplified, 36.93 ms with only opaque shading simplified and 6.09 ms with both groups, images and glass simplified.
+These are separate runs with overlapping costs.
+Each of the first two groups alone needs work to reach a 16.67 ms budget for the whole frame.
+
+## Opaque built-in shapes
+
+The [opaque experiment](../../web/render-lab/experiments/opaque.patch) shares the part shader and passes a constant that excludes terrain projection, blades and water for built-in shapes.
+Only opaque batches with a resident non-terrain mesh and a non-file shape can use this pipeline.
+It preserves draw order, culling, the vertex stage, output precision and the shadow path.
+The first trial specialized every non-terrain opaque mesh and changed replay view 51.
+Repeating with just imported non-terrain meshes changed the same view.
+Restricting specialization to built-in shapes matched all 72 views, settings and geometry between two controls.
+
+In a 24-pair, full-resolution comparison at spawn, the first frame issued 551 eligible draws.
+The median intact main pass fell from 46.33 to 39.19 ms and p95 fell from 58.52 to 50.33 ms.
+The new entry was faster in 18 pairs with a median paired saving of 5.96 ms.
+Animation continued between frames and the GPU ran through the ordinary live queue.
+
+| Full-detail walking in run order | FPS | Simulation Hz | p95 gap | Last GPU window | Gaps in budget |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Combined plus built-in shapes | 20.48 | 59.97 | 68.1 ms | 42.66 ms | 0/295 |
+| Combined control | 19.94 | 59.96 | 68.1 ms | 40.76 ms | 0/285 |
+| Built-in shapes repeat | 21.00 | 60.02 | 64.7 ms | 39.98 ms | 1/302 |
+| Original sampling control | 5.99 | 44.48 | 265.1 ms | 163.12 ms | 0/86 |
+
+The combined control here is the same binary that drew 14.11 and 13.81 FPS earlier.
+Run-to-run variation exceeds the difference between the candidate and its neighboring control.
+Use the paired measurements to estimate the shader's benefit at spawn.
+The walking trials still miss the frame budget and have 150 unavailable requests out of 3,215.
+
+After preparing the combined build below, compare the two renderers on the same recording.
+For walking, use separate labels for the candidate, control and repeat.
+
+```bash
+bash web/render-lab/private.sh opaque opaque-test combined-test
+bash web/render-lab/private.sh settled opaque-images opaque-test
+IMAGES=1 node web/render-lab/bench.mjs authored opaque-comparison combined-images opaque-images
+export DRAW="$PWD/out/banana/opaque-walk"
+FIXED_DETAIL=1 bash out/render-lab/opaque-test/source/web/graphics-check.sh "$DRAW"
+QUERY='play&sharp' node web/render-lab/live-passes.mjs opaque-pairs opaque
+WALK=1 node web/checks/loading/bench.mjs clearview opaque-first
+WALK=1 DRAW="$PWD/out/banana/combined-walk" node web/checks/loading/bench.mjs clearview combined-control
+WALK=1 node web/checks/loading/bench.mjs clearview opaque-repeat
+```
 
 ## Metal trace
 

@@ -227,7 +227,8 @@ impl View {
             format: Some(self.format),
             ..Default::default()
         });
-        #[cfg(not(feature = "replay"))]
+        // Private walking trials keep the normal upload and queue budgets.
+        #[cfg(not(any(feature = "replay", feature = "fixed-detail-lab")))]
         self.renderer.adapt_web_detail();
         // The scene drawn smaller while the GPU's frames take longer than
         // the simulation's step, the GUI still at the canvas's size.

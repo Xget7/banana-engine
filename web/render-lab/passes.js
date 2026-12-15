@@ -94,9 +94,9 @@ export function passProbe(device, mode, omit = '', controls) {
         (methods[name] ??= (...args) => {
           if (name === 'setPipeline') {
             pipeline = args[0].label;
-            if (main && controls && pipeline === 'rook transparent tiled') {
-              const control = controls.get(args[0]);
-              if (!control) throw Error('missing tiled control pipeline');
+            if (main && controls && pipeline === controls.label) {
+              const control = controls.replacements.get(args[0]);
+              if (!control) throw Error('missing control pipeline');
               // Count the original draw family on both arms.
               args[0] = control;
             }

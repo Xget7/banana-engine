@@ -1,7 +1,55 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeContent } from '../checks/loading/steady.mjs';
+import { verifyWalk, walk } from '../checks/loading/walk.mjs';
 import { coveredFrames, loading } from '../loading.js';
+
+test('the walking route releases each key even on an interrupted hold', async () => {
+  const keys = [];
+  const tab = {
+    until: () => {},
+    read: () => 85,
+    send(method, { type, code }) {
+      assert.equal(method, 'Input.dispatchKeyEvent');
+      keys.push([type, code]);
+    },
+  };
+  assert.equal(await walk(tab, 10000, (ms) => assert.equal(ms, 1250)), 85);
+  assert.equal(keys.length, 24);
+  for (let i = 0; i < keys.length; i += 2) {
+    const code = i % 4 ? 'KeyS' : 'KeyW';
+    assert.deepEqual(keys.slice(i, i + 2), [
+      ['keyDown', code],
+      ['keyUp', code],
+    ]);
+  }
+  await assert.rejects(
+    walk(tab, 10000, () => {
+      throw Error('stopped');
+    }),
+    /stopped/,
+  );
+  assert.deepEqual(keys.at(-1), ['keyUp', 'KeyW']);
+});
+
+test('walking measurements require motion, stable content, full scales and 4x MSAA', () => {
+  const sample = { renderScale: 1, lodScale: 1, camera: [0, 0, 12] };
+  const check = (override, idleSince = 85, renderStats = 'samples 4') =>
+    verifyWalk(
+      {
+        idleSince,
+        renderStats,
+        render: { rows: [{ ...sample, ...override }, { camera: [0, 0, 4] }] },
+      },
+      85,
+    );
+  assert.deepEqual(check({}), { zSpan: 8 });
+  assert.throws(() => check({ camera: [1, 1, 4] }), /camera/);
+  assert.throws(() => check({ lodScale: 0.7 }), /fixed detail/);
+  assert.throws(() => check({ renderScale: 0.5 }), /full resolution/);
+  assert.throws(() => check({}, 200), /content changed/);
+  assert.throws(() => check({}, 85, 'samples 1'));
+});
 
 test('steady sampling restarts after late requests, even without a new draw', () => {
   const clock = {};

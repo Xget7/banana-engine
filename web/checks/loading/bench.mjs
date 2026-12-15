@@ -5,19 +5,24 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe } from '../../perf.js';
+import { monitor, quiet } from '../../render-lab/host.mjs';
 import { liveProbe, summarizeLive } from '../../render-lab/live.mjs';
 import { openTab } from '../../tab.mjs';
 
 import { observeContent } from './steady.mjs';
+import { verifyWalk, walk } from './walk.mjs';
 
-const waitForContent = process.env.STABLE_CONTENT === '1';
+const walking = process.env.WALK === '1';
+const waitForContent = walking || process.env.STABLE_CONTENT === '1';
 const warmupMs = waitForContent ? 10000 : 2000;
-const profileRender = process.env.RENDER_PROBE === '1';
+const profileRender = walking || process.env.RENDER_PROBE === '1';
 const [world = 'small', label = 'control', count = '1'] = process.argv.slice(2);
 assert(['small', 'clearview'].includes(world) && /^[a-zA-Z0-9_-]+$/.test(label));
 assert(Number.isInteger(+count) && +count > 0 && +count <= 10);
 const folder = resolve('../out/load-lab'),
-  query = process.env.QUERY || 'play';
+  query = process.env.QUERY || (walking ? 'play&sharp' : 'play');
+if (walking)
+  assert(world === 'clearview' && query === 'play&sharp', 'walk the full-resolution city');
 const file = resolve('../fixtures', world === 'small' ? 'xget.rbxl' : 'clearview.rbxl');
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 const build = sha(resolve(process.env.SIM || '.', 'browser.wasm'));
@@ -85,6 +90,7 @@ for (let run = 1; run <= +count; run++) {
     PERF: path + '.perf',
     RELAY_CACHE: resolve('../out/relay-cache'),
   };
+  if (walking) await quiet();
   writeFileSync(env.PERF, '');
   const tab = await openTab({
     env,
@@ -96,6 +102,12 @@ for (let run = 1; run <= +count; run++) {
       ...(profileRender ? [`(${liveProbe})()`] : []),
     ],
   });
+  let competing = false;
+  const watch = walking
+    ? setInterval(() => {
+        competing ||= monitor(tab.chromePid).competing;
+      }, 1000)
+    : undefined;
   const stop = () => tab.close().finally(() => process.exit(130));
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
@@ -107,6 +119,7 @@ for (let run = 1; run <= +count; run++) {
       false,
       await tab.read('document.getElementById("out")?.textContent.slice(0,600)'),
     );
+    const walkStart = walking ? await walk(tab, warmupMs) : undefined;
     await tab.until(
       waitForContent
         ? `bench.fence && bench.idleSince != null && bench.frames.at(-1).at - Math.max(bench.fence, bench.idleSince) >= ${warmupMs + 14000}`
@@ -162,16 +175,33 @@ for (let run = 1; run <= +count; run++) {
       },
       complaints: tab.complaints.slice(0, 5),
     };
+    if (walking) {
+      assert(!competing, 'competing browser during walk');
+      record.walk = verifyWalk(record, walkStart);
+    }
     writeFileSync(path + '.json', JSON.stringify(record, null, 2) + '\n');
     console.log(
       id,
-      JSON.stringify({ ready: b.atReady, relay, scene: record.scene, p95: record.steady.p95 }),
+      JSON.stringify({
+        ready: b.atReady,
+        relay,
+        scene: record.scene,
+        p95: record.steady.p95,
+        ...(walking && {
+          ...record.walk,
+          fps: record.steady.fps,
+          simulationHz,
+          frames: record.render.frames,
+          within60FpsBudget: record.render.within60FpsBudget,
+        }),
+      }),
     );
     assert(b.hidden && b.focus && b.early === 0 && b.atReady.pending === 0);
     assert.equal(b.atReady.completed + b.atReady.cancelled, b.atReady.requested);
     assert(b.submitsAtReady > 0 && picture[0] > 1000 && simulationHz > 0 && record.scene);
     assert.deepEqual(tab.complaints, []);
   } finally {
+    clearInterval(watch);
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
     await tab.close();

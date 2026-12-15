@@ -20,6 +20,7 @@ cd host
 export ROOK_BUILD_CONFIG="$lab/rook-offline.toml"
 build_args=()
 if [ "${REPLAY:-0}" = 1 ]; then build_args+=(--features replay); fi
+if [ "${FIXED_DETAIL:-0}" = 1 ]; then build_args+=(--features fixed-detail-lab); fi
 if [ "${MAPLESS:-0}" = 1 ]; then build_args+=(--features mapless-lab); fi
 if [ "${VISIBILITY:-0}" = 1 ]; then build_args+=(--features rook-render/visibility-lab); fi
 if [ "${HIERARCHY:-0}" = 1 ]; then build_args+=(--features rook-render/hierarchy-lab); fi

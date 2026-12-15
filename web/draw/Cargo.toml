@@ -24,6 +24,7 @@ crate-type=["cdylib"]
 
 [features]
 replay = []
+fixed-detail-lab = []
 baked-lod = ["dep:blake3", "dep:bytemuck"]
 welded-mesh = ["dep:blake3", "dep:bytemuck"]
 mapless-lab = ["rook-render/mapless-lab"]
