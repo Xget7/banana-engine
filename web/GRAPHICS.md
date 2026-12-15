@@ -256,3 +256,5 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
 - GPU-023, Codex, 2026-12-15.
   Test a second still-camera step in a private temporal build.
   Refine small objects and distant mesh selection in the camera pass only.
+- UI-024, Codex, 2026-12-15.
+  Remove the play controls hint and use the existing first frame timestamp in the tab runner.

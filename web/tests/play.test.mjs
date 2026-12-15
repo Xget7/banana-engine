@@ -22,7 +22,7 @@ let clock;
 beforeEach(() => {
   mock.reset();
   mock.method(performance, 'now', () => clock);
-  // The meter's panel and the page's fading hint play no part here.
+  // The meter's panel and report timers play no part here.
   mock.method(globalThis, 'setInterval', () => 0);
   mock.method(globalThis, 'setTimeout', () => 0);
 });
@@ -71,7 +71,7 @@ async function open(
   Object.assign(globalThis, {
     window: globalThis,
     joining: Object.assign(element(), { hidden: /paced|gpu/.test(query) }),
-    hint: element(),
+    hint: { ...element(), textContent: '' },
     innerWidth: 960,
     innerHeight: 540,
     devicePixelRatio: 1,
@@ -191,6 +191,25 @@ const attributed = (game) => {
   if (atReady)
     assert.equal(game.of('draw').find(({ step }) => step === atReady.step)?.done, readyMs);
 };
+
+test('play accepts movement without a controls hint at startup or after loading', async () => {
+  const game = await open('play');
+  await game.run(100);
+  assert.ok(game.load.firstFrameMs != null);
+  assert.equal(globalThis.hint.textContent, '');
+  await game.run(1000);
+  assert.equal(game.load.state, 'ready');
+  assert.equal(globalThis.hint.textContent, '');
+  dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+  dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyW' }));
+  assert.deepEqual(
+    game
+      .of('input')
+      .filter(({ message }) => message.key === 'KeyW')
+      .map(({ message }) => message.down),
+    [true, false],
+  );
+});
 
 test('the worker steps the game while the page draws, so a slow draw no longer slows the game', async () => {
   // Each thread alone keeps up with 60 steps a second at these costs; taking turns, they do not.

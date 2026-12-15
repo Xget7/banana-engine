@@ -179,11 +179,9 @@ export async function play(worker, result, report, query, user, place, addon = {
     ask('progress', load.status);
   };
   if (!joining.hidden) joining.append(progress, partial);
-  const controlsHint = 'WASD to move · Space to jump · right-drag to look · wheel to zoom';
   const opened = () => {
     joining.hidden = true;
-    hint.textContent = controlsHint;
-    setTimeout(() => hint.classList.add('gone'), 10000);
+    hint.textContent = '';
     const { failed, cancelled } = load.status;
     if (failed || cancelled) {
       const warning = document.getElementById('load-warning');
@@ -908,7 +906,6 @@ export async function play(worker, result, report, query, user, place, addon = {
           loadMs: data.load,
           boot: data.boot,
         };
-        hint.textContent = controlsHint;
         if (!test) sync();
       }
       if (!test) {

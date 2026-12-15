@@ -223,14 +223,14 @@ export async function openTab({
       video = record(process.env.VIDEO);
       await send('Page.startScreencast', { format: 'jpeg', quality: 86 });
     }
-    /** Waits for the game's first frame (the page then shows the keys to play with): how long it took, in ms. */
+    /** Elapsed time in ms until the first frame is presented. */
     const firstFrame = async () => {
-      let hint = '';
-      while (!hint.includes('WASD') && Date.now() - began < 60000) {
+      let presented = false;
+      while (!presented && Date.now() - began < 60000) {
         await wait(100);
-        hint = await read('document.getElementById("hint").textContent');
+        presented = await read('window.rookLoad?.firstFrameMs != null');
       }
-      if (!hint.includes('WASD'))
+      if (!presented)
         throw Error(
           'the first frame never came: ' +
             (await read('document.getElementById("out").textContent')).slice(0, 400),
