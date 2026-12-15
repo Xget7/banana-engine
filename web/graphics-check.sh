@@ -42,8 +42,14 @@ if [ -n "${ROOK_WELDED_MESHES:-}" ]; then
   }
   build_args+=(--features welded-mesh)
 fi
+# Cargo drops its lock before bindgen reads draw.wasm. Hold the same
+# open descriptor through packaging, including builds sharing a symlinked target.
+mkdir -p target
+exec 9>target/.draw-package.lock
+python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
 cargo build ${build_args[@]+"${build_args[@]}"} --offline --locked --manifest-path "$lab/draw/Cargo.toml" --release --target-dir "$PWD/target" --target wasm32-unknown-unknown
 wasm-bindgen --target web --out-dir "$out" target/wasm32-unknown-unknown/release/draw.wasm
+exec 9>&-
 cd "$out"
 node --input-type=module <<'JS'
 import {initSync} from './draw.js';
