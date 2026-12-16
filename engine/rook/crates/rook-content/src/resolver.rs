@@ -47,13 +47,10 @@ pub(crate) use web::without_blocking;
 
 pub use config::{ApiKey, Config, ProviderKind, parse_switch};
 
-/// A legacy XML Decal upload, with exactly one instance and an asset URL.
-/// Keep ordinary image data, large files and arbitrary models out of this path.
 fn decal_image(bytes: &[u8]) -> Option<ContentRef> {
     if bytes.len() > 64 * 1024 || !bytes.starts_with(b"<roblox ") {
         return None;
     }
-    // Unrecognized bytes still get the normal image decoder's diagnostic.
     let loaded = rook_formats::load(bytes).ok()?;
     let [id] = loaded.dom.root().children() else {
         return None;
@@ -214,9 +211,6 @@ impl Resolver {
                 .insert(r.clone(), f.clone());
         }
         let file = result?;
-        // A few places put the published Decal id in an image slot. Resolve
-        // just its image, once, via the same providers. A second wrapper is
-        // left for the decoder to reject. Raw and model requests keep the XML.
         if matches!(want, Want::Texture(_) | Want::Image)
             && matches!(r, ContentRef::Asset { .. })
             && let Some(target) = decal_image(&file.bytes)
@@ -298,8 +292,6 @@ impl Resolver {
                 if let Some(found) = self.resolve_local(r) {
                     return Ok(found);
                 }
-                // Older player packages used MP3 names for these two cues.
-                // The authored file always wins, including a custom folder.
                 if want == Want::Audio && self.order.contains(&ProviderKind::Defaults) {
                     let replacement = if path.eq_ignore_ascii_case("sounds/action_falling.mp3") {
                         Some("sounds/action_falling.ogg")

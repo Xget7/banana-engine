@@ -25,10 +25,6 @@ pub struct Install {
     pub kind: InstallKind,
     /// The version folder (or the content folder itself, for a custom one).
     pub root: PathBuf,
-    /// Folders `rbxasset://` paths are looked up in, in order: `content`,
-    /// then `ExtraContent`, `PlatformContent/pc` and `StudioContent` (a few
-    /// `rbxasset://textures/...` paths live in those; Inference from the
-    /// archive's paths, see docs/behavior/content/asset-fetching.md).
     pub content: Vec<PathBuf>,
     /// When it was installed (its executable's modification time).
     pub modified: SystemTime,

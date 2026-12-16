@@ -25,8 +25,6 @@ export async function run() {
         if (jobs) collectFailures(jobs, data.host, frames, data.content.failed);
         await post(frames++, data.buffer);
         const ready = gate.submitted(performance.now(), step, data.content, [...data.ms, 0]);
-        // A place can enqueue more content after entry. Give it ten simulated
-        // seconds without a new job before beginning the optional settled run.
         if (window.observeContent && prelude === null) {
           window.observeContent(clock, gate.status, step);
           if (clock.idleSince != null && step - clock.idleSince >= 600) {

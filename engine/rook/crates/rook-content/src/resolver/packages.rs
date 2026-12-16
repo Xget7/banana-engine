@@ -48,7 +48,6 @@ const FOLDERS: &[(&str, &str)] = &[
     ("content-platform-fonts.zip", "PlatformContent/pc/fonts"),
     ("content-terrain.zip", "PlatformContent/pc/terrain"),
     ("content-textures3.zip", "PlatformContent/pc/textures"),
-    // Some places reference editor images absent from all three player roots.
     ("studiocontent-textures.zip", "StudioContent/textures"),
 ];
 

@@ -118,7 +118,6 @@ for (let run = 1; run <= +count; run++) {
   process.once('SIGTERM', stop);
   try {
     const error = 'document.getElementById("out")?.textContent.includes("failure")';
-    // Preparation can wait on the network. Offline trials keep their original deadline.
     await tab.until(
       'window.bench?.atReady || ' + error,
       'full load of ' + id,

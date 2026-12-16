@@ -53,8 +53,6 @@ const fileFor = (url) =>
       .update(cdn(url.hostname) ? url.origin + url.pathname : url.href)
       .digest('hex'),
   );
-// Only Rook's single public thumbnail lookup is replayable. Never key different
-// POSTs by URL alone or store the request body in the manifest.
 function thumbnailFile(url, method, body) {
   if (
     method !== 'POST' ||
@@ -303,8 +301,6 @@ export async function relay(req, res, body, capture) {
       return send(saved);
     }
   }
-  // Explicit preparation may fill only missing asset files, their locators and
-  // thumbnails. Keep ordinary APIs, writes and texture negotiations offline.
   const fillable = thumbnail || (method === 'GET' && !body.length && (asset || cdn(url.hostname)));
   if (replay || (warm && !fillable)) {
     stats.replayMiss++;

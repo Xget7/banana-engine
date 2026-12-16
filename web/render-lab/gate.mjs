@@ -85,8 +85,6 @@ export function visibilityEvidence(control, candidate) {
   return { completeWorld: clean(control) && clean(candidate), frames };
 }
 
-// An identical recording may be stable even when the source place lacks assets.
-// Report that limitation separately and never promote a build on repeatability alone.
 export function stabilityEvidence(runs) {
   const [first, repeat] = runs;
   if (
