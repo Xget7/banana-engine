@@ -11,6 +11,7 @@ import {
   diagnose,
   imageEvidence,
   pixelDiff,
+  stabilityEvidence,
   visibilityEvidence,
 } from './gate.mjs';
 
@@ -29,12 +30,18 @@ if (profile)
 const root = resolve('../out/render-lab');
 const [fixture, label, base, ...variants] = process.argv.slice(2);
 const [candidate] = variants;
+const stability = process.env.STABILITY === '1';
 const images = process.env.IMAGES === '1';
 const screen = process.env.SCREEN === '1';
 const upscale = process.env.UPSCALE === '1';
 if (upscale)
   assert(screen && candidate, 'upscale needs SCREEN=1, a native control and a candidate');
 const throughput = process.env.THROUGHPUT === '1';
+if (stability)
+  assert(
+    !throughput && !images && !screen && !candidate && !profile && !early,
+    'STABILITY=1 needs one renderer and no other modes',
+  );
 if (throughput) assert(!screen && !profile && !images && !early, 'throughput is diagnostic only');
 assert(
   throughput ||
@@ -165,7 +172,10 @@ if (candidate) {
   process.once('SIGTERM', cancel);
 }
 let result;
-if (throughput) {
+if (stability) {
+  for (let i = 0; i < 2; i++) runs.push(await run(base, 'images'));
+  result = stabilityEvidence(runs);
+} else if (throughput) {
   for (const build of [base, ...variants]) {
     runs.push(await run(build, 'throughput'));
     if (interrupted) break;

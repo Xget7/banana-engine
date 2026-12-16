@@ -7,6 +7,7 @@ import {
   diagnose,
   imageEvidence,
   pixelDiff,
+  stabilityEvidence,
   visibilityEvidence,
 } from './gate.mjs';
 import { lightingEvidence } from './lighting.mjs';
@@ -379,4 +380,30 @@ test('occlusion requires stable pixels, unchanged shadows and attributable camer
   frame.shadowTriangles++;
   frame.rgba = 'e'.repeat(64);
   assert.throws(() => summarizeOcclusion(runs), /RGBA/);
+});
+
+test('repeated images must match at every frame independently of asset completeness', () => {
+  const pair = [images('a'), images('a')];
+  assert.equal(stabilityEvidence(pair).decision, 'invalid', 'a frozen view cannot prove stability');
+  for (const run of pair) run.checkpoints[35].rgba = '3'.repeat(64);
+  assert.equal(stabilityEvidence(pair).decision, 'stable');
+  assert.equal(stabilityEvidence(pair).completeWorld, true);
+  const streaming = structuredClone(pair);
+  for (const run of streaming) run.content.requested++;
+  assert.equal(stabilityEvidence(streaming).decision, 'invalid');
+  const pending = structuredClone(pair);
+  for (const run of pending) run.content.pending++;
+  assert.equal(stabilityEvidence(pending).decision, 'invalid');
+  for (const run of pair) run.content.failed = 1;
+  assert.equal(stabilityEvidence(pair).completeWorld, false);
+  assert.equal(stabilityEvidence(pair).decision, 'stable');
+  const changed = pair[1].checkpoints;
+  changed[17].rgba = 'f'.repeat(64);
+  changed[34].mainTriangles++;
+  changed[55].camera = [1, 2, 3];
+  assert.deepEqual(stabilityEvidence(pair).changedFrames, [17, 34, 55]);
+  assert.equal(stabilityEvidence(pair).decision, 'hold');
+  changed.pop();
+  assert.equal(stabilityEvidence(pair).decision, 'invalid');
+  assert.equal(stabilityEvidence([images('a'), images('b')]).decision, 'invalid');
 });
