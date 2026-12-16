@@ -25,7 +25,7 @@ const CLIENT_VERSION: &str = "/v2/client-version/WindowsStudio64";
 /// The folders `rbxasset://` paths are looked up in, in the order an
 /// install's are ([`super::install::Install::content`]): its `content`
 /// folder is the top here.
-const ROOTS: [&str; 3] = ["", "ExtraContent", "PlatformContent/pc"];
+const ROOTS: [&str; 4] = ["", "ExtraContent", "PlatformContent/pc", "StudioContent"];
 
 /// Each content package and the folder it extracts to. Checked against
 /// the manifests and an install on 2026-10-23.
@@ -48,6 +48,8 @@ const FOLDERS: &[(&str, &str)] = &[
     ("content-platform-fonts.zip", "PlatformContent/pc/fonts"),
     ("content-terrain.zip", "PlatformContent/pc/terrain"),
     ("content-textures3.zip", "PlatformContent/pc/textures"),
+    // Some places reference editor images absent from all three player roots.
+    ("studiocontent-textures.zip", "StudioContent/textures"),
 ];
 
 /// The version the folder's packages are from.
@@ -373,6 +375,21 @@ mod tests {
         assert!(is_version("version-9ac8595712b447a7"));
         assert!(!is_version("version-"));
         assert!(!is_version("version-../x"));
+    }
+
+    #[test]
+    fn studio_textures_fill_only_missing_player_images_offline() {
+        let dir = crate::tests::temp_dir("studio-textures");
+        let image = "textures/AnimationEditor/FaceCaptureUI/FlashingDot.png";
+        let studio = dir.join("StudioContent").join(image);
+        std::fs::create_dir_all(studio.parent().unwrap()).unwrap();
+        std::fs::write(&studio, b"studio").unwrap();
+        let packages = Packages::new(dir.clone(), &Endpoints::offline());
+        assert_eq!(packages.find(image, false), Some(studio));
+        let player = dir.join(image);
+        std::fs::create_dir_all(player.parent().unwrap()).unwrap();
+        std::fs::write(&player, b"player").unwrap();
+        assert_eq!(packages.find(image, false), Some(player));
     }
 
     #[test]
