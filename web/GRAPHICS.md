@@ -322,3 +322,14 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The offline run `lod-profile-pair` still lacked 101 of 3,225 asset jobs.
   On Apple M4 Pro in Chrome, the 1280 × 813 walk averaged 58.21 FPS at full scale with a 22.8 ms p95 submission gap.
   The last frame had 3,215 mesh proxies, 12,982 instances using the distant shader and 706 camera occlusion rejections.
+- 2026-12-15 19:53 ART · Codex · Investigating failed asset jobs in the standalone engine.
+  Claiming the relay, replay diagnostics and content resolver on a topic branch with private simulation builds.
+  The installed player reproduced 103 failed jobs out of 3,215 in Clearview and 50 out of 223 in the smaller world.
+- 2026-12-15 21:19 ART · Codex · Extending the asset investigation to the load warning in web/play.js and the status in web/loading.js.
+  Clearview showed 64 failed jobs at entry while the final counter reached 66.
+  Updating the current total without changing the entry snapshot or reopening a dismissed warning.
+- 2026-12-15 21:20 ART · Codex · Verified the [asset recovery and settled replays](../docs/web/content.md#december-15-recovery-check) in Chrome on macOS.
+  Private simulation `3ab8e22a58faa9cc` with gameplay renderer `d2b0173dc6be163b` loaded all 223 small-world jobs and 3,149 of 3,215 Clearview jobs.
+  The remaining 55 refused requests and 11 missing union geometries still count as failures.
+  Both recordings matched all 72 native frames across fresh profiles with settled renderer `af25412612bb9355`.
+  No shared build was replaced.
