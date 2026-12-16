@@ -53,6 +53,58 @@ const fileFor = (url) =>
       .update(cdn(url.hostname) ? url.origin + url.pathname : url.href)
       .digest('hex'),
   );
+// Only Rook's single public thumbnail lookup is replayable. Never key different
+// POSTs by URL alone or store the request body in the manifest.
+function thumbnailFile(url, method, body) {
+  if (
+    method !== 'POST' ||
+    url.href !== 'https://thumbnails.roblox.com/v1/batch' ||
+    body.length > 2048
+  )
+    return;
+  try {
+    const batch = JSON.parse(body);
+    if (!Array.isArray(batch) || batch.length !== 1) return;
+    const item = batch[0];
+    if (
+      item?.requestId !== '0' ||
+      !Number.isSafeInteger(item.targetId) ||
+      item.targetId <= 0 ||
+      typeof item.type !== 'string' ||
+      typeof item.size !== 'string' ||
+      item.format !== 'png' ||
+      typeof item.isCircular !== 'boolean' ||
+      Object.keys(item).length !== 6
+    )
+      return;
+    return join(
+      kept,
+      createHash('sha256')
+        .update('POST ' + url.href + '\n')
+        .update(body)
+        .digest('hex'),
+    );
+  } catch {
+    return;
+  }
+}
+
+function thumbnailLocation(body) {
+  try {
+    const response = JSON.parse(body);
+    if (!response || typeof response !== 'object' || Array.isArray(response)) return;
+    const data = response.data;
+    if (Array.isArray(data) && data.length === 1 && data[0]?.state === 'Completed')
+      return data[0].imageUrl;
+  } catch {}
+}
+
+function cdnFile(location) {
+  if (typeof location !== 'string' || !URL.canParse(location)) return;
+  const url = new URL(location);
+  if (url.protocol === 'https:' && cdn(url.hostname)) return fileFor(url);
+}
+
 /** Where an asset delivery answer says the bytes are: the legacy API's `locations`, Open Cloud's `location`. */
 function located(body) {
   try {
@@ -81,7 +133,7 @@ function refused(answer) {
 }
 
 // A partial write or obsolete cache entry is a miss, including during replay.
-function cachedAnswer(file) {
+function cachedMetadata(file) {
   if (!existsSync(file)) return;
   try {
     const meta = JSON.parse(readFileSync(file + '.json', 'utf8'));
@@ -97,6 +149,16 @@ function cachedAnswer(file) {
       )
     )
       return;
+    return meta;
+  } catch {
+    return;
+  }
+}
+
+function cachedAnswer(file) {
+  const meta = cachedMetadata(file);
+  if (!meta) return;
+  try {
     return { ...meta, body: readFileSync(file) };
   } catch {
     return;
@@ -203,8 +265,10 @@ export async function relay(req, res, body, capture) {
   // Benchmark mode replays captured answers without refreshing them.
   // Never fall through to the network on a miss or an uncached verb.
   const replay = process.env.RELAY_REPLAY === '1';
-  const cacheable = method === 'GET';
-  const file = fileFor(url);
+  const warm = !replay && process.env.RELAY_WARM_ASSETS === '1';
+  const thumbnail = (warm || replay) && thumbnailFile(url, method, body);
+  const cacheable = method === 'GET' || Boolean(thumbnail);
+  const file = thumbnail || fileFor(url);
   const send = (answer) => {
     stats.bodyBytes += answer.body.length;
     res
@@ -216,7 +280,7 @@ export async function relay(req, res, body, capture) {
       .end(answer.body);
     if (cacheable && !body.length && capture) capture(req, answer);
   };
-  const asset = url.href.match(anonymous);
+  const asset = method === 'GET' && url.href.match(anonymous);
   const saved = cacheable && cachedAnswer(file);
   if (saved) {
     // A file on the CDN is named by its hash: it stands for good.
@@ -224,24 +288,30 @@ export async function relay(req, res, body, capture) {
     // (its signed link has gone stale by then, but the file is read from disk by its path).
     // A refusal stands for a while (`refusalTtl`), and only while this machine has the key it was given with.
     // Any other answer is the API's about something that changes: it stands for minutes (`apiTtl`).
-    const age = Date.now() - saved.at,
-      where = located(saved.body);
-    const stands = asset
-      ? where
-        ? age < assetTtl && existsSync(fileFor(new URL(where)))
-        : age < refusalTtl() && (saved.keyed || '') === keyed()
-      : cdn(url.hostname) || age < apiTtl;
+    const age = Date.now() - saved.at;
+    let stands = warm || cdn(url.hostname) || age < apiTtl;
+    if (!replay && (asset || thumbnail)) {
+      const target = cdnFile(asset ? located(saved.body) : thumbnailLocation(saved.body));
+      stands = target
+        ? warm
+          ? cachedMetadata(target)?.status === 200
+          : age < assetTtl && existsSync(target)
+        : asset && refused(saved) && age < refusalTtl() && (saved.keyed || '') === keyed();
+    }
     if (stands || replay) {
       stats.fromDisk++;
       return send(saved);
     }
   }
-  if (replay) {
+  // Explicit preparation may fill only missing asset files, their locators and
+  // thumbnails. Keep ordinary APIs, writes and texture negotiations offline.
+  const fillable = thumbnail || (method === 'GET' && !body.length && (asset || cdn(url.hostname)));
+  if (replay || (warm && !fillable)) {
     stats.replayMiss++;
     return fail(503, 'not in replay cache');
   }
   // Roblox can't be reached, or is busy: what the API said last stands, rather than nothing.
-  const late = saved && !asset && !cdn(url.hostname);
+  const late = saved && !asset && !thumbnail && !cdn(url.hostname);
   try {
     let answer = await ask(url, method, headers, body);
     if (late && (answer.status === 429 || answer.status >= 500)) {
@@ -256,15 +326,19 @@ export async function relay(req, res, body, capture) {
         { ...headers, 'x-api-key': key() },
         Buffer.alloc(0),
       );
-      if (upgraded.status === 200) {
+      if (upgraded.status === 200 && located(upgraded.body)) {
         answer = upgraded;
         stats.upgraded++;
-      } else turnedDown(upgraded);
+      } else if (upgraded.status === 200 && refused(upgraded)) answer = upgraded;
+      else turnedDown(upgraded);
     }
     stats.forwarded++;
     // Kept: a file, an asset's location, and Roblox's refusal of an asset (not a failure on the way to it).
     const refusal = asset && !located(answer.body) && refused(answer);
-    if (cacheable && (refusal || (answer.status === 200 && (!asset || located(answer.body))))) {
+    const complete = thumbnail
+      ? cdnFile(thumbnailLocation(answer.body))
+      : !asset || cdnFile(located(answer.body));
+    if (cacheable && (refusal || (answer.status === 200 && complete))) {
       mkdirSync(kept, { recursive: true });
       writeFileSync(file, answer.body);
       writeFileSync(
