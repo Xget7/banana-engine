@@ -421,3 +421,193 @@ test('an archived asset inside HTTP 200 is a refusal, never a successful key upg
     globalThis.fetch = original;
   }
 });
+
+test('the relay shares a rate-limited asset across readers and recovers it once', async (t) => {
+  const before = relayStats();
+  const seen = [];
+  const asset = anonymous(901);
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    seen.push(String(url));
+    if (seen.length === 1)
+      return new Response('{}', { status: 429, headers: { 'retry-after': '1' } });
+    return Response.json({ location: 'https://sc0.rbxcdn.com/901' });
+  });
+  const start = performance.now();
+  const replies = await Promise.all([through(asset), through(asset), through(asset)]);
+  assert(performance.now() - start >= 990);
+  assert.deepEqual(seen, [asset, asset]);
+  for (const item of replies)
+    assert.equal(JSON.parse(item.body).location, 'https://sc0.rbxcdn.com/901');
+  const after = relayStats();
+  assert.equal(after.upstream - before.upstream, 2);
+  for (const [key, value] of Object.entries({
+    joined: 2,
+    throttled: 1,
+    recovered: 1,
+    retries: 1,
+  })) {
+    assert.equal(after.assets.delivery[key] - before.assets.delivery[key], value);
+  }
+});
+
+test('a blocked redirect is final even for a retryable asset read', async (t) => {
+  const network = t.mock.method(globalThis, 'fetch', async () =>
+    Response.redirect('https://example.com/unsafe'),
+  );
+  assert.equal((await through('https://sc0.rbxcdn.com/redirect')).status, 502);
+  assert.equal(network.mock.callCount(), 1);
+});
+
+test('a temporary Open Cloud error cannot save the anonymous refusal or trigger browser retries', async (t) => {
+  process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'test-key';
+  t.after(() => {
+    delete process.env.ROBLOX_OPEN_CLOUD_API_KEY;
+  });
+  const before = relayStats();
+  const network = t.mock.method(globalThis, 'fetch', async (_, init) => {
+    if (!init.headers['x-api-key']) return new Response(refusal);
+    return Response.json({ errors: [{ code: 429 }] }, { headers: { 'retry-after': '120' } });
+  });
+  const asset = anonymous(902);
+  const unavailable = await through(asset);
+  assert.equal(unavailable.status, 429);
+  assert.equal(unavailable.headers['retry-after'], '120');
+  assert(!unavailable.headers['x-relay']);
+  assert.match(unavailable.headers['x-relay-error'], /429/);
+  assert(!JSON.stringify(unavailable).includes('test-key'));
+  assert.equal(network.mock.callCount(), 2);
+  assert.equal(relayStats().turnedDown, before.turnedDown);
+  ahead += 121000;
+  network.mock.restore();
+  assert(JSON.parse((await through(asset)).body).location);
+});
+
+test('retry only known read-only batch payloads and keep replay offline', async (t) => {
+  const batch = 'https://assetdelivery.roblox.com/v1/assets/batch';
+  const thumbs = 'https://thumbnails.roblox.com/v1/batch';
+  const texture = JSON.stringify([
+    {
+      requestId: '1',
+      assetId: 912,
+      doNotFallbackToBaselineRepresentation: true,
+      contentRepresentationPriorityList: 'test',
+    },
+  ]);
+  const thumb = JSON.stringify([
+    {
+      requestId: '0',
+      targetId: 914,
+      type: 'GamePass',
+      size: '150x150',
+      format: 'png',
+      isCircular: false,
+    },
+  ]);
+  const calls = new Map();
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    const key = String(url) + String(body);
+    const n = (calls.get(key) || 0) + 1;
+    calls.set(key, n);
+    return new Response('[]', { status: n === 1 ? 503 : 200 });
+  });
+  const post = (url, body) => through(url, {}, 'POST', body);
+  for (const [url, body] of [
+    [batch, 'bad'],
+    [batch, '[]'],
+    [thumbs, '{}'],
+    ['https://apis.roblox.com/write', texture],
+  ]) {
+    assert.equal((await post(url, body)).status, 503);
+    assert.equal(calls.get(url + body), 1);
+  }
+  for (const [url, body] of [
+    [batch, texture],
+    [thumbs, thumb],
+  ]) {
+    assert.equal((await post(url, body)).status, 200);
+    assert.equal(calls.get(url + body), 2);
+  }
+  const before = relayStats().upstream;
+  process.env.RELAY_REPLAY = '1';
+  try {
+    assert.equal((await post(batch, texture)).status, 503);
+    assert.equal((await post(thumbs, thumb)).status, 503);
+  } finally {
+    delete process.env.RELAY_REPLAY;
+  }
+  assert.equal(relayStats().upstream, before);
+});
+
+test('only confirmed texture refusals are reused briefly for the same request', async (t) => {
+  const batch = 'https://assetdelivery.roblox.com/v1/assets/batch';
+  const ask = (id) =>
+    through(
+      batch,
+      {},
+      'POST',
+      JSON.stringify([
+        {
+          requestId: '0',
+          assetId: id,
+          contentRepresentationPriorityList: 'pack',
+          doNotFallbackToBaselineRepresentation: true,
+        },
+      ]),
+    );
+  let code = 403;
+  const calls = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json([{ requestId: '0', errors: [{ code }] }]),
+  );
+  await ask(961);
+  await ask(961);
+  assert.equal(calls.mock.callCount(), 1);
+  code = 406;
+  await ask(962);
+  await ask(962);
+  assert.equal(calls.mock.callCount(), 3);
+  ahead += 301000;
+  assert.equal(JSON.parse((await ask(961)).body)[0].errors[0].code, 406);
+  assert.equal(calls.mock.callCount(), 4);
+});
+
+test('a transient outage can reuse complete local data, never a missing file or a refusal', async (t) => {
+  const location = 'https://sc0.rbxcdn.com/972-cached';
+  let offline = false;
+  const network = t.mock.method(globalThis, 'fetch', async (url) => {
+    if (offline) return new Response('', { status: 429, headers: { 'retry-after': '120' } });
+    if (String(url) === location) return new Response('retained');
+    if (String(url) === anonymous(973)) return Response.json({ location: location + '-missing' });
+    if (String(url) === anonymous(974)) return new Response(refusal);
+    return Response.json({ location });
+  });
+  for (const target of [anonymous(972), location, anonymous(973), anonymous(974)])
+    await through(target);
+  ahead += 2 * 86400000;
+  const before = relayStats();
+  offline = true;
+  assert.equal(JSON.parse((await through(anonymous(972))).body).location, location);
+  assert.equal((await through(location)).body, 'retained');
+  assert.equal((await through(anonymous(973))).status, 429);
+  assert.equal((await through(anonymous(974))).status, 429);
+  assert.equal(network.mock.callCount(), 5);
+  assert.equal(relayStats().stale, before.stale + 1);
+  assert.equal(relayStats().assets.delivery.throttled, before.assets.delivery.throttled + 1);
+  ahead += 121000;
+});
+
+test('missing and archived assets do not cause a second lookup with the key', async (t) => {
+  process.env.ROBLOX_OPEN_CLOUD_API_KEY = 'test-key';
+  t.after(() => {
+    delete process.env.ROBLOX_OPEN_CLOUD_API_KEY;
+  });
+  const calls = t.mock.method(globalThis, 'fetch', async (url) =>
+    Response.json({
+      errors: [String(url) === anonymous(981) ? { code: 404 } : { code: 403, customErrorCode: 22 }],
+    }),
+  );
+  for (const id of [981, 982]) {
+    await through(anonymous(id));
+    await through(anonymous(id));
+  }
+  assert.equal(calls.mock.callCount(), 2);
+});

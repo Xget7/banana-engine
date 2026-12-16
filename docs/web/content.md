@@ -141,3 +141,56 @@ Both settled recordings covered the full job counts in the table.
 All 72 full-resolution frames matched on two independent replays of each recording in Chrome on macOS.
 Only the small recording passed the separate completeness check.
 This measures repeatability with fixed lighting work, without asserting that different devices or independent live sessions render identical images.
+
+## Browser request pressure
+
+Read `/relay-stats` on the running player server before and after loading a world.
+`upstream` counts outbound fetches, including redirects, retries and Open Cloud lookups.
+`forwarded` counts completed relay requests and `fromDisk` counts cache hits.
+Under `assets`, each service reports attempts, peak concurrency, the busiest rolling second, throttles, retries, recoveries, exhausted requests and readers that joined an existing load.
+The counters start when the server starts.
+A shared cooldown can exhaust a request without sending another packet.
+Check `throttled` separately from failed jobs and replay misses.
+
+Each relay process schedules asset delivery, Open Cloud reads, thumbnail lookups and CDN downloads independently.
+Asset delivery includes the player's read-only texture batches.
+The loader shares identical requests and allows four concurrent requests per service.
+Starts are at least 10 ms apart for API reads and 5 ms apart for CDN reads.
+A 429 pauses that service and increases the spacing to at least 100 ms, up to 500 ms on repeated throttles.
+After the pause, responses gradually bring the rate back to normal.
+These are local defaults chosen for the player.
+
+Each read gets up to three attempts within 60 seconds, including queue time.
+Temporary network failures and HTTP 408, 429, 500, 502, 503 and 504 use randomized delays of 0.5–1 second and 1–2 seconds.
+The loader honors a longer `Retry-After` in seconds or HTTP date form.
+If the wait would exceed the budget, the relay ends the request and keeps the cooldown for other callers.
+The browser receives a relay error on exhaustion so it cannot multiply the attempts.
+Writes never enter this scheduler.
+
+A transient failure can reuse an expired location when the corresponding CDN file and metadata are present and the key fingerprint matches.
+The live relay keeps texture batch refusals for five minutes when all returned entries report 403, 404 or 410.
+Generation in progress and temporary failures stay out of this cache.
+Warmup and offline replay still exclude texture batch requests.
+
+Run `node --test web/tests/asset-loader.test.mjs web/tests/relay.test.mjs` for the scheduler and relay regressions.
+The tests use local responses and need no credential.
+
+### December 16 pressure check
+
+A private Chrome run on macOS loaded Clearview against a local upstream with 20 ms of simulated delay per fetch.
+It served captured responses and modeled 744 uncaptured texture batches as refusals.
+Each cold run started with an empty relay cache and no key.
+
+| Run | Upstream calls | Peak calls in one second | Peak in flight | Ready time |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 6,877 | 304 | 10 | 43.2 s |
+| Fixed 20 ms API spacing | 6,876 | 100 | 6 | 92.3 s |
+| Adaptive | 6,876 | 180 | 7 | 55.7 s |
+| Adaptive with injected failures | 6,880 | 181 | 7 | 59.7 s |
+| Immediate reopen after injected failures | 2 | 2 | 2 | 30.9 s |
+
+Two injected 429 responses, a connection reset and a 503 cost four retries.
+The reopen served 6,882 requests from disk and fetched two thumbnails.
+All five runs ended with the same 66 failures across 3,215 jobs and zero pending.
+These single runs demonstrate the cold load cost and the behavior under controlled failures.
+They do not establish the live service quota or attribute the remaining failures to throttling.
