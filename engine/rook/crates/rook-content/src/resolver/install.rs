@@ -25,10 +25,6 @@ pub struct Install {
     pub kind: InstallKind,
     /// The version folder (or the content folder itself, for a custom one).
     pub root: PathBuf,
-    /// Folders `rbxasset://` paths are looked up in, in order: `content`,
-    /// then `ExtraContent` and `PlatformContent/pc` when present (a few
-    /// `rbxasset://textures/...` paths live in those; Inference from the
-    /// archive's paths, see docs/behavior/content/asset-fetching.md).
     pub content: Vec<PathBuf>,
     /// When it was installed (its executable's modification time).
     pub modified: SystemTime,
@@ -46,7 +42,7 @@ impl Install {
             return None;
         };
         let mut folders = vec![content];
-        for extra in ["ExtraContent", "PlatformContent/pc"] {
+        for extra in ["ExtraContent", "PlatformContent/pc", "StudioContent"] {
             let p = root.join(extra);
             if p.is_dir() && root != folders[0] {
                 folders.push(p);
@@ -158,10 +154,15 @@ mod tests {
         let dir = crate::tests::temp_dir("install");
         std::fs::create_dir_all(dir.join("v/content/textures")).unwrap();
         std::fs::create_dir_all(dir.join("v/PlatformContent/pc")).unwrap();
+        std::fs::create_dir_all(dir.join("v/StudioContent/textures")).unwrap();
         let install = Install::at(&dir.join("v"), InstallKind::Custom).unwrap();
         assert_eq!(
             install.content,
-            [dir.join("v/content"), dir.join("v/PlatformContent/pc")]
+            [
+                dir.join("v/content"),
+                dir.join("v/PlatformContent/pc"),
+                dir.join("v/StudioContent")
+            ]
         );
         let content = Install::at(&dir.join("v/content"), InstallKind::Custom).unwrap();
         assert_eq!(content.content, [dir.join("v/content")]);

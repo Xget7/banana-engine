@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { AssetUnavailable, createAssetLoader } from '../asset-loader/service.mjs';
 import { machineKey, roblox, sendable } from './opencloud.mjs';
 
 const kept = resolve(process.env.RELAY_CACHE || '../out/relay-cache');
@@ -53,6 +54,110 @@ const fileFor = (url) =>
       .update(cdn(url.hostname) ? url.origin + url.pathname : url.href)
       .digest('hex'),
   );
+function batchFile(url, body) {
+  return join(
+    kept,
+    createHash('sha256')
+      .update('POST ' + url.href + '\n')
+      .update(body)
+      .digest('hex'),
+  );
+}
+
+function thumbnailFile(url, method, body) {
+  if (
+    method !== 'POST' ||
+    url.href !== 'https://thumbnails.roblox.com/v1/batch' ||
+    body.length > 2048
+  )
+    return;
+  try {
+    const batch = JSON.parse(body);
+    if (!Array.isArray(batch) || batch.length !== 1) return;
+    const item = batch[0];
+    if (
+      item?.requestId !== '0' ||
+      !Number.isSafeInteger(item.targetId) ||
+      item.targetId <= 0 ||
+      typeof item.type !== 'string' ||
+      typeof item.size !== 'string' ||
+      item.format !== 'png' ||
+      typeof item.isCircular !== 'boolean' ||
+      Object.keys(item).length !== 6
+    )
+      return;
+    return batchFile(url, body);
+  } catch {
+    return;
+  }
+}
+
+function textureBatch(url, method, body) {
+  if (
+    method !== 'POST' ||
+    url.href !== 'https://assetdelivery.roblox.com/v1/assets/batch' ||
+    body.length > 8192
+  )
+    return false;
+  try {
+    const items = JSON.parse(body);
+    return (
+      Array.isArray(items) &&
+      items.length > 0 &&
+      items.length <= 8 &&
+      items.every(
+        (item) =>
+          Number.isSafeInteger(item?.assetId) &&
+          item.assetId > 0 &&
+          typeof item.requestId === 'string' &&
+          /^[0-7]$/.test(item.requestId) &&
+          typeof item.contentRepresentationPriorityList === 'string' &&
+          item.doNotFallbackToBaselineRepresentation === true &&
+          (item.version === undefined || Number.isSafeInteger(item.version)) &&
+          Object.keys(item).length === (item.version === undefined ? 4 : 5),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+function refusedBatch(answer) {
+  if (![200, 403, 404, 410].includes(answer.status)) return false;
+  try {
+    const items = JSON.parse(answer.body);
+    return (
+      Array.isArray(items) &&
+      items.length > 0 &&
+      items.every(
+        (item) =>
+          !item?.location &&
+          Array.isArray(item?.errors) &&
+          item.errors.length > 0 &&
+          item.errors.every((error) => [403, 404, 410].includes(error?.code)),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
+function thumbnailLocation(body) {
+  try {
+    const response = JSON.parse(body);
+    if (!response || typeof response !== 'object' || Array.isArray(response)) return;
+    const data = response.data;
+    if (Array.isArray(data) && data.length === 1 && data[0]?.state === 'Completed')
+      return data[0].imageUrl;
+  } catch {}
+}
+
+function cdnFile(location) {
+  if (typeof location !== 'string' || !URL.canParse(location)) return;
+  const url = new URL(location);
+  if (url.protocol === 'https:' && cdn(url.hostname)) return fileFor(url);
+}
+
 /** Where an asset delivery answer says the bytes are: the legacy API's `locations`, Open Cloud's `location`. */
 function located(body) {
   try {
@@ -65,15 +170,20 @@ function located(body) {
 }
 
 /** Whether an asset delivery answer is Roblox saying no (a 200 with `errors` in it, as a rule), not asking to wait or failing. */
-function refused(answer) {
-  const temporary = (code) => code === 429 || code >= 500;
+function refused(answer, permissionOnly = false) {
+  const temporary = (code) => code === 408 || code === 429 || code >= 500;
   if (temporary(answer.status)) return false;
   try {
     const data = JSON.parse(answer.body);
     return (
       Array.isArray(data?.errors) &&
       data.errors.length > 0 &&
-      data.errors.every((e) => Number.isInteger(e?.code) && !temporary(e.code))
+      data.errors.every(
+        (e) =>
+          Number.isInteger(e?.code) &&
+          !temporary(e.code) &&
+          (!permissionOnly || ([401, 403, 409].includes(e.code) && e.customErrorCode !== 22)),
+      )
     );
   } catch {
     return false;
@@ -81,7 +191,7 @@ function refused(answer) {
 }
 
 // A partial write or obsolete cache entry is a miss, including during replay.
-function cachedAnswer(file) {
+function cachedMetadata(file) {
   if (!existsSync(file)) return;
   try {
     const meta = JSON.parse(readFileSync(file + '.json', 'utf8'));
@@ -97,13 +207,29 @@ function cachedAnswer(file) {
       )
     )
       return;
+    return meta;
+  } catch {
+    return;
+  }
+}
+
+function cachedAnswer(file) {
+  const meta = cachedMetadata(file);
+  if (!meta) return;
+  try {
     return { ...meta, body: readFileSync(file) };
   } catch {
     return;
   }
 }
 
+const delivery = createAssetLoader();
+const cloud = createAssetLoader();
+const thumbnails = createAssetLoader();
+const files = createAssetLoader({ binary: true, spacing: 5 });
+
 const stats = {
+  upstream: 0,
   replayMiss: 0,
   bodyBytes: 0,
   forwarded: 0,
@@ -113,7 +239,15 @@ const stats = {
   turnedDown: 0,
   stale: 0,
 };
-export const relayStats = () => ({ ...stats });
+export const relayStats = () => ({
+  ...stats,
+  assets: {
+    delivery: delivery.stats(),
+    cloud: cloud.stats(),
+    thumbnails: thumbnails.stats(),
+    cdn: files.stats(),
+  },
+});
 // Open Cloud said no to a request made with the key: counted, and said once for each reason, never with the key.
 const told = new Set();
 function turnedDown(answer) {
@@ -137,14 +271,15 @@ function turnedDown(answer) {
  * one of Roblox's hosts over https: `fetch` alone would go to any host, this machine's own among them.
  * A request made with the key is not sent on at all, since the key would go along: its answer is the redirect.
  */
-async function ask(url, method, headers, body) {
+async function ask(url, method, headers, body, signal = AbortSignal.timeout(60000)) {
   for (let hops = 0; ; hops++) {
+    stats.upstream++;
     const answer = await fetch(url, {
       method,
       headers,
       body: body.length ? body : undefined,
       redirect: 'manual',
-      signal: AbortSignal.timeout(60000),
+      signal,
     });
     const on = answer.status >= 300 && answer.status < 400 && answer.headers.get('location');
     if (!on || 'x-api-key' in headers) {
@@ -155,6 +290,7 @@ async function ask(url, method, headers, body) {
         body: Buffer.from(await answer.arrayBuffer()),
       };
     }
+    await answer.body?.cancel();
     if (hops === 5) throw Error('sent on from address to address without end');
     url = new URL(on, url);
     if (url.protocol !== 'https:')
@@ -171,13 +307,23 @@ async function ask(url, method, headers, body) {
   }
 }
 
+function load(loader, url, method, headers, body) {
+  if (!loader) return ask(url, method, headers, body);
+  const identity = createHash('sha256')
+    .update(JSON.stringify([url.href, method, Object.entries(headers).sort()]))
+    .update(body)
+    .digest('hex');
+  return loader(identity, (signal) => ask(url, method, headers, body, signal));
+}
+
 /** Forward one request (its target and headers in `x-relay-*`) and answer as the far host did. */
 export async function relay(req, res, body, capture) {
   // The reason goes in a header: what does not fit one is left out of it.
-  const fail = (status, why) => {
+  const fail = (status, why, retryAfter) => {
     stats.refused++;
     res
       .writeHead(status, {
+        ...(retryAfter && { 'retry-after': String(retryAfter) }),
         'x-relay-error': String(why)
           .replace(/[^\x20-\x7e]/g, '?')
           .slice(0, 300),
@@ -203,8 +349,12 @@ export async function relay(req, res, body, capture) {
   // Benchmark mode replays captured answers without refreshing them.
   // Never fall through to the network on a miss or an uncached verb.
   const replay = process.env.RELAY_REPLAY === '1';
-  const cacheable = method === 'GET';
-  const file = fileFor(url);
+  const warm = !replay && process.env.RELAY_WARM_ASSETS === '1';
+  const preview = thumbnailFile(url, method, body);
+  const thumbnail = (warm || replay) && preview;
+  const texture = !warm && !replay && textureBatch(url, method, body);
+  const cacheable = method === 'GET' || Boolean(thumbnail) || texture;
+  const file = thumbnail || (texture ? batchFile(url, body) : fileFor(url));
   const send = (answer) => {
     stats.bodyBytes += answer.body.length;
     res
@@ -216,55 +366,83 @@ export async function relay(req, res, body, capture) {
       .end(answer.body);
     if (cacheable && !body.length && capture) capture(req, answer);
   };
-  const asset = url.href.match(anonymous);
+  const asset = method === 'GET' && !body.length && url.href.match(anonymous);
   const saved = cacheable && cachedAnswer(file);
+  let fallback = false;
   if (saved) {
     // A file on the CDN is named by its hash: it stands for good.
     // An asset's stored answer stands for a day, and only while the file it points at is here too
     // (its signed link has gone stale by then, but the file is read from disk by its path).
     // A refusal stands for a while (`refusalTtl`), and only while this machine has the key it was given with.
     // Any other answer is the API's about something that changes: it stands for minutes (`apiTtl`).
-    const age = Date.now() - saved.at,
-      where = located(saved.body);
-    const stands = asset
-      ? where
-        ? age < assetTtl && existsSync(fileFor(new URL(where)))
-        : age < refusalTtl() && (saved.keyed || '') === keyed()
-      : cdn(url.hostname) || age < apiTtl;
+    const age = Date.now() - saved.at;
+    let stands = warm || cdn(url.hostname) || age < apiTtl;
+    if (texture) stands = age < 5 * 60000 && refusedBatch(saved);
+    if (!replay && (asset || thumbnail)) {
+      const target = cdnFile(asset ? located(saved.body) : thumbnailLocation(saved.body));
+      const complete = target && saved.status === 200 && cachedMetadata(target)?.status === 200;
+      fallback = complete && (saved.keyed || '') === keyed();
+      stands = target
+        ? complete && (warm || age < assetTtl)
+        : asset && refused(saved) && age < refusalTtl() && (saved.keyed || '') === keyed();
+    }
     if (stands || replay) {
       stats.fromDisk++;
       return send(saved);
     }
   }
-  if (replay) {
+  const fillable = thumbnail || (method === 'GET' && !body.length && (asset || cdn(url.hostname)));
+  if (replay || (warm && !fillable)) {
     stats.replayMiss++;
     return fail(503, 'not in replay cache');
   }
   // Roblox can't be reached, or is busy: what the API said last stands, rather than nothing.
-  const late = saved && !asset && !cdn(url.hostname);
+  const late = saved && !asset && !texture && !thumbnail && !cdn(url.hostname);
   try {
-    let answer = await ask(url, method, headers, body);
+    const loader = preview
+      ? thumbnails
+      : asset || texture
+        ? delivery
+        : method === 'GET' && !body.length && cdn(url.hostname)
+          ? files
+          : undefined;
+    let answer = await load(loader, url, method, headers, body);
     if (late && (answer.status === 429 || answer.status >= 500)) {
       stats.stale++;
       return send(saved);
     }
     // A refusal has no location. With a key here, ask Open Cloud as Rook does with a key of its own.
-    if (asset && key() && !located(answer.body)) {
-      const upgraded = await ask(
-        openCloud + asset[1],
+    if (
+      asset &&
+      key() &&
+      !located(answer.body) &&
+      (answer.status === 200 ? refused(answer, true) : [401, 403, 409].includes(answer.status))
+    ) {
+      const upgraded = await load(
+        cloud,
+        new URL(openCloud + asset[1]),
         'GET',
         { ...headers, 'x-api-key': key() },
         Buffer.alloc(0),
       );
-      if (upgraded.status === 200) {
+      if (upgraded.status === 200 && located(upgraded.body)) {
         answer = upgraded;
         stats.upgraded++;
-      } else turnedDown(upgraded);
+      } else if (upgraded.status === 200 && refused(upgraded)) answer = upgraded;
+      else if (upgraded.status >= 500 || upgraded.status === 200)
+        return fail(502, 'Open Cloud returned no asset location or refusal');
+      else turnedDown(upgraded);
     }
     stats.forwarded++;
     // Kept: a file, an asset's location, and Roblox's refusal of an asset (not a failure on the way to it).
     const refusal = asset && !located(answer.body) && refused(answer);
-    if (cacheable && (refusal || (answer.status === 200 && (!asset || located(answer.body))))) {
+    const complete = thumbnail
+      ? cdnFile(thumbnailLocation(answer.body))
+      : !asset || cdnFile(located(answer.body));
+    if (
+      cacheable &&
+      (texture ? refusedBatch(answer) : refusal || (answer.status === 200 && complete))
+    ) {
       mkdirSync(kept, { recursive: true });
       writeFileSync(file, answer.body);
       writeFileSync(
@@ -279,10 +457,11 @@ export async function relay(req, res, body, capture) {
     }
     send(answer);
   } catch (e) {
-    if (late) {
+    if (late || (fallback && e instanceof AssetUnavailable)) {
       stats.stale++;
       return send(saved);
     }
+    if (e instanceof AssetUnavailable) return fail(e.status, e.message, e.retryAfter);
     fail(502, String(e.cause?.message || e.message || e));
   }
 }
