@@ -191,23 +191,29 @@ export async function play(worker, result, report, query, user, place, addon = {
     ask('progress', load.status);
   };
   if (!joining.hidden) joining.append(progress, partial);
+  let warning,
+    shownFailures = 0,
+    shownCancellations = 0;
   const opened = () => {
     joining.hidden = true;
     hint.textContent = '';
-    const { failed, cancelled } = load.status;
-    if (failed || cancelled) {
-      const warning = document.getElementById('load-warning');
-      warning.textContent =
-        'Content incomplete · ' +
-        [failed && failed + ' failed', cancelled && cancelled + ' cancelled']
-          .filter(Boolean)
-          .join(' · ') +
-        ' ×';
-      warning.onclick = () => {
-        warning.hidden = true;
-      };
-      warning.hidden = false;
-    }
+    warning = document.getElementById('load-warning');
+    warning.onclick = () => {
+      warning.hidden = true;
+      warning = null;
+    };
+  };
+  const updateWarning = ({ failed, cancelled }) => {
+    if (failed === shownFailures && cancelled === shownCancellations) return;
+    shownFailures = failed;
+    shownCancellations = cancelled;
+    warning.textContent =
+      'Content incomplete · ' +
+      [failed && failed + ' failed', cancelled && cancelled + ' cancelled']
+        .filter(Boolean)
+        .join(' · ') +
+      ' ×';
+    warning.hidden = false;
   };
   // The worklet's own count of what it played, for a paced test's report.
   const played = () =>
@@ -867,6 +873,7 @@ export async function play(worker, result, report, query, user, place, addon = {
           partial.hidden = false;
         if (progress.textContent !== text) progress.textContent = text;
       }
+      if (warning) updateWarning(load.status);
       if (data.files) loadedAt = trip.steps;
       if (trip.asked)
         perf.sample({

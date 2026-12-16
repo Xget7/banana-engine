@@ -38,7 +38,10 @@ export function loading() {
     status.packetMs += cost[1];
     status.drawMs += cost[2];
     // Later streaming still updates the counters, without reopening the screen.
-    if (status.readyMs !== null) return false;
+    if (status.readyMs !== null) {
+      if (failed || cancelled) status.state = 'degraded';
+      return false;
+    }
     if (active) {
       status.idleMs = null;
       settled = false;
