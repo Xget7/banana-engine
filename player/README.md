@@ -31,12 +31,13 @@ See [test inputs](../docs/contributing/testing.md#web-test-inputs) for Chrome pa
 The relay looks in the local Rook content packages directory or ROBLOX_PACKAGES.
 Asset availability affects appearance and the idle test.
 
-See [editor controls and the quest board](../docs/editor/clearview.md) for placement, builders and review.
+See [editor controls and the quest board](../docs/editor/clearview.md) for placement, builds and review.
 
 ## Optional AI control adapter
 
 The editor runs local commands without a backend.
-To enable inference, set `CITY_CONTROL` to an absolute module path or a local `file:///` URL and restart the editor.
+The build prompt has no inference controls and sends no model requests.
+To attach an external server adapter, set `CITY_CONTROL` to an absolute module path or a local `file:///` URL and restart the editor.
 The module runs inside the Node server with the server's privileges.
 Only the host should select this trusted file.
 
@@ -51,7 +52,7 @@ The host validates the request method, Host, Fetch Metadata and Origin headers b
 
 | Browser request | Adapter path | Expected response |
 | --- | --- | --- |
-| `POST /api/turn` | `api/turn` | JSON plan or rejection |
+| `POST /api/turn` | `api/turn` | Adapter-defined response or rejection |
 | `GET /api/hud` | `api/hud` | Server-sent events using `text/event-stream` |
 
 Both routes return HTTP 503 when the adapter is absent or incompatible.
@@ -75,23 +76,23 @@ The cache key includes the world, simulation, worker, renderer and startup scrip
 ## Tests
 
 Run `npm run test:unit` for local quest, feedback and control adapter checks with no renderer, simulation build, private world or AI service.
-Run `npm test` to additionally test the planner and simulated players against `web/browser.js` and `web/browser.wasm.gz` using a synthetic world.
+Run `npm test` to additionally test the single-player planner and quest actions against `web/browser.js` and `web/browser.wasm.gz` using a synthetic world.
 Run `cargo test --locked --manifest-path model-inspect/Cargo.toml` for the inspector.
 With the server running, use `node --test tests/model-server.test.mjs` to check the installed scripts and import endpoints.
 
-The following tests start the shared web server with the editor add-on on a temporary port.
+Browser tests start the shared web server with the editor add-on on a temporary port.
+Set `RELAY_REPLAY=1` to use cached assets only.
 
 | Command | Coverage |
 | --- | --- |
 | `node tests/idle.mjs` | Maximum limb movement during the sparse idle clip |
 | `node tests/board-recovery.mjs` | Invalid saved data, recovery warning and usable editor |
 | `node tests/tickets.mjs` | Live review, local persistence, ticket actions and responsive layouts |
-| `node tests/crew.mjs` | Assignment, review, test, edit and the shared prompt style |
+| `node tests/builds.mjs` | Empty startup, manual builds, pause, review, edit, rejection and undo |
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
 | `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |
-| `node tests/planner.mjs` | Character bindings, states and effects |
-| `node tests/viewport.mjs` | Worker cards, display resolution and placement rays at double canvas resolution before and after resize |
-| `node tests/ai.mjs` | Local model sessions, activity and two builds with a configured [control adapter](#optional-ai-control-adapter) |
+| `node tests/planner.mjs --clearview` | Headless comparison with the original map, player count, manual build and cancellation |
+| `node tests/viewport.mjs` | Build review, display resolution and placement rays at double canvas resolution before and after resize |
 | `sh life-test.sh` | Death sound and respawn |
 | `sh items-test.sh` | Pickup, activation and asset import |
 | `bash models-test.sh` | XML, binary and simulated ID import |

@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { openTab } from '../../web/tab.mjs';
 
 // Keep the canvas at double resolution. Only the game's coordinate system
-// changes between the two contracts. Exercise the real planner with a fixed
-// crew position and capture the ray it sends to the camera.
+// changes between the two contracts. Capture the ray sent to the camera.
 const tab = await openTab({ env: { ADDON: '../player' } });
 const { send, read, until } = tab;
 try {
@@ -40,7 +39,7 @@ try {
     viewport:${legacy} ? undefined : ()=>[canvas.clientWidth,canvas.clientHeight],
     worker:{postMessage:({script})=>scripts.push(script)},
     fire:()=>{}});
-   api.read(['server Output CITY_PLAN {"ready":true,"paused":false}','server Output CITY_PLAN {"id":1,"kind":"bench","status":"review","step":4,"worker":1}']);
+   api.read(['server Output CITY_PLAN {"ready":true,"paused":false}','server Output CITY_PLAN {"id":1,"kind":"bench","status":"review","step":4}']);
   })()`,
     });
     assert(!exceptionDetails, exceptionDetails?.exception?.description);
@@ -57,28 +56,8 @@ try {
    }`);
       const x = width / 2,
         y = height / 2;
-      await read(
-        `api.read(["client Output CITY_ANCHOR 1 ${x * factor} ${y * factor} ${(y + 100) * factor} ${(y - 30) * factor}"]);document.querySelector('[data-do=select]').click()`,
-      );
-      const info = 'document.querySelector(".overhead:not([hidden])")';
-      const card = await read('({...' + info + '.dataset})');
-      assert.equal(Number(card.headX), 20 + x);
-      assert.equal(Number(card.headY), 15 + y);
-      assert.equal(card.owner, 'Pip');
-      assert.equal(await read(info + '.offsetWidth'), 288);
-      assert.equal(await read(info + '.offsetLeft'), 20 + x - 144);
-      assert(await read('document.querySelector(".task").hidden'));
-      await read('api.read(["client Output CITY_ANCHOR 1 -"])');
-      assert(
-        await read(
-          'document.querySelector(".task").hidden && !document.querySelector(".overhead:not([hidden])")',
-        ),
-        'occluded plans stay off the sidebar',
-      );
-      await read(
-        `api.read(["client Output CITY_ANCHOR 1 ${x * factor} ${y * factor} ${(y + 100) * factor} ${(y - 30) * factor}"])`,
-      );
-      assert(await read('!!document.querySelector(".overhead:not([hidden])")'));
+      await read("document.querySelector('[data-do=select]').click()");
+      assert(await read('!!document.querySelector(".task:not([hidden]) [data-do=accept]")'));
       await read("document.querySelector('[data-do=point]').click();scripts.length=0");
       for (const type of ['mousePressed', 'mouseReleased'])
         await send('Input.dispatchMouseEvent', {
@@ -89,7 +68,6 @@ try {
           clickCount: 1,
         });
       await until('scripts.some(s=>s.includes("ViewportPointToRay"))', 'ray sent');
-      assert.equal(await read('document.querySelector(".nameplate.ready").offsetHeight'), 30);
       const script = await read('scripts.find(s=>s.includes("ViewportPointToRay"))');
       assert(
         script.includes('ViewportPointToRay(' + (x + 32) * factor + ',' + (y + 25) * factor + ')'),

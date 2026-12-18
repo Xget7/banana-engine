@@ -4,10 +4,10 @@
 
 | Surface | First read | Second read | Supporting detail |
 | --- | --- | --- | --- |
-| Editor | World and centered build prompt | Project and active workers | Session and key hints |
-| Worker row | Quest title or build type | Builder and quest ID | Current step, progress and pause state |
-| Build in progress | Quest name and worker | Description and construction steps | Pause and cancel |
-| Ready plan | Miniature above its owner | Title, Test, Edit and Accept | Expand the title for notes, steps and Reject |
+| Editor | World and centered build prompt | Project and active builds | Local session and sound |
+| Build row | Quest title or build type | Quest ID and status | Progress and pause state |
+| Build in progress | Quest name or build type | Description and construction steps | Pause and cancel |
+| Ready plan | Finished object | Title, Test, Edit and Accept | Notes, steps and Reject |
 | Quest board | One page heading and add action | Stage names and counts | Filters, view switch and examples |
 | Quest card | Title | Owner and progress | Live state and action menu |
 | Quest details | Editable name or live build title | Plan or review controls | Notes and comments |
@@ -22,23 +22,19 @@ Keep long titles readable in details and let secondary controls collapse before 
 ## Editor surfaces
 
 Treat the **prompt card** as the reference for every floating editor panel.
-Use its shared surface in [planner.css](../../player/planner.css) for the planner, worker controls, build picker and model menu.
+Use its shared surface in [planner.css](../../player/planner.css) for the planner, build picker and model menu.
 Keep the 19 px corners, translucent slate, subtle outline and shadow together in one rule.
-Use the prompt's two rows for a worker plan.
-Put the portrait, title and close control first and keep one yellow primary action below.
-Render text and controls at browser resolution.
-Let the game camera project each worker's head and lift the 3D miniature clear of the panel.
-Keep the title and result visible.
-Expand the title to read notes, inspect steps or reject the build.
+Hide the build list until the first command.
+Open one selected job in the rail and keep its review controls available as the camera moves.
+Restore focus to the selected row when closing its details.
 Show batch controls only while work can be paused or resumed.
-Keep idle labels to names and avoid a second feed repeating the worker list.
 
 ## Color and focus
 
 - Keep editor panels dark slate so the world stays prominent.
   Pair Banana yellow `#ffda58` with dark ink `#172338` on primary actions.
   Use `#ffe48a` for hover.
-- Use the curved Banana mark, crew portraits and a sky background to add character.
+- Use the curved Banana mark and a sky background to add character.
   Keep reading surfaces quiet.
   Separate white quest cards with space and a tinted tray.
   Omit inner frames, inset strokes and raised bottom edges.
@@ -46,4 +42,4 @@ Keep idle labels to names and avoid a second feed repeating the worker list.
   Pair state colors with visible words or icons.
   Support keyboard actions alongside dragging.
 - Keep the scene visible while a plan is open.
-  Keep the rail clear of the selected character and restore it on dismissal.
+  Keep the selected build accessible by keyboard.

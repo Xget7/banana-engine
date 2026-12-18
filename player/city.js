@@ -5,10 +5,7 @@ export function attach({ view, audio, query, user, place, ready }) {
   if (!joining.hidden) {
     joining.classList.add('city');
     joining.innerHTML = `
- <div class="mascot" aria-hidden="true">
-  <i class="ear"></i><div class="face"><i class="eyes"></i></div>
-  <i class="sparkle"></i><i class="sparkle"></i><i class="ear"></i>
- </div>
+ <img class="mascot" alt="" src="./banana.svg">
  <div class="shade" aria-hidden="true"></div>
  <div>Loading your world<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
   }

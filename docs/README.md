@@ -22,7 +22,7 @@ Start with the [editor](../README.md), [build setup](contributing/setup.md) or [
 | Task | Read |
 | --- | --- |
 | Run BananaEngine or test its add-on | [Player setup](../player/README.md) |
-| Use the editor or quest board | [Controls and crew](editor/clearview.md) |
+| Use the editor or quest board | [Controls and builds](editor/clearview.md) |
 | Change prompts, panels, feedback or live quests | [Design contracts](../DESIGN.md) |
 | Import a Studio model | [Model compatibility](editor/studio-models.md) |
 | Attach an external inference module | [Control adapter](../player/README.md#optional-ai-control-adapter) |

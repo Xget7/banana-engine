@@ -14,7 +14,7 @@ export function opening(world, manual) {
     'worker.js',
     'bare.luau',
     world,
-    ...['spawn', 'items', 'models', 'planner', 'crew-motion', 'arrival'].map((name) =>
+    ...['spawn', 'items', 'models', 'planner', 'arrival'].map((name) =>
       fileURLToPath(new URL('../' + name + '.luau', import.meta.url)),
     ),
   ].filter(existsSync);

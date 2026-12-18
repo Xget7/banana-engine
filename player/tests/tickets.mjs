@@ -1,12 +1,17 @@
-// As with check-crew, this runs against a disposable browser profile and server.
 import assert from 'node:assert/strict';
-import { openTab, wait } from '../../web/tab.mjs';
+import { openTab } from '../../web/tab.mjs';
 
 const tab = await openTab({ env: { ADDON: '../player' } });
 const { read, send, until, keep } = tab;
 try {
   await tab.firstFrame();
   await until('document.querySelector(".tickets")?.hidden===false', 'ticket launcher');
+  await tab.playable();
+  assert.equal(await read('document.querySelectorAll(".roster button").length'), 0);
+  await read(
+    'document.querySelector("#planner input").value="lights";document.querySelector("#planner form").requestSubmit()',
+  );
+  await until('document.querySelector(".roster .building")', 'manual build');
   await read(`{
   const post=Worker.prototype.postMessage;
   window.batches=[];
@@ -93,7 +98,7 @@ try {
   );
   assert.equal(await read('document.querySelectorAll("article").length'), 1);
   await read(
-    "document.querySelector('#reset').click();document.querySelector('#owner').value='Pip';document.querySelector('#owner').dispatchEvent(new Event('change'))",
+    "document.querySelector('#reset').click();document.querySelector('#owner').value='Unassigned';document.querySelector('#owner').dispatchEvent(new Event('change'))",
   );
   assert.equal(await read(ticket), null);
   await read("document.querySelector('#reset').click()");
@@ -135,17 +140,7 @@ try {
   await until(live('#start'), 'open the selected quest in the editor', 60000);
   assert.equal(await read(live('.name') + '.value'), 'Make a picnic stop');
   assert.equal(await read(live('#start') + '.textContent'), 'Build now');
-  await read(
-    live('[name=owner]') +
-      '.value="Pip";' +
-      live('[name=comment]') +
-      '.value="Near the path";' +
-      live('#start') +
-      '.click()',
-  );
-  await until(live('#build-error') + '.textContent.includes("busy")', 'busy builder');
-  await read(live('[name=owner]') + '.value="Unassigned"');
-  await read(live('#start') + '.click()');
+  await read(live('[name=comment]') + '.value="Near the path";' + live('#start') + '.click()');
   await until('!document.querySelector("#ticket-board")', 'start building');
   await until(
     'document.querySelector(".roster").innerText.includes("Park bench")',
@@ -154,9 +149,9 @@ try {
   const linked = 'document.querySelector("[data-quest=CV-23]")';
   await until(
     linked + '?.innerText.includes("Make a picnic stop")',
-    'ticket title displayed by the builder',
+    'quest title in active builds',
   );
-  assert.match(await read(linked + '.innerText'), /Bubbles · CV-23/);
+  assert.match(await read(linked + '.innerText'), /CV-23/);
   await read(linked + '.focus();' + linked + '.click()');
   const task = 'document.querySelector("#planner .task")';
   await until(task + '?.hidden===false', 'inline quest details');
@@ -167,29 +162,12 @@ try {
   await read(linked + '.click()');
   assert.match(await read(task + '.innerText'), /Add a bench where friends can meet/);
   assert.equal(await read('document.querySelector("#ticket-board")'), null);
-  const info = 'document.querySelector(".overhead:not([hidden])")';
-  await until(info, 'review moved above the builder', 60000);
-  assert(
-    await read(task + '.hidden && !' + task + '.childElementCount'),
-    'review cannot render in sidebar',
-  );
-  await tab.playable();
-  await wait(250);
-  assert.equal(await read(info + '.dataset.owner'), 'Bubbles');
-  assert.equal(
-    await read(info + '.querySelector("[data-do=details] span").textContent'),
-    'Make a picnic stop',
-  );
-  assert(await read(info + '.getBoundingClientRect().bottom < +' + info + '.dataset.headY'));
-  assert(!(await read(info + '.innerText')).includes('Add a bench'));
-  await keep('banana-quest-overhead');
-  const at = await read(
-    `(()=>{const box=${info}.querySelector('[data-do=test]').getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2}})()`,
-  );
-  for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
-    await send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
-  }
-  await until(info + '.querySelector(".passed")', 'verified above Bubbles');
+  const info = task;
+  await until(info + '.querySelector("[data-do=test]")', 'quest ready for review', 60000);
+  assert.equal(await read(info + '.querySelector("h2").textContent'), 'Make a picnic stop');
+  await read(info + '.querySelector("[data-do=test]").click()');
+  await until(info + '.innerText.includes("All parts verified")', 'verified in editor');
+  await keep('banana-quest-review');
   await read('document.querySelector(".tickets").click()');
   await until(live('[data-id="CV-23"] .live'), 'linked build');
   assert.equal(await read(`${frame}.querySelectorAll('[data-id="CV-23"]').length`), 1);
@@ -200,18 +178,15 @@ try {
   await keep('quest-review');
   await read(live('[data-op=accept]') + '.click()');
   await until(live('[data-stage="3"] [data-id="CV-23"]'), 'quest done');
-  assert.equal(await read(linked), null, 'accepted ticket leaves the working crew');
+  assert.equal(await read(linked), null, 'accepted ticket leaves active builds');
   assert(await read(task + '.hidden'));
   // Start another card from inside the game and reject it after review.
   await read(live('[data-open="CV-19"]') + '.click();' + live('#start') + '.click()');
   await until('!document.querySelector("#ticket-board")', 'build from inside editor');
-  await until('document.querySelector("[data-quest=CV-19] .review")', 'Pixel owns review', 60000);
+  await until('document.querySelector("[data-quest=CV-19] .review")', 'second quest ready', 60000);
   await read('document.querySelector("[data-quest=CV-19]").click()');
-  await until(info, 'architect review in the world');
-  assert.equal(await read(info + '.dataset.owner'), 'Pixel');
-  assert(await read(task + '.hidden'));
-  await wait(280);
-  await keep('banana-architect-review');
+  await until(info + '.querySelector("[data-do=test]")', 'second review in editor');
+  assert.equal(await read(info + '.querySelector("h2").textContent'), 'Test the park lights');
   await read('document.querySelector(".tickets").click()');
   await until(live('[data-id="CV-19"] .live'), 'second linked build');
   await read(live('[data-open="CV-19"]') + '.click()');

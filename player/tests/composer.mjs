@@ -38,7 +38,7 @@ try {
   await until('document.body.classList.contains("immersive")', 'immersive');
   assert.equal((await box('#planner form')).width, 0);
   assert.equal((await box('#models')).width, 0);
-  await keep('builders-immersive');
+  await keep('editor-immersive');
   await key('Escape', 'Escape', 27);
   await until('!document.body.classList.contains("immersive")', 'restore');
   await key('F8', 'F8', 119);
@@ -57,7 +57,7 @@ try {
   await centered();
   assert((await box('#planner form')).y > 350);
   await tab.playable();
-  await keep('builders-ready');
+  await keep('editor-ready');
   assert.deepEqual(tab.complaints, []);
   for (const width of [1024, 768, 390, 320]) {
     await send('Emulation.setDeviceMetricsOverride', {

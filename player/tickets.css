@@ -148,12 +148,6 @@ main {
   min-height: clamp(142px, 18vh, 185px);
   gap: 18px;
 }
-.crew-art {
-  order: -1;
-  width: 94px;
-  overflow: visible;
-  flex: none;
-}
 h1 {
   font: var(--type-page);
   color: var(--ink);
@@ -343,18 +337,6 @@ article + article {
 }
 .avatar .icon {
   width: 16px;
-}
-.Alma {
-  color: #bc98ff;
-  background: #a184ed;
-}
-.Pip {
-  color: #ffd050;
-  background: #ffaf4f;
-}
-.Reef {
-  color: #6dedff;
-  background: #5bbcff;
 }
 .empty {
   font: var(--type-label);
@@ -625,9 +607,6 @@ form p,
     min-height: 110px;
     gap: 10px;
   }
-  .crew-art {
-    width: 63px;
-  }
   .tools {
     gap: 8px;
   }
@@ -663,9 +642,6 @@ form p,
   #new {
     flex: 1;
     order: -1;
-  }
-  .crew-art {
-    width: 68px;
   }
   .brand span {
     display: none;

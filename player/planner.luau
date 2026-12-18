@@ -1,14 +1,13 @@
--- Session-only building crew. The server owns the sites, parts and review state.
+-- Session builds start only on an explicit command. The server owns sites and review.
 local player = game:GetService("Players"):GetPlayers()[1]
 local http = game:GetService("HttpService")
 local commands = Instance.new("BindableEvent")
 commands.Name = "CityPlanner"
 commands.Parent = game:GetService("ServerStorage")
 local V, CF, rgb = Vector3.new, CFrame.new, Color3.fromRGB
-local ink, white, cyan = rgb(30, 39, 57), rgb(237, 242, 249), rgb(115, 248, 255)
-local gold, aqua, wood = rgb(255, 173, 48), rgb(46, 212, 188), rgb(178, 104, 55)
-local nicknames = { Alma = "Pixel", Reef = "Bubbles" }
-local crew, jobs, serial, paused = {}, {}, 0, false
+local ink, cyan = rgb(30, 39, 57), rgb(115, 248, 255)
+local gold, wood = rgb(255, 173, 48), rgb(178, 104, 55)
+local jobs, running, serial, paused = {}, {}, 0, false
 local function send(data)
   print("CITY_PLAN " .. http:JSONEncode(data))
 end
@@ -33,467 +32,6 @@ local function block(parent, name, size, frame, color, glow)
   return part
 end
 
-local function status(r, state)
-  if state == r.state then
-    return
-  end
-  r.state = state
-  if r.job then
-    print("CITY_STATE " .. r.job.id .. " " .. state)
-  end
-  local review = state == "Review" and r.job
-  r.player:SetAttribute("ReviewJob", review and review.id or 0)
-  r.player:SetAttribute("ArchitectReview", review and review.reviewer == 0 or false)
-  r.player:SetAttribute("CrewState", state)
-end
-
--- Load the same character as a normal player, then weld the uniform to its limbs.
-local function teammate(name, tint, home, side, skin, helmet, existing, loaded)
-  local architect = side == 0
-  local role = architect and "Architect" or "Builder"
-  local account = existing or Instance.new("Player")
-  if not existing then
-    account.Name = name
-    account.CanLoadCharacterAppearance = false
-    account:SetAttribute("CrewRole", role)
-    account.UserId = -101 - side
-    account.Parent = game.Players
-  end
-  if not loaded then
-    account:LoadCharacter()
-  end
-  local model = account.Character
-  local human = model.Humanoid
-  local root = model.HumanoidRootPart
-  local head = model.Head
-  local tall = model:FindFirstChild("UpperTorso") ~= nil
-  local torso = tall and model.UpperTorso or model.Torso
-  local height = tall and human.HipHeight + root.Size.Y / 2 or 3
-  local r = {
-    model = model,
-    player = account,
-    human = human,
-    root = root,
-    side = side,
-    home = home,
-    at = home,
-    tint = tint,
-    sparks = {},
-    skin = skin,
-    helmet = helmet,
-    height = height,
-  }
-  human.DisplayName = (nicknames[name] or name) .. " / " .. role
-  human.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-  human.WalkSpeed = 10
-  if not human:FindFirstChildOfClass("Animator") then
-    Instance.new("Animator", human)
-  end
-  local pack = account:FindFirstChildOfClass("Backpack") or Instance.new("Backpack", account)
-  -- The root is placed exactly once, at spawn. All later motion is physics driven.
-  model:PivotTo(CF(home + V(0, height + 0.2, 0)) * CFrame.Angles(0, math.pi, 0))
-  local function attach(p, body, offset)
-    p.Massless = true
-    p.Anchored = false
-    p.CFrame = body.CFrame * offset
-    local weld = Instance.new("Weld")
-    weld.Part0 = body
-    weld.Part1 = p
-    weld.C0 = offset
-    weld.Parent = p
-  end
-  local function piece(label, x, y, z, w, h, d, color, limb, angle)
-    local body, origin = torso, V(0, tall and 3.25 or 3, 0)
-    if limb then
-      local s = math.sign(limb)
-      local prefix = s == -1 and "Right" or "Left"
-      if math.abs(limb) == 2 then
-        body = model[prefix .. (tall and "Foot" or " Leg")]
-        origin = V(s * 0.5, tall and 0.15 or 1, 0)
-      elseif tall and y < 2.4 then
-        body = model[prefix .. "Hand"]
-        origin = V(s * 1.5, 2.14, 0)
-      else
-        body = model[prefix .. (tall and "UpperArm" or " Arm")]
-        origin = V(s * 1.5, tall and 3.43 or 3, 0)
-      end
-    elseif y > 4 then
-      body, origin = head, V(0, 4.55, 0)
-    elseif tall and y < 2.5 then
-      body, origin = model.LowerTorso, V(0, 2.2, 0)
-    end
-    local p = block(model, label, V(w, h, d), body.CFrame, color, false)
-    attach(p, body, CF(V(x, y, z) - origin) * CFrame.Angles(0, 0, angle or 0))
-    return p
-  end
-  local blue = rgb(36, 58, 91)
-  local hair = side == 1 and rgb(95, 49, 29) or rgb(50, 32, 27)
-  local uniform = architect and rgb(36, 63, 100)
-    or (side < 0 and rgb(245, 151, 32) or rgb(255, 203, 40))
-  for _, p in model:GetChildren() do
-    if p:IsA("BasePart") and p ~= root then
-      local leg = p.Name:find("Leg") or p.Name:find("Foot")
-      p.Color = leg and blue or (p == head or p.Name:find("Hand")) and skin or uniform
-      -- Coveralls stay visible while the R15 meshes stream in.
-      if tall and (p.Name:find("Leg") or p.Name:find("LowerArm") or p.Name:find("Hand")) then
-        local cover =
-          block(model, "Workwear", p.Size * V(1.01, 0.98, 1.01), p.CFrame, p.Color, false)
-        attach(cover, p, CF())
-      end
-    end
-  end
-  piece("Hair", 0, 4.69, 0.36, 1.16, 0.72, 0.54, hair)
-  piece("Smile", 0, 4.31, -0.607, 0.25, 0.043, 0.055, hair)
-  piece("HardHat", 0, 5.08, 0, 1.48, 0.54, 1.46, helmet)
-  piece("Brim", 0, 4.88, -0.13, 1.68, 0.12, 1.85, helmet)
-  piece("Ridge", 0, 5.36, 0, 0.23, 0.12, 1.35, helmet)
-  piece("HelmetBadge", 0, 5.08, -0.741, 0.35, 0.21, 0.035, architect and blue or white)
-  piece("Belt", 0, 2.16, 0, 2.07, 0.27, 1.08, ink)
-  piece("Buckle", 0, 2.16, -0.56, 0.43, 0.21, 0.07, gold)
-  piece("Jacket", 0, 3.16, 0, 2.04, 1.67, 1.03, tint)
-  piece("Zip", 0, 3.21, -0.535, 0.14, 1.58, 0.07, architect and white or ink)
-  if not architect then
-    piece("Reflector", 0, 2.73, 0, 2.08, 0.17, 1.1, white)
-  end
-  for _, s in { -1, 1 } do
-    local prefix = s == -1 and "Right " or "Left "
-    piece("Eye", s * 0.22, 4.57, -0.565, 0.085, 0.17, 0.092, hair)
-    piece("Grin", s * 0.155, 4.348, -0.59, 0.115, 0.045, 0.059, hair, nil, s * 0.7)
-    piece("Sideburn", s * 0.59, 4.72, 0, 0.1, 0.35, 0.55, hair)
-    if architect then
-      piece("Frames", s * 0.245, 4.57, -0.618, 0.44, 0.27, 0.07, ink)
-      piece("Lens", s * 0.245, 4.57, -0.66, 0.34, 0.18, 0.025, rgb(98, 167, 198))
-      piece("Lapel", s * 0.28, 3.68, -0.56, 0.22, 0.69, 0.06, blue, nil, -s * 0.5)
-    else
-      piece("Goggles", s * 0.269, 4.57, -0.61, 0.54, 0.36, 0.115, ink)
-      piece(
-        "Lens",
-        s * 0.269,
-        4.57,
-        -0.68,
-        0.39,
-        0.25,
-        0.05,
-        side < 0 and cyan or rgb(109, 196, 255)
-      )
-      piece("SafetyStripe", s * 0.65, 3.24, 0, 0.2, 1.52, 1.07, white)
-      piece("Pouch", s * 0.75, 2.12, -0.59, 0.49, 0.43, 0.23, rgb(106, 65, 39))
-    end
-
-    piece("Sleeve", s * 1.5, 3.31, 0, 1.03, 1.4, 1.03, uniform, s)
-    piece("Cuff", s * 1.5, 2.65, 0, 1.06, 0.16, 1.06, architect and white or tint, s)
-
-    piece("Boot", s * 0.5, 0.29, -0.08, 1, 0.58, 1.18, architect and hair or ink, s * 2)
-    piece("Sole", s * 0.5, 0.065, -0.08, 1, 0.13, 1.19, rgb(22, 26, 36), s * 2)
-  end
-  if architect then
-    piece("Bridge", 0, 4.57, -0.65, 0.14, 0.066, 0.06, ink)
-    piece("Blueprint", -1.5, 1.93, -0.61, 1.55, 1.23, 0.09, rgb(32, 110, 192), -1)
-    for _, x in { -1.92, -1.48, -1.08 } do
-      piece("PlanLine", x, 1.93, -0.67, 0.035, 0.82, 0.03, white, -1)
-    end
-    for _, y in { 1.54, 1.98, 2.32 } do
-      piece("PlanLine", -1.5, y, -0.67, 0.91, 0.038, 0.03, white, -1)
-    end
-  else
-    piece("Headlamp", 0, 5.08, -0.8, 0.22, 0.17, 0.1, white).Material = Enum.Material.Neon
-  end
-  local tool = Instance.new("Tool")
-  tool.Name = architect and "Plans" or "Fabricator"
-  tool.CanBeDropped = false
-  local handle = block(
-    tool,
-    "Handle",
-    architect and V(0.12, 0.12, 1.3) or V(0.58, 0.58, 0.78),
-    root.CFrame,
-    architect and gold or rgb(240, 87, 27),
-    false
-  )
-  handle.Anchored = false
-  handle.Massless = true
-  if not architect then
-    local nozzle = block(tool, "Nozzle", V(0.32, 0.32, 0.38), root.CFrame, ink, false)
-    attach(nozzle, handle, CF(0, 0, -0.51))
-    r.tip = block(tool, "Emitter", V(0.19, 0.19, 0.1), root.CFrame, cyan, true)
-    attach(r.tip, handle, CF(0, 0, -0.74))
-  end
-  tool.Parent = pack
-  r.tool = tool
-  tool.Activated:Connect(function()
-    if tool.Parent == model and human.Health > 0 then
-      r.using = true
-    end
-  end)
-  tool.Deactivated:Connect(function()
-    r.using = false
-  end)
-  tool.Unequipped:Connect(function()
-    r.using = false
-  end)
-  return r
-end
-local function clearFX(r)
-  for _, p in r.sparks do
-    p:Destroy()
-  end
-  table.clear(r.sparks)
-  if r.beam then
-    r.beam:Destroy()
-    r.beam = nil
-  end
-end
--- Rook has Humanoid movement and physics queries, but no PathfindingService.
--- Prefer a clear corridor. Search locally around solid walls when it is blocked.
-local flat = V(1, 0, 1)
-local function corridor(r, a, b)
-  local d = (b - a) * flat
-  if d.Magnitude < 0.1 then
-    return true
-  end
-  local perp = V(-d.Z, 0, d.X).Unit * 1.04
-  for _, s in { 0, 1, -1 } do
-    if
-      workspace:Raycast(a + V(0, 2.2, 0) + perp * s, d, r.query)
-      or workspace:Raycast(a + V(0, 4.25, 0) + perp * s, d, r.query)
-    then
-      return false
-    end
-  end
-  return true
-end
-local function floorAt(r, point)
-  local result = workspace:Raycast(point + V(0, 1.95, 0), V(0, -5, 0), r.query)
-  if result and result.Normal.Y > 0.65 then
-    return result.Position
-  end
-end
-local function route(r, goal)
-  local start = r.at
-  local first = { at = start, cost = 0, score = 0, x = 0, z = 0 }
-  local open = { first }
-  local seen = { ["0/0"] = true }
-  for visit = 1, 180 do
-    if #open == 0 then
-      break
-    end
-    if visit % 7 == 0 then
-      coroutine.yield()
-    end
-    local best = 1
-    for i, node in open do
-      if node.score < open[best].score then
-        best = i
-      end
-    end
-    local node = table.remove(open, best)
-    if (node.at - goal).Magnitude < 2 or corridor(r, node.at, goal) then
-      local points = { goal }
-      while node ~= first do
-        table.insert(points, 1, node.at)
-        node = node.parent
-      end
-      return points
-    end
-    for _, dir in { V(1, 0, 0), V(-1, 0, 0), V(0, 0, 1), V(0, 0, -1) } do
-      local x, z = node.x + dir.X, node.z + dir.Z
-      local key = x .. "/" .. z
-      if not seen[key] then
-        local at = floorAt(r, node.at + dir * 3.5)
-        if at and corridor(r, node.at, at) then
-          seen[key] = true
-          local cost = node.cost + 3.5
-          table.insert(open, {
-            x = x,
-            z = z,
-            at = at,
-            cost = cost,
-            score = cost + (goal - at).Magnitude,
-            parent = node,
-          })
-        end
-      end
-    end
-  end
-end
-local function halt(r)
-  if r.nav then
-    r.human:Move(Vector3.zero)
-    r.nav = nil
-  end
-end
-local function navigate(r, goal, t)
-  local h = r.human
-  local nav = r.nav
-  if not nav or nav.goal ~= goal then
-    halt(r)
-    r.query = RaycastParams.new()
-    r.query.FilterDescendantsInstances = { r.model }
-    r.query.RespectCanCollide = true
-    nav = { goal = goal, points = { goal }, at = r.at, check = t + 0.65 }
-    r.nav = nav
-  end
-  if nav.search then
-    local ok, path = coroutine.resume(nav.search)
-    if not ok then
-      error(path)
-    end
-    if coroutine.status(nav.search) ~= "dead" then
-      return "Planning"
-    end
-    nav.search = nil
-    if not path then
-      nav.retry = t + 2
-      return "Blocked"
-    end
-    nav.points = path
-    nav.check = t + 0.85
-    nav.at = r.at
-  end
-  if nav.retry then
-    if t < nav.retry then
-      return "Blocked"
-    end
-    nav.retry = nil
-    nav.points = { goal }
-  end
-  local target = nav.points[1]
-  if #nav.points > 1 and (target - r.at).Magnitude < 1.35 then
-    table.remove(nav.points, 1)
-    target = nav.points[1]
-  end
-  local delta = (target - r.at) * flat
-  local distance = delta.Magnitude
-  local direction = distance > 0.01 and delta.Unit or Vector3.zero
-  if t >= (nav.test or 0) or target ~= nav.next then
-    nav.test = t + 0.16
-    local ahead = direction * math.min(5, distance)
-    local stuck = t >= nav.check and ((r.at - nav.at) * flat).Magnitude < 0.35
-    if t >= nav.check then
-      nav.check = t + 0.65
-      nav.at = r.at
-    end
-    local gap = not floorAt(r, r.at + ahead)
-    local barrier = not corridor(r, r.at, r.at + ahead)
-    if barrier or gap or stuck then
-      local canJump = (barrier or gap)
-        and not stuck
-        and corridor(r, r.at + V(0, 3, 0), r.at + V(0, 3, 0) + ahead)
-        and floorAt(r, r.at + direction * math.min(8, distance))
-      if canJump and not nav.jumped then
-        h.Jump = true
-        nav.jumped = t
-      elseif not nav.jumped or t - nav.jumped > 0.85 then
-        h:Move(Vector3.zero)
-        nav.next = nil
-        nav.search = coroutine.create(function()
-          return route(r, goal)
-        end)
-        return "Planning"
-      end
-    end
-    if nav.jumped and t - nav.jumped > 0.85 then
-      nav.jumped = nil
-    end
-  end
-  if nav.next ~= target or t >= (nav.refresh or 0) then
-    h.WalkSpeed = distance > 12 and 16 or 10
-    h:MoveTo(target)
-    nav.next = target
-    nav.refresh = t + 2
-  end
-  return "Walking"
-end
-local function face(r, point)
-  local d = (point - r.at) * flat
-  if d.Magnitude > 0.1 and r.root.CFrame.LookVector:Dot(d.Unit) < 0.996 then
-    r.human.WalkSpeed = 0.1
-    r.human:Move(d.Unit)
-    r.turn = true
-  elseif r.turn then
-    r.human:Move(Vector3.zero)
-    r.turn = false
-  end
-end
-local function animate(r, t, dt, focus)
-  local j = r.job
-  local h = r.human
-  r.at = r.root.Position - V(0, r.height, 0)
-  local goal = j and j.site * V(3 * r.side, 0, 1.6) or r.home
-  local held = j and (paused or j.paused)
-  local physics = h:GetState().Name
-  local air = physics == "Jumping" or physics == "Freefall"
-  local walking = not held and (goal - r.at).Magnitude > 1.5
-  local movement
-  if walking then
-    movement = navigate(r, goal, t)
-  else
-    halt(r)
-    face(r, j and j.status == "building" and j.site.Position or focus or (r.at + V(0, 0, 1)))
-  end
-  local busy = j and j.status == "building" and j.step < 4 and not held and not walking and not air
-  local equipped = busy or r.side == 0
-  if equipped and r.tool.Parent ~= r.model then
-    h:EquipTool(r.tool)
-  end
-  if equipped and not r.using then
-    r.tool:Activate()
-  end
-  if not equipped and r.tool.Parent == r.model then
-    r.tool:Deactivate()
-    h:UnequipTools()
-  end
-  local state = movement or "Available"
-  if r.side == 0 then
-    state = r.reviewing and "Review" or paused and "Paused" or focus and "Inspecting" or "Architect"
-  elseif j then
-    state = j.status == "review" and "Review" or held and "Paused" or movement or "Building"
-  end
-  status(r, state)
-  local jumping = physics == "Jumping" or r.nav and r.nav.jumped and t - r.nav.jumped < 0.18
-  local motion = jumping and "Jump"
-    or physics == "Freefall" and "Fall"
-    or movement == "Walking" and (h.WalkSpeed > 12 and "Run" or "Walk")
-    or state == "Available" and "Idle"
-    or state
-  if motion ~= r.motion then
-    r.motion = motion
-    r.player:SetAttribute("CrewMotion", motion)
-  end
-  r.working = busy and r.using
-  if r.working then
-    local tip = r.tip.Position
-    local targetPart = j.layers[j.step + 1]:FindFirstChildWhichIsA("Part")
-    if targetPart then
-      local edge = targetPart:FindFirstChildOfClass("SelectionBox")
-      if edge then
-        edge.LineThickness = 0.035 + 0.014 * math.sin(t * 6)
-      end
-    end
-    local aim = (targetPart and targetPart.Position or j.site.Position)
-      + V(math.sin(t * 3) * 0.24, 0.08, 0)
-    local frame = CFrame.lookAt((tip + aim) * 0.5, aim)
-    local size = V(0.055, 0.055, (aim - tip).Magnitude)
-    r.beam = r.beam or block(r.model, "BuildBeam", size, frame, cyan, true)
-    r.beam.CFrame = frame
-    r.beam.Size = size
-    for k = 1, 5 do
-      local u = (t * 1.45 + k / 5) % 1
-      local size = 0.08 + 0.14 * (1 - u)
-      local pos = tip:Lerp(aim, u)
-        + V(math.sin(k * 12) * u, math.sin(u * math.pi) * 0.6, math.cos(k * 9) * u)
-      local frame = CF(pos) * CFrame.Angles(t * 4, k, t * 3)
-      local p = r.sparks[k]
-        or block(r.model, "Spark", V(size, size, size), frame, k % 2 == 0 and cyan or r.tint, true)
-      p.CFrame = frame
-      p.Size = V(size, size, size)
-      r.sparks[k] = p
-    end
-  elseif #r.sparks > 0 then
-    clearFX(r)
-  end
-end
-
--- Every step adds actual parts. Previews are nonblocking and can be removed as a group.
 local recipes = {}
 function recipes.lights(step, make, preview)
   if step == 1 then
@@ -561,13 +99,10 @@ local function report(j)
     id = j.id,
     quest = j.quest,
     kind = j.kind,
-    worker = j.worker,
-    reviewer = j.reviewer,
     status = j.status,
     step = j.step,
     paused = j.paused,
     checked = j.checked,
-    starter = j.starter,
   })
 end
 -- Use the same dimensions as the final parts, with no queries, collisions or light sources.
@@ -614,10 +149,10 @@ local function advance(j)
     return part
   end)
   if j.step == 4 then
+    running[j.id] = nil
     j.preview:Destroy()
     j.preview = nil
     j.layers = nil
-    clearFX(crew[j.worker])
     -- A ticket can be tested immediately on entering review. Wait for the
     -- final parts to reach their recipe coordinates before offering review.
     task.delay(settleTime, function()
@@ -631,25 +166,24 @@ local function advance(j)
   end
   report(j)
 end
-local function siteFor(r, starter)
+local function siteFor(side)
   local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-  if not root and not starter then
+  if not root then
     return
   end
-  local origin = starter or root.Position
-  local dir = starter and V(0, 0, -1) or root.CFrame.LookVector * V(1, 0, 1)
+  local dir = root.CFrame.LookVector * V(1, 0, 1)
   if dir.Magnitude < 0.1 then
     dir = V(0, 0, -1)
   end
   local forward = dir.Unit
   local right = V(-forward.Z, 0, forward.X)
   for n = 0, 5 do
-    local pos = origin + forward * (10 + n * 9) + right * ((starter and 7.4 or 5) * r.side)
+    local pos = root.Position + forward * (10 + n * 9) + right * (5 * side)
     local hit = workspace:Raycast(pos + V(0, 3, 0), V(0, -16, 0))
-    if not hit and not starter then
+    if not hit then
       continue
     end
-    local point = V(pos.X, hit and hit.Position.Y or origin.Y - 0.12, pos.Z)
+    local point = V(pos.X, hit.Position.Y, pos.Z)
     local clear = true
     for _, j in jobs do
       if (j.site.Position - point).Magnitude < 8 then
@@ -662,15 +196,7 @@ local function siteFor(r, starter)
     end
   end
 end
-local function assign(index, kind, starter, old, chosen, quest, reviewer)
-  local r = crew[index]
-  if not r or not recipes[kind] or r.job ~= old then
-    return send({ error = "Choose an available worker and a supported build." })
-  end
-  local site = chosen or old and old.site or siteFor(r, starter)
-  if not site then
-    return send({ error = "Move to open ground and try again." })
-  end
+local function build(kind, site, quest, old)
   if old then
     old.model:Destroy()
     jobs[old.id] = nil
@@ -679,14 +205,11 @@ local function assign(index, kind, starter, old, chosen, quest, reviewer)
   end
   serial += 1
   local j = {
-    quest = quest or (old and old.quest),
-    starter = starter ~= nil,
+    quest = quest,
     id = serial,
-    worker = index,
-    reviewer = reviewer or (old and old.reviewer) or index,
     kind = kind,
     site = site,
-    model = folder("CrewBuild" .. serial),
+    model = folder("LocalBuild" .. serial),
     step = 0,
     elapsed = 0,
     status = "building",
@@ -694,7 +217,7 @@ local function assign(index, kind, starter, old, chosen, quest, reviewer)
   }
   blueprint(j)
   jobs[serial] = j
-  r.job = j
+  running[serial] = j
   report(j)
 end
 -- Pin sites are selected by the client camera, then checked against the server world.
@@ -755,54 +278,60 @@ local function pinSite(value)
   pins[n] = { site = site, marker = marker }
   send({ pins = n })
 end
-local function buildAtPins(value)
-  local batch, seen = {}, {}
-  for token in value:gmatch("[^,]+") do
-    local worker, kind = token:match("^([12]) (%a+)$")
-    local index = tonumber(worker)
-    if not index or seen[index] or not recipes[kind] or crew[index].job then
-      return send({ error = "Select an available worker for each point." })
-    end
-    seen[index] = true
-    table.insert(batch, { index, kind })
+-- Resolve the entire command before placing either model.
+local function start(value, pinned, quest)
+  local kinds = string.split(value, ",")
+  if #kinds > 2 or (quest and #kinds ~= 1) then
+    return send({ error = "Choose one or two builds." })
   end
-  if #batch == 0 or #batch ~= #pins then
+  if pinned and #kinds ~= #pins then
     return send({ error = "Select one point per build." })
   end
-  for i, item in batch do
-    assign(item[1], item[2], nil, nil, pins[i].site)
+  local active = 0
+  for _, j in jobs do
+    if quest and j.quest == quest then
+      return send({ error = "This quest already has a build." })
+    end
+    if j.status ~= "kept" then
+      active += 1
+    end
   end
-  clearPins()
+  if active + #kinds > 2 then
+    return send({ error = "Finish a build first." })
+  end
+  local sites = {}
+  for i, kind in kinds do
+    if not recipes[kind] then
+      return send({ error = "Unknown build." })
+    end
+    local site = pinned and pins[i].site or siteFor(i + active == 1 and -1 or 1)
+    if not site then
+      return send({ error = "Move to open ground and try again." })
+    end
+    sites[i] = site
+  end
+  for i, kind in kinds do
+    build(kind, sites[i], quest)
+  end
+  if pinned then
+    clearPins()
+  end
 end
-local architect
 commands.Event:Connect(function(op, value)
   if op == "pin" then
     pinSite(value)
   elseif op == "clearPins" then
     clearPins()
-  elseif op == "buildAtPins" then
-    buildAtPins(value)
+  elseif op == "buildAtPins" or op == "build" then
+    start(value, op == "buildAtPins")
   elseif op == "quest" then
-    local index, kind, quest, role = value:match("^([12]) (%a+) (CV%-%d+)(.*)$")
-    if not quest or (role ~= "" and role ~= " architect") then
+    local kind, quest = value:match("^(%a+) (CV%-%d+)$")
+    if not quest then
       return send({ error = "Choose a quest and a build." })
     end
-    for _, job in jobs do
-      if job.quest == quest then
-        return send({ error = "This quest already has a build." })
-      end
-    end
-    assign(tonumber(index), kind, nil, nil, nil, quest, role == " architect" and 0 or nil)
-  elseif op == "assign" then
-    local index, kind = value:match("^([12]) (%a+)$")
-    assign(tonumber(index), kind)
+    start(kind, false, quest)
   elseif op == "pauseAll" or op == "resumeAll" then
     paused = op == "pauseAll"
-    if paused then
-      for _, r in crew do
-        clearFX(r)
-      end
-    end
     send({ paused = paused })
   else
     local id, kind = value:match("^(%d+) ?(%a*)$")
@@ -810,17 +339,13 @@ commands.Event:Connect(function(op, value)
     if not j then
       return send({ error = "This build is no longer available." })
     end
-    local r = crew[j.worker]
     if op == "remove" then
       if j.preview then
         j.preview:Destroy()
       end
       j.model:Destroy()
       jobs[j.id] = nil
-      if r.job == j then
-        r.job = nil
-        clearFX(r)
-      end
+      running[j.id] = nil
       j.status = "removed"
     elseif op == "test" and j.status == "review" then
       local parts = j.model:GetChildren()
@@ -843,96 +368,32 @@ commands.Event:Connect(function(op, value)
       end
       j.checked = seen == expected and #parts == 0
     elseif op == "accept" and j.status == "review" then
-      r.job = nil
       j.status = "kept"
     elseif op == "edit" and j.status == "review" then
-      return assign(j.worker, kind, nil, j)
+      if not recipes[kind] then
+        return send({ error = "Unknown build." })
+      end
+      return build(kind, j.site, j.quest, j)
     elseif (op == "pause" or op == "resume") and j.status == "building" then
       j.paused = op == "pause"
-      if j.paused then
-        clearFX(r)
-      end
     else
       return send({ error = "This build has already changed." })
     end
     report(j)
   end
 end)
-local pad = workspace:FindFirstChild("ClearviewSpawn")
-local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-local base = pad and pad.Position or (root and root.Position - V(0, 3, 0)) or V(0, 0, 0)
-local ground = base - V(0, pad and pad.Size.Y / 2 or 0, 0)
-crew[1] = teammate("Pip", rgb(251, 112, 25), ground + V(-6, 0, -6), -1, rgb(201, 129, 84), gold)
-crew[2] = teammate("Reef", rgb(116, 164, 244), ground + V(6, 0, -6), 1, rgb(248, 190, 139), gold)
-architect =
-  teammate("Alma", rgb(65, 103, 158), ground + V(-1.8, 0, -6.5), 0, rgb(226, 154, 103), white)
 send({ ready = true, paused = false })
-if pad then
-  assign(1, "lights", base)
-end
--- Preserve the assignment across a normal automatic respawn. Standalone
--- simulations without character auto-loading use the same LoadCharacter path.
-local function recover(r, time)
-  local p = r.player
-  if p.Character == r.model and r.model.Parent and r.root.Parent and r.human.Health > 0 then
-    return r
-  end
-  if not r.retryAt then
-    r.retryAt = time + game.Players.RespawnTime + 0.2
-    r.working = false
-    if r.model.Parent then
-      clearFX(r)
-    end
-    p:SetAttribute("CrewState", "Respawning")
-    p:SetAttribute("ReviewJob", 0)
-    p:SetAttribute("ArchitectReview", false)
-    if r.job then
-      print("CITY_STATE " .. r.job.id .. " Respawning")
-    end
-  end
-  local ready = p.Character and p.Character ~= r.model and p.Character.Parent
-  if not ready and time < r.retryAt then
-    return r
-  end
-  if r.tool.Parent then
-    r.tool:Destroy()
-  end
-  local replacement = teammate(p.Name, r.tint, r.home, r.side, r.skin, r.helmet, p, ready)
-  replacement.job = r.job
-  return replacement
-end
-local time, lag = 0, 0
 game:GetService("RunService").Heartbeat:Connect(function(dt)
-  time += dt
-  lag += dt
-  if lag < 0.05 then
+  if paused then
     return
   end
-  local focus
-  for index, old in crew do
-    local r = recover(old, time)
-    crew[index] = r
-    if r.retryAt then
-      continue
-    end
-    local j = r.job
-    animate(r, time, lag)
-    if j and r.working then
-      j.elapsed += lag
+  for _, j in running do
+    if not j.paused then
+      j.elapsed += dt
       if j.elapsed >= 1.65 then
         j.elapsed -= 1.65
         advance(j)
       end
     end
-    if j and j.status == "building" and not j.paused then
-      focus = r.at
-    end
   end
-  architect = recover(architect, time)
-  if not architect.retryAt then
-    architect.reviewing = crew[1].player:GetAttribute("ArchitectReview")
-      or crew[2].player:GetAttribute("ArchitectReview")
-    animate(architect, time, lag, focus)
-  end
-  lag = 0
 end)

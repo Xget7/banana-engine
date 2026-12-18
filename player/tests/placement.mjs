@@ -42,11 +42,7 @@ try {
   await until('!document.querySelector("#joining").hidden && ' + animated + '===0', 'quiet loader');
   await send('Emulation.setEmulatedMedia', { features: [] });
   console.log('first frame', await tab.firstFrame());
-  // Clear the starter while it is still building. Review actions live on the character.
-  await until('document.querySelector(".roster .building")', 'starter');
-  await click('select');
-  await click('remove');
-  await until('document.querySelectorAll(".roster .idle").length===2', 'available');
+  assert.equal(await read('document.querySelectorAll(".roster button").length'), 0);
   await tab.playable();
   assert(await read('document.querySelector("#joining").hidden'));
   assert.equal(await read(animated), 0);

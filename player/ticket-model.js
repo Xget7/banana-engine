@@ -30,7 +30,7 @@ export function connectBoard(warn) {
   };
 }
 export const stages = ['Ideas', 'Building', 'Try it', 'Done!'];
-export const owners = ['Unassigned', 'You', 'Alma', 'Pip', 'Reef'];
+export const owners = ['Unassigned', 'You'];
 export const priorities = ['Low', 'Medium', 'High', 'Urgent'];
 export const labels = ['World', 'Gameplay', 'Lighting', 'Navigation', 'Scripting', 'UI'];
 export const builds = {
@@ -39,10 +39,6 @@ export const builds = {
   lights: 'Street lights',
   path: 'Lighted path',
 };
-// Keep the planner's names in storage so existing boards and live builds match.
-export const nickname = (name) =>
-  ({ __proto__: null, Alma: 'Pixel', Pip: 'Pip', Reef: 'Bubbles', Unassigned: 'Anyone' })[name] ||
-  name;
 export function filterTickets(
   tickets,
   { query = '', status = '', owner = '', priority = '', tag = '' },
@@ -59,7 +55,6 @@ export function filterTickets(
         t.title,
         t.description,
         t.owner,
-        nickname(t.owner),
         t.tag,
         ...t.checks.map((c) => c.text),
         ...t.comments,
@@ -67,7 +62,7 @@ export function filterTickets(
   );
 }
 
-export function buildTicket(job, recipe, owner, paused) {
+export function buildTicket(job, recipe, paused) {
   const { id, step, status, checked } = job;
   const held = status === 'building' && Boolean(paused || job.paused);
   return {
@@ -75,7 +70,7 @@ export function buildTicket(job, recipe, owner, paused) {
     jobId: id,
     title: recipe[0],
     kind: job.kind,
-    owner,
+    owner: 'You',
     priority: 1,
     tag: 'World',
     comments: [],
@@ -86,7 +81,7 @@ export function buildTicket(job, recipe, owner, paused) {
       status === 'building'
         ? held
           ? 'Paused'
-          : job.activity || 'Building'
+          : 'Building'
         : status === 'kept'
           ? 'Accepted in this session.'
           : 'Ready to try!',

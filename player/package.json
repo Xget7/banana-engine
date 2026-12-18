@@ -5,6 +5,6 @@
   "scripts": {
     "start": "sh start-city.sh",
     "test:unit": "node --test tests/quests.test.mjs tests/feedback.test.mjs tests/control.test.mjs",
-    "test": "npm run test:unit && node tests/planner.mjs && node tests/planner.mjs --players"
+    "test": "npm run test:unit && node tests/planner.mjs"
   }
 }

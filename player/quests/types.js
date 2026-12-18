@@ -32,5 +32,9 @@ export function board(value) {
     new Set(value.tickets.map((t) => t.id)).size !== value.tickets.length
   )
     throw Error('Invalid quest board');
+  // Boards saved before direct builds can carry retired demo assignments.
+  for (const row of value.tickets) {
+    if (row.owner !== 'You') row.owner = 'Unassigned';
+  }
   return value;
 }

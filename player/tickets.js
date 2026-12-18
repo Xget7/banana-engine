@@ -5,7 +5,6 @@ import {
   connectBoard,
   filterTickets,
   labels,
-  nickname,
   owners,
   priorities,
   stages,
@@ -49,19 +48,12 @@ const esc = (s) =>
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
-function avatar(name) {
-  const robot = owners.slice(2).includes(name);
-  return `<span class="avatar ${esc(name)}" aria-hidden="true">${
-    robot
-      ? `<svg viewBox="0 0 32 32"><rect x="2" y="6" width="28" height="23" rx="8" fill="#afbed5"/><rect x="2" y="4" width="28" height="23" rx="8" fill="white"/><rect x="5" y="8" width="22" height="15" rx="5" fill="#15192a"/><path d="M11 14v3m10-3v3" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>`
-      : icon('user')
-  }</span>`;
-}
+const avatar = '<span class="avatar" aria-hidden="true">' + icon('user') + '</span>';
 function options(items, selected, indexed = false) {
   return items
     .map((name, i) => {
       const value = indexed ? i : name;
-      return `<option value="${value}" ${selected === value ? 'selected' : ''}>${nickname(name)}</option>`;
+      return `<option value="${value}" ${selected === value ? 'selected' : ''}>${name}</option>`;
     })
     .join('');
 }
@@ -100,7 +92,7 @@ function card(t) {
   <button class="title" data-open="${id}">${esc(title)}</button>
   <button class="more-btn" data-more="${id}" aria-label="Actions for ${esc(title)}" popovertarget="actions">${icon('more')}</button>
   <div class="foot">
-   ${avatar(owner)}${esc(nickname(owner))}
+   ${avatar}${esc(owner)}
    ${t.jobId ? '<span class="live">' + (t.status === 3 ? 'Accepted' : t.paused ? 'Paused' : 'Live') + '</span>' : ''}
    ${checks.length ? `<span class="steps" aria-label="Steps complete">${icon('checklist')}${checks.filter((c) => c.done).length}/${checks.length}</span>` : ''}
   </div>
@@ -240,7 +232,7 @@ function checkRow({ text = '', done = false } = {}) {
   <button type="button" aria-label="Remove step">${icon('close')}</button></div>`;
 }
 function liveDetail(t) {
-  form.innerHTML = `<h2>${esc(t.title)}</h2><p>${avatar(t.owner)} ${nickname(t.owner)} · ${builds[t.kind]} · ${esc(t.description)}</p>
+  form.innerHTML = `<h2>${esc(t.title)}</h2><p>${avatar} ${esc(t.owner)} / ${builds[t.kind]} / ${esc(t.description)}</p>
   <div class="checks">${t.checks.map((c) => `<p>${c.done ? '✓' : '○'} &nbsp; ${esc(c.text)}</p>`).join('')}</div>
   <span role="status">${t.checked === true ? 'All parts verified' : t.checked === false ? 'Check failed' : ''}</span>
   <div class="end">${
@@ -283,7 +275,7 @@ function edit(ticket, status = 0) {
   const field = (name, label) =>
     `<label>${label}<select name="${name}">${options(filters[name], t[name], name === 'status' || name === 'priority')}</select></label>`;
   form.innerHTML = `<input class="name" aria-label="Quest name" name="title" required maxlength="140" placeholder="What shall we make?" value="${esc(t.title)}">
-  <div class="fields">${field('owner', 'Helper')}${field('status', 'Stage')}</div>
+  <div class="fields">${field('owner', 'Owner')}${field('status', 'Stage')}</div>
   <label>Build in the world<select name="kind">
    <option value="">Just a plan</option>
    ${Object.entries(builds)
@@ -365,7 +357,7 @@ form.onsubmit = (e) => {
   const persisted = save();
   if (action === 'build' && ticket.kind) {
     editing = ticket;
-    // A busy builder leaves the form open. Keep the saved note out of the next submission.
+    // A rejected start leaves the form open. Keep the saved note out of the next submission.
     if (comment) {
       const note = document.createElement('p');
       note.className = 'comment';
@@ -463,15 +455,6 @@ function react(id, finished, origin) {
       { duration: 240, easing: 'cubic-bezier(.2,.8,.25,1)' },
     );
   }
-  if (finished)
-    $('.crew-art').animate(
-      [
-        { transform: 'none' },
-        { transform: 'translateY(-6px) rotate(5deg)' },
-        { transform: 'none' },
-      ],
-      380,
-    );
 }
 render();
 if (session?.questId) {

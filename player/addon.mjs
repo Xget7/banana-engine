@@ -13,8 +13,8 @@ export default async function bananaEngine({ manual, world }) {
     title: 'BananaEngine | Banana',
     styles: ['design.css', 'city.css', 'planner.css'],
     page: ['city.js', 'models.js', 'items.js', 'planner.js'],
-    server: ['spawn.luau', 'items.luau', 'models.luau', 'planner.luau', 'crew-motion.luau'],
-    client: ['arrival.luau', 'crew-motion.luau', 'crew-review.luau', 'review-models.luau'],
+    server: ['spawn.luau', 'items.luau', 'models.luau', 'planner.luau'],
+    client: ['arrival.luau'],
     events: ['CityPlanner', 'CityModels', 'CityItems'],
     files: [
       'banana.svg',

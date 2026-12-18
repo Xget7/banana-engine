@@ -6,7 +6,7 @@ The source checks include the Rust dependency policy, geometry and graphics feat
 | Command | Additional inputs and coverage |
 | --- | --- |
 | `npm run check:engine` | Chrome and the built simulation in `web/` or `SIM`. Runs web and render lab tests, including the worker codec comparison. Requires `browser.js`, `browser.wasm` and `browser.wasm.gz`. |
-| `npm run check:editor` | Local simulation build. Runs the planner and two-player integration tests against a synthetic world. |
+| `npm run check:editor` | Local simulation build. Runs the planner and single-player integration tests against a synthetic world. |
 | `npm run test:probe` | Local simulation or `BANANA_ENGINE_PROBE` pointing to a packaged entry point. Tests both sides against the included baseplate and checks failure handling. |
 | `npm run check:rook` | Rook's separate full workspace check, including [external fixtures, assets and cargo-deny](../../engine/rook/CONTRIBUTING.md). |
 | `npm run test:editor`, `npm run test:bundle` | Isolated adapter, editor and packaging tests without generated binaries. |

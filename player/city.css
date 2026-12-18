@@ -137,80 +137,6 @@
   height: 1em;
   transform: rotate(-6deg);
 }
-#joining.city .mascot::before {
-  content: "";
-  position: absolute;
-  inset: -0.18em -0.09em 0.24em;
-  border: 0.1em solid #19233b;
-  border-radius: 55% 55% 26% 26%;
-  box-shadow:
-    0 -0.028em #ffcf21,
-    inset 0 0.04em #efac13;
-}
-#joining.city .face {
-  position: absolute;
-  inset: 0;
-  border-radius: 29%;
-  background: radial-gradient(ellipse at 37% 29%, #fff, #f2f4fe 54%, #d0daea 80%, #9caec8);
-  box-shadow:
-    inset 0.02em 0.035em 0.025em #ffffff9c,
-    inset -0.025em -0.048em 0.07em #394c7338;
-}
-#joining.city .eyes {
-  position: absolute;
-  top: 33%;
-  left: 23%;
-  background: #151827;
-  width: 0.084em;
-  height: 0.166em;
-  border-radius: 50%;
-  box-shadow: 0.32em 0 #151827;
-}
-#joining.city .face::after {
-  content: "";
-  position: absolute;
-  left: 20%;
-  top: 57%;
-  width: 39%;
-  height: 18%;
-  border: solid #151827;
-  border-width: 0 0.045em 0.047em;
-  border-radius: 0 0 0.28em 0.28em;
-}
-#joining.city .ear {
-  position: absolute;
-  top: 24%;
-  width: 0.21em;
-  height: 0.46em;
-  border-radius: 0.12em;
-  background: linear-gradient(110deg, #ffe772, #ffd027 46%, #f4a413);
-  box-shadow:
-    inset 0.018em 0.023em 0.02em #fff5ab,
-    inset -0.02em -0.025em 0.035em #c87a1466,
-    -0.08em 0 0 0.016em #172036;
-}
-#joining.city .ear:first-child {
-  left: -0.17em;
-  transform: scaleX(-0.77);
-}
-#joining.city .ear:last-child {
-  right: -0.17em;
-}
-#joining.city .sparkle {
-  position: absolute;
-  left: -0.53em;
-  top: 0.12em;
-  width: 0.17em;
-  height: 0.21em;
-  background: white;
-  clip-path: polygon(50% 0, 64% 34%, 100% 50%, 64% 63%, 50% 100%, 36% 63%, 0 50%, 36% 34%);
-}
-#joining.city .sparkle + .sparkle {
-  left: 1.32em;
-  top: 0.76em;
-  width: 0.11em;
-  height: 0.14em;
-}
 #joining.city .shade {
   width: clamp(74px, 19vmin, 168px);
   height: clamp(10px, 2vmin, 20px);
@@ -236,9 +162,6 @@
   #joining.city:not([hidden]) .shade {
     animation: shrink 1.65s ease-in-out infinite;
   }
-  #joining.city:not([hidden]) .eyes {
-    animation: blink 3.3s infinite;
-  }
   #joining.city:not([hidden]) .dots i {
     animation: skip 1.05s ease-in-out infinite;
   }
@@ -257,17 +180,6 @@
     50% {
       transform: scaleX(0.74);
       opacity: 0.5;
-    }
-  }
-  @keyframes blink {
-    0%,
-    42%,
-    48%,
-    100% {
-      transform: scaleY(1);
-    }
-    45% {
-      transform: scaleY(0.08);
     }
   }
   @keyframes skip {

@@ -10,11 +10,11 @@ export function mergeTickets(store, live) {
   ];
 }
 // The simulation owns in-flight progress. Only the outcome outlives a scene.
-export function saveOutcome(job, owner) {
+export function saveOutcome(job) {
   if (!job.quest || !['kept', 'removed'].includes(job.status)) return;
   const store = readBoard();
   const quest = store?.tickets.find((t) => t.id === job.quest);
   if (!quest) return;
-  Object.assign(quest, { status: job.status === 'kept' ? 3 : 0, owner, kind: job.kind });
+  Object.assign(quest, { status: job.status === 'kept' ? 3 : 0, owner: 'You', kind: job.kind });
   writeBoard(store);
 }
