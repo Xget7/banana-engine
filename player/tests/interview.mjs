@@ -38,15 +38,32 @@ try {
   await until("!el('textarea').readOnly", 'open');
   assert.equal(await read("getComputedStyle(el('.go')).backgroundColor"), 'rgb(245, 247, 252)');
   assert.match(await read("getComputedStyle(el('form')).backdropFilter"), /blur/);
-  assert.equal(await read("el('.idea-line').textContent"), 'What’s your game idea?');
+  assert.equal(await read("el('.idea-heading').textContent"), 'What’s your game idea?');
+  const hierarchy = async () =>
+    assert.ok(
+      await read(`{
+    const heading=el('h2.idea-heading'), copy=el('.idea-brief');
+    const title=heading.getBoundingClientRect(), description=copy.getBoundingClientRect();
+    const actions=el('.idea-actions').getBoundingClientRect();
+    description.top>=title.bottom+7 && parseFloat(getComputedStyle(heading).fontSize)>parseFloat(getComputedStyle(copy).fontSize) &&
+    (title.right<=actions.left||title.top>=actions.bottom) && el('form').scrollWidth<=el('form').clientWidth
+  }`),
+    );
   const message = 'A park game. ' + 'long answer '.repeat(100).trim();
   await turn(message);
   assert.equal(await read('requests.at(-1).message'), message);
   assert.equal(await read("el('.idea-brief img')"), null);
-  assert.equal(await read("el('.idea-line').textContent"), 'What do players do?');
+  assert.equal(await read("el('.idea-heading').textContent"), 'What do players do?');
   assert.equal(await read("el('.idea-brief').textContent"), 'A park <img src=x>');
-  await click('.idea-skip');
-  assert.equal(await read("el('.idea-line').textContent"), '');
+  assert.equal(await read("el('.idea-skip, .idea-keep')"), null);
+  assert.deepEqual(
+    await read("Array.from(el('.idea-actions').children,b=>b.getAttribute('aria-label'))"),
+    ['Undo', 'New idea', 'Edit brief', 'Close'],
+  );
+  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');
+  await hierarchy();
+  await turn('skip');
+  assert.equal(await read("el('.idea-heading').textContent"), 'Game brief');
   await click('.idea-undo');
   await turn('Build a bench');
   assert.equal(await read('requests.at(-1).previous.reply'), 'What do players do?');
@@ -65,7 +82,8 @@ try {
   await until("!el('textarea').readOnly", 'resume');
   assert.equal(await read("el('.idea-brief').textContent"), 'A shared park');
   await click('.idea-new');
-  assert.equal(await read("el('.idea-brief').textContent"), '');
+  assert.equal(await read("el('.idea-brief')"), null);
+  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
   await click('.idea-undo');
   assert.equal(await read("el('.idea-brief').textContent"), 'A shared park');
   for (const width of [320, 390, 768, 1280]) {
@@ -76,11 +94,18 @@ try {
       mobile: false,
     });
     await wait(120);
+    await hierarchy();
     assert.ok(
       await read(
         "el('form').scrollWidth<=el('form').clientWidth && el('.idea-card').getBoundingClientRect().top>0",
       ),
       'card width ' + width,
+    );
+    assert.ok(
+      await read(
+        "el('aside').getBoundingClientRect().right <= document.querySelector('#models').getBoundingClientRect().left",
+      ),
+      'rail width ' + width,
     );
   }
   await read(
@@ -92,7 +117,7 @@ try {
       "el('form').getBoundingClientRect().top>=0 && el('.go').getBoundingClientRect().bottom<=innerHeight",
     ),
   );
-  await click('.idea-keep');
+  await click('.idea-close');
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert.equal(await read("el('input').hidden"), false);
   await read("el('input').value='A mall obby';el('form').requestSubmit()");
@@ -110,7 +135,7 @@ try {
   assert.equal(await read("el('.roster').childElementCount"), 0);
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS long reply, safe text, skip, undo, corrections, retry, cancellation, mobile widths and local brief',
+    'PASS heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths and auto-save',
   );
 } finally {
   await tab.close();

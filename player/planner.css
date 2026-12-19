@@ -523,6 +523,19 @@ body:has(#planner) #hint {
     padding: 8px;
   }
 }
+@media (max-width: 352px) {
+  #planner {
+    --rail: calc(100vw - 108px);
+  }
+  #planner header span,
+  #planner .project .tickets svg {
+    display: none;
+  }
+  #planner .project h2 {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
 #planner form input {
   cursor: text;
   touch-action: auto;
@@ -790,61 +803,70 @@ canvas.pointing {
 }
 #planner .idea-card {
   min-height: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  padding-left: 8px;
   margin-bottom: 16px;
   cursor: auto;
   touch-action: pan-y;
   overflow-wrap: anywhere;
 }
 #planner .idea-actions {
+  grid-area: 1 / 2;
   display: flex;
-  align-items: center;
-  padding-left: 8px;
+  align-self: start;
+  justify-self: end;
   gap: 2px;
-}
-#planner .idea-actions > svg {
-  width: 18px;
-  height: 18px;
-  color: #b5dcff;
-}
-#planner .idea-actions b {
-  color: #eef3fb;
-  margin-right: auto;
-  padding-left: 6px;
-  font: var(--type-label);
 }
 #planner .idea-actions button {
   color: var(--dim);
   padding: 8px;
-  border-radius: 50%;
+  border-radius: 8px;
 }
 #planner .idea-actions .idea-close {
   margin-left: 4px;
 }
 #planner .idea-copy {
-  max-height: min(258px, 34dvh);
+  display: contents;
+}
+#planner .idea-heading,
+#planner .idea-copy p {
+  white-space: pre-wrap;
   overflow-y: auto;
   scrollbar-width: thin;
   overscroll-behavior: contain;
-  padding-inline: 8px;
   user-select: text;
 }
-#planner .idea-copy p:not(:empty) {
-  white-space: pre-wrap;
-  margin-top: 8px;
-}
-#planner .idea-brief {
-  color: var(--dim);
-}
-#planner .idea-line {
+#planner .idea-heading {
+  grid-area: 1 / 1;
+  padding-top: 4px;
   font: var(--type-section);
   letter-spacing: -0.35px;
-  text-wrap: pretty;
+  text-wrap: balance;
+  max-height: 18dvh;
 }
-#planner .idea-brief:has(+ .idea-line:empty) {
-  color: white;
-  font: var(--type-input);
+#planner .idea-copy p {
+  grid-column: 1 / -1;
+  padding-right: 8px;
+  max-height: min(192px, 24dvh);
+  font: var(--type-body);
+  color: var(--dim);
+}
+#planner .idea-copy [role="alert"] {
+  color: #ffd3cf;
+}
+#planner .interviewing .composer-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+#planner .interviewing .prompt {
+  min-width: 0;
+  flex: 1;
+}
+#planner .interviewing .tools {
+  margin-top: 0;
 }
 #planner .prompt textarea {
   min-width: 0;
@@ -865,19 +887,6 @@ canvas.pointing {
 #planner .interviewing :is(.modes, [data-do="menu"], output) {
   display: none;
 }
-#planner .interviewing .immerse {
-  margin-right: auto;
-}
-#planner .interviewing .tools .idea-keep {
-  color: white;
-  border-radius: 16px;
-  border-color: #ffffff1f;
-  padding-inline: 12px;
-  background: #ffffff1a;
-}
-#planner .interviewing .tools .idea-keep:hover {
-  background: #ffffff30;
-}
 #planner .go:disabled {
   opacity: 0.55;
   cursor: wait;
@@ -894,6 +903,17 @@ canvas.pointing {
   }
 }
 @container (max-width: 430px) {
+  #planner .idea-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #planner .idea-actions {
+    grid-area: 1 / 1;
+  }
+  #planner .idea-heading {
+    grid-area: 2 / 1;
+    padding: 0 8px 0 0;
+    text-wrap: pretty;
+  }
   #planner kbd {
     display: none;
   }

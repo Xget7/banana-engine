@@ -31,11 +31,12 @@ Press Escape or F8 to restore it.
 
 Select **Game idea** or enter an idea outside the local build commands.
 Only sending an interview answer shares it with the configured providers.
-**Skip** keeps the current idea without the question.
+The current question appears above the description.
 **Edit brief** revises the text locally.
 **Undo** steps back and **New idea** starts a fresh draft.
 Escape closes the panel and cancels a pending reply.
-**Keep brief** stores the text for this browser tab and returns to building.
+Successful replies, submitted edits and undo update the brief automatically in this tab.
+Reloading restores the brief without questions, unsent text or undo history.
 Without an interview provider, **Local brief** saves text in the same tab.
 The brief does not start a build.
 
@@ -89,3 +90,11 @@ A separate live tycoon interview on the baseplate asked about earnings and ended
 Clearview showed a white scene in headless Chrome with missing assets.
 The baseplate displayed the avatar and command bar.
 Verify Clearview again with complete assets before using it for a creator trial.
+
+## 19 December 2026 | Can creators focus on the question?
+
+The previous layout put the brief above the question and reserved a row for two decisions after every answer.
+The [composer](../../player/interview/ui.jsx) now leads with a heading and saves the latest brief in session storage.
+The [editor test](../../player/tests/interview.mjs) checked the heading order, toolbar bounds, reset, undo and reload using synthetic replies.
+A new idea clears the saved text immediately.
+Undo can recover it until the tab reloads.

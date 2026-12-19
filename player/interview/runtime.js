@@ -44,6 +44,12 @@ export function validCard(card) {
   );
 }
 
-export function keep(brief) {
-  sessionStorage.setItem(storageKey, brief);
+export function remember(card) {
+  try {
+    if (card?.brief.trim()) sessionStorage.setItem(storageKey, card.brief);
+    else sessionStorage.removeItem(storageKey);
+    return true;
+  } catch {
+    return false;
+  }
 }

@@ -2,7 +2,7 @@ import { createRef, useImperativeHandle, useLayoutEffect, useRef, useState } fro
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
-import { asSketch, keep, request, saved, validCard } from './runtime.js';
+import { asSketch, remember, request, saved, validCard } from './runtime.js';
 
 function Icon({ name }) {
   return (
@@ -112,17 +112,14 @@ function Composer({ ref, beforeOpen }) {
     history = useRef([]),
     draft = useRef('');
   const editingLocally = editing && !live;
-  const showActions = !!card?.brief && !busy && !editing;
   const asking = card?.move === 'ask' && !editing && !busy;
-  const title = busy
+  const status = busy
     ? 'Thinking…'
     : editingLocally
       ? 'Local brief'
       : editing
         ? 'Edit brief'
-        : card
-          ? 'Game brief'
-          : 'Game idea';
+        : 'Game brief';
   const placeholder = editing
     ? 'Game brief'
     : asking
@@ -130,12 +127,12 @@ function Composer({ ref, beforeOpen }) {
       : card
         ? 'Change the idea'
         : 'Your game idea';
-  const question = issue || (busy || editing ? '' : (card?.reply ?? 'What’s your game idea?'));
+  const title = busy || editing ? status : card ? card.reply || status : 'What’s your game idea?';
 
   useLayoutEffect(() => {
     if (active) {
       answer.current.focus({ preventScroll: true });
-      panel.current.scrollTop = panel.current.scrollHeight;
+      for (const text of panel.current.children) text.scrollTop = 0;
     }
   }, [active, card, editing, issue, busy]);
 
@@ -151,13 +148,19 @@ function Composer({ ref, beforeOpen }) {
     requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
   }
 
+  function show(next) {
+    setCard(next);
+    setEditing(false);
+    answer.current.value = '';
+    const stored = remember(next);
+    setIssue(stored ? '' : 'Storage unavailable. Changes last until reload.');
+    return stored;
+  }
+
   function update(next) {
     history.current.push(card);
     if (history.current.length > 20) history.current.shift();
-    setCard(next);
-    setEditing(false);
-    setIssue('');
-    answer.current.value = '';
+    return show(next);
   }
 
   async function send(data) {
@@ -206,16 +209,6 @@ function Composer({ ref, beforeOpen }) {
     input.current.value = '';
     send({ action: 'open' });
   }
-  function save(brief) {
-    try {
-      keep(brief);
-    } catch {
-      setIssue('Storage unavailable. Brief kept in this page.');
-      return;
-    }
-    setCard(asSketch(brief));
-    leave();
-  }
   function skip() {
     if (card?.brief) update(asSketch(card.brief));
     else leave();
@@ -228,16 +221,14 @@ function Composer({ ref, beforeOpen }) {
     if (!editing && /^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
     if (editing) {
       if (message.length > 2000) return setIssue('The brief is limited to 2,000 characters.');
-      update(asSketch(message));
-      if (!live) save(message);
+      const stored = update(asSketch(message));
+      if (!live && stored) leave();
     } else send({ action: 'reply', previous: card, message });
   }
   useImperativeHandle(ref, () => ({ active, submit, leave, open }));
   function undo() {
     if (!history.current.length) return;
-    setCard(history.current.pop());
-    setIssue('');
-    answer.current.value = '';
+    show(history.current.pop());
   }
   function edit() {
     if (!editing) draft.current = answer.current.value;
@@ -256,9 +247,12 @@ function Composer({ ref, beforeOpen }) {
     <form aria-label={active ? 'Game interview' : 'Build'} className={active ? 'interviewing' : ''}>
       <output aria-live="polite" />
       <section className="idea-card" aria-label="Game idea" hidden={!active}>
+        <div ref={panel} className="idea-copy" aria-live="polite">
+          <h2 className="idea-heading">{title}</h2>
+          {!editing && card?.brief && <p className="idea-brief">{card.brief}</p>}
+          {issue && <p role="alert">{issue}</p>}
+        </div>
         <div className="idea-actions">
-          <Icon name="idea" />
-          <b className="idea-heading">{title}</b>
           {!busy && !editing && history.current.length > 0 && (
             <Action className="idea-undo" name="undo" label="Undo" onClick={undo} />
           )}
@@ -282,75 +276,62 @@ function Composer({ ref, beforeOpen }) {
             ))}
           <Action name="close" className="idea-close" label="Close" onClick={leave} />
         </div>
-        <div ref={panel} className="idea-copy" aria-live="polite">
-          <p className="idea-brief">{editing ? '' : card?.brief}</p>
-          <p className="idea-line">{question}</p>
-        </div>
       </section>
-      <div className="prompt">
-        <button type="button" className="emblem" aria-label="Move command bar">
-          <Icon name="grip" />
-        </button>
-        <input
-          ref={input}
-          hidden={active}
-          aria-label="Build command"
-          placeholder="Build command"
-          maxLength={6000}
-          autoComplete="off"
-        />
-        <textarea
-          ref={answer}
-          hidden={!active}
-          rows={1}
-          maxLength={editing ? 2000 : 6000}
-          readOnly={busy}
-          placeholder={busy ? '' : placeholder}
-          aria-label={placeholder}
-          onKeyDown={onKeyDown}
-        />
-        <button
-          type="submit"
-          className="go"
-          disabled={active && busy}
-          aria-label={!active ? 'Build' : editing ? 'Save brief' : 'Send idea'}
-        >
-          <Icon name={editing ? 'check' : 'up'} />
-        </button>
-      </div>
-      <div className="sites" hidden>
-        <span role="status" />
-        <button type="button" data-do="clear">
-          Clear
-        </button>
-      </div>
-      <div className="tools">
-        <Placement />
-        <button type="button" ref={toggle} className="idea-toggle" hidden={active} onClick={open}>
-          <Icon name="idea" />
-          {card ? 'Game brief' : 'Game idea'}
-        </button>
-        <button
-          type="button"
-          data-do="menu"
-          aria-label="Builds"
-          title="Builds"
-          aria-expanded="false"
-        >
-          <Icon name="plus" />
-        </button>
-        <Action className="immerse" name="expand" label="Hide editor (F8)" />
-        {asking && (
-          <button type="button" className="idea-skip" onClick={skip}>
-            Skip
+      <div className="composer-controls">
+        <div className="prompt">
+          <button type="button" className="emblem" aria-label="Move command bar">
+            <Icon name="grip" />
           </button>
-        )}
-        {showActions && (
-          <button type="button" className="idea-keep" onClick={() => save(card.brief)}>
-            <Icon name="check" />
-            Keep brief
+          <input
+            ref={input}
+            hidden={active}
+            aria-label="Build command"
+            placeholder="Build command"
+            maxLength={6000}
+            autoComplete="off"
+          />
+          <textarea
+            ref={answer}
+            hidden={!active}
+            rows={1}
+            maxLength={editing ? 2000 : 6000}
+            readOnly={busy}
+            placeholder={busy ? '' : placeholder}
+            aria-label={placeholder}
+            onKeyDown={onKeyDown}
+          />
+          <button
+            type="submit"
+            className="go"
+            disabled={active && busy}
+            aria-label={!active ? 'Build' : editing ? 'Save brief' : 'Send idea'}
+          >
+            <Icon name={editing ? 'check' : 'up'} />
           </button>
-        )}
+        </div>
+        <div className="sites" hidden>
+          <span role="status" />
+          <button type="button" data-do="clear">
+            Clear
+          </button>
+        </div>
+        <div className="tools">
+          <Placement />
+          <button type="button" ref={toggle} className="idea-toggle" hidden={active} onClick={open}>
+            <Icon name="idea" />
+            {card ? 'Game brief' : 'Game idea'}
+          </button>
+          <button
+            type="button"
+            data-do="menu"
+            aria-label="Builds"
+            title="Builds"
+            aria-expanded="false"
+          >
+            <Icon name="plus" />
+          </button>
+          <Action className="immerse" name="expand" label="Hide editor (F8)" />
+        </div>
       </div>
       <div className="options" hidden />
     </form>
