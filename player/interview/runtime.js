@@ -32,6 +32,12 @@ export async function request(data, signal) {
 export function validCard(card) {
   return (
     !!card &&
+    (card.description === undefined ||
+      (card.move === 'ask'
+        ? typeof card.description === 'string' &&
+          !!card.description.trim() &&
+          card.description.length <= 240
+        : card.description === '')) &&
     typeof card.brief === 'string' &&
     card.brief.length <= 2000 &&
     typeof card.reply === 'string' &&

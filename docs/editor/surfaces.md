@@ -5,7 +5,7 @@
 | Surface | First read | Second read | Supporting detail |
 | --- | --- | --- | --- |
 | Editor | World and centered build prompt | Project and active builds | Local session and sound |
-| Game idea | Current question or completed brief | Settled choices and answer field | Undo, new idea, edit and close |
+| Game idea | Current question or completed brief | One relevant detail and answer field | Undo, new idea, edit and close |
 | Build row | Quest title or build type | Quest ID and status | Progress and pause state |
 | Build in progress | Quest name or build type | Description and construction steps | Pause and cancel |
 | Ready plan | Finished object | Title, Test, Edit and Accept | Notes, steps and Reject |
@@ -26,7 +26,8 @@ Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the planner, build picker and model menu.
 Keep the 19 px corners, smoked glass, subtle outline and shadow together in one rule.
 The glass has a darker fallback when backdrop blur is unavailable.
-Keep the brief and its answer in one movable panel.
+Keep the question and its description in one movable panel.
+Reserve the interview input row for the answer and send button.
 Allow long text to scroll inside it.
 Hide the build list until the first command.
 Open one selected job in the rail and keep its review controls available as the camera moves.

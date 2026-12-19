@@ -31,7 +31,11 @@ Press Escape or F8 to restore it.
 
 Select **Game idea** or enter an idea outside the local build commands.
 Only sending an interview answer shares it with the configured providers.
-The current question appears above the description.
+The current question is the heading.
+One sentence connects it to a player action the creator already described.
+The full brief appears when the interview reaches a sketch or the creator selects **Edit brief**.
+The heading doubles as the drag handle and supports the arrow keys and Home.
+F8 toggles immersive mode.
 **Edit brief** revises the text locally.
 **Undo** steps back and **New idea** starts a fresh draft.
 Escape closes the panel and cancels a pending reply.

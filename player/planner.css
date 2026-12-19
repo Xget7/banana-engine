@@ -548,7 +548,7 @@ body:has(#planner) #hint {
   display: grid;
 }
 #planner form.moving,
-#planner form.moving .emblem {
+#planner form.moving :is(.emblem, .idea-heading) {
   cursor: grabbing;
   user-select: none;
 }
@@ -760,7 +760,7 @@ canvas.pointing {
       background var(--motion-fast),
       color var(--motion-fast);
   }
-  #planner button:not([data-do="toggle"], .emblem):active {
+  #planner button:not([data-do="toggle"], .emblem, .idea-heading button):active {
     transform: scale(0.96);
   }
   #planner .go:hover,
@@ -845,6 +845,21 @@ canvas.pointing {
   letter-spacing: -0.35px;
   text-wrap: balance;
   max-height: 18dvh;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+#planner .idea-heading button {
+  display: block;
+  width: 100%;
+  text-align: start;
+  background: transparent;
+  cursor: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-wrap: inherit;
+  padding: 0;
+  outline-offset: -2px;
 }
 #planner .idea-copy p {
   grid-column: 1 / -1;
@@ -852,21 +867,14 @@ canvas.pointing {
   max-height: min(192px, 24dvh);
   font: var(--type-body);
   color: var(--dim);
+  text-wrap: pretty;
 }
 #planner .idea-copy [role="alert"] {
   color: #ffd3cf;
 }
-#planner .interviewing .composer-controls {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
 #planner .interviewing .prompt {
-  min-width: 0;
-  flex: 1;
-}
-#planner .interviewing .tools {
-  margin-top: 0;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  padding-left: 16px;
 }
 #planner .prompt textarea {
   min-width: 0;
@@ -884,7 +892,7 @@ canvas.pointing {
 #planner textarea::placeholder {
   color: var(--dim);
 }
-#planner .interviewing :is(.modes, [data-do="menu"], output) {
+#planner .interviewing :is(.emblem, .tools, output) {
   display: none;
 }
 #planner .go:disabled {

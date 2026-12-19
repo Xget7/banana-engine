@@ -2,8 +2,8 @@ import { feedback, slide } from './feedback.js';
 import { buildTicket, changedBoard, connectBoard, saveOutcome } from './ticket-model.js';
 
 function moveComposer(root, onImmersive) {
-  const bar = root.querySelector('form'),
-    grip = bar.querySelector('.emblem');
+  const bar = root.querySelector('form');
+  const handles = '.emblem, .idea-heading';
   const restore = document.createElement('button');
   restore.id = 'return-editor';
   restore.textContent = 'Show editor / Esc';
@@ -33,16 +33,16 @@ function moveComposer(root, onImmersive) {
   observer.observe(bar);
   window.addEventListener('resize', fit);
   bar.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest(handles);
     if (
       !e.isPrimary ||
       e.button !== 0 ||
-      (!grip.contains(e.target) &&
-        e.target.closest('button,select,input,textarea,output,.options,.idea-card'))
+      (!grip && e.target.closest('button,select,input,textarea,output,.options,.idea-card'))
     )
       return;
     const bounds = bar.getBoundingClientRect();
     drag = { id: e.pointerId, dx: e.clientX - bounds.left, dy: e.clientY - bounds.top };
-    (grip.contains(e.target) ? grip : bar).setPointerCapture(e.pointerId);
+    (grip || bar).setPointerCapture(e.pointerId);
     bar.classList.add('moving');
     e.preventDefault();
   });
@@ -54,8 +54,7 @@ function moveComposer(root, onImmersive) {
     drag = null;
     bar.classList.remove('moving');
   });
-  grip.ondblclick = reset;
-  grip.onkeydown = (e) => {
+  function moveWithKeys(e) {
     if (e.key === 'Home') {
       reset();
       e.preventDefault();
@@ -68,7 +67,11 @@ function moveComposer(root, onImmersive) {
     const box = bar.getBoundingClientRect();
     position(box.left + step[0] * 12, box.top + step[1] * 12);
     e.preventDefault();
-  };
+  }
+  for (const grip of bar.querySelectorAll(handles)) {
+    grip.ondblclick = reset;
+    grip.onkeydown = moveWithKeys;
+  }
   const immersive = () => document.body.classList.contains('immersive');
   function toggle(on) {
     document.activeElement?.blur();

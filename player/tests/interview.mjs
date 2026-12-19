@@ -19,7 +19,7 @@ const tab = await openTab({
    }
    if(request.message==='fail')return Response.json({}, {status:502});
    if(request.previous)return Response.json({move:'sketch',brief:'Build a bench',reply:''});
-   return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What do players do?'});
+   return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What do players do?',description:'The first activity gives players a reason to explore the park.'});
  };
  window.el=selector=>document.querySelector('#planner '+selector);
  `,
@@ -42,7 +42,7 @@ try {
   const hierarchy = async () =>
     assert.ok(
       await read(`{
-    const heading=el('h2.idea-heading'), copy=el('.idea-brief');
+    const heading=el('h2.idea-heading'), copy=el('.idea-description, .idea-brief');
     const title=heading.getBoundingClientRect(), description=copy.getBoundingClientRect();
     const actions=el('.idea-actions').getBoundingClientRect();
     description.top>=title.bottom+7 && parseFloat(getComputedStyle(heading).fontSize)>parseFloat(getComputedStyle(copy).fontSize) &&
@@ -52,9 +52,48 @@ try {
   const message = 'A park game. ' + 'long answer '.repeat(100).trim();
   await turn(message);
   assert.equal(await read('requests.at(-1).message'), message);
-  assert.equal(await read("el('.idea-brief img')"), null);
+  assert.equal(await read("el('.idea-brief')"), null);
+  assert.equal(
+    await read("el('.idea-description').textContent"),
+    'The first activity gives players a reason to explore the park.',
+  );
+  assert.ok(
+    await read(
+      "!el('.emblem').offsetWidth && !el('.immerse').offsetWidth && el('.go').offsetWidth>0",
+    ),
+  );
+  const position = () => read("el('form').getBoundingClientRect().left");
+  const left = await position();
+  const grip = await read("el('.idea-heading button').getBoundingClientRect().toJSON()");
+  const drag = (type, dx, buttons) =>
+    send('Input.dispatchMouseEvent', {
+      type,
+      x: grip.x + 16 + dx,
+      y: grip.y + 10,
+      button: 'left',
+      buttons,
+      clickCount: 1,
+    });
+  await drag('mousePressed', 0, 1);
+  await drag('mouseMoved', -32, 1);
+  await drag('mouseReleased', -32, 0);
+  assert.equal(await position(), left - 32);
+  await read("el('.idea-heading button').focus()");
+  const press = async (key) => {
+    for (const type of ['keyDown', 'keyUp'])
+      await send('Input.dispatchKeyEvent', { type, key, code: key });
+  };
+  await press('Home');
+  await press('ArrowLeft');
+  assert.equal(await position(), left - 12);
+  await press('Home');
+  assert.equal(await position(), left);
+  await press('F8');
+  assert.equal(await read("el('form').offsetWidth"), 0);
+  await press('Escape');
+  assert.equal(await position(), left);
+
   assert.equal(await read("el('.idea-heading').textContent"), 'What do players do?');
-  assert.equal(await read("el('.idea-brief').textContent"), 'A park <img src=x>');
   assert.equal(await read("el('.idea-skip, .idea-keep')"), null);
   assert.deepEqual(
     await read("Array.from(el('.idea-actions').children,b=>b.getAttribute('aria-label'))"),
@@ -64,6 +103,9 @@ try {
   await hierarchy();
   await turn('skip');
   assert.equal(await read("el('.idea-heading').textContent"), 'Game brief');
+  assert.equal(await read("el('.idea-description')"), null);
+  assert.equal(await read("el('.idea-brief img')"), null);
+  assert.equal(await read("el('.idea-brief').textContent"), 'A park <img src=x>');
   await click('.idea-undo');
   await turn('Build a bench');
   assert.equal(await read('requests.at(-1).previous.reply'), 'What do players do?');

@@ -128,6 +128,7 @@ function Composer({ ref, beforeOpen }) {
         ? 'Change the idea'
         : 'Your game idea';
   const title = busy || editing ? status : card ? card.reply || status : 'What’s your game idea?';
+  const description = asking && card.description;
 
   useLayoutEffect(() => {
     if (active) {
@@ -248,8 +249,16 @@ function Composer({ ref, beforeOpen }) {
       <output aria-live="polite" />
       <section className="idea-card" aria-label="Game idea" hidden={!active}>
         <div ref={panel} className="idea-copy" aria-live="polite">
-          <h2 className="idea-heading">{title}</h2>
-          {!editing && card?.brief && <p className="idea-brief">{card.brief}</p>}
+          <h2 className="idea-heading">
+            <button type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home">
+              {title}
+            </button>
+          </h2>
+          {description ? (
+            <p className="idea-description">{description}</p>
+          ) : (
+            !editing && !busy && card?.brief && <p className="idea-brief">{card.brief}</p>
+          )}
           {issue && <p role="alert">{issue}</p>}
         </div>
         <div className="idea-actions">
