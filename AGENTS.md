@@ -2,6 +2,7 @@
 
 Use the [task index](docs/README.md) and [architecture](docs/architecture.md) before changing module interfaces.
 Review the working tree and keep other sessions' changes intact.
+Do not add code comments, including documentation comments.
 Commit only your own work and inspect each commit with `git show --stat`.
 
 ## Parallel work

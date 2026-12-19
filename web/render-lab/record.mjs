@@ -3,6 +3,7 @@
 import { strict as assert } from 'node:assert';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { observeContent } from '../checks/loading/steady.mjs';
 import { openTab } from '../tab.mjs';
 
 const [world, name = world] = process.argv.slice(2);
@@ -15,7 +16,10 @@ const tab = await openTab({
   pagePath: 'bench',
   query: 'record',
   focused: true,
-  early: process.env.TRACE_FAILURES === '1' ? ['window.traceFailures=true'] : [],
+  early: [
+    ...(process.env.TRACE_FAILURES === '1' ? ['window.traceFailures=true'] : []),
+    ...(process.env.STABLE_CONTENT === '1' ? [`window.observeContent=${observeContent}`] : []),
+  ],
   env: {
     ADDON: './render-lab',
     CAPTURE: '1',

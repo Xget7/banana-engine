@@ -11,9 +11,11 @@ export async function run() {
     warm = 12,
     samples = 72;
   const gate = loading();
+  const clock = {};
   const jobs = window.traceFailures ? [] : undefined;
   let frames = 0,
     step = 0,
+    atStart,
     prelude = null;
   return new Promise((resolve, reject) => {
     worker.onerror = (e) => reject(Error(e.message));
@@ -22,8 +24,17 @@ export async function run() {
         if (data.failure) throw Error(data.failure);
         if (jobs) collectFailures(jobs, data.host, frames, data.content.failed);
         await post(frames++, data.buffer);
-        if (gate.submitted(performance.now(), step, data.content, [...data.ms, 0]))
+        const ready = gate.submitted(performance.now(), step, data.content, [...data.ms, 0]);
+        if (window.observeContent && prelude === null) {
+          window.observeContent(clock, gate.status, step);
+          if (clock.idleSince != null && step - clock.idleSince >= 600) {
+            prelude = frames;
+            atStart = data.content;
+          }
+        } else if (ready) {
           prelude = frames;
+          atStart = gate.status.atReady;
+        }
         if (prelude !== null) {
           const i = frames - prelude;
           if (i === warm + samples) {
@@ -37,7 +48,7 @@ export async function run() {
               samples,
               startStep: step - i,
               content: data.content,
-              atStart: gate.status.atReady,
+              atStart,
             };
             await post('finish', JSON.stringify(meta));
             resolve(meta);

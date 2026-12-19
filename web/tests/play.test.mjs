@@ -53,6 +53,8 @@ async function open(
       getImageData: () => ({ data: new Uint8ClampedArray(96 * 54 * 4) }),
     }),
   });
+  const warning = element();
+  const content = { requested: 0, pending: 0, failed: 0, cancelled: 0 };
   const canvas = Object.assign(element(), {
     width: 960,
     height: 540,
@@ -83,7 +85,7 @@ async function open(
       documentElement: element(),
       body: element(),
       querySelector: () => canvas,
-      getElementById: element,
+      getElementById: (id) => (id === 'load-warning' ? warning : element()),
       createElement: element,
     },
     addEventListener() {},
@@ -129,7 +131,7 @@ async function open(
         ms: [ms, 0],
         logs: [],
         pointer: 256,
-        content: { requested: 0, pending: 0, failed: 0, cancelled: 0 },
+        content: { ...content },
       },
     });
   };
@@ -173,7 +175,7 @@ async function open(
     await new Promise(setImmediate);
   };
   const of = (...kinds) => log.filter(({ kind }) => kinds.includes(kind));
-  return { run, log, of, trips, reports, load: globalThis.rookLoad };
+  return { run, log, of, trips, reports, warning, content, load: globalThis.rookLoad };
 }
 
 // Whether a batch was ever asked for before the packet of the one before it was drawn.
@@ -234,6 +236,30 @@ test('play accepts movement without a controls hint at startup or after loading'
       .map(({ message }) => message.down),
     [true, false],
   );
+});
+
+test('late asset failures update the warning without reopening a dismissed warning', async () => {
+  for (const initial of [0, 1]) {
+    const { content, load, run, warning } = await open('play');
+    Object.assign(content, { requested: 2, failed: initial });
+    await run(1000);
+    assert.equal(warning.hidden, !initial);
+    Object.assign(content, { requested: 4, failed: 2 });
+    await run(100);
+    assert.equal(warning.hidden, false);
+    assert.equal(warning.textContent, 'Content incomplete · 2 failed ×');
+    assert.equal(load.state, 'degraded');
+    assert.equal(load.atReady.failed, initial);
+    assert.equal(globalThis.joining.hidden, true);
+    content.cancelled++;
+    await run(100);
+    assert.equal(warning.textContent, 'Content incomplete · 2 failed · 1 cancelled ×');
+    warning.onclick();
+    content.failed++;
+    await run(100);
+    assert.equal(warning.hidden, true);
+    assert.equal(load.failed, 3);
+  }
 });
 
 test('the worker steps the game while the page draws, so a slow draw no longer slows the game', async () => {

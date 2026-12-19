@@ -12,6 +12,8 @@ import { openTab } from '../../tab.mjs';
 import { observeContent } from './steady.mjs';
 import { checkRest, verifyWalk, walk } from './walk.mjs';
 
+const warmAssets = process.env.WARM_ASSETS === '1';
+if (warmAssets) assert(process.env.RELAY_REPLAY !== '1', 'offline replay cannot warm assets');
 const nativeWalk = process.env.WALK === 'native';
 const adaptiveWalk = nativeWalk || process.env.WALK === 'adaptive';
 const walking = adaptiveWalk || process.env.WALK === '1';
@@ -86,11 +88,12 @@ for (let run = 1; run <= +count; run++) {
   const id = [world, label, run].join('-'),
     path = folder + '/' + id;
   const env = {
-    RELAY_REPLAY: '1',
+    RELAY_REPLAY: warmAssets ? '0' : '1',
+    RELAY_WARM_ASSETS: warmAssets ? '1' : '0',
     WORLD: file,
     ADDON: world === 'clearview' ? '../player' : '',
     PERF: path + '.perf',
-    RELAY_CACHE: resolve('../out/relay-cache'),
+    RELAY_CACHE: resolve(process.env.RELAY_CACHE || '../out/relay-cache'),
   };
   if (walking) await quiet();
   writeFileSync(env.PERF, '');
@@ -115,7 +118,11 @@ for (let run = 1; run <= +count; run++) {
   process.once('SIGTERM', stop);
   try {
     const error = 'document.getElementById("out")?.textContent.includes("failure")';
-    await tab.until('window.bench?.atReady || ' + error, 'full load of ' + id, 360000);
+    await tab.until(
+      'window.bench?.atReady || ' + error,
+      'full load of ' + id,
+      warmAssets ? 1200000 : 360000,
+    );
     assert.equal(
       await tab.read(error),
       false,
@@ -157,7 +164,7 @@ for (let run = 1; run <= +count; run++) {
       query,
       worldId,
       build,
-      replay: true,
+      replay: !warmAssets,
       draw: sha(resolve(process.env.DRAW || '.', 'draw_bg.wasm')),
       ...metrics,
       ...(waitForContent && { sampleStartMs: origin + warmupMs, warmupMs }),

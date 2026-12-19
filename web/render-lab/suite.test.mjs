@@ -18,6 +18,7 @@ test('JOBS keeps missing car and broken offline miss accounting visible', (t) =>
     'tab.mjs',
     'tests/record.mjs',
     'tests/relay.test.mjs',
+    'asset-loader',
     'server',
   ])
     cpSync(new URL('../' + file, import.meta.url), resolve(cwd, file), { recursive: true });

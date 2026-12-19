@@ -85,6 +85,37 @@ export function visibilityEvidence(control, candidate) {
   return { completeWorld: clean(control) && clean(candidate), frames };
 }
 
+export function stabilityEvidence(runs) {
+  const [first, repeat] = runs;
+  if (
+    runs.length !== 2 ||
+    !runs.every((r) => r.mode === 'images' && valid(r)) ||
+    first.binary !== repeat.binary ||
+    !same(signature(first), signature(repeat))
+  )
+    return { decision: 'invalid', reason: 'need the same recording and renderer twice' };
+  if (
+    first.atStart?.pending !== 0 ||
+    first.content?.pending !== 0 ||
+    first.content.requested !== first.atStart.requested
+  )
+    return {
+      decision: 'invalid',
+      reason: 'assets changed during capture, record with STABLE_CONTENT=1',
+    };
+  if (runs.some((r) => r.checkpoints.every((c) => c.rgba === r.checkpoints[0].rgba)))
+    return { decision: 'invalid', reason: 'the camera turn produced a frozen image' };
+  const changedFrames = first.checkpoints.flatMap((frame, i) =>
+    same(frame, repeat.checkpoints[i]) ? [] : [i],
+  );
+  return {
+    decision: changedFrames.length ? 'hold' : 'stable',
+    completeWorld: runs.every(clean),
+    frames: first.checkpoints.length,
+    changedFrames,
+  };
+}
+
 // Untimed. Never turn an unstable reference into a relaxed pixel tolerance.
 export function imageEvidence(runs) {
   const first = runs[0],

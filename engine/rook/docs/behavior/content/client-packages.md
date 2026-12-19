@@ -34,6 +34,10 @@ Where each content package extracts to in an install (Bloxstrap's table, confirm
 | `content-platform-fonts.zip` | `PlatformContent\pc\fonts` | the same |
 | `content-terrain.zip` | `PlatformContent\pc\terrain` | the same |
 | `content-textures3.zip` | `PlatformContent\pc\textures` | the same |
+| `studiocontent-textures.zip` | `StudioContent\textures` | the same |
+
+A place can reference a Studio image such as `textures/AnimationEditor/FaceCaptureUI/FlashingDot.png`.
+The resolver checks Studio textures last, after all three player roots.
 
 The rest hold programs and their libraries (`RobloxApp.zip`, `RobloxStudio.zip`, `shaders.zip`, `ssl.zip`, ...) or files only the player or Studio use (`extracontent-places.zip`, `extracontent-scripts.zip`, the plain-Luau CoreScripts), and Rook never downloads them.
 

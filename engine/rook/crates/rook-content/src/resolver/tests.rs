@@ -233,3 +233,75 @@ fn stored_thumbnails_answer_while_fresh_or_the_service_is_down() {
         FailureKind::Offline
     );
 }
+
+#[test]
+fn legacy_sounds_use_installed_replacements_only_when_missing() {
+    let (resolver, dir) = resolver_with_install("legacy-sound-files");
+    let sounds = dir.join("content/sounds");
+    std::fs::create_dir_all(&sounds).unwrap();
+    std::fs::write(sounds.join("oof.ogg"), b"oof").unwrap();
+    std::fs::write(sounds.join("action_falling.ogg"), b"fall").unwrap();
+    let load =
+        |name: &str| resolver.resolve_as(&ContentRef::File(format!("sounds/{name}")), Want::Audio);
+    assert_eq!(&*load("UUHHH.mp3").unwrap().bytes, b"oof");
+    assert_eq!(&*load("action_falling.mp3").unwrap().bytes, b"fall");
+    assert_eq!(load("other.mp3").unwrap_err().kind, FailureKind::NotFound);
+    std::fs::write(sounds.join("uuhhh.mp3"), b"original").unwrap();
+    assert_eq!(&*load("uuhhh.mp3").unwrap().bytes, b"original");
+}
+
+#[test]
+fn texture_resolves_the_single_decal_image_without_following_a_chain() {
+    let (resolver, _dir) = resolver_with_install("decal-image");
+    let cache = resolver.cache().unwrap();
+    let decal = |id| {
+        format!(
+            r#"<roblox version="4"><Item class="Decal" referent="RBX1"><Properties><Content name="Texture"><url>http://www.roblox.com/asset/?id={id}</url></Content></Properties></Item></roblox>"#
+        )
+    };
+    let asset = |id| ContentRef::Asset { id, version: None };
+    cache.put("asset-8", b"pixels", "u").unwrap();
+    cache.put("asset-7", decal(8).as_bytes(), "u").unwrap();
+    cache.put("asset-6", decal(7).as_bytes(), "u").unwrap();
+    let hit = resolver.resolve_as(&asset(7), Want::Texture(0)).unwrap();
+    assert_eq!(&*hit.bytes, b"pixels");
+    assert_eq!(
+        &*resolver.resolve(&asset(7)).unwrap().bytes,
+        decal(8).as_bytes()
+    );
+    assert_eq!(
+        &*resolver.resolve_as(&asset(6), Want::Image).unwrap().bytes,
+        decal(8).as_bytes()
+    );
+}
+
+#[test]
+fn decal_resolution_never_interprets_nested_models_or_local_paths_as_image_assets() {
+    let (resolver, _dir) = resolver_with_install("decal-invalid");
+    let cache = resolver.cache().unwrap();
+    let prefix = r#"<roblox version="4"><Item class="Decal" referent="RBX0"><Properties><Content name="Texture"><url>"#;
+    let suffix = "</url></Content></Properties>";
+    for (index, (url, children)) in [
+        ("rbxasset://textures/face.png", ""),
+        (
+            "rbxassetid://8",
+            r#"<Item class="Part" referent="RBX1"><Properties/></Item>"#,
+        ),
+        ("rbxassetid://42", ""),
+        ("", ""),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let wrapper = format!("{prefix}{url}{suffix}{children}</Item></roblox>");
+        let id = if index == 2 { 42 } else { 90 + index as u64 };
+        cache
+            .put(&format!("asset-{id}"), wrapper.as_bytes(), "u")
+            .unwrap();
+        let asset = ContentRef::Asset { id, version: None };
+        assert_eq!(
+            &*resolver.resolve_as(&asset, Want::Texture(0)).unwrap().bytes,
+            wrapper.as_bytes()
+        );
+    }
+}
