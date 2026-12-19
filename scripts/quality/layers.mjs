@@ -78,6 +78,8 @@ const bridges = {
   // The packer and classic worker share the index decoder and key rules.
   'web/server/world-packs.mjs': ['web/pack-client.js'],
   'web/render-lab/addon.mjs': ['player/addon.mjs'],
+  // The React shell mounts the existing build and placement controller.
+  'player/interview/ui.jsx': ['player/planner.js'],
   'player/tests/planner.mjs': ['web/browser.js', 'web/server/packages.mjs'],
 };
 export function allowed(from, to) {

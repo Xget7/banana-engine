@@ -6,6 +6,9 @@ The editor and Quest Board share the same server and the web player loads one se
 ## Start
 
 Follow the [web build guide](../docs/web/setup.md) if the installed simulation or renderer is missing.
+Run `npm ci` at the Engine root to install React, React DOM and esbuild.
+The [server](server/editor.mjs) bundles the [editor](interview/ui.jsx) in memory on startup.
+Restart the editor after changing its JavaScript or JSX.
 From this directory run
 
 ```sh
@@ -36,7 +39,10 @@ See [editor controls and the quest board](../docs/editor/clearview.md) for place
 ## Optional AI control adapter
 
 The editor runs local commands without a backend.
-The build prompt has no inference controls and sends no model requests.
+Local builds never call a model.
+**Game idea** checks for interview support over `POST /api/turn` with the header `X-Banana-Interview: 1`.
+With no adapter, the brief remains editable locally.
+The [Harness adapter](https://github.com/Xget7/banana-harness/blob/main/control/README.md#run-a-local-interview) owns routing, model calls and credentials.
 To attach an external server adapter, set `CITY_CONTROL` to an absolute module path or a local `file:///` URL and restart the editor.
 The module runs inside the Node server with the server's privileges.
 Only the host should select this trusted file.
@@ -90,6 +96,7 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/tickets.mjs` | Live review, local persistence, ticket actions and responsive layouts |
 | `node tests/builds.mjs` | Empty startup, manual builds, pause, review, edit, rejection and undo |
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
+| `node tests/interview.mjs` | React interview, local save, retry, cancellation, long answers and narrow layouts |
 | `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |
 | `node tests/planner.mjs --clearview` | Headless comparison with the original map, player count, manual build and cancellation |
 | `node tests/viewport.mjs` | Build review, display resolution and placement rays at double canvas resolution before and after resize |

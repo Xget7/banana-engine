@@ -194,3 +194,17 @@ test('only the packer shares the worker pack contract across runtimes', () => {
   assert(!allowed('web/server/relay.mjs', 'web/pack-client.js'));
   assert(!allowed('web/server/world-packs.mjs', 'web/decode-pool.js'));
 });
+
+test('only the bundled editor view imports the React browser modules', () => {
+  const view = 'player/interview/ui.jsx';
+  const react = "import 'react'; import 'react-dom'; import 'react-dom/client'";
+  assert.deepEqual(inspect(new Map([[view, react]])), []);
+  for (const [file, text] of [
+    [view, "import 'node:fs'"],
+    [view, "import 'react-dom/server'"],
+    ['player/planner.js', react],
+    ['web/play.js', react],
+  ]) {
+    assert.match(inspect(new Map([[file, text]])).join(' '), /cannot import/);
+  }
+});

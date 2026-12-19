@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { bundleEditor } from '../server/editor.mjs';
 
 const origin = 'http://127.0.0.1:' + (process.env.PORT || 4173) + '/';
 const inspect = (body) =>
@@ -11,6 +12,7 @@ const inspect = (body) =>
   });
 const relay = (url) => fetch(origin + 'relay', { method: 'POST', headers: { 'x-relay-url': url } });
 test('served files match the installed build', async () => {
+  assert.equal(await (await fetch(origin + 'planner.js')).text(), await bundleEditor());
   for (const path of [
     'models.js',
     'models.luau',
@@ -22,7 +24,6 @@ test('served files match the installed build', async () => {
     'banana.svg',
     'arrival.luau',
     'spawn.luau',
-    'planner.js',
     'planner.luau',
     'feedback.js',
     'ticket-model.js',

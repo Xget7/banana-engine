@@ -5,6 +5,7 @@
 | Surface | First read | Second read | Supporting detail |
 | --- | --- | --- | --- |
 | Editor | World and centered build prompt | Project and active builds | Local session and sound |
+| Game idea | Current question or completed brief | Settled choices and answer field | Undo, new idea, edit and close |
 | Build row | Quest title or build type | Quest ID and status | Progress and pause state |
 | Build in progress | Quest name or build type | Description and construction steps | Pause and cancel |
 | Ready plan | Finished object | Title, Test, Edit and Accept | Notes, steps and Reject |
@@ -23,7 +24,10 @@ Keep long titles readable in details and let secondary controls collapse before 
 
 Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the planner, build picker and model menu.
-Keep the 19 px corners, translucent slate, subtle outline and shadow together in one rule.
+Keep the 19 px corners, smoked glass, subtle outline and shadow together in one rule.
+The glass has a darker fallback when backdrop blur is unavailable.
+Keep the brief and its answer in one movable panel.
+Allow long text to scroll inside it.
 Hide the build list until the first command.
 Open one selected job in the rail and keep its review controls available as the camera moves.
 Restore focus to the selected row when closing its details.
@@ -31,9 +35,8 @@ Show batch controls only while work can be paused or resumed.
 
 ## Color and focus
 
-- Keep editor panels dark slate so the world stays prominent.
-  Pair Banana yellow `#ffda58` with dark ink `#172338` on primary actions.
-  Use `#ffe48a` for hover.
+- Use neutral glass and a white send button with dark ink for the in-world editor.
+  Keep the curved Banana mark monochrome on glass.
 - Use the curved Banana mark and a sky background to add character.
   Keep reading surfaces quiet.
   Separate white quest cards with space and a tinted tray.

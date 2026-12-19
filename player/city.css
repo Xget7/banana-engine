@@ -75,7 +75,7 @@
 #models fieldset button {
   font: var(--type-label);
   width: 100%;
-  background: var(--banana);
+  background: #eff5ff;
   color: #141b27;
 }
 #models small {
@@ -103,9 +103,9 @@
 #joining:not([hidden]) {
   font: var(--type-title);
   place-content: center;
-  background: linear-gradient(#36c6e2, #77e4ee 48%, #d4f6fc 84%, #f1fbff);
+  background: radial-gradient(ellipse at 50% 66%, #354962, #161c29 55%, #0d111a);
   letter-spacing: -0.04em;
-  color: #153450;
+  color: #f5f7fb;
 }
 #joining.city > small {
   font: var(--type-meta);
@@ -114,11 +114,11 @@
   font: var(--type-label);
   border: 0;
   border-radius: 12px;
-  background: var(--banana);
+  background: #eff5ff;
   color: var(--banana-ink);
 }
 #joining.city > button:hover {
-  background: var(--banana-hover);
+  background: white;
 }
 /* Use the same sky while the renderer initializes and before city.js attaches. */
 #joining:not(.city) > span {
@@ -135,12 +135,13 @@
   font-size: clamp(68px, 17vmin, 156px);
   width: 1em;
   height: 1em;
+  filter: grayscale(1) brightness(1.25);
   transform: rotate(-6deg);
 }
 #joining.city .shade {
   width: clamp(74px, 19vmin, 168px);
   height: clamp(10px, 2vmin, 20px);
-  background: radial-gradient(ellipse, #116d9e55, transparent 70%);
+  background: radial-gradient(ellipse, #090b1455, transparent 70%);
   margin: 3vmin 0;
 }
 #joining.city .dots {
@@ -214,7 +215,7 @@
 }
 #world-progress b {
   font: inherit;
-  color: var(--banana);
+  color: #eff5ff;
 }
 #world-progress progress {
   grid-column: 1 / -1;
@@ -225,13 +226,13 @@
   background: #ffffff30;
   border-radius: 6px;
   overflow: hidden;
-  accent-color: var(--banana);
+  accent-color: #eff5ff;
 }
 #world-progress progress::-webkit-progress-bar {
   background: none;
 }
 #world-progress progress::-webkit-progress-value {
-  background: var(--banana);
+  background: #eff5ff;
   border-radius: 6px;
   transition: width var(--motion-panel) var(--ease-out);
 }
@@ -258,7 +259,7 @@
   border-radius: 18px;
   border: 0;
   color: var(--banana-ink);
-  background: var(--banana);
+  background: #eff5ff;
   font: var(--type-tag);
   font-variant-numeric: tabular-nums;
   cursor: pointer;

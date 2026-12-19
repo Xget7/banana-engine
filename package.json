@@ -28,8 +28,11 @@
     "@biomejs/biome": "2.6.11",
     "@johnnymorganz/stylua-bin": "2.7.0",
     "@wasm-fmt/shfmt": "0.3.0",
+    "esbuild": "0.28.2",
     "github-slugger": "2.0.0",
     "lint-staged": "17.7.0",
-    "marked": "18.4.1"
+    "marked": "18.4.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

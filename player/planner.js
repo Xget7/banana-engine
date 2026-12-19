@@ -36,7 +36,8 @@ function moveComposer(root, onImmersive) {
     if (
       !e.isPrimary ||
       e.button !== 0 ||
-      (!grip.contains(e.target) && e.target.closest('button,select,input,output,.options'))
+      (!grip.contains(e.target) &&
+        e.target.closest('button,select,input,textarea,output,.options,.idea-card'))
     )
       return;
     const bounds = bar.getBoundingClientRect();
@@ -121,7 +122,13 @@ const recipes = {
     'Finish the light strips',
   ],
 };
-const paths = {
+export const paths = {
+  idea: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4',
+  undo: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2',
+  edit: 'm15 5 4 4M4 20l4.5-1L21 6.5 17.5 3 5 15.5z',
+  expand: 'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+  up: 'M12 20V4m-7 7 7-7 7 7',
+  grip: 'M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01',
   tickets: 'M3 5h18v14H3zM9 5v14m6-14v14',
   close: 'M6 6l12 12M6 18L18 6',
   left: 'M14 6l-6 6 6 6',
@@ -189,53 +196,25 @@ export function readPlan(line) {
   }
 }
 
-export function attach(api) {
+export function attach(api, mount) {
   return {
-    read: planner(api),
+    read: planner(api, mount),
     batch: () => (document.getElementById('ticket-board')?.open ? 4 : 1),
   };
 }
-function planner({
-  worker,
-  ready,
-  fire,
-  canvas,
-  audio,
-  viewport = () => [canvas.width, canvas.height],
-}) {
+function planner(
+  { worker, ready, fire, canvas, audio, viewport = () => [canvas.width, canvas.height] },
+  mount,
+) {
   const root = document.createElement('div');
   root.id = 'planner';
   root.classList.toggle('folded', matchMedia('(max-width: 920px)').matches);
-  root.innerHTML = `
-  <aside aria-label="Banana planner">
-   <header>${mark}<strong>Banana</strong><span title="Builds reset on reload">Local</span><button class="sound" type="button"></button></header>
-   <section class="project">
-    <h2>BananaEngine <button type="button" class="tickets">${icon('tickets')}Quests</button></h2>
-   </section>
-   <section class="builds" hidden>
-    <nav><button data-do="active">Active <span>0</span></button><button data-do="builds">Accepted <span>0</span></button></nav>
-    <div class="roster"></div>
-    <section class="task" aria-label="Selected build" hidden></section>
-    <div class="controls">
-     <small class="count"></small>
-     <button data-do="all"></button>
-    </div>
-   </section>
-  </aside>
-  <button data-do="toggle" aria-label="Toggle planner"></button>
-  <form aria-label="Build">
-   <output role="status"></output>
-   <div class="prompt"><button type="button" class="emblem" aria-label="Move command bar">${mark}</button><input aria-label="Build command" placeholder="Build command" maxlength="100" autocomplete="off"><button class="go" aria-label="Build">${icon('send')}</button></div>
-   <div class="sites" hidden><span role="status"></span><button type="button" data-do="clear">Clear</button></div>
-   <div class="tools"><div class="modes">
-    <button type="button" data-do="point" data-sites="1" aria-pressed="false" title="Choose one location (Q)">${icon('pin')} Point <kbd>Q</kbd></button>
-    <button type="button" data-do="many" data-sites="2" aria-pressed="false" title="Choose two locations (M)">${icon('layers')} Many <kbd>M</kbd></button>
-   </div><button type="button" data-do="menu" aria-label="Builds" title="Builds" aria-expanded="false">${icon('plus')}</button>
-   <button class="immerse" type="button" title="Immersive mode / F8. Esc to return" aria-label="Hide editor (F8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
-   </div>
-   <div class="options" hidden></div>
-  </form>`;
   document.body.append(root);
+  const interview = mount(root, () => {
+    menu(false);
+    output.textContent = '';
+    if (mode) setMode(0);
+  });
   moveComposer(root, (on) => {
     if (on) dismiss();
     if (on && mode) setMode(0);
@@ -377,6 +356,7 @@ function planner({
         : 'Click a surface / ' + pins + '/' + mode;
   }
   function setMode(next) {
+    if (next && interview.active) interview.leave();
     if (next && (!connected || !ready())) return notify('Waiting for the local game to start.');
     dismiss();
     if (pins || picking) send('clearPins');
@@ -400,6 +380,12 @@ function planner({
         document.body.classList.contains('immersive')
       )
         return;
+      if (e.key === 'Escape' && interview.active) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        interview.leave();
+        return;
+      }
       if (e.key === 'Escape' && selected) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -639,6 +625,7 @@ function planner({
   find('form').onsubmit = (e) => {
     e.preventDefault();
     menu(false);
+    if (interview.active) return interview.submit();
     const prompt = input.value.trim();
     if (prompt) sound('tap', true);
     if (!prompt) return menu(true);
@@ -646,7 +633,8 @@ function planner({
     if (mode && pins !== mode)
       return notify('Choose ' + mode + ' location' + (mode === 1 ? '' : 's') + ' first.');
     const kinds = plan(prompt);
-    if (!kinds.length) return notify('Try lights, a bench, a tree or a path. Join two with “and”.');
+    if (!kinds.length && !mode) return interview.open();
+    if (!kinds.length) return notify('Choose lights, a bench, a tree or a path.');
     if (mode === 1 && kinds.length > 1) return notify('Use Many for two builds.');
     if (mode === 2 && kinds.length === 1) kinds.push(kinds[0]);
     if (active().length + kinds.length > 2) return notify('Finish a build first.');
