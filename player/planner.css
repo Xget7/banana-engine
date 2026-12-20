@@ -170,77 +170,92 @@
 #planner .rail-scroll > * {
   flex: none;
 }
-#planner .game-stages {
-  list-style: none;
-  margin: 0;
-  padding: 8px 8px 4px;
-  display: grid;
-  gap: 4px;
-}
-#planner .game-stages li {
+#planner .first-game {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  font: var(--type-label);
-  color: var(--muted);
-  transition:
-    color var(--motion-fast),
-    background-color var(--motion-fast);
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #142c49, #101e34);
 }
-#planner .game-stages li + li::before {
-  content: "";
+#planner .first-game img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.3;
+  object-fit: cover;
+  mask-image: linear-gradient(black 60%, transparent);
+}
+#planner .first-game .intro-dismiss {
   position: absolute;
-  top: -8px;
-  left: 18px;
-  width: 1px;
-  height: 12px;
-  background: var(--line);
-}
-#planner .game-stages li[aria-current] {
-  color: white;
-  background: #00c8ff12;
-}
-#planner .game-stages span {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: var(--accent);
-  background: #00c8ff16;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  font: var(--type-tag);
+  padding: 0;
+  color: white;
+  background: #0412259c;
 }
-#planner .game-stages span svg {
-  width: 14px;
-  height: 14px;
-  stroke-width: 2.5;
+#planner .first-game .intro-dismiss:hover {
+  background: #041225;
 }
-#planner .game-stages [aria-current] span {
-  background: var(--accent);
-  color: var(--surface);
+#planner .intro-body {
+  padding: 12px 14px;
 }
-#planner .game-stages [aria-current] ~ li span {
+#planner .first-game img ~ .intro-body {
+  margin-top: -30px;
+  position: relative;
+}
+#planner .intro-body h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-right: 24px;
+  font: var(--type-item);
+}
+#planner .first-game[data-stage="idea"] h2 {
+  font: var(--type-section);
+  letter-spacing: -0.4px;
+}
+#planner .intro-body h2 svg {
+  color: var(--accent);
+}
+#planner .first-game[data-stage="brief"] h2 svg {
+  color: var(--complete);
+}
+#planner .intro-body p {
+  max-height: 5lh;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin-top: 8px;
+  font: var(--type-body);
+  color: var(--dim);
+}
+#planner .intro-body button {
+  margin-top: 8px;
+  color: var(--accent);
+  padding: 4px 0;
+}
+#planner .intro-body button:hover {
   background: transparent;
-  box-shadow: inset 0 0 0 1px #ffffff38;
-  color: inherit;
+  color: white;
 }
-#planner .game-stages li:has(~ [aria-current])::before,
-#planner .game-stages li[aria-current]::before {
-  background: var(--accent);
+#planner .intro-body button svg {
+  transition: transform var(--motion-fast) var(--ease-out);
 }
-#planner
-  .rail-scroll:has(.builds:not([hidden]), .worker-toggle[aria-expanded="true"])
-  .game-stages
-  li:not([aria-current]),
-#planner
-  .rail-scroll:has(.builds:not([hidden]), .worker-toggle[aria-expanded="true"])
-  .game-stages
-  li::before {
+#planner .intro-body button:hover svg {
+  transform: translateX(3px);
+}
+#planner:has(.starters) .intro-body button,
+#planner .rail-scroll:has(.worker-toggle[aria-expanded="true"], .builds:not([hidden])) .first-game {
   display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .intro-body,
+  #planner .intro-body p {
+    animation: banana-enter var(--motion-panel) var(--ease-out);
+  }
 }
 #planner .idea-card .build-tools {
   grid-column: 1 / -1;

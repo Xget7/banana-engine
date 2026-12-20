@@ -189,6 +189,60 @@
 #planner form:not(.below):not(:has(.lift)) .chat-popover {
   bottom: calc(100% + 22px);
 }
+#planner:not(.folded):has(.first-game) .chat-drag .idea-picker[aria-expanded="false"] {
+  display: none;
+}
+#planner .idea-picker svg {
+  color: var(--accent);
+}
+#planner form:has(.starters) {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px #00c8ff1c,
+    var(--shadow);
+}
+#planner .starters {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  backdrop-filter: none;
+  overflow: auto;
+}
+#planner .starters button {
+  background: #111926f5;
+  color: white;
+  font: var(--type-tag);
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 18px;
+  box-shadow: 0 2px 10px #0003;
+}
+#planner .starters button:hover {
+  background: var(--build-blue);
+}
+#planner .starters svg {
+  color: var(--accent);
+}
+#planner .starters button:hover svg {
+  color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .starters button {
+    animation: banana-enter var(--motion-panel) var(--ease-out) backwards;
+  }
+  #planner .starters button:nth-child(2) {
+    animation-delay: 50ms;
+  }
+  #planner .starters button:nth-child(3) {
+    animation-delay: 100ms;
+  }
+}
 #planner .add-menu {
   width: min(200px, 100%);
   gap: 4px;

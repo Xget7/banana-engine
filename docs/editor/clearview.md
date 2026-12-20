@@ -29,14 +29,19 @@ Reloading the tab keeps the latest brief and clears the conversation, unsent tex
 
 ## Workspace
 
-The left sidebar tracks four stages of game creation.
-**Share your idea** covers the first message.
-**Define gameplay** stays active through follow-up questions and suggestions.
-An idea that already describes a playable moment can go straight to **Review your brief**.
+**Your first game** opens with an illustrated invitation in the sidebar.
+**Start in chat** focuses the composer and offers three ideas when the draft is empty.
+Choosing an idea fills the draft for editing.
+Only sending it starts the interview.
+Typing an original idea closes the suggestions.
+With the sidebar folded or the tutorial dismissed, **Ideas** opens the same choices in chat.
+
+**Your game so far** shows the current brief as the Interviewer asks about gameplay.
+An idea that already describes a playable moment can go straight to **Your first brief**.
 **Open build tools** focuses the build command without sending it.
-**Build** means the tools are available.
-The Active list shows any actual construction.
-Expanding Robots or displaying builds reduces the list of stages to the current one.
+Opening the tools or dismissing the tutorial hides it for the rest of the tab.
+The Active list shows actual construction.
+Expanding Robots or displaying builds makes room for the work by hiding the tutorial.
 The Game Interviewer’s own status stays beside its portrait.
 Each job released by an [attached coordinator](../../player/README.md#optional-ai-control-adapter) groups the robots working on its tasks.
 **Open card** shows a robot’s goal and questions.
@@ -121,6 +126,18 @@ The browser placement check initially missed the ground at every sampled point.
 The default package directory contained fonts and no camera CoreScripts.
 With the [complete local packages](../contributing/testing.md#web-test-inputs) and cached relay responses, the same test passed single and paired placement.
 Verify the package source before changing camera or ray calculations.
+
+## 20 December 2026 | Can the first action teach the chat?
+
+BE-550 replaced the numbered stages with one illustrated invitation.
+[Sweat’s missions](https://dribbble.com/shots/23505298-Onboarding-Missions-System) informed the visual hierarchy.
+[Roblox’s contextual tutorials](https://create.roblox.com/docs/production/game-design/onboarding-techniques) informed the choice to practice in the real composer.
+The [workspace test](../../player/tests/workspace.mjs) selected an idea, tried an original draft and dismissed the tutorial without an interview request or a saved brief.
+At 320 pixels wide all three choices fit above the input.
+The first visual review found a repeated start action and a clipped preview.
+The invitation now hides its action while choices are visible, and longer previews scroll.
+The [interview test](../../player/tests/interview.mjs) used simulated replies and the [build test](../../player/tests/builds.mjs) used local jobs.
+In a creator trial, watch whether people edit a suggestion before sending and recognize when the brief is ready.
 
 ## 20 December 2026 | Can the creator tell when building starts?
 

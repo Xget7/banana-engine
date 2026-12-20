@@ -29,13 +29,13 @@ const tab = await openTab({
 });
 const { read, until, send } = tab;
 const click = (s) => read('el(' + JSON.stringify(s) + ').click()');
-async function checkStage(expected) {
-  assert.deepEqual(
-    await read(
-      `Array.from(el('aside .game-stages').querySelectorAll('li[aria-current="step"]'), item=>item.dataset.stage)`,
-    ),
-    [expected],
-  );
+async function checkStage(expected, brief) {
+  if (expected === null) assert.equal(await read("el('.first-game')"), null);
+  else assert.equal(await read("el('aside .first-game')?.dataset.stage"), expected);
+  if (brief) {
+    assert((await read("el('aside .first-game').textContent")).includes(brief));
+    assert.equal(await read(`el('aside .first-game img[src="x"]')`), null);
+  }
   assert.equal(await read("el('.roster').childElementCount"), 0);
   assert(await read("requests.every(r=>r.action==='open'||r.action==='reply')"));
 }
@@ -174,14 +174,11 @@ try {
   await tab.playable();
   assert.equal(await read('requests.length'), 0);
   assert.equal(await read("el('form').dataset.interview"), 'idea');
-  await fits('aside .game-stages');
-  assert.deepEqual(
-    await read(
-      "Array.from(el('aside .game-stages').querySelectorAll('li'), item=>item.dataset.stage)",
-    ),
-    ['idea', 'define', 'brief', 'build'],
-  );
   await checkStage('idea');
+  assert(await read("!el('aside .game-stages, aside .first-game ol')"));
+  assert(await read(`!!el('aside .first-game button[data-do="interview"]')`));
+  await until("el('aside .first-game img')?.naturalWidth>0", 'onboarding image');
+  await fits('aside .first-game');
   assert.ok(
     await read("el('input').hidden && !el('textarea').hidden && !el('.idea-close, .idea-new')"),
   );
@@ -293,7 +290,7 @@ try {
     { action: 'open' },
     { action: 'reply', message: 'Build a bench', previous: null },
   ]);
-  await checkStage('define');
+  await checkStage('define', 'Build a bench');
   assert.equal(await read("el('.build-tools')"), null);
   assert.equal(await read("el('form').dataset.interview"), 'question');
   assert(await read("el('.go').disabled"));
@@ -337,6 +334,7 @@ try {
     );
   const message = 'A park game. ' + 'long answer '.repeat(100).trim();
   await turn(message);
+  await checkStage('define', 'A park <img src=x>');
   assert.equal(await read('requests.at(-1).message'), message);
   assert.equal(await read("el('.idea-brief')"), null);
   assert.equal(
@@ -454,7 +452,7 @@ try {
   assert.equal(await read("el('.idea-brief img')"), null);
   assert.equal(await read("el('.idea-brief').textContent"), 'A park <img src=x>');
   await click('.idea-undo');
-  await checkStage('define');
+  await checkStage('define', 'A park <img src=x>');
   assert.equal(await read("el('.idea-example').open"), false);
   await turn('Build a bench');
   assert.equal(await read("el('.idea-example')"), null);
@@ -549,7 +547,7 @@ try {
   assert.equal(await read('requests.length'), requestsBeforeBuild);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert.equal(await read("el('input').hidden"), false);
-  await checkStage('build');
+  await checkStage(null);
   await emptyDraft();
   await click('[data-do=menu]');
   await click('[data-do=pick][data-kind=tree]');
@@ -567,19 +565,22 @@ try {
   await canSend();
   await click('.go');
   await until("el('textarea').value==='A mall obby' && !el('textarea').readOnly", 'unsent idea');
+  assert.equal(await read("el('.idea-heading').textContent"), 'Game brief');
+  await checkStage(null);
   assert.deepEqual(await read('requests.at(-1)'), { action: 'open' });
   await click('.idea-close');
   await send('Page.reload', {});
   await until("window.el && el('.idea-toggle')?.textContent==='Game brief'", 'brief after reload');
   await tab.playable();
-  await checkStage('build');
+  await checkStage(null);
   assert(await read("!el('.lift') || el('.lift').disabled"));
   await read('window.manual=true');
   await click('.idea-toggle');
   await until("el('textarea').value==='A shared park'", 'manual editor');
+  await checkStage(null);
   await turn('Edited locally');
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'Edited locally');
-  await checkStage('build');
+  await checkStage(null);
   await read("sessionStorage.removeItem('banana.game-brief.v1')");
   await send('Page.reload', {});
   await until("window.el && el('form')?.dataset.interview==='idea'", 'new interview');
@@ -589,7 +590,7 @@ try {
   assert.deepEqual(await read('requests'), [{ action: 'open' }]);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'Build a bench');
   assert.ok(await read("el('textarea').hidden && !el('input').hidden"));
-  await checkStage('build');
+  await checkStage(null);
   assert.deepEqual(tab.complaints, []);
   console.log(
     'PASS send states, Plus, Visuals, animation and effect previews, reduced motion, conversation history, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths and auto-save',

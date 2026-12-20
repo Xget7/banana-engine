@@ -396,29 +396,74 @@ function Profile({ ref }) {
   );
 }
 
-const milestones = [
-  ['idea', 'Share your idea'],
-  ['define', 'Define gameplay'],
-  ['brief', 'Review your brief'],
-  ['build', 'Build'],
+const starters = [
+  [
+    'layers',
+    'Sky island obby',
+    'Players leap between floating islands to reach the flag before the path falls away.',
+  ],
+  [
+    'tree',
+    'Garden tycoon',
+    'Players sell flowers and spend the coins on new seeds for their garden.',
+  ],
+  [
+    'gameplay',
+    'Co-op escape',
+    'Two players take turns holding doors open to escape a sinking ship.',
+  ],
 ];
 
-function GameStages({ stage }) {
-  const current = milestones.findIndex(([id]) => id === stage);
+const introKey = 'banana.first-game.v1';
+
+function FirstGame({ stage, brief, composer }) {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return !!sessionStorage.getItem(introKey);
+    } catch {
+      return false;
+    }
+  });
+  function dismiss() {
+    setHidden(true);
+    try {
+      sessionStorage.setItem(introKey, 'closed');
+    } catch {
+      return;
+    }
+  }
+  useEffect(() => {
+    if (stage === 'build' && !hidden) dismiss();
+  }, [stage, hidden]);
+
+  if (hidden || stage === 'build') return null;
+  const opening = stage === 'idea';
+  const review = stage === 'brief';
   return (
-    <ol className="game-stages" aria-label="Game creation" aria-live="polite" aria-atomic="true">
-      {milestones.map(([id, label], index) => (
-        <li key={id} data-stage={id} aria-current={index === current ? 'step' : undefined}>
-          <span aria-hidden="true">{index < current ? <Icon name="check" /> : index + 1}</span>
-          {label}
-        </li>
-      ))}
-    </ol>
+    <section className="first-game" data-stage={stage} aria-label="First game">
+      {opening && <img src="./first-game.png" alt="" draggable={false} />}
+      <Action name="close" label="Dismiss tutorial" className="intro-dismiss" onClick={dismiss} />
+      <div className="intro-body" key={stage}>
+        <h2>
+          {!opening && <Icon name={review ? 'check' : 'spark'} />}
+          {opening ? 'Your first game' : review ? 'Your first brief' : 'Your game so far'}
+        </h2>
+        {!opening && brief && (
+          <p dir="auto" key={brief}>
+            {brief}
+          </p>
+        )}
+        <button type="button" data-do="interview" onClick={() => composer.current?.offerIdeas()}>
+          {opening ? 'Start in chat' : review ? 'Review in chat' : 'Continue in chat'}
+          <Icon name="right" />
+        </button>
+      </div>
+    </section>
   );
 }
 
 // The build controller owns live rows, job details, sound and placement.
-function ProjectRail({ player, brief, stage, freeze, localWorld }) {
+function ProjectRail({ player, brief, children, freeze, localWorld }) {
   const [frozen, setFrozen] = useState(false);
   const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
   const menu = useRef(null);
@@ -442,7 +487,7 @@ function ProjectRail({ player, brief, stage, freeze, localWorld }) {
           <strong>Banana</strong>
         </header>
         <div className="rail-scroll">
-          <GameStages stage={stage} />
+          {children}
           <section className="workflow" aria-label="Workflow">
             <Workers />
           </section>
@@ -890,7 +935,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
         if (event.key !== 'Escape') return;
         (active ? answer : input).current.focus({ preventScroll: true });
       } else if (
-        event.target.closest('.chat-popover,.visuals,.chat-stack,.chat-plus') ||
+        event.target.closest('.chat-popover,.visuals,.chat-stack,.chat-plus,.idea-picker') ||
         (popup === 'history' && event.target.closest('#planner .prompt'))
       )
         return;
@@ -1044,7 +1089,19 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
     submit,
     leave,
     open,
+    offerIdeas() {
+      if (!card && !busy && !answer.current.value.trim()) setPopup('ideas');
+    },
   }));
+  function insertStarter(idea) {
+    const field = answer.current;
+    if (!field.value.trim() && !busy && !card) {
+      field.value = idea;
+      syncSend();
+    }
+    setPopup(null);
+    field.focus({ preventScroll: true });
+  }
   function undo() {
     if (!history.current.length) return;
     show(history.current.pop());
@@ -1155,7 +1212,10 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
           />
           <textarea
             ref={answer}
-            onInput={syncSend}
+            onInput={() => {
+              if (popup === 'ideas') setPopup(null);
+              syncSend();
+            }}
             hidden={!active}
             rows={1}
             maxLength={editing ? 2000 : 6000}
@@ -1218,6 +1278,29 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
             )}
             Visuals
           </button>
+          {!hasInput && (
+            <button
+              type="button"
+              className="idea-picker"
+              aria-expanded={popup === 'ideas'}
+              onClick={() => {
+                flip('ideas');
+                answer.current.focus({ preventScroll: true });
+              }}
+            >
+              <Icon name={popup === 'ideas' ? 'close' : 'spark'} /> Ideas
+            </button>
+          )}
+          {popup === 'ideas' && (
+            <section className="starters chat-popover" aria-label="Starter ideas">
+              {starters.map(([icon, label, idea]) => (
+                <button type="button" key={label} onClick={() => insertStarter(idea)}>
+                  <Icon name={icon} />
+                  {label}
+                </button>
+              ))}
+            </section>
+          )}
           <button type="button" className="chat-grip" aria-label="Move interview">
             <Icon name="grip" />
           </button>
@@ -1258,13 +1341,9 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
   const stage = !card ? 'idea' : card.move !== 'sketch' ? 'define' : expanded ? 'brief' : 'build';
   return (
     <>
-      <ProjectRail
-        player={player}
-        brief={card?.brief}
-        stage={stage}
-        freeze={freeze}
-        localWorld={localWorld}
-      />
+      <ProjectRail player={player} brief={card?.brief} freeze={freeze} localWorld={localWorld}>
+        <FirstGame stage={stage} brief={card?.brief} composer={composer} />
+      </ProjectRail>
       <Composer
         ref={composer}
         beforeOpen={beforeOpen}

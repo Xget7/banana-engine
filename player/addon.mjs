@@ -24,6 +24,7 @@ export default async function bananaEngine({ manual, world }) {
     files: [
       'banana.svg',
       'robots.png',
+      'first-game.png',
       'feedback.js',
       'ticket-model.js',
       'quests/types.js',

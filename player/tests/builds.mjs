@@ -20,6 +20,7 @@ const count = async (status, n) =>
   );
 try {
   await tab.playable();
+  assert.equal(await read('document.querySelector("#planner .first-game")'), null);
   assert.equal(await read('document.querySelectorAll("#planner .roster button").length'), 0);
   assert.equal(await read('document.querySelector("#planner select")'), null);
   assert.equal(await read('document.querySelector("#planner .ai")'), null);
@@ -37,12 +38,7 @@ try {
     'document.querySelector("#planner input").value="Build a tree and a bench";document.querySelector("#planner form").requestSubmit()',
   );
   await count('building', 2);
-  assert.deepEqual(
-    await read(
-      `Array.from(document.querySelectorAll('#planner aside .game-stages li[aria-current="step"]'), item=>item.dataset.stage)`,
-    ),
-    ['build'],
-  );
+  assert.equal(await read('document.querySelector("#planner .first-game")'), null);
   await press('all');
   await until('document.querySelector(".count").textContent==="All paused"', 'paused');
   await press('all');
