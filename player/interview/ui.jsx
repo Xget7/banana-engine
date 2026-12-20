@@ -455,8 +455,9 @@ function FirstGame({ stage, brief, composer }) {
         )}
         <button type="button" data-do="interview" onClick={() => composer.current?.offerIdeas()}>
           {opening ? 'Start in chat' : review ? 'Review in chat' : 'Continue in chat'}
-          <Icon name="right" />
+          {!opening && <Icon name="right" />}
         </button>
+        {opening && <Icon name="send" />}
       </div>
     </section>
   );
@@ -906,6 +907,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
   const [hasInput, setHasInput] = useState(false);
   const [live, setLive] = useState(false),
     [editing, setEditing] = useState(false);
+  const sendFailure = card ? 'Couldn’t send your answer.' : 'Couldn’t send your idea.';
   const [issue, setIssue] = useState(''),
     [busy, setBusy] = useState(false);
   const pending = useRef(null),
@@ -1046,7 +1048,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
         answer.current.value ||= card?.brief || '';
       } else if (error.message === 'busy') setIssue('Another interview turn is running.');
       else if (error.message === 'limit') setIssue('This session reached its interview limit.');
-      else setIssue('Couldn’t reach the Interviewer. Your answer is still here.');
+      else setIssue(sendFailure);
     } finally {
       if (pending.current === current) {
         pending.current = null;
@@ -1097,6 +1099,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
     const field = answer.current;
     if (!field.value.trim() && !busy && !card) {
       field.value = idea;
+      if (issue === sendFailure) setIssue('');
       syncSend();
     }
     setPopup(null);
@@ -1136,7 +1139,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
       <output aria-live="polite" />
       <section className="idea-card" aria-label="Game idea" hidden={!active}>
         <div ref={panel} className="idea-copy" aria-live="polite">
-          <h2 className="idea-heading">
+          <h2 className="idea-heading" hidden={!card && !!issue}>
             <button type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home">
               {title}
             </button>
@@ -1170,7 +1173,12 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
               Open build tools <Icon name="right" />
             </button>
           )}
-          {issue && <p role="alert">{issue}</p>}
+          {issue && (
+            <p role="alert">
+              <Icon name="alert" />
+              {issue}
+            </p>
+          )}
         </div>
         <div className="idea-actions">
           {!busy && !editing && history.current.length > 0 && (
@@ -1214,6 +1222,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
             ref={answer}
             onInput={() => {
               if (popup === 'ideas') setPopup(null);
+              if (issue === sendFailure) setIssue('');
               syncSend();
             }}
             hidden={!active}

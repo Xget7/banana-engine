@@ -21,7 +21,8 @@ let tab;
 try {
   const root = new URL('../', import.meta.url);
   for (const name of readdirSync(root)) {
-    if (/\.(luau|css|js|html|svg)$/.test(name)) symlinkSync(new URL(name, root), join(dir, name));
+    if (/\.(luau|css|js|html|svg|png)$/.test(name))
+      symlinkSync(new URL(name, root), join(dir, name));
   }
   symlinkSync(new URL('quests', root), join(dir, 'quests'));
   symlinkSync(new URL('test-addon.mjs', import.meta.url), join(dir, 'addon.mjs'));
@@ -103,13 +104,27 @@ try {
     };
     await seen('slot 1 Lantern');
     await wait(750);
-    await key('Digit1', '1', 49);
+    const slot = await read('({x:innerWidth/2,y:innerHeight-63})');
+    assert(
+      await read(
+        "document.querySelector('#planner form').getBoundingClientRect().bottom > innerHeight-63",
+      ),
+    );
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, ...slot, button: 'left', clickCount: 1 });
+      await wait(120);
+    }
     await seen('held 1');
     await use();
     await seen('note Lantern on');
     assert(!(await read('lines.some(s=>s.includes("slot 2 Beacon"))')), 'Beacon claimed early');
     await key('KeyE', 'e', 69);
     await seen('slot 2 Beacon');
+    await until(
+      `[-32,32].every(dx=>document.elementFromPoint(innerWidth/2+dx,innerHeight-63)===document.querySelector('canvas')) &&
+        !!document.elementFromPoint(innerWidth/2,innerHeight-63)?.closest('#planner form')`,
+      'two foreground slots with a clickable gap between them',
+    );
     await use();
     await seen('note Beacon on');
     await key('Digit2', '2', 50);

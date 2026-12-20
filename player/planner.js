@@ -60,6 +60,8 @@ function moveComposer(root, onImmersive) {
     const left = clamp(x, 18, innerWidth - w - 12),
       top = clamp(y, 36, innerHeight - h - 12);
     Object.assign(bar.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto' });
+    bar.style.setProperty('--hotbar-x', innerWidth / 2 - left + 'px');
+    bar.style.setProperty('--hotbar-y', innerHeight - top + 'px');
     const above = top - 44;
     const below = innerHeight - top - h - 18;
     bar.classList.toggle('below', below > above);
@@ -71,6 +73,8 @@ function moveComposer(root, onImmersive) {
     xy = null;
     for (const key of ['left', 'top', 'right', 'bottom']) bar.style[key] = '';
     bar.style.removeProperty('--gallery-room');
+    bar.style.removeProperty('--hotbar-x');
+    bar.style.removeProperty('--hotbar-y');
     bar.classList.remove('below');
     fit();
   }
@@ -195,6 +199,7 @@ export const paths = {
     'M8 6h8c3 0 4 2 5 6l1 5c.5 3-2 4-4 2l-3-3H9l-3 3c-2 2-4.5 1-4-2l1-5c1-4 2-6 5-6Zm-2 5h4m-2-2v4m7-1h.2m2-2h.2',
   vfx: 'm10 3 2 7 7 2-7 2-2 7-2-7-7-2 7-2zM19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5',
   refresh: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6',
+  alert: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7.5V13m0 3.5h.01',
 
   idea: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4',
   undo: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2',

@@ -18,7 +18,7 @@ const tab = await openTab({
    if(request.message==='wait'){
      return new Promise(resolve=>{window.release=()=>resolve(Response.json({move:'sketch',brief:'late',reply:''}))});
    }
-   if(request.message==='fail')return Response.json({}, {status:502});
+   if(window.failReply||request.message==='fail')return Response.json({}, {status:502});
    if(request.previous)return Response.json({move:'sketch',brief:'Build a bench',reply:''});
    if(request.message==='Build a bench')return Response.json({move:'ask',brief:'Build a bench',reply:'What can players do at the bench?',description:'How players use it will shape where it belongs and what happens when they sit down.'});
    return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What should players get to try when they first enter the park?',description:'That first activity decides where players arrive and what they see as soon as they step into the park.',example:'Players hop on a bike and race to the fountain.'});
@@ -75,6 +75,22 @@ async function fits(selector) {
   }`,
     selector + ' fits the viewport',
     3000,
+  );
+}
+async function failedIdeaLayout() {
+  await fits('form');
+  assert.equal(await read("el('textarea').value"), 'Build a bench');
+  assert.equal(await read("el('.idea-copy [role=alert]').innerText"), 'Couldn’t send your idea.');
+  assert(
+    await read(`{
+      const alert=el('.idea-copy [role=alert]'), field=el('.prompt').getBoundingClientRect();
+      const tools=el('.chat-drag').getBoundingClientRect();
+      !el('.idea-heading').offsetHeight && alert.clientHeight>0 && alert.scrollHeight<=alert.clientHeight &&
+        alert.getBoundingClientRect().bottom+10<=field.top && field.bottom+10<=tools.top &&
+        tools.height>0 && tools.bottom<=el('form').getBoundingClientRect().bottom &&
+        document.elementFromPoint(innerWidth/2,innerHeight-63)===document.querySelector('canvas')
+    }`),
+    'only the error appears above the answer, with space between the answer and toolbar',
   );
 }
 async function add(label) {
@@ -285,9 +301,28 @@ try {
   await send('Page.reload', {});
   await until("window.el && el('form')?.dataset.interview==='idea'", 'reset');
   await tab.playable();
+  await read('window.failReply=true');
   await turn('Build a bench');
+  await until("el('form').dataset.interview==='error'", 'failed idea');
+  await canSend();
+  await failedIdeaLayout();
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 320,
+    height: 568,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await until("document.querySelector('#planner').classList.contains('folded')", 'narrow error');
+  await failedIdeaLayout();
+  await read('window.failReply=false');
+  await click('.go');
+  await until("el('form').dataset.interview==='question'", 'retry the original idea');
+  assert.equal(await read("el('.idea-copy [role=alert]')"), null);
+  await send('Emulation.clearDeviceMetricsOverride', {});
+  await until("!document.querySelector('#planner').classList.contains('folded')", 'desktop reply');
   assert.deepEqual(await read('requests'), [
     { action: 'open' },
+    { action: 'reply', message: 'Build a bench', previous: null },
     { action: 'reply', message: 'Build a bench', previous: null },
   ]);
   await checkStage('define', 'Build a bench');
@@ -428,7 +463,7 @@ try {
       `{
         const bounds=selector=>el(selector).getBoundingClientRect();
         const details=bounds('.idea-details'), reply=bounds('.prompt');
-        details.height>0 && details.bottom<=reply.top &&
+        details.height>0 && details.bottom<=reply.top && reply.bottom<=innerHeight-65 &&
           el('.idea-example summary').offsetHeight>=44 &&
           bounds('.chat-avatar').right<=bounds('.idea-actions').left &&
           getComputedStyle(el('[data-do="toggle"]')).visibility==='hidden'
@@ -468,10 +503,12 @@ try {
   await turn('A shared park');
   assert.equal(await read('requests.length'), 2);
   await turn('fail');
+  assert.equal(await read("el('.idea-copy [role=alert]').innerText"), 'Couldn’t send your answer.');
   assert.equal(await read("el('textarea').value"), 'fail');
   assert.equal(await read("el('.idea-brief').textContent"), 'A shared park');
   assert(await read("!el('aside .versions, aside .revision')"));
   await draft('wait');
+  assert.equal(await read("el('.idea-copy [role=alert]')"), null);
   await click('.go');
   await until("typeof window.release==='function'", 'follow-up request');
   await click('.idea-close');

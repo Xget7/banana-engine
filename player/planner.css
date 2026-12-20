@@ -177,15 +177,21 @@
   border-radius: 12px;
   background: linear-gradient(120deg, #142c49, #101e34);
 }
+#planner .first-game[data-stage="idea"] {
+  display: grid;
+  background: #111f34 url("./first-game.png") center bottom / cover;
+  clip-path: inset(0 round 12px);
+}
 #planner .first-game img {
   display: block;
   width: 100%;
-  aspect-ratio: 2.3;
+  aspect-ratio: 2.55;
   object-fit: cover;
-  mask-image: linear-gradient(black 60%, transparent);
+  object-position: top;
 }
 #planner .first-game .intro-dismiss {
   position: absolute;
+  z-index: 2;
   top: 8px;
   right: 8px;
   width: 26px;
@@ -193,7 +199,9 @@
   border-radius: 50%;
   padding: 0;
   color: white;
-  background: #0412259c;
+  background: #04122585;
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px #ffffff30;
 }
 #planner .first-game .intro-dismiss:hover {
   background: #041225;
@@ -201,20 +209,12 @@
 #planner .intro-body {
   padding: 12px 14px;
 }
-#planner .first-game img ~ .intro-body {
-  margin-top: -30px;
-  position: relative;
-}
 #planner .intro-body h2 {
   display: flex;
   gap: 8px;
   align-items: center;
   margin-right: 24px;
   font: var(--type-item);
-}
-#planner .first-game[data-stage="idea"] h2 {
-  font: var(--type-section);
-  letter-spacing: -0.4px;
 }
 #planner .intro-body h2 svg {
   color: var(--accent);
@@ -247,12 +247,76 @@
 #planner .intro-body button:hover svg {
   transform: translateX(3px);
 }
+#planner .first-game[data-stage="idea"]::before {
+  content: "";
+  grid-area: 2 / 1;
+  background: #0a182aef;
+  box-shadow: inset 0 1px #ffffff30;
+}
+@supports (backdrop-filter: blur(1px)) {
+  #planner .first-game[data-stage="idea"]::before {
+    background: #061325a8;
+    backdrop-filter: blur(18px) saturate(135%);
+  }
+}
+#planner .first-game[data-stage="idea"] .intro-body {
+  grid-area: 2 / 1;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  gap: 4px 8px;
+  padding: 10px 14px 12px;
+  min-height: 66px;
+}
+#planner .first-game[data-stage="idea"] h2 {
+  margin: 0;
+  font: var(--type-section);
+  letter-spacing: -0.4px;
+}
+#planner .first-game[data-stage="idea"] .intro-body button {
+  margin: 0;
+  padding: 0;
+  justify-self: start;
+  font: var(--type-tag);
+  color: #ffffffdc;
+  transform: none;
+}
+#planner .first-game[data-stage="idea"] .intro-body button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+#planner .first-game[data-stage="idea"] button[data-do]:focus-visible {
+  outline: none;
+}
+#planner .first-game[data-stage="idea"] button:focus-visible::after {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+#planner .intro-body > svg {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  border-radius: 50%;
+  background: white;
+  color: var(--surface);
+  box-shadow: 0 2px 8px #0003;
+  transition: transform var(--motion-fast) var(--ease-out);
+  pointer-events: none;
+}
+#planner .intro-body button:hover + svg {
+  transform: translateX(2px);
+}
+#planner:has(.starters) .intro-body > svg,
 #planner:has(.starters) .intro-body button,
 #planner .rail-scroll:has(.worker-toggle[aria-expanded="true"], .builds:not([hidden])) .first-game {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #planner .intro-body,
+  #planner .first-game:not([data-stage="idea"]) .intro-body,
   #planner .intro-body p {
     animation: banana-enter var(--motion-panel) var(--ease-out);
   }
@@ -894,6 +958,9 @@
   margin-bottom: 6px;
 }
 #planner form {
+  --dock: 60px;
+  --hotbar-x: 50%;
+  --hotbar-y: calc(100% + var(--dock));
   cursor: grab;
   touch-action: none;
   max-width: calc(100vw - 24px);
@@ -901,7 +968,7 @@
   container-type: inline-size;
   inset-inline: 0;
   margin-inline: auto;
-  bottom: clamp(48px, 6.5vh, 72px);
+  bottom: var(--dock);
   width: min(510px, calc(100vw - 36px));
   padding: 8px;
 }
@@ -1353,7 +1420,7 @@ canvas.pointing {
 }
 #planner form.interviewing {
   padding: 12px;
-  max-height: calc(100dvh - 112px);
+  max-height: calc(100dvh - var(--dock) - 36px);
   display: flex;
   flex-direction: column;
 }
@@ -1426,7 +1493,15 @@ canvas.pointing {
   text-wrap: pretty;
 }
 #planner .idea-copy [role="alert"] {
-  color: #ff6400;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: white;
+  font: var(--type-label);
+}
+#planner .idea-copy [role="alert"] svg {
+  margin-top: 2px;
+  color: #ff9900;
 }
 #planner .interviewing .prompt {
   grid-template-columns: minmax(0, 1fr) 32px;
@@ -1467,12 +1542,6 @@ canvas.pointing {
   width: 18px;
   height: 18px;
   stroke-width: 2.3;
-}
-@media (max-height: 460px) {
-  #planner form.interviewing {
-    max-height: calc(100dvh - 36px);
-    bottom: 12px;
-  }
 }
 @container (max-width: 430px) {
   #planner .idea-card {

@@ -41,3 +41,48 @@ player.CharacterAdded:Connect(backpack)
 if player.Character then
   task.spawn(backpack, player.Character)
 end
+
+task.spawn(function()
+  local gui = game:GetService("CoreGui"):WaitForChild("RobloxGui", 30)
+  local pack = gui and gui:WaitForChild("Backpack", 30)
+  local bar = pack and pack:WaitForChild("Hotbar", 30)
+  if not bar then
+    return
+  end
+  local previous
+  local function publish()
+    local slots = {}
+    if pack.Parent and pack.Visible and bar.Visible then
+      for _, slot in bar:GetChildren() do
+        if slot:IsA("TextButton") and slot.Visible then
+          local pos = slot.AbsolutePosition - bar.AbsolutePosition
+          local size = slot.AbsoluteSize
+          table.insert(slots, string.format("%d,%d,%d,%d", pos.X, pos.Y, size.X, size.Y))
+        end
+      end
+    end
+    local bounds = string.format("%d,%d ", bar.AbsoluteSize.X, bar.AbsoluteSize.Y)
+      .. table.concat(slots, " ")
+    if bounds ~= previous then
+      previous = bounds
+      print("CITY_HOTBAR " .. bounds)
+    end
+  end
+  local function watch(slot)
+    if slot:IsA("TextButton") then
+      for _, property in { "Visible", "Position", "Size" } do
+        slot:GetPropertyChangedSignal(property):Connect(publish)
+      end
+      publish()
+    end
+  end
+  bar.ChildAdded:Connect(watch)
+  bar.ChildRemoved:Connect(publish)
+  bar:GetPropertyChangedSignal("Visible"):Connect(publish)
+  bar:GetPropertyChangedSignal("Size"):Connect(publish)
+  pack:GetPropertyChangedSignal("Visible"):Connect(publish)
+  pack.AncestryChanged:Connect(publish)
+  for _, slot in bar:GetChildren() do
+    watch(slot)
+  end
+end)

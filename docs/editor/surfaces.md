@@ -18,7 +18,7 @@
 
 Center the command bar on the **viewport** when the editor opens.
 Give the build grip and submit button equal space so the build field stays centered.
-Leave room below the prompt for the game hotbar.
+Keep visible Backpack slots in front of the composer, including after a drag or resize.
 Keep the upper-right game toolbar and command bar independently movable.
 Preserve the command bar position through immersive mode and reset it on reload.
 
@@ -38,6 +38,10 @@ Use its shared surface in [planner.css](../../player/planner.css) for the compos
 Give the chat a dark gray gradient and a subtle shadow.
 Keep the send button muted while the input is empty.
 On first open, show the game idea question once in the input.
+Keep the first game title and chat action together below the illustration.
+The artwork, title and arrow open the same chat.
+Dismiss has a separate target.
+When sending fails, keep the draft editable and separate the alert, field and toolbar by 12 px.
 Keep **Visuals** separate from the plus menu, which offers **To-do** and **Import 3D**.
 Use a white outlined arrow to toggle this tab’s conversation.
 Use a small player portrait to enter free camera mode.
@@ -61,6 +65,23 @@ Show batch controls only while work can be paused or resumed.
   Support arrow keys and Home on both drag grips.
 - Keep the scene visible while a plan is open.
   Keep the selected build accessible by keyboard.
+
+## 20 December 2026 | Can a creator still select a tool after a failed send?
+
+BE-551 began with a title crossing the illustration and a failed send repeating the opening question.
+Comparing six layouts at sidebar width favored a frosted footer with a single action.
+The [workspace test](../../player/tests/workspace.mjs) checks that the title clears the image and the close button remains independent.
+The [interview test](../../player/tests/interview.mjs) simulates a failed request, resizes to 320 by 568 and retries the unchanged draft.
+
+Reserving space below the composer left the Lantern behind the HUD when the two overlapped.
+The [drag test](../../player/tests/composer.mjs) reproduced that failure by checking which element receives the click.
+The Backpack and world share one canvas, so lifting the entire canvas would obscure the editor.
+The [local client](../../player/arrival.luau) reports visible slot bounds when the Backpack layout changes.
+The [item bridge](../../player/items.js) clips those rectangles out of the composer so the native image and input stay together.
+The [composer](../../player/planner.js) tracks the bottom center of the window during a drag.
+In Banana the 60 px dock intersects the top 5 px of the Lantern slot.
+This covers native hotbar slots in the editor.
+Check the separate inventory window and tooltips independently.
 
 ## 20 December 2026 | Can the picker show what Banana actually renders?
 

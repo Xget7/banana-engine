@@ -36,6 +36,21 @@ try {
   const moved = await box('#planner form');
   console.log('moved', moved.x, moved.y);
   assert(moved.y < 220 && moved.y > 145);
+  const handle = await box('#planner .emblem');
+  const floor = await read('innerHeight - 1');
+  await mouse('mousePressed', handle.x + 16, handle.y + 16, 1);
+  const target = (await read('innerWidth')) / 2 - moved.width / 2 + 24;
+  await mouse('mouseMoved', target, floor, 1);
+  await mouse('mouseReleased', target, floor, 0);
+  const dropped = await box('#planner form');
+  assert(dropped.bottom > floor - 35, 'the composer overlaps the equipped slot');
+  assert(
+    await read(`{
+      const hit = dx => document.elementFromPoint(innerWidth/2+dx, innerHeight-35);
+      hit(0)===document.querySelector('canvas') && !!hit(40)?.closest('#planner form')
+    }`),
+    'the native slot is in front of the HUD and the rest of the composer remains clickable',
+  );
 
   await read('document.querySelector("#planner .immerse").click()');
   await until('document.body.classList.contains("immersive")', 'immersive');
@@ -47,7 +62,7 @@ try {
   await key('F8', 'F8', 119);
   assert.equal((await box('#planner aside')).width, 0);
   await key('F8', 'F8', 119);
-  assert.equal((await box('#planner form')).y, moved.y);
+  assert.equal((await box('#planner form')).y, dropped.y);
   await send('Page.reload', {});
   await wait(900);
   await until('!!document.querySelector("#planner form")', 'planner ready');

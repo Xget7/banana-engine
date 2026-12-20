@@ -85,6 +85,13 @@
   align-items: center;
   gap: 10px;
 }
+#planner .idea-card:has(.idea-heading[hidden]) {
+  padding-top: 4px;
+  margin-bottom: 12px;
+}
+#planner form[data-interview="error"] .chat-drag {
+  margin-top: 12px;
+}
 #planner .chat-drag button {
   background: #ffffff12;
   border: 1px solid #ffffff1c;
@@ -162,6 +169,9 @@
   background: #383b41;
 }
 @media (max-width: 584px) {
+  #planner.folded [data-do="toggle"] {
+    top: 72px;
+  }
   #planner.folded:has(.chat-popover, .interviewing .idea-details) [data-do="toggle"] {
     visibility: hidden;
   }
@@ -523,7 +533,6 @@
 }
 @media (max-height: 460px) {
   #planner form.interviewing:has(.idea-details) {
-    max-height: calc(100dvh - 60px);
     padding-block: 6px;
     --portrait-top: 14px;
   }

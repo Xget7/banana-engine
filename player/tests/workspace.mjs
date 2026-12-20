@@ -58,7 +58,23 @@ async function key(code, windowsVirtualKeyCode) {
 async function tryIntro() {
   const start = '.first-game [data-do=interview]';
   const focused = "document.activeElement===el('form textarea')";
-  await click(start);
+  assert(
+    await read(`{
+      const box=s=>el(s).getBoundingClientRect();
+      const actionAt=s=>{
+        const b=box(s);
+        return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)?.closest('button')
+      };
+      box('.intro-body h2').top >= box('.first-game img').bottom+8 &&
+        box('.intro-body button').top >= box('.intro-body h2').bottom &&
+        ['.first-game img','.intro-body h2','.intro-body > svg'].every(s=>actionAt(s)===el('${start}')) &&
+        actionAt('.intro-dismiss')===el('.intro-dismiss')
+    }`),
+    'the title clears the artwork and the image, text and arrow open chat independently of dismiss',
+  );
+  const art = await center('.first-game img');
+  await mouse('mousePressed', art, 1);
+  await mouse('mouseReleased', art, 0);
   await until("!!el('.starters') && " + focused, 'starter ideas beside a focused composer');
   assert.equal(await read("el('.starters').childElementCount"), 3);
   assert.equal(await read("el('.intro-body button').offsetWidth"), 0);
