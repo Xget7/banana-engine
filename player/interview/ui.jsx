@@ -1014,7 +1014,10 @@ function Composer({ ref, beforeOpen, record }) {
       logTurn(message);
       const stored = update(asSketch(message));
       if (!live && stored) leave();
-    } else send({ action: 'reply', previous: card, message });
+    } else {
+      const previous = card && { brief: card.brief, move: card.move, reply: card.reply };
+      send({ action: 'reply', previous, message });
+    }
   }
   useImperativeHandle(ref, () => ({
     active,
@@ -1066,6 +1069,14 @@ function Composer({ ref, beforeOpen, record }) {
             <p className="idea-description">{description}</p>
           ) : (
             !editing && !busy && card?.brief && <p className="idea-brief">{card.brief}</p>
+          )}
+          {active && asking && card.example && (
+            <details className="idea-example" key={card.reply}>
+              <summary>
+                Example <Icon name="right" />
+              </summary>
+              <p dir="auto">{card.example}</p>
+            </details>
           )}
           {issue && <p role="alert">{issue}</p>}
         </div>

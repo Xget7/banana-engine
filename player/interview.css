@@ -1,6 +1,47 @@
 #planner .idea-actions:empty {
   display: none;
 }
+#planner .idea-example {
+  grid-column: 1 / -1;
+  min-height: 0;
+  max-height: min(160px, 24dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#planner .idea-example summary {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  min-height: 24px;
+  color: var(--dim);
+  font: var(--type-tag);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+#planner .idea-example summary::-webkit-details-marker {
+  display: none;
+}
+#planner .idea-example summary:hover,
+#planner .idea-example[open] summary {
+  color: white;
+}
+#planner .idea-example svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+#planner .idea-example[open] svg {
+  transform: rotate(90deg);
+}
+#planner .idea-example p {
+  margin-top: 4px;
+  border-inline-start: 2px solid #ffffff52;
+  padding-inline-start: 10px;
+  color: white;
+}
 #planner form[data-opening="true"] .idea-card {
   display: none;
 }

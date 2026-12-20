@@ -21,7 +21,7 @@ const tab = await openTab({
    if(request.message==='fail')return Response.json({}, {status:502});
    if(request.previous)return Response.json({move:'sketch',brief:'Build a bench',reply:''});
    if(request.message==='Build a bench')return Response.json({move:'ask',brief:'Build a bench',reply:'What can players do at the bench?',description:'How players use it will shape where it belongs and what happens when they sit down.'});
-   return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What should players get to try when they first enter the park?',description:'That first activity decides where players arrive and what they see as soon as they step into the park.'});
+   return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What should players get to try when they first enter the park?',description:'That first activity decides where players arrive and what they see as soon as they step into the park.',example:'Players hop on a bike and race to the fountain.'});
  };
  window.el=selector=>document.querySelector('#planner '+selector);
  `,
@@ -362,13 +362,37 @@ try {
   );
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');
   await hierarchy();
+  assert.equal(await read("el('.idea-example').open"), false);
+  await draft('My own park');
+  await read("el('.idea-example summary').focus()");
+  for (const type of ['keyDown', 'keyUp'])
+    await send('Input.dispatchKeyEvent', {
+      type,
+      key: 'Enter',
+      code: 'Enter',
+      windowsVirtualKeyCode: 13,
+      text: type === 'keyDown' ? '\r' : '',
+    });
+  await until("el('.idea-example').open", 'example opens by keyboard', 2000);
+  assert.equal(
+    await read("el('.idea-example p').innerText"),
+    'Players hop on a bike and race to the fountain.',
+  );
+  assert.equal(await read("el('textarea').value"), 'My own park');
+  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');
+  assert.equal(await read('requests.length'), 1);
   await turn('skip');
   assert.equal(await read("el('.idea-heading').textContent"), 'Game brief');
   assert.equal(await read("el('.idea-description')"), null);
+  assert.equal(await read("el('.idea-example')"), null);
   assert.equal(await read("el('.idea-brief img')"), null);
   assert.equal(await read("el('.idea-brief').textContent"), 'A park <img src=x>');
   await click('.idea-undo');
+  assert.equal(await read("el('.idea-example').open"), false);
   await turn('Build a bench');
+  assert.equal(await read("el('.idea-example')"), null);
+  assert.equal(await read("'example' in requests.at(-1).previous"), false);
+  assert.ok(!(await read("JSON.stringify(requests).includes('bike')")));
   assert.equal(
     await read('requests.at(-1).previous.reply'),
     'What should players get to try when they first enter the park?',
@@ -408,7 +432,7 @@ try {
     await chatLayout();
     const history = await read("el('.chat-history').innerText");
     assert(history.includes(message));
-    assert.doesNotMatch(history, /\b(?:wait|fail|late)\b/);
+    assert.doesNotMatch(history, /\b(?:wait|fail|late|bike)\b/);
     assert(
       await read(`{
       const panel=el('.chat-history');

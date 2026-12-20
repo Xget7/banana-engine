@@ -17,6 +17,8 @@ A selection inserts its name at the cursor and leaves the draft unsent.
 The plus menu and sidebar offer **To-do** for the task board and **Import 3D** for the [Studio model importer](studio-models.md).
 The arrow above the conversation shows or hides earlier messages without changing the draft.
 The latest question stays above the outlined reply field.
+**Example** reveals one possible answer when the Interviewer supplies one.
+It leaves the draft and game brief untouched.
 The two smaller arrows jump to the first or latest message in a long conversation.
 
 **Game brief** reopens the interview when a brief is available.
@@ -110,6 +112,17 @@ The browser placement check initially missed the ground at every sampled point.
 The default package directory contained fonts and no camera CoreScripts.
 With the [complete local packages](../contributing/testing.md#web-test-inputs) and cached relay responses, the same test passed single and paired placement.
 Verify the package source before changing camera or ray calculations.
+
+## 20 December 2026 | Does revealing an answer change the game idea?
+
+BE-517 adds a closed disclosure to [the active question](../../player/interview/ui.jsx).
+The [interview test](../../player/tests/interview.mjs) opened it by keyboard after typing a different answer.
+The text remained editable and the sample stayed out of the saved brief, visible history and next request.
+The control disappeared on a sketch and returned closed on undo.
+We also checked a simulated tycoon question at 320 by 568.
+The example and draft were both visible.
+These checks used synthetic cards.
+The next check is to inspect a generated example alongside a creator’s own answer.
 
 ## 19 December 2026 | Can the interview share the build controls?
 
