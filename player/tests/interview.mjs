@@ -283,6 +283,8 @@ try {
   const history = await read("el('.chat-history').innerText");
   assert.equal(history.trim(), 'Build a bench');
   assert.equal(await read("el('.idea-heading').innerText"), 'What can players do at the bench?');
+  assert.equal(await read("el('.idea-context').open"), false);
+  assert.equal(await read("el('.idea-example')"), null);
   assert(
     await read(
       "getComputedStyle(el('.prompt')).borderStyle==='solid' && parseFloat(getComputedStyle(el('.prompt')).borderWidth)>=1",
@@ -361,9 +363,12 @@ try {
     ['Undo', 'Edit brief', 'Close'],
   );
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');
+  assert.equal(await read("el('.idea-details [open]')"), null);
+  await draft('My own park');
+  await click('.idea-context summary');
+  await until("el('.idea-context').open", 'show question context');
   await hierarchy();
   assert.equal(await read("el('.idea-example').open"), false);
-  await draft('My own park');
   await read("el('.idea-example summary').focus()");
   for (const type of ['keyDown', 'keyUp'])
     await send('Input.dispatchKeyEvent', {
@@ -377,6 +382,44 @@ try {
   assert.equal(
     await read("el('.idea-example p').innerText"),
     'Players hop on a bike and race to the fountain.',
+  );
+  assert.equal(await read("el('.idea-context').open"), false);
+  assert.ok(
+    await read(`{
+      const color=selector=>getComputedStyle(el(selector)).color;
+      color('.idea-example summary')!==color('.idea-context summary') &&
+      color('.idea-example summary')===getComputedStyle(el('.idea-example p')).borderInlineStartColor
+    }`),
+    'only the open label matches its paragraph marker',
+  );
+  for (const height of [568, 316]) {
+    await send('Emulation.setDeviceMetricsOverride', {
+      width: 320,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await until(
+      "document.querySelector('#planner').classList.contains('folded') && el('.go').offsetWidth>=44",
+      'narrow reply controls',
+    );
+    await fits('.prompt');
+    await until(
+      `{
+        const bounds=selector=>el(selector).getBoundingClientRect();
+        const details=bounds('.idea-details'), reply=bounds('.prompt');
+        details.height>0 && details.bottom<=reply.top &&
+          el('.idea-example summary').offsetHeight>=44 &&
+          bounds('.chat-avatar').right<=bounds('.idea-actions').left &&
+          getComputedStyle(el('[data-do="toggle"]')).visibility==='hidden'
+      }`,
+      'question details fit above the reply at height ' + height,
+    );
+  }
+  await send('Emulation.clearDeviceMetricsOverride', {});
+  await until(
+    "!document.querySelector('#planner').classList.contains('folded')",
+    'desktop question',
   );
   assert.equal(await read("el('textarea').value"), 'My own park');
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');

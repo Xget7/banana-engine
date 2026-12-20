@@ -17,8 +17,9 @@ A selection inserts its name at the cursor and leaves the draft unsent.
 The plus menu and sidebar offer **To-do** for the task board and **Import 3D** for the [Studio model importer](studio-models.md).
 The arrow above the conversation shows or hides earlier messages without changing the draft.
 The latest question stays above the outlined reply field.
-**Example** reveals one possible answer when the Interviewer supplies one.
-It leaves the draft and game brief untouched.
+**Context** reveals the background to the question.
+**Example** shows one possible answer when the Interviewer supplies one.
+Opening either closes the other and leaves the draft and game brief untouched.
 The two smaller arrows jump to the first or latest message in a long conversation.
 
 **Game brief** reopens the interview when a brief is available.
@@ -112,6 +113,20 @@ The browser placement check initially missed the ground at every sampled point.
 The default package directory contained fonts and no camera CoreScripts.
 With the [complete local packages](../contributing/testing.md#web-test-inputs) and cached relay responses, the same test passed single and paired placement.
 Verify the package source before changing camera or ray calculations.
+
+## 20 December 2026 | What should a creator see before answering?
+
+In BE-518 an independent reviewer compared the same tycoon question at desktop width and at 320 px.
+The background alone occupied four lines on the narrow screen.
+Both disclosures now start closed.
+The [question styles](../../player/interview.css) pair the open label with a cyan rule and a turning chevron.
+The reviewer found that a permanently cyan label looked selected even when closed.
+
+At 320 by 316 the example initially overlapped the reply.
+We let the details scroll separately and hide the game toolbar during questions on short, narrow screens.
+The [interview test](../../player/tests/interview.mjs) checks the reply bounds, keyboard disclosure and draft preservation.
+These are simulated responses and viewport sizes.
+Check the keyboard on a physical phone next.
 
 ## 20 December 2026 | Does revealing an answer change the game idea?
 

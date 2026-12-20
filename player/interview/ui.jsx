@@ -1065,18 +1065,29 @@ function Composer({ ref, beforeOpen, record }) {
               {title}
             </button>
           </h2>
-          {description ? (
-            <p className="idea-description">{description}</p>
+          {active && asking && (description || card.example) ? (
+            <div className="idea-details" key={card.reply}>
+              {description && (
+                <details name="interview-detail" className="idea-context">
+                  <summary>
+                    Context <Icon name="right" />
+                  </summary>
+                  <p className="idea-description" dir="auto">
+                    {description}
+                  </p>
+                </details>
+              )}
+              {card.example && (
+                <details name="interview-detail" className="idea-example">
+                  <summary>
+                    <Icon name="spark" /> Example <Icon name="right" />
+                  </summary>
+                  <p dir="auto">{card.example}</p>
+                </details>
+              )}
+            </div>
           ) : (
             !editing && !busy && card?.brief && <p className="idea-brief">{card.brief}</p>
-          )}
-          {active && asking && card.example && (
-            <details className="idea-example" key={card.reply}>
-              <summary>
-                Example <Icon name="right" />
-              </summary>
-              <p dir="auto">{card.example}</p>
-            </details>
           )}
           {issue && <p role="alert">{issue}</p>}
         </div>
