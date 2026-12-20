@@ -13,6 +13,7 @@ Keep the browser root size intact so rem values follow the user's text preferenc
 | input | 16 px | 400 | Prompt and editable titles |
 | body | 14 px | 400 | Descriptions and comments |
 | label | 14 px | 600 | Controls and field labels |
+| status | 11 px | 400 | Robot status and activity time |
 | meta | 12 px | 400 | IDs, counts and supporting text |
 | tag | 12 px | 600 | Status badges, compact actions and tabs |
 

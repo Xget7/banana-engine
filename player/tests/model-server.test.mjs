@@ -13,6 +13,14 @@ const inspect = (body) =>
 const relay = (url) => fetch(origin + 'relay', { method: 'POST', headers: { 'x-relay-url': url } });
 test('served files match the installed build', async () => {
   assert.equal(await (await fetch(origin + 'planner.js')).text(), await bundleEditor());
+  for (const path of ['robots.png', 'free-camera.png']) {
+    const response = await fetch(origin + path);
+    assert.equal(response.status, 200);
+    assert.deepEqual(
+      Buffer.from(await response.arrayBuffer()),
+      readFileSync(new URL('../' + path, import.meta.url)),
+    );
+  }
   for (const path of [
     'models.js',
     'models.luau',

@@ -17,6 +17,10 @@ function task(item) {
     typeof item.role === 'string' &&
     Object.hasOwn(roles, item.role) &&
     taskStates.includes(item.state) &&
+    (item.location === undefined ||
+      (Array.isArray(item.location) &&
+        item.location.length === 3 &&
+        item.location.every((value) => Number.isFinite(value) && Math.abs(value) <= 1000000))) &&
     (item.requests === undefined ||
       (item.state === 'waiting' &&
         Array.isArray(item.requests) &&

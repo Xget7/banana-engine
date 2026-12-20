@@ -95,10 +95,12 @@ function recipes.path(step, make)
   end
 end
 local function report(j)
+  local position = j.site.Position
   send({
     id = j.id,
     quest = j.quest,
     kind = j.kind,
+    site = { position.X, position.Y, position.Z },
     status = j.status,
     step = j.step,
     paused = j.paused,

@@ -1,6 +1,6 @@
 # Studio models in BananaEngine
 
-Open [the local player](http://127.0.0.1:4173/?play) and select **＋ Models**.
+Open [the local player](http://127.0.0.1:4173/?play) and select **Import 3D** in the sidebar or the plus menu.
 Choose a local model file, drop it onto the panel, or enter a Roblox model ID or asset link.
 For a wearable used as a simple light, **Import gear as a light** imports only the handle.
 

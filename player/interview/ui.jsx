@@ -9,7 +9,6 @@ import {
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, recipes, attach as start } from '../planner.js';
-import { animateExample } from './runtime/example.js';
 import { roles, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, validCard } from './runtime.js';
 
@@ -64,15 +63,29 @@ function CancelWork({ job, task, send }) {
 function WorkerTask({ job, task, send }) {
   const [draft, setDraft] = useState(null);
   const goal = draft?.trim();
+  const [logging, setLogging] = useState(false);
+  const [events, setEvents] = useState([]);
+  useEffect(() => {
+    const entry = {
+      state: task.state,
+      attempt: task.attempt,
+      goal: task.goal,
+      at: new Date().toLocaleTimeString(),
+    };
+    setEvents((previous) => [...previous.slice(-39), entry]);
+  }, [task.state, task.attempt, task.goal]);
+  function teleport(event) {
+    event.currentTarget.dispatchEvent(
+      new CustomEvent('banana-teleport', { detail: task.location, bubbles: true }),
+    );
+    setAnchor(null);
+  }
+
   const field = useRef(null);
   const details = useRef(null);
   const [anchor, setAnchor] = useState(null);
   function reveal(event) {
-    if (
-      !send ||
-      details.current.open ||
-      !matchMedia('(min-width: 921px) and (hover: hover)').matches
-    )
+    if (details.current.open || !matchMedia('(min-width: 921px) and (hover: hover)').matches)
       return;
     const row = details.current.querySelector('summary').getBoundingClientRect();
     const rail = event.currentTarget.closest('aside').getBoundingClientRect();
@@ -95,11 +108,11 @@ function WorkerTask({ job, task, send }) {
       window.removeEventListener('resize', dismiss);
     };
   }, [anchor]);
-  function expand(edit) {
+  function expand(log) {
     setAnchor(null);
+    setLogging(log);
     details.current.open = true;
-    if (edit) setDraft(task.goal);
-    else details.current.querySelector('summary').focus();
+    details.current.querySelector('summary').focus();
   }
   const editing = draft !== null && !!send;
   useLayoutEffect(() => {
@@ -124,7 +137,7 @@ function WorkerTask({ job, task, send }) {
         onToggle={() => setAnchor(null)}
       >
         <summary>
-          <Robot accent={{ models: '#0055ff', gameplay: '#ff6400', vfx: '#a400ff' }[task.role]} />
+          <Robot role={task.role} />
           <span>
             <b>{roles[task.role]}</b>
             <span data-state={task.state}>{task.state}</span>
@@ -132,23 +145,41 @@ function WorkerTask({ job, task, send }) {
           <Icon name="right" />
         </summary>
         <div className="worker-detail">
-          <small>
-            {task.id}
-            {task.attempt > 0 && ' / Attempt ' + task.attempt}
-          </small>
           {!editing ? (
             <>
               <p>{task.goal}</p>
               {task.requests && <p className="worker-requests">{task.requests.join('\n')}</p>}
-              {send && (
-                <div className="work-actions">
-                  <button type="button" onClick={() => setDraft(task.goal)}>
-                    Edit goal
+              <div className="work-actions">
+                {task.location && (
+                  <button type="button" className="teleport" onClick={teleport}>
+                    Teleport
                   </button>
-                  {task.state !== 'cancelled' && (
-                    <CancelWork job={job} task={task.id} send={send} />
-                  )}
-                </div>
+                )}
+                <button type="button" aria-expanded={logging} onClick={() => setLogging(!logging)}>
+                  {logging ? 'Hide logs' : 'Check logs'}
+                </button>
+                {send && (
+                  <>
+                    <button type="button" onClick={() => setDraft(task.goal)}>
+                      Edit goal
+                    </button>
+                    {task.state !== 'cancelled' && (
+                      <CancelWork job={job} task={task.id} send={send} />
+                    )}
+                  </>
+                )}
+              </div>
+              {logging && (
+                <ol className="worker-log" aria-label="Task activity">
+                  {events.map(({ state, attempt, at, goal }, i) => (
+                    <li key={i}>
+                      <time>{at}</time>
+                      <span data-state={state}>{state}</span>
+                      {attempt > 0 && <small>Attempt {attempt}</small>}
+                      {(i === 0 || events[i - 1].goal !== goal) && <p>{goal}</p>}
+                    </li>
+                  ))}
+                </ol>
               )}
             </>
           ) : (
@@ -183,15 +214,19 @@ function WorkerTask({ job, task, send }) {
           )}
         </div>
       </details>
-      {anchor && send && (
+      {anchor && (
         <div className="worker-hover" style={anchor}>
           <fieldset aria-label={roles[task.role]}>
+            {task.location && (
+              <button type="button" className="teleport" onClick={teleport}>
+                Teleport
+              </button>
+            )}
             <button type="button" onClick={() => expand(false)}>
               Open card
             </button>
             <button type="button" onClick={() => expand(true)}>
-              <Icon name="edit" />
-              Edit goal
+              Check logs
             </button>
           </fieldset>
         </div>
@@ -205,38 +240,38 @@ function WorkerJob({ job, send }) {
   return (
     <article className="job" data-job={job.id}>
       <h3>
-        {job.id}
+        <Icon name="layers" />
+        <b>{job.id}</b>
         <span data-state={job.state}>{job.state}</span>
       </h3>
-      {job.tasks.map((task) => (
-        <WorkerTask key={task.id} job={job.id} task={task} send={closed ? null : send} />
-      ))}
-      {!closed && <CancelWork job={job.id} send={send} />}
+      <div className="job-robots">
+        {job.tasks.map((task) => (
+          <WorkerTask key={task.id} job={job.id} task={task} send={closed ? null : send} />
+        ))}
+      </div>
+      {!closed && (
+        <details className="job-menu">
+          <summary aria-label={'Manage ' + job.id}>
+            <svg aria-hidden="true" viewBox="0 0 18 18" fill="currentColor">
+              <circle cx="3" cy="9" r="1.5" />
+              <circle cx="9" cy="9" r="1.5" />
+              <circle cx="15" cy="9" r="1.5" />
+            </svg>
+          </summary>
+          <div>
+            <CancelWork job={job.id} send={send} />
+          </div>
+        </details>
+      )}
     </article>
   );
 }
 
-function Robot({ accent = '#007aff' }) {
+function Robot({ role = 'interviewer' }) {
   return (
-    <svg className="robot" viewBox="0 0 32 36" aria-hidden="true">
-      <path d="M3 33v-4q0-6 13-6t13 6v4l-8 3H11Z" fill={accent} />
-      <path d="m10 24 6 5 6-5-2 12h-8Z" fill="white" />
-      <path d="M15 28h2l1 8h-4Z" fill="#050913" />
-      <path d="M16 7V2" stroke="white" strokeWidth="2" />
-      <circle cx="16" cy="2" r="2" fill={accent} />
-      <rect x="2" y="11" width="28" height="9" rx="3" fill="#050913" />
-      <rect x="5" y="5" width="22" height="19" rx="5" fill={accent} />
-      <rect x="7" y="9" width="18" height="9" rx="3" fill="#020611" />
-      <path d="M8 7h15" stroke="#fff" opacity=".45" />
-      <path
-        className="eyes"
-        d="M11 12v3m10-3v3"
-        stroke="#fff"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-      />
-      <path d="M14 21h4" stroke="white" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
+    <span aria-hidden="true" className="robot" data-role={role}>
+      <img src="./robots.png" alt="" draggable={false} />
+    </span>
   );
 }
 
@@ -303,16 +338,6 @@ function Workers() {
           Friends
         </button>
       </div>
-      <div className="team-heading">
-        <Icon name="spark" />
-        Active session
-        <span>
-          {1 +
-            jobs
-              .flatMap((job) => job.tasks)
-              .filter((task) => ['running', 'waiting', 'pending'].includes(task.state)).length}
-        </span>
-      </div>
       <button type="button" className="rail-link interviewer" data-do="interview">
         <Robot />
         <span>
@@ -354,7 +379,7 @@ function Profile({ ref }) {
         <span className="avatar">
           <Icon name="person" />
         </span>
-        <b>Local</b>
+        <b>Creator</b>
       </span>
     );
   return (
@@ -372,13 +397,9 @@ function Profile({ ref }) {
 }
 
 // The build controller owns live rows, job details, sound and placement.
-function ProjectRail({ player, versions, restore, freeze, localWorld }) {
+function ProjectRail({ player, brief, freeze, localWorld }) {
   const [frozen, setFrozen] = useState(false);
-  const latest = versions.at(-1);
-  const download = latest && 'data:text/plain;charset=utf-8,' + encodeURIComponent(latest.text);
-  const [expanded, setExpanded] = useState(true);
-  const [name, setName] = useState('');
-  const account = useRef(null);
+  const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
   const menu = useRef(null);
   useEffect(() => {
     const dismiss = (event) => {
@@ -392,15 +413,6 @@ function ProjectRail({ player, versions, restore, freeze, localWorld }) {
       document.removeEventListener('focusin', dismiss);
     };
   }, []);
-  useImperativeHandle(
-    player,
-    () => (identity) => {
-      setName(identity.name);
-      account.current(identity);
-    },
-    [],
-  );
-
   return (
     <>
       <aside aria-label="Banana workspace">
@@ -408,61 +420,14 @@ function ProjectRail({ player, versions, restore, freeze, localWorld }) {
           <img src="./banana.svg" alt="" draggable={false} />
           <strong>Banana</strong>
         </header>
-        <section className="versions">
-          <div className="project-name">
-            <b>{name || 'Untitled game'}</b>
-            {download && (
-              <a href={download} download="game-brief.txt" aria-label="Download brief">
-                <Icon name="download" />
-              </a>
-            )}
-          </div>
-          {latest ? (
-            <>
-              <button
-                type="button"
-                className="revision current"
-                aria-expanded={versions.length > 1 ? expanded : undefined}
-                onClick={() => setExpanded(!expanded)}
-                data-do={versions.length === 1 ? 'interview' : undefined}
-              >
-                <b>v{latest.number}</b>
-                <span>{latest.text}</span>
-                {versions.length > 1 && <Icon name="right" />}
-              </button>
-              {expanded &&
-                versions
-                  .slice(0, -1)
-                  .reverse()
-                  .map((version) => (
-                    <button
-                      type="button"
-                      className="revision"
-                      key={version.number}
-                      onClick={() => restore(version.text)}
-                    >
-                      <span>v{version.number}</span>
-                      <span>{version.text}</span>
-                      {version.time && <time>{version.time}</time>}
-                    </button>
-                  ))}
-            </>
-          ) : (
-            <button type="button" className="revision current" data-do="interview">
-              <Icon name="idea" />
-              Game idea
-            </button>
-          )}
-        </section>
         <div className="rail-scroll">
           <section className="workflow" aria-label="Workflow">
             <Workers />
           </section>
           <section className="project">
-            <h2>Local builds</h2>
             <button type="button" className="rail-link tickets">
               <Icon name="tickets" />
-              Quests
+              To-do
             </button>
             <button
               type="button"
@@ -472,7 +437,7 @@ function ProjectRail({ player, versions, restore, freeze, localWorld }) {
               aria-expanded="false"
             >
               <Icon name="models" />
-              Models
+              Import 3D
             </button>
           </section>
           <section className="builds" hidden>
@@ -494,7 +459,7 @@ function ProjectRail({ player, versions, restore, freeze, localWorld }) {
         </div>
         <footer>
           <div className="profile-row">
-            <Profile ref={account} />
+            <Profile ref={player} />
             <button className="sound" type="button" aria-label="Interface sounds" />
             <button
               type="button"
@@ -505,10 +470,12 @@ function ProjectRail({ player, versions, restore, freeze, localWorld }) {
               <Icon name="expand" />
             </button>
           </div>
-          <button type="button" className="brief-link" data-do="interview">
-            <Icon name="idea" />
-            {latest ? 'Game brief' : 'Game idea'}
-          </button>
+          {brief && (
+            <button type="button" className="brief-link" data-do="interview">
+              <Icon name="idea" />
+              Game brief
+            </button>
+          )}
         </footer>
       </aside>
       <button type="button" data-do="toggle" aria-label="Toggle planner" />
@@ -592,50 +559,119 @@ function Placement() {
   );
 }
 
-function PlayExample({ answer }) {
-  const scene = useRef(null);
-  const [choice, setChoice] = useState(null);
-  const [won, setWon] = useState(false);
-  useLayoutEffect(() => animateExample(scene.current, choice, () => setWon(true)), [choice]);
+const visualGroups = {
+  Animations: { wave: 'Wave', run: 'Run', jump: 'Jump', dance: 'Dance' },
+  Effects: { sparks: 'Sparks', portal: 'Portal', rain: 'Rain', fireflies: 'Fireflies' },
+  Props: Object.fromEntries(Object.entries(recipes).map(([key, [name]]) => [key, name])),
+};
+const visualNames = Object.assign({}, ...Object.values(visualGroups));
 
-  function play(next) {
-    setWon(false);
-    setChoice(next);
-    answer.current.focus({ preventScroll: true });
-  }
-
+function Motion({ kind }) {
+  const side = kind === 'run';
   return (
-    <fieldset className="example-scene" aria-label="Playable example">
-      <canvas ref={scene} width="320" height="80" aria-label="A cat and a flag on two islands" />
-      <div className="example-line" aria-live="polite">
-        {choice ? (
-          <>
-            <span>
-              {choice === 'bridge'
-                ? 'Players hit a switch and a bridge grows.'
-                : 'Players hit a switch and fly to the flag.'}
-            </span>
-            <button type="button" onClick={() => play(null)}>
-              <Icon name={won ? 'check' : 'undo'} /> {won ? 'Play again' : 'Reset'}
-            </button>
-          </>
-        ) : (
-          <>
-            <span>Players hit a switch…</span>
-            <button type="button" onClick={() => play('bridge')}>
-              A bridge grows
-            </button>
-            <button type="button" onClick={() => play('fly')}>
-              They fly
-            </button>
-          </>
-        )}
-      </div>
-    </fieldset>
+    <svg aria-hidden="true" viewBox="0 0 100 72" className={'motion-' + kind}>
+      <path fill="#07132e" d="M0 0h100v72H0z" />
+      <path fill="#0034c2" d="M0 49h100v23H0z" />
+      <path
+        stroke="#006aff"
+        fill="none"
+        d="M0 54h100M0 64h100M32 49 3 72m41-23-9 23m21-23 9 23m3-23 29 23"
+      />
+      <ellipse fill="#000c" cx="50" cy="62" rx="19" ry="3" />
+      <g className="performer">
+        <g className="limb arm-a">
+          <rect x="34" y="28" width="7" height="19" rx="2" fill="#009dff" />
+          <rect x="34" y="41" width="7" height="7" rx="2" fill="white" />
+        </g>
+        <g className="limb leg-a">
+          <rect x="42" y="43" width="7" height="18" rx="2" fill="#009dff" />
+          <rect x="41" y="57" width="9" height="5" rx="1.5" fill="white" />
+        </g>
+        <g className="limb leg-b">
+          <rect x="51" y="43" width="7" height="18" rx="2" fill="#006aff" />
+          <rect x="51" y="57" width="9" height="5" rx="1.5" fill="white" />
+        </g>
+        <rect x="42" y="27" width="16" height="18" rx="3" fill="white" />
+        <path fill="#0055ff" d="M51 29h-5l-2 8h5l-1 6 8-10h-6z" />
+        <rect x="41" y="11" width="18" height="15" rx="5" fill="#fff" />
+        <g transform={side ? 'translate(4 0)' : undefined}>
+          <rect x="43" y="15" width="14" height="8" rx="3" fill="#000d26" />
+          <path stroke="cyan" strokeWidth="2" d="M47 17v4m6-4v4" />
+        </g>
+        <g className="limb arm-b">
+          <rect x="59" y="28" width="7" height="19" rx="2" fill="#006aff" />
+          <rect x="59" y="41" width="7" height="7" rx="2" fill="white" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+function Effect({ kind }) {
+  return (
+    <svg viewBox="0 0 100 72" aria-hidden="true" className={'effect-' + kind}>
+      <path fill="#02091b" d="M0 0h100v72H0z" />
+      {kind === 'portal' ? (
+        <>
+          <ellipse cx="50" cy="65" rx="29" ry="3" fill="#8400ff" opacity=".6" />
+          <circle cx="50" cy="35" r="21" fill="#260077" stroke="#7900ff" strokeWidth="8" />
+          <g className="vortex" fill="none">
+            <circle
+              cx="50"
+              cy="35"
+              r="26"
+              stroke="#e000ff"
+              strokeWidth="3"
+              strokeDasharray="35 9 5 5"
+            />
+            <circle cx="50" cy="35" r="21" stroke="white" strokeWidth="2" strokeDasharray="52 12" />
+            <path stroke="#008cff" strokeWidth="5" d="M50 35c-5-13 18-7 10 4s-29 4-26-9" />
+          </g>
+        </>
+      ) : (
+        Array.from({ length: 16 }, (_, i) => {
+          const x = 6 + ((i * 37) % 88);
+          const y = 8 + ((i * 13) % 56);
+          const delay = { animationDelay: -(i * 0.23) + 's' };
+          if (kind === 'sparks')
+            return (
+              <g key={i} transform={'rotate(' + i * 22.5 + ' 50 36)'}>
+                <path
+                  className="spark"
+                  style={delay}
+                  d={i % 2 ? 'M50 17v10' : 'M50 6v12'}
+                  stroke={i % 2 ? '#ff5400' : '#ffda00'}
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+              </g>
+            );
+          if (kind === 'rain')
+            return (
+              <path
+                key={i}
+                className="raindrop"
+                style={delay}
+                d={'M' + x + ' ' + y + 'l-3 10'}
+                stroke={i % 2 ? '#00dfff' : '#006aff'}
+                strokeWidth="2"
+              />
+            );
+          return (
+            <g key={i} className="firefly" style={delay}>
+              <circle cx={x} cy={y} r="6" fill="#0f03" />
+              <circle cx={x} cy={y} r="2" fill="#c8ff00" />
+            </g>
+          );
+        })
+      )}
+    </svg>
   );
 }
 
 function Miniature({ kind }) {
+  if (Object.hasOwn(visualGroups.Animations, kind)) return <Motion kind={kind} />;
+  if (Object.hasOwn(visualGroups.Effects, kind)) return <Effect kind={kind} />;
   const day = kind === 'tree' || kind === 'bench';
   return (
     <svg viewBox="0 0 100 72" aria-hidden="true">
@@ -683,49 +719,37 @@ function Miniature({ kind }) {
 
 function Visuals({ answer, dismiss }) {
   const [query, setQuery] = useState('');
+  const [group, setGroup] = useState('Animations');
   const search = useRef(null);
   useLayoutEffect(() => {
     search.current.focus({ preventScroll: true });
   }, []);
-  const matches = Object.keys(recipes).filter((kind) =>
-    (' ' + recipes[kind][0].toLowerCase()).includes(' ' + query.trim().toLowerCase()),
+  const word = query.trim().toLowerCase();
+  const matches = Object.keys(word ? visualNames : visualGroups[group]).filter((kind) =>
+    (' ' + visualNames[kind].toLowerCase()).includes(' ' + word),
   );
-  useEffect(() => {
-    const close = (event) => {
-      if (event.type === 'keydown') {
-        if (event.key !== 'Escape') return;
-        answer.current.focus();
-      } else if (event.target.closest('.visual-options, .visuals')) return;
-      dismiss(false);
-    };
-    window.addEventListener('keydown', close);
-    document.addEventListener('pointerdown', close);
-    return () => {
-      window.removeEventListener('keydown', close);
-      document.removeEventListener('pointerdown', close);
-    };
-  }, [answer, dismiss]);
   function add(kind) {
     const text = answer.current;
     const prefix =
       text.selectionStart && !/\s/.test(text.value[text.selectionStart - 1]) ? ' ' : '';
     const suffix = text.value.slice(text.selectionEnd);
-    const label = prefix + recipes[kind][0].toLowerCase() + (/^\w/.test(suffix) ? ' ' : '');
+    const label = prefix + visualNames[kind].toLowerCase() + (/^\w/.test(suffix) ? ' ' : '');
     if (
       text.value.length - (text.selectionEnd - text.selectionStart) + label.length <=
       text.maxLength
     ) {
       text.setRangeText(label, text.selectionStart, text.selectionEnd, 'end');
-      dismiss(false);
+      text.dispatchEvent(new Event('input', { bubbles: true }));
+      dismiss(null);
     }
     text.focus();
   }
   return (
-    <section className="visual-options" aria-label="Visuals">
+    <section className="visual-options chat-popover" aria-label="Visuals">
       <div>
-        <button type="button" data-do="models" onClick={() => dismiss(false)}>
+        <button type="button" data-do="models" onClick={() => dismiss(null)}>
           <Icon name="models" />
-          Models
+          Import 3D
         </button>
         <input
           ref={search}
@@ -745,15 +769,31 @@ function Visuals({ answer, dismiss }) {
           name="close"
           label="Close visuals"
           onClick={() => {
-            dismiss(false);
+            dismiss(null);
             answer.current.focus();
           }}
         />
       </div>
+      <div className="visual-tabs">
+        {Object.keys(visualGroups).map((name) => (
+          <button
+            type="button"
+            className="visual-category"
+            key={name}
+            aria-pressed={!word && name === group}
+            onClick={() => {
+              setQuery('');
+              setGroup(name);
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       {matches.map((kind) => (
         <button type="button" key={kind} className="scene-pick" onClick={() => add(kind)}>
           <Miniature kind={kind} />
-          {recipes[kind][0]}
+          {visualNames[kind]}
         </button>
       ))}
       {!matches.length && <span role="status">No matches</span>}
@@ -768,8 +808,10 @@ function Composer({ ref, beforeOpen, record }) {
     panel = useRef(null);
   const [expanded, setExpanded] = useState(false),
     [card, setCard] = useState(saved);
-  const [example, setExample] = useState(false);
-  const [visuals, setVisuals] = useState(false);
+  const [popup, setPopup] = useState(null);
+  const [turns, setTurns] = useState([]);
+  const [hasInput, setHasInput] = useState(false);
+  const messages = useRef(null);
   const [live, setLive] = useState(false),
     [editing, setEditing] = useState(false);
   const [issue, setIssue] = useState(''),
@@ -778,15 +820,8 @@ function Composer({ ref, beforeOpen, record }) {
     history = useRef([]),
     draft = useRef('');
   const active = expanded || !card;
-  const editingLocally = editing && !live;
   const asking = card?.move === 'ask' && !editing && !busy;
-  const status = busy
-    ? 'Thinking…'
-    : editingLocally
-      ? 'Local brief'
-      : editing
-        ? 'Edit brief'
-        : 'Game brief';
+  const status = busy ? 'Thinking…' : editing ? 'Edit brief' : 'Game brief';
   const placeholder = editing
     ? 'Game brief'
     : asking
@@ -796,9 +831,38 @@ function Composer({ ref, beforeOpen, record }) {
         : 'Your game idea';
   const title = busy || editing ? status : card ? card.reply || status : 'What’s your game idea?';
   const description = asking && card.description;
-  function toggleExample() {
-    setVisuals(false);
-    setExample(!example);
+  function syncSend() {
+    const field = active ? answer.current : input.current;
+    setHasInput(Boolean(field?.value.trim()));
+  }
+  useLayoutEffect(syncSend, [active, busy, editing, card]);
+  useLayoutEffect(() => {
+    if (messages.current) messages.current.scrollTop = messages.current.scrollHeight;
+  }, [turns, popup]);
+  useEffect(() => {
+    if (!popup) return;
+    function close(event) {
+      if (event.type === 'keydown') {
+        if (event.key !== 'Escape') return;
+        (active ? answer : input).current.focus({ preventScroll: true });
+      } else if (event.target.closest('.chat-popover,.visuals,.lift,.chat-plus')) return;
+      setPopup(null);
+    }
+    document.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', close);
+    };
+  }, [popup, active]);
+  function flip(panel) {
+    setPopup((current) => (current === panel ? null : panel));
+  }
+  function logTurn(message, response) {
+    setTurns((previous) => [
+      ...previous.slice(-39),
+      { message, reply: response?.reply || response?.brief, description: response?.description },
+    ]);
   }
   const phase = busy
     ? 'thinking'
@@ -821,17 +885,20 @@ function Composer({ ref, beforeOpen, record }) {
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
-    setVisuals(false);
-    setExample(false);
+    setPopup(null);
     setExpanded(false);
     setEditing(false);
     setIssue('');
-    if (card || !busy) answer.current.value = '';
+    if (card || !busy) {
+      answer.current.value = '';
+      setHasInput(false);
+    }
     draft.current = '';
     requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
   }
 
   function show(next) {
+    setPopup(null);
     setExpanded(true);
     setCard(next);
     setEditing(false);
@@ -852,8 +919,7 @@ function Composer({ ref, beforeOpen, record }) {
     const current = new AbortController();
     pending.current = current;
     setBusy(true);
-    setVisuals(false);
-    setExample(false);
+    setPopup(null);
     setIssue('');
     try {
       const signal = AbortSignal.any([current.signal, AbortSignal.timeout(35000)]);
@@ -863,6 +929,7 @@ function Composer({ ref, beforeOpen, record }) {
         if (availability.live === false) {
           if (data.message.length > 2000)
             return setIssue('The brief is limited to 2,000 characters.');
+          logTurn(data.message);
           if (update(asSketch(data.message))) leave();
           return;
         }
@@ -880,6 +947,7 @@ function Composer({ ref, beforeOpen, record }) {
       } else {
         if (!validCard(response)) throw Error('Invalid reply');
         if (response.move === 'stop') return leave();
+        logTurn(data.message, response);
         update(response);
       }
     } catch (error) {
@@ -918,6 +986,7 @@ function Composer({ ref, beforeOpen, record }) {
     if (!editing && /^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
     if (editing) {
       if (message.length > 2000) return setIssue('The brief is limited to 2,000 characters.');
+      logTurn(message);
       const stored = update(asSketch(message));
       if (!live && stored) leave();
     } else send({ action: 'reply', previous: card, message });
@@ -928,12 +997,6 @@ function Composer({ ref, beforeOpen, record }) {
     submit,
     leave,
     open,
-    restore(text) {
-      if (pending.current) return;
-      beforeOpen();
-      update(asSketch(text));
-      if (!live) send({ action: 'open' });
-    },
   }));
   function undo() {
     if (!history.current.length) return;
@@ -959,35 +1022,37 @@ function Composer({ ref, beforeOpen, record }) {
       aria-label={active ? 'Game interview' : 'Build'}
       className={active ? 'interviewing' : ''}
     >
-      <button
-        type="button"
-        className="chat-avatar"
-        aria-label="Game Interviewer"
-        data-do="interview"
-      >
-        <svg className="guide" viewBox="0 0 40 40" aria-hidden="true">
-          <path fill="#0055ff" d="M20 1 36 18l2 9-7 8-11 3L9 35l-7-8 2-9Z" />
-          <path fill="#00c8ff" d="m20 1 8 9-8 11-8-11Z" />
-          <path fill="#fff" d="m20 1-1 11-7-2Z" />
-          <path fill="#0090ff" d="M20 1v20l8-11Z" />
-          <path fill="#00133d" d="m11 13 9 10 9-10 7 10-4 8-12 5-12-5-4-8Z" />
-          <path fill="#000815" d="M7 24q3-11 11 0t15 0q-1 10-13 10T7 24" />
-          <path
-            className="eyes"
-            d="m10 23 5 3m15-3-5 3"
-            stroke="#00ffff"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-          />
-          <path
-            d="M16 30q4 4 8 0"
-            fill="none"
-            stroke="#00c8ff"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
+      <button type="button" className="chat-avatar" aria-label="Free camera" aria-pressed={false}>
+        <img src="./free-camera.png" draggable={false} alt="" />
       </button>
+      <button
+        className="lift"
+        type="button"
+        aria-label="Conversation"
+        disabled={!turns.length}
+        aria-expanded={popup === 'history'}
+        onClick={() => flip('history')}
+      >
+        <Icon name="right" />
+      </button>
+      {popup === 'history' && (
+        <section ref={messages} aria-label="Conversation" className="chat-history chat-popover">
+          {turns.map(({ message, reply, description }, i) => (
+            <div key={i}>
+              <p className="creator-message">{message}</p>
+              {reply && (
+                <div className="reply-message">
+                  <Robot />
+                  <div>
+                    <p>{reply}</p>
+                    {description && <p>{description}</p>}
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
       <output aria-live="polite" />
       <section className="idea-card" aria-label="Game idea" hidden={!active}>
         <div ref={panel} className="idea-copy" aria-live="polite">
@@ -1026,7 +1091,6 @@ function Composer({ ref, beforeOpen, record }) {
             />
           )}
         </div>
-        {!card && !busy && example && <PlayExample answer={answer} />}
       </section>
       <div className="composer-controls">
         <div className="prompt">
@@ -1035,6 +1099,7 @@ function Composer({ ref, beforeOpen, record }) {
           </button>
           <input
             ref={input}
+            onInput={syncSend}
             hidden={active}
             aria-label="Build command"
             placeholder="Build command"
@@ -1043,6 +1108,7 @@ function Composer({ ref, beforeOpen, record }) {
           />
           <textarea
             ref={answer}
+            onInput={syncSend}
             hidden={!active}
             rows={1}
             maxLength={editing ? 2000 : 6000}
@@ -1054,48 +1120,57 @@ function Composer({ ref, beforeOpen, record }) {
           <button
             type="submit"
             className="go"
-            disabled={active && busy}
+            disabled={!hasInput || busy}
             aria-label={!active ? 'Build' : editing ? 'Save brief' : 'Send idea'}
           >
             <Icon name={editing ? 'check' : 'send'} />
           </button>
         </div>
-        <div className="chat-drag" hidden={!!card || busy}>
+        <div className="chat-drag" hidden={!active || !!card || busy}>
+          <button
+            type="button"
+            className="chat-plus"
+            aria-label="Add"
+            aria-expanded={popup === 'add'}
+            onClick={() => flip('add')}
+          >
+            <Icon name={popup === 'add' ? 'close' : 'plus'} />
+          </button>
+          {popup === 'add' && (
+            <section className="add-menu chat-popover" aria-label="Add">
+              <button type="button" data-do="models" onClick={() => setPopup(null)}>
+                <Icon name="models" />
+                Import 3D
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPopup(null);
+                  document.querySelector('#planner .tickets').click();
+                }}
+              >
+                <Icon name="tickets" />
+                To-do
+              </button>
+            </section>
+          )}
           <button
             type="button"
             className="visuals"
-            aria-expanded={visuals}
-            onClick={() => setVisuals(!visuals)}
+            aria-expanded={popup === 'visuals'}
+            onClick={() => flip('visuals')}
           >
             <span aria-hidden="true">
               <Miniature kind="tree" />
-              <Miniature kind="bench" />
-              <Miniature kind="path" />
+              <Miniature kind="portal" />
+              <Miniature kind="wave" />
             </span>
             Visuals
-          </button>
-          <button
-            className="lift"
-            type="button"
-            aria-label={example ? 'Collapse example' : 'Expand example'}
-            aria-expanded={example}
-            onClick={toggleExample}
-          >
-            <Icon name="right" />
-          </button>
-          <button
-            type="button"
-            className="example-toggle"
-            aria-expanded={example}
-            onClick={toggleExample}
-          >
-            <Icon name={example ? 'close' : 'play'} />
-            {example ? 'Hide example' : 'Play example'}
           </button>
           <button type="button" className="chat-grip" aria-label="Move interview">
             <Icon name="grip" />
           </button>
-          {visuals && <Visuals answer={answer} dismiss={setVisuals} />}
+          {popup === 'visuals' && <Visuals answer={answer} dismiss={setPopup} />}
         </div>
         <div className="sites" hidden>
           <span role="status" />
@@ -1127,28 +1202,10 @@ function Composer({ ref, beforeOpen, record }) {
 }
 
 function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
-  const [versions, setVersions] = useState(() => {
-    const card = saved();
-    return card ? [{ number: 1, text: card.brief }] : [];
-  });
-  function record(text) {
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setVersions((previous) => {
-      if (!text) return [];
-      const last = previous.at(-1);
-      if (last?.text === text) return previous;
-      return [...previous.slice(-19), { number: (last?.number || 0) + 1, text, time }];
-    });
-  }
+  const [brief, record] = useState(() => saved()?.brief);
   return (
     <>
-      <ProjectRail
-        player={player}
-        versions={versions}
-        restore={(text) => composer.current.restore(text)}
-        freeze={freeze}
-        localWorld={localWorld}
-      />
+      <ProjectRail player={player} brief={brief} freeze={freeze} localWorld={localWorld} />
       <Composer ref={composer} beforeOpen={beforeOpen} record={record} />
     </>
   );

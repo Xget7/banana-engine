@@ -27,8 +27,106 @@ const tab = await openTab({
 });
 const { read, until, send } = tab;
 const click = (s) => read('el(' + JSON.stringify(s) + ').click()');
+async function press(key, windowsVirtualKeyCode) {
+  for (const type of ['keyDown', 'keyUp'])
+    await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
+}
+async function draft(text) {
+  await read("el('.prompt :is(textarea,input):not([hidden])').select()");
+  await send('Input.insertText', { text });
+}
+async function canSend() {
+  await until(
+    "!el('.go').disabled && getComputedStyle(el('.go')).backgroundColor==='rgb(0, 85, 255)'",
+    'enabled blue send button',
+    3000,
+  );
+  assert.equal(await read("getComputedStyle(el('.go')).color"), 'rgb(255, 255, 255)');
+}
+async function emptyDraft() {
+  assert(await read("el('.go').disabled"));
+  await draft('   ');
+  assert(await read("el('.go').disabled"));
+  await until(
+    "getComputedStyle(el('.go')).backgroundColor!=='rgb(0, 85, 255)'",
+    'muted send button',
+    3000,
+  );
+  await press('Enter', 13);
+}
+async function fits(selector) {
+  await until(
+    `{
+    const panel=el(${JSON.stringify(selector)});
+    const box=panel.getBoundingClientRect();
+    box.width>0 && box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<=innerHeight && panel.scrollWidth<=panel.clientWidth
+  }`,
+    selector + ' fits the viewport',
+    3000,
+  );
+}
+async function add(label) {
+  await click('.chat-plus');
+  await fits('.add-menu');
+  await choose('.add-menu button', label);
+  await until("!el('.add-menu')", 'close add menu', 3000);
+}
+async function choose(selector, label) {
+  const buttons = `Array.from(document.querySelectorAll('${selector}'))`;
+  const labels = await read(buttons + '.map(b=>b.textContent.trim())');
+  assert(labels.includes(label), `${label} missing from ${labels.join(', ')}`);
+  await read(`${buttons}[${labels.indexOf(label)}].click()`);
+}
+async function checkMotion(group) {
+  assert.equal(await read("el('.visual-category[aria-pressed=true]').textContent"), group);
+  const clips = "Array.from(document.querySelectorAll('.scene-pick svg'))";
+  assert.equal(await read(clips + '.length'), 4);
+  const preference = (value) =>
+    send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+  await preference('no-preference');
+  await until(
+    `${clips}.every(svg=>svg.getAnimations({subtree:true}).some(a=>a.playState==='running' && a.currentTime>50))`,
+    group + ' previews animate',
+    3000,
+  );
+  await preference('reduce');
+  await until(
+    `${clips}.every(svg=>svg.getAnimations({subtree:true}).length===0)`,
+    group + ' previews honor reduced motion',
+    3000,
+  );
+  await send('Emulation.setEmulatedMedia', { features: [] });
+}
+async function previews() {
+  await click('.visuals');
+  const labels = () =>
+    read("Array.from(document.querySelectorAll('.scene-pick'), b=>b.textContent.trim())");
+  const animations = await labels();
+  await checkMotion('Animations');
+  await choose('.visual-category', 'Effects');
+  const effects = await labels();
+  await checkMotion('Effects');
+  assert.notDeepEqual(effects, animations);
+  await choose('.visual-category', 'Props');
+  assert.equal((await labels()).length, 4);
+  await choose('.visual-category', 'Animations');
+  assert.deepEqual(await labels(), animations);
+  await click('.scene-pick');
+  await until("!el('.visual-options')", 'insert animation', 3000);
+  await canSend();
+  await click('.visuals');
+  await choose('.visual-category', 'Effects');
+  await click('.scene-pick');
+  await until("!el('.visual-options')", 'insert effect', 3000);
+  assert.equal(
+    await read("el('textarea').value.trim().toLowerCase()"),
+    (animations[0] + ' ' + effects[0]).toLowerCase(),
+  );
+  assert.equal(await read('requests.length'), 0);
+}
 const turn = async (message) => {
-  await read("el('textarea').value=" + JSON.stringify(message) + ";el('form').requestSubmit()");
+  await draft(message);
+  await click('.go');
   await until("!el('textarea').readOnly", 'interview response');
 };
 try {
@@ -38,25 +136,19 @@ try {
   assert.ok(
     await read("el('input').hidden && !el('textarea').hidden && !el('.idea-close, .idea-new')"),
   );
-  assert.equal(await read("el('.example-scene')"), null);
+  assert(await read("!el('.example-toggle, .example-scene, .chat-history')"));
+  assert(await read("!el('.lift') || el('.lift').disabled"));
   await tab.keep('ba61-idea');
-  await read("el('textarea').value='An island with'; el('textarea').selectionStart=14");
+  await emptyDraft();
+  assert.equal(await read('requests.length'), 0);
+  await previews();
+  await draft('An island with');
+  await canSend();
   await click('.visuals');
   await until("document.activeElement===el('.visual-options input')", 'focus gallery search');
   await send('Input.insertText', { text: 'tree' });
   await until("document.querySelectorAll('.scene-pick').length===1", 'filter props');
-  await send('Input.dispatchKeyEvent', {
-    type: 'keyDown',
-    key: 'Enter',
-    code: 'Enter',
-    windowsVirtualKeyCode: 13,
-  });
-  await send('Input.dispatchKeyEvent', {
-    type: 'keyUp',
-    key: 'Enter',
-    code: 'Enter',
-    windowsVirtualKeyCode: 13,
-  });
+  await press('Enter', 13);
   await until(
     "!el('.visual-options') && el('textarea').value==='An island with potted tree'",
     'insert a prop without sending',
@@ -74,13 +166,7 @@ try {
   );
   await click('.visuals');
   await wait(240);
-  assert(
-    await read(`{
-    const panel=el('.visual-options');
-    const box=panel.getBoundingClientRect();
-    box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<innerHeight && panel.scrollWidth<=panel.clientWidth
-  }`),
-  );
+  await fits('.visual-options');
   assert(
     await read(`{
     const panel=el('.visual-options').getBoundingClientRect();
@@ -88,19 +174,12 @@ try {
   }`),
     'the folded rail must stay behind the gallery',
   );
+  assert(
+    await read("el('.visual-options').scrollHeight <= el('.visual-options').clientHeight"),
+    'all four animation labels fit at 320 by 568',
+  );
   await tab.keep('hud-small');
-  await send('Input.dispatchKeyEvent', {
-    type: 'keyDown',
-    key: 'Escape',
-    code: 'Escape',
-    windowsVirtualKeyCode: 27,
-  });
-  await send('Input.dispatchKeyEvent', {
-    type: 'keyUp',
-    key: 'Escape',
-    code: 'Escape',
-    windowsVirtualKeyCode: 27,
-  });
+  await press('Escape', 27);
   await until(
     "!el('.visual-options') && document.activeElement===el('textarea')",
     'dismiss gallery',
@@ -115,41 +194,35 @@ try {
     3000,
   );
   await read("document.querySelector('#models').open=false");
+  await click('.chat-plus');
+  await fits('.add-menu');
+  await press('Escape', 27);
+  await until("!el('.add-menu')", 'dismiss add menu', 3000);
+  assert.equal(await read("el('textarea').value"), 'An island with potted tree');
+  await add('Import 3D');
+  await until("document.querySelector('#models').open", 'open Import 3D from Plus', 3000);
+  await press('Escape', 27);
+  await add('To-do');
+  const board = "document.querySelector('#ticket-board iframe')?.contentDocument";
+  await until(
+    `${board}?.querySelector('#editor')?.textContent==='Back to editor'`,
+    'open To-do from Plus',
+  );
+  await read(board + ".querySelector('#editor').click()");
+  await until("!document.querySelector('#ticket-board')", 'return from To-do');
+  assert.equal(await read("el('textarea').value"), 'An island with potted tree');
   await send('Emulation.clearDeviceMetricsOverride', {});
   await until(
     "!document.querySelector('#planner').classList.contains('folded')",
     'desktop workspace',
   );
 
-  await click('.example-toggle');
-  await until("!!el('.example-scene')", 'open example');
-  await read("el('textarea').value='Build a bench'");
-  const scene = () =>
-    read(`{
-    const canvas = el('.example-scene canvas');
-    const copy = canvas.cloneNode();
-    copy.getContext('2d').drawImage(canvas, 0, 0);
-    copy.toDataURL()
-  }`);
-  const before = await scene();
-  await click('.example-line button');
-  await until("el('.example-line').textContent.includes('Play again')", 'bridge');
-  await tab.keep('ba61-bridge');
-  const bridge = await scene();
-  assert.notEqual(bridge, before);
-  await click('.example-line button');
-  await send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
-  });
-  await click('.example-line button:last-child');
-  await until("el('.example-line').textContent.includes('Play again')", 'flight');
-  assert.notEqual(await scene(), bridge);
-  assert.equal(await read("el('textarea').value"), 'Build a bench');
   assert.equal(await read('requests.length'), 0);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
-  await send('Emulation.setEmulatedMedia', { features: [] });
-  await read("el('textarea').value='wait';el('form').requestSubmit()");
+  await draft('wait');
+  await press('Enter', 13);
   await until("typeof window.release==='function'", 'initial request');
+  assert(await read("el('.go').disabled"));
   await click('.idea-close');
   await read('release();delete window.release;requests.length=0');
   await until(
@@ -157,9 +230,11 @@ try {
     'initial cancel',
   );
   assert.equal(await read("el('textarea').value"), 'wait');
+  await canSend();
+  assert(await read("!el('.lift') || el('.lift').disabled"));
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
   await send('Page.reload', {});
-  await until("window.el && !!el('.example-toggle')", 'reset');
+  await until("window.el && el('form')?.dataset.interview==='idea'", 'reset');
   await tab.playable();
   await turn('Build a bench');
   assert.deepEqual(await read('requests'), [
@@ -168,11 +243,22 @@ try {
   ]);
   assert.equal(await read("el('.roster').childElementCount"), 0);
   assert.equal(await read("el('form').dataset.interview"), 'question');
+  assert(await read("el('.go').disabled"));
+  await draft('Race to the park');
+  await click('.lift');
+  await fits('.chat-history');
+  assert.equal(await read("el('.lift').ariaExpanded"), 'true');
+  const history = await read("el('.chat-history').innerText");
+  assert.match(history, /Build a bench[\s\S]*What do players do\?/);
+  assert.doesNotMatch(history, /Race to the park/);
+  await press('Escape', 27);
+  await until("!el('.chat-history') && el('.lift').ariaExpanded==='false'", 'close history', 3000);
+  assert.equal(await read("el('textarea').value"), 'Race to the park');
+  await canSend();
   await click('.idea-undo');
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
   await read('requests.length=0');
-  assert.equal(await read("getComputedStyle(el('.go')).backgroundColor"), 'rgb(0, 85, 255)');
-  assert.equal(await read("getComputedStyle(el('.go')).color"), 'rgb(255, 255, 255)');
+  assert(await read("el('.go').disabled"));
   assert.match(await read("getComputedStyle(el('form')).backdropFilter"), /blur/);
   assert.equal(await read("el('.idea-heading').textContent"), 'What’s your game idea?');
   const hierarchy = async () =>
@@ -215,10 +301,6 @@ try {
   await drag('mouseReleased', -32, 0);
   assert.equal(await position(), left - 32);
   await read("el('.idea-heading button').focus()");
-  const press = async (key) => {
-    for (const type of ['keyDown', 'keyUp'])
-      await send('Input.dispatchKeyEvent', { type, key, code: key });
-  };
   await press('Home');
   await press('ArrowLeft');
   assert.equal(await position(), left - 12);
@@ -253,7 +335,10 @@ try {
   await turn('fail');
   assert.equal(await read("el('textarea').value"), 'fail');
   assert.equal(await read("el('.idea-brief').textContent"), 'A shared park');
-  await read("el('textarea').value='wait';el('form').requestSubmit()");
+  assert(await read("!el('aside .versions, aside .revision')"));
+  await draft('wait');
+  await click('.go');
+  await until("typeof window.release==='function'", 'follow-up request');
   await click('.idea-close');
   await read('release()');
   await click('.idea-toggle');
@@ -273,6 +358,20 @@ try {
     );
     await wait(120);
     await hierarchy();
+    await click('.lift');
+    await fits('.chat-history');
+    const history = await read("el('.chat-history').innerText");
+    assert(history.includes(message));
+    assert.doesNotMatch(history, /\b(?:wait|fail|late)\b/);
+    assert(
+      await read(`{
+      const panel=el('.chat-history');
+      panel.scrollTop+panel.clientHeight >= panel.scrollHeight-1
+    }`),
+      'latest message visible at ' + width,
+    );
+    await click('.lift');
+    await until("!el('.chat-history')", 'collapse history', 3000);
     assert.ok(
       await read(
         "el('form').scrollWidth<=el('form').clientWidth && el('.idea-card').getBoundingClientRect().top>0",
@@ -298,13 +397,29 @@ try {
   await click('.idea-close');
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert.equal(await read("el('input').hidden"), false);
-  await read("el('input').value='A mall obby';el('form').requestSubmit()");
+  await emptyDraft();
+  await click('[data-do=menu]');
+  await click('[data-do=pick][data-kind=tree]');
+  await click('.lift');
+  await fits('.chat-history');
+  await press('Escape', 27);
+  await until(
+    "!el('.chat-history') && document.activeElement===el('input')",
+    'focus build draft',
+    3000,
+  );
+  assert.equal(await read("el('input').value"), 'Potted tree');
+  await canSend();
+  await draft('A mall obby');
+  await canSend();
+  await click('.go');
   await until("el('textarea').value==='A mall obby' && !el('textarea').readOnly", 'unsent idea');
   assert.deepEqual(await read('requests.at(-1)'), { action: 'open' });
   await click('.idea-close');
   await send('Page.reload', {});
   await until("window.el && el('.idea-toggle')?.textContent==='Game brief'", 'brief after reload');
   await tab.playable();
+  assert(await read("!el('.lift') || el('.lift').disabled"));
   await read('window.manual=true');
   await click('.idea-toggle');
   await until("el('textarea').value==='A shared park'", 'manual editor');
@@ -313,7 +428,7 @@ try {
   assert.equal(await read("el('.roster').childElementCount"), 0);
   await read("sessionStorage.removeItem('banana.game-brief.v1')");
   await send('Page.reload', {});
-  await until("window.el && !!el('.example-toggle')", 'new interview');
+  await until("window.el && el('form')?.dataset.interview==='idea'", 'new interview');
   await tab.playable();
   await read('window.manual=true');
   await turn('Build a bench');
@@ -323,7 +438,7 @@ try {
   assert.equal(await read("el('.roster').childElementCount"), 0);
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS first idea, playable example, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths and auto-save',
+    'PASS send states, Plus, Visuals, animation and effect previews, reduced motion, conversation history, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths and auto-save',
   );
 } finally {
   await tab.close();

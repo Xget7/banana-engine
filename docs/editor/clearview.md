@@ -11,26 +11,27 @@ With no interview provider, Banana saves the idea as a local brief.
 Cancelling a pending first reply keeps the draft.
 The interview never starts construction or releases a job.
 
-**Play example** opens a [switch puzzle](../../player/interview/runtime/example.js) above the input.
-The switch can grow a bridge or launch a cat toward the flag.
-Reduced motion shows the outcome immediately.
-Both choices run locally and leave the draft untouched.
-**Visuals** opens the example or the [Studio model importer](studio-models.md).
+**Visuals** previews four animations, four effects and four props.
+Search covers all three groups.
+A selection inserts its name at the cursor and leaves the draft unsent.
+The plus menu and sidebar offer **To-do** for the task board and **Import 3D** for the [Studio model importer](studio-models.md).
+The white arrow shows or hides this tab’s conversation without changing the draft.
 
-**Game Interviewer** and **Game brief** reopen the interview.
+**Game brief** reopens the interview when a brief is available.
 **Edit brief** changes the text locally.
 **Undo** steps back one turn.
-The sidebar lists up to 20 versions of the brief.
-Choosing an earlier version makes its text current.
-Reloading the tab restores only the latest brief, without previous versions, questions, unsent text or undo history.
+Reloading the tab keeps the latest brief and clears the conversation, unsent text and undo history.
 
 ## Workspace
 
 The left sidebar shows the Game Interviewer’s current state.
-Open **Robots** to see the jobs released by an [attached coordinator](../../player/README.md#optional-ai-control-adapter).
-Expand a task to read its goal and any questions.
+Each job released by an [attached coordinator](../../player/README.md#optional-ai-control-adapter) groups the robots working on its tasks.
+**Open card** shows a robot’s goal and questions.
+**Check logs** shows the task states and attempts the editor observed during this session.
+When the coordinator supplies a task location, **Teleport** moves the camera there.
 **Edit goal** opens the task text and **Save goal** sends the correction.
-**Cancel task** and **Cancel job** each require confirmation.
+**Cancel task** applies to one task.
+Only the job menu offers **Cancel job**.
 The speaker controls interface sounds independently of game audio.
 
 The command bar and the game toolbar move independently.
@@ -39,6 +40,10 @@ Double-click the grip or press Home to reset that control.
 During a follow-up question, the heading also moves the command bar.
 
 **Freeze Game** pauses the local simulation.
+The camera button freezes the world and lets the creator move through the loaded scene.
+Drag to look around, use WASD to move, E to rise and Q to descend.
+Shift speeds up movement.
+Escape or the camera button returns to the player and restores the previous freeze state.
 **Export** offers the original file for a local place and the current brief as text when available.
 The original file excludes edits made during play.
 F8 resumes a frozen game and hides the editor.
@@ -61,27 +66,27 @@ At review, **Test** checks the finished parts, **Edit** replaces the build at th
 **Reject build** removes the result.
 Select a kept build in **Accepted** to remove it.
 
-## Quest board
+## To-do
 
-Open the [quest board](http://127.0.0.1:4173/tickets) to plan without loading the game.
-Choose **Quests** under **Local builds** in the editor to include live construction.
-The **Settings** menu hides sample quests.
+Open the [To-do board](http://127.0.0.1:4173/tickets) to plan without loading the game.
+Choose **To-do** in the editor to include live construction.
+The **Settings** menu hides sample tasks.
 Press / to search.
 
-Give a quest a name and choose a build under **Build in the world**.
-**Open in editor** carries the quest into the game.
+Give a task a name and choose a build under **Build in the world**.
+**Open in editor** carries the task into the game.
 **Build now** starts construction.
-Open the quest in **Active** to see its notes and progress.
+Open the task in **Active** to see its notes and progress.
 In the board’s **Try it** column, test, accept or reject the same build.
-Acceptance moves the quest to **Done!** and rejection returns it to **Ideas**.
-[Quest outcomes](quests.md) stay in this browser for the current origin.
+Acceptance moves the task to **Done!** and rejection returns it to **Ideas**.
+[Task outcomes](quests.md) stay in this browser for the current origin.
 Live progress and world changes last for the session.
 
 ## In-world controls
 
 The [BananaEngine add-on](http://127.0.0.1:4173/?play) uses the installed Backpack CoreScript for slots, selection and numeric input.
 Press E by the blue beacon to pick it up.
-Open **Models** under **Local builds** for the gear-as-light importer.
+Open **Import 3D** for the gear-as-light importer.
 
 ## 18 December 2026 | What put extra players in Clearview?
 
@@ -126,7 +131,8 @@ The [editor test](../../player/tests/interview.mjs) played both branches, includ
 The draft stayed intact and the example issued zero requests.
 The first message matched a local recipe but started no build.
 A separate tab with a saved brief kept its local build commands.
-Test the two choices with creators before deciding whether to offer additional examples.
+The test measured behavior in the editor.
+It did not assess whether creators found the example useful.
 
 ## 19 December 2026 | Where did the profile go?
 

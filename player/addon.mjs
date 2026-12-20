@@ -22,6 +22,8 @@ export default async function bananaEngine({ manual, world }) {
     events: ['CityPlanner', 'CityModels', 'CityItems'],
     files: [
       'banana.svg',
+      'free-camera.png',
+      'robots.png',
       'feedback.js',
       'ticket-model.js',
       'quests/types.js',

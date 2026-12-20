@@ -9,6 +9,7 @@ const roles = new Set([
   'body',
   'label',
   'meta',
+  'status',
   'tag',
 ]);
 

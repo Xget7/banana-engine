@@ -21,7 +21,7 @@ const tab = await openTab({
     window.work=[{
       id:'Station', state:'running', tasks:[
         {id:'walls', role:'models', state:'running', goal:'Build a glass station', attempt:1},
-        {id:'train', role:'gameplay', state:'verified', goal:'Stop at each platform', attempt:1},
+        {id:'train', role:'gameplay', state:'verified', goal:'Stop at each platform', attempt:1, location:[10,4,20]},
         {id:'light', role:'vfx', state:'waiting', goal:'Light the path', attempt:0, requests:['Which light color?', '<em>When should it turn on?</em>']}
       ]
     }];
@@ -62,13 +62,24 @@ async function center(selector) {
 const mouse = (type, point, buttons) =>
   send('Input.dispatchMouseEvent', { type, ...point, button: 'left', buttons, clickCount: 1 });
 async function quickAction(task, action) {
-  await mouse('mouseMoved', await center('[data-task=' + task + '] summary'), 0);
-  await until("!!el('.worker-hover button')", 'worker actions on hover', 3000);
-  const target = await center('.worker-hover button:' + action + '-child');
+  const row = `[data-task=${task}]`;
+  await read(`el('${row} summary').scrollIntoView({block:'nearest'})`);
+  await mouse('mouseMoved', await center(row + ' summary'), 0);
+  const menu = `.worker-row:has(${row}) .worker-hover`;
+  await until(`!!el('${menu} button')`, 'worker actions on hover', 3000);
+  const actions = await read(
+    `Array.from(el('${menu}').querySelectorAll('button'),b=>b.textContent.trim())`,
+  );
+  assert.deepEqual(
+    actions.toSorted(),
+    task === 'train' ? ['Check logs', 'Open card', 'Teleport'] : ['Check logs', 'Open card'],
+  );
+  assert.equal(await read(`!!el('${menu} .teleport')`), task === 'train');
+  const target = await center(`${menu} button:nth-of-type(${actions.indexOf(action) + 1})`);
   await mouse('mouseMoved', target, 0);
   await mouse('mousePressed', target, 1);
   await mouse('mouseReleased', target, 0);
-  await until("el('[data-task=" + task + "]').open && !el('.worker-hover')", task + ' opened');
+  await until(`el('${row}').open && !el('.worker-hover')`, task + ' opened', 3000);
 }
 async function keyboardActions() {
   await read("el('.worker-status button').focus()");
@@ -163,9 +174,12 @@ async function resize(width, height) {
 try {
   await tab.playable();
   await resize(1280, 800);
-  assert.equal(await read("el('.profile-row').textContent"), 'Local');
+  assert.equal(await read("el('.profile-row').textContent"), 'Creator');
+  assert.equal(await read("el('.interview-state').textContent"), 'Ready');
   assert.equal(await read('moves.length'), 0);
-  assert.equal(await read("el('.interview-state').textContent"), 'Game idea');
+  assert(await read("!el('aside .versions, aside .revision, aside .brief-link')"));
+  assert.equal(await read("el('aside [data-do=models]').textContent.trim()"), 'Import 3D');
+  assert.equal(await read("el('aside .tickets').textContent.trim()"), 'To-do');
   assert(
     await read(
       "el('aside').getBoundingClientRect().left===0 && el('aside').getBoundingClientRect().height===innerHeight",
@@ -183,7 +197,7 @@ try {
   assert.equal(await read('moves.length'), 0);
   await keep('workspace');
   await click('[data-do=models]');
-  await until("document.querySelector('#models').open", 'Models');
+  await until("document.querySelector('#models').open", 'Import 3D');
   await click('[data-do=models]');
   await click('.worker-toggle');
   await observe('Coordinator offline');
@@ -196,10 +210,30 @@ try {
   await read("window.response='live'");
   await click('.worker-status button');
   await observe('1 job');
+  await read('work[0].tasks[1].location=[10,4,null]');
+  await click('.worker-status button');
+  await observe('Status unavailable');
+  assert(await read("el('#worker-list fieldset').disabled"));
+  await read('work[0].tasks[1].location=[10,4,20]');
+  await click('.worker-status button');
+  await observe('1 job');
   assert.equal(await read("document.querySelectorAll('.worker').length"), 3);
+  assert(await read("el('.job-robots').scrollHeight>el('.job-robots').clientHeight"));
   assert(await read("el('.builds').hidden"));
+  assert(await read("!el('.job > .cancel-work') && !el('.job-menu').open"));
   await keyboardActions();
-  await quickAction('light', 'first');
+  await quickAction('train', 'Check logs');
+  await until(
+    "el('[data-task=train] .worker-log [data-state=verified]')?.offsetWidth>0",
+    'train logs',
+    3000,
+  );
+  assert.equal(
+    await read("el('[data-task=train] .worker-log p').textContent"),
+    'Stop at each platform',
+  );
+  await click('[data-task=train] summary');
+  await quickAction('light', 'Open card');
   assert.equal(
     await read("el('.worker-requests').textContent"),
     'Which light color?\n<em>When should it turn on?</em>',
@@ -211,7 +245,9 @@ try {
   await click('.worker summary');
   await keep('workspace-workers');
   await click('.worker summary');
-  await quickAction('walls', 'last');
+  await quickAction('walls', 'Open card');
+  await read(`Array.from(el('[data-task=walls]').querySelectorAll('button'))
+    .find(button=>button.textContent.trim()==='Edit goal').click()`);
   await until("document.activeElement===el('.worker textarea')", 'task field focused');
   await key('End', 35);
   await send('Input.insertText', { text: ' with stairs' });
@@ -238,12 +274,26 @@ try {
     job: 'Station',
     task: 'walls',
   });
+  await click('[data-task=walls] .work-actions [aria-expanded=false]');
+  assert.deepEqual(
+    await read(
+      `Array.from(el('[data-task=walls] .worker-log').querySelectorAll('[data-state]'), e=>e.dataset.state)`,
+    ),
+    ['running', 'pending', 'cancelled'],
+  );
   await read("delete work[0].tasks[2].requests; work[0].tasks[2].state='running'");
   await until("!!el('[data-task=light] [data-state=running]')", 'live update', 6500);
-  await click('.job > .cancel-work');
-  await click('.job > .work-confirm .danger');
+  await click('.job-menu summary');
+  await until("el('.job-menu .cancel-work').offsetWidth>0", 'job menu');
+  await click('.job-menu .cancel-work');
+  assert.equal(await read('moves.filter(m=>m.data.action==="cancel").length'), 1);
+  await click('.job-menu .work-confirm .danger');
   await until("!!el('.job h3 [data-state=cancelled]')", 'job cancelled');
-  assert.equal(await read("el('.job button')"), null);
+  assert(
+    await read(
+      "!el('.job-menu, .job .cancel-work') && !el('.job').textContent.includes('Edit goal')",
+    ),
+  );
   assert(await read("moves.every(m=>m.header==='1' && m.method==='POST')"));
   assert.deepEqual(await read('moves.filter(m=>m.data.action==="cancel").at(-1).data'), {
     action: 'cancel',
@@ -286,10 +336,11 @@ try {
   await key('Enter', 13);
   const briefLink = '.export-menu a[download="game-brief.txt"]';
   await until('!!el(' + JSON.stringify(briefLink) + ')', 'local brief available');
+  assert.equal(await read("el('aside .brief-link').textContent.trim()"), 'Game brief');
   await exportFile(briefLink, 'game-brief.txt', Buffer.from(brief));
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS freeze, resume, export, toolbar movement, reduced motion, worker hover and keyboard actions, correction, cancellation, offline recovery and responsive layout',
+    'PASS freeze, resume, export, toolbar movement, reduced motion, worker hover and keyboard actions, location, logs, correction, cancellation, offline recovery and responsive layout',
   );
 } finally {
   await tab.close();

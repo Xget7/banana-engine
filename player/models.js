@@ -2,8 +2,7 @@
 export function attach({ fire, ready }) {
   const panel = document.createElement('details');
   panel.id = 'models';
-  panel.innerHTML = `<summary>Models</summary><section>
- <strong>Studio models</strong>
+  panel.innerHTML = `<summary>Import 3D</summary><section>
  <label class="drop">Choose or drop a .rbxmx or .rbxm file<input type="file" accept=".rbxmx,.rbxm"></label>
  <form><input placeholder="Roblox model ID or URL" aria-label="Roblox model ID or URL" required><button>Inspect</button></form>
  <output aria-live="polite"></output>

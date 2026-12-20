@@ -1,7 +1,7 @@
 # Banana editor and BananaEngine player
 
 BananaEngine is an [add-on](addon.mjs) to the [web player](../web) on port 4173.
-The editor and Quest Board share the same server and the web player loads one set of runtime files.
+The editor and To-do board share the same server and the web player loads one set of runtime files.
 
 ## Start
 
@@ -34,18 +34,18 @@ See [test inputs](../docs/contributing/testing.md#web-test-inputs) for Chrome pa
 The relay looks in the local Rook content packages directory or ROBLOX_PACKAGES.
 Asset availability affects appearance and the idle test.
 
-See [editor controls and the quest board](../docs/editor/clearview.md) for placement, builds and review.
+See [editor controls and the To-do board](../docs/editor/clearview.md) for placement, builds and review.
 
 ## Local session
 
 Set `BANANA_ROBLOX_ID` in the Engine root’s ignored `.env` file to select a player on `/?play`.
 An explicit `?play&user=…` takes priority.
 The [profile route](server/profile.mjs) serves `out/avatars/<id>.png` only for the configured ID.
-The sidebar shows **Local** until the session reports a matching player, then the username and portrait or initial.
+The sidebar shows **Creator** until the session reports a matching player, then the username and portrait or initial.
 
 Without a saved brief, the editor opens the game idea prompt.
-**Play example** runs locally on demand and honors reduced motion.
-The [editor](interview/ui.jsx) keeps up to 20 versions in memory and saves only the latest brief in `sessionStorage`.
+The chat arrow shows the conversation in this tab until reload.
+The [editor](interview/ui.jsx) saves only the latest brief in `sessionStorage`.
 Reloading a saved brief opens local build controls.
 The quest board and local builds work without an AI service.
 
@@ -56,7 +56,7 @@ The editor uses two independent handlers on `POST /api/turn`.
 | Request header | Editor behavior |
 | --- | --- |
 | `X-Banana-Interview: 1` | The first send or reopening a brief checks availability with `open`. Only `reply` sends the creator’s message. With no provider, the brief stays editable locally. |
-| `X-Banana-Workflow: 1` | Opening **Robots** requests `status` for released jobs. The editor can send `correct` for a task goal or `cancel` for a task or job. |
+| `X-Banana-Workflow: 1` | The sidebar requests `status` for released jobs. The editor can send `correct` for a task goal or `cancel` for a task or job. |
 
 The [Harness adapter](https://github.com/Xget7/banana-harness/blob/main/control/README.md#run-a-local-interview) owns routing, model calls and credentials.
 Worker controls require a separate [coordinator connection](https://github.com/Xget7/banana-harness/blob/main/control/README.md#attach-a-workflow).
@@ -116,7 +116,8 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/tickets.mjs` | Live review, local persistence, ticket actions and responsive layouts |
 | `node tests/builds.mjs` | Empty startup, manual builds, pause, review, edit, rejection and undo |
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
-| `node tests/interview.mjs` | First send, playable example, reduced motion, local save, retry, cancellation and reload |
+| `node tests/interview.mjs` | First send, conversation, Visuals, reduced motion, local save, retry, cancellation and reload |
+| `node tests/camera.mjs` | Free camera, freeze state, input isolation, build sites and simulated task locations |
 | `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |
 | `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |
 | `node tests/planner.mjs --clearview` | Headless comparison with the original map, player count, manual build and cancellation |

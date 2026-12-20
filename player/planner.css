@@ -77,7 +77,7 @@
   inset: 0 auto 0 0;
   width: var(--rail);
   display: grid;
-  grid-template-rows: 44px auto minmax(0, 1fr) auto;
+  grid-template-rows: 44px minmax(0, 1fr) auto;
   gap: 8px;
   padding: 0 8px 8px;
   color: white;
@@ -100,20 +100,13 @@
   width: 24px;
   height: 24px;
 }
-#planner aside :is(.versions, .rail-scroll, footer) {
+#planner aside :is(.rail-scroll, footer) {
   background: #141b26;
   border: 1px solid #ffffff17;
   border-radius: 16px;
   min-width: 0;
   padding: 4px;
 }
-#planner .versions {
-  max-height: min(232px, 25dvh);
-  overflow: auto;
-  scrollbar-width: thin;
-}
-#planner .project-name,
-#planner .revision,
 #planner .profile-row,
 #planner .local-profile,
 #planner .profile {
@@ -122,58 +115,10 @@
   gap: 8px;
   min-width: 0;
 }
-#planner .project-name {
-  justify-content: space-between;
-  height: 36px;
-  padding-inline: 8px;
-}
-#planner .project-name b {
-  font: var(--type-item);
-}
-#planner .project-name a {
-  display: flex;
-  color: var(--muted);
-}
-#planner .revision {
-  width: 100%;
-  justify-content: start;
-  font: var(--type-meta);
-  color: var(--muted);
-  padding: 4px 8px;
-  border-radius: 11px;
-}
-#planner .revision.current,
-#planner .brief-link {
-  min-height: 32px;
-  background: #090f19;
-  color: white;
-}
-#planner .revision b {
-  font: var(--type-tag);
-  padding: 2px 5px;
-  border-radius: 6px;
-  background: #ffffff1a;
-}
-#planner .revision time {
-  flex-shrink: 0;
-  color: #ffffff99;
-}
-#planner .revision:not(.current):hover {
-  color: white;
-}
-#planner .revision[aria-expanded="true"] svg {
-  transform: rotate(-90deg);
-}
-#planner .profile b,
-#planner .revision span:last-of-type,
-#planner .project-name b {
+#planner .profile b {
   overflow: hidden;
-  white-space: nowrap;
   text-overflow: ellipsis;
-}
-#planner .revision span:last-of-type {
-  flex: 1;
-  text-align: left;
+  white-space: nowrap;
 }
 #planner .profile-row {
   height: 40px;
@@ -256,30 +201,29 @@
   order: 2;
   margin-top: auto;
 }
-#planner .project h2 {
-  grid-column: 1 / -1;
-  font: var(--type-tag);
-  padding: 4px;
+#planner .robot {
+  width: 25px;
+  height: 25px;
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
 }
-#planner .team-heading {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  color: var(--muted);
-  font: var(--type-meta);
-  padding: 8px 6px;
+#planner .robot img {
+  display: block;
+  width: 200%;
+  height: 200%;
 }
-#planner .team-heading span {
-  margin-left: auto;
+#planner .robot[data-role="models"] img {
+  transform: translateX(-50%);
 }
-#planner .team-heading svg {
-  color: var(--accent);
+#planner .robot[data-role="gameplay"] img {
+  transform: translateY(-50%);
 }
-#planner svg.robot {
-  width: 26px;
-  height: 30px;
+#planner .robot[data-role="vfx"] img {
+  transform: translate(-50%, -50%);
 }
 #planner .interviewer {
+  margin-top: 8px;
   justify-content: start;
   width: 100%;
   text-align: left;
@@ -291,7 +235,7 @@
 #planner .interview-state {
   display: block;
   color: var(--accent);
-  font: var(--type-meta);
+  font: var(--type-status);
 }
 #planner .worker summary [data-state] {
   display: block;
@@ -300,8 +244,8 @@
 #planner .interview-state::before {
   content: "";
   display: inline-block;
-  width: 9px;
-  height: 9px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   margin-right: 8px;
   background: currentColor;
@@ -351,16 +295,20 @@
   cursor: default;
 }
 #planner .job {
+  position: relative;
   padding: 8px 0;
   border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 #planner .job h3 {
-  padding: 4px;
+  margin-bottom: 6px;
+  background: #0003;
+  border-radius: 8px;
+  padding: 8px 30px 8px 8px;
   font: var(--type-label);
 }
 #planner [data-state] {
-  font: var(--type-meta);
+  font: var(--type-status);
   margin-left: auto;
   text-transform: capitalize;
   color: var(--muted);
@@ -392,6 +340,60 @@
 }
 #planner .worker summary b {
   font: var(--type-label);
+}
+#planner .job-menu {
+  position: absolute;
+  top: 12px;
+  right: 0;
+}
+#planner .job-menu summary {
+  cursor: pointer;
+  display: grid;
+  height: 28px;
+  width: 28px;
+  place-items: center;
+  border-radius: 6px;
+}
+#planner .job-menu summary::-webkit-details-marker {
+  display: none;
+}
+#planner .job-menu summary:hover {
+  background: var(--line);
+}
+#planner .job-menu > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  z-index: 1;
+}
+#planner .job-robots {
+  max-height: 98px;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #fff3 transparent;
+}
+#planner .job-robots:has(.worker[open]) {
+  max-height: min(460px, 48dvh);
+}
+#planner .worker-detail .worker-log li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}
+#planner .worker-log :is(p, small) {
+  grid-column: 1 / -1;
+}
+#planner .worker-log time {
+  color: var(--muted);
+  font: var(--type-status);
 }
 #planner .worker summary svg:last-child {
   width: 12px;
@@ -669,14 +671,11 @@
 }
 @media (max-height: 580px) {
   #planner aside {
-    grid-template-rows: 32px auto minmax(0, 1fr) auto;
+    grid-template-rows: 32px minmax(0, 1fr) auto;
     gap: 4px;
   }
   #planner aside header {
     padding-top: 0;
-  }
-  #planner aside .versions {
-    max-height: 70px;
   }
   #planner .brief-link {
     display: none;
@@ -872,11 +871,12 @@ body:has(#planner) #models {
   outline: none;
 }
 #planner form[aria-label] {
+  background: linear-gradient(120deg, #36393eeb, #242629ed 80%);
   border-radius: 20px;
-  border: 1px solid #ffffff1a;
+  border: 1px solid #ffffff17;
   box-shadow:
-    0 0 0 5px #080d1699,
-    0 14px 25px #0005;
+    0 1px 6px #0004,
+    0 14px 36px #0004;
 }
 #planner .chat-avatar {
   position: absolute;
@@ -885,15 +885,23 @@ body:has(#planner) #models {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: #0b1424;
-  border: 2px solid var(--line);
-  padding: 4px;
+  background: #202329;
+  border: 1px solid #ffffff24;
+  padding: 2px;
+  box-shadow: 0 2px 7px #0005;
+}
+#planner .chat-avatar img {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#planner .chat-avatar[aria-pressed="true"] {
   box-shadow:
-    inset 0 1px #ffffff14,
-    0 2px 6px #0005;
+    0 0 0 2px var(--accent),
+    0 0 14px #00c8ff55;
 }
 #planner form:focus-within {
-  border-color: #ffffff3d;
+  border-color: #ffffff26;
 }
 #planner .go,
 #planner .task button[data-do="accept"] {
@@ -1205,14 +1213,14 @@ canvas.pointing {
   #planner button:not([data-do="toggle"], .emblem, .idea-heading button):active {
     transform: scale(0.96);
   }
-  #planner .go:hover,
+  #planner .go:enabled:hover,
   #planner .task button[data-do="accept"]:hover {
     transform: translateY(-1px);
   }
   #planner .go svg {
     transition: transform var(--motion-fast) var(--ease-out);
   }
-  #planner .go:hover svg {
+  #planner .go:enabled:hover svg {
     transform: translateX(2px);
   }
   #planner form:not(.moving) {
@@ -1341,7 +1349,12 @@ canvas.pointing {
   display: none;
 }
 #planner .go:disabled {
-  opacity: 0.55;
+  box-shadow: none;
+  background: #006aff;
+  opacity: 0.38;
+  cursor: default;
+}
+#planner form[data-interview="thinking"] .go:disabled {
   cursor: wait;
 }
 #planner .go svg {
@@ -1419,17 +1432,8 @@ canvas.pointing {
 #planner .game-actions.moving button {
   cursor: grabbing;
 }
-#planner .chat-avatar .guide {
-  width: 90%;
-  height: 90%;
-  overflow: visible;
-  filter: drop-shadow(0 2px 4px #0055ff80);
-}
-#planner .guide .eyes {
-  filter: drop-shadow(0 0 2px #00c8ff);
-}
 #planner .chat-avatar:hover {
-  background: #001c4d;
+  background: #32363d;
 }
 #planner .profile-row .sound[aria-pressed="true"] {
   color: white;
@@ -1443,31 +1447,23 @@ canvas.pointing {
       .worker[open] .worker-detail,
       .export-menu[open] > div,
       .idea-card:not([hidden]),
-      .visual-options
+      .chat-popover
     ) {
     animation: banana-pop var(--motion-panel) var(--ease-out);
   }
-  #planner :is(.worker summary, .freeze span, .game-actions summary, .project-name a) {
+  #planner :is(.worker summary, .freeze span, .game-actions summary) {
     transition:
       background-color var(--motion-fast),
       color var(--motion-fast);
   }
-  #planner :is(.worker summary svg:last-child, .revision svg, .freeze span::after, .robot, .guide) {
+  #planner :is(.worker summary svg:last-child, .freeze span::after, .robot, .chat-avatar img) {
     transition: transform var(--motion-panel) var(--ease-out);
   }
   #planner :is(.interviewer:hover, summary:hover) .robot {
     transform: translateY(-2px) rotate(-5deg);
   }
-  #planner .chat-avatar:hover .guide {
+  #planner .chat-avatar:hover img {
     transform: rotate(8deg) scale(1.08);
-  }
-  #planner .revision:not(.current) {
-    animation: banana-enter var(--motion-fast) var(--ease-out);
-  }
-  #planner .eyes {
-    transform-origin: center;
-    transform-box: fill-box;
-    animation: robot-blink 6.2s linear infinite;
   }
   #planner :is(.worker [data-state="running"], .interview-state)::before {
     animation: robot-online 2.4s ease-out infinite;
@@ -1476,17 +1472,6 @@ canvas.pointing {
     from {
       opacity: 0;
       transform: translateX(-6px) scale(0.97);
-    }
-  }
-  @keyframes robot-blink {
-    0%,
-    92%,
-    96%,
-    100% {
-      transform: scaleY(1);
-    }
-    94% {
-      transform: scaleY(0.1);
     }
   }
   @keyframes robot-online {

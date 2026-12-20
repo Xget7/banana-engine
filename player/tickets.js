@@ -109,7 +109,7 @@ function render() {
   const visible = filterTickets(tickets, { ...filter, query: $('#search').value });
   $('#clear').hidden = !Object.values(filter).some(Boolean) && !$('#search').value;
   $('#examples').innerHTML =
-    icon('stack') + (store.showExamples ? 'Hide' : 'Show') + ' sample quests';
+    icon('stack') + (store.showExamples ? 'Hide' : 'Show') + ' sample tasks';
   results.className = view;
   results.innerHTML = stages
     .map((name, i) => {
@@ -117,7 +117,7 @@ function render() {
       if (filter.status !== '' && i !== +filter.status) return '';
       return `<section data-stage="${i}" aria-label="${name}">
    <div class="column-head"><span class="state s${i}"></span><h2>${name}</h2></div>
-   ${items.map(card).join('') || `<button class="empty" data-new="${i}">${icon('plus')}Add a quest</button>`}
+   ${items.map(card).join('') || `<button class="empty" data-new="${i}">${icon('plus')}Add a task</button>`}
   </section>`;
     })
     .join('');
@@ -207,7 +207,7 @@ results.onclick = (e) => {
   if (!t) return;
   if (b.dataset.open) return edit(t);
   actions.innerHTML =
-    '<button>Open quest</button>' +
+    '<button>Open task</button>' +
     (t.jobId
       ? ''
       : stages
@@ -254,9 +254,9 @@ function edit(ticket, status = 0) {
     ? ticket.jobId
       ? 'Live build'
       : ticket.example
-        ? 'Sample quest'
-        : 'Quest'
-    : 'New quest';
+        ? 'Sample task'
+        : 'Task'
+    : 'New task';
   if (ticket?.jobId) {
     liveDetail(ticket);
     dialog.showModal();
@@ -274,7 +274,7 @@ function edit(ticket, status = 0) {
   };
   const field = (name, label) =>
     `<label>${label}<select name="${name}">${options(filters[name], t[name], name === 'status' || name === 'priority')}</select></label>`;
-  form.innerHTML = `<input class="name" aria-label="Quest name" name="title" required maxlength="140" placeholder="What shall we make?" value="${esc(t.title)}">
+  form.innerHTML = `<input class="name" aria-label="Task name" name="title" required maxlength="140" placeholder="What shall we make?" value="${esc(t.title)}">
   <div class="fields">${field('owner', 'Owner')}${field('status', 'Stage')}</div>
   <label>Build in the world<select name="kind">
    <option value="">Just a plan</option>
@@ -295,7 +295,7 @@ function edit(ticket, status = 0) {
   </details>
   <p id="build-error" role="alert"></p>
   <div class="end">${ticket ? '<button type="button" id="delete">Delete</button>' : ''}
-   <button id="save">${ticket ? 'Save' : 'Add quest'}</button>
+   <button id="save">${ticket ? 'Save' : 'Add task'}</button>
    ${ticket && t.status === 2 ? '<button type="submit" value="request">Try again</button><button type="submit" value="approve">Approve</button>' : ''}
    <button id="start" class="primary" value="build">${session ? 'Build now' : 'Open in editor'}</button>
   </div>`;
@@ -366,7 +366,7 @@ form.onsubmit = (e) => {
       form.elements.comment.value = '';
     }
     render();
-    if (!persisted) return buildError('Allow browser storage to connect this quest to the editor.');
+    if (!persisted) return buildError('Allow browser storage to connect this task to the editor.');
     if (!session) {
       location.assign('/?play#quest=' + ticket.id);
       return;
@@ -402,7 +402,7 @@ window.addEventListener('storage', (e) => {
   if (!changedBoard(e)) return;
   if (dialog.open && !editing?.jobId) {
     dialog.close();
-    warn('Quests changed in another tab. Reopen your quest to see the latest version.');
+    warn('Tasks changed in another tab. Reopen your task to see the latest version.');
   }
   load();
   render();
@@ -460,5 +460,5 @@ render();
 if (session?.questId) {
   const ticket = all().find((t) => t.id === session.questId);
   if (ticket) edit(ticket);
-  else warn('Could not find that quest in this browser.');
+  else warn('Could not find that task in this browser.');
 }

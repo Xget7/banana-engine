@@ -1,3 +1,4 @@
+import { freeCamera, isSite } from './camera/runtime.js';
 import { feedback, slide } from './feedback.js';
 import { buildTicket, changedBoard, connectBoard, saveOutcome } from './ticket-model.js';
 
@@ -77,7 +78,7 @@ function moveComposer(root, onImmersive) {
       !e.isPrimary ||
       e.button !== 0 ||
       (!grip &&
-        e.target.closest('button,select,input,textarea,output,.options,.idea-card,.visual-options'))
+        e.target.closest('button,select,input,textarea,output,.options,.idea-card,.chat-popover'))
     )
       return;
     const bounds = bar.getBoundingClientRect();
@@ -254,8 +255,11 @@ export function readPlan(line) {
 
 export function attach(api, mount) {
   let frozen = false;
+  const camera = freeCamera(api);
   return {
-    read: planner(api, (root, beforeOpen) =>
+    frame: camera.frame,
+    key: () => camera.active,
+    read: planner(api, camera, (root, beforeOpen) =>
       mount(
         root,
         beforeOpen,
@@ -275,6 +279,7 @@ export function attach(api, mount) {
 }
 function planner(
   { worker, ready, fire, canvas, audio, user, viewport = () => [canvas.width, canvas.height] },
+  camera,
   mount,
 ) {
   const root = document.createElement('div');
@@ -301,11 +306,42 @@ function planner(
     output = find('output');
   const sound = feedback(find('.sound'), audio);
   const form = find('form');
+  const cameraButton = find('.chat-avatar');
+  const freeze = find('.freeze');
+  let resumeOnExit = false;
+  function enterCamera(site) {
+    const active = camera.active;
+    if (!camera.enter(site)) return notify('Waiting for the local game to start.');
+    if (!active) {
+      resumeOnExit = freeze.getAttribute('aria-pressed') !== 'true';
+      if (resumeOnExit) freeze.click();
+      cameraButton.setAttribute('aria-pressed', 'true');
+    }
+    if (mode) setMode(0);
+    if (narrow.matches) opened(false);
+    cameraButton.focus({ preventScroll: true });
+  }
+  function leaveCamera(resume = resumeOnExit) {
+    if (!camera.active) return;
+    try {
+      camera.leave();
+    } finally {
+      cameraButton.setAttribute('aria-pressed', 'false');
+      if (resume) freeze.click();
+    }
+  }
+  cameraButton.onclick = () => (camera.active ? leaveCamera() : enterCamera());
+  freeze.addEventListener('click', () => {
+    if (freeze.getAttribute('aria-pressed') === 'true') leaveCamera(false);
+  });
+  root.addEventListener('banana-teleport', (event) => {
+    if (isSite(event.detail)) enterCamera(event.detail);
+  });
   const phases = {
-    idea: 'Game idea',
+    idea: 'Ready',
     thinking: 'Thinking',
-    question: 'Question',
-    brief: 'Brief',
+    question: 'Waiting for you',
+    brief: 'Brief ready',
     error: 'Error',
   };
   function showInterview() {
@@ -342,7 +378,7 @@ function planner(
     dismiss();
     const dialog = document.createElement('dialog');
     dialog.id = 'ticket-board';
-    dialog.setAttribute('aria-label', 'Quests');
+    dialog.setAttribute('aria-label', 'To-do');
     function close() {
       if (dialog.classList.contains('leaving')) return;
       dialog.classList.add('leaving');
@@ -360,7 +396,7 @@ function planner(
       close();
     };
     board = document.createElement('iframe');
-    board.title = 'Quests';
+    board.title = 'To-do';
     board.planner = {
       sound,
       questId,
@@ -463,6 +499,7 @@ function planner(
     if (next && interview.starting) return;
     if (next && interview.active) interview.leave();
     if (next && (!connected || !ready())) return notify('Waiting for the local game to start.');
+    if (next) leaveCamera();
     dismiss();
     if (pins || picking) send('clearPins');
     request++;
@@ -477,15 +514,16 @@ function planner(
   window.addEventListener(
     'keydown',
     (e) => {
-      if (
-        e.ctrlKey ||
-        e.altKey ||
-        e.metaKey ||
-        e.repeat ||
-        document.body.classList.contains('immersive')
-      )
+      if (e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('immersive'))
         return;
-      if (e.key === 'Escape' && root.querySelector('.worker-hover, .visual-options')) return;
+      const field = e.target.closest?.('input,textarea,select,[contenteditable]');
+      if (!field && camera.keydown(e)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.repeat) return;
+      if (e.key === 'Escape' && root.querySelector('.worker-hover, .chat-popover')) return;
       if (e.key === 'Escape' && root.querySelector('.export-menu[open]')) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -500,6 +538,12 @@ function planner(
         return;
       }
       if (e.key === 'Escape' && e.target.closest?.('.workers textarea')) return;
+      if (e.key === 'Escape' && camera.active) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        leaveCamera();
+        return;
+      }
       if (e.key === 'Escape' && narrow.matches && !root.classList.contains('folded')) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -525,7 +569,7 @@ function planner(
         setMode(0);
         return;
       }
-      if (e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+      if (field || camera.active) return;
       const next = { KeyQ: 1, KeyM: 2 }[e.code];
       if (!next) return;
       e.preventDefault();
@@ -675,6 +719,7 @@ function planner(
      .join('')}</ol>
    <div class="bar"><div style="width:${j.step * 25}%"></div></div>
    <div class="progress"><span>${j.step} of 4 steps</span>${j.step * 25}%</div>
+   ${isSite(j.site) ? '<button data-do="teleport">Teleport</button>' : ''}
    ${actions}`;
     const quest = j.quest && quests.find(j.quest);
     if (quest) {
@@ -699,6 +744,10 @@ function planner(
     if (!button) return;
     act(button.dataset);
   });
+  function setBuild(value) {
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   function act({ do: op, id, kind, sites }) {
     menu(op === 'menu' && options.hidden);
     switch (op) {
@@ -729,9 +778,14 @@ function planner(
       case 'menu':
         return;
       case 'pick':
-        input.value = recipes[kind][0];
+        setBuild(recipes[kind][0]);
         input.focus();
         return;
+      case 'teleport': {
+        const site = jobs.get(selected)?.site;
+        if (isSite(site)) enterCamera(site);
+        return;
+      }
       case 'active':
       case 'builds':
         dismiss();
@@ -768,8 +822,8 @@ function planner(
     menu(false);
     if (interview.active) return interview.submit();
     const prompt = input.value.trim();
-    if (prompt) sound('tap', true);
-    if (!prompt) return menu(true);
+    if (!prompt) return;
+    sound('tap', true);
     if (!connected || !ready()) return notify('Waiting for the local game to start.');
     if (mode && pins !== mode)
       return notify('Choose ' + mode + ' location' + (mode === 1 ? '' : 's') + ' first.');
@@ -782,7 +836,7 @@ function planner(
     dismiss();
     send(mode ? 'buildAtPins' : 'build', kinds.join(','));
     tab = 'active';
-    input.value = '';
+    setBuild('');
     output.textContent = '';
     opened(true);
   };

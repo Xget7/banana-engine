@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Quests | Banana</title>
+<title>To-do | Banana</title>
 <link rel="icon" href="./banana.svg">
 <link rel="stylesheet" href="./design.css">
 <link rel="stylesheet" href="./tickets.css">
@@ -26,17 +26,17 @@
 <main>
  <div class="heading">
   <div class="mission">
-   <h1>Quest board</h1>
+   <h1>To-do</h1>
    <div class="completion"><div class="meter"><div></div></div><span id="score"></span></div>
   </div>
   <div class="tools">
-   <button type="button" id="filter" aria-label="Find quests and change view" title="Find quests and change view" popovertarget="filters" data-icon="search"></button>
-   <button type="button" id="new" class="primary" data-icon="plus">New quest</button>
+   <button type="button" id="filter" aria-label="Find tasks and change view" title="Find tasks and change view" popovertarget="filters" data-icon="search"></button>
+   <button type="button" id="new" class="primary" data-icon="plus">New task</button>
   </div>
  </div>
  <div id="filters" popover>
-  <div class="section"><strong>Find a quest</strong><button type="button" id="reset">Reset</button></div>
-  <input type="search" id="search" aria-label="Find a quest" placeholder="Search…" autocomplete="off" autofocus>
+  <div class="section"><strong>Find a task</strong><button type="button" id="reset">Reset</button></div>
+  <input type="search" id="search" aria-label="Find a task" placeholder="Search…" autocomplete="off" autofocus>
   <fieldset class="views" aria-label="View">
    <button type="button" data-view="board" data-icon="board" aria-pressed="true">Board</button>
    <button type="button" data-view="list" data-icon="list" aria-pressed="false">List</button>
