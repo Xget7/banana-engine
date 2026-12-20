@@ -47,6 +47,12 @@ function moveComposer(root, onImmersive) {
   document.body.append(restore);
   const clamp = (v, lo, hi) => Math.min(Math.max(lo, v), Math.max(lo, hi));
   let xy, drag;
+  function historyRoom(top) {
+    const toolbar = tools.getBoundingClientRect();
+    const right = bar.getBoundingClientRect().right;
+    const offset = right > toolbar.left && toolbar.bottom < top - 108 ? toolbar.bottom : 0;
+    bar.style.setProperty('--history-room', Math.max(0, top - offset - 46) + 'px');
+  }
   function position(x, y) {
     const w = bar.offsetWidth,
       h = bar.offsetHeight;
@@ -58,6 +64,7 @@ function moveComposer(root, onImmersive) {
     const below = innerHeight - top - h - 18;
     bar.classList.toggle('below', below > above);
     bar.style.setProperty('--gallery-room', Math.max(above, below) + 'px');
+    historyRoom(top);
     xy = [left, top];
   }
   function reset() {
@@ -65,14 +72,23 @@ function moveComposer(root, onImmersive) {
     for (const key of ['left', 'top', 'right', 'bottom']) bar.style[key] = '';
     bar.style.removeProperty('--gallery-room');
     bar.classList.remove('below');
+    fit();
   }
   function fit() {
     if (xy) position(...xy);
+    else historyRoom(bar.getBoundingClientRect().top);
   }
   const observer = new ResizeObserver(fit);
   observer.observe(bar);
   window.addEventListener('resize', fit);
   bar.addEventListener('pointerdown', (e) => {
+    if (e.target.matches('.prompt') && e.isPrimary && e.button === 0) {
+      e.preventDefault();
+      e.target
+        .querySelector('textarea:not([hidden]),input:not([hidden])')
+        ?.focus({ preventScroll: true });
+      return;
+    }
     const grip = e.target.closest(handles);
     if (
       !e.isPrimary ||

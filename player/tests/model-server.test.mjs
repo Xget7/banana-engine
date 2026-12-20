@@ -13,7 +13,8 @@ const inspect = (body) =>
 const relay = (url) => fetch(origin + 'relay', { method: 'POST', headers: { 'x-relay-url': url } });
 test('served files match the installed build', async () => {
   assert.equal(await (await fetch(origin + 'planner.js')).text(), await bundleEditor());
-  for (const path of ['robots.png', 'free-camera.png']) {
+  {
+    const path = 'robots.png';
     const response = await fetch(origin + path);
     assert.equal(response.status, 200);
     assert.deepEqual(
@@ -47,6 +48,29 @@ test('served files match the installed build', async () => {
       await (await fetch(origin + path)).text(),
       readFileSync(new URL('../' + path, import.meta.url), 'utf8'),
     );
+  }
+});
+test('visuals serve only rendered media with seekable clips', async () => {
+  const paths = await (await fetch(origin + 'visuals')).json();
+  if (process.env.CHECK_VISUALS === '1') assert.equal(paths.length, 20);
+  assert.equal((await fetch(origin + 'visuals/not-a-preview.webm')).status, 404);
+  for (const path of paths) {
+    assert.match(path, /^visuals\/[a-z]+\.web[mp]$/);
+    const expected = readFileSync(new URL('../../out/' + path, import.meta.url));
+    const head = await fetch(origin + path, { method: 'HEAD' });
+    assert.equal(
+      head.headers.get('content-type'),
+      path.endsWith('webm') ? 'video/webm' : 'image/webp',
+    );
+    assert.equal(Number(head.headers.get('content-length')), expected.length);
+    const seek = await fetch(origin + path, { headers: { Range: 'bytes=4-31' } });
+    assert.equal(seek.status, 206);
+    assert.equal(seek.headers.get('content-range'), 'bytes 4-31/' + expected.length);
+    assert.deepEqual(Buffer.from(await seek.arrayBuffer()), expected.subarray(4, 32));
+    const invalid = await fetch(origin + path, {
+      headers: { Range: 'bytes=' + expected.length + '-' },
+    });
+    assert.equal(invalid.status, 416);
   }
 });
 test('shared player and quest route', async () => {

@@ -52,7 +52,7 @@
   display: flex;
   padding: 0 3px;
 }
-#planner .visuals svg {
+#planner .visuals img {
   width: 23px;
   height: 17px;
   border-radius: 4px;
@@ -61,11 +61,11 @@
   box-shadow: 0 2px 4px #0005;
   transition: transform var(--motion-fast) var(--ease-out);
 }
-#planner .visuals svg:first-child {
+#planner .visuals img:first-child {
   transform: rotate(-10deg);
   z-index: 1;
 }
-#planner .visuals svg:last-child {
+#planner .visuals img:last-child {
   transform: rotate(10deg);
 }
 #planner .chat-drag button:hover,
@@ -74,7 +74,7 @@
 }
 #planner form .lift {
   position: absolute;
-  top: -30px;
+  top: -28px;
   left: calc(50% - 23px);
   width: 46px;
   height: 22px;
@@ -82,9 +82,6 @@
   background: #292c31ee;
   border: 1px solid #ffffffc4;
   box-shadow: 0 3px 10px #0003;
-}
-#planner form .lift:disabled {
-  cursor: default;
 }
 #planner .lift svg {
   transform: rotate(-90deg);
@@ -120,6 +117,9 @@
   box-shadow: var(--shadow);
   transform-origin: 48px bottom;
 }
+#planner form:not(.below):not(:has(.lift)) .chat-popover {
+  bottom: calc(100% + 22px);
+}
 #planner .add-menu {
   width: min(200px, 100%);
   gap: 4px;
@@ -132,32 +132,136 @@
   font: var(--type-label);
   height: 36px;
 }
+#planner .chat-stack {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: 0;
+}
+#planner form.below .chat-stack {
+  display: contents;
+}
+#planner .history-nav {
+  position: absolute;
+  top: -28px;
+  right: 4px;
+  display: flex;
+  gap: 4px;
+}
+#planner .history-nav button {
+  display: flex;
+  width: 24px;
+  height: 22px;
+  border-radius: 12px;
+  background: #25282df7;
+  padding: 0;
+  border: 1px solid #ffffff3b;
+}
+#planner .history-nav button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+#planner .history-nav button:hover:enabled {
+  background: #454950;
+}
+#planner .history-nav svg {
+  transform: rotate(-90deg);
+  width: 13px;
+}
+#planner .history-nav button:last-child svg {
+  transform: rotate(90deg);
+}
 #planner .chat-history {
-  gap: 16px;
-  padding: 16px;
+  display: block;
+  position: static;
+  background: none;
+  padding: 0;
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 4px 16px #0002;
+  max-height: min(var(--history-room, 32dvh), 320px);
   font: var(--type-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
-  grid-template-columns: minmax(0, 1fr);
+  touch-action: pan-y;
 }
-#planner .creator-message {
-  width: fit-content;
-  max-width: 85%;
-  margin-left: auto;
-  background: #ffffff14;
-  padding: 8px 12px;
-  border-radius: 14px 14px 4px 14px;
+#planner .chat-history[data-start="false"] {
+  --fade-start: 18px;
+}
+#planner .chat-history[data-end="false"] {
+  --fade-end: 18px;
+}
+#planner .chat-history {
+  mask-image: linear-gradient(
+    transparent,
+    black var(--fade-start, 0px),
+    black calc(100% - var(--fade-end, 0px)),
+    transparent
+  );
+}
+#planner form.below .chat-history {
+  position: absolute;
+  max-height: min(var(--gallery-room), 320px);
+}
+#planner :is(.creator-message, .reply-message) {
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  background: #23262beb;
+  backdrop-filter: blur(15px);
+  padding: 10px 14px;
+  border-radius: 5px;
+}
+#planner .chat-turn + .chat-turn,
+#planner .reply-message {
+  margin-top: 3px;
+}
+#planner .creator-message p,
+#planner .reply-message p:first-child {
+  padding: 2px 0;
+}
+#planner .chat-author {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: white;
+  background: #10151c;
 }
 #planner .reply-message {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding-top: 12px;
+  background: #191c20eb;
+}
+#planner .reply-message p:first-child {
+  font: var(--type-label);
 }
 #planner .reply-message p + p {
   margin-top: 4px;
   color: var(--dim);
+}
+#planner .interviewing[data-opening="false"] .prompt {
+  background: #12151b80;
+  border: 1px solid #ffffff4a;
+  box-shadow: inset 0 1px 3px #0002;
+  border-radius: 13px;
+  padding: 9px 10px 9px 14px;
+  cursor: text;
+  transition:
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast);
+}
+#planner .interviewing[data-opening="false"] .prompt:focus-within {
+  background: #181b20cc;
+  border-color: #ffffff9c;
+  box-shadow: 0 0 0 3px #ffffff0c;
+}
+#planner .interviewing .prompt textarea {
+  caret-color: white;
+}
+#planner .interviewing[data-opening="false"] textarea::placeholder {
+  color: #ffffffa8;
 }
 #planner .visual-options {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -184,9 +288,16 @@
   border-radius: 9px;
   font: var(--type-tag);
 }
-#planner .scene-pick svg {
+#planner .visual-options .scene-pick:not(:has(img, video)) {
+  min-height: 40px;
+  padding: 6px;
+}
+#planner .scene-pick :is(img, video) {
   width: 100%;
   height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  pointer-events: none;
 }
 #planner .visual-options [role="status"] {
   grid-column: 1 / -1;
@@ -202,19 +313,20 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     max-height: min(var(--gallery-room, 52dvh), 300px);
   }
-  #planner .scene-pick svg {
+  #planner .scene-pick :is(img, video) {
     height: 58px;
+    object-fit: contain;
     background: #010615;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #planner .visuals:hover svg:first-child {
+  #planner .visuals:hover img:first-child {
     transform: translate(-3px, -1px) rotate(-14deg);
   }
-  #planner .visuals:hover svg:nth-child(2) {
+  #planner .visuals:hover img:nth-child(2) {
     transform: translateY(-3px);
   }
-  #planner .visuals:hover svg:last-child {
+  #planner .visuals:hover img:last-child {
     transform: translate(3px, -1px) rotate(14deg);
   }
   #planner .lift svg {
@@ -226,23 +338,23 @@
     display: none;
   }
   #planner .chat-avatar {
-    width: 32px;
-    height: 32px;
+    width: 28px;
+    height: 28px;
     left: -8px;
-    top: -20px;
+    top: -16px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   #planner .scene-pick {
     animation: banana-enter var(--motion-panel) var(--ease-out) backwards;
   }
-  #planner .scene-pick:nth-child(3) {
+  #planner .scene-pick:nth-child(4) {
     animation-delay: 25ms;
   }
-  #planner .scene-pick:nth-child(4) {
+  #planner .scene-pick:nth-child(5) {
     animation-delay: 50ms;
   }
-  #planner .scene-pick:nth-child(5) {
+  #planner .scene-pick:nth-child(6) {
     animation-delay: 75ms;
   }
 }
@@ -259,184 +371,4 @@
   background: #ffffff19;
   color: white;
   font: var(--type-tag);
-}
-#planner .limb {
-  transform-box: fill-box;
-  transform-origin: center 3px;
-}
-#planner .performer {
-  transform-origin: 50px 44px;
-}
-#planner .motion-wave .arm-b {
-  transform: rotate(-126deg);
-}
-#planner .motion-run .performer {
-  transform: translateY(-1px) rotate(12deg);
-}
-#planner .motion-run :is(.leg-a, .arm-b) {
-  transform: rotate(43deg);
-}
-#planner .motion-run :is(.leg-b, .arm-a) {
-  transform: rotate(-43deg);
-}
-#planner .motion-jump .performer {
-  transform: translateY(-9px);
-}
-#planner .motion-jump .arm-a {
-  --jump-pose: rotate(120deg);
-  transform: var(--jump-pose);
-}
-#planner .motion-jump .arm-b {
-  --jump-pose: rotate(-120deg);
-  transform: var(--jump-pose);
-}
-#planner .motion-dance .performer {
-  transform: rotate(-12deg);
-}
-#planner .motion-dance .arm-a {
-  transform: rotate(140deg);
-}
-#planner .motion-dance .arm-b {
-  transform: rotate(-55deg);
-}
-#planner .scene-pick :is(.spark, .vortex, .firefly) {
-  filter: drop-shadow(0 0 3px #fff6);
-}
-@media (prefers-reduced-motion: no-preference) {
-  #planner .scene-pick .motion-wave .arm-b {
-    animation: banana-wave 0.38s ease-in-out infinite alternate;
-  }
-  #planner .scene-pick .motion-run .limb {
-    animation: banana-stride 0.32s ease-in-out infinite alternate;
-  }
-  #planner .scene-pick .motion-run :is(.leg-b, .arm-a) {
-    animation-direction: alternate-reverse;
-  }
-  #planner .scene-pick .motion-run .performer {
-    animation: banana-bob 0.32s ease-in-out infinite;
-  }
-  #planner .scene-pick .motion-jump .performer {
-    animation: banana-leap 1.36s infinite;
-  }
-  #planner .scene-pick .motion-jump :is(.arm-a, .arm-b) {
-    animation: banana-reach 1.36s infinite;
-  }
-  #planner .scene-pick .motion-dance .performer {
-    animation: banana-groove 0.55s ease-in-out infinite alternate;
-  }
-  #planner .scene-pick .motion-dance .arm-a {
-    animation: banana-dance-left 0.55s ease-in-out infinite alternate;
-  }
-  #planner .scene-pick .motion-dance .arm-b {
-    animation: banana-dance-right 0.55s ease-in-out infinite alternate;
-  }
-  #planner .scene-pick .spark {
-    animation: banana-burst 1.4s ease-out infinite;
-  }
-  #planner .scene-pick .vortex {
-    transform-origin: 50px 35px;
-    animation: banana-vortex 2.4s linear infinite;
-  }
-  #planner .scene-pick .firefly {
-    animation: banana-glow 1.8s ease-in-out alternate infinite;
-  }
-  #planner .scene-pick .raindrop {
-    animation: banana-drizzle 0.85s linear infinite;
-  }
-}
-@keyframes banana-wave {
-  to {
-    transform: rotate(-165deg);
-  }
-}
-@keyframes banana-stride {
-  from {
-    transform: rotate(43deg);
-  }
-  to {
-    transform: rotate(-43deg);
-  }
-}
-@keyframes banana-bob {
-  50% {
-    transform: translateY(-5px) rotate(12deg);
-  }
-}
-@keyframes banana-leap {
-  0%,
-  90%,
-  100% {
-    transform: none;
-  }
-  14%,
-  76% {
-    transform: translateY(2px) scaleY(0.87);
-    animation-timing-function: ease-out;
-  }
-  45% {
-    transform: translateY(-10px);
-    animation-timing-function: ease-in;
-  }
-}
-@keyframes banana-reach {
-  0%,
-  12%,
-  77%,
-  100% {
-    transform: none;
-  }
-  35%,
-  55% {
-    transform: var(--jump-pose);
-  }
-}
-@keyframes banana-groove {
-  to {
-    transform: rotate(12deg);
-  }
-}
-@keyframes banana-dance-left {
-  to {
-    transform: rotate(55deg);
-  }
-}
-@keyframes banana-dance-right {
-  to {
-    transform: rotate(-140deg);
-  }
-}
-@keyframes banana-vortex {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes banana-glow {
-  from {
-    transform: translate(-4px, 7px);
-    opacity: 0.16;
-  }
-  to {
-    transform: translate(5px, -8px);
-  }
-}
-@keyframes banana-burst {
-  from {
-    transform: translateY(12px);
-    opacity: 0;
-  }
-  18% {
-    opacity: 1;
-  }
-  to {
-    transform: translateY(-16px);
-    opacity: 0;
-  }
-}
-@keyframes banana-drizzle {
-  from {
-    transform: translate(19px, -64px);
-  }
-  to {
-    transform: translate(-19px, 64px);
-  }
 }

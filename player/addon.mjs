@@ -5,6 +5,7 @@ import { bundleEditor } from './server/editor.mjs';
 import { inspect, modelResponse } from './server/model-server.mjs';
 import { opening } from './server/opening.mjs';
 import { localProfile } from './server/profile.mjs';
+import { visuals } from './server/visuals.mjs';
 import { world as fixture } from './server/world.mjs';
 
 export default async function bananaEngine({ manual, world }) {
@@ -22,7 +23,6 @@ export default async function bananaEngine({ manual, world }) {
     events: ['CityPlanner', 'CityModels', 'CityItems'],
     files: [
       'banana.svg',
-      'free-camera.png',
       'robots.png',
       'feedback.js',
       'ticket-model.js',
@@ -40,7 +40,7 @@ export default async function bananaEngine({ manual, world }) {
         res.setHeader('Content-Disposition', 'attachment; filename="original-place.' + ext + '"');
         return false;
       }
-      if (profile(req, res, { path, url })) return true;
+      if (visuals(req, res, path, json) || profile(req, res, { path, url })) return true;
       if (path === 'planner.js') {
         res.writeHead(200, {
           'Content-Type': 'text/javascript; charset=utf-8',

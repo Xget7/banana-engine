@@ -36,6 +36,20 @@ Asset availability affects appearance and the idle test.
 
 See [editor controls and the To-do board](../docs/editor/clearview.md) for placement, builds and review.
 
+## Visual previews
+
+From the Engine root, `npm --prefix player run previews` writes eight silent WebM clips and twelve WebP stills under `out/visuals/`.
+The [motion capture](tests/preview-motion.mjs) uses the local WebGPU test browser, FFmpeg with libvpx-vp9 and cwebp.
+It starts from the public baseplate and uses offline replay.
+The [client packages and relay cache](../docs/web/content.md) must include the avatar rig, motion tracks and particle textures.
+Set `SIM`, `ROBLOX_PACKAGES` and `RELAY_CACHE` to absolute paths when using separate builds or caches.
+Keep generated files local.
+
+The [media route](server/visuals.mjs) serves the known preview files.
+The picker keeps the names searchable when a clip is missing.
+A still replaces the clip if the browser cannot play it.
+`CHECK_VISUALS=1 node player/tests/interview.mjs` checks playback and reduced motion with the complete set.
+
 ## Local session
 
 Set `BANANA_ROBLOX_ID` in the Engine root’s ignored `.env` file to select a player on `/?play`.

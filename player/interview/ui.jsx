@@ -566,158 +566,61 @@ const visualGroups = {
 };
 const visualNames = Object.assign({}, ...Object.values(visualGroups));
 
-function Motion({ kind }) {
-  const side = kind === 'run';
+function useMedia() {
+  const [files, setFiles] = useState(new Set());
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/visuals', { signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : []))
+      .then((names) => setFiles(new Set(names)))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+  return files;
+}
+
+function Preview({ kind, files, still = false }) {
+  const clip = 'visuals/' + kind + '.webm';
+  const poster = 'visuals/' + kind + '.webp';
+  const video = useRef(null);
+  const [failed, setFailed] = useState(false);
+  const play = !still && files.has(clip) && !failed;
+  useEffect(() => {
+    if (!play) return;
+    const el = video.current;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    function sync() {
+      if (reduced.matches || document.hidden) el.pause();
+      else
+        el.play().catch((error) => {
+          if (error.name !== 'AbortError') setFailed(true);
+        });
+    }
+    sync();
+    reduced.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      reduced.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+      el.pause();
+    };
+  }, [play]);
+  if (!play) return files.has(poster) ? <img src={poster} alt="" draggable={false} /> : null;
   return (
-    <svg aria-hidden="true" viewBox="0 0 100 72" className={'motion-' + kind}>
-      <path fill="#07132e" d="M0 0h100v72H0z" />
-      <path fill="#0034c2" d="M0 49h100v23H0z" />
-      <path
-        stroke="#006aff"
-        fill="none"
-        d="M0 54h100M0 64h100M32 49 3 72m41-23-9 23m21-23 9 23m3-23 29 23"
-      />
-      <ellipse fill="#000c" cx="50" cy="62" rx="19" ry="3" />
-      <g className="performer">
-        <g className="limb arm-a">
-          <rect x="34" y="28" width="7" height="19" rx="2" fill="#009dff" />
-          <rect x="34" y="41" width="7" height="7" rx="2" fill="white" />
-        </g>
-        <g className="limb leg-a">
-          <rect x="42" y="43" width="7" height="18" rx="2" fill="#009dff" />
-          <rect x="41" y="57" width="9" height="5" rx="1.5" fill="white" />
-        </g>
-        <g className="limb leg-b">
-          <rect x="51" y="43" width="7" height="18" rx="2" fill="#006aff" />
-          <rect x="51" y="57" width="9" height="5" rx="1.5" fill="white" />
-        </g>
-        <rect x="42" y="27" width="16" height="18" rx="3" fill="white" />
-        <path fill="#0055ff" d="M51 29h-5l-2 8h5l-1 6 8-10h-6z" />
-        <rect x="41" y="11" width="18" height="15" rx="5" fill="#fff" />
-        <g transform={side ? 'translate(4 0)' : undefined}>
-          <rect x="43" y="15" width="14" height="8" rx="3" fill="#000d26" />
-          <path stroke="cyan" strokeWidth="2" d="M47 17v4m6-4v4" />
-        </g>
-        <g className="limb arm-b">
-          <rect x="59" y="28" width="7" height="19" rx="2" fill="#006aff" />
-          <rect x="59" y="41" width="7" height="7" rx="2" fill="white" />
-        </g>
-      </g>
-    </svg>
+    <video
+      ref={video}
+      src={clip}
+      poster={files.has(poster) ? poster : undefined}
+      muted
+      playsInline
+      loop
+      preload="auto"
+      onError={() => setFailed(true)}
+    />
   );
 }
 
-function Effect({ kind }) {
-  return (
-    <svg viewBox="0 0 100 72" aria-hidden="true" className={'effect-' + kind}>
-      <path fill="#02091b" d="M0 0h100v72H0z" />
-      {kind === 'portal' ? (
-        <>
-          <ellipse cx="50" cy="65" rx="29" ry="3" fill="#8400ff" opacity=".6" />
-          <circle cx="50" cy="35" r="21" fill="#260077" stroke="#7900ff" strokeWidth="8" />
-          <g className="vortex" fill="none">
-            <circle
-              cx="50"
-              cy="35"
-              r="26"
-              stroke="#e000ff"
-              strokeWidth="3"
-              strokeDasharray="35 9 5 5"
-            />
-            <circle cx="50" cy="35" r="21" stroke="white" strokeWidth="2" strokeDasharray="52 12" />
-            <path stroke="#008cff" strokeWidth="5" d="M50 35c-5-13 18-7 10 4s-29 4-26-9" />
-          </g>
-        </>
-      ) : (
-        Array.from({ length: 16 }, (_, i) => {
-          const x = 6 + ((i * 37) % 88);
-          const y = 8 + ((i * 13) % 56);
-          const delay = { animationDelay: -(i * 0.23) + 's' };
-          if (kind === 'sparks')
-            return (
-              <g key={i} transform={'rotate(' + i * 22.5 + ' 50 36)'}>
-                <path
-                  className="spark"
-                  style={delay}
-                  d={i % 2 ? 'M50 17v10' : 'M50 6v12'}
-                  stroke={i % 2 ? '#ff5400' : '#ffda00'}
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                />
-              </g>
-            );
-          if (kind === 'rain')
-            return (
-              <path
-                key={i}
-                className="raindrop"
-                style={delay}
-                d={'M' + x + ' ' + y + 'l-3 10'}
-                stroke={i % 2 ? '#00dfff' : '#006aff'}
-                strokeWidth="2"
-              />
-            );
-          return (
-            <g key={i} className="firefly" style={delay}>
-              <circle cx={x} cy={y} r="6" fill="#0f03" />
-              <circle cx={x} cy={y} r="2" fill="#c8ff00" />
-            </g>
-          );
-        })
-      )}
-    </svg>
-  );
-}
-
-function Miniature({ kind }) {
-  if (Object.hasOwn(visualGroups.Animations, kind)) return <Motion kind={kind} />;
-  if (Object.hasOwn(visualGroups.Effects, kind)) return <Effect kind={kind} />;
-  const day = kind === 'tree' || kind === 'bench';
-  return (
-    <svg viewBox="0 0 100 72" aria-hidden="true">
-      <path fill={day ? '#009dff' : '#001455'} d="M0 0h100v72H0z" />
-      <path fill={day ? '#00daff' : '#002899'} d="m0 27 21-12 12 12L58 6l24 20 18-9v42H0Z" />
-      <path fill={day ? '#00903c' : '#0050df'} d="M0 35 22 24l17 7 26-9 35 14v28H0Z" />
-      <path fill={day ? '#00c455' : '#001438'} d="M0 39h100v33H0z" />
-      <path fill="#0005" d="m12 57 50-7 29 6-50 8Z" />
-      {kind === 'tree' && (
-        <>
-          <path fill="#ff5a00" d="M36 47h29l-4 14H40Z" />
-          <path fill="#713100" d="M47 20h7v30h-7Z" />
-          <path fill="#003b1b" d="M25 37 50 6l25 31-25 6Z" />
-          <path fill="#00ff48" d="M25 30 50 5v33l-25-1Z" />
-          <path fill="#009b27" d="M50 5 70 21l5 16-25 1Z" />
-          <path fill="#7aff00" d="M27 25 50 4l18 14-18 6Z" />
-        </>
-      )}
-      {kind === 'bench' && (
-        <>
-          <path stroke="#131829" strokeWidth="5" d="M25 58V24m49 34V24M20 62V48m49 14V48" />
-          <path stroke="#ff6300" strokeWidth="7" d="M21 27h58m-58 9h58" />
-          <path fill="#ffb000" d="M22 42h59l-10 8H12Z" />
-          <path fill="#9c3100" d="M12 50h59v4H12Z" />
-        </>
-      )}
-      {kind === 'lights' && (
-        <>
-          <path stroke="#000615" strokeWidth="5" d="M50 55V14m-24 9v-8h48v8M41 56h18" />
-          <path stroke="#ffe600" strokeWidth="8" d="M19 24h14m34 0h14" />
-          <path fill="#ffcc0066" d="m20 28-13 33h40L32 28Zm48 0L53 61h40L80 28Z" />
-          <path stroke="#fff" strokeWidth="3" d="M19 24h14m34 0h14" />
-        </>
-      )}
-      {kind === 'path' && (
-        <>
-          <path fill="#0055ff" stroke="#0ff" strokeWidth="3" d="M8 75 44 36h14l34 39Z" />
-          <path stroke="#000b2f" strokeWidth="3" d="M34 45h33M24 53h51M15 63h70" />
-          <path stroke="white" strokeWidth="2" d="m22 72 25-34m34 34L55 38" />
-        </>
-      )}
-    </svg>
-  );
-}
-
-function Visuals({ answer, dismiss }) {
+function Visuals({ answer, dismiss, files }) {
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('Animations');
   const search = useRef(null);
@@ -792,7 +695,7 @@ function Visuals({ answer, dismiss }) {
       </div>
       {matches.map((kind) => (
         <button type="button" key={kind} className="scene-pick" onClick={() => add(kind)}>
-          <Miniature kind={kind} />
+          <Preview kind={kind} files={files} />
           {visualNames[kind]}
         </button>
       ))}
@@ -801,7 +704,132 @@ function Visuals({ answer, dismiss }) {
   );
 }
 
+function CameraBadge() {
+  return (
+    <button
+      type="button"
+      className="chat-avatar"
+      title="Free camera"
+      aria-label="Free camera"
+      aria-pressed={false}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#006aff" d="M2 24v-5q0-2 2-2l5-1h6l5 1q2 0 2 2v5" />
+        <path fill="#0040c8" d="M6 19v5H4v-6zm12 0v5h2v-6z" />
+        <rect x="5.5" y="3" width="13" height="14" rx="3" fill="#dde4ee" />
+        <rect x="5.5" y="3" width="13" height="11.8" rx="3" fill="white" />
+        <path
+          d="M9.5 7v1.4m5-1.4v1.4M9.5 11q2.5 2.6 5 0"
+          stroke="#121821"
+          strokeWidth="1.45"
+          fill="none"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+function Conversation({ turns, current, expanded, flip }) {
+  const messages = useRef(null);
+  const [edges, setEdges] = useState({ start: true, end: true });
+  const latest = useRef(true);
+  function measure() {
+    const el = messages.current;
+    if (!el) return;
+    latest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
+    const start = el.scrollTop < 1,
+      end = latest.current;
+    setEdges((old) => (old.start === start && old.end === end ? old : { start, end }));
+  }
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const el = messages.current;
+    el.scrollTop = el.scrollHeight;
+    measure();
+    const observer = new ResizeObserver(() => {
+      if (latest.current) el.scrollTop = el.scrollHeight;
+      measure();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [expanded, turns]);
+  if (!turns.length) return null;
+  return (
+    <div className="chat-stack">
+      <button
+        className="lift"
+        type="button"
+        aria-label="Conversation"
+        aria-expanded={expanded}
+        onClick={() => flip('history')}
+      >
+        <Icon name="right" />
+      </button>
+      {expanded && (
+        <>
+          {!(edges.start && edges.end) && (
+            <div className="history-nav">
+              <button
+                type="button"
+                aria-label="First message"
+                disabled={edges.start}
+                onClick={() => {
+                  messages.current.scrollTop = 0;
+                  measure();
+                }}
+              >
+                <Icon name="right" />
+              </button>
+              <button
+                type="button"
+                aria-label="Latest message"
+                disabled={edges.end}
+                onClick={() => {
+                  messages.current.scrollTop = messages.current.scrollHeight;
+                  measure();
+                }}
+              >
+                <Icon name="right" />
+              </button>
+            </div>
+          )}
+          <section
+            ref={messages}
+            aria-label="Conversation"
+            className="chat-history chat-popover"
+            data-start={edges.start}
+            data-end={edges.end}
+            onScroll={measure}
+          >
+            {turns.map(({ message, response }, index) => (
+              <div key={index} className="chat-turn">
+                <div className="creator-message">
+                  <span className="chat-author">
+                    <Icon name="person" />
+                  </span>
+                  <p>{message}</p>
+                </div>
+                {response && response !== current && (
+                  <div className="reply-message">
+                    <Robot />
+                    <div>
+                      <p>{response.reply || response.brief}</p>
+                      {response.description && <p>{response.description}</p>}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Composer({ ref, beforeOpen, record }) {
+  const files = useMedia();
   const input = useRef(null),
     answer = useRef(null),
     toggle = useRef(null),
@@ -811,7 +839,6 @@ function Composer({ ref, beforeOpen, record }) {
   const [popup, setPopup] = useState(null);
   const [turns, setTurns] = useState([]);
   const [hasInput, setHasInput] = useState(false);
-  const messages = useRef(null);
   const [live, setLive] = useState(false),
     [editing, setEditing] = useState(false);
   const [issue, setIssue] = useState(''),
@@ -836,16 +863,17 @@ function Composer({ ref, beforeOpen, record }) {
     setHasInput(Boolean(field?.value.trim()));
   }
   useLayoutEffect(syncSend, [active, busy, editing, card]);
-  useLayoutEffect(() => {
-    if (messages.current) messages.current.scrollTop = messages.current.scrollHeight;
-  }, [turns, popup]);
   useEffect(() => {
     if (!popup) return;
     function close(event) {
       if (event.type === 'keydown') {
         if (event.key !== 'Escape') return;
         (active ? answer : input).current.focus({ preventScroll: true });
-      } else if (event.target.closest('.chat-popover,.visuals,.lift,.chat-plus')) return;
+      } else if (
+        event.target.closest('.chat-popover,.visuals,.chat-stack,.chat-plus') ||
+        (popup === 'history' && event.target.closest('#planner .prompt'))
+      )
+        return;
       setPopup(null);
     }
     document.addEventListener('pointerdown', close);
@@ -859,10 +887,7 @@ function Composer({ ref, beforeOpen, record }) {
     setPopup((current) => (current === panel ? null : panel));
   }
   function logTurn(message, response) {
-    setTurns((previous) => [
-      ...previous.slice(-39),
-      { message, reply: response?.reply || response?.brief, description: response?.description },
-    ]);
+    setTurns((previous) => [...previous.slice(-39), { message, response }]);
   }
   const phase = busy
     ? 'thinking'
@@ -1022,37 +1047,13 @@ function Composer({ ref, beforeOpen, record }) {
       aria-label={active ? 'Game interview' : 'Build'}
       className={active ? 'interviewing' : ''}
     >
-      <button type="button" className="chat-avatar" aria-label="Free camera" aria-pressed={false}>
-        <img src="./free-camera.png" draggable={false} alt="" />
-      </button>
-      <button
-        className="lift"
-        type="button"
-        aria-label="Conversation"
-        disabled={!turns.length}
-        aria-expanded={popup === 'history'}
-        onClick={() => flip('history')}
-      >
-        <Icon name="right" />
-      </button>
-      {popup === 'history' && (
-        <section ref={messages} aria-label="Conversation" className="chat-history chat-popover">
-          {turns.map(({ message, reply, description }, i) => (
-            <div key={i}>
-              <p className="creator-message">{message}</p>
-              {reply && (
-                <div className="reply-message">
-                  <Robot />
-                  <div>
-                    <p>{reply}</p>
-                    {description && <p>{description}</p>}
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
+      <CameraBadge />
+      <Conversation
+        turns={turns}
+        current={active && !editing && !busy ? card : null}
+        expanded={popup === 'history'}
+        flip={flip}
+      />
       <output aria-live="polite" />
       <section className="idea-card" aria-label="Game idea" hidden={!active}>
         <div ref={panel} className="idea-copy" aria-live="polite">
@@ -1121,7 +1122,9 @@ function Composer({ ref, beforeOpen, record }) {
             type="submit"
             className="go"
             disabled={!hasInput || busy}
-            aria-label={!active ? 'Build' : editing ? 'Save brief' : 'Send idea'}
+            aria-label={
+              !active ? 'Build' : editing ? 'Save brief' : asking ? 'Send answer' : 'Send idea'
+            }
           >
             <Icon name={editing ? 'check' : 'send'} />
           </button>
@@ -1160,17 +1163,19 @@ function Composer({ ref, beforeOpen, record }) {
             aria-expanded={popup === 'visuals'}
             onClick={() => flip('visuals')}
           >
-            <span aria-hidden="true">
-              <Miniature kind="tree" />
-              <Miniature kind="portal" />
-              <Miniature kind="wave" />
-            </span>
+            {files.has('visuals/wave.webp') && (
+              <span aria-hidden="true">
+                {['tree', 'portal', 'wave'].map((kind) => (
+                  <Preview key={kind} kind={kind} files={files} still />
+                ))}
+              </span>
+            )}
             Visuals
           </button>
           <button type="button" className="chat-grip" aria-label="Move interview">
             <Icon name="grip" />
           </button>
-          {popup === 'visuals' && <Visuals answer={answer} dismiss={setPopup} />}
+          {popup === 'visuals' && <Visuals files={files} answer={answer} dismiss={setPopup} />}
         </div>
         <div className="sites" hidden>
           <span role="status" />

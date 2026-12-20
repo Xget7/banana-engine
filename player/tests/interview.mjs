@@ -1,5 +1,6 @@
 // Exercise the real command bar without provider credentials or paid calls.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openTab, wait } from '../../web/tab.mjs';
 
@@ -19,7 +20,8 @@ const tab = await openTab({
    }
    if(request.message==='fail')return Response.json({}, {status:502});
    if(request.previous)return Response.json({move:'sketch',brief:'Build a bench',reply:''});
-   return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What do players do?',description:'The first activity gives players a reason to explore the park.'});
+   if(request.message==='Build a bench')return Response.json({move:'ask',brief:'Build a bench',reply:'What can players do at the bench?',description:'How players use it will shape where it belongs and what happens when they sit down.'});
+   return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What should players get to try when they first enter the park?',description:'That first activity decides where players arrive and what they see as soon as they step into the park.'});
  };
  window.el=selector=>document.querySelector('#planner '+selector);
  `,
@@ -79,23 +81,47 @@ async function choose(selector, label) {
 }
 async function checkMotion(group) {
   assert.equal(await read("el('.visual-category[aria-pressed=true]').textContent"), group);
-  const clips = "Array.from(document.querySelectorAll('.scene-pick svg'))";
-  assert.equal(await read(clips + '.length'), 4);
+  const clips = "Array.from(document.querySelectorAll('.scene-pick video'))";
+  const keys =
+    group === 'Animations'
+      ? ['wave', 'run', 'jump', 'dance']
+      : ['sparks', 'portal', 'rain', 'fireflies'];
+  const expected = keys.filter((name) =>
+    existsSync(new URL('../../out/visuals/' + name + '.webm', import.meta.url)),
+  ).length;
+  if (process.env.CHECK_VISUALS === '1') assert.equal(expected, 4, 'preview assets for ' + group);
+  assert.equal(await read("document.querySelectorAll('.scene-pick svg').length"), 0);
+  await until(clips + '.length===' + expected, group + ' video count');
+  if (!expected) return;
   const preference = (value) =>
     send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
   await preference('no-preference');
   await until(
-    `${clips}.every(svg=>svg.getAnimations({subtree:true}).some(a=>a.playState==='running' && a.currentTime>50))`,
-    group + ' previews animate',
-    3000,
+    clips +
+      '.every(clip=>clip.videoWidth===320 && clip.videoHeight===240 && !clip.paused && clip.muted && clip.loop && clip.currentTime>0.05)',
+    group + ' native previews play',
+    5000,
   );
   await preference('reduce');
-  await until(
-    `${clips}.every(svg=>svg.getAnimations({subtree:true}).length===0)`,
-    group + ' previews honor reduced motion',
-    3000,
-  );
+  await until(clips + '.every(clip=>clip.paused)', group + ' previews honor reduced motion', 3000);
+  const frames = await read(clips + '.map(clip=>clip.currentTime)');
+  await wait(175);
+  assert.deepEqual(await read(clips + '.map(clip=>clip.currentTime)'), frames);
   await send('Emulation.setEmulatedMedia', { features: [] });
+  await until(clips + '.every(clip=>!clip.paused)', group + ' resumes playback');
+}
+async function chatLayout() {
+  await fits('.chat-history');
+  await fits('.lift');
+  assert(
+    await read(`{
+    const arrow=el('.lift').getBoundingClientRect(), history=el('.chat-history').getBoundingClientRect();
+    const form=el('form').getBoundingClientRect();
+    arrow.bottom <= history.top && history.bottom <= form.top &&
+      Math.abs(arrow.x+arrow.width/2-form.x-form.width/2)<2
+  }`),
+    'the collapse control sits above the transcript',
+  );
 }
 async function previews() {
   await click('.visuals');
@@ -108,6 +134,11 @@ async function previews() {
   await checkMotion('Effects');
   assert.notDeepEqual(effects, animations);
   await choose('.visual-category', 'Props');
+  if (process.env.CHECK_VISUALS === '1')
+    await until(
+      "Array.from(document.querySelectorAll('.scene-pick img')).filter(el=>el.naturalWidth===320).length===4",
+      'rendered prop images',
+    );
   assert.equal((await labels()).length, 4);
   await choose('.visual-category', 'Animations');
   assert.deepEqual(await labels(), animations);
@@ -138,6 +169,7 @@ try {
   );
   assert(await read("!el('.example-toggle, .example-scene, .chat-history')"));
   assert(await read("!el('.lift') || el('.lift').disabled"));
+  assert(await read("el('.chat-avatar').getBoundingClientRect().width<=32"));
   await tab.keep('ba61-idea');
   await emptyDraft();
   assert.equal(await read('requests.length'), 0);
@@ -170,7 +202,7 @@ try {
   assert(
     await read(`{
     const panel=el('.visual-options').getBoundingClientRect();
-    document.elementFromPoint(panel.left + 8, innerHeight / 2).closest('.visual-options') !== null
+    document.elementFromPoint(panel.left + 8, panel.top+panel.height/2).closest('.visual-options') !== null
   }`),
     'the folded rail must stay behind the gallery',
   );
@@ -246,10 +278,18 @@ try {
   assert(await read("el('.go').disabled"));
   await draft('Race to the park');
   await click('.lift');
-  await fits('.chat-history');
+  await chatLayout();
   assert.equal(await read("el('.lift').ariaExpanded"), 'true');
   const history = await read("el('.chat-history').innerText");
-  assert.match(history, /Build a bench[\s\S]*What do players do\?/);
+  assert.equal(history.trim(), 'Build a bench');
+  assert.equal(await read("el('.idea-heading').innerText"), 'What can players do at the bench?');
+  assert(
+    await read(
+      "getComputedStyle(el('.prompt')).borderStyle==='solid' && parseFloat(getComputedStyle(el('.prompt')).borderWidth)>=1",
+    ),
+  );
+  assert.equal(await read("el('.go').getAttribute('aria-label')"), 'Send answer');
+  await read("el('textarea').focus()");
   assert.doesNotMatch(history, /Race to the park/);
   await press('Escape', 27);
   await until("!el('.chat-history') && el('.lift').ariaExpanded==='false'", 'close history', 3000);
@@ -277,7 +317,7 @@ try {
   assert.equal(await read("el('.idea-brief')"), null);
   assert.equal(
     await read("el('.idea-description').textContent"),
-    'The first activity gives players a reason to explore the park.',
+    'That first activity decides where players arrive and what they see as soon as they step into the park.',
   );
   assert.ok(
     await read(
@@ -311,7 +351,10 @@ try {
   await press('Escape');
   assert.equal(await position(), left);
 
-  assert.equal(await read("el('.idea-heading').textContent"), 'What do players do?');
+  assert.equal(
+    await read("el('.idea-heading').textContent"),
+    'What should players get to try when they first enter the park?',
+  );
   assert.equal(await read("el('.idea-skip, .idea-keep')"), null);
   assert.deepEqual(
     await read("Array.from(el('.idea-actions').children,b=>b.getAttribute('aria-label'))"),
@@ -326,7 +369,10 @@ try {
   assert.equal(await read("el('.idea-brief').textContent"), 'A park <img src=x>');
   await click('.idea-undo');
   await turn('Build a bench');
-  assert.equal(await read('requests.at(-1).previous.reply'), 'What do players do?');
+  assert.equal(
+    await read('requests.at(-1).previous.reply'),
+    'What should players get to try when they first enter the park?',
+  );
   assert.equal(await read("el('.idea-brief').textContent"), 'Build a bench');
   assert.equal(await read("el('.roster').childElementCount"), 0);
   await click('.idea-edit');
@@ -359,7 +405,7 @@ try {
     await wait(120);
     await hierarchy();
     await click('.lift');
-    await fits('.chat-history');
+    await chatLayout();
     const history = await read("el('.chat-history').innerText");
     assert(history.includes(message));
     assert.doesNotMatch(history, /\b(?:wait|fail|late)\b/);
@@ -370,6 +416,14 @@ try {
     }`),
       'latest message visible at ' + width,
     );
+    await click('.history-nav button:first-child');
+    await until(
+      "el('.chat-history').scrollTop===0 && !el('.history-nav button:last-child').disabled",
+      'first message',
+      3000,
+    );
+    await click('.history-nav button:last-child');
+    await until("el('.history-nav button:last-child').disabled", 'latest message', 3000);
     await click('.lift');
     await until("!el('.chat-history')", 'collapse history', 3000);
     assert.ok(

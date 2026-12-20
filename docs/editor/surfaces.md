@@ -40,7 +40,7 @@ Keep the send button muted while the input is empty.
 On first open, show the game idea question once in the input.
 Keep **Visuals** separate from the plus menu, which offers **To-do** and **Import 3D**.
 Use a white outlined arrow to toggle this tab’s conversation.
-Use an original camera icon for free movement through the frozen scene.
+Use a small player portrait to enter free camera mode.
 Group each follow-up question and its description above the answer field.
 Let long answers scroll within the composer.
 
@@ -62,6 +62,27 @@ Show batch controls only while work can be paused or resumed.
 - Keep the scene visible while a plan is open.
   Keep the selected build accessible by keyboard.
 
+## 20 December 2026 | Can the picker show what Banana actually renders?
+
+BE-511 replaced the animated drawings with [local captures](../../player/README.md#visual-previews).
+The [avatar stage](../../player/tests/preview-motion/stage.luau) loads the installed R15 wave, run, jump and dance tracks through the avatar’s Animator.
+Jump includes a vertical arc to show the pose in flight.
+The [effects stage](../../player/tests/preview-effects.mjs) uses particle emitters and packaged textures.
+The [prop stage](../../player/tests/preview-props.mjs) draws the four local recipes from the build controller.
+All eight clips showed motion at 320 by 240 and 30 frames per second.
+The browser test checked playback, pause under reduced motion and insertion without sending.
+A CoreGui wait warning during capture left the previews free of game controls.
+These results cover Banana WebGPU with local packages and cached assets.
+Studio was not tested.
+The next check is to compare a selected motion against the creator’s own rig.
+
+At 14 to 16 seconds in the supplied recording, the history control moves above the conversation.
+The earlier editor repeated the active question and left the control between the two copies.
+In the [updated interview](../../player/interview/ui.jsx), history ends with the creator’s last message while the active question stays beside the answer field.
+At 320 by 568 the first pass put the collapse control over the game toolbar.
+Reserving its measured height kept both controls visible.
+The [interview test](../../player/tests/interview.mjs) covers the stack order, scroll controls and draft preservation using synthetic replies.
+
 ## 20 December 2026 | Where does history belong?
 
 BE-509 retires the switch example and removes the sidebar’s list of brief versions.
@@ -76,10 +97,8 @@ The camera can only show loaded content.
 ## 20 December 2026 | What can a visual preview promise?
 
 The retired demo used a fixed scene for every idea.
-The [picker](../../player/interview/ui.jsx) now offers reusable motion, effects and props.
-Its eight SVG clips animate in the editor, stay still under reduced motion and insert words without making a model request.
-They illustrate vocabulary.
-A selection neither loads an asset nor promises a playable scene.
+Before BE-511 the picker illustrated motion and effects with eight SVG clips.
+Choosing a name only edited the draft.
 
 In a separate Banana WebGPU run with the complete local packages, the [effects fixture](../../web/checks/graphics/vfx.mjs) drew 245 particles in two calls.
 The [idle test](../../player/tests/idle.mjs) measured a largest limb step of 0.11 studs.

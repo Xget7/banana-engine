@@ -11,11 +11,13 @@ With no interview provider, Banana saves the idea as a local brief.
 Cancelling a pending first reply keeps the draft.
 The interview never starts construction or releases a job.
 
-**Visuals** previews four animations, four effects and four props.
+**Visuals** shows [local engine captures](../../player/README.md#visual-previews) of four animations, four effects and four props.
 Search covers all three groups.
 A selection inserts its name at the cursor and leaves the draft unsent.
 The plus menu and sidebar offer **To-do** for the task board and **Import 3D** for the [Studio model importer](studio-models.md).
-The white arrow shows or hides this tab’s conversation without changing the draft.
+The arrow above the conversation shows or hides earlier messages without changing the draft.
+The latest question stays above the outlined reply field.
+The two smaller arrows jump to the first or latest message in a long conversation.
 
 **Game brief** reopens the interview when a brief is available.
 **Edit brief** changes the text locally.
@@ -40,7 +42,7 @@ Double-click the grip or press Home to reset that control.
 During a follow-up question, the heading also moves the command bar.
 
 **Freeze Game** pauses the local simulation.
-The camera button freezes the world and lets the creator move through the loaded scene.
+The player icon on the composer freezes the world and lets the creator move through the loaded scene.
 Drag to look around, use WASD to move, E to rise and Q to descend.
 Shift speeds up movement.
 Escape or the camera button returns to the player and restores the previous freeze state.
