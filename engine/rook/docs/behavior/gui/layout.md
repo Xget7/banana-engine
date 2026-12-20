@@ -148,6 +148,88 @@ Nested automatic sizes add up from the inside.
   lists in them don't break early.
 - Text objects grow to their text too ([GUI text](text.md#automaticsize)).
 
+### Custom sort and ApplyLayout
+
+Not yet checked against Studio: written on 2026-12-18 from creator-docs
+UIGridStyleLayout and Rook's tests.
+
+`UIGridStyleLayout:SortOrder = Enum.SortOrder.Custom` orders every
+concrete grid-style layout (UIListLayout, UIGridLayout, UITableLayout and
+UIPageLayout) by the deprecated `SetCustomSortFunction(function?)`
+callback.
+The callback receives two visible GUI child instances (Folders
+flattened) and returns true when the first comes before the second; a
+missing argument, explicit nil or `SetCustomSortFunction(nil)` clears it
+and restores child order.
+The input is the visible children in child
+order with their Name and LayoutOrder plus the layout's SortOrder, so
+adding or removing a child or changing a child's Name, LayoutOrder or
+Visible re-sorts on the next layout pass without calling the callback
+again while the input is unchanged.
+The stored order is sorted before
+layout in `rook-gui` (`layout/sorts.rs`), with the same arrangement code
+as Name and LayoutOrder sorting.
+
+`UIGridStyleLayout:ApplyLayout()` forces the layout's tree to lay out
+now and fires Changed for the absolute bounds that moved, even if the
+input is unchanged; this is what observes a sort callback whose captured
+state changed.
+Its callback runs synchronously during the call.
+The
+callback ordering/consistency validation is Rook's own (Inference): the
+children are sorted with Luau's table.sort and the resulting relation is
+checked to be irreflexive, asymmetric and transitive.
+An erroring or
+non-deterministic callback falls back to Name order (ties in child order)
+without raising an error to the caller, matching creator-docs' statement
+that sorting should be deterministic or fall back to name order.
+Calling
+`SetCustomSortFunction` with a non-function, non-nil value raises
+`invalid argument #1 to 'SetCustomSortFunction' (function expected, got
+<type>)`; calling either method as a dotted function raises
+`Expected ':' not '.' calling member function <name>`; calling
+`ApplyLayout` on a non-layout raises `ApplyLayout is not a valid member
+of Frame "Frame"`.
+A destroyed layout's callback is dropped when the
+instance is collected.
+
+Code: `rook-gui`'s `layout/sorts.rs` (`CustomSortInput`,
+`Gui::set_custom_order`, `Gui::relayout`) and `layout/list.rs`'s
+`SortOrder.Custom` ranking; `rook-lua`'s
+`api/methods/gui/layouts.rs` (methods, callback state, sorted-order
+refresh) and `api/methods/gui.rs`; refresh hooks in `calls/frame.rs`,
+`api/instance/access.rs`, `api/methods/gui/layout_nodes.rs`,
+`api/methods/gui/screen.rs` and `api/globals.rs`.
+
+Evidence, recorded 2026-12-18 for BE-283: before the change the probe
+raised `UIGridLayout:SetCustomSortFunction is not implemented in Rook
+yet` (`out/be283-before.log`).
+After the change:
+
+- `cargo test -p rook-engine tests::gui::grid_style_layout` passed 1
+  test on two viewports (320x600 and 1920x1080): scaled cell bounds
+  matched each viewport, the callback received GuiObject children,
+  ApplyLayout re-sorted changed captured state synchronously and fired
+  Changed, an idle frame did not call the callback, renaming and adding
+  children re-sorted automatically, a hidden child kept its previous
+  place, clearing restored child order, and TextBox focus stayed on the
+  focused box.
+- `cargo test -p rook-lua tests::gui::layouts` passed 2 tests: valid
+  calls and clearing, deterministic fallback on an always-true or
+  erroring comparator, invalid argument/class/dotted errors, and both
+  methods inherited by UIListLayout, UIGridLayout, UITableLayout and
+  UIPageLayout.
+- Strict Clippy (`cargo clippy -p rook-gui -p rook-lua -p rook-engine
+  --lib -- -D warnings`) and rustfmt passed for the changed files.
+
+Limits: behavior and error timing are from creator-docs and Rook's
+tests, not Studio measurements; how many times Studio calls the
+callback during one sort is not specified and Rook caches comparisons
+then validates them; callback errors are swallowed to the Name-order
+fallback (Inference).
+Compare callback call order, error output and
+ApplyLayout signal timing against Studio before claiming parity.
+
 ### When layout runs
 
 - **Reading** an `Absolute*` property lays out at once: `AbsoluteSize`
@@ -179,3 +261,62 @@ Nested automatic sizes add up from the inside.
   [world GUI](world.md); images: [GUI images](images.md); ScrollingFrame:
   [ScrollingFrame](scrolling.md); UICorner, UIStroke, UIGradient and
   CanvasGroup: [modern UI objects](modern.md).
+
+## Layout node tree
+
+Not yet checked against Studio: written on 2026-12-18 from creator-docs
+LayerCollector:GetLayoutNodeTree and Rook's tests.
+
+`LayerCollector:GetLayoutNodeTree()` (deprecated) returns a Dictionary.
+Creator-docs declare no shape for it, so Rook returns its laid-out tree
+rooted at the collector with its own keys (Inference):
+`Instance`, `ClassName`, `Name`, `AbsolutePosition`, `AbsoluteSize`,
+`AbsoluteRotation`, `Visible` (this node's own `Visible` or `Enabled` and
+every ancestor's) and `Children`, an array of child nodes in child order
+with Folders flattened as in layout.
+Reading the method lays the
+collector's tree out first (`Gui::sync_for`), so changed size, position,
+visibility and content are reflected immediately; a collector with no
+layout gives an empty Dictionary.
+Calling the method on another class is
+`GetLayoutNodeTree is not a valid member of Frame "Frame"`, and a dotted
+call is `Expected ':' not '.' calling member function
+GetLayoutNodeTree`.
+It also works on a server's own LayerCollector.
+
+Code: `rook-gui`'s `layout/nodes.rs` (`LayoutNode`) and `rook-lua`'s
+`api/methods/gui/layout_nodes.rs`.
+
+Evidence, recorded 2026-12-18 for BE-204: before the change it raised
+`ScreenGui:GetLayoutNodeTree is not implemented in Rook yet`
+(`out/be204-before.log`).
+After the change,
+`cargo test -p rook-engine tests::gui::layout_nodes` passed 2 tests:
+bounds, inherited visibility through a Folder, re-layout after moving and
+hiding on two viewport sizes (320x600 and 1920x1080), TextBox focus kept,
+invalid calls rejected, and a server LayerCollector's own tree returned.
+Strict Clippy passed for `rook-gui`, `rook-lua` and `rook-engine`.
+Limit: the dictionary schema is Rook's own because the deprecated method's
+Studio return shape is undocumented; compare its exact keys and values
+with Studio before relying on compatibility.
+
+### Nested scales and clipping
+
+Checked against Rook's own tests, not Studio: 2026-12-20, BE-028.
+
+- **UIScales multiply** down the tree: a ScrollingFrame in a frame scaled 2, itself scaled 1.5, is placed and clipped in 3 times its pixels.
+  At a 400 x 400 window it is 100 x 85.5, with `AbsoluteSize` 300 x 256.5, `AbsoluteWindowSize` 264 x 220.5 and a 200 x 300 canvas reading `AbsoluteCanvasSize` 600 x 900; its children sit at 3 times their offsets and sizes.
+- **Hit targets follow the clip**: a child scrolled past the window is not under the cursor even inside the frame's rectangle, and a child in the window is.
+- **ScrollingFrames nest**: a 100 x 100 one at (50, 50) in a 200 x 100 one, scaled 2, clips what it holds to [50, 50, 188, 88], both windows.
+  Either `CanvasPosition` moves the inner window, and the intersection is still the outer's. `ClipsDescendants` off on the inner leaves only the outer's window, and a turned outer turns clipping off entirely.
+- **A scaled ScrollingFrame's thumb** is grabbed and dragged where it draws, in its own pixels: 20 local pixels down a 400-high canvas in an 88-high window move `CanvasPosition` 90.91.
+
+Code: `rook-gui`'s `layout/pass.rs` (`Placed`, `screen_point`, `local_point`), `layout/scrolling.rs`, `order.rs` (`inside`) and `input/hits.rs`; tests `nested_ui_scales_clip_a_scrolling_frame_at_two_viewports`, `nested_scrolling_frames_clip_to_both_windows` and `a_scaled_scrolling_frames_bar_drags_where_it_draws` in `rook-gui/src/tests/scrolling.rs`.
+
+Evidence: `cargo test -p rook-gui tests::scrolling` passed 13 tests on 2026-12-20, at 400 x 400 and 800 x 600 windows.
+It ran in a private copy of the checkout, sharing the target directory, because concurrent sessions' edits to `rook-lua` did not compile in the shared one; the same test code is in the shared checkout.
+No defect was found in this focus.
+
+Limits: these are Rook's model values, not Studio measurements.
+The clip of a scaled ScrollingFrame, the fractional-pixel rounding of `CanvasPosition` under a fractional UIScale, and hit targets at other window sizes are Inference until compared in Studio.
+Studio comparison stays open.

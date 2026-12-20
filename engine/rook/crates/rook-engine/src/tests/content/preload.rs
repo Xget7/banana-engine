@@ -80,3 +80,73 @@ fn preload_async_on_a_server() {
         ]
     );
 }
+
+/// AssetFetchStatus and its per-content signal follow the loader's real
+/// results: a loaded image ends Success, a file that isn't one Failure.
+#[test]
+fn fetch_status_and_signal_follow_real_results() {
+    let mut client = DataModel::new_client(&content_options("fetch-status")).unwrap();
+    client
+        .run_extra_script(
+            r#"
+            local CP = game:GetService("ContentProvider")
+            local seen = {}
+            for _, id in {"rbxasset://textures/face.png", "rbxasset://sounds/hit.wav"} do
+                CP:GetAssetFetchStatusChangedSignal(id):Connect(function(status)
+                    table.insert(seen, id:match("[^/]+$") .. " " .. status.Name)
+                end)
+            end
+            print("before", CP:GetAssetFetchStatus("rbxasset://textures/face.png").Name)
+            task.spawn(function()
+                CP:PreloadAsync({"rbxasset://textures/face.png", "rbxasset://sounds/hit.wav"})
+                print("after", CP:GetAssetFetchStatus("rbxasset://textures/face.png").Name,
+                    CP:GetAssetFetchStatus("rbxasset://sounds/hit.wav").Name)
+                table.sort(seen)
+                print("seen", table.concat(seen, ","))
+            end)
+            "#,
+        )
+        .unwrap();
+    let out = step_until(&mut client, |out| out.iter().any(|l| l.starts_with("seen")));
+    assert_eq!(
+        out,
+        [
+            "before None",
+            "after Success Failure",
+            "seen face.png Loading,face.png Success,hit.wav Failure,hit.wav Loading",
+        ]
+    );
+}
+
+/// The deprecated Preload queues content in the background: the status moves
+/// to Success once the loader finishes, a string it can't parse fails at
+/// once, and RequestQueueSize counts what is waiting.
+#[test]
+fn preload_queues_content_and_updates_status() {
+    let mut client = DataModel::new_client(&content_options("preload-status")).unwrap();
+    client
+        .run_extra_script(
+            r#"
+            local CP = game:GetService("ContentProvider")
+            print("before", CP:GetAssetFetchStatus("rbxasset://textures/face.png").Name)
+            CP:Preload("rbxasset://textures/face.png")
+            CP:Preload("nonsense")
+            print("queued", CP.RequestQueueSize, CP:GetAssetFetchStatus("nonsense").Name)
+            task.wait(0.2)
+            print("after", CP:GetAssetFetchStatus("rbxasset://textures/face.png").Name,
+                CP:GetAssetFetchStatus("nonsense").Name, CP.RequestQueueSize)
+            print("bad", pcall(CP.Preload, CP, {}))
+            "#,
+        )
+        .unwrap();
+    let out = step_until(&mut client, |out| out.iter().any(|l| l.starts_with("bad")));
+    assert_eq!(
+        out,
+        [
+            "before None",
+            "queued 1 Failure",
+            "after Success Failure 0",
+            "bad false Unable to cast Array to ContentId",
+        ]
+    );
+}

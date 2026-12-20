@@ -29,8 +29,13 @@ pub(super) fn read(
     if let Some(e) = inactive {
         return Err(ScriptError(e.into()));
     }
+    if let Some(value) = crate::api::methods::physics::sensors::on_read(lua, id, name)? {
+        let lua_value = to_lua(lua, &value, prop.and_then(|(_, e)| e))?;
+        return Ok((lua_value, false));
+    }
     let laid_out = rook_gui::is_layout_output(name);
     if laid_out {
+        crate::api::methods::gui::layouts::refresh(lua, None, false);
         let start = {
             let mut w = c.world.borrow_mut();
             let w = &mut *w;
@@ -67,6 +72,12 @@ pub(super) fn read(
 }
 
 pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) -> ApiResult<()> {
+    // Member added after the pinned 0.744 reflection snapshot.
+    if key == "ServerRegion" && with_world(lua, |w| w.dom.is_a(id, "DataModel")) {
+        return Err(ScriptError(
+            "Unable to assign property ServerRegion. Property is read only".into(),
+        ));
+    }
     let (member, identity) = find_member(lua, id, key, true);
     let p = match member {
         Some(Member::Property(p)) => p,
@@ -95,6 +106,30 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
         }
         _ => return Err(not_a_member(lua, id, key)),
     };
+    check_write(key, p, identity)?;
+    write(lua, id, p.name, &value, true)
+        .map_err(|e| ScriptError(format!("Unable to assign property {key}. {e}")))
+        .and_then(|r| r)?;
+    Ok(())
+}
+
+pub(crate) fn reset_target(
+    lua: &Lua,
+    id: InstanceId,
+    key: &str,
+) -> ApiResult<(&'static str, PropertyId)> {
+    let (member, identity) = find_member(lua, id, key, true);
+    let Some(Member::Property(p)) = member else {
+        return Err(ScriptError(format!("{key} is not a valid property name.")));
+    };
+    check_write(key, p, identity)?;
+    let stored = with_world(lua, |w| {
+        properties::stored_property(w, id, p.name).unwrap_or(p.id)
+    });
+    Ok((p.name, stored))
+}
+
+fn check_write(key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
     // What can't be read names the read's capability, whatever writing takes
     // (conformance case `instance/locked_member_children`).
     if let Some(denied) = p.security.into_iter().find(|&s| !allowed(s, identity)) {
@@ -108,10 +143,6 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
             "Unable to assign property {key}. Property is read only"
         )));
     }
-    write_property(lua, id, p.name, &value)
-        .map_err(|e| ScriptError(format!("Unable to assign property {key}. {e}")))
-        .and_then(|r| r)?;
-    with_world(lua, |w| w.styles.script_wrote(id, p.name));
     Ok(())
 }
 
@@ -124,6 +155,16 @@ pub(crate) fn write_property(
     name: &str,
     value: &LuaValue,
 ) -> Result<ApiResult<()>, String> {
+    write(lua, id, name, value, false)
+}
+
+fn write(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+    value: &LuaValue,
+    script: bool,
+) -> Result<ApiResult<()>, String> {
     let db = database();
     let (class, start) = with_world(lua, |w| {
         (w.dom.get(id).map(|i| i.class), w.dom.journal().end())
@@ -135,6 +176,8 @@ pub(crate) fn write_property(
         .find_canonical_property(class, name)
         .ok_or_else(|| format!("{name} is not a property"))?;
     let converted = from_lua(lua, value, prop.ty)?;
+    let loadstring_setting =
+        name == "LoadStringEnabled" && with_world(lua, |w| w.dom.is_a(id, "ServerScriptService"));
     if let Some(e) = with_world(lua, |w| properties::rejected(w, id, name, &converted)) {
         return Ok(Err(ScriptError(e)));
     }
@@ -147,6 +190,11 @@ pub(crate) fn write_property(
         return Ok(result.map_err(ScriptError::from));
     }
     let selection = properties::selection::before(lua, id, name, &converted);
+    let sensor_before = with_world(lua, |w| {
+        (w.dom.is_a(id, "FluidForceSensor")
+            && matches!(name, "Force" | "Torque" | "CenterOfPressure"))
+        .then(|| w.dom.vector3_property(id, name))
+    });
     let result = with_world(lua, |w| {
         properties::copy_icon(w, id, name, &converted)?;
         // Older names some content properties keep are plain strings
@@ -198,7 +246,27 @@ pub(crate) fn write_property(
             _ => w.dom.set_property(id, prop.id, converted),
         }
     });
+    if loadstring_setting && result.is_ok() {
+        let enabled = with_world(lua, |w| {
+            !w.is_client
+                && w.dom
+                    .bool_property(id, "LoadStringEnabled")
+                    .unwrap_or(false)
+        });
+        crate::api::globals::set_loadstring(lua, enabled).map_err(|e| e.to_string())?;
+    }
+    if script && result.is_ok() {
+        // Immediate handlers must see the new override, even when the
+        // assigned value is identical to the current styled value.
+        with_world(lua, |w| {
+            let pid = properties::stored_property(w, id, name).unwrap_or(prop.id);
+            w.styles.script_wrote(id, pid);
+        });
+    }
     dispatch(lua, start);
+    if script && let Some(before) = sensor_before {
+        crate::api::methods::physics::sensors::on_write(lua, id, name, before);
+    }
     if let (Some(selection), Ok(())) = (selection, &result) {
         selection.after(lua);
     }

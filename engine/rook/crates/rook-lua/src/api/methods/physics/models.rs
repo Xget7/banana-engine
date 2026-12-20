@@ -4,8 +4,9 @@ use rook_physics::assembly::{self};
 use rook_types::{CFrame, NumberRange, NumberSequence, NumberSequenceKeypoint, Value, Vector3};
 
 use crate::api::instance::{settle_joints, settle_joints_within};
-use crate::api::methods::{RawMethod, mutate};
+use crate::api::methods::{RawMethod, mutate, ret_instances};
 use crate::api::properties::{cframe, part_cframe, part_ids, set_cframe};
+use crate::api::scripts::calling_script;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::vector3_to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
@@ -89,18 +90,20 @@ pub(super) fn get_render_cframe(lua: &Lua, this: InstanceId, _: &Args) -> ApiRes
     Outcome::ret(lua, LCFrame(with_world(lua, |w| cframe(w, this))))
 }
 
+pub(crate) fn set_pivot(w: &mut World, this: InstanceId, target: CFrame) -> Result<(), DomError> {
+    let current = pivot_of(w, this);
+    let delta = target * current.inverse();
+    if w.dom.is_a(this, "BasePart") {
+        let c = cframe(w, this);
+        set_cframe(w, this, rigid(delta) * c)
+    } else {
+        transform_model(w, this, delta)
+    }
+}
+
 pub(super) fn pivot_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let target: LCFrame = a.userdata(0, "CFrame")?;
-    mutate(lua, |w| {
-        let current = pivot_of(w, this);
-        let delta = target.0 * current.inverse();
-        if w.dom.is_a(this, "BasePart") {
-            let c = cframe(w, this);
-            set_cframe(w, this, rigid(delta) * c)
-        } else {
-            transform_model(w, this, delta)
-        }
-    })?;
+    mutate(lua, |w| set_pivot(w, this, target.0))?;
     Outcome::ret(lua, ())
 }
 
@@ -454,11 +457,78 @@ pub(super) fn bulk_move_to(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outc
     Outcome::ret(lua, ())
 }
 
+/// A `Player` argument; nil, a missing argument and an Instance of another
+/// class are all `None` (as measured for `BasePart:SetNetworkOwner`).
+fn persistent_player_arg(lua: &Lua, a: &Args) -> ApiResult<Option<InstanceId>> {
+    let player = a.opt_instance(0)?;
+    Ok(player.filter(|&p| with_world(lua, |w| w.dom.is_a(p, "Player"))))
+}
+
+fn add_persistent_player(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if let Some(player) = persistent_player_arg(lua, a)? {
+        with_world(lua, |w| {
+            let list = w.persistent_players.entry(this).or_default();
+            if !list.contains(&player) {
+                list.push(player);
+            }
+        });
+    }
+    Outcome::ret(lua, ())
+}
+
+fn remove_persistent_player(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if let Some(player) = persistent_player_arg(lua, a)? {
+        with_world(lua, |w| {
+            let empty = match w.persistent_players.get_mut(&this) {
+                Some(list) => {
+                    list.retain(|p| *p != player);
+                    list.is_empty()
+                }
+                None => false,
+            };
+            if empty {
+                w.persistent_players.remove(&this);
+            }
+        });
+    }
+    Outcome::ret(lua, ())
+}
+
+/// `Model:GetPersistentPlayers()`: all persistent players for a Script, or
+/// only the persistent LocalPlayer when called from a LocalScript
+/// (creator-docs Model:GetPersistentPlayers). Approximation: Rook has no
+/// streaming, so the list is per DataModel and isn't replicated.
+fn get_persistent_players(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let ids = with_world(lua, |w| {
+        let local_only = calling_script(lua).is_some_and(|s| w.dom.class_name(s) == "LocalScript");
+        let local = w.dom.local_player();
+        (w.persistent_players.get(&this).into_iter().flatten())
+            .copied()
+            .filter(|&p| {
+                !w.dom.is_destroyed(p)
+                    && w.dom.is_a(p, "Player")
+                    && (!local_only || Some(p) == local)
+            })
+            .collect::<Vec<_>>()
+    });
+    ret_instances(lua, &ids)
+}
+
+/// Deprecated: the Creator Hub says both remain so legacy scripts don't
+/// throw, and do nothing when called.
+fn deprecated_noop(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, ())
+}
+
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("BasePart", "GetRenderCFrame") => get_render_cframe,
         ("PVInstance", "GetPivot") => get_pivot,
         ("PVInstance", "PivotTo") => pivot_to,
+        ("Model", "AddPersistentPlayer") => add_persistent_player,
+        ("Model", "GetPersistentPlayers") => get_persistent_players,
+        ("Model", "RemovePersistentPlayer") => remove_persistent_player,
+        ("Model", "ResetOrientationToIdentity" | "SetIdentityOrientation") => deprecated_noop,
         ("Model", "GetPrimaryPartCFrame") => get_primary_part_cframe,
         ("Model", "SetPrimaryPartCFrame") => set_primary_part_cframe,
         ("Model", "GetModelCFrame") => get_model_cframe,

@@ -19,6 +19,7 @@ use objects::{caret, frame, group, image, scrolling, style, text, viewport};
 use rook_dom::{Dom, InstanceId};
 use rook_types::{GuiQuad, WorldCanvas};
 
+use crate::emitters::Emitters;
 use crate::images::Images;
 use crate::layout::{Layout, Placed, turn};
 use crate::order::{self, Clip, Stacked};
@@ -55,6 +56,7 @@ pub(crate) fn world(
     guis: &[InstanceId],
     text: &mut Text<'_>,
     images: &mut Images,
+    emitters: &Emitters,
     focus: Option<Focus>,
 ) -> Vec<WorldCanvas> {
     let mut canvases = Vec::new();
@@ -70,6 +72,7 @@ pub(crate) fn world(
             layout,
             text,
             images: &mut *images,
+            emitters,
             out: &mut quads,
             world: true,
             focus,
@@ -94,6 +97,7 @@ struct Draw<'a, 'b> {
     layout: &'a Layout,
     text: &'a mut Text<'b>,
     images: &'a mut Images,
+    emitters: &'a Emitters,
     out: &'a mut Vec<GuiQuad>,
     /// On a world GUI's canvas: text is drawn from distance fields at
     /// every size, and a ViewportFrame draws only its border (observed).
@@ -141,6 +145,9 @@ impl Draw<'_, '_> {
         }
         let radii = self.own(d, true);
         stroke::emit(self.dom, d.id, d.placed, radii, d.clip, self.out);
+        let inside = order::inside(self.dom, self.layout, d);
+        self.emitters
+            .emit(self.dom, d.id, inside.rect, self.images, self.out);
     }
 
     /// What `d` draws of itself, cut by its UICorner and, when `graded`,
@@ -262,6 +269,13 @@ impl Gui {
             density: self.density,
         };
         let (layout, messages) = (&self.layout, &self.messages);
-        (self.screen).draw(dom, layout, (&mut text, &mut self.images), focus, messages)
+        (self.screen).draw(
+            dom,
+            layout,
+            (&mut text, &mut self.images),
+            &self.emitters,
+            focus,
+            messages,
+        )
     }
 }

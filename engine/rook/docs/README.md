@@ -27,6 +27,9 @@
     - [3D sound](behavior/audio/3d-sound.md): roll-off, left and right, the listener
     - [SoundService, SoundGroups and effects](behavior/audio/soundgroups-and-effects.md)
     - [The audio API](behavior/audio/audio-api.md): AudioPlayer, wires, emitters and listeners, effects
+  - Animation
+    - [FloatCurve and FloatCurveKey](behavior/animation/float-curve.md): keys, insertion and removal, index bracketing and Constant, Linear and Cubic sampling
+    - [Vector3Curve](behavior/animation/vector3-curve.md): X, Y and Z channel curves, and sampling all three at a time
   - Characters
     - [Rigs and looks](behavior/characters/rigs.md): R15 and R6 bodies, StarterCharacter, avatars and HumanoidDescriptions
     - [Looks](behavior/characters/looks.md): accessories, faces and heads, body parts and classic clothes from a player's avatar
@@ -37,14 +40,20 @@
     - [Humanoid movement and states](behavior/characters/movement.md): standing, walking, jumping, climbing, swimming, MoveTo, the state machine
     - [Character animation](behavior/characters/animation.md): the Animate script, Animators, tracks, keyframe sequences, blending
     - [The default camera and controls](behavior/characters/camera.md): Roblox's PlayerModule, the camera's subject, zoom and occlusion, the mouse, `Camera:Interpolate`
+    - [The Players service](behavior/characters/players.md): model creation, outfits, friends, profile configuration, bans, kicking and distance
+    - [Skateboard platform](behavior/characters/skateboard.md): ApplySpecificImpulse on server and clients
+    - [IKControl](behavior/characters/ik-control.md): chain count and length, node frames, final target and smoothing
   - Content
     - [Asset fetching](behavior/content/asset-fetching.md): where archived places' content comes from
+    - [AssetService](behavior/content/asset-service.md): local editable mesh and image creation, opaque content, decals and offline web failures
     - [Client packages](behavior/content/client-packages.md): Roblox's client files, downloaded from its CDN as needed
     - [Thumbnails](behavior/content/thumbnails.md): `rbxthumb://` and the old thumbnail URLs, and `GetUserThumbnailAsync`
     - [Legacy XML](behavior/content/legacy-xml.md): how 2006 to 2010 files are upgraded
+    - [Place and model formats](behavior/content/place-formats.md): round trips, normalization, shared strings, unknown classes and lossy conversions
   - Effects
     - [Fire, Smoke and Sparkles](behavior/effects/fire-smoke-and-sparkles.md)
     - [Particle emitters](behavior/effects/particle-emitters.md)
+    - [2D particle emitters](behavior/effects/particle-emitter-2d.md): Emit and Clear, and the light and drawing limits
     - [Beams and Trails](behavior/effects/beams-and-trails.md)
     - [Explosions](behavior/effects/explosions.md): the blast and its look
   - GUI
@@ -59,27 +68,42 @@
     - [Viewport frames](behavior/gui/viewport-frames.md): its picture, its own light and fog, what draws in it
     - [Roblox's core scripts](behavior/gui/core-scripts.md): where Studio keeps them, running them as Roblox's own code, StyleSheets, what Rook lacks
     - [Chat](behavior/gui/chat.md): TextChatService's setup, sending and delivering messages
+    - [Chat service API](behavior/gui/chat-api.md): the legacy Chat service's event, callbacks, bubble settings and deprecated filter
     - [GUI selection](behavior/gui/selection.md): what moving SelectedObject fires, what GuiService:Select picks
+    - [GUI service](behavior/gui/core-scripts.md#guiservice-state-notifications-and-selection-groups): GuiService native UI state, notifications, inspect menu and selection groups
+    - [LocalizationService](behavior/gui/localization.md): table search order, GetTableEntries, country region and LocalizationTable entry methods
     - [Proximity prompts](behavior/gui/proximity-prompts.md): which show, keys and holds, the events on both sides, Roblox's prompt GUI
+    - [Legacy Dialogs](behavior/gui/dialogs.md): Dialog players in use, core hooks, choice events and missing bubble UI
+    - [Path2D curves](behavior/gui/path2d.md): control points, cubic Bezier sampling, arc length, bounds and limits
   - Input
     - [Gamepads](behavior/input/gamepads.md): pads' numbers, their InputObjects, sticks and triggers, which input is in use
     - [ContextActionService](behavior/input/context-actions.md): bindings before UserInputService, processed input, Cancel
+    - [Input objects and actions](behavior/input/input-actions.md): InputObject modifiers, and the InputAction system
+    - [Drag detectors](behavior/input/drag-detectors.md): world picking, drag styles, limits, responses, permissions and events
+    - [Dragger](behavior/input/dragger.md): the script-driven part drag, its grid and surface snapping, collision avoidance and rotation
   - Lighting
     - [Local lights](behavior/lighting/local-lights.md): PointLight, SpotLight and SurfaceLight
     - [Ambient and OutdoorAmbient](behavior/lighting/ambient.md)
     - [The clock](behavior/lighting/clock.md): ClockTime, TimeOfDay and SetMinutesAfterMidnight, the sun's and moon's directions
     - [The sun](behavior/lighting/sun.md)
     - [The sky over the day](behavior/lighting/sky.md): its tint at dawn and dusk, and what it reaches
+    - [LightingChanged](behavior/lighting/changed.md): the event's sources and its skyChanged flag
     - [Tone mapping](behavior/lighting/tone-mapping.md): Studio's HDR blending, Neon's glow, ColorGrading's curves and fog
     - [Post-processing](behavior/lighting/post-processing.md): Bloom, ColorCorrection, SunRays, Blur and DepthOfField, by quality level
   - Meshes
     - [Built-in shapes](behavior/meshes/built-in-shapes.md): SpecialMesh types, BlockMesh, CylinderMesh
+    - [EditableImage](behavior/meshes/editable-image.md): offline RGBA pixel buffer, drawing, transforms, raw pixel buffers, mesh projection, local Decal/Texture display and GUI ImageLabel/ImageButton display
+    - [EditableMesh](behavior/meshes/editable-mesh.md): offline mutable geometry, stable IDs, attributes, queries, bones and FACS
     - [File meshes](behavior/meshes/file-meshes.md)
     - [Double-sided meshes](behavior/meshes/double-sided.md): which classes have it, what it draws
     - [Trusses](behavior/meshes/trusses.md)
     - [Unions](behavior/meshes/unions.md): how they draw
+    - [Solid modeling](behavior/meshes/solid-modeling.md): GeometryService's fragment sites, and why the CSG operations stay unimplemented
   - Physics
+    - [Controller](behavior/physics/controller.md): button binds, presses and `ButtonChanged` on controller subclasses
     - [Joints](behavior/physics/joints.md): when they take effect, `MakeJoints`
+    - [Attachments, constraints and sensors](behavior/physics/attachments.md): attachment axes, Constraint references, mover forces and sensors
+    - [Workspace status and outsider joints](behavior/physics/workspace-status.md): awake parts, physics FPS and throttling, `JoinToOutsiders` and `UnjoinFromOutsiders`
     - [Movers](behavior/physics/movers.md): BodyMovers and force constraints
     - [Network ownership](behavior/physics/ownership.md): who simulates each assembly, and `SetNetworkOwner`
     - [Scene queries](behavior/physics/queries.md)
@@ -91,17 +115,29 @@
   - Scripting
     - [Bindables](behavior/scripting/bindables.md): the copies arguments arrive as
     - [Content](behavior/scripting/content.md): the `Content` datatype and its constructors
+    - [Custom events](behavior/scripting/custom-events.md): CustomEvent and CustomEventReceiver attachments and values
+    - [Custom logs](behavior/scripting/custom-log.md): CustomLog files, InternalTest access and lifetime
     - [Datatype errors](behavior/scripting/datatype-errors.md): their messages in `pcall`
     - [Encoding](behavior/scripting/encoding.md): EncodingService's Base64 and zstd, and their errors
     - [Faces, Axes and PhysicalProperties](behavior/scripting/faces-and-axes.md): their `typeof` and printing
     - [JSON](behavior/scripting/json.md): which tables `JSONEncode` writes as arrays
     - [Member lookup](behavior/scripting/member-lookup.md): lowercase first letters, and what a child of that name beats
+    - [NetworkReplicator](behavior/scripting/network-replicator.md): connection replicators, their Player, join/leave lifecycle and denials
+    - [NetworkServer](behavior/scripting/network-server.md): encrypted strings per player session key, argument errors and key lifecycle
     - [Nil Instance arguments](behavior/scripting/nil-arguments.md): what each method does with the null object
     - [Random](behavior/scripting/random.md): Luau's generator and each method's draws
+    - [ProceduralModel](behavior/scripting/procedural-model.md): generator modules, scheduled and forced generation, GeneratedFolder output
     - [Require by string](behavior/scripting/require-by-string.md): `./`, `../` and `@self` paths, and their errors
     - [Running scripts](behavior/scripting/running-scripts.md): scripts stop the moment they're removed from where they run or disabled
+    - [ReplicatedFirst](behavior/scripting/replicated-first.md): loading-screen removal state, per-DataModel isolation and restricted members
+    - [SerializationService](behavior/scripting/serialization-service.md): binary rbxm instance serialization, capability gating and detached deserialization
+    - [ServerScriptService](behavior/scripting/server-script-service.md): service identity, LoadStringEnabled and server loadstring
+    - [Shared tables](behavior/scripting/shared-tables.md): SharedTable values and the SharedTableRegistry
     - [Tags and locked members](behavior/scripting/tags.md): tag signals, and which members a child of the same name beats.
-    - [Waiting](behavior/scripting/waiting.md): durations too long for a float last one step
+    - [Teleport settings and the teleport GUI](behavior/scripting/teleport.md): TeleportService settings, the loading GUI, and why nothing teleports.
+    - [Tweens](behavior/scripting/tweens.md): easing endpoints, playback, pause, cancel, reverse and completion order, with observed Rook traces
+    - [UniqueIdLookupService](behavior/scripting/unique-id-lookup-service.md): RFC-4122 UniqueId lookup and generation for instances
+    - [Waiting](behavior/scripting/waiting.md): durations too long for a float last one step, deferred order, and cancellation
   - Rendering
     - [Materials](behavior/rendering/materials.md): PBR shading, the built-in materials, MaterialVariant and SurfaceAppearance
     - [Textures and decals](behavior/rendering/textures-and-decals.md)
@@ -119,6 +155,7 @@
     - [Grass](behavior/terrain/grass.md): blades, sway and wind
     - [Collision and queries](behavior/terrain/collision.md)
     - [The Terrain API](behavior/terrain/api.md)
+  - [Model API](behavior/model-api.md): persistent players and legacy identity orientation methods
   - [Pivots](behavior/pivots.md): where models and parts pivot from
   - [Property defaults](behavior/property-defaults.md): what unsaved properties read before anything sets them
   - [Replication](behavior/replication.md): what a client receives from the server

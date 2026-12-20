@@ -325,7 +325,77 @@ end
 tween.ease = ease
 
 function tween.getValue(alpha, style, direction)
+	-- Creator Hub: GetValue raises an error for EasingStyle.Bezier and
+	-- EasingStyle.Spring. The exact Studio wording is not documented.
+	if not IN[style.Value] then
+		error("TweenService:GetValue does not support " .. style.Name, 0)
+	end
 	return ease(style.Value, direction.Value, math.clamp(alpha, 0, 1))
+end
+
+local function limit(value, bound)
+	if bound == math.huge then return value end
+	local length = if typeof(value) == "number" then math.abs(value) else value.Magnitude
+	if length > bound then return value * (bound / length) end
+	return value
+end
+
+local function spring(delta, velocity, duration, speed, dt)
+	if duration == 0 then return delta, velocity * 0 end
+	if speed == 0 then return delta * 0, velocity * 0 end
+	local omega = 2 / duration
+	local x = omega * dt
+	local decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
+	local goal = limit(delta, speed * duration)
+	local temp = (velocity - goal * omega) * dt
+	local change = goal + (temp - goal) * decay
+	return change, (velocity - temp * omega) * decay
+end
+
+local function rotationVector(rotation)
+	local _, _, _, xx, xy, xz, yx, yy, yz, zx, zy, zz = rotation:GetComponents()
+	local cosine = (xx + yy + zz - 1) * 0.5
+	if cosine < -0.9999 then
+		local axis, angle = rotation:ToAxisAngle()
+		return axis * angle
+	end
+	local skew = Vector3.new(zy - yz, xz - zx, yx - xy)
+	if cosine >= 1 then return skew * 0.5 end
+	local angle = math.acos(cosine)
+	return skew / (2 * math.sin(angle)) * angle
+end
+
+local function rotationFrame(v)
+	local angle = v.Magnitude
+	if angle == 0 then return CFrame.identity end
+	return CFrame.fromAxisAngle(v / angle, angle)
+end
+
+function tween.smoothDamp(current, target, velocity, duration, speed, dt)
+	local kind = typeof(current)
+	if (kind ~= "number" and kind ~= "Vector2" and kind ~= "Vector3" and kind ~= "CFrame")
+		or typeof(target) ~= kind or typeof(velocity) ~= kind then
+		error("SmoothDamp expects three matching numbers, vectors or CFrames", 2)
+	end
+	if dt == nil then dt = std.frame_delta() end
+	if speed == nil then speed = math.huge end
+	if type(dt) ~= "number" or not (math.abs(dt) < math.huge)
+		or type(duration) ~= "number" or not (duration >= 0 and duration < math.huge)
+		or type(speed) ~= "number" or not (speed >= 0) then
+		error("Invalid SmoothDamp timing or speed", 2)
+	end
+	if dt <= 0 then return current, velocity end
+	if kind == "CFrame" then
+		local change, linear = spring(target.Position - current.Position, velocity.Position, duration, speed, dt)
+		local offset = rotationVector(current.Rotation * target.Rotation:Inverse())
+		local _, _, _, wx, wy, wz = velocity:GetComponents()
+		local turn, spin = spring(-offset, Vector3.new(wx, wy, wz), duration, speed, dt)
+		local rotation = rotationFrame(offset + turn) * target.Rotation
+		local rate = CFrame.new(linear.X, linear.Y, linear.Z, spin.X, spin.Y, spin.Z, 0, 1, 0, 0, 0, 1)
+		return rotation + (current.Position + change), rate
+	end
+	local change, rate = spring(target - current, velocity, duration, speed, dt)
+	return current + change, rate
 end
 
 -- Legacy GUI tweens. Returns whether the tween started; callback gets

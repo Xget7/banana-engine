@@ -46,6 +46,9 @@ pub struct RenderChanges {
     pub placed: rustc_hash::FxHashSet<InstanceId>,
     pub parts: rustc_hash::FxHashSet<InstanceId>,
     pub moved: rustc_hash::FxHashSet<InstanceId>,
+    /// EditableImages whose pixels or presence changed since scripts last
+    /// drew: pixel edits don't journal a DOM property.
+    pub editable_images: rustc_hash::FxHashSet<InstanceId>,
     /// Parts whose adornments alone changed: their own look doesn't.
     pub adorned: rustc_hash::FxHashSet<InstanceId>,
     /// Parts a different Highlight may cover now.
@@ -84,6 +87,7 @@ impl RenderChanges {
             && self.placed.is_empty()
             && self.parts.is_empty()
             && self.moved.is_empty()
+            && self.editable_images.is_empty()
             && self.adorned.is_empty()
             && self.highlighted.is_empty()
             && self.highlights.is_empty()

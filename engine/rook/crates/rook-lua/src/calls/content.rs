@@ -4,6 +4,12 @@
 use crate::{AssetModel, Runtime, WebAnswer, WebRequest};
 
 impl Runtime {
+    /// Deliver a font to both layout and any suspended TextService calls.
+    pub fn deliver_font(&self, url: &str, bytes: Option<std::sync::Arc<[u8]>>) {
+        self.world_mut().gui.font_arrived(url, bytes);
+        self.guarded(|| crate::api::methods::gui::text::deliver(&self.lua, url));
+    }
+
     /// ContentProvider references to resolve, by request id, asked for
     /// since the last call, with what each must load as.
     pub fn take_content_requests(

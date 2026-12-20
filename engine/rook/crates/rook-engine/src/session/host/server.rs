@@ -6,9 +6,16 @@ use super::*;
 #[derive(Debug)]
 pub(super) struct Link {
     pub(super) source: Source,
-    pub(super) player: InstanceId,
+    /// The connected player, or `None` once this client left. The link stays
+    /// in place so client indices stay stable.
+    pub(super) player: Option<InstanceId>,
+    /// The ServerReplicator whose connection this client is, while it is
+    /// connected.
+    pub(super) replicator: Option<InstanceId>,
     /// What the client was last told it owns.
     pub(super) owned: rook_lua::OwnedHere,
+    /// A leaving client still gets the frame that removes its player.
+    pub(super) final_updates: bool,
 }
 
 /// The server end: its DataModel and what each client should see.
@@ -16,9 +23,14 @@ pub(super) struct Link {
 pub struct ServerHost {
     pub(super) server: DataModel,
     pub(super) clients: Vec<Link>,
+    /// Events and notices to deliver on the next [`ServerHost::outgoing`].
+    pending: Vec<(usize, ToClient)>,
     /// Invokes from clients delivered here, by our number: the client and
     /// its own number for the call.
     pub(super) calls: FxHashMap<u64, (usize, u64)>,
+    /// Server-to-client invokes still awaiting a reply, by the server call
+    /// number: which client is to answer.
+    pending_invokes: FxHashMap<u64, usize>,
     pub(super) next_call: u64,
     /// Players whose first character spawns at the start of a step, once
     /// their look has arrived, with the server time they joined at.
@@ -31,6 +43,8 @@ pub struct ServerHost {
     dressed: Vec<rook_lua::Dressed>,
     /// Stepped only when told ([`ServerHost::set_lockstep`]).
     lockstep: bool,
+    /// Session key counter: each joined client gets a fresh connection key.
+    next_session: u64,
 }
 
 /// Seconds of server time a first spawn waits on its player's avatar
@@ -48,12 +62,15 @@ impl ServerHost {
         Self {
             server,
             clients: Vec::new(),
+            pending: Vec::new(),
             calls: FxHashMap::default(),
+            pending_invokes: FxHashMap::default(),
             next_call: 0,
             spawning: Vec::new(),
             dead: FxHashMap::default(),
             dressed: Vec::new(),
             lockstep: true,
+            next_session: 0,
         }
     }
 
@@ -77,7 +94,121 @@ impl ServerHost {
     }
 
     pub fn player(&self, client: usize) -> Option<InstanceId> {
-        self.clients.get(client).map(|c| c.player)
+        self.clients.get(client).and_then(|c| c.player)
+    }
+
+    /// Whether client `client` is still connected.
+    pub fn is_connected(&self, client: usize) -> bool {
+        self.clients.get(client).is_some_and(|c| c.player.is_some())
+    }
+
+    /// A player left on their own (reason `Unknown`), as a lost connection
+    /// would: their character and Player are removed and the remaining
+    /// clients hear of it. Returns false if the player isn't connected.
+    pub fn leave(&mut self, player: InstanceId) -> bool {
+        self.remove_player(player, PlayerExitReason::Unknown, None)
+    }
+
+    /// Server-side `Player:Kick(message)`: disconnects the player with
+    /// reason `CreatorKick`, recording the message for the client unless it
+    /// is over 500 bytes. Returns false if the player isn't connected.
+    pub fn kick(&mut self, player: InstanceId, message: Option<&str>) -> bool {
+        self.remove_player(
+            player,
+            PlayerExitReason::CreatorKick,
+            message.map(str::to_owned),
+        )
+    }
+
+    /// Remove an active player: mark the link left first so repeated kicks
+    /// and removal callbacks are idempotent, fire the removal signals in
+    /// order, and queue the client notices for the next outgoing frame.
+    fn remove_player(
+        &mut self,
+        player: InstanceId,
+        reason: PlayerExitReason,
+        message: Option<String>,
+    ) -> bool {
+        let Some(index) = self.clients.iter().position(|c| c.player == Some(player)) else {
+            return false;
+        };
+        self.server.runtime().world_drag_cancel(player);
+        self.clients[index].player = None;
+        self.clients[index].final_updates = true;
+        self.clients[index].owned = rook_lua::OwnedHere::default();
+        self.calls.retain(|_, (client, _)| *client != index);
+        self.spawning.retain(|(p, _)| *p != player);
+        self.dead.retain(|_, (p, _)| *p != player);
+        let character = self.server.runtime().remove_player(player, reason.value());
+        {
+            let mut w = self.server.runtime().world_mut();
+            w.session_keys.remove(&player);
+            if let Some(replicator) = self.clients[index].replicator.take() {
+                w.network_replicators.remove(&replicator);
+                drop(w);
+                if !self.server.runtime().world().dom.is_destroyed(replicator) {
+                    self.server.runtime().destroy(replicator);
+                }
+            }
+        }
+        let lost: Vec<u64> = self
+            .pending_invokes
+            .iter()
+            .filter_map(|(&call, &client)| (client == index).then_some(call))
+            .collect();
+        for call in lost {
+            self.pending_invokes.remove(&call);
+            self.server.runtime().deliver_reply(
+                call,
+                false,
+                &[NetValue::String(b"Player is not connected".to_vec())],
+            );
+        }
+        self.dressed
+            .retain(|d| d.player != Some(player) && Some(d.character) != character);
+        let recipients: Vec<usize> = self
+            .clients
+            .iter()
+            .enumerate()
+            .filter(|(i, link)| link.player.is_some() || *i == index)
+            .map(|(i, _)| i)
+            .collect();
+        for recipient in recipients {
+            self.pending.push((
+                recipient,
+                ToClient::PlayerLeft {
+                    player,
+                    character,
+                    reason,
+                },
+            ));
+        }
+        self.pending.push((
+            index,
+            ToClient::Disconnected {
+                reason,
+                message: effective_kick_message(message),
+            },
+        ));
+        true
+    }
+
+    /// Carry out `Player:Kick` requests queued by server scripts. A request
+    /// for a player already gone is dropped, never firing the callbacks twice.
+    fn drain_kick_requests(&mut self) {
+        loop {
+            let requests = self.server.runtime().take_kick_requests();
+            if requests.is_empty() {
+                break;
+            }
+            for request in requests {
+                self.remove_player(
+                    request.player,
+                    PlayerExitReason::CreatorKick,
+                    request.message,
+                );
+            }
+        }
     }
 
     /// A player joins: the server gets a Player (with an empty Backpack and
@@ -86,7 +217,15 @@ impl ServerHost {
     /// character spawns at the start of the next step, once the client
     /// runs, so it arrives like any later change.
     pub fn join(&mut self, name: &str, user_id: i64) -> Result<(usize, Joined), EngineError> {
-        let (player, start) = {
+        self.next_session = self.next_session.wrapping_add(1);
+        let session_key = rook_lua::new_session_key(self.next_session);
+        let join_data = self
+            .server
+            .runtime()
+            .lua()
+            .create_table()
+            .map_err(|e| EngineError::Lua(e.to_string()))?;
+        let (player, start, replicator) = {
             let mut w = self.server.runtime().world_mut();
             let dom = &mut w.dom;
             let start = dom.journal().end();
@@ -118,8 +257,14 @@ impl ServerHost {
                 }
             }
             dom.set_parent(player, Some(players))?;
+            let network = dom.get_service("NetworkServer")?;
+            let replicator = dom.create_by_name("ServerReplicator")?;
+            dom.set_parent(replicator, Some(network))?;
             w.client_players.insert(player);
-            (player, start)
+            w.network_replicators.insert(replicator, Some(player));
+            w.session_keys.insert(player, session_key);
+            w.join_data.insert(player, join_data);
+            (player, start, replicator)
         };
         let players = self.server.runtime().world().dom.find_service("Players");
         self.server.runtime().dispatch_since(start);
@@ -150,8 +295,10 @@ impl ServerHost {
         let dressed = self.server.runtime().dressed();
         self.clients.push(Link {
             source,
-            player,
+            player: Some(player),
+            replicator: Some(replicator),
             owned: rook_lua::OwnedHere::default(),
+            final_updates: false,
         });
         Ok((
             self.clients.len() - 1,
@@ -160,6 +307,7 @@ impl ServerHost {
                 player,
                 signal_behavior,
                 dressed,
+                session_key,
             },
         ))
     }
@@ -168,6 +316,7 @@ impl ServerHost {
     /// whose `Players.RespawnTime` passed spawn first, and characters that
     /// died during it are noticed after.
     pub fn step(&mut self) {
+        self.drain_kick_requests();
         let now = self.server.now();
         let mut due = Vec::new();
         if self.lockstep && self.waiting_on_avatars() {
@@ -198,7 +347,24 @@ impl ServerHost {
             drop(w);
             due.push(player);
         }
-        self.dead.retain(|_, (p, at)| {
+        let current: FxHashMap<InstanceId, InstanceId> = {
+            let w = self.server.runtime().world();
+            let dom = &w.dom;
+            self.clients
+                .iter()
+                .filter_map(|c| {
+                    let player = c.player?;
+                    let character = dom.ref_property(player, "Character")?;
+                    let humanoid = dom.find_first_child_of_class(character, "Humanoid")?;
+                    Some((player, humanoid))
+                })
+                .collect()
+        };
+        self.dead.retain(|humanoid, (p, at)| {
+            // A manual LoadCharacter replaced the dead one: its respawn is off.
+            if current.get(p) != Some(humanoid) {
+                return false;
+            }
             let respawn = at.is_some_and(|at| at <= now + 1e-9);
             if respawn {
                 due.push(*p);
@@ -217,6 +383,7 @@ impl ServerHost {
         }
         self.server.step();
         self.notice_deaths();
+        self.drain_kick_requests();
     }
 
     /// Whether a player waiting to spawn waits on their avatar's answer.
@@ -246,11 +413,12 @@ impl ServerHost {
             self.clients
                 .iter()
                 .filter_map(|c| {
-                    let character = dom.ref_property(c.player, "Character")?;
+                    let player = c.player?;
+                    let character = dom.ref_property(player, "Character")?;
                     let humanoid = dom.find_first_child_of_class(character, "Humanoid")?;
                     let health = dom.number_property(humanoid, "Health_XML")?;
                     (health <= 0.0 && !self.dead.contains_key(&humanoid))
-                        .then(|| (humanoid, c.player, auto_loads.then_some(now + respawn_time)))
+                        .then(|| (humanoid, player, auto_loads.then_some(now + respawn_time)))
                 })
                 .collect()
         };
@@ -269,9 +437,17 @@ impl ServerHost {
             let time = w.scheduler.now();
             self.clients
                 .iter_mut()
-                .map(|c| ToClient::Updates {
-                    time,
-                    updates: c.source.updates(&w.dom),
+                .map(|c| {
+                    let send = c.player.is_some() || c.final_updates;
+                    c.final_updates = false;
+                    ToClient::Updates {
+                        time,
+                        updates: if send {
+                            c.source.updates(&w.dom)
+                        } else {
+                            Vec::new()
+                        },
+                    }
                 })
                 .collect()
         };
@@ -286,45 +462,60 @@ impl ServerHost {
     /// client each goes to. An invoke to a player with no client fails at
     /// once.
     pub fn outgoing(&mut self) -> Vec<(usize, ToClient)> {
-        let mut out = Vec::new();
-        // Each client hears what it owns when that changes.
-        for (i, link) in self.clients.iter_mut().enumerate() {
-            let owned = rook_lua::owned_by(&mut self.server.runtime().world_mut(), link.player);
-            if owned != link.owned {
-                link.owned = owned.clone();
+        self.drain_kick_requests();
+        let mut out = std::mem::take(&mut self.pending);
+        let active: Vec<usize> = self
+            .clients
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.player.is_some())
+            .map(|(i, _)| i)
+            .collect();
+        // Each connected client hears what it owns when that changes.
+        for &i in &active {
+            let Some(player) = self.clients[i].player else {
+                continue;
+            };
+            let owned = rook_lua::owned_by(&mut self.server.runtime().world_mut(), player);
+            if owned != self.clients[i].owned {
+                self.clients[i].owned = owned.clone();
                 out.push((i, ToClient::Owned(owned)));
             }
         }
         // Effect calls go to the clients' renderers: those each step moved
         // into the server's render changes, then any made since. Without
         // clients (Run mode) the server's own renderer takes them.
-        if !self.clients.is_empty() {
+        if !active.is_empty() {
             let mut calls = std::mem::take(&mut self.server.render_changes.effect_calls);
             calls.append(&mut self.server.runtime().world_mut().effect_calls);
             if !calls.is_empty() {
                 // Copied for each client but the last, which takes them.
-                let last = self.clients.len() - 1;
-                for i in 0..last {
+                let (&last, rest) = active.split_last().expect("active is not empty");
+                for &i in rest {
                     out.push((i, ToClient::Effects(calls.clone())));
                 }
                 out.push((last, ToClient::Effects(calls)));
             }
         } else if !self.server.drawn() {
             // No client and no renderer of its own: nobody draws them.
+            self.server.render_changes.effect_calls.clear();
             self.server.runtime().world_mut().effect_calls.clear();
         }
-        // Every client hears of a look put on, after the updates that
-        // carry it.
+        // Every connected client hears of a look put on, after the updates
+        // that carry it.
         for dressed in std::mem::take(&mut self.dressed) {
-            out.extend((0..self.clients.len()).map(|i| (i, ToClient::Dressed(dressed))));
+            out.extend(active.iter().map(|&i| (i, ToClient::Dressed(dressed))));
         }
         // A server script's activation reaches the client whose character
         // holds the Tool.
         for activation in self.server.runtime().take_tool_activations() {
             let w = self.server.runtime().world();
             let holder = w.dom.parent(activation.tool);
-            let client = self.clients.iter().position(|c| {
-                holder.is_some() && w.dom.ref_property(c.player, "Character") == holder
+            let client = active.iter().copied().find(|&i| {
+                let Some(player) = self.clients[i].player else {
+                    return false;
+                };
+                holder.is_some() && w.dom.ref_property(player, "Character") == holder
             });
             if let Some(i) = client {
                 out.push((i, ToClient::ActivateTool(activation)));
@@ -336,23 +527,27 @@ impl ServerHost {
             let mut send = |index: usize, kind: RemoteKind| sends.push((index, kind));
             match kind {
                 RemoteKind::FireClient { player } => {
-                    for (i, _) in self
-                        .clients
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, c)| c.player == player)
-                    {
-                        send(i, RemoteKind::FireClient { player });
+                    for &i in &active {
+                        if self.clients[i].player == Some(player) {
+                            send(i, RemoteKind::FireClient { player });
+                        }
                     }
                 }
                 RemoteKind::FireAllClients => {
-                    for i in 0..self.clients.len() {
+                    for &i in &active {
                         send(i, RemoteKind::FireAllClients);
                     }
                 }
                 RemoteKind::InvokeClient { player, call } => {
-                    match self.clients.iter().position(|c| c.player == player) {
-                        Some(i) => send(i, RemoteKind::InvokeClient { player, call }),
+                    match active
+                        .iter()
+                        .copied()
+                        .find(|&i| self.clients[i].player == Some(player))
+                    {
+                        Some(i) => {
+                            self.pending_invokes.insert(call, i);
+                            send(i, RemoteKind::InvokeClient { player, call });
+                        }
                         None => self.server.runtime().deliver_reply(
                             call,
                             false,
@@ -361,7 +556,9 @@ impl ServerHost {
                     }
                 }
                 RemoteKind::Reply { call, ok } => {
-                    if let Some((index, original)) = self.calls.remove(&call) {
+                    if let Some((index, original)) = self.calls.remove(&call)
+                        && active.contains(&index)
+                    {
                         send(index, RemoteKind::Reply { call: original, ok });
                     }
                 }
@@ -457,6 +654,36 @@ impl ServerHost {
                 linear,
                 angular,
             } => self.apply_pose(index, player, part, cframe, [linear, angular]),
+            ToServer::Kick { message } => rt.request_kick(player, message),
+            ToServer::DragStart {
+                detector,
+                clicked_part,
+                ray,
+                view_frame,
+                hit_frame,
+                mode_switch,
+            } => {
+                rt.world_drag_start(
+                    player,
+                    detector,
+                    clicked_part,
+                    ray,
+                    view_frame,
+                    hit_frame,
+                    mode_switch,
+                );
+            }
+            ToServer::DragContinue {
+                detector,
+                ray,
+                view_frame,
+                mode_switch,
+            } => {
+                rt.world_drag_continue(player, detector, ray, view_frame, mode_switch);
+            }
+            ToServer::DragEnd { detector } => {
+                rt.world_drag_end(player, detector);
+            }
             ToServer::Remote(RemoteMessage { remote, kind, args }) => match kind {
                 RemoteKind::FireServer => {
                     if let Some(r) = remote {
@@ -475,7 +702,10 @@ impl ServerHost {
                         );
                     }
                 }
-                RemoteKind::Reply { call, ok } => rt.deliver_reply(call, ok, &args),
+                RemoteKind::Reply { call, ok } => {
+                    self.pending_invokes.remove(&call);
+                    rt.deliver_reply(call, ok, &args);
+                }
                 RemoteKind::FireClient { .. }
                 | RemoteKind::FireAllClients
                 | RemoteKind::InvokeClient { .. } => {}

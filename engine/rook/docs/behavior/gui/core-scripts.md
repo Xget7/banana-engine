@@ -152,11 +152,13 @@ applies them each frame before GUI lays out:
   Only one sheet applies to a tree (Confirmed: creator-docs "UI styling");
   where links nest, the nearest one styles what's under it (Inference:
   CoreGui has a link of its own, and the chat's must still apply).
-- Selectors: a class name, `#Name`, `.tag`s and `:Hover`, `:Press` or
-  `:NonInteractable` (the object's `GuiState`), chained by `>` (child) and
-  `>>` (descendant), comma-separated; `::Class` makes a pseudo-instance of
-  that class (a UICorner, a UIPadding) under what matches and styles it.
-  `@` queries and nested rules aren't supported.
+- Selectors: a class name, `#Name`, `.tag`s, `:Hover`, `:Press` or
+  `:NonInteractable` (the object's `GuiState`) and `@Query` filters, chained
+  by `>` (child) and `>>` (descendant), comma-separated; `::Class` makes a
+  pseudo-instance of that class (a UICorner, a UIPadding) under what matches
+  and styles it.
+  Nested rules and `::StyleQuery` pseudo-instances aren't
+  supported.
 - Values starting with `$` are tokens: the sheet's attribute of that
   name, then its derived sheets'.
 - Higher `Priority` wins, then the later rule. A rule sets a property only
@@ -166,6 +168,332 @@ applies them each frame before GUI lays out:
   own write makes a property its own again, and `ResetPropertyToDefault`
   hands it back to the rules at once (React clears props that way: the
   player list's hover color).
+
+### StyleSheet derives
+
+Not yet checked against Studio: written on 2026-12-18 from creator-docs
+StyleSheet, StyleDerive and Rook's tests.
+
+`StyleSheet:GetDerives()` returns a table of the live `StyleSheet`
+instances referenced by the sheet's child `StyleDerive` instances in
+child order, ignoring unset or destroyed references. `StyleSheet:SetDerives(derives)`
+replaces the sheet's derivations atomically: it validates every entry
+is a live `StyleSheet` and not the sheet itself, destroys existing
+`StyleDerive` children and spawns one `StyleDerive` per entry in array
+order, setting its `StyleSheet` reference and descending `Priority`
+(the first entry gets `count - 1`, the last gets 0, matching creator-docs'
+"in the order they are listed" and base-sheet-least-priority advice).
+An empty array clears all derives.
+Creating a derive invalidates
+styling immediately (`styles::restyle_now`), so linked trees restyle
+before returning. `SetDerives` rejects a non-table with
+`invalid argument #1 to 'SetDerives' (table expected, got <type>)`, a
+non-`StyleSheet` or destroyed entry with `SetDerives expects an array of
+live StyleSheet instances`, and itself with `A StyleSheet cannot derive
+from itself`, leaving existing derives untouched.
+Calling either method
+on another class is `<name> is not a valid member of Frame "Frame"`; a
+dotted call is `Expected ':' not '.' calling member function <name>`.
+
+The styles cascade sorts a sheet's child `StyleDerive` instances by
+`Priority` descending (ties keep child order), then applies derived
+sheets' rules at lower precedence than the sheet's own and resolves
+`$Token` attributes from the sheet first, then its higher-priority
+derived sheets. `GetDerives` returns `StyleRulesChanged`-independent
+phone-book results; `SetDerives` itself does not fire `StyleRulesChanged`
+(Inference: creator-docs list only rule changes as its triggers).
+
+Code: `rook-lua`'s `api/methods/gui/styles.rs` (`GetDerives`,
+`SetDerives`) and `styles/cascade.rs` (`sheet_chain` priority order).
+
+Evidence, recorded 2026-12-18 for BE-264: before the change
+`out/be264-before.log` showed `StyleSheet:GetDerives is not implemented
+in Rook yet` and the same for `SetDerives`.
+After the change:
+
+- `cargo test -p rook-lua --lib tests::gui::styles` passed 2 tests:
+  empty/table results, SetDerives creating fielded StyleDerive children
+  with references and priorities, invalid argument/non-sheet/self
+  errors leaving derives intact, replace/clear, wrong-class/dotted
+  errors; and derived rules and `$Tint` tokens winning in array-priority
+  order, swapping when the array order swaps and restoring defaults on
+  clear.
+- `cargo test -p rook-engine tests::gui::styles` passed 1 test on two
+  viewports (320x600 and 1920x1080): a themed `.panel` took its tokenized
+  size from a derived sheet, laid out its panel bounds, fired
+  AbsoluteSize Changed, reflowed when the base sheet's token attribute
+  changed, kept visibility/TextBox focus, and reverted to size (0, 0)
+  after clearing derives.
+- rustfmt passed for the changed files; strict Clippy's only remaining
+  errors are concurrent unrelated `rook-lua` files
+  (`instances/custom_events.rs`, `physics/movers.rs`).
+
+Limits: behavior is from creator-docs and Rook's tests, not Studio
+measurements; `SetDerives` does not fire `StyleRulesChanged` (Inference);
+exact spawned StyleDerive names, priorities and child order in Studio,
+and token precedence between same-priority derives, are unverified.
+Next tests: compare GetDerives ordering, spawned child properties and
+StyleRulesChanged timing with Studio 0.749+.
+
+### StyleBase rules
+
+Not yet checked against Studio: written on 2026-12-19 from creator-docs
+StyleBase and Rook's tests.
+
+`StyleBase:GetStyleRules()` returns the live `StyleRule` direct children of a
+`StyleSheet` or `StyleRule` in child order, ignoring destroyed rules.
+`StyleBase:InsertStyleRule(rule, priority)` validates a live `StyleRule` that
+is neither the base itself nor one of its ancestors, moves it to the end of
+the base's child order, and sets its `Priority` to the given integer, or to
+one more than the highest current child priority (0 when there are none).
+`StyleBase:SetStyleRules(rules)` replaces the base's direct `StyleRule`
+children atomically: existing rules are detached (left alive, unparented) and
+each entry is attached in array order with `Priority` 0, 1, and so on, so
+later entries win ties.
+Non-`StyleRule` children such as `StyleDerive` stay.
+Both mutations invalidate styling, restyle linked trees immediately, and fire
+`StyleRulesChanged` once; failed validation leaves existing rules untouched.
+Errors are `Argument 1 missing or nil`,
+`Unable to cast value to Object`,
+`InsertStyleRule expects a live StyleRule`,
+`SetStyleRules expects an array of live StyleRule instances`,
+`SetStyleRules expects an array of unique StyleRule instances`,
+`invalid argument #2 to 'InsertStyleRule' (number expected, got <type>)`,
+`A StyleRule cannot contain itself`, and
+`A StyleRule cannot be moved into its descendant`.
+`StyleSheet:SetDerives()` still does not fire `StyleRulesChanged`
+(Inference).
+Nested `StyleRule` children are listed and curated by the base methods, but
+the cascade still applies only direct child rules of linked sheets (see
+"What Rook lacks").
+
+Code: `rook-lua`'s `api/methods/gui/styles.rs` (`GetStyleRules`,
+`InsertStyleRule`, `SetStyleRules`).
+
+Evidence, recorded 2026-12-19 for BE-261: before the change
+`out/be261-before.log` showed `StyleSheet:GetStyleRules is not implemented
+in Rook yet` and `StyleSheet:SetStyleRules is not implemented in Rook yet`.
+After the change:
+
+- `cargo test -p rook-lua --lib tests::gui::styles` passed 4 tests: existing
+  derives tests plus StyleBase validation, priority ordering, unique/cycle
+  rejections, `StyleRulesChanged` once per successful mutation, atomic
+  failures, and immediate application of inserted/set rules by priority; and
+  GetStyleRules/Set/Insert errors, replacement and clearing.
+- `cargo test -p rook-engine tests::gui::styles` passed 2 tests; the new
+  StyleBase case on 320x600 and 1920x1080 checks panel bounds, AbsoluteSize
+  callback, visibility, TextBox focus and layout reflow after SetStyleRules,
+  InsertStyleRule, token attribute change and clearing.
+- `rustfmt --edition 2024 --check` passed on the changed source and test
+  files.
+
+Limits: behavior and error text come from creator-docs and Rook's tests,
+not Studio measurements; `SetStyleRules` array priority order, detaching old
+rules instead of destroying them, and `StyleRulesChanged` timing are
+Inference; nested rules are not applied by the cascade yet; Studio
+comparison is pending.
+Next tests: compare `GetStyleRules` ordering, auto-priority, replacement
+ownership, error text and `StyleRulesChanged` timing in Studio 0.749+.
+
+### StyleQuery conditions and @ selectors
+
+Not yet checked against Studio: written on 2026-12-19 from creator-docs
+StyleQuery, the UI styling overview and CSS comparisons, and Rook's tests.
+
+`StyleQuery:SetCondition(name, value)` accepts the seven documented condition
+names and their value types: `AspectRatioRange` (`NumberRange`), `MaxSize`
+and `MinSize` (`Vector2`), `PreferredInput` (`PreferredInput` enum item),
+`PreferredTextSize` (`PreferredTextSize` enum item), `ReducedMotionEnabled`
+(boolean) and `ViewportDisplaySize` (`DisplaySize` enum item).
+Unknown names
+and values of another type fail silently, as creator-docs say, leaving any
+existing condition unchanged. `SetConditions(dictionary)` updates the valid
+entries in one dictionary and ignores invalid entries and non-string keys;
+a non-table argument raises `invalid argument #1 to 'SetConditions' (table
+expected, got <type>)`. `GetCondition(name)` returns the stored value or
+`nil` for unset or unknown names. `GetConditions()` returns a fresh copy of
+the dictionary; changing that copy does not change the query.
+Conditions
+live per DataModel in Rook's style state, are not serialized or cloned, and
+are cleaned up when the query is collected.
+Calling them on another class is
+`<name> is not a valid member of Frame "Frame"` and a dotted call is
+`Expected ':' not '.' calling member function <name>`.
+
+`StyleQuery.IsActive` is read-only (`Unable to assign property IsActive.
+Property is read only`) and true when all conditions set on the query hold
+for its parent and the client environment; a query with no conditions is
+active (Inference).
+Size conditions read the parent's `AbsoluteSize`:
+`AspectRatioRange` checks `Min <= width / height < Max`, `MaxSize` checks
+both components are strictly less, and `MinSize` checks both components are
+greater than or equal.
+Environment conditions compare
+`UserInputService.PreferredInput`, `GuiService.PreferredTextSize`,
+`GuiService.ReducedMotionEnabled` and `GuiService.ViewportDisplaySize`.
+Those three GuiService properties are derived: preferred text size and
+reduced motion come from the player's `UserGameSettings` (defaults `Medium`
+and false), and viewport display size classifies the camera's viewport width
+as Small at 600 and below, Medium at 601 to 1200, and Large above 1200
+(Inference from creator-docs' CSS comparison thresholds).
+The derived
+GuiService values do not fire property-changed signals when the viewport
+resizes yet, and `IsActive` changes do not fire property-changed signals.
+
+`@Name` in a `StyleRule.Selector` matches an instance with a live child
+`StyleQuery` named `Name` whose `IsActive` is true, including as part of a
+selector chain such as `@Wide Frame > TextButton` (an ancestor with the
+active query).
+Built-in selectors need no StyleQuery instance:
+`@ReducedMotionEnabledTrue`, `@ReducedMotionEnabledFalse`,
+`@PreferredInput<Item>`, `@PreferredTextSize<Item>` and
+`@ViewportDisplaySize<Item>` compare the corresponding GuiService or
+UserInputService value. `SetCondition` and `SetConditions` invalidate
+styling and restyle linked trees before returning, so rules toggle
+immediately.
+A parent's `AbsoluteSize` change queues its subtree for the
+next restyle; changes to camera `ViewportSize`, preferred input, text size,
+reduced motion or viewport display size restyle every linked tree.
+Query
+property, name and parent changes also invalidate styling, and destroying
+the query reverts its rules.
+
+Code: `rook-lua`'s `api/methods/gui/styles.rs` (StyleQuery methods),
+`styles/conditions.rs` (condition parsing, evaluation, environment and
+built-in queries), `styles/selector.rs` (`@Query` compound filter) and
+`styles/cascade.rs` (matching with active queries); GuiService derived
+properties in `api/properties.rs`.
+
+Evidence, recorded 2026-12-19 for BE-262: before the change
+`out/be262-before.log` showed `StyleQuery:GetConditions is not implemented
+in Rook yet`, `StyleQuery:GetCondition is not implemented in Rook yet`,
+`StyleQuery:SetCondition is not implemented in Rook yet` and
+`StyleQuery:SetConditions is not implemented in Rook yet`.
+After the change:
+
+- `cargo test --locked -p rook-lua --lib tests::gui::styles` passed 6 tests:
+  existing StyleBase and StyleSheet tests plus StyleQuery condition get/set,
+  validity, copy, silent invalid name/type/enum cases, dictionary mixing,
+  read-only IsActive, environment active/inactive and error paths; and
+  `@Theme` selector toggling and reverting immediately, including after the
+  query is destroyed.
+- `cargo test --locked -p rook-engine tests::gui::styles` passed 3 tests; the
+  new StyleQuery case on 320x600 and 1920x1080 checks active/inactive
+  MaxSize/MinSize/AspectRatioRange queries, built-in
+  `@ViewportDisplaySizeSmall`/`Large` rules, token-free bounds reflow,
+  AbsoluteSize callback, visibility, TextBox focus, invalid condition calls
+  leaving state intact, condition toggling and large query deactivation.
+- `cargo test --locked -p rook-lua --lib styles::selector` passed its parser
+  tests including `@Query` chains; `rustfmt --edition 2024 --check` on the
+  changed files passed; `npm run check` passed.
+  Strict Clippy is blocked by
+  unrelated concurrent edits (`rook-dom/src/opaque.rs` large enum variant and
+  `rook-lua/src/api/methods/procedural_models.rs` single match); no Clippy
+  findings remain in the changed style files.
+
+Limits: condition thresholds and behavior are from creator-docs and Rook's
+tests, not Studio measurements; `MaxSize`/`MinSize` component-wise
+comparisons, empty conditions being active, viewport width thresholds,
+threshold boundaries, and condition storage not serializing or replicating
+are Inference; `::StyleQuery` pseudo-instances and nested query rules are not
+implemented; GuiService derived properties and `IsActive` do not fire
+property-changed signals; Studio comparison is pending.
+Next tests: measure each condition's boundary values, empty-condition
+IsActive, ViewportDisplaySize breakpoints, GuiService change signals and
+serialization/clone behavior in Studio 0.749+.
+
+### StyleRule property transitions
+
+Not yet checked against Studio: written on 2026-12-19 from creator-docs
+StyleRule and Rook's tests.
+
+`StyleRule:SetPropertyTransition(property, transitionParams)` accepts a
+`TweenInfo`, a `$Token` string, or `nil` to remove the property's
+transition; an empty property is `Property name cannot be empty`, a
+non-token string is `Transition token must start with $`, an empty token is
+`Transition token cannot be empty`, and another value type is
+`SetPropertyTransition expects a TweenInfo, $token string, or nil`.
+`SetDefaultPropertyTransition(transitionParams)` is the same entry under the
+`"*"` default key (`SetDefaultPropertyTransition expects ...` on a wrong
+type), and `GetDefaultPropertyTransition()` returns that entry or `nil`.
+`GetPropertyTransitions()` returns a copy of the rule's table (keys are
+property names plus `"*"` when a default is set) holding the original
+`TweenInfo` or token strings; editing the copy does not change the rule.
+`SetPropertyTransitions(dictionary)` atomically replaces the whole table:
+`nil` values exclude their keys and `{}` clears everything including the
+default; a non-table raises `invalid argument #1 to 'SetPropertyTransitions'
+(table expected, got <type>)`, a non-string or empty key raises
+`SetPropertyTransitions expects property names to be strings` or
+`Property name cannot be empty`, and an invalid value raises
+`SetPropertyTransitions expects a TweenInfo, $token string, or nil` while
+leaving the previous transitions intact.
+Calling them on another class is
+`<name> is not a valid member of Frame "Frame"` and a dotted call is
+`Expected ':' not '.' calling member function <name>`.
+
+Matching rules' transitions merge with the same precedence as their
+properties (higher priority, then later rule, wins each key).
+A property
+uses its explicit transition if present, otherwise the `"*"` default of the
+matching rules; this lets a base rule's transition animate a change made by
+a hover, state or query rule.
+Changes to a styled property with a
+transition interpolate over `Time` after `DelayTime` using `EasingStyle`
+and `EasingDirection`; `RepeatCount` and `Reverses` are ignored, as
+creator-docs say.
+Supported interpolated types are numbers, booleans
+(holding the start until the end), `Color3`, `Vector2`, `Vector3` and
+`Color3uint8`, `UDim`, `UDim2`, `CFrame`, `Rect` and `NumberRange`; other
+types snap immediately.
+A new target value mid-transition starts again from
+the current interpolated value, `GetStyled` reads the interpolated value,
+layout and property signals see each step, and the transition steps on
+Rook's frame clock until it finishes without any other change.
+A script
+write or `ResetPropertyToDefault` cancels a running transition.
+When no
+matching rule sets the property any more it snaps to default rather than
+animating the removal (Inference).
+Token strings are stored and returned,
+but Rook's attribute store rejects `TweenInfo` attributes, so `$Token`
+transitions currently resolve to no animation (known limitation).
+
+Code: `rook-lua`'s `api/methods/gui/styles.rs` (StyleRule transition
+methods), `styles/transition.rs` (specs, easing, interpolation, running
+state) and `styles/cascade.rs` (transition merge and application).
+
+Evidence, recorded 2026-12-19 for BE-263: before the change
+`out/be263-before.log` showed `StyleRule:GetPropertyTransitions is not
+implemented in Rook yet`, `StyleRule:SetPropertyTransition is not implemented
+in Rook yet` and the same for the other transition methods.
+After the change:
+
+- `cargo test --locked -p rook-lua --lib tests::gui::styles::style_rule_transitions`
+  passed 2 tests: empty/copy/default/explicit/removal/replace/clear results
+  and invalid input errors keeping previous transitions; and animated
+  `BackgroundTransparency`, delayed `Rotation` (ignoring Reverses and
+  RepeatCount), default transitions, and immediate snap after clearing
+  transitions.
+- `cargo test --locked -p rook-engine tests::gui::styles::style_rule_transitions`
+  passed 1 test on 320x600 and 1920x1080: a Size transition's mid-animation
+  bounds and final bounds, AbsoluteSize callback, default BackgroundTransparency
+  transition, invalid input leaving transitions intact, visibility and
+  TextBox focus.
+- `rustfmt --edition 2024 --check` and `npm run check` passed on the changed
+  files.
+  Strict Clippy with the unrelated `rook-dom` large-enum-variant lint
+  allowed reports only the concurrent `procedural_models.rs` single-match
+  finding; no Clippy findings remain in the changed style files.
+
+Limits: behavior and error text come from creator-docs and Rook's tests,
+not Studio measurements; easing formulas are the same standard curves as
+Rook's TweenService implementation, and transition ordering, snapping on
+removal, unsupported-type snap and token limitations are Inference/unmeasured;
+property names in transition methods are only checked non-empty, not that a
+GUI class has that property; Studio comparison is pending.
+Next tests: compare interpolation values, delay/easing timing, mid-flight
+retargeting, removal behavior, property-name validation and TweenInfo token
+attributes in Studio 0.749+.
 
 ## What Rook lacks
 
@@ -178,7 +506,7 @@ above, by calls:
 | Roblox's app and website | `MessageBusService` (`Call`, `Publish`, `Subscribe`), `LinkingService:RegisterLuaUrl`, `SessionService:SessionExists`, `ThirdPartyUserService:IsSingleSignOnSupported`, `AchievementService:IsAvailable`, `CaptureService:RetrieveCaptures`, `InsertService:LoadLocalAsset` |
 | Stored settings | `LocalStorageService` (`GetItem`, `WhenLoaded`) |
 | Experiments | `IXPService` (`InitializeUserLayers`, `RegisterUserLayers`, `GetUserLayerLoadingStatus`) |
-| Gamepad and keyboard navigation | `GuiService` (`AddKey` 22, `AddSpecialKey`, `AddSelectionParent`, `SelectedCoreObject`) |
+| Gamepad and keyboard navigation | `GuiService` (`AddKey` 22, `AddSpecialKey`, `SelectedCoreObject`) |
 | The top bar's space | `GuiService:SetGlobalGuiInset`, `GuiService:SetTopbarInset`, `GuiService.CoreGuiFolder`, `CoreEffectFolder`, `SendCoreUiNotification` |
 | Chat and voice | `TextChatService.ChatTranslationToggleEnabled`, `VoiceChatService:IsVoiceEnabledForUserIdAsync`, `AudioFocusService:GetFocusedContextId`, `FaceAnimatorService` |
 | Other | `GuiService:GetNotificationTypeList`, `LocalizationService:GetCountryRegionForPlayerAsync`, `ScreenGui.OnTopOfCoreBlur`, `StarterPlayer.PlayerModuleStatus` |
@@ -198,3 +526,229 @@ CollectionService's tag methods, `Teams:GetTeams`,
 `PolicyService:GetPolicyInfoForPlayerAsync`, `Workspace:GetServerTimeNow`,
 LocalizationTables and Translators, `DateTime`, `settings()` and
 `UserSettings()`, and PlayerScripts' movement modes.
+
+## GuiService state, notifications and selection groups
+
+Not yet checked against Studio: written on 2026-12-18 from the local
+Creator Hub snapshot (2026-12-18T01:11:29Z) and Rook's tests.
+
+`GuiService`'s native client UI state lives per client DataModel in
+`rook-lua`'s `api/methods/gui/service.rs` (`World.gui_service`).
+A
+server DataModel validates arguments, reports Studio's documented
+defaults from getters and has no native UI, so its setters, inspect calls
+and selection-group calls do nothing.
+Each client has its own state; one
+client's calls or callbacks never reach the server or another client.
+
+### Settings and inspect menu
+
+`GetEmotesMenuOpen` starts false, and `GetGameplayPausedNotificationEnabled`
+and `GetInspectMenuEnabled` start true (creator-docs).
+The three setters
+take a required boolean; missing or nil is `Argument 1 missing or nil`,
+and another type is `Unable to cast <type> to bool`.
+The getters do
+nothing else, so a server keeps false, true and true.
+`GetInspectMenuEnabled` used to be hardcoded false in `core/flags.rs`,
+contradicting creator-docs; it now reads the client state.
+
+On a client, a setter that changes a value fires the RobloxScriptSecurity
+event Roblox's own CoreScripts can connect to:
+`EmotesMenuOpenChanged(isOpen)`, `NetworkPausedEnabledChanged(enabled)`
+and `InspectMenuEnabledChangedSignal(enabled)`.
+Setting the same value
+again fires nothing.
+Game scripts reaching any of these events get
+`The current thread cannot access '<name>' (lacking capability
+RobloxScript)`.
+The notification and pause behaviour those flags control
+is not drawn.
+
+`InspectPlayerFromUserId(userId)` stores the numeric id and fires
+`InspectPlayerFromUserIdWithCtxRequest(userId, "")` on a client.
+`InspectPlayerFromHumanoidDescription(humanoidDescription, name)`
+requires a live `HumanoidDescription` and a string name, stores it and
+fires
+`InspectPlayerFromHumanoidDescriptionRequest(humanoidDescription, name)`.
+A wrong instance class or a destroyed description is rejected as
+`invalid argument #1 to 'InspectPlayerFromHumanoidDescription'
+(HumanoidDescription expected, got Instance)`.
+Disabling the default
+inspect menu does not block these explicit calls, as the Avatar Inspect
+Menu guide tells places to disable the profile menu and then call
+`InspectPlayerFromHumanoidDescription`. `CloseInspectMenu` drops the
+stored target and fires `CloseInspectMenuRequest`.
+The menu itself is
+not drawn yet.
+
+### Notifications
+
+`SendNotification(notificationInfo)` copies the definition into a
+client's queue and returns a non-empty id (`notification-1`,
+`notification-2`, ... in that client; the format is Rook's own, since
+creator-docs only promises a unique string).
+Recognized fields are
+`Title`, `Text`, `Icon`, `Buttons` (array tables with `Text` and an
+optional `OnActivated` function), `OnDisplay` and `OnDismiss`.
+Missing
+optional fields are empty strings or none; malformed field types raise
+errors such as `Title must be a string, got number`, `Buttons[1] must be
+a table` and `OnDisplay must be a function, got string` (Inference:
+creator-docs declare the field types but not their error text).
+`ButtonType` is not in the 2026-12-18 enum snapshot and is ignored until
+a notification UI renders it.
+
+`OnDisplay` is scheduled for the next task turn, after
+`SendNotification` has returned the id, so a closure may read the id it
+is named with.
+Dismissing the notification before that turn skips
+`OnDisplay`; the callback runs at most once. `DismissNotification(id)`
+removes the matching notification, starts its `OnDismiss` callback in a
+new Luau thread and returns true; a repeated id or unknown id returns
+false and starts nothing.
+On a server `SendNotification` still checks its
+table and returns `""` because there is no notification UI to queue
+into, and `DismissNotification` returns false.
+Notification callbacks and
+the queue stay in that client's `World`; they are not replicated.
+
+The notification toast, buttons and hit-testing are not drawn or exposed
+yet, so `Buttons[].OnActivated` is stored but cannot be invoked from
+input.
+That needs a measured notice layout and an input path; a handler
+that only stores the callback would not count as verified.
+
+### Selection groups
+
+`AddSelectionParent(name, parent)` records the parent under `name` and
+`AddSelectionTuple(name, ...)` records one or more vararg instances,
+both only on clients.
+A later call with the same name replaces the
+group. `RemoveSelectionGroup(name)` removes a group and does nothing for
+an absent name.
+Names are required strings, every instance must be live
+(`selectionParent has been destroyed` otherwise), and non-instances are
+`Unable to cast value to Object`.
+The runtime keeps live unparented
+tuple members alive until the group is removed; after a destroyed parent
+or member is collected and the journal trimmed, `World::forget` drops
+it.
+Creator-docs state that gamepad navigation only considers members of
+a selection group; Rook has no gamepad directional navigation yet (M19
+step 3), so groups are validated and retained for that step but do not
+steer movement or `GuiService:Select` today.
+
+### StarterGui switches and core handlers
+
+Not yet checked against Studio: written on 2026-12-18 from creator-docs
+StarterGui and Rook's tests.
+
+The pinned 0.744 reflection database marks three documented StarterGui
+switches non-scriptable; creator-docs give them security None, ReadWrite
+and capability UI, so `rook-lua`'s member table exposes them to game
+scripts (`api/instance/lookup.rs`, `late_starter_gui_property`).
+They
+store and read their enums on any DataModel, defaulting to
+`Enum.<Enum>.Default`:
+`ClipsDescendantsSupportsRotation` (`Enum.RolloutState`),
+`RtlTextSupport` (`Enum.RtlTextSupport`) and `VirtualCursorMode`
+(`Enum.VirtualCursorMode`).
+Each accepts its own enum item (or an item's
+name), fires its property-changed signal only when the value changes, and
+`ResetPropertyToDefault` returns it to `Default` and unmodified.
+Assigning a string that names no item raises `Unable to assign property
+<name>. Invalid value "<value>" for enum <Enum>`; a boolean raises
+`Unable to assign property <name>. EnumItem expected, got boolean`; an
+item from another enum raises `... Invalid value "<item>" for enum
+<Enum>`. The properties are stored switches only: Rook does not yet clip
+rotated descendants when `ClipsDescendantsSupportsRotation` is on, apply
+right-to-left text layout when `RtlTextSupport` is on, or draw the
+gamepad virtual cursor enabled by `VirtualCursorMode` (M8/M19 work).
+
+StarterGui's core methods already had native handlers in
+`api/methods/core/core_gui.rs`; the regression tests now verify their
+identity and access rules. `RegisterSetCore` and `RegisterGetCore` are
+RobloxScriptSecurity, so game scripts get `The current thread cannot call
+'<name>' (lacking capability RobloxScript)`, while compiled CoreScripts
+register handlers that `SetCore`/`GetCore` call.
+An unregistered name
+raises `SetCore: <name> has not been registered by the CoreScripts` or
+`GetCore: <name> has not been registered by the CoreScripts`.
+`GetCoreGuiEnabled` starts true for each `Enum.CoreGuiType`;
+`SetCoreGuiEnabled` disables or enables one kind, or all kinds for `All`,
+and fires the RobloxScriptSecurity `CoreGuiChangedSignal(coreGuiType,
+enabled)` for Roblox's code (game scripts cannot access that event).
+Passing a value that is not a `CoreGuiType` raises `invalid argument #1
+to '<method>' (CoreGuiType expected, got string)`.
+The test client's
+StarterGui ScreenGui is copied into each player's PlayerGui; across
+320x600 and 1920x1080 its scaled HUD kept the expected absolute bounds,
+a resized panel laid its child out again, hiding the panel left the
+child's own `Visible` true, and TextBox focus stayed on the box while
+the switches changed and rejected bad input.
+
+Code: `api/instance/lookup.rs` (scriptable StarterGui switches),
+`api/methods/core/core_gui.rs` (core handlers and CoreGui enable state in
+`World.core_gui_disabled`).
+
+Evidence, recorded 2026-12-18 for BE-256: before the change,
+`out/be256-before.log` showed reads and writes of all three switches
+failing with `<name> is not a valid member of StarterGui "StarterGui"`.
+After the change:
+
+- `cargo test -p rook-lua --lib tests::gui::starter_gui` passed 3
+  tests: switch identity/defaults/writes/Changed/reset and bad values;
+  game-script validation and denied CoreScript-only calls; and a
+  compiled CoreScript registering, calling and receiving
+  `CoreGuiChangedSignal`.
+- `cargo test -p rook-engine tests::gui::starter_gui` passed 1 test on
+  two viewports (320x600 and 1920x1080): copied HUD identity, switch
+  reads/writes, scaled bounds, resized layout invalidation, visibility
+  and TextBox focus, and a rejected bad switch write.
+- `node scripts/api-inventory.mjs` reports the three properties as
+  `read-write` for game identity; strict Clippy for `rook-gui`,
+  `rook-lua` and `rook-engine` libraries and rustfmt passed.
+
+Limits: behavior and error text are from creator-docs and Rook's tests,
+not Studio measurements; the three switches do not yet change clipping,
+text direction or cursor rendering; service-property replication
+between server and client and Studio's exact Changed/error timing are
+unverified.
+Next tests: compare default values, invalid-assignment
+messages, Changed order and Enable/Disable effects in Studio 0.749+.
+
+### Evidence and limits
+
+Recorded 2026-12-18 while implementing BE-190.
+Before the change, every
+listed method except `GetInspectMenuEnabled` raised
+`GuiService:<name> is not implemented in Rook yet` on both sides and
+`GetInspectMenuEnabled` returned false on a client (probe log
+`out/be190-before.log`).
+After the change:
+
+- `cargo test -p rook-engine tests::gui::gui_service` passed 6 tests:
+  state defaults, validation and per-client/server isolation;
+  notification display, dismissal, cancellation, malformed input and
+  per-client isolation; inspect argument validation and denied
+  RobloxScript events; selection-group argument validation; and two
+  viewport sizes (320x600 and 1920x1080) where a ScreenGui under
+  `PlayerGui` kept the same absolute bounds and TextBox focus while every
+  GuiService call and callback ran.
+- `cargo test -p rook-lua tests::gui::service` passed 3 tests: client
+  state and cleanup after destruction/collection, notification field
+  copying and button callback retention, and a compiled CoreScript
+  receiving the change and request events.
+- `cargo test -p rook-lua tests::scripting::members` keeps the
+  unimplemented-member accounting and the inert-member documentation
+  check passing.
+
+Limits: the behavior is grounded in creator-docs and `members.json`, not
+measured in Studio; native inspect, emotes, notification and paused
+windows are not drawn; OnActivated button activation and selection-group
+navigation await a native UI/input path; Studio comparison is pending.
+Next tests: compare these defaults, errors, event order and callback
+timing against Studio 0.749+ on a client and server; measure native toast
+and inspect-menu geometry before drawing them; connect selection groups
+to M19's gamepad navigation.

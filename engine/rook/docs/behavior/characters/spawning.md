@@ -63,6 +63,17 @@ Measured in a Baseplate playtest by respawning one player with
 - `Team:GetPlayers()` lists the players on it, and errors for a team not
   in Teams. The order of the Changed signals these fire isn't followed
   (Studio fires `TeamColor` twice on joining a team).
+- `Teams:RebalanceTeams()` is deprecated in Creator Hub ("does not work
+  correctly"), but its stated operation is implemented 2026-12-19 as an
+  Inference, not Studio measured: among the `Team` children of `Teams`,
+  players already on one of those teams are redistributed deterministically
+  until team sizes differ by at most one, moving the most recently parented
+  player from the first largest team to the first smallest team.
+  Neutral
+  players stay neutral; one team or none leaves membership unchanged; a
+  client's call only changes its local copies.
+  Extra arguments are ignored
+  like other parameterless methods.
 - Touching a non-neutral SpawnLocation with `AllowTeamChangeOnTouch`
   puts the character's player on the spawn's team (creator-docs; on the
   server, where touches of a client's character are seen).

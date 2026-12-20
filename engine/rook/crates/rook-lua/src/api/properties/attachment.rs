@@ -31,7 +31,7 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     }
 }
 
-pub(super) fn set(
+pub(crate) fn set(
     w: &mut World,
     id: InstanceId,
     name: &str,
@@ -62,6 +62,28 @@ pub(super) fn set(
             part.inverse() * CFrame { rotation, ..world }
         }
         ("WorldCFrame", Value::CFrame(c)) => part.inverse() * *c,
+        ("Axis" | "WorldAxis", Value::Vector3(v)) => {
+            let direction = if name == "Axis" {
+                v.0
+            } else {
+                part.rotation.transpose() * v.0
+            };
+            let Some(rotation) = axis_rotation(local.rotation, direction) else {
+                return Some(Ok(()));
+            };
+            CFrame { rotation, ..local }
+        }
+        ("SecondaryAxis" | "WorldSecondaryAxis", Value::Vector3(v)) => {
+            let direction = if name == "SecondaryAxis" {
+                v.0
+            } else {
+                part.rotation.transpose() * v.0
+            };
+            let Some(rotation) = secondary_rotation(local.rotation, direction) else {
+                return Some(Ok(()));
+            };
+            CFrame { rotation, ..local }
+        }
         _ => return None,
     };
     Some(set_named(
@@ -70,4 +92,44 @@ pub(super) fn set(
         "CFrame",
         Value::CFrame(local.orthonormalize()),
     ))
+}
+
+/// A unit vector, or `None` for a zero, NaN or infinite direction.
+fn unit(v: glam::Vec3) -> Option<glam::Vec3> {
+    let len = v.length();
+    (len.is_finite() && len > 1e-6).then(|| v / len)
+}
+
+/// `v` projected onto the plane perpendicular to unit `normal` and
+/// normalized, if it has a component there.
+fn project(v: glam::Vec3, normal: glam::Vec3) -> Option<glam::Vec3> {
+    unit(v - normal * v.dot(normal))
+}
+
+/// Some unit vector perpendicular to `x`, preferring `preferred`.
+fn perpendicular(x: glam::Vec3, preferred: glam::Vec3) -> Option<glam::Vec3> {
+    project(preferred, x)
+        .or_else(|| project(glam::Vec3::Y, x))
+        .or_else(|| project(glam::Vec3::X, x))
+        .or_else(|| project(glam::Vec3::Z, x))
+}
+
+/// Rotation with X along `axis`, Y re-projected from the old Y (as the
+/// Creator Hub documents for Attachment.Axis). Inference: a zero,
+/// non-finite or parallel axis keeps the old orientation.
+fn axis_rotation(old: glam::Mat3, axis: glam::Vec3) -> Option<glam::Mat3> {
+    let x = unit(axis)?;
+    let y = perpendicular(x, old.y_axis)?;
+    let z = x.cross(y).normalize();
+    Some(glam::Mat3::from_cols(x, z.cross(x), z))
+}
+
+/// Rotation with X kept, Y projected onto the plane perpendicular to X
+/// (Attachment.SecondaryAxis). Inference: a direction parallel to X keeps
+/// the old Y.
+fn secondary_rotation(old: glam::Mat3, axis: glam::Vec3) -> Option<glam::Mat3> {
+    let x = unit(old.x_axis)?;
+    let y = project(axis, x).or_else(|| project(old.y_axis, x))?;
+    let z = x.cross(y).normalize();
+    Some(glam::Mat3::from_cols(x, y, z))
 }

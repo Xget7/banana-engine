@@ -4,7 +4,8 @@
 use super::*;
 
 impl Dom {
-    pub(super) fn default_value(&self, class: ClassId, property: PropertyId) -> Option<Value> {
+    /// The value a newly created instance reads before any writes or styling.
+    pub fn default_value(&self, class: ClassId, property: PropertyId) -> Option<Value> {
         if let Some(v) = self.defaults.borrow().get(&(class, property)) {
             return Some(v.clone());
         }
@@ -43,6 +44,24 @@ impl Dom {
 const DEFAULTS: &[(&str, &str, Value)] = &[
     // Confirmed: creator-docs, and Studio 0.742 (the database says false).
     ("SoundService", "RespectFilteringEnabled", Value::Bool(true)),
+    ("Stats", "MemoryTrackingEnabled", Value::Bool(true)),
+    // Creator Hub: Axis defaults to world Y, Orientation to (0, 0, 0);
+    // the database leaves these computed views at zero.
+    (
+        "DragDetector",
+        "Axis",
+        Value::Vector3(rook_types::Vector3::new(0.0, 1.0, 0.0)),
+    ),
+    (
+        "DragDetector",
+        "Orientation",
+        Value::Vector3(rook_types::Vector3::new(0.0, 0.0, 0.0)),
+    ),
+    (
+        "DragDetector",
+        "SecondaryAxis",
+        Value::Vector3(rook_types::Vector3::new(0.0, 0.0, 1.0)),
+    ),
 ];
 
 /// [`DEFAULTS`], then the class default from the database, then the value

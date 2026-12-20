@@ -37,12 +37,27 @@ impl SceneCache {
             if class != "Decal" && class != "Texture" {
                 continue;
             }
-            let url = content_url(dom, child, &["TextureContent", "Texture"]);
-            if url.is_empty() {
+            let Some(source) = image_source(
+                dom,
+                child,
+                &["TextureContent", "Texture", "ColorMapContent", "ColorMap"],
+            ) else {
                 continue;
-            }
-            let FileState::Loaded(hash) = self.file_state(id, &url, Want::Texture(0)) else {
-                continue;
+            };
+            let hash = match source {
+                ImageSource::Url(url) => {
+                    let FileState::Loaded(hash) = self.file_state(id, &url, Want::Texture(0))
+                    else {
+                        continue;
+                    };
+                    ImageHash(hash)
+                }
+                ImageSource::Editable(image_id) => {
+                    let Some(hash) = self.editable_image_layer(dom, id, image_id) else {
+                        continue;
+                    };
+                    hash
+                }
             };
             let face = dom
                 .enum_property(child, "Face")
@@ -77,7 +92,7 @@ impl SceneCache {
                 maps: MaterialMaps::NONE,
                 double_sided: false,
                 layer: Layer::Image {
-                    image: ImageHash(hash),
+                    image: hash,
                     placement,
                     z: dom.float_property(child, "ZIndex").unwrap_or(1.0) as i32,
                     // On an invisible part too (measured: Studio hides a

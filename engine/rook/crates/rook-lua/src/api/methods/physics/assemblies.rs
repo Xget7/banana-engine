@@ -3,14 +3,50 @@
 use super::models::parts_of;
 use mlua::Lua;
 use rook_dom::InstanceId;
-use rook_physics::assembly::{self, Assembly};
+use rook_physics::assembly::{self, Assembly, Impulse};
 use rook_physics::joints;
 use rook_types::Value;
 
+use crate::api::instance::settle_joints;
 use crate::api::methods::{RawMethod, mutate, ret_instance, ret_instances};
 use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::convert::vector3_to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::world::World;
+
+fn velocity_at_position(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let point = a.vector3(0)?.0;
+    settle_joints(lua, this);
+    let v = with_world(lua, |w| {
+        assembly::velocity_at_position(&w.dom, &w.physics, this, point)
+    });
+    Outcome::ret(lua, vector3_to_lua(rook_types::Vector3(v)))
+}
+
+fn impulse(lua: &Lua, this: InstanceId, value: Impulse) -> ApiResult<Outcome> {
+    with_world(lua, |w| {
+        let authority = crate::api::methods::characters::ownership::authority(w);
+        w.physics.set_authority(&w.dom, authority);
+        w.physics.apply_impulse(&mut w.dom, this, value);
+    });
+    Outcome::ret(lua, ())
+}
+
+fn linear(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    impulse(lua, this, Impulse::Linear(a.vector3(0)?.0))
+}
+
+fn angular(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    impulse(lua, this, Impulse::Angular(a.vector3(0)?.0))
+}
+
+fn at_position(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    impulse(
+        lua,
+        this,
+        Impulse::AtPosition(a.vector3(0)?.0, a.vector3(1)?.0),
+    )
+}
 
 /// Active JointInstances and WeldConstraints attached to the part.
 pub(super) fn get_joints(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -120,6 +156,10 @@ pub(super) fn set_desired_angle(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
+        ("BasePart", "ApplyImpulse") => linear,
+        ("BasePart", "ApplyAngularImpulse") => angular,
+        ("BasePart", "ApplyImpulseAtPosition") => at_position,
+        ("BasePart", "GetVelocityAtPosition") => velocity_at_position,
         ("BasePart", "GetJoints") => get_joints,
         ("BasePart", "GetConnectedParts") => get_connected_parts,
         ("BasePart", "GetRootPart") => get_root_part,

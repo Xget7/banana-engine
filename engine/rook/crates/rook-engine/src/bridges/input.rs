@@ -8,6 +8,7 @@
 //! (docs/behavior/gui/input.md).
 
 mod cursor;
+mod drag;
 mod events;
 mod gamepad;
 mod gui;
@@ -177,6 +178,34 @@ pub struct ClickEvent {
     pub kind: ClickKind,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum DragInput {
+    Start {
+        detector: InstanceId,
+        clicked_part: InstanceId,
+        ray: rook_types::Ray,
+        view_frame: rook_types::CFrame,
+        hit_frame: rook_types::CFrame,
+        mode_switch: bool,
+    },
+    Continue {
+        detector: InstanceId,
+        ray: rook_types::Ray,
+        view_frame: rook_types::CFrame,
+        mode_switch: bool,
+    },
+    End {
+        detector: InstanceId,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ClientDrag {
+    pub(crate) detector: InstanceId,
+    pub(crate) clicked_part: InstanceId,
+    pub(crate) local: bool,
+}
+
 /// Per-client input bookkeeping the engine keeps beside the World's state.
 #[derive(Debug, Default)]
 pub(crate) struct InputTracker {
@@ -205,6 +234,13 @@ pub(crate) struct InputTracker {
     /// Escape ended a TextBox's focus, so its release is processed too
     /// (measured; Enter's isn't).
     escape_ended_box: bool,
+    /// ClickDetector interactions virtual input queued for the client host
+    /// to fire and send to the server.
+    virtual_clicks: Vec<ClickEvent>,
+    /// The DragDetector drag the local cursor is holding.
+    drag: Option<ClientDrag>,
+    /// DragDetector input to send to the server (RunLocally false).
+    drag_out: Vec<DragInput>,
 }
 
 impl InputTracker {
@@ -224,6 +260,21 @@ impl InputTracker {
         }
         self.under.take_if(|u| u.names(id));
         self.gui.forget(id);
+        self.virtual_clicks.retain(|c| c.detector != id);
+        if self
+            .drag
+            .is_some_and(|d| d.detector == id || d.clicked_part == id)
+        {
+            self.drag = None;
+        }
+        self.drag_out.retain(|d| match d {
+            DragInput::Start {
+                detector,
+                clicked_part,
+                ..
+            } => *detector != id && *clicked_part != id,
+            DragInput::Continue { detector, .. } | DragInput::End { detector } => *detector != id,
+        });
     }
 }
 

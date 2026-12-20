@@ -301,3 +301,41 @@ fn a_destroyed_script_misses_the_rest_of_the_frame() {
     assert!(at > 0 && out[..at].iter().all(|l| l == "beat"), "{out:?}");
     assert_eq!(at + 1, out.len(), "{out:?}");
 }
+
+/// LoadStringEnabled defaults off and turns loadstring on for server
+/// scripts when the property is set (creator-docs ServerScriptService).
+#[test]
+fn load_string_enabled_controls_server_loadstring() {
+    let mut on = Server::new(&Options::default()).unwrap();
+    let sss = service(&on, "ServerScriptService");
+    on.runtime
+        .world_mut()
+        .dom
+        .set_property_by_name(sss, "LoadStringEnabled", Value::Bool(true))
+        .unwrap();
+    add_script(
+        &on,
+        "ServerScriptService",
+        "Run",
+        r#"
+        local compiled, compileErr = loadstring("return 40 + 2")
+        print(type(loadstring), type(compiled), compileErr, compiled and compiled())
+        local broken, syntaxErr = loadstring("return +")
+        print(broken == nil, type(syntaxErr))
+        "#,
+    );
+    on.start();
+    on.run_for(0.1);
+    assert_eq!(lines(&on), ["function function nil 42", "true string",]);
+
+    let mut off = Server::new(&Options::default()).unwrap();
+    add_script(
+        &off,
+        "ServerScriptService",
+        "Run",
+        "print(type(loadstring))",
+    );
+    off.start();
+    off.run_for(0.1);
+    assert_eq!(lines(&off), ["nil"]);
+}

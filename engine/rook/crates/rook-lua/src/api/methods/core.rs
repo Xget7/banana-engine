@@ -5,11 +5,35 @@ use crate::api::methods::{RawMethod, first, mutate};
 mod core_gui;
 pub(crate) mod flags;
 mod mem_storage;
+pub(crate) mod stats;
+mod test_service;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
-    first(&[flags::native, core_gui::native], owner, name)
+    first(
+        &[
+            flags::native,
+            core_gui::native,
+            stats::native,
+            test_service::native,
+        ],
+        owner,
+        name,
+    )
 }
 
 pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
-    mem_storage::luau_source(owner, name)
+    if !matches!(owner, "LogService" | "Logger") {
+        return mem_storage::luau_source(owner, name);
+    }
+    Some(match name {
+        "GetLogger" => "return (...).logging.GetLogger",
+        "ClearOutput" if owner == "LogService" => "return (...).logging.ClearOutput",
+        "GetLogHistory" if owner == "LogService" => "return (...).logging.GetLogHistory",
+        "Log" => "return (...).logging.Log",
+        "Info" => "return (...).logging.Info",
+        "Output" => "return (...).logging.Output",
+        "Warn" => "return (...).logging.Warn",
+        "Error" => "return (...).logging.Error",
+        _ => return None,
+    })
 }

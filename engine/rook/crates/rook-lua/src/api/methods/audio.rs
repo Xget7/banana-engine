@@ -2,7 +2,7 @@
 
 use crate::api::methods::{RawMethod, first};
 
-mod audio_api;
+pub(crate) mod audio_api;
 pub(crate) mod sound;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {

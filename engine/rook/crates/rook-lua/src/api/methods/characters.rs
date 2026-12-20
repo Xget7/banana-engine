@@ -1,13 +1,24 @@
 mod accessories;
+mod accessory_list;
 mod animate;
 mod appearance;
+mod avatar_rules;
+mod body;
+mod description_parts;
 mod dressing;
 mod emotes;
+pub(crate) mod ik;
 pub(crate) mod movement;
 pub(crate) mod ownership;
+mod player_view;
+mod players_api;
+pub(crate) mod rig_descriptions;
 mod rigs;
 pub(crate) mod seats;
+mod skateboard;
 pub(crate) mod spawning;
+mod statuses;
+mod teams;
 mod wearing;
 mod worn;
 
@@ -69,8 +80,11 @@ pub fn humanoid_of_root(dom: &rook_dom::Dom, part: InstanceId) -> Option<Instanc
 }
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+    if let Some(m) = ik::native(owner, name) {
+        return Some(m);
+    }
     if owner == "Humanoid"
-        && let Some(m) = movement::native(name)
+        && let Some(m) = movement::native(name).or_else(|| statuses::native(name))
     {
         return Some(m);
     }
@@ -78,8 +92,31 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Players", "GetPlayers" | "getPlayers" | "players") => get_players,
         ("Players", "GetPlayerFromCharacter" | "playerFromCharacter") => player_from_character,
         ("Players", "GetPlayerByUserId") => player_by_user_id,
+        (
+            "Players",
+            "CreateHumanoidModelFromDescription" | "CreateHumanoidModelFromDescriptionAsync",
+        ) => players_api::create_from_description,
+        ("Players", "CreateHumanoidModelFromUserId" | "CreateHumanoidModelFromUserIdAsync") => {
+            players_api::create_from_user_id
+        }
+        (
+            "Players",
+            "GetHumanoidDescriptionFromOutfitId" | "GetHumanoidDescriptionFromOutfitIdAsync",
+        ) => players_api::description_from_outfit_id,
+        ("Players", "GetCharacterAppearanceAsync") => players_api::character_appearance,
+        ("Players", "GetFriendsAsync") => players_api::friends,
+        ("Players", "GetProfileConfigurationFromUserIdAsync") => players_api::profile_configuration,
+        ("Players", "BanAsync") => players_api::ban,
+        ("Players", "UnbanAsync") => players_api::unban,
+        ("Players", "GetBanHistoryAsync") => players_api::ban_history,
         ("Player", "LoadCharacter" | "LoadCharacterAsync") => load_character,
         ("Humanoid", "TakeDamage") => take_damage,
+        ("Humanoid", "ApplyAvatarRulesAsync") => avatar_rules::apply,
+        ("Humanoid", "GetLimb") => body::limb,
+        ("Humanoid", "GetBodyPartR15") => body::body_part,
+        ("Humanoid", "ReplaceBodyPartR15") => body::replace,
+        ("Humanoid", "BuildRigFromAttachments") => body::build_rig,
+        ("Humanoid", "PlayEmote" | "PlayEmoteAsync") => emotes::play,
         (
             "Players",
             "GetHumanoidDescriptionFromUserId" | "GetHumanoidDescriptionFromUserIdAsync",
@@ -94,6 +131,23 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Humanoid", "AddAccessory") => accessories::add_accessory,
         ("Humanoid", "GetAccessories") => accessories::get_accessories,
         ("Humanoid", "RemoveAccessories") => accessories::remove_accessories,
+        ("AccessoryDescription" | "MakeupDescription", "GetAppliedInstance") => {
+            description_parts::get_applied_instance
+        }
+        ("HumanoidRigDescription", "GetJointFromName") => {
+            rig_descriptions::humanoid_joint_from_name
+        }
+        ("HumanoidRigDescription", "GetJointNames") => rig_descriptions::humanoid_joint_names,
+        ("HumanoidRigDescription", "GetR15JointNames") => {
+            rig_descriptions::humanoid_r15_joint_names
+        }
+        ("HumanoidRigDescription", "GetR6JointNames") => rig_descriptions::humanoid_r6_joint_names,
+        ("DigitsRigDescription", "GetFingerControl") => rig_descriptions::digits_get_finger_control,
+        ("DigitsRigDescription", "GetFingerTip") => rig_descriptions::digits_get_finger_tip,
+        ("DigitsRigDescription", "SetFingerControl") => rig_descriptions::digits_set_finger_control,
+        ("DigitsRigDescription", "SetFingerTip") => rig_descriptions::digits_set_finger_tip,
+        ("HumanoidDescription", "GetAccessories") => accessory_list::get_accessories,
+        ("HumanoidDescription", "SetAccessories") => accessory_list::set_accessories,
         ("HumanoidDescription", "GetEmotes") => emotes::get_emotes,
         ("HumanoidDescription", "SetEmotes") => emotes::set_emotes,
         ("HumanoidDescription", "AddEmote") => emotes::add_emote,
@@ -105,9 +159,15 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("BasePart", "SetNetworkOwner") => ownership::set_network_owner,
         ("BasePart", "SetNetworkOwnershipAuto") => ownership::set_network_ownership_auto,
         ("BasePart", "CanSetNetworkOwnership") => ownership::can_set_network_ownership,
+        ("PlayerViewService", "GetDeviceCameraCFrame") => player_view::get_device_camera_cframe,
+        ("SkateboardPlatform", "ApplySpecificImpulse") => skateboard::apply_specific_impulse,
+        ("Teams", "RebalanceTeams") => teams::rebalance,
         ("Team", "GetPlayers") => team_players,
         ("Seat" | "VehicleSeat", "Sit") => seats::sit,
         ("Player", "Move") => movement::move_player,
+        ("Player", "DistanceFromCharacter") => distance_from_character,
+        ("Player", "GetJoinData") => get_join_data,
+        ("Player", "Kick") => kick_player,
         _ => return None,
     })
 }
@@ -170,6 +230,35 @@ pub(super) fn player_by_user_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     ret_instance(lua, found)
 }
 
+/// The distance from the character's Head to a point, 0 without a
+/// character (creator-docs Player:DistanceFromCharacter). A character
+/// without a Head part also reads 0 (Inference).
+fn distance_from_character(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let point = match a.get(0) {
+        LuaValue::Vector(_) => a.vector3(0)?.0,
+        _ => return Err(a.cast_error(0, "Vector3")),
+    };
+    let head = with_world(lua, |w| {
+        let dom = &w.dom;
+        let character = dom.ref_property(this, "Character")?;
+        let head = dom.find_first_child(character, "Head", false)?;
+        dom.is_a(head, "BasePart")
+            .then(|| dom.cframe_property(head, "CFrame"))
+            .flatten()
+    });
+    let distance = head.map_or(0.0, |cf| cf.position.distance(point));
+    Outcome::ret(lua, distance)
+}
+
+fn get_join_data(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let stored = with_world(lua, |w| w.join_data.get(&this).cloned());
+    let data = match stored {
+        Some(data) => crate::api::methods::teleport::copy_value(lua, &LuaValue::Table(data))?,
+        None => LuaValue::Table(lua.create_table().map_err(|e| ScriptError(e.to_string()))?),
+    };
+    Outcome::ret(lua, data)
+}
+
 /// Health goes down unless the character has a ForceField (creator-docs
 /// Humanoid:TakeDamage). Death handling arrives with characters.
 pub(super) fn take_damage(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -192,6 +281,40 @@ pub(super) fn take_damage(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             .ok_or(DomError::Stale)?;
         w.dom
             .set_property(this, pid, Value::Float32((health - amount).max(0.0) as f32))
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// `Player:Kick(message)`: disconnects the player and fires
+/// `Players.PlayerRemoving(player, Enum.PlayerExitReason.CreatorKick)` when
+/// the session host carries it out on the next server frame. The server may
+/// kick any connected player; a client script may only kick its own local
+/// player (creator-docs Player:Kick). A missing message asks for the default
+/// notice; the host hides custom messages over 500 bytes.
+fn kick_player(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let message = a.opt_string(0)?;
+    with_world(lua, |w| -> Result<(), ScriptError> {
+        if w.dom.is_destroyed(this) || w.dom.parent(this).is_none() {
+            return Ok(());
+        }
+        if w.is_client {
+            if w.dom.local_player() != Some(this) {
+                return Err(ScriptError(
+                    "Kick can only be called on the local player from the client".into(),
+                ));
+            }
+        } else if !w.client_players.contains(&this) {
+            return Err(ScriptError(
+                "Player:Kick() can only be called on a connected player".into(),
+            ));
+        }
+        if !w.kick_requests.iter().any(|r| r.player == this) {
+            w.kick_requests.push(crate::KickRequest {
+                player: this,
+                message,
+            });
+        }
+        Ok(())
     })?;
     Outcome::ret(lua, ())
 }

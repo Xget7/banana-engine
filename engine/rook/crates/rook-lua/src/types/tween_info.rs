@@ -69,11 +69,21 @@ fn tween_info_new(lua: &Lua, args: MultiValue) -> mlua::Result<LTweenInfo> {
             "TweenInfo.new first argument expects a number for time.",
         ));
     }
+    let easing_style = item_value(lua, &get(1), "EasingStyle")
+        .unwrap_or_else(|| default_item("EasingStyle", "Quad"));
+    // Creator Hub: TweenInfo.new raises an error for EasingStyle.Bezier and
+    // EasingStyle.Spring. The exact Studio wording is not documented.
+    for name in ["Bezier", "Spring"] {
+        if easing_style == default_item("EasingStyle", name) {
+            return Err(err(format!(
+                "TweenInfo.new does not support EasingStyle.{name}"
+            )));
+        }
+    }
     Ok(LTweenInfo {
         time: number_of(&get(0)).unwrap_or(1.0),
         // EasingStyle.Quad and EasingDirection.Out are the documented defaults.
-        easing_style: item_value(lua, &get(1), "EasingStyle")
-            .unwrap_or_else(|| default_item("EasingStyle", "Quad")),
+        easing_style,
         easing_direction: item_value(lua, &get(2), "EasingDirection")
             .unwrap_or_else(|| default_item("EasingDirection", "Out")),
         repeat_count: number_of(&get(3)).unwrap_or(0.0) as i64,

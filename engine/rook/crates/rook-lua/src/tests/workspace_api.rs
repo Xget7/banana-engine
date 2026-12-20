@@ -1,0 +1,296 @@
+//! Workspace members added for BE-111: awake-part count, physics FPS and
+//! throttling, JoinToOutsiders and UnjoinFromOutsiders, and the properties
+//! the pinned reflection snapshot keeps unavailable to scripts.
+
+use crate::runtime::scheduler::Clock;
+use crate::tests::*;
+use rook_dom::Dom;
+
+fn lines(rt: &Runtime) -> Vec<String> {
+    rt.take_log().into_iter().map(|e| e.message).collect()
+}
+
+fn advance_physics(rt: &Runtime, frames: u32) {
+    for _ in 0..frames {
+        {
+            let mut w = rt.world_mut();
+            let w = &mut *w;
+            w.physics.sync(&mut w.dom);
+            w.physics.step(1.0 / 60.0);
+            w.physics.write_back(&mut w.dom);
+        }
+        step(rt);
+    }
+}
+
+#[test]
+fn workspace_status_reports_awake_parts_fps_and_throttling() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local floor = Instance.new("Part")
+        floor.Name = "Floor"
+        floor.Anchored = true
+        floor.Size = Vector3.new(40, 1, 40)
+        floor.Position = Vector3.new(0, 0, 0)
+        floor.Parent = workspace
+        local block = Instance.new("Part")
+        block.Name = "Block"
+        block.Anchored = false
+        block.Size = Vector3.new(2, 2, 2)
+        block.Position = Vector3.new(0, 6, 0)
+        block.Parent = workspace
+        print("start", workspace:GetNumAwakeParts(), workspace:GetPhysicsThrottling())
+        local fps = workspace:GetRealPhysicsFPS()
+        print("fps", type(fps), fps > 0)
+        print("extra", pcall(function() return workspace:GetNumAwakeParts(1, 2) end))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        ["start 1 0", "fps number true", "extra true 1",]
+    );
+    advance_physics(&rt, 180);
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        print("rest",
+            workspace:GetNumAwakeParts(),
+            workspace:GetPhysicsThrottling(),
+            math.floor(workspace:GetRealPhysicsFPS() + 0.5))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(lines(&rt), ["rest 0 0 60"]);
+}
+
+#[test]
+fn workspace_unavailable_and_unlisted_properties_stay_denied() {
+    let names = [
+        "AvatarUnificationMode",
+        "EnableSLIMAvatars",
+        "FluidForces",
+        "IKControlConstraintSupport",
+        "ImprovedPhysicsReplication",
+        "LayeredClothingCacheOptimizations",
+        "MeshPartHeadsAndAccessories",
+        "MeshStreamingAndImprovedLods",
+        "ModelStreamingBehavior",
+        "NextGenerationReplication",
+        "NextGenerationReplicationAlias",
+        "PathfindingUseImprovedSearch",
+        "PhysicsSteppingMethod",
+        "PlayerCharacterDestroyBehavior",
+        "PlayerScriptsUseInputActionSystemAlias",
+        "PredictiveStreamingMode",
+        "RejectCharacterDeletions",
+        "RenderingCacheOptimizations",
+        "SandboxedInstanceMode",
+        "SignalBehavior",
+        "SignalBehaviorAlias",
+        "StreamingEnabledAlias",
+        "StreamingIntegrityMode",
+        "StreamingMinRadius",
+        "StreamingTargetRadius",
+        "StreamOutBehavior",
+        "TouchesUseCollisionGroups",
+        "UseFixedSimulation",
+        "UseFixedSimulationAlias",
+        "UseNewLuauTypeSolver",
+    ];
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let list = names
+        .iter()
+        .map(|n| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    rt.run_source(
+        "Workspace.Script",
+        &format!(
+            r#"
+            local names = {{{list}, "NextGenerationPhysicsSolver"}}
+            local denied = 0
+            local wrong = {{}}
+            for _, name in ipairs(names) do
+                local okRead = pcall(function() return workspace[name] end)
+                local okWrite = pcall(function() workspace[name] = true end)
+                if not okRead and not okWrite then
+                    denied += 1
+                else
+                    wrong[#wrong + 1] = name
+                end
+            end
+            print("denied", denied, #names, #wrong)
+            local ok, err = pcall(function() return workspace.StreamingMinRadius end)
+            print("read", ok, err)
+            local ok2, err2 = pcall(function() workspace.NextGenerationPhysicsSolver = 1 end)
+            print("write", ok2, err2)
+            "#
+        ),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "denied 31 31 0",
+            "read false StreamingMinRadius is not a valid member of Workspace \"Workspace\"",
+            "write false NextGenerationPhysicsSolver is not a valid member of Workspace \"Workspace\"",
+        ]
+    );
+}
+
+#[test]
+fn workspace_join_and_unjoin_respect_selection_and_world_models() {
+    expect(
+        r#"
+        local function box(name, x, y, z, parent)
+            local p = Instance.new("Part")
+            p.Name = name
+            p.Anchored = true
+            p.Size = Vector3.new(2, 2, 2)
+            p.Position = Vector3.new(x, y, z)
+            for _, face in ipairs({ "Top", "Bottom", "Left", "Right", "Front", "Back" }) do
+                p[face .. "Surface"] = Enum.SurfaceType.Weld
+            end
+            p.Parent = parent or workspace
+            return p
+        end
+        local function joints(p)
+            local out = {}
+            for _, j in ipairs(p:GetJoints()) do
+                local other = (j.Part0 == p) and j.Part1 or j.Part0
+                out[#out + 1] = j.ClassName .. ":" .. other.Name
+            end
+            table.sort(out)
+            return #out == 0 and "-" or table.concat(out, ",")
+        end
+        local A = box("A", 0, 0, 0)
+        local B = box("B", 0, 2, 0)
+        local C = box("C", 2, 0, 0)
+        local wm = Instance.new("WorldModel")
+        wm.Parent = workspace
+        local D = box("D", 0, -2, 0, wm)
+        print("initial", joints(A), joints(B), joints(C), joints(D))
+        workspace:JoinToOutsiders({ A }, Enum.JointCreationMode.All)
+        print("join A", joints(A), joints(B), joints(C), joints(D))
+        workspace:UnjoinFromOutsiders({ A, B })
+        print("unjoin A B", joints(A), joints(B), joints(C))
+        workspace:JoinToOutsiders({ A, B }, Enum.JointCreationMode.Surface)
+        print("join AB outsiders", joints(A), joints(B), joints(C))
+        workspace:UnjoinFromOutsiders({ A, C })
+        print("unjoin A C", joints(A), joints(B), joints(C))
+        workspace:UnjoinFromOutsiders({ A })
+        print("unjoin A", joints(A), joints(B), joints(C))
+        workspace:JoinToOutsiders({ A, B }, Enum.JointCreationMode.None)
+        print("none", joints(A), joints(B), joints(C))
+        workspace:JoinToOutsiders({ wm }, Enum.JointCreationMode.All)
+        print("model select", joints(A), joints(B), joints(C), joints(D))
+        workspace:UnjoinFromOutsiders({ wm })
+        print("model unjoin", joints(A), joints(D))
+        "#,
+        0,
+        &[
+            "initial - - - -",
+            "join A Weld:B,Weld:C Weld:A Weld:A -",
+            "unjoin A B Weld:B Weld:A -",
+            "join AB outsiders Weld:B,Weld:C Weld:A Weld:A",
+            "unjoin A C Weld:C - Weld:A",
+            "unjoin A - - -",
+            "none - - -",
+            "model select - - - -",
+            "model unjoin - -",
+        ],
+    );
+}
+
+#[test]
+fn workspace_join_and_unjoin_argument_errors() {
+    expect(
+        r#"
+        local function try(label, f)
+            local ok, err = pcall(f)
+            print(label, ok, err)
+        end
+        try("join nil objects", function()
+            workspace:JoinToOutsiders(nil, Enum.JointCreationMode.All)
+        end)
+        try("join bad objects", function()
+            workspace:JoinToOutsiders("A", Enum.JointCreationMode.All)
+        end)
+        try("join bad object item", function()
+            workspace:JoinToOutsiders({ 5 }, Enum.JointCreationMode.All)
+        end)
+        try("join missing mode", function()
+            workspace:JoinToOutsiders({})
+        end)
+        try("join bad mode string", function()
+            workspace:JoinToOutsiders({}, "All")
+        end)
+        try("join unknown mode string", function()
+            workspace:JoinToOutsiders({}, "Nope")
+        end)
+        try("join bad mode number", function()
+            workspace:JoinToOutsiders({}, 5)
+        end)
+        try("unjoin bad objects", function()
+            workspace:UnjoinFromOutsiders("A")
+        end)
+        try("unjoin bad item", function()
+            workspace:UnjoinFromOutsiders({ {} })
+        end)
+        "#,
+        0,
+        &[
+            "join nil objects false invalid argument #1 to 'JoinToOutsiders' (table expected, got nil)",
+            "join bad objects false invalid argument #1 to 'JoinToOutsiders' (table expected, got string)",
+            "join bad object item false Unable to cast value to Object",
+            "join missing mode false Argument 2 missing or nil",
+            "join bad mode string true nil",
+            "join unknown mode string false Unable to cast string to JointCreationMode",
+            "join bad mode number false Unable to cast double to JointCreationMode",
+            "unjoin bad objects false invalid argument #1 to 'UnjoinFromOutsiders' (table expected, got string)",
+            "unjoin bad item false Unable to cast value to Object",
+        ],
+    );
+}
+
+#[test]
+fn workspace_physics_members_run_on_a_client() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local a = Instance.new("Part")
+        a.Name = "A"
+        a.Anchored = true
+        a.Size = Vector3.new(2, 2, 2)
+        a.TopSurface = Enum.SurfaceType.Weld
+        a.Parent = workspace
+        local b = Instance.new("Part")
+        b.Name = "B"
+        b.Anchored = true
+        b.Size = Vector3.new(2, 2, 2)
+        b.Position = Vector3.new(0, 2, 0)
+        b.BottomSurface = Enum.SurfaceType.Weld
+        b.Parent = workspace
+        print("status", type(workspace:GetNumAwakeParts()), workspace:GetPhysicsThrottling())
+        workspace:JoinToOutsiders({ a }, Enum.JointCreationMode.All)
+        print("joined", #a:GetJoints(), #b:GetJoints())
+        workspace:UnjoinFromOutsiders({ a })
+        print("unjoined", #a:GetJoints(), #b:GetJoints())
+        print("fps", workspace:GetRealPhysicsFPS() >= 0)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        ["status number 0", "joined 1 1", "unjoined 0 0", "fps true"]
+    );
+}

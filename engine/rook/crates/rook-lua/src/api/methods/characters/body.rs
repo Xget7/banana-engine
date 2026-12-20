@@ -1,0 +1,200 @@
+//! R6 and R15 part identity, replacement and attachment-based assembly.
+
+use mlua::Lua;
+use rook_dom::{Dom, DomError, InstanceId};
+use rook_types::Value;
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use super::{ApiResult, Args, Outcome, ScriptError, appearance, mutate, wearing, with_world};
+use crate::types::enums::{item_name, named_item};
+
+/// The same six groups as BodyColors. The first name is R6's, the
+/// remainder are R15's. Head is shared by both.
+pub(super) fn limb_name(dom: &Dom, h: InstanceId, part: InstanceId) -> &'static str {
+    let r15 = dom.enum_item_property(h, "RigType") == Some("R15");
+    if dom.is_a(part, "BasePart") {
+        for (names, limb) in appearance::PAINTED.iter().zip([
+            "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg",
+        ]) {
+            let names = if names.len() == 1 || !r15 {
+                &names[..1]
+            } else {
+                &names[1..]
+            };
+            if names.contains(&dom.name(part)) {
+                return limb;
+            }
+        }
+    }
+    "Unknown"
+}
+
+pub(super) fn limb(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let part = a.instance(0)?;
+    let name = with_world(lua, |w| {
+        let dom = &w.dom;
+        (dom.parent(h).is_some() && dom.parent(h) == dom.parent(part))
+            .then(|| limb_name(dom, h, part))
+    })
+    .ok_or_else(|| {
+        ScriptError(
+            "Humanoid:GetLimb() requires the part and Humanoid to have the same parent".into(),
+        )
+    })?;
+    Outcome::ret(lua, named_item(lua, "Limb", name)?)
+}
+
+pub(super) fn body_part(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let part = a.instance(0)?;
+    let name = with_world(lua, |w| {
+        let dom = &w.dom;
+        if dom.enum_item_property(h, "RigType") != Some("R15")
+            || dom.parent(h).is_none()
+            || dom.parent(h) != dom.parent(part)
+        {
+            "Unknown".to_owned()
+        } else if dom.is_a(part, "BasePart") && dom.name(part) == "HumanoidRootPart" {
+            "RootPart".to_owned()
+        } else if limb_name(dom, h, part) != "Unknown" {
+            dom.name(part).to_owned()
+        } else {
+            "Unknown".to_owned()
+        }
+    });
+    Outcome::ret(lua, named_item(lua, "BodyPartR15", &name)?)
+}
+
+pub(super) fn replace(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let item =
+        item_name(lua, a.get(0), "BodyPartR15").ok_or_else(|| a.cast_error(0, "BodyPartR15"))?;
+    let replacement = a.instance(1)?;
+    if !with_world(lua, |w| w.dom.is_a(replacement, "BasePart")) {
+        return Err(a.wrong(1, "BasePart"));
+    }
+    let name = if item == "RootPart" {
+        "HumanoidRootPart"
+    } else {
+        item
+    };
+    let replaced = mutate(lua, |w| {
+        let dom = &mut w.dom;
+        let Some(model) = dom.parent(h).filter(|&m| dom.is_a(m, "Model")) else {
+            return Ok(false);
+        };
+        if item == "Unknown"
+            || dom.enum_item_property(h, "RigType") != Some("R15")
+            || dom.name(replacement) != name
+            || dom.is_destroyed(replacement)
+            || !matches!(dom.check_parent(replacement, Some(model)), Ok(true))
+        {
+            return Ok(false);
+        }
+        let Some(old) = dom
+            .children(model)
+            .iter()
+            .copied()
+            .find(|&id| dom.is_a(id, "BasePart") && dom.name(id) == name)
+        else {
+            return Ok(false);
+        };
+        if dom.is_ancestor_of(replacement, old) || dom.is_ancestor_of(old, replacement) {
+            return Ok(false);
+        }
+        let primary = dom.ref_property(model, "PrimaryPart") == Some(old);
+        wearing::replace_part(dom, model, old, replacement)?;
+        if primary {
+            dom.set_property_by_name(model, "PrimaryPart", Value::Ref(Some(replacement.to_ref())))?;
+        }
+        wearing::rejoin(dom, model)?;
+        Ok(true)
+    })?;
+    Outcome::ret(lua, replaced)
+}
+
+/// Visit each connected part once. Duplicate names cannot introduce
+/// cycles, and detached islands don't become part of this rig.
+pub(super) fn build_rig(lua: &Lua, h: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let (model, root) = with_world(lua, |w| {
+        w.dom.parent(h).zip(super::humanoid_root(&w.dom, h))
+    })
+    .ok_or_else(|| ScriptError("Humanoid has no HumanoidRootPart.".into()))?;
+    mutate(lua, |w| {
+        let dom = &mut w.dom;
+        appearance::prepare_rig(dom, model, h)?;
+        let mut pairs: FxHashMap<String, Vec<(InstanceId, InstanceId)>> = FxHashMap::default();
+        for part in dom
+            .descendants(model)
+            .into_iter()
+            .filter(|&p| dom.is_a(p, "BasePart"))
+        {
+            for &a in dom.children(part) {
+                if dom.is_a(a, "Attachment")
+                    && let Some(name) = dom.name(a).strip_suffix("RigAttachment")
+                {
+                    pairs.entry(name.to_owned()).or_default().push((part, a));
+                }
+            }
+        }
+        let mut visited = FxHashSet::default();
+        visited.insert(root);
+        let mut work = vec![root];
+        while let Some(part) = work.pop() {
+            for a in dom.children(part).to_vec() {
+                if !dom.is_a(a, "Attachment") {
+                    continue;
+                }
+                let Some(name) = dom.name(a).strip_suffix("RigAttachment") else {
+                    continue;
+                };
+                let Some((&(other, b), name)) =
+                    pairs.get_key_value(name).and_then(|(name, matches)| {
+                        matches
+                            .iter()
+                            .find(|(p, _)| !visited.contains(p))
+                            .map(|pair| (pair, name))
+                    })
+                else {
+                    continue;
+                };
+                connect(dom, name, part, a, other, b)?;
+                visited.insert(other);
+                work.push(other);
+            }
+        }
+        appearance::refit(dom, model)
+    })?;
+    Outcome::ret(lua, ())
+}
+
+fn connect(
+    dom: &mut Dom,
+    name: &str,
+    part: InstanceId,
+    a: InstanceId,
+    other: InstanceId,
+    b: InstanceId,
+) -> Result<(), DomError> {
+    let old = [other, part]
+        .into_iter()
+        .flat_map(|p| dom.children(p))
+        .copied()
+        .find(|&j| dom.name(j) == name && dom.is_a(j, "Motor6D"));
+    let joint = match old {
+        Some(j) => j,
+        None => {
+            let j = dom.create_by_name("Motor6D")?;
+            dom.set_name(j, name.to_owned())?;
+            j
+        }
+    };
+    for (end, frame, p, attachment) in [("Part0", "C0", part, a), ("Part1", "C1", other, b)] {
+        dom.set_property_by_name(joint, end, Value::Ref(Some(p.to_ref())))?;
+        if let Some(cf) = dom.cframe_property(attachment, "CFrame") {
+            dom.set_property_by_name(joint, frame, Value::CFrame(cf))?;
+        }
+    }
+    if old.is_none() {
+        dom.set_parent(joint, Some(other))?;
+    }
+    Ok(())
+}

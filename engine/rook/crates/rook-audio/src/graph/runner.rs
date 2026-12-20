@@ -13,6 +13,9 @@ pub(super) struct State<K> {
     /// A listener's gains per emitter last block, ramped from.
     pub(super) gains: FxHashMap<K, [f32; 2]>,
     pub(super) meter: Option<Meter>,
+    /// The node's input wires last synced, by key rather than index, so a
+    /// reconnection clears the effect state it left behind.
+    pub(super) incoming: Vec<Wire<K>>,
 }
 
 /// Renders a [`Graph`] at one rate, keeping each node's state (a player's
@@ -87,15 +90,34 @@ impl<K: Hash + Eq + Copy> Runner<K> {
             .map(|(i, n)| (n.key, i))
             .collect();
         self.states.retain(|k, _| index.contains_key(k));
+        let mut incoming: FxHashMap<K, Vec<Wire<K>>> = FxHashMap::default();
+        for w in &graph.wires {
+            if index.contains_key(&w.from) && index.contains_key(&w.to) {
+                let list = incoming.entry(w.to).or_default();
+                if !list.contains(w) {
+                    list.push(*w);
+                }
+            }
+        }
         for node in &graph.nodes {
             let rate = self.rate;
+            let wires = incoming.remove(&node.key).unwrap_or_default();
+            let rewired = self
+                .states
+                .get(&node.key)
+                .is_some_and(|s| !same_wires(&s.incoming, &wires));
             let state = self.states.entry(node.key).or_insert_with(|| State {
                 buffer: Vec::new(),
                 chain: Chain::new(rate),
                 voice: None,
                 gains: FxHashMap::default(),
                 meter: None,
+                incoming: Vec::new(),
             });
+            if rewired {
+                state.chain = Chain::new(rate);
+            }
+            state.incoming = wires;
             match &node.kind {
                 NodeKind::Player(Some(s)) => {
                     let gains = [s.volume; 2];
@@ -254,6 +276,11 @@ pub(super) fn route(src: &[Frame], dst: &mut [Frame], from: Option<Channel>, to:
             }
         }
     }
+}
+
+/// Whether two input lists name the same wires, whatever their order.
+fn same_wires<K: PartialEq>(a: &[Wire<K>], b: &[Wire<K>]) -> bool {
+    a.len() == b.len() && a.iter().all(|w| b.contains(w))
 }
 
 /// The nodes in an order where each comes after the nodes feeding it

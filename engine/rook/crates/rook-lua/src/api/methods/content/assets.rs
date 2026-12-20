@@ -47,6 +47,18 @@ enum Waiter {
         slot: crate::api::methods::characters::Slot,
         asset: i64,
     },
+    /// An animation asset `KeyframeSequenceProvider:GetKeyframeSequenceAsync`
+    /// waits for.
+    KeyframeSequence {
+        thread: Thread,
+        asset: i64,
+    },
+    /// An animation asset `AnimationClipProvider:GetAnimationClipAsync`
+    /// waits for.
+    AnimationClip {
+        thread: Thread,
+        asset: i64,
+    },
 }
 
 impl AssetRequests {
@@ -59,6 +71,18 @@ impl AssetRequests {
     /// Fetch an animation's asset for `crate::animation::loaded`.
     pub(crate) fn queue_animation(&mut self, asset: i64) {
         self.queue(asset, Waiter::Animation(asset));
+    }
+
+    /// Fetch an animation asset `KeyframeSequenceProvider:GetKeyframeSequenceAsync`
+    /// waits for.
+    pub(crate) fn queue_keyframe_sequence(&mut self, asset: i64, thread: Thread) {
+        self.queue(asset, Waiter::KeyframeSequence { thread, asset });
+    }
+
+    /// Fetch an animation asset `AnimationClipProvider:GetAnimationClipAsync`
+    /// waits for.
+    pub(crate) fn queue_animation_clip(&mut self, asset: i64, thread: Thread) {
+        self.queue(asset, Waiter::AnimationClip { thread, asset });
     }
 
     /// Fetch an asset a look wears, for `characters::dressing`.
@@ -156,6 +180,26 @@ fn wait_asset(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     }
 }
 
+/// Wait for an animation asset: the KeyframeSequence it holds, or nil and
+/// the error.
+fn wait_keyframe_sequence(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
+    let a = Args::new(args, "GetKeyframeSequenceAsync");
+    let id = asset_id(a.number(0)?);
+    let thread = lua.current_thread();
+    with_world(lua, |w| w.assets.queue_keyframe_sequence(id, thread));
+    Ok(Outcome::Yield)
+}
+
+/// Wait for an animation asset: the AnimationClip it holds, or nil and
+/// the error.
+fn wait_animation_clip(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
+    let a = Args::new(args, "GetAnimationClipAsync");
+    let id = asset_id(a.number(0)?);
+    let thread = lua.current_thread();
+    with_world(lua, |w| w.assets.queue_animation_clip(id, thread));
+    Ok(Outcome::Yield)
+}
+
 fn download_failed(id: i64) -> String {
     format!(
         "Downloading asset failed for asset id {id}.  Is the asset id correct and is the asset type \"Model\"?"
@@ -181,6 +225,64 @@ pub(crate) fn deliver(lua: &Lua, request: u64, result: AssetModel) {
         Waiter::Animation(id) => with_world(lua, |w| {
             crate::animation::loaded(&mut w.dom, &mut w.animation, id, result.ok())
         }),
+        Waiter::KeyframeSequence { thread, asset } => match result {
+            Ok(model) => {
+                let found = with_world(lua, |w| {
+                    let sequence = (w.dom.descendants(model).into_iter())
+                        .find(|&d| w.dom.is_a(d, "KeyframeSequence"))
+                        .map(|s| w.dom.copy_instance(s));
+                    _ = w.dom.destroy(model);
+                    sequence
+                });
+                match found.and_then(|s| push_instance(lua, s).ok()) {
+                    Some(sequence) => crate::runtime::threads::resume(lua, &thread, sequence),
+                    None => crate::runtime::threads::resume(
+                        lua,
+                        &thread,
+                        (
+                            LuaValue::Nil,
+                            format!("Asset {asset} held no KeyframeSequence"),
+                        ),
+                    ),
+                }
+            }
+            Err(kind) => {
+                let msg = match kind {
+                    FailureKind::Forbidden => "User is not authorized to access Asset.",
+                    _ => "Request asset was not found",
+                };
+                crate::runtime::threads::resume(lua, &thread, (LuaValue::Nil, msg));
+            }
+        },
+        Waiter::AnimationClip { thread, asset } => match result {
+            Ok(model) => {
+                let found = with_world(lua, |w| {
+                    let clip = (w.dom.descendants(model).into_iter())
+                        .find(|&d| w.dom.is_a(d, "AnimationClip"))
+                        .map(|c| w.dom.copy_instance(c));
+                    _ = w.dom.destroy(model);
+                    clip
+                });
+                match found.and_then(|c| push_instance(lua, c).ok()) {
+                    Some(clip) => crate::runtime::threads::resume(lua, &thread, clip),
+                    None => crate::runtime::threads::resume(
+                        lua,
+                        &thread,
+                        (
+                            LuaValue::Nil,
+                            format!("Asset {asset} held no AnimationClip"),
+                        ),
+                    ),
+                }
+            }
+            Err(kind) => {
+                let msg = match kind {
+                    FailureKind::Forbidden => "User is not authorized to access Asset.",
+                    _ => "Request asset was not found",
+                };
+                crate::runtime::threads::resume(lua, &thread, (LuaValue::Nil, msg));
+            }
+        },
         Waiter::Look {
             dressing,
             slot,
@@ -245,10 +347,12 @@ pub(crate) fn deliver(lua: &Lua, request: u64, result: AssetModel) {
 
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let wait = api_fn(lua, wait_asset)?;
-    let helpers: (Function, Function) = lua
+    let wait_sequence = api_fn(lua, wait_keyframe_sequence)?;
+    let wait_clip = api_fn(lua, wait_animation_clip)?;
+    let helpers: (Function, Function, Function, Function) = lua
         .load(
             r##"
-            local wait, require, error = ...
+            local wait, wait_sequence, wait_clip, require, error = ...
             local function load_asset(id)
                 local model, err = wait(id, false)
                 if not model then
@@ -263,16 +367,34 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
                 end
                 return require(module)
             end
-            return load_asset, require_asset
+            local function get_keyframe_sequence(id)
+                local sequence, err = wait_sequence(id)
+                if not sequence then
+                    error(err, 0)
+                end
+                return sequence
+            end
+            local function get_animation_clip(id)
+                local clip, err = wait_clip(id)
+                if not clip then
+                    error(err, 0)
+                end
+                return clip
+            end
+            return load_asset, require_asset, get_keyframe_sequence, get_animation_clip
             "##,
         )
         .set_name("=[rook] assets")
         .call((
             wait,
+            wait_sequence,
+            wait_clip,
             lua.globals().get::<Function>("require")?,
             lua.globals().get::<Function>("error")?,
         ))?;
     lua.set_named_registry_value("rook.load_asset", helpers.0)?;
     lua.set_named_registry_value("rook.require_asset", helpers.1)?;
+    lua.set_named_registry_value("rook.get_keyframe_sequence", helpers.2)?;
+    lua.set_named_registry_value("rook.get_animation_clip", helpers.3)?;
     Ok(())
 }

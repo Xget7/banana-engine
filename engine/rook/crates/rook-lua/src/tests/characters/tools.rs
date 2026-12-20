@@ -257,3 +257,30 @@ fn hopper_bins_only_toggle_active() {
         &["false The current thread cannot call 'ToggleSelect' (lacking capability RobloxScript)"],
     );
 }
+
+/// A held Tool destroyed by a script fires `Unequipped` (destroying detaches
+/// it) but keeps its RightGrip in the hand, since destruction doesn't run
+/// the move hooks; the next equip drops that stale weld, so the hand holds
+/// one grip, for the new Tool.
+#[test]
+fn equipping_again_after_a_held_tool_is_destroyed_leaves_one_grip() {
+    expect_npc(
+        r#"
+        local m, h, root, hand = npc(Enum.HumanoidRigType.R6)
+        local t = tool("Sword", true)
+        local heard = false
+        t.Unequipped:Connect(function() heard = true end)
+        h:EquipTool(t)
+        t:Destroy()
+        print("unequipped", heard)
+        local t2 = tool("Axe", true)
+        h:EquipTool(t2)
+        local names = {}
+        for _, c in hand:GetChildren() do
+            if c.Name == "RightGrip" then table.insert(names, c.Part1.Name) end
+        end
+        print(#names, names[1])
+    "#,
+        &["unequipped true", "1 Handle"],
+    );
+}

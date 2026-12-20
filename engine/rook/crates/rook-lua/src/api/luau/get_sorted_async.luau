@@ -2,6 +2,10 @@ local std = ...
 local ds = std.datastore
 local sort = std.table.sort
 return function(self, ascending, pageSize, minValue, maxValue)
+    local size = if pageSize == nil then 50 else pageSize
+    if std.type(size) ~= "number" or size < 1 or size > 100 or size % 1 ~= 0 then
+        std.error("Expected an integer page size from 1 to 100", 2)
+    end
     local entries = {}
     for key, value in ds.data(self) do
         if type(value) == "number"
@@ -11,26 +15,9 @@ return function(self, ascending, pageSize, minValue, maxValue)
         end
     end
     sort(entries, function(a, b)
+        if a.value == b.value then return a.key < b.key end
         if ascending then return a.value < b.value end
         return a.value > b.value
     end)
-    local size = pageSize or 50
-    local pages = { IsFinished = false }
-    local start = 1
-    local function page()
-        local out = {}
-        for i = start, math.min(start + size - 1, #entries) do
-            out[#out + 1] = entries[i]
-        end
-        return out
-    end
-    pages.IsFinished = #entries < start + size
-    function pages:GetCurrentPage()
-        return page()
-    end
-    function pages:AdvanceToNextPageAsync()
-        start += size
-        pages.IsFinished = #entries < start + size
-    end
-    return pages
+    return ds.pages(entries, size)
 end

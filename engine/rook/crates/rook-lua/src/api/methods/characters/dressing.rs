@@ -21,6 +21,10 @@ use crate::runtime::threads::fire;
 #[derive(Debug, Default)]
 pub(crate) struct Looks {
     dressings: FxHashMap<u64, Dressing>,
+    /// Client provenance is distinct from network ownership. A client may
+    /// simulate a server character but may not apply avatar rules to it.
+    pub(crate) client_humanoids: FxHashSet<InstanceId>,
+    pub(super) colliders: FxHashMap<InstanceId, super::avatar_rules::Applied>,
     next: u64,
     /// What each character wears from a description, by the instances put
     /// on: so a new description takes off only what it changes.
@@ -28,6 +32,9 @@ pub(crate) struct Looks {
     /// Characters whose look has all been put on
     /// (`Player:HasAppearanceLoaded`).
     pub(super) loaded: FxHashSet<InstanceId>,
+    /// Instances that nested descriptions of an applied HumanoidDescription
+    /// put on, by the applied description child.
+    pub(super) applied_children: FxHashMap<InstanceId, InstanceId>,
     /// Looks put on since the clients were last told, kept on a server
     /// that has clients.
     finished: Vec<Dressed>,
@@ -62,9 +69,13 @@ impl Looks {
 
     /// A character went: whatever it waited for is put on nothing.
     pub(crate) fn forget(&mut self, character: InstanceId) {
+        self.client_humanoids.remove(&character);
+        self.colliders.remove(&character);
         self.put_on.remove(&character);
         self.loaded.remove(&character);
         self.finished.retain(|d| d.character != character);
+        self.applied_children
+            .retain(|child, instance| *child != character && *instance != character);
     }
 
     /// The looks put on since the last call, for the clients to hear of.
@@ -195,16 +206,18 @@ fn finish(lua: &Lua, mut d: Dressing) {
         let model = match result {
             Ok(model) => model,
             Err(kind) => {
-                with_world(lua, |w| {
-                    w.push_log(
-                        MessageType::Warning,
-                        format!(
-                            "{name}'s {} asset {id} {}: it keeps the plain look there",
-                            slot.property(),
-                            why(kind)
-                        ),
-                    )
-                });
+                if alive {
+                    with_world(lua, |w| {
+                        w.push_log(
+                            MessageType::Warning,
+                            format!(
+                                "{name}'s {} asset {id} {}: it keeps the plain look there",
+                                slot.property(),
+                                why(kind)
+                            ),
+                        )
+                    });
+                }
                 continue;
             }
         };
@@ -227,22 +240,24 @@ fn finish(lua: &Lua, mut d: Dressing) {
                         slot.property()
                     ),
                 ),
-                Ok(PutOn::Unusable) => {}
-                Err(e) => w.push_log(
+                Err(e) if alive => w.push_log(
                     MessageType::Warning,
                     format!("{name}'s {} asset {id} didn't go on: {e}", slot.property()),
                 ),
+                Ok(PutOn::Unusable) | Err(_) => {}
             }
         });
     }
     crate::runtime::threads::dispatch(lua, start);
     with_world(lua, |w| {
-        w.looks.loaded.insert(d.character);
-        if alive && !w.client_players.is_empty() {
-            w.looks.finished.push(Dressed {
-                character: d.character,
-                player: d.player,
-            });
+        if alive {
+            w.looks.loaded.insert(d.character);
+            if !w.client_players.is_empty() {
+                w.looks.finished.push(Dressed {
+                    character: d.character,
+                    player: d.player,
+                });
+            }
         }
     });
     if let Some(player) = d.player

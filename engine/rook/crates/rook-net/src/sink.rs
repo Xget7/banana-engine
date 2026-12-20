@@ -1,4 +1,4 @@
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::*;
 
@@ -7,15 +7,18 @@ use super::*;
 pub struct Sink {
     to_client: FxHashMap<InstanceId, InstanceId>,
     to_server: FxHashMap<InstanceId, InstanceId>,
-    /// References to server instances the client doesn't have yet, by the
-    /// client property holding them: nil until the target arrives, then
-    /// set. A script may set a reference before parenting its target
-    /// (`Player.Character` is set before the character enters Workspace).
-    waiting: FxHashMap<(InstanceId, PropertyId), InstanceId>,
-    /// The same, by server target.
-    waiting_for: FxHashMap<InstanceId, FxHashSet<(InstanceId, PropertyId)>>,
-    /// Server instances mapped during the current call, whose waiting
-    /// references resolve at its end.
+    /// Server targets of reference properties, by the client property
+    /// holding them. Kept while a target leaves what the client sees, so
+    /// the property becomes nil then and points at the new client copy if
+    /// the target returns (ObjectValue.Value: nil until the referenced
+    /// object streams in). A script may also set a reference before
+    /// parenting its target (`Player.Character` is set before the
+    /// character enters Workspace); that one is nil until it arrives too.
+    refs: FxHashMap<(InstanceId, PropertyId), InstanceId>,
+    /// The same references by server target.
+    refs_for: FxHashMap<InstanceId, FxHashSet<(InstanceId, PropertyId)>>,
+    /// Server instances mapped during the current call, whose references
+    /// resolve at its end.
     arrived: Vec<InstanceId>,
 }
 
@@ -35,14 +38,25 @@ impl Sink {
     fn map(&mut self, server: InstanceId, client: InstanceId) {
         self.to_client.insert(server, client);
         self.to_server.insert(client, server);
-        if self.waiting_for.contains_key(&server) {
+        if self.refs_for.contains_key(&server) {
             self.arrived.push(server);
         }
     }
 
+    fn unregister_ref(&mut self, key: (InstanceId, PropertyId)) -> Option<InstanceId> {
+        let old = self.refs.remove(&key)?;
+        if let Some(set) = self.refs_for.get_mut(&old) {
+            set.remove(&key);
+            if set.is_empty() {
+                self.refs_for.remove(&old);
+            }
+        }
+        Some(old)
+    }
+
     /// Store a property's value on a client instance, through the
-    /// journal or not. A reference to a server instance the client
-    /// doesn't have yet is stored as nil and waits for it.
+    /// journal or not. References follow the target to its client copy, or
+    /// become nil while the target isn't there.
     fn store(
         &mut self,
         client: &mut Dom,
@@ -52,26 +66,16 @@ impl Sink {
         journaled: bool,
     ) {
         let key = (cid, property);
-        // Only a reference waits, and what replaces one in its property
-        // is a reference too: a first copy, which stores every property of
-        // the place, looks up none of the others.
-        if matches!(value, Value::Ref(_))
-            && let Some(old) = self.waiting.remove(&key)
-            && let Some(set) = self.waiting_for.get_mut(&old)
-        {
-            set.remove(&key);
-            if set.is_empty() {
-                self.waiting_for.remove(&old);
+        self.unregister_ref(key);
+        let value = match value {
+            Value::Ref(Some(target)) => {
+                let target = InstanceId::from_ref(*target);
+                self.refs.insert(key, target);
+                self.refs_for.entry(target).or_default().insert(key);
+                Value::Ref(self.client_id(target).map(InstanceId::to_ref))
             }
-        }
-        if let Value::Ref(Some(target)) = value {
-            let target = InstanceId::from_ref(*target);
-            if self.client_id(target).is_none() {
-                self.waiting.insert(key, target);
-                self.waiting_for.entry(target).or_default().insert(key);
-            }
-        }
-        let value = self.to_client_value(value);
+            other => self.to_client_value(other),
+        };
         if journaled {
             warn_failed(
                 client.set_property(cid, property, value),
@@ -86,14 +90,16 @@ impl Sink {
 
     fn resolve_arrived(&mut self, client: &mut Dom, journaled: bool) {
         for server in std::mem::take(&mut self.arrived) {
-            let Some(keys) = self.waiting_for.remove(&server) else {
+            let Some(keys) = self.refs_for.get(&server).cloned() else {
                 continue;
             };
             let Some(target) = self.client_id(server) else {
                 continue;
             };
             for key @ (cid, property) in keys {
-                self.waiting.remove(&key);
+                if self.refs.get(&key) != Some(&server) || client.is_destroyed(cid) {
+                    continue;
+                }
                 let value = Value::Ref(Some(target.to_ref()));
                 if journaled {
                     let result = client.set_property(cid, property, value);
@@ -105,56 +111,85 @@ impl Sink {
         }
     }
 
-    /// The client freed `client`, a copy it destroyed itself: what the
-    /// server later says of the original no longer reaches its slot,
-    /// which a new instance may take.
-    pub fn forget(&mut self, client: InstanceId) {
-        if let Some(s) = self.to_server.remove(&client) {
-            self.to_client.remove(&s);
-        }
-        if self.waiting.is_empty() {
-            return;
-        }
-        let waiting_for = &mut self.waiting_for;
-        self.waiting.retain(|key, target| {
-            if key.0 != client {
-                return true;
+    /// References to server `target` from holders that remain on the
+    /// client become nil when `target` leaves what the client sees. With
+    /// `keep`, the reference is remembered for when the target returns.
+    fn clear_refs_to(
+        &mut self,
+        client: &mut Dom,
+        target: InstanceId,
+        client_target: Option<InstanceId>,
+        keep: bool,
+    ) {
+        let keys: Vec<(InstanceId, PropertyId)> = (self.refs_for.get(&target))
+            .into_iter()
+            .flatten()
+            .copied()
+            .collect();
+        for key @ (cid, property) in keys {
+            if let Some(client_target) = client_target
+                && !client.is_destroyed(cid)
+                && client.property(cid, property) == Some(Value::Ref(Some(client_target.to_ref())))
+            {
+                warn_failed(
+                    client.set_property(cid, property, Value::Ref(None)),
+                    client,
+                    cid,
+                    "clearing a reference",
+                );
             }
-            if let Some(set) = waiting_for.get_mut(target) {
-                set.remove(key);
-                if set.is_empty() {
-                    waiting_for.remove(target);
-                }
+            if !keep {
+                self.unregister_ref(key);
             }
-            false
-        });
+        }
     }
 
-    fn unmap_subtree(&mut self, client: &Dom, root: InstanceId) {
+    /// The client freed `client`, a copy it destroyed itself: what the
+    /// server later says of the original no longer reaches its slot,
+    /// which a new instance may take. References held by it or pointing
+    /// at it are dropped.
+    pub fn forget(&mut self, client: &mut Dom, freed: InstanceId) {
+        let server = self.to_server.remove(&freed);
+        if let Some(s) = &server {
+            self.to_client.remove(s);
+        }
+        let held: Vec<_> = self
+            .refs
+            .keys()
+            .filter(|(cid, _)| *cid == freed)
+            .copied()
+            .collect();
+        for key in held {
+            self.unregister_ref(key);
+        }
+        if let Some(server) = server {
+            self.clear_refs_to(client, server, Some(freed), false);
+        }
+    }
+
+    fn unmap_subtree(&mut self, client: &mut Dom, root: InstanceId, keep_refs: bool) {
         let mut ids = vec![root];
         ids.extend(client.descendants(root));
+        let gone: FxHashSet<InstanceId> = ids.iter().copied().collect();
+        let mut removed = Vec::new();
         for &c in &ids {
             if let Some(s) = self.to_server.remove(&c) {
                 self.to_client.remove(&s);
+                removed.push((s, c));
             }
         }
-        // A reference waiting on a removed holder would be written to an
-        // instance that may be freed by the time its target arrives.
-        if !self.waiting.is_empty() {
-            let gone: FxHashSet<InstanceId> = ids.into_iter().collect();
-            let waiting_for = &mut self.waiting_for;
-            self.waiting.retain(|key, target| {
-                if !gone.contains(&key.0) {
-                    return true;
-                }
-                if let Some(set) = waiting_for.get_mut(target) {
-                    set.remove(key);
-                    if set.is_empty() {
-                        waiting_for.remove(target);
-                    }
-                }
-                false
-            });
+        // A reference held by a removed instance goes with it.
+        let held: Vec<_> = self
+            .refs
+            .keys()
+            .filter(|(cid, _)| gone.contains(cid))
+            .copied()
+            .collect();
+        for key in held {
+            self.unregister_ref(key);
+        }
+        for (server, client_target) in removed {
+            self.clear_refs_to(client, server, Some(client_target), keep_refs);
         }
     }
 
@@ -205,13 +240,23 @@ impl Sink {
                         self.map(*server, *c);
                     }
                 }
-                Update::Hide(id) | Update::Destroying(id) => {
+                Update::Hide(id) => {
                     if let Some(c) = self.client_id(*id) {
-                        self.unmap_subtree(client, c);
+                        self.unmap_subtree(client, c, true);
                         // The client may have destroyed its copy itself.
                         if !client.is_destroyed(c) {
                             warn_failed(client.destroy(c), client, c, "destroying");
                         }
+                    }
+                }
+                Update::Destroying(id) => {
+                    if let Some(c) = self.client_id(*id) {
+                        self.unmap_subtree(client, c, false);
+                        if !client.is_destroyed(c) {
+                            warn_failed(client.destroy(c), client, c, "destroying");
+                        }
+                    } else {
+                        self.clear_refs_to(client, *id, None, false);
                     }
                 }
                 Update::Name { id, name } => {

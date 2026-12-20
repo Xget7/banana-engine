@@ -1,0 +1,96 @@
+# Legacy Dialog conversations
+
+Not yet checked against Studio: written on 2026-12-18 from creator-docs
+Dialog and Rook's tests.
+
+A `Dialog` sits under a part and holds `DialogChoice` children for the
+legacy NPC conversation UI.
+In Rook its stored properties already read
+their documented defaults (`BehaviorType` SinglePlayer,
+`ConversationDistance` 25, `GoodbyeChoiceActive` true, `GoodbyeDialog`
+and `InitialPrompt` empty, `InUse` false, `Purpose` Help, `Tone`
+Neutral, `TriggerDistance` 0, `TriggerOffset` (0, 0, 0)) and are
+ReadWrite for scripts.
+The legacy speech-bubble/choice UI is not drawn
+yet, so no player becomes engaged through clicks; a player is engaged
+only through the CoreScript-only hook below. `Dialog:SetGuiObject` stays
+unimplemented (counted for Roblox's own code, denied to game scripts).
+
+## Public method and event
+
+`Dialog:GetCurrentPlayers()` (game identity, security None) returns an
+Instances array of the live `Player` instances currently using the
+dialog, in the order they engaged; it is an empty array when nobody is
+using it.
+It is valid on an unparented Dialog and after repeated calls;
+calling it on another class is `GetCurrentPlayers is not a valid member
+of Frame "Frame"` (or Part, etc.) and a dotted call is `Expected ':' not
+'.' calling member function GetCurrentPlayers`.
+
+`Dialog.DialogChoiceSelected(player, dialogChoice)` is a client-side
+event: connecting it from a game script succeeds on a client, and it
+fails on the server only when fired (the server never fires it).
+
+## Core-only hooks and lifecycle
+
+RobloxScriptSecurity keeps these methods away from game scripts with
+`The current thread cannot call '<name>' (lacking capability
+RobloxScript)`, while Roblox's compiled CoreScripts reach them (the
+member list's security is unchanged):
+
+- `Dialog:SetPlayerIsUsing(player, isUsing)` requires a live `Player`
+  and a boolean, marking that player engaged (`true`) or finished
+  (`false`).
+  While the first player is engaged in SinglePlayer mode a
+  second player is ignored; in MultiplePlayers mode several players stay
+  listed in engagement order. `InUse` is true while any player is
+  listed, false again after the last leaves, and its property-changed
+  signal fires when that changes.
+  Invalid arguments raise
+  `SetPlayerIsUsing expects a Player` (or the boolean cast error).
+- `Dialog:SignalDialogChoiceSelected(player, dialogChoice)` requires a
+  live `Player` and `DialogChoice` and, on a client, fires
+  `DialogChoiceSelected(player, dialogChoice)`.
+  On a server it validates
+  and does nothing, matching the event's client-only rule.
+  Bad arguments
+  raise `SignalDialogChoiceSelected expects a Player and DialogChoice`.
+
+State lives per DataModel in `World.dialogs` (`Dialogs`, keyed by Dialog).
+When a Player or Dialog is forgotten (destroyed and collected, or a
+player removed), its entries are dropped; if that leaves a Dialog with
+no players the live Dialog's `InUse` is set false.
+
+Code: `rook-lua`'s `api/methods/gui/dialog.rs` (methods, `Dialogs`),
+wired in `api/methods/gui.rs` and `runtime/world.rs` (`World.dialogs`,
+cleanup in `forget_keeping_scripts`).
+
+Evidence, recorded 2026-12-18 for BE-172: before the change the probe
+raised `Dialog:GetCurrentPlayers is not implemented in Rook yet`
+(`out/be172-before.log`).
+After the change:
+
+- `cargo test -p rook-lua --lib tests::gui::dialog` passed 4 tests:
+  public empty/array result with invalid class and dotted-call errors and
+  denied CoreScript-only methods; a compiled client CoreScript tracking
+  SinglePlayer vs MultiplePlayers players, InUse changes,
+  `DialogChoiceSelected` payload, bad-argument errors and clearing; a
+  server never firing the choice event; and state cleanup with a player
+  or Dialog forget restoring InUse false.
+- `cargo test -p rook-engine tests::gui::dialog` passed 1 test on two
+  viewports (320x600 and 1920x1080): the Dialog under a part starts with
+  no current players and documented defaults, accepts property changes
+  and an event connection, and leaves the client HUD's scaled bounds,
+  resized layout, visibility and TextBox focus intact.
+- Strict Clippy for `rook-gui`, `rook-lua` and `rook-engine` libraries
+  and rustfmt passed.
+
+Limits: creator-docs describe the public method and event but not the
+CoreScript-only hooks' error text or SinglePlayer hook behavior, so
+those details are Inference; the legacy bubble UI, proximity selection
+by `ConversationDistance`/`TriggerDistance`, and clicking choices are
+not implemented; Studio comparison is pending.
+
+Next tests: compare defaults, GetCurrentPlayers contents, choice-event
+order, InUse changes and the single-player vs multiple-player rule
+against Studio 0.749+, then build the bubble UI and choice click path.

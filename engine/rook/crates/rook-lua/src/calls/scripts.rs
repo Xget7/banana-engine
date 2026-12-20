@@ -13,6 +13,7 @@ impl Runtime {
     /// Start a Script. Returns false if it was already started or didn't compile.
     pub fn run_script(&self, script: InstanceId) -> bool {
         self.guarded(|| {
+            crate::audio_api::reset_wiring(&self.world());
             let started = crate::api::scripts::run_script(&self.lua, script);
             crate::runtime::threads::drain_deferred(&self.lua);
             started
@@ -44,6 +45,7 @@ impl Runtime {
         script: Option<InstanceId>,
     ) -> Result<(), ScriptError> {
         self.guarded(|| {
+            crate::audio_api::reset_wiring(&self.world());
             let r = crate::api::scripts::run_source(&self.lua, chunk_name, source, script);
             crate::runtime::threads::drain_deferred(&self.lua);
             r
@@ -60,6 +62,7 @@ impl Runtime {
         source: &str,
     ) -> Result<(), ScriptError> {
         self.guarded(|| {
+            crate::audio_api::reset_wiring(&self.world());
             let r = crate::api::scripts::run_source_in(&self.lua, name, chunk_name, source);
             crate::runtime::threads::drain_deferred(&self.lua);
             r
@@ -105,6 +108,9 @@ impl Runtime {
         profiling::scope!("resume_due");
         let jobs = self.world_mut().scheduler.take_due(queue);
         self.guarded(|| {
+            if queue == Queue::Task {
+                crate::api::methods::navigation::step(&self.lua);
+            }
             // Deferred handlers run when the thread that caused them yields
             // or finishes, so drain after every resumed job.
             for job in jobs {

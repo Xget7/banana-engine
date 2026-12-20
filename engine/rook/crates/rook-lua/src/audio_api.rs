@@ -8,11 +8,18 @@
 //! `Wire.Connected` and call `GetAudibilityFor` through the same
 //! functions.
 
+mod access;
 mod curves;
 mod ranges;
+mod wiring;
 
+pub use access::{read_access_list, write_access_list};
 pub use curves::{read_curve, write_curve};
 pub(crate) use ranges::clamp;
+pub use wiring::{
+    Wiring, WiringEvent, reset_wiring, take_wiring_changes, touches_wiring, wiring_changes,
+    wiring_from, wiring_now,
+};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::BTreeSet;
@@ -30,8 +37,9 @@ pub fn pins(class: &str) -> Option<(&'static [&'static str], &'static [&'static 
     const OUT: &[&str] = &["Output"];
     const NONE: &[&str] = &[];
     Some(match class {
-        "AudioPlayer" | "AudioListener" => (NONE, OUT),
-        "AudioEmitter" | "AudioDeviceOutput" | "AudioAnalyzer" => (IN, NONE),
+        "AudioPlayer" | "AudioListener" | "AudioDeviceInput" => (NONE, OUT),
+        "AudioEmitter" | "AudioDeviceOutput" | "AudioAnalyzer" | "AudioSpeechToText"
+        | "VideoDisplay" => (IN, NONE),
         "AudioCompressor" => (&["Input", "Sidechain"], OUT),
         // Measured in Studio 0.748 (GetInputPins / GetOutputPins).
         "AudioChannelMixer" => (

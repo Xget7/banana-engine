@@ -96,6 +96,7 @@ fn get_inset_area(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
 /// selection stays (Inference).
 fn select(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let parent = a.instance(0)?;
+    super::layouts::refresh(lua, None, false);
     let picked = with_world(lua, |w| {
         w.gui.sync_for(&mut w.dom, parent);
         w.gui.first_selectable(&w.dom, parent)

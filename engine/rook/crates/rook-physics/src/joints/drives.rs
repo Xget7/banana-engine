@@ -37,6 +37,54 @@ fn hinge_pose(cf: CFrame) -> Pose {
 }
 
 impl Physics {
+    /// The last step's applied force and torque on the side `body_id` of
+    /// constraint `id`: 0 for Attachment0's part, 1 for Attachment1's, in
+    /// world coordinates. The impulse joint's rows are in its first
+    /// frame's basis, so their linear and angular impulses are rotated by
+    /// that frame. Rapier runs `num_solver_iterations` substeps per 240 Hz
+    /// step and writes the last substep's impulse, so it is scaled by the
+    /// substep count over the step's duration. Inference: Roblox's
+    /// deprecated debug method doesn't document how `bodyId` indexes the
+    /// two bodies; other ids, constraints without a simulated joint, and
+    /// mover constraints report zero. Motor and limit impulses aren't
+    /// included yet.
+    pub fn constraint_debug(&self, id: InstanceId, body_id: i64) -> (glam::Vec3, glam::Vec3) {
+        let Some(side) = (body_id == 0 || body_id == 1).then_some(body_id as usize) else {
+            return (glam::Vec3::ZERO, glam::Vec3::ZERO);
+        };
+        let Some(c) = self.constraints.get(&id) else {
+            return (glam::Vec3::ZERO, glam::Vec3::ZERO);
+        };
+        let Some(joint) = self.world.impulse_joints.get(c.joint) else {
+            return (glam::Vec3::ZERO, glam::Vec3::ZERO);
+        };
+        let Some(body1) = self.world.bodies.get(c.bodies[0]) else {
+            return (glam::Vec3::ZERO, glam::Vec3::ZERO);
+        };
+        let Some(body2) = self.world.bodies.get(c.bodies[1]) else {
+            return (glam::Vec3::ZERO, glam::Vec3::ZERO);
+        };
+        let frame1 = crate::convert::cframe_of(body1.position())
+            * crate::convert::cframe_of(&joint.data.local_frame1);
+        let frame2 = crate::convert::cframe_of(body2.position())
+            * crate::convert::cframe_of(&joint.data.local_frame2);
+        let imp = joint.impulses;
+        let substeps = self.world.integration_parameters.num_solver_iterations as f32;
+        let scale = STEP_HZ as f32 * substeps;
+        let sign = if side == 0 { 1.0 } else { -1.0 };
+        let linear = frame1.rotation * glam::Vec3::new(imp[0], imp[1], imp[2]) * scale;
+        let angular = frame1.rotation * glam::Vec3::new(imp[3], imp[4], imp[5]) * scale;
+        let force = linear * sign;
+        let (frame, body) = if side == 0 {
+            (&frame1, body1)
+        } else {
+            (&frame2, body2)
+        };
+        let lever = frame.position - body.center_of_mass();
+        let torque = lever.cross(force) + angular * sign;
+        (force, torque)
+    }
+
     /// Whether a joint between `b0` and `b1` moves anything in this world:
     /// one side is simulated here. Rapier solves every joint with an awake
     /// kinematic side, so a client following another machine's

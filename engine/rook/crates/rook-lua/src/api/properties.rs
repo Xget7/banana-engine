@@ -10,11 +10,14 @@ use crate::api::methods::characters::spawning;
 use crate::types::color::closest_brick_color;
 
 mod animation;
-mod attachment;
+pub(crate) mod attachment;
 mod clock;
+mod float_curve;
 mod grip;
+mod marker_curve;
 mod mouse;
 mod part;
+mod rotation_curve;
 pub(crate) mod selection;
 mod sound;
 mod text;
@@ -43,6 +46,12 @@ pub(super) fn set_named(
 /// Studio's error for a value the property refuses, which leaves it as it
 /// was.
 pub(crate) fn rejected(w: &World, id: InstanceId, name: &str, value: &Value) -> Option<String> {
+    if let Some(e) = crate::api::methods::custom_logs::parent_rejection(w, id, name, value) {
+        return Some(e);
+    }
+    if name == "Size" && w.dom.is_a(id, "EditableImage") {
+        return Some("Unable to assign property Size. Property is read only".into());
+    }
     if w.dom.is_a(id, "Lighting")
         && let Some(e) = clock::rejected(name, value)
     {
@@ -62,10 +71,58 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     {
         return Some(v);
     }
+    if dom.is_a(id, "FloatCurve")
+        && let Some(v) = float_curve::get(w, id, name)
+    {
+        return Some(v);
+    }
+    if dom.is_a(id, "MarkerCurve")
+        && let Some(v) = marker_curve::get(w, id, name)
+    {
+        return Some(v);
+    }
+    if dom.is_a(id, "RotationCurve")
+        && let Some(v) = rotation_curve::get(w, id, name)
+    {
+        return Some(v);
+    }
     if dom.is_a(id, "Attachment")
         && let Some(v) = attachment::get(w, id, name)
     {
         return Some(v);
+    }
+    if dom.is_a(id, "DragDetector")
+        && let Some(v) = super::methods::world_drag::derived_property(w, id, name)
+    {
+        return Some(v);
+    }
+    if dom.is_a(id, "Motor6D") && matches!(name, "ChildName" | "ParentName") {
+        let part_property = if name == "ChildName" {
+            "Part1"
+        } else {
+            "Part0"
+        };
+        let text = dom
+            .ref_property(id, part_property)
+            .filter(|&p| dom.get(p).is_some() && !dom.is_destroyed(p) && dom.is_a(p, "BasePart"))
+            .map(|p| dom.name(p).to_owned())
+            .unwrap_or_default();
+        return Some(Value::String(text));
+    }
+    if name == "FixedSize" && dom.is_a(id, "EditableMesh") {
+        return Some(Value::Bool(
+            dom.editable_mesh(id)
+                .is_some_and(rook_dom::EditableMesh::fixed_size),
+        ));
+    }
+    if name == "Size"
+        && dom.is_a(id, "EditableImage")
+        && let Some(image) = dom.editable_image(id)
+    {
+        return Some(Value::Vector2(rook_types::Vector2::new(
+            image.width() as f32,
+            image.height() as f32,
+        )));
     }
     if dom.is_a(id, "Tool")
         && let Some(v) = grip::get(w, id, name)
@@ -96,6 +153,14 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         // GuiService.TopbarInset). Approximation: all of it; a server has
         // none.
         // TODO: measure where the CoreScripts' buttons end.
+        "ViewportDisplaySize" | "PreferredTextSize" | "ReducedMotionEnabled"
+            if dom.class_name(id) == "GuiService" =>
+        {
+            crate::styles::conditions::gui_property(w, name)
+        }
+        "IsActive" if dom.is_a(id, "StyleQuery") => {
+            Some(Value::Bool(crate::styles::query_active(w, id)))
+        }
         "TopbarInset" if dom.class_name(id) == "GuiService" => {
             let height = if w.is_client {
                 rook_gui::GUI_INSET
@@ -146,6 +211,23 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         "NearPlaneZ" if dom.class_name(id) == "Camera" => Some(Value::Float32(
             -super::methods::camera::rays::near_plane(w, id),
         )),
+        // Creator Hub: clamped between 1 and 120 degrees. The rays clamp
+        // too, for a value loaded from outside a script.
+        "FieldOfView" if dom.class_name(id) == "Camera" => Some(Value::Float32(
+            dom.float_property(id, "FieldOfView")
+                .unwrap_or(70.0)
+                .clamp(1.0, 120.0),
+        )),
+        // Creator Hub: only the current camera has a real viewport; every
+        // other camera reads 1 by 1 until it becomes the current one.
+        "ViewportSize" if dom.class_name(id) == "Camera" => {
+            let size = dom.vector2_property(id, "ViewportSize").unwrap_or_default();
+            Some(Value::Vector2(if size.x() > 0.0 && size.y() > 0.0 {
+                size
+            } else {
+                rook_types::Vector2::ONE
+            }))
+        }
         "RootPart" | "Torso" if dom.class_name(id) == "Humanoid" => Some(Value::Ref(
             dom.parent(id)
                 .and_then(|model| super::methods::characters::root_part(dom, model))
@@ -226,6 +308,20 @@ pub(crate) fn set(
     name: &str,
     value: &Value,
 ) -> Option<Result<(), DomError>> {
+    if w.dom.is_a(id, "Path2D")
+        && name == "Thickness"
+        && let Some(number) = value.as_number()
+    {
+        return Some(set_named(
+            w,
+            id,
+            name,
+            Value::Float32((number as f32).clamp(0.0, 100.0)),
+        ));
+    }
+    if let Some(done) = crate::api::methods::input_actions::property_set(w, id, name, value) {
+        return Some(done);
+    }
     if w.dom.is_a(id, "Sound") {
         return set_sound(w, id, name, value);
     }
@@ -238,6 +334,16 @@ pub(crate) fn set(
         && let Some(done) = attachment::set(w, id, name, value)
     {
         return Some(done);
+    }
+    if w.dom.is_a(id, "DragDetector")
+        && let Some(done) = super::methods::world_drag::handle_property_set(w, id, name, value)
+    {
+        return Some(done);
+    }
+    // Creator Hub: ChildName and ParentName are derived from Part1/Part0,
+    // so writing either has no effect.
+    if w.dom.is_a(id, "Motor6D") && matches!(name, "ChildName" | "ParentName") {
+        return Some(Ok(()));
     }
     if w.dom.is_a(id, "Tool")
         && let Some(done) = grip::set(w, id, name, value)
@@ -299,6 +405,16 @@ pub(crate) fn set(
             let e = rook_reflection::database().enum_by_name("ScreenInsets")?;
             let value = rook_reflection::enum_item_value(e.id, item)?;
             Some(set_named(w, id, "ScreenInsets", Value::Enum(value)))
+        }
+        // Creator Hub: kept between 1 and 120 degrees.
+        ("FieldOfView", v) if w.dom.class_name(id) == "Camera" => {
+            let v = v.as_number()?;
+            Some(set_named(
+                w,
+                id,
+                "FieldOfView",
+                Value::Float32(v.clamp(1.0, 120.0) as f32),
+            ))
         }
         // A camera's roll lasts until its CameraType changes (observed).
         ("CameraType", v) if w.dom.class_name(id) == "Camera" => {

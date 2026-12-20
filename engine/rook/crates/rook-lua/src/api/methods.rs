@@ -17,30 +17,51 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::threads::dispatch;
 use crate::runtime::world::World;
 
+pub(crate) mod actors;
 pub(crate) mod animation;
+mod asset_service;
 pub(crate) mod audio;
 pub(crate) mod camera;
 pub(crate) mod characters;
+mod chat;
 pub(crate) mod content;
 mod context_actions;
+pub(crate) mod controller;
 pub(crate) mod core;
+pub(crate) mod custom_logs;
+mod data_model;
+mod editable_image;
+mod editable_mesh;
 mod effects;
 mod encoding;
 pub(crate) mod gui;
 mod input;
+pub(crate) mod input_actions;
 pub(crate) mod instances;
 mod lighting;
 pub(crate) mod localization;
 mod materials;
+pub(crate) mod navigation;
+mod network;
 pub(crate) mod physics;
 mod player_scripts;
+pub(crate) mod procedural_models;
 pub(crate) mod prompts;
+mod reflection;
 pub(crate) mod remotes;
+mod replicated_first;
+pub(crate) mod run_service;
+pub(crate) mod script_context;
+mod serialization;
+mod shared_tables;
+pub(crate) mod teleport;
 pub(crate) mod terrain;
 pub(crate) mod tools;
 mod tweens;
+mod unique_ids;
 mod user_settings;
 pub(crate) mod web;
+pub(crate) mod world_drag;
 
 pub(crate) type RawMethod = fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>;
 
@@ -48,7 +69,6 @@ pub(crate) type RawMethod = fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>;
 /// one is documented in `docs/guide/stubs.md` with what will take it over;
 /// a test enforces that.
 const INERT: &[(&str, &str)] = &[
-    ("ContentProvider", "Preload"),
     // Pre-approves an asset for LoadAsset, which doesn't check approvals.
     ("InsertService", "ApproveAssetId"),
     ("InsertService", "ApproveAssetVersionId"),
@@ -57,8 +77,6 @@ const INERT: &[(&str, &str)] = &[
     ("FunctionalTest", "Failed"),
     ("FunctionalTest", "Error"),
     ("FunctionalTest", "Warn"),
-    // Rook draws no default loading screen, so there is none to remove.
-    ("ReplicatedFirst", "RemoveDefaultLoadingScreen"),
     // The legacy camera's pan mode: nothing a script sees changes.
     ("Camera", "SetCameraPanMode"),
 ];
@@ -70,27 +88,49 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             instances::native,
+            asset_service::native,
+            custom_logs::native,
+            controller::native,
             physics::native,
             characters::native,
+            chat::native,
             tools::native,
             camera::native,
             gui::native,
             prompts::native,
             audio::native,
             effects::native,
+            editable_image::native,
+            editable_mesh::native,
             materials::native,
+            navigation::native,
+            network::native,
             lighting::native,
             terrain::native,
+            teleport::native,
             input::native,
+            input_actions::native,
+            context_actions::native,
             player_scripts::native,
             user_settings::native,
             remotes::native,
+            replicated_first::native,
+            run_service::native,
+            script_context::native,
             encoding::native,
             content::native,
             web::native,
             localization::native,
             core::native,
+            data_model::native,
+            actors::native,
             animation::native,
+            shared_tables::native,
+            serialization::native,
+            unique_ids::native,
+            procedural_models::native,
+            reflection::native,
+            world_drag::native,
         ],
         owner,
         name,

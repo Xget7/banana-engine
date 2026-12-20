@@ -310,6 +310,23 @@ impl Gui {
                 self.in_world
                     .extend(found.filter(|&id| world::is_world_gui(dom, id)));
             }
+            if let Change::Property { id, .. } = change
+                && draw::is_image(dom, *id)
+            {
+                self.images.refresh_refs(dom, *id);
+            }
+            if let Change::Destroying(id) = change
+                && draw::is_image(dom, *id)
+            {
+                self.images.forget(*id);
+            }
+            if let Change::Reparented { subtree, .. } = change {
+                for &id in subtree {
+                    if draw::is_image(dom, id) {
+                        self.images.refresh_refs(dom, id);
+                    }
+                }
+            }
             // While the screen is stale, every tree lays out whole but
             // those a read laid out since, whose changes are kept.
             if !self.stale || !self.fresh.is_empty() {

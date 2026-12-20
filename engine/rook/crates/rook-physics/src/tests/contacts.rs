@@ -5,7 +5,7 @@ use glam::Vec3;
 use rook_dom::{Dom, InstanceId};
 use rook_types::{CFrame, CustomPhysicalProperties, PhysicalProperties, Value};
 
-use super::{block, floor, part, part_of, position, set};
+use super::{block, child, floor, part, part_of, position, set};
 use crate::Physics;
 use crate::contacts::Touch;
 use crate::contacts::groups::{CollisionGroups, GroupError};
@@ -211,6 +211,30 @@ fn collision_groups_follow_studio() {
     g.write(&mut dom).unwrap();
     assert_eq!(CollisionGroups::read(&dom), g);
     assert!(dom.binary_property(ws, "CollisionGroupData").is_some());
+}
+
+#[test]
+fn collision_groups_live_on_each_world_root() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let storage = dom.get_service("ReplicatedStorage").unwrap();
+    let wm = child(&mut dom, "WorldModel", storage, &[]);
+    let mut ws_groups = CollisionGroups::read_world(&dom, ws);
+    ws_groups.register("A").unwrap();
+    ws_groups.write_world(&mut dom, ws).unwrap();
+    let mut wm_groups = CollisionGroups::read_world(&dom, wm);
+    wm_groups.register("B").unwrap();
+    wm_groups.set_collidable("B", "Default", false).unwrap();
+    wm_groups.write_world(&mut dom, wm).unwrap();
+    assert_eq!(CollisionGroups::read_world(&dom, ws), ws_groups);
+    assert_eq!(CollisionGroups::read_world(&dom, wm), wm_groups);
+    assert_eq!(CollisionGroups::read(&dom), ws_groups);
+    assert_ne!(ws_groups, wm_groups);
+    // Registering Default is denied; renaming validates both names.
+    assert_eq!(ws_groups.register("Default"), Err(GroupError::Default));
+    assert_eq!(ws_groups.rename("", "A"), Err(GroupError::EmptyName));
+    ws_groups.rename("Missing", "NewName").unwrap();
+    assert_eq!(ws_groups.rename("A", ""), Err(GroupError::EmptyName));
 }
 
 fn touches_of(touches: &[Touch], began: bool) -> usize {

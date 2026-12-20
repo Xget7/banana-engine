@@ -1,4 +1,4 @@
-use rook_types::{Material, MeshType, Value, Vector3};
+use rook_types::{Color3, Content, Material, MeshType, NormalId, Value, Vector3};
 
 use super::*;
 use crate::content::pending::Settled;
@@ -223,4 +223,192 @@ fn an_r6_head_whose_file_mesh_fails_draws_the_classic_head() {
     assert_eq!(drawn.transparency, 0.0);
     // With no face Decal, it wears the default face too.
     assert!(decals::default_face(&dom, head, &drawn).is_some());
+}
+
+/// A part with a Decal on it that `setup` configures, and the image layers
+/// the scene draws for it, with `seeded` URLs taken as loaded images.
+fn decal_layers(
+    setup: impl FnOnce(&mut Dom, InstanceId, InstanceId),
+    seeded: &[(&str, [u8; 32])],
+) -> Vec<PartInstance> {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let part = dom.create_by_name("Part").unwrap();
+    dom.set_parent(part, Some(ws)).unwrap();
+    let decal = dom.create_by_name("Decal").unwrap();
+    dom.set_parent(decal, Some(part)).unwrap();
+    setup(&mut dom, part, decal);
+    let resolver = Arc::new(Resolver::new(rook_content::Config::empty()));
+    let mut cache = SceneCache::new(&dom, Floors::default(), resolver, Vec3::ZERO);
+    for (url, hash) in seeded {
+        let key = (ContentRef::parse(url).unwrap(), Want::Texture(0));
+        cache.files.loaded_for_test(key, *hash);
+    }
+    cache
+        .part(&dom, part)
+        .unwrap()
+        .images
+        .into_iter()
+        .map(|(layer, _)| layer)
+        .collect()
+}
+
+/// What a Decal's image layer carries: its image, where it goes and how it
+/// shades.
+fn image_of(layer: &PartInstance) -> (ImageHash, ImagePlacement, i32, bool) {
+    let Layer::Image {
+        image,
+        placement,
+        z,
+        on_transparent,
+    } = layer.layer
+    else {
+        panic!("not an image: {:?}", layer.layer);
+    };
+    (image, placement, z, on_transparent)
+}
+
+/// A Decal draws its `TextureContent` on its face, tinted by `Color3`,
+/// faded by `Transparency`, ordered by `ZIndex`, and on a see-through part
+/// sorted with it.
+#[test]
+fn a_decal_layers_its_image_with_its_properties() {
+    let url = "rbxassetid://171";
+    let layers = decal_layers(
+        |dom, _, decal| {
+            dom.set_property_by_name(
+                decal,
+                "TextureContent",
+                Value::Content(Content::from_uri(url.to_owned())),
+            )
+            .unwrap();
+            dom.set_property_by_name(decal, "Face", Value::Enum(NormalId::Top as u32))
+                .unwrap();
+            dom.set_property_by_name(
+                decal,
+                "Color3",
+                Value::Color3(Color3::new(0.5, 0.25, 0.125)),
+            )
+            .unwrap();
+            dom.set_property_by_name(decal, "Transparency", Value::Float32(0.25))
+                .unwrap();
+            dom.set_property_by_name(decal, "ZIndex", Value::Int32(4))
+                .unwrap();
+        },
+        &[(url, [9; 32])],
+    );
+    assert_eq!(layers.len(), 1);
+    assert_eq!(
+        image_of(&layers[0]),
+        (
+            ImageHash([9; 32]),
+            ImagePlacement::Face(NormalId::Top),
+            4,
+            false
+        )
+    );
+    assert_eq!(layers[0].color, [0.5, 0.25, 0.125]);
+    assert_eq!(layers[0].transparency, 0.25);
+
+    let layers = decal_layers(
+        |dom, part, decal| {
+            dom.set_property_by_name(
+                decal,
+                "TextureContent",
+                Value::Content(Content::from_uri(url.to_owned())),
+            )
+            .unwrap();
+            dom.set_property_by_name(part, "Transparency", Value::Float32(0.5))
+                .unwrap();
+            dom.set_property_by_name(decal, "LocalTransparencyModifier", Value::Float32(0.5))
+                .unwrap();
+        },
+        &[(url, [9; 32])],
+    );
+    assert!(image_of(&layers[0]).3, "on a see-through part");
+    assert_eq!(layers[0].transparency, 0.5);
+}
+
+/// A Decal with no face draws on the Front, and one with a face the enum no
+/// longer has does too.
+#[test]
+fn a_decal_without_a_face_draws_on_the_front() {
+    for face in [None, Some(7)] {
+        let layers = decal_layers(
+            |dom, _, decal| {
+                dom.set_property_by_name(
+                    decal,
+                    "TextureContent",
+                    Value::Content(Content::from_uri("rbxassetid://172".to_owned())),
+                )
+                .unwrap();
+                if let Some(face) = face {
+                    dom.set_property_by_name(decal, "Face", Value::Enum(face))
+                        .unwrap();
+                }
+            },
+            &[("rbxassetid://172", [10; 32])],
+        );
+        assert_eq!(
+            image_of(&layers[0]).1,
+            ImagePlacement::Face(NormalId::Front)
+        );
+    }
+}
+
+/// A Decal draws the image in `ColorMapContent` when `TextureContent` has
+/// none (creator-docs: the applied image texture is determined by
+/// `ColorMapContent`), and `TextureContent` wins when both are set.
+#[test]
+fn a_decal_draws_its_color_map_content() {
+    let (texture, color_map) = ("rbxassetid://173", "rbxassetid://174");
+    let layers = decal_layers(
+        |dom, _, decal| {
+            dom.set_property_by_name(
+                decal,
+                "ColorMapContent",
+                Value::Content(Content::from_uri(color_map.to_owned())),
+            )
+            .unwrap();
+        },
+        &[(color_map, [11; 32])],
+    );
+    assert_eq!(layers.len(), 1);
+    assert_eq!(image_of(&layers[0]).0, ImageHash([11; 32]));
+
+    let layers = decal_layers(
+        |dom, _, decal| {
+            dom.set_property_by_name(
+                decal,
+                "TextureContent",
+                Value::Content(Content::from_uri(texture.to_owned())),
+            )
+            .unwrap();
+            dom.set_property_by_name(
+                decal,
+                "ColorMapContent",
+                Value::Content(Content::from_uri(color_map.to_owned())),
+            )
+            .unwrap();
+        },
+        &[(texture, [12; 32]), (color_map, [11; 32])],
+    );
+    assert_eq!(image_of(&layers[0]).0, ImageHash([12; 32]));
+}
+
+/// A Decal whose image isn't loaded draws nothing.
+#[test]
+fn a_decal_without_its_image_draws_nothing() {
+    let layers = decal_layers(
+        |dom, _, decal| {
+            dom.set_property_by_name(
+                decal,
+                "TextureContent",
+                Value::Content(Content::from_uri("rbxassetid://175".to_owned())),
+            )
+            .unwrap();
+        },
+        &[],
+    );
+    assert!(layers.is_empty());
 }

@@ -519,3 +519,130 @@ fn a_constraint_that_holds_nothing_is_not_reread() {
     let rope_end = position(&dom, weight) - Vec3::new(4.0, 999.5, 0.0);
     assert!(rope_end.length() < 7.05, "{rope_end}");
 }
+
+/// Constraint:GetDebugAppliedForce/GetDebugAppliedTorque report the last
+/// step's supporting impulse in world coordinates: the part on the other
+/// side of the attachment carries its weight, and a bar held by two ball
+/// sockets has opposite torques at its two ends.
+#[test]
+fn debug_applied_force_and_torque_follow_the_supporting_impulses() {
+    let mut dom = Dom::new();
+    let base = part(
+        &mut dom,
+        Vec3::new(0.0, 1000.0, 0.0),
+        Vec3::splat(2.0),
+        true,
+    );
+    set(&mut dom, base, "CanCollide", Value::Bool(false));
+    let free = block(&mut dom, Vec3::new(0.0, 1000.0, 0.0), false);
+    set(&mut dom, free, "CanCollide", Value::Bool(false));
+    let a0 = child(&mut dom, "Attachment", base, &[]);
+    let a1 = child(&mut dom, "Attachment", free, &[]);
+    let hinge = child(
+        &mut dom,
+        "HingeConstraint",
+        base,
+        &[
+            ("Attachment0", Value::Ref(Some(a0.to_ref()))),
+            ("Attachment1", Value::Ref(Some(a1.to_ref()))),
+        ],
+    );
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.2);
+    let weight = 5.6 * 196.2;
+    let (f0, t0) = physics.constraint_debug(hinge, 0);
+    let (f1, t1) = physics.constraint_debug(hinge, 1);
+    assert!(
+        (f1 - Vec3::new(0.0, weight, 0.0)).length() < weight * 0.08,
+        "free side force {f1:?}"
+    );
+    assert!(
+        (f0 + Vec3::new(0.0, weight, 0.0)).length() < weight * 0.08,
+        "anchor side force {f0:?}"
+    );
+    assert!(t0.length() < weight * 0.1, "anchor torque {t0:?}");
+    assert!(t1.length() < weight * 0.1, "free torque {t1:?}");
+    assert_eq!(physics.constraint_debug(hinge, 2), (Vec3::ZERO, Vec3::ZERO));
+
+    // A 4x1x1 plastic bar (mass 2.8) held horizontally at x = 2 by two
+    // ball sockets at its ends: each end carries half the weight at a
+    // lever arm of 2 studs, so each torque is 2 * (weight / 2) = weight,
+    // with opposite signs about Z.
+    let mut dom = Dom::new();
+    let base = part(
+        &mut dom,
+        Vec3::new(0.0, 1000.0, 0.0),
+        Vec3::splat(2.0),
+        true,
+    );
+    set(&mut dom, base, "CanCollide", Value::Bool(false));
+    let bar = part(
+        &mut dom,
+        Vec3::new(2.0, 1000.0, 0.0),
+        Vec3::new(4.0, 1.0, 1.0),
+        false,
+    );
+    set(&mut dom, bar, "CanCollide", Value::Bool(false));
+    let left0 = child(
+        &mut dom,
+        "Attachment",
+        base,
+        &[(
+            "CFrame",
+            Value::CFrame(CFrame::from_position(Vec3::new(0.0, 0.0, 0.0))),
+        )],
+    );
+    let left1 = child(
+        &mut dom,
+        "Attachment",
+        bar,
+        &[(
+            "CFrame",
+            Value::CFrame(CFrame::from_position(Vec3::new(-2.0, 0.0, 0.0))),
+        )],
+    );
+    let right0 = child(
+        &mut dom,
+        "Attachment",
+        base,
+        &[(
+            "CFrame",
+            Value::CFrame(CFrame::from_position(Vec3::new(4.0, 0.0, 0.0))),
+        )],
+    );
+    let right1 = child(
+        &mut dom,
+        "Attachment",
+        bar,
+        &[(
+            "CFrame",
+            Value::CFrame(CFrame::from_position(Vec3::new(2.0, 0.0, 0.0))),
+        )],
+    );
+    let mk = |dom: &mut Dom, a0: InstanceId, a1: InstanceId| {
+        child(
+            dom,
+            "BallSocketConstraint",
+            base,
+            &[
+                ("Attachment0", Value::Ref(Some(a0.to_ref()))),
+                ("Attachment1", Value::Ref(Some(a1.to_ref()))),
+            ],
+        )
+    };
+    let left = mk(&mut dom, left0, left1);
+    let right = mk(&mut dom, right0, right1);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.2);
+    let (_, tl) = physics.constraint_debug(left, 1);
+    let (_, tr) = physics.constraint_debug(right, 1);
+    let expected = 2.8 * 196.2;
+    assert!(
+        (tl.z + expected).abs() < expected * 0.15,
+        "left torque {tl:?}"
+    );
+    assert!(
+        (tr.z - expected).abs() < expected * 0.15,
+        "right torque {tr:?}"
+    );
+}

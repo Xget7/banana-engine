@@ -33,23 +33,39 @@ fn compile(lua: &Lua, id: InstanceId, env: Table) -> mlua::Result<Function> {
     if came_compiled.as_ref().is_some_and(|c| c.core) {
         core_envs(lua)?.raw_set(env.clone(), true)?;
     }
+    let covered = with_world(lua, |w| w.coverage.covers(&w.dom, id));
     let source = came_compiled.is_none().then(|| source_of(lua, id));
     let code = match (&came_compiled, &source) {
         (Some(compiled), _) => Some(compiled.code.clone()),
-        (None, Some(source)) => bytecode::of(source),
+        (None, Some(source)) => {
+            if covered {
+                bytecode::of_covered(source, 1)
+            } else {
+                bytecode::of(source)
+            }
+        }
         (None, None) => None,
     };
     let name = format!("={name}");
-    match &code {
+    let func = match &code {
         Some(code) => bytecode::load(lua, code, &name, env),
         // It doesn't compile: the text reports why.
-        None => lua
-            .load(source.unwrap_or_default())
-            .set_compiler(bytecode::compiler())
-            .set_name(name)
-            .set_environment(env)
-            .into_function(),
+        None => {
+            let mut compiler = bytecode::compiler();
+            if covered {
+                compiler = compiler.set_optimization_level(0).set_coverage_level(1);
+            }
+            lua.load(source.unwrap_or_default())
+                .set_compiler(compiler)
+                .set_name(name)
+                .set_environment(env)
+                .into_function()
+        }
+    }?;
+    if covered && came_compiled.is_none() {
+        with_world(lua, |w| w.coverage.track(id, func.clone()));
     }
+    Ok(func)
 }
 
 /// The environments of scripts that came compiled: Roblox's own, which
@@ -319,7 +335,7 @@ fn run_in(lua: &Lua, chunk_name: &str, source: &str, env: Table) -> mlua::Result
 
 /// The script whose code called into the engine: the `script` global of the
 /// nearest frame that isn't Rook's own Luau or a native function.
-fn calling_script(lua: &Lua) -> Option<InstanceId> {
+pub(crate) fn calling_script(lua: &Lua) -> Option<InstanceId> {
     for level in 0.. {
         let frame = lua.inspect_stack(level, |d| {
             let rook = d
@@ -494,6 +510,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
                 thread,
                 args: vec![LuaValue::Boolean(ok), result],
                 wait: WaitKind::None,
+                epoch: None,
             };
             with_world(lua, |w| w.scheduler.defer(job));
         }

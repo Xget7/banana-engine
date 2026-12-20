@@ -5,6 +5,8 @@
 //! Knows nothing of Lua: [`Track::advance`] returns the events to fire.
 
 use rook_dom::InstanceId;
+use rook_types::Value;
+use rustc_hash::FxHashMap;
 
 use super::ClipKey;
 use super::clip::Clip;
@@ -55,6 +57,8 @@ pub(crate) struct Track {
     pub(crate) animator: InstanceId,
     /// The Animation it was loaded from (`AnimationTrack.Animation`).
     pub(crate) animation: InstanceId,
+    /// The Animation's id when loaded, which `GetTrackByAnimationId` matches.
+    pub(crate) animation_id: String,
     pub(crate) clip: Option<ClipKey>,
     /// `Looped` and `Priority` a script set; until then the clip's.
     pub(crate) looped: Option<bool>,
@@ -68,13 +72,23 @@ pub(crate) struct Track {
     weight: Fade,
     /// The fade `Play` was given, which an unlooped end fades out over.
     play_fade: f64,
+    /// Values a script set with `SetParameter`, read back by
+    /// `GetParameter`. Nothing consumes them: Rook reads KeyframeSequences,
+    /// never an animation graph (docs/behavior/characters/animation.md#tracks).
+    parameters: FxHashMap<String, Value>,
 }
 
 impl Track {
-    pub(crate) fn new(animator: InstanceId, animation: InstanceId, clip: Option<ClipKey>) -> Self {
+    pub(crate) fn new(
+        animator: InstanceId,
+        animation: InstanceId,
+        animation_id: String,
+        clip: Option<ClipKey>,
+    ) -> Self {
         Self {
             animator,
             animation,
+            animation_id,
             clip,
             looped: None,
             priority: None,
@@ -89,6 +103,7 @@ impl Track {
                 elapsed: 0.0,
             },
             play_fade: DEFAULT_FADE,
+            parameters: FxHashMap::default(),
         }
     }
 
@@ -153,6 +168,25 @@ impl Track {
 
     pub(crate) fn adjust_weight(&mut self, weight: f64, fade: f64) {
         self.fade_to(weight, fade);
+    }
+
+    /// `GetParameter(key)`: the value last set, or none.
+    pub(crate) fn parameter(&self, key: &str) -> Option<&Value> {
+        self.parameters.get(key)
+    }
+
+    /// `SetParameter(key, value)`: none clears the key. A value set before
+    /// an animation graph loads is kept for when it does (creator-docs
+    /// AnimationTrack:SetParameter).
+    pub(crate) fn set_parameter(&mut self, key: String, value: Option<Value>) {
+        match value {
+            Some(value) => {
+                self.parameters.insert(key, value);
+            }
+            None => {
+                self.parameters.remove(&key);
+            }
+        }
     }
 
     /// Set `TimePosition`, kept within the clip (Inference).

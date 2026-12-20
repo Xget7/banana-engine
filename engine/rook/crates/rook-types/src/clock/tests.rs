@@ -100,3 +100,58 @@ fn moon_is_the_sun_half_a_day_on() {
     let midnight_moon = moon_direction(sun_direction(Clock::MIDNIGHT, 41.733));
     assert!(noon.distance(midnight_moon) < 1e-5);
 }
+
+#[test]
+fn the_day_wraps_at_its_ends() {
+    for (seconds, read) in [
+        (-86_401, "23:59:59"),
+        (-86_400, "00:00:00"),
+        (-1, "23:59:59"),
+        (0, "00:00:00"),
+        (86_399, "23:59:59"),
+        (86_400, "00:00:00"),
+        (86_401, "00:00:01"),
+        (200_000, "07:33:20"),
+    ] {
+        assert_eq!(Clock::from_seconds(seconds).to_string(), read, "{seconds}");
+    }
+    for (minutes, read) in [
+        (1439.999, "23:59:59"),
+        (1440.0, "00:00:00"),
+        (1440.001, "00:00:00"),
+        (-0.001, "00:00:00"),
+        (-0.02, "23:59:59"),
+        (-1440.0, "00:00:00"),
+    ] {
+        assert_eq!(Clock::from_minutes(minutes).to_string(), read, "{minutes}");
+    }
+}
+
+#[test]
+fn directions_follow_the_circle() {
+    for (hours, expected) in [
+        (0.0, Vec3::new(0.0, -1.0, 0.0)),
+        (6.0, Vec3::new(1.0, 0.0, 0.0)),
+        (12.0, Vec3::new(0.0, 1.0, 0.0)),
+        (18.0, Vec3::new(-1.0, 0.0, 0.0)),
+    ] {
+        let d = sun_direction(Clock::from_hours(hours), 23.5);
+        assert!(d.distance(expected) < 1e-5, "{hours}: {d}");
+    }
+    for hours in [0.0, 5.5, 13.25, 23.99] {
+        let clock = Clock::from_hours(hours);
+        let later = Clock::from_seconds(i64::from(clock.seconds()) + 12 * 3600);
+        for latitude in [0.0, 23.5, 41.733, -30.0, 90.0, 1e9] {
+            let sun = sun_direction(clock, latitude);
+            assert!(
+                (sun.length() - 1.0).abs() < 1e-4,
+                "{hours} {latitude}: {sun}"
+            );
+            let moon = moon_direction(sun);
+            assert!(
+                moon.distance(sun_direction(later, latitude)) < 1e-4,
+                "{hours} {latitude}: {moon}"
+            );
+        }
+    }
+}

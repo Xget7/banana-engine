@@ -1,0 +1,624 @@
+use crate::tests::*;
+
+fn normalize(lines: Vec<String>) -> Vec<String> {
+    lines
+        .into_iter()
+        .map(|line| match line.rfind(" in ") {
+            Some(at) if line.ends_with("ms") => format!("{} in Xms", &line[..at]),
+            _ => line,
+        })
+        .collect()
+}
+
+#[track_caller]
+fn expect_tests(source: &str, frames: u32, lines: &[&str]) {
+    let out = normalize(run(source, frames));
+    assert_eq!(out, lines, "\nsource:\n{source}");
+}
+
+#[test]
+fn test_service_registers_lists_and_runs() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        print(ts.ClassName, ts.Enabled, ts.TestCount)
+        local a = ts:RegisterTest("adds", function(test)
+            test:Check(1 + 1, 2)
+            test:Check("a", "b", "letters differ")
+        end)
+        print(a.ClassName, a.TestName, a.SuiteName, a.TimeoutSec, a.TestId)
+        local suite = ts:RegisterSuite("Math", { Tags = { "math" }, TimeoutSec = 10 })
+        print(suite.ClassName, suite.SuiteName, suite.TimeoutSec, table.concat(suite:GetTestTags(), ","))
+        local b = suite:RegisterTest("multiplies", function(test)
+            test:Check(2 * 3, 6)
+        end)
+        print(b.SuiteName, b.TimeoutSec, table.concat(b:GetTestTags(), ","))
+        print(ts.TestCount, #ts:ListTests())
+        local result = ts:RunTestsAsync()
+        print(result.ClassName, result.Status.Name, result.Total, result.Passed, result.Failed, result.Skipped)
+        for _, r in result:GetTests() do
+            print(r.TestId, r.Status.Name, r.PassedChecks, r.FailedChecks, r.UncaughtError == "")
+            for _, f in r:GetFailures() do
+                print(f.Message, f.Matcher, f:GetActual(), f:GetExpected(), f.Line > 0, f.StackTrace == "")
+              end
+        end
+        print(ts.TestCount)
+        "#,
+        60,
+        &[
+            "TestService true 0",
+            "TestCase adds Default 30 Default/adds",
+            "TestSuite Math 10 math",
+            "Math 10 math",
+            "2 2",
+            "1 passed, 1 failed, 0 skipped (2 total) in Xms",
+            "Default/adds: letters differ",
+            "TestRunResult Fail 2 1 1 0",
+            "Default/adds Fail 1 1 true",
+            "letters differ equal a b true true",
+            "Math/multiplies Pass 1 0 true",
+            "2",
+        ],
+    );
+}
+
+#[test]
+fn test_service_propagates_skip_require_and_errors() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("skips", function(test, ctx) ctx:Skip("not here") end)
+        ts:RegisterTest("requires", function(test)
+            test:Require(1, 2, "must match")
+            test:Check(true, true)
+        end)
+        ts:RegisterTest("throws", function(test) error("boom", 0) end)
+        ts:RegisterTest("after", function(test) test:Check(1, 1) end)
+        local result = ts:RunTestsAsync()
+        print(result.Status.Name, result.Passed, result.Failed, result.Skipped, result.Total)
+        for _, r in result:GetTests() do
+            print(r.TestName, r.Status.Name, r.UncaughtError == "", r.UncaughtError:find("boom") ~= nil, r.PassedChecks, r.FailedChecks)
+        end
+        "#,
+        60,
+        &[
+            "1 passed, 2 failed, 1 skipped (4 total) in Xms",
+            "Default/requires: must match",
+            "Default/throws: boom",
+            "Fail 1 2 1 4",
+            "skips Skipped true false 0 0",
+            "requires Fail true false 0 1",
+            "throws Fail false true 0 0",
+            "after Pass true false 1 0",
+        ],
+    );
+}
+
+#[test]
+fn test_service_filters_a_run() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local suite = ts:RegisterSuite("Door", { Tags = { "gameplay" } })
+        suite:RegisterTest("opens", function() end, { Tags = { "slow" } })
+        ts:RegisterTest("other", function() end)
+        local function run_filter(filter)
+            local result = ts:RunTestsAsync(filter)
+            return result.Total, result.Status.Name
+        end
+        print(run_filter({ Suite = "Door" }))
+        print(run_filter({ IncludeTags = { "slow" } }))
+        print(run_filter({ NamePattern = "the" }))
+        print(run_filter({ TestId = "Default/other" }))
+        print(run_filter({ Suite = "Nope" }))
+        print(run_filter({ IncludeTags = { "gameplay" }, NamePattern = "open" }))
+        "#,
+        60,
+        &[
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "1 Pass",
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "1 Pass",
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "1 Pass",
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "1 Pass",
+            "0 passed, 0 failed, 0 skipped (0 total) in Xms",
+            "0 NoTests",
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "1 Pass",
+        ],
+    );
+}
+
+#[test]
+fn test_service_validates_registration_and_filters() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local function report(label, fn)
+            local ok, err = pcall(fn)
+            print(label, ok, err)
+        end
+        report("empty suite", function() ts:RegisterSuite("") end)
+        report("bad tags", function() ts:RegisterSuite("S", { Tags = { 1 } }) end)
+        report("dict tags", function() ts:RegisterSuite("S", { Tags = { A = "a" } }) end)
+        report("bad timeout", function() ts:RegisterSuite("S", { TimeoutSec = -1 }) end)
+        report("string timeout", function() ts:RegisterSuite("S", { TimeoutSec = "10" }) end)
+        report("empty test", function() ts:RegisterTest("", function() end) end)
+        report("missing callback", function() ts:RegisterTest("t") end)
+        report("bad callback", function() ts:RegisterTest("t", 1) end)
+        ts:RegisterTest("dup", function() end)
+        report("duplicate", function() ts:RegisterTest("dup", function() end) end)
+        report("unknown filter", function() ts:RunTestsAsync({ Nope = 1 }) end)
+        report("empty suite filter", function() ts:RunTestsAsync({ Suite = "" }) end)
+        report("empty tags filter", function() ts:RunTestsAsync({ IncludeTags = {} }) end)
+        report("bad tags filter", function() ts:RunTestsAsync({ IncludeTags = { 1 } }) end)
+        report("bad test id filter", function() ts:RunTestsAsync({ TestId = 5 }) end)
+        report("filter not a table", function() ts:RunTestsAsync("x") end)
+        "#,
+        60,
+        &[
+            "empty suite false suiteName must not be empty",
+            "bad tags false Tags must be an array of strings",
+            "dict tags false Tags must be an array of strings",
+            "bad timeout false TimeoutSec must be a number from 0 to 86400",
+            "string timeout false TimeoutSec must be a number from 0 to 86400",
+            "empty test false testName must not be empty",
+            "missing callback false Argument 2 missing or nil",
+            "bad callback false invalid argument #2 to 'RegisterTest' (function expected, got number)",
+            "duplicate false A test named dup is already registered in suite Default",
+            "unknown filter false Unknown field Nope in the run filter",
+            "empty suite filter false Suite must not be empty",
+            "empty tags filter false IncludeTags must not be empty",
+            "bad tags filter false Tags must be an array of strings",
+            "bad test id filter false Expected a string",
+            "filter not a table false invalid argument #1 to 'RunTestsAsync' (table expected, got string)",
+        ],
+    );
+}
+
+#[test]
+fn test_service_suite_reuse_and_reset() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local suite = ts:RegisterSuite("Door", { Tags = { "a", "b" }, TimeoutSec = 5 })
+        local again = ts:RegisterSuite("Door")
+        print(suite == again)
+        local ok, err = pcall(function()
+            ts:RegisterSuite("Door", { Tags = { "b", "a" }, TimeoutSec = 5 })
+        end)
+        print(ok)
+        ok, err = pcall(function() ts:RegisterSuite("Door", { Tags = { "a" } }) end)
+        print(ok, err)
+        ts:RegisterTest("kept", function() end)
+        ts:ResetTestRegistry()
+        print(#ts:ListTests(), ts.TestCount)
+        local held = suite:RegisterTest("after reset", function(test) test:Check(1, 1) end)
+        print(held.SuiteName, #ts:ListTests())
+        local fresh = ts:RegisterSuite("Door")
+        print(fresh ~= suite, fresh.SuiteName)
+        local result = ts:RunTestsAsync({ Suite = "Door" })
+        print(result.Total, result.Passed)
+        "#,
+        60,
+        &[
+            "true",
+            "true",
+            "false A suite named Door is already registered with different options",
+            "0 0",
+            "Door 1",
+            "true Door",
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "1 1",
+        ],
+    );
+}
+
+#[test]
+fn test_service_times_out_a_yielding_test() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("hangs", function(test) task.wait(1) end, { TimeoutSec = 0.05 })
+        ts:RegisterTest("next", function(test) test:Check(true, true) end)
+        ts:RegisterTest("no timeout", function(test)
+            task.wait(0.1)
+            test:Check(1, 1)
+        end, { TimeoutSec = 0 })
+        local result = ts:RunTestsAsync()
+        print(result.Status.Name, result.Failed, result.Passed)
+        local hung = result:GetTests()[1]
+        print(hung.Status.Name, hung.UncaughtError)
+        print(result:GetTests()[2].Status.Name, result:GetTests()[3].Status.Name)
+        "#,
+        60,
+        &[
+            "2 passed, 1 failed, 0 skipped (3 total) in Xms",
+            "Default/hangs: Test timed out after 0.05 seconds",
+            "Fail 1 2",
+            "TimedOut Test timed out after 0.05 seconds",
+            "Pass Pass",
+        ],
+    );
+}
+
+#[test]
+fn test_service_registries_are_isolated_between_runtimes() {
+    let source = r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("one", function() end)
+        print(#ts:ListTests())
+    "#;
+    expect_tests(source, 1, &["1"]);
+    expect_tests(source, 1, &["1"]);
+}
+
+#[test]
+fn test_service_failure_source_is_the_running_script() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let ws = rt.world_mut().dom.get_service("Workspace").unwrap();
+    let script = rt.world_mut().dom.create_by_name("Script").unwrap();
+    rt.world_mut()
+        .dom
+        .set_name(script, "TestRunner".to_owned())
+        .unwrap();
+    rt.world_mut().dom.set_parent(script, Some(ws)).unwrap();
+    let source = r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("fails", function(test) test:Check(1, 2, "nope") end)
+        local result = ts:RunTestsAsync()
+        local failure = result:GetTests()[1]:GetFailures()[1]
+        print(failure:GetSource() == script, failure.Line > 0)
+    "#;
+    rt.world_mut()
+        .dom
+        .set_property_by_name(script, "Source", rook_types::Value::String(source.into()))
+        .unwrap();
+    assert!(rt.run_script(script));
+    for _ in 0..10 {
+        step(&rt);
+    }
+    let log: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert!(log.contains(&"true true".to_owned()), "{log:?}");
+}
+
+#[test]
+fn test_service_refuses_a_second_run_and_a_reset_during_a_run() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("reenters", function(test)
+            local ok, err = pcall(function() ts:RunTestsAsync() end)
+            print(ok, err)
+            local ok2, err2 = pcall(function() ts:ResetTestRegistry() end)
+            print(ok2, err2)
+            test:Check(true, true)
+        end)
+        local result = ts:RunTestsAsync()
+        print(result.Status.Name, result.Passed, result.Failed)
+        local failure = result:GetTests()[1]:GetFailures()[1]
+        print(failure)
+        "#,
+        60,
+        &[
+            "false A test run is already in progress",
+            "false Cannot reset the test registry while a test run is in progress",
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "Pass 1 0",
+            "nil",
+        ],
+    );
+}
+
+#[test]
+fn test_failure_values_are_converted_for_display() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("display", function(test)
+            test:Check({ 1, "a", extra = true }, {})
+            test:Check({ x = 2, y = { z = 1 } }, {})
+            local cyclic = {}
+            cyclic.self = cyclic
+            test:Check(cyclic, {})
+            test:Check(coroutine.running(), 1)
+            test:Check(workspace, Instance.new("Part"))
+        end)
+        local r = ts:RunTestsAsync():GetTests()[1]
+        local failures = r:GetFailures()
+        local array = failures[1]:GetActual()
+        print(#array, array[1], array[2], array.extra)
+        local dictionary = failures[2]:GetActual()
+        local keys = {}
+        for k in dictionary do table.insert(keys, k) end
+        table.sort(keys)
+        print(table.concat(keys, ","), dictionary.x, dictionary.y.z)
+        print(failures[3]:GetActual().self)
+        print(failures[4]:GetActual())
+        print(failures[5]:GetActual() == workspace, failures[5]:GetExpected() == workspace)
+        "#,
+        60,
+        &[
+            "0 passed, 1 failed, 0 skipped (1 total) in Xms",
+            "Default/display: Values are not equal",
+            "2 1 a nil",
+            "x,y 2 1",
+            "<table>",
+            "nil",
+            "true false",
+        ],
+    );
+}
+
+#[test]
+fn test_uncaught_errors_are_reported_and_skip_reason_is_not_a_member() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("table", function() error({}) end)
+        ts:RegisterTest("empty", function() error("", 0) end)
+        ts:RegisterTest("number", function() error(42, 0) end)
+        ts:RegisterTest("skips", function(test, ctx) ctx:Skip("why") end)
+        local result = ts:RunTestsAsync()
+        for _, r in result:GetTests() do
+            print(r.TestName, r.Status.Name, r.UncaughtError)
+        end
+        local skipped = result:GetTests()[4]
+        local ok, err = pcall(function() return skipped.SkipReason end)
+        print(ok, err:find("SkipReason") ~= nil)
+        "#,
+        60,
+        &[
+            "0 passed, 3 failed, 1 skipped (4 total) in Xms",
+            "Default/table: An error occurred while running the test",
+            "Default/empty: An error occurred while running the test",
+            "Default/number: 42",
+            "table Fail An error occurred while running the test",
+            "empty Fail An error occurred while running the test",
+            "number Fail 42",
+            "skips Skipped ",
+            "false true",
+        ],
+    );
+}
+
+#[test]
+fn test_result_counts_all_failed_checks_but_keeps_the_first_thousand() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("many", function(test)
+            for i = 1, 1001 do
+                test:Check(0, 1)
+            end
+        end)
+        local r = ts:RunTestsAsync():GetTests()[1]
+        print(r.FailedChecks, r.PassedChecks, #r:GetFailures())
+        "#,
+        60,
+        &[
+            "0 passed, 1 failed, 0 skipped (1 total) in Xms",
+            "Default/many: Values are not equal",
+            "1001 0 1000",
+        ],
+    );
+}
+
+#[test]
+fn test_result_tags_and_run_results_survive_later_runs_and_resets() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local suite = ts:RegisterSuite("T", { Tags = { "suite" } })
+        suite:RegisterTest("one", function(test) test:Check(1, 2) end, { Tags = { "own" } })
+        ts:RegisterTest("two", function() end)
+        local first = ts:RunTestsAsync()
+        local tests = first:GetTests()
+        print(#tests, tests[1].TestName, tests[2].TestName)
+        local tags = tests[1]:GetTestTags()
+        tags[1] = "changed"
+        print(table.concat(tests[1]:GetTestTags(), ","), tests[1].TestId, #tests[1]:GetFailures())
+        tests[1] = nil
+        print(#first:GetTests())
+        local second = ts:RunTestsAsync()
+        print(#first:GetTests(), #second:GetTests(), first:GetTests()[1].TestName)
+        ts:ResetTestRegistry()
+        print(#first:GetTests(), #second:GetTests())
+        local empty = ts:RunTestsAsync()
+        print(empty.Status.Name, #empty:GetTests(), empty.Total)
+        "#,
+        60,
+        &[
+            "1 passed, 1 failed, 0 skipped (2 total) in Xms",
+            "T/one: Values are not equal",
+            "2 one two",
+            "suite,own T/one 1",
+            "2",
+            "1 passed, 1 failed, 0 skipped (2 total) in Xms",
+            "T/one: Values are not equal",
+            "2 2 one",
+            "2 2",
+            "0 passed, 0 failed, 0 skipped (0 total) in Xms",
+            "NoTests 0 0",
+        ],
+    );
+}
+
+#[test]
+fn test_failure_source_is_nil_after_the_script_is_destroyed() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let ws = rt.world_mut().dom.get_service("Workspace").unwrap();
+    let script = rt.world_mut().dom.create_by_name("Script").unwrap();
+    rt.world_mut()
+        .dom
+        .set_name(script, "TestRunner".to_owned())
+        .unwrap();
+    rt.world_mut().dom.set_parent(script, Some(ws)).unwrap();
+    let source = r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("fails", function(test) test:Check(1, 2, "nope") end)
+        local failure = ts:RunTestsAsync():GetTests()[1]:GetFailures()[1]
+        print(failure:GetSource() == script)
+        script:Destroy()
+        print(failure:GetSource() == nil, failure.Line > 0)
+    "#;
+    rt.world_mut()
+        .dom
+        .set_property_by_name(script, "Source", rook_types::Value::String(source.into()))
+        .unwrap();
+    assert!(rt.run_script(script));
+    for _ in 0..10 {
+        step(&rt);
+    }
+    let log: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert!(log.contains(&"true".to_owned()), "{log:?}");
+    assert!(log.contains(&"true true".to_owned()), "{log:?}");
+}
+
+#[test]
+fn test_suite_tags_timeouts_and_handles() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local suite = ts:RegisterSuite("S", { Tags = { "x" }, TimeoutSec = 7 })
+        local tags = suite:GetTestTags()
+        tags[1] = "changed"
+        print(suite:GetTestTags()[1], suite.TimeoutSec)
+        local a = suite:RegisterTest("same", function() end)
+        local other = ts:RegisterSuite("S2")
+        local b = other:RegisterTest("same", function() end, { TimeoutSec = 3 })
+        print(a.TestId ~= b.TestId, a.SuiteName, b.SuiteName, a.TimeoutSec, b.TimeoutSec)
+        local ok, err = pcall(function() suite:RegisterTest("same", function() end) end)
+        print(ok, err)
+        ts:ResetTestRegistry()
+        print(suite.SuiteName, suite:GetTestTags()[1], #ts:ListTests())
+        local c = suite:RegisterTest("after", function() end)
+        print(c.SuiteName, c.TimeoutSec, #ts:ListTests(), ts:RegisterSuite("S") ~= suite)
+        "#,
+        60,
+        &[
+            "x 7",
+            "true S S2 7 3",
+            "false A test named same is already registered in suite S",
+            "S x 0",
+            "S 7 1 true",
+        ],
+    );
+}
+
+#[test]
+fn test_case_checks_compare_documented_values() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("values", function(test)
+            test:Check({ 1, 2, nested = { "a" } }, { 1, 2, nested = { "a" } })
+            test:Check(1, 1.0)
+            test:Check(0 / 0, 0 / 0)
+            test:Check(1, "1")
+            local part = Instance.new("Part")
+            test:Check(part, part)
+            test:Check(part, Instance.new("Part"))
+            test:Check(1, 2, 42)
+        end)
+        local r = ts:RunTestsAsync():GetTests()[1]
+        print(r.PassedChecks, r.FailedChecks)
+        for _, f in r:GetFailures() do
+            print(f.Message)
+        end
+        "#,
+        60,
+        &[
+            "0 passed, 1 failed, 0 skipped (1 total) in Xms",
+            "Default/values: Values are not equal",
+            "3 4",
+            "Values are not equal",
+            "Values are not equal",
+            "Values are not equal",
+            "42",
+        ],
+    );
+}
+
+#[test]
+fn test_case_checks_outside_a_run_are_ignored() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local held
+        ts:RegisterTest("spawns", function(test)
+            held = test
+            task.spawn(function()
+                task.wait(0.05)
+                print("late", pcall(function() test:Check(1, 2) end))
+                print("late require", pcall(function() test:Require(1, 2) end))
+            end)
+        end)
+        local result = ts:RunTestsAsync()
+        print(result.Status.Name, result.Passed, result.Failed)
+        task.wait(0.1)
+        print("held", pcall(function() held:Check(1, 1) end))
+        "#,
+        60,
+        &[
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "Pass 1 0",
+            "late true",
+            "late require true",
+            "held true",
+        ],
+    );
+}
+
+#[test]
+fn test_case_checks_stop_counting_after_a_reset() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local held
+        ts:RegisterTest("keeps", function(test)
+            held = test
+            test:Check(1, 1)
+        end)
+        ts:RunTestsAsync()
+        ts:ResetTestRegistry()
+        print(held.TestName, held:GetTestTags()[1] == nil, pcall(function() held:Check(1, 2) end))
+        "#,
+        60,
+        &[
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "keeps true true",
+        ],
+    );
+}
+
+#[test]
+fn test_case_require_inside_pcall_still_records_the_failure() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("caught", function(test)
+            local ok, err = pcall(function() test:Require(1, 2, "nope") end)
+            print(ok, err)
+            test:Check(1, 2, 42)
+            test:Check(true, true)
+        end)
+        local r = ts:RunTestsAsync():GetTests()[1]
+        print(r.Status.Name, r.FailedChecks, r.PassedChecks, r.UncaughtError == "")
+        for _, f in r:GetFailures() do
+            print(f.Message)
+        end
+        "#,
+        60,
+        &[
+            "false nope",
+            "0 passed, 1 failed, 0 skipped (1 total) in Xms",
+            "Default/caught: nope",
+            "Fail 2 1 true",
+            "nope",
+            "42",
+        ],
+    );
+}

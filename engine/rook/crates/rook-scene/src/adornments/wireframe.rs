@@ -11,26 +11,47 @@ use rook_types::PartShape;
 use super::handle_adornment::{line_pixels, shaded, shift};
 use super::*;
 
-/// Each WireframeHandleAdornment's lines so far, in its CFrame's axes.
-pub(crate) type WireLines = FxHashMap<InstanceId, Vec<[Vec3; 2]>>;
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct WireText {
+    pub(crate) point: Vec3,
+    pub(crate) text: String,
+    pub(crate) size: f32,
+}
 
-/// Apply scripts' calls on WireframeHandleAdornments to `lines`. Returns
-/// the parts whose wireframes changed.
+#[derive(Debug, Default)]
+pub(crate) struct WireArt {
+    pub(crate) lines: FxHashMap<InstanceId, Vec<[Vec3; 2]>>,
+    pub(crate) texts: FxHashMap<InstanceId, Vec<WireText>>,
+}
+
+impl WireArt {
+    pub(crate) fn clear(&mut self, id: InstanceId) {
+        self.lines.remove(&id);
+        self.texts.remove(&id);
+    }
+}
+
 pub(crate) fn note_calls(
     dom: &Dom,
-    lines: &mut WireLines,
+    art: &mut WireArt,
     calls: &[(InstanceId, EffectCall)],
 ) -> Vec<InstanceId> {
     let mut changed = Vec::new();
-    for &(id, call) in calls {
+    for (id, call) in calls {
+        let id = *id;
         if dom.class_name(id) != "WireframeHandleAdornment" {
             continue;
         }
         match call {
-            EffectCall::Line(from, to) => lines.entry(id).or_default().push([from, to]),
-            EffectCall::Clear => {
-                lines.remove(&id);
+            EffectCall::Line(from, to) => art.lines.entry(id).or_default().push([*from, *to]),
+            EffectCall::Text { point, text, size } => {
+                art.texts.entry(id).or_default().push(WireText {
+                    point: *point,
+                    text: text.clone(),
+                    size: *size,
+                });
             }
+            EffectCall::Clear => art.clear(id),
             _ => continue,
         }
         if let Some(part) = dom.ref_property(id, "Adornee")
@@ -53,9 +74,9 @@ pub(super) fn wireframe(
     dom: &Dom,
     id: InstanceId,
     size: Vec3,
-    lines: &WireLines,
+    art: &WireArt,
 ) -> Vec<(PartInstance, Pose)> {
-    let Some(lines) = lines.get(&id) else {
+    let Some(lines) = art.lines.get(&id) else {
         return Vec::new();
     };
     let cf = dom.cframe_property(id, "CFrame").unwrap_or_default();
@@ -79,6 +100,51 @@ pub(super) fn wireframe(
             turn: Mat3::from_quat(Quat::from_rotation_arc(Vec3::Z, (q - p) / length)),
         };
         out.extend(shaded(dom, id, line, pose));
+    }
+    out
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlacedText {
+    pub(crate) anchor: Vec3,
+    pub(crate) text: String,
+    pub(crate) size: f32,
+    pub(crate) color: [f32; 3],
+    pub(crate) transparency: f32,
+}
+
+pub(crate) fn placed_texts(dom: &Dom, art: &WireArt) -> Vec<PlacedText> {
+    let mut out = Vec::new();
+    let mut ids: Vec<InstanceId> = art.texts.keys().copied().collect();
+    ids.sort_unstable();
+    for id in ids {
+        let texts = &art.texts[&id];
+        if !super::shown(dom, id) {
+            continue;
+        }
+        let Some(part) = dom.ref_property(id, "Adornee") else {
+            continue;
+        };
+        let (Some(size), Some(part_cf)) =
+            (dom.vector3_property(part, "Size"), dom.drawn_cframe(part))
+        else {
+            continue;
+        };
+        let local_cf = dom.cframe_property(id, "CFrame").unwrap_or_default();
+        let scale = dom.vector3_property(id, "Scale").unwrap_or(Vec3::ONE);
+        let shift = shift(dom, id, size);
+        let color = super::color(dom, id, "Color3");
+        let transparency = dom.float_property(id, "Transparency").unwrap_or(0.0);
+        for text in texts {
+            let local = local_cf.position + local_cf.rotation * (text.point * scale);
+            out.push(PlacedText {
+                anchor: part_cf.position + part_cf.rotation * (shift + local),
+                text: text.text.clone(),
+                size: text.size,
+                color,
+                transparency,
+            });
+        }
     }
     out
 }

@@ -41,11 +41,13 @@ fn legacy_lowercase_members() {
 fn unimplemented_members_are_counted() {
     expect(
         r#"
-        local ok, e = pcall(function() return workspace:ArePartsTouchingOthers({}) end)
+        local service = game:GetService("MarketplaceService")
+        local ok, e = pcall(function() return service:GetProductInfo(123) end)
+        assert(not ok)
         print(e)
         "#,
         0,
-        &["Workspace:ArePartsTouchingOthers is not implemented in Rook yet"],
+        &["MarketplaceService:GetProductInfo is not implemented in Rook yet"],
     );
 }
 

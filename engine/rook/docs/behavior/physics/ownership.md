@@ -137,3 +137,20 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   where they boarded.
 - The Humanoid controller runs where the character is simulated: on its
   client ([movement](../characters/movement.md)).
+
+## Offline multi-client checks
+
+Checked 2026-12-19 in local two-client sessions, not in Studio
+(`rook-engine`'s `tests/replication/two_clients.rs`):
+
+- With A and B joined, a crate owned by A follows only A's client-side
+  mover even though B also has a mover on its copy; both clients see A's
+  pose.
+  After `SetNetworkOwner(B)`, only B's mover moves it, A follows
+  B's replicated pose, and `SetNetworkOwnershipAuto()` returns it to the
+  server with both clients following the fall.
+- A pose sent by a client that no longer owns the assembly is rejected
+  at the server, including a stale pose that arrives after the transfer;
+  the current owner's pose is taken.
+- When the owner leaves, the server takes the assembly back and the
+  remaining client sees it simulated by the server.

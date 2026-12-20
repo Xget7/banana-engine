@@ -58,9 +58,22 @@ impl LoadedImages {
     /// to the renderer to replace it. Its size for GUI and its color stay
     /// the image's.
     pub(crate) fn upgrade(&mut self, hash: ImageHash, image: Arc<Image>) {
-        match self.fresh.iter_mut().find(|(h, _)| *h == hash) {
-            Some(slot) => slot.1 = image,
-            None => self.upgraded.push((hash, image)),
+        if let Some(slot) = self.fresh.iter_mut().find(|(h, _)| *h == hash) {
+            slot.1 = image;
+        } else if let Some(slot) = self.upgraded.iter_mut().find(|(h, _)| *h == hash) {
+            slot.1 = image;
+        } else {
+            self.upgraded.push((hash, image));
+        }
+    }
+
+    /// Put a local image's first pixels or its changed pixels into the next
+    /// hand-over.
+    pub(crate) fn upsert(&mut self, hash: ImageHash, image: Arc<Image>) {
+        if self.known.contains_key(&hash) {
+            self.upgrade(hash, image);
+        } else {
+            self.add(hash, image);
         }
     }
 
@@ -124,6 +137,23 @@ mod tests {
             translucent: false,
             gui_size: (64, 64),
         })
+    }
+
+    /// Local EditableImage pixels take the fresh slot before the first
+    /// hand-over and coalesce repeated changes to one replacement after it.
+    #[test]
+    fn upserted_local_images_coalesce_versions() {
+        let mut images = LoadedImages::default();
+        let hash = ImageHash([3; 32]);
+        images.upsert(hash, flat(2));
+        images.upsert(hash, flat(4));
+        let fresh = images.take_fresh();
+        assert_eq!((fresh.len(), fresh[0].1.width), (1, 4));
+        images.upsert(hash, flat(8));
+        images.upsert(hash, flat(16));
+        let upgraded = images.take_upgraded();
+        assert_eq!((upgraded.len(), upgraded[0].1.width), (1, 16));
+        assert!(images.take_fresh().is_empty());
     }
 
     /// A texture streaming in: a larger version takes the place of one the

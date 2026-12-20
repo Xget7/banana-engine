@@ -27,7 +27,19 @@ Without them characters don't animate, and the log says so once.
 - An asset id's KeyframeSequence loads through the same queue as `InsertService:LoadAsset`, so `LoadAnimation` and `Play` never wait.
   Until it arrives the track plays at its start, moves no joint, and reads a `Length` of 0 (Inference: scripts that wait for `Length > 0` rely on this).
 - `KeyframeSequenceProvider:RegisterKeyframeSequence` and `RegisterActiveKeyframeSequence` return an id under `rbxtemp://` that plays the given sequence as it is when the id is handed out (Inference: Roblox's temporary ids read `rbxtemp://`).
-- `GetPlayingAnimationTracks` on an Animator, Humanoid or AnimationController lists the tracks that are playing; one fading out after `Stop` no longer counts (Inference).
+- `AnimationClipProvider:RegisterAnimationClip` and `RegisterActiveAnimationClip` read the given AnimationClip once and keep a private copy: the first returns a `rbxtemp://` id and the second an `active://` id, both in one number sequence, and either plays on a track that names it. `GetAnimationClipAsync` hands out a fresh copy per call (a KeyframeSequence or another AnimationClip), so changing one changes no other (Inference: the docs say a hash and an `active://` URL, without their exact spelling).
+- `AnimationClipProvider:GetAnimationClipAsync` loads an animation asset through the same queue as `GetKeyframeSequenceAsync`, and `GetAnimations`/`GetAnimationsAsync` return an empty, finished InventoryPages (Confirmed: creator-docs AnimationClipProvider; Inference for the error wording).
+- `GetPlayingAnimationTracks` on an Animator, Humanoid or AnimationController lists the active tracks, in load order, including ones fading out after `Stop` and not depending on `IsPlaying`; a track leaves the list once its weight reaches zero (Confirmed: creator-docs Animator).
+- `GetTrackByAnimationId(animationId)` returns the first loaded, undestroyed track on this Animator whose Animation had that id when loaded, or nil; it never creates a track (Confirmed: creator-docs Animator).
+  The id is kept at load, so loading state, later AnimationId changes and destroying the Animation do not relabel the track (Inference).
+  A stopped track remains loaded and findable until destroyed; destroying it removes it from later lookups, revealing a later duplicate with the same id (Inference).
+- `StepAnimations(deltaTime)` advances only this Animator's tracks with the same evaluator as the frame step, poses its rig and fires the keyframes, markers, loops and ended events they reach (Confirmed: creator-docs Animator for advancing and posing; event firing follows the evaluator).
+  It requires plugin or command bar permission; ordinary game scripts are denied with `lacking capability Plugin` (Confirmed: creator-docs Animator.StepAnimations access).
+  Rook recognizes the command bar environment and compiled Roblox code as permitted, and has no separate Plugin host yet.
+- `ApplyJointVelocities(motors)` applies the playing tracks' relative linear and angular velocities to each Motor6D's Part1, in the order given, skipping a joint whose Part0 and Part1 are still in one assembly (Confirmed: creator-docs Animator).
+  It supports detached motors outside the DataModel and includes Part0's velocity and rotation, converting the result to Part1's assembly center of mass (Inference).
+  The pose derivative is sampled over 1/240 s of track time scaled by each track's speed; blending uses the current weights and priorities, and the result is an Approximation.
+  Only Motor6D joints are supported; AnimationConstraint and animation graphs are not.
 
 ## Tracks
 
@@ -40,6 +52,11 @@ Without them characters don't animate, and the log says so once.
 - `Looped` and `Priority` start as the sequence's, and setting them on the track overrides it.
 - `TimePosition` can be set; it is kept within the clip (Inference).
 - `GetTimeOfKeyframe(name)` returns the earliest keyframe of that name, and errors with `Could not find a keyframe by that name: <name>` otherwise (Inference: the wording).
+- `GetParameter(key)` returns the value last set with `SetParameter(key, value)`, or nil, and `GetParameterDefaults()` is empty because Rook reads KeyframeSequences, never animation graphs (Confirmed: creator-docs AnimationTrack:GetParameter, GetParameterDefaults and SetParameter).
+  `SetParameter` keeps its value across `Play`, `Stop` and replay, nil clears it, and a non-finite number is stored as 0 with a warning (Confirmed: creator-docs; Inference: the warning's wording).
+
+Parameter members were checked on 2026-12-19 against the local Creator Hub snapshot, not Studio.
+The Studio comparison stays open.
 
 ## Keyframe sequences
 
@@ -84,4 +101,8 @@ Writing `Transform` doesn't fire `Changed` (Inference: as physics' own writes).
 
 - Tracks aren't replicated: other players see a character in its rest pose, and the server's copy of a client's rig never moves.
 - Inverse kinematics, AnimationConstraints, FaceControls and layered clothing are not implemented.
+- Animation graphs: no graph animation is read, so track parameters have no graph nodes to drive and no defaults.
 - Characters' Animate script on R6 rigs.
+- `Animator:RegisterEvaluationParallelCallback` has no resolved Creator Hub declaration or documented behavior in the local library snapshot, so it stays explicitly unimplemented instead of accepting a callback that never runs.
+- `Animator:ApplyJointVelocities` covers Motor6D joints only; AnimationConstraint inputs, animation graphs and loops crossing a clip boundary during the derivative sample are not covered.
+- `Animator:StepAnimations` has no separate Plugin execution context in Rook yet; the command bar and compiled Roblox code are permitted and game scripts are denied.

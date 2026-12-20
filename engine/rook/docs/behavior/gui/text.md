@@ -1,12 +1,13 @@
 # GUI text
 
-Checked against Studio 0.743 on 2026-10-21.
+Checked against Studio 0.743 on 2026-10-21 and 0.751.0.7511598 on 2026-12-20.
 
 [M8](../../roadmap/m8-gui.md) step 2. TextLabel is in 550 archive files, TextButton in 456;
 Hint in 145 and Message in 26. Measured in Studio 0.743 on 2026-10-21,
 mostly in edit mode on Baseplate, by reading `TextBounds` and `TextFits`
-of TextLabels in a ScreenGui under StarterGui. The conformance case
-`gui/text` holds the decisive values; Rook passes it.
+of TextLabels in a ScreenGui under StarterGui.
+The historical conformance case
+`gui/text` retains the 0.743 values.
 
 Code: `rook-gui`'s `text` module (fonts, shaping, lines, rich text,
 glyph masks and distance fields) and `draw/objects/text.rs`; the glyph atlas in
@@ -46,19 +47,67 @@ glyph masks and distance fields) and `draw/objects/text.rs`; the glyph atlas in
 - A line of text is `TextSize` tall (Legacy: 1.5 ×), and the font is
   scaled so its hhea ascent to descent is that height. Source Sans at
   100 is 79.55 pixels to the em, Arimo 89.5.
-- **Every glyph's advance is a whole number of pixels**: ten H's are
-  always ten times one H, at every size from 8 to 100. Kerning applies:
-  Roblox shapes with HarfBuzz ([research](../../design/research.md)), and
-  Rook with HarfRust, its Rust port.
-- The advance is close to the scaled advance rounded up. Fitting five
-  letters at every size 8 to 100 in Source Sans and Arial, rounding up
-  matches about nine glyphs in ten; the rest are a pixel off either way,
-  by a pattern that depends on the glyph (hinting). Neither skrifa's
-  TrueType interpreter nor its autohinter, at whole or fractional sizes,
-  reproduces it, so Rook rounds up (Approximation): strings come out
-  within a few pixels of Studio's, exact at most sizes above 40.
+- Rook shapes each run once with HarfRust.
+  At each size, skrifa's automatic
+  hinter supplies a pixel advance.
+  Rook adds the scaled difference between
+  shaped and nominal advances to preserve kerning and positioning, then
+  rounds to whole pixels.
+  The cache stores advances by face, glyph and
+  scale.
+  If hinting fails, Rook rounds the scaled design advance.
+- Studio 0.751 distinguishes Legacy A and B at size 24.
+  They share the
+  same Arimo design advance.
+  The hinted advances explain the observed
+  21 pixels for A followed by a newline and 22 for A followed by a newline
+  and B. Whole-pixel advances cannot explain the measured 524 pixels for
+  ten identical H glyphs.
+
 - `TextBounds` counts spaces at the end of a line (`"a   "` is 45 wide
   at Legacy 24, 18 for the `a`).
+
+### December client measurements
+
+BE-512 recorded the same 25 immediate client observations on two fresh
+Studio launches.
+Rook matched 15 before hinting and 19 afterward.
+The Rust unit tests pin local Rook widths.
+The strict differential retains
+the original Studio values.
+Compared with the historical 0.743 fixture,
+six rows now differ.
+All six moved closer to the BE-512 capture.
+
+| Text | Studio 0.751 | Rook before | Rook after |
+| --- | ---: | ---: | ---: |
+| Source Sans 24 Hello, world! and automatic width | 106 | 107 | 107 |
+| Legacy 48 Hello, world! | 349 | 359 | 354 |
+| Legacy 13 Hello | 40 | 41 | 40 |
+| Source Sans 100 ten H glyphs | 524 | 520 | 520 |
+| Legacy 24 A with trailing newline | 21 | 22 | 21 |
+| Legacy Hi scaled to 50 | 42 | 43 | 43 |
+| Legacy Hi scaled to 100 | 83 | 85 | 84 |
+| Mixed rich sizes | 57 | 58 | 57 |
+| Rich escapes | 103 | 104 | 103 |
+
+A separate client run on the same Studio build reused a visible label and
+waited for RenderStepped.
+Source Sans 24, Legacy 48 and ten H glyphs gave
+104, 347 and 522 respectively.
+Raw markup gave 293 and the wrapped fox
+sentence gave 138 by 180.
+Rook returned 294 and 139 by 180 respectively.
+The shared widths also agreed with GetTextSize
+in edit mode.
+A repeat with the BE-512 label inputs returned the same
+104, 347 and 522 before and after a frame.
+Legacy 13 gave 40 by 20,
+trailing spaces 44 by 36 and rich escapes 102 by 36.
+The source of the
+difference between these sessions remains unverified.
+The next comparison
+should hold viewport and Studio settings constant across both scenes.
 
 ## Lines
 

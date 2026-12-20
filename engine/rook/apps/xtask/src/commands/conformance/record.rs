@@ -16,6 +16,14 @@ pub(crate) fn record(root: &Path, filter: Option<&str>) -> anyhow::Result<()> {
     }
     let mut failures = 0;
     for case in &cases {
+        if case.players.len() > 1 || !case.events.is_empty() {
+            failures += 1;
+            eprintln!(
+                "FAILED {}: joins and leaves of several players can't be recorded through Studio's MCP server",
+                case.id
+            );
+            continue;
+        }
         let result = match &case.input {
             Some(steps) => studio.run_on_client(&wrap(&case.source), &client::studio_calls(steps)),
             None => studio.run_on_server(&wrap(&case.source)),

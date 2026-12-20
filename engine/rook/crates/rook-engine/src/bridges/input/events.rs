@@ -119,7 +119,13 @@ impl DataModel {
         self.ensure_mouse();
         let mut clicks = Vec::new();
         self.input.processed = match event {
-            InputEvent::Focus { focused } => self.focus(focused),
+            InputEvent::Focus { focused } => {
+                let processed = self.focus(focused);
+                if !focused {
+                    self.drag_cancel();
+                }
+                processed
+            }
             InputEvent::GamepadConnected {
                 pad,
                 kind,
@@ -128,7 +134,13 @@ impl DataModel {
             InputEvent::GamepadDisconnected { pad } => self.gamepad_disconnected(pad),
             InputEvent::GamepadButton { pad, key, down } => self.gamepad_button(pad, key, down),
             InputEvent::GamepadAxis { pad, axis, value } => self.gamepad_axis(pad, axis, value),
-            InputEvent::Key { code, down } => self.key(&code, down),
+            InputEvent::Key { code, down } => {
+                let processed = self.key(&code, down);
+                if down && code == "Escape" {
+                    self.drag_cancel();
+                }
+                processed
+            }
             InputEvent::Text { text } => self.type_text(&text),
             InputEvent::MouseButton { button, down } => {
                 self.mouse_button(button, down, &mut clicks)
@@ -159,6 +171,7 @@ impl DataModel {
             processed = self.deliver("InputChanged", obj, processed);
         }
         self.refresh_mouse(clicks);
+        self.drag_move();
         self.fire_mice("Move");
         processed
     }
@@ -198,8 +211,24 @@ impl DataModel {
     }
 
     pub(super) fn wheel(&mut self, delta: f32) -> bool {
+        let (x, y) = self.runtime.world().input.mouse;
+        self.wheel_at(x, y, delta, (0.0, 0.0), 0.0)
+    }
+
+    /// The wheel (and any virtual trackpad pan or pinch) at a window
+    /// point: Position.Z holds the wheel amount and UserInputService's
+    /// PointerAction hears all three.
+    pub(super) fn wheel_at(
+        &mut self,
+        x: f32,
+        y: f32,
+        delta: f32,
+        pan: (f32, f32),
+        pinch: f32,
+    ) -> bool {
         self.note_input_type(UserInputType::MouseWheel, None);
-        let pos = gui_point(self.runtime.world().input.mouse);
+        self.runtime.world_mut().input.mouse = (x, y);
+        let pos = gui_point((x, y));
         // The wheel amount is in Position.Z (creator-docs InputObject).
         let obj =
             self.changed_input_object(UserInputType::MouseWheel, (pos.0, pos.1, delta), (0.0, 0.0));
@@ -208,14 +237,67 @@ impl DataModel {
             processed = self.deliver("InputChanged", obj, processed);
         }
         // Inference: after InputChanged, as Roblox's camera reads both.
-        self.runtime
-            .pointer_action(delta, (0.0, 0.0), 0.0, processed);
-        self.fire_mice(if delta > 0.0 {
-            "WheelForward"
-        } else {
-            "WheelBackward"
-        });
+        self.runtime.pointer_action(delta, pan, pinch, processed);
+        if delta != 0.0 {
+            self.fire_mice(if delta > 0.0 {
+                "WheelForward"
+            } else {
+                "WheelBackward"
+            });
+        }
         processed
+    }
+
+    /// ClickDetector interactions virtual input produced in this frame's
+    /// drain, for the client host to fire and send to the server.
+    pub fn take_virtual_clicks(&mut self) -> Vec<ClickEvent> {
+        std::mem::take(&mut self.input.virtual_clicks)
+    }
+
+    /// Feed input queued by `VirtualInput` objects through the same input
+    /// pipeline as window events, one after another before the frame's
+    /// scripts resume.
+    pub(crate) fn drain_virtual_input(&mut self) {
+        loop {
+            let events = std::mem::take(&mut self.runtime.world_mut().input.virtual_events);
+            if events.is_empty() {
+                break;
+            }
+            for event in events {
+                let clicks = match event {
+                    rook_lua::VirtualInputEvent::Key { code, down } => {
+                        self.input(InputEvent::Key { code, down })
+                    }
+                    rook_lua::VirtualInputEvent::Text { text } => {
+                        self.input(InputEvent::Text { text })
+                    }
+                    rook_lua::VirtualInputEvent::MouseMove { x, y } => {
+                        self.input(InputEvent::MouseMove { x, y })
+                    }
+                    rook_lua::VirtualInputEvent::MouseMotion { dx, dy } => {
+                        self.input(InputEvent::MouseMotion { dx, dy })
+                    }
+                    rook_lua::VirtualInputEvent::MouseButton { button, down } => {
+                        self.input(InputEvent::MouseButton { button, down })
+                    }
+                    rook_lua::VirtualInputEvent::PointerAction {
+                        x,
+                        y,
+                        wheel,
+                        pan,
+                        pinch,
+                    } => {
+                        if wheel != 0.0 {
+                            self.wheel_at(x, y, wheel, pan, pinch);
+                        } else {
+                            self.runtime.pointer_action(0.0, pan, pinch, false);
+                        }
+                        Vec::new()
+                    }
+                };
+                self.input.virtual_clicks.extend(clicks);
+            }
+        }
     }
 
     pub(super) fn mouse_button(
@@ -258,6 +340,15 @@ impl DataModel {
         let event = if down { "InputBegan" } else { "InputEnded" };
         let processed = obj.map_or(gui_took, |obj| self.deliver(event, obj, gui_took));
         let detector = self.refresh_mouse(clicks);
+        if button == 1 {
+            if down {
+                if !gui_took {
+                    self.drag_press();
+                }
+            } else {
+                self.drag_release();
+            }
+        }
         if button <= 2 {
             self.fire_mice(match (button, down) {
                 (1, true) => "Button1Down",

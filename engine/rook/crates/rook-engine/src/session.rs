@@ -138,4 +138,40 @@ impl Session {
     pub fn player(&self, index: usize) -> Option<InstanceId> {
         self.server.player(index)
     }
+
+    /// Whether client `index` is still connected.
+    pub fn is_connected(&self, index: usize) -> bool {
+        self.clients
+            .get(index)
+            .is_some_and(ClientHost::is_connected)
+            && self.server.is_connected(index)
+    }
+
+    /// Why client `index` was disconnected and the notice it was given, if
+    /// it has disconnected.
+    pub fn disconnect_notice(&self, index: usize) -> Option<&crate::session::host::Disconnect> {
+        self.clients
+            .get(index)
+            .and_then(ClientHost::disconnect_notice)
+    }
+
+    /// Disconnect client `index` as a lost connection (reason `Unknown`):
+    /// its player and character are removed and every client hears
+    /// `PlayerRemoving`. Returns false if it wasn't connected.
+    pub fn leave(&mut self, index: usize) -> bool {
+        let Some(player) = self.server.player(index) else {
+            return false;
+        };
+        self.server.leave(player)
+    }
+
+    /// Server-side kick of client `index`, as `Player:Kick(message)`: the
+    /// client is told with reason `CreatorKick` and the message (unless over
+    /// 500 bytes). Returns false if it wasn't connected.
+    pub fn kick(&mut self, index: usize, message: Option<&str>) -> bool {
+        let Some(player) = self.server.player(index) else {
+            return false;
+        };
+        self.server.kick(player, message)
+    }
 }

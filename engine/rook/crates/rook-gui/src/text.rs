@@ -21,6 +21,7 @@ pub(crate) use distance::FIELD_PX;
 pub(crate) use fonts::FALLBACK_FAMILY;
 use fonts::Picked;
 pub(crate) use fonts::{FaceId, Fonts};
+pub use fonts::{FontError, FontFaceInfo, FontFamilyInfo};
 pub(crate) use glyphs::Glyphs;
 use placing::*;
 pub(crate) use rich::{Case, Stroke, Style};
@@ -123,19 +124,68 @@ pub(crate) fn lay_out(
     size: Vec2,
     wrap: Option<Option<f32>>,
 ) -> TextBlock {
-    let spans = if source.rich {
+    layout_spans(fonts, source, size, wrap, &spans_for(source))
+}
+
+fn spans_for(source: &Source) -> Vec<rich::Span> {
+    if source.rich {
         rich::parse(&source.text, &source.style)
             .unwrap_or_else(|| rich::plain(&source.text, &source.style))
     } else {
         rich::plain(&source.text, &source.style)
-    };
+    }
+}
+
+impl super::Gui {
+    /// Metadata shares the same family cache as rendered labels.
+    pub fn font_family(&mut self, url: &str) -> Result<std::sync::Arc<FontFamilyInfo>, FontError> {
+        self.fonts.require_family(url)
+    }
+
+    /// Measure without clipping to a viewport. A zero width disables wrapping.
+    pub fn text_bounds(
+        &mut self,
+        text: &str,
+        font: Font,
+        size: f32,
+        width: f32,
+        rich: bool,
+    ) -> Result<Vec2, FontError> {
+        let mut source = Source::plain(text, font, size);
+        source.rich = rich;
+        let spans = spans_for(&source);
+        self.fonts.require_face(&source.style.font)?;
+        for span in &spans {
+            if span.style.font != source.style.font {
+                self.fonts.require_face(&span.style.font)?;
+            }
+        }
+        let wrap = (width > 0.0).then_some(width);
+        Ok(layout_spans(
+            &mut self.fonts,
+            &source,
+            Vec2::new(width, 0.0),
+            Some(wrap),
+            &spans,
+        )
+        .bounds)
+    }
+}
+
+fn layout_spans(
+    fonts: &mut Fonts,
+    source: &Source,
+    size: Vec2,
+    wrap: Option<Option<f32>>,
+    spans: &[rich::Span],
+) -> TextBlock {
     let content: String = spans.iter().map(|s| s.text.as_str()).collect();
     let wrap_at = wrap.unwrap_or((source.wrapped || source.scaled).then_some(size.x));
-    let shaped = Shaped::new(fonts, source, &spans);
+    let shaped = Shaped::new(fonts, source, spans);
     let mut set = if source.scaled {
-        scaled(fonts, source, &spans, &shaped, size)
+        scaled(fonts, source, spans, &shaped, size)
     } else {
-        set_lines(fonts, source, &spans, &shaped, None, wrap_at)
+        set_lines(fonts, source, spans, &shaped, None, wrap_at)
     };
     // Measured: unwrapped text taller than the object still fits (21-pixel
     // text in a 120 × 10 button).
@@ -152,7 +202,7 @@ pub(crate) fn lay_out(
         rects: Vec::new(),
         carets: Vec::new(),
     };
-    place(&mut block, source, &spans, &set, size);
+    place(&mut block, source, spans, &set, size);
     block
 }
 

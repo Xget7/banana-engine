@@ -9,16 +9,28 @@ mod attributes;
 mod classes;
 mod collect;
 mod drawn;
+mod editable_image;
+mod editable_mesh;
 mod instance;
 mod journal;
 mod observe;
+mod opaque;
 mod properties;
 mod tree;
 mod voxels;
 
+pub use editable_image::{
+    DEFAULT_IMAGE_DIMENSION, DrawProjectionBrush, EditableImage, ImageError, MAX_IMAGE_DIMENSION,
+    Projector, SampleProjectionBrush,
+};
+pub use editable_mesh::{
+    EditableMesh, MAX_BONE_NAME, MAX_BONES, MAX_TRIANGLES, MAX_VERTICES, MeshAttr, MeshError,
+    MeshTriangle,
+};
 pub use instance::{Attributes, Properties};
 pub use journal::Change;
 pub use observe::Observed;
+pub use opaque::{OPAQUE_CONTENT_PREFIX, OpaqueContent, content_object_id, object_ref};
 pub use properties::zero_value;
 
 use instance::Instance;
@@ -112,6 +124,17 @@ pub struct Dom {
     /// `voxels.rs`), and that property's id.
     voxels: FxHashMap<InstanceId, rook_terrain::Grid>,
     smooth_grid: Option<PropertyId>,
+    /// Each EditableMesh's offline geometry (`editable_mesh.rs`).
+    editable_meshes: FxHashMap<InstanceId, EditableMesh>,
+    /// Each EditableImage's size and pixels (`editable_image.rs`).
+    editable_images: FxHashMap<InstanceId, EditableImage>,
+    /// EditableImages whose pixels or presence changed since last checked.
+    editable_image_edits: FxHashSet<InstanceId>,
+    /// The pixel generation last reported for each EditableImage.
+    reported_editable_images: FxHashMap<InstanceId, u64>,
+    /// DataModel-scoped opaque content snapshots, by id.
+    opaque_contents: FxHashMap<u64, OpaqueContent>,
+    next_opaque_content: u64,
     /// Debug builds remember freed ids, so reading one fails: a slot that
     /// is gone reads like a removed one, and the holder that read it kept
     /// it past its `Collected`.
@@ -151,6 +174,12 @@ impl Dom {
                 .class_by_name("Terrain")
                 .and_then(|t| db.find_canonical_property(t.id, "SmoothGrid"))
                 .map(|p| p.id),
+            editable_meshes: FxHashMap::default(),
+            editable_images: FxHashMap::default(),
+            editable_image_edits: FxHashSet::default(),
+            reported_editable_images: FxHashMap::default(),
+            opaque_contents: FxHashMap::default(),
+            next_opaque_content: 0,
             #[cfg(debug_assertions)]
             freed: rustc_hash::FxHashSet::default(),
         }
@@ -208,7 +237,13 @@ impl Dom {
     /// Whether scripts may create the class is the caller's decision.
     pub fn create(&mut self, class: ClassId) -> InstanceId {
         let name = self.db.class(class).name.to_owned();
-        let id = self.instances.insert(Instance::new(class, name));
+        let id = self.instances.insert(Instance::new(class, name.clone()));
+        if name == "EditableMesh" {
+            self.editable_meshes.insert(id, EditableMesh::new(false));
+        } else if name == "EditableImage" {
+            self.editable_images
+                .insert(id, EditableImage::default_blank());
+        }
         self.journal.push(Change::Created(id));
         self.note_class(id);
         id

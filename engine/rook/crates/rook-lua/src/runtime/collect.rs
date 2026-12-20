@@ -21,6 +21,46 @@ impl Runtime {
         let has_handle = |id| !matches!(c.instances.raw_get(key_of(id)), Ok(LuaValue::Nil));
         let freed = {
             let mut w = self.world_mut();
+            // Loggers are detached Objects. No script can call Destroy on one.
+            // Descendants keep their ancestor handles reachable in Luau.
+            let world = &mut *w;
+            world.loggers.retain(|id| {
+                if has_handle(*id) {
+                    return true;
+                }
+                if let Err(error) = world.dom.destroy(*id) {
+                    tracing::warn!("retiring a logger failed: {error}");
+                }
+                false
+            });
+            // Detached page cursors can still be reachable through an
+            // ObjectValue or the tree when the Luau handle is collected.
+            for &id in world.listings.keys() {
+                if !has_handle(id)
+                    && world.dom.parent(id).is_none()
+                    && world.dom.referrers(id).is_empty()
+                    && world.dom.children(id).is_empty()
+                    && let Err(error) = world.dom.destroy(id)
+                {
+                    tracing::warn!("retiring a page cursor failed: {error}");
+                }
+            }
+            // A path may still be observed through a signal after its
+            // script handle has disappeared.
+            for id in world.navigation.ids() {
+                if !has_handle(id)
+                    && !world.signals.instance_has_connections(id)
+                    && !world.dom.is_destroyed(id)
+                    && world.dom.parent(id).is_none()
+                    && world.dom.referrers(id).is_empty()
+                    && world.dom.children(id).is_empty()
+                    && let Err(error) = world.dom.destroy(id)
+                {
+                    tracing::warn!("retiring a path failed: {error}");
+                }
+            }
+            world.navigation.note_changes(&world.dom);
+            world.note_audio_graph();
             let kept = w.held();
             let held = |id| kept.contains(&id) || has_handle(id);
             let freed = w.dom.free_collected(held);
@@ -45,6 +85,9 @@ impl Runtime {
                 crate::api::methods::instances::bindables::forget_callbacks(&self.lua, id)
             {
                 tracing::warn!("dropping a freed instance's callbacks failed: {e}");
+            }
+            if let Err(e) = crate::api::methods::teleport::forget(&self.lua, id) {
+                tracing::warn!("dropping a freed instance's teleport data failed: {e}");
             }
         }
         freed

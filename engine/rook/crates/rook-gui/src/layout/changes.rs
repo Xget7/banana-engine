@@ -16,6 +16,7 @@ impl Layout {
         fonts: &mut Fonts,
         world: &[InstanceId],
         kept: &FxHashSet<InstanceId>,
+        custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
     ) -> (Self, Vec<InstanceId>) {
         let mut roots = Vec::new();
         let players = dom.find_service("Players");
@@ -36,7 +37,13 @@ impl Layout {
         roots.extend(world);
         let (kept, roots): (Vec<InstanceId>, Vec<InstanceId>) =
             roots.into_iter().partition(|r| kept.contains(r));
-        let mut pass = Pass::new(dom, (&*previous, turning), fonts, Layout::default());
+        let mut pass = Pass::new(
+            dom,
+            (&*previous, turning),
+            fonts,
+            custom_orders,
+            Layout::default(),
+        );
         for root in roots {
             pass.root(root);
         }
@@ -90,12 +97,24 @@ impl Layout {
     /// Lay out the trees from `tops` again (a world GUI the camera
     /// resized, a tree whose properties changed), leaving the rest as it
     /// is. What `tops` hold must be what they held when last laid out.
-    pub(crate) fn redo(&mut self, dom: &Dom, tops: &[InstanceId], (fonts, turning): Fonted<'_>) {
+    pub(crate) fn redo(
+        &mut self,
+        dom: &Dom,
+        tops: &[InstanceId],
+        (fonts, turning): Fonted<'_>,
+        custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
+    ) {
         for top in tops {
             self.world.remove(top);
         }
         let previous = Layout::default();
-        let mut pass = Pass::new(dom, (&previous, turning), fonts, std::mem::take(self));
+        let mut pass = Pass::new(
+            dom,
+            (&previous, turning),
+            fonts,
+            custom_orders,
+            std::mem::take(self),
+        );
         for &top in tops {
             pass.root(top);
         }
@@ -182,9 +201,16 @@ impl Layout {
         dom: &Dom,
         ids: &[InstanceId],
         (fonts, turning): Fonted<'_>,
+        custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
     ) {
         let previous = Layout::default();
-        let mut pass = Pass::new(dom, (&previous, turning), fonts, std::mem::take(self));
+        let mut pass = Pass::new(
+            dom,
+            (&previous, turning),
+            fonts,
+            custom_orders,
+            std::mem::take(self),
+        );
         for &id in ids {
             pass.place_alone(id);
         }
@@ -204,9 +230,16 @@ impl Layout {
         dom: &Dom,
         ids: &[InstanceId],
         (fonts, turning): Fonted<'_>,
+        custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
     ) {
         let previous = Layout::default();
-        let mut pass = Pass::new(dom, (&previous, turning), fonts, std::mem::take(self));
+        let mut pass = Pass::new(
+            dom,
+            (&previous, turning),
+            fonts,
+            custom_orders,
+            std::mem::take(self),
+        );
         for &id in ids {
             if let Some(size) = pass.out.placed.get(&id).map(|p| p.local) {
                 pass.lay_out_text(id, size);

@@ -67,6 +67,20 @@ surface above its center faces up. `IsRegion3Empty` reads the voxels.
 The colliders are rebuilt when `SmoothGrid` changes or the Terrain comes
 or goes.
 
+*Shape casts inside terrain* (added 2026-12-19; Inference from the ray
+rule and Roblox's rule that a cast starting inside something returns
+nil, not measured in Studio): `Spherecast`, `Blockcast` and `Shapecast`
+skip a terrain piece when the cast starts inside that piece's surface,
+for solid and water alike (water still skipped entirely by
+`IgnoreWater`).
+A cast that starts outside hits the same smooth surface
+from above or below with the face's outward normal.
+Before this fix a
+sphere cast upward from inside the Grass slab hit its top at 3 studs,
+and a box cast from inside did the same, because the trimesh
+intersection test doesn't see containment and the cast hit the back
+face.
+
 *Building on demand* (Rook): a chunk's colliders are built the first time
 a moving part's box (grown by how far it moves in the frame), a ray, a
 shape cast or `GetTouchingParts` comes within 8 studs of the chunk (its

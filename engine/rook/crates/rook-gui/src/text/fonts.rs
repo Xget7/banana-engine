@@ -33,6 +33,7 @@ const LEGACY_SCALE: f32 = 1.5;
 
 pub(crate) struct Face {
     data: Arc<[u8]>,
+    pub(super) hints: std::sync::Mutex<super::shape::Hints>,
     pub(crate) shaper: ShaperData,
     pub(crate) upm: f32,
     /// The hhea ascent, and ascent less descent, in font units. Measured:
@@ -60,6 +61,7 @@ impl Face {
         let shaper = ShaperData::new(&font);
         (upm > 0.0 && line > 0.0).then_some(Self {
             data,
+            hints: Default::default(),
             shaper,
             upm,
             ascent,
@@ -73,16 +75,26 @@ impl Face {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct Listed {
-    weight: u16,
-    style: String,
+pub struct FontFaceInfo {
+    #[serde(default)]
+    pub name: String,
+    pub weight: u16,
+    pub style: String,
     #[serde(rename = "assetId")]
     asset: String,
 }
 
 #[derive(Debug, Deserialize)]
-struct FamilyFile {
-    faces: Vec<Listed>,
+pub struct FontFamilyInfo {
+    #[serde(default)]
+    pub name: String,
+    pub faces: Vec<FontFaceInfo>,
+}
+
+#[derive(Debug)]
+pub enum FontError {
+    Pending(String),
+    Unavailable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +115,7 @@ pub(crate) struct Picked {
 #[derive(Debug, Default)]
 pub(crate) struct Fonts {
     resolver: Option<Arc<Resolver>>,
-    families: FxHashMap<String, Option<Vec<Listed>>>,
+    families: FxHashMap<String, Option<Arc<FontFamilyInfo>>>,
     faces: Vec<Face>,
     files: FxHashMap<String, Slot>,
     /// Families and face files by asset id, waiting to be fetched.
@@ -198,7 +210,7 @@ impl Fonts {
         let url = stand_in(family);
         let listed = self.family(&url)?;
         let want_italic = font.style == FontStyle::Italic;
-        let file = nearest(&listed, font.weight.as_u16(), want_italic)?
+        let file = nearest(&listed.faces, font.weight.as_u16(), want_italic)?
             .asset
             .clone();
         match self.file(&file) {
@@ -211,7 +223,43 @@ impl Fonts {
         }
     }
 
-    fn family(&mut self, url: &str) -> Option<Vec<Listed>> {
+    // Measurement must not silently return the fallback face's metrics.
+    pub(super) fn require_family(&mut self, url: &str) -> Result<Arc<FontFamilyInfo>, FontError> {
+        let url = stand_in(url);
+        if !matches!(
+            ContentRef::parse(&url),
+            Some(ContentRef::File(_) | ContentRef::Asset { .. } | ContentRef::AssetVersion(_))
+        ) {
+            return Err(FontError::Unavailable);
+        }
+        let waited = self.waited;
+        let family = self.family(&url);
+        self.waited = waited;
+        family.ok_or_else(|| {
+            if self.pending.contains(&url) {
+                FontError::Pending(url)
+            } else {
+                FontError::Unavailable
+            }
+        })
+    }
+
+    pub(super) fn require_face(&mut self, font: &Font) -> Result<(), FontError> {
+        let family = self.require_family(&font.family)?;
+        let face = nearest(
+            &family.faces,
+            font.weight.as_u16(),
+            font.style == FontStyle::Italic,
+        )
+        .ok_or(FontError::Unavailable)?;
+        match self.file(&face.asset) {
+            Slot::Loaded(_) => Ok(()),
+            Slot::Waiting => Err(FontError::Pending(face.asset.clone())),
+            Slot::Missing => Err(FontError::Unavailable),
+        }
+    }
+
+    fn family(&mut self, url: &str) -> Option<Arc<FontFamilyInfo>> {
         if let Some(known) = self.families.get(url) {
             self.waited |= self.pending.contains(url);
             return known.clone();
@@ -269,17 +317,17 @@ fn stand_in(url: &str) -> String {
     url.to_owned()
 }
 
-fn parse_family(bytes: &[u8]) -> Option<Vec<Listed>> {
-    let file: FamilyFile = serde_json::from_slice(bytes).ok()?;
-    (!file.faces.is_empty()).then_some(file.faces)
+fn parse_family(bytes: &[u8]) -> Option<Arc<FontFamilyInfo>> {
+    let file: FontFamilyInfo = serde_json::from_slice(bytes).ok()?;
+    (!file.faces.is_empty()).then(|| Arc::new(file))
 }
 
 /// The listed face nearest `weight` in the wanted style, by CSS's rules
 /// (Inference: Roblox's own choice isn't measured): the right style if
 /// there is one; for a weight above 500 the next heavier, else the next
 /// lighter; below 400 the reverse; 400 tries 500 first.
-fn nearest(listed: &[Listed], weight: u16, italic: bool) -> Option<&Listed> {
-    let styled: Vec<&Listed> = listed
+fn nearest(listed: &[FontFaceInfo], weight: u16, italic: bool) -> Option<&FontFaceInfo> {
+    let styled: Vec<&FontFaceInfo> = listed
         .iter()
         .filter(|f| (f.style == "italic") == italic)
         .collect();
@@ -304,8 +352,9 @@ fn nearest(listed: &[Listed], weight: u16, italic: bool) -> Option<&Listed> {
 mod tests {
     use super::*;
 
-    fn listed(weight: u16, style: &str) -> Listed {
-        Listed {
+    fn listed(weight: u16, style: &str) -> FontFaceInfo {
+        FontFaceInfo {
+            name: String::new(),
             weight,
             style: style.into(),
             asset: format!("{weight}{style}"),

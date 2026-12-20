@@ -13,6 +13,7 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("AudioPlayer", "Volume", 0.0, 10.0),
     ("AudioPlayer", "PlaybackSpeed", 0.0, 20.0),
     ("AudioFader", "Volume", 0.0, 3.0),
+    ("AudioDeviceInput", "Volume", 0.0, 3.0),
     ("AudioEqualizer", "LowGain", -80.0, 10.0),
     ("AudioEqualizer", "MidGain", -80.0, 10.0),
     ("AudioEqualizer", "HighGain", -80.0, 10.0),

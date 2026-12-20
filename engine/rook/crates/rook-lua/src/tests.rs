@@ -42,7 +42,9 @@ fn step(rt: &Runtime) {
     rt.render_step(dt);
     rt.restyle();
     rt.resume_due(Queue::Legacy);
+    rt.step_run_service_animation(dt);
     rt.step_animations(dt);
+    rt.step_run_service_simulation(dt);
     let rs = rt.world().dom.find_service("RunService");
     if let Some(rs) = rs {
         rt.fire_event(rs, "Heartbeat", dt);
@@ -58,9 +60,22 @@ fn expect(source: &str, frames: u32, lines: &[&str]) {
 }
 
 mod animation;
+mod base_part;
+mod camera;
 mod characters;
+mod chat;
+mod controller;
+mod dragger;
+mod effects;
 mod gui;
+mod input;
 mod lighting;
+mod mesh_part;
+mod model_api;
 mod physics;
 mod pivots;
+mod pv_instance;
 mod scripting;
+mod text_chat;
+mod workspace_api;
+mod world_drag;

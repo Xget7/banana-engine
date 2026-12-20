@@ -630,8 +630,10 @@ pub(crate) fn apply<'a>(
     movers: impl Iterator<Item = &'a Mover> + Clone,
     h: f32,
     forced: &mut Vec<RigidBodyHandle>,
+    last_forces: &mut FxHashMap<InstanceId, glam::Vec3>,
 ) {
     profiling::scope!("movers::apply");
+    last_forces.clear();
     for b in forced.drain(..) {
         if let Some(rb) = world.bodies.get_mut(b) {
             rb.reset_forces(false);
@@ -647,7 +649,7 @@ pub(crate) fn apply<'a>(
             states.insert(b, State::of(rb));
         }
     }
-    let pushes = pushes(movers, &states, h, gravity);
+    let pushes = pushes(movers, &states, h, gravity, last_forces);
     for (b, push) in pushes {
         if !states.get(&b).is_some_and(|s| s.dynamic) {
             continue;
@@ -681,6 +683,7 @@ fn pushes<'a>(
     states: &FxHashMap<RigidBodyHandle, State>,
     h: f32,
     gravity: Vec3,
+    last_forces: &mut FxHashMap<InstanceId, glam::Vec3>,
 ) -> FxHashMap<RigidBodyHandle, Push> {
     let mut pushes: FxHashMap<RigidBodyHandle, Push> = FxHashMap::default();
     let rotation_of = |rel: Option<Frame>| match rel {
@@ -729,7 +732,9 @@ fn pushes<'a>(
             }
             Kind::Velocity { target, max_force } => {
                 let a = (*target - s.v) / h - gravity;
-                pushes.entry(body).or_default().force += clamp_axes(s.mass * a, *max_force);
+                let f = clamp_axes(s.mass * a, *max_force);
+                pushes.entry(body).or_default().force += f;
+                last_forces.insert(m.id, f);
             }
             Kind::AngularVelocity { target, max_torque } => {
                 let alpha = (*target - s.w) / h;
@@ -744,7 +749,9 @@ fn pushes<'a>(
             } => {
                 let err = *target - world_frame.position;
                 let a = spring_accel(err, s.v, *p, *d, h, gravity);
-                pushes.entry(body).or_default().force += clamp_axes(s.mass * a, *max_force);
+                let f = clamp_axes(s.mass * a, *max_force);
+                pushes.entry(body).or_default().force += f;
+                last_forces.insert(m.id, f);
             }
             Kind::Gyro {
                 target,

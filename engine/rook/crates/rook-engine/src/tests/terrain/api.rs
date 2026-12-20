@@ -112,3 +112,67 @@ fn regions_and_colors() {
         ]
     );
 }
+
+#[test]
+fn channel_changes_invalidate_collision_and_update_serialized_terrain() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    s.start();
+    let run = |s: &Server, body: &str| {
+        let script = r#"
+            local t = workspace.Terrain
+            local r = Region3.new(Vector3.new(-12,40,-12),Vector3.new(12,44,12))
+            local function array(value)
+                local rows = {}
+                for x = 1,6 do rows[x] = {table.create(6,value)} end
+                return rows
+            end
+            local function ray()
+                return workspace:Raycast(Vector3.new(2,60,2), Vector3.new(0,-40,0))
+            end
+        "#;
+        s.run_extra_script(&format!("{script}{body}")).unwrap();
+        lines(s)
+    };
+    assert_eq!(
+        run(
+            &s,
+            r#"
+        t:WriteVoxelChannels(r,4,{SolidMaterial=array(Enum.Material.Rock),SolidOccupancy=array(1)})
+        print(t:ReadVoxelChannels(r,4,{"SolidOccupancy"}).SolidOccupancy[4][1][4])
+    "#
+        ),
+        ["1"]
+    );
+    s.step();
+    let center = glam::IVec3::new(0, 10, 0);
+    assert_eq!(
+        smooth_grid(&s).voxel(center).material,
+        rook_terrain::TerrainMaterial::Rock
+    );
+    assert_eq!(
+        run(
+            &s,
+            r#"
+        local hit = ray()
+        print(hit.Instance == t,hit.Material)
+        t:WriteVoxelChannels(r,4,{SolidOccupancy=array(0.5),LiquidOccupancy=array(0.25)})
+    "#
+        ),
+        ["true Enum.Material.Rock"]
+    );
+    s.step();
+    let mixed = smooth_grid(&s).voxel(center);
+    assert_eq!((mixed.fill(), mixed.water_fill()), (0.5, 0.25));
+    assert!(
+        run(
+            &s,
+            r#"
+        t:WriteVoxelChannels(r,4,{SolidOccupancy=array(0), LiquidOccupancy=array(0)})
+    "#
+        )
+        .is_empty()
+    );
+    s.step();
+    assert_eq!(run(&s, "print(ray())"), ["nil"]);
+    assert_eq!(smooth_grid(&s).voxel(center), rook_terrain::Voxel::AIR);
+}

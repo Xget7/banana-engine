@@ -20,6 +20,8 @@ pub enum SignalKind {
     Event(&'static str),
     /// `GetPropertyChangedSignal(property)`.
     Property(PropertyId),
+    /// `GetStyledPropertyChangedSignal(property)`.
+    StyledProperty(PropertyId),
     /// `GetAttributeChangedSignal(name)`.
     Attribute(String),
     /// CollectionService's `GetInstanceAddedSignal(tag)` (`added`) and
@@ -27,6 +29,14 @@ pub enum SignalKind {
     Tag { tag: String, added: bool },
     /// AnimationTrack's `GetMarkerReachedSignal(name)`.
     Marker(String),
+    /// ContentProvider's `GetAssetFetchStatusChangedSignal(contentId)`.
+    ContentFetchStatus(String),
+    /// RunService fixed-step binding (`BindToSimulation`/`BindToAnimation`);
+    /// its connection is the binding's lifetime, never fired as a signal.
+    RunBinding,
+    /// Actor message binding (`Actor:BindToMessage`); its connection is the
+    /// binding's lifetime, never fired as a signal.
+    ActorBinding,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

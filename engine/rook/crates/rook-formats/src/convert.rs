@@ -356,7 +356,6 @@ pub fn from_dom(dom: &Dom, roots: &[InstanceId]) -> WeakDom {
         let stored = inst.properties().iter();
         let others = defaulted.iter().chain(&voxels).map(|(p, v)| (*p, v));
         for (pid, value) in stored.chain(others) {
-            let value = file_encoding(db, inst.class, pid, value);
             props.push((db.property(pid).name.to_owned(), value.to_variant(to_ref)));
         }
         for (name, value) in &inst.unknown_properties {
@@ -382,27 +381,6 @@ pub fn from_dom(dom: &Dom, roots: &[InstanceId]) -> WeakDom {
         }
     }
     weak
-}
-
-/// The DOM stores values in the property's scripting type; files may use
-/// another encoding (`Color` is saved as `Color3uint8`).
-fn file_encoding(
-    db: &rook_reflection::Database,
-    class: rook_reflection::ClassId,
-    pid: rook_reflection::PropertyId,
-    value: &Value,
-) -> Value {
-    use rook_reflection::{PropertyKind, PropertyType, Serialization};
-    let PropertyKind::Canonical(Serialization::SerializesAs(name)) = &db.property(pid).kind else {
-        return value.clone();
-    };
-    let target = db.find_property(class, name).map(|p| p.ty);
-    match (target, value) {
-        (Some(PropertyType::Value(rbx_types::VariantType::Color3uint8)), Value::Color3(c)) => {
-            Value::Color3uint8((*c).into())
-        }
-        _ => value.clone(),
-    }
 }
 
 fn build_rec(

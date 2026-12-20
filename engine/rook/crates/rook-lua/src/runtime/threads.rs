@@ -61,6 +61,60 @@ pub(crate) fn thread_for(lua: &Lua, func: Function) -> mlua::Result<Thread> {
     Ok(thread)
 }
 
+/// Each thread's current wait generation (weak keys, so entries go with
+/// their thread). A timer resumes a thread at most once per generation;
+/// resuming it another way starts a new one, which drops older timers
+/// instead of letting them resume the thread a second time.
+fn epochs(lua: &Lua) -> mlua::Result<Table> {
+    if let Some(t) = lua.named_registry_value::<Option<Table>>("rook.thread_epochs")? {
+        return Ok(t);
+    }
+    let t = lua.create_table()?;
+    let mt = lua.create_table()?;
+    mt.raw_set("__mode", "k")?;
+    t.set_metatable(Some(mt))?;
+    lua.set_named_registry_value("rook.thread_epochs", t.clone())?;
+    Ok(t)
+}
+
+/// Start a new wait generation for `thread`, returning it for the timer's
+/// job. `None` when the generation can't be recorded, which keeps the
+/// timer working without the check.
+pub(crate) fn next_epoch(lua: &Lua, thread: &Thread) -> Option<u64> {
+    let epoch = with_world(lua, |w| {
+        w.resume_epoch += 1;
+        w.resume_epoch
+    });
+    match epochs(lua).and_then(|t| t.raw_set(thread.clone(), epoch)) {
+        Ok(()) => Some(epoch),
+        Err(_) => None,
+    }
+}
+
+/// Drop `thread`'s wait generation: a resume by any other route ends the
+/// wait it was recorded for.
+pub(crate) fn clear_epoch(lua: &Lua, thread: &Thread) {
+    if let Ok(t) = epochs(lua) {
+        let _ = t.raw_set(thread.clone(), LuaValue::Nil);
+    }
+}
+
+/// Whether a job may resume its thread: a timer only while its generation
+/// is still current. Claiming clears it, so the next wait starts afresh.
+pub(crate) fn claim_epoch(lua: &Lua, thread: &Thread, epoch: Option<u64>) -> bool {
+    let Ok(t) = epochs(lua) else {
+        return true;
+    };
+    let current: Option<u64> = t.raw_get(thread.clone()).unwrap_or(None);
+    if let Some(epoch) = epoch
+        && current != Some(epoch)
+    {
+        return false;
+    }
+    let _ = t.raw_set(thread.clone(), LuaValue::Nil);
+    true
+}
+
 /// Whether `thread` belongs to a stopped script: whether the function it
 /// was made for does, or else the function at the bottom of its stack.
 fn stopped_thread(lua: &Lua, thread: &Thread) -> bool {

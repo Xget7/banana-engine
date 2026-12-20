@@ -381,3 +381,79 @@ fn a_ray_builds_terrain_only_up_to_its_hit() {
     let down = Vec3::new(0.0, -40.0, 0.0);
     assert!(physics.raycast(&mut dom, slab, down, &all).is_some());
 }
+
+/// Shape casts ignore terrain surfaces they start inside, as rays do,
+/// while casts starting outside still hit the same smooth surface from
+/// either side.
+#[test]
+fn shape_casts_starting_inside_terrain_skip_that_surface() {
+    let (mut dom, terrain) = world();
+    let mut physics = Physics::new();
+    let all = Filter::legacy_ray(Vec::new(), false);
+    let up = Vec3::new(0.0, 40.0, 0.0);
+    let down = Vec3::new(0.0, -40.0, 0.0);
+    let mut sphere = |physics: &mut Physics, at: Vec3, dir: Vec3| {
+        physics.shapecast(
+            &mut dom,
+            CastShape::Sphere(1.0),
+            CFrame::from_position(at),
+            dir,
+            &all,
+        )
+    };
+    // Inside the Grass slab (surface 46, underside 38): both ways out
+    // return nil, like a ray starting inside.
+    assert_eq!(sphere(&mut physics, Vec3::new(102.0, 42.0, 2.0), up), None);
+    assert_eq!(
+        sphere(&mut physics, Vec3::new(102.0, 42.0, 2.0), down),
+        None
+    );
+    // Inside water: nothing on the way out, unless water is ignored (in
+    // which case it was never a hit).
+    assert_eq!(sphere(&mut physics, Vec3::new(302.0, 48.0, 2.0), up), None);
+    // Positive controls: from outside, the underside and top faces still
+    // report Terrain, its material and the face's outward normal.
+    let below = sphere(&mut physics, Vec3::new(102.0, 30.0, 2.0), up).unwrap();
+    assert_eq!(
+        (below.part, below.material),
+        (terrain, Material::Grass as u32)
+    );
+    assert!((below.distance - 7.0).abs() < 1e-3, "{below:?}");
+    assert!((below.normal - Vec3::NEG_Y).length() < 1e-4, "{below:?}");
+    let above = sphere(&mut physics, Vec3::new(102.0, 60.0, 2.0), down).unwrap();
+    assert_eq!(
+        (above.part, above.material),
+        (terrain, Material::Grass as u32)
+    );
+    assert!((above.distance - 13.0).abs() < 1e-3, "{above:?}");
+    assert!((above.normal - Vec3::Y).length() < 1e-4, "{above:?}");
+    // Water from outside still hits, and IgnoreWater still passes through.
+    let wet = sphere(&mut physics, Vec3::new(302.0, 70.0, 2.0), down).unwrap();
+    assert_eq!((wet.part, wet.material), (terrain, Material::Water as u32));
+    assert!((wet.distance - 13.0).abs() < 1e-3, "{wet:?}");
+    let dry = Filter {
+        ignore_water: true,
+        ..all.clone()
+    };
+    assert_eq!(
+        physics.shapecast(
+            &mut dom,
+            CastShape::Sphere(1.0),
+            CFrame::from_position(Vec3::new(302.0, 70.0, 2.0)),
+            down,
+            &dry,
+        ),
+        None
+    );
+    // A box starting fully inside the slab is skipped too.
+    assert_eq!(
+        physics.shapecast(
+            &mut dom,
+            CastShape::Block(Vec3::splat(2.0)),
+            CFrame::from_position(Vec3::new(102.0, 42.0, 2.0)),
+            up,
+            &all,
+        ),
+        None
+    );
+}

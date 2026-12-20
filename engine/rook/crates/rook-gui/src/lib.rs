@@ -7,6 +7,7 @@
 
 mod changes;
 mod draw;
+mod emitters;
 mod images;
 mod input;
 mod layout;
@@ -24,10 +25,12 @@ use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{Value, Vector2, WorldCanvas, WorldCanvases};
 use rustc_hash::{FxHashMap, FxHashSet};
 
+pub use emitters::EmitterCall;
 pub use images::GuiImage;
 pub use input::hits::WorldHit;
 pub use input::scrolling::BarDrag;
-pub use layout::GUI_INSET;
+pub use layout::{CustomSortChild, CustomSortInput, GUI_INSET, LayoutNode};
+pub use text::{FontError, FontFaceInfo, FontFamilyInfo};
 
 use changes::Watch;
 use layout::{Layout, Turning};
@@ -154,11 +157,15 @@ pub struct Gui {
     world_fresh: Option<Vec<usize>>,
     /// What the screen draws, in pieces kept until they change.
     screen: draw::Screen,
+    emitters: emitters::Emitters,
     focus: Option<InstanceId>,
     blink: input::caret::Blink,
     modals: input::modal::Modals,
     /// ScrollingFrames the wheel is moving.
     scrolling: FxHashMap<InstanceId, input::scrolling::Eased>,
+    /// UIGridStyleLayouts with a `SortOrder.Custom` order to use, by
+    /// layout: child instance ids in their custom order.
+    custom_orders: FxHashMap<InstanceId, Vec<InstanceId>>,
     turning: Turning,
     /// Each world GUI's canvas as of the last layout, once drawn; one
     /// still drawn is the same `Arc`, so a renderer can keep its copy.
@@ -202,10 +209,12 @@ impl Default for Gui {
             world_list_drawn: None,
             world_fresh: None,
             screen: draw::Screen::default(),
+            emitters: emitters::Emitters::default(),
             focus: None,
             blink: input::caret::Blink::default(),
             modals: input::modal::Modals::default(),
             scrolling: FxHashMap::default(),
+            custom_orders: FxHashMap::default(),
             turning: Turning::default(),
             canvases: FxHashMap::default(),
             overheads: world::overhead::Overheads::default(),
@@ -241,6 +250,17 @@ impl Gui {
         self.density = density;
         self.laid_out += 1;
         self.screen.forget();
+    }
+
+    pub fn note_emitter_calls(
+        &mut self,
+        calls: impl IntoIterator<Item = (InstanceId, EmitterCall)>,
+    ) {
+        self.emitters.note(calls);
+    }
+
+    pub fn set_time(&mut self, seconds: f64) {
+        self.emitters.set_time(seconds);
     }
 
     /// Everything lays out again, on the screen as it is now.
@@ -295,6 +315,24 @@ impl Gui {
     pub fn image(&mut self, url: &str) -> Option<GuiImage> {
         self.images.get(url, None)
     }
+
+    pub fn uses_editable_image(&self, id: InstanceId) -> bool {
+        self.images.uses_local(id)
+    }
+
+    pub fn take_editable_image_requests(&mut self) -> Vec<InstanceId> {
+        self.images.take_local_requests()
+    }
+
+    pub fn editable_image_changed(&mut self, id: InstanceId) {
+        let owners = self.images.local_users_of(id);
+        self.restyled.extend(owners);
+    }
+
+    pub fn editable_image_removed(&mut self, id: InstanceId) {
+        let owners = self.images.forget_image(id);
+        self.changed.extend(owners);
+    }
     fn forget(&mut self, id: InstanceId) {
         for moved in &mut self.moved {
             moved.subtree.retain(|&i| i != id);
@@ -323,6 +361,7 @@ impl Gui {
         }
         self.modals.forget(id);
         self.scrolling.remove(&id);
+        self.custom_orders.remove(&id);
         self.turning.remove(&id);
         self.canvases.remove(&id);
         self.world_stale.remove(&id);

@@ -2,20 +2,44 @@
 
 use crate::api::methods::{RawMethod, first};
 
+mod avatar_editor;
+#[cfg(test)]
+mod avatar_editor_tests;
+mod config;
+#[cfg(test)]
+mod config_tests;
 pub(crate) mod data_stores;
 pub(crate) mod filtering;
 pub(crate) mod http;
 pub(crate) mod json;
+mod memory_store_hash;
+mod memory_store_queue;
+mod memory_store_sorted;
+mod memory_store_value;
+mod memory_stores;
+#[cfg(test)]
+mod memory_stores_tests;
+mod messaging;
+pub(crate) mod pages;
 pub(crate) mod requests;
+mod storage_connection;
+#[cfg(test)]
+mod storage_tests;
+mod storage_value;
 mod users;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             data_stores::native,
+            config::native,
             http::native,
             users::native,
             filtering::native,
+            pages::native,
+            memory_stores::native,
+            messaging::native,
+            avatar_editor::native,
         ],
         owner,
         name,

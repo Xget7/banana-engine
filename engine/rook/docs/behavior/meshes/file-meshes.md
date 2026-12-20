@@ -262,3 +262,37 @@ CharacterMesh (with characters); the skinning and facial animation data
 of versions 4.00 to 7.00, which Rook reads past until dynamic heads deform
 ([M11](../../roadmap/m11-avatars-and-animation.md) step 3); meshes that
 need an account.
+
+## ApplyMesh
+
+Added 2026-12-18 from the Creator Hub's `MeshPart:ApplyMesh` page;
+automated Rook tests are offline and no Studio comparison was run.
+
+`MeshPart:ApplyMesh(source)` requires `source` to be a MeshPart.
+It copies
+the source's `MeshContent` (and so its `MeshId`), `TextureContent` (and
+`TextureID`), `RenderFidelity`, `CollisionFidelity`, `FluidFidelity`,
+`MeshSize` (`InitialSize`) and saved collision geometry
+(`PhysicalConfigData` / `PhysicsData`) onto the receiver, including
+resetting fields the source leaves at defaults.
+The receiver's Size,
+CFrame, color, material and other appearance properties stay as they
+were.
+Copying saved geometry or `InitialSize` rebuilds the receiver's
+collision shape and mass; a plain source resets a hulled receiver to its
+box.
+Applying to itself and repeated calls succeed, and the method works
+on the client as well as the server.
+
+Argument errors: a missing argument is `Argument 1 missing or nil`; nil,
+another Instance class or a non-Object value raises `Unable to cast value
+to Object` (Inference: Studio's exact wording for a non-MeshPart source
+isn't documented by the Creator Hub).
+Calling `ApplyMesh` on a non-
+MeshPart receiver fails member lookup.
+
+Limits: `CollisionFidelity` read still follows Rook's saved-geometry
+rule; `MeshContent` and `InitialSize` remain unavailable to game scripts
+as before.
+Studio-side checking of the exact error wording and copying
+onto a MeshPart with an in-flight mesh load remain next cases.

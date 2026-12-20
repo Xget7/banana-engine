@@ -14,7 +14,11 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     let name = a.string(0)?;
     let id = mutate(lua, |w| {
         if this == w.dom.root() {
-            return w.dom.get_service(&name);
+            let id = w.dom.get_service(&name)?;
+            if name == "ControllerService" {
+                crate::api::methods::controller::ensure_humanoid_controller(w, id)?;
+            }
+            return Ok(id);
         }
         if let Some(found) = w.dom.find_first_child_of_class(this, &name) {
             return Ok(found);

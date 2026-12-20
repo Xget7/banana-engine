@@ -68,7 +68,13 @@ impl Lens {
         let cframe = dom
             .cframe_property(camera, "CFrame")
             .unwrap_or(CFrame::IDENTITY);
-        let fov = dom.float_property(camera, "FieldOfView").unwrap_or(70.0);
+        // Creator Hub: clamped between 1 and 120 degrees, which the
+        // property keeps too; a value loaded outside it would otherwise
+        // flip the rays once tan(fov / 2) turns negative.
+        let fov = dom
+            .float_property(camera, "FieldOfView")
+            .unwrap_or(70.0)
+            .clamp(1.0, 120.0);
         let viewport = match dom.vector2_property(camera, "ViewportSize") {
             Some(v) if v.x() > 0.0 && v.y() > 0.0 => v.0,
             _ => Vec2::ONE,
@@ -211,12 +217,40 @@ pub fn rolled(cframe: CFrame, roll: f32) -> CFrame {
 mod tests {
     use super::*;
 
+    const SIZES: [Vec2; 3] = [
+        Vec2::new(800.0, 600.0),
+        Vec2::new(600.0, 800.0),
+        Vec2::new(1920.0, 1080.0),
+    ];
+
     fn lens(position: Vec3) -> Lens {
         Lens {
             cframe: CFrame::from_position(position),
             fov: 70.0,
             viewport: Vec2::ONE,
         }
+    }
+
+    fn sized(viewport: Vec2) -> Lens {
+        Lens {
+            viewport,
+            ..lens(Vec3::ZERO)
+        }
+    }
+
+    fn close(a: f32, b: f32, tolerance: f32) -> bool {
+        (a - b).abs() <= tolerance
+    }
+
+    /// The world point a pixel stands for, from the definition: a vertical
+    /// field of view `fov`, the horizontal one its aspect ratio widens or
+    /// narrows, and `depth` studs in front of the camera.
+    fn analytic(l: &Lens, x: f32, y: f32, depth: f32) -> Vec3 {
+        let t = (l.fov.to_radians() * 0.5).tan();
+        let aspect = l.viewport.x / l.viewport.y;
+        let ndc = Vec2::new(2.0 * x / l.viewport.x - 1.0, 1.0 - 2.0 * y / l.viewport.y);
+        let local = Vec3::new(ndc.x * t * aspect * depth, ndc.y * t * depth, -depth);
+        l.cframe.position + l.cframe.rotation * local
     }
 
     #[test]
@@ -238,20 +272,117 @@ mod tests {
     }
 
     #[test]
+    fn field_of_view_is_vertical_and_the_aspect_ratio_widens_the_other_axis() {
+        let half = (70.0_f32.to_radians() * 0.5).tan();
+        for size in SIZES {
+            let l = sized(size);
+            let aspect = size.x / size.y;
+            let (_, top) = viewport_ray(&l, size.x * 0.5, 0.0);
+            assert!(close(top.x, 0.0, 1e-6), "{size}: {top}");
+            assert!(close(top.y / -top.z, half, 1e-6), "{size}: {top}");
+            let (_, left) = viewport_ray(&l, 0.0, size.y * 0.5);
+            assert!(close(left.y, 0.0, 1e-6), "{size}: {left}");
+            assert!(
+                close(-left.x / -left.z, half * aspect, 1e-6),
+                "{size}: {left}"
+            );
+            // Negative control: an implementation that ignored the aspect
+            // ratio would give the corner equal reaches on both axes.
+            let (_, corner) = viewport_ray(&l, 0.0, 0.0);
+            assert!(
+                close(-corner.x / corner.y, aspect, 1e-6),
+                "{size}: {corner}"
+            );
+            if aspect != 1.0 {
+                assert!(!close(-corner.x / corner.y, 1.0, 1e-3), "{size}: {corner}");
+            }
+        }
+    }
+
+    #[test]
+    fn projection_matches_the_analytic_point() {
+        for size in SIZES {
+            let l = sized(size);
+            for (x, y) in [
+                (size.x * 0.5, size.y * 0.5),
+                (size.x * 0.25, size.y * 0.75),
+                (0.5, 0.5),
+                (size.x - 0.5, size.y - 0.5),
+            ] {
+                let (p, visible) = project(&l, analytic(&l, x, y, 12.5));
+                assert!(visible, "{size}: {x},{y}");
+                assert!(
+                    close(p.x, x, 1e-2) && close(p.y, y, 1e-2) && close(p.z, 12.5, 1e-4),
+                    "{size}: {x},{y} gave {p}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn projection_inverts_the_ray() {
-        let l = Lens {
-            viewport: Vec2::new(800.0, 600.0),
-            ..lens(Vec3::ZERO)
-        };
-        let (o, d) = viewport_ray(&l, 200.0, 450.0);
-        let (p, visible) = project(&l, o + d * 40.0);
-        assert!(visible);
-        assert!(
-            (p.x - 200.0).abs() < 1e-2 && (p.y - 450.0).abs() < 1e-2,
-            "{p}"
-        );
-        let (p, _) = project(&l, Vec3::new(0.0, 0.0, -30.0));
-        assert!((p - Vec3::new(400.0, 300.0, 30.0)).length() < 1e-3);
-        assert!(!project(&l, Vec3::new(0.0, 0.0, 5.0)).1);
+        for size in SIZES {
+            let l = sized(size);
+            for (x, y) in [
+                (size.x * 0.5, size.y * 0.5),
+                (size.x * 0.1, size.y * 0.9),
+                (0.5, 0.5),
+                (size.x - 0.5, size.y - 0.5),
+            ] {
+                let (o, d) = viewport_ray(&l, x, y);
+                // The origin is on the near plane, half a stud out.
+                assert!(close(-(l.cframe.rotation.transpose() * o).z, 0.5, 1e-6));
+                for depth in [0.0, 5.0, 100.0] {
+                    let p = o + d * depth;
+                    let (q, visible) = project(&l, p);
+                    assert!(visible, "{size}: {x},{y} at {depth}");
+                    assert!(
+                        close(q.x, x, 1e-2) && close(q.y, y, 1e-2),
+                        "{size}: {x},{y} at {depth} gave {q}"
+                    );
+                    // Depth is measured square to the image plane.
+                    assert!(close(q.z, 0.5 + depth * -d.z, 1e-3), "{q}");
+                    // And the point is on the ray's line of sight.
+                    let to = (p - l.cframe.position).normalize();
+                    assert!((to - d).length() < 1e-5, "{size}: {to} against {d}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn points_outside_the_viewport_are_not_visible() {
+        let l = sized(Vec2::new(800.0, 600.0));
+        for (x, y, visible) in [
+            (-0.5, 300.0, false),
+            (800.5, 300.0, false),
+            (400.0, -0.5, false),
+            (400.0, 600.5, false),
+            (0.01, 300.0, true),
+            (799.99, 300.0, true),
+            (400.0, 0.01, true),
+            (400.0, 599.99, true),
+        ] {
+            let (p, seen) = project(&l, analytic(&l, x, y, 10.0));
+            assert_eq!(seen, visible, "{x},{y} gave {p}");
+        }
+    }
+
+    #[test]
+    fn points_behind_the_camera_are_not_visible() {
+        let l = sized(Vec2::new(800.0, 600.0));
+        // Straight behind: its pixel would be the center.
+        let (p, visible) = project(&l, Vec3::new(0.0, 0.0, 10.0));
+        assert!(!visible);
+        assert!(close(p.z, -10.0, 1e-5), "{p}");
+        // Behind and off to one side: dividing by the negative depth puts it
+        // back inside the viewport, so only the depth check hides it.
+        let t = (l.fov.to_radians() * 0.5).tan() * l.viewport.x / l.viewport.y;
+        let behind = Vec3::new(-5.0 * t, 0.0, 10.0);
+        let (p, visible) = project(&l, behind);
+        assert!(close(p.x, 600.0, 1e-3), "{p}");
+        assert!(!visible, "{p}");
+        // Exactly on the camera's plane has no depth either.
+        assert!(!project(&l, Vec3::ZERO).1);
     }
 }

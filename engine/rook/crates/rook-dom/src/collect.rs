@@ -93,6 +93,10 @@ impl Dom {
         self.referrers.remove(&id);
         self.drawn.remove(&id);
         self.voxels.remove(&id);
+        self.editable_meshes.remove(&id);
+        if self.editable_images.remove(&id).is_some() {
+            self.editable_image_edits.insert(id);
+        }
         self.untag_all(id, &inst.tags);
         self.forget_class(id, inst.class);
         #[cfg(debug_assertions)]

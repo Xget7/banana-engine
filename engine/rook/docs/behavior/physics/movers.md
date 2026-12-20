@@ -84,3 +84,32 @@ Approximation, Rook's reading where the documentation is silent:
 
 Not simulated yet: UniversalConstraint, PlaneConstraint, RigidConstraint, LineForce, TorsionSpringConstraint and AnimationConstraint.
 A model that has one loads, and the constraint does nothing.
+
+## Last applied force (`GetLastForce`, `lastForce`)
+
+Added 2026-12-19 from the local Creator Hub snapshot; not yet compared in
+Studio.
+
+- `BodyPosition:GetLastForce()` and its deprecated alias `lastForce()`
+  return the force the mover applied on its last 240 Hz step, in world
+  coordinates, after the per-axis `MaxForce` clamp.
+  An anchored or
+  inactive mover applies nothing and reads `(0, 0, 0)` (Inference for the
+  inactive case).
+  The value is computed by `rook_physics` each step and
+  stored per mover instance (`Physics::mover_last_force`).
+- `BodyVelocity:GetLastForce()` is documented by Creator Hub as not
+  implemented and always returning the zero vector; `BodyVelocity:lastForce()`
+  returns its last applied force after the `MaxForce` clamp (Inference:
+  Creator Hub only says "the last force in the object", while the
+  capitalized method is explicitly documented as always zero).
+- Both methods take no arguments.
+  Calling them on an instance that is not
+  a `BodyPosition` or `BodyVelocity` raises the usual not-a-valid-member
+  error.
+
+Automated coverage: `rook-physics` tests
+`movers::body_position_reports_its_last_applied_force` and
+`movers::body_velocity_tracks_its_last_applied_force`, and `rook-lua`
+tests `physics::movers` (including the `BodyVelocity:GetLastForce` zero
+vector and the `BodyVelocity:lastForce` reader).

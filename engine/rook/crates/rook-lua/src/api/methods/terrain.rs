@@ -21,6 +21,7 @@ use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
 use crate::types::LCFrame;
 use crate::types::{LRegion3, LRegion3int16, enums};
 
+mod channels;
 mod colors;
 mod fills;
 mod legacy;
@@ -170,6 +171,8 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Terrain", "FillWedge") => fill_wedge,
         ("Terrain", "FillRegion") => fill_region,
         ("Terrain", "ReplaceMaterial") => replace_material,
+        ("Terrain", "ReadVoxelChannels") => channels::read_channels,
+        ("Terrain", "WriteVoxelChannels") => channels::write_channels,
         ("Terrain", "ReadVoxels") => read_voxels,
         ("Terrain", "WriteVoxels") => write_voxels,
         ("Terrain", "Clear") => terrain_clear,

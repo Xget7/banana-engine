@@ -18,6 +18,14 @@ impl Physics {
     pub fn step(&mut self, dt: f64) {
         profiling::scope!("Physics::step");
         self.last_dt = dt;
+        if dt.is_finite() && dt > 0.0 {
+            self.fps_window.0 += 1;
+            self.fps_window.1 += dt;
+            if self.fps_window.1 >= 0.25 {
+                self.real_physics_fps = f64::from(self.fps_window.0) / self.fps_window.1;
+                self.fps_window = (0, 0.0);
+            }
+        }
         self.update_held_humanoids();
         if !self.moves_anything() {
             self.pending = 0.0;
@@ -56,8 +64,17 @@ impl Physics {
                 self.remember_poses();
                 self.remember_far_played();
             }
+            self.keep_seated_vehicle_seats_awake();
             if !self.movers.is_empty() || !self.forced.is_empty() {
-                movers::apply(&mut self.world, self.movers.values(), h, &mut self.forced);
+                movers::apply(
+                    &mut self.world,
+                    self.movers.values(),
+                    h,
+                    &mut self.forced,
+                    &mut self.mover_forces,
+                );
+            } else {
+                self.mover_forces.clear();
             }
             self.play_remote(h);
             self.steer_humanoids(h);
@@ -224,6 +241,48 @@ impl Physics {
             };
             for c in rb.colliders().to_vec() {
                 self.set_hooks(c);
+            }
+        }
+    }
+
+    /// Re-read which VehicleSeats have a live Humanoid occupant, so their
+    /// assemblies stay awake (creator-docs physics/sleep-system.md).
+    pub(crate) fn refresh_seated_vehicle_seats(&mut self, dom: &Dom) {
+        self.seated_vehicle_seats.clear();
+        let Some(class) = rook_reflection::database().class_by_name("VehicleSeat") else {
+            return;
+        };
+        let Some(seats) = dom.instances_of(class.id) else {
+            return;
+        };
+        for seat in seats {
+            if dom.is_destroyed(seat) {
+                continue;
+            }
+            let occupied = dom.ref_property(seat, "Occupant").is_some_and(|humanoid| {
+                !dom.is_destroyed(humanoid) && dom.is_a(humanoid, "Humanoid")
+            });
+            if !occupied {
+                continue;
+            }
+            if let Some(&Home::Body(handle)) = self.parts.get(&seat)
+                && self
+                    .bodies
+                    .get(&handle)
+                    .is_some_and(|body| !body.remote && !body.asm.anchored)
+            {
+                self.seated_vehicle_seats.insert(handle);
+            }
+        }
+    }
+
+    /// Prevent a seated VehicleSeat's assembly from sleeping for one step.
+    fn keep_seated_vehicle_seats_awake(&mut self) {
+        for handle in &self.seated_vehicle_seats {
+            if let Some(body) = self.world.bodies.get_mut(*handle)
+                && body.is_dynamic()
+            {
+                body.wake_up(true);
             }
         }
     }

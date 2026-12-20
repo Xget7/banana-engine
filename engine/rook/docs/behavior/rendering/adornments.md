@@ -122,14 +122,24 @@ shapes above, without light through the curve.
   (default 242, 243, 243) tints the image: red over a white image drew
   (218, 9, 14). Rook also cuts it out by the image's alpha (Inference),
   and draws a plain `Color3` square when the image can't load.
-- **WireframeHandleAdornment**: nothing until a script adds lines, in
-  its CFrame's axes: `AddLine(from, to)`, `AddLines` (a line per pair of
-  points), `AddPath(points, loop)`, and `Clear` empties it. Lines are
-  one pixel across in `Color3`, whatever `Thickness` (1 and 5 drew
-  alike), and parts in front hide them. One whose `Thickness` was set to
-  10 before its `AddPath` drew nothing, unexplained; Rook draws it.
-  Rook also scales its points by `Scale` (Inference). `AddText` isn't
-  drawn yet.
+- **WireframeHandleAdornment**: nothing until a script adds lines or text,
+  in its CFrame's axes: `AddLine(from, to)`, `AddLines` (a line per pair of
+  points), `AddPath(points, loop)`, `AddText(point, text, size)` and
+  `Clear`, which empties both.
+  Lines are one pixel across in `Color3`,
+  whatever `Thickness` (1 and 5 drew alike), and parts in front hide them.
+  One whose `Thickness` was set to 10 before its `AddPath` drew nothing,
+  unexplained; Rook draws it.
+  Rook also scales its points by `Scale`
+  (Inference).
+  `AddText` draws a label in `Color3` on a canvas facing the camera,
+  centered on its point, `size` pixels tall (12 when not given), in the
+  font world GUI text uses (Inference: no Studio capture of it was taken).
+  The Creator Hub declares `AddText(point: Vector3, text: string, size?:
+  int)`, Security None, thread safety Unsafe, capabilities Basic and UI.
+  Rook keeps each label with its adornment until `Clear` or the instance
+  goes, and keeps its drawn canvas while the text, size, color and
+  transparency stay the same.
 
 ## Handles and ArcHandles
 

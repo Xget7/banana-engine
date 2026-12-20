@@ -64,8 +64,60 @@ rounded in their inner halves) as `TopImage`, `MidImage` and
   kept within what the canvas was then. A canvas that shrinks pulls it
   back at a later layout (Studio does so a frame or two later; Rook at the
   next layout). ScrollingDirection doesn't keep it from moving.
-- Not yet: scrolling by mouse wheel, touch or dragging (with input, step
-  5), and `ElasticBehavior`, which only shows while scrolling.
+- Not yet: scrolling by touch or dragging a canvas directly, and
+  `ElasticBehavior`, which only shows while scrolling.
+
+## Scroll velocity
+
+Not yet checked against Studio: written on 2026-12-18 from creator-docs
+ScrollingFrame:GetScrollVelocity and ResetScrollVelocity and Rook's
+tests.
+
+`ScrollingFrame:GetScrollVelocity()` returns a `Vector2` in pixels per
+second: Rook reports the velocity of the wheel's eased scroll while the
+frame coasts to its target, with each axis following the direction its
+`CanvasPosition` moves (Inference: creator-docs only describe "current
+inertial scroll velocity" after input stops, such as a finger lift on
+touch).
+The measured easing leaves `e^(-25 t)` of the way after `t`
+seconds, so the speed is the remaining distance times 25 per second: one
+100-pixel notch starts at 2500 pixels/s and decays to zero when it lands
+(less than a pixel left).
+A frame that isn't coasting, including one
+whose script or bar drag moved `CanvasPosition`, returns `(0, 0)`.
+Touch flings aren't implemented, so wheel easing is the only coasting
+Rook has and the only source of nonzero velocity.
+
+`ScrollingFrame:ResetScrollVelocity()` removes the frame's eased scroll
+in both axes, leaving `CanvasPosition` where it is now, so the frame
+stops coasting and `GetScrollVelocity()` reads `(0, 0)`.
+Resetting an
+idle frame does nothing.
+Extra arguments are ignored; calling either
+method on another class is
+`GetScrollVelocity is not a valid member of Frame "Frame"`, and calling
+it with `.` is `Expected ':' not '.' calling member function
+GetScrollVelocity`.
+
+Code: the methods are in `rook-lua`'s `api/methods/gui/scrolling.rs`
+and the velocity in `rook-gui`'s `input/scrolling.rs`.
+
+Evidence, recorded 2026-12-18 for BE-248: before the change both methods
+raised `ScrollingFrame:<name> is not implemented in Rook yet`
+(`out/be248-before.log`).
+After the change,
+`cargo test -p rook-gui tests::scrolling` passed 10 tests, including
+exact 2500 px/s initial velocity, decay after one 60 Hz frame, script
+moves cancelling velocity, reset stopping mid-coast, and horizontal-only
+scroll direction; `cargo test -p rook-engine tests::gui::scrolling`
+passed 2 tests, including VirtualInput wheel input on clients at
+320x600 and 1920x1080 with rolling velocity, decay, reset stopping the
+canvas, unchanged ScreenGui bounds and TextBox focus, and zero velocity
+on the server.
+Limits: not measured in Studio; touch inertia and elastic
+overscroll aren't implemented; the sign convention of the vector and
+whether Studio's Reset stops a wheel's smooth scroll await Studio
+comparison.
 
 ## Drawing
 

@@ -10,12 +10,22 @@ use rook_dom::InstanceId;
 use super::RawMethod;
 use super::requests::{self as web, WebAnswer, WebRequest};
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
+use crate::runtime::scheduler::Queue;
+use crate::runtime::world::{Job, WaitKind};
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("HttpService", "JSONEncode") => super::json::encode,
         ("HttpService", "JSONDecode") => super::json::decode,
+        ("HttpService", "JSONEncodeAsync") => |lua, _, a| {
+            let text = super::json::encoded(lua, a)?;
+            resume_next(lua, text)
+        },
+        ("HttpService", "JSONDecodeAsync") => |lua, _, a| {
+            let value = super::json::decoded(lua, a)?;
+            resume_next(lua, value)
+        },
         ("HttpService", "GenerateGUID") => generate_guid,
         ("HttpService", "UrlEncode") => url_encode,
         ("HttpService", "GetAsync" | "PostAsync" | "RequestAsync") => http_disabled,
@@ -233,11 +243,16 @@ fn generate_guid(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 /// Measured in Studio 0.748: only ASCII letters and digits are kept,
-/// `-`, `_`, `.` and `~` escaped too.
+/// `-`, `_`, `.` and `~` escaped too. A string is encoded by its bytes,
+/// invalid UTF-8 and NUL included (inference: as `JSONDecode` keeps them);
+/// other values are read as `string` reads them (a number is its text).
 fn url_encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let text = a.string(0)?;
+    let bytes = match a.get(0) {
+        LuaValue::String(s) => s.as_bytes().to_vec(),
+        _ => a.string(0)?.into_bytes(),
+    };
     let mut out = String::new();
-    for b in text.bytes() {
+    for b in bytes {
         if b.is_ascii_alphanumeric() {
             out.push(b as char);
         } else {
@@ -245,6 +260,20 @@ fn url_encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         }
     }
     Outcome::ret(lua, out)
+}
+
+/// The local JSON work done, resumed at the next task step. The API dump
+/// tags `JSONEncodeAsync` and `JSONDecodeAsync` Yields; the step is
+/// inferred from the other local Yields calls (`Path:ComputeAsync`).
+fn resume_next(lua: &Lua, value: impl IntoLuaMulti) -> ApiResult<Outcome> {
+    let job = Job::Resume {
+        thread: lua.current_thread(),
+        args: value.into_lua_multi(lua)?.into_vec(),
+        wait: WaitKind::None,
+        epoch: None,
+    };
+    with_world(lua, |w| w.scheduler.schedule(Queue::Task, 0.0, job));
+    Ok(Outcome::Yield)
 }
 
 /// Scripts' HTTP requests are refused, as in a place that hasn't enabled

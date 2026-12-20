@@ -14,7 +14,7 @@ impl SceneCache {
         // Freed: nothing of them may be read, only dropped.
         for &id in &changes.collected {
             self.place(dom, id, false, &mut changed);
-            self.wire_lines.remove(&id);
+            self.wire_lines.clear(id);
             self.highlights_changed |= self.scene.highlights.remove(&id.to_ref().0).is_some();
         }
         self.drop_viewports(changes.collected.iter().copied());
@@ -53,6 +53,7 @@ impl SceneCache {
                 self.place(dom, *id, true, &mut changed);
             }
         }
+        self.apply_editable_image_changes(dom, &changes.editable_images, &mut changed);
         // Adornments and Highlights alone: the parts' own looks stay.
         // Nothing adorns or covers a part in a ViewportFrame (observed).
         let in_workspace = |cache: &Self, i: usize| cache.scene.parts[i].space == Space::Workspace;

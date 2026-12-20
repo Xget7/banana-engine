@@ -39,6 +39,7 @@ impl SceneCache {
     ) {
         #[cfg(feature = "spatial-loading-lab")]
         self.forget_deferred(id);
+        self.clear_editable_links(id);
         let look = if drawn { self.part(dom, id) } else { None };
         let old_images = self.layers.remove(&id).unwrap_or_default();
         let old_adornments = self.adornment_layers.remove(&id).unwrap_or_default();

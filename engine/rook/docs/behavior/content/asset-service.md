@@ -1,0 +1,143 @@
+# AssetService
+
+Not yet checked against Studio: behavior follows the Creator Hub's
+[AssetService reference](https://create.roblox.com/docs/en-us/reference/engine/classes/AssetService)
+retrieved 2026-12-18 and offline Rook tests run 2026-12-19.
+No Studio comparison was run.
+
+## Local creation
+
+Rook implements AssetService as a local service.
+Creating editable objects never reads the network, and the web-backed
+methods fail with `AssetService:<name> requires Roblox web services and is
+not available offline`.
+Meshes still neither draw nor collide through MeshParts.
+A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws that local image incrementally on its part, and an ImageLabel or ImageButton whose `ImageContent`, `HoverImageContent` or `PressedImageContent` holds one draws it in the GUI (see [editable-image.md](../meshes/editable-image.md#drawing-local-images-on-parts)).
+
+- `CreateEditableMesh(options?)` returns a new empty `EditableMesh` with
+  `FixedSize` false.
+  Options must be `nil` or a dictionary; no option changes an empty
+  mesh (Creator Hub: no options are available yet).
+- `CreateEditableMeshAsync(content, options?)` copies a mesh from
+  `Content` wrapping an `EditableMesh` (as `Content.fromObject` or a
+  DataModel opaque snapshot).
+  `FixedSize` defaults to true and may be set false.
+  The new mesh has the source mesh's stable IDs and geometry at call
+  time; later edits to the original do not affect the copy.
+  `Content.none`, asset URI content (offline) or another object class
+  raise an error.
+- `CreateEditableImage(options?)` creates an `EditableImage` with
+  `Size` from the options dictionary, default 512 by 512.
+  Width and height must be between 1 and 1024 pixels.
+  The image starts transparent black; `EditableImage` drawing, pixel reads
+  and mesh projection are in [editable-image.md](../meshes/editable-image.md).
+- `CreateEditableImageAsync(content, options?)` copies an `EditableImage`
+  from object or opaque `Content`; the size stays the source's size
+  (the Creator Hub exposes no image options).
+  URI image content fails offline.
+- `CreateDataModelContentAsync(content, options?)` snapshots an
+  `EditableMesh` or `EditableImage` wrapped by `Content` and returns
+  `(Enum.CreateContentResult.Success, opaqueContent)`.
+  The opaque content reports `SourceType` `Opaque` with `Uri` and
+  `Object` nil, keeps a copy isolated from later edits, and is held by
+  the DataModel.
+  Rook stores opaque content as an internal URI (`rbxrookopaque://<id>`)
+  hidden from scripts; this is an implementation detail, not a Studio
+  format.
+- `CreateMeshPartAsync(meshContent, options?)` returns a parentless
+  `MeshPart` with `MeshContent` set to the content and the
+  `CollisionFidelity`, `RenderFidelity` and `FluidFidelity` options
+  (defaults `Default`, `Automatic`, `Automatic`).
+  `MeshContent` may be an `EditableMesh` object, an opaque mesh snapshot
+  or non-empty URI content; an image, empty content or non-`Content`
+  argument fails.
+  `CollisionFidelity` reads through Rook's saved-geometry rule, so a new
+  MeshPart without saved collision geometry reads `Box` regardless of the
+  requested value; the option is still stored.
+  The MeshPart does not draw an `EditableMesh` or take its collision shape
+  yet.
+- `CreateDecalAsync(content)` accepts the dictionary keys
+  `TextureContent`, `NormalMapContent`, `MetalnessMapContent` and
+  `RoughnessMapContent`, each a `Content` wrapping an `EditableImage`.
+  At least one supported key is required; asset URIs, `Content.none`,
+  other object classes and non-`Content` values are rejected.
+  Unknown keys are ignored with a warning.
+  The new parentless Decal stores the map contents.
+  Once parented to a part, its `TextureContent` image draws locally and
+  updates incrementally as that `EditableImage` changes; the other map
+  properties are stored but not drawn yet.
+- `ComposeDecalAsync(decal, layers)` validates up to 8 layer tables, a
+  mandatory non-empty `ColorMap` in each layer, optional
+  `RoughnessMap`, `MetalnessMap`, `NormalMap`, `EmissiveMap` contents and
+  optional `UVScale`/`UVOffset` vectors, then clears the decal's map
+  properties.
+  It does not yet composite texture pixels, and the layer stack is not
+  exposed because `GetComposedDecalLayers` is not in the pinned reflection
+  database.
+- `CreateSurfaceAppearanceAsync(content)` accepts a dictionary with
+  optional `ColorMap`, `MetalnessMap`, `NormalMap`, `RoughnessMap` and
+  `EmissiveMask` contents, storing them in the matching `*Content`
+  properties of a new parentless `SurfaceAppearance`.
+  Non-`Content` values fail; SurfaceAppearance maps still don't draw an
+  editable image.
+
+## Content objects
+
+`Content.fromObject(object)` now accepts live `EditableMesh` and
+`EditableImage` instances as well as the existing URI constructors.
+The wrapper reports `SourceType` `Object`, `Object` returns the instance
+and `tostring` prints `Content{SourceType=Object, Object=EditableMesh}` or
+`EditableImage`.
+Other instances still fail with
+`invalid argument #1 to 'fromObject' (Object expected, got Instance)`.
+Setting a `Content` property to an object content stores the wrapper; see
+[Content](../scripting/content.md) for the datatype rules.
+`ImageLabel` and `ImageButton` image properties draw wrapped `EditableImage` objects locally, while ScrollingFrame bar images and GUI styles still read only URI content.
+
+## Web-backed methods
+
+These methods validate their arguments and then raise the offline error
+instead of the fallback `not implemented in Rook yet`:
+`CreateAssetAsync`, `CreateAssetVersionAsync`, `CreatePlaceAsync`,
+`PromptCreatePlatformContentAsync`, `PromptImportAnimationClipFromVideoAsync`,
+`SavePlaceAsync`, `GetAssetIdsForPackageAsync`, `GetAssetIdsForPackage`,
+`GetAudioMetadataAsync`, `GetBundleDetailsAsync`, `GetGamePlacesAsync`,
+`LoadAssetAsync`, `SearchAudioAsync`, `SearchAudio` and
+`GetCreatorAssetID`.
+`CreatePlaceInPlayerInventoryAsync` raises the Creator Hub's removed-in-
+release-471 error after validating its arguments, and
+`PromptCreatePlatformContentAsync` only accepts `AssetType.Image` and a
+live `Player` on the server before reporting offline.
+No upload, query, page object or save happens.
+
+Two methods in the Creator Hub's newer page are absent from the pinned API
+database, so scripts see `is not a valid member` until the reflection
+snapshot is updated: `CreatePlatformContentAsync` and
+`GetComposedDecalLayers`.
+
+## Verification
+
+Offline tests on 2026-12-19:
+
+- `cargo test -p rook-lua asset_service`: 4 tests covering creation and
+  copying of meshes and images, opaque snapshots and isolation, MeshParts,
+  Decals, ComposeDecal, SurfaceAppearance, argument errors and every
+  web-backed method's offline failure.
+- `cargo test -p rook-engine meshes`: 5 integration tests, including
+  server and client scripts creating editable meshes, images, opaque
+  content, a MeshPart and a Decal through AssetService.
+
+Local Decal and GUI drawing (2026-12-19): the headless tests in
+`crates/rook-scene/src/look/editable_image_tests.rs` passed 13 tests covering
+known RGBA edits, texture invalidation, rebinding, isolation, destruction
+cleanup, coalesced replacements, no-op frames, remote frame delivery, screen
+ImageLabel and ImageButton pixel display, image resizing, replacing, unbinding
+and deferring edits, and image and label cleanup.
+`cargo test --offline -p rook-lua asset_service` and `-p rook-engine meshes`
+remain the AssetService integration checks.
+
+Still to check against Studio: exact error wording, option-key policy for
+empty meshes, `ComposeDecalAsync` pixel output, Decal, ImageLabel,
+ImageButton and SurfaceAppearance draw behavior in Studio, GUI image
+filtering and tinting, MeshPart geometry/size from an EditableMesh, opaque
+content format, and every web-backed method's online behavior.

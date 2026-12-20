@@ -1,6 +1,6 @@
 //! A minimal client for Roblox Studio's built-in MCP server.
 //!
-//! Studio ships a launcher at `%LOCALAPPDATA%\Roblox\mcp.bat` that speaks
+//! Studio ships a Windows batch launcher and a macOS binary that speak
 //! MCP (JSON-RPC over stdio) once "Studio as MCP server" is enabled in the
 //! Assistant settings. Rook uses only its documented tools.
 
@@ -11,6 +11,51 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
+
+fn launcher() -> anyhow::Result<Command> {
+    #[cfg(target_os = "macos")]
+    let path = std::path::PathBuf::from("/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP");
+    #[cfg(not(target_os = "macos"))]
+    let path = rook_engine::data_folder::local_app_data()
+        .context("LOCALAPPDATA is not set")?
+        .join("Roblox")
+        .join("mcp.bat");
+    anyhow::ensure!(
+        path.is_file(),
+        "Studio MCP launcher missing at {}",
+        path.display()
+    );
+    #[cfg(target_os = "macos")]
+    return Ok(Command::new(path));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut cmd = Command::new("cmd.exe");
+        cmd.arg("/c").arg(path);
+        Ok(cmd)
+    }
+}
+
+fn select_window<'a>(list: &'a Value, wanted: &str) -> anyhow::Result<Option<&'a str>> {
+    let windows = list["studios"]
+        .as_array()
+        .context("invalid Studio window list")?;
+    let mut matches = windows
+        .iter()
+        .filter(|s| s["name"].as_str().is_some_and(|name| name.contains(wanted)));
+    let first = matches.next();
+    anyhow::ensure!(
+        matches.next().is_none(),
+        "multiple Studio windows match, narrow ROOK_STUDIO to a unique scratch place"
+    );
+    first
+        .map(|s| {
+            s["id"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .context("missing Studio window ID")
+        })
+        .transpose()
+}
 
 pub(crate) struct Studio {
     child: Child,
@@ -23,17 +68,7 @@ pub(crate) struct Studio {
 impl Studio {
     /// Start the MCP launcher and wait for a Studio window to attach.
     pub(crate) fn connect() -> anyhow::Result<Self> {
-        let local =
-            rook_engine::data_folder::local_app_data().context("LOCALAPPDATA is not set")?;
-        let launcher = local.join("Roblox").join("mcp.bat");
-        anyhow::ensure!(
-            launcher.is_file(),
-            "{} not found; enable Studio's MCP server in Assistant > Manage MCP Servers",
-            launcher.display()
-        );
-        let mut child = Command::new("cmd.exe")
-            .arg("/c")
-            .arg(&launcher)
+        let mut child = launcher()?
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -76,14 +111,7 @@ impl Studio {
             // With several Studio windows open, ROOK_STUDIO picks the one
             // whose name (its place) contains that text.
             let wanted = std::env::var("ROOK_STUDIO").unwrap_or_default();
-            let chosen = list["studios"].as_array().and_then(|all| {
-                all.iter().find(|s| {
-                    s["name"]
-                        .as_str()
-                        .is_some_and(|name| name.contains(wanted.as_str()))
-                })
-            });
-            if let Some(id) = chosen.and_then(|s| s["id"].as_str()) {
+            if let Some(id) = select_window(&list, &wanted)? {
                 studio.studio_id = id.to_owned();
                 return Ok(studio);
             }
@@ -236,5 +264,21 @@ impl Drop for Studio {
     fn drop(&mut self) {
         // Best effort: Studio may have exited already.
         let _ = self.child.kill();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selects_unique_scratch_window_only() {
+        let list = json!({"studios":[{"id":"1","name":"BananaPhysics.rbxlx"},{"id":"2","name":"BananaTwo"}]});
+        assert!(select_window(&list, "").is_err());
+        assert!(select_window(&list, "Banana").is_err());
+        assert_eq!(select_window(&list, "BananaPhysics").unwrap(), Some("1"));
+        assert_eq!(select_window(&list, "missing").unwrap(), None);
+        assert!(select_window(&json!({"studios":[{"name":"missing id"}]}), "").is_err());
+        assert!(select_window(&Value::Null, "").is_err());
     }
 }

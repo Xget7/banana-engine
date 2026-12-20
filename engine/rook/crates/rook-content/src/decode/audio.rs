@@ -234,6 +234,78 @@ impl Audio {
         Reader::new(self.clone())
     }
 
+    /// `samples` values in -1 to 1 sampling `[start, end)` seconds of its
+    /// waveform (`AudioPlayer:GetWaveformAsync`): each bucket keeps the
+    /// signed sample of largest magnitude in it across both channels, and
+    /// is 0 when no frame falls in it. Empty when the range misses the
+    /// sound or asks for no samples.
+    pub fn waveform(&self, start: f64, end: f64, samples: usize) -> Vec<f32> {
+        if samples == 0
+            || self.sample_rate == 0
+            || self.frames == 0
+            || !start.is_finite()
+            || !end.is_finite()
+        {
+            return Vec::new();
+        }
+        let length = self.seconds();
+        let start = start.clamp(0.0, length);
+        let end = end.clamp(0.0, length);
+        if end <= start {
+            return Vec::new();
+        }
+        let channels = usize::from(self.channels);
+        let rate = f64::from(self.sample_rate);
+        let mut out = Waveform::new(rate, self.frames, start, end, samples);
+        match &self.data {
+            Data::Pcm(pcm) => {
+                let first = ((start * rate).ceil() as usize).min(self.frames);
+                for i in first..out.end_frame {
+                    let left = pcm.get(i * channels).copied().unwrap_or(0);
+                    let right = if channels > 1 {
+                        pcm.get(i * channels + 1).copied().unwrap_or(0)
+                    } else {
+                        left
+                    };
+                    out.push(i, [left, right]);
+                }
+            }
+            Data::Encoded(encoded) => {
+                let Some(format) = self.format else {
+                    return Vec::new();
+                };
+                let layout = Layout {
+                    rate: self.sample_rate,
+                    channels: self.channels,
+                };
+                let Ok(mut stream) = Stream::open(format, encoded.file.clone(), Some(layout))
+                else {
+                    return Vec::new();
+                };
+                let mut chunk = Vec::new();
+                let mut at = 0usize;
+                while matches!(stream.next(&mut chunk), Ok(true)) {
+                    let frames = chunk.len() / channels;
+                    for k in 0..frames {
+                        let i = at + k;
+                        let left = chunk[k * channels];
+                        let right = if channels > 1 {
+                            chunk[k * channels + 1]
+                        } else {
+                            left
+                        };
+                        out.push(i, [left, right]);
+                    }
+                    at += frames;
+                    if at >= out.end_frame {
+                        break;
+                    }
+                }
+            }
+        }
+        out.finish()
+    }
+
     /// An encoded sound's decoded chunks, started decoding unless
     /// something plays it already.
     fn decoded(&self) -> Option<Arc<Decoded>> {
@@ -255,6 +327,58 @@ impl Audio {
         });
         *slot = Arc::downgrade(&decoded);
         Some(decoded)
+    }
+}
+
+/// Buckets of a requested waveform range, filled frame by frame.
+struct Waveform {
+    rate: f64,
+    start: f64,
+    span: f64,
+    samples: usize,
+    end_frame: usize,
+    peaks: Vec<i32>,
+    seen: Vec<bool>,
+}
+
+impl Waveform {
+    fn new(rate: f64, frames: usize, start: f64, end: f64, samples: usize) -> Self {
+        let end_frame = ((end * rate).ceil() as usize).min(frames);
+        Self {
+            rate,
+            start,
+            span: end - start,
+            samples,
+            end_frame,
+            peaks: vec![0; samples],
+            seen: vec![false; samples],
+        }
+    }
+
+    fn push(&mut self, at: usize, [left, right]: [i16; 2]) {
+        let time = at as f64 / self.rate;
+        if time < self.start || time >= self.start + self.span {
+            return;
+        }
+        let bucket = (((time - self.start) / self.span * self.samples as f64).floor() as usize)
+            .min(self.samples - 1);
+        let left = i32::from(left);
+        let right = i32::from(right);
+        let value = if left.abs() >= right.abs() {
+            left
+        } else {
+            right
+        };
+        if !self.seen[bucket] || value.abs() > self.peaks[bucket].abs() {
+            self.peaks[bucket] = value;
+            self.seen[bucket] = true;
+        }
+    }
+
+    fn finish(self) -> Vec<f32> {
+        (0..self.samples)
+            .map(|i| (self.peaks[i] as f32 / 32768.0).clamp(-1.0, 1.0))
+            .collect()
     }
 }
 

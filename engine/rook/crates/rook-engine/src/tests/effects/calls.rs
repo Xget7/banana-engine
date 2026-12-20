@@ -21,10 +21,10 @@ fn emit_reaches_the_renderer() {
     let client = session.client_mut(index).unwrap();
     let calls = client.take_render_changes().effect_calls;
     assert_eq!(calls.len(), 1);
-    let (id, call) = calls[0];
-    assert_eq!(call, EffectCall::Emit(12));
+    let (id, call) = &calls[0];
+    assert_eq!(*call, EffectCall::Emit(12));
     let dom = &client.runtime().world().dom;
-    assert_eq!(dom.class_name(id), "ParticleEmitter");
+    assert_eq!(dom.class_name(*id), "ParticleEmitter");
 
     let mut run = DataModel::new(&Options::default()).unwrap();
     add_script(
@@ -78,4 +78,32 @@ fn wireframe_lines_reach_the_renderer() {
             Clear
         ]
     );
+}
+
+/// A server script's `ParticleEmitter2D:Emit` and `Clear` reach the
+/// client's render changes like ParticleEmitter's, though no 2D particle
+/// renderer draws them yet (docs/behavior/effects/particle-emitter-2d.md).
+#[test]
+fn particle_emitter_2d_calls_reach_the_client() {
+    let options = Options::default();
+    let mut server = DataModel::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Burst",
+        "local f = Instance.new('Frame') f.Parent = workspace \
+         local e = Instance.new('ParticleEmitter2D') e.Parent = f e:Emit(3) e:Clear()",
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(0.2);
+    let client = session.client_mut(index).unwrap();
+    let calls = client.take_render_changes().effect_calls;
+    assert_eq!(calls.len(), 2);
+    let (id, first) = &calls[0];
+    assert_eq!(*first, EffectCall::Emit(3));
+    assert_eq!(calls[1].1, EffectCall::Clear);
+    let dom = &client.runtime().world().dom;
+    assert_eq!(dom.class_name(*id), "ParticleEmitter2D");
 }

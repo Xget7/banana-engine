@@ -16,7 +16,9 @@ mod moves;
 
 pub use clusters::Clusters;
 use clusters::{Joints, anchored_members};
-pub use moves::{move_part, move_parts, part_velocity, set_velocity, take_pose};
+pub use moves::{
+    Impulse, move_part, move_parts, part_velocity, set_velocity, take_pose, velocity_at_position,
+};
 
 use std::collections::VecDeque;
 
@@ -200,7 +202,8 @@ impl Assembly {
     }
 
     /// `AssemblyCenterOfMass`, in the world: each member's own center by its
-    /// mass.
+    /// mass. Anchoring makes AssemblyMass infinite but leaves the weighted
+    /// center unchanged in Studio 0.751.
     pub fn center_of_mass(&self, dom: &Dom, physics: &crate::Physics) -> glam::Vec3 {
         let root = dom
             .cframe_property(self.root(), "CFrame")

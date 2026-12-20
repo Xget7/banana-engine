@@ -101,6 +101,40 @@ fn long_sounds_keep_their_file() {
     assert_eq!(kept.byte_len(), 2000);
 }
 
+/// `waveform` reads each bucket's peak sample in -1 to 1, clamps the range,
+/// returns nothing for an empty ask or one outside the sound, and gives
+/// the same answer for a sound kept encoded.
+#[test]
+fn waveform_samples_peaks_by_range() {
+    let pcm: Vec<i16> = (0..8000)
+        .map(|i| if i % 2 == 0 { 16384 } else { -8192 })
+        .collect();
+    let audio = Audio::from_pcm(8000, 1, pcm);
+    let w = audio.waveform(0.0, 1.0, 4);
+    assert_eq!(w.len(), 4);
+    for v in &w {
+        assert!((v - 0.5).abs() < 1e-6, "{v}");
+    }
+    assert!(audio.waveform(2.0, 3.0, 4).is_empty());
+    assert!(audio.waveform(0.5, 0.5, 4).is_empty());
+    assert!(audio.waveform(0.0, 1.0, 0).is_empty());
+    assert_eq!(audio.waveform(-1.0, 2.0, 2), audio.waveform(0.0, 1.0, 2));
+    // A bucket no frame falls in is silent.
+    let tiny = audio.waveform(0.5, 0.5 + 1.0 / 16000.0, 2);
+    assert_eq!(tiny.len(), 2);
+    assert!((tiny[0] - 0.5).abs() < 1e-6);
+    assert_eq!(tiny[1], 0.0);
+
+    let bytes = wav(8000, 1, 8000);
+    let full = Audio::decode(&bytes).unwrap();
+    let encoded = Audio::decode_keeping(&bytes, 0).unwrap();
+    assert!(encoded.is_encoded());
+    assert_eq!(
+        full.waveform(0.25, 0.75, 8),
+        encoded.waveform(0.25, 0.75, 8)
+    );
+}
+
 #[test]
 fn sniffs_formats() {
     assert_eq!(AudioFormat::sniff(b"OggS\0\x02"), Some(AudioFormat::Ogg));

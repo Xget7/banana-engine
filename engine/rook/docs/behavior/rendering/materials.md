@@ -163,6 +163,45 @@ Checked with a test place holding two MaterialVariants and a part of each kind (
 - **The methods** (Confirmed, conformance case): `GetBaseMaterialOverride` answers the material's own name until an override is set ("Plastic"), and "" once set to ""; `SetBaseMaterialOverride` takes any name, even one no variant has; both fail with "<Method> failed: Material 'Neon' is not supported." for Neon, Glass, ForceField, Air and Water, which have no override property. `GetMaterialVariant(material, name)` finds a descendant MaterialVariant of that name and base material, or nil. Changing MaterialService or any MaterialVariant redraws the whole scene.
 - Not drawn yet: a variant's `CustomPhysicalProperties` (physics still uses the material's); emissive masks.
 
+Evidence, recorded 2026-12-19 for BE-215 (`cargo test -p rook-lua
+tests::scripting::materials`, 5 tests, synthetic instances; no Studio
+comparison in this run, and the conformance case above still matches its
+Studio 0.742 recording):
+
+- **Lookup** follows the variant's current `Name`, its `BaseMaterial` and
+  its place under MaterialService: renaming, changing `BaseMaterial`
+  (through the DOM, as a plugin or place would; scripts only read it),
+  unparenting and destroying each change what `GetMaterialVariant`
+  returns.
+  A variant inside a Folder or another MaterialVariant is found,
+  one outside MaterialService isn't, names are case-sensitive, and a
+  variant with no texture maps is found (missing assets affect drawing
+  only).
+- **Overrides are plain strings**, independent of the variants:
+  `SetBaseMaterialOverride` keeps a name no variant has, renaming or
+  removing the variant doesn't change it, and setting it fires `Changed`
+  with the hidden property's name (`PlasticName`).
+- **Fixed**: a missing or wrong `material` argument gave the
+  property-assignment wording (`EnumItem expected, got nil`, `Invalid
+  value "Ball" for enum Material`).
+  It now gives the method-argument
+  messages `Argument 1 missing or nil` and `Unable to cast PartType to
+  Material`, through `Args::enum_value` (measured on
+  `Players:GetUserThumbnailAsync`).
+- **Denials kept**: a game script reads `MaterialVariant.BaseMaterial`
+  but can't write it (Plugin), and MaterialService's `<Material>Name`
+  properties aren't members (RobloxSecurity; Studio says it lacks
+  capability RobloxScript, a difference in the message only).
+- **Limits**: which of two same-named variants of one base material
+  Studio uses isn't measured (Rook returns the first in tree order);
+  `GetMaterialVariant` with Neon, Glass, ForceField, Air or Water isn't
+  compared; a variant's drawn appearance is out of scope here.
+
+Code: `rook-lua`'s `api/methods/materials.rs` (the three methods and the
+argument messages), `rook-physics`'s `contacts/materials.rs`
+(`base_material_override`, `find_variant`) and the tests in
+`rook-lua/src/tests/scripting/materials.rs`.
+
 ## SurfaceAppearance
 
 Checked on cube MeshParts (a test mesh with each face's UVs over the whole image) with a red Color, one per `AlphaMode`, the same color map:

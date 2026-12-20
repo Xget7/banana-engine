@@ -340,7 +340,25 @@ impl DataModel {
             }
             start
         };
+        if name == "LoadStringEnabled" {
+            self.sync_loadstring();
+        }
         self.runtime.dispatch_since(start);
+    }
+
+    /// Apply `ServerScriptService.LoadStringEnabled` to the Luau global;
+    /// loadstring is available only on a server.
+    pub(crate) fn sync_loadstring(&self) {
+        let enabled = self.role == Role::Server && {
+            let w = self.runtime.world();
+            w.dom
+                .find_service("ServerScriptService")
+                .and_then(|service| w.dom.bool_property(service, "LoadStringEnabled"))
+                .unwrap_or(false)
+        };
+        if let Err(e) = self.runtime.set_loadstring_enabled(enabled) {
+            tracing::warn!("setting loadstring failed: {e}");
+        }
     }
 
     fn fire(&self, instance: InstanceId, event: &'static str, args: impl mlua::IntoLuaMulti) {

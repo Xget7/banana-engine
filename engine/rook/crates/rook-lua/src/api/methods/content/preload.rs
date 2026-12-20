@@ -6,6 +6,8 @@
 //! the waiting thread resumes. What Studio does is in
 //! `docs/behavior/content/asset-fetching.md` (PreloadAsync).
 
+use std::collections::BTreeMap;
+
 use rustc_hash::FxHashMap;
 
 use mlua::{Function, Lua, Thread, Value as LuaValue};
@@ -18,17 +20,55 @@ use super::RawMethod;
 use crate::api::properties::content_view;
 use crate::runtime::ctx::args::{Args, cast_name, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::signal::{SignalKey, SignalKind};
+use crate::runtime::threads::fire;
 use crate::runtime::world::World;
+use crate::types::enums::named_item;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum FetchStatus {
+    #[default]
+    None,
+    Loading,
+    Success,
+    Failure,
+}
+
+impl FetchStatus {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::Loading => "Loading",
+            Self::Success => "Success",
+            Self::Failure => "Failure",
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Pending {
+    preload: Option<u64>,
+    text: String,
+}
 
 #[derive(Debug, Default)]
 pub struct ContentRequests {
+    pub(crate) fonts: FxHashMap<String, Vec<crate::api::methods::gui::text::Waiting>>,
     /// References to fetch, by request id, since the engine last took them.
     pub(crate) outbox: Vec<(u64, ContentRef, Want)>,
     /// Requests answered without fetching, delivered with the next results.
     pub(crate) answered: Vec<(u64, bool)>,
-    /// Requests not delivered yet: their preload and content string.
-    pending: FxHashMap<u64, (u64, String)>,
+    /// Requests not delivered yet.
+    pending: FxHashMap<u64, Pending>,
     preloads: FxHashMap<u64, Preload>,
+    /// Each content string's fetch status, once it left `None`.
+    statuses: FxHashMap<String, FetchStatus>,
+    /// Requests for each content string that haven't been delivered yet.
+    fetching: FxHashMap<String, usize>,
+    /// Encryption keys by asset id (`RegisterEncryptedAsset`).
+    pub(crate) encrypted: BTreeMap<String, String>,
+    /// The fallback key (`RegisterDefaultEncryptionKey`).
+    pub(crate) default_key: Option<String>,
     next: u64,
 }
 
@@ -51,6 +91,77 @@ impl ContentRequests {
         self.next += 1;
         self.next
     }
+
+    pub(crate) fn status(&self, text: &str) -> FetchStatus {
+        self.statuses.get(text).copied().unwrap_or_default()
+    }
+
+    fn started(&mut self, text: &str) -> Option<FetchStatus> {
+        *self.fetching.entry(text.to_owned()).or_default() += 1;
+        if self.statuses.contains_key(text) {
+            return None;
+        }
+        self.statuses.insert(text.to_owned(), FetchStatus::Loading);
+        Some(FetchStatus::Loading)
+    }
+
+    fn finished(&mut self, text: &str, ok: bool) -> Option<FetchStatus> {
+        if let Some(count) = self.fetching.get_mut(text) {
+            *count -= 1;
+            if *count == 0 {
+                self.fetching.remove(text);
+            }
+        }
+        if self.fetching.contains_key(text)
+            || self.statuses.get(text) != Some(&FetchStatus::Loading)
+        {
+            return None;
+        }
+        let status = if ok {
+            FetchStatus::Success
+        } else {
+            FetchStatus::Failure
+        };
+        self.statuses.insert(text.to_owned(), status);
+        Some(status)
+    }
+
+    pub(crate) fn preload(&mut self, text: String) -> Option<FetchStatus> {
+        let mut change = self.started(&text);
+        match ContentRef::parse(&text) {
+            Some(r) => {
+                let request = self.id();
+                self.outbox.push((request, r, Want::Image));
+                self.pending.insert(
+                    request,
+                    Pending {
+                        preload: None,
+                        text,
+                    },
+                );
+            }
+            None => {
+                if let Some(status) = self.finished(&text, false) {
+                    change = Some(status);
+                }
+            }
+        }
+        change
+    }
+}
+
+pub(crate) fn status_changed(lua: &Lua, text: &str, status: FetchStatus) {
+    let Some(provider) = with_world(lua, |w| w.dom.find_service("ContentProvider")) else {
+        return;
+    };
+    let Ok(item) = named_item(lua, "AssetFetchStatus", status.name()) else {
+        return;
+    };
+    let key = SignalKey {
+        instance: provider,
+        kind: SignalKind::ContentFetchStatus(text.to_owned()),
+    };
+    fire(lua, &key, &[item]);
 }
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -150,6 +261,7 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Outcome::ret(lua, ());
     }
     let thread = lua.current_thread();
+    let mut changes: Vec<(String, FetchStatus)> = Vec::new();
     with_world(lua, |w| {
         // A server never finishes (observed): the thread stays suspended.
         if !w.is_client {
@@ -166,6 +278,9 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             },
         );
         for (text, as_string, want) in entries {
+            if let Some(status) = c.started(&text) {
+                changes.push((text.clone(), status));
+            }
             let request = c.id();
             // Strings load only `rbxasset://` files (as images).
             let target =
@@ -174,9 +289,18 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
                 Some(r) => c.outbox.push((request, r, want)),
                 None => c.answered.push((request, false)),
             }
-            c.pending.insert(request, (preload, text));
+            c.pending.insert(
+                request,
+                Pending {
+                    preload: Some(preload),
+                    text,
+                },
+            );
         }
     });
+    for (text, status) in changes {
+        status_changed(lua, &text, status);
+    }
     Ok(Outcome::Yield)
 }
 
@@ -190,19 +314,29 @@ pub(crate) fn deliver(lua: &Lua, results: &[(u64, bool)]) {
     for &(request, ok) in results {
         let found = with_world(lua, |w| {
             let c = &mut w.content;
-            let (preload, text) = c.pending.remove(&request)?;
-            let p = c.preloads.get_mut(&preload)?;
-            p.remaining -= 1;
-            let callback = p.callback.clone();
-            let done = (p.remaining == 0)
-                .then(|| c.preloads.remove(&preload))
-                .flatten()
-                .map(|p| p.thread);
-            Some((callback, text, done))
+            let Pending { preload, text } = c.pending.remove(&request)?;
+            let changed = c.finished(&text, ok);
+            let (callback, done) = match preload {
+                Some(preload) => {
+                    let p = c.preloads.get_mut(&preload)?;
+                    p.remaining -= 1;
+                    let callback = p.callback.clone();
+                    let done = (p.remaining == 0)
+                        .then(|| c.preloads.remove(&preload))
+                        .flatten()
+                        .map(|p| p.thread);
+                    (callback, done)
+                }
+                None => (None, None),
+            };
+            Some((callback, text, done, changed))
         });
-        let Some((callback, text, done)) = found else {
+        let Some((callback, text, done, changed)) = found else {
             continue;
         };
+        if let Some(status) = changed {
+            status_changed(lua, &text, status);
+        }
         if let Some(f) = callback {
             // The callback's thread reports its own errors.
             let _ = crate::runtime::threads::spawn(lua, f, (text, status(ok)));

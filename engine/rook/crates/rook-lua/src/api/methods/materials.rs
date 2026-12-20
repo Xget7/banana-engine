@@ -3,7 +3,6 @@
 
 use mlua::Lua;
 use rook_dom::InstanceId;
-use rook_reflection::database;
 use rook_types::Value;
 
 use crate::api::methods::{RawMethod, mutate, ret_instance};
@@ -11,14 +10,11 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use rook_types::Material;
 
-/// A `Material` argument, by EnumItem, number or name.
+/// A `Material` argument, by EnumItem, number or name, with Roblox's
+/// argument messages (`Argument 1 missing or nil`, `Unable to cast
+/// PartType to Material`).
 fn material(lua: &Lua, a: &Args, i: usize) -> ApiResult<Material> {
-    let id = database()
-        .enum_by_name("Material")
-        .expect("Material enum")
-        .id;
-    let value = crate::types::enums::coerce(lua, a.get(i), id).map_err(ScriptError)?;
-    Ok(Material::of_part(Some(value)))
+    Ok(Material::of_part(Some(a.enum_value(lua, i, "Material")?)))
 }
 
 /// The override property of `m`, or Studio's error for a material without

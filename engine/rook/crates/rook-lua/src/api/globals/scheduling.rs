@@ -23,6 +23,7 @@ pub(super) fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "wait");
     let t = seconds(&a, 0, LEGACY_MIN_WAIT)?.max(LEGACY_MIN_WAIT);
     let thread = lua.current_thread();
+    let epoch = crate::runtime::threads::next_epoch(lua, &thread);
     with_world(lua, |w| {
         let since = w.scheduler.now();
         w.scheduler.schedule(
@@ -32,6 +33,7 @@ pub(super) fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
                 thread,
                 args: Vec::new(),
                 wait: WaitKind::Legacy { since },
+                epoch,
             },
         );
     });
@@ -91,6 +93,7 @@ pub(super) fn task_wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     // Without a duration, resume on the next Heartbeat (creator-docs task.wait).
     let t = seconds(&a, 0, 0.0)?.max(0.0);
     let thread = lua.current_thread();
+    let epoch = crate::runtime::threads::next_epoch(lua, &thread);
     with_world(lua, |w| {
         let since = w.scheduler.now();
         w.scheduler.schedule(
@@ -100,6 +103,7 @@ pub(super) fn task_wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
                 thread,
                 args: Vec::new(),
                 wait: WaitKind::Task { since },
+                epoch,
             },
         );
     });
@@ -109,6 +113,8 @@ pub(super) fn task_wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
 pub(super) fn task_spawn(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "spawn");
     let thread = thread_arg(lua, &a, 0)?;
+    // Resuming now ends any wait the thread was in.
+    crate::runtime::threads::clear_epoch(lua, &thread);
     resume(lua, &thread, MultiValue::from_vec(a.rest(1)));
     Outcome::ret(lua, thread)
 }
@@ -120,6 +126,7 @@ pub(super) fn task_defer(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         thread: thread.clone(),
         args: a.rest(1),
         wait: WaitKind::None,
+        epoch: None,
     };
     with_world(lua, |w| w.scheduler.defer(job));
     Outcome::ret(lua, thread)
@@ -129,10 +136,12 @@ pub(super) fn task_delay(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "delay");
     let t = seconds(&a, 0, 0.0)?.max(0.0);
     let thread = thread_arg(lua, &a, 1)?;
+    let epoch = crate::runtime::threads::next_epoch(lua, &thread);
     let job = Job::Resume {
         thread: thread.clone(),
         args: a.rest(2),
         wait: WaitKind::None,
+        epoch,
     };
     with_world(lua, |w| w.scheduler.schedule(Queue::Task, t, job));
     Outcome::ret(lua, thread)
@@ -143,19 +152,33 @@ pub(super) fn task_cancel(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let LuaValue::Thread(thread) = a.get(0).clone() else {
         return Err(a.wrong(0, "thread"));
     };
+    // Confirmed (creator-docs task.cancel): the running thread can't be
+    // cancelled, and cancelling it raises.
+    if thread.to_pointer() == lua.current_thread().to_pointer() {
+        return Err("Cannot cancel a running thread".into());
+    }
+    // Closing a suspended coroutine stops it for good.
+    let co: Table = lua
+        .named_registry_value::<Table>("rook.std")?
+        .get("coroutine")?;
+    let close: Function = co.get("close")?;
+    // Close before dropping the scheduled job: a thread that can't be
+    // closed stays scheduled, and its error reaches the caller.
+    let (closed, message): (bool, Option<LuaValue>) = close.call(thread.clone())?;
+    if !closed {
+        let message = match message {
+            Some(LuaValue::String(s)) => s.to_string_lossy(),
+            Some(other) => crate::runtime::ctx::args::display_value(lua, &other),
+            None => "Cannot cancel thread".to_owned(),
+        };
+        return Err(message.into());
+    }
     with_world(lua, |w| {
         w.scheduler.cancel(|j| match j {
             Job::Resume { thread: t, .. } => *t == thread,
             _ => false,
         });
     });
-    // Closing a suspended coroutine stops it for good.
-    let co: Table = lua
-        .named_registry_value::<Table>("rook.std")?
-        .get("coroutine")?;
-    let close: Function = co.get("close")?;
-    // `coroutine.close` returns the thread's error, which the closing
-    // script doesn't see.
-    let _ = close.call::<MultiValue>(thread);
+    crate::runtime::threads::clear_epoch(lua, &thread);
     Outcome::ret(lua, ())
 }

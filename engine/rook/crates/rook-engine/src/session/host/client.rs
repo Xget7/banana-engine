@@ -25,6 +25,11 @@ pub struct ClientHost {
     pub(super) owned: rook_lua::OwnedHere,
     /// ClickDetector hovers the frame's own mouse refresh found, to send.
     pub(super) hover_out: Vec<ToServer>,
+    /// Set once the server disconnects or kicks this client: it stops
+    /// simulating, accepting input and sending messages.
+    disconnected: Option<Disconnect>,
+    /// The ClientReplicator this connection created, until torn down.
+    replicator: Option<InstanceId>,
 }
 
 impl ClientHost {
@@ -41,10 +46,21 @@ impl ClientHost {
     ) -> Result<Self, EngineError> {
         let mut client = DataModel::new_client(options)?;
         let mut sink = Sink::new();
+        let mut replicator = None;
+        let mut replicator_player = None;
+        let join_data = client
+            .runtime()
+            .lua()
+            .create_table()
+            .map_err(|e| EngineError::Lua(e.to_string()))?;
         {
             let mut w = client.runtime().world_mut();
             sink.snapshot(&joined.snapshot, &mut w.dom);
             w.signal_behavior = joined.signal_behavior;
+            w.session_key = Some(joined.session_key);
+            if let Some(local) = sink.client_id(joined.player) {
+                w.join_data.insert(local, join_data);
+            }
             let dom = &mut w.dom;
             dom.journal_mut().set_enabled(false);
             if let (Some(local), Some(players)) =
@@ -67,8 +83,18 @@ impl ClientHost {
                         }
                     }
                 }
+                if let Some(network) = dom.find_service("NetworkClient")
+                    && let Ok(created) = dom.create_by_name("ClientReplicator")
+                {
+                    dom.attach_unchecked(created, network);
+                    replicator = Some(created);
+                    replicator_player = Some(local);
+                }
             }
             dom.journal_mut().set_enabled(true);
+            if let (Some(created), Some(player)) = (replicator, replicator_player) {
+                w.network_replicators.insert(created, Some(player));
+            }
         }
         client.reset_cursors();
         client.ensure_mouse();
@@ -100,7 +126,20 @@ impl ClientHost {
             last_driving: None,
             owned: rook_lua::OwnedHere::default(),
             hover_out: Vec::new(),
+            disconnected: None,
+            replicator,
         })
+    }
+
+    /// Whether this client is still connected and simulating.
+    pub fn is_connected(&self) -> bool {
+        self.disconnected.is_none()
+    }
+
+    /// What disconnected this client, with the notice to show (no message
+    /// means the default notice).
+    pub fn disconnect_notice(&self) -> Option<&Disconnect> {
+        self.disconnected.as_ref()
     }
 
     /// Hand effect calls to the client's renderer, by the client's ids;
@@ -114,10 +153,10 @@ impl ClientHost {
         keep: bool,
     ) {
         let mut w = client.runtime().world_mut();
-        for &(id, call) in calls {
-            match sink.client_id(id) {
-                Some(local) => w.effect_calls.push((local, call)),
-                None if keep => early.push((id, call)),
+        for (id, call) in calls {
+            match sink.client_id(*id) {
+                Some(local) => w.effect_calls.push((local, call.clone())),
+                None if keep => early.push((*id, call.clone())),
                 None => {}
             }
         }
@@ -133,23 +172,94 @@ impl ClientHost {
 
     /// One frame of the client.
     pub fn step(&mut self) {
+        if self.disconnected.is_some() {
+            return;
+        }
         self.client.step();
+        self.virtual_clicks();
+        self.drag_inputs();
         self.forget_freed();
         self.hover();
     }
 
     /// One frame of the client, `dt` seconds long.
     pub fn step_by(&mut self, dt: f64) {
+        if self.disconnected.is_some() {
+            return;
+        }
         self.client.step_by(dt);
+        self.virtual_clicks();
+        self.drag_inputs();
         self.forget_freed();
         self.hover();
+    }
+
+    /// Fire ClickDetectors virtual input this frame touched, sending the
+    /// server its copies.
+    fn virtual_clicks(&mut self) {
+        let clicks = self.client.take_virtual_clicks();
+        if clicks.is_empty() {
+            return;
+        }
+        let out = self.fire_clicks(clicks);
+        self.hover_out.extend(out);
+    }
+
+    fn drag_inputs(&mut self) {
+        let messages = self.drag_messages();
+        self.hover_out.extend(messages);
+    }
+
+    fn drag_messages(&mut self) -> Vec<ToServer> {
+        let drags = self.client.take_drag_input();
+        let sink = &self.sink;
+        drags
+            .into_iter()
+            .filter_map(|drag| match drag {
+                crate::bridges::input::DragInput::Start {
+                    detector,
+                    clicked_part,
+                    ray,
+                    view_frame,
+                    hit_frame,
+                    mode_switch,
+                } => Some(ToServer::DragStart {
+                    detector: sink.server_id(detector)?,
+                    clicked_part: sink.server_id(clicked_part)?,
+                    ray,
+                    view_frame,
+                    hit_frame,
+                    mode_switch,
+                }),
+                crate::bridges::input::DragInput::Continue {
+                    detector,
+                    ray,
+                    view_frame,
+                    mode_switch,
+                } => Some(ToServer::DragContinue {
+                    detector: sink.server_id(detector)?,
+                    ray,
+                    view_frame,
+                    mode_switch,
+                }),
+                crate::bridges::input::DragInput::End { detector } => Some(ToServer::DragEnd {
+                    detector: sink.server_id(detector)?,
+                }),
+            })
+            .collect()
     }
 
     /// Copies the client's scripts destroyed and its trim freed are no
     /// longer the server's instances' (their slots may be reused).
     pub(super) fn forget_freed(&mut self) {
-        for id in self.client.take_freed() {
-            self.sink.forget(id);
+        let freed = self.client.take_freed();
+        if freed.is_empty() {
+            return;
+        }
+        let rt = self.client.runtime();
+        let mut w = rt.world_mut();
+        for id in freed {
+            self.sink.forget(&mut w.dom, id);
         }
     }
 
@@ -163,22 +273,72 @@ impl ClientHost {
     }
 
     pub fn deliver(&mut self, msg: &ToClient) {
+        if self.disconnected.is_some() {
+            match msg {
+                ToClient::Updates { updates, .. } if !updates.is_empty() => {}
+                _ => return,
+            }
+        }
         let rt = self.client.runtime();
         match msg {
             &ToClient::Updates { time, ref updates } => {
-                let (start, local, added) = {
-                    let mut w = rt.world_mut();
+                let connected = self.disconnected.is_none();
+                let (start, local, before, removing) = {
+                    let w = rt.world();
                     let start = w.dom.journal().end();
-                    let local = w.dom.local_player();
+                    let local = connected.then(|| w.dom.local_player()).flatten();
                     let character =
                         |dom: &rook_dom::Dom| local.and_then(|p| dom.ref_property(p, "Character"));
                     let before = character(&w.dom);
+                    let replaces = connected
+                        && before.is_some_and(|old| {
+                            let server_local = local.and_then(|p| self.sink.server_id(p));
+                            let server_old = self.sink.server_id(old);
+                            server_old.is_some()
+                                && updates.iter().any(|u| match u {
+                                    Update::Hide(id) | Update::Destroying(id) => {
+                                        Some(*id) == server_old
+                                    }
+                                    Update::Property { id, value, .. } => {
+                                        Some(*id) == server_local
+                                            && match value {
+                                                Value::Ref(r) => {
+                                                    r.map(InstanceId::from_ref) != server_old
+                                                }
+                                                _ => false,
+                                            }
+                                    }
+                                    _ => false,
+                                })
+                        });
+                    (
+                        start,
+                        local,
+                        before,
+                        (replaces && before.is_some()).then_some(before).flatten(),
+                    )
+                };
+                if let (Some(old), Some(player)) = (removing, local)
+                    && let Ok(ud) = rt.push_instance(old)
+                {
+                    rt.fire_event(player, "CharacterRemoving", ud);
+                    rt.drain_deferred();
+                }
+                let (local, added) = {
+                    let mut w = rt.world_mut();
+                    let character =
+                        |dom: &rook_dom::Dom| local.and_then(|p| dom.ref_property(p, "Character"));
                     self.sink.apply(updates, &mut w.dom);
                     let w = &mut *w;
-                    w.physics.receive_updates(&mut w.dom, time);
+                    if connected {
+                        w.physics.receive_updates(&mut w.dom, time);
+                    }
                     let after = character(&w.dom);
-                    (start, local, (after != before).then_some(after).flatten())
+                    (local, (after != before).then_some(after).flatten())
                 };
+                if !connected {
+                    return;
+                }
                 rt.dispatch_since(start);
                 // Parts the client was told it owns before they arrived
                 // are its own now.
@@ -191,8 +351,9 @@ impl ClientHost {
                     &early,
                     false,
                 );
-                // The local player's new character fires CharacterAdded on
-                // the client too.
+                // A local Character property change fires CharacterAdded
+                // on the client too. CharacterRemoving already fired before
+                // the update when an old character was there.
                 if let (Some(local), Some(character)) = (local, added)
                     && let Ok(ud) = rt.push_instance(character)
                 {
@@ -200,6 +361,60 @@ impl ClientHost {
                     rt.drain_deferred();
                     self.follow_character(character);
                 }
+            }
+            &ToClient::PlayerLeft {
+                player,
+                character,
+                reason,
+            } => {
+                let Some(player) = self.sink.client_id(player) else {
+                    return;
+                };
+                rt.world_mut().join_data.remove(&player);
+                let character = character.and_then(|c| self.sink.client_id(c));
+                let players = rt.world().dom.find_service("Players");
+                if let Some(players) = players {
+                    let reason = rt
+                        .push_enum_item("PlayerExitReason", reason.value())
+                        .unwrap_or(mlua::Value::Nil);
+                    if let Ok(ud) = rt.push_instance(player) {
+                        rt.fire_event(players, "PlayerRemoving", (ud, reason));
+                        rt.drain_deferred();
+                    }
+                }
+                if let Some(character) = character
+                    && let Ok(ud) = rt.push_instance(character)
+                {
+                    rt.fire_event(player, "CharacterRemoving", ud);
+                    rt.drain_deferred();
+                }
+            }
+            &ToClient::Disconnected {
+                reason,
+                ref message,
+            } => {
+                {
+                    let mut w = rt.world_mut();
+                    w.session_key = None;
+                    if let Some(local) = w.dom.local_player() {
+                        w.join_data.remove(&local);
+                    }
+                    if let Some(replicator) = self.replicator.take() {
+                        w.network_replicators.remove(&replicator);
+                        drop(w);
+                        rt.destroy(replicator);
+                    }
+                }
+                self.disconnected = Some(Disconnect {
+                    reason,
+                    message: message.clone(),
+                });
+                self.owned = rook_lua::OwnedHere::default();
+                self.hover_out.clear();
+                self.last_poses.clear();
+                self.early_effects.clear();
+                self.calls.clear();
+                self.clear_local_player();
             }
             ToClient::Owned(owned) => {
                 self.owned = owned.clone();
@@ -257,6 +472,18 @@ impl ClientHost {
                     RemoteKind::FireServer | RemoteKind::InvokeServer { .. } => {}
                 }
             }
+        }
+    }
+
+    /// Clear the client-side `Players.LocalPlayer` when this client is
+    /// disconnected, so no script keeps a stale local player.
+    fn clear_local_player(&self) {
+        let rt = self.client.runtime();
+        let mut w = rt.world_mut();
+        if let Some(players) = w.dom.find_service("Players")
+            && let Some(pid) = w.dom.property_id(players, "LocalPlayer")
+        {
+            w.dom.load_property(players, pid, Value::Ref(None));
         }
     }
 
@@ -335,7 +562,19 @@ impl ClientHost {
     /// call (a pose only when it changed). An invoke of a RemoteFunction
     /// the server doesn't share fails at once.
     pub fn outgoing(&mut self) -> Vec<ToServer> {
+        if self.disconnected.is_some() {
+            return Vec::new();
+        }
         let mut out = std::mem::take(&mut self.hover_out);
+        let local = self.client.runtime().world().dom.local_player();
+        let kicks = self.client.runtime().take_kick_requests();
+        for request in kicks {
+            if Some(request.player) == local {
+                out.push(ToServer::Kick {
+                    message: request.message,
+                });
+            }
+        }
         let poses = self.owned_poses();
         self.last_poses.retain(|root, _| {
             poses
@@ -429,8 +668,13 @@ impl ClientHost {
     /// fire here with the LocalPlayer, and come back as messages for the
     /// server (creator-docs ClickDetector: the events fire on both).
     pub fn input(&mut self, event: InputEvent) -> Vec<ToServer> {
+        if self.disconnected.is_some() {
+            return Vec::new();
+        }
         let clicks = self.client.input(event);
-        self.fire_clicks(clicks)
+        let mut out = self.fire_clicks(clicks);
+        out.extend(self.drag_messages());
+        out
     }
 
     /// Fire ClickDetector interactions here, and give the server's copies

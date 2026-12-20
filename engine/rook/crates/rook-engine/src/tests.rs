@@ -236,6 +236,7 @@ mod effects;
 mod gui;
 mod input;
 mod lighting;
+mod meshes;
 mod rendering;
 mod replication;
 mod scripting;

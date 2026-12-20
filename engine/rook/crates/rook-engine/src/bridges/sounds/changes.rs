@@ -8,46 +8,59 @@ impl DataModel {
     /// `SoundId` this frame, before the journal is trimmed (every sound,
     /// the first time).
     pub(crate) fn check_sounds(&mut self) {
-        let w = self.runtime.world();
-        let dom = &w.dom;
-        let sounds = &mut self.sounds;
-        sounds.hearing.get_mut().note(dom);
-        let (first, changes) = sounds.watch.look(dom);
-        rook_types::count!(JournalReadBridges, changes.len());
-        if first {
-            let all = dom.descendants(dom.root());
-            sounds
-                .dirty
-                .extend(all.into_iter().filter(|&i| is_sound(dom, i)));
-        }
-        let ids = SoundProps::get();
-        for c in changes {
-            match c {
-                Change::Property { id, property } => {
-                    if [&ids.content, &ids.clock, &ids.playing]
-                        .iter()
-                        .any(|p| p.contains(property))
-                    {
-                        rook_types::count!(SoundsChanged, 1);
+        let collected = {
+            let w = self.runtime.world();
+            let dom = &w.dom;
+            let sounds = &mut self.sounds;
+            sounds.hearing.get_mut().note(dom);
+            let (first, changes) = sounds.watch.look(dom);
+            rook_types::count!(JournalReadBridges, changes.len());
+            if first {
+                let all = dom.descendants(dom.root());
+                sounds
+                    .dirty
+                    .extend(all.into_iter().filter(|&i| is_sound(dom, i)));
+            }
+            let ids = SoundProps::get();
+            let mut collected = Vec::new();
+            for c in changes {
+                match c {
+                    Change::Property { id, property } => {
+                        if [&ids.content, &ids.clock, &ids.playing]
+                            .iter()
+                            .any(|p| p.contains(property))
+                        {
+                            rook_types::count!(SoundsChanged, 1);
+                        }
+                        if ids.content.contains(property) {
+                            sounds.dirty.insert(*id);
+                        }
+                        if ids.clock.contains(property) {
+                            let n = sounds.seeks.entry(*id).or_default();
+                            *n = n.wrapping_add(1);
+                            sounds.hearing.get_mut().touch(*id);
+                        }
+                        if ids.playing.contains(property) && sounds.tracked.contains_key(id) {
+                            sounds.active.insert(*id);
+                        }
                     }
-                    if ids.content.contains(property) {
-                        sounds.dirty.insert(*id);
+                    Change::Collected(id) => {
+                        sounds.forget(*id);
+                        collected.push(*id);
                     }
-                    if ids.clock.contains(property) {
-                        let n = sounds.seeks.entry(*id).or_default();
-                        *n = n.wrapping_add(1);
-                        sounds.hearing.get_mut().touch(*id);
+                    Change::Reparented { subtree, .. } => {
+                        let moved = subtree.iter().filter(|&&i| is_sound(dom, i));
+                        sounds.dirty.extend(moved);
                     }
-                    if ids.playing.contains(property) && sounds.tracked.contains_key(id) {
-                        sounds.active.insert(*id);
-                    }
+                    _ => {}
                 }
-                Change::Collected(id) => sounds.forget(*id),
-                Change::Reparented { subtree, .. } => {
-                    let moved = subtree.iter().filter(|&&i| is_sound(dom, i));
-                    sounds.dirty.extend(moved);
-                }
-                _ => {}
+            }
+            collected
+        };
+        if !collected.is_empty() {
+            let mut w = self.runtime.world_mut();
+            for id in collected {
+                w.audio.waveforms.remove(&id);
             }
         }
     }
@@ -73,6 +86,7 @@ impl DataModel {
         let sounds = &mut self.sounds;
         let root = dom.root();
         let mut dirty: Vec<_> = sounds.dirty.drain().collect();
+        let mut waveforms: Vec<(InstanceId, Option<Arc<Audio>>)> = Vec::new();
         dirty.sort();
         for id in dirty {
             if !dom.is_ancestor_of(root, id) {
@@ -85,12 +99,14 @@ impl DataModel {
                 }
                 sounds.active.remove(&id);
                 if sounds.tracked.remove(&id).is_some() {
-                    rook_dom::ignore_stale(dom.set_property_by_name(
-                        id,
-                        "IsLoaded",
-                        Value::Bool(false),
-                    ));
+                    let ready = if is_player(dom, id) {
+                        "IsReady"
+                    } else {
+                        "IsLoaded"
+                    };
+                    rook_dom::ignore_stale(dom.set_property_by_name(id, ready, Value::Bool(false)));
                 }
+                waveforms.push((id, None));
                 continue;
             }
             if is_player(dom, id) {
@@ -131,6 +147,19 @@ impl DataModel {
             sounds.hearing.get_mut().touch(id);
             sounds.active.insert(id);
             apply(dom, id, &load, events);
+            if is_player(dom, id) {
+                let audio = match &load {
+                    Load::Loaded(audio) => Some(audio.clone()),
+                    _ => None,
+                };
+                waveforms.push((id, audio));
+            }
+        }
+        for (id, audio) in waveforms {
+            match audio {
+                Some(audio) => _ = w.audio.waveforms.insert(id, audio),
+                None => _ = w.audio.waveforms.remove(&id),
+            }
         }
         wanted
     }
@@ -179,9 +208,25 @@ impl DataModel {
             .collect();
         users.sort();
         self.sounds.files.insert(r, load.clone());
+        let mut waveforms = Vec::new();
         for id in users {
             apply(&mut w.dom, id, &load, events);
             self.sounds.hearing.get_mut().touch(id);
+            if is_player(&w.dom, id) {
+                waveforms.push((
+                    id,
+                    match &load {
+                        Load::Loaded(audio) => Some(audio.clone()),
+                        _ => None,
+                    },
+                ));
+            }
+        }
+        for (id, audio) in waveforms {
+            match audio {
+                Some(audio) => _ = w.audio.waveforms.insert(id, audio),
+                None => _ = w.audio.waveforms.remove(&id),
+            }
         }
     }
 

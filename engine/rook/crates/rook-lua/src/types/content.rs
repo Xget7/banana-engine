@@ -8,9 +8,12 @@ use mlua::{
     Value as LuaValue,
 };
 use rbx_types::ContentType;
+pub(crate) use rook_dom::content_object_id as object_id;
+use rook_dom::{InstanceId, OPAQUE_CONTENT_PREFIX, content_object_id, object_ref};
 use rook_types::Content;
 
-use crate::runtime::ctx::args::{display_value, format_number, number_of, type_name};
+use crate::runtime::ctx::args::{borrow_clone, format_number, number_of, type_name};
+use crate::runtime::ctx::with_world;
 use crate::types::enums::enum_item;
 use crate::types::err;
 use crate::types::members::{Wording, not_a_member};
@@ -27,8 +30,17 @@ impl LContent {
         }
     }
 
+    fn opaque(&self) -> bool {
+        self.0
+            .as_uri()
+            .is_some_and(|uri| uri.starts_with(OPAQUE_CONTENT_PREFIX))
+    }
+
     /// `Enum.ContentSourceType`'s value for this content.
     fn source_type(&self) -> (u32, &'static str) {
+        if self.opaque() {
+            return (3, "Opaque");
+        }
         match self.0.value() {
             ContentType::Uri(_) => (1, "Uri"),
             ContentType::Object(_) => (2, "Object"),
@@ -36,10 +48,34 @@ impl LContent {
         }
     }
 
-    /// The object this content holds: a file's object referents don't name
-    /// Rook instances, and Rook makes none.
-    fn object(&self) -> LuaValue {
-        LuaValue::Nil
+    /// The Rook instance an object content refers to; file referents name
+    /// no Rook instance.
+    pub(crate) fn instance(&self) -> Option<InstanceId> {
+        if self.opaque() {
+            return None;
+        }
+        self.0.as_object().and_then(|r| content_object_id(&r))
+    }
+
+    /// The object this content holds, if it is a live Rook instance.
+    fn object(&self, lua: &Lua) -> LuaValue {
+        let Some(id) = self.instance() else {
+            return LuaValue::Nil;
+        };
+        if !with_world(lua, |w| w.dom.get(id).is_some()) {
+            return LuaValue::Nil;
+        }
+        match crate::api::instance::push_instance(lua, id) {
+            Ok(ud) => LuaValue::UserData(ud),
+            Err(_) => LuaValue::Nil,
+        }
+    }
+
+    fn object_class(&self, lua: &Lua) -> Option<String> {
+        let id = self.instance()?;
+        with_world(lua, |w| {
+            w.dom.get(id).map(|_| w.dom.class_name(id).to_owned())
+        })
     }
 }
 
@@ -57,11 +93,14 @@ impl UserData for LContent {
         );
         m.add_meta_method(MetaMethod::ToString, |lua, t, ()| {
             let (_, source) = t.source_type();
+            if t.opaque() {
+                return Ok(format!("Content{{SourceType={source}}}"));
+            }
             Ok(match t.0.value() {
                 ContentType::Uri(uri) => format!("Content{{SourceType={source}, Uri={uri}}}"),
                 ContentType::Object(_) => format!(
                     "Content{{SourceType={source}, Object={}}}",
-                    display_value(lua, &t.object())
+                    t.object_class(lua).unwrap_or_else(|| "nil".into())
                 ),
                 _ => format!("Content{{SourceType={source}}}"),
             })
@@ -72,11 +111,15 @@ impl UserData for LContent {
             };
             match &*name.to_str()? {
                 "SourceType" => enum_item(lua, "ContentSourceType", t.source_type().0),
-                "Uri" => Ok(match t.0.as_uri() {
-                    Some(uri) => LuaValue::String(lua.create_string(uri)?),
-                    None => LuaValue::Nil,
+                "Uri" => Ok(if t.opaque() {
+                    LuaValue::Nil
+                } else {
+                    match t.0.as_uri() {
+                        Some(uri) => LuaValue::String(lua.create_string(uri)?),
+                        None => LuaValue::Nil,
+                    }
                 }),
-                "Object" => Ok(t.object()),
+                "Object" => Ok(t.object(lua)),
                 _ => Err(not_a_member(&key, "Content", Wording::Plain)),
             }
         });
@@ -161,13 +204,28 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     )?;
     t.set(
         "fromObject",
-        lua.create_function(|_, args: MultiValue| -> mlua::Result<LContent> {
+        lua.create_function(|lua, args: MultiValue| -> mlua::Result<LContent> {
             let v = one_arg(args)?;
-            // TODO: take EditableImage and EditableMesh once Rook has them.
-            Err(match v {
-                LuaValue::Nil => err("Expected Object, got nil."),
-                v => wrong("fromObject", "Object", &v),
-            })
+            match &v {
+                LuaValue::Nil => Err(err("Expected Object, got nil.")),
+                LuaValue::UserData(ud) => {
+                    let Some(id) =
+                        borrow_clone::<crate::api::instance::LuaInstance>(ud).map(|i| i.0)
+                    else {
+                        return Err(wrong("fromObject", "Object", &v));
+                    };
+                    let editable = with_world(lua, |w| {
+                        w.dom.get(id).is_some()
+                            && (w.dom.is_a(id, "EditableMesh") || w.dom.is_a(id, "EditableImage"))
+                    });
+                    if editable {
+                        Ok(LContent(Content::from_referent(object_ref(id))))
+                    } else {
+                        Err(wrong("fromObject", "Object", &v))
+                    }
+                }
+                v => Err(wrong("fromObject", "Object", v)),
+            }
         })?,
     )?;
     t.set("none", LContent(Content::none()))?;

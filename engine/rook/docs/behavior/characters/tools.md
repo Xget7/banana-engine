@@ -67,6 +67,30 @@ rotation. Without a root part, the point is measured from another body
 part (Inference: Rook uses the root part's fallback, as `Humanoid.RootPart`
 does).
 
+## Death and respawn
+
+Rook's behavior, covered by its tests; Studio comparison pending.
+
+- Death moves nothing: the Tools a character holds stay in it, grip and
+  all, and `Unequipped` doesn't fire.
+- `Humanoid:UnequipTools()` works on a dead character as on a living one:
+  the held Tools go to the Backpack (nil without a player), with
+  `Unequipped`.
+- A respawn destroys the old character and the Tools in it, then refills
+  the Backpack from StarterPack: a Tool held at death is gone and the
+  Backpack has fresh copies (creator-docs Backpack says the client
+  replaces the Backpack when the character dies; Rook does it when the new
+  character spawns).
+- A Tool's Mouse reads as inactive (`This Mouse is no longer active`) once
+  its Tool is destroyed with the character, as when it is unequipped.
+
+## Destroying
+
+Destroying a held Tool detaches it, so Rook fires its `Unequipped`, but
+destruction doesn't run the move hooks that remove the grip: its
+`RightGrip` stays in the hand until the next equip drops it (Rook's
+behavior; Studio unmeasured).
+
 ## Dropping
 
 Backspace drops the held Tool into Workspace when its `CanBeDropped` is on

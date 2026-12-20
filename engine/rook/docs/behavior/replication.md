@@ -152,3 +152,34 @@ equips. Remote events and ClickDetector clicks also reach the server.
 - `Player:GetNetworkPing` reads 0. Approximation: a Rook session's server
   and clients share one process, and messages cross within a step (Studio's
   Play Solo read 0.124 s on 2026-11-22).
+
+## Multiple clients and out-of-scope references
+
+Offline regression coverage added 2026-12-19 (not measured in Studio):
+`rook-engine`'s `tests/replication/two_clients.rs` and `rook-net`'s
+reference tests.
+
+- Two and more clients with distinct Players have distinct `LocalPlayer`
+  and `PlayerGui` copies; a server change reaches both in journal order,
+  and a client's local property and attribute writes stay on that client.
+- A Model moved between Workspace and ServerStorage (or destroyed) leaves
+  and returns on every connected client, changes made while hidden are
+  applied on return, and a client joining during or after the move sees
+  only the current tree.
+- A `Model` moved out of and straight back into Workspace in one server
+  frame appears once, with its final properties.
+- A reference property (`ObjectValue.Value` and the like) points at nil
+  while its server target is out of what the client sees or hasn't
+  arrived yet (creator-docs `ObjectValue.Value`: nil until the referenced
+  object streams in), points at the target's new client copy when it
+  returns, and its `Changed` signal fires each time.
+  Its target server id
+  is kept in the client sink while the target is out of scope, instead of
+  the stale client id (`rook_net::Sink`).
+  Destroying the target clears the
+  reference for good.
+- Instance streaming (`Workspace.StreamingEnabled`, `ModelStreamingMode`,
+  `Player:RequestStreamAroundAsync`, and streaming radii) is not
+  implemented yet; the out-of-scope cases above are replication
+  visibility through containers and removal, not streaming by distance.
+  The Studio comparison for these cases remains open.

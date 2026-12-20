@@ -23,6 +23,19 @@ checked against it.
   eases each move over a few events and Rook sends one, and Studio's MCP
   is slower than 0.2 s a step, so client cases log what holds either way
   rather than positions mid-move or timings.
+- `--! players A B` joins those players before the case runs, in that
+  order, with UserIds 1, 2, and so on; a rejoined name keeps its first
+  UserId.
+  A client case runs on the first player's client.
+- `--! at <seconds> join <name>` and `--! at <seconds> leave <name>` change
+  the session that many seconds after the case started, between frames, so
+  a case that waits sees the result: late joins, disconnects and rejoins.
+  Events run in time order; the case must yield for them to happen.
+  `record` refuses a case with more than one player or with these lines,
+  since Studio's MCP server can't add or remove players.
+- `--! signals deferred` (or `immediate`) picks the signal mode for a case
+  that has no Studio expectation yet; an expectation's own header decides
+  it otherwise.
 
 ## Recording in Studio
 
@@ -44,6 +57,12 @@ contains the text.
 `cargo xtask conformance run` runs every case that has an expectation in Rook and
 prints a line-by-line diff for each mismatch.
 
+`cargo xtask conformance run --observe` also runs the cases without an
+expectation and writes their Rook output under `observed/`, with a header
+saying it is not a Studio baseline.
+Compare it with a later Studio
+recording; never copy it into `expected/`.
+
 ## Coverage notes
 
 Each expectation is recorded in one signal mode, named in its header. New
@@ -51,3 +70,70 @@ template places save `SignalBehavior` Deferred; archived places use
 `Default`, which is Immediate in Studio 0.743. To record in Immediate, open
 a copy of a template place with `SignalBehavior2` set to 0 in its file and
 pick it with `ROOK_STUDIO=<its name>`.
+
+## Repeatable differential runs
+
+From the engine root, use a native xtask executable and a disposable local place
+with a unique window name.
+Run the first capture, close and reload the same
+scratch place, then capture to a second new directory.
+
+```sh
+runner=engine/rook/target/debug/xtask
+node scripts/studio-parity.mjs capture out/parity-first "$runner" BananaParity tween/smooth_damp gui/text
+node scripts/studio-parity.mjs capture out/parity-reload "$runner" BananaParity tween/smooth_damp gui/text
+node scripts/studio-parity.mjs compare out/parity-first "$runner" out/parity-reload
+node --test scripts/studio-parity.test.mjs
+```
+
+The capture directories retain fixture copies, Studio trace files, the observed
+Studio build and signal mode, the fixture and trace digests, and the recording
+command output.
+Banana comparison writes to a separate directory with the
+native executable digest and both Studio manifest digests.
+Its stdout includes
+ordered differences where the native runner detects them.
+The comparison is
+exact after the fixture's rounding and native trailing-whitespace normalization.
+A failed capture, missing case, changed recording or reload mismatch fails the
+workflow.
+Each new run needs fresh output directories.
+
+On macOS, the reload helper closes a single disposable `BananaParity*.rbxlx`
+place under `out`, waits for the original process to exit, verifies the file
+bytes and reopens the same file.
+Use the generated scratch place with Voxel
+lighting to avoid the migration dialog.
+The helper requires Accessibility
+access and the built-in display.
+
+```sh
+swift scripts/studio-parity-reload.swift "$PWD/out/parity/BananaParity.rbxlx"
+```
+
+For a local playtest without MCP, prepare one independent case per execution
+context.
+Open the generated place, run **Test**, and ingest the corresponding
+Studio log.
+Copy the prepared inputs to a fresh directory and ingest the log
+from a clean reload of the original place.
+The same `compare` command works
+with either recording method.
+
+```sh
+first=out/parity-play
+reload=out/parity-play-reload
+node scripts/studio-parity.mjs prepare "$first" tween/smooth_damp gui/text
+mkdir "$reload"
+cp -R "$first/cases" "$first/play.json" "$first/BananaParityLocal.rbxlx" "$reload/"
+node scripts/studio-parity.mjs ingest "$first" "$first_studio_log"
+node scripts/studio-parity.mjs ingest "$reload" "$reload_studio_log"
+node scripts/studio-parity.mjs compare "$first" "$runner" "$reload"
+```
+
+Use separate case IDs for server and client observations.
+Cases requiring
+multiple players or scheduled joins and leaves still need another capture
+method.
+If recording reports that no Studio window attached, enable the built-in
+Studio MCP server in the named scratch place and retry with new directories.

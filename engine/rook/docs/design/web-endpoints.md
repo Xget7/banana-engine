@@ -43,7 +43,12 @@ Members with an endpoint path send the request shown and return what Roblox woul
 | `MarketplaceService:UserOwnsGamePassAsync(user, pass)` | `inventory` | `GET /v1/users/{user}/items/GamePass/{pass}`, true when `data` isn't empty | `false` |
 | `Players:GetUserThumbnailAsync(id, type, size)` | `thumbnails` | The batch request above for the `rbxthumb://` it returns, ready when the state is `Completed` ([thumbnails](../behavior/content/thumbnails.md#playersgetuserthumbnailasync)) | The `rbxthumb://` URL, not ready |
 | `MarketplaceService:PlayerOwnsAsset(player, asset)` | `inventory` | `GET /v1/users/{player}/items/Asset/{asset}`, true when `data` isn't empty | `false` |
-| A player's look, for its characters; `Players:GetHumanoidDescriptionFromUserId(id)` | `avatar` | `GET /v1/users/{id}/avatar`, reading `playerAvatarType`, `bodyColors` (`headColorId`, `torsoColorId`, `leftArmColorId`, `rightArmColorId`, `leftLegColorId`, `rightLegColorId`, BrickColor numbers) and `scales` (`height`, `width`, `depth`, `head`); a player's first character waits for it ([rigs and looks](../behavior/characters/rigs.md)) | Roblox's classic default look |
+| A player's look, for its characters; `Players:GetHumanoidDescriptionFromUserId(id)`; `Players:CreateHumanoidModelFromUserIdAsync(id)` | `avatar` | `GET /v1/users/{id}/avatar`, reading `playerAvatarType`, `bodyColors` (`headColorId`, `torsoColorId`, `leftArmColorId`, `rightArmColorId`, `leftLegColorId`, `rightLegColorId`, BrickColor numbers), `scales` (or `scale`) (`height`, `width`, `depth`, `head`, `bodyType`, `proportion`) and `assets` (worn ids and `assetType` names); a player's first character waits for it ([rigs and looks](../behavior/characters/rigs.md), [Players service](../behavior/characters/players.md)) | Roblox's classic default look |
+| `Players:GetHumanoidDescriptionFromOutfitIdAsync(id)` | `avatar` | `GET /v1/outfits/{id}/details`, read like the avatar answer | Raise `HttpError: ConnectFail` |
+| `Players:GetCharacterAppearanceInfoAsync(id)` | `avatar` | `GET /v1/users/{id}/avatar`, the whole answer as a Luau table | Raise `HttpError: ConnectFail` |
+| `Players:GetCharacterAppearanceAsync(id)` | `avatar` | `GET /v1/users/{id}/avatar` | A detached empty `Model`; assets are not attached yet |
+| `Players:GetFriendsAsync(id)` | `friends` | `GET /v1/users/{id}/friends`, `data[]` as `{Id, Username, DisplayName}` in a `FriendPages` | An empty finished `FriendPages` |
+| `Players:GetProfileConfigurationFromUserIdAsync(id)` | `users` | `GET /v1/users/{id}/profile-configuration`, reading `backgroundAssetId` and `frameAssetId` into `BackgroundAssetId` and `FrameAssetId` | An empty dictionary |
 | `TextService:FilterStringAsync(text, user, context)`, its TextFilterResult's `GetChatForUserAsync`, `GetNonChatStringForUserAsync`, `GetNonChatStringForBroadcastAsync`; `Chat:FilterStringAsync`, `Chat:FilterStringForBroadcast` | `textfilter` | `POST /v1/filter-text` `{"text", "userId", "context"}` (`PrivateChat` or `PublicChat`), answering `{"chat": "...", "broadcast": "..."}`. Roblox filters through a service of its own with no public API, so this request is Rook's | The text unchanged: a local session has no one to filter for |
 | `HttpService:RequestInternal(options)` (Roblox's CoreScripts) | the URL's | `options.Method` to `options.Url` rewritten, with its `Headers` and `Body`; the callback gets `(true, {StatusCode, Body, Headers})` | The callback gets `(false, {StatusCode = 0, HttpError = "ConnectFail"})`, which the CoreScripts treat as offline |
 | `HttpRbxApiService:GetAsyncFullUrl`, `PostAsyncFullUrl`, `RequestAsync` (Roblox's CoreScripts) | the URL's | The URL rewritten, returning the body of a 2xx answer | Raise `HttpError: ConnectFail` |
@@ -54,11 +59,14 @@ These answer locally only, with no endpoint path yet:
 | Members | Roblox's domain | Local answer |
 |---|---|---|
 | `PolicyService:GetPolicyInfoForPlayerAsync` | Roblox's own policy service | No restrictions |
+| `MemoryStoreService` | Roblox's game servers | Hash maps, sorted maps and queues are isolated per server DataModel. Expiration follows the simulation clock. Clients receive an access error. |
 | DataStores (`DataStoreService`, `GlobalDataStore`, ordered stores) | Roblox's game servers | Kept in memory for the run |
 | `LocalizationService:GetTranslatorForPlayerAsync` and cloud tables | `localizationtables` | The place's own LocalizationTables |
 | TextChatService messages | `textfilter` | Delivered unfiltered |
+| `Players:BanAsync`, `Players:UnbanAsync`, `Players:GetBanHistoryAsync` | Roblox's ban backend | Validate the config and `Players.BanningEnabled`, then raise `HttpError: ConnectFail` |
 
-These aren't implemented yet and raise "not implemented in Rook yet" (Roblox's CoreScripts get nil): `Players:GetFriendsAsync` (`friends`), `Players:GetCharacterAppearanceInfoAsync` and AvatarEditorService (`avatar`), GroupService (`groups`), `BadgeService:GetBadgeInfoAsync` and `AwardBadge` (`badges`), `MarketplaceService:GetProductInfo` (`economy`), AssetService (`games`, `develop`), MessagingService and MemoryStoreService (Roblox's game servers). Each gets a local answer and an endpoint path when it's implemented, listed here.
+These aren't implemented yet and raise "not implemented in Rook yet" (Roblox's CoreScripts get nil): AvatarEditorService (`avatar`), GroupService (`groups`), `BadgeService:GetBadgeInfoAsync` and `AwardBadge` (`badges`), `MarketplaceService:GetProductInfo` (`economy`), AssetService (`games`, `develop`), and MessagingService (Roblox's game servers).
+Each gets a local answer and an endpoint path when it's implemented, listed here.
 
 ## What a server of your own needs
 

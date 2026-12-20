@@ -9,6 +9,25 @@ use super::*;
 /// center of mass of an assembly spinning at 2 rad/s reads 7.11). An
 /// anchored part reads its own AssemblyLinearVelocity, which it keeps.
 pub fn part_velocity(dom: &Dom, physics: &crate::Physics, part: InstanceId) -> glam::Vec3 {
+    velocity(dom, physics, part, None)
+}
+
+/// The velocity of a world-space point carried by the part's assembly.
+pub fn velocity_at_position(
+    dom: &Dom,
+    physics: &crate::Physics,
+    part: InstanceId,
+    point: glam::Vec3,
+) -> glam::Vec3 {
+    velocity(dom, physics, part, Some(point))
+}
+
+fn velocity(
+    dom: &Dom,
+    physics: &crate::Physics,
+    part: InstanceId,
+    point: Option<glam::Vec3>,
+) -> glam::Vec3 {
     let vector = |id, name| dom.vector3_property(id, name).unwrap_or(glam::Vec3::ZERO);
     let linear = vector(part, "AssemblyLinearVelocity");
     let angular = vector(part, "AssemblyAngularVelocity");
@@ -20,10 +39,45 @@ pub fn part_velocity(dom: &Dom, physics: &crate::Physics, part: InstanceId) -> g
             .map_or(glam::Vec3::ZERO, |c| c.position)
     };
     let com = match Assembly::of(dom, part) {
-        Some(asm) if !asm.anchored => asm.center_of_mass(dom, physics),
+        Some(asm) if !asm.anchored || point.is_some() => asm.center_of_mass(dom, physics),
         _ => position(part),
     };
-    linear + angular.cross(position(part) - com)
+    linear + angular.cross(point.unwrap_or_else(|| position(part)) - com)
+}
+
+/// A world-space impulse applied to one simulated assembly.
+#[derive(Debug, Clone, Copy)]
+pub enum Impulse {
+    Linear(glam::Vec3),
+    Angular(glam::Vec3),
+    AtPosition(glam::Vec3, glam::Vec3),
+}
+
+impl crate::Physics {
+    /// Update the rigid body now. The next simulation write-back exposes
+    /// velocity to scripts, as observed in Studio 0.751.
+    pub fn apply_impulse(&mut self, dom: &mut Dom, part: InstanceId, impulse: Impulse) {
+        self.sync(dom);
+        let Some(h) = self.body_of(part) else {
+            return;
+        };
+        let body = &mut self.world.bodies[h];
+        if !body.is_dynamic() || self.bodies[&h].remote {
+            return;
+        }
+        // A script can apply an impulse before the first physics step or
+        // immediately after changing a part's size or its welds.
+        body.recompute_mass_properties_from_colliders(&self.world.colliders);
+        match impulse {
+            Impulse::Linear(v) if v.is_finite() => body.apply_impulse(v, true),
+            Impulse::Angular(v) if v.is_finite() => body.apply_torque_impulse(v, true),
+            Impulse::AtPosition(v, at) if v.is_finite() && at.is_finite() => {
+                body.apply_impulse_at_point(v, at, true);
+            }
+            _ => return,
+        }
+        self.steady.remove(&h);
+    }
 }
 
 /// Set `AssemblyLinearVelocity` or `AssemblyAngularVelocity` (`name`) the

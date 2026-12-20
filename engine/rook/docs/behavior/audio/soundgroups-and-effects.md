@@ -201,6 +201,33 @@ that has been destroyed, and Rook then ignores it.
 
   Rook plays it from where the sound was when it was called (Inference),
   loading the file if nothing had loaded it yet.
+- **Other members checked by Rook tests 2026-12-19** (Studio unmeasured for
+  the newer properties): the service's `ClassName` is SoundService and it
+  is an Instance. `RolloffScale`, `DistanceFactor`, `DopplerScale`,
+  `AmbientReverb`, `RespectFilteringEnabled`, `AcousticSimulationEnabled`
+  (default false), `ListenerType` (default Camera), `ListenerCFrame`
+  (default identity), `ListenerObject` (default nil) and the read-only
+  `CharacterSoundsUseNewApi` (default `Enum.RolloutState.Default`) are
+  script-visible; the writable ones read back what scripts set.
+  Access
+  exceptions: `VolumetricAudio` is unavailable in Rook's game member table
+  and reading or writing it raises `VolumetricAudio is not a valid member
+  of SoundService "SoundService"`; reading `DefaultListenerLocation` and
+  writing `CharacterSoundsUseNewApi` raise `lacking capability Plugin`;
+  `OpenAttenuationCurveEditor` and `OpenDirectionalCurveEditor` calls do
+  too. `GetListener`/`SetListener` round-trip Camera, CFrame,
+  ObjectPosition and ObjectCFrame; an invalid enum value raises `Invalid
+  value 99 for enum ListenerType`, a missing second argument `SoundService:
+  SetListener called with an incorrect argument.`, a non-instance object
+  `SoundService:SetListener value given is not a valid instance` and a
+  non-CFrame second argument `invalid argument #2 to 'SetListener' (CFrame
+  expected, got Instance)`. `GetMixerTime` returns an increasing number on
+  server and client; `PlayLocalSound` with a Sound, non-Sound, nil or
+  missing argument is the client-only error on a server, and on a client a
+  Sound plays once without changing `Playing` or `TimePosition` while a
+  non-Sound or missing argument raises `SoundService:PlayLocalSound expects
+  a Sound object.`. `ListenerType`, `ListenerCFrame` and `ListenerObject`
+  keep their property values independently of the `SetListener` state.
 
 The script-visible rules are the conformance case `content/sound_groups`:
 

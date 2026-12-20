@@ -1,5 +1,5 @@
 //! Scene queries on WorldRoot and BasePart: legacy rays and regions,
-//! `Raycast`, `Blockcast`, `Spherecast`, the overlap queries and
+//! `Raycast`, `Blockcast`, `Spherecast`, `Shapecast`, the overlap queries and
 //! `GetTouchingParts`. The rules are `rook_physics::query`'s; this file
 //! reads arguments and builds results. Messages observed in Studio 0.742.
 //!
@@ -17,7 +17,7 @@ use glam::Vec3;
 use mlua::{Lua, UserData, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_physics::query::{MAX_CAST_DISTANCE, MAX_CAST_RADIUS, MAX_CAST_SIDE};
-use rook_physics::{CastShape, Filter, Hit, Region};
+use rook_physics::{CastShape, Filter, Hit, Region, Sweep};
 use rook_types::{CFrame, Vector3};
 
 use super::RawMethod;
@@ -42,6 +42,8 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("WorldRoot", "IsRegion3Empty") => is_region_empty,
         ("WorldRoot", "IsRegion3EmptyWithIgnoreList") => is_region_empty_ignore,
         ("WorldRoot", "Raycast") => raycast,
+        ("WorldRoot", "ArePartsTouchingOthers") => are_parts_touching_others,
+        ("WorldRoot", "Shapecast") => shapecast,
         ("WorldRoot", "Blockcast") => blockcast,
         ("WorldRoot", "Spherecast") => spherecast,
         ("WorldRoot", "GetPartBoundsInBox") => part_bounds_in_box,
@@ -296,8 +298,16 @@ fn ret_hit(lua: &Lua, hit: Option<Hit>) -> ApiResult<Outcome> {
 
 fn raycast(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (origin, dir) = (vector(a, 0)?, vector(a, 1)?);
-    let filter = raycast_params(a, 2)?.filter();
-    ret_hit(lua, ray(lua, this, origin, dir, &filter))
+    let params = raycast_params(a, 2)?;
+    if params.margin > 0.0 {
+        return cast(
+            lua,
+            this,
+            (CastShape::Sphere(0.0), CFrame::from_position(origin), dir),
+            &params,
+        );
+    }
+    ret_hit(lua, ray(lua, this, origin, dir, &params.filter()))
 }
 
 fn cast(
@@ -307,40 +317,97 @@ fn cast(
     params: &Params,
 ) -> ApiResult<Outcome> {
     let distance = dir.length();
+    if !distance.is_finite() || !cf.position.is_finite() || !cf.rotation.is_finite() {
+        return Err(ScriptError::from("Invalid shapecast direction or CFrame"));
+    }
     if distance > MAX_CAST_DISTANCE {
         return Err(ScriptError(format!(
             "Attempt to shapecast with distance {distance:.6}. The maximum distance is {MAX_CAST_DISTANCE}."
         )));
     }
+    let growth = 1.0 + params.size_gradient.max(0.0);
+    match shape {
+        CastShape::Block(size) | CastShape::Part { size, .. } => {
+            let side = size.max_element() * growth + 2.0 * params.margin;
+            if !size.is_finite() || size.min_element() < 0.0 || side > MAX_CAST_SIDE {
+                return Err(ScriptError(format!(
+                    "Attempt to blockcast with side length {side:.6}. The maximum side length is {MAX_CAST_SIDE:.6}."
+                )));
+            }
+        }
+        CastShape::Sphere(r) => {
+            let radius = (r + params.margin) * growth;
+            if !radius.is_finite() || radius > MAX_CAST_RADIUS {
+                return Err(ScriptError(format!(
+                    "Attempt to spherecast with radius {radius:.6}. The maximum radius is {MAX_CAST_RADIUS:.6}."
+                )));
+            }
+        }
+    }
     let filter = params.filter();
     let model = model(lua, this);
+    let sweep = Sweep {
+        shape,
+        cframe: cf,
+        direction: dir,
+        margin: params.margin,
+        gradient: params.size_gradient,
+    };
     let hit = with_world(lua, |w| match model {
-        Some(m) => (w.physics).model_shapecast(&mut w.dom, m, shape, cf, dir, &filter),
-        None => w.physics.shapecast(&mut w.dom, shape, cf, dir, &filter),
+        Some(m) => w.physics.model_sweep(&mut w.dom, m, &sweep, &filter),
+        None => w.physics.sweep(&mut w.dom, &sweep, &filter),
     });
     ret_hit(lua, hit)
+}
+
+fn shapecast(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let part = a
+        .object_of(lua, 0, "BasePart")?
+        .ok_or_else(|| ScriptError::from("Shapecast argument #1 expects a BasePart"))?;
+    let dir = vector(a, 1)?;
+    let params = raycast_params(a, 2)?;
+    crate::api::instance::settle_joints(lua, part);
+    let (cf, size) = with_world(lua, |w| {
+        if w.dom.is_a(part, "Terrain") {
+            return None;
+        }
+        Some((
+            w.dom.cframe_property(part, "CFrame")?,
+            w.dom.vector3_property(part, "Size")?,
+        ))
+    })
+    .ok_or_else(|| ScriptError::from("Shapecast requires non-terrain part geometry"))?;
+    let cf = if matches!(a.get(3), LuaValue::Nil) {
+        cf
+    } else {
+        cframe(a, 3)?
+    };
+    let size = if matches!(a.get(4), LuaValue::Nil) {
+        size
+    } else {
+        vector(a, 4)?
+    };
+    // Studio 0.751 accepts a NaN sweep direction. Keep it out of the BVH.
+    if dir.is_nan() {
+        return ret_hit(lua, None);
+    }
+    cast(
+        lua,
+        this,
+        (CastShape::Part { part, size }, cf, dir),
+        &params,
+    )
 }
 
 fn blockcast(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (cf, size, dir) = (cframe(a, 0)?, vector(a, 1)?, vector(a, 2)?);
     let params = raycast_params(a, 3)?;
-    let side = size.abs().max_element();
-    if side > MAX_CAST_SIDE {
-        return Err(ScriptError(format!(
-            "Attempt to blockcast with side length {side:.6}. The maximum side length is {MAX_CAST_SIDE:.6}."
-        )));
-    }
     cast(lua, this, (CastShape::Block(size.abs()), cf, dir), &params)
 }
 
 fn spherecast(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (position, radius, dir) = (vector(a, 0)?, a.number(1)? as f32, vector(a, 2)?);
     let params = raycast_params(a, 3)?;
-    if radius > MAX_CAST_RADIUS {
-        return Err(ScriptError(format!(
-            "Attempt to spherecast with radius {radius:.6}. The maximum radius is {MAX_CAST_RADIUS:.6}."
-        )));
-    }
     let cf = CFrame::from_position(position);
     cast(lua, this, (CastShape::Sphere(radius), cf, dir), &params)
 }
@@ -382,6 +449,25 @@ fn parts_in_part(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         None => (w.physics).parts_in_part(&mut w.dom, part, &filter, max, tolerance),
     });
     ret_parts(lua, &parts)
+}
+
+fn are_parts_touching_others(lua: &Lua, this: InstanceId, args: &Args) -> ApiResult<Outcome> {
+    let parts = instance_list(args, 0)?;
+    let ignored = args.opt_number(1)?.map(|n| n as f32);
+    let model = model(lua, this);
+    let touching = with_world(lua, |w| {
+        for &part in &parts {
+            if !w.dom.is_a(part, "BasePart") {
+                return Err(ScriptError(format!(
+                    "All objects passed to ArePartsTouchingOthers must be BaseParts, got a {}.",
+                    w.dom.class_name(part)
+                )));
+            }
+        }
+        Ok(w.physics
+            .are_parts_touching_others(&mut w.dom, model, &parts, ignored))
+    })?;
+    Outcome::ret(lua, touching)
 }
 
 fn touching_parts(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {

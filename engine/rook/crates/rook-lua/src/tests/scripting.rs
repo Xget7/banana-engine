@@ -1,13 +1,42 @@
 //! Scripting (docs/behavior/scripting/): datatypes, encoding, errors,
 //! instances, JSON, members, arguments, scheduling, scripts and tweens.
 
+mod actor;
+mod asset_service;
+mod collections;
+mod content;
+mod custom_events;
+mod custom_log;
+mod data_model;
 mod datatypes;
+mod decal;
+mod editable_image;
+mod editable_mesh;
 mod encoding;
 mod errors;
+mod instance_api;
 mod instances;
 mod json;
+mod logging;
+mod materials;
 mod members;
+mod navigation;
+mod network_replicator;
+mod network_server;
 mod object_arguments;
+mod procedural_model;
+mod reflection;
+mod replicated_first;
+mod run_service;
 mod scheduling;
+mod script_context;
 mod scripts;
+mod serialization;
+mod server_script_service;
+mod shared_tables;
+mod stats;
+mod teleport;
+mod test_service;
 mod tweens;
+mod unique_id_lookup;
+mod user_settings;

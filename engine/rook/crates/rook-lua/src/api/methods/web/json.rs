@@ -23,23 +23,33 @@ const DECODE_DEPTH: usize = 128;
 /// `JSONEncode(value)`. Measured: called with nothing it raises
 /// `Argument 1 missing or nil`, where an explicit nil is `null`.
 pub(super) fn encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, encoded(lua, a)?)
+}
+
+/// `JSONEncode`'s text, shared with the async variant.
+pub(super) fn encoded(lua: &Lua, a: &Args) -> ApiResult<String> {
     if a.len() == 0 {
         return Err(a.missing(0));
     }
     let mut out = String::new();
     write_value(lua, a.get(0), 0, &mut out)?;
-    Outcome::ret(lua, out)
+    Ok(out)
 }
 
 /// `JSONDecode(text)`. Measured: a number is read as its text, and a
 /// table (tried with an empty one) gives an empty table back.
 pub(super) fn decode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, decoded(lua, a)?)
+}
+
+/// `JSONDecode`'s value, shared with the async variant.
+pub(super) fn decoded(lua: &Lua, a: &Args) -> ApiResult<LuaValue> {
     let text = match a.get(0) {
-        LuaValue::Table(_) => return Outcome::ret(lua, lua.create_table()?),
+        LuaValue::Table(_) => return Ok(LuaValue::Table(lua.create_table()?)),
         LuaValue::String(s) => s.as_bytes().to_vec(),
         _ => a.string(0)?.into_bytes(),
     };
-    Outcome::ret(lua, read(lua, &text)?)
+    read(lua, &text)
 }
 
 /// JSON text as Lua values, read as `JSONDecode` reads it.

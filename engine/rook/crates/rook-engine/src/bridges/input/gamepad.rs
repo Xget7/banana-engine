@@ -143,7 +143,9 @@ impl DataModel {
             Vector3::new(0.0, 0.0, z),
             Vector3::new(0.0, 0.0, dz),
         );
-        self.deliver(event, obj, false)
+        let processed = self.deliver(event, obj, false);
+        self.runtime.controller_key(key.name(), down);
+        processed
     }
 
     /// An axis moved. A thumbstick fires InputChanged for the axis, with

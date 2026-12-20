@@ -1,0 +1,310 @@
+//! MemoryStore values, limits and argument rules shared by its data
+//! structures. Stored values are owned JSON data (the same conversion the
+//! service documents as `Unable to convert value to json`), which gives
+//! copy isolation from Lua tables and deterministic serialized sizes.
+
+use std::cmp::Ordering;
+
+use mlua::{Lua, Value as LuaValue};
+use serde_json::{Map, Number, Value as Json};
+
+use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::{ApiResult, ScriptError};
+
+pub(super) const CLIENT_DENIED: &str =
+    "InvalidClientAccess: MemoryStoreService must be called from server.";
+pub(super) const VALUE_NOT_JSON: &str = "InvalidRequest: Unable to convert value to json.";
+pub(super) const SORT_KEY_INVALID: &str =
+    "InvalidRequest: Unable to convert sortKey to a valid number or string.";
+pub(super) const VALUE_TOO_LARGE: &str = "ItemValueSizeTooLarge: Value size exceeds limit (32 KB).";
+pub(super) const EXPIRATION_INVALID: &str =
+    "InvalidExpirationTime: The field 'expiration' time must be between 0 and 3,888,000.";
+pub(super) const TRANSFORM_FAILED: &str =
+    "TransformCallbackFailed: Failed to invoke transformation callback function.";
+pub(super) const UPDATE_CONFLICT: &str = "UpdateConflict: Exceeded max number of retries.";
+
+pub(super) const MAX_KEY_CHARS: usize = 128;
+pub(super) const MAX_EXPIRATION_SECONDS: i64 = 3_888_000;
+pub(super) const MAX_VALUE_BYTES: usize = 32 * 1024;
+const MAX_VALUE_DEPTH: usize = 100;
+
+/// The scheduler clock uses the same boundary tolerance as timers, so a
+/// fixed-step run reaching exactly `expires_at` sees the item expire.
+const CLOCK_EPSILON: f64 = 1e-9;
+
+pub(super) fn reached(now: f64, at: f64) -> bool {
+    now + CLOCK_EPSILON >= at
+}
+
+pub(super) fn invalid(reason: impl AsRef<str>) -> ScriptError {
+    ScriptError(format!("InvalidRequest: {}", reason.as_ref()))
+}
+
+/// A sorted map sort key: finite numbers sort before strings, and items
+/// without a sort key sort after both (creator-docs MemoryStoreSortedMap).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum SortKey {
+    Number(f64),
+    Text(String),
+}
+
+impl SortKey {
+    pub(super) fn to_lua(&self, lua: &Lua) -> ApiResult<LuaValue> {
+        Ok(match self {
+            Self::Number(n) => LuaValue::Number(*n),
+            Self::Text(s) => LuaValue::String(lua.create_string(s)?),
+        })
+    }
+}
+
+fn sort_class(key: Option<&SortKey>) -> u8 {
+    match key {
+        Some(SortKey::Number(_)) => 0,
+        Some(SortKey::Text(_)) => 1,
+        None => 2,
+    }
+}
+
+pub(super) fn compare_sort_keys(a: Option<&SortKey>, b: Option<&SortKey>) -> Ordering {
+    match (a, b) {
+        (Some(SortKey::Number(x)), Some(SortKey::Number(y))) => {
+            x.partial_cmp(y).unwrap_or(Ordering::Equal)
+        }
+        (Some(SortKey::Text(x)), Some(SortKey::Text(y))) => x.cmp(y),
+        _ => sort_class(a).cmp(&sort_class(b)),
+    }
+}
+
+pub(super) fn compare_items(
+    a_key: &str,
+    a_sort: Option<&SortKey>,
+    b_key: &str,
+    b_sort: Option<&SortKey>,
+) -> Ordering {
+    compare_sort_keys(a_sort, b_sort).then_with(|| a_key.cmp(b_key))
+}
+
+fn value_error() -> ScriptError {
+    ScriptError(VALUE_NOT_JSON.into())
+}
+
+fn json_from_lua(value: &LuaValue, depth: usize) -> ApiResult<Json> {
+    if depth > MAX_VALUE_DEPTH {
+        return Err(value_error());
+    }
+    Ok(match value {
+        LuaValue::Nil => Json::Null,
+        LuaValue::Boolean(b) => Json::Bool(*b),
+        LuaValue::Integer(i) => Json::Number(Number::from(*i)),
+        LuaValue::Number(n) => Number::from_f64(*n)
+            .map(Json::Number)
+            .ok_or_else(value_error)?,
+        LuaValue::String(s) => {
+            let bytes = s.as_bytes();
+            let text = std::str::from_utf8(&bytes).map_err(|_| value_error())?;
+            Json::String(text.to_owned())
+        }
+        LuaValue::Table(t) => {
+            let len = t.raw_len();
+            if len > 0 || t.is_empty() {
+                let mut items = Vec::with_capacity(len);
+                for i in 1..=len {
+                    let item: LuaValue = t.raw_get(i).map_err(|_| value_error())?;
+                    items.push(json_from_lua(&item, depth + 1)?);
+                }
+                Json::Array(items)
+            } else {
+                let mut map = Map::new();
+                for pair in t.clone().pairs::<LuaValue, LuaValue>() {
+                    let (key, item) = pair.map_err(|_| value_error())?;
+                    map.insert(object_key(&key)?, json_from_lua(&item, depth + 1)?);
+                }
+                Json::Object(map)
+            }
+        }
+        _ => return Err(value_error()),
+    })
+}
+
+fn object_key(key: &LuaValue) -> ApiResult<String> {
+    match key {
+        LuaValue::String(s) => {
+            let bytes = s.as_bytes();
+            std::str::from_utf8(&bytes)
+                .map(str::to_owned)
+                .map_err(|_| value_error())
+        }
+        LuaValue::Integer(i) => Ok(i.to_string()),
+        LuaValue::Number(n) if n.is_finite() => Ok(rook_types::int64(*n).to_string()),
+        _ => Err(value_error()),
+    }
+}
+
+/// Convert one Lua value into owned JSON-compatible storage, rejecting
+/// nil at the root and values JSON cannot hold (cycles hit the depth cap).
+pub(super) fn value_from_lua(value: &LuaValue) -> ApiResult<Json> {
+    if value.is_nil() {
+        return Err(value_error());
+    }
+    json_from_lua(value, 0)
+}
+
+/// Convert and enforce the 32 KB item value limit (Approximation: measured
+/// on compact JSON bytes including string escaping).
+pub(super) fn checked_value(value: &LuaValue) -> ApiResult<Json> {
+    let json = value_from_lua(value)?;
+    let Ok(serialized) = serde_json::to_vec(&json) else {
+        return Err(ScriptError(VALUE_NOT_JSON.into()));
+    };
+    if serialized.len() > MAX_VALUE_BYTES {
+        return Err(ScriptError(VALUE_TOO_LARGE.into()));
+    }
+    Ok(json)
+}
+
+pub(super) fn value_to_lua(lua: &Lua, value: &Json) -> ApiResult<LuaValue> {
+    Ok(match value {
+        Json::Null => LuaValue::Nil,
+        Json::Bool(b) => LuaValue::Boolean(*b),
+        Json::Number(n) => LuaValue::Number(n.as_f64().unwrap_or(0.0)),
+        Json::String(s) => LuaValue::String(lua.create_string(s)?),
+        Json::Array(items) => {
+            let table = lua.create_table()?;
+            for (i, item) in items.iter().enumerate() {
+                let v = value_to_lua(lua, item)?;
+                if !v.is_nil() {
+                    table.raw_set(i + 1, v)?;
+                }
+            }
+            LuaValue::Table(table)
+        }
+        Json::Object(map) => {
+            let table = lua.create_table()?;
+            for (key, item) in map {
+                let v = value_to_lua(lua, item)?;
+                if !v.is_nil() {
+                    table.raw_set(key.as_str(), v)?;
+                }
+            }
+            LuaValue::Table(table)
+        }
+    })
+}
+
+pub(super) fn sort_key_from_lua(value: &LuaValue) -> ApiResult<Option<SortKey>> {
+    match value {
+        LuaValue::Nil => Ok(None),
+        LuaValue::Integer(i) => Ok(Some(SortKey::Number(*i as f64))),
+        LuaValue::Number(n) => {
+            if n.is_finite() {
+                Ok(Some(SortKey::Number(*n)))
+            } else {
+                Err(ScriptError(SORT_KEY_INVALID.into()))
+            }
+        }
+        LuaValue::String(s) => {
+            let bytes = s.as_bytes();
+            let text =
+                std::str::from_utf8(&bytes).map_err(|_| ScriptError(SORT_KEY_INVALID.into()))?;
+            if text.chars().count() > MAX_KEY_CHARS {
+                return Err(invalid("sortKey exceeds 128 characters"));
+            }
+            Ok(Some(SortKey::Text(text.to_owned())))
+        }
+        _ => Err(ScriptError(SORT_KEY_INVALID.into())),
+    }
+}
+
+pub(super) fn sort_key_to_lua(lua: &Lua, key: Option<&SortKey>) -> ApiResult<LuaValue> {
+    match key {
+        Some(key) => key.to_lua(lua),
+        None => Ok(LuaValue::Nil),
+    }
+}
+
+pub(super) fn key_from_lua(value: &LuaValue) -> ApiResult<String> {
+    let LuaValue::String(s) = value else {
+        return Err(invalid("key must be a string"));
+    };
+    let bytes = s.as_bytes();
+    let key = std::str::from_utf8(&bytes).map_err(|_| invalid("key must be valid UTF-8"))?;
+    checked_key(key.to_owned())
+}
+
+fn checked_key(key: String) -> ApiResult<String> {
+    if key.is_empty() {
+        return Err(invalid("key must not be empty"));
+    }
+    if key.chars().count() > MAX_KEY_CHARS {
+        return Err(invalid("key exceeds 128 characters"));
+    }
+    Ok(key)
+}
+
+pub(super) fn key_arg(a: &Args, i: usize) -> ApiResult<String> {
+    checked_key(a.string(i)?)
+}
+
+pub(super) fn store_name_arg(a: &Args, i: usize) -> ApiResult<String> {
+    let name = a.string(i)?;
+    if name.is_empty() {
+        return Err(invalid("memory store name must not be empty"));
+    }
+    Ok(name)
+}
+
+fn int64_arg(a: &Args, i: usize) -> ApiResult<i64> {
+    if a.get(i).is_nil() {
+        return Err(a.missing(i));
+    }
+    let n = a.number(i).map_err(|_| a.cast_error(i, "int64"))?;
+    if !n.is_finite() {
+        return Err(a.cast_error(i, "int64"));
+    }
+    Ok(n.trunc() as i64)
+}
+
+pub(super) fn expiration_arg(a: &Args, i: usize) -> ApiResult<f64> {
+    let seconds = int64_arg(a, i)?;
+    if !(1..=MAX_EXPIRATION_SECONDS).contains(&seconds) {
+        return Err(ScriptError(EXPIRATION_INVALID.into()));
+    }
+    Ok(seconds as f64)
+}
+
+pub(super) fn opt_int_arg(a: &Args, i: usize, default: i64) -> ApiResult<i64> {
+    if a.get(i).is_nil() {
+        return Ok(default);
+    }
+    int64_arg(a, i)
+}
+
+pub(super) fn count_arg(a: &Args, i: usize, min: i64, max: i64, what: &str) -> ApiResult<usize> {
+    let n = int64_arg(a, i)?;
+    if !(min..=max).contains(&n) {
+        return Err(invalid(format!("{what} must be between {min} and {max}")));
+    }
+    Ok(n as usize)
+}
+
+pub(super) fn finite_number_arg(a: &Args, i: usize, default: f64) -> ApiResult<f64> {
+    if a.get(i).is_nil() {
+        return Ok(default);
+    }
+    let n = a.number(i)?;
+    if !n.is_finite() {
+        return Err(invalid("number must be finite"));
+    }
+    Ok(n)
+}
+
+pub(super) fn wait_timeout_arg(a: &Args, i: usize) -> ApiResult<f64> {
+    if a.get(i).is_nil() {
+        return Ok(-1.0);
+    }
+    let n = a.number(i)?;
+    if !n.is_finite() || (n < 0.0 && n != -1.0) {
+        return Err(invalid("waitTimeout must be -1 or non-negative"));
+    }
+    Ok(n)
+}

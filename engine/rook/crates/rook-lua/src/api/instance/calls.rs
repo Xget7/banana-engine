@@ -1,5 +1,28 @@
 use super::*;
 
+#[cfg(test)]
+mod inventory;
+
+fn native_name(owner: &str, name: &str, preferred: Option<&str>) -> String {
+    // A deprecated lowercase spelling (`findFirstChild`, `makeJoints`)
+    // behaves as the capitalized member.
+    let capitalized = preferred
+        .filter(|p| p.eq_ignore_ascii_case(name))
+        .map(str::to_owned)
+        .or_else(|| {
+            let mut chars = name.chars();
+            let first = chars.next()?;
+            first
+                .is_ascii_lowercase()
+                .then(|| first.to_ascii_uppercase().to_string() + chars.as_str())
+        });
+    if methods::native(owner, name).is_some() {
+        name.to_owned()
+    } else {
+        capitalized.unwrap_or_else(|| name.to_owned())
+    }
+}
+
 /// Each `(owner, name)` method gets one function, created on first use,
 /// so `a.Destroy == b.Destroy`.
 pub(super) fn method_function(
@@ -22,23 +45,7 @@ pub(super) fn method_function(
         c.methods.borrow_mut().insert(key, f.clone());
         return Ok(f);
     }
-    // A deprecated lowercase spelling (`findFirstChild`, `makeJoints`)
-    // behaves as the capitalized member.
-    let capitalized = preferred
-        .filter(|p| p.eq_ignore_ascii_case(name))
-        .map(str::to_owned)
-        .or_else(|| {
-            let mut chars = name.chars();
-            let first = chars.next()?;
-            first
-                .is_ascii_lowercase()
-                .then(|| first.to_ascii_uppercase().to_string() + chars.as_str())
-        });
-    let resolved = if methods::native(owner, name).is_some() {
-        name.to_owned()
-    } else {
-        capitalized.unwrap_or_else(|| name.to_owned())
-    };
+    let resolved = native_name(owner, name, preferred);
     let native = methods::native(owner, &resolved);
     let inert = native.is_some() && methods::is_inert(owner, &resolved);
     let resolved: &'static str = Box::leak(resolved.into_boxed_str());

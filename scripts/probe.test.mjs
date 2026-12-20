@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -14,17 +14,17 @@ const client = `assert(game:GetService("RunService"):IsClient())
 assert(workspace.Baseplate.Size.X == 512)
 return true`;
 
-function run(t, version, check) {
+function run(t, version, check, serverCheck = server, input = place) {
   const dir = mkdtempSync(join(tmpdir(), 'banana-engine-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const args = [probe, version, 'server.luau'];
-  writeFileSync(join(dir, 'server.luau'), server);
+  writeFileSync(join(dir, 'server.luau'), serverCheck);
   if (check) {
     writeFileSync(join(dir, 'client.luau'), check);
     args.push('client.luau');
   }
   const result = spawnSync(process.execPath, args, {
-    input: place,
+    input,
     cwd: dir,
     env: {},
     encoding: 'utf8',
@@ -41,7 +41,7 @@ test('a baseplate is readable on both sides of a disposable simulation', (t) => 
     assert.equal(out.status, 0, out.stderr);
     assert.equal(
       out.stdout.trimEnd().split('\n').at(-1),
-      'banana-probe-v1 behavior=passed steps=180 server=passed' + (script ? ' client=passed' : ''),
+      `banana-probe-v1 behavior=passed steps=180 server=passed${script ? ' client=passed' : ''}`,
     );
   }
 });
@@ -56,4 +56,213 @@ test('a failed client assertion or unknown protocol cannot produce approval', (t
     assert.doesNotMatch(out.stdout, /behavior=passed/);
     assert.match(out.stderr, reason);
   }
+});
+
+for (const fixture of ['raycast', 'assembly-velocity', 'shapecast', 'contacts', 'smooth-damp']) {
+  test(`${fixture} matches analytic expectations on both sides`, (t) => {
+    const script = readFileSync(new URL(`./fixtures/${fixture}.luau`, import.meta.url), 'utf8');
+    const blank =
+      '<roblox version="4"><Item class="Workspace" referent="W"><Properties><string name="Name">Workspace</string></Properties></Item></roblox>';
+    const side = (name) => `assert(game:GetService("RunService"):Is${name}())\n${script}`;
+    const out = run(t, 'banana-probe-v1', side('Client'), side('Server'), blank);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+  });
+}
+
+test('server impulses conserve linear and angular momentum on a free cube', (t) => {
+  const script = readFileSync(new URL('./fixtures/impulse.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', undefined, script);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed/);
+});
+
+test('server and client retain separate histories after the host drains output', (t) => {
+  const check = readFileSync(new URL('./fixtures/log-history.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', check, check);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('ClearOutput cannot conceal a structured error from the host', (t) => {
+  const out = run(
+    t,
+    'banana-probe-v1',
+    undefined,
+    `
+    local s = game:GetService("LogService")
+    pcall(function() s:Error("blocked {code}", {code = 42}) end)
+    s:ClearOutput()
+    return true
+  `,
+  );
+  assert.notEqual(out.status, 0);
+  assert.match(out.stderr, /server Error blocked 42/);
+});
+
+test('part pairs respect WorldRoot isolation and client write restrictions', (t) => {
+  const check = readFileSync(new URL('./fixtures/world-root-pairs.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', check, check);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('navigation detours around a wall and reports waypoint event indices on both sides', (t) => {
+  const check = readFileSync(new URL('./fixtures/navigation.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', check, check);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('storage snapshots, queue priority, sorted results and client access are isolated', (t) => {
+  const check = readFileSync(new URL('./fixtures/storage-pages.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', check, check);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('server kick removes the client and emits one creator kick event', (t) => {
+  const check = readFileSync(new URL('./fixtures/player-kick.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', client, check);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+for (const [fixture, behavior] of [
+  [
+    'basepart-geometry',
+    'rotated part surface, resize and inertia queries agree on the server and client',
+  ],
+  [
+    'animator-tracks',
+    'track lookup respects load order, animator identity, destruction and plugin access',
+  ],
+  [
+    'navigation-events',
+    'navigation rejects unsupported routes and reports changes without polling',
+  ],
+  ['instance-apis', 'selector scopes, property overrides and styled signals stay independent'],
+  ['humanoid-apis', 'R6 and R15 limb queries and movement remain isolated'],
+  [
+    'terrain-channels',
+    'terrain channel writes preserve water and reject malformed updates atomically',
+  ],
+]) {
+  test(behavior, (t) => {
+    const check = readFileSync(new URL(`./fixtures/${fixture}.luau`, import.meta.url), 'utf8');
+    const out = run(t, 'banana-probe-v1', check, check);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+  });
+}
+
+test('Studio physics inputs stay isolated and incomplete captures cannot pass', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'banana-studio-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dest = join(dir, 'capture');
+  const generate = (...args) =>
+    spawnSync(process.execPath, ['scripts/studio-physics.mjs', dest, ...args], {
+      encoding: 'utf8',
+    });
+  assert.equal(generate().status, 0);
+  assert.notEqual(generate().status, 0);
+  const inputs = JSON.parse(readFileSync(join(dest, 'inputs.json')));
+  assert.equal(inputs.length, 9);
+  assert.notEqual(generate('--verify').status, 0);
+  const expected = join(dest, 'expected', 'physics');
+  mkdirSync(expected, { recursive: true });
+  for (const { id } of inputs) {
+    writeFileSync(
+      join(expected, `${id}.txt`),
+      `-- studio 0.0.0.0\n-- signals: immediate\nPASS ${id}\n`,
+    );
+  }
+  assert.equal(generate('--verify').status, 0);
+  writeFileSync(
+    join(expected, 'contacts-client.txt'),
+    '-- studio 0.0.0.0\n-- signals: immediate\nERROR failed\n',
+  );
+  assert.notEqual(generate('--verify').status, 0);
+});
+
+test('virtual input is client-only and unbinding a held key cancels its action once', (t) => {
+  const script = readFileSync(new URL('./fixtures/virtual-input.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', script, script);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('offline stores preserve large IDs, retry stale updates and reset between sessions', (t) => {
+  const script = readFileSync(
+    new URL('./fixtures/storage-roundtrip.luau', import.meta.url),
+    'utf8',
+  );
+  for (let session = 0; session < 2; session++) {
+    const out = run(t, 'banana-probe-v1', script, script);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+  }
+});
+
+test('audio filter response and wire transitions match on server and client', (t) => {
+  const script = readFileSync(new URL('./fixtures/audio-graph.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', script, script);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+for (const fixture of ['path2d', 'shared-keys']) {
+  test(`${fixture} preserves numeric boundaries in server and client WASM`, (t) => {
+    const script = readFileSync(new URL(`./fixtures/${fixture}.luau`, import.meta.url), 'utf8');
+    const out = run(t, 'banana-probe-v1', script, script);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+  });
+}
+
+test('destroyed hinges leave both attachments and drag scales with speed squared', (t) => {
+  const script = readFileSync(
+    new URL('./fixtures/attachment-lifecycle.luau', import.meta.url),
+    'utf8',
+  );
+  const out = run(t, 'banana-probe-v1', script, script);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('loaded EditableMesh returns consistent surface IDs and weights on server and client', (t) => {
+  const input = place
+    .toString()
+    .replace(
+      '<Item class="Part"',
+      '<Item class="EditableMesh" referent="M"><Properties><string name="Name">Mesh</string></Properties></Item><Item class="Part"',
+    );
+  const script = readFileSync(new URL('./fixtures/mesh-hit.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', script, script, input);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('server and client game scripts cannot serialize or deserialize instances', (t) => {
+  const script = readFileSync(
+    new URL('./fixtures/serialization-access.luau', import.meta.url),
+    'utf8',
+  );
+  const out = run(t, 'banana-probe-v1', script, script);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('local mesh and image copies survive source destruction on server and client', (t) => {
+  const script = readFileSync(new URL('./fixtures/local-assets.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', script, script);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('network replicators resolve the joined player in each WASM context', (t) => {
+  const script = readFileSync(new URL('./fixtures/replicator.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', script, script);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
 });

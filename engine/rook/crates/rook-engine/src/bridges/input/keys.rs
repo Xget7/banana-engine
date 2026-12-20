@@ -135,6 +135,7 @@ impl DataModel {
             self.note_input_type(UserInputType::Keyboard, Some(Preferred::KeyboardAndMouse));
             mouse_hears = !processed;
             processed = self.deliver("InputBegan", obj, processed);
+            self.runtime.controller_key(code, true);
         } else {
             if !self.runtime.world_mut().input.keys.remove(&value) {
                 return processed;
@@ -158,6 +159,7 @@ impl DataModel {
             self.note_input_type(UserInputType::Keyboard, Some(Preferred::KeyboardAndMouse));
             mouse_hears = !processed;
             processed = self.deliver("InputEnded", obj, processed);
+            self.runtime.controller_key(code, false);
         }
         if mouse_hears && let Some(s) = legacy_key_string(code) {
             for m in self.mice() {

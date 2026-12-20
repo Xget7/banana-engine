@@ -202,8 +202,41 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         g.set("workspace", ws.clone())?;
         g.set("Workspace", ws)?;
     }
+    let loadstring: LuaValue = g.get("loadstring")?;
+    let loadstring = match loadstring {
+        LuaValue::Function(raw) => {
+            // Roblox's loadstring returns nil and the message when compiling
+            // fails, where Luau's raw function raises (creator-docs
+            // LuaGlobals.loadstring).
+            let wrapped = lua.create_function(move |lua, args: MultiValue| {
+                match raw.call::<MultiValue>(args) {
+                    Ok(result) => Ok(result),
+                    Err(error) => Ok(MultiValue::from_vec(vec![
+                        LuaValue::Nil,
+                        LuaValue::String(
+                            lua.create_string(crate::runtime::ctx::lua_error_message(&error))?,
+                        ),
+                    ])),
+                }
+            })?;
+            let value = LuaValue::Function(wrapped);
+            g.set("loadstring", value.clone())?;
+            value
+        }
+        other => other,
+    };
+    lua.set_named_registry_value("rook.loadstring", loadstring)?;
     install_engine_helpers(lua)?;
     Ok(())
+}
+
+/// Enable or disable the Luau `loadstring` global, from
+/// ServerScriptService.LoadStringEnabled. The original function is kept in
+/// the registry because engine startup and scripts can turn it off again.
+pub(crate) fn set_loadstring(lua: &Lua, enabled: bool) -> mlua::Result<()> {
+    let original: LuaValue = lua.named_registry_value("rook.loadstring")?;
+    let value = if enabled { original } else { LuaValue::Nil };
+    lua.globals().raw_set("loadstring", value)
 }
 
 /// A failed datatype method raises an mlua error object. Scripts see every
@@ -275,6 +308,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         "math",
         "string",
         "tostring",
+        "game",
     ] {
         std.set(name, g.get::<LuaValue>(name)?)?;
     }
@@ -321,6 +355,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
                 let event: &'static str = match name.as_str() {
                     "Completed" => "Completed",
                     "Stopped" => "Stopped",
+                    "MessageOut" => "MessageOut",
                     "MessageReceived" => "MessageReceived",
                     "SendingMessage" => "SendingMessage",
                     "Chatted" => "Chatted",
@@ -351,6 +386,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         "pages",
         lua.create_function(|lua, inst: AnyUserData| {
             let id = inst.borrow::<super::instance::LuaInstance>()?.0;
+            super::methods::gui::layouts::refresh(lua, None, false);
             let pages = with_world(lua, |w| w.gui.pages(&mut w.dom, id));
             (pages.into_iter())
                 .map(|p| push_instance(lua, p))
@@ -371,6 +407,10 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
             .map_err(|e| mlua::Error::RuntimeError(e.0))?
             .0;
         std.set("heartbeat", heartbeat)?;
+        std.set(
+            "frame_delta",
+            lua.create_function(|lua, ()| Ok(with_world(lua, |w| w.scheduler.delta())))?,
+        )?;
         let tween: Table = lua
             .load(include_str!("luau/tween.luau"))
             .set_name("=[rook] Tween")
@@ -399,5 +439,6 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         .set_name("=[rook] MemStorageService")
         .call(std.clone())?;
     std.set("mem_storage", mem_storage)?;
+    output::install_logging(lua, &std)?;
     Ok(())
 }

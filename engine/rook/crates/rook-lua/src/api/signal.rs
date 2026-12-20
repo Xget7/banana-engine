@@ -27,10 +27,14 @@ impl LSignal {
         match &self.kind {
             SignalKind::Event(n) => (*n).to_owned(),
             SignalKind::Property(_) => "PropertyChangedSignal".to_owned(),
+            SignalKind::StyledProperty(_) => "StyledPropertyChangedSignal".to_owned(),
             SignalKind::Attribute(_) => "AttributeChangedSignal".to_owned(),
             SignalKind::Tag { tag, added: true } => format!("{tag}InstanceAdded"),
             SignalKind::Tag { tag, added: false } => format!("{tag}InstanceRemoved"),
             SignalKind::Marker(_) => "KeyframeMarkerReached".to_owned(),
+            SignalKind::ContentFetchStatus(_) => "AssetFetchStatusChanged".to_owned(),
+            SignalKind::RunBinding => "RunServiceBinding".to_owned(),
+            SignalKind::ActorBinding => "ActorMessageBinding".to_owned(),
         }
     }
 }
@@ -115,12 +119,19 @@ fn disconnect(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     .ok_or_else(|| ScriptError("Expected ':' not '.' calling member function Disconnect".into()))?;
     with_world(lua, |w| {
         w.signals.disconnect(conn.0);
+        w.actors.forget_connection(conn.0);
+        w.drag_detectors.forget_connection(conn.0);
+        w.world_drags.forget_connection(conn.0);
         // Deferred mode: disconnecting drops pending invocations
         // (Confirmed: creator-docs "Deferred events"), which are only
         // ever deferred (`threads::fire`).
-        w.scheduler.cancel_deferred(
-            |j| matches!(j, Job::Fire { connection, .. } if *connection == conn.0),
-        );
+        w.scheduler.cancel_deferred(|j| {
+            matches!(
+                j,
+                Job::Fire { connection, .. } | Job::ActorMessage { connection, .. }
+                    if *connection == conn.0
+            )
+        });
     });
     Outcome::ret(lua, ())
 }

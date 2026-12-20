@@ -14,6 +14,7 @@ local new_instance, set, fire, get_callback, send =
 
 local chat = game:GetService("TextChatService")
 local players = game:GetService("Players")
+local run = game:GetService("RunService")
 
 local api = {}
 
@@ -76,9 +77,15 @@ local function receive(channel, m)
 end
 
 function api.sendAsync(channel, text, metadata)
+	if not run:IsClient() then
+		error("TextChannel:SendAsync can only be called on the client", 0)
+	end
 	local player = players.LocalPlayer
 	local source = player and sourceFor(channel, player.UserId)
 	local id = newId()
+	if typeof(metadata) == "string" and #metadata > 200 then
+		return message(channel, source, "", "", id, Enum.TextChatMessageStatus.Success)
+	end
 	local m = message(channel, source, text, metadata, id, Enum.TextChatMessageStatus.Sending)
 	-- Observed in Studio 0.747: the sender's own copy is restyled before
 	-- SendAsync returns, so the chat window never shows it unstyled (a
@@ -88,25 +95,34 @@ function api.sendAsync(channel, text, metadata)
 	if source and source.CanSend then
 		send("server", channel, text, metadata or "", id)
 	else
-		set(m, "Status", Enum.TextChatMessageStatus.Unknown)
+		set(m, "Status", Enum.TextChatMessageStatus.InvalidTextChannelPermissions)
 	end
 	return m
 end
 
 function api.displaySystemMessage(channel, text, metadata)
+	if not run:IsClient() then
+		error("TextChannel:DisplaySystemMessage can only be called on the client", 0)
+	end
 	local m = message(channel, nil, text, metadata, newId(), Enum.TextChatMessageStatus.Success)
 	receive(channel, m)
 	return m
 end
 
 function api.addUserAsync(channel, userId)
+	if not run:IsServer() then
+		error("TextChannel:AddUserAsync can only be called on the server", 0)
+	end
 	local found = sourceFor(channel, userId)
 	if found then
-		return found, true
+		return found, false
 	end
 	local player = players:GetPlayerByUserId(userId)
+	if not player then
+		return nil, false
+	end
 	local source = new_instance("TextSource")
-	source.Name = player and player.Name or tostring(userId)
+	source.Name = player.DisplayName
 	set(source, "UserId", userId)
 	set(source, "CanSend", true)
 	source.Parent = channel
@@ -119,7 +135,19 @@ function api.playersChat(text)
 	send("server", "chatted", text)
 end
 
--- Server: a player's message arriving.
+local function canDirectChat(requester, target)
+	if not requester then
+		return true
+	end
+	if requester.UserId == target.UserId then
+		return true
+	end
+	local ok, eligible = pcall(function()
+		return chat:CanUsersDirectChatAsync(requester.UserId, { target.UserId })
+	end)
+	return ok and #eligible > 0
+end
+
 function api.onServer(player, channel, text, metadata, id)
 	if channel == "chatted" then
 		if typeof(text) == "string" then
@@ -137,7 +165,8 @@ function api.onServer(player, channel, text, metadata, id)
 	fire(player, "Chatted", text)
 	local millis = DateTime.now().UnixTimestampMillis
 	local deliver = get_callback(channel, "ShouldDeliverCallback")
-	if not deliver then
+	local requester = channel.DirectChatRequester
+	if not deliver and not requester then
 		send("all", channel, player.UserId, text, metadata, id, millis)
 		return
 	end
@@ -145,9 +174,15 @@ function api.onServer(player, channel, text, metadata, id)
 	for _, target in ipairs(channel:GetChildren()) do
 		if target:IsA("TextSource") then
 			local recipient = players:GetPlayerByUserId(target.UserId)
-			local ok, yes = pcall(deliver, m, target)
-			if recipient and ok and yes ~= false then
-				send(recipient, channel, player.UserId, text, metadata, id, millis)
+			if recipient and canDirectChat(requester, target) then
+				local yes = true
+				if deliver then
+					local ok, result = pcall(deliver, m, target)
+					yes = ok and result ~= false
+				end
+				if yes then
+					send(recipient, channel, player.UserId, text, metadata, id, millis)
+				end
 			end
 		end
 	end

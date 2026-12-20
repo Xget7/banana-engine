@@ -66,6 +66,8 @@ roblox_enum! {
         MouseMovement = 4,
         Keyboard = 8,
         Focus = 9,
+        Accelerometer = 10,
+        Gyro = 11,
         Gamepad1 = 12,
         Gamepad2 = 13,
         Gamepad3 = 14,

@@ -4,12 +4,18 @@
 
 use glam::Vec2;
 use rook_dom::{Dom, InstanceId};
+use rustc_hash::FxHashMap;
 
 use super::{Arranged, Arrangement, Kid, alignment, constraints};
 
 /// The order `layout` places `kids` in, as indices. Measured: ties keep
 /// child order, and Name compares bytes (`Z` before `a`).
-pub(super) fn sorted(dom: &Dom, layout: InstanceId, kids: &[Kid]) -> Vec<usize> {
+pub(super) fn sorted(
+    dom: &Dom,
+    layout: InstanceId,
+    kids: &[Kid],
+    custom: &FxHashMap<InstanceId, Vec<InstanceId>>,
+) -> Vec<usize> {
     let mut order: Vec<usize> = (0..kids.len()).collect();
     match dom.enum_item_property(layout, "SortOrder") {
         Some("LayoutOrder") => {
@@ -19,7 +25,22 @@ pub(super) fn sorted(dom: &Dom, layout: InstanceId, kids: &[Kid]) -> Vec<usize> 
             });
         }
         Some("Name") => order.sort_by(|&a, &b| dom.name(kids[a].id).cmp(dom.name(kids[b].id))),
-        // Custom, deprecated, is child order.
+        Some("Custom") => {
+            if let Some(ids) = custom.get(&layout) {
+                let mut ranked: Vec<(usize, usize)> = (0..kids.len())
+                    .map(|i| {
+                        let rank = ids
+                            .iter()
+                            .position(|&id| id == kids[i].id)
+                            .unwrap_or(usize::MAX);
+                        (rank, i)
+                    })
+                    .collect();
+                ranked.sort_by_key(|&(rank, i)| (rank, i));
+                order = ranked.into_iter().map(|(_, i)| i).collect();
+            }
+        }
+        // Custom without a function, or unknown: child order.
         _ => {}
     }
     order

@@ -35,6 +35,9 @@ impl DataModel {
             };
             (w.scheduler.now(), dt)
         };
+        if self.role == Role::Client {
+            self.drain_virtual_input();
+        }
         let rs = self.run_service;
         if self.role == Role::Server {
             // Inference: before scripts resume, so one that waited a frame
@@ -52,10 +55,13 @@ impl DataModel {
         // Animators pose their rigs after PreAnimation and before
         // PreSimulation (Confirmed: creator-docs RunService.PreAnimation).
         self.fire(rs, "PreAnimation", dt);
+        self.runtime.step_run_service_animation(dt);
         self.runtime.step_animations(dt);
         self.fire(rs, "Stepped", (now, dt));
         self.fire(rs, "PreSimulation", dt);
         self.runtime.keep_seats();
+        self.runtime.step_run_service_simulation(dt);
+        self.runtime.step_world_drags(dt);
         self.simulate(dt);
         self.fire(rs, "PostSimulation", dt);
         self.fire(rs, "Heartbeat", dt);
@@ -232,7 +238,7 @@ impl DataModel {
                 Some(r) => {
                     content.fonts.insert(loader.request(r), url);
                 }
-                None => self.runtime.world_mut().gui.font_arrived(&url, None),
+                None => self.runtime.deliver_font(&url, None),
             }
         }
         // Runs that must repeat exactly wait for fonts as for sounds, and
@@ -252,7 +258,7 @@ impl DataModel {
                 sounds_done.push((r, outcome));
             } else if let Some(url) = content.fonts.remove(&ticket) {
                 let bytes = outcome.ok().map(|f| f.bytes);
-                self.runtime.world_mut().gui.font_arrived(&url, bytes);
+                self.runtime.deliver_font(&url, bytes);
             }
         }
         self.runtime.deliver_content(&results);

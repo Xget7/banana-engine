@@ -195,6 +195,25 @@ fn players_respawn_after_dying() {
     );
 }
 
+/// A manual LoadCharacter while a dead character waits to respawn cancels
+/// the pending respawn: one character comes, not two.
+#[test]
+fn manual_load_character_cancels_a_pending_respawn() {
+    let setup = r#"game.Players.RespawnTime = 1
+        game.Players.PlayerAdded:Connect(function(p)
+            p.CharacterAdded:Connect(function(c)
+                print("added", math.round(time() * 10) / 10)
+            end)
+        end)
+        task.wait(0.5)
+        game.Players.A.Character.Humanoid.Health = 0
+        task.wait(0.2)
+        game.Players.A:LoadCharacter()
+        "#;
+    let session = session_with(setup, &["A"], 2.5, &Options::default());
+    assert_eq!(lines(session.server()), ["added 0", "added 0.7"]);
+}
+
 /// A character that falls out of the world dies, and its player respawns:
 /// the fall takes its Head and Torso (creator-docs Humanoid: the Head "must
 /// be attached to a part named Torso, or the Humanoid will die

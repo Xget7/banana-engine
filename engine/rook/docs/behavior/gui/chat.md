@@ -74,7 +74,8 @@ on a legacy copy of a Baseplate. Code: `rook-engine`'s `chat/legacy.rs`.
 - The window tells the server what's said with `Players:Chat`, which fires
   `Player.Chatted`. Its messages travel by the runner's own remotes.
 
-`Chat:Chat` (bubbles a script makes) isn't implemented yet.
+`Chat:Chat` (bubbles a script makes) fires `Chat.Chatted`; see the
+[Chat service API](chat-api.md).
 
 ## Messages
 

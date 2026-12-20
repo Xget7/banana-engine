@@ -18,9 +18,11 @@ mod compare;
 mod compiled;
 mod convert;
 pub mod legacy;
+mod normalize;
 mod retype;
+mod xml;
 
-pub use compare::{CompareOptions, compare, compare_with};
+pub use compare::{CompareOptions, Difference, compare, compare_with};
 pub use compiled::{CompiledScript, compiled_scripts};
 pub use convert::{Converted, Placing, Tree, copy_into_dom, from_dom, into_dom};
 
@@ -170,27 +172,40 @@ fn load_retyped(bytes: &[u8]) -> Result<Loaded, Option<String>> {
 
 fn decode(bytes: &[u8], format: Format) -> Result<WeakDom, LoadError> {
     let db = rook_reflection::rbx_database();
-    guard(|| match format {
+    let (prepared, placeholder) = if format == Format::Xml {
+        xml::protect_carriage_returns(bytes)
+    } else {
+        (None, None)
+    };
+    let source = prepared.as_deref().unwrap_or(bytes);
+    let mut dom = guard(|| match format {
         Format::Binary => rbx_binary::Deserializer::new()
             .reflection_database(db)
-            .deserialize(Cursor::new(bytes))
+            .deserialize(Cursor::new(source))
             .map_err(|e| LoadError::Binary(e.to_string())),
         Format::Xml => {
             let options = rbx_xml::DecodeOptions::new()
                 .reflection_database(db)
                 .property_behavior(rbx_xml::DecodePropertyBehavior::ReadUnknown);
-            rbx_xml::from_reader(Cursor::new(bytes), options)
+            rbx_xml::from_reader(Cursor::new(source), options)
                 .map_err(|e| LoadError::Xml(e.to_string()))
         }
     })
-    .map_err(LoadError::Panicked)?
+    .map_err(LoadError::Panicked)??;
+    if let Some(placeholder) = placeholder {
+        xml::restore_carriage_returns(&mut dom, placeholder);
+    }
+    normalize::after_load(&mut dom);
+    Ok(dom)
 }
 
 /// Save the root's children of `dom` in the given format.
 pub fn save(dom: &WeakDom, format: Format) -> Result<Vec<u8>, SaveError> {
     let db = rook_reflection::rbx_database();
+    let prepared = normalize::before_save(dom, format)?;
+    let dom = prepared.as_ref().unwrap_or(dom);
     let refs = dom.root().children().to_vec();
-    guard(|| {
+    let saved = guard(|| {
         let mut out = Vec::new();
         match format {
             Format::Binary => rbx_binary::Serializer::new()
@@ -207,7 +222,11 @@ pub fn save(dom: &WeakDom, format: Format) -> Result<Vec<u8>, SaveError> {
         }
         Ok(out)
     })
-    .map_err(SaveError::Panicked)?
+    .map_err(SaveError::Panicked)??;
+    Ok(match format {
+        Format::Xml => xml::preserve_carriage_returns(saved),
+        Format::Binary => saved,
+    })
 }
 
 /// Run `f`, converting a panic into its message.

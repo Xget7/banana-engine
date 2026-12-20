@@ -362,3 +362,32 @@ fn without_gravity_the_legs_pull_down_steadily() {
 fn near(got: f32, want: f32, within: f32) -> bool {
     (got - want).abs() <= within
 }
+
+#[test]
+fn floor_velocity_tracks_a_conveyor_and_survives_losing_support() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let drive = standing(&mut dom, &mut physics);
+    let workspace = dom.get_service("Workspace").unwrap();
+    let floor = dom.find_first_child_of_class(workspace, "Part").unwrap();
+    let measured = |p: &Physics| p.humanoid_floor_velocity(drive.humanoid, drive.root);
+    assert_eq!(measured(&physics), Vec3::ZERO);
+    set(
+        &mut dom,
+        floor,
+        "AssemblyLinearVelocity",
+        v3(4.0, 0.0, -3.0),
+    );
+    frames(&mut dom, &mut physics, &drive, 5);
+    let belt = Vec3::new(4.0, 0.0, -3.0);
+    assert_eq!(measured(&physics), belt);
+    dom.destroy(floor).unwrap();
+    frames(&mut dom, &mut physics, &drive, 12);
+    assert_eq!(
+        physics.humanoid_state(drive.humanoid),
+        Some(State::Freefall)
+    );
+    assert_eq!(measured(&physics), belt);
+    physics.drive_humanoids(Vec::new());
+    assert_eq!(measured(&physics), Vec3::ZERO);
+}

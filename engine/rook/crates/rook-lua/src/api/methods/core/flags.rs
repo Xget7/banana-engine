@@ -31,7 +31,6 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("RunService", "GetRobloxVersion" | "GetCoreScriptVersion") => roblox_version,
         ("RunService", "GetRobloxClientChannel") => channel,
         ("VRService", "IsVRAppBuild") => no,
-        ("GuiService", "GetInspectMenuEnabled") => no,
         ("MessageBusService", "GetMessageId") => empty_string,
         ("IXPService", "GetUserLayerVariables" | "GetBrowserTrackerLayerVariables") => empty_table,
         // Observed: the back button compares it with a number; no ad

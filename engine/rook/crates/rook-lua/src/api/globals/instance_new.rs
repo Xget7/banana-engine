@@ -15,8 +15,21 @@ pub(super) fn instance_new(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
                 "Unable to create an Instance of type \"{class_name}\""
             ))
         })?;
+    if let Some(p) = parent {
+        if class.name == "CustomLog" {
+            return Err(ScriptError("CustomLog instances cannot be parented".into()));
+        }
+        if with_world(lua, |w| w.dom.is_a(p, "CustomLog")) {
+            return Err(ScriptError(
+                "CustomLog instances cannot contain other instances".into(),
+            ));
+        }
+    }
     let id = with_world(lua, |w| {
         let id = w.dom.create(class.id);
+        if w.is_client && class.name == "Humanoid" {
+            w.looks.client_humanoids.insert(id);
+        }
         if let Some(name) = new_name(class.name) {
             // A new instance has no parent, so renaming it can't fail.
             let _ = w.dom.set_name(id, name.to_owned());

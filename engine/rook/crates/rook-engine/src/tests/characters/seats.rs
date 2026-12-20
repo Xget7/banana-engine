@@ -210,6 +210,32 @@ fn a_vehicle_seat_carries_its_driver() {
     assert!(at < -10.0, "{drove}");
 }
 
+/// A seated VehicleSeat's assembly stays awake for its driver (creator-docs
+/// sleep system), through `Occupant` and `Seat:Sit` as scripts see it.
+#[test]
+fn a_seated_vehicle_seat_keeps_its_driver_awake() {
+    let setup = r#"local s = Instance.new("VehicleSeat")
+        s.Name = "Kart"
+        s.Size = Vector3.new(4, 1, 4)
+        s.Position = Vector3.new(10, 0.5, 0)
+        s.Parent = workspace"#;
+    let local = r#"local s = workspace:WaitForChild("Kart")
+        c:PivotTo(CFrame.new(10, 5, 0))
+        frames(60)
+        task.wait(2.2)
+        print("seated", h.SeatPart == s, h:GetState().Name, workspace:GetNumAwakeParts() > 0)
+        h.Jump = true
+        frames(30)
+        print("out", s.Occupant, h.SeatPart)"#;
+    let (server, client) = play(setup, local, 4.5);
+    assert!(
+        client.iter().any(|l| l == "seated true Seated true"),
+        "{client:?}"
+    );
+    assert!(client.iter().any(|l| l == "out nil nil"), "{client:?}");
+    assert!(server.is_empty(), "{server:?}");
+}
+
 /// Who sits in a vehicle simulates all of it (creator-docs "Network
 /// ownership": the sitter "gains physical ownership of the entire
 /// vehicle"): the trailer hinged to the cart answers the sitter, moves by

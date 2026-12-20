@@ -1,0 +1,159 @@
+use rook_dom::Dom;
+
+use crate::Runtime;
+use crate::runtime::scheduler::Clock;
+use crate::tests::*;
+
+#[test]
+fn fetch_status_and_signal_follow_preload_delivery() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "StarterPlayerScripts.Test",
+        r#"
+        local cp = game:GetService("ContentProvider")
+        local id = "rbxasset://textures/face.png"
+        local sig = cp:GetAssetFetchStatusChangedSignal(id)
+        print("same", sig == cp:GetAssetFetchStatusChangedSignal(id))
+        print("other", sig == cp:GetAssetFetchStatusChangedSignal("rbxasset://other.png"))
+        print("signal", tostring(sig))
+        sig:Connect(function(status) print("change", status.Name) end)
+        print("before", cp:GetAssetFetchStatus(id).Name)
+        print("unknown", cp:GetAssetFetchStatus("never requested").Name)
+        task.spawn(function()
+            cp:PreloadAsync({ id })
+            print("after", cp:GetAssetFetchStatus(id).Name)
+        end)
+        print("queued", cp.RequestQueueSize)
+        "#,
+        None,
+    )
+    .unwrap();
+    let requests = rt.take_content_requests();
+    assert_eq!(requests.len(), 1);
+    rt.deliver_content(&[(requests[0].0, true)]);
+    assert_eq!(
+        finish(&rt, 1),
+        [
+            "same true",
+            "other false",
+            "signal Signal AssetFetchStatusChanged",
+            "before None",
+            "unknown None",
+            "change Loading",
+            "queued 1",
+            "change Success",
+            "after Success",
+        ]
+    );
+}
+
+#[test]
+fn encryption_registry_lists_registered_assets() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "ServerScriptService.Test",
+        r#"
+        local cp = game:GetService("ContentProvider")
+        print("empty", #cp:ListEncryptedAssets())
+        cp:RegisterEncryptedAsset("rbxassetid://100", "k1")
+        cp:RegisterEncryptedAsset("http://www.roblox.com/asset/?id=50", "k2")
+        cp:RegisterEncryptedAsset("rbxassetid://100", "k3")
+        local list = cp:ListEncryptedAssets()
+        print("list", #list, table.concat(list, " "))
+        cp:UnregisterEncryptedAsset("rbxassetid://100")
+        print("after", table.concat(cp:ListEncryptedAssets(), " "))
+        cp:UnregisterEncryptedAsset("rbxassetid://999")
+        print("none", table.concat(cp:ListEncryptedAssets(), " "))
+        cp:RegisterDefaultEncryptionKey("default")
+        print("bad id", pcall(cp.RegisterEncryptedAsset, cp, "rbxasset://textures/face.png", "k"))
+        print("bad type", pcall(cp.RegisterEncryptedAsset, cp, 5, "k"))
+        print("missing key", pcall(cp.RegisterEncryptedAsset, cp, "rbxassetid://1"))
+        print("bad unregister", pcall(cp.UnregisterEncryptedAsset, cp, {}))
+        print("bad status", pcall(cp.GetAssetFetchStatus, cp, {}))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "empty 0",
+            "list 2 http://www.roblox.com/asset/?id=50 rbxassetid://100",
+            "after http://www.roblox.com/asset/?id=50",
+            "none http://www.roblox.com/asset/?id=50",
+            "bad id false rbxasset://textures/face.png is not a valid asset ID",
+            "bad type false Unable to cast double to ContentId",
+            "missing key false Argument 2 missing or nil",
+            "bad unregister false Unable to cast Array to ContentId",
+            "bad status false Unable to cast Array to ContentId",
+        ]
+    );
+    assert_eq!(rt.world().content.default_key.as_deref(), Some("default"));
+    rt.run_source(
+        "ServerScriptService.Test",
+        "game:GetService(\"ContentProvider\"):UnregisterDefaultEncryptionKey() print(\"cleared\")",
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["cleared"]);
+    assert_eq!(rt.world().content.default_key, None);
+}
+
+#[test]
+fn session_keys_decrypt_with_this_clients_key_only() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let key = crate::new_session_key(7);
+    rt.world_mut().session_key = Some(key);
+    let asset_key = crate::encrypt_session_string(&key, 1, "asset-key");
+    let fallback = crate::encrypt_session_string(&key, 2, "fallback");
+    let other = crate::encrypt_session_string(&crate::new_session_key(8), 3, "wrong");
+    rt.run_source(
+        "StarterPlayerScripts.Test",
+        &format!(
+            r#"
+            local cp = game:GetService("ContentProvider")
+            cp:RegisterEncryptedAsset("rbxassetid://7", "plain")
+            cp:RegisterSessionEncryptedAsset("rbxassetid://8", "{asset_key}")
+            cp:RegisterDefaultSessionKey("{fallback}")
+            print("list", table.concat(cp:ListEncryptedAssets(), " "))
+            print("wrong key", pcall(cp.RegisterDefaultSessionKey, cp, "{other}"))
+            print("bad session", pcall(cp.RegisterDefaultSessionKey, cp, "not base64!"))
+            print("bad type", pcall(cp.RegisterDefaultSessionKey, cp, {{}}))
+            "#,
+        ),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "list rbxassetid://7 rbxassetid://8",
+            "wrong key false The session key could not be decrypted",
+            "bad session false The session key could not be decrypted",
+            "bad type false invalid argument #1 to 'RegisterDefaultSessionKey' (string expected, got table)",
+        ]
+    );
+    assert_eq!(
+        rt.world()
+            .content
+            .encrypted
+            .get("rbxassetid://8")
+            .map(String::as_str),
+        Some("asset-key")
+    );
+    assert_eq!(rt.world().content.default_key.as_deref(), Some("fallback"));
+
+    let server = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    server
+        .run_source(
+            "ServerScriptService.Test",
+            r#"print("no session", pcall(game:GetService("ContentProvider").RegisterDefaultSessionKey, game:GetService("ContentProvider"), "key"))"#,
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        finish(&server, 0),
+        ["no session false The session key could not be decrypted"]
+    );
+}

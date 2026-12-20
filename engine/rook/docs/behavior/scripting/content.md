@@ -51,6 +51,13 @@ Each constructor takes exactly one argument; any other count, a method call
 `fromObject` takes an `Object`, such as an EditableImage, which isn't an
 Instance. Rook has no Object types yet, so it refuses everything.
 
+*Rook update, 2026-12-19*: `Content.fromObject` now accepts a live
+`EditableMesh` or `EditableImage` instance and returns an `Object` content
+whose `Object` field is that instance; other instances still fail with the
+message above.
+The Studio measurement above predates those object types.
+See [AssetService](../content/asset-service.md#content-objects).
+
 Past 2^63 Rook gives 0 for any id; Studio was only seen giving it for 1e19
 and beyond (Inference: a range check that lets 2^63 itself through).
 

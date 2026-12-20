@@ -24,10 +24,59 @@ use rook_types::Value;
 
 use crate::{DataModel, EngineError, InputEvent, Options};
 
+/// Why a player left, matching `Enum.PlayerExitReason`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayerExitReason {
+    Unknown,
+    PlatformKick,
+    CreatorKick,
+}
+
+impl PlayerExitReason {
+    pub fn value(self) -> u32 {
+        match self {
+            Self::Unknown => 0,
+            Self::PlatformKick => 1,
+            Self::CreatorKick => 2,
+        }
+    }
+}
+
+/// What a disconnected client was told, for the host to show once it has an
+/// error prompt. `message` is `None` for the default notice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Disconnect {
+    pub reason: PlayerExitReason,
+    pub message: Option<String>,
+}
+
+/// How many bytes of a custom kick message reach the disconnected user;
+/// longer messages are discarded in favour of the default notice
+/// (creator-docs Player:Kick).
+const KICK_MESSAGE_LIMIT: usize = 500;
+
+fn effective_kick_message(message: Option<String>) -> Option<String> {
+    message.filter(|m| m.len() <= KICK_MESSAGE_LIMIT)
+}
+
 #[derive(Debug, Clone)]
 pub enum ToClient {
     /// A remote event, invoke or reply, with the server's instance ids.
     Remote(RemoteMessage),
+    /// A player is leaving, before the updates that remove them: clients fire
+    /// Players.PlayerRemoving and then Player.CharacterRemoving while both
+    /// still exist.
+    PlayerLeft {
+        player: InstanceId,
+        character: Option<InstanceId>,
+        reason: PlayerExitReason,
+    },
+    /// This client was disconnected; it stops stepping, input and outgoing
+    /// messages, though it still applies the frame's final updates.
+    Disconnected {
+        reason: PlayerExitReason,
+        message: Option<String>,
+    },
     /// Replicated changes from the server frame that ended at server time
     /// `time`.
     Updates { time: f64, updates: Vec<Update> },
@@ -93,6 +142,30 @@ pub enum ToServer {
         linear: glam::Vec3,
         angular: glam::Vec3,
     },
+    /// The local player called `Player:Kick` from a client script.
+    Kick {
+        message: Option<String>,
+    },
+    /// The client's cursor pressed a DragDetector with RunLocally false.
+    DragStart {
+        detector: InstanceId,
+        clicked_part: InstanceId,
+        ray: rook_types::Ray,
+        view_frame: rook_types::CFrame,
+        hit_frame: rook_types::CFrame,
+        mode_switch: bool,
+    },
+    /// The held cursor moved for a server-processed DragDetector drag.
+    DragContinue {
+        detector: InstanceId,
+        ray: rook_types::Ray,
+        view_frame: rook_types::CFrame,
+        mode_switch: bool,
+    },
+    /// The cursor released, cancelled or lost a server-processed drag.
+    DragEnd {
+        detector: InstanceId,
+    },
 }
 
 /// What a client needs to start: the replicated game and who it is.
@@ -105,4 +178,7 @@ pub struct Joined {
     /// The characters in the snapshot whose look is all on, by the
     /// server's instance ids.
     pub dressed: Vec<InstanceId>,
+    /// The per-connection encryption key shared with this client's
+    /// session context (in-process approximation: not sent over a wire).
+    pub session_key: [u8; 32],
 }

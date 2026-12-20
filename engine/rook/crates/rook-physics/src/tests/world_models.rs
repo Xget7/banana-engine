@@ -130,6 +130,82 @@ fn a_world_models_casts_and_overlaps_stay_in_it() {
     assert_eq!(found, [own]);
 }
 
+/// A WorldModel's queries filter by its own collision groups, or by
+/// Workspace's when UseWorkspaceCollisionGroups is on; its group state
+/// stays its own either way.
+#[test]
+fn world_model_queries_use_own_or_workspace_collision_groups() {
+    use crate::contacts::groups::CollisionGroups;
+
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let storage = dom.get_service("ReplicatedStorage").unwrap();
+    let wm = child(&mut dom, "WorldModel", storage, &[]);
+    let at = Vec3::new(0.0, 500.0, 0.0);
+    let own = cube(&mut dom, wm, at, true);
+    set(&mut dom, own, "CollisionGroup", Value::String("X".into()));
+
+    let mut own_groups = CollisionGroups::read_world(&dom, wm);
+    own_groups.register("X").unwrap();
+    own_groups.set_collidable("X", "Default", false).unwrap();
+    own_groups.write_world(&mut dom, wm).unwrap();
+
+    let mut physics = Physics::new();
+    let default = Filter {
+        group: Some("Default".into()),
+        ..Filter::default()
+    };
+    let region = Region::Box {
+        cframe: CFrame::from_position(at),
+        size: Vec3::splat(10.0),
+    };
+    let overlap_in = |physics: &mut Physics, dom: &mut Dom| {
+        physics.model_parts_in_bounds(dom, wm, region, &default, 0)
+    };
+    // Its own groups say X does not collide with Default.
+    assert_eq!(hit_in(&mut physics, &mut dom, wm, at), None);
+    assert!(overlap_in(&mut physics, &mut dom).is_empty());
+
+    // UseWorkspaceCollisionGroups switches queries to Workspace's groups,
+    // where X is still unknown (acting as Default).
+    set(
+        &mut dom,
+        wm,
+        "UseWorkspaceCollisionGroups",
+        Value::Bool(true),
+    );
+    assert_eq!(hit_in(&mut physics, &mut dom, wm, at), Some(own));
+    assert_eq!(overlap_in(&mut physics, &mut dom), [own]);
+
+    // Editing Workspace's groups changes the flagged model's query and
+    // leaves its own state alone.
+    let mut ws_groups = CollisionGroups::read_world(&dom, ws);
+    ws_groups.register("X").unwrap();
+    ws_groups.set_collidable("X", "Default", false).unwrap();
+    ws_groups.write_world(&mut dom, ws).unwrap();
+    assert_eq!(hit_in(&mut physics, &mut dom, wm, at), None);
+    assert!(overlap_in(&mut physics, &mut dom).is_empty());
+    assert_eq!(
+        CollisionGroups::read_world(&dom, wm),
+        own_groups,
+        "WorldModel state is separate"
+    );
+
+    // Its own state can still be edited while flagged, and is used when
+    // the flag is turned back off.
+    own_groups.set_collidable("X", "Default", true).unwrap();
+    own_groups.write_world(&mut dom, wm).unwrap();
+    assert_eq!(hit_in(&mut physics, &mut dom, wm, at), None);
+    set(
+        &mut dom,
+        wm,
+        "UseWorkspaceCollisionGroups",
+        Value::Bool(false),
+    );
+    assert_eq!(hit_in(&mut physics, &mut dom, wm, at), Some(own));
+    assert_eq!(overlap_in(&mut physics, &mut dom), [own]);
+}
+
 #[test]
 fn nothing_simulates_a_world_models_parts() {
     let mut dom = Dom::new();

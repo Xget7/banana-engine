@@ -59,11 +59,34 @@ static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Mutex::default);
 /// script's name).
 pub(crate) fn of(source: &str) -> Option<Arc<[u8]>> {
     let key = blake3::hash(source.as_bytes());
+    compiled(key, source, 0)
+}
+
+/// `source` compiled with coverage statements when `level` is 1 or 2, in
+/// its own cache slot so an uncovered compilation stays reusable.
+pub(crate) fn of_covered(source: &str, level: u8) -> Option<Arc<[u8]>> {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"coverage\0");
+    hasher.update(&[level]);
+    hasher.update(source.as_bytes());
+    compiled(hasher.finalize(), source, level)
+}
+
+fn compiled(key: blake3::Hash, source: &str, coverage: u8) -> Option<Arc<[u8]>> {
     if let Some(code) = CACHE.lock().expect("bytecode cache").get(&key) {
         return Some(code.clone());
     }
     profiling::scope!("compile script");
-    let code: Arc<[u8]> = compiler().compile(source).ok()?.into();
+    let compiler = if coverage > 0 {
+        // Coverage needs every statement and call to remain observable in
+        // the interpreter, without optimization folding or inlining them.
+        Compiler::new()
+            .set_optimization_level(0)
+            .set_coverage_level(coverage)
+    } else {
+        compiler()
+    };
+    let code: Arc<[u8]> = compiler.compile(source).ok()?.into();
     CACHE
         .lock()
         .expect("bytecode cache")

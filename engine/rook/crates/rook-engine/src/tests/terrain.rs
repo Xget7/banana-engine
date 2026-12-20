@@ -2,4 +2,6 @@
 //! reaching the renderer.
 
 mod api;
+mod channels;
+mod collision;
 mod look;

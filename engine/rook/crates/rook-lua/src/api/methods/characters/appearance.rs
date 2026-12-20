@@ -8,6 +8,7 @@ use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Color3, Value, Vector3};
 use serde_json::Value as Json;
 
+use super::description_parts;
 use super::dressing;
 use super::rigs::RigType;
 use super::worn::{self, Slot, Worn};
@@ -135,7 +136,7 @@ const DESCRIPTION_COLORS: [&str; 6] = [
 ];
 
 /// The parts each color paints, R6's names and R15's.
-const PAINTED: [&[&str]; 6] = [
+pub(super) const PAINTED: [&[&str]; 6] = [
     &["Head"],
     &["Torso", "UpperTorso", "LowerTorso"],
     &["Left Arm", "LeftUpperArm", "LeftLowerArm", "LeftHand"],
@@ -145,7 +146,7 @@ const PAINTED: [&[&str]; 6] = [
 ];
 
 /// Read `avatar.roblox.com/v1/users/{id}/avatar`'s answer.
-fn from_json(json: &Json) -> Avatar {
+pub(super) fn from_json(json: &Json) -> Avatar {
     let colors = &json["bodyColors"];
     let id = |key: &str, default: u16| {
         colors[key]
@@ -161,8 +162,12 @@ fn from_json(json: &Json) -> Avatar {
         "leftLegColorId",
         "rightLegColorId",
     ];
-    let scale =
-        |key: &str, default: f32| json["scales"][key].as_f64().map_or(default, |v| v as f32);
+    let scales = if json["scales"].is_object() {
+        &json["scales"]
+    } else {
+        &json["scale"]
+    };
+    let scale = |key: &str, default: f32| scales[key].as_f64().map_or(default, |v| v as f32);
     let defaults = Scales::default();
     Avatar {
         rig: match json["playerAvatarType"].as_str() {
@@ -215,6 +220,9 @@ pub(crate) fn request(lua: &Lua, player: InstanceId) -> bool {
             let avatar = web::json(answer).map(|j| from_json(&j));
             with_world(lua, |w| {
                 w.avatars_pending.remove(&player);
+                if w.dom.is_destroyed(player) || w.dom.parent(player).is_none() {
+                    return;
+                }
                 match avatar {
                     Ok(avatar) => {
                         w.avatars.insert(player, avatar);
@@ -255,7 +263,10 @@ pub(super) fn dress(dom: &mut Dom, model: InstanceId, avatar: &Avatar) -> Result
 fn paint(dom: &mut Dom, model: InstanceId, colors: &[Color3; 6]) -> Result<(), DomError> {
     for (names, color) in PAINTED.iter().zip(colors) {
         for name in *names {
-            if let Some(part) = dom.find_first_child(model, name, false) {
+            if let Some(part) = dom
+                .find_first_child(model, name, false)
+                .filter(|&part| dom.is_a(part, "BasePart"))
+            {
                 dom.set_property_by_name(part, "Color", Value::Color3(*color))?;
             }
         }
@@ -282,7 +293,7 @@ fn write_description(dom: &mut Dom, d: InstanceId, avatar: &Avatar) -> Result<()
     Ok(())
 }
 
-fn read_description(dom: &Dom, d: InstanceId) -> Avatar {
+pub(super) fn read_description(dom: &Dom, d: InstanceId) -> Avatar {
     let mut avatar = Avatar::default();
     for (i, name) in DESCRIPTION_COLORS.iter().enumerate() {
         if let Some(c) = dom.color3_property(d, name) {
@@ -351,18 +362,7 @@ fn scale(dom: &mut Dom, model: InstanceId, from: Scales, to: Scales) -> Result<(
         .filter(|&p| dom.is_a(p, "BasePart"))
         .collect();
     for &part in &parts {
-        let f = factor(part, dom);
-        if let Some(size) = dom.vector3_property(part, "Size") {
-            dom.set_property_by_name(part, "Size", Value::Vector3(Vector3(size * f)))?;
-        }
-        for child in dom.children(part).to_vec() {
-            if dom.is_a(child, "Attachment")
-                && let Some(mut cf) = dom.cframe_property(child, "CFrame")
-            {
-                cf.position *= f;
-                dom.set_property_by_name(child, "CFrame", Value::CFrame(cf))?;
-            }
-        }
+        resize(dom, part, factor(part, dom))?;
     }
     for joint in dom.descendants(model) {
         if !dom.is_a(joint, "JointInstance") {
@@ -408,21 +408,124 @@ fn hip_height(dom: &Dom, model: InstanceId) -> Option<f32> {
     Some(-lowest - root_half)
 }
 
-/// The size factor a part named `name` has on `character` now: by its
-/// Humanoid's description's scales when it scales automatically, else 1.
-pub(super) fn current_factor(dom: &Dom, character: InstanceId, name: &str) -> glam::Vec3 {
-    let Some(humanoid) = dom.find_first_child_of_class(character, "Humanoid") else {
-        return glam::Vec3::ONE;
-    };
-    if dom.enum_item_property(humanoid, "RigType") != Some("R15")
-        || dom.bool_property(humanoid, "AutomaticScalingEnabled") == Some(false)
-    {
-        return glam::Vec3::ONE;
-    }
-    let scales = dom
-        .find_first_child_of_class(humanoid, "HumanoidDescription")
+fn requested_scales(dom: &Dom, h: InstanceId) -> (Scales, bool) {
+    let mut scales = dom
+        .find_first_child_of_class(h, "HumanoidDescription")
         .map_or(Scales::UNSCALED, |d| read_description(dom, d).scales);
-    part_factor(name, scales)
+    let mut explicit = false;
+    for (key, to) in [
+        ("BodyHeightScale", &mut scales.height),
+        ("BodyWidthScale", &mut scales.width),
+        ("BodyDepthScale", &mut scales.depth),
+        ("BodyTypeScale", &mut scales.body_type),
+        ("BodyProportionScale", &mut scales.proportion),
+        ("HeadScale", &mut scales.head),
+    ] {
+        if let Some(n) = dom
+            .find_first_child(h, key, false)
+            .filter(|&id| dom.is_a(id, "NumberValue"))
+            .and_then(|id| dom.number_property(id, "Value"))
+            .filter(|v| v.is_finite())
+        {
+            *to = n as f32;
+            explicit = true;
+        }
+    }
+    (scales, explicit)
+}
+
+fn resize(dom: &mut Dom, part: InstanceId, factor: glam::Vec3) -> Result<(), DomError> {
+    if factor == glam::Vec3::ONE {
+        return Ok(());
+    }
+    if let Some(size) = dom.vector3_property(part, "Size") {
+        dom.set_property_by_name(part, "Size", Value::Vector3(Vector3(size * factor)))?;
+    }
+    for child in dom.children(part).to_vec() {
+        if dom.is_a(child, "Attachment")
+            && let Some(mut cf) = dom.cframe_property(child, "CFrame")
+        {
+            cf.position *= factor;
+            dom.set_property_by_name(child, "CFrame", Value::CFrame(cf))?;
+        }
+    }
+    Ok(())
+}
+
+/// Rebuilding must never compound an earlier resize. The body scale
+/// NumberValues describe the requested size, OriginalSize the unscaled one.
+pub(super) fn prepare_rig(dom: &mut Dom, model: InstanceId, h: InstanceId) -> Result<(), DomError> {
+    if let Some(colors) = dom.find_first_child_of_class(model, "BodyColors") {
+        let palette = DESCRIPTION_COLORS.map(|name| {
+            dom.color3_property(colors, &format!("{name}3"))
+                .unwrap_or_default()
+        });
+        paint(dom, model, &palette)?;
+    }
+    if dom.enum_item_property(h, "RigType") != Some("R15")
+        || dom.bool_property(h, "AutomaticScalingEnabled") == Some(false)
+    {
+        return Ok(());
+    }
+    let (scales, explicit) = requested_scales(dom, h);
+    for part in dom.children(model).to_vec() {
+        if dom.is_a(part, "BasePart") {
+            fit_part(dom, part, scales, explicit, false)?;
+        }
+    }
+    Ok(())
+}
+
+fn fit_part(
+    dom: &mut Dom,
+    part: InstanceId,
+    scales: Scales,
+    explicit: bool,
+    new_part: bool,
+) -> Result<(), DomError> {
+    let Some(size) = dom.vector3_property(part, "Size") else {
+        return Ok(());
+    };
+    let original = match dom.find_first_child(part, "OriginalSize", false) {
+        Some(id) => dom.vector3_property(id, "Value").unwrap_or(size),
+        None if explicit => {
+            let id = dom.create_by_name("Vector3Value")?;
+            dom.set_name(id, "OriginalSize".into())?;
+            dom.set_property_by_name(id, "Value", Value::Vector3(Vector3(size)))?;
+            dom.set_parent(id, Some(part))?;
+            size
+        }
+        None if new_part => size,
+        None => return Ok(()),
+    };
+    let target = original * part_factor(dom.name(part), scales);
+    if size == target
+        || !target.is_finite()
+        || target.min_element() <= 0.0
+        || size.min_element() <= 0.0
+    {
+        return Ok(());
+    }
+    resize(dom, part, target / size)
+}
+
+/// A replacement arrives at its original size, even if there was
+/// no OriginalSize child on the asset.
+pub(super) fn fit_replacement(
+    dom: &mut Dom,
+    character: InstanceId,
+    part: InstanceId,
+) -> Result<(), DomError> {
+    let Some(h) = dom.find_first_child_of_class(character, "Humanoid") else {
+        return Ok(());
+    };
+    if dom.enum_item_property(h, "RigType") != Some("R15")
+        || dom.bool_property(h, "AutomaticScalingEnabled") == Some(false)
+    {
+        return Ok(());
+    }
+    let (scales, explicit) = requested_scales(dom, h);
+    fit_part(dom, part, scales, explicit, true)
 }
 
 /// After a body's parts changed: each goes where its joints hold it and
@@ -564,10 +667,15 @@ fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcom
         }
         scale(dom, model, from, to.scales)?;
         if let Some(old) = current {
+            description_parts::clear(&mut *dom, &mut w.looks.applied_children, old)?;
             dom.destroy(old)?;
         }
         if let Some(copy) = dom.clone_instance(description) {
             dom.set_parent(copy, Some(this))?;
+            let applied = description_parts::apply_children(dom, copy, model)?;
+            for (child, instance) in applied {
+                w.looks.applied_children.insert(child, instance);
+            }
         }
         let wanted = to.worn.assets();
         let mut worn = w.looks.put_on.remove(&model).unwrap_or_default();
@@ -623,18 +731,23 @@ pub(super) fn get_applied_description(lua: &Lua, this: InstanceId, _: &Args) -> 
     ret_instance(lua, Some(copy))
 }
 
+/// A new HumanoidDescription holding `avatar`'s look, detached.
+pub(super) fn description_from_avatar(lua: &Lua, avatar: &Avatar) -> Result<InstanceId, String> {
+    with_world(lua, |w| {
+        let d = w.dom.create_by_name("HumanoidDescription")?;
+        write_description(&mut w.dom, d, avatar)?;
+        Ok::<_, DomError>(d)
+    })
+    .map_err(|e| e.to_string())
+}
+
 /// `Players:GetHumanoidDescriptionFromUserId(id)`: `GET
 /// avatar/v1/users/{id}/avatar` read into a new HumanoidDescription; with
 /// no endpoint, the default look's.
 pub(super) fn description_from_user_id(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let user = a.number(0)? as i64;
     let make = |lua: &Lua, avatar: &Avatar| -> Result<MultiValue, String> {
-        let d = with_world(lua, |w| {
-            let d = w.dom.create_by_name("HumanoidDescription")?;
-            write_description(&mut w.dom, d, avatar)?;
-            Ok::<_, DomError>(d)
-        })
-        .map_err(|e| e.to_string())?;
+        let d = description_from_avatar(lua, avatar)?;
         let ud = push_instance(lua, d).map_err(|e| e.to_string())?;
         Ok(MultiValue::from_vec(vec![mlua::Value::UserData(ud)]))
     };

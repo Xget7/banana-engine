@@ -38,6 +38,8 @@ pub(super) struct Pass<'a> {
     pub(super) previous: &'a Layout,
     pub(super) turning: &'a Turning,
     pub(super) fonts: &'a mut Fonts,
+    /// `SortOrder.Custom` child orders by layout.
+    pub(super) custom_orders: &'a FxHashMap<InstanceId, Vec<InstanceId>>,
     pub(super) out: Layout,
     pub(super) screen: Vec2,
     /// What BillboardGuis are sized from.
@@ -51,6 +53,7 @@ impl<'a> Pass<'a> {
         dom: &'a Dom,
         (previous, turning): (&'a Layout, &'a Turning),
         fonts: &'a mut Fonts,
+        custom_orders: &'a FxHashMap<InstanceId, Vec<InstanceId>>,
         out: Layout,
     ) -> Self {
         Self {
@@ -58,6 +61,7 @@ impl<'a> Pass<'a> {
             previous,
             turning,
             fonts,
+            custom_orders,
             out,
             screen: screen_size(dom),
             eye: Eye::of(dom),
@@ -79,13 +83,15 @@ impl<'a> Pass<'a> {
         (inner, spaced): (Vec2, Vec2),
     ) -> Arrangement {
         let dom = self.dom;
-        let order = list::sorted(dom, layout, kids);
+        let order = list::sorted(dom, layout, kids, self.custom_orders);
         let kids: Vec<Kid> = order.iter().map(|&i| kids[i]).collect();
         let mut out = match dom.class_name(layout) {
             "UIGridLayout" => grid::arrange(dom, layout, kids.len(), inner),
             "UITableLayout" => {
                 let (out, cells) =
-                    table::arrange(dom, layout, &kids, inner, |c| self.size_of(c, inner));
+                    table::arrange(dom, layout, &kids, inner, self.custom_orders, |c| {
+                        self.size_of(c, inner)
+                    });
                 (self.cells).extend(cells.into_iter().map(|c| (c.id, (c.at, c.size))));
                 out
             }

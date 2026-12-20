@@ -207,6 +207,10 @@ impl DataModel {
     /// canvas, all before UserInputService's event.
     pub(super) fn gui_move(&mut self, obj: Option<InstanceId>) -> bool {
         let hits = self.update_hover(obj, true);
+        let mouse = self.runtime.world().input.mouse;
+        if self.runtime.gui_drag_move(mouse) {
+            return true;
+        }
         if let Some(drag) = self.input.gui.drag {
             let (x, y) = gui_point(self.runtime.world().input.mouse);
             let to = self.runtime.world().gui.drag_bar(&drag, Vec2::new(x, y));
@@ -247,7 +251,14 @@ impl DataModel {
             self.runtime.drain_deferred();
         }
         let (x, y) = gui_point(self.runtime.world().input.mouse);
+        let drag_started = if button == 1 {
+            let mouse = self.runtime.world().input.mouse;
+            self.runtime.gui_drag_press(&hits, mouse)
+        } else {
+            false
+        };
         if button == 1
+            && !drag_started
             && let Some(&top) = hits.first()
         {
             self.input.gui.drag = self.runtime.world().gui.grab_bar(top, Vec2::new(x, y));
@@ -276,7 +287,7 @@ impl DataModel {
         {
             self.focus_by_click(t, Vec2::new(x, y));
         }
-        self.input.gui.drag.is_some() || self.any_active(&hits)
+        drag_started || self.input.gui.drag.is_some() || self.any_active(&hits)
     }
 
     /// Mouse button 1 or 2 came up. Measured order over the pressed
@@ -320,7 +331,13 @@ impl DataModel {
         if let Some(p) = pressed {
             self.update_gui_state(p);
         }
-        let dragged = button == 1 && self.input.gui.drag.take().is_some();
+        let drag_ended = if button == 1 {
+            let mouse = self.runtime.world().input.mouse;
+            self.runtime.gui_drag_release(mouse)
+        } else {
+            false
+        };
+        let dragged = drag_ended || (button == 1 && self.input.gui.drag.take().is_some());
         dragged || pressed.is_some() || self.any_active(&hits)
     }
 

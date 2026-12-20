@@ -7,6 +7,7 @@
 use rustc_hash::FxHashSet;
 
 use glam::Vec3;
+use rapier3d::parry::bounding_volume::{Aabb, BoundingVolume};
 use rapier3d::parry::query::{self as parry, ShapeCastOptions};
 use rapier3d::prelude::*;
 use rook_dom::{Dom, InstanceId};
@@ -23,6 +24,7 @@ mod overlaps;
 mod rising;
 pub(crate) mod world_models;
 
+pub use casts::Sweep;
 use casts::surface_normal;
 use filter::Accepting;
 pub use filter::Filter;
@@ -80,23 +82,16 @@ impl Region {
     }
 }
 
-/// The shape a `Blockcast` or `Spherecast` sweeps.
+/// The shape a `Blockcast`, `Spherecast` or `Shapecast` sweeps.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CastShape {
     Sphere(f32),
     Block(Vec3),
-}
-
-impl CastShape {
-    fn shape(self) -> SharedShape {
-        match self {
-            CastShape::Sphere(r) => SharedShape::ball(r.max(shape::MIN_PART_SIZE)),
-            CastShape::Block(size) => {
-                let h = size.max(Vec3::splat(shape::MIN_PART_SIZE)) * 0.5;
-                SharedShape::cuboid(h.x, h.y, h.z)
-            }
-        }
-    }
+    /// A part's own shape at `size` (`Shapecast`).
+    Part {
+        part: InstanceId,
+        size: Vec3,
+    },
 }
 
 impl Physics {

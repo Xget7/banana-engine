@@ -19,6 +19,7 @@ impl DataModel {
             let w = &mut *w;
             w.physics.prepare(&mut w.dom);
         }
+        self.sync_loadstring();
         let root = self.runtime.world().dom.root();
         self.new_scripts = NewScripts::starting_at(self.runtime.world().dom.journal().end());
         self.start_scripts_under(root);

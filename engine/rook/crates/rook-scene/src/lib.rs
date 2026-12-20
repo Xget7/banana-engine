@@ -113,7 +113,8 @@ pub struct SceneCache {
     terrain: TerrainCache,
     lights: LightCache,
     effects: EffectCache,
-    wire_lines: adornments::wireframe::WireLines,
+    wire_lines: adornments::wireframe::WireArt,
+    wire_texts: FxHashMap<gui::TextKey, Arc<rook_types::WorldCanvas>>,
     floors: Floors,
     /// Models' Highlights, found again each update.
     model_highlights: adornments::highlight::ModelHighlights,
@@ -135,6 +136,11 @@ pub struct SceneCache {
     wardrobe: look::clothing::Wardrobe,
     /// The ClickDetector hand's image once made, and its size in pixels.
     hand: Option<(ImageHash, Vec2)>,
+    /// Live EditableImage content used by Decals and Textures, and which
+    /// parts draw each one.
+    editable_images: FxHashMap<InstanceId, look::EditableImageState>,
+    editable_users: FxHashMap<InstanceId, FxHashSet<InstanceId>>,
+    part_editable_images: FxHashMap<InstanceId, Vec<InstanceId>>,
     /// The camera and view size textures are sized on screen by
     /// ([`SceneCache::set_view`]).
     view: Option<content::streaming::View>,
@@ -176,6 +182,7 @@ impl SceneCache {
             lights: LightCache::default(),
             effects: EffectCache::new(textures),
             wire_lines: Default::default(),
+            wire_texts: Default::default(),
             floors,
             model_highlights: Default::default(),
             highlights_changed: false,
@@ -187,6 +194,9 @@ impl SceneCache {
             images,
             wardrobe: Default::default(),
             hand: None,
+            editable_images: FxHashMap::default(),
+            editable_users: FxHashMap::default(),
+            part_editable_images: FxHashMap::default(),
             view: None,
             streaming: FxHashSet::default(),
             streamed_at: None,
@@ -205,6 +215,14 @@ impl SceneCache {
         self.scene.highlights.clear();
         self.scene.parts.clear();
         self.streaming.clear();
+        self.editable_users.clear();
+        self.part_editable_images.clear();
+        self.editable_images.retain(|&id, _| {
+            dom.get(id).is_some()
+                && !dom.is_destroyed(id)
+                && dom.is_a(id, "EditableImage")
+                && dom.editable_image(id).is_some()
+        });
         self.poses.clear();
         self.free.clear();
         self.index.clear();

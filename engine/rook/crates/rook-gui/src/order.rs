@@ -147,7 +147,7 @@ fn collect(
 
 /// What clips what `s` holds: what clips `s`, cut to `s` when it has
 /// `ClipsDescendants` and nothing turns it.
-fn inside(dom: &Dom, layout: &Layout, s: &Stacked) -> Clip {
+pub(crate) fn inside(dom: &Dom, layout: &Layout, s: &Stacked) -> Clip {
     let (kid, placed) = (s.id, s.placed);
     let turned = s.turned || placed.rotation != 0.0;
     let mut inside = Clip {

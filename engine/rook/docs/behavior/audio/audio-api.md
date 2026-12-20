@@ -57,6 +57,22 @@ AudioDistortion at `Level` 1 (about 0.967 rms).
   clock, which in Rook is the DataModel's own (Inference).
 - `Volume` is a plain linear gain (0.5 halved a peak exactly).
 
+*`GetWaveformAsync`* (creator-docs; Rook implementation and tests 2026-12-18,
+Studio unmeasured): `GetWaveformAsync(timeRange, samples)` returns
+`samples` numbers in -1 to 1 from the loaded asset, or an empty table
+when the asset isn't loaded or the range misses the clip.
+Rook reads the
+decoded audio (WAV kept as PCM; Ogg and MP3 decoded synchronously for the
+call) and gives each equal bucket over the clamped range the signed sample
+of largest magnitude across its channels; a bucket with no frame is 0.
+`samples <= 0` returns empty, and a non-`NumberRange` range or non-number
+sample count raises the usual argument error.
+A call returns at once from
+the engine's loaded audio rather than yielding, and caps the table at
+1,000,000 samples.
+A player leaving the DataModel now turns `IsReady`
+false (and stops answering waveforms) until it re-enters and loads again.
+
 *Wires* (Confirmed). `Connected` is true when both ends are set, the
 pins exist (names are case-sensitive), both ends and the wire are in the
 DataModel (ServerStorage is fine), the wire doesn't join an instance to
@@ -66,11 +82,78 @@ win). Wiring one output into the same input twice counts once; several
 wires into one input add up. The pins, as `GetInputPins` and
 `GetOutputPins` list them:
 
-- AudioPlayer: `Output`;
-- AudioEmitter: `Input`;
+- AudioDeviceInput and AudioPlayer: `Output`;
+- AudioEmitter and AudioSpeechToText: `Input`;
 - AudioListener: `Output`;
 - AudioDeviceOutput and AudioAnalyzer: `Input`;
-- effects: `Input` and `Output`, plus `Sidechain` on AudioCompressor.
+- effects: `Input` and `Output`, plus `Sidechain` on AudioCompressor;
+- VideoDisplay: `Input` (a video sink on the same Wire graph: its pin and
+  `WiringChanged` work, but no video is decoded or drawn).
+
+*`WiringChanged`* (creator-docs; Rook implementation and tests 2026-12-19,
+Studio unmeasured): every wirable class fires it on both ends when a Wire
+becomes connected (`connected` true) or stops being connected (false), as
+`(connected, pin, wire, other)`: the pin on this instance, the Wire, and
+the instance at its other end.
+Unparenting or destroying a connected Wire,
+an invalid pin name, or removing an end disconnects it; restoring the
+connection fires true again.
+Changing a valid pin name to another valid one
+fires a disconnect on the old pins and a connect on the new ones
+(Inference).
+Disconnects dispatch before connects, and a Wire's source end
+before its target end (Inference: Studio's order isn't documented).
+Wires
+already in the place or built before a script starts are the baseline and
+don't fire when a script first connects. `DistanceAttenuation` and
+`AngleAttenuation` themselves stay internal: game scripts reading or
+writing them get `... is not a valid member of AudioEmitter` (or
+`AudioListener`), while the `Get`/`Set` methods keep the curves.
+
+*AudioDeviceInput* (creator-docs; Rook implementation and tests
+2026-12-19, Studio unmeasured): its one pin is `Output` and it has no input
+pin; `GetInputPins`/`GetOutputPins`/`GetConnectedWires` and
+`WiringChanged` work as for the other graph classes. `GetUserIdAccessList`
+returns the stored user IDs in order (initially empty) and
+`SetUserIdAccessList(array)` returns nil; Rook keeps the list in the
+internal `AccessList` BinaryString property as little-endian `i64`s, which
+replicates from a server to clients (Approximation: Studio's encoding
+isn't documented).
+A missing or non-table argument raises `Argument 1
+missing or nil` or `invalid argument #1 to 'SetUserIdAccessList' (table
+expected, got string)`; an entry that isn't a non-negative whole number
+raises `SetUserIdAccessList expects an array of user IDs` (Inference).
+`AccessType` defaults to `Deny`, `Muted` false, `Volume` 1 and keeps to 0
+to 3 (clamped when set), `Player` nil and `Active` reads true by
+reflection default; scripts can read `Active` but writing it raises
+`lacking capability RobloxScript`, `IsReady` read raises the same
+capability denial, and internal `AccessList` isn't a script member.
+No
+microphone or other device is opened and no stream is produced.
+
+*VideoDisplay* (creator-docs; Rook implementation and tests 2026-12-19,
+Studio unmeasured): its one pin is `Input` and it has no output pin; the
+graph methods and `WiringChanged` work, while `ResampleMode`,
+`ScaleType`, `TileSize`, `VideoColor3`, `VideoRectOffset`,
+`VideoRectSize` and `VideoTransparency` read back what scripts set
+(defaults Default, Stretch, `{1, 0}, {1, 0}`, white, 0, 0 and 0).
+No video
+file is loaded or displayed.
+
+*AudioSpeechToText* (creator-docs; Rook implementation and tests
+2026-12-19, Studio unmeasured): its one pin is `Input` and it has no output
+pin; `GetInputPins`/`GetOutputPins`/`GetConnectedWires` and
+`WiringChanged` work as for the other graph classes. `Enabled` (default
+false) and `Text` (default empty) read back what scripts set; restricted
+`Locale` and the other internal properties raise `lacking capability
+RobloxScript`.
+Access exception: the local Creator Hub declaration says
+`VoiceDetected` is ReadWrite, while Rook's 0.744 reflection/API members
+mark it read-only, so reading it works (default false) and writing raises
+`Unable to assign property VoiceDetected. Property is read only`.
+No
+speech recognition runs and no device or external service is used;
+`Text` and `VoiceDetected` only keep their values.
 
 *Emitters and listeners* (Confirmed unless marked):
 
@@ -79,6 +162,25 @@ wires into one input add up. The pins, as `GetInputPins` and
   nowhere and hear or are heard at 0. They needn't be in Workspace (a
   part in ReplicatedStorage worked). `PositionType` Instance changed
   nothing in 0.742, so Rook ignores `PositionInstance`.
+- Properties (creator-docs; Rook tests 2026-12-19): AudioEmitter's
+  `AcousticSimulationEnabled`, `AudioInteractionGroup`,
+  `DistanceAttenuationBounds`, `DistanceAttenuationMode`,
+  `PositionInstance`, `PositionType` and `SimulationFidelity` are
+  scriptable and read back what is set; its reflection defaults are true,
+  "", `NumberRange.new(4, 10000)`, `Custom`, nil, `Parent` and
+  `Automatic` (the creator-docs give no defaults for the simulation
+  properties).
+  AudioListener has the same simulation, group and position
+  properties, without the distance mode and bounds; its reflection default
+  `AcousticSimulationEnabled` is true, the group "", position nil/Parent
+  and fidelity Automatic. `AudioListener:Reset` and both classes'
+  `GetWorldCFrame` are restricted to RobloxScript and deny game scripts
+  with "lacking capability RobloxScript".
+  Listener angle curves use the
+  listener's LookVector, and both classes' curves multiply: a 20-stud
+  setup with 0.5 distance curves and 0.25 rear angles read 0.0625 both
+  ways, and 0.015625 with the listener turned around (Rook tests
+  2026-12-19).
 - A listener hears only emitters with the same `AudioInteractionGroup`.
 - Distance: with no curve set, InverseTapered from 4 to 10,000 studs
   (4/d), whatever the bounds. `SetDistanceAttenuation` points are joined
@@ -169,6 +271,106 @@ the delays, the low shelf, `ReferenceFrequency`) aren't played
   sides' level together, from its `Sidechain` input when one is wired.
   Within 8% at five settings, but 0.6 times as loud at the defaults.
   `MakeupGain` is exact (10 dB was 3.16 times).
+- **AudioFlanger** (creator-docs; Rook implementation and synthetic tests
+  2026-12-19, Studio unmeasured).
+  Overlays `Mix` of a copy whose delay
+  sweeps from 0 to `Depth` times 10 ms with a sine LFO at `Rate` Hz on
+  both sides together (Approximation: Studio's LFO waveform, stereo offset
+  and wet scaling aren't measured). `Mix` 0 is the dry stream exactly.
+  Its delay line keeps state across blocks and is cleared on bypass or
+  rewiring like the other graph effects.
+- **AudioTremolo** (creator-docs; Rook implementation and synthetic tests
+  2026-12-19, Studio unmeasured).
+  The LFO runs at `Frequency` Hz from
+  triangle (`Shape` 0) to sine (`Shape` 1); `Duty` warps the cycle between
+  its halves, `Skew` shifts its timing by `skew / 2π · sin(2π p)`, and
+  `Square` soft-clips the wave toward a square.
+  The gain is
+  `1 - Depth · (0.5 + 0.5 · wave)`, so `Depth` 0 is an exact pass-through
+  and `Depth` 1 swings between silence and full scale; a zero frequency
+  holds the phase.
+  The extra shaping controls and waveform are
+  Approximation until measured against Studio.
+- **AudioLimiter** (creator-docs; Rook implementation and synthetic tests
+  2026-12-19, Studio unmeasured).
+  A linked stereo peak limiter: its gain
+  drops at once when a side's peak exceeds `MaxLevel` decibels (0 dB max)
+  and releases exponentially toward the allowed gain, reaching 1 - 1/e of
+  the change in `Release` seconds.
+  Signals under the level pass exactly
+  unchanged; its detector curve is Approximation.
+- **AudioGate** (creator-docs; Rook implementation and synthetic tests
+  2026-12-19, Studio unmeasured).
+  Starts muted; its detector follows the
+  larger side's peak with a 5 ms decay.
+  Above the high end of `Threshold`
+  it opens linearly over `Attack` seconds; below the low end it mutes
+  linearly over `Release` seconds, keeping the hysteresis region's state.
+  Thresholds are clamped to -80 to 30 dB and sorted low/high; Attack and
+  Release to 0.001 to 5 seconds.
+  The detector is Approximation.
+
+*`AudioFilter:GetGainAt`* (creator-docs; Rook implementation and synthetic
+tests 2026-12-19, Studio's curves unmeasured): returns the gain in
+decibels at a frequency of the curve set by `FilterType`, `Frequency`,
+`Gain` and `Q`, on a server or client, without changing the instance.
+`Bypass` is a playback toggle and doesn't change the answer (Inference).
+Rook uses the Audio EQ Cookbook's analog prototypes in `frequency /
+cutoff` (`rook-audio`'s `filter` module): Peak, LowShelf and HighShelf
+use `A = 10^(Gain/40)`, with shelves ignoring `Q` at the flat slope
+`1/sqrt(2)`; Lowpass6dB is one pole and ignores `Q` and `Gain`;
+Lowpass12dB, Highpass12dB, Bandpass and Notch are one biquad (Bandpass
+0 dB at the cutoff, Notch -inf there); Lowpass24dB/48dB and Highpass24dB/
+48dB cascade Butterworth sections scaled by `Q` from the flat `1/sqrt(2)`,
+which keeps -3.01 dB at the cutoff and slopes of 12/24/48 dB per octave.
+`Gain` doesn't apply outside Peak and the shelves; a zero frequency is
+the curve's DC limit, negative frequencies mirror positive ones, and
+infinite frequency takes the asymptote.
+A missing or non-number frequency
+raises the usual argument error (`Argument 1 missing or nil`, or
+`invalid argument #1 to 'GetGainAt' (number expected, got string)`);
+NaN returns NaN.
+The exact shapes, the cascade scaling and the edge
+answers are Approximation/Inference until compared with Studio.
+
+*AudioFilter playback* (Rook implementation and synthetic PCM tests
+2026-12-19, Studio unmeasured): wired into the graph, an unbypassed
+AudioFilter runs its stereo stream through the same curve `GetGainAt`
+reports, as biquad or one-pole sections from the analog prototypes above
+mapped by the bilinear transform with the cutoff prewarped (Inference:
+Studio's digital topology isn't measured).
+Each side of a frame keeps its
+own state and each instance keeps its own; state survives blocks and
+settings changes of the same `FilterType`, while a different type, an
+unbypass, or a change to the node's input wires starts it from silence.
+`Bypass` true passes the stream through unchanged and clears the state it
+held.
+The `rook-audio` tests `filter` and `graph` cover all twelve curves,
+chunked blocks, stereo isolation, two filtered streams on different
+cutoffs, one filtered emitter heard by two listeners with their own gains,
+bypass and reconnect reset; `tests/audio/audio_api.rs` routes a synthetic
+2 kHz sine through a 1 kHz Lowpass12dB to an analyzer and checks bypass
+and reconnection (before the fix the ratio read 1.0000 instead of 0.2425;
+after it 0.2401 and reconnected 0.2401, within the meter's tolerance of
+the 0.2405 the warped curve gives, bypass 1.0000).
+
+Measured at 48 kHz with a 1 kHz cutoff, settled sine gains match the
+unwarped curve within 0.01 dB for Peak, both shelves, Highpass12/24 and
+Notch away from the notch through 20 kHz, within 0.075 dB for
+Lowpass6/Highpass48, and within 0.21 dB for Bandpass through 4 kHz;
+cascaded lowpass errors at 4 kHz are 0.38 dB (12 dB), 0.76 dB (24 dB) and
+1.51 dB (48 dB).
+Bilinear warping grows toward Nyquist: at 20 kHz
+Lowpass12 and Bandpass are 18.2 and 9.1 dB below their analog curves,
+Lowpass6 is 9.1 dB below, and Lowpass24 is 36.4 dB below (its level near
+the f32 test floor).
+The bilinear-warped prototype itself matches settled
+measurements within 0.06 dB wherever the signal stays above -110 dBFS;
+f32 test sines bottom out near -150 dBFS at rejections of about -160 dB
+or deeper.
+Settings keep the property ranges: Frequency 20 to 22,000 Hz
+and below 0.49 of the sample rate when that is lower, Gain -30 to 30 dB,
+Q 0.1 to 10.
 
 *Ranges* (Confirmed; Rook keeps them as Studio does): AudioFader
 `Volume` 0 to 3; AudioEqualizer gains -80 to 10; AudioDistortion
@@ -183,8 +385,17 @@ client.
 
 *Not done:*
 
-- AudioFilter, AudioFlanger, AudioTremolo, AudioLimiter and AudioGate
-  pass sound through. The other audio classes aren't wired at all.
+- Every audio API effect class is wired; the legacy ChorusSoundEffect,
+  CompressorSoundEffect, EchoSoundEffect, FlangeSoundEffect and
+  TremoloSoundEffect still pass sound through (see
+  [sound effects](soundgroups-and-effects.md)).
+  AudioFlanger,
+  AudioTremolo, AudioLimiter and AudioGate shapes are Rook approximations
+  with no Studio measurement yet.
+- AudioDeviceInput's graph pins and access list work, but it produces no
+  audio stream from a physical device; AudioSpeechToText's Input pin
+  connects, but it performs no speech recognition; VideoDisplay's Input
+  pin connects, but no video is decoded or drawn.
 - AudioPlayer `PlaybackRegion` and `LoopRegion` keep their values but
   don't change playback.
 - The near-field spread, 7.1 layouts and Studio's curve encoding,

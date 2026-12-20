@@ -5,6 +5,11 @@ use std::sync::Arc;
 
 use harfrust::{ShapeOptions, UnicodeBuffer};
 use rustc_hash::FxHashMap;
+use skrifa::{
+    MetadataProvider,
+    instance::{LocationRef, Size},
+    outline::{Engine, GlyphStyles, HintingInstance, HintingOptions, pen::NullPen},
+};
 
 use super::fonts::{Face, FaceId};
 
@@ -18,7 +23,6 @@ pub(crate) struct Glyph {
     /// The line height this glyph's text is set at, in pixels (`TextSize`,
     /// or half as big again for Legacy).
     pub(crate) px: f32,
-    /// Whole pixels (measured: ten of a letter are always ten times one).
     pub(crate) advance: f32,
     /// The shaper's nudge from the pen, in pixels (y down).
     pub(crate) offset: [f32; 2],
@@ -45,7 +49,7 @@ pub(crate) struct Shaped {
 /// A face set at a line height: what turns font units into pixels.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Scale {
-    face: FaceId,
+    pub(super) face: FaceId,
     px: f32,
     k: f32,
     ascent: f32,
@@ -67,21 +71,77 @@ impl Scale {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Hints {
+    styles: Option<GlyphStyles>,
+    instance: Option<HintingInstance>,
+    widths: FxHashMap<(u32, u32), (f32, f32)>,
+}
+
+impl Hints {
+    fn advance(&mut self, face: &Face, glyph: &Shaped, k: f32) -> f32 {
+        let raw = glyph.advance as f32;
+        if raw == 0.0 {
+            return 0.0;
+        }
+        let key = (k.to_bits(), glyph.id);
+        if self.widths.len() >= 16384 {
+            self.widths.clear();
+        }
+        let (hinted, nominal) = *self.widths.entry(key).or_insert_with(|| {
+            let font = face.font();
+            let outlines = font.outline_glyphs();
+            let size = Size::new(k * face.upm);
+            if self
+                .instance
+                .as_ref()
+                .is_none_or(|hint| hint.size() != size)
+            {
+                let styles = self
+                    .styles
+                    .get_or_insert_with(|| GlyphStyles::new(&outlines));
+                self.instance = HintingInstance::new(
+                    &outlines,
+                    size,
+                    LocationRef::default(),
+                    HintingOptions {
+                        engine: Engine::Auto(Some(styles.clone())),
+                        ..Default::default()
+                    },
+                )
+                .ok();
+            }
+            let id = glyph.id.into();
+            let nominal = font
+                .glyph_metrics(Size::unscaled(), LocationRef::default())
+                .advance_width(id)
+                .unwrap_or(raw);
+            let hinted = self
+                .instance
+                .as_ref()
+                .and_then(|hint| {
+                    outlines
+                        .get(id)?
+                        .draw(hint, &mut NullPen)
+                        .ok()?
+                        .advance_width
+                })
+                .unwrap_or(nominal * k);
+            (hinted, nominal)
+        });
+        (hinted + (raw - nominal) * k).round().max(0.0)
+    }
+}
+
 impl Shaped {
     /// The glyph set at `scale`, as part of run `run`.
-    ///
-    /// Measured: each glyph's advance, kerning included, is rounded up to
-    /// a whole pixel. About nine in ten glyphs match Studio exactly over
-    /// sizes 8 to 100; the rest are a pixel off, from hinting Rook doesn't
-    /// copy (Approximation).
-    pub(crate) fn at(&self, scale: &Scale, run: usize) -> Glyph {
+    pub(crate) fn at(&self, scale: &Scale, run: usize, face: &Face) -> Glyph {
         let k = scale.k;
         Glyph {
             face: scale.face,
             id: self.id,
             px: scale.px,
-            // Less a hair, so float error can't push an exact width up.
-            advance: (self.advance as f32 * k - 1e-3).ceil().max(0.0),
+            advance: face.hints.lock().unwrap().advance(face, self, k),
             offset: [self.offset[0] as f32 * k, -(self.offset[1] as f32) * k],
             ascent: scale.ascent,
             descent: scale.descent,

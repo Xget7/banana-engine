@@ -6,7 +6,7 @@ use glam::Vec2;
 use rook_dom::{Dom, InstanceId};
 use rook_types::{GuiQuad, ImagePaint, Paint};
 
-use crate::images::{GuiImage, Images};
+use crate::images::{GuiImage, ImageSource, Images, property_source};
 use crate::layout::{Placed, resolve, vec2_or};
 
 /// Part of the image drawn over part of the object: where, in the
@@ -35,14 +35,16 @@ pub(in crate::draw) fn emit(
     images: &mut Images,
     out: &mut Vec<GuiQuad>,
 ) {
-    let url = shown_image(dom, id);
-    let Some(image) = images.get(&url, Some(id)) else {
-        return;
-    };
     let alpha = 1.0 - dom.float_property(id, "ImageTransparency").unwrap_or(0.0);
     if alpha <= 0.0 {
         return;
     }
+    let Some(source) = shown_image(dom, id) else {
+        return;
+    };
+    let Some(image) = images.get_source(dom, &source, Some(id)) else {
+        return;
+    };
     let rgb = dom
         .color3_property(id, "ImageColor3")
         .map_or([1.0; 3], |c| [c.r, c.g, c.b]);
@@ -64,7 +66,7 @@ pub(in crate::draw) fn emit(
 /// The image an object shows now: an ImageButton's `HoverImage` while
 /// hovered and `PressedImage` while pressed, when set (Inference: a
 /// pressed button without one shows its `Image`).
-pub(crate) fn shown_image(dom: &Dom, id: InstanceId) -> String {
+pub(crate) fn shown_image(dom: &Dom, id: InstanceId) -> Option<ImageSource> {
     let state = match dom.enum_item_property(id, "GuiState") {
         Some("Hover") => Some("HoverImageContent"),
         Some("Press") => Some("PressedImageContent"),
@@ -72,19 +74,16 @@ pub(crate) fn shown_image(dom: &Dom, id: InstanceId) -> String {
     };
     state
         .filter(|_| dom.class_name(id) == "ImageButton")
-        .and_then(|name| dom.content_property(id, name))
-        .filter(|url| !url.is_empty())
-        .or_else(|| dom.content_property(id, "ImageContent"))
-        .unwrap_or_default()
+        .and_then(|name| property_source(dom, id, name))
+        .or_else(|| property_source(dom, id, "ImageContent"))
 }
 
 /// Every image an object may show: its `Image`, and an ImageButton's
 /// hover and pressed images.
-pub(crate) fn all_images(dom: &Dom, id: InstanceId) -> impl Iterator<Item = String> + '_ {
+pub(crate) fn all_images(dom: &Dom, id: InstanceId) -> impl Iterator<Item = ImageSource> + '_ {
     ["ImageContent", "HoverImageContent", "PressedImageContent"]
         .into_iter()
-        .filter_map(move |name| dom.content_property(id, name))
-        .filter(|url| !url.is_empty())
+        .filter_map(move |name| property_source(dom, id, name))
 }
 
 /// `piece` on the screen, or nothing when it covers no area.

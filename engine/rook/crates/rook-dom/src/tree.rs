@@ -396,6 +396,12 @@ impl Dom {
         if let Some(voxels) = self.voxels.get(&id).cloned() {
             self.voxels.insert(new, voxels);
         }
+        if let Some(mesh) = self.editable_meshes.get(&id).cloned() {
+            self.editable_meshes.insert(new, mesh);
+        }
+        if let Some(image) = self.editable_images.get(&id).cloned() {
+            self.editable_images.insert(new, image);
+        }
         self.set_tags(new, tags).expect("just made");
         self.note_class(new);
         self.journal.push(Change::Created(new));

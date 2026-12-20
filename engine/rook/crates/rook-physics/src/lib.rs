@@ -6,6 +6,8 @@ pub mod assembly;
 pub mod contacts;
 mod convert;
 mod explosion;
+pub mod fluid;
+pub mod geometry;
 pub mod humanoid;
 pub mod joints;
 pub mod ownership;
@@ -29,7 +31,7 @@ pub use shape::{
 };
 
 pub use explosion::Blast;
-pub use query::{CastShape, Filter, Hit, Region};
+pub use query::{CastShape, Filter, Hit, Region, Sweep};
 
 use assembly::bodies::{Body, Home, Static};
 use assembly::{Assembly, is_massless};
@@ -173,6 +175,10 @@ pub struct Physics {
     pub(crate) fallen_height: f32,
     /// The last step's length, for advancing motors.
     last_dt: f64,
+    /// Frames and seconds in the window [`Physics::real_physics_fps`]
+    /// averages, and that average itself (the 60 Hz default before one).
+    fps_window: (u32, f64),
+    real_physics_fps: f64,
     /// Time carried over to the next step, less than one.
     pending: f64,
     /// The moving bodies' poses before the last step, which drawing
@@ -212,6 +218,9 @@ pub struct Physics {
     movers: BTreeMap<InstanceId, Mover>,
     /// Bodies the movers pushed last step.
     forced: Vec<RigidBodyHandle>,
+    /// The world-space force each legacy BodyPosition or BodyVelocity
+    /// applied on its last 240 Hz step.
+    mover_forces: FxHashMap<InstanceId, glam::Vec3>,
     /// Fired rockets, and whether each is within its target's radius.
     rockets: FxHashMap<InstanceId, bool>,
     /// Rockets that reached their target since the last call.
@@ -256,6 +265,9 @@ pub struct Physics {
     trusses: FxHashSet<InstanceId>,
     /// The Humanoids this world drives, in id order.
     controllers: BTreeMap<InstanceId, humanoid::Controller>,
+    /// Assemblies holding a VehicleSeat with a live Humanoid occupant,
+    /// kept awake as Roblox documents (creator-docs sleep system).
+    seated_vehicle_seats: FxHashSet<RigidBodyHandle>,
     /// The server's assemblies' updates, on a client.
     playback: remote::Playback,
 }
@@ -303,6 +315,8 @@ impl Physics {
             built: false,
             fallen_height: DEFAULT_FALLEN_HEIGHT,
             last_dt: 0.0,
+            fps_window: (0, 0.0),
+            real_physics_fps: 60.0,
             pending: 0.0,
             before_last_step: FxHashMap::default(),
             awake: Vec::new(),
@@ -317,6 +331,7 @@ impl Physics {
             mover_ids: FxHashSet::default(),
             movers: BTreeMap::new(),
             forced: Vec::new(),
+            mover_forces: FxHashMap::default(),
             rockets: FxHashMap::default(),
             reached: Vec::new(),
             constraint_ids: FxHashSet::default(),
@@ -341,6 +356,7 @@ impl Physics {
             humanoid_ids: FxHashSet::default(),
             trusses: FxHashSet::default(),
             controllers: BTreeMap::new(),
+            seated_vehicle_seats: FxHashSet::default(),
             playback: remote::Playback::default(),
         }
     }
@@ -462,6 +478,45 @@ impl Physics {
         self.moving.iter().sum()
     }
 
+    /// `Workspace:GetNumAwakeParts()`: the parts of unanchored assemblies
+    /// this world simulates whose Rapier body is awake. A static part or
+    /// one another machine simulates isn't counted. Approximation: only
+    /// the locally simulated bodies' sleep state is used.
+    pub fn awake_parts(&self) -> usize {
+        self.bodies
+            .iter()
+            .filter(|(handle, body)| {
+                !body.asm.anchored
+                    && !body.remote
+                    && self
+                        .world
+                        .bodies
+                        .get(**handle)
+                        .is_some_and(|rb| rb.is_dynamic() && !rb.is_sleeping())
+            })
+            .map(|(_, body)| body.asm.members.len())
+            .sum()
+    }
+
+    /// `Workspace:GetRealPhysicsFPS()`: frames per second averaged over
+    /// frame-length windows of at least a quarter second, 60 until the
+    /// first window closes. Approximation: Rook uses the frame delta
+    /// passed to [`Physics::step`], so its internal 240 Hz steps aren't
+    /// what this reports.
+    pub fn real_physics_fps(&self) -> f64 {
+        self.real_physics_fps
+    }
+
+    /// The force the BodyPosition or BodyVelocity `id` applied on its last
+    /// 240 Hz step, in world coordinates; zero when it was inactive or
+    /// anchored.
+    pub fn mover_last_force(&self, id: InstanceId) -> glam::Vec3 {
+        self.mover_forces
+            .get(&id)
+            .copied()
+            .unwrap_or(glam::Vec3::ZERO)
+    }
+
     /// The parts that move with `part` (its assembly's, `part` included):
     /// physics journals only the root's CFrame when a whole assembly moves
     /// ([`Physics::write_back`]). Empty for a part on its own.
@@ -515,6 +570,9 @@ impl Physics {
         };
         rook_types::gauge!(PhysicsParts, self.parts.len());
         let first = !self.built;
+        if first && let Some(class) = rook_reflection::database().class_by_name("VehicleSeat") {
+            dom.track_class(class.id);
+        }
         if first {
             self.handed_over.clear();
             self.build(dom, &props);
@@ -534,6 +592,7 @@ impl Physics {
         let dirty = std::mem::take(&mut self.dirty);
         self.refresh_constraints(dom, &dirty);
         self.refresh_movers(dom, &dirty);
+        self.refresh_seated_vehicle_seats(dom);
         self.bounds.place_added(dom);
         self.unsettled.clear();
         // Our own snapping writes aren't changes to apply next time.

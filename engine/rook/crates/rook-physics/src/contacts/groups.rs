@@ -1,6 +1,8 @@
-//! Collision groups, stored where Roblox saves them: Workspace's hidden
-//! `CollisionGroupData` property. PhysicsService edits it and physics
-//! reads it, so it is the one record of the groups.
+//! Collision groups, stored where Roblox saves them: each WorldRoot's
+//! hidden `CollisionGroupData` property. Workspace's groups are edited by
+//! PhysicsService and the Workspace methods; a WorldModel keeps its own
+//! state in its own property, or defers to Workspace's when its
+//! `UseWorkspaceCollisionGroups` is on.
 //!
 //! Format (read from saved places): a version byte (1), the group count,
 //! then per group its id, the mask's byte length (4), the mask as a
@@ -61,16 +63,23 @@ impl Default for CollisionGroups {
 }
 
 impl CollisionGroups {
-    /// The groups saved on Workspace: `CollisionGroupData`, or in places
-    /// saved before it, the older `CollisionGroups` string, which Studio
-    /// still reads.
+    /// The groups saved on Workspace.
     pub fn read(dom: &Dom) -> Self {
-        let Some(ws) = dom.find_service("Workspace") else {
-            return Self::default();
-        };
-        dom.binary_property(ws, "CollisionGroupData")
+        dom.find_service("Workspace")
+            .map_or_else(Self::default, |ws| Self::read_world(dom, ws))
+    }
+
+    /// The groups saved on one WorldRoot (Workspace or a WorldModel):
+    /// `CollisionGroupData`, or on Workspace in places saved before it, the
+    /// older `CollisionGroups` string, which Studio still reads.
+    pub fn read_world(dom: &Dom, world: InstanceId) -> Self {
+        dom.binary_property(world, "CollisionGroupData")
             .and_then(|b| Self::decode(&b))
-            .or_else(|| Self::decode_legacy(&dom.str_property(ws, "CollisionGroups")?))
+            .or_else(|| {
+                (dom.class_name(world) == "Workspace")
+                    .then(|| Self::decode_legacy(&dom.str_property(world, "CollisionGroups")?))
+                    .flatten()
+            })
             .unwrap_or_default()
     }
 
@@ -103,12 +112,18 @@ impl CollisionGroups {
         Some(Self(groups))
     }
 
+    /// Save the groups on Workspace.
     pub fn write(&self, dom: &mut Dom) -> Result<(), DomError> {
         let Some(ws) = dom.find_service("Workspace") else {
             return Ok(());
         };
+        self.write_world(dom, ws)
+    }
+
+    /// Save the groups on one WorldRoot.
+    pub fn write_world(&self, dom: &mut Dom, world: InstanceId) -> Result<(), DomError> {
         let data = Value::BinaryString(BinaryString::from(self.encode()));
-        dom.set_property_by_name(ws, "CollisionGroupData", data)
+        dom.set_property_by_name(world, "CollisionGroupData", data)
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
@@ -162,8 +177,12 @@ impl CollisionGroups {
         self.0.iter().find(|g| g.id == id).map_or(-1, |g| g.mask)
     }
 
-    /// `RegisterCollisionGroup`; registering an existing name does nothing.
+    /// `RegisterCollisionGroup`; registering an existing name does nothing,
+    /// and `Default` cannot be registered.
     pub fn register(&mut self, name: &str) -> Result<(), GroupError> {
+        if name == DEFAULT {
+            return Err(GroupError::Default);
+        }
         check_name(name)?;
         if self.get(name).is_some() {
             return Ok(());
@@ -199,11 +218,12 @@ impl CollisionGroups {
     }
 
     /// `RenameCollisionGroup`; an unknown name, or a new name already in
-    /// use, does nothing.
+    /// use, does nothing. Both names must be valid.
     pub fn rename(&mut self, from: &str, to: &str) -> Result<(), GroupError> {
         if from == DEFAULT || to == DEFAULT {
             return Err(GroupError::Default);
         }
+        check_name(from)?;
         check_name(to)?;
         if self.get(to).is_some() {
             return Ok(());

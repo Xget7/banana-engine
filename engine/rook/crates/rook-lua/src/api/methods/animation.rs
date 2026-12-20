@@ -4,16 +4,44 @@
 
 use crate::api::methods::{RawMethod, first};
 
+mod animator;
+mod euler_rotation_curve;
+pub(crate) mod float_curve;
 mod keyframes;
 mod loading;
+pub(crate) mod marker_curve;
+pub(crate) mod rotation_curve;
 mod tracks;
+mod vector3_curve;
 
 pub(crate) use tracks::fire_events;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
-        &[loading::native, tracks::native, keyframes::native],
+        &[
+            loading::native,
+            animator::native,
+            tracks::native,
+            keyframes::native,
+            float_curve::native,
+            marker_curve::native,
+            rotation_curve::native,
+            euler_rotation_curve::native,
+            vector3_curve::native,
+        ],
         owner,
         name,
     )
+}
+
+/// Emotes use the same clip queue, track and AnimationPlayed signals as
+/// a script loading and playing the animation itself.
+pub(super) fn play_on(
+    lua: &mlua::Lua,
+    holder: rook_dom::InstanceId,
+    animation: rook_dom::InstanceId,
+) -> crate::runtime::ctx::ApiResult<bool> {
+    let animator = loading::holder_animator(lua, holder)?;
+    let track = loading::load_track(lua, animator, animation)?;
+    tracks::start(lua, track, crate::animation::track::DEFAULT_FADE, 1.0, 1.0)
 }

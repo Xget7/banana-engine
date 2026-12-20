@@ -25,7 +25,12 @@ return function(self, name, timeOut)
         end
     end)
     if timeOut then
-        timeoutTask = task.delay(timeOut, finish, nil)
+        timeoutTask = task.delay(timeOut, function(value)
+            -- The timer is running: clearing it first keeps finish from
+            -- cancelling its own thread, which task.cancel rejects.
+            timeoutTask = nil
+            finish(value)
+        end)
     else
         warnTask = task.delay(5, function()
             warnTask = nil

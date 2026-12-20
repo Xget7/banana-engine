@@ -15,15 +15,15 @@ use rustc_hash::FxHashMap;
 
 use glam::Vec3;
 use rapier3d::parry::bounding_volume::{Aabb, BoundingVolume};
-use rapier3d::parry::query::{self as parry, ShapeCastOptions};
+use rapier3d::parry::query as parry;
 use rapier3d::prelude::*;
 use rook_dom::{Change, Dom, InstanceId};
 use rook_types::CFrame;
 
 use super::filter::Accepting;
-use super::{CastShape, Filter, Hit, MAX_RAY_LENGTH, OVERLAP, Region, surface_normal};
+use super::{CastShape, Filter, Hit, MAX_RAY_LENGTH, OVERLAP, Region, Sweep, surface_normal};
 use crate::Physics;
-use crate::convert::pose_of;
+use crate::contacts::groups::CollisionGroups;
 use crate::shape::{self, is_part, is_world_model};
 
 /// The WorldModels queried so far, with their parts as last gathered
@@ -137,7 +137,15 @@ impl Physics {
             return None;
         }
         let parts = self.world_models.worlds.get(&model)?.as_deref()?;
-        let accepting = Accepting::new(filter, dom, self.props.as_ref()?, &self.groups);
+        // UseWorkspaceCollisionGroups makes the model read Workspace's
+        // current groups for queries; its own state stays separate for
+        // the WorldRoot collision-group methods.
+        let groups = if dom.bool_property(model, "UseWorkspaceCollisionGroups") == Some(true) {
+            self.groups.clone()
+        } else {
+            CollisionGroups::read_world(dom, model)
+        };
+        let accepting = Accepting::new_owned(filter, dom, self.props.as_ref()?, groups);
         Some(InModel { parts, accepting })
     }
 
@@ -200,62 +208,45 @@ impl Physics {
         direction: Vec3,
         filter: &Filter,
     ) -> Option<Hit> {
+        self.model_sweep(dom, model, &Sweep::new(cast, cframe, direction), filter)
+    }
+
+    /// A part or primitive swept through one isolated WorldModel.
+    pub fn model_sweep(
+        &mut self,
+        dom: &mut Dom,
+        model: InstanceId,
+        sweep: &Sweep,
+        filter: &Filter,
+    ) -> Option<Hit> {
         profiling::scope!("Physics::model_shapecast");
         self.gather(dom, model);
-        let dom = &*dom;
-        let length = direction.length();
-        if !length.is_finite() || length <= 0.0 {
-            return None;
-        }
-        let cast = cast.shape();
-        let start = pose_of(&cframe);
-        let moved = Pose::from_translation(direction) * start;
-        let swept = cast.compute_aabb(&start).merged(&cast.compute_aabb(&moved));
-        let dir = direction / length;
-        let options = ShapeCastOptions {
-            max_time_of_impact: length,
-            target_distance: 0.0,
-            stop_at_penetration: false,
-            compute_impact_geometry_on_penetration: true,
-        };
+        let cast = self.prepare_sweep(dom, sweep)?;
         let m = self.in_model(dom, model, filter)?;
-        let mut best: Option<(&Placed, parry::ShapeCastHit)> = None;
+        let mut best = None;
+        let mut reach = cast.length;
         for p in m.parts {
-            if !p.aabb.intersects(&swept) || !m.accepting.accepts(p.part) {
-                continue;
-            }
-            // Parts the shape starts in are skipped, as in Workspace.
-            if parry::intersection_test(&start, &*cast, &p.pose, &*p.shape)
-                .is_ok_and(|t| t.intersecting)
+            if Some(p.part) == cast.source
+                || !p.aabb.intersects(&cast.bounds)
+                || !m.accepting.accepts(p.part)
             {
                 continue;
             }
-            let hit = parry::cast_shapes(
-                &p.pose,
-                Vector::ZERO,
-                &*p.shape,
-                &start,
-                dir,
-                &*cast,
-                options,
-            );
-            if let Ok(Some(hit)) = hit
-                && best
-                    .as_ref()
-                    .is_none_or(|(_, b)| hit.time_of_impact < b.time_of_impact)
-            {
-                best = Some((p, hit));
+            if let Some((distance, position, normal)) = cast.hit(&p.pose, &*p.shape, reach) {
+                if distance >= reach && best.is_some() {
+                    continue;
+                }
+                reach = distance;
+                best = Some(Hit {
+                    part: p.part,
+                    position,
+                    normal: surface_normal(normal),
+                    distance,
+                    material: dom.enum_property(p.part, "Material").unwrap_or(0),
+                });
             }
         }
-        let (p, hit) = best?;
-        // witness1 and normal1 are on the part, in its own axes.
-        Some(Hit {
-            part: p.part,
-            position: p.pose * hit.witness1,
-            normal: surface_normal(p.pose.rotation * hit.normal1),
-            distance: hit.time_of_impact,
-            material: dom.enum_property(p.part, "Material").unwrap_or(0),
-        })
+        best
     }
 
     /// [`Physics::parts_in_bounds`] in WorldModel `model`.
@@ -304,7 +295,7 @@ impl Physics {
             return Vec::new();
         };
         let dom = &*dom;
-        let aabb = shape.compute_aabb(&pose).loosened(tolerance);
+        let aabb = shape.compute_aabb(&pose).loosened(tolerance.max(0.0));
         let Some(m) = self.in_model(dom, model, filter) else {
             return Vec::new();
         };
@@ -313,7 +304,7 @@ impl Physics {
                 p.part != part
                     && p.aabb.intersects(&aabb)
                     && m.accepting.accepts(p.part)
-                    && parry::contact(&pose, &*shape, &p.pose, &*p.shape, tolerance)
+                    && parry::contact(&pose, &*shape, &p.pose, &*p.shape, tolerance.max(0.0))
                         .ok()
                         .flatten()
                         .is_some_and(|c| c.dist < tolerance - OVERLAP)

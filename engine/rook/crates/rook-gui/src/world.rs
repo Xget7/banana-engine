@@ -6,6 +6,7 @@
 mod billboard;
 mod frames;
 mod hung;
+mod labels;
 pub(crate) mod overhead;
 mod surface;
 

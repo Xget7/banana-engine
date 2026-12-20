@@ -10,11 +10,14 @@ mod api;
 pub mod audio_api;
 mod calls;
 pub mod gamepads;
+mod haptics;
 mod net;
 pub mod runtime;
+mod session_crypto;
 mod styles;
 mod types;
 pub mod user_settings;
+pub mod virtual_input;
 
 pub use api::methods::camera::rays::{Lens, rolled, viewport_ray};
 pub use api::methods::characters::movement::drives as humanoid_drives;
@@ -33,8 +36,11 @@ pub use api::methods::web::requests::{WebAnswer, WebRequest};
 pub use calls::input::input_object;
 pub use net::{NetValue, RemoteKind, RemoteMessage};
 pub use runtime::world::{
-    Compiled, EffectCall, Listener, LogEntry, MessageType, SignalBehavior, SoundControl,
+    Compiled, EffectCall, KickRequest, Listener, LogEntry, MessageType, SignalBehavior,
+    SoundControl,
 };
+pub use session_crypto::{decrypt_session_string, encrypt_session_string, new_session_key};
+pub use virtual_input::VirtualInputEvent;
 
 use std::cell::{Cell, Ref, RefCell, RefMut};
 use std::rc::Rc;
@@ -73,6 +79,15 @@ impl Runtime {
 
         types::install(&lua)?;
         api::install(&lua)?;
+        let loadstring_enabled = {
+            let w = world.borrow();
+            !w.is_client
+                && w.dom
+                    .find_service("ServerScriptService")
+                    .and_then(|service| w.dom.bool_property(service, "LoadStringEnabled"))
+                    .unwrap_or(false)
+        };
+        api::globals::set_loadstring(&lua, loadstring_enabled)?;
 
         watchdog::install(&lua)?;
 
@@ -104,6 +119,13 @@ impl Runtime {
     /// with Luau's out-of-memory error.
     pub fn set_heap_limit(&self, bytes: usize) {
         self.heap_limit.set(bytes);
+    }
+
+    /// Turn the Luau `loadstring` global on or off for scripts
+    /// (`ServerScriptService.LoadStringEnabled`; the engine enables it only
+    /// on a server).
+    pub fn set_loadstring_enabled(&self, enabled: bool) -> mlua::Result<()> {
+        api::globals::set_loadstring(&self.lua, enabled)
     }
 
     fn guarded<R>(&self, f: impl FnOnce() -> R) -> R {

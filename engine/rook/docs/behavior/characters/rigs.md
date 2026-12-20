@@ -174,3 +174,19 @@ entry. Measured in Studio:
 
 A player's own emotes (Studio's character came with the account's) are
 M11's local avatar; until then characters have none.
+
+## Rig descriptions
+
+Implemented 2026-12-18 from creator-docs snapshot 2026-12-18T01:11:29Z; not yet compared with Studio.
+
+- `HumanoidRigDescription:GetJointNames()` returns a fresh array of the 22 standard joint names in hierarchy order: Root, Waist, Spine, Chest, Neck, HeadBase, LeftClavicle, LeftShoulder, LeftElbow, LeftWrist, RightClavicle, RightShoulder, RightElbow, RightWrist, LeftHip, LeftKnee, LeftAnkle, LeftToeBase, RightHip, RightKnee, RightAnkle, RightToeBase.
+- `GetR15JointNames()` returns the 15 names Root, Waist, Neck, LeftShoulder, LeftElbow, LeftWrist, RightShoulder, RightElbow, RightWrist, LeftHip, LeftKnee, LeftAnkle, RightHip, RightKnee, RightAnkle; `GetR6JointNames()` returns the 6 names Root, Neck, LeftShoulder, RightShoulder, LeftHip, RightHip.
+- `GetJointFromName(name)` matches standard joint names and R15 body part names case-insensitively and returns the mapped joint reference, or nil when unmapped, cleared or destroyed; a missing or non-string argument raises the usual argument errors.
+  The docs name `LeftLowerLeg` as a body part example; the full body-part mapping (LowerTorso to Root, UpperTorso to Waist, Head to Neck, each limb part to the joint that moves it) is Inference.
+- `DigitsRigDescription:GetFingerControl(fingerIndex)` returns the stored control vector for finger 1 to 5 (Thumb, Index, Middle, Ring, Pinky): X extension in `[0, 1]`, Y lateral in `[-1, 1]`, Z axial in `[-1, 1]`.
+  A new description starts at `(1, 0, 0)`, fully extended and untwisted (Inference: the default is not documented); controls are runtime state on the instance and are not serialized or replicated.
+- `SetFingerControl(fingerIndex, control)` clamps each component to its documented range, stores it and drives the finger's mapped `Motor6D`, `AnimationConstraint` or `Bone` joints through their `Transform`: extension curls each of the three phalanges by `90 * (1 - X)` degrees around X, and lateral/axial rotate the proximal joint by up to 50 degrees each.
+  The docs describe joint angles via Ptolemy's theorem on chain lengths; Rook's equal curl distribution is an Approximation, not a measured match.
+- `GetFingerTip(fingerIndex)` returns `Vector3.zero` for a valid finger as documented. `SetFingerTip(fingerIndex, point)` computes a control from the vector between the parent part's position and the target and a chain length of three times the finger's `Size` (default 1 when unset or non-positive), then stores and applies it like `SetFingerControl`; it is an Approximation of the documented inverse kinematics and does not reproduce Roblox's Ptolemy solver.
+- A finger index that is missing or not a number gives the standard number argument error; a non-integer or one outside 1 to 5 errors with `fingerIndex must be an integer from 1 to 5` (Inference).
+  A missing or non-Vector3 control or point gives the standard argument error.

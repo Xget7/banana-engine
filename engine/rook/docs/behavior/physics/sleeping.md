@@ -74,7 +74,17 @@ A script that sets a body's velocity restarts its mean, so a block set sliding s
 
 A spring wakes the body at its other end only when the body at this end moves faster than Roblox's neighbor thresholds (0.48 and 0.59 studs/s).
 Before, any awake body on a spring kept the other awake, and the two never slept.
-Rook doesn't yet keep an assembly awake for a seated `VehicleSeat` alone.
+
+Rook keeps an assembly awake while it holds a `VehicleSeat` whose `Occupant`
+is a live `Humanoid` (creator-docs rule above, not measured here): each sync
+re-reads occupied `VehicleSeat`s and each 240 Hz step resets their body's
+sleep timer.
+An empty `VehicleSeat` and an occupied plain `Seat` sleep like
+any resting assembly.
+The physics test
+`sleeping::a_seated_vehicle_seat_keeps_its_assembly_awake` covers the seated,
+empty, plain-`Seat` and occupant-removed cases; script-level `Seat:Sit` and
+occupant changes reach it through the DOM's `Occupant` property.
 
 Rapier pushes resting contacts apart once they're deeper than
 `normalized_allowed_linear_error × length_unit`. Rook leaves

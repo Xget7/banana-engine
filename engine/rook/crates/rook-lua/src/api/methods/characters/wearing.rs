@@ -3,7 +3,7 @@
 //! its published asset loads as (docs/behavior/characters/looks.md).
 
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_types::{CFrame, Value, Vector3};
+use rook_types::{CFrame, Value};
 
 use super::accessories;
 use super::worn::{ACCESSORY_SLOTS, Slot};
@@ -276,7 +276,7 @@ const KEPT: [&str; 7] = [
 /// [`KEPT`] properties, scaled as the body is; `old`'s joints, Decals and
 /// everything but its attachments and its values move to `new`, every
 /// reference to `old` follows, and `old` goes.
-fn replace_part(
+pub(super) fn replace_part(
     dom: &mut Dom,
     character: InstanceId,
     old: InstanceId,
@@ -291,18 +291,7 @@ fn replace_part(
             dom.set_property_by_name(new, name, v)?;
         }
     }
-    let factor = super::appearance::current_factor(dom, character, dom.name(old));
-    if let Some(size) = dom.vector3_property(new, "Size") {
-        dom.set_property_by_name(new, "Size", Value::Vector3(Vector3(size * factor)))?;
-    }
-    for child in dom.children(new).to_vec() {
-        if dom.is_a(child, "Attachment")
-            && let Some(mut cf) = dom.cframe_property(child, "CFrame")
-        {
-            cf.position *= factor;
-            dom.set_property_by_name(child, "CFrame", Value::CFrame(cf))?;
-        }
-    }
+    super::appearance::fit_replacement(dom, character, new)?;
     if let Some(at) = dom.cframe_property(old, "CFrame") {
         dom.set_property_by_name(new, "CFrame", Value::CFrame(at))?;
     }
@@ -334,7 +323,7 @@ fn replace_part(
 /// Humanoid:BuildRigFromAttachments builds joints from such pairs), then
 /// put the parts where the joints hold them and fit HipHeight to the new
 /// legs.
-fn rejoin(dom: &mut Dom, character: InstanceId) -> Result<(), DomError> {
+pub(super) fn rejoin(dom: &mut Dom, character: InstanceId) -> Result<(), DomError> {
     for joint in dom.descendants(character) {
         if !dom.is_a(joint, "Motor6D") {
             continue;
@@ -356,6 +345,7 @@ fn rejoin(dom: &mut Dom, character: InstanceId) -> Result<(), DomError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rook_types::Vector3;
 
     fn part(dom: &mut Dom, parent: InstanceId, class: &str, name: &str) -> InstanceId {
         let p = dom.create_by_name(class).unwrap();

@@ -1,0 +1,62 @@
+use crate::tests::*;
+
+/// The deprecated DataModel members and the newer ServerRegion property;
+/// before implementation the four methods reported "not implemented in
+/// Rook yet" and ServerRegion was not a valid member.
+#[test]
+fn data_model_members_and_server_region() {
+    expect(
+        r#"
+        print("message", game:GetMessage(), typeof(game:GetMessage()))
+        print("remote", game:GetRemoteBuildMode(), typeof(game:GetRemoteBuildMode()))
+        print("gear", game:IsGearTypeAllowed(Enum.GearType.MeleeWeapons), typeof(game:IsGearTypeAllowed(Enum.GearType.MeleeWeapons)))
+        print("save", game:SavePlace(), game:SavePlace(Enum.SaveFilter.SaveWorld), game:SavePlace(Enum.SaveFilter.SaveGame), typeof(game:SavePlace()))
+        print("region", game.ServerRegion, typeof(game.ServerRegion), game.ServerRegion == "")
+        print("extra args", game:GetMessage(1), game:GetRemoteBuildMode(1), game:SavePlace(Enum.SaveFilter.SaveAll, "ignored"))
+        "#,
+        0,
+        &[
+            "message  string",
+            "remote false boolean",
+            "gear false boolean",
+            "save false false false boolean",
+            "region  string true",
+            "extra args  false false",
+        ],
+    );
+}
+
+#[test]
+fn data_model_member_argument_and_write_errors() {
+    expect(
+        r#"
+        local function try(label, f)
+            local ok, err = pcall(f)
+            print(label, ok, err)
+        end
+        try("gear missing", function() return game:IsGearTypeAllowed() end)
+        try("gear nil", function() return game:IsGearTypeAllowed(nil) end)
+        try("gear name string", function() return game:IsGearTypeAllowed("MeleeWeapons") end)
+        try("gear bad string", function() return game:IsGearTypeAllowed("NotAGear") end)
+        try("gear wrong enum", function() return game:IsGearTypeAllowed(Enum.Material.Wood) end)
+        try("save wrong enum", function() return game:SavePlace(Enum.Material.Wood) end)
+        try("save name string", function() return game:SavePlace("SaveAll") end)
+        try("save bad string", function() return game:SavePlace("NotAFilter") end)
+        try("save nil", function() return game:SavePlace(nil) end)
+        try("region write", function() game.ServerRegion = "IAD" end)
+        "#,
+        0,
+        &[
+            "gear missing false Argument 1 missing or nil",
+            "gear nil false Argument 1 missing or nil",
+            "gear name string true false",
+            "gear bad string false Unable to cast string to GearType",
+            "gear wrong enum false Unable to cast Material to GearType",
+            "save wrong enum false Unable to cast Material to SaveFilter",
+            "save name string true false",
+            "save bad string false Unable to cast string to SaveFilter",
+            "save nil true false",
+            "region write false Unable to assign property ServerRegion. Property is read only",
+        ],
+    );
+}

@@ -1,6 +1,11 @@
 mod character;
 pub(crate) mod clothing;
 mod decals;
+#[cfg(test)]
+mod editable_image_tests;
+mod editable_images;
+pub(super) use editable_images::EditableImageState;
+pub(crate) use editable_images::is_live_editable_image;
 pub(super) mod materials;
 mod meshes;
 #[cfg(test)]

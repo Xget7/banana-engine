@@ -16,9 +16,14 @@ pub(crate) mod clip;
 pub(crate) mod easing;
 mod loading;
 pub(crate) mod track;
+mod velocities;
 
-pub(crate) use animator::step;
-pub(crate) use loading::{clip_key, loaded, register, request};
+pub(crate) use animator::{step, step_animator};
+pub(crate) use loading::{
+    active_id, animation_id, clip_key, loaded, register, register_active, registered_id, request,
+    retrieve,
+};
+pub(crate) use velocities::apply as apply_joint_velocities;
 
 use std::sync::Arc;
 
@@ -35,6 +40,11 @@ pub(crate) const CORE: u32 = 1000;
 /// The prefix of the ids `KeyframeSequenceProvider:RegisterKeyframeSequence`
 /// hands out (Inference: Roblox's temporary ids read `rbxtemp://`).
 pub(crate) const REGISTERED: &str = "rbxtemp://";
+
+/// The prefix of the ids
+/// `AnimationClipProvider:RegisterActiveAnimationClip` hands out
+/// (Confirmed: creator-docs names the `active://` URL form).
+pub(crate) const ACTIVE: &str = "active://";
 
 /// Where a track's clip comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -60,6 +70,9 @@ pub(crate) struct Animations {
     pub(crate) animators: FxHashMap<InstanceId, Vec<InstanceId>>,
     pub(crate) clips: FxHashMap<ClipKey, ClipState>,
     pub(crate) next_registered: u64,
+    /// The AnimationClip each registered id names, as a private copy
+    /// taken when it was registered.
+    pub(crate) registered: FxHashMap<u64, InstanceId>,
     /// The joints each Animator posed at its last step, which go back to
     /// rest when no track poses them any more.
     pub(crate) posed: FxHashMap<InstanceId, Vec<InstanceId>>,
@@ -102,6 +115,7 @@ impl Animations {
                 self.tracks.remove(&t);
             }
         }
+        self.registered.retain(|_, &mut sequence| sequence != id);
         self.posed.remove(&id);
     }
 }

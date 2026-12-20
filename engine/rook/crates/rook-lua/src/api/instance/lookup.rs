@@ -105,6 +105,10 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
             // rbx-dom's database calls the properties only Roblox's own
             // code reaches (`UserGameSettings.MasterVolume`) not
             // scriptable; the API dump's security says who reaches them.
+            // The pinned 0.744 database also marks documented StarterGui
+            // switches and ServerScriptService.LoadStringEnabled not
+            // scriptable; creator-docs give them None security, ReadWrite,
+            // for scripts.
             let scriptability = match p.scriptability {
                 Scriptability::None
                     if !p.flags.not_scriptable && security != [Security::None; 2] =>
@@ -114,6 +118,9 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
                     } else {
                         Scriptability::ReadWrite
                     }
+                }
+                Scriptability::None if late_scriptable_property(db.class(class).name, p.name) => {
+                    Scriptability::ReadWrite
                 }
                 Scriptability::None => continue,
                 s => s,
@@ -185,7 +192,64 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
                 .or_insert(Member::Callback(cb.name.as_str()));
         }
     }
+    // Documented after Rook's 0.744 API snapshot (release notes 743) and
+    // absent from its member dump, so scripts reach them here.
+    if database().class(class).name == "RunService" {
+        for name in ["BindToAnimationParallel", "BindToSimulationParallel"] {
+            table.entry(name).or_insert(Member::Method {
+                owner: "RunService",
+                name,
+                preferred: None,
+            });
+        }
+    }
+    // Creator Hub documents HapticEffect:GetWaveformKeys(), but Rook's 0.744
+    // member dump omits it, so scripts reach it here.
+    if database().class(class).name == "HapticEffect" {
+        table.entry("GetWaveformKeys").or_insert(Member::Method {
+            owner: "HapticEffect",
+            name: "GetWaveformKeys",
+            preferred: None,
+        });
+    }
+    // Creator Hub documents Motor6D.ChildName and ParentName as scriptable
+    // derived strings (ReadWrite, Security None). The 0.744 reflection
+    // database carries them as NotScriptable ReadOnly; keep every other
+    // denied property as it is and expose just these two.
+    if database().class(class).name == "Motor6D" {
+        for name in ["ChildName", "ParentName"] {
+            if let Some(p) = database().find_property(class, name) {
+                let mut flags = p.flags;
+                flags.read_only = false;
+                flags.not_scriptable = false;
+                table.insert(
+                    name,
+                    Member::Property(PropInfo {
+                        name: p.name,
+                        id: p.id,
+                        enum_id: None,
+                        scriptability: Scriptability::ReadWrite,
+                        flags,
+                        security: [Security::None; 2],
+                    }),
+                );
+            }
+        }
+    }
     table
+}
+
+/// Documented properties the pinned 0.744 database omits as non-scriptable,
+/// though creator-docs list them ReadWrite with no security: three StarterGui
+/// switches and ServerScriptService.LoadStringEnabled.
+fn late_scriptable_property(class: &str, property: &str) -> bool {
+    matches!(
+        (class, property),
+        (
+            "StarterGui",
+            "ClipsDescendantsSupportsRotation" | "RtlTextSupport" | "VirtualCursorMode"
+        ) | ("ServerScriptService", "LoadStringEnabled")
+    )
 }
 
 /// The capitalized property a deprecated lowercase spelling stands for
@@ -305,6 +369,12 @@ pub(crate) fn get_member(
         let name = with_world(lua, |w| w.dom.class_name(id).to_owned());
         return Ok((LuaValue::String(lua.create_string(name)?), false, None));
     }
+    // ServerRegion arrived in version 747, after the pinned 0.744
+    // reflection snapshot. Rook's local DataModel has no datacenter region,
+    // so it reads as the documented empty string.
+    if key == "ServerRegion" && with_world(lua, |w| w.dom.is_a(id, "DataModel")) {
+        return Ok((LuaValue::String(lua.create_string("")?), false, None));
+    }
     let mut found = find_member_in(&c, id, key, Identity::Game);
     // Members CoreScripts reach aren't cached for the class (as a method
     // or a fast read), or game scripts would reach them too.
@@ -320,19 +390,14 @@ pub(crate) fn get_member(
     let mut fast = None;
     let value = match member {
         Some(Member::Property(p)) => {
-            if !allowed(p.security[0], identity) {
-                return Err(ScriptError(format!(
-                    "The current thread cannot read '{key}' (lacking capability {})",
-                    p.security[0].capability()
-                )));
-            }
-            if p.flags.write_only {
-                return Err(ScriptError(format!("{key} is a write-only member")));
-            }
+            check_read(key, p, identity)?;
             if PLACE_READS.contains(&p.name) {
                 let attachment = with_world(lua, |w| w.dom.is_a(id, "Attachment"));
                 let part = with_world(lua, |w| w.dom.parent(id));
                 settle_joints(lua, if attachment { part.unwrap_or(id) } else { id });
+            }
+            if let Some(value) = with_world(lua, |w| w.styles.unstyled(w, id, p.id)) {
+                return Ok((to_lua(lua, &value, p.enum_id)?, false, None));
             }
             let (value, plain) = read(lua, &c, id, p.name, Some((p.id, p.enum_id)))?;
             if plain
@@ -390,6 +455,53 @@ pub(crate) fn get_member(
         }
     }?;
     Ok((value, method, fast))
+}
+
+/// The property `key` names for the calling script, after the same
+/// identity and read checks a property read makes. `None` when `key` is
+/// not a property at all; a denied or write-only property is an error, so
+/// style and query methods cannot read what a script may not.
+pub(crate) fn readable_property(
+    lua: &Lua,
+    id: InstanceId,
+    key: &str,
+) -> ApiResult<Option<(PropertyId, &'static str)>> {
+    let (member, identity) = find_member(lua, id, key, false);
+    let Some(Member::Property(p)) = member else {
+        return Ok(None);
+    };
+    check_read(key, p, identity)?;
+    Ok(Some((p.id, p.name)))
+}
+
+fn check_read(key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
+    if !allowed(p.security[0], identity) {
+        return Err(ScriptError(format!(
+            "The current thread cannot read '{key}' (lacking capability {})",
+            p.security[0].capability()
+        )));
+    }
+    if p.flags.write_only || p.scriptability == Scriptability::Write {
+        return Err(ScriptError(format!("{key} is a write-only member")));
+    }
+    Ok(())
+}
+
+/// Style rules run later, outside the originating script. Never let a
+/// rule use that context to write a protected or read-only property.
+pub(crate) fn style_property(lua: &Lua, id: InstanceId, key: &str) -> Option<&'static str> {
+    let (_, Member::Property(p)) = find_member_in(&ctx(lua), id, key, Identity::Game)? else {
+        return None;
+    };
+    if p.flags.read_only
+        || p.flags.write_only
+        || matches!(p.scriptability, Scriptability::Read | Scriptability::Write)
+        || p.security != [Security::None; 2]
+        || matches!(p.name, "Name" | "Parent")
+    {
+        return None;
+    }
+    Some(p.name)
 }
 
 /// The member a read of `key` reaches when `key` names neither a member
@@ -498,7 +610,12 @@ pub(super) fn fast_read(
                 Some(2),
             ));
         }
-        (w.dom.property(id, pid), enum_id)
+        (
+            w.styles
+                .unstyled(&w, id, pid)
+                .or_else(|| w.dom.property(id, pid)),
+            enum_id,
+        )
     };
     Ok(match value {
         (Some(Value::Ref(Some(r))), _) => (key_of(InstanceId::from_ref(r)).value(), Some(1)),

@@ -10,7 +10,10 @@
 //! higher `Priority` win, then later rules.
 
 mod cascade;
+pub(crate) mod conditions;
+pub(crate) mod query;
 mod selector;
+pub(crate) mod transition;
 
 pub(crate) use cascade::restyle;
 
@@ -20,20 +23,61 @@ use std::sync::LazyLock;
 
 use mlua::{Lua, RegistryKey, Table, Value as LuaValue};
 use rook_dom::{Change, Dom, InstanceId};
-use rook_reflection::ClassId;
+use rook_reflection::{ClassId, PropertyId};
 
 use crate::runtime::ctx::with_world;
 use selector::Chain;
 
 /// The classes whose changes restyle every linked tree, resolved once:
 /// styling looks at every journal entry.
-fn style_classes() -> &'static [ClassId; 4] {
-    static CLASSES: LazyLock<[ClassId; 4]> = LazyLock::new(|| {
+fn style_classes() -> &'static [ClassId; 5] {
+    static CLASSES: LazyLock<[ClassId; 5]> = LazyLock::new(|| {
         let db = rook_reflection::database();
-        ["StyleRule", "StyleSheet", "StyleLink", "StyleDerive"]
-            .map(|name| db.class_by_name(name).expect(name).id)
+        [
+            "StyleRule",
+            "StyleSheet",
+            "StyleLink",
+            "StyleDerive",
+            "StyleQuery",
+        ]
+        .map(|name| db.class_by_name(name).expect(name).id)
     });
     &CLASSES
+}
+
+/// Whether `query`'s conditions are all satisfied by its parent and the
+/// client environment (creator-docs StyleQuery.IsActive). No condition
+/// means active (Inference).
+pub(crate) fn query_active(w: &crate::runtime::world::World, query: InstanceId) -> bool {
+    conditions::query_active(w, query)
+}
+
+/// Whether the `@name` query filter matches `host`: a built-in environment
+/// query, or a live child StyleQuery of that name that is active.
+pub(crate) fn query_matches(
+    w: &crate::runtime::world::World,
+    host: InstanceId,
+    name: &str,
+) -> bool {
+    if let Some(active) = conditions::builtin_active(w, name) {
+        return active;
+    }
+    w.dom.children(host).iter().copied().any(|child| {
+        w.dom.class_name(child) == "StyleQuery"
+            && !w.dom.is_destroyed(child)
+            && w.dom.name(child) == name
+            && conditions::query_active(w, child)
+    })
+}
+
+/// Apply pending StyleSheet changes now, dispatching their signals once.
+/// Public styling methods read the result immediately, before the next
+/// frame's restyle.
+pub(crate) fn restyle_now(lua: &Lua) -> mlua::Result<()> {
+    let start = with_world(lua, |w| w.dom.journal().end());
+    restyle(lua)?;
+    crate::runtime::threads::dispatch(lua, start);
+    Ok(())
 }
 
 #[derive(Debug, Default)]
@@ -51,25 +95,97 @@ pub(crate) struct Styles {
     all: bool,
     /// Subtrees to style again.
     pending: FxHashSet<InstanceId>,
-    /// Properties styles set on each instance, by name.
-    styled: FxHashMap<InstanceId, FxHashSet<String>>,
+    /// Properties styles set on each instance.
+    styled: FxHashMap<InstanceId, FxHashSet<PropertyId>>,
+    /// Properties a script explicitly set, which styling leaves alone.
+    explicit: FxHashMap<InstanceId, FxHashSet<PropertyId>>,
     /// Pseudo-instances made, by what they're under and their class.
     pseudo: FxHashMap<(InstanceId, String), InstanceId>,
+    /// StyleQuery conditions, by query instance.
+    pub(crate) conditions: FxHashMap<InstanceId, conditions::StyleConditions>,
+    /// Each rule's transitions (`SetPropertyTransition`), a Lua table.
+    pub(crate) transitions: FxHashMap<InstanceId, RegistryKey>,
+    /// Interpolations in progress, by styled instance and property.
+    pub(crate) running: FxHashMap<(InstanceId, PropertyId), transition::Running>,
 }
 
 impl Styles {
-    /// A script set `name` on `id`: the property is its own from now on,
-    /// so a rule that stops matching leaves it be rather than resetting
-    /// it (the player list sets its own colors when hovered and left).
-    pub(crate) fn script_wrote(&mut self, id: InstanceId, name: &str) {
+    /// A script set property `property` on `id`: the property is its own
+    /// from now on, so a rule that stops matching leaves it be rather than
+    /// resetting it (the player list sets its own colors when hovered and
+    /// left).
+    pub(crate) fn script_wrote(&mut self, id: InstanceId, property: PropertyId) {
         if let Some(names) = self.styled.get_mut(&id) {
-            names.remove(name);
+            names.remove(&property);
+        }
+        self.running.remove(&(id, property));
+        self.explicit.entry(id).or_default().insert(property);
+    }
+
+    /// `ResetPropertyToDefault`: the property is explicit no more, so
+    /// apply the matching rule directly over the old value. Marking it
+    /// as formerly styled also resets it if no rule matches. This avoids
+    /// an observable intermediate write of the default.
+    pub(crate) fn reset_property(&mut self, id: InstanceId, property: PropertyId) {
+        self.clear_explicit(id, property);
+        self.running.remove(&(id, property));
+        self.styled.entry(id).or_default().insert(property);
+        self.pending.insert(id);
+    }
+
+    pub(crate) fn clear_explicit(&mut self, id: InstanceId, property: PropertyId) {
+        if let Some(names) = self.explicit.get_mut(&id) {
+            names.remove(&property);
         }
     }
 
-    /// Style `id`'s tree again at the next restyle.
-    pub(crate) fn restyle_later(&mut self, id: InstanceId) {
-        self.pending.insert(id);
+    /// The DOM serves layout and rendering with the effective value.
+    /// Ordinary Luau reads of an unmodified styled property see the
+    /// code-instantiated default (creator-docs Instance:GetStyled).
+    pub(crate) fn unstyled(
+        &self,
+        w: &crate::runtime::world::World,
+        id: InstanceId,
+        property: PropertyId,
+    ) -> Option<rook_types::Value> {
+        let fields = self.styled.get(&id)?;
+        let dom = &w.dom;
+        if !fields.contains(&property) {
+            let key = dom.database().property(property).name;
+            let stored = crate::api::properties::stored_property(w, id, key)?;
+            if !fields.contains(&stored) {
+                return None;
+            }
+        }
+        dom.default_value(dom.get(id)?.class, property)
+    }
+
+    /// Whether styling currently sets `property` on `id`.
+    pub(crate) fn is_styled(&self, id: InstanceId, property: PropertyId) -> bool {
+        self.styled
+            .get(&id)
+            .is_some_and(|names| names.contains(&property))
+    }
+
+    /// Whether a script explicitly set `property` on `id`.
+    pub(crate) fn is_explicit(&self, id: InstanceId, property: PropertyId) -> bool {
+        self.explicit
+            .get(&id)
+            .is_some_and(|names| names.contains(&property))
+    }
+
+    /// Whether `property` was explicitly written or loaded onto `id`,
+    /// unlike a value only styling set.
+    pub(crate) fn is_modified(&self, dom: &Dom, id: InstanceId, property: PropertyId) -> bool {
+        (property == dom.parent_property() && dom.parent(id).is_some())
+            || (property == dom.name_property() && dom.name(id) != dom.class_name(id))
+            || self.is_explicit(id, property)
+            || (dom.is_set(id, property) && !self.is_styled(id, property))
+    }
+
+    /// The pseudo-instance of class `class` a rule made under `owner`.
+    pub(crate) fn pseudo_of(&self, owner: InstanceId, class: &str) -> Option<InstanceId> {
+        self.pseudo.get(&(owner, class.to_owned())).copied()
     }
 
     /// Drop what styling keeps about `id`, which is being freed.
@@ -79,8 +195,12 @@ impl Styles {
         self.links.remove(&id);
         self.pending.remove(&id);
         self.styled.remove(&id);
+        self.explicit.remove(&id);
         self.pseudo
             .retain(|(under, _), made| *under != id && *made != id);
+        self.conditions.remove(&id);
+        self.transitions.remove(&id);
+        self.running.retain(|&(instance, _), _| instance != id);
     }
 
     /// Rules changed: style every linked tree again.
@@ -112,10 +232,21 @@ impl Styles {
                 Change::Property { id, .. } | Change::Attribute { id, .. } if is_style(*id) => {
                     self.all = true;
                 }
-                Change::Property { id, property }
-                    if dom.database().property(*property).name == "GuiState" =>
-                {
-                    self.pending.insert(*id);
+                Change::Property { id, property } => {
+                    let name = dom.database().property(*property).name;
+                    if matches!(name, "GuiState" | "Name" | "AbsoluteSize") {
+                        self.pending.insert(*id);
+                    } else if matches!(
+                        name,
+                        "ViewportSize"
+                            | "PreferredInput"
+                            | "PreferredTextSize"
+                            | "ReducedMotion"
+                            | "ViewportDisplaySize"
+                            | "ReducedMotionEnabled"
+                    ) {
+                        self.all = true;
+                    }
                 }
                 Change::TagAdded { id, .. } | Change::TagRemoved { id, .. } => {
                     self.pending.insert(*id);

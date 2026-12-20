@@ -163,7 +163,7 @@ fn track() -> Track {
     let mut dom = Dom::new();
     let a = add(&mut dom, None, "Animator", "Animator");
     let anim = add(&mut dom, None, "Animation", "Animation");
-    Track::new(a, anim, Some(ClipKey::Asset(1)))
+    Track::new(a, anim, String::new(), Some(ClipKey::Asset(1)))
 }
 
 fn clip(dom: &mut Dom, looped: bool) -> Clip {
@@ -373,7 +373,7 @@ fn an_animator_poses_its_rigs_joint_and_puts_it_back_at_rest() {
     a.clips
         .insert(ClipKey::Asset(1), ClipState::Ready(Arc::new(clip)));
     let t = add(&mut dom, None, "AnimationTrack", "Ramp");
-    let mut track = Track::new(animator, animator, Some(ClipKey::Asset(1)));
+    let mut track = Track::new(animator, animator, String::new(), Some(ClipKey::Asset(1)));
     track.play(0.0, 1.0, 1.0);
     a.tracks.insert(t, track);
     a.animators.insert(animator, vec![t]);
@@ -394,7 +394,7 @@ fn a_destroyed_track_stops_posing() {
     a.clips
         .insert(ClipKey::Asset(1), ClipState::Ready(Arc::new(clip)));
     let t = add(&mut dom, None, "AnimationTrack", "Ramp");
-    let mut track = Track::new(animator, animator, Some(ClipKey::Asset(1)));
+    let mut track = Track::new(animator, animator, String::new(), Some(ClipKey::Asset(1)));
     track.play(0.0, 1.0, 1.0);
     a.tracks.insert(t, track);
     a.animators.insert(animator, vec![t]);
@@ -403,4 +403,50 @@ fn a_destroyed_track_stops_posing() {
     step(&mut dom, &mut a, 0.1);
     assert_eq!(transform(&dom, joint), 0.0);
     assert!(a.tracks.is_empty());
+}
+
+#[test]
+fn step_animator_only_steps_its_own_tracks() {
+    let mut dom = Dom::new();
+    let (animator_a, joint_a) = rig(&mut dom);
+    let (animator_b, joint_b) = rig(&mut dom);
+    let s = ramp(&mut dom, true);
+    let mut a = Animations::default();
+    let clip = Clip::read(&dom, s);
+    a.clips
+        .insert(ClipKey::Asset(1), ClipState::Ready(Arc::new(clip)));
+    for (animator, name) in [(animator_a, "A"), (animator_b, "B")] {
+        let t = add(&mut dom, None, "AnimationTrack", name);
+        let mut track = Track::new(animator, animator, String::new(), Some(ClipKey::Asset(1)));
+        track.play(0.0, 1.0, 1.0);
+        a.tracks.insert(t, track);
+        a.animators.insert(animator, vec![t]);
+    }
+    step_animator(&mut dom, &mut a, animator_a, 0.5);
+    assert!((transform(&dom, joint_a) - 5.0).abs() < 1e-5);
+    assert_eq!(transform(&dom, joint_b), 0.0);
+}
+
+#[test]
+fn parameters_read_back_across_playback_and_go_with_a_forgotten_track() {
+    let mut dom = Dom::new();
+    let (animator, _) = rig(&mut dom);
+    let animation = add(&mut dom, None, "Animation", "Animation");
+    let t = add(&mut dom, None, "AnimationTrack", "Track");
+    let mut track = Track::new(animator, animation, String::new(), None);
+    assert_eq!(track.parameter("Speed"), None);
+    track.set_parameter("Speed".into(), Some(Value::Float64(2.0)));
+    track.set_parameter("Flag".into(), Some(Value::Bool(true)));
+    track.play(0.0, 1.0, 1.0);
+    track.stop(0.0);
+    track.play(0.0, 1.0, -1.0);
+    assert_eq!(track.parameter("Speed"), Some(&Value::Float64(2.0)));
+    assert_eq!(track.parameter("Flag"), Some(&Value::Bool(true)));
+    track.set_parameter("Speed".into(), None);
+    assert_eq!(track.parameter("Speed"), None);
+    track.set_parameter("Kept".into(), Some(Value::String("x".into())));
+    let mut a = Animations::default();
+    a.tracks.insert(t, track);
+    a.forget(t);
+    assert!(a.tracks.is_empty(), "a freed track takes its parameters");
 }

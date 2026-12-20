@@ -14,7 +14,8 @@ screenshots of the same scene differ only along edges (JPEG and rounding).
 
 Code: `rook-gui`'s `draw/objects/image.rs` (the pieces each `ScaleType` makes) and
 `images.rs` (which images are loaded); `rook-scene`'s `gui.rs` loads them
-with the scene's other files; the renderer draws them through
+with the scene's other files and `look/editable_images.rs` supplies local
+EditableImage pixels under stable hashes; the renderer draws them through
 `renderer/gui/images.rs` and `shaders/gui/gui_paint.wgsl`.
 
 ## Loading
@@ -24,11 +25,23 @@ with the scene's other files; the renderer draws them through
   as decals' do (the install's `rbxasset://` files, asset delivery,
   content folders); until one arrives, or if it fails, the object draws
   only its background.
+- `ImageContent` on ImageLabel and ImageButton, and an ImageButton's
+  `HoverImageContent` and `PressedImageContent`, may hold
+  `Content.fromObject(editableImage)` instead of a URI.
+  The image draws from the EditableImage's live RGBA pixels through the same
+  stable per-instance image hash and replacement upload path as Decal
+  EditableImage content.
+  Same-size pixel edits replace the GPU image under its hash without
+  redrawing the GUI quads; an image size change repaints the GUI object.
+  Replacing or clearing the content unlinks the old image, and destroying the
+  EditableImage redraws the object without it.
 - `IsLoaded` turns true once the image has loaded (an ImageLabel in
   StarterGui read true in edit mode). Rook loads the images of every
   ImageLabel and ImageButton a client lays out, shown or not, so scripts
   waiting on `IsLoaded` to show one don't wait forever; a server loads
   none, and its `IsLoaded` stays false (Inference).
+  For live EditableImage object content `IsLoaded` reads true and turns
+  false when the image is destroyed or unbound (Inference).
 - Defaults from `Instance.new`: `ImageColor3` white, `ImageTransparency`
   0, ScaleType Stretch, `SliceCenter` (0, 0, 0, 0), `SliceScale` 1,
   `TileSize` {1, 0}, {1, 0}, `ImageRectOffset` and `ImageRectSize`
@@ -80,3 +93,18 @@ stretched along them and the middle stretched both ways.
   (30 / 32), leaving no middle row; in 24 × 110, 12.
 - A `SliceScale` of 0 fills the object with the bottom right corner
   (Observed; negative scales are taken the same way, Inference).
+
+## EditableImage limits
+
+EditableImage content works for ImageLabel and ImageButton image properties
+on the screen GUI path.
+ScrollingFrame bar images, GUI styles and the cursor image still load only
+from URIs.
+Every laid-out ImageLabel or ImageButton counts as a user of all three local
+image properties even while only one is shown, so edits to a live referenced
+image are converted and queued once per generation even if that state is not
+currently drawn.
+Whole-image RGBA and mip conversion, stable hashes, replacement timing and
+`IsLoaded` for object content are Rook choices and are not Studio verified.
+Headless renderer tests cover screen ImageLabels and ImageButtons; world GUI
+labels and buttons use the same draw path but are not separately tested.

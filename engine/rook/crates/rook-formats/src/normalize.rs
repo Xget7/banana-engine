@@ -1,0 +1,204 @@
+//! Canonical values across the decoders and encoders.
+//!
+//! `rbx_binary` and `rbx_xml` are written around their own reflection database
+//! and DOM conventions, which differ from Rook's at a few edges:
+//!
+//! * A `BasePart.Color` property in a file is stored as `Color3uint8`, and both
+//!   decoders leave that `Color3uint8` value in the tree instead of converting
+//!   it to the canonical `Color3` property type.
+//! * Unknown classes have no reflection descriptors, so their serialized
+//!   `AttributesSerialize` and `Tags` string properties come back as
+//!   `BinaryString`, and a `Variant::Attributes` property on an unknown class
+//!   cannot be encoded by `rbx_binary` at all.
+//! * `rbx_xml` gives an out-of-tree `Ref` a fresh referent id instead of nil.
+//!
+//! These are normalized on the way in and out so a loaded tree uses Rook's
+//! canonical property types and a saved file carries the same references and
+//! attributes Studio reads.
+
+use rbx_dom_weak::{Instance, InstanceBuilder, Ustr, UstrMap, WeakDom};
+use rbx_types::{Attributes, BinaryString, ContentType, Ref, Tags, Variant, VariantType};
+
+use crate::{Format, SaveError};
+
+type PropertyEdits = (Vec<Ustr>, Vec<(Ustr, Variant)>);
+
+/// Canonicalize a tree produced by either decoder.
+pub(crate) fn after_load(dom: &mut WeakDom) {
+    let db = rook_reflection::database();
+    let refs: Vec<Ref> = dom.descendants().map(Instance::referent).collect();
+    for referent in refs {
+        let Some(instance) = dom.get_by_ref(referent) else {
+            continue;
+        };
+        let class = db.class_by_name(instance.class.as_str());
+
+        let mut color_properties = Vec::new();
+        if let Some(class) = class {
+            for (name, value) in &instance.properties {
+                if matches!(value, Variant::Color3uint8(_))
+                    && let Some(property) = db.find_canonical_property(class.id, name.as_str())
+                    && matches!(
+                        property.ty,
+                        rook_reflection::PropertyType::Value(VariantType::Color3)
+                    )
+                {
+                    color_properties.push(*name);
+                }
+            }
+        }
+        let attributes_key: Ustr = "AttributesSerialize".into();
+        let tags_key: Ustr = "Tags".into();
+        let loaded_attributes = if class.is_none() {
+            match instance.properties.get(&attributes_key) {
+                Some(Variant::BinaryString(bytes)) => {
+                    let bytes: &[u8] = bytes.as_ref();
+                    Attributes::from_reader(bytes).ok()
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let loaded_tags = if class.is_none() {
+            match instance.properties.get(&tags_key) {
+                Some(Variant::BinaryString(bytes)) => {
+                    let bytes: &[u8] = bytes.as_ref();
+                    Tags::decode(bytes).ok()
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
+
+        if color_properties.is_empty() && loaded_attributes.is_none() && loaded_tags.is_none() {
+            continue;
+        }
+        let Some(instance) = dom.get_by_ref_mut(referent) else {
+            continue;
+        };
+        for name in color_properties {
+            if let Some(value) = instance.properties.get_mut(&name)
+                && let Variant::Color3uint8(color) = *value
+            {
+                *value = Variant::Color3(color.into());
+            }
+        }
+        if let Some(attributes) = loaded_attributes {
+            instance.properties.remove(&attributes_key);
+            instance
+                .properties
+                .insert("Attributes".into(), Variant::Attributes(attributes));
+        }
+        if let Some(tags) = loaded_tags {
+            instance.properties.insert(tags_key, Variant::Tags(tags));
+        }
+    }
+}
+
+/// A copy of `dom` ready for an encoder, when its properties need adaptation:
+/// out-of-tree references become nil, and `Attributes` values the binary
+/// encoder cannot stand in for become their serialized string. Returns `None`
+/// when the tree can be encoded as is.
+pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Option<WeakDom>, SaveError> {
+    let reachable: rustc_hash::FxHashSet<Ref> = dom.descendants().map(Instance::referent).collect();
+    let db = rook_reflection::database();
+    let mut edits: rustc_hash::FxHashMap<Ref, PropertyEdits> = rustc_hash::FxHashMap::default();
+
+    for instance in dom.descendants() {
+        let class = db.class_by_name(instance.class.as_str());
+        let mut removed = Vec::new();
+        let mut changed = Vec::new();
+        for (name, value) in &instance.properties {
+            let known_attributes = class.is_some_and(|class| {
+                let Some(property) = db.find_canonical_property(class.id, name.as_str()) else {
+                    return false;
+                };
+                matches!(
+                    property.ty,
+                    rook_reflection::PropertyType::Value(VariantType::Attributes)
+                ) && !matches!(
+                    property.kind,
+                    rook_reflection::PropertyKind::Canonical(
+                        rook_reflection::Serialization::DoesNotSerialize
+                    )
+                )
+            });
+            if format == Format::Xml
+                && matches!(
+                    value,
+                    Variant::Content(content)
+                        if matches!(content.value(), ContentType::Object(_))
+                )
+            {
+                return Err(SaveError::Xml(format!(
+                    "Content object reference on {}.{} cannot be stored in XML",
+                    instance.class, name
+                )));
+            }
+            match value {
+                Variant::Ref(target) if target.is_some() && !reachable.contains(target) => {
+                    changed.push((*name, Variant::Ref(Ref::none())));
+                }
+                Variant::Attributes(attributes) if !known_attributes => {
+                    let mut buffer = Vec::new();
+                    attributes.to_writer(&mut buffer).map_err(|error| {
+                        let message = format!(
+                            "Attributes on {}.{} could not be encoded: {error}",
+                            instance.class, name
+                        );
+                        match format {
+                            Format::Binary => SaveError::Binary(message),
+                            Format::Xml => SaveError::Xml(message),
+                        }
+                    })?;
+                    if class.is_none() && name.as_str() == "Attributes" {
+                        removed.push(*name);
+                        changed.push((
+                            "AttributesSerialize".into(),
+                            Variant::BinaryString(BinaryString::from(buffer)),
+                        ));
+                    } else {
+                        changed.push((*name, Variant::BinaryString(BinaryString::from(buffer))));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !removed.is_empty() || !changed.is_empty() {
+            edits.insert(instance.referent(), (removed, changed));
+        }
+    }
+    if edits.is_empty() {
+        return Ok(None);
+    }
+
+    let mut copy = WeakDom::new(clone_builder(dom, dom.root_ref()));
+    for instance in dom.descendants() {
+        let mut properties: UstrMap<Variant> = instance.properties.clone();
+        if let Some((removed, changed)) = edits.get(&instance.referent()) {
+            for name in removed {
+                properties.remove(name);
+            }
+            for (name, value) in changed {
+                properties.insert(*name, value.clone());
+            }
+        }
+        copy.get_by_ref_mut(instance.referent())
+            .expect("cloned instance exists")
+            .properties = properties;
+    }
+    Ok(Some(copy))
+}
+
+fn clone_builder(dom: &WeakDom, referent: Ref) -> InstanceBuilder {
+    let instance = dom.get_by_ref(referent).expect("referent exists");
+    let mut builder = InstanceBuilder::new(instance.class)
+        .with_referent(referent)
+        .with_name(instance.name.clone());
+    for &child in instance.children() {
+        builder.add_child(clone_builder(dom, child));
+    }
+    builder
+}

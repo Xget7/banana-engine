@@ -3,17 +3,35 @@
 use crate::api::methods::{RawMethod, first, mutate};
 
 mod assemblies;
+mod attachments;
 mod collision_groups;
+mod constraints;
+mod geometry_service;
+pub(crate) mod joints_service;
+mod mesh_part;
 pub(crate) mod models;
+mod movers;
+mod parts;
 mod queries;
+pub(crate) mod sensors;
+mod workspace;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             models::native,
+            movers::native,
+            attachments::native,
             assemblies::native,
             collision_groups::native,
+            constraints::native,
+            geometry_service::native,
+            joints_service::native,
+            mesh_part::native,
             queries::native,
+            sensors::native,
+            parts::native,
+            workspace::native,
         ],
         owner,
         name,

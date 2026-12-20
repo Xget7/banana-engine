@@ -1,4 +1,4 @@
-//! EncodingService: Base64 and Zstandard over buffers (creator-docs
+//! EncodingService: Base64, hashing and Zstandard over buffers (creator-docs
 //! EncodingService), with the errors measured in Studio 0.748. Every method
 //! takes a `buffer` and gives a new one. Zstd is the only
 //! `CompressionAlgorithm`, so the algorithm argument is checked and not
@@ -9,7 +9,7 @@ use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 
 use super::RawMethod;
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, format_number};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -17,6 +17,8 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("EncodingService", "Base64Encode") => base64_encode,
         ("EncodingService", "Base64Decode") => base64_decode,
         ("EncodingService", "CompressBuffer") => compress,
+        ("EncodingService", "ComputeBufferHash") => compute_buffer_hash,
+        ("EncodingService", "ComputeStringHash") => compute_string_hash,
         ("EncodingService", "DecompressBuffer") => decompress,
         ("EncodingService", "GetDecompressedBufferSize") => decompressed_size,
         _ => return None,
@@ -49,6 +51,57 @@ fn base64_decode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     ret_buffer(lua, &data)
 }
 
+fn text(a: &Args, i: usize) -> ApiResult<Vec<u8>> {
+    match a.get(i) {
+        LuaValue::Nil => Err(a.missing(i)),
+        LuaValue::String(s) => Ok(s.as_bytes().to_vec()),
+        LuaValue::Integer(n) => Ok(n.to_string().into_bytes()),
+        LuaValue::Number(n) => Ok(format_number(*n).into_bytes()),
+        _ => Err(a.wrong(i, "string")),
+    }
+}
+
+fn hash_algorithm(lua: &Lua, a: &Args) -> ApiResult<&'static str> {
+    let value = a.enum_value(lua, 1, "HashAlgorithm")?;
+    rook_reflection::database()
+        .enum_by_name("HashAlgorithm")
+        .and_then(|e| e.item_name(value))
+        .ok_or_else(|| a.cast_error(1, "HashAlgorithm"))
+}
+
+fn digest(algorithm: &str, input: &[u8]) -> Vec<u8> {
+    match algorithm {
+        "Blake2b" => {
+            use blake2::digest::Digest as _;
+            blake2::Blake2b256::digest(input).as_slice().to_vec()
+        }
+        "Blake3" => blake3::hash(input).as_bytes().to_vec(),
+        "Md5" => md5::compute(input).0.to_vec(),
+        "Sha1" => {
+            use sha1::Digest as _;
+            sha1::Sha1::digest(input).as_slice().to_vec()
+        }
+        "Sha256" => {
+            use sha2::Digest as _;
+            sha2::Sha256::digest(input).as_slice().to_vec()
+        }
+        _ => unreachable!("hash_algorithm returns a HashAlgorithm item"),
+    }
+}
+
+fn compute_buffer_hash(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let input = bytes(a, 0)?;
+    let algorithm = hash_algorithm(lua, a)?;
+    ret_buffer(lua, &digest(algorithm, &input))
+}
+
+fn compute_string_hash(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let input = text(a, 0)?;
+    let algorithm = hash_algorithm(lua, a)?;
+    let hash = digest(algorithm, &input);
+    Outcome::ret(lua, LuaValue::String(lua.create_string(&hash)?))
+}
+
 /// The `CompressionAlgorithm` argument, which must be given (measured:
 /// `Argument 2 missing or nil`, `Unable to cast string to
 /// CompressionAlgorithm`).
@@ -67,7 +120,21 @@ fn inflate(input: &[u8]) -> Option<Vec<u8>> {
     if input.is_empty() {
         return None;
     }
-    let decoder = zstd::stream::read::Decoder::new(input).ok()?;
+    // The header's size is checked before any output is produced, so a frame
+    // that claims to be larger than the 1 GiB limit fails without decoding.
+    if matches!(
+        zstd::zstd_safe::get_frame_content_size(input),
+        Ok(Some(size)) if size > MAX_BUFFER
+    ) {
+        return None;
+    }
+    // Cap the window at the output limit too: a frame may declare a huge
+    // window while its output stays small, and the decoder allocates it.
+    let mut context = zstd::zstd_safe::DCtx::create();
+    context
+        .set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(30))
+        .ok()?;
+    let decoder = zstd::stream::read::Decoder::with_context(input, &mut context);
     let mut out = Vec::new();
     decoder.take(MAX_BUFFER + 1).read_to_end(&mut out).ok()?;
     (out.len() as u64 <= MAX_BUFFER).then_some(out)
@@ -101,15 +168,16 @@ fn decompress(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 /// The size the frame header records, or nil for input that isn't a zstd
-/// frame or is empty (measured). Inference: a frame that doesn't record
-/// its size is decompressed to measure it, and one that fails to is nil.
+/// frame, is empty (measured) or records a size past [`MAX_BUFFER`], which
+/// creator-docs calls invalid. Inference: a frame that doesn't record its
+/// size is decompressed to measure it, and one that fails to is nil.
 fn decompressed_size(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let input = bytes(a, 0)?;
     algorithm(lua, a)?;
     let size = match zstd::zstd_safe::get_frame_content_size(&input) {
-        Ok(Some(n)) => Some(n as f64),
+        Ok(Some(n)) if n <= MAX_BUFFER => Some(n as f64),
         Ok(None) => inflate(&input).map(|d| d.len() as f64),
-        Err(_) => None,
+        _ => None,
     };
     Outcome::ret(lua, size)
 }

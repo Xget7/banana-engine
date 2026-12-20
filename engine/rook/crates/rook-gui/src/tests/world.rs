@@ -1,5 +1,5 @@
 use glam::Vec3;
-use rook_types::{CFrame, Color3, WorldCanvases, WorldPlace};
+use rook_types::{CFrame, Color3, Paint, WorldCanvases, WorldPlace};
 
 use super::*;
 
@@ -347,4 +347,22 @@ fn tags_follow_humanoids_in_and_out_of_the_workspace() {
     gui.sync(&mut dom);
     gui.sync_overheads(&mut dom, clear);
     assert!(gui.overheads.shown.is_empty());
+}
+
+#[test]
+fn label_canvases_draw_glyphs() {
+    let Some(config) = font_content() else {
+        return;
+    };
+    let mut gui = Gui::default();
+    gui.set_content(std::sync::Arc::new(rook_content::Resolver::new(config)));
+    let canvas = gui.label_canvas("Hi", 12.0, [1.0, 0.0, 0.0], 0.0);
+    assert!(canvas.size.x > 0.0 && canvas.size.y > 0.0);
+    let glyphs: Vec<_> = (canvas.quads.iter())
+        .filter(|q| matches!(q.paint, Paint::Glyph(_) | Paint::Outline(..)))
+        .collect();
+    assert_eq!(glyphs.len(), 2, "one quad for each letter");
+    assert!(glyphs.iter().all(|q| q.color == [1.0, 0.0, 0.0, 1.0]));
+    let empty = gui.label_canvas("", 12.0, [1.0, 0.0, 0.0], 0.0);
+    assert!(empty.quads.is_empty());
 }

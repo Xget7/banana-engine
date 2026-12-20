@@ -232,7 +232,12 @@ enum ConformanceAction {
     /// Run every case in a Studio playtest and save the results as expectations.
     Record,
     /// Run every case in Rook and compare with the expectations.
-    Run,
+    Run {
+        /// Run cases without an expectation and save their output under
+        /// `observed/` (never as an expectation).
+        #[arg(long)]
+        observe: bool,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -351,7 +356,9 @@ fn command(command: Command) -> anyhow::Result<()> {
             filter,
         } => match action {
             ConformanceAction::Record => conformance::record(&dir, filter.as_deref()),
-            ConformanceAction::Run => conformance::run(&dir, filter.as_deref()),
+            ConformanceAction::Run { observe } => {
+                conformance::run(&dir, filter.as_deref(), observe)
+            }
         },
         Command::PinContent => pin_content::pin(Path::new("crates/rook-content/data/kept.txt")),
         Command::Drift => drift::run(),

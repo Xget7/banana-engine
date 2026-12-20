@@ -22,6 +22,7 @@ pub(crate) fn job_label(lua: &Lua, job: &Job) -> String {
             ..
         } => thread_label(lua, thread),
         Job::Call { func, .. }
+        | Job::ActorMessage { func, .. }
         | Job::Fire {
             handler: Handler::Call(func),
             ..
@@ -56,7 +57,17 @@ fn thread_label(lua: &Lua, thread: &Thread) -> String {
 /// Run one scheduled job.
 pub(crate) fn run_job(lua: &Lua, job: Job) {
     match job {
-        Job::Resume { thread, args, wait } => {
+        Job::Resume {
+            thread,
+            args,
+            wait,
+            epoch,
+        } => {
+            // A thread resumed another way since this timer was made:
+            // its wait is over, so this is not a second resumption.
+            if !claim_epoch(lua, &thread, epoch) {
+                return;
+            }
             let now = with_world(lua, |w| w.scheduler.now());
             match wait {
                 WaitKind::Legacy { since } => resume(lua, &thread, (now - since, now)),
@@ -87,6 +98,19 @@ pub(crate) fn run_job(lua: &Lua, job: Job) {
             let _ = crate::runtime::removal::destroy(lua, id);
         }
         Job::Fire { handler, args, .. } => run_handler(lua, handler, args),
+        Job::ActorMessage {
+            connection,
+            func,
+            args,
+        } => {
+            if with_world(lua, |w| w.signals.is_connected(connection))
+                && let Err(e) = spawn(lua, func, MultiValue::from_vec(args))
+            {
+                with_world(lua, |w| {
+                    w.push_log(MessageType::Error, lua_error_message(&e))
+                });
+            }
+        }
     }
 }
 

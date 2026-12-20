@@ -232,3 +232,347 @@ fn a_shown_modal_button_frees_the_mouse() {
     session.run_for(0.05);
     assert_eq!(lock(&session), crate::MouseLock::Free);
 }
+
+/// Touch buttons are created only when TouchEnabled is on; SetImage,
+/// SetTitle, SetDescription and SetPosition update the button and the
+/// binding info; UnbindAction destroys the button.
+#[test]
+fn context_action_customizes_touch_buttons() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Touch",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local uis = game:GetService("UserInputService")
+        while not uis.TouchEnabled do task.wait() end
+        local function show(tag)
+            local t = cas:GetBoundActionInfo("act")
+            print(tag, t.description, t.title, t.image, t.createTouchButton,
+                t.priorityLevel, t.stackOrder ~= nil, #t.inputTypes)
+        end
+        cas:BindAction("act", function() end, true, Enum.KeyCode.F)
+        show("before")
+        local button = cas:GetButton("act")
+        print("button", button and button.ClassName,
+            button and button.Parent and button.Parent.Name,
+            button and button.Parent and button.Parent.Parent
+                and button.Parent.Parent.Name)
+        cas:SetPosition("act", UDim2.new(0, 10, 0, 20))
+        print("position", button.Position.X.Scale, button.Position.X.Offset,
+            button.Position.Y.Scale, button.Position.Y.Offset)
+        cas:SetImage("act", "rbxassetid://123")
+        cas:SetTitle("act", "Use")
+        cas:SetDescription("act", "Do it")
+        show("after")
+        local image = button:FindFirstChildWhichIsA("ImageLabel")
+        local label = button:FindFirstChildWhichIsA("TextLabel")
+        print("props", image and image.Image, label and label.Text)
+        cas:UnbindAction("act")
+        print("gone", cas:GetButton("act"),
+            cas:GetBoundActionInfo("act").title,
+            cas:GetBoundActionInfo("act").description)
+        cas:SetImage("none", "x")
+        cas:SetTitle("none", "x")
+        cas:SetDescription("none", "x")
+        cas:SetPosition("none", UDim2.new())
+        print("unbound ok")
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Toucher", 1).unwrap();
+    session.run_for(0.02);
+    let uis = session
+        .client(index)
+        .unwrap()
+        .runtime()
+        .world()
+        .dom
+        .find_service("UserInputService")
+        .unwrap();
+    session
+        .client_mut(index)
+        .unwrap()
+        .set_property(uis, "TouchEnabled", Value::Bool(true));
+    session.run_for(0.1);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "before nil nil nil true 2000 true 1",
+            "button ImageButton ContextButtonFrame ContextActionGui",
+            "position 0 10 0 20",
+            "after Do it Use rbxassetid://123 true 2000 true 1",
+            "props rbxassetid://123 Use",
+            "gone nil nil nil",
+            "unbound ok",
+        ]
+    );
+}
+
+/// Only seven touch buttons exist at once; unbinding frees a slot for the
+/// next action.
+#[test]
+fn context_action_touch_buttons_are_capped_at_seven() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Many",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local uis = game:GetService("UserInputService")
+        while not uis.TouchEnabled do task.wait() end
+        for i = 1, 9 do
+            cas:BindAction("a" .. i, function() end, true, Enum.KeyCode.F)
+        end
+        local count = 0
+        for i = 1, 9 do
+            if cas:GetButton("a" .. i) then count += 1 end
+        end
+        print("count", count, #cas:GetButton("a1").Parent:GetChildren())
+        cas:UnbindAction("a1")
+        cas:BindAction("b", function() end, true, Enum.KeyCode.G)
+        print("reused", cas:GetButton("b") ~= nil, cas:GetButton("a1"),
+            #cas:GetButton("a2").Parent:GetChildren())
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Toucher", 1).unwrap();
+    session.run_for(0.02);
+    let uis = session
+        .client(index)
+        .unwrap()
+        .runtime()
+        .world()
+        .dom
+        .find_service("UserInputService")
+        .unwrap();
+    session
+        .client_mut(index)
+        .unwrap()
+        .set_property(uis, "TouchEnabled", Value::Bool(true));
+    session.run_for(0.1);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["count 7 7", "reused true nil 7"]
+    );
+}
+
+/// Invalid arguments to the customization methods fail with the usual
+/// argument errors.
+#[test]
+fn context_action_customization_rejects_invalid_arguments() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Bad",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local function check(label, f)
+            local ok, err = pcall(f)
+            print(label, ok, err)
+        end
+        check("desc-missing", function() cas:SetDescription(nil, "d") end)
+        check("desc-type", function() cas:SetDescription("a", true) end)
+        check("img-type", function() cas:SetImage("a", {}) end)
+        check("title-type", function() cas:SetTitle(true, "t") end)
+        check("pos-type", function() cas:SetPosition("a", "p") end)
+        check("button-missing", function() return cas:GetButton() end)
+        check("button-type", function() return cas:GetButton({}) end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Toucher", 1).unwrap();
+    session.run_for(0.1);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "desc-missing false Argument 1 missing or nil",
+            "desc-type false invalid argument #2 to 'SetDescription' (string expected, got boolean)",
+            "img-type false invalid argument #2 to 'SetImage' (string expected, got table)",
+            "title-type false invalid argument #1 to 'SetTitle' (string expected, got boolean)",
+            "pos-type false invalid argument #2 to 'SetPosition' (UDim2 expected, got string)",
+            "button-missing false Argument 1 missing or nil",
+            "button-type false invalid argument #1 to 'GetButton' (string expected, got table)",
+        ]
+    );
+}
+
+/// GetCurrentLocalToolIcon is the equipped Tool's TextureId on the client,
+/// nil before a Tool is held or after it is unequipped, and nil on the
+/// server (no LocalPlayer).
+#[test]
+fn context_action_reports_the_local_tools_icon() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    let pack = service(&server, "StarterPack");
+    let tool = add_under(&server, pack, "Tool", "Sword", "");
+    add_under(&server, tool, "Part", "Handle", "");
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Icons",
+        r#"print("server", game:GetService("ContextActionService"):GetCurrentLocalToolIcon())"#,
+    );
+    let starter = service(&server, "StarterPlayer");
+    let scripts = add_under(
+        &server,
+        starter,
+        "StarterPlayerScripts",
+        "StarterPlayerScripts",
+        "",
+    );
+    add_under(
+        &server,
+        scripts,
+        "LocalScript",
+        "Icons",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local player = game:GetService("Players").LocalPlayer
+        local character = player.Character or player.CharacterAdded:Wait()
+        local backpack = player:WaitForChild("Backpack")
+        local tool = backpack:WaitForChild("Sword")
+        tool.TextureId = "rbxassetid://456"
+        print("initial", cas:GetCurrentLocalToolIcon())
+        tool.Parent = character
+        task.wait(0.1)
+        print("held", cas:GetCurrentLocalToolIcon())
+        tool.Parent = backpack
+        task.wait(0.1)
+        print("unequipped", cas:GetCurrentLocalToolIcon())
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Holder", 1).unwrap();
+    session.run_for(0.5);
+    assert_eq!(lines(session.server()), ["server nil"]);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["initial nil", "held rbxassetid://456", "unequipped nil"]
+    );
+}
+
+/// Unbinding an action while its input is held sends it Cancel with a
+/// fresh Unknown/None InputObject, then stops delivering the release.
+/// Binding another action over a held input cancels the one in progress.
+#[test]
+fn context_action_cancels_in_progress_bindings() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Watch",
+        r#"
+        local cas = game:GetService("ContextActionService")
+        local function watch(tag)
+            return function(name, state, input)
+                print(tag, name, state.Name, input.UserInputType.Name,
+                    input.KeyCode.Name, input.Position.Z)
+            end
+        end
+        cas:BindAction("a", watch("a"), false, Enum.KeyCode.E)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Watcher", 1).unwrap();
+    session.run_for(0.1);
+    session.input(
+        index,
+        InputEvent::Key {
+            code: "E".into(),
+            down: true,
+        },
+    );
+    session.run_for(0.02);
+    session
+        .client(index)
+        .unwrap()
+        .run_extra_script(r#"game:GetService("ContextActionService"):UnbindAction("a")"#)
+        .unwrap();
+    session.run_for(0.02);
+    session.input(
+        index,
+        InputEvent::Key {
+            code: "E".into(),
+            down: false,
+        },
+    );
+    session.run_for(0.05);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["a a Begin Keyboard E 0", "a a Cancel None None 0"]
+    );
+
+    // Bound over while held: the old binding is cancelled, the new one
+    // hears the release.
+    session
+        .client(index)
+        .unwrap()
+        .run_extra_script(
+            r#"
+            local cas = game:GetService("ContextActionService")
+            cas:BindAction("b", function(name, state, input)
+                print("b", name, state.Name, input.UserInputType.Name,
+                    input.KeyCode.Name, input.Position.Z)
+            end, false, Enum.KeyCode.E)
+            "#,
+        )
+        .unwrap();
+    session.input(
+        index,
+        InputEvent::Key {
+            code: "E".into(),
+            down: true,
+        },
+    );
+    session.run_for(0.02);
+    session
+        .client(index)
+        .unwrap()
+        .run_extra_script(
+            r#"
+            game:GetService("ContextActionService"):BindAction("c", function(name, state, input)
+                print("c", name, state.Name, input.UserInputType.Name,
+                    input.KeyCode.Name, input.Position.Z)
+            end, false, Enum.KeyCode.E)
+            "#,
+        )
+        .unwrap();
+    session.run_for(0.02);
+    session.input(
+        index,
+        InputEvent::Key {
+            code: "E".into(),
+            down: false,
+        },
+    );
+    session.run_for(0.05);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "b b Begin Keyboard E 0",
+            "b b Cancel None None 0",
+            "c c End Keyboard E 0",
+        ]
+    );
+}

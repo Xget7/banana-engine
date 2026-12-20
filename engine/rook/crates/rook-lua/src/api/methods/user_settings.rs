@@ -7,16 +7,21 @@ use rook_types::Value;
 
 use super::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
+
+const ONBOARDINGS: &[&str] = &["DynamicThumbstick"];
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("UserGameSettings", "InFullScreen") => in_full_screen,
+        ("UserGameSettings", "InStudioMode") => in_studio_mode,
         ("UserGameSettings", "GetCameraYInvertValue") => camera_y_invert_value,
+        ("UserGameSettings", "GetOnboardingCompleted") => get_onboarding_completed,
         ("UserGameSettings", "SetCameraYInvertVisible") => camera_y_invert_visible,
         ("UserGameSettings", "SetGamepadCameraSensitivityVisible") => gamepad_sensitivity_visible,
+        ("UserGameSettings", "SetOnboardingCompleted") => set_onboarding_completed,
         ("GuiService", "ToggleFullscreen") => toggle_fullscreen,
         ("SoundService", "GetOutputDevices") => get_output_devices,
         ("SoundService", "SetOutputDevice") => set_output_device,
@@ -32,6 +37,50 @@ fn flag(lua: &Lua, this: InstanceId, name: &str) -> bool {
 /// window as `Fullscreen` says, so the setting is the answer.
 fn in_full_screen(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, flag(lua, this, "Fullscreen"))
+}
+
+fn in_studio_mode(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, false)
+}
+
+fn onboarding(id: &str) -> ApiResult<()> {
+    if ONBOARDINGS.contains(&id) {
+        Ok(())
+    } else {
+        Err(ScriptError(format!("{id} is not a valid onboarding ID")))
+    }
+}
+
+fn completed(dom: &rook_dom::Dom, game: InstanceId) -> Vec<String> {
+    dom.string_property(game, "OnboardingsCompleted")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn get_onboarding_completed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let id = a.string(0)?;
+    onboarding(&id)?;
+    let done = with_world(lua, |w| completed(&w.dom, this).iter().any(|e| e == &id));
+    Outcome::ret(lua, done)
+}
+
+fn set_onboarding_completed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let id = a.string(0)?;
+    onboarding(&id)?;
+    mutate(lua, |w| {
+        let mut done = completed(&w.dom, this);
+        if done.iter().any(|e| e == &id) {
+            return Ok(());
+        }
+        done.push(id);
+        w.dom
+            .set_property_by_name(this, "OnboardingsCompleted", Value::String(done.join(",")))
+    })?;
+    Outcome::ret(lua, ())
 }
 
 /// What the camera scripts multiply vertical turning by: -1 when the

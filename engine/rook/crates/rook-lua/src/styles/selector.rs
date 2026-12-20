@@ -13,6 +13,7 @@ pub(crate) struct Compound {
     pub(crate) name: Option<String>,
     pub(crate) tags: Vec<String>,
     pub(crate) states: Vec<String>,
+    pub(crate) queries: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -96,7 +97,7 @@ fn compound(word: &str) -> Option<Compound> {
             '.' => c.tags.push(value),
             '#' => c.name = Some(value),
             ':' => c.states.push(value),
-            // TODO: `@` queries; a chain using one matches nothing.
+            '@' => c.queries.push(value),
             _ => return None,
         }
         rest = after;
@@ -104,7 +105,12 @@ fn compound(word: &str) -> Option<Compound> {
     Some(c)
 }
 
-pub(crate) fn matches_compound(dom: &Dom, id: InstanceId, c: &Compound) -> bool {
+pub(crate) fn matches_compound(
+    dom: &Dom,
+    id: InstanceId,
+    c: &Compound,
+    query: &impl Fn(InstanceId, &str) -> bool,
+) -> bool {
     if let Some(class) = &c.class
         && !dom.is_a(id, class)
     {
@@ -116,6 +122,7 @@ pub(crate) fn matches_compound(dom: &Dom, id: InstanceId, c: &Compound) -> bool 
         return false;
     }
     c.tags.iter().all(|t| dom.has_tag(id, t))
+        && c.queries.iter().all(|q| query(id, q))
         && c.states.iter().all(|s| {
             // Inference: states are the GuiState an object is in.
             let state = dom.enum_item_property(id, "GuiState").unwrap_or("Idle");
@@ -129,9 +136,15 @@ pub(crate) fn matches_compound(dom: &Dom, id: InstanceId, c: &Compound) -> bool 
 }
 
 /// Whether `id`, inside `scope` (the linked tree's root), meets `chain`.
-pub(crate) fn matches(dom: &Dom, scope: InstanceId, id: InstanceId, chain: &Chain) -> bool {
+pub(crate) fn matches(
+    dom: &Dom,
+    scope: InstanceId,
+    id: InstanceId,
+    chain: &Chain,
+    query: &impl Fn(InstanceId, &str) -> bool,
+) -> bool {
     let parts = &chain.parts;
-    if !matches_compound(dom, id, &parts[parts.len() - 1].1) {
+    if !matches_compound(dom, id, &parts[parts.len() - 1].1, query) {
         return false;
     }
     let mut at = id;
@@ -144,7 +157,7 @@ pub(crate) fn matches(dom: &Dom, scope: InstanceId, id: InstanceId, chain: &Chai
             let Some(parent) = dom.parent(up) else {
                 break;
             };
-            if matches_compound(dom, parent, wanted) {
+            if matches_compound(dom, parent, wanted, query) {
                 found = Some(parent);
                 break;
             }
@@ -168,7 +181,7 @@ mod tests {
     #[test]
     fn parses_chains_tags_and_pseudo_instances() {
         let list = parse(".size-full-full, Frame#Bar.bg > TextLabel:Hover::UIStroke, @Query >> .x");
-        assert_eq!(list.len(), 2);
+        assert_eq!(list.len(), 3);
         assert_eq!(list[0].subject().tags, ["size-full-full"]);
         let c = &list[1];
         assert_eq!(c.pseudo.as_deref(), Some("UIStroke"));

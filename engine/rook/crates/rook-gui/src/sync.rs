@@ -46,12 +46,20 @@ impl Gui {
             })
             .collect();
         if !retexted.is_empty() {
-            self.layout
-                .restyle_texts(dom, &retexted, (&mut self.fonts, &self.turning));
+            self.layout.restyle_texts(
+                dom,
+                &retexted,
+                (&mut self.fonts, &self.turning),
+                &self.custom_orders,
+            );
             self.restyled.extend(retexted);
         }
         let restyled: Vec<InstanceId> = std::mem::take(&mut self.restyled).into_iter().collect();
         self.repaint(dom, &restyled, false);
+        let painted = self.emitters.step(dom, &self.layout);
+        if !painted.is_empty() {
+            self.repaint(dom, &painted, false);
+        }
         self.resize_world(dom, None);
     }
 
@@ -74,7 +82,12 @@ impl Gui {
             // out when first read, then kept up to date as a screen's is.
             // On a stale screen, the frame's layout keeps it.
             profiling::scope!("Gui::layout tree read");
-            (self.layout).redo(dom, &[top], (&mut self.fonts, &self.turning));
+            (self.layout).redo(
+                dom,
+                &[top],
+                (&mut self.fonts, &self.turning),
+                &self.custom_orders,
+            );
             self.write_trees(dom, &[top]);
             if self.stale {
                 self.fresh.insert(top);
@@ -112,6 +125,7 @@ impl Gui {
             &mut self.fonts,
             &world,
             &self.fresh,
+            &self.custom_orders,
         );
         self.layout = layout;
         // The screen they're laid out on changed: everything did.
@@ -188,7 +202,12 @@ impl Gui {
         relaid.dedup();
         if !relaid.is_empty() {
             profiling::scope!("Gui::layout trees");
-            (self.layout).redo(dom, &relaid, (&mut self.fonts, &self.turning));
+            (self.layout).redo(
+                dom,
+                &relaid,
+                (&mut self.fonts, &self.turning),
+                &self.custom_orders,
+            );
             self.write_trees(dom, &relaid);
             self.redraw(dom, &relaid);
             // What moved draws again with its tree's new stack; what
@@ -209,7 +228,12 @@ impl Gui {
             .collect();
         if !shifted.is_empty() {
             profiling::scope!("Gui::layout objects");
-            (self.layout).place_again(dom, &shifted, (&mut self.fonts, &self.turning));
+            (self.layout).place_again(
+                dom,
+                &shifted,
+                (&mut self.fonts, &self.turning),
+                &self.custom_orders,
+            );
             self.write_trees(dom, &shifted);
             self.repaint(dom, &shifted, true);
         }
@@ -240,7 +264,12 @@ impl Gui {
             return;
         }
         profiling::scope!("Gui::layout world");
-        (self.layout).redo(dom, &resized, (&mut self.fonts, &self.turning));
+        (self.layout).redo(
+            dom,
+            &resized,
+            (&mut self.fonts, &self.turning),
+            &self.custom_orders,
+        );
         self.write_trees(dom, &resized);
         self.redraw(dom, &resized);
     }
@@ -326,17 +355,25 @@ impl Gui {
                 let _ = dom.set_property_by_name(id, "AbsoluteSize", v2(size));
                 let _ = dom.set_property_by_name(id, "AbsoluteRotation", Value::Float32(turn));
                 if draw::is_image(dom, id) {
+                    self.images.refresh_refs(dom, id);
                     // A client asks for every image object's images, shown
                     // or not, so `IsLoaded` turns true as in Studio
                     // (scripts wait on it to show it).
                     if client {
-                        for url in draw::all_images(dom, id).collect::<Vec<_>>() {
-                            self.images.get(&url, Some(id));
+                        for source in draw::all_images(dom, id).collect::<Vec<_>>() {
+                            if let images::ImageSource::Url(url) = source {
+                                self.images.get(&url, Some(id));
+                            }
                         }
                     }
-                    let url = dom.content_property(id, "ImageContent").unwrap_or_default();
-                    let loaded = Value::Bool(self.images.is_loaded(&url));
-                    let _ = dom.set_property_by_name(id, "IsLoaded", loaded);
+                    let loaded = match images::property_source(dom, id, "ImageContent") {
+                        Some(images::ImageSource::Url(url)) => self.images.is_loaded(&url),
+                        Some(images::ImageSource::Editable(image)) => {
+                            images::live_editable_image(dom, image).is_some()
+                        }
+                        None => false,
+                    };
+                    let _ = dom.set_property_by_name(id, "IsLoaded", Value::Bool(loaded));
                 }
                 if let Some(scroll) = self.layout.scrolls.get(&id) {
                     let k = placed.scale;

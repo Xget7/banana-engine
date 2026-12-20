@@ -2,16 +2,32 @@
 
 use crate::api::methods::{RawMethod, first, mutate, ret_instances, true_};
 
+mod adornment_text;
+pub(crate) mod dialog;
+pub(crate) mod drag;
+pub(crate) mod layout_nodes;
+pub(crate) mod layouts;
+pub(crate) mod path2d;
 pub(crate) mod screen;
+pub(crate) mod scrolling;
+pub(crate) mod service;
 mod styles;
-mod text;
+pub(crate) mod text;
 pub(crate) mod text_chat;
 pub(crate) mod textbox;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
+            adornment_text::native,
+            dialog::native,
+            drag::native,
+            layout_nodes::native,
+            layouts::native,
+            path2d::native,
             screen::native,
+            scrolling::native,
+            service::native,
             textbox::native,
             text::native,
             styles::native,

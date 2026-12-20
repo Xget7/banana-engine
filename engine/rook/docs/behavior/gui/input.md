@@ -238,3 +238,95 @@ hover images in `draw/objects/frame.rs` and `draw/objects/image.rs`, the caret i
   system's cursors: `Arrow`, `PointingHand`, `IBeam`, `OpenHand` and
   `ClosedHand` (Inference from the client's strings and scripts that use
   them).
+
+## UI drag detectors
+
+Not yet checked against Studio: written on 2026-12-19 from creator-docs
+UIDragDetector and Rook's tests.
+
+`UIDragDetector:GetReferencePosition()` returns the `Position` of the live
+`ReferenceUIInstance` when it is set to a GuiObject, otherwise the immediate
+parent GuiObject's `Position`, otherwise the default `UDim2` (a detector has
+no Position property of its own). `UIDragDetector:GetReferenceRotation()` returns
+that same reference element's `Rotation` as a number (0 when absent).
+`UIDragDetector:SetDragStyleFunction(function)` stores the scriptable drag
+function, rejecting a missing or non-function argument with the standard
+`Argument 1 missing or nil` or `invalid argument #1 to 'SetDragStyleFunction'
+(function expected, got <type>)` errors. `UIDragDetector:AddConstraintFunction(priority, function)`
+stores the function with the integer priority and returns an
+`RBXScriptConnection` whose `Connected` and `Disconnect()` work like other
+signal connections (disconnecting removes the constraint, and destroying the
+detector disconnects it); a missing or wrong priority/function reports
+`Argument 1 missing or nil`, `invalid argument #1 to 'AddConstraintFunction'
+(number expected, got <type>)`, `Argument 2 missing or nil` or `invalid
+argument #2 to 'AddConstraintFunction' (function expected, got <type>)`.
+Calling any of them on another class is `<name> is not a valid member of Frame
+"Frame"` and a dotted call is `Expected ':' not '.' calling member function
+<name>`.
+
+On a left press over a hit GuiObject with a direct enabled `UIDragDetector`
+child, the client starts a drag: it resets the detector's `DragUDim2` to zero
+and `DragRotation` to 0 and fires `DragStart(inputPosition)` with the window
+pointer position.
+While the button is held, mouse moves propose motion by
+`DragStyle`: `Scriptable` calls the function set by `SetDragStyleFunction`
+with a `Vector2` window position and reads its returned `UDim2` position and
+number rotation (returning `nil` leaves the object unmoved); `TranslatePlane`
+uses the pointer delta as offsets; `TranslateLine` projects the delta onto
+`DragAxis`; `Rotate` returns the angle change around the parent's absolute
+center (with the top-bar inset).
+Registered constraints run in ascending
+priority order (ties in registration order), each receiving the current
+`UDim2` and rotation and returning a replacement, followed by translation
+limits from `MinDragTranslation`/`MaxDragTranslation` when a max component is
+greater than its min and angle limits when `MaxDragAngle > MinDragAngle`.
+The results are written to `DragUDim2`/`DragRotation`, and for non-custom
+`ResponseStyle` values the parent moves from its drag-start `Position` by the
+proposed offsets (`Offset`) or scales (`Scale`) and turns from its drag-start
+`Rotation`; `CustomOffset` and `CustomScale` leave the parent still.
+Each
+move fires `DragContinue(inputPosition)`; releasing button 1 fires
+`DragEnd(inputPosition)` and keeps the final motion/properties.
+Clicks over a
+drag detector mark the input processed and release an unfocused TextBox as a
+click elsewhere does.
+
+Code: `rook-lua`'s `api/methods/gui/drag.rs` (methods, callbacks and drag
+state), `calls/gui_drag.rs` (Runtime entry points),
+`runtime/world.rs`/`api/signal.rs` (state and disconnect cleanup), and
+`rook-engine`'s `bridges/input/gui.rs` (press/move/release routing).
+
+Evidence, recorded 2026-12-19 for BE-282: before the change
+`out/be282-before.log` showed `UIDragDetector:GetReferencePosition is not
+implemented in Rook yet`, the same for `GetReferenceRotation`,
+`AddConstraintFunction` and `SetDragStyleFunction`.
+After the change:
+
+- `cargo test --locked -p rook-lua --lib tests::gui::drag_detectors` passed 1
+  test: parent and ReferenceUIInstance position/rotation getters, constraint
+  connections and disconnection/repeat disconnection, destroying the parent
+  disconnecting a live connection, scriptable function registration, and
+  missing/wrong-type/wrong-class/dotted errors.
+- `cargo test --locked -p rook-engine tests::gui::drag_detectors` passed 1
+  test on 320x600 and 1920x1080: a scriptable relative drag with two
+  constraints ran in ascending priority order, fired start/continue/end with
+  the window positions, moved the panel from (50,50) to (100,60) with
+  AbsolutePosition/Changed hits, wrote DragUDim2 (0,50),(0,10) and
+  DragRotation 0, compared reference getters, released TextBox focus on the
+  click, re-focused and kept bounds/focus when hidden.
+- `rustfmt --edition 2024 --check` on the changed files and `npm run check`
+  passed.
+
+Limits: behavior and error wording are from creator-docs and Rook's tests,
+not Studio measurements; drag start/continue positions are window pixels
+rather than a Studio comparison, constraint priority ascending follows the
+UI guide (the method's parameter text says higher values take precedence);
+the third/fourth return overrides (relativity and drag space), `BoundingUI`
+clamping, automatic `DragUDim2`/`DragRotation` property changes during
+scripted drags, touch/gamepad drag input, drag cursors and Studio's exact
+clamping/rounding are not implemented or are Inference.
+Concurrent edits in
+`rook-dom` briefly broke shared crate builds during reruns.
+Next tests: compare drag event positions, style/constraint call order and
+override returns, bounding and limits, cursor changes and touch/gamepad
+input against Studio 0.749+.

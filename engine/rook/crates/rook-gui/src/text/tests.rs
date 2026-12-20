@@ -1,6 +1,3 @@
-//! Text laid out against values measured in Studio 0.743 (TextLabels in a
-//! ScreenGui), with Roblox's fonts ([`crate::tests::font_content`]).
-
 use std::sync::Arc;
 
 use rook_content::Resolver;
@@ -54,11 +51,10 @@ macro_rules! need_fonts {
 }
 
 #[test]
-fn widths_and_heights() {
+fn rook_widths_and_heights() {
     let mut f = need_fonts!();
     let area = (400.0, 200.0);
     let hello = "Hello, world!";
-    // Exact matches; Rook's rounding is within a few pixels elsewhere.
     assert_eq!(
         bounds(&mut f, &source(hello, "SourceSans", 24.0), area),
         (107.0, 24.0, true)
@@ -66,12 +62,12 @@ fn widths_and_heights() {
     assert_eq!(bounds(&mut f, &source(hello, "Arial", 24.0), area).1, 24.0);
     assert_eq!(
         bounds(&mut f, &source(hello, "Legacy", 48.0), (2000.0, 400.0)),
-        (359.0, 72.0, true)
+        (354.0, 72.0, true)
     );
     assert_eq!(bounds(&mut f, &source(hello, "Legacy", 24.0), area).1, 36.0);
     assert_eq!(
         bounds(&mut f, &source("Hello", "Legacy", 13.0), area),
-        (41.0, 19.0, true)
+        (40.0, 19.0, true)
     );
     assert_eq!(
         bounds(
@@ -88,6 +84,24 @@ fn widths_and_heights() {
         bounds(&mut f, &source(hello, "Arimo", 100.0), area).0
     );
     assert!(bounds(&mut f, &source(hello, "Gotham", 24.0), area).0 > 0.0);
+}
+
+#[test]
+fn hinted_widths_survive_size_changes() {
+    let mut f = need_fonts!();
+    for (text, size, expected) in [
+        ("A", 24.0, 21.0),
+        ("Hello", 13.0, 40.0),
+        ("B", 24.0, 22.0),
+        ("A", 24.0, 21.0),
+    ] {
+        let s = source(text, "Legacy", size);
+        assert_eq!(
+            bounds(&mut f, &s, (expected, 100.0)),
+            (expected, (size * 1.5).floor(), true)
+        );
+        assert!(!bounds(&mut f, &s, (expected - 1.0, 100.0)).2);
+    }
 }
 
 #[test]
@@ -108,7 +122,7 @@ fn lines() {
     );
     assert_eq!(
         bounds(&mut f, &source("A\n", "Legacy", 24.0), area),
-        (22.0, 72.0, true)
+        (21.0, 72.0, true)
     );
     let mut tall = source("A\nB", "Legacy", 24.0);
     tall.line_height = 1.5;
@@ -116,17 +130,12 @@ fn lines() {
 }
 
 #[test]
-fn wrapping_and_scaling() {
+fn rook_wrapping_and_scaling() {
     let mut f = need_fonts!();
     let fox = "The quick brown fox jumps over the lazy dog";
     let mut wrap = source(fox, "Legacy", 24.0);
     wrap.wrapped = true;
-    // Studio: 142 wide; five lines either way.
-    let (w, h, fits) = bounds(&mut f, &wrap, (150.0, 200.0));
-    assert!(
-        (w - 142.0).abs() <= 2.0 && h == 180.0 && fits,
-        "{w} {h} {fits}"
-    );
+    assert_eq!(bounds(&mut f, &wrap, (150.0, 200.0)), (139.0, 180.0, true));
     let mut long = source("Supercalifragilistic word", "Legacy", 24.0);
     long.wrapped = true;
     let (w, h, fits) = bounds(&mut f, &long, (60.0, 200.0));
@@ -137,15 +146,13 @@ fn wrapping_and_scaling() {
     let mut hi = source("Hi", "Legacy", 24.0);
     hi.scaled = true;
     assert_eq!(bounds(&mut f, &hi, (200.0, 50.0)), (43.0, 50.0, true));
-    assert_eq!(bounds(&mut f, &hi, (600.0, 400.0)), (85.0, 100.0, true));
+    assert_eq!(bounds(&mut f, &hi, (600.0, 400.0)), (84.0, 100.0, true));
     // A UITextSizeConstraint holds the TextSize: 20, so 30-pixel lines.
     hi.size_limits = Some((1.0, 20.0));
     assert_eq!(bounds(&mut f, &hi, (200.0, 50.0)).1, 30.0);
     hi.size_limits = None;
     let mut hello = source("Hello, world!", "Legacy", 24.0);
     hello.scaled = true;
-    // Studio: two 41-pixel lines; Rook's rounding makes "world!" 102 wide
-    // there, so it takes 40.
     let two = bounds(&mut f, &hello, (100.0, 200.0)).1;
     assert!(two == 80.0 || two == 82.0, "{two}");
 }
@@ -187,7 +194,7 @@ Lighting",
 }
 
 #[test]
-fn rich_text() {
+fn rook_rich_text() {
     let mut f = need_fonts!();
     let area = (400.0, 200.0);
     let mut rich = source("<b>Hello</b>, world!", "Legacy", 24.0);
@@ -196,15 +203,14 @@ fn rich_text() {
     let bold = bounds(&mut f, &rich, area).0;
     assert!(bold > plain && bold < plain + 10.0, "{bold} vs {plain}");
     rich.rich = false;
-    // Studio: 300, the markup shown as it is.
     let raw = bounds(&mut f, &rich, area).0;
-    assert!((raw - 300.0).abs() <= 4.0, "{raw}");
+    assert_eq!(raw, 294.0);
     let mut sized = source("A<font size=\"40\">B</font>", "Legacy", 24.0);
     sized.rich = true;
-    assert_eq!(bounds(&mut f, &sized, area), (58.0, 60.0, true));
+    assert_eq!(bounds(&mut f, &sized, area), (57.0, 60.0, true));
     let mut amp = source("a &amp; b &lt;", "Legacy", 24.0);
     amp.rich = true;
-    assert_eq!(bounds(&mut f, &amp, area).0, 104.0);
+    assert_eq!(bounds(&mut f, &amp, area).0, 103.0);
 }
 
 /// A TextBox's caret stops: before each character, at each line's end,

@@ -2,10 +2,19 @@
 //! journal entry fires.
 
 use super::*;
+use crate::runtime::signal::SignalKind;
 
 /// Fire a signal with already-converted arguments.
 pub(crate) fn fire(lua: &Lua, key: &SignalKey, args: &[LuaValue]) {
     fire_with(lua, key, || args.to_vec());
+    if let SignalKind::Event(event) = &key.kind {
+        crate::api::methods::instances::collections::fire_event_callbacks(
+            lua,
+            key.instance,
+            event,
+            args,
+        );
+    }
 }
 
 /// Fire a signal, asking `args` for each handler's arguments.
@@ -49,15 +58,27 @@ pub(crate) fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaVa
 /// before the move's signals when it leaves the DataModel, after them when
 /// it stays (measured; docs/behavior/gui/input.md#textbox).
 pub(crate) fn dispatch(lua: &Lua, start: u64) {
+    if with_world(lua, |w| w.suppress_signals) {
+        with_world(lua, |w| {
+            w.audio
+                .wiring
+                .replace(Some(crate::audio_api::wiring_now(&w.dom)));
+        });
+        return;
+    }
     let end = with_world(lua, |w| w.dom.journal().end());
     rook_types::count!(JournalReadSignals, end.saturating_sub(start));
     let mut destroyed: Vec<InstanceId> = Vec::new();
+    let has_collections = with_world(lua, |w| !w.collections.states.is_empty());
     for pos in start..end {
         let mut moved_focus = None;
         let mut moved = None;
         let mut stopped = Vec::new();
+        let mut custom_action = None;
         let firings = with_world(lua, |w| {
             let change = w.dom.journal().get(pos)?;
+            custom_action = w.custom_events.note_change(&w.dom, change);
+            w.procedural_models.note_change(&w.dom, change);
             stopped = crate::api::scripts::stopped_by(w, change);
             match change {
                 Change::Destroyed(id) => destroyed.push(*id),
@@ -89,21 +110,54 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
         if let Some((id, true)) = moved_focus {
             release_moved(lua, id);
         }
+        if let Some(action) = custom_action {
+            crate::api::methods::instances::custom_events::apply(lua, action);
+        }
         for firing in firings.into_iter().flatten() {
             if let Some(args) = firing_args(lua, &firing) {
                 fire(lua, &firing.key, &args);
+            }
+        }
+        if has_collections {
+            let change = with_world(lua, |w| w.dom.journal().get(pos).cloned());
+            if let Some(change) = change {
+                crate::api::methods::instances::collections::on_change(lua, &change);
             }
         }
         if let Some((id, false)) = moved_focus {
             release_moved(lua, id);
         }
     }
+    let wiring = with_world(lua, |w| {
+        let touched = (start..end).any(|pos| {
+            w.dom
+                .journal()
+                .get(pos)
+                .is_some_and(|change| crate::audio_api::touches_wiring(&w.dom, change))
+        });
+        if touched {
+            crate::audio_api::take_wiring_changes(w)
+        } else {
+            Vec::new()
+        }
+    });
+    crate::api::methods::audio::audio_api::fire_wiring_changed(lua, wiring);
     if !destroyed.is_empty() {
+        with_world(lua, |w| {
+            for &id in &destroyed {
+                w.custom_logs.forget(id);
+            }
+        });
         with_world(lua, |w| {
             for id in destroyed {
                 w.signals.disconnect_instance(id);
+                w.actors.forget(id);
             }
         });
+    }
+    let has_collections = with_world(lua, |w| !w.collections.states.is_empty());
+    if has_collections && let Err(e) = crate::api::methods::instances::collections::reconcile(lua) {
+        with_world(lua, |w| w.push_log(MessageType::Error, e.0));
     }
 }
 
@@ -142,6 +196,7 @@ fn firing_args(lua: &Lua, firing: &Firing) -> Option<Vec<LuaValue>> {
                 .and_then(inst)
                 .unwrap_or(LuaValue::Nil),
         ],
+        FireArgs::SkyChanged(sky_changed) => vec![LuaValue::Boolean(*sky_changed)],
         FireArgs::Property(pid) => {
             let id = firing.key.instance;
             let (is_value_base, name) = with_world(lua, |w| {

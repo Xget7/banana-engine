@@ -1,0 +1,100 @@
+//! HumanoidDescription accessories over a server with two clients: the
+//! description instance replicates, a client's own `SetAccessories` stays
+//! local and never reaches the server or the other client, and removal
+//! reaches both clients. The reflection database marks the rigid accessory
+//! properties and AccessoryBlob NotReplicated, so server-side accessory
+//! edits are server-only (docs/behavior/characters/looks.md#descriptions).
+
+use crate::tests::*;
+
+const COUNT: &str = r#"
+local function count(d)
+    local out = {}
+    for _, a in d:GetAccessories(true) do
+        table.insert(out, string.format("%s:%d:%s:%d", a.AccessoryType.Name, a.AssetId, a.IsLayered and "L" or "R", a.Order))
+    end
+    return #out .. ":" .. table.concat(out, ",")
+end
+"#;
+
+#[test]
+fn accessories_stay_on_their_side_and_client_edits_do_not_reach_server() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        &format!(
+            "{COUNT}{}",
+            r#"
+            local desc = Instance.new("HumanoidDescription")
+            desc.Name = "Shared"
+            desc.Parent = workspace
+            desc:SetAccessories({
+                {AssetId = 10, AccessoryType = Enum.AccessoryType.Hat},
+                {AssetId = 20, AccessoryType = Enum.AccessoryType.Jacket, Order = 1},
+            }, true)
+            print("server set", count(desc))
+            task.wait(0.5)
+            desc:SetAccessories({
+                {AssetId = 30, AccessoryType = Enum.AccessoryType.Hair},
+                {AssetId = 40, AccessoryType = Enum.AccessoryType.Pants, Order = 2},
+            }, true)
+            print("server update", count(desc))
+            task.wait(0.5)
+            print("server final", count(desc), desc.HatAccessory == "", desc.HairAccessory)
+            task.wait(0.2)
+            desc:Destroy()
+            "#
+        ),
+    );
+    add_local_script(
+        &server,
+        "Inspect",
+        &format!(
+            "{COUNT}{}",
+            r#"
+            local desc = workspace:WaitForChild("Shared")
+            print("client first", count(desc))
+            task.wait(0.7)
+            print("client second", count(desc))
+            local ok = pcall(function()
+                desc:SetAccessories({{AssetId = 99, AccessoryType = Enum.AccessoryType.Waist}}, true)
+            end)
+            print("client local", ok, count(desc))
+            task.wait(0.4)
+            print("client stayed local", count(desc))
+            task.wait(0.3)
+            print("client gone", workspace:FindFirstChild("Shared") == nil)
+            "#
+        ),
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.join("B", 2).unwrap();
+    session.run_for(1.6);
+
+    assert_eq!(
+        lines(session.server()),
+        [
+            "server set 2:Jacket:20:L:1,Hat:10:R:0",
+            "server update 2:Pants:40:L:2,Hair:30:R:0",
+            "server final 2:Pants:40:L:2,Hair:30:R:0 true 30",
+        ]
+    );
+    for i in 0..2 {
+        assert_eq!(
+            lines(session.client(i).unwrap()),
+            [
+                "client first 0:",
+                "client second 0:",
+                "client local true 1:Waist:99:R:0",
+                "client stayed local 1:Waist:99:R:0",
+                "client gone true",
+            ],
+            "client {i}"
+        );
+    }
+}

@@ -91,6 +91,7 @@ impl DataModel {
         )
         .map_err(|e| EngineError::Lua(e.to_string()))?;
         runtime.set_script_timeout(options.script_timeout);
+        runtime.world_mut().logs_dir = crate::data_folder::DataDir::locate().map(|data| data.logs);
         runtime.world_mut().signal_behavior = signal_behavior;
         let content = options
             .content
@@ -108,14 +109,11 @@ impl DataModel {
                 .unwrap_or_else(settings::endpoints),
         );
         runtime.set_heap_limit(options.memory_limit);
-        if !loadstring_enabled {
-            // Confirmed: creator-docs ServerScriptService.LoadStringEnabled.
-            runtime
-                .lua()
-                .globals()
-                .raw_set("loadstring", mlua::Value::Nil)
-                .map_err(|e| EngineError::Lua(e.to_string()))?;
-        }
+        // Confirmed: creator-docs ServerScriptService.LoadStringEnabled and
+        // script capabilities: loadstring is available only on the server.
+        runtime
+            .set_loadstring_enabled(role == Role::Server && loadstring_enabled)
+            .map_err(|e| EngineError::Lua(e.to_string()))?;
         let cursor = runtime.world().dom.journal().end();
         Ok(Self {
             runtime,

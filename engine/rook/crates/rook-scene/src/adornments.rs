@@ -20,7 +20,7 @@ pub(super) mod wireframe;
 use rook_render::{AdornShape, Grow, ImageHash, Light};
 
 use super::*;
-use wireframe::WireLines;
+use wireframe::WireArt;
 
 /// The default `Color3` of most adornment kinds here, (13, 105, 172)
 /// (observed).
@@ -30,7 +30,7 @@ const DEFAULT_COLOR: [f32; 3] = [13.0 / 255.0, 105.0 / 255.0, 172.0 / 255.0];
 /// WireframeHandleAdornments, and a way to load an image (`None` until it
 /// has loaded; failed ones load as `Some(None)`).
 pub(super) struct Context<'a> {
-    pub(super) wires: &'a WireLines,
+    pub(super) wires: &'a WireArt,
     pub(super) floors: &'a floor_wire::Floors,
     pub(super) image: &'a mut dyn FnMut(&str) -> Option<Option<ImageHash>>,
 }

@@ -1,8 +1,10 @@
-//! ParticleEmitter's, Trail's, Beam's and WireframeHandleAdornment's
-//! methods: each only notes the call for the renderer
-//! (`World::effect_calls`), which owns the particles, trail segments,
-//! texture scrolling (docs/behavior/effects/fire-smoke-and-sparkles.md) and wireframe
-//! lines (docs/behavior/rendering/adornments.md).
+//! ParticleEmitter's, ParticleEmitter2D's, Trail's, Beam's and
+//! WireframeHandleAdornment's methods: each only notes the call for the
+//! renderer (`World::effect_calls`), which owns the particles, trail
+//! segments, texture scrolling (docs/behavior/effects/fire-smoke-and-sparkles.md)
+//! and wireframe lines (docs/behavior/rendering/adornments.md).
+//! ParticleEmitter2D's calls are noted too, but no 2D particle renderer
+//! reads them yet (docs/behavior/effects/particle-emitter-2d.md).
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
@@ -17,7 +19,8 @@ fn call(lua: &Lua, this: InstanceId, call: EffectCall) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-/// `Emit(count)`, 16 when not given (creator-docs ParticleEmitter).
+/// `Emit(count)`, 16 when not given (creator-docs ParticleEmitter and
+/// ParticleEmitter2D).
 pub(super) fn emit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let count = a.number_or(0, 16.0)?;
     // Fractions round down; negative counts emit nothing (Inference).
@@ -95,8 +98,11 @@ pub(super) fn add_path(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
-        ("ParticleEmitter", "Emit") => emit,
-        ("ParticleEmitter" | "Trail" | "WireframeHandleAdornment", "Clear") => clear,
+        ("ParticleEmitter" | "ParticleEmitter2D", "Emit") => emit,
+        (
+            "ParticleEmitter" | "ParticleEmitter2D" | "Trail" | "WireframeHandleAdornment",
+            "Clear",
+        ) => clear,
         ("WireframeHandleAdornment", "AddLine") => add_line,
         ("WireframeHandleAdornment", "AddLines") => add_lines,
         ("WireframeHandleAdornment", "AddPath") => add_path,

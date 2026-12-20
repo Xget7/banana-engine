@@ -119,7 +119,7 @@ pub(super) fn scaled(
 
 /// Text shaped, before it's set at a size. Shaping works in font units, so
 /// TextScaled shapes once and sets that at each size it tries. Line breaks
-/// can't be found once for every size: advances round up to whole pixels
+/// can't be found once for every size: advances round to whole pixels
 /// at each size, so widths don't grow in proportion and a word that fits
 /// at one size can wrap at a bigger one. So each size breaks lines again,
 /// which is cheap next to shaping.
@@ -207,7 +207,7 @@ pub(super) fn set_lines(
             let run = *run;
             let (scale, ascent, descent) = runs[run].expect("only loaded runs are shaped");
             match *item {
-                Shape::Glyph(g) => Item::Glyph(g.at(&scale, run)),
+                Shape::Glyph(g) => Item::Glyph(g.at(&scale, run, fonts.face(scale.face))),
                 Shape::Break(index) => Item::Break {
                     ascent,
                     descent,

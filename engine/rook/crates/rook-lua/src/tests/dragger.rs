@@ -1,0 +1,226 @@
+use crate::tests::*;
+
+#[test]
+fn dragger_methods_lifecycle_and_invalid_inputs() {
+    expect(
+        r#"
+        local function attempt(label, fn)
+            local ok, err = pcall(fn)
+            print(label, ok and "ok" or tostring(err))
+        end
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(2, 2, 2)
+        part.Anchored = true
+        part.CFrame = CFrame.new(0, 10, 0)
+        part.Parent = workspace
+        local outside = Instance.new("Part")
+        outside.Size = Vector3.new(2, 2, 2)
+        local folder = Instance.new("Folder")
+        folder.Parent = workspace
+        local d = Instance.new("Dragger")
+        print("class", d.ClassName, d:IsA("Instance"))
+        local ray = Ray.new(Vector3.new(0, 100, 0), Vector3.new(0, -1, 0))
+        attempt("move before down", function() d:MouseMove(ray) end)
+        attempt("up before down", function() d:MouseUp() end)
+        attempt("rotate before down", function() d:AxisRotate() end)
+        attempt("down", function() d:MouseDown(part, Vector3.new(0, 0, 0), { part }) end)
+        attempt("down twice", function() d:MouseDown(part, Vector3.new(0, 0, 0), { part }) end)
+        attempt("rotate pending", function() d:AxisRotate() end)
+        attempt("move bad ray", function() d:MouseMove(5) end)
+        attempt("up", function() d:MouseUp() end)
+        attempt("up twice", function() d:MouseUp() end)
+        attempt("down missing mouse", function() d:MouseDown() end)
+        attempt("down nil mouse", function() d:MouseDown(nil, Vector3.new(0, 0, 0), { part }) end)
+        attempt("down folder mouse", function() d:MouseDown(folder, Vector3.new(0, 0, 0), { folder }) end)
+        attempt("down outside workspace", function() d:MouseDown(outside, Vector3.new(0, 0, 0), { outside }) end)
+        attempt("down empty parts", function() d:MouseDown(part, Vector3.new(0, 0, 0), {}) end)
+        attempt("down mouse not in parts", function()
+            local other = Instance.new("Part")
+            other.Parent = workspace
+            d:MouseDown(part, Vector3.new(0, 0, 0), { other })
+        end)
+        attempt("down part not base part", function() d:MouseDown(part, Vector3.new(0, 0, 0), { part, folder }) end)
+        attempt("down bad point", function() d:MouseDown(part, 5, { part }) end)
+        attempt("down bad parts", function() d:MouseDown(part, Vector3.new(0, 0, 0), 5) end)
+        attempt("dot", function() return d.MouseDown(part, Vector3.new(0, 0, 0), { part }) end)
+        attempt("wrong owner", function() return part:MouseDown(part, Vector3.new(0, 0, 0), { part }) end)
+        "#,
+        1,
+        &[
+            "class Dragger true",
+            "move before down Dragger:MouseMove() must be called after MouseDown()",
+            "up before down Dragger:MouseUp() must be called after MouseDown()",
+            "rotate before down Dragger:AxisRotate() must be called after MouseDown()",
+            "down ok",
+            "down twice Dragger:MouseDown() failed: a drag is already in progress",
+            "rotate pending Dragger:AxisRotate() must be called after MouseMove() starts the drag",
+            "move bad ray invalid argument #1 to 'MouseMove' (Ray expected, got number)",
+            "up ok",
+            "up twice Dragger:MouseUp() must be called after MouseDown()",
+            "down missing mouse Argument 1 missing or nil",
+            "down nil mouse Argument 1 missing or nil",
+            "down folder mouse Dragger:MouseDown() mousePart must be a BasePart",
+            "down outside workspace Dragger:MouseDown() mousePart must be a descendant of Workspace",
+            "down empty parts Dragger:MouseDown() parts must contain at least one part",
+            "down mouse not in parts Dragger:MouseDown() mousePart must be one of parts",
+            "down part not base part Dragger:MouseDown() parts must all be BaseParts",
+            "down bad point invalid argument #2 to 'MouseDown' (Vector3 expected, got number)",
+            "down bad parts invalid argument #3 to 'MouseDown' (table expected, got number)",
+            "dot Expected ':' not '.' calling member function MouseDown",
+            "wrong owner MouseDown is not a valid member of Part \"Workspace.Part\"",
+        ],
+    );
+}
+
+#[test]
+fn dragger_moves_single_parts_by_the_grid_onto_surfaces() {
+    expect(
+        r#"
+        local function near(a, b)
+            return (a - b).Magnitude <= 1e-3
+        end
+        local d = Instance.new("Dragger")
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(2, 2, 2)
+        part.Anchored = true
+        part.CFrame = CFrame.new(0, 10, 0)
+        part.Parent = workspace
+        d:MouseDown(part, Vector3.new(0, 0, 0), { part })
+        d:MouseMove(Ray.new(Vector3.new(0, 100, 0), Vector3.new(0, -1, 0.001)))
+        print("pending", near(part.CFrame.Position, Vector3.new(0, 10, 0)))
+        d:MouseMove(Ray.new(Vector3.new(4, 100, 0), Vector3.new(0, -1, 0)))
+        print("moved", near(part.CFrame.Position, Vector3.new(4, 1, 0)))
+        d:MouseMove(Ray.new(Vector3.new(4.2, 100, 0), Vector3.new(0, -1, 0)))
+        print("snapped", near(part.CFrame.Position, Vector3.new(4, 1, 0)))
+        d:MouseUp()
+        print("released", near(part.CFrame.Position, Vector3.new(4, 1, 0)))
+        "#,
+        1,
+        &[
+            "pending true",
+            "moved true",
+            "snapped true",
+            "released true",
+        ],
+    );
+}
+
+#[test]
+fn dragger_moves_groups_and_avoids_collisions() {
+    expect(
+        r#"
+        local function near(a, b)
+            return (a - b).Magnitude <= 1e-3
+        end
+        local wall = Instance.new("Part")
+        wall.Size = Vector3.new(2, 20, 2)
+        wall.Anchored = true
+        wall.CFrame = CFrame.new(10, 10, 0)
+        wall.Parent = workspace
+        local d = Instance.new("Dragger")
+        local a = Instance.new("Part")
+        a.Size = Vector3.new(2, 2, 2)
+        a.Anchored = true
+        a.CFrame = CFrame.new(0, 10, 0)
+        a.Parent = workspace
+        local b = Instance.new("Part")
+        b.Size = Vector3.new(2, 2, 2)
+        b.Anchored = true
+        b.CFrame = CFrame.new(0, 10, 4)
+        b.Parent = workspace
+        d:MouseDown(a, Vector3.new(0, 0, 0), { a, b })
+        d:MouseMove(Ray.new(Vector3.new(9.5, 100, 0), Vector3.new(0, -1, 0)))
+        print("group", near(a.CFrame.Position, Vector3.new(10, 21, 0)),
+            near(b.CFrame.Position, Vector3.new(10, 21, 4)))
+        print("kept apart", b.CFrame.Position.Z - a.CFrame.Position.Z == 4)
+        d:MouseUp()
+        "#,
+        1,
+        &["group true true", "kept apart true"],
+    );
+}
+
+#[test]
+fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
+    expect(
+        r#"
+        local function near(a, b)
+            return (a - b).Magnitude <= 1e-3
+        end
+        local d = Instance.new("Dragger")
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(4, 1, 1)
+        part.Anchored = true
+        part.CFrame = CFrame.new(0, 10, 0)
+        part.Parent = workspace
+        d:MouseDown(part, Vector3.new(0, 0, 0), { part })
+        d:MouseMove(Ray.new(Vector3.new(1, 100, 0), Vector3.new(0, -1, 0)))
+        local x, y, z = part.CFrame:ToOrientation()
+        print("placed", near(part.CFrame.Position, Vector3.new(1, 0.5, 0)),
+            math.abs(x) < 1e-3 and math.abs(y) < 1e-3 and math.abs(z) < 1e-3)
+        d:AxisRotate(Enum.Axis.X)
+        x, y, z = part.CFrame:ToOrientation()
+        print("rotated x", math.abs(x - math.pi / 2) < 1e-3, math.abs(y) < 1e-3, math.abs(z) < 1e-3)
+        d:AxisRotate()
+        x, y, z = part.CFrame:ToOrientation()
+        print("rotated again", math.abs(math.abs(x) - math.pi) < 1e-3 or math.abs(x) < 1e-3)
+        local wall = Instance.new("Part")
+        wall.Size = Vector3.new(2, 20, 2)
+        wall.Anchored = true
+        wall.CFrame = CFrame.new(0, 5, 2.5)
+        wall.Parent = workspace
+        local before = part.CFrame
+        d:AxisRotate(Enum.Axis.Y)
+        print("blocked", near(part.CFrame.Position, before.Position),
+            part.CFrame.RightVector:Dot(before.RightVector) > 0.999)
+        d:MouseUp()
+        "#,
+        1,
+        &[
+            "placed true true",
+            "rotated x true true true",
+            "rotated again true",
+            "blocked true true",
+        ],
+    );
+}
+
+#[test]
+fn dragger_restores_joints_on_release() {
+    expect(
+        r#"
+        local d = Instance.new("Dragger")
+        local a = Instance.new("Part")
+        a.Size = Vector3.new(2, 2, 2)
+        a.Anchored = true
+        a.CFrame = CFrame.new(0, 10, 0)
+        a.Parent = workspace
+        local b = Instance.new("Part")
+        b.Size = Vector3.new(2, 2, 2)
+        b.Anchored = true
+        b.CFrame = CFrame.new(5, 10, 0)
+        b.Parent = workspace
+        local weld = Instance.new("WeldConstraint")
+        weld.Part0 = a
+        weld.Part1 = b
+        weld.Parent = workspace
+        d:MouseDown(a, Vector3.new(0, 0, 0), { a })
+        d:MouseMove(Ray.new(Vector3.new(4, 100, 0), Vector3.new(0, -1, 0)))
+        print("held", weld.Enabled)
+        d:MouseUp()
+        print("released", weld.Enabled)
+        d:MouseDown(a, Vector3.new(0, 0, 0), { a })
+        d:MouseMove(Ray.new(Vector3.new(6, 100, 0), Vector3.new(0, -1, 0)))
+        print("held again", weld.Enabled)
+        d:MouseUp()
+        print("released again", weld.Enabled)
+        "#,
+        1,
+        &[
+            "held false",
+            "released true",
+            "held again false",
+            "released again true",
+        ],
+    );
+}

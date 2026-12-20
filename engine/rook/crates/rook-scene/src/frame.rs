@@ -17,6 +17,9 @@ impl SceneCache {
         let calls = dm.take_render_changes().effect_calls;
         let mut world = dm.runtime().world_mut();
         let world = &mut *world;
+        world
+            .gui
+            .note_emitter_calls(crate::gui::emitter_calls(&world.dom, &calls));
         let mut floors = Floors::default();
         floors.build(&mut world.dom, &mut world.physics);
         let dom = &world.dom;

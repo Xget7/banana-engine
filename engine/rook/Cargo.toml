@@ -73,6 +73,10 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["r
 directories = "6"
 walkdir = "2"
 blake3 = "1"
+# EncodingService's HashAlgorithm items (rook-lua): the RustCrypto hashes
+blake2 = "0.11"
+sha1 = "0.11"
+sha2 = "0.11"
 # rook-player's allocator (the system one is slow on big heaps)
 mimalloc = "0.1"
 # HTTPS (rook-platform's `native` network, for asset delivery): rustls

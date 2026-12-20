@@ -302,6 +302,25 @@ mod tests {
         );
     }
 
+    /// Many replacements before the next upload stay one queued upload,
+    /// carrying the latest file: pixel edits between frames cannot grow the
+    /// upload queue without bound.
+    #[test]
+    fn repeated_replacements_queue_one_upload_of_the_latest() {
+        let mut cache: GpuCache<u32, Blob> = GpuCache::new();
+        cache.request(0, &Arc::new(Blob(1)));
+        cache.upload(&mut (), &mut UploadBudget::unlimited());
+        for value in 2..=5 {
+            cache.replace(0, Arc::new(Blob(value)));
+        }
+        assert_eq!(cache.queue.len(), 1, "one queued upload per key");
+        assert_eq!(cache.get(&0), Some(&1), "old copy draws until uploaded");
+        assert_eq!(cache.upload(&mut (), &mut UploadBudget::frame()), [0]);
+        assert_eq!(cache.get(&0), Some(&5));
+        assert_eq!(cache.take_replaced(), [0]);
+        assert!(!cache.has_queued());
+    }
+
     /// A replacement for an uploaded file goes up as any upload does,
     /// what it replaces drawing until then, and a parked or queued one is
     /// simply swapped.

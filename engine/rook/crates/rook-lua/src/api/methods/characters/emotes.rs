@@ -159,6 +159,38 @@ fn whole(v: &LuaValue) -> Option<f64> {
     }
 }
 
+/// The applied copy owns the animation ids. Choose its first usable
+/// variant deterministically. A missing emote errors before creating an Animator.
+pub(super) fn play(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let name = a.string(0)?;
+    let ids = with_world(lua, |w| {
+        let d = w.dom.find_first_child_of_class(h, "HumanoidDescription")?;
+        owned(&w.dom, d).remove(&name)
+    })
+    .ok_or_else(|| {
+        ScriptError(format!(
+            "Emote {name:?} was not found in the applied HumanoidDescription"
+        ))
+    })?;
+    let Some(id) = ids.into_iter().find(|&id| id > 0) else {
+        return Outcome::ret(lua, false);
+    };
+    let animation = mutate(lua, |w| {
+        let animation = w.dom.create_by_name("Animation")?;
+        w.dom.set_name(animation, name)?;
+        w.dom.set_property_by_name(
+            animation,
+            "AnimationContent",
+            crate::api::properties::content_value(&format!("rbxassetid://{id}")),
+        )?;
+        Ok(animation)
+    })?;
+    Outcome::ret(
+        lua,
+        crate::api::methods::animation::play_on(lua, h, animation)?,
+    )
+}
+
 pub(super) fn get_emotes(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let owned = with_world(lua, |w| owned(&w.dom, this));
     Outcome::ret(lua, owned_table(lua, &owned)?)

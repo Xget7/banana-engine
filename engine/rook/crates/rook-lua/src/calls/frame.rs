@@ -42,10 +42,12 @@ impl Runtime {
     /// Lay GUI out again if it changed, as Roblox does each frame after
     /// RenderStepped, firing Changed for what moved.
     pub fn sync_gui(&self) {
+        crate::api::methods::gui::layouts::refresh(&self.lua, None, false);
         let start = {
             let mut w = self.world_mut();
             let w = &mut *w;
             let start = w.dom.journal().end();
+            w.gui.set_time(w.scheduler.now());
             w.gui.sync(&mut w.dom);
             start
         };

@@ -113,5 +113,35 @@ A template image some GUI loaded before any character wore it isn't kept, and th
   What the new description no longer lists comes off; a body part stays until another replaces it (Approximation: Roblox puts the default part back).
 - `Humanoid:ApplyDescriptionReset(description)` takes off every Accessory, Shirt, Pants and ShirtGraphic first, whatever put it on (Confirmed: creator-docs).
 - `Humanoid:GetAppliedDescription()` returns a copy of the description last applied.
+- `HumanoidDescription:GetAccessories(includeRigidAccessories)` returns layered accessories from `AccessoryBlob` first (`IsLayered` true, with `AssetId`, `AccessoryType`, `Order` and `Puffiness`), then with a true boolean the rigid accessories listed in the eight accessory properties in slot order (`IsLayered` false, `Order` 0, `Puffiness` 0).
+  Implemented 2026-12-18 from creator-docs snapshot 2026-12-18T01:11:29Z; the field defaults and ordering are Inference.
+- `HumanoidDescription:SetAccessories(accessories, includeRigidAccessories)` replaces the layered blob with the entries that have an `Order`, and with a true boolean also replaces the rigid properties from entries without one, grouped by `AccessoryType` and deduplicated in input order; with false, rigid entries are ignored and existing rigid properties stay.
+  A non-array or dictionary errors like `SetEquippedEmotes`, and a non-boolean second argument is `Unable to cast ... to bool`; malformed entries (missing or non-positive `AssetId`, unknown `AccessoryType`, non-table) are skipped (Inference). `AccessoryBlob` stores a JSON array of `AssetId`, `AccessoryType` (enum item name), `IsLayered`, `Order` and `Puffiness`, reading numeric or string types tolerantly; its exact Studio casing is unverified.
+- `AccessoryBlob` is not scriptable in the 0.744 reflection database, so game scripts reading or writing `description.AccessoryBlob` get `AccessoryBlob is not a valid member of HumanoidDescription "HumanoidDescription"`; the methods read and write the property internally.
+- An `AccessoryDescription` child of a `HumanoidDescription` is applied by `ApplyDescription` when its `Instance` references an `Accessory` (or an instance containing one): Rook clones it, sets its `AccessoryType` from the child description, corrects the child's `IsLayered` from whether the accessory holds a `WrapLayer`, and attaches it with `Humanoid:AddAccessory`'s weld.
+  Applying another description destroys what the previous applied description's children put on (Approximation: Roblox only changes what differs).
+- `AccessoryDescription:GetAppliedInstance()` returns that `Accessory` when called on the `AccessoryDescription` under the applied `HumanoidDescription` child of the `Humanoid`, and errors with `AccessoryDescription is not a child of an applied HumanoidDescription` otherwise or `No applied instance was found for this AccessoryDescription` when its instance is gone or was not created from `Instance` (messages are Inference).
+  Implemented 2026-12-18; only the side that applied the description has the association, so a client that received a replicated applied description reports no applied instance. `AssetId` loading, `Position`/`Rotation`/`Scale` adjustment and `IsLayered`'s layered behavior are not implemented.
+- A `MakeupDescription` child of an applied `HumanoidDescription` is composed into one `Decal` under the character's `Head`, shared by all its `MakeupDescription` children.
+  Rook creates that Decal by cloning the highest-`Order` layer's `Instance` Decal (ties by `AssetId`): a lower `Order` applies first and a higher one is on top, as documented, but Rook draws no pixel composition across layers.
+  With no `Instance` Decal and a positive `AssetId`, it makes a blank Decal named `Makeup`; with neither it creates nothing. `MakeupDescription:GetAppliedInstance()` returns that shared Decal through the same applied-description checks and error wording as `AccessoryDescription` (Implementation 2026-12-18; composition and `MakeupType` are Approximations, not compared with Studio; only R15 MeshPart heads are supported by Roblox while Rook accepts any `BasePart` Head, and only the applying side has the association).
+- The reflection database marks the eight rigid accessory properties and `AccessoryBlob` NotReplicated, so a server script's `SetAccessories` change is not sent to clients and a client's change stays on that client; existing `ApplyDescription` still replicates the Accessory instances it puts on.
+  This matches the current propagation rules and is not compared with Studio.
 
-Not done: layered clothing, dynamic heads' FaceControls, and emote and animation packs from the avatar.
+Not done: layered clothing drawn on characters, dynamic heads' FaceControls, and emote and animation packs from the avatar.
+
+## WrapLayer scriptability
+
+Verified 2026-12-19 against Creator Hub snapshot 2026-12-18T21:25:37Z
+and the 0.744.0.7441077 reflection database. `WrapLayer.Color`
+(Color3) and `WrapLayer.DebugMode` (WrapLayerDebugMode) are in the
+reflection class internally but unavailable to game scripts: reading or
+writing either raises `<name> is not a valid member of WrapLayer
+"<full name>"`. The fitting-map properties `NonUniformScaleContent`,
+`RotateUniformScaleContent` and `UniformScaleContent` documented by
+Creator Hub are absent from the 0.744 reflection class and raise the
+same `... is not a valid member of WrapLayer` error.
+No bindings were
+added; the denials hold on server and both clients.
+Layer deformation
+and the WrapLayer fitting-map pipeline remain unimplemented.

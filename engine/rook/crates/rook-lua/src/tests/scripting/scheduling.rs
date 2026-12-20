@@ -155,3 +155,119 @@ fn wait_for_child_warns() {
         ["WARN Infinite yield possible on 'Workspace:WaitForChild(\"Missing\")'"]
     );
 }
+
+/// Confirmed (creator-docs task.cancel): cancelling the currently running
+/// thread is not allowed and raises an error.
+#[test]
+fn cancelling_the_running_thread_errors() {
+    expect(
+        r#"
+        local ok = pcall(task.cancel, coroutine.running())
+        print(ok)
+        "#,
+        1,
+        &["false"],
+    );
+}
+
+/// Confirmed (creator-docs task.cancel): cancelling a scheduled thread
+/// closes it, so it never runs and reads dead.
+#[test]
+fn cancelling_scheduled_threads_closes_them() {
+    expect(
+        r#"
+        local a = task.defer(function() print("deferred ran") end)
+        local b = task.delay(0.1, function() print("delayed ran") end)
+        task.cancel(a)
+        task.cancel(b)
+        print(coroutine.status(a), coroutine.status(b))
+        task.wait(0.2)
+        print("done")
+        "#,
+        20,
+        &["dead dead", "done"],
+    );
+}
+
+/// A coroutine that yields through task.wait is resumed by the scheduler
+/// and finishes, like a script thread.
+#[test]
+fn nested_coroutine_yield_resumes() {
+    expect(
+        r#"
+        local co = coroutine.create(function()
+            print("co start")
+            task.wait(0.1)
+            print("co end")
+        end)
+        local ok = coroutine.resume(co)
+        print("resumed", ok, coroutine.status(co))
+        task.wait(0.2)
+        print("later", coroutine.status(co))
+        "#,
+        30,
+        &["co start", "resumed true suspended", "co end", "later dead"],
+    );
+}
+
+/// The deferred queue is FIFO, including work deferred while draining.
+#[test]
+fn deferred_queue_is_fifo_across_nested_defers() {
+    expect(
+        r#"
+        task.defer(function()
+            print("d1")
+            task.defer(function() print("d3") end)
+            print("d2")
+        end)
+        task.defer(function() print("d4") end)
+        print("main")
+        task.wait(0)
+        "#,
+        2,
+        &["main", "d1", "d2", "d4", "d3"],
+    );
+}
+
+/// A deferred job that yields lets the rest of the queue run first.
+#[test]
+fn yielding_deferred_job_does_not_block_the_queue() {
+    expect(
+        r#"
+        task.defer(function()
+            task.wait(0.1)
+            print("first after wait")
+        end)
+        task.defer(function() print("second") end)
+        task.wait(0.2)
+        print("main after wait")
+        "#,
+        20,
+        &["second", "first after wait", "main after wait"],
+    );
+}
+
+/// Resuming a waiting thread by `task.defer` ends its wait: the timer it
+/// was waiting on must not resume it again and cut its following waits
+/// short.
+#[test]
+fn resuming_a_waiting_thread_ends_its_wait() {
+    expect(
+        r#"
+        local start = time()
+        local thread = task.spawn(function()
+            task.wait(0.05)
+            print("A", time() - start < 0.02)
+            task.wait(0.05)
+            print("B", time() - start > 0.04)
+            task.wait(0.05)
+            print("C", time() - start > 0.09)
+        end)
+        task.defer(thread)
+        task.wait(0.2)
+        print("end", time() - start > 0.19)
+        "#,
+        30,
+        &["A true", "B true", "C true", "end true"],
+    );
+}

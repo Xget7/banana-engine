@@ -7,7 +7,7 @@
 use rustc_hash::FxHashMap;
 
 use rbx_dom_weak::WeakDom;
-use rbx_types::{Ref, Variant};
+use rbx_types::{ContentType, PhysicalProperties, Ref, Variant};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Difference {
@@ -171,24 +171,26 @@ fn values_match(
     options: CompareOptions,
 ) -> bool {
     if let Some(tolerance) = options.float_tolerance
-        && let (Some(fa), Some(fb)) = (float_components(a), float_components(b))
+        && let Some(matched) = matches_with_tolerance(a, b, tolerance)
     {
-        return a.ty() == b.ty()
-            && fa.len() == fb.len()
-            && fa
-                .iter()
-                .zip(&fb)
-                .all(|(x, y)| floats_close(*x, *y, tolerance));
+        return matched;
     }
     match (a, b) {
-        (Variant::Ref(ra), Variant::Ref(rb)) => {
-            if ra.is_none() || rb.is_none() {
-                ra.is_none() == rb.is_none()
-            } else {
-                // A ref to something outside the saved tree can't be mapped;
-                // treat both-unmapped as equal.
-                ref_map.get(ra).is_none_or(|mapped| mapped == rb)
-            }
+        (Variant::Ref(ra), Variant::Ref(rb)) => refs_match(ra, rb, ref_map),
+        (Variant::Content(ca), Variant::Content(cb)) => match (ca.value(), cb.value()) {
+            (ContentType::None, ContentType::None) => true,
+            (ContentType::Uri(x), ContentType::Uri(y)) => x == y,
+            (ContentType::Object(ra), ContentType::Object(rb)) => refs_match(ra, rb, ref_map),
+            _ => false,
+        },
+        // Files store the full set of terrain material colors and encode
+        // attribute values into one binary blob; the decoded map may include
+        // defaults that were implicit before saving, and attribute text comes
+        // back as BinaryString. Their canonical bytes are what the file holds.
+        (Variant::MaterialColors(x), Variant::MaterialColors(y)) => x.encode() == y.encode(),
+        (Variant::Attributes(x), Variant::Attributes(y)) => {
+            let (mut bx, mut by) = (Vec::new(), Vec::new());
+            x.to_writer(&mut bx).is_ok() && y.to_writer(&mut by).is_ok() && bx == by
         }
         // Derived float equality treats NaN != NaN, but a NaN that survives a
         // round trip unchanged is a match. Comparing debug output handles NaN
@@ -197,10 +199,68 @@ fn values_match(
     }
 }
 
+fn refs_match(ra: &Ref, rb: &Ref, ref_map: &FxHashMap<Ref, Ref>) -> bool {
+    if ra.is_none() || rb.is_none() {
+        ra.is_none() == rb.is_none()
+    } else {
+        // A ref to something outside the saved tree can't be mapped;
+        // treat both-unmapped as equal.
+        ref_map.get(ra).is_none_or(|mapped| mapped == rb)
+    }
+}
+
 fn floats_close(x: f32, y: f32, tolerance: f32) -> bool {
     x == y
         || (x.is_nan() && y.is_nan())
         || (x - y).abs() <= tolerance * x.abs().max(y.abs()).max(1.0)
+}
+
+/// Tolerance comparisons for types containing both floats and exact fields,
+/// plus the all-float types in [`float_components`]. `None` means the pair is
+/// not a same-type tolerant case and normal equality applies.
+fn matches_with_tolerance(a: &Variant, b: &Variant, tolerance: f32) -> Option<bool> {
+    match (a, b) {
+        (Variant::UDim(x), Variant::UDim(y)) => {
+            Some(x.offset == y.offset && floats_close(x.scale, y.scale, tolerance))
+        }
+        (Variant::UDim2(x), Variant::UDim2(y)) => Some(
+            x.x.offset == y.x.offset
+                && x.y.offset == y.y.offset
+                && floats_close(x.x.scale, y.x.scale, tolerance)
+                && floats_close(x.y.scale, y.y.scale, tolerance),
+        ),
+        (Variant::Ray(x), Variant::Ray(y)) => Some(
+            floats_close(x.origin.x, y.origin.x, tolerance)
+                && floats_close(x.origin.y, y.origin.y, tolerance)
+                && floats_close(x.origin.z, y.origin.z, tolerance)
+                && floats_close(x.direction.x, y.direction.x, tolerance)
+                && floats_close(x.direction.y, y.direction.y, tolerance)
+                && floats_close(x.direction.z, y.direction.z, tolerance),
+        ),
+        (Variant::PhysicalProperties(x), Variant::PhysicalProperties(y)) => Some(match (x, y) {
+            (PhysicalProperties::Default, PhysicalProperties::Default) => true,
+            (PhysicalProperties::Custom(x), PhysicalProperties::Custom(y)) => {
+                floats_close(x.density(), y.density(), tolerance)
+                    && floats_close(x.friction(), y.friction(), tolerance)
+                    && floats_close(x.elasticity(), y.elasticity(), tolerance)
+                    && floats_close(x.friction_weight(), y.friction_weight(), tolerance)
+                    && floats_close(x.elasticity_weight(), y.elasticity_weight(), tolerance)
+                    && floats_close(x.acoustic_absorption(), y.acoustic_absorption(), tolerance)
+            }
+            _ => false,
+        }),
+        _ => {
+            let (fa, fb) = (float_components(a)?, float_components(b)?);
+            Some(
+                a.ty() == b.ty()
+                    && fa.len() == fb.len()
+                    && fa
+                        .iter()
+                        .zip(&fb)
+                        .all(|(x, y)| floats_close(*x, *y, tolerance)),
+            )
+        }
+    }
 }
 
 /// The float components of value types made entirely of floats.
@@ -294,6 +354,67 @@ mod tests {
             &Variant::Float32(0.09),
             &FxHashMap::default(),
             loose
+        ));
+    }
+
+    #[test]
+    fn tolerance_covers_mixed_float_and_exact_types() {
+        use rbx_types::{Ray, UDim, UDim2, Vector3};
+
+        let loose = CompareOptions {
+            float_tolerance: Some(1e-5),
+        };
+        let matches = |a, b| values_match(&a, &b, &FxHashMap::default(), loose);
+        assert!(matches(
+            Variant::UDim(UDim::new(0.080_367_394, 4)),
+            Variant::UDim(UDim::new(0.080_367_4, 4))
+        ));
+        assert!(!matches(
+            Variant::UDim(UDim::new(0.080_367_394, 4)),
+            Variant::UDim(UDim::new(0.080_367_4, 5))
+        ));
+        assert!(matches(
+            Variant::UDim2(UDim2::new(UDim::new(0.5, 1), UDim::new(0.25, 2))),
+            Variant::UDim2(UDim2::new(UDim::new(0.5, 1), UDim::new(0.250_000_1, 2)))
+        ));
+        let ray = |x| {
+            Variant::Ray(Ray::new(
+                Vector3::new(x, 0.0, 0.0),
+                Vector3::new(0.0, 1.0, 0.0),
+            ))
+        };
+        assert!(matches(ray(0.080_367_394), ray(0.080_367_4)));
+        assert!(!matches(ray(0.080_367_394), ray(0.080_3)));
+    }
+
+    #[test]
+    fn canonical_material_colors_and_attributes_match() {
+        use rbx_types::{Attributes, BinaryString, Color3uint8, MaterialColors, TerrainMaterials};
+
+        let mut partial = MaterialColors::new();
+        partial.set_color(TerrainMaterials::Grass, Color3uint8::new(10, 20, 30));
+        let decoded = MaterialColors::decode(&partial.encode()).unwrap();
+        assert!(values_match(
+            &Variant::MaterialColors(partial.clone()),
+            &Variant::MaterialColors(decoded),
+            &FxHashMap::default(),
+            CompareOptions::default()
+        ));
+
+        let text = Attributes::new().with("Greeting", "hello");
+        let binary = Attributes::new().with("Greeting", BinaryString::from(b"hello".to_vec()));
+        assert!(values_match(
+            &Variant::Attributes(text.clone()),
+            &Variant::Attributes(binary),
+            &FxHashMap::default(),
+            CompareOptions::default()
+        ));
+        let other = Attributes::new().with("Greeting", "goodbye");
+        assert!(!values_match(
+            &Variant::Attributes(text),
+            &Variant::Attributes(other),
+            &FxHashMap::default(),
+            CompareOptions::default()
         ));
     }
 }

@@ -29,7 +29,7 @@ fn valid_attribute_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-fn attribute_value(v: &LuaValue) -> ApiResult<Option<Value>> {
+pub(crate) fn attribute_value(v: &LuaValue) -> ApiResult<Option<Value>> {
     use crate::runtime::ctx::convert::datatype_value;
     Ok(match v {
         LuaValue::Nil => None,

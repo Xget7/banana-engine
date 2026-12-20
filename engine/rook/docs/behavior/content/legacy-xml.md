@@ -22,3 +22,6 @@ Embedded assets and hash references are dropped from the loaded tree
 because modern Roblox drops them. The report keeps them, tagged with the
 file referent and property, so an opt-in Rook extension could restore
 them later without affecting compatibility mode.
+
+Modern round trips and the other format normalization findings are in
+[place and model formats](place-formats.md).

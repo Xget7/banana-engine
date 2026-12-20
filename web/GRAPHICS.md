@@ -333,3 +333,32 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The remaining 55 refused requests and 11 missing union geometries still count as failures.
   Both recordings matched all 72 native frames across fresh profiles with settled renderer `af25412612bb9355`.
   No shared build was replaced.
+- 2026-12-17 Codex / BA-17 and BA-20.
+  Assigned spatial query and service dispatch fixes separately.
+  The API inventory reads the game identity member table and the same method resolution as the runtime.
+  Probe comparisons use private build outputs.
+- 2026-12-17 Codex / BE-102.
+  TweenService damping and regression tests.
+  BE-002, BE-100 and BE-101 have separate owners for pathfinding, collision groups and Instance methods.
+  Simulation verification uses private outputs.
+- 2026-12-17 Codex / BE-103.
+  LogService history, structured messages and output isolation in rook-lua.
+- 2026-12-17 Codex / BE-208.
+  Logger identity and ancestor propagation in the BE-103 logging modules.
+- 2026-12-17 Codex / BE-001.
+  Differential cases for damping and structured output.
+  Studio captures remain separate.
+- 2026-12-17 Codex / BE-407.
+  Verify BasePart pair filtering across WorldRoots after BE-100.
+- 2026-12-17 Codex / BE-002.
+  Verify navigation in WASM and correct the waypoint event index type.
+- 2026-12-17 Codex / BE-227.
+  Storage pagination snapshots, runtime cleanup and isolated integration probes.
+- 2026-12-18 Codex / BE-001 integration.
+  BE-101 owns Instance and styling, BE-107 owns Humanoid, BE-002 owns navigation.
+  The integration owner verifies all three against synthetic server and client fixtures in private builds.
+- 2026-12-18 Codex / BE-117.
+  TextService shares the GUI font resolver and line layout.
+  Verify local font metadata, bounds and failure paths with server and client scripts.
+- 2026-12-18 Codex / BE-110.
+  Terrain channel reads and writes in rook-lua use the shared terrain grid and invalidation path.

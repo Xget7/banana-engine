@@ -147,8 +147,12 @@ Measured in Studio 0.749 on 2026-12-02.
   shape, unparented or not, and reports the hit as `Blockcast` does: a
   2-stud cube cast 40 studs at a wall 19.5 away hits at a `Distance` of
   18.5, `Position` on the wall's face; a ball the same; turned 45° the
-  cube's corner reaches it at 18.086. A cast starting inside something,
-  or a MeshPart without a mesh, returns nil. Over 1,024 studs raises
+  cube's corner reaches it at 18.086.
+  A cast starting inside something returns nil.
+  Studio 0.749 returned nil for an empty MeshPart.
+  In 0.751.0.7511587 the same shape category swept its size box in Workspace and WorldModel on server and client.
+  A downward cast through 9 studs with a 1.2 stud high part hit at 8.4 studs.
+  Over 1,024 studs raises
   `Attempt to shapecast with distance 2000.000000. The maximum distance
   is 1024.`, and anything but a BasePart `Shapecast argument #1 expects a
   BasePart`.

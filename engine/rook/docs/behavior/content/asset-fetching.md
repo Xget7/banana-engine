@@ -380,3 +380,58 @@ Thumbnails, `rbxthumb://` and the old `thumbs/`, `ThumbnailAsset.ashx` and `*-th
 
 *Not done yet:* the old paths outside
 Rook's table, Decal's URL rewrite, and assets that need an account.
+
+## ContentProvider members
+
+Checked against the Creator Hub snapshot of 2026-12-18 (pinned reflection
+0.744.0.7441077) on 2026-12-20.
+Nothing here was measured in Studio.
+
+*Fetch status.*
+Each DataModel keeps one `Enum.AssetFetchStatus` per content
+string that `ContentProvider` asked for, and
+`ContentProvider:GetAssetFetchStatus(contentId)` returns it (`None` when the
+string was never requested). `ContentProvider:GetAssetFetchStatusChangedSignal(contentId)`
+returns that string's `RBXScriptSignal`; two reads of the same string give
+equal signals, a different string gives a different one, and it fires with the
+new status.
+A request from `PreloadAsync` or the deprecated `Preload` moves a
+string from `None` to `Loading`, and delivering the last result for it moves
+`Loading` to `Success` or `Failure`.
+Terminal statuses stay: a later request
+for the same string does not reset them. `TimedOut` never occurs (the local
+loader has no timeout).
+On a server `PreloadAsync` entries never start, as
+above, so their status stays `None`; the rest still resolves.
+Content fetched
+by the renderer, sounds or other engine systems does not update these
+statuses, unlike Studio, where any fetch does (see
+[materials](../rendering/materials.md)).
+
+*Encryption keys.* `RegisterEncryptedAsset(assetId, encryptionKey)` keeps a key
+for one content string and `UnregisterEncryptedAsset(assetId)` removes it (no
+effect when none is registered). `ListEncryptedAssets()` returns the strings
+with a key, in sorted order. `RegisterDefaultEncryptionKey(encryptionKey)`
+sets the fallback key and `UnregisterDefaultEncryptionKey()` removes it.
+`RegisterSessionEncryptedAsset(contentId, sessionKey)` and
+`RegisterDefaultSessionKey(sessionKey)` decrypt `sessionKey` with the client's
+session key (the in-process key `NetworkServer:EncryptStringForPlayerId`
+shares, see [NetworkServer](../scripting/network-server.md)) and then register
+it like the plaintext forms; undecryptable input, or a server with no session
+key, raises an error.
+Registering an asset whose string is not an asset id
+(`rbxassetid://` or a legacy `asset/?id=` URL) raises an error too.
+Rook does
+not decrypt any content when it loads it, so the keys are kept but no fetched
+asset uses them yet: only the registration list is observable.
+
+*Preload.* `ContentProvider:Preload(contentId)` is deprecated.
+Rook queues the
+string with the content loader in the background (no callback, no yielding),
+updates its fetch status as above, and fails a string that is not content at
+once.
+
+The exact Studio error texts for invalid ids and session keys, whether
+`ListEncryptedAssets` returns strings, numbers or canonicalized ids, and
+whether `Preload` behaves as `PreloadAsync` does on a server are Inference.
+A registration is not evidence that Studio decrypts or loads anything.

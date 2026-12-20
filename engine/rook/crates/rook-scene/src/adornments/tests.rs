@@ -72,3 +72,70 @@ fn adornments_and_highlights_change_alone() {
     assert!(changed.contains(&ia) && changed.contains(&ib));
     assert_eq!(cache.scene.parts[ia].highlight, None);
 }
+
+const TEXT_PLACE: &str = r#"<roblox version="4">
+<Item class="Workspace" referent="W"><Properties><string name="Name">Workspace</string></Properties>
+<Item class="Part" referent="A"><Properties><string name="Name">A</string><bool name="Anchored">true</bool></Properties></Item>
+<Item class="WireframeHandleAdornment" referent="WF"><Properties><string name="Name">Wire</string><Ref name="Adornee">A</Ref></Properties></Item>
+</Item>
+<Item class="ServerScriptService" referent="SS"><Properties><string name="Name">ServerScriptService</string></Properties>
+<Item class="Script" referent="X"><Properties><string name="Name">Script</string><ProtectedString name="Source"><![CDATA[
+local w = workspace.Wire
+w.CFrame = CFrame.new(1, 2, 3)
+w:AddText(Vector3.new(1, 0, 0), "hi")
+w:AddLine(Vector3.new(0, 0, 0), Vector3.new(0, 1, 0))
+task.wait(0.5)
+w:Clear()
+]]></ProtectedString></Properties></Item></Item>
+</roblox>"#;
+
+#[test]
+fn wireframe_text_draws_until_cleared() {
+    use rook_types::{Paint, WorldCanvases, WorldPlace};
+
+    let mut dm = DataModel::load_place(TEXT_PLACE.as_bytes(), &Options::default()).unwrap();
+    dm.start();
+    dm.run_for(0.1);
+    let content = Arc::new(Resolver::new(rook_engine::settings::content_config(false)));
+    let mut cache = SceneCache::for_data_model(&mut dm, &content, Vec3::ZERO);
+    let wire = {
+        let dom = &dm.runtime().world().dom;
+        let ws = dom.find_service("Workspace").unwrap();
+        dom.find_first_child(ws, "Wire", false).unwrap()
+    };
+    assert_eq!(cache.wire_lines.texts[&wire].len(), 1);
+    assert_eq!(cache.wire_lines.lines[&wire].len(), 1);
+
+    let gui = cache.update_gui(&dm, None);
+    let Some(WorldCanvases::List(list)) = gui.world else {
+        panic!("no world canvases with a label");
+    };
+    let label = list.last().expect("the label canvas");
+    assert!(
+        label
+            .quads
+            .iter()
+            .any(|q| matches!(q.paint, Paint::Glyph(_) | Paint::Outline(..)))
+    );
+    let (index, Some(WorldPlace::Billboard { anchor, .. })) = gui.places.last().unwrap() else {
+        panic!("the label has no place");
+    };
+    assert_eq!(*index, list.len() - 1);
+    assert!(
+        anchor.abs_diff_eq(Vec3::new(2.0, 2.0, 3.0), 1e-4),
+        "{anchor}"
+    );
+
+    dm.run_for(0.6);
+    let changes = dm.take_render_changes();
+    cache.apply(&dm.runtime().world().dom, &changes);
+    assert!(!cache.wire_lines.texts.contains_key(&wire));
+    assert!(!cache.wire_lines.lines.contains_key(&wire));
+    let gui = cache.update_gui(&dm, None);
+    assert!(cache.wire_texts.is_empty());
+    assert!(
+        matches!(&gui.world, Some(WorldCanvases::List(list)) if list.is_empty()),
+        "the label's canvas must be taken back: {:?}",
+        gui.world
+    );
+}

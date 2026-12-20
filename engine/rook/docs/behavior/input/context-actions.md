@@ -28,13 +28,48 @@ script. Earlier rules (priority, the stack, `Pass`) follow creator-docs.
   `UserInputState.Cancel` seven times in a row, each with a fresh
   InputObject of type None, KeyCode None and Position zero. Why seven,
   for a binding of one input, isn't known yet.
+- A binding whose input is in progress receives Cancel with a fresh
+  `UserInputState.Cancel` InputObject (KeyCode Unknown/None, UserInputType
+  None, Position zero) when it is unbound or replaced, or when another
+  action is bound over the same input (creator-docs ContextActionService:
+  BindAction; Inference for the overlap rule when priorities differ).
+
+## Customization and local tool icons
+
+Not yet checked against Studio (2026-12-18, implemented from creator-docs
+ContextActionService and verified by Rook tests only).
+
+- `SetDescription`, `SetImage` and `SetTitle` keep their values on a bound
+  action, and `GetBoundActionInfo` / `GetAllBoundActionInfo` include
+  `description`, `title` and `image` once set (nil before).
+  Calling them
+  for an unbound action does nothing and raises no error; non-string
+  arguments raise the usual argument error.
+- Touch buttons are made by `BindAction` when `createTouchButton` is true
+  and `UserInputService.TouchEnabled` is true: a ScreenGui
+  `ContextActionGui` in PlayerGui holds a Frame `ContextButtonFrame`, and
+  up to seven ImageButtons named after their actions live in it.
+  Each has
+  ImageLabel and TextLabel children. `SetImage` writes the ImageLabel's
+  `Image`, `SetTitle` its TextLabel's `Text`, and `SetPosition` the
+  ImageButton's `Position` (all Inference; no touch device was measured).
+  Unbinding destroys its button and frees a slot; `GetButton` returns the
+  ImageButton or nil.
+- `GetCurrentLocalToolIcon` returns the `TextureId` of the first Tool the
+  local player's character holds, or nil when the server calls it, there
+  is no character, or no Tool is held (Inference from creator-docs).
 
 ## How Rook does it
 
-Code: `rook-lua/src/api/luau/context_action.luau` keeps the bindings;
-`rook-engine/src/bridges/input.rs` offers each InputObject to them
-(`DataModel::deliver`, in `bridges/input.rs`) before firing UserInputService's event.
+Code: `rook-lua/src/api/luau/context_action.luau` keeps the bindings,
+customization fields and touch buttons; the six native methods in
+`rook-lua/src/api/methods/context_actions.rs` validate arguments and call
+into it, while `rook-engine/src/bridges/input.rs` offers each InputObject
+to the bindings (`DataModel::deliver`) before firing UserInputService's
+event.
 
 - The menu's Cancel isn't sent yet: Rook's menu is Roblox's CoreScripts',
   and the Cancel belongs to M19 step 4 with the rest of
   ContextActionService.
+  Streaming/gesture touches aren't implemented, so
+  touch buttons exist only when the property is enabled by the host.

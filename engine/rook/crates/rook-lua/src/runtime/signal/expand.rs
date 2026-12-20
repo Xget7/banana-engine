@@ -22,6 +22,7 @@ pub(crate) enum FireArgs {
     Health(PropertyId),
     /// `Tool.Equipped(mouse)`: a new Mouse for the Tool.
     Mouse,
+    SkyChanged(bool),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -45,8 +46,64 @@ pub(crate) struct Firing {
 ///
 /// A Tool a character comes to hold fires `Equipped` after its
 /// `AncestryChanged`, and one it stops holding `Unequipped` before.
+fn lighting_changed<H: Clone>(
+    change: &Change,
+    signals: &Signals<H>,
+    dom: &Dom,
+    out: &mut Vec<Firing>,
+) {
+    match change {
+        Change::Property { .. } | Change::Reparented { .. } => {}
+        _ => return,
+    }
+    let Some(lighting) = dom.find_service("Lighting") else {
+        return;
+    };
+    let key = SignalKey::event(lighting, "LightingChanged");
+    if !signals.has_connections(&key) {
+        return;
+    }
+    let mut fire = |sky_changed: bool| {
+        out.push(Firing {
+            key: key.clone(),
+            args: FireArgs::SkyChanged(sky_changed),
+        });
+    };
+    match change {
+        Change::Property { id, property } => {
+            let name = dom.database().property(*property).name;
+            if *id == lighting {
+                if !matches!(name, "GlobalShadows" | "FogColor" | "FogStart" | "FogEnd") {
+                    fire(false);
+                }
+            } else if dom.parent(*id) == Some(lighting) {
+                match dom.class_name(*id) {
+                    "Sky" if name != "Parent" => fire(name != "SkyboxOrientation"),
+                    "Atmosphere" if name != "Parent" => fire(false),
+                    _ => {}
+                }
+            }
+        }
+        Change::Reparented {
+            id,
+            old_parent,
+            new_parent,
+            ..
+        } => {
+            let under_lighting = |parent: &Option<InstanceId>| *parent == Some(lighting);
+            if dom.class_name(*id) == "Sky"
+                && (under_lighting(old_parent) || under_lighting(new_parent))
+            {
+                fire(true);
+            }
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom) -> Vec<Firing> {
     let mut out = Vec::new();
+    lighting_changed(change, signals, dom, &mut out);
     let mut push = |instance: InstanceId, kind: SignalKind, args: FireArgs| {
         let key = SignalKey { instance, kind };
         if signals.has_connections(&key) {
@@ -84,6 +141,16 @@ pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom)
             for p in view.into_iter().chain([*property]) {
                 push(*id, SignalKind::Event("Changed"), FireArgs::Property(p));
                 push(*id, SignalKind::Property(p), FireArgs::None);
+                if !dom.is_destroyed(*id) {
+                    push(*id, SignalKind::StyledProperty(p), FireArgs::None);
+                }
+            }
+            if !dom.is_destroyed(*id) {
+                push(
+                    *id,
+                    SignalKind::Event("StyledPropertiesChanged"),
+                    FireArgs::None,
+                );
             }
             push(
                 *id,

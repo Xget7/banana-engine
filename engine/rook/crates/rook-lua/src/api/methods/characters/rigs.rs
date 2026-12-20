@@ -31,6 +31,19 @@ impl std::fmt::Debug for RigSource {
     }
 }
 
+/// Build the default body of `rig_type` detached in `dom` (R15 from the
+/// engine's rig source, else R6).
+pub(super) fn build(w: &mut World, rig_type: RigType) -> Result<InstanceId, DomError> {
+    let built = match (rig_type, w.rigs.clone()) {
+        (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
+        _ => None,
+    };
+    match built {
+        Some(model) => Ok(model),
+        None => r6(&mut w.dom),
+    }
+}
+
 /// A new, detached body for `player`, named after it, with its root part at
 /// the origin: StarterPlayer's StarterCharacter as it is (creator-docs
 /// StarterPlayer), else the rig the game's avatar setting picks (the

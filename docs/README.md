@@ -12,6 +12,7 @@ Start with the [editor](../README.md), [build setup](contributing/setup.md) or [
 | Reuse a helper or decode external data | [Quality rules](quality.md) |
 | Reproduce a bug | [Regression workflow](agent-workflow.md) or [capture a browser failure](contributing/evidence.md) |
 | Choose verification by module | [Verification by domain](contributing/testing.md) |
+| Review runtime regressions | [Shared engine verification](tickets/BE-514.md) and [TweenService SmoothDamp](tickets/BE-516.md) |
 | Troubleshoot automatic edits | [Git and agent hooks](contributing/hooks.md) |
 | Review or merge a change | [Review workflow](contributing/review.md) |
 | Interpret grades and choose a cleanup | [Daily audit](contributing/audit.md) |
@@ -39,6 +40,7 @@ Start with the [editor](../README.md), [build setup](contributing/setup.md) or [
 | Diagnose slow gameplay at spawn | [BananaEngine live measurements](web/bananaengine-gameplay.md) |
 | Test transparent shading and check replay images | [BananaEngine transparency](web/bananaengine-transparency.md) |
 | Collect a report on another GPU | [Gameplay benchmark](web/benchmark.md) |
+| Measure synthetic world scaling and probe memory | [Performance fixture](web/performance.md) |
 | Compare private renderer builds | [Replay procedure](web-render-loop.md) |
 | Understand loading and caching | [Loading architecture](web/loading.md) and [world packs](web/world-packs.md) |
 

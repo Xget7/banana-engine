@@ -91,3 +91,47 @@ except where tagged.
 
 How `JSONDecode` reads back the `{"m":null,"t":...}` objects for
 infinities, NaN and buffers, and Studio's nesting limits.
+
+## 2026-12-19: async variants and byte strings
+
+Checked against the 2026-12-18 Creator Hub snapshot and API dump in
+Banana Engine.
+Studio wasn't available, so nothing here is new Studio
+evidence.
+
+- Creator Hub documents `JSONEncode`, `JSONDecode` and `UrlEncode` on
+  HttpService.
+  It has no `UrlDecode` and no async JSON variants.
+  The API
+  dump declares `JSONEncodeAsync` and `JSONDecodeAsync` as
+  RobloxScriptSecurity with the Yields tag, and `HttpEnabled` as a
+  property (read None, write LocalUserSecurity).
+- `JSONEncodeAsync` and `JSONDecodeAsync` give Roblox's own code the
+  same value and errors as their sync forms, and resume one task step
+  later.
+  *Inference:* the yield follows the dump's tag and the one-step
+  resumption of other local Yields calls (`Path:ComputeAsync`); the exact
+  scheduling isn't measured.
+  A game script can't reach them: the member
+  lookup raises `The current thread cannot call 'JSONEncodeAsync'
+  (lacking capability RobloxScript)`. Argument errors (`Argument 1
+  missing or nil`, `Can't parse JSON`, `Can't convert to JSON`) come
+  before the yield.
+- `UrlDecode` has nothing to implement: no documented member and no API
+  dump entry.
+- `UrlEncode` reads a string's bytes: `"\0\255"` is `%00%FF` and
+  `"é😀"` is `%C3%A9%F0%9F%98%80`.
+  *Inference:* Roblox strings are bytes
+  and the documented output is per byte; Studio wasn't asked.
+  Rook used
+  to read the string lossily, so `\255` became `%EF%BF%BD`.
+- `HttpEnabled` reads false and can't be written by game or core code
+  (`Unable to assign property HttpEnabled. Property is read only`).
+  No
+  HTTP request is enabled by it.
+- The JSON byte, Unicode, malformed-input, nesting and copy tests in
+  `tests/scripting/json.rs` pass (9 tests).
+  They ran in a private
+  snapshot of the last commit with this change, because the shared
+  checkout's test target didn't compile while other sessions were
+  editing it; the shared target directory was reused.

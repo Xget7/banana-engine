@@ -11,6 +11,7 @@ use rook_types::{Value, Vector3};
 
 use crate::api::methods::mutate;
 use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::convert::vector3_to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
@@ -69,6 +70,8 @@ pub(super) fn native(name: &str) -> Option<super::RawMethod> {
     Some(match name {
         "Move" => move_humanoid,
         "MoveTo" => move_to,
+        "GetMoveVelocity" => get_move_velocity,
+        "GetRelativeVelocityAtFloor" => get_relative_velocity_at_floor,
         "GetState" => get_state,
         "ChangeState" => change_state,
         "SetStateEnabled" => set_state_enabled,
@@ -266,6 +269,49 @@ fn standing_height(
     hip + root_size.y * 0.5 + legs
 }
 
+fn walk_speed(dom: &Dom, humanoid: InstanceId) -> f32 {
+    dom.float_property(humanoid, "WalkSpeed")
+        .unwrap_or(16.0)
+        .max(0.0)
+}
+
+/// MoveDirection already includes the analog fraction. MoveTo instead
+/// steers at full speed toward its target, even when that target moves.
+fn intended_direction(
+    dom: &Dom,
+    h: InstanceId,
+    origin: Option<glam::Vec3>,
+    walk: Option<&Walk>,
+) -> glam::Vec3 {
+    if let (Some(at), Some(walk)) = (origin, walk.filter(|w| w.active)) {
+        let d = walk_target(dom, walk) - at;
+        glam::Vec3::new(d.x, 0.0, d.z).normalize_or_zero()
+    } else {
+        dom.vector3_property(h, "MoveDirection").unwrap_or_default()
+    }
+}
+
+fn get_move_velocity(lua: &Lua, h: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let velocity = with_world(lua, |w| {
+        let origin = super::humanoid_root(&w.dom, h)
+            .and_then(|root| w.dom.cframe_property(root, "CFrame"))
+            .map(|cf| cf.position);
+        intended_direction(&w.dom, h, origin, w.movement.walks.get(&h)) * walk_speed(&w.dom, h)
+    });
+    Outcome::ret(lua, vector3_to_lua(Vector3(velocity)))
+}
+
+fn get_relative_velocity_at_floor(lua: &Lua, h: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let velocity = with_world(lua, |w| {
+        let Some(root) = super::humanoid_root(&w.dom, h) else {
+            return glam::Vec3::ZERO;
+        };
+        rook_physics::assembly::part_velocity(&w.dom, &w.physics, root)
+            - w.physics.humanoid_floor_velocity(h, root)
+    });
+    Outcome::ret(lua, vector3_to_lua(Vector3(velocity)))
+}
+
 /// The drives for every Humanoid whose root this DataModel simulates.
 pub fn drives(w: &mut World) -> Vec<Drive> {
     let ids = w.physics.humanoids(&w.dom);
@@ -297,7 +343,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         };
         let f = |name, default| dom.float_property(humanoid, name).unwrap_or(default);
         let b = |name, default| dom.bool_property(humanoid, name).unwrap_or(default);
-        let walk_speed = f("WalkSpeed", 16.0).max(0.0);
+        let walk_speed = walk_speed(dom, humanoid);
         // A changed WalkToPoint or WalkToPart starts a walk, as MoveTo does
         // (Inference: both are writable, and replicate from a server).
         let point = dom
@@ -318,16 +364,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
                 active: true,
             };
         }
-        let target = walk.active.then(|| walk_target(dom, walk));
-        let dir = match target {
-            Some(t) => {
-                let d = t - root_cf.position;
-                glam::Vec3::new(d.x, 0.0, d.z).normalize_or_zero()
-            }
-            None => dom
-                .vector3_property(humanoid, "MoveDirection")
-                .unwrap_or_default(),
-        };
+        let dir = intended_direction(dom, humanoid, Some(root_cf.position), Some(walk));
         let jump_speed = if b("UseJumpPower", true) {
             f("JumpPower", 50.0)
         } else {
@@ -403,6 +440,11 @@ pub(crate) fn stepped(lua: &Lua, reports: Vec<Report>) -> ApiResult<()> {
     for r in reports {
         let id = r.humanoid;
         let finished = mutate(lua, |w| {
+            if r.state == State::Dead
+                && let Some(previous) = w.looks.colliders.remove(&id)
+            {
+                previous.died(&mut w.dom, id)?;
+            }
             let material = r.floor_material.unwrap_or(AIR);
             if w.dom.enum_property(id, "FloorMaterial") != Some(material) {
                 set(&mut w.dom, id, "FloorMaterial", Value::Enum(material))?;

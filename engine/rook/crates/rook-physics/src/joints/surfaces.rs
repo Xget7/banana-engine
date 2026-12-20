@@ -190,7 +190,31 @@ impl crate::Physics {
         }
         near.sort_unstable();
         near.dedup();
-        join_callers(dom, &near, parts)
+        join_callers(dom, &near, parts, true)
+    }
+
+    /// `Workspace:JoinToOutsiders(objects, jointType)`: joins each selected
+    /// part to touching Workspace parts outside the selection by their
+    /// surfaces, never two selected parts together (creator-docs
+    /// Workspace:JoinToOutsiders). `Enum.JointCreationMode.All` and
+    /// `Surface` behave the same; `None` is handled by the caller.
+    pub fn join_to_outsiders(
+        &mut self,
+        dom: &mut Dom,
+        parts: &[InstanceId],
+    ) -> Result<(), DomError> {
+        profiling::scope!("Physics::join_to_outsiders");
+        self.sync(dom);
+        let mut near = Vec::new();
+        for &p in parts {
+            if let Some(b) = Box::of(dom, p) {
+                let pad = Vec3::splat(DISTANCE);
+                near.extend(self.parts_by_box(&*dom, b.min - pad, b.max + pad));
+            }
+        }
+        near.sort_unstable();
+        near.dedup();
+        join_callers(dom, &near, parts, false)
     }
 }
 
@@ -198,15 +222,18 @@ impl crate::Physics {
 /// load does.
 pub fn make_joints_on_load(dom: &mut Dom) -> Result<(), DomError> {
     let parts = workspace_parts(dom);
-    join_callers(dom, &parts, &parts)
+    join_callers(dom, &parts, &parts, true)
 }
 
 /// `MakeJoints` for each of `callers`, in order, against `candidates`
-/// (the Workspace parts that may touch them; callers among them).
+/// (the Workspace parts that may touch them; callers among them). With
+/// `among_callers` false, pairs of two callers are left unjoined
+/// (`JoinToOutsiders` doesn't join the selection to itself).
 fn join_callers(
     dom: &mut Dom,
     candidates: &[InstanceId],
     callers: &[InstanceId],
+    among_callers: bool,
 ) -> Result<(), DomError> {
     let world: Vec<Box> = candidates
         .iter()
@@ -228,7 +255,7 @@ fn join_callers(
     let mut neighbors: Vec<Vec<usize>> = vec![Vec::new(); world.len()];
     for (a, b) in pairs {
         match (rank.get(&a), rank.get(&b)) {
-            (Some(ra), Some(rb)) => {
+            (Some(ra), Some(rb)) if among_callers => {
                 let (first, second) = if ra <= rb { (a, b) } else { (b, a) };
                 neighbors[first].push(second);
                 // Only a slope joins differently from the other side.
@@ -238,7 +265,7 @@ fn join_callers(
             }
             (Some(_), None) => neighbors[a].push(b),
             (None, Some(_)) => neighbors[b].push(a),
-            (None, None) => {}
+            _ => {}
         }
     }
     let mut callers: Vec<(usize, usize)> = rank.into_iter().map(|(i, r)| (r, i)).collect();
@@ -255,7 +282,7 @@ fn join_callers(
                 continue;
             }
             if let Some((fa, fb)) = touching_faces(me, other) {
-                join(dom, me, fa, other, fb)?;
+                let _ = join(dom, me, fa, other, fb)?;
             }
         }
     }
@@ -332,9 +359,15 @@ fn joint_between<'a>(
     })
 }
 
-fn join(dom: &mut Dom, me: &Box, fa: usize, other: &Box, fb: usize) -> Result<(), DomError> {
+fn join(
+    dom: &mut Dom,
+    me: &Box,
+    fa: usize,
+    other: &Box,
+    fb: usize,
+) -> Result<Option<InstanceId>, DomError> {
     let Some((class, p0, f0, p1)) = joint_between(dom, me, fa, other, fb) else {
-        return Ok(());
+        return Ok(None);
     };
     let frame = face_frame(f0);
     let c0 = CFrame {
@@ -348,5 +381,79 @@ fn join(dom: &mut Dom, me: &Box, fa: usize, other: &Box, fb: usize) -> Result<()
     set(dom, "Part1", Value::Ref(Some(p1.id.to_ref())))?;
     set(dom, "C0", Value::CFrame(c0))?;
     set(dom, "C1", Value::CFrame(c1))?;
-    dom.set_parent(joint, Some(p0.id))
+    dom.set_parent(joint, Some(p0.id))?;
+    Ok(Some(joint))
+}
+
+fn workspace_box(dom: &Dom, id: InstanceId) -> Option<Box> {
+    let ws = dom.find_service("Workspace")?;
+    if !crate::shape::is_part(dom, id) || !crate::shape::in_workspace_world(dom, ws, id) {
+        return None;
+    }
+    Box::of(dom, id)
+}
+
+fn joined(dom: &Dom, a: InstanceId, b: InstanceId) -> bool {
+    part_joints(dom, a)
+        .iter()
+        .any(|j| j.other(a) == b || j.other(b) == a)
+}
+
+fn joinable_faces(dom: &Dom, a: &Box, b: &Box) -> Option<(usize, usize)> {
+    let (fa, fb) = touching_faces(a, b)?;
+    joint_between(dom, a, fa, b, fb).map(|_| (fa, fb))
+}
+
+/// Pairs of Workspace parts from `a_parts` and `b_parts` whose faces touch
+/// and whose surface types make a joint, skipping pairs already joined.
+/// Used by JointsService's join-after-move preview and creation.
+pub fn permissible_pairs(
+    dom: &Dom,
+    a_parts: &[InstanceId],
+    b_parts: &[InstanceId],
+) -> Vec<(InstanceId, InstanceId)> {
+    let a_boxes: Vec<Box> = a_parts
+        .iter()
+        .filter_map(|&id| workspace_box(dom, id))
+        .collect();
+    let b_boxes: Vec<Box> = b_parts
+        .iter()
+        .filter_map(|&id| workspace_box(dom, id))
+        .collect();
+    let mut pairs = Vec::new();
+    for a in &a_boxes {
+        for b in &b_boxes {
+            if a.id == b.id || joined(dom, a.id, b.id) {
+                continue;
+            }
+            if joinable_faces(dom, a, b).is_some() {
+                pairs.push((a.id, b.id));
+            }
+        }
+    }
+    pairs
+}
+
+/// Create the surface joints for each touching Workspace pair in `pairs`,
+/// returning the new joint instances.
+pub fn join_pairs(
+    dom: &mut Dom,
+    pairs: &[(InstanceId, InstanceId)],
+) -> Result<Vec<InstanceId>, DomError> {
+    let mut created = Vec::new();
+    for &(a, b) in pairs {
+        let (Some(ba), Some(bb)) = (workspace_box(dom, a), workspace_box(dom, b)) else {
+            continue;
+        };
+        if a == b || joined(dom, a, b) {
+            continue;
+        }
+        let Some((fa, fb)) = touching_faces(&ba, &bb) else {
+            continue;
+        };
+        if let Some(joint) = join(dom, &ba, fa, &bb, fb)? {
+            created.push(joint);
+        }
+    }
+    Ok(created)
 }

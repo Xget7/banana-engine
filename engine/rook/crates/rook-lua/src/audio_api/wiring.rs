@@ -1,0 +1,204 @@
+//! Audio Wires' connectivity as of the last dispatched journal change, so
+//! every wirable instance's `WiringChanged` fires once per connection or
+//! disconnection. The rules for which Wires connect are
+//! [`super::connections`]'s.
+
+use rook_dom::{Change, Dom, InstanceId};
+
+use super::{connections, pins};
+use crate::runtime::world::World;
+
+/// One connected Wire as scripts see it: which pin on each end carries the
+/// stream. Equality includes the pins, so changing a pin from one valid
+/// name to another disconnects the old and connects the new.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wiring {
+    pub wire: InstanceId,
+    pub from: InstanceId,
+    pub to: InstanceId,
+    pub from_pin: String,
+    pub to_pin: String,
+}
+
+/// One end's `WiringChanged` firing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WiringEvent {
+    pub instance: InstanceId,
+    pub connected: bool,
+    pub pin: String,
+    pub wire: InstanceId,
+    pub other: InstanceId,
+}
+
+/// The connected Wires among `wires`, with their pin names.
+pub fn wiring_from(dom: &Dom, wires: &[InstanceId]) -> Vec<Wiring> {
+    connections(dom, wires)
+        .into_iter()
+        .map(|c| Wiring {
+            wire: c.wire,
+            from: c.from,
+            to: c.to,
+            from_pin: dom
+                .string_property(c.wire, "SourceName")
+                .unwrap_or_default(),
+            to_pin: dom
+                .string_property(c.wire, "TargetName")
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// Every connected Wire in the DataModel, for a fresh baseline.
+pub fn wiring_now(dom: &Dom) -> Vec<Wiring> {
+    let wires: Vec<InstanceId> = (dom.descendants(dom.root()).into_iter())
+        .filter(|&id| dom.class_name(id) == "Wire")
+        .collect();
+    wiring_from(dom, &wires)
+}
+
+/// The firings taking the connected set from `previous` to `current`:
+/// disconnects first, then connects, each wire's source end before its
+/// target. Inference: Studio's order between wires and ends isn't
+/// documented.
+pub fn wiring_changes(previous: &[Wiring], current: &[Wiring]) -> Vec<WiringEvent> {
+    let mut out = Vec::new();
+    let mut disconnect = |w: &Wiring| {
+        out.push(WiringEvent {
+            instance: w.from,
+            connected: false,
+            pin: w.from_pin.clone(),
+            wire: w.wire,
+            other: w.to,
+        });
+        out.push(WiringEvent {
+            instance: w.to,
+            connected: false,
+            pin: w.to_pin.clone(),
+            wire: w.wire,
+            other: w.from,
+        });
+    };
+    for old in previous.iter().filter(|w| !current.contains(w)) {
+        disconnect(old);
+    }
+    let mut connect = |w: &Wiring| {
+        out.push(WiringEvent {
+            instance: w.from,
+            connected: true,
+            pin: w.from_pin.clone(),
+            wire: w.wire,
+            other: w.to,
+        });
+        out.push(WiringEvent {
+            instance: w.to,
+            connected: true,
+            pin: w.to_pin.clone(),
+            wire: w.wire,
+            other: w.from,
+        });
+    };
+    for new in current.iter().filter(|w| !previous.contains(w)) {
+        connect(new);
+    }
+    out
+}
+
+/// Refresh the baseline to the Wires in the DataModel now, without firing.
+/// Called before scripts start, so Wires loaded with the place or built by
+/// the engine aren't reported when a script first connects to
+/// `WiringChanged`.
+pub fn reset_wiring(w: &World) {
+    *w.audio.wiring.borrow_mut() = Some(wiring_now(&w.dom));
+}
+
+/// Whether a journal entry can change which Wires connect: a Wire's
+/// property, or a move or destruction that touches a Wire or a wirable
+/// class. Property changes on other instances and moves that don't touch
+/// the graph leave the connected set as it was.
+pub fn touches_wiring(dom: &Dom, change: &Change) -> bool {
+    let wirable = |id: InstanceId| {
+        let class = dom.class_name(id);
+        class == "Wire" || pins(class).is_some()
+    };
+    match change {
+        Change::Property { id, .. } => dom.class_name(*id) == "Wire",
+        Change::Reparented { subtree, .. } => subtree.iter().any(|&id| wirable(id)),
+        Change::Destroying(id) | Change::Destroyed(id) | Change::Collected(id) => {
+            dom.get(*id).is_some_and(|_| wirable(*id))
+        }
+        _ => false,
+    }
+}
+
+/// Advance the stored connected set to the DataModel's Wires now and
+/// return the firings that changed it. Only called when a journal entry
+/// touched a Wire or a wirable instance (`touches_wiring`).
+pub fn take_wiring_changes(w: &World) -> Vec<WiringEvent> {
+    let current = wiring_now(&w.dom);
+    let previous = w
+        .audio
+        .wiring
+        .borrow_mut()
+        .replace(current.clone())
+        .unwrap_or_else(|| current.clone());
+    wiring_changes(&previous, &current)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn diffs_report_disconnects_then_connects_on_both_ends() {
+        let mut dom = Dom::new();
+        let a = dom.create_by_name("AudioPlayer").unwrap();
+        let b = dom.create_by_name("AudioEmitter").unwrap();
+        let w = dom.create_by_name("Wire").unwrap();
+        let old = Wiring {
+            wire: w,
+            from: a,
+            to: b,
+            from_pin: "Output".into(),
+            to_pin: "Input".into(),
+        };
+        assert!(wiring_changes(std::slice::from_ref(&old), std::slice::from_ref(&old)).is_empty());
+        // A change of valid pin name is a disconnect then a connect.
+        let new = Wiring {
+            from_pin: "Left".into(),
+            ..old.clone()
+        };
+        assert_eq!(
+            wiring_changes(std::slice::from_ref(&old), std::slice::from_ref(&new)),
+            [
+                WiringEvent {
+                    instance: a,
+                    connected: false,
+                    pin: "Output".into(),
+                    wire: w,
+                    other: b,
+                },
+                WiringEvent {
+                    instance: b,
+                    connected: false,
+                    pin: "Input".into(),
+                    wire: w,
+                    other: a,
+                },
+                WiringEvent {
+                    instance: a,
+                    connected: true,
+                    pin: "Left".into(),
+                    wire: w,
+                    other: b,
+                },
+                WiringEvent {
+                    instance: b,
+                    connected: true,
+                    pin: "Input".into(),
+                    wire: w,
+                    other: a,
+                },
+            ]
+        );
+    }
+}

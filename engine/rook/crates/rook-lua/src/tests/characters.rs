@@ -3,4 +3,13 @@
 
 mod accessories;
 mod descriptions;
+mod humanoid;
+mod ik_control;
+mod player_view;
+mod players_api;
+mod rig_descriptions;
+mod skateboard;
+mod starter_player;
+mod teams;
 mod tools;
+mod wrap;

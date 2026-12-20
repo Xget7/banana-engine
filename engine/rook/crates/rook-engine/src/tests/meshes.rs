@@ -1,0 +1,234 @@
+//! EditableMesh integration: scripts build and edit offline mesh geometry
+//! on a server and a client. Nothing here is drawn or collided with.
+
+use crate::tests::*;
+
+fn add_editable_mesh(dm: &DataModel, name: &str) -> InstanceId {
+    let mut w = dm.runtime().world_mut();
+    let workspace = w.dom.find_service("Workspace").unwrap();
+    let id = w.dom.create_by_name("EditableMesh").unwrap();
+    w.dom.set_name(id, name.into()).unwrap();
+    w.dom.set_parent(id, Some(workspace)).unwrap();
+    id
+}
+
+fn add_editable_mesh_under(server: &Server, name: &str) -> InstanceId {
+    let mut w = server.runtime.world_mut();
+    let workspace = w.dom.find_service("Workspace").unwrap();
+    let id = w.dom.create_by_name("EditableMesh").unwrap();
+    w.dom.set_name(id, name.into()).unwrap();
+    w.dom.set_parent(id, Some(workspace)).unwrap();
+    id
+}
+
+#[test]
+fn server_script_edits_editable_mesh_without_rendering_it() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    let mesh = add_editable_mesh_under(&s, "Mesh");
+    s.start();
+    s.take_render_changes();
+    s.run_extra_script(
+        r#"
+        local m = workspace.Mesh
+        local a = m:AddVertex(Vector3.new(0, 0, 0))
+        local b = m:AddVertex(Vector3.new(4, 0, 0))
+        local c = m:AddVertex(Vector3.new(0, 4, 0))
+        local f = m:AddTriangle(a, b, c)
+        local n = m:AddNormal(Vector3.new(0, 0, 1))
+        m:SetFaceNormals(f, {n, n, n})
+        local hit = m:RaycastLocal(Vector3.new(1, 1, 3), Vector3.new(0, 0, -1))
+        local closest = m:FindClosestPointOnSurface(Vector3.new(1, 1, 3))
+        print("server mesh", hit == nil, closest == f, m:GetSize().X, m:GetSize().Y, #m:GetVertices())
+        local q = m:AddFace(a, b, m:AddVertex(Vector3.new(4, 4, 0)), c)
+        m:Triangulate()
+        print("triangles", #m:GetFaces(), m:GetFaces()[1] == f, m:GetFaces()[2] == q)
+        m:Destroy()
+        print("destroyed", (pcall(function() return m:GetVertices() end)))
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&s),
+        [
+            "server mesh false true 4 4 3",
+            "triangles 3 true true",
+            "destroyed false",
+        ]
+    );
+    let changes = s.take_render_changes();
+    assert!(!changes.full, "EditableMesh edits draw nothing yet");
+    assert!(changes.parts.is_empty());
+    assert!(s.runtime().world().dom.editable_mesh(mesh).is_none());
+}
+
+#[test]
+fn client_script_edits_editable_mesh_locally() {
+    let mut client = DataModel::new_client(&Options::default()).unwrap();
+    let mesh = add_editable_mesh(&client, "Mesh");
+    client
+        .run_extra_script(
+            r#"
+            local m = workspace.Mesh
+            local v = m:BatchAdd(Enum.MeshAttribute.Vertex, {
+                Vector3.new(0, 0, 0), Vector3.new(2, 0, 0), Vector3.new(0, 2, 0),
+            })
+            local f = m:BatchAdd(Enum.MeshAttribute.Face, {{v[1], v[2], v[3]}})[1]
+            m:SetFaceUVs(f, {m:AddUV(Vector2.new(0, 0)), m:AddUV(Vector2.new(1, 0)), m:AddUV(Vector2.new(0, 1))})
+            print("client mesh", #m:GetVertices(), f ~= nil, m.FixedSize)
+            local bone = m:AddBone({Name = "Jaw", Virtual = true})
+            m:SetVertexBones(v[1], {bone})
+            m:SetVertexBoneWeights(v[1], {1})
+            print("client bone", m:GetBoneName(bone), m:GetVertexBoneWeights(v[1])[1])
+            m:Clear()
+            print("cleared", #m:GetVertices(), #m:GetFaces(), #m:GetBones())
+            "#,
+        )
+        .unwrap();
+    let out = step_until(&mut client, |out| out.iter().any(|l| l == "cleared 0 0 0"));
+    assert_eq!(
+        out,
+        [
+            "client mesh 3 true false",
+            "client bone Jaw 1",
+            "cleared 0 0 0",
+        ]
+    );
+    assert!(client.runtime().world().dom.editable_mesh(mesh).is_some());
+}
+
+#[test]
+fn scripts_create_assets_locally_through_asset_service() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    s.start();
+    s.run_extra_script(
+        r#"
+        local service = game:GetService("AssetService")
+        local mesh = service:CreateEditableMesh()
+        local a = mesh:AddVertex(Vector3.new(0, 0, 0))
+        local b = mesh:AddVertex(Vector3.new(2, 0, 0))
+        local c = mesh:AddVertex(Vector3.new(0, 2, 0))
+        local f = mesh:AddTriangle(a, b, c)
+        local content = Content.fromObject(mesh)
+        local copy = service:CreateEditableMeshAsync(content)
+        local part = service:CreateMeshPartAsync(content, {
+            CollisionFidelity = Enum.CollisionFidelity.Hull,
+            RenderFidelity = Enum.RenderFidelity.Precise,
+            FluidFidelity = Enum.FluidFidelity.UsePreciseGeometry,
+        })
+        print("asset mesh", mesh.FixedSize, copy.FixedSize, copy:GetFaceVertices(f)[1] == a,
+            part.ClassName, part.Parent == nil, part.RenderFidelity.Name, part.FluidFidelity.Name)
+        local image = service:CreateEditableImage({Size = Vector2.new(4, 4)})
+        local decal = service:CreateDecalAsync({TextureContent = Content.fromObject(image)})
+        print("asset image", image.Size.X, image.Size.Y, decal.TextureContent.Object == image)
+        local ok, opaque = service:CreateDataModelContentAsync(content)
+        print("asset opaque", ok == Enum.CreateContentResult.Success, opaque.SourceType.Name)
+        local offlineOk, offlineErr = pcall(function() return service:LoadAssetAsync(1) end)
+        print("asset offline", offlineOk, tostring(offlineErr):find("offline", 1, true) ~= nil)
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&s),
+        [
+            "asset mesh false true true MeshPart true Precise UsePreciseGeometry",
+            "asset image 4 4 true",
+            "asset opaque true Opaque",
+            "asset offline false true",
+        ]
+    );
+    let _ = s.take_render_changes();
+}
+
+#[test]
+fn client_script_uses_local_asset_service() {
+    let mut client = DataModel::new_client(&Options::default()).unwrap();
+    client
+        .run_extra_script(
+            r#"
+            local service = game:GetService("AssetService")
+            local mesh = service:CreateEditableMesh()
+            mesh:AddVertex(Vector3.new(1, 2, 3))
+            local copy = service:CreateEditableMeshAsync(Content.fromObject(mesh))
+            local image = service:CreateEditableImage({Size = Vector2.new(2, 6)})
+            print("client assets", #copy:GetVertices(), copy:GetPosition(copy:GetVertices()[1]).Z, image.Size.X, image.Size.Y)
+            "#,
+        )
+        .unwrap();
+    let out = step_until(&mut client, |out| {
+        out.iter().any(|l| l == "client assets 1 3 2 6")
+    });
+    assert_eq!(out, ["client assets 1 3 2 6"]);
+}
+
+#[test]
+fn scripts_edit_editable_images_and_destroy_cleans_up() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    s.start();
+    s.take_render_changes();
+    s.run_extra_script(
+        r#"
+        local service = game:GetService("AssetService")
+        local image = service:CreateEditableImage({Size = Vector2.new(6, 6)})
+        image:DrawRectangle(Vector2.zero, Vector2.new(2, 2), Color3.fromRGB(255, 0, 0))
+        local src = service:CreateEditableImage({Size = Vector2.new(2, 2)})
+        src:DrawRectangle(Vector2.zero, Vector2.new(2, 2), Color3.fromRGB(0, 255, 0))
+        image:DrawImage(Vector2.new(2, 2), src)
+        local circle = service:CreateEditableImage({Size = Vector2.new(5, 5)})
+        circle:DrawCircle(Vector2.new(2, 2), 1, Color3.fromRGB(0, 0, 255), 0,
+            Enum.ImageCombineType.Overwrite, Enum.AntiAliasing.Disabled)
+        local pixels = circle:ReadPixelsBuffer(Vector2.new(2, 2), Vector2.new(1, 1))
+        local composite = image:ReadPixelsBuffer(Vector2.new(3, 3), Vector2.new(1, 1))
+        local rect = image:ReadPixelsBuffer(Vector2.new(1, 1), Vector2.new(1, 1))
+        print("image draws", buffer.readu8(pixels, 2), buffer.readu8(pixels, 3),
+            buffer.readu8(composite, 1), buffer.readu8(rect, 0), buffer.readu8(rect, 3))
+        local buf = buffer.create(4)
+        buffer.writeu8(buf, 0, 10)
+        buffer.writeu8(buf, 1, 20)
+        buffer.writeu8(buf, 2, 30)
+        buffer.writeu8(buf, 3, 255)
+        image:WritePixelsBuffer(Vector2.new(5, 5), Vector2.new(1, 1), buf)
+        local back = image:ReadPixelsBuffer(Vector2.new(5, 5), Vector2.new(1, 1))
+        print("image buffer", buffer.readu8(back, 0), buffer.readu8(back, 2))
+
+        local mesh = service:CreateEditableMesh()
+        local v1 = mesh:AddVertex(Vector3.new(0, 0, 0))
+        local v2 = mesh:AddVertex(Vector3.new(1, 0, 0))
+        local v3 = mesh:AddVertex(Vector3.new(1, 1, 0))
+        local v4 = mesh:AddVertex(Vector3.new(0, 1, 0))
+        local face = mesh:AddFace(v1, v2, v3, v4)
+        mesh:SetFaceUVs(face, {
+            mesh:AddUV(Vector2.new(0, 1)), mesh:AddUV(Vector2.new(1, 1)),
+            mesh:AddUV(Vector2.new(1, 0)), mesh:AddUV(Vector2.new(0, 0)),
+        })
+        local projection = {
+            Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0.5, 0.5, 1),
+            Size = Vector3.new(1, 1, 1), Up = Vector3.new(0, 1, 0),
+        }
+        local decal = service:CreateEditableImage({Size = Vector2.new(2, 2)})
+        decal:DrawRectangle(Vector2.zero, Vector2.new(2, 2), Color3.fromRGB(255, 0, 0))
+        local drawn = service:CreateEditableImage({Size = Vector2.new(4, 4)})
+        drawn:DrawImageProjected(mesh, projection, {Decal = decal})
+        local db = drawn:ReadPixelsBuffer(Vector2.new(3, 3), Vector2.new(1, 1))
+        local sampled = service:CreateEditableImage({Size = Vector2.new(4, 4)})
+        sampled:SampleImageProjected(mesh, decal, projection, {})
+        local sb = sampled:ReadPixelsBuffer(Vector2.zero, Vector2.new(1, 1))
+        print("image projected", buffer.readu8(db, 0), buffer.readu8(db, 1), buffer.readu8(db, 3),
+            buffer.readu8(sb, 0), buffer.readu8(sb, 3))
+        image:Destroy()
+        print("image destroyed", (pcall(function() return image:ReadPixelsBuffer(Vector2.zero, Vector2.new(1, 1)) end)))
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&s),
+        [
+            "image draws 255 255 255 255 255",
+            "image buffer 10 30",
+            "image projected 255 0 255 255 255",
+            "image destroyed false",
+        ]
+    );
+    let changes = s.take_render_changes();
+    assert!(!changes.full, "EditableImage drawing draws nothing yet");
+    assert!(changes.parts.is_empty());
+}

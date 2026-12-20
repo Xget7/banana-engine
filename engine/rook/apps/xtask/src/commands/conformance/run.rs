@@ -17,18 +17,15 @@ fn run_in_rook(case: &Case, deferred: bool) -> anyhow::Result<String> {
     let server = Server::new(&Options::default())?;
     server.runtime().world_mut().signal_behavior = behavior;
     let mut session = Session::new(server, Options::default());
-    if case.player && case.input.is_none() {
-        session.join("Player1", 1)?;
+    for name in &case.players {
+        session.join(name, case.user_id(name))?;
     }
     let client = match case.input {
         Some(_) => {
-            let index = session.join("Player1", 1)?;
-            let client = session
-                .client_mut(index)
-                .context("the client didn't join")?;
+            let client = session.client_mut(0).context("the client didn't join")?;
             client.set_viewport(800, 600);
             client.runtime().world_mut().signal_behavior = behavior;
-            Some(index)
+            Some(0)
         }
         None => None,
     };
@@ -48,8 +45,17 @@ fn run_in_rook(case: &Case, deferred: bool) -> anyhow::Result<String> {
     // Client cases get one input step every 12 frames (0.2 s), as in
     // Studio, from 0.2 s in, once their GUI is laid out.
     let mut steps = case.input.iter().flatten();
+    let mut events = case.events.iter();
+    let mut next = events.next();
+    let start = session.server().now();
     let mut log = Vec::new();
     for frame in 0..60 * 60 {
+        while let Some(event) = next
+            && session.server().now() - start >= event.at - 1e-9
+        {
+            apply(&mut session, case, event)?;
+            next = events.next();
+        }
         if frame % 12 == 0
             && frame > 0
             && let (Some(index), Some(step)) = (client, steps.next())
@@ -68,6 +74,37 @@ fn run_in_rook(case: &Case, deferred: bool) -> anyhow::Result<String> {
     anyhow::bail!("case did not finish within 60 s; output: {errors:?}")
 }
 
+/// A `--! at` join or leave, applied between frames.
+fn apply(session: &mut Session, case: &Case, event: &Event) -> anyhow::Result<()> {
+    let name = match &event.action {
+        EventAction::Join(name) | EventAction::Leave(name) => name,
+    };
+    let connected = (0..session.clients().count()).find(|&index| {
+        session
+            .player(index)
+            .is_some_and(|player| session.server().runtime().world().dom.name(player) == name)
+    });
+    match &event.action {
+        EventAction::Join(_) => {
+            if connected.is_some() {
+                anyhow::bail!("{}: {name} is already connected at {}", case.id, event.at);
+            }
+            session.join(name, case.user_id(name))?;
+        }
+        EventAction::Leave(_) => {
+            let index = connected
+                .with_context(|| format!("{}: {name} is not connected at {}", case.id, event.at))?;
+            anyhow::ensure!(
+                session.leave(index),
+                "{}: {name} did not leave at {}",
+                case.id,
+                event.at
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The DataModel a case runs in: the joined client's, or the server's.
 fn runs(session: &mut Session, client: Option<usize>) -> &mut DataModel {
     match client {
@@ -76,17 +113,40 @@ fn runs(session: &mut Session, client: Option<usize>) -> &mut DataModel {
     }
 }
 
-/// Run every case that has an expectation in Rook and compare.
-pub(crate) fn run(root: &Path, filter: Option<&str>) -> anyhow::Result<()> {
+/// Run every case that has an expectation in Rook and compare. With
+/// `observe`, a case without one runs and its output is saved under
+/// `observed/` instead, marked as not a Studio baseline.
+pub(crate) fn run(root: &Path, filter: Option<&str>, observe: bool) -> anyhow::Result<()> {
     let cases = cases(root, filter)?;
     let (mut passed, mut failed, mut missing) = (0, 0, 0);
     for case in &cases {
         let Ok(expected) = std::fs::read_to_string(expected_path(root, &case.id)) else {
-            missing += 1;
-            eprintln!(
-                "  ?  {} (no expectation; run `cargo xtask conformance record`)",
-                case.id
-            );
+            if !observe {
+                missing += 1;
+                eprintln!(
+                    "  ?  {} (no expectation; run `cargo xtask conformance record`)",
+                    case.id
+                );
+                continue;
+            }
+            let deferred = case.signals.unwrap_or(false);
+            let actual = match run_in_rook(case, deferred) {
+                Ok(a) => a,
+                Err(e) => format!("ROOK FAILED: {e}"),
+            };
+            let path = observed_path(root, &case.id);
+            std::fs::create_dir_all(path.parent().expect("has parent"))?;
+            std::fs::write(
+                &path,
+                format!(
+                    "-- Banana observed trace, not a Studio baseline.\n\
+                     -- Fixed 60 Hz clock in Rook; Studio expectation has not been recorded.\n\
+                     -- Rerun: cargo xtask conformance run --filter {} --observe\n{}\n",
+                    case.id,
+                    body(&actual).join("\n")
+                ),
+            )?;
+            println!("  o  {} (observed)", case.id);
             continue;
         };
         let deferred = expected.lines().any(|l| l.trim() == "-- signals: deferred");
@@ -95,12 +155,6 @@ pub(crate) fn run(root: &Path, filter: Option<&str>) -> anyhow::Result<()> {
             Err(e) => format!("ROOK FAILED: {e}"),
         };
         // The Studio version line is informational; Rook reports its own API version.
-        let body = |s: &str| -> Vec<String> {
-            s.lines()
-                .filter(|l| !l.starts_with("-- studio "))
-                .map(|l| l.trim_end().to_owned())
-                .collect()
-        };
         let (want, got) = (body(&expected), body(&actual));
         if want == got {
             passed += 1;
@@ -123,4 +177,13 @@ pub(crate) fn run(root: &Path, filter: Option<&str>) -> anyhow::Result<()> {
     println!("\n{passed} passed, {failed} failed, {missing} without expectations");
     anyhow::ensure!(failed == 0, "{failed} conformance cases failed");
     Ok(())
+}
+
+/// A trace's lines without the Studio version header.
+fn body(trace: &str) -> Vec<String> {
+    trace
+        .lines()
+        .filter(|l| !l.starts_with("-- studio "))
+        .map(|l| l.trim_end().to_owned())
+        .collect()
 }

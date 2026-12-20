@@ -3,6 +3,7 @@
 //! device and opens it the first time something is to be heard.
 
 pub mod effects;
+pub mod filter;
 pub mod graph;
 mod mixer;
 #[cfg(feature = "output")]

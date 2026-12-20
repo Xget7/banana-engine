@@ -184,8 +184,20 @@ a large older place now draws 3,473 more entries (its decals and Textures) and
 both, an early place 0.39 ms both, a large older place 0.75 to 1.22 ms (1,050 to 655
 FPS), no frame over 16.7 ms in any.
 
+*Decal's API surface* (2026-12-20, against Creator Hub's Decal page and the pinned 0.744 reflection database; not checked in Studio):
+
+- Every own property Creator Hub lists is a member of a game script's Decal except `TexturePackContent`, which is engine-only (RobloxEngineSecurity in the docs, RobloxSecurity in the pinned database): reading or writing it says it is not a valid member, and BE-171 keeps it unavailable.
+- `EmissiveMaskContent`, `NormalMapContent`, `RoughnessMapContent` and `MetalnessMapContent` read empty but need Plugin capability to write, and `NormalMap`, `RoughnessMap` and `MetalnessMap` need it to read too, though Creator Hub lists all of them ReadWrite with no security; `LocalizedTextureContent` needs RobloxScript.
+- A Texture is a Decal (`Texture:IsA("Decal")` is true), and its own properties start at `StudsPerTile` 2 × 2 and offsets 0.
+- `ColorMap`/`ColorMapContent` and `Texture`/`TextureContent` are separate properties: setting one leaves the other.
+  A Decal draws `TextureContent`, or `ColorMapContent` when that has no image (the class description names `ColorMapContent` as the applied image); the order when both are set is Rook's, unmeasured in Studio.
+- `ZIndex` orders decals on a face, a higher one drawn on top. `Rotation`, `UVOffset`, `UVScale`, `ResampleMode` and the PBR maps are stored and readable, but the renderer reads none of them.
+- Wrong-typed values are refused for Content, Vector2, Color3 and the enums; the generic property path silently takes others (a string for `Transparency`, `ZIndex`, `Rotation`, `EmissiveStrength`, `Shiny`, `Specular` or `LocalTransparencyModifier`, which then reads as 0; a number for `Texture` or `ColorMap`, which reads as its string).
+  That is not Decal's own lookup, so it is recorded, not fixed here.
+
 *Not done yet:* Plastic's own material texture and normal maps; surface
 patterns that follow round and sloped surfaces, and the Hinge and Motor
 pins; the sky's sun, moon and stars (skyboxes are drawn: 920 files have a Sky, each image placed as Studio places it, measured with six labeled images; Left is at +X and Right at -X, Up's top towards +X, Down's towards -X);
 CharacterMesh textures
-(with avatars, M11); the order of decals with equal `ZIndex`.
+(with avatars, M11); the order of decals with equal `ZIndex`; a Decal's
+`Rotation`, `UVOffset`, `UVScale`, `ResampleMode` and PBR maps.

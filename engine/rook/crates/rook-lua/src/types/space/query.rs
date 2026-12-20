@@ -60,6 +60,8 @@ pub(crate) struct Params {
     pub(crate) filter_type: u32,
     pub(crate) instances: Vec<InstanceId>,
     pub(crate) ignore_water: bool,
+    pub(crate) margin: f32,
+    pub(crate) size_gradient: f32,
     pub(crate) collision_group: String,
     pub(crate) respect_can_collide: bool,
     pub(crate) brute_force: bool,
@@ -77,6 +79,8 @@ impl Default for Params {
             filter_type: 0,
             instances: Vec::new(),
             ignore_water: false,
+            margin: 0.0,
+            size_gradient: 0.0,
             collision_group: groups::DEFAULT.to_owned(),
             respect_can_collide: false,
             brute_force: false,
@@ -182,6 +186,8 @@ impl<const OVERLAP: bool> LParams<OVERLAP> {
             "RespectCanCollide" => LuaValue::Boolean(p.respect_can_collide),
             "BruteForceAllSlow" => LuaValue::Boolean(p.brute_force),
             "IgnoreWater" if !OVERLAP => LuaValue::Boolean(p.ignore_water),
+            "Margin" if !OVERLAP => LuaValue::Number(p.margin.into()),
+            "SizeGradient" if !OVERLAP => LuaValue::Number(p.size_gradient.into()),
             "MaxParts" if OVERLAP => LuaValue::Integer(p.max_parts.into()),
             "Tolerance" if OVERLAP => LuaValue::Number(p.tolerance.into()),
             "AddToFilter" => {
@@ -270,6 +276,20 @@ impl<const OVERLAP: bool> LParams<OVERLAP> {
             "RespectCanCollide" => p.respect_can_collide = truthy,
             "BruteForceAllSlow" => p.brute_force = truthy,
             "IgnoreWater" if !OVERLAP => p.ignore_water = truthy,
+            "Margin" | "SizeGradient" if !OVERLAP => {
+                let (field, min) = if key == "Margin" {
+                    (&mut p.margin, 0.0)
+                } else {
+                    (&mut p.size_gradient, -1.0)
+                };
+                let value = number_of(v).unwrap_or(f64::NAN) as f32;
+                if !value.is_finite() || value < min {
+                    return Err(ScriptError(format!(
+                        "{key} must be finite and at least {min}"
+                    )));
+                }
+                *field = value;
+            }
             "MaxParts" if OVERLAP => {
                 p.max_parts = number_of(v).unwrap_or(0.0) as i32;
             }
@@ -305,7 +325,20 @@ impl<const OVERLAP: bool> LParams<OVERLAP> {
                 fmt_f32(p.tolerance)
             )
         } else {
-            format!("RaycastParams{{IgnoreWater={}, {common}}}", p.ignore_water)
+            // Preserve the recorded 0.742 representation for default params.
+            let extras = if p.margin == 0.0 && p.size_gradient == 0.0 {
+                String::new()
+            } else {
+                format!(
+                    "Margin={}, SizeGradient={}, ",
+                    fmt_f32(p.margin),
+                    fmt_f32(p.size_gradient)
+                )
+            };
+            format!(
+                "RaycastParams{{IgnoreWater={}, {extras}{common}}}",
+                p.ignore_water
+            )
         }
     }
 }

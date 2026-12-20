@@ -3,6 +3,7 @@
 
 use glam::Vec2;
 use rook_dom::{Dom, InstanceId};
+use rustc_hash::FxHashMap;
 
 use super::{Arranged, Arrangement, Kid, alignment, gui_children, list, resolve, visible};
 
@@ -27,6 +28,7 @@ pub(super) fn arrange(
     layout: InstanceId,
     rows: &[Kid],
     inner: Vec2,
+    custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
     mut cell_size: impl FnMut(InstanceId) -> Vec2,
 ) -> (Arrangement, Vec<Cell>) {
     let columns_major = dom.enum_item_property(layout, "MajorAxis") == Some("ColumnMajor");
@@ -44,7 +46,7 @@ pub(super) fn arrange(
                 })
                 .collect();
             // Inference: cells sort as rows do.
-            (list::sorted(dom, layout, &kids).into_iter())
+            (list::sorted(dom, layout, &kids, custom_orders).into_iter())
                 .map(|i| (kids[i].id, kids[i].size))
                 .collect()
         })

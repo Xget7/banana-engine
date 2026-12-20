@@ -217,6 +217,50 @@ fn references_wait_for_their_target() {
     );
 }
 
+/// A reference to an instance that leaves what the client sees becomes
+/// nil, as it does when the referenced object is out of scope or hasn't
+/// streamed in yet (creator-docs ObjectValue.Value), and points at the new
+/// client copy when the target comes back.
+#[test]
+fn references_clear_while_the_target_is_out_of_scope_and_rebind_when_it_returns() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let v = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(v, Some(ws)).unwrap();
+    let target = part(&mut server, "Target", ws);
+    server
+        .set_property_by_name(v, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let cv = r.client_id(v).unwrap();
+    let first = r.client_id(target).unwrap();
+    assert_eq!(
+        client.property_by_name(cv, "Value"),
+        Some(Value::Ref(Some(first.to_ref())))
+    );
+
+    server.set_parent(target, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(cv, "Value"), Some(Value::Ref(None)));
+    assert!(client.is_destroyed(first));
+
+    server.set_parent(target, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    let second = r.client_id(target).unwrap();
+    assert_ne!(second, first);
+    assert_eq!(
+        client.property_by_name(cv, "Value"),
+        Some(Value::Ref(Some(second.to_ref())))
+    );
+
+    // Destroying the target also clears the reference for good.
+    server.destroy(target).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(cv, "Value"), Some(Value::Ref(None)));
+}
+
 #[test]
 fn chat_service_children_reach_clients() {
     let (mut server, mut client, mut r) = setup();

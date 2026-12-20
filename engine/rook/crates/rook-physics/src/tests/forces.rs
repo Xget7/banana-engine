@@ -262,6 +262,45 @@ fn velocity_is_the_assembly_velocity_at_the_part() {
     for p in [root, arm] {
         set(&mut dom, p, "AssemblyAngularVelocity", v3(0.0, 2.0, 0.0));
     }
-    let v = crate::assembly::part_velocity(&dom, &Physics::new(), arm);
+    let physics = Physics::new();
+    let v = crate::assembly::part_velocity(&dom, &physics, arm);
+    let center = Vec3::new(4.0 / 9.0, 1000.0, 0.0);
+    for p in [arm, root] {
+        let at = |point| crate::assembly::velocity_at_position(&dom, &physics, p, point);
+        assert!(at(center).length() < 0.001);
+        assert!((at(position(&dom, arm)) - v).length() < 0.001);
+        assert!((at(center + Vec3::Z) - 2.0 * Vec3::X).length() < 0.001);
+    }
     assert!((v - Vec3::new(0.0, 0.0, -7.111)).length() < 0.01, "{v}");
+}
+
+/// Analytic momentum checks. The cube is simulated by only one authority.
+#[test]
+fn impulses_reach_the_simulated_assembly() {
+    use crate::assembly::Impulse;
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+    let p = cube(&mut dom, 0.0);
+    let mut physics = Physics::new();
+    let mass = physics.part_mass(&dom, p);
+    let kick = Impulse::Linear(Vec3::X * mass);
+    physics.set_authority(&dom, crate::Authority::Only(vec![]));
+    physics.apply_impulse(&mut dom, p, kick);
+    assert_eq!(velocity(&dom, p), Vec3::ZERO);
+    physics.set_authority(&dom, crate::Authority::Only(vec![p]));
+    physics.apply_impulse(&mut dom, p, kick);
+    assert_eq!(velocity(&dom, p), Vec3::ZERO);
+    run(&mut physics, &mut dom, 1.0 / 60.0);
+    assert!((velocity(&dom, p) - Vec3::X).length() < 0.001);
+    let at = position(&dom, p) + Vec3::Y;
+    physics.apply_impulse(&mut dom, p, Impulse::AtPosition(Vec3::X * mass, at));
+    assert_eq!(spin(&dom, p), Vec3::ZERO);
+    run(&mut physics, &mut dom, 1.0 / 60.0);
+    assert!((spin(&dom, p) + 1.5 * Vec3::Z).length() < 0.001);
+    physics.apply_impulse(&mut dom, p, Impulse::Angular(Vec3::Z * mass));
+    run(&mut physics, &mut dom, 1.0 / 60.0);
+    assert!(spin(&dom, p).length() < 0.001);
+    run(&mut physics, &mut dom, 0.1);
+    assert!((velocity(&dom, p) - Vec3::X * 2.0).length() < 0.01);
 }

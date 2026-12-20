@@ -12,6 +12,15 @@ pub(super) const MOUSE_RANGE: f32 = 2048.0;
 /// in Studio 0.746, as [`MOUSE_RANGE`] is).
 const MOUSE_MISS: f32 = 10_000.0;
 
+/// A DragDetector under the cursor and the click ray that starts its drag.
+pub(super) struct DragPick {
+    pub(super) detector: InstanceId,
+    pub(super) clicked_part: InstanceId,
+    pub(super) ray: rook_types::Ray,
+    pub(super) view_frame: CFrame,
+    pub(super) hit_frame: CFrame,
+}
+
 /// Where the mouse looked from: everything its properties follow.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Look {
@@ -204,6 +213,50 @@ impl DataModel {
         let dom = &w.dom;
         let root = rook_lua::character_root(dom, dom.local_player()?)?;
         Some(dom.cframe_property(root, "CFrame")?.position)
+    }
+
+    /// The DragDetector under the cursor and the click ray that would start
+    /// a drag on it.
+    pub(super) fn drag_pick(&self) -> Option<DragPick> {
+        let under = self.input.under?;
+        let hit = under.click_hit?;
+        let look = under.look;
+        let detector = {
+            let w = self.runtime.world();
+            let dom = &w.dom;
+            let is_detector = |id: InstanceId| {
+                dom.class_name(id) == "DragDetector"
+                    && dom.get(id).is_some()
+                    && !dom.is_destroyed(id)
+                    && dom.bool_property(id, "Enabled") != Some(false)
+            };
+            let find = |owner: InstanceId| {
+                dom.children(owner)
+                    .iter()
+                    .copied()
+                    .find(|&child| is_detector(child))
+            };
+            find(hit.part).or_else(|| {
+                dom.ancestors(hit.part)
+                    .filter(|&a| dom.is_a(a, "Model"))
+                    .find_map(find)
+            })?
+        };
+        let ray = rook_types::Ray::new(
+            rook_types::Vector3(look.camera.position).into(),
+            rook_types::Vector3(look.dir).into(),
+        );
+        let hit_frame = CFrame {
+            position: hit.position,
+            rotation: look.camera.rotation,
+        };
+        Some(DragPick {
+            detector,
+            clicked_part: hit.part,
+            ray,
+            view_frame: look.camera,
+            hit_frame,
+        })
     }
 
     /// The ClickDetector that handles clicks on `part`: one inside the part,

@@ -65,3 +65,32 @@ order:
 - An `eventMode` that isn't a `BulkMoveMode`: `Unable to cast string to
   BulkMoveMode`. Approximation: Rook signals the moves as any other move,
   whichever mode is given (listed in [stubs](../guide/stubs.md)).
+
+## PVInstance editor-only properties and verification
+
+Checked against the local Creator Hub snapshot on 2026-12-18
+(reflection 0.744.0.7441077); automated tests are offline.
+
+- `PVInstance.Origin` and `PVInstance.Pivot Offset` are editor-only
+  properties not available to scripts.
+  Rook doesn't expose them on
+  members: reading or writing either on a Part, Model or MeshPart raises
+  `<name> is not a valid member of <Class> "<full-name>"` (for example
+  `Origin is not a valid member of Part "Part"` and
+  `Pivot Offset is not a valid member of Model "Model"`), and nothing
+  changes.
+  The denial is kept intact for every PVInstance subclass.
+- `PVInstance:GetPivot` and `PVInstance:PivotTo` are native methods shared
+  by Part, Model, MeshPart and Workspace (`part.GetPivot == model.GetPivot`
+  etc.) and are verified by `tests/pv_instance.rs`: moving a Model with a
+  PrimaryPart in Workspace keeps each part's relative pose, moves its
+  query colliders, respects both sides' collision groups and leaves the
+  old location empty; a Model inside an isolated WorldModel moves only
+  its own query world, and Workspace queries don't see it; collision
+  group filtering on the WorldModel is independent of Workspace.
+- `PivotTo` without an argument raises `Argument 1 missing or nil` and a
+  non-CFrame raises `invalid argument #1 to 'PivotTo' (CFrame expected,
+  got Vector3)`; an invalid call leaves the model unchanged.
+
+Not measured: exact Studio error wording for these denied properties was
+not re-run in Studio; the tests establish Rook's pinned member table.

@@ -7,6 +7,9 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
         ("TweenService", "Create") => {
             "local t, select = (...).tween, (...).select return function(self, ...) return t.create(select('#', ...), ...) end"
         }
+        ("TweenService", "SmoothDamp") => {
+            "local damp = (...).tween.smoothDamp return function(self, ...) return damp(...) end"
+        }
         ("TweenService", "GetValue") => {
             "local t = (...).tween return function(self, alpha, style, direction) return t.getValue(alpha, style, direction) end"
         }

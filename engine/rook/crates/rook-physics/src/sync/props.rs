@@ -18,6 +18,8 @@ pub(crate) struct Props {
     shape: Option<PropertyId>,
     /// Where unions and MeshParts save their collision geometry.
     saved_geometry: [Option<PropertyId>; 2],
+    /// MeshParts' `InitialSize`, which scales saved geometry and MeshSize.
+    initial_size: Option<PropertyId>,
     pub(crate) linear_velocity: PropertyId,
     pub(crate) angular_velocity: PropertyId,
     pub(crate) gravity: PropertyId,
@@ -65,6 +67,9 @@ impl Props {
                 let class = db.class_by_name("TriangleMeshPart")?.id;
                 p(class, name)
             }),
+            initial_size: db
+                .class_by_name("MeshPart")
+                .and_then(|c| p(c.id, "InitialSize")),
             linear_velocity: p(base, "AssemblyLinearVelocity")?,
             angular_velocity: p(base, "AssemblyAngularVelocity")?,
             gravity: p(ws, "Gravity")?,
@@ -114,6 +119,7 @@ impl Props {
             || p == self.collision_group
             || Some(p) == self.shape
             || self.saved_geometry.contains(&Some(p))
+            || Some(p) == self.initial_size
     }
 
     /// Changes to a collider's mass, friction, elasticity or touchability

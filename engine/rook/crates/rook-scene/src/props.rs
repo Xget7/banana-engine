@@ -1,4 +1,5 @@
 use super::*;
+use rook_types::Value;
 
 /// A NumberSequence as a curve with its keypoints' envelopes.
 pub(super) fn number_sequence(dom: &Dom, id: InstanceId, name: &str) -> Option<Sequence> {
@@ -25,6 +26,32 @@ pub(super) fn color_sequence(dom: &Dom, id: InstanceId, name: &str) -> Option<Cu
         .map(|k| (k.time, [k.color.r, k.color.g, k.color.b]))
         .collect();
     (!points.is_empty()).then_some(Curve(points))
+}
+
+/// Where an image property points: a content URL or a live EditableImage
+/// object.
+pub(super) enum ImageSource {
+    Url(String),
+    Editable(InstanceId),
+}
+
+/// The first of `names` holding image content: an EditableImage object or a
+/// non-empty URI.
+pub(super) fn image_source(dom: &Dom, id: InstanceId, names: &[&str]) -> Option<ImageSource> {
+    names.iter().find_map(|name| {
+        dom.read_by_name(id, name, |value| {
+            let Value::Content(content) = value else {
+                return None;
+            };
+            if let Some(reference) = content.as_object() {
+                return rook_dom::content_object_id(&reference).map(ImageSource::Editable);
+            }
+            content
+                .as_uri()
+                .filter(|uri| !uri.is_empty())
+                .map(|uri| ImageSource::Url(uri.to_owned()))
+        })
+    })
 }
 
 /// The first non-empty content URL among `names` (files store the

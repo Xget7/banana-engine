@@ -17,6 +17,7 @@ fn starter_tool(server: &Server, name: &str) -> InstanceId {
         tool.Unequipped:Connect(function() print("unequipped", tool.Parent.ClassName) end)
         tool.Activated:Connect(function() print("activated") end)
         tool.Deactivated:Connect(function() print("deactivated") end)
+        tool:SetAttribute("WatchReady", true)
         "#,
     );
     tool
@@ -294,4 +295,145 @@ fn health_changes_fire_on_the_client() {
     let mut heard = lines(session.client_mut(index).unwrap());
     heard.sort();
     assert_eq!(heard, ["changed Health", "health 75", "signal 75"]);
+}
+
+/// A held Tool through death and respawn: the corpse keeps it (no
+/// `Unequipped`) until the respawn destroys the character with it, the
+/// Backpack is refilled from StarterPack, and the Mouse the dead Tool's
+/// `Equipped` gave stops reading once its Tool is gone, while a fresh
+/// Tool equips as before.
+#[test]
+fn a_held_tool_goes_with_the_dead_character() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    starter_tool(&server, "Sword");
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Die",
+        r#"
+        game.Players.RespawnTime = 1
+        game.Players.PlayerAdded:Connect(function(player)
+            player.CharacterAdded:Once(function(character)
+                local humanoid = character:WaitForChild("Humanoid")
+                task.wait(0.3)
+                local tool = character:FindFirstChild("Sword")
+                print("corpse holds", tool ~= nil)
+                print("backpack has", player.Backpack:FindFirstChild("Sword") ~= nil)
+                humanoid.Health = 0
+                task.wait(0.3)
+                print("after death", tool ~= nil and tool.Parent == character)
+                task.wait(0.9)
+                print("after respawn", tool ~= nil and tool.Parent == nil)
+                print("backpack refilled", player.Backpack:FindFirstChild("Sword") ~= nil)
+                print("new character", player.Character ~= character)
+            end)
+        end)
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Hold",
+        r#"
+        local player = game.Players.LocalPlayer
+        local character = player.Character or player.CharacterAdded:Wait()
+        local humanoid = character:WaitForChild("Humanoid")
+        local tool = player.Backpack:WaitForChild("Sword")
+        local mouse
+        tool.Equipped:Connect(function(m) mouse = m end)
+        humanoid:EquipTool(tool)
+        task.wait(0.3)
+        print("held", (pcall(function() return mouse.Hit end)))
+        player.CharacterAdded:Wait()
+        task.wait(0.5)
+        print("after respawn", pcall(function() return mouse.Hit end))
+        local fresh = player.Backpack:WaitForChild("Sword")
+        local fresh_mouse
+        fresh.Equipped:Connect(function(m) fresh_mouse = m end)
+        player.Character:WaitForChild("Humanoid"):EquipTool(fresh)
+        task.wait(0.3)
+        print("fresh", (pcall(function() return fresh_mouse.Hit end)))
+        local hand = player.Character:FindFirstChild("Right Arm")
+        local grips = 0
+        for _, c in hand:GetChildren() do if c.Name == "RightGrip" then grips += 1 end end
+        print("fresh grips", grips)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Holder", 1).unwrap();
+    session.run_for(3.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "equipped Model Mouse Instance",
+            "corpse holds true",
+            "backpack has false",
+            "after death true",
+            "after respawn true",
+            "backpack refilled true",
+            "new character true",
+            "equipped Model Mouse Instance"
+        ]
+    );
+    let client = session.client_mut(index).unwrap();
+    assert_eq!(
+        lines(client),
+        [
+            "held true",
+            "after respawn false This Mouse is no longer active",
+            "fresh true",
+            "fresh grips 1"
+        ]
+    );
+}
+
+/// Unequipping a dead character still returns its Tools to the Backpack
+/// (`Unequipped` and all) before the respawn replaces it.
+#[test]
+fn unequipping_a_dead_character_returns_its_tool() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    starter_tool(&server, "Sword");
+    add_script(
+        &server,
+        "ServerScriptService",
+        "DieThenUnequip",
+        r#"
+        game.Players.RespawnTime = 1
+        game.Players.PlayerAdded:Connect(function(player)
+            player.CharacterAdded:Once(function(character)
+                local humanoid = character:WaitForChild("Humanoid")
+                local tool = player.Backpack:WaitForChild("Sword")
+                if not tool:GetAttribute("WatchReady") then
+                    tool:GetAttributeChangedSignal("WatchReady"):Wait()
+                end
+                humanoid:EquipTool(tool)
+                task.wait(0.2)
+                humanoid.Health = 0
+                task.wait(0.3)
+                print("dead holds", tool.Parent == character)
+                humanoid:UnequipTools()
+                task.wait(0.2)
+                print("dead unequipped", tool.Parent == player.Backpack)
+                task.wait(1.0)
+                print("respawned", player.Character ~= character, player.Backpack:FindFirstChild("Sword") ~= nil, tool.Parent == nil)
+            end)
+        end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("Holder", 1).unwrap();
+    session.run_for(3.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "equipped Model Mouse Instance",
+            "dead holds true",
+            "unequipped Backpack",
+            "dead unequipped true",
+            "respawned true true true"
+        ]
+    );
 }

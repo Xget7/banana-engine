@@ -17,7 +17,7 @@ impl Physics {
         test: impl Fn(InstanceId, &Collider) -> bool,
     ) -> Vec<InstanceId> {
         let accept = self.part_filter(dom, filter);
-        let aabb = shape.compute_aabb(&pose).loosened(margin);
+        let aabb = shape.compute_aabb(&pose).loosened(margin.max(0.0));
         let mut found: Vec<InstanceId> = self
             .world
             .query_pipeline()
@@ -79,6 +79,36 @@ impl Physics {
         found
     }
 
+    /// A listed part must penetrate a collidable part outside the list.
+    /// Compare exact ids so an unlisted child remains eligible.
+    pub fn are_parts_touching_others(
+        &mut self,
+        dom: &mut Dom,
+        model: Option<InstanceId>,
+        parts: &[InstanceId],
+        ignored: Option<f32>,
+    ) -> bool {
+        let listed: FxHashSet<_> = parts.iter().copied().collect();
+        // GetPartsInPart accepts signed distances below tolerance - OVERLAP.
+        // A negative tolerance here requires a deeper penetration.
+        let tolerance = OVERLAP - ignored.unwrap_or(OVERLAP).max(0.0);
+        parts.iter().copied().any(|part| {
+            if dom.bool_property(part, "CanCollide") == Some(false) {
+                return false;
+            }
+            let filter = Filter {
+                group: Some(groups::part_group(dom, part)),
+                respect_can_collide: true,
+                ..Default::default()
+            };
+            let hits = match model {
+                Some(root) => self.model_parts_in_part(dom, root, part, &filter, 0, tolerance),
+                None => self.parts_in_part(dom, part, &filter, 0, tolerance),
+            };
+            hits.iter().any(|other| !listed.contains(other))
+        })
+    }
+
     /// `WorldRoot:GetPartsInPart`: parts whose shape overlaps `part`'s, or
     /// comes within `tolerance` (`OverlapParams.Tolerance`) of it (measured:
     /// a gap of 0.03 needs a Tolerance over 0.03). The part needn't be in
@@ -98,7 +128,7 @@ impl Physics {
         };
         self.overlapping(
             dom,
-            (&*shape, pose, tolerance),
+            (&*shape, pose, tolerance.max(0.0)),
             filter,
             max,
             Some(part),
@@ -197,7 +227,7 @@ pub(super) fn overlaps(shape: &dyn Shape, pose: &Pose, co: &Collider) -> bool {
 /// once `margin` of gap counts as overlap.
 pub(super) fn overlaps_within(shape: &dyn Shape, pose: &Pose, co: &Collider, margin: f32) -> bool {
     let deep = |other: &dyn Shape| {
-        parry::contact(pose, shape, co.position(), other, margin)
+        parry::contact(pose, shape, co.position(), other, margin.max(0.0))
             .ok()
             .flatten()
             .is_some_and(|c| c.dist < margin - OVERLAP)
@@ -207,7 +237,7 @@ pub(super) fn overlaps_within(shape: &dyn Shape, pose: &Pose, co: &Collider, mar
         Some(mesh) => {
             let local = shape
                 .compute_aabb(&(co.position().inverse() * *pose))
-                .loosened(margin);
+                .loosened(margin.max(0.0));
             mesh.bvh()
                 .intersect_aabb(&local)
                 .any(|i| deep(&mesh.triangle(i)))

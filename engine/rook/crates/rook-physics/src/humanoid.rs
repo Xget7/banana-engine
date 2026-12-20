@@ -181,6 +181,8 @@ pub(crate) struct Controller {
     /// Seconds a grounded state has gone without a floor.
     unsupported: f32,
     floor: Option<Floor>,
+    /// Last support velocity remains the reference during a jump.
+    last_floor_velocity: glam::Vec3,
     climb: Option<Climb>,
     /// The water's surface height, while the root is in water.
     water: Option<f32>,
@@ -203,6 +205,7 @@ impl Controller {
             time: 0.0,
             unsupported: 0.0,
             floor: None,
+            last_floor_velocity: glam::Vec3::ZERO,
             climb: None,
             water: None,
             lift: 0.0,

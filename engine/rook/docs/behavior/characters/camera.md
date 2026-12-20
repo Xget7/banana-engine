@@ -288,6 +288,20 @@ in `rook-lua`'s `api/methods/camera/rays.rs` (roll, near plane),
 - Interpolations and a Scriptable camera's Focus are updated after
   RenderStepped, before drawing (Inference).
 
+## Headless checks
+
+Checked without Studio on 2026-12-19 for BE-151, against Rook's own camera code:
+no Studio comparison was run, so these are not observed behavior.
+
+- `cargo test -p rook-lua camera` (9 tests) and the whole `rook-lua` unit suite (160 tests) pass in a clean worktree of HEAD with only this ticket's camera changes.
+- Projection inverts the ray at 800 × 600, 600 × 800 and 1920 × 1080: `WorldToViewportPoint` of a point on a `ViewportPointToRay` gives its pixel back within 0.01 px, its depth is square to the image plane, and the point lies on the ray's line of sight.
+- `FieldOfView` is vertical at every aspect ratio: the top-center ray keeps half of it, the left-center ray's angle is `atan(tan(fov / 2) * width / height)`, and in a portrait viewport the horizontal half angle is the narrower one `ZoomToExtents` fits.
+- Pixels outside the viewport are not on screen, and neither are points behind the camera, even where dividing by their negative depth would put them back inside the viewport.
+- On a client, screen coordinates are viewport coordinates below the 58-pixel top bar: `ScreenPointToRay(x, y)` equals `ViewportPointToRay(x, y + 58)`, and `WorldToScreenPoint` is `WorldToViewportPoint` with Y less 58.
+  A server has no inset.
+- `Camera.FieldOfView` keeps between 1 and 120 degrees (the property and the rays both clamp), and a camera whose viewport was never set reads 1 by 1 as the Creator Hub says, not 0 by 0.
+- Not covered: the Studio comparison; whether `WorldToScreenPoint`'s onScreen boolean counts the top-bar strip as screen; roll in the rays; `FieldOfViewMode`, `MaxAxisFieldOfView` and `DiagonalFieldOfView`; and writing `ViewportSize`, which Rook refuses as read-only though the reflection marks it ReadWrite.
+
 ## What's left
 
 - Gamepad, touch (thumbsticks, the jump button, pinching) and VR input.

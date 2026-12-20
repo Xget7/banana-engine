@@ -5,7 +5,7 @@ use glam::Vec3;
 use rook_dom::{Dom, InstanceId};
 use rook_types::{CustomPhysicalProperties, PhysicalProperties, Value};
 
-use super::{block, child, floor, part, position, run, set, v3};
+use super::{block, child, floor, part, part_of, position, run, set, v3};
 use crate::Physics;
 
 fn frictionless(dom: &mut Dom, id: InstanceId) {
@@ -220,6 +220,47 @@ fn a_parked_suspension_sleeps() {
     assert!((1.0..3.0).contains(&y), "standing on its feet: {y}");
     assert!(asleep(body), "the body");
     assert!(arms.iter().all(|&a| asleep(a)), "the arms");
+}
+
+/// A seated VehicleSeat keeps its assembly awake (creator-docs sleep
+/// system), while an empty VehicleSeat and an occupied plain Seat sleep
+/// like any resting part.
+#[test]
+fn a_seated_vehicle_seat_keeps_its_assembly_awake() {
+    let mut dom = Dom::new();
+    floor(&mut dom);
+    let ws = dom.find_service("Workspace").unwrap();
+    let humanoid = child(&mut dom, "Humanoid", ws, &[]);
+    let seat = |dom: &mut Dom, class: &str, x: f32| {
+        part_of(dom, class, Vec3::new(x, 1.5, 0.0), Vec3::splat(2.0), false)
+    };
+    let occupied = seat(&mut dom, "VehicleSeat", 0.0);
+    let empty = seat(&mut dom, "VehicleSeat", 4.0);
+    let plain = seat(&mut dom, "Seat", 8.0);
+    let occupy = |dom: &mut Dom, seat: InstanceId| {
+        set(dom, seat, "Occupant", Value::Ref(Some(humanoid.to_ref())));
+    };
+    occupy(&mut dom, occupied);
+    occupy(&mut dom, plain);
+    let mut physics = Physics::new();
+    let asleep =
+        |physics: &Physics, p| physics.world.bodies[physics.body_of(p).unwrap()].is_sleeping();
+    run(&mut physics, &mut dom, 1.5);
+    assert!(!asleep(&physics, occupied), "seated VehicleSeat asleep");
+    assert!(asleep(&physics, empty), "empty VehicleSeat awake");
+    assert!(asleep(&physics, plain), "occupied plain Seat awake");
+    run(&mut physics, &mut dom, 2.0);
+    assert!(
+        !asleep(&physics, occupied),
+        "seated VehicleSeat slept later"
+    );
+    // Leaving clears Occupant, and the assembly sleeps again.
+    set(&mut dom, occupied, "Occupant", Value::Ref(None));
+    run(&mut physics, &mut dom, 1.5);
+    assert!(
+        asleep(&physics, occupied),
+        "VehicleSeat awake after its driver left"
+    );
 }
 
 /// What a solver leaves moving in a mechanism at rest isn't acceleration.

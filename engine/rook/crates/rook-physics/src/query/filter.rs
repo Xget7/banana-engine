@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use rook_types::Value;
 
 use super::*;
@@ -84,7 +86,7 @@ pub(super) struct Accepting<'a> {
     filter: &'a Filter,
     dom: &'a Dom,
     props: &'a Props,
-    groups: &'a groups::CollisionGroups,
+    groups: Cow<'a, groups::CollisionGroups>,
     /// The id of the group the query acts as.
     group: Option<u8>,
 }
@@ -96,12 +98,32 @@ impl<'a> Accepting<'a> {
         props: &'a Props,
         groups: &'a groups::CollisionGroups,
     ) -> Self {
+        Self::with_groups(filter, dom, props, Cow::Borrowed(groups))
+    }
+
+    /// A query whose world has its own groups, as a WorldModel does.
+    pub(super) fn new_owned(
+        filter: &'a Filter,
+        dom: &'a Dom,
+        props: &'a Props,
+        groups: groups::CollisionGroups,
+    ) -> Self {
+        Self::with_groups(filter, dom, props, Cow::Owned(groups))
+    }
+
+    fn with_groups(
+        filter: &'a Filter,
+        dom: &'a Dom,
+        props: &'a Props,
+        groups: Cow<'a, groups::CollisionGroups>,
+    ) -> Self {
+        let group = filter.group.as_deref().map(|g| groups.id_of(g));
         Self {
             filter,
             dom,
             props,
             groups,
-            group: filter.group.as_deref().map(|g| groups.id_of(g)),
+            group,
         }
     }
 

@@ -85,6 +85,7 @@ impl Gui {
             &missing,
             &mut text,
             &mut self.images,
+            &self.emitters,
             focus,
         );
         let drawn: Vec<Arc<WorldCanvas>> = drawn.into_iter().map(Arc::new).collect();

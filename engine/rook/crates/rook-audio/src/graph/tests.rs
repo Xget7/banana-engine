@@ -233,3 +233,461 @@ fn wires_on_different_pins_both_carry() {
         "{out:?}"
     );
 }
+
+/// A synthetic PCM sine source at `rate` with amplitude 0.5 (mono, unless
+/// `right_hz` gives the right channel a second frequency).
+fn tone_source(rate: u32, frames: usize, left_hz: f64, right_hz: Option<f64>) -> Source {
+    let sample = |frequency: f64, i: usize| {
+        let t = i as f64 / f64::from(rate);
+        (0.5 * f64::from(i16::MAX) * (std::f64::consts::TAU * frequency * t).sin()).round() as i16
+    };
+    let audio = match right_hz {
+        None => {
+            let pcm: Vec<i16> = (0..frames).map(|i| sample(left_hz, i)).collect();
+            Arc::new(Audio::from_pcm(rate, 1, pcm))
+        }
+        Some(right) => {
+            let pcm: Vec<i16> = (0..frames)
+                .flat_map(|i| [sample(left_hz, i), sample(right, i)])
+                .collect();
+            Arc::new(Audio::from_pcm(rate, 2, pcm))
+        }
+    };
+    Source {
+        audio,
+        position: 0.0,
+        volume: 1.0,
+        speed: 1.0,
+        looped: false,
+        generation: 1,
+    }
+}
+
+fn rms_of(frames: &[Frame], side: usize) -> f64 {
+    let sum: f64 = frames
+        .iter()
+        .map(|f| f64::from(f[side]) * f64::from(f[side]))
+        .sum();
+    (sum / frames.len() as f64).sqrt()
+}
+
+const FLAT_FILTER_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+/// A player through an AudioFilter into an output processes synthetic
+/// PCM at the curve's gain, while the bypassed control passes the same
+/// samples through unchanged.
+#[test]
+fn filter_processes_synthetic_pcm_with_bypass_control() {
+    use crate::filter::{Curve, gain_db};
+    let rate = 48_000u32;
+    let source = tone_source(rate, rate as usize, 2000.0, None);
+    let filtered = Effect::Filter {
+        curve: Curve::Lowpass12,
+        cutoff: 1000.0,
+        gain: 0.0,
+        q: FLAT_FILTER_Q,
+    };
+    let run = |effect: Option<Effect>| {
+        let mut r = Runner::new(rate);
+        r.sync(&Graph {
+            topology: 0,
+            nodes: vec![
+                node(1, NodeKind::Player(Some(source.clone()))),
+                node(2, NodeKind::Effect(effect)),
+                node(3, NodeKind::Output),
+            ],
+            wires: vec![wire(1, 2), wire(2, 3)],
+        });
+        render(&mut r, 24_000)
+    };
+    let filtered_out = run(Some(filtered));
+    let bypass_out = run(None);
+    let start = 24_000 - 4800;
+    let gain = 20.0 * (rms_of(&filtered_out[start..], 0) / rms_of(&bypass_out[start..], 0)).log10();
+    let expected = gain_db(
+        Curve::Lowpass12,
+        2000.0,
+        1000.0,
+        0.0,
+        f64::from(FLAT_FILTER_Q),
+    );
+    assert!((gain - expected).abs() < 0.15, "{gain} vs {expected}");
+    // The bypass control is the source samples themselves.
+    for i in [0usize, 100, 1000, 23_999] {
+        let t = i as f64 / f64::from(rate);
+        let sample = ((0.5 * f64::from(i16::MAX) * (std::f64::consts::TAU * 2000.0 * t).sin())
+            .round() as i16) as f32
+            / 32768.0;
+        assert!(
+            (bypass_out[i][0] - sample).abs() < 1e-6,
+            "{i}: {:?}",
+            bypass_out[i]
+        );
+        assert_eq!(bypass_out[i][0], bypass_out[i][1]);
+    }
+    assert!(
+        filtered_out[start..]
+            .iter()
+            .all(|f| (f[0] - f[1]).abs() < 1e-6)
+    );
+}
+
+/// A stereo stream keeps its sides separate through one filter, and two
+/// filtered streams through different cutoffs keep their own state.
+#[test]
+fn filter_isolates_channels_and_streams() {
+    use crate::filter::{Curve, gain_db};
+    let rate = 48_000u32;
+    let stereo = tone_source(rate, rate as usize, 500.0, Some(4000.0));
+    let effect = Effect::Filter {
+        curve: Curve::Lowpass12,
+        cutoff: 1000.0,
+        gain: 0.0,
+        q: FLAT_FILTER_Q,
+    };
+    let mut runner = Runner::new(rate);
+    runner.sync(&Graph {
+        topology: 0,
+        nodes: vec![
+            node(1, NodeKind::Player(Some(stereo))),
+            node(2, NodeKind::Effect(Some(effect))),
+            node(3, NodeKind::Output),
+        ],
+        wires: vec![wire(1, 2), wire(2, 3)],
+    });
+    let out = render(&mut runner, 24_000);
+    let start = 24_000 - 2400;
+    let sample_rms = |frequency: f64, side: usize| {
+        let frames: Vec<Frame> = (0..2400)
+            .map(|k| {
+                let i = (start + k) as f64;
+                let s = (0.5
+                    * f64::from(i16::MAX)
+                    * (std::f64::consts::TAU * frequency * i / f64::from(rate)).sin())
+                .round();
+                let v = (s / f64::from(i16::MAX)) as f32;
+                [v, v]
+            })
+            .collect();
+        rms_of(&frames, side)
+    };
+    let left_gain = 20.0 * (rms_of(&out[start..], 0) / sample_rms(500.0, 0)).log10();
+    let right_gain = 20.0 * (rms_of(&out[start..], 1) / sample_rms(4000.0, 1)).log10();
+    let expected_left = gain_db(
+        Curve::Lowpass12,
+        500.0,
+        1000.0,
+        0.0,
+        f64::from(FLAT_FILTER_Q),
+    );
+    let expected_right = gain_db(
+        Curve::Lowpass12,
+        4000.0,
+        1000.0,
+        0.0,
+        f64::from(FLAT_FILTER_Q),
+    );
+    assert!(
+        (left_gain - expected_left).abs() < 0.05,
+        "{left_gain} vs {expected_left}"
+    );
+    assert!(
+        (right_gain - expected_right).abs() < 0.5,
+        "{right_gain} vs {expected_right}"
+    );
+
+    // Two filters on one 2 kHz source at different cutoffs, each measured
+    // by its own analyzer, with the plain source as the reference.
+    let mono = tone_source(rate, rate as usize, 2000.0, None);
+    let mut runner = Runner::new(rate);
+    runner.sync(&Graph {
+        topology: 0,
+        nodes: vec![
+            node(1, NodeKind::Player(Some(mono))),
+            node(
+                2,
+                NodeKind::Effect(Some(Effect::Filter {
+                    curve: Curve::Lowpass12,
+                    cutoff: 1000.0,
+                    gain: 0.0,
+                    q: FLAT_FILTER_Q,
+                })),
+            ),
+            node(
+                3,
+                NodeKind::Effect(Some(Effect::Filter {
+                    curve: Curve::Lowpass12,
+                    cutoff: 2000.0,
+                    gain: 0.0,
+                    q: FLAT_FILTER_Q,
+                })),
+            ),
+            node(4, NodeKind::Analyzer),
+            node(5, NodeKind::Analyzer),
+            node(6, NodeKind::Analyzer),
+        ],
+        wires: vec![wire(1, 2), wire(1, 3), wire(2, 4), wire(3, 5), wire(1, 6)],
+    });
+    let mut sink = vec![[0.0; 2]; 24_000];
+    runner.render(&mut sink);
+    let (a, _) = runner.meter(4).unwrap().levels();
+    let (b, _) = runner.meter(5).unwrap().levels();
+    let (plain, _) = runner.meter(6).unwrap().levels();
+    let expected_a = 10.0_f64.powf(
+        gain_db(
+            Curve::Lowpass12,
+            2000.0,
+            1000.0,
+            0.0,
+            f64::from(FLAT_FILTER_Q),
+        ) / 20.0,
+    );
+    let expected_b = 10.0_f64.powf(
+        gain_db(
+            Curve::Lowpass12,
+            2000.0,
+            2000.0,
+            0.0,
+            f64::from(FLAT_FILTER_Q),
+        ) / 20.0,
+    );
+    let a_ratio = f64::from(a) / f64::from(plain);
+    let b_ratio = f64::from(b) / f64::from(plain);
+    assert!(
+        (a_ratio - expected_a).abs() < 0.01,
+        "{a_ratio} vs {expected_a}"
+    );
+    assert!(
+        (b_ratio - expected_b).abs() < 0.01,
+        "{b_ratio} vs {expected_b}"
+    );
+}
+
+/// An effect keeps its history across an unrelated topology change and
+/// across blocks, but a rewired input, bypass, or unbypass starts it from
+/// silence so old ringing cannot leak into the reconnected stream.
+#[test]
+fn filter_resets_on_reconnection_and_bypass() {
+    use crate::filter::Curve;
+    let rate = 8_000u32;
+    let source = Source {
+        audio: Arc::new(Audio::from_pcm(rate, 1, vec![16_384; 80_000])),
+        position: 0.0,
+        volume: 1.0,
+        speed: 1.0,
+        looped: true,
+        generation: 1,
+    };
+    let filtered = Effect::Filter {
+        curve: Curve::Lowpass12,
+        cutoff: 100.0,
+        gain: 0.0,
+        q: FLAT_FILTER_Q,
+    };
+    let set = |topology: u64, effect: Option<Effect>, wires: Vec<Wire<u32>>| Graph {
+        topology,
+        nodes: vec![
+            node(1, NodeKind::Player(Some(source.clone()))),
+            node(2, NodeKind::Effect(effect)),
+            node(3, NodeKind::Output),
+            node(5, NodeKind::Analyzer),
+        ],
+        wires,
+    };
+    let connected = vec![wire(1, 2), wire(2, 3), wire(2, 5)];
+    let mut runner = Runner::new(rate);
+    runner.sync(&set(0, Some(filtered), connected.clone()));
+    let settled = render(&mut runner, 4000);
+    assert!((settled[3999][0] - 0.5).abs() < 0.01, "{:?}", settled[3999]);
+
+    // A wire that doesn't touch the filter's inputs keeps its state.
+    let mut more = connected.clone();
+    more.push(wire(1, 5));
+    runner.sync(&set(1, Some(filtered), more));
+    let kept = render(&mut runner, 16);
+    assert!((kept[0][0] - 0.5).abs() < 0.01, "{:?}", kept[0]);
+
+    // Disconnecting the input clears the state: output is silent at once.
+    runner.sync(&set(2, Some(filtered), vec![wire(2, 3), wire(2, 5)]));
+    let gone = render(&mut runner, 16);
+    assert!(gone.iter().all(|f| f[0] == 0.0 && f[1] == 0.0), "{gone:?}");
+
+    // Reconnecting starts the filter from silence, not from the old 0.5.
+    runner.sync(&set(3, Some(filtered), connected.clone()));
+    let reconnected = render(&mut runner, 8);
+    assert!(reconnected[0][0].abs() < 0.01, "{:?}", reconnected[0]);
+    assert!(
+        reconnected.iter().all(|f| f[0].abs() < 0.1),
+        "{reconnected:?}"
+    );
+    let later = render(&mut runner, 4000);
+    assert!((later[3999][0] - 0.5).abs() < 0.01, "{:?}", later[3999]);
+
+    // Bypass passes the source as it is; disabling bypass starts fresh.
+    runner.sync(&set(4, None, connected.clone()));
+    let bypass = render(&mut runner, 8);
+    assert!(
+        bypass
+            .iter()
+            .all(|f| (f[0] - 0.5).abs() < 1e-6 && f[0] == f[1]),
+        "{bypass:?}"
+    );
+    runner.sync(&set(5, Some(filtered), connected));
+    let again = render(&mut runner, 8);
+    assert!(again[0][0].abs() < 0.05, "{:?}", again[0]);
+}
+
+/// One filtered emitter is heard by two listeners at once, each with its
+/// own left and right gains, and the filter's output is shared upstream of
+/// them rather than filtered per listener.
+#[test]
+fn filter_reaches_multiple_listeners_with_their_gains() {
+    use crate::filter::{Curve, gain_db};
+    let rate = 48_000u32;
+    let mono = tone_source(rate, rate as usize, 2000.0, None);
+    let gain = 10.0_f32.powf(
+        gain_db(
+            Curve::Lowpass12,
+            2000.0,
+            1000.0,
+            0.0,
+            f64::from(FLAT_FILTER_Q),
+        ) as f32
+            / 20.0,
+    );
+    let mut runner = Runner::new(rate);
+    runner.sync(&Graph {
+        topology: 0,
+        nodes: vec![
+            node(1, NodeKind::Player(Some(mono))),
+            node(
+                2,
+                NodeKind::Effect(Some(Effect::Filter {
+                    curve: Curve::Lowpass12,
+                    cutoff: 1000.0,
+                    gain: 0.0,
+                    q: FLAT_FILTER_Q,
+                })),
+            ),
+            node(3, NodeKind::Emitter),
+            node(4, NodeKind::Listener(vec![(3, [0.5, 0.0])])),
+            node(5, NodeKind::Analyzer),
+            node(6, NodeKind::Listener(vec![(3, [0.0, 0.25])])),
+            node(7, NodeKind::Analyzer),
+            node(8, NodeKind::Analyzer),
+        ],
+        wires: vec![wire(1, 2), wire(2, 3), wire(4, 5), wire(6, 7), wire(1, 8)],
+    });
+    let mut sink = vec![[0.0; 2]; 24_000];
+    runner.render(&mut sink);
+    let (_, direct_peak) = runner.meter(8).unwrap().levels();
+    let (left_rms, left_peak) = runner.meter(5).unwrap().levels();
+    let (right_rms, right_peak) = runner.meter(7).unwrap().levels();
+    let expected_left = 0.5 * gain;
+    let expected_right = 0.25 * gain;
+    assert!(
+        (left_peak / direct_peak - expected_left).abs() < 0.01,
+        "{} vs {expected_left}",
+        left_peak / direct_peak
+    );
+    assert!(
+        (right_peak / direct_peak - expected_right).abs() < 0.01,
+        "{} vs {expected_right}",
+        right_peak / direct_peak
+    );
+    assert!(left_rms > 0.0 && right_rms > 0.0);
+}
+
+/// The remaining graph effects change synthetic PCM through the mix graph:
+/// the tremolo and limiter lower the level, the flanger adds a swept copy
+/// while Mix 0 leaves the signal dry, and the gate mutes or passes it by
+/// its thresholds.
+#[test]
+fn remaining_graph_effects_change_synthetic_pcm() {
+    let rate = 48_000u32;
+    let source = tone_source(rate, rate as usize, 2000.0, None);
+    let run = |effect: Option<Effect>| {
+        let mut r = Runner::new(rate);
+        r.sync(&Graph {
+            topology: 0,
+            nodes: vec![
+                node(1, NodeKind::Player(Some(source.clone()))),
+                node(2, NodeKind::Effect(effect)),
+                node(3, NodeKind::Output),
+            ],
+            wires: vec![wire(1, 2), wire(2, 3)],
+        });
+        render(&mut r, 24_000)
+    };
+    let bypass = run(None);
+    let plain = rms_of(&bypass, 0);
+    let tremolo = run(Some(Effect::Tremolo {
+        depth: 1.0,
+        duty: 0.5,
+        frequency: 5.0,
+        shape: 0.0,
+        skew: 0.0,
+        square: 0.0,
+    }));
+    let tremolo_ratio = rms_of(&tremolo, 0) / plain;
+    assert!(
+        (0.3..0.85).contains(&tremolo_ratio),
+        "tremolo ratio {tremolo_ratio}"
+    );
+
+    let limiter = run(Some(Effect::Limiter {
+        max_level: -12.0,
+        release: 0.01,
+    }));
+    let ceiling = 10.0_f32.powf(-12.0 / 20.0);
+    assert!(
+        limiter.iter().all(|f| f[0].abs() <= ceiling + 1e-4),
+        "{:?}",
+        limiter.iter().map(|f| f[0].abs()).fold(0.0_f32, f32::max)
+    );
+    assert!(rms_of(&limiter, 0) < plain);
+
+    let flanger = run(Some(Effect::Flanger {
+        depth: 0.5,
+        mix: 0.85,
+        rate: 5.0,
+    }));
+    assert!(flanger.iter().any(|f| f[0].is_finite() && f[1].is_finite()));
+    assert!(
+        flanger
+            .iter()
+            .zip(&bypass)
+            .any(|(a, b)| (a[0] - b[0]).abs() > 0.01),
+        "the flanged copy changes the stream"
+    );
+    let dry = run(Some(Effect::Flanger {
+        depth: 0.5,
+        mix: 0.0,
+        rate: 5.0,
+    }));
+    assert!(
+        dry.iter()
+            .zip(&bypass)
+            .all(|(a, b)| (a[0] - b[0]).abs() < 1e-6),
+        "Mix 0 stays dry"
+    );
+
+    let closed = run(Some(Effect::Gate {
+        threshold: [0.0, 6.0],
+        attack: 0.01,
+        release: 0.1,
+    }));
+    assert!(closed.iter().all(|f| f[0] == 0.0 && f[1] == 0.0));
+    let open = run(Some(Effect::Gate {
+        threshold: [-30.0, -18.0],
+        attack: 0.01,
+        release: 0.1,
+    }));
+    let open_tail = rms_of(&open[24_000 - 4800..], 0);
+    let plain_tail = rms_of(&bypass[24_000 - 4800..], 0);
+    assert!(
+        open_tail / plain_tail > 0.9,
+        "{} vs {plain_tail}",
+        open_tail
+    );
+}

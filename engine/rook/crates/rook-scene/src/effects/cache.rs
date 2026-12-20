@@ -45,14 +45,14 @@ impl EffectCache {
 
     /// Count scripts' effect calls, before the effects are read (again).
     pub(crate) fn note_calls(&mut self, calls: &[(InstanceId, EffectCall)]) {
-        for &(id, call) in calls {
-            let calls = self.calls.entry(id).or_default();
+        for (id, call) in calls {
+            let calls = self.calls.entry(*id).or_default();
             match call {
-                EffectCall::Emit(n) => calls.emitted += u64::from(n),
+                EffectCall::Emit(n) => calls.emitted += u64::from(*n),
                 EffectCall::Clear => calls.cleared += 1,
-                EffectCall::TextureOffset(offset) => calls.texture_offset = offset,
+                EffectCall::TextureOffset(offset) => calls.texture_offset = *offset,
                 // A wireframe's (`adornments::wireframe`).
-                EffectCall::Line(..) => {}
+                EffectCall::Line(..) | EffectCall::Text { .. } => {}
             }
         }
     }

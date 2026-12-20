@@ -2,16 +2,24 @@
 
 use crate::api::methods::{RawMethod, first};
 
-mod attributes;
+pub(crate) mod attributes;
 pub(crate) mod bindables;
+pub(crate) mod collections;
+pub(crate) mod custom_events;
+mod query;
 mod services;
+mod style;
 pub(crate) mod tree;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             tree::native,
+            query::native,
+            style::native,
             attributes::native,
+            collections::native,
+            custom_events::native,
             services::native,
             bindables::native,
         ],

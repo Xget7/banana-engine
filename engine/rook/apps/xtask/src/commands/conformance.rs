@@ -13,6 +13,12 @@
 //! played while it runs (input only reaches clients; see [`client`]).
 //! A server case with a `--! player` line needs the player a Studio
 //! playtest has; Rook joins one for it.
+//!
+//! `--! players A B` joins several players before the case runs, and
+//! `--! at <seconds> join <name>` or `--! at <seconds> leave <name>` changes
+//! the session while it runs, for late joins, disconnects and rejoins. A
+//! client case runs on the first player's client. Studio cannot record
+//! these lines through its MCP server, so `record` refuses them.
 
 mod client;
 mod record;
@@ -60,8 +66,46 @@ struct Case {
     source: String,
     /// For client cases, the input played while the case runs.
     input: Option<Vec<client::Step>>,
-    /// It needs a player on the server, as a Studio playtest has.
-    player: bool,
+    /// Players joined before the case runs, in order.
+    players: Vec<String>,
+    /// Joins and leaves at a time after the case started, in time order.
+    events: Vec<Event>,
+    /// Signal mode from a `--! signals` line, for a case with no
+    /// expectation yet.
+    signals: Option<bool>,
+}
+
+/// A join or leave while a case runs.
+struct Event {
+    /// Seconds of server time after the case started.
+    at: f64,
+    action: EventAction,
+}
+
+enum EventAction {
+    Join(String),
+    Leave(String),
+}
+
+impl Case {
+    /// The UserId a name joins with: its position among every name the case
+    /// uses, so a rejoin keeps its first UserId.
+    fn user_id(&self, name: &str) -> i64 {
+        let player = self.players.iter().position(|n| n == name);
+        let joined = self.events.iter().filter_map(|e| match &e.action {
+            EventAction::Join(n) => Some(n),
+            EventAction::Leave(_) => None,
+        });
+        let first = player.or_else(|| {
+            for (at, other) in (self.players.len()..).zip(joined) {
+                if other == name {
+                    return Some(at);
+                }
+            }
+            None
+        });
+        first.map_or(1, |i| i as i64 + 1)
+    }
 }
 
 fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
@@ -83,18 +127,65 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
         }
         let source = fs_err::read_to_string(path)?;
         let input = client::steps(&source)?;
-        let player = source.lines().any(|l| l.trim() == "--! player");
+        let (players, events, signals) = directives(&id, &source)?;
         out.push(Case {
             id,
             source,
             input,
-            player,
+            players,
+            events,
+            signals,
         });
     }
     anyhow::ensure!(!out.is_empty(), "no cases found under {}", dir.display());
     Ok(out)
 }
 
+/// Read the `--! players`, `--! at` and `--! signals` lines, and the one
+/// player `--! player` or a client case needs.
+fn directives(id: &str, source: &str) -> anyhow::Result<(Vec<String>, Vec<Event>, Option<bool>)> {
+    let mut players = Vec::new();
+    let mut events = Vec::new();
+    let mut signals = None;
+    for line in source.lines().map(str::trim) {
+        if let Some(rest) = line.strip_prefix("--! players") {
+            players.extend(rest.split_whitespace().map(str::to_owned));
+        } else if let Some(rest) = line.strip_prefix("--! at ") {
+            let mut parts = rest.split_whitespace();
+            let at = parts
+                .next()
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|t| t.is_finite() && *t >= 0.0)
+                .ok_or_else(|| {
+                    anyhow::anyhow!("{id}: expected --! at <seconds> <join|leave> <name>")
+                })?;
+            let action = match (parts.next(), parts.next(), parts.next()) {
+                (Some("join"), Some(name), None) => EventAction::Join(name.to_owned()),
+                (Some("leave"), Some(name), None) => EventAction::Leave(name.to_owned()),
+                _ => anyhow::bail!("{id}: expected --! at <seconds> <join|leave> <name>"),
+            };
+            events.push(Event { at, action });
+        } else if let Some(mode) = line.strip_prefix("--! signals ") {
+            signals = Some(match mode.trim() {
+                "deferred" => true,
+                "immediate" => false,
+                other => anyhow::bail!("{id}: unknown signal mode {other}"),
+            });
+        }
+    }
+    events.sort_by(|a, b| a.at.total_cmp(&b.at));
+    let needs_player =
+        source.lines().any(|l| l.trim() == "--! player") || client::steps(source)?.is_some();
+    if players.is_empty() && needs_player {
+        players.push("Player1".to_owned());
+    }
+    Ok((players, events, signals))
+}
+
 fn expected_path(root: &Path, id: &str) -> PathBuf {
     root.join("expected").join(format!("{id}.txt"))
+}
+
+fn observed_path(root: &Path, id: &str) -> PathBuf {
+    root.join("observed").join(format!("{id}.txt"))
 }

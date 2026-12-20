@@ -1,0 +1,152 @@
+use crate::tests::*;
+
+/// Desktop has no accelerometer, gyroscope or headset: the sensor InputObjects
+/// are persistent zero vectors (Accelerometer for acceleration and gravity,
+/// Gyro for rotation), rotation's CFrame and every UserCFrame are the
+/// identity, RecenterUserHeadCFrame does nothing, and bad UserCFrame
+/// arguments are rejected. The same queries answer on the server.
+#[test]
+fn user_input_service_device_queries_without_hardware() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Sensors",
+        r#"
+        local uis = game:GetService("UserInputService")
+        print("server", uis.AccelerometerEnabled, uis.GyroscopeEnabled, uis.VREnabled)
+        local a = uis:GetDeviceAcceleration()
+        print("server sensor", a.ClassName, a.UserInputType.Name, a.KeyCode.Name, a.Position)
+        local d, cf = uis:GetDeviceRotation()
+        print("server rot", d.UserInputType.Name, cf == CFrame.new())
+        print("server cf", uis:GetUserCFrame(Enum.UserCFrame.Head) == CFrame.new())
+        "#,
+    );
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Sensors",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local function sensor(tag, o)
+            print(tag, o.ClassName, o.UserInputType.Name, o.KeyCode.Name, o.Position, o.Delta)
+        end
+        print("flags", uis.AccelerometerEnabled, uis.GyroscopeEnabled, uis.VREnabled)
+        local a = uis:GetDeviceAcceleration()
+        sensor("accel", a)
+        print("same", uis:GetDeviceAcceleration() == a)
+        local g = uis:GetDeviceGravity()
+        sensor("gravity", g)
+        print("same gravity", uis:GetDeviceGravity() == g)
+        local d, cf = uis:GetDeviceRotation()
+        sensor("rot", d)
+        print("rotcf", cf == CFrame.new(), typeof(cf), uis:GetDeviceRotation() == d)
+        print("recenter", pcall(function() uis:RecenterUserHeadCFrame() end))
+        print("cf", uis:GetUserCFrame(Enum.UserCFrame.Head) == CFrame.new(),
+            uis:GetUserCFrame(Enum.UserCFrame.LeftHand) == CFrame.new(),
+            uis:GetUserCFrame(Enum.UserCFrame.Floor) == CFrame.new())
+        local ok, err = pcall(function() return uis:GetUserCFrame() end)
+        print("cf missing", ok, err)
+        local ok2, err2 = pcall(function()
+            return uis:GetUserCFrame(Enum.KeyCode.LeftShift)
+        end)
+        print("cf wrong", ok2, err2)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Sensors", 1).unwrap();
+    session.run_for(0.1);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "server false false false",
+            "server sensor InputObject Accelerometer None 0, 0, 0",
+            "server rot Gyro true",
+            "server cf true",
+        ]
+    );
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "flags false false false",
+            "accel InputObject Accelerometer None 0, 0, 0 0, 0, 0",
+            "same true",
+            "gravity InputObject Accelerometer None 0, 0, 0 0, 0, 0",
+            "same gravity true",
+            "rot InputObject Gyro None 0, 0, 0 0, 0, 0",
+            "rotcf true CFrame true",
+            "recenter true",
+            "cf true true true",
+            "cf missing false Argument 1 missing or nil",
+            "cf wrong false Unable to cast KeyCode to UserCFrame",
+        ]
+    );
+}
+
+/// CreateVirtualInput makes a VirtualInput for the main viewport or a
+/// parented LayerCollector target; it rejects a target that is unparented,
+/// destroyed, not a LayerCollector or not an Instance, and the server
+/// context denies it.
+#[test]
+fn user_input_service_creates_virtual_input_with_checked_target() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Virtual",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local ok, err = pcall(function() return uis:CreateVirtualInput() end)
+        print("server", ok, err)
+        "#,
+    );
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Virtual",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local vi = uis:CreateVirtualInput()
+        print("main", vi.ClassName, typeof(vi))
+        local target = Instance.new("ScreenGui")
+        local ok, err = pcall(function() return uis:CreateVirtualInput(target) end)
+        print("unparented", ok, err)
+        target.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
+        local yes = uis:CreateVirtualInput(target)
+        print("target", yes.ClassName, yes ~= vi)
+        local ok2, err2 = pcall(function() return uis:CreateVirtualInput(workspace) end)
+        print("not-layer", ok2, err2)
+        local ok3, err3 = pcall(function() return uis:CreateVirtualInput("x") end)
+        print("not-instance", ok3, err3)
+        target:Destroy()
+        local ok4, err4 = pcall(function() return uis:CreateVirtualInput(target) end)
+        print("destroyed", ok4, err4)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Virtual", 1).unwrap();
+    session.run_for(0.1);
+    assert_eq!(
+        lines(session.server()),
+        ["server false VirtualInput is not supported in this context"]
+    );
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "main VirtualInput Instance",
+            "unparented false VirtualInput target must be parented to the DataModel",
+            "target VirtualInput true",
+            "not-layer false VirtualInput target must be a LayerCollector",
+            "not-instance false Unable to cast value to Object",
+            "destroyed false VirtualInput target has been destroyed",
+        ]
+    );
+}

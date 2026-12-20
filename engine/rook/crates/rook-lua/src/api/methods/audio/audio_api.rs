@@ -222,12 +222,140 @@ pub(super) fn get_spectrum(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<O
     )
 }
 
+/// The most waveform samples one call returns, so a script can't ask for
+/// a table that exhausts memory (Inference: Studio's limit isn't
+/// documented).
+const MAX_WAVEFORM_SAMPLES: usize = 1_000_000;
+
+/// `AudioPlayer:GetWaveformAsync(timeRange, samples)`: `samples` values in
+/// -1 to 1 from the loaded asset's waveform over `timeRange`, or an empty
+/// table when it isn't loaded or the range misses it (creator-docs;
+/// `AudioPlayer`, `docs/behavior/audio/audio-api.md`). The waveform is
+/// read at once from the engine's loaded audio.
+pub(super) fn get_waveform(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let range = a
+        .userdata::<crate::types::LNumberRange>(0, "NumberRange")?
+        .0;
+    let samples = a.number(1)?;
+    let values = if !samples.is_finite() || samples <= 0.0 {
+        Vec::new()
+    } else {
+        let count = (samples as usize).min(MAX_WAVEFORM_SAMPLES);
+        with_world(lua, |w| {
+            w.audio
+                .waveforms
+                .get(&this)
+                .map(|audio| audio.waveform(f64::from(range.min), f64::from(range.max), count))
+        })
+        .unwrap_or_default()
+    };
+    Outcome::ret(
+        lua,
+        lua.create_sequence_from(values.into_iter().map(f64::from))?,
+    )
+}
+
+/// `AudioFilter:GetGainAt(frequency)`: the gain in decibels of the
+/// filter's frequency response at `frequency` Hz (creator-docs;
+/// `AudioFilter`, `docs/behavior/audio/audio-api.md`). `Bypass` is a
+/// playback toggle and doesn't change the curve; the properties stay at
+/// their defaults if an instance lacks them (Inference).
+pub(super) fn get_gain_at(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let frequency = a.number(0)?;
+    let (curve, cutoff, gain, q) = with_world(lua, |w| {
+        let dom = &w.dom;
+        let curve = dom
+            .enum_item_property(this, "FilterType")
+            .and_then(rook_audio::filter::Curve::from_name)
+            .unwrap_or(rook_audio::filter::Curve::Peak);
+        let cutoff = dom.number_property(this, "Frequency").unwrap_or(2000.0);
+        let gain = dom.number_property(this, "Gain").unwrap_or(0.0);
+        let q = dom.number_property(this, "Q").unwrap_or(0.707);
+        (curve, cutoff, gain, q)
+    });
+    Outcome::ret(
+        lua,
+        rook_audio::filter::gain_db(curve, frequency, cutoff, gain, q),
+    )
+}
+
+/// `AudioDeviceInput:GetUserIdAccessList()`: the stored user IDs, in list
+/// order (`docs/behavior/audio/audio-api.md`).
+pub(super) fn get_user_id_access_list(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let ids = with_world(lua, |w| audio_api::read_access_list(&w.dom, this));
+    Outcome::ret(lua, lua.create_sequence_from(ids)?)
+}
+
+/// `AudioDeviceInput:SetUserIdAccessList(userIds)`: stores a list of user
+/// IDs. A missing or non-table argument raises an argument error, and an
+/// entry that isn't a non-negative whole number raises the list error
+/// (Inference: Studio's exact messages aren't measured).
+pub(super) fn set_user_id_access_list(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let ids = match a.get(0) {
+        LuaValue::Nil => return Err(a.missing(0)),
+        LuaValue::Table(t) => {
+            let mut ids = Vec::new();
+            for item in t.clone().sequence_values::<LuaValue>() {
+                let item = item?;
+                let Some(n) = crate::runtime::ctx::args::number_of(&item) else {
+                    return Err(ScriptError(
+                        "SetUserIdAccessList expects an array of user IDs".into(),
+                    ));
+                };
+                if !n.is_finite() || n.fract() != 0.0 || n < 0.0 || n > i64::MAX as f64 {
+                    return Err(ScriptError(
+                        "SetUserIdAccessList expects an array of user IDs".into(),
+                    ));
+                }
+                ids.push(n as i64);
+            }
+            ids
+        }
+        _ => return Err(a.wrong(0, "table")),
+    };
+    mutate(lua, |w| {
+        audio_api::write_access_list(&mut w.dom, this, &ids)
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// Fire each wirable instance's `WiringChanged(connected, pin, wire,
+/// other)` for a connection or disconnection the journal just caused.
+pub(crate) fn fire_wiring_changed(lua: &Lua, events: Vec<audio_api::WiringEvent>) {
+    for event in events {
+        let Ok(pin) = lua.create_string(&event.pin) else {
+            continue;
+        };
+        let (Ok(wire), Ok(other)) = (
+            crate::api::instance::push_instance(lua, event.wire),
+            crate::api::instance::push_instance(lua, event.other),
+        ) else {
+            continue;
+        };
+        let args = [
+            LuaValue::Boolean(event.connected),
+            LuaValue::String(pin),
+            LuaValue::UserData(wire),
+            LuaValue::UserData(other),
+        ];
+        crate::runtime::threads::fire(
+            lua,
+            &crate::runtime::signal::SignalKey::event(event.instance, "WiringChanged"),
+            &args,
+        );
+    }
+}
+
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("SoundService", "GetMixerTime") => get_mixer_time,
         ("AudioPlayer", "Play") => audio_play,
         ("AudioPlayer", "Stop") => audio_stop,
         ("AudioPlayer", "Cancel") => audio_cancel,
+        ("AudioPlayer", "GetWaveformAsync") => get_waveform,
+        ("AudioFilter", "GetGainAt") => get_gain_at,
+        ("AudioDeviceInput", "GetUserIdAccessList") => get_user_id_access_list,
+        ("AudioDeviceInput", "SetUserIdAccessList") => set_user_id_access_list,
         (c, "GetInputPins") if crate::audio_api::pins(c).is_some() => get_input_pins,
         (c, "GetOutputPins") if crate::audio_api::pins(c).is_some() => get_output_pins,
         (c, "GetConnectedWires") if crate::audio_api::pins(c).is_some() => get_connected_wires,

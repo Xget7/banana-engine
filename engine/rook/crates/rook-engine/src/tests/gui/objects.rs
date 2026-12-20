@@ -26,15 +26,26 @@ fn styles_reach_changes_made_later_in_the_frame() {
         rule.Parent = sheet
         task.wait(0.1)
         local made = Instance.new("Frame")
+        local updated = {}
+        local function track(frame)
+            frame:GetStyledPropertyChangedSignal("BackgroundTransparency"):Connect(function()
+                updated[frame] = true
+            end)
+        end
+        track(made)
         made:AddTag("dim")
         made.Parent = gui
         local tagged = Instance.new("Frame")
+        track(tagged)
         tagged.Parent = gui
         game:GetService("RunService").Heartbeat:Once(function()
             tagged:AddTag("dim")
         end)
         task.wait(0.2)
-        print(made.BackgroundTransparency, tagged.BackgroundTransparency)
+        -- Verify frame updates before GetStyled can flush pending rules.
+        assert(updated[made] and updated[tagged])
+        assert(made.BackgroundTransparency == 0 and tagged.BackgroundTransparency == 0)
+        print(made:GetStyled("BackgroundTransparency"), tagged:GetStyled("BackgroundTransparency"))
         "#,
     );
     server.start();
@@ -70,18 +81,22 @@ fn a_script_write_outlasts_the_rule_it_replaced() {
         rule:SetProperties({ BackgroundColor3 = Color3.new(1, 0, 0) })
         rule.Parent = sheet
         local f = Instance.new("Frame")
+        local original = f.BackgroundColor3
         f:AddTag("hot")
         f.Parent = gui
         task.wait(0.1)
-        print(f.BackgroundColor3)
+        assert(f.BackgroundColor3 == original)
+        print(f:GetStyled("BackgroundColor3"))
         f.BackgroundColor3 = Color3.new(0, 0, 1)
         f:RemoveTag("hot")
         task.wait(0.1)
-        print(f.BackgroundColor3)
+        assert(f.BackgroundColor3 == Color3.new(0, 0, 1))
+        print(f:GetStyled("BackgroundColor3"))
         f:AddTag("hot")
         f:ResetPropertyToDefault("BackgroundColor3")
         task.wait(0.1)
-        print(f.BackgroundColor3)
+        assert(f.BackgroundColor3 == original)
+        print(f:GetStyled("BackgroundColor3"))
         "#,
     );
     server.start();
@@ -131,7 +146,8 @@ fn the_nearest_style_link_styles_a_tree() {
         task.wait(0.2)
         local seen = {}
         for _, f in frames do
-            table.insert(seen, f.BackgroundTransparency)
+            assert(f.BackgroundTransparency == 0)
+            table.insert(seen, f:GetStyled("BackgroundTransparency"))
         end
         print(table.concat(seen, " "))
         "#,

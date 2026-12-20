@@ -1,5 +1,5 @@
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use crate::runtime::scheduler::{Clock, Scheduler};
 use crate::runtime::signal::{ConnectionId, Signals};
@@ -40,6 +40,11 @@ pub enum Job {
         thread: Thread,
         args: Vec<LuaValue>,
         wait: WaitKind,
+        /// The thread's wait generation this job resumes, if it is a timer.
+        /// Resuming the thread another way starts a new generation, so an
+        /// older timer for the same thread is dropped instead of resuming
+        /// it a second time (`threads::claim_epoch`).
+        epoch: Option<u64>,
     },
     /// Call a function on a new thread (`spawn`, `delay`, `task.delay` with a function).
     Call {
@@ -54,6 +59,12 @@ pub enum Job {
     Fire {
         connection: ConnectionId,
         handler: Handler,
+        args: Vec<LuaValue>,
+    },
+    /// A copied Actor message delivered on the deferred queue.
+    ActorMessage {
+        connection: ConnectionId,
+        func: Function,
         args: Vec<LuaValue>,
     },
 }
@@ -120,6 +131,24 @@ pub struct InputState {
     /// The kind of pad `GetStringForKeyCode` and `GetImageForKeyCode`
     /// name keys after: the last one connected, kept after it goes.
     pub key_names: crate::gamepads::GamepadKind,
+    /// Device sensor InputObjects returned by GetDevice* (Rook has no
+    /// accelerometer or gyroscope hardware, so they sit at zero).
+    pub device_acceleration: Option<InstanceId>,
+    pub device_gravity: Option<InstanceId>,
+    pub device_rotation: Option<InstanceId>,
+    /// VirtualInput objects made by CreateVirtualInput, with their target
+    /// LayerCollector (None: the main viewport).
+    pub virtual_inputs: FxHashMap<InstanceId, Option<InstanceId>>,
+    /// VR touchpad modes for the left and right pads, as
+    /// `Enum.VRTouchpadMode` values (default Touch).
+    pub vr_touchpad_modes: [u32; 2],
+    /// Input queued by VirtualInput objects for the engine's next frame.
+    pub virtual_events: Vec<crate::virtual_input::VirtualInputEvent>,
+    /// HapticService motor intensities last set, by (UserInputType,
+    /// VibrationMotor) values.
+    pub haptic_motors: FxHashMap<(u32, u32), f32>,
+    /// HapticEffect waveform keys and playbacks, by effect.
+    pub(crate) haptics: crate::haptics::Haptics,
 }
 
 impl InputState {
@@ -127,6 +156,15 @@ impl InputState {
     pub fn forget(&mut self, id: InstanceId) {
         for pad in &mut self.gamepads {
             pad.forget(id);
+        }
+        self.virtual_inputs.remove(&id);
+        self.haptics.forget(id);
+        for slot in [
+            &mut self.device_acceleration,
+            &mut self.device_gravity,
+            &mut self.device_rotation,
+        ] {
+            slot.take_if(|s| *s == id);
         }
     }
 
@@ -138,7 +176,7 @@ impl InputState {
 
 /// A visual effect's or adornment's method a script called: what the
 /// renderer applies besides properties.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum EffectCall {
     Emit(u32),
     /// `ParticleEmitter:Clear()`, `Trail:Clear()`,
@@ -148,6 +186,11 @@ pub enum EffectCall {
     /// A line a WireframeHandleAdornment's `AddLine`, `AddLines` or
     /// `AddPath` added, in its CFrame's axes.
     Line(glam::Vec3, glam::Vec3),
+    Text {
+        point: glam::Vec3,
+        text: String,
+        size: f32,
+    },
 }
 
 /// What scripts did to a Sound that isn't a property (see
@@ -170,11 +213,17 @@ pub struct AudioState {
     pub graph: std::cell::RefCell<crate::audio_api::GraphNodes>,
     /// AudioAnalyzers' last spectra, written by the engine on clients.
     pub spectra: FxHashMap<InstanceId, Vec<f32>>,
+    /// AudioPlayers' loaded audio, written by the engine when a file loads
+    /// or changes (`AudioPlayer:GetWaveformAsync`).
+    pub waveforms: FxHashMap<InstanceId, std::sync::Arc<rook_content::decode::audio::Audio>>,
     /// `AudioPlayer:Play(atTime)` and `Stop(atTime)` calls waiting for
     /// their time.
     pub scheduled: Vec<Scheduled>,
     /// The last id a scheduled call returned.
     pub next_action: i64,
+    /// The connected Wires as of the last dispatched change, for
+    /// `WiringChanged` (`audio_api::wiring`).
+    pub wiring: std::cell::RefCell<Option<Vec<crate::audio_api::Wiring>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -210,6 +259,14 @@ pub(crate) struct ModuleState {
     pub(crate) waiting: FxHashMap<InstanceId, Vec<mlua::Thread>>,
 }
 
+/// A script's `Player:Kick` request, carried out by the session host on the
+/// next server frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KickRequest {
+    pub player: InstanceId,
+    pub message: Option<String>,
+}
+
 /// Everything a DataModel's scripts can reach.
 #[derive(Debug)]
 pub struct World {
@@ -223,6 +280,8 @@ pub struct World {
     pub input: InputState,
     /// Remote calls waiting for the session to deliver them.
     pub outbox: Vec<crate::net::RemoteMessage>,
+    /// `Player:Kick` calls waiting for the session host.
+    pub kick_requests: Vec<KickRequest>,
     /// Tools a client's scripts moved between its player's Backpack and
     /// character, or dropped, for the server to repeat.
     pub(crate) tool_moves: Vec<crate::api::methods::tools::ToolMove>,
@@ -244,10 +303,33 @@ pub struct World {
     /// GUI layout. Scripts read it (`AbsoluteSize` and the like), which
     /// lays out again first when GUI changed, so it lives here too.
     pub gui: rook_gui::Gui,
+    /// UIDragDetector functions and the active drag.
+    pub(crate) drag_detectors: crate::api::methods::gui::drag::DragDetectors,
+    /// DragDetector functions and active world drags.
+    pub(crate) world_drags: crate::api::methods::world_drag::WorldDrag,
+    /// UIGridStyleLayouts with a custom sort function and the input they
+    /// last sorted.
+    pub(crate) layout_sorts: crate::api::methods::gui::layouts::LayoutSorts,
+    /// Legacy Dialogs' current players, per Dialog.
+    pub(crate) dialogs: crate::api::methods::gui::dialog::Dialogs,
+    /// Path2D control points, by instance.
+    pub(crate) paths: crate::api::methods::gui::path2d::Paths,
+    /// FloatCurve keys, by instance.
+    pub(crate) float_curves: crate::api::methods::animation::float_curve::FloatCurves,
+    /// MarkerCurve markers, by instance.
+    pub(crate) marker_curves: crate::api::methods::animation::marker_curve::MarkerCurves,
+    /// RotationCurve keys, by instance.
+    pub(crate) rotation_curves: crate::api::methods::animation::rotation_curve::RotationCurves,
     /// Threads waiting for an invoke's reply, by call id.
     pub(crate) pending_calls: FxHashMap<u64, Thread>,
     pub(crate) next_call: u64,
+    /// Last wait generation handed to a thread (`threads::next_epoch`).
+    pub(crate) resume_epoch: u64,
     pub log: Vec<LogEntry>,
+    pub(crate) loggers: FxHashSet<InstanceId>,
+    pub(crate) listings: FxHashMap<InstanceId, crate::api::methods::web::pages::Listing>,
+    /// Script-visible history survives the host draining its output queue.
+    pub(crate) history: VecDeque<(LogEntry, Option<Table>)>,
     /// Calls to Roblox members Rook has no implementation of, by `Class.Member`.
     pub unimplemented: BTreeMap<String, u64>,
     /// Calls to inert members (accepted and ignored), by `Class.Member`.
@@ -277,9 +359,15 @@ pub struct World {
     /// Flags scripts defined that Studio has no value for, with their
     /// defaults.
     pub(crate) defined_flags: FxHashMap<String, String>,
-    /// LocalizationTables' entries, parsed from `Contents` when first used.
-    pub(crate) localization:
-        FxHashMap<InstanceId, std::rc::Rc<Vec<crate::api::methods::localization::Entry>>>,
+    /// LocalizationTables' entries, parsed from `Contents`, with the JSON
+    /// they were parsed from so a replicated change is noticed.
+    pub(crate) localization: FxHashMap<
+        InstanceId,
+        (
+            String,
+            std::rc::Rc<Vec<crate::api::methods::localization::Entry>>,
+        ),
+    >,
     /// Each Translator's table (`None`: the game's tables, for one from
     /// LocalizationService).
     pub(crate) translators: FxHashMap<InstanceId, Option<InstanceId>>,
@@ -289,6 +377,9 @@ pub struct World {
     /// (`player_scripts::KINDS`), as enum values.
     pub(crate) movement_modes: FxHashMap<(InstanceId, usize), Vec<u32>>,
     pub(crate) styles: crate::styles::Styles,
+    /// Set while StyleSheets style a frame: their property writes are
+    /// dispatched once when the restyle finishes, not as each writes.
+    pub(crate) suppress_signals: bool,
     /// Running scripts and the environment each runs in, so they don't
     /// start twice and stopping one can find its threads.
     pub(crate) started: FxHashMap<InstanceId, Table>,
@@ -340,6 +431,50 @@ pub struct World {
     pub(crate) camera_rolls: FxHashMap<InstanceId, f32>,
     /// Animators' tracks and the clips they play.
     pub(crate) animation: crate::animation::Animations,
+    /// Path state for the paths PathfindingService has made.
+    pub(crate) navigation: crate::api::methods::navigation::Navigation,
+    /// CollectionService collections created in this DataModel.
+    pub(crate) collections: crate::api::methods::instances::collections::Collections,
+    /// RunService fixed-step bindings and client prediction modes.
+    pub(crate) run_service: crate::api::methods::run_service::RunServiceState,
+    /// Actor message bindings, keyed by Actor instance.
+    pub(crate) actors: crate::api::methods::actors::Actors,
+    /// `Model:AddPersistentPlayer` lists, by Model instance, in add order.
+    pub(crate) persistent_players: FxHashMap<InstanceId, Vec<InstanceId>>,
+    /// ScriptContext coverage collection state.
+    pub(crate) coverage: crate::api::methods::script_context::Coverage,
+    /// GuiService's native UI state (client DataModels).
+    pub(crate) gui_service: crate::api::methods::gui::service::State,
+    /// DigitsRigDescription finger controls set by scripts.
+    pub(crate) digits: crate::api::methods::characters::rig_descriptions::DigitsState,
+    /// JointsService's join-after-move preview and created joints.
+    pub(crate) joints_service: crate::api::methods::physics::joints_service::State,
+    /// Controller button binds and held-button state.
+    pub(crate) controllers: crate::api::methods::controller::Controllers,
+    /// Legacy CustomEvent values and receiver Source state.
+    pub(crate) custom_events: crate::api::methods::instances::custom_events::CustomEvents,
+    /// CustomLog open paths and handles.
+    pub(crate) custom_logs: crate::api::methods::custom_logs::CustomLogs,
+    /// ProceduralModel dirty queue, generator depth and generated folder
+    /// primary parts.
+    pub(crate) procedural_models: crate::api::methods::procedural_models::ProceduralModels,
+    /// Where CustomLog writes its files; set by the host from the data folder.
+    pub logs_dir: Option<std::path::PathBuf>,
+    /// `ReplicatedFirst:RemoveDefaultLoadingScreen` was called on this
+    /// DataModel; local to it, not replicated.
+    pub default_loading_screen_removed: bool,
+    /// Each ServerReplicator (server) or ClientReplicator (client) by its
+    /// instance, with the Player it serves; absent when torn down or not
+    /// yet assigned. `NetworkReplicator:GetPlayer` reads this.
+    pub network_replicators: FxHashMap<InstanceId, Option<InstanceId>>,
+    /// Per-session encryption keys held by the server, by connected Player.
+    pub session_keys: FxHashMap<InstanceId, [u8; 32]>,
+    /// This client's session encryption key (None on a server).
+    pub session_key: Option<[u8; 32]>,
+    /// Nonce counter for `NetworkServer:EncryptStringForPlayerId`.
+    pub session_nonce: u64,
+    pub join_data: FxHashMap<InstanceId, Table>,
+    pub(crate) stats: crate::api::methods::core::stats::Stats,
 }
 
 /// SpawnLocation, which the DOM indexes so a respawn needn't walk
@@ -356,6 +491,9 @@ pub(crate) fn spawn_class() -> rook_reflection::ClassId {
 impl World {
     pub fn new(mut dom: Dom, clock: Clock) -> Self {
         dom.track_class(spawn_class());
+        let custom_events = crate::api::methods::instances::custom_events::tracked(&mut dom);
+        let procedural_models = crate::api::methods::procedural_models::tracked(&mut dom);
+        let wiring = crate::audio_api::wiring_now(&dom);
         Self {
             dom,
             signals: Signals::default(),
@@ -364,6 +502,7 @@ impl World {
             is_client: false,
             input: InputState::default(),
             outbox: Vec::new(),
+            kick_requests: Vec::new(),
             tool_moves: Vec::new(),
             tool_activations: Vec::new(),
             prompts: Default::default(),
@@ -373,9 +512,21 @@ impl World {
             filter_results: FxHashMap::default(),
             physics: rook_physics::Physics::new(),
             gui: rook_gui::Gui::default(),
+            drag_detectors: Default::default(),
+            world_drags: Default::default(),
+            layout_sorts: Default::default(),
+            dialogs: Default::default(),
+            paths: Default::default(),
+            float_curves: Default::default(),
+            marker_curves: Default::default(),
+            rotation_curves: Default::default(),
             pending_calls: FxHashMap::default(),
             next_call: 0,
+            resume_epoch: 0,
             log: Vec::new(),
+            history: VecDeque::new(),
+            loggers: FxHashSet::default(),
+            listings: FxHashMap::default(),
             unimplemented: BTreeMap::new(),
             inert: BTreeMap::new(),
             errors: 0,
@@ -392,12 +543,16 @@ impl World {
             core_gui_disabled: FxHashSet::default(),
             movement_modes: FxHashMap::default(),
             styles: Default::default(),
+            suppress_signals: false,
             started: FxHashMap::default(),
             any_stopped: false,
             sounds: FxHashMap::default(),
             listener: Listener::Camera,
             local_sounds: Vec::new(),
-            audio: AudioState::default(),
+            audio: AudioState {
+                wiring: std::cell::RefCell::new(Some(wiring)),
+                ..AudioState::default()
+            },
             effect_calls: Vec::new(),
             spawned: FxHashSet::default(),
             rigs: None,
@@ -415,6 +570,27 @@ impl World {
             interpolations: FxHashMap::default(),
             camera_rolls: FxHashMap::default(),
             animation: Default::default(),
+            navigation: Default::default(),
+            collections: Default::default(),
+            run_service: Default::default(),
+            actors: Default::default(),
+            persistent_players: FxHashMap::default(),
+            coverage: Default::default(),
+            gui_service: Default::default(),
+            digits: Default::default(),
+            joints_service: Default::default(),
+            controllers: Default::default(),
+            custom_events,
+            custom_logs: Default::default(),
+            procedural_models,
+            logs_dir: None,
+            default_loading_screen_removed: false,
+            network_replicators: FxHashMap::default(),
+            session_keys: FxHashMap::default(),
+            session_key: None,
+            session_nonce: 0,
+            join_data: FxHashMap::default(),
+            stats: Default::default(),
         }
     }
 
@@ -424,13 +600,18 @@ impl World {
 
     pub fn push_log_from(&mut self, kind: MessageType, message: String, source: Option<String>) {
         let time = self.scheduler.now();
-        self.log.push(LogEntry {
+        let entry = LogEntry {
             kind,
             message,
             time,
             wall: std::time::SystemTime::now(),
             source,
-        });
+        };
+        if self.history.len() == 512 {
+            self.history.pop_front();
+        }
+        self.history.push_back((entry.clone(), None));
+        self.log.push(entry);
     }
 
     /// The instances the runtime holds outside the tree, as a script's
@@ -457,11 +638,25 @@ impl World {
             .chain(self.tool_activations.iter().map(|a| a.tool))
             .chain(self.prompts.held())
             .chain(self.movement.held())
+            .chain(
+                self.gui_service
+                    .held()
+                    .into_iter()
+                    .filter(|&id| !self.dom.is_destroyed(id)),
+            )
             .collect()
     }
 
     /// Drop what the runtime keeps about `id`, which is being freed.
     pub(crate) fn forget(&mut self, id: InstanceId) {
+        self.forget_keeping_scripts(id);
+        self.started.remove(&id);
+    }
+
+    /// Drop runtime state about a leaving player or character while its
+    /// scripts remain registered, so destroying it stops them normally.
+    pub(crate) fn forget_keeping_scripts(&mut self, id: InstanceId) {
+        self.listings.remove(&id);
         self.filter_results.remove(&id);
         self.prompts.forget(id);
         self.modules.results.remove(&id);
@@ -471,9 +666,9 @@ impl World {
         self.localization.remove(&id);
         self.translators.remove(&id);
         self.movement_modes.retain(|(m, _), _| *m != id);
-        self.started.remove(&id);
         self.sounds.remove(&id);
         self.audio.spectra.remove(&id);
+        self.audio.waveforms.remove(&id);
         self.spawned.remove(&id);
         self.avatars.remove(&id);
         self.avatars_pending.remove(&id);
@@ -486,8 +681,58 @@ impl World {
         self.movement.forget(id);
         self.seats.forget(id);
         self.styles.forget(id);
+        self.drag_detectors.forget(id);
+        let forgotten = self.world_drags.forget(id);
+        for part in forgotten.anchored {
+            if self.dom.get(part).is_some() && !self.dom.is_destroyed(part) {
+                let _ =
+                    self.dom
+                        .set_property_by_name(part, "Anchored", rook_types::Value::Bool(false));
+            }
+        }
+        for part in forgotten.reseat {
+            if self.dom.get(part).is_some() && !self.dom.is_destroyed(part) {
+                let _ = rook_physics::joints::reseat(&mut self.dom, part);
+            }
+        }
+        for joint in forgotten.joints {
+            if self.dom.get(joint).is_some() && !self.dom.is_destroyed(joint) {
+                let _ =
+                    self.dom
+                        .set_property_by_name(joint, "Enabled", rook_types::Value::Bool(true));
+            }
+        }
+        self.layout_sorts.forget(id);
+        self.paths.forget(id);
+        self.float_curves.forget(id);
+        self.marker_curves.forget(id);
+        self.rotation_curves.forget(id);
+        for dialog in self.dialogs.forget(id) {
+            if dialog != id && self.dom.get(dialog).is_some() && !self.dom.is_destroyed(dialog) {
+                let _ =
+                    self.dom
+                        .set_property_by_name(dialog, "InUse", rook_types::Value::Bool(false));
+            }
+        }
         self.input.forget(id);
         self.animation.forget(id);
+        self.navigation.forget(id);
+        self.actors.forget(id);
+        self.coverage.forget(id);
+        self.gui_service.forget(id);
+        self.digits.forget(id);
+        self.joints_service.forget(id);
+        self.controllers.forget(id);
+        self.custom_events.forget(id);
+        self.custom_logs.forget(id);
+        self.procedural_models.forget(id);
+        self.persistent_players.remove(&id);
+        self.persistent_players.retain(|_, list| {
+            list.retain(|p| *p != id);
+            !list.is_empty()
+        });
+        self.kick_requests.retain(|r| r.player != id);
+        self.join_data.remove(&id);
     }
 
     /// The roll `camera` is drawn with (`Camera:SetRoll`), in radians.

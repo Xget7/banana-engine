@@ -14,10 +14,14 @@ mod compressor;
 mod distortion;
 mod echo;
 mod equalizer;
+mod flanger;
+mod gate;
+mod limiter;
 mod line;
 mod pitch;
 mod reverb;
 mod stage;
+mod tremolo;
 
 use stage::Stage;
 
@@ -71,6 +75,43 @@ pub enum Effect {
     /// a recording's peak exactly).
     Fader {
         volume: f32,
+    },
+    /// AudioFilter: its curve, `Frequency` cutoff in Hz, `Gain` in dB and
+    /// `Q` (each kept to its range when it runs).
+    Filter {
+        curve: crate::filter::Curve,
+        cutoff: f32,
+        gain: f32,
+        q: f32,
+    },
+    /// AudioFlanger: `Depth` up to 10 ms of sweep, `Mix` of the delayed
+    /// copy, `Rate` in Hz.
+    Flanger {
+        depth: f32,
+        mix: f32,
+        rate: f32,
+    },
+    /// AudioTremolo: `Depth` 0 to 1, `Duty` 0 to 1, `Frequency` in Hz,
+    /// `Shape`, `Skew` and `Square` shaping the LFO.
+    Tremolo {
+        depth: f32,
+        duty: f32,
+        frequency: f32,
+        shape: f32,
+        skew: f32,
+        square: f32,
+    },
+    /// AudioLimiter: `MaxLevel` in dB and `Release` in seconds.
+    Limiter {
+        max_level: f32,
+        release: f32,
+    },
+    /// AudioGate: low and high `Threshold` in dB, `Attack` and `Release`
+    /// in seconds.
+    Gate {
+        threshold: [f32; 2],
+        attack: f32,
+        release: f32,
     },
 }
 

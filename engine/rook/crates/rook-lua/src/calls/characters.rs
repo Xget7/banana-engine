@@ -2,11 +2,27 @@
 //! Humanoid controller's reports.
 
 use rook_dom::InstanceId;
+use rook_types::Value;
 
 use crate::runtime::ctx::ScriptError;
+use crate::runtime::world::KickRequest;
 use crate::{MessageType, Runtime};
 
 impl Runtime {
+    /// Queue a `Player:Kick` for the session host: one pending request per
+    /// player, so repeated calls before the next frame are one removal.
+    pub fn request_kick(&self, player: InstanceId, message: Option<String>) {
+        let mut w = self.world_mut();
+        if !w.kick_requests.iter().any(|r| r.player == player) {
+            w.kick_requests.push(KickRequest { player, message });
+        }
+    }
+
+    /// Kick requests made by scripts since the last call.
+    pub fn take_kick_requests(&self) -> Vec<KickRequest> {
+        std::mem::take(&mut self.world_mut().kick_requests)
+    }
+
     /// Spawn a player's character (`Player:LoadCharacter()`), firing the
     /// signals it causes.
     pub fn load_character(&self, player: InstanceId) -> Result<InstanceId, ScriptError> {
@@ -14,6 +30,96 @@ impl Runtime {
             let r = crate::api::methods::characters::spawn_character(&self.lua, player);
             crate::runtime::threads::drain_deferred(&self.lua);
             r
+        })
+    }
+
+    /// Server: remove a leaving player from the game. `Players.PlayerRemoving`
+    /// fires with `reason` (a `PlayerExitReason` value) while the Player and
+    /// its Character still exist; `Player.CharacterRemoving` follows (after
+    /// PlayerRemoving, as release 486 notes), then the character and Player are
+    /// destroyed and runtime state kept for them is dropped. Returns the
+    /// character that was removed, if any.
+    pub fn remove_player(&self, player: InstanceId, reason: u32) -> Option<InstanceId> {
+        self.guarded(|| {
+            let (alive, players, character) = {
+                let w = self.world();
+                let dom = &w.dom;
+                let alive = !dom.is_destroyed(player) && dom.parent(player).is_some();
+                let players = alive.then(|| dom.find_service("Players")).flatten();
+                let character = alive
+                    .then(|| dom.ref_property(player, "Character"))
+                    .flatten()
+                    .filter(|&c| !dom.is_destroyed(c) && dom.parent(c).is_some());
+                (alive, players, character)
+            };
+            if let Some(players) = players
+                && let (Ok(ud), Ok(reason)) = (
+                    self.push_instance(player),
+                    self.push_enum_item("PlayerExitReason", reason),
+                )
+            {
+                self.fire_event(players, "PlayerRemoving", (ud, reason));
+                self.drain_deferred();
+            }
+            let removing = character.filter(|&c| {
+                let w = self.world();
+                !w.dom.is_destroyed(c) && w.dom.parent(c).is_some()
+            });
+            if let Some(character) = removing
+                && let Ok(ud) = self.push_instance(character)
+            {
+                self.fire_event(player, "CharacterRemoving", ud);
+                self.drain_deferred();
+            }
+            // A PlayerRemoving handler may have set another Character.
+            let current = {
+                let w = self.world();
+                alive
+                    .then(|| w.dom.ref_property(player, "Character"))
+                    .flatten()
+                    .filter(|&c| !w.dom.is_destroyed(c) && w.dom.parent(c).is_some())
+            };
+            let mut characters = Vec::new();
+            for c in [character, current].into_iter().flatten() {
+                if !characters.contains(&c) {
+                    characters.push(c);
+                }
+            }
+            let mut ids = vec![player];
+            {
+                let w = self.world();
+                ids.extend(w.dom.descendants(player));
+                for &c in &characters {
+                    ids.push(c);
+                    ids.extend(w.dom.descendants(c));
+                }
+            }
+            let start = self.world().dom.journal().end();
+            {
+                let mut w = self.world_mut();
+                if alive && !w.dom.is_destroyed(player) {
+                    let _ = w
+                        .dom
+                        .set_property_by_name(player, "Character", Value::Ref(None));
+                }
+                for id in ids {
+                    w.forget_keeping_scripts(id);
+                }
+            }
+            if alive {
+                self.dispatch_since(start);
+                self.drain_deferred();
+                for &c in &characters {
+                    if !self.world().dom.is_destroyed(c) {
+                        self.destroy(c);
+                    }
+                }
+                if !self.world().dom.is_destroyed(player) {
+                    self.destroy(player);
+                }
+                self.drain_deferred();
+            }
+            characters.first().copied()
         })
     }
 

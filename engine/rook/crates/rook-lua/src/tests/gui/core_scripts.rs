@@ -24,13 +24,18 @@ fn style_rules_set_what_an_object_leaves_unset() {
         f.BackgroundTransparency = 0.25
         f.Parent = gui
         task.wait()
-        print(f.Size, f.BackgroundTransparency, f.UICorner.CornerRadius)
+        print(f.Size, f:GetStyled("Size"), f.BackgroundTransparency, f:GetStyled("CornerRadius", "::UICorner"))
+        print("layout", f.AbsoluteSize)
         f:RemoveTag("wide")
         task.wait()
         print(f.Size, f:FindFirstChild("UICorner"))
         "#,
         3,
-        &["{0, 200}, {0, 10} 0.25 0, 7", "{0, 0}, {0, 0} nil"],
+        &[
+            "{0, 0}, {0, 0} {0, 200}, {0, 10} 0.25 0, 7",
+            "layout 200, 10",
+            "{0, 0}, {0, 0} nil",
+        ],
     );
 }
 

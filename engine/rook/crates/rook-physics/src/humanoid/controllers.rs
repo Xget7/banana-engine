@@ -34,6 +34,14 @@ impl Physics {
         self.controllers.get(&humanoid).map(|c| c.state)
     }
 
+    /// The last velocity at the point where this root stood on its floor.
+    pub fn humanoid_floor_velocity(&self, humanoid: InstanceId, root: InstanceId) -> glam::Vec3 {
+        self.controllers
+            .get(&humanoid)
+            .filter(|c| c.drive.root == root)
+            .map_or(glam::Vec3::ZERO, |c| c.last_floor_velocity)
+    }
+
     /// `Humanoid:ChangeState`: the controller moves to `state` at its next
     /// step, if the state is enabled.
     pub fn change_humanoid_state(&mut self, humanoid: InstanceId, state: State) {
@@ -50,6 +58,10 @@ impl Physics {
             let id = drive.humanoid;
             let mut c = match old.remove(&id) {
                 Some(mut c) => {
+                    if c.drive.root != drive.root {
+                        c.floor = None;
+                        c.last_floor_velocity = glam::Vec3::ZERO;
+                    }
                     c.drive = drive;
                     c
                 }
@@ -176,6 +188,11 @@ impl Physics {
         }
         let root = self.root_pose(r);
         c.floor = self.sense_floor(c, r.body, &root);
+        if c.state.grounded()
+            && let Some(floor) = c.floor
+        {
+            c.last_floor_velocity = floor.velocity;
+        }
         let height = c.drive.standing_height;
         c.rising &= c
             .floor

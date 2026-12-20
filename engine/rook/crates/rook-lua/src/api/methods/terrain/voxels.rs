@@ -64,9 +64,9 @@ pub(in crate::api::methods) fn read_voxels(
 }
 
 /// `t[x][y][z]` of a `size` array argument, with Studio's errors.
-fn voxel_array<T>(
-    a: &Args,
-    i: usize,
+pub(super) fn voxel_array<T>(
+    value: &LuaValue,
+    method: &str,
     name: &str,
     size: IVec3,
     mut each: impl FnMut(&LuaValue) -> Option<T>,
@@ -74,11 +74,11 @@ fn voxel_array<T>(
 ) -> ApiResult<Vec<T>> {
     let shape_error = || {
         ScriptError(format!(
-            "Bad argument {name} to 'WriteVoxels' ({}x{}x{} array expected)",
+            "Bad argument {name} to '{method}' ({}x{}x{} array expected)",
             size.x, size.y, size.z
         ))
     };
-    let LuaValue::Table(t) = a.get(i) else {
+    let LuaValue::Table(t) = value else {
         return Err(shape_error());
     };
     let mut out = Vec::with_capacity((size.x * size.y * size.z).max(0) as usize);
@@ -111,7 +111,7 @@ fn voxel_array<T>(
                 let v: LuaValue = row.raw_get(z + 1)?;
                 let value = each(&v).ok_or_else(|| {
                     ScriptError(format!(
-                        "Bad argument {name}[{}][{}][{}] to 'WriteVoxels' ({expected} expected, got {})",
+                        "Bad argument {name}[{}][{}][{}] to '{method}' ({expected} expected, got {})",
                         x + 1,
                         y + 1,
                         z + 1,
@@ -136,8 +136,8 @@ pub(in crate::api::methods) fn write_voxels(
     let size = checked_size(size)?;
     let material_enum = enum_id("Material");
     let materials = voxel_array(
-        a,
-        2,
+        a.get(2),
+        "WriteVoxels",
         "materials",
         size,
         |v| match v {
@@ -151,8 +151,8 @@ pub(in crate::api::methods) fn write_voxels(
         "Enum.Material",
     )?;
     let occupancies = voxel_array(
-        a,
-        3,
+        a.get(3),
+        "WriteVoxels",
         "occupancies",
         size,
         crate::runtime::ctx::args::number_of,

@@ -20,6 +20,13 @@ pub use resolver::{Config, ProviderKind, Resolver};
 use std::fmt;
 use std::sync::Arc;
 
+pub fn editable_image_hash(id: u64) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"rook-editable-image");
+    hasher.update(&id.to_le_bytes());
+    *hasher.finalize().as_bytes()
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SourceKind {
     /// The user's file for an asset id ([`resolver`]'s `overrides`).

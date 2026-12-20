@@ -1,7 +1,7 @@
 use mlua::Lua;
 use rook_dom::{DomError, InstanceId};
 
-use crate::api::methods::{RawMethod, mutate, nil, ret_instance, ret_instances};
+use crate::api::methods::{RawMethod, mutate, ret_instance, ret_instances};
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
@@ -173,6 +173,20 @@ pub(super) fn get_descendants(lua: &Lua, this: InstanceId, _: &Args) -> ApiResul
 
 /// Everything descends from nil: `IsDescendantOf(nil)` is true and
 /// `IsAncestorOf(nil)` false (measured).
+/// The Actor an Instance belongs to: itself when it is an Actor, else its
+/// closest ancestor Actor (creator-docs Instance:GetActor).
+pub(super) fn get_actor(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let actor = with_world(lua, |w| {
+        if w.dom.class_name(this) == "Actor" {
+            return Some(this);
+        }
+        w.dom
+            .ancestors(this)
+            .find(|&ancestor| w.dom.class_name(ancestor) == "Actor")
+    });
+    ret_instance(lua, actor)
+}
+
 pub(super) fn is_descendant_of(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let result = match a.object(0)? {
         Some(other) => with_world(lua, |w| w.dom.is_ancestor_of(other, this)),
@@ -219,7 +233,18 @@ pub(super) fn clear_all_children(lua: &Lua, this: InstanceId, _: &Args) -> ApiRe
 }
 
 pub(super) fn clone(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let copy = mutate(lua, |w| Ok(w.dom.clone_instance(this)))?;
+    let copy = mutate(lua, |w| {
+        let copy = w.dom.clone_instance(this);
+        if w.is_client
+            && let Some(root) = copy
+        {
+            let cloned = std::iter::once(root).chain(w.dom.descendants(root));
+            w.looks
+                .client_humanoids
+                .extend(cloned.filter(|&id| w.dom.is_a(id, "Humanoid")));
+        }
+        Ok(copy)
+    })?;
     ret_instance(lua, copy)
 }
 
@@ -247,7 +272,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Instance", "ClearAllChildren") => clear_all_children,
         ("Instance", "Clone") => clone,
         ("Instance", "GetFullName") => get_full_name,
-        ("Instance", "GetActor") => nil,
+        ("Instance", "GetActor") => get_actor,
         _ => return None,
     })
 }

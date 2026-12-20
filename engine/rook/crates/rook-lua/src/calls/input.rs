@@ -69,6 +69,31 @@ impl Runtime {
     pub fn focused_text_box(&self) -> Option<InstanceId> {
         crate::api::methods::gui::textbox::focused(&self.lua)
     }
+
+    /// A key or gamepad button going down or up, for Controller buttons.
+    pub fn controller_key(&self, name: &str, down: bool) {
+        if let Some(button) = crate::api::methods::controller::button_for_key(name) {
+            self.controller_button(button, down);
+        }
+    }
+
+    /// Change the held state of a Controller button and fire
+    /// `ButtonChanged` on every Controller that bound it.
+    pub fn controller_button(&self, button: u32, down: bool) {
+        let targets = {
+            let mut w = self.world_mut();
+            if !w.controllers.press(button, down) {
+                return;
+            }
+            w.controllers.bound_to(button)
+        };
+        for controller in targets {
+            let Ok(item) = self.push_enum_item("Button", button) else {
+                continue;
+            };
+            self.fire_event(controller, "ButtonChanged", item);
+        }
+    }
 }
 
 /// Create an `InputObject` describing one input (an `Enum.KeyCode` value;

@@ -11,14 +11,20 @@ impl DataModel {
     /// Camera moves don't count; the renderer reads the camera every frame
     /// anyway.
     pub(crate) fn check_render_changes(&mut self) {
-        let Some(watch) = &mut self.render_watch else {
+        if self.render_watch.is_none() {
             // Nothing draws this DataModel: its effect calls wait in the
             // world for its clients.
+            self.runtime.world_mut().dom.clear_editable_image_changes();
             return;
-        };
+        }
         profiling::scope!("check_render_changes");
         let calls = std::mem::take(&mut self.runtime.world_mut().effect_calls);
+        let editable_images = self.runtime.world_mut().dom.take_editable_image_changes();
         self.render_changes.effect_calls.extend(calls);
+        self.render_changes.editable_images.extend(editable_images);
+        let Some(watch) = &mut self.render_watch else {
+            unreachable!();
+        };
         let world = self.runtime.world();
         let dom = &world.dom;
         let lighting = dom.find_service("Lighting");
@@ -255,6 +261,7 @@ impl DataModel {
             changes.effects_placed.clear();
             changes.parts.clear();
             changes.moved.clear();
+            changes.editable_images.clear();
             changes.placed.clear();
             changes.adorned.clear();
             changes.highlighted.clear();

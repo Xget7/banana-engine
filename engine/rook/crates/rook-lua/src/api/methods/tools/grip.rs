@@ -80,6 +80,24 @@ fn set(w: &mut World, id: InstanceId, name: &str, value: Value) -> Result<(), Do
     w.dom.set_property_by_name(id, name, value)
 }
 
+/// Drops RightGrip welds in `hand` that hold nothing: their `Part1` was
+/// destroyed, as when a held Tool is destroyed (its `Unequipped` fires, but
+/// destruction doesn't run the move hooks that would remove the grip).
+fn clear_stale(dom: &mut Dom, hand: InstanceId) -> Result<(), DomError> {
+    for child in dom.children(hand).to_vec() {
+        if dom.name(child) != NAME || dom.class_name(child) != "Weld" {
+            continue;
+        }
+        if dom
+            .ref_property(child, "Part1")
+            .is_none_or(|part| dom.is_destroyed(part))
+        {
+            dom.destroy(child)?;
+        }
+    }
+    Ok(())
+}
+
 /// `character` took hold of `tool`: the Handle stops colliding, then the
 /// grip welds it to the hand (and snaps it there, as any new weld does).
 pub(super) fn hold(lua: &Lua, tool: InstanceId, character: InstanceId) {
@@ -91,6 +109,7 @@ pub(super) fn hold(lua: &Lua, tool: InstanceId, character: InstanceId) {
         let Some((hand, c0)) = hand(&w.dom, character) else {
             return Ok(());
         };
+        clear_stale(&mut w.dom, hand)?;
         let c1 = w
             .dom
             .cframe_property(tool, "Grip")

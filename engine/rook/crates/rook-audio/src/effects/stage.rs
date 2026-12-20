@@ -14,6 +14,11 @@ pub(super) enum Stage {
     Echo(echo::Echo),
     Compressor(compressor::Compressor),
     Fader(f32),
+    Filter(crate::filter::Filter),
+    Flanger(flanger::Flanger),
+    Tremolo(tremolo::Tremolo),
+    Limiter(limiter::Limiter),
+    Gate(gate::Gate),
 }
 
 impl Stage {
@@ -44,6 +49,35 @@ impl Stage {
                 effect.compressor().expect("a compressor"),
             )),
             Effect::Fader { volume } => Self::Fader(volume),
+            Effect::Filter {
+                curve,
+                cutoff,
+                gain,
+                q,
+            } => Self::Filter(crate::filter::Filter::new(rate, curve, cutoff, gain, q)),
+            Effect::Flanger {
+                depth,
+                mix,
+                rate: speed,
+            } => Self::Flanger(flanger::Flanger::new(rate, depth, mix, speed)),
+            Effect::Tremolo {
+                depth,
+                duty,
+                frequency,
+                shape,
+                skew,
+                square,
+            } => Self::Tremolo(tremolo::Tremolo::new(
+                rate, depth, duty, frequency, shape, skew, square,
+            )),
+            Effect::Limiter { max_level, release } => {
+                Self::Limiter(limiter::Limiter::new(rate, max_level, release))
+            }
+            Effect::Gate {
+                threshold,
+                attack,
+                release,
+            } => Self::Gate(gate::Gate::new(rate, threshold, attack, release)),
         }
     }
 
@@ -81,6 +115,43 @@ impl Stage {
                 None => return false,
             },
             (Self::Fader(v), Effect::Fader { volume }) => *v = volume,
+            (
+                Self::Filter(f),
+                Effect::Filter {
+                    curve,
+                    cutoff,
+                    gain,
+                    q,
+                },
+            ) => return f.set(curve, cutoff, gain, q),
+            (
+                Self::Flanger(f),
+                Effect::Flanger {
+                    depth,
+                    mix,
+                    rate: speed,
+                },
+            ) => f.set(depth, mix, speed),
+            (
+                Self::Tremolo(t),
+                Effect::Tremolo {
+                    depth,
+                    duty,
+                    frequency,
+                    shape,
+                    skew,
+                    square,
+                },
+            ) => t.set(depth, duty, frequency, shape, skew, square),
+            (Self::Limiter(l), Effect::Limiter { max_level, release }) => l.set(max_level, release),
+            (
+                Self::Gate(g),
+                Effect::Gate {
+                    threshold,
+                    attack,
+                    release,
+                },
+            ) => g.set(threshold, attack, release),
             _ => return false,
         }
         true
@@ -101,6 +172,11 @@ impl Stage {
                     *s *= v;
                 }
             }
+            Self::Filter(f) => f.process(frames),
+            Self::Flanger(f) => f.process(frames),
+            Self::Tremolo(t) => t.process(frames),
+            Self::Limiter(l) => l.process(frames),
+            Self::Gate(g) => g.process(frames),
         }
     }
 
@@ -112,6 +188,7 @@ impl Stage {
             Self::PitchShift(p) => p.latency(),
             Self::Chorus(c) => c.latency(),
             Self::Echo(e) => e.tail(),
+            Self::Flanger(f) => f.latency(),
             _ => 0,
         }
     }

@@ -109,8 +109,10 @@ health bars and leaderboards are GUI.
        [Roblox's core scripts](../behavior/gui/core-scripts.md)). Each
        piece works in every state: the reference for Rook's own, and
        the GUI players with Roblox installed get.
-     - The engine side they and games share: StyleSheets (started,
-       without `@` queries), GuiService's core members, input reaching
+     - The engine side they and games share: StyleSheets (including
+       StyleQuery conditions, `@` selectors and StyleRule property
+       transitions, without nested rules or `::StyleQuery` pseudo-instances),
+       GuiService's core members, input reaching
        CoreGui, ContextActionService, health, the Backpack and Tools,
        ProximityPromptService ([done](../behavior/gui/proximity-prompts.md):
        which prompts show by distance, `RequiresLineOfSight` and

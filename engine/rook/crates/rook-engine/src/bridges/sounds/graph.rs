@@ -74,8 +74,39 @@ pub(super) fn effect(dom: &Dom, id: InstanceId) -> Option<Effect> {
             release: f("Release", 0.1),
             makeup: f("MakeupGain", 0.0),
         },
-        // TODO: play AudioFilter, AudioFlanger, AudioTremolo, AudioLimiter
-        // and AudioGate.
+        "AudioFilter" => Effect::Filter {
+            curve: dom
+                .enum_item_property(id, "FilterType")
+                .and_then(rook_audio::filter::Curve::from_name)
+                .unwrap_or(rook_audio::filter::Curve::Peak),
+            cutoff: f("Frequency", 2000.0),
+            gain: f("Gain", 0.0),
+            q: f("Q", 0.707),
+        },
+        "AudioFlanger" => Effect::Flanger {
+            depth: f("Depth", 0.45),
+            mix: f("Mix", 0.85),
+            rate: f("Rate", 5.0),
+        },
+        "AudioTremolo" => Effect::Tremolo {
+            depth: f("Depth", 1.0),
+            duty: f("Duty", 0.5),
+            frequency: f("Frequency", 5.0),
+            shape: f("Shape", 0.0),
+            skew: f("Skew", 0.0),
+            square: f("Square", 0.0),
+        },
+        "AudioLimiter" => Effect::Limiter {
+            max_level: f("MaxLevel", 0.0),
+            release: f("Release", 0.01),
+        },
+        "AudioGate" => Effect::Gate {
+            threshold: dom
+                .number_range_property(id, "Threshold")
+                .map_or([-36.0, -24.0], |r| [r.min, r.max]),
+            attack: f("Attack", 0.01),
+            release: f("Release", 0.1),
+        },
         _ => return None,
     })
 }

@@ -197,3 +197,99 @@ fn playing_tweens_share_one_connection() {
     }
     assert_eq!(connections(), 0, "every tween finished");
 }
+
+/// Creator Hub: TweenService:GetValue and TweenInfo.new both raise an error
+/// for EasingStyle.Bezier and EasingStyle.Spring. The wording is Rook's own
+/// until a Studio capture pins it, so only success or failure is checked.
+#[test]
+fn easing_rejects_bezier_and_spring() {
+    expect(
+        r#"
+        local ts = game:GetService("TweenService")
+        for _, style in { Enum.EasingStyle.Bezier, Enum.EasingStyle.Spring } do
+            local ok = pcall(ts.GetValue, ts, 0.5, style, Enum.EasingDirection.In)
+            print("GetValue", style.Name, ok)
+            local made = pcall(TweenInfo.new, 1, style)
+            print("TweenInfo.new", style.Name, made)
+        end
+        local linear = TweenInfo.new(1, Enum.EasingStyle.Linear)
+        print("Linear", linear.EasingStyle, ts:GetValue(0.5, linear.EasingStyle, Enum.EasingDirection.In))
+        "#,
+        3,
+        &[
+            "GetValue Bezier false",
+            "TweenInfo.new Bezier false",
+            "GetValue Spring false",
+            "TweenInfo.new Spring false",
+            "Linear Enum.EasingStyle.Linear 0.5",
+        ],
+    );
+}
+
+#[test]
+fn smooth_damp_types_timing_limits_and_errors() {
+    expect(
+        r#"
+        local ts = game:GetService("TweenService")
+        local function near(a,b) assert(math.abs(a-b)<1e-4, tostring(a).." vs "..tostring(b)) end
+        local function step(x,y,v,dt)
+            return ts:SmoothDamp(x,y,v,1,nil,dt)
+        end
+        local pos, vel = step(0, 10, 0, 0.5)
+        near(pos,2.633517)
+        near(vel,7.366483)
+        local p2, v2 = step(pos, 10, vel, 0.5)
+        near(p2,5.930120)
+        near(v2,5.426506)
+        local prior, priorVelocity = step(1,3,2,-0.1)
+        assert(prior == 1 and priorVelocity == 2)
+        local capped, rate = ts:SmoothDamp(0,20,0,0.25,3,0.1)
+        near(capped,0.143945)
+        near(rate,2.154863)
+        local pose, angular = ts:SmoothDamp(CFrame.identity,
+            CFrame.new(1,2,3)*CFrame.Angles(0,1,0),CFrame.identity,0.25,nil,0.1)
+        near(pose.X,0.191926)
+        near(pose.LookVector.X,-0.190932)
+        near(pose.LookVector.Y,0.036141)
+        local _, _, _, wx, wy, wz = angular:GetComponents()
+        near(wx,0.089786)
+        assert(string.format("%.6f",wy) == "2.873150")
+        near(wz,0)
+        local a,b = step(Vector2.zero,Vector2.new(10,-10),Vector2.zero,0.5)
+        near(a.X,pos)
+        near(a.Y,-pos)
+        near(b.Y,-vel)
+        local x,y = step(Vector3.zero,Vector3.new(10,0,-10),Vector3.zero,0.5)
+        near(x.Z,-pos)
+        near(y.X,vel)
+        local target = CFrame.new(10,0,0)*CFrame.Angles(0,math.pi/2,0)
+        local cf, cv = step(CFrame.identity,target,CFrame.identity,0.5)
+        near(cf.X,pos)
+        near(cv.X,vel)
+        near(cf.LookVector.Magnitude,1)
+        assert(cf.LookVector.X<0 and cf.LookVector.X > -1)
+        local cf2 = step(cf,target,cv,0.5)
+        assert(cf2.LookVector.X<cf.LookVector.X)
+        local still, unchanged = step(10,15,2,0)
+        near(still,10)
+        near(unchanged,2)
+        local zero, stopped = ts:SmoothDamp(0, 10, 0, 0, nil, 0.1)
+        near(zero,10)
+        near(stopped,0)
+        local limited, speed = ts:SmoothDamp(Vector3.zero, Vector3.new(30,40,0), Vector3.zero, 1, 2, 0.1)
+        assert(limited.Magnitude <= 0.2 and speed.Magnitude <= 2.0001)
+        near(limited.X*4,limited.Y*3)
+        assert(not pcall(step,Vector2.zero, Vector3.zero, Vector2.zero,1))
+        assert(not pcall(step,"a", "b", "c",1))
+        local dt = game:GetService("RunService").Heartbeat:Wait()
+        local default, defaultV = step(0,10,0)
+        local explicit, explicitV = step(0,10,0,dt)
+        assert(default>0)
+        near(default,explicit)
+        near(defaultV,explicitV)
+        print("damping verified")
+        "#,
+        3,
+        &["damping verified"],
+    );
+}

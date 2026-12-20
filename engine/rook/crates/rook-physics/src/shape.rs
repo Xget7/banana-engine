@@ -107,6 +107,16 @@ pub(crate) fn local_shape(
     part: InstanceId,
 ) -> Option<(SharedShape, Pose)> {
     let size = dom.vector3_property(part, "Size")?;
+    local_shape_at(dom, saved, part, size)
+}
+
+/// [`local_shape`] at `size` instead of the part's own.
+pub(crate) fn local_shape_at(
+    dom: &Dom,
+    saved: &mut SavedShapes,
+    part: InstanceId,
+    size: glam::Vec3,
+) -> Option<(SharedShape, Pose)> {
     match saved.shape(dom, part, size) {
         Some(s) => Some((s, Pose::IDENTITY)),
         None => collider_shape(part_shape(dom, part), size),

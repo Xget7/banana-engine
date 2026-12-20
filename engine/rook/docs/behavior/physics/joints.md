@@ -97,6 +97,20 @@ rectangles). Balls, cylinders and corner wedges are boxes too: in
 Studio a ball's Hinge makes a Rotate and its Studs a Snap, and a
 cylinder's caps and curved side join, all framed at the box face.
 
+## Outsider joints (`JoinToOutsiders`, `UnjoinFromOutsiders`)
+
+Added 2026-12-18 from the Creator Hub's Workspace and
+`Enum.JointCreationMode` pages; not yet compared in Studio.
+
+`Workspace:JoinToOutsiders(objects, jointType)` runs the same face and
+surface rules as `MakeJoints`, but only joins selected Workspace parts to
+touching parts outside the selection (never two selected parts together).
+`UnjoinFromOutsiders` breaks active joints between selected and
+unselected parts and keeps joints whose two parts are both selected.
+`JointCreationMode.None` creates nothing.
+See
+[workspace-status.md](workspace-status.md).
+
 ## PrismaticConstraint and CylindricalConstraint
 
 Not measured.
@@ -119,3 +133,64 @@ Approximation, Rook's reading where the documentation is silent:
   A wheel given a few degrees of camber by its inclination turns upright.
 - Motors and servos are as HingeConstraint's: a motor is at its velocity within a step or two unless its force is too small, and a servo slows over its last stretch.
 - `MotorMaxAcceleration`, `MotorMaxAngularAcceleration`, `LinearResponsiveness`, `AngularResponsiveness`, `Restitution` and `AngularRestitution` are not read.
+
+## JointsService join after move
+
+Not yet checked against Studio: written from the local Creator Hub snapshot
+on 2026-12-19; automated tests run offline.
+
+Creator Hub documents `JointsService:SetJoinAfterMoveTarget(joinTarget)`,
+`SetJoinAfterMoveInstance(joinInstance)`, `ShowPermissibleJoints()`,
+`CreateJoinAfterMoveJoints()` and `ClearJoinAfterMoveJoints()`.
+Rook keeps
+the assigned references per DataModel (forgetting them when destroyed):
+
+- The two setters accept any Instance or explicit nil, store it when it
+  is live, and clear the stored permissible preview when reassigned.
+  A
+  missing argument raises `Argument 1 missing or nil` and a non-Instance
+  `Unable to cast value to Object`.
+- `ShowPermissibleJoints()` computes the touching Workspace BasePart pairs
+  between the target's parts and the instance's parts whose surfaces make
+  a joint by the same rules as `MakeJoints`, skipping pairs already joined
+  by a joint.
+  Rook renders no editor overlay for the preview; the stored
+  pair list is what `CreateJoinAfterMoveJoints()` consumes.
+  Pairs never
+  include parts outside Workspace or inside a WorldModel.
+- `CreateJoinAfterMoveJoints()` removes joints it created on an earlier
+  call, then creates a joint for each still-touching permissible pair.
+  It
+  is idempotent in result: calling it again leaves one joint per pair with
+  no duplicates.
+  Without a prior `ShowPermissibleJoints()` it computes the
+  pairs from the current references first.
+- `ClearJoinAfterMoveJoints()` destroys the joints created by
+  `CreateJoinAfterMoveJoints()` and clears the preview list.
+  Calling it
+  again is safe.
+  Joints that existed before these calls are not touched.
+
+Automated coverage: `rook-lua` tests `physics::joints_service`, including
+Workspace-only filtering, WorldModel isolation, invalid arguments and a
+denied receiver.
+
+## Motor6D derived names
+
+Not yet checked against Studio: written from the local Creator Hub snapshot
+on 2026-12-19; automated tests run offline.
+
+Creator Hub documents `Motor6D.ChildName` and `Motor6D.ParentName` as
+derived strings: ChildName reads `Part1.Name`, ParentName reads
+`Part0.Name`, each is empty when its part is not set, and assigning either
+is accepted but has no effect.
+The pinned 0.744 reflection database marks
+both NotScriptable and ReadOnly, so Rook exposes just these two properties
+to game scripts (read-write, string coercion on write) and leaves other
+denied Motor6D properties such as EnableSkinning denied.
+Reading reflects
+the part's current Name immediately after renames or reassignment.
+Attempting to write a non-string value raises the usual property
+conversion error.
+
+Automated coverage: `rook-lua` test `physics::motor6d`.

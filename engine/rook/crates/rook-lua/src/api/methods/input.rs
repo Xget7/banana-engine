@@ -1,9 +1,14 @@
 //! UserInputService and VRService queries, and Player:GetMouse. Input events themselves
 //! are fired by the engine, which owns the window.
 
+mod devices;
+mod gamepad_service;
 mod gamepads;
+mod haptic;
+mod input_object;
 mod key_names;
 mod keyboard_mouse;
+mod virtual_input;
 mod vr;
 
 use mlua::Lua;
@@ -14,11 +19,39 @@ use crate::api::instance::push_instance;
 use crate::runtime::ctx::{ApiResult, Outcome};
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+    use devices::*;
+    use gamepad_service::*;
     use gamepads::*;
+    use haptic::*;
+    use input_object::*;
     use key_names::*;
     use keyboard_mouse::*;
+    use virtual_input::*;
     use vr::*;
     Some(match (owner, name) {
+        ("InputObject", "IsModifierKeyDown") => modifier_key_down,
+        ("GamepadService", "DisableGamepadCursor") => disable_gamepad_cursor,
+        ("GamepadService", "EnableGamepadCursor") => enable_gamepad_cursor,
+        ("HapticEffect", "GetWaveformKeys") => get_waveform_keys,
+        ("HapticEffect", "Play") => play,
+        ("HapticEffect", "SetWaveformKeys") => set_waveform_keys,
+        ("HapticEffect", "Stop") => stop,
+        ("HapticService", "GetMotor") => get_motor,
+        ("HapticService", "IsMotorSupported") => is_motor_supported,
+        ("HapticService", "IsVibrationSupported") => is_vibration_supported,
+        ("HapticService", "SetMotor") => set_motor,
+        ("UserInputService", "CreateVirtualInput") => create_virtual_input,
+        ("VirtualInput", "SendKey") => send_key,
+        ("VirtualInput", "SendMouseButton") => send_mouse_button,
+        ("VirtualInput", "SendMouseDelta") => send_mouse_delta,
+        ("VirtualInput", "SendMousePosition") => send_mouse_position,
+        ("VirtualInput", "SendPointerAction") => send_pointer_action,
+        ("VirtualInput", "SendTextInput") => send_text_input,
+        ("UserInputService", "GetDeviceAcceleration") => get_device_acceleration,
+        ("UserInputService", "GetDeviceGravity") => get_device_gravity,
+        ("UserInputService", "GetDeviceRotation") => get_device_rotation,
+        ("UserInputService" | "VRService", "RecenterUserHeadCFrame") => recenter_user_head_cframe,
+        ("UserInputService" | "VRService", "GetUserCFrame") => user_cframe,
         ("UserInputService", "IsKeyDown") => is_key_down,
         ("UserInputService", "IsMouseButtonPressed") => is_mouse_button_pressed,
         ("UserInputService", "GetMouseLocation") => get_mouse_location,
@@ -39,8 +72,10 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("UserInputService", "GetStringForKeyCode") => string_for_key,
         ("UserInputService", "GetImageForKeyCode") => image_for_key,
         ("Player", "GetMouse") => get_mouse,
-        ("VRService", "GetUserCFrame") => user_cframe,
         ("VRService", "GetUserCFrameEnabled") => user_cframe_enabled,
+        ("VRService", "GetTouchpadMode") => get_touchpad_mode,
+        ("VRService", "SetTouchpadMode") => set_touchpad_mode,
+        ("VRService", "RequestNavigation") => request_navigation,
         _ => return None,
     })
 }

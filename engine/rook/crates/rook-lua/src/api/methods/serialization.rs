@@ -1,0 +1,134 @@
+//! `SerializationService` instance serialization to and from binary
+//! `.rbxm` buffers (creator-docs snapshot 2026-12-18).
+//!
+//! Only Studio plugins and Open Cloud Luau Execution sessions may call
+//! either reflected member; Rook grants `PluginOrOpenCloud` to its command
+//! bar and compiled code, not ordinary game scripts. `SerializeValue` and
+//! `DeserializeValue` are newer than the pinned 0.744 reflection and stay
+//! unbound here. Instances round-trip through `rook-formats`' binary
+//! serializer without journaling the created copies.
+
+use mlua::{Lua, Value as LuaValue};
+use rook_dom::{Dom, InstanceId};
+use rook_formats::Format;
+
+use super::RawMethod;
+use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+
+const CAPABILITY: &str = "PluginOrOpenCloud";
+
+fn require_capability(lua: &Lua, method: &str) -> ApiResult<()> {
+    if super::script_context::may_use_capability(lua) {
+        Ok(())
+    } else {
+        Err(ScriptError(format!(
+            "The current thread cannot call '{method}' (lacking capability {CAPABILITY})"
+        )))
+    }
+}
+
+fn check_class(dom: &Dom, class: &str, action: &str) -> Result<(), ScriptError> {
+    let Some(info) = dom.database().class_by_name(class) else {
+        return Err(ScriptError(format!(
+            "SerializationService: cannot {action} unknown class \"{class}\""
+        )));
+    };
+    if info.flags.service || info.flags.not_creatable {
+        return Err(ScriptError(format!(
+            "SerializationService: cannot {action} non-creatable class \"{class}\""
+        )));
+    }
+    Ok(())
+}
+
+fn check_dom_tree(dom: &Dom, id: InstanceId) -> Result<(), ScriptError> {
+    if dom.get(id).is_none() {
+        return Err(ScriptError("instance no longer exists".into()));
+    }
+    if dom.is_destroyed(id) {
+        return Err(ScriptError(
+            "SerializationService: cannot serialize a destroyed instance".into(),
+        ));
+    }
+    let class = dom.class_name(id).to_owned();
+    check_class(dom, &class, "serialize")?;
+    for child in dom.descendants(id) {
+        let class = dom.class_name(child).to_owned();
+        check_class(dom, &class, "serialize")?;
+    }
+    Ok(())
+}
+
+fn serialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    require_capability(lua, "SerializeInstancesAsync")?;
+    let roots = a.instances(0)?;
+    let data = with_world(lua, |w| -> Result<Vec<u8>, ScriptError> {
+        for &id in &roots {
+            check_dom_tree(&w.dom, id)?;
+        }
+        let weak = rook_formats::from_dom(&w.dom, &roots);
+        rook_formats::save(&weak, Format::Binary)
+            .map_err(|error| ScriptError(format!("SerializationService: {error}")))
+    })?;
+    Outcome::ret(lua, LuaValue::Buffer(lua.create_buffer(&data)?))
+}
+
+fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    require_capability(lua, "DeserializeInstancesAsync")?;
+    let bytes = match a.get(0) {
+        LuaValue::Buffer(buffer) => buffer.to_vec(),
+        LuaValue::Nil => return Err(a.missing(0)),
+        _ => return Err(a.wrong(0, "buffer")),
+    };
+    if bytes.is_empty() {
+        return Err(ScriptError("SerializationService: buffer is empty".into()));
+    }
+    let loaded = rook_formats::load(&bytes)
+        .map_err(|error| ScriptError(format!("SerializationService: {error}")))?;
+    let db = rook_reflection::database();
+    let mut stack = loaded.dom.root().children().to_vec();
+    while let Some(reference) = stack.pop() {
+        let Some(instance) = loaded.dom.get_by_ref(reference) else {
+            return Err(ScriptError(
+                "SerializationService: invalid serialized tree".into(),
+            ));
+        };
+        let Some(info) = db.class_by_name(&instance.class) else {
+            return Err(ScriptError(format!(
+                "SerializationService: cannot deserialize unknown class \"{}\"",
+                instance.class
+            )));
+        };
+        if info.flags.service || info.flags.not_creatable {
+            return Err(ScriptError(format!(
+                "SerializationService: cannot deserialize non-creatable class \"{}\"",
+                instance.class
+            )));
+        }
+        stack.extend_from_slice(instance.children());
+    }
+    let ids = with_world(lua, |w| -> Result<Vec<InstanceId>, ScriptError> {
+        let was_enabled = w.dom.journal().is_enabled();
+        w.dom.journal_mut().set_enabled(false);
+        let result = (|| -> Result<Vec<InstanceId>, ScriptError> {
+            let root = w.dom.root();
+            let converted = rook_formats::copy_into_dom(&loaded.dom, &mut w.dom, root);
+            for &top in &converted.top {
+                w.dom.set_parent(top, None).map_err(ScriptError::from)?;
+            }
+            Ok(converted.top)
+        })();
+        w.dom.journal_mut().set_enabled(was_enabled);
+        result
+    })?;
+    crate::api::methods::ret_instances(lua, &ids)
+}
+
+pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+    Some(match (owner, name) {
+        ("SerializationService", "SerializeInstancesAsync") => serialize_instances,
+        ("SerializationService", "DeserializeInstancesAsync") => deserialize_instances,
+        _ => return None,
+    })
+}

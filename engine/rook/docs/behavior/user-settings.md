@@ -103,6 +103,34 @@ its members in `api/methods/user_settings.rs`; loading and saving in
 - Everything else is stored, saved and readable, with nothing in Rook
   acting on it yet.
 
+## Onboarding and Studio mode
+
+- `UserGameSettings:InStudioMode()` returns false.
+  Rook runs a game session, not Roblox Studio, the same answer as
+  `RunService:IsStudio()`.
+  `StudioModeChanged` exists in the API but nothing changes the mode.
+- `UserGameSettings:GetOnboardingCompleted(onboardingId)` and
+  `SetOnboardingCompleted(onboardingId)` accept `DynamicThumbstick`, the
+  one ID the Creator Hub documents, and raise an error for any other
+  string.
+  Completion is kept as the comma-separated `OnboardingsCompleted`
+  property: the getter reads it, and the setter appends an ID once.
+  Setting is one-way, so a repeated call changes nothing and there is no
+  reset.
+  The error text for an unknown ID is Inference, as Studio's was not
+  recorded.
+- `OnboardingsCompleted` has `RobloxScriptSecurity`, so game scripts
+  cannot read or write it directly, while Roblox's own CoreScripts can.
+  The methods are the scriptable route.
+- Completion is not saved between sessions.
+  Roblox's settings file does not serialize the property, and Rook has no
+  separate per-user store for it, so a new session starts empty.
+- `StartMaximized`, `StartScreenPosition` and `StartScreenSize` are not
+  reachable from a game script.
+  The pinned reflection has no scriptable declaration for them, so they
+  read and write as invalid members.
+  Rook's window keeps its own size and position.
+
 ## The Settings page
 
 Opening the menu (the logo button, then the Settings tab) shows, in
