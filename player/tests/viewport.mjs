@@ -3,7 +3,10 @@ import { openTab } from '../../web/tab.mjs';
 
 // Keep the canvas at double resolution. Only the game's coordinate system
 // changes between the two contracts. Capture the ray sent to the camera.
-const tab = await openTab({ env: { ADDON: '../player' } });
+const tab = await openTab({
+  early: ["sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
+  env: { ADDON: '../player' },
+});
 const { send, read, until } = tab;
 try {
   await send('Emulation.setDeviceMetricsOverride', {
@@ -35,14 +38,25 @@ try {
    canvas.width=2000;canvas.height=1400;
    const {attach}=await import('/planner.js');
    window.scripts=[];
-   window.api=attach({canvas,ready:()=>true,
+   window.api=attach({canvas,ready:()=>true,user:${legacy ? "'123'" : "'test_PLAYER'"},
     viewport:${legacy} ? undefined : ()=>[canvas.clientWidth,canvas.clientHeight],
     worker:{postMessage:({script})=>scripts.push(script)},
     fire:()=>{}});
+   api.read(['client Output CITY_PLAYER 789 AnotherPlayer','client Output CITY_PLAYER 123 <b>bad</b>']);
+   if (document.querySelector('#planner .profile')) throw Error('Unrelated profile accepted');
+   api.read(['client Output CITY_PLAYER 123 Test_Player']);
    api.read(['server Output CITY_PLAN {"ready":true,"paused":false}','server Output CITY_PLAN {"id":1,"kind":"bench","status":"review","step":4}']);
   })()`,
     });
     assert(!exceptionDetails, exceptionDetails?.exception?.description);
+    await until(
+      'document.querySelector("#planner .profile b")?.textContent==="Test_Player"',
+      'selected player',
+    );
+    await until(
+      'document.querySelector("#planner .avatar")?.textContent==="T"',
+      'portrait fallback',
+    );
     assert.equal(await read('devicePixelRatio'), 2);
     const factor = legacy ? 2 : 1;
     for (const [width, height] of [

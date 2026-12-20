@@ -1,16 +1,53 @@
-# Use the BananaEngine editor
+# Use the Banana editor
 
-[Start BananaEngine](../../player/README.md) before trying the controls.
-The [reference image](https://github.com/Xget7/banana-harness/blob/d619fccdae17eea7aa22c708dce49c99b46c7387/docs/references/lemonade-planner.png) informed the Banana editor panel.
+[Start the player](../../player/README.md) and open [Banana](http://127.0.0.1:4173/?play).
+A tab without a saved brief opens the game interview above the hotbar.
+A tab with a saved brief opens the local build controls.
 
-## Editor
+## Game idea
 
-The build prompt starts centered above the hotbar on every load.
-Drag the dotted grip or focus it and press the arrow keys to move it.
-Double-click the grip or press Home while it has focus to recenter.
-See [DESIGN.md](../../DESIGN.md) for layout and typography.
+The first message goes to the Game Interviewer, even if it matches a local command such as “Build a bench”.
+With no interview provider, Banana saves the idea as a local brief.
+Cancelling a pending first reply keeps the draft.
+The interview never starts construction or releases a job.
+
+**Play example** opens a [switch puzzle](../../player/interview/runtime/example.js) above the input.
+The switch can grow a bridge or launch a cat toward the flag.
+Reduced motion shows the outcome immediately.
+Both choices run locally and leave the draft untouched.
+**Visuals** opens the example or the [Studio model importer](studio-models.md).
+
+**Game Interviewer** and **Game brief** reopen the interview.
+**Edit brief** changes the text locally.
+**Undo** steps back one turn.
+The sidebar lists up to 20 versions of the brief.
+Choosing an earlier version makes its text current.
+Reloading the tab restores only the latest brief, without previous versions, questions, unsent text or undo history.
+
+## Workspace
+
+The left sidebar shows the Game Interviewer’s current state.
+Open **Robots** to see the jobs released by an [attached coordinator](../../player/README.md#optional-ai-control-adapter).
+Expand a task to read its goal and any questions.
+**Edit goal** opens the task text and **Save goal** sends the correction.
+**Cancel task** and **Cancel job** each require confirmation.
+The speaker controls interface sounds independently of game audio.
+
+The command bar and the game toolbar move independently.
+Drag either grip or focus it and use the arrow keys.
+Double-click the grip or press Home to reset that control.
+During a follow-up question, the heading also moves the command bar.
+
+**Freeze Game** pauses the local simulation.
+**Export** offers the original file for a local place and the current brief as text when available.
+The original file excludes edits made during play.
+F8 resumes a frozen game and hides the editor.
+Press Escape or F8 to restore the editor.
+
+## Local builds
 
 The local parser handles street lights, benches, trees and paths.
+Outside placement mode, an unrecognized command opens an unsent interview draft.
 Point (Q) selects one flat surface.
 Many (M) selects two sites at least eight studs apart.
 Click them in build order, then enter one build type to repeat or two joined by “and”.
@@ -23,32 +60,12 @@ Open **Active** and select a build to pause, resume or cancel it.
 At review, **Test** checks the finished parts, **Edit** replaces the build at the same location and **Accept** keeps it for this session.
 **Reject build** removes the result.
 Select a kept build in **Accepted** to remove it.
-The speaker beside **Local** toggles interface sounds and leaves the game audio alone.
-F8 hides the editor while gameplay and construction continue.
-Press Escape or F8 to restore it.
-
-## Game idea
-
-Select **Game idea** or enter an idea outside the local build commands.
-Only sending an interview answer shares it with the configured providers.
-The current question is the heading.
-One sentence connects it to a player action the creator already described.
-The full brief appears when the interview reaches a sketch or the creator selects **Edit brief**.
-The heading doubles as the drag handle and supports the arrow keys and Home.
-F8 toggles immersive mode.
-**Edit brief** revises the text locally.
-**Undo** steps back and **New idea** starts a fresh draft.
-Escape closes the panel and cancels a pending reply.
-Successful replies, submitted edits and undo update the brief automatically in this tab.
-Reloading restores the brief without questions, unsent text or undo history.
-Without an interview provider, **Local brief** saves text in the same tab.
-The brief does not start a build.
 
 ## Quest board
 
 Open the [quest board](http://127.0.0.1:4173/tickets) to plan without loading the game.
-Choose **Quests** in the editor to include live builds.
-The BananaEngine menu hides sample quests.
+Choose **Quests** under **Local builds** in the editor to include live construction.
+The **Settings** menu hides sample quests.
 Press / to search.
 
 Give a quest a name and choose a build under **Build in the world**.
@@ -64,7 +81,7 @@ Live progress and world changes last for the session.
 
 The [BananaEngine add-on](http://127.0.0.1:4173/?play) uses the installed Backpack CoreScript for slots, selection and numeric input.
 Press E by the blue beacon to pick it up.
-The Models menu contains the gear-as-light importer.
+Open **Models** under **Local builds** for the gear-as-light importer.
 
 ## 18 December 2026 | What put extra players in Clearview?
 
@@ -78,7 +95,8 @@ The optional control module stays available to the host.
 Loading the same place in Banana with and without the add-on produced the same 365 startup error entries in the first 120 steps of the local headless run.
 The add-on run had one player on both sides and no build until a manual command.
 A bench could be started and cancelled.
-The comparison covers local startup, not Studio equivalence or the health of the place’s own scripts.
+The comparison covers local startup only.
+Studio equivalence and the health of the place’s own scripts remain unverified.
 Repeat after changing the runtime or add-on and investigate changes to the baseline separately.
 
 The browser placement check initially missed the ground at every sampled point.
@@ -98,7 +116,25 @@ Verify Clearview again with complete assets before using it for a creator trial.
 ## 19 December 2026 | Can creators focus on the question?
 
 The previous layout put the brief above the question and reserved a row for two decisions after every answer.
-The [composer](../../player/interview/ui.jsx) now leads with a heading and saves the latest brief in session storage.
+The [composer](../../player/interview/ui.jsx) puts each follow-up question in the heading and saves the latest brief in session storage.
 The [editor test](../../player/tests/interview.mjs) checked the heading order, toolbar bounds, reset, undo and reload using synthetic replies.
-A new idea clears the saved text immediately.
-Undo can recover it until the tab reloads.
+Undoing the first answer returns to the opening prompt.
+
+## 19 December 2026 | Can a switch teach a game rule inside chat?
+
+The [editor test](../../player/tests/interview.mjs) played both branches, including one with reduced motion.
+The draft stayed intact and the example issued zero requests.
+The first message matched a local recipe but started no build.
+A separate tab with a saved brief kept its local build commands.
+Test the two choices with creators before deciding whether to offer additional examples.
+
+## 19 December 2026 | Where did the profile go?
+
+The earlier blue-glass editor was still in the pre-split Harness worktree.
+Its player selection and portrait rules survived there as uncommitted files.
+We adapted the [profile route](../../player/server/profile.mjs) and player identity check to the current sidebar.
+The [profile tests](../../player/tests/profile.test.mjs) cover plain links, explicit overrides and portrait isolation.
+The [viewport test](../../player/tests/viewport.mjs) checks a matching ID or username, ignored unrelated players and the initial fallback.
+A separate local replay displayed the selected username and portrait.
+This identifies the avatar in the session and grants no account permissions.
+Recheck player selection after changes to the launch URL or arrival script.

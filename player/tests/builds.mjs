@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { openTab } from '../../web/tab.mjs';
 import { world } from '../server/world.mjs';
 
-const tab = await openTab({ env: { ADDON: '../player', WORLD: world } });
+const tab = await openTab({
+  early: ["sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
+  env: { ADDON: '../player', WORLD: world },
+});
 const { read, keep, until } = tab;
 const control = (action) => 'document.querySelector(\'#planner [data-do="' + action + '"]\')';
 const press = async (action) => {

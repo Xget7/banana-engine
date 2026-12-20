@@ -36,13 +36,33 @@ Asset availability affects appearance and the idle test.
 
 See [editor controls and the quest board](../docs/editor/clearview.md) for placement, builds and review.
 
+## Local session
+
+Set `BANANA_ROBLOX_ID` in the Engine root’s ignored `.env` file to select a player on `/?play`.
+An explicit `?play&user=…` takes priority.
+The [profile route](server/profile.mjs) serves `out/avatars/<id>.png` only for the configured ID.
+The sidebar shows **Local** until the session reports a matching player, then the username and portrait or initial.
+
+Without a saved brief, the editor opens the game idea prompt.
+**Play example** runs locally on demand and honors reduced motion.
+The [editor](interview/ui.jsx) keeps up to 20 versions in memory and saves only the latest brief in `sessionStorage`.
+Reloading a saved brief opens local build controls.
+The quest board and local builds work without an AI service.
+
 ## Optional AI control adapter
 
-The editor runs local commands without a backend.
-Local builds never call a model.
-**Game idea** checks for interview support over `POST /api/turn` with the header `X-Banana-Interview: 1`.
-With no adapter, the brief remains editable locally.
+The editor uses two independent handlers on `POST /api/turn`.
+
+| Request header | Editor behavior |
+| --- | --- |
+| `X-Banana-Interview: 1` | The first send or reopening a brief checks availability with `open`. Only `reply` sends the creator’s message. With no provider, the brief stays editable locally. |
+| `X-Banana-Workflow: 1` | Opening **Robots** requests `status` for released jobs. The editor can send `correct` for a task goal or `cancel` for a task or job. |
+
 The [Harness adapter](https://github.com/Xget7/banana-harness/blob/main/control/README.md#run-a-local-interview) owns routing, model calls and credentials.
+Worker controls require a separate [coordinator connection](https://github.com/Xget7/banana-harness/blob/main/control/README.md#attach-a-workflow).
+The host chooses which jobs to release and retains approval authority.
+An interview never starts a job.
+
 To attach an external server adapter, set `CITY_CONTROL` to an absolute module path or a local `file:///` URL and restart the editor.
 The module runs inside the Node server with the server's privileges.
 Only the host should select this trusted file.
@@ -81,7 +101,7 @@ The cache key includes the world, simulation, worker, renderer and startup scrip
 
 ## Tests
 
-Run `npm run test:unit` for local quest, feedback and control adapter checks with no renderer, simulation build, private world or AI service.
+Run `npm run test:unit` for local quest, feedback, profile and control adapter checks with no renderer, simulation build, private world or AI service.
 Run `npm test` to additionally test the single-player planner and quest actions against `web/browser.js` and `web/browser.wasm.gz` using a synthetic world.
 Run `cargo test --locked --manifest-path model-inspect/Cargo.toml` for the inspector.
 With the server running, use `node --test tests/model-server.test.mjs` to check the installed scripts and import endpoints.
@@ -96,10 +116,11 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/tickets.mjs` | Live review, local persistence, ticket actions and responsive layouts |
 | `node tests/builds.mjs` | Empty startup, manual builds, pause, review, edit, rejection and undo |
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
-| `node tests/interview.mjs` | React interview, local save, retry, cancellation, long answers and narrow layouts |
+| `node tests/interview.mjs` | First send, playable example, reduced motion, local save, retry, cancellation and reload |
+| `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |
 | `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |
 | `node tests/planner.mjs --clearview` | Headless comparison with the original map, player count, manual build and cancellation |
-| `node tests/viewport.mjs` | Build review, display resolution and placement rays at double canvas resolution before and after resize |
+| `node tests/viewport.mjs` | Profile matching and fallback, build review and placement rays at double canvas resolution before and after resize |
 | `sh life-test.sh` | Death sound and respawn |
 | `sh items-test.sh` | Pickup, activation and asset import |
 | `bash models-test.sh` | XML, binary and simulated ID import |

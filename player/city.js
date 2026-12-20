@@ -4,10 +4,7 @@ export function attach({ view, audio, query, user, place, ready }) {
   const joining = document.querySelector('#joining');
   if (!joining.hidden) {
     joining.classList.add('city');
-    joining.innerHTML = `
- <img class="mascot" alt="" src="./banana.svg">
- <div class="shade" aria-hidden="true"></div>
- <div>Loading your world<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
+    joining.innerHTML = '<span class="mascot">Loading the game…</span>';
   }
   const local = !user && !place && !query.includes('gpu');
   const bake = local && query.includes('bake');

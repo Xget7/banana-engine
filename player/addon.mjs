@@ -4,16 +4,18 @@ import { loadControl } from './server/control.mjs';
 import { bundleEditor } from './server/editor.mjs';
 import { inspect, modelResponse } from './server/model-server.mjs';
 import { opening } from './server/opening.mjs';
+import { localProfile } from './server/profile.mjs';
 import { world as fixture } from './server/world.mjs';
 
 export default async function bananaEngine({ manual, world }) {
   const editor = await bundleEditor();
+  const profile = localProfile(manual && process.env.BANANA_ROBLOX_ID);
   const showOpening = opening(world || fixture, manual);
   const control = await loadControl(process.env.CITY_CONTROL);
   return {
     world: fixture,
-    title: 'BananaEngine | Banana',
-    styles: ['design.css', 'city.css', 'planner.css'],
+    title: 'Banana',
+    styles: ['design.css', 'city.css', 'planner.css', 'interview.css'],
     page: ['city.js', 'models.js', 'items.js', 'planner.js'],
     server: ['spawn.luau', 'items.luau', 'models.luau', 'planner.luau'],
     client: ['arrival.luau'],
@@ -30,7 +32,13 @@ export default async function bananaEngine({ manual, world }) {
       'tickets.css',
     ],
     pages: { tickets: 'tickets.html' },
-    route(req, res, { path, whole, origin, json }) {
+    route(req, res, { path, url, whole, origin, json }) {
+      if (path === 'world') {
+        const ext = /\.rbxlx$/i.test(world || fixture) ? 'rbxlx' : 'rbxl';
+        res.setHeader('Content-Disposition', 'attachment; filename="original-place.' + ext + '"');
+        return false;
+      }
+      if (profile(req, res, { path, url })) return true;
       if (path === 'planner.js') {
         res.writeHead(200, {
           'Content-Type': 'text/javascript; charset=utf-8',

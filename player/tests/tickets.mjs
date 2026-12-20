@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { openTab } from '../../web/tab.mjs';
 
-const tab = await openTab({ env: { ADDON: '../player' } });
+const tab = await openTab({
+  early: ["sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
+  env: { ADDON: '../player' },
+});
 const { read, send, until, keep } = tab;
 try {
   await tab.firstFrame();
@@ -24,8 +27,8 @@ try {
   const frame = 'document.querySelector("#ticket-board iframe").contentDocument';
   const live = (selector) => frame + '.querySelector(' + JSON.stringify(selector) + ')';
   await until(live('.live'), 'session build');
-  assert.match(await read('document.title'), /BananaEngine/);
-  assert.equal(await read(live('#project') + '.textContent.trim()'), 'BananaEngine');
+  assert.equal(await read('document.title'), 'Banana');
+  assert.equal(await read(live('#project') + '.textContent.trim()'), 'Settings');
   await read(live('[data-open^="RUN-"]') + '.click()');
   await until(live('[data-op=test]'), 'build ready for approval', 60000);
   await read(live('[data-op=test]') + '.click()');

@@ -1,0 +1,296 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+import { openTab, wait } from '../../web/tab.mjs';
+
+const world = resolve('baseplate.rbxlx');
+const tab = await openTab({
+  env: { ADDON: '../player', WORLD: world, RELAY_REPLAY: '1' },
+  early: [
+    `
+    const post=Worker.prototype.postMessage;
+    window.advances=0;
+    Worker.prototype.postMessage=function(data,...args){
+      if(data?.advance)advances++;
+      return post.call(this,data,...args);
+    };
+    const nativeFetch=window.fetch;
+    window.moves=[];
+    window.response='offline';
+    window.work=[{
+      id:'Station', state:'running', tasks:[
+        {id:'walls', role:'models', state:'running', goal:'Build a glass station', attempt:1},
+        {id:'train', role:'gameplay', state:'verified', goal:'Stop at each platform', attempt:1},
+        {id:'light', role:'vfx', state:'waiting', goal:'Light the path', attempt:0, requests:['Which light color?', '<em>When should it turn on?</em>']}
+      ]
+    }];
+    window.fetch=async(url,opts)=>{
+      if(url!=='/api/turn')return nativeFetch(url,opts);
+      const data=JSON.parse(opts.body);
+      moves.push({data,header:opts.headers['X-Banana-Workflow'],method:opts.method});
+      if(window.response==='offline') return Response.json({},{status:503});
+      if(window.response==='empty') return Response.json({jobs:[]});
+      if(window.response==='bad') return Response.json({jobs:[...work,...work]});
+      const job=work.find(j=>j.id===data.job);
+      if(data.action==='correct') {
+        const task=job.tasks.find(t=>t.id===data.task);
+        Object.assign(task,{state:'pending',attempt:0,goal:data.goal});
+      }
+      if(data.action==='cancel') {
+        if(data.task)job.tasks.find(t=>t.id===data.task).state='cancelled';
+        else job.state='cancelled';
+      }
+      return Response.json({jobs:work});
+    };
+    window.el=s=>document.querySelector('#planner '+s);
+  `,
+  ],
+});
+const { read, send, until, keep } = tab;
+const click = (selector) => read('el(' + JSON.stringify(selector) + ').click()');
+const observe = (text) =>
+  until("el('.worker-status').textContent.includes(" + JSON.stringify(text) + ')', text);
+async function key(code, windowsVirtualKeyCode) {
+  for (const type of ['keyDown', 'keyUp'])
+    await send('Input.dispatchKeyEvent', { type, code, key: code, windowsVirtualKeyCode });
+}
+async function center(selector) {
+  const box = await read('el(' + JSON.stringify(selector) + ').getBoundingClientRect().toJSON()');
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+const mouse = (type, point, buttons) =>
+  send('Input.dispatchMouseEvent', { type, ...point, button: 'left', buttons, clickCount: 1 });
+async function quickAction(task, action) {
+  await mouse('mouseMoved', await center('[data-task=' + task + '] summary'), 0);
+  await until("!!el('.worker-hover button')", 'worker actions on hover', 3000);
+  const target = await center('.worker-hover button:' + action + '-child');
+  await mouse('mouseMoved', target, 0);
+  await mouse('mousePressed', target, 1);
+  await mouse('mouseReleased', target, 0);
+  await until("el('[data-task=" + task + "]').open && !el('.worker-hover')", task + ' opened');
+}
+async function keyboardActions() {
+  await read("el('.worker-status button').focus()");
+  await key('Tab', 9);
+  await until("!!el('.worker-hover')", 'worker actions on focus', 3000);
+  await key('Tab', 9);
+  assert(await read("document.activeElement===el('.worker-hover button')"));
+  await key('Escape', 27);
+  await until(
+    "document.activeElement===el('.worker summary') && !el('.worker-hover')",
+    'Escape returns focus to the worker',
+    3000,
+  );
+}
+async function moveToolbar() {
+  const position = () => read("[el('.game-actions').offsetLeft,el('.game-actions').offsetTop]");
+  const [left, top] = await position();
+  const bottom = await read("innerHeight-el('.game-actions').offsetHeight-8");
+  const grip = await center('.toolbar-grip');
+  const target = { x: grip.x - 80, y: grip.y + bottom - top };
+  await mouse('mousePressed', grip, 1);
+  await mouse('mouseMoved', target, 1);
+  await mouse('mouseReleased', target, 0);
+  assert.deepEqual(await position(), [left - 80, bottom]);
+  await key('ArrowRight', 39);
+  assert.deepEqual(await position(), [left - 68, bottom]);
+  const place = await fetch(tab.origin + '/world', { method: 'HEAD' });
+  assert.match(
+    place.headers.get('content-disposition'),
+    /^attachment; filename="original-place\.rbxlx"$/,
+  );
+  await exportFile('.export-menu a[href="/world"]', 'original-place.rbxlx', readFileSync(world));
+  await read("el('.toolbar-grip').focus()");
+  await key('Home', 36);
+  assert.deepEqual(await position(), [left, top]);
+}
+async function exportFile(selector, name, expected) {
+  await click('.export-menu summary');
+  await until(
+    `{
+    const box=el('.export-menu > div').getBoundingClientRect();
+    box.width>0 && box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<=innerHeight
+  }`,
+    'export menu fits the viewport',
+    3000,
+  );
+  const downloadPath = mkdtempSync(resolve(tmpdir(), 'banana-workspace-'));
+  try {
+    await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath });
+    await click(selector);
+    const file = resolve(downloadPath, name);
+    for (let i = 0; i < 100 && !existsSync(file); i++) await wait(50);
+    assert.deepEqual(readFileSync(file), expected);
+  } finally {
+    rmSync(downloadPath, { recursive: true, force: true });
+  }
+  assert.equal(await read("el('.export-menu').open"), false);
+}
+async function freezeGame() {
+  await send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  await until('advances > 1', 'game advancing');
+  await until(
+    "document.getElementById('planner').getAnimations({subtree:true}).every(a=>a.playState==='finished')",
+    'workspace honors reduced motion',
+    3000,
+  );
+  await read(`{
+    window.motion=[];
+    for(const event of ['animationstart','transitionrun'])
+      el('.game-actions').addEventListener(event,e=>motion.push(e.animationName||e.propertyName));
+  }`);
+  const frozen = await read("el('.freeze').click(); advances");
+  await until("el('.freeze').ariaPressed==='true'", 'game frozen');
+  await moveToolbar();
+  assert.equal(await read('advances'), frozen, 'game stayed frozen during export and drag');
+  await click('.freeze');
+  await until("el('.freeze').ariaPressed==='false' && advances>" + frozen, 'game resumed');
+  assert.deepEqual(await read('motion'), [], 'game controls honor reduced motion');
+  await send('Emulation.setEmulatedMedia', { features: [] });
+}
+async function resize(width, height) {
+  await send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await wait(180);
+}
+try {
+  await tab.playable();
+  await resize(1280, 800);
+  assert.equal(await read("el('.profile-row').textContent"), 'Local');
+  assert.equal(await read('moves.length'), 0);
+  assert.equal(await read("el('.interview-state').textContent"), 'Game idea');
+  assert(
+    await read(
+      "el('aside').getBoundingClientRect().left===0 && el('aside').getBoundingClientRect().height===innerHeight",
+    ),
+  );
+  assert(
+    await read(
+      "el('aside').getBoundingClientRect().right<=el('form').getBoundingClientRect().left",
+    ),
+  );
+  await click('.interviewer');
+  assert(await read("document.activeElement===el('form textarea')"));
+  await click('[data-do=point]');
+  assert(!(await read("document.querySelector('#planner').classList.contains('placing')")));
+  assert.equal(await read('moves.length'), 0);
+  await keep('workspace');
+  await click('[data-do=models]');
+  await until("document.querySelector('#models').open", 'Models');
+  await click('[data-do=models]');
+  await click('.worker-toggle');
+  await observe('Coordinator offline');
+  await read("window.response='empty'");
+  await click('.worker-status button');
+  await observe('No jobs');
+  await read("window.response='bad'");
+  await click('.worker-status button');
+  await observe('Status unavailable');
+  await read("window.response='live'");
+  await click('.worker-status button');
+  await observe('1 job');
+  assert.equal(await read("document.querySelectorAll('.worker').length"), 3);
+  assert(await read("el('.builds').hidden"));
+  await keyboardActions();
+  await quickAction('light', 'first');
+  assert.equal(
+    await read("el('.worker-requests').textContent"),
+    'Which light color?\n<em>When should it turn on?</em>',
+  );
+  assert(
+    await read("!el('.worker-requests em') && !!el('[data-task=light] .work-actions button')"),
+  );
+  await click('[data-task=light] summary');
+  await click('.worker summary');
+  await keep('workspace-workers');
+  await click('.worker summary');
+  await quickAction('walls', 'last');
+  await until("document.activeElement===el('.worker textarea')", 'task field focused');
+  await key('End', 35);
+  await send('Input.insertText', { text: ' with stairs' });
+  await click('.save-goal');
+  await until(
+    "el('.worker-detail p')?.textContent==='Build a glass station with stairs'",
+    'saved goal',
+  );
+  assert.deepEqual(await read('moves.find(m=>m.data.action==="correct").data'), {
+    action: 'correct',
+    job: 'Station',
+    task: 'walls',
+    goal: 'Build a glass station with stairs',
+  });
+  await click('.worker .cancel-work');
+  assert(!(await read('moves.some(m=>m.data.action==="cancel")')));
+  await click('.worker .work-confirm button');
+  assert(!(await read('moves.some(m=>m.data.action==="cancel")')));
+  await click('.worker .cancel-work');
+  await click('.worker .danger');
+  await until("!!el('.worker [data-state=cancelled]')", 'task cancelled');
+  assert.deepEqual(await read('moves.find(m=>m.data.action==="cancel").data'), {
+    action: 'cancel',
+    job: 'Station',
+    task: 'walls',
+  });
+  await read("delete work[0].tasks[2].requests; work[0].tasks[2].state='running'");
+  await until("!!el('[data-task=light] [data-state=running]')", 'live update', 6500);
+  await click('.job > .cancel-work');
+  await click('.job > .work-confirm .danger');
+  await until("!!el('.job h3 [data-state=cancelled]')", 'job cancelled');
+  assert.equal(await read("el('.job button')"), null);
+  assert(await read("moves.every(m=>m.header==='1' && m.method==='POST')"));
+  assert.deepEqual(await read('moves.filter(m=>m.data.action==="cancel").at(-1).data'), {
+    action: 'cancel',
+    job: 'Station',
+  });
+  await freezeGame();
+  for (const width of [921, 768, 390, 320]) {
+    await resize(width, 570);
+    assert(
+      await read(`{
+        const box=el('.game-actions').getBoundingClientRect();
+        box.left>=0 && box.right<=innerWidth && box.width>0
+      }`),
+      'game controls fit ' + width,
+    );
+    if (width <= 920) {
+      assert.equal(await read("el('aside').offsetWidth"), 0);
+      await click('[data-do=toggle]');
+      await wait(300);
+      assert.equal(await read("el('.game-actions').offsetWidth"), 0);
+    }
+    assert(
+      await read(
+        "el('aside').offsetHeight===innerHeight && el('.rail-scroll').scrollWidth===el('.rail-scroll').clientWidth",
+      ),
+      'workspace fits ' + width,
+    );
+    if (width <= 920) await click('[data-do=toggle]');
+  }
+  await click('[data-do=toggle]');
+  await click('.interviewer');
+  await until(
+    "document.activeElement===el('form textarea')",
+    'interview focus after narrow drawer',
+  );
+  assert.equal(await read("el('aside').offsetWidth"), 0);
+  const brief = 'Race through glass stations & tunnels';
+  await read("window.response='offline'");
+  await send('Input.insertText', { text: brief });
+  await key('Enter', 13);
+  const briefLink = '.export-menu a[download="game-brief.txt"]';
+  await until('!!el(' + JSON.stringify(briefLink) + ')', 'local brief available');
+  await exportFile(briefLink, 'game-brief.txt', Buffer.from(brief));
+  assert.deepEqual(tab.complaints, []);
+  console.log(
+    'PASS freeze, resume, export, toolbar movement, reduced motion, worker hover and keyboard actions, correction, cancellation, offline recovery and responsive layout',
+  );
+} finally {
+  await tab.close();
+}

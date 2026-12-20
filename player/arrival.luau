@@ -3,6 +3,7 @@ local player = game:GetService("Players").LocalPlayer
 -- The initial character exists before the server installs the city pad.
 -- Subsequent characters use the engine's SpawnLocation selection directly.
 local first = player.Character
+print("CITY_PLAYER " .. player.UserId .. " " .. player.Name)
 local function spawnCity(character)
   local root = character:WaitForChild("HumanoidRootPart")
   local humanoid = character:WaitForChild("Humanoid")

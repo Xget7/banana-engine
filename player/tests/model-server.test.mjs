@@ -21,6 +21,7 @@ test('served files match the installed build', async () => {
     'city.css',
     'design.css',
     'planner.css',
+    'interview.css',
     'banana.svg',
     'arrival.luau',
     'spawn.luau',

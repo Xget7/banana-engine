@@ -3,7 +3,42 @@ import { buildTicket, changedBoard, connectBoard, saveOutcome } from './ticket-m
 
 function moveComposer(root, onImmersive) {
   const bar = root.querySelector('form');
-  const handles = '.emblem, .idea-heading';
+  const tools = root.querySelector('.game-actions');
+  const handle = tools.querySelector('.toolbar-grip');
+  let offset;
+  function positionTools(x, y) {
+    const left = clamp(x, 4, innerWidth - tools.offsetWidth - 4);
+    const top = clamp(y, 4, innerHeight - tools.offsetHeight - 4);
+    tools.classList.toggle('above', top + tools.offsetHeight + 100 > innerHeight);
+    Object.assign(tools.style, { left: left + 'px', right: 'auto', top: top + 'px' });
+  }
+  handle.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    offset = [e.clientX - tools.offsetLeft, e.clientY - tools.offsetTop];
+    handle.setPointerCapture(e.pointerId);
+    tools.classList.add('moving');
+  };
+  handle.onlostpointercapture = () => tools.classList.remove('moving');
+  handle.onpointermove = (e) => {
+    if (handle.hasPointerCapture(e.pointerId))
+      positionTools(e.clientX - offset[0], e.clientY - offset[1]);
+  };
+  const resetTools = () => {
+    tools.style.cssText = '';
+    tools.classList.remove('above');
+  };
+  handle.ondblclick = resetTools;
+  handle.onkeydown = (e) => {
+    const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
+      e.key
+    ];
+    if (e.key === 'Home') resetTools();
+    if (!dir) return;
+    e.preventDefault();
+    positionTools(tools.offsetLeft + dir[0] * 12, tools.offsetTop + dir[1] * 12);
+  };
+  window.addEventListener('resize', resetTools);
+  const handles = '.emblem, .idea-heading, .chat-grip';
   const restore = document.createElement('button');
   restore.id = 'return-editor';
   restore.textContent = 'Show editor / Esc';
@@ -15,15 +50,19 @@ function moveComposer(root, onImmersive) {
     const w = bar.offsetWidth,
       h = bar.offsetHeight;
     if (!w || !h) return;
-    const left = clamp(x, 10, innerWidth - w - 10),
-      top = clamp(y, 24, innerHeight - h - 12);
+    const left = clamp(x, 18, innerWidth - w - 12),
+      top = clamp(y, 36, innerHeight - h - 12);
     Object.assign(bar.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto' });
-    bar.classList.toggle('below', top < 165);
+    const above = top - 44;
+    const below = innerHeight - top - h - 18;
+    bar.classList.toggle('below', below > above);
+    bar.style.setProperty('--gallery-room', Math.max(above, below) + 'px');
     xy = [left, top];
   }
   function reset() {
     xy = null;
     for (const key of ['left', 'top', 'right', 'bottom']) bar.style[key] = '';
+    bar.style.removeProperty('--gallery-room');
     bar.classList.remove('below');
   }
   function fit() {
@@ -37,7 +76,8 @@ function moveComposer(root, onImmersive) {
     if (
       !e.isPrimary ||
       e.button !== 0 ||
-      (!grip && e.target.closest('button,select,input,textarea,output,.options,.idea-card'))
+      (!grip &&
+        e.target.closest('button,select,input,textarea,output,.options,.idea-card,.visual-options'))
     )
       return;
     const bounds = bar.getBoundingClientRect();
@@ -95,7 +135,7 @@ function moveComposer(root, onImmersive) {
   );
 }
 // Local scene recipes, in the same order as their server-side construction steps.
-const recipes = {
+export const recipes = {
   lights: [
     'Street lights',
     'Set the base',
@@ -126,6 +166,19 @@ const recipes = {
   ],
 };
 export const paths = {
+  person: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 5 0 0 1 16 0v2',
+  spark: 'M9 2l2 7 7 2-7 2-2 7-2-7-6-2 6-2zM19 2v6m-3-3h6m-3 11v6m-3-3h6',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  interviewer:
+    'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 9h8m-8 4h5',
+  workers:
+    'M12 3v4m-2-4h4M6 7h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3ZM9 12v3m6-3v3M1 12v3m22-3v3',
+  models: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10',
+  gameplay:
+    'M8 6h8c3 0 4 2 5 6l1 5c.5 3-2 4-4 2l-3-3H9l-3 3c-2 2-4.5 1-4-2l1-5c1-4 2-6 5-6Zm-2 5h4m-2-2v4m7-1h.2m2-2h.2',
+  vfx: 'm10 3 2 7 7 2-7 2-2 7-2-7-7-2 7-2zM19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5',
+  refresh: 'M20 11a8 8 0 1 0-2 6M20 5v6h-6',
+
   idea: 'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5v4',
   undo: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 6 6v2',
   edit: 'm15 5 4 4M4 20l4.5-1L21 6.5 17.5 3 5 15.5z',
@@ -200,18 +253,34 @@ export function readPlan(line) {
 }
 
 export function attach(api, mount) {
+  let frozen = false;
   return {
-    read: planner(api, mount),
-    batch: () => (document.getElementById('ticket-board')?.open ? 4 : 1),
+    read: planner(api, (root, beforeOpen) =>
+      mount(
+        root,
+        beforeOpen,
+        (value) => {
+          frozen = value;
+        },
+        !api.place,
+      ),
+    ),
+    batch: () =>
+      frozen && api.ready()
+        ? Number.MAX_SAFE_INTEGER
+        : document.getElementById('ticket-board')?.open
+          ? 4
+          : 1,
   };
 }
 function planner(
-  { worker, ready, fire, canvas, audio, viewport = () => [canvas.width, canvas.height] },
+  { worker, ready, fire, canvas, audio, user, viewport = () => [canvas.width, canvas.height] },
   mount,
 ) {
   const root = document.createElement('div');
   root.id = 'planner';
-  root.classList.toggle('folded', matchMedia('(max-width: 920px)').matches);
+  const narrow = matchMedia('(max-width: 920px)');
+  root.classList.toggle('folded', narrow.matches);
   document.body.append(root);
   const interview = mount(root, () => {
     menu(false);
@@ -219,15 +288,47 @@ function planner(
     if (mode) setMode(0);
   });
   moveComposer(root, (on) => {
-    if (on) dismiss();
+    if (on) {
+      dismiss();
+      root.querySelector('.freeze[aria-pressed=true]')?.click();
+    }
     if (on && mode) setMode(0);
   });
   const find = (s) => root.querySelector(s);
-  const input = find('input'),
+  const input = find('form input'),
     task = find('.task'),
     options = find('.options'),
     output = find('output');
   const sound = feedback(find('.sound'), audio);
+  const form = find('form');
+  const phases = {
+    idea: 'Game idea',
+    thinking: 'Thinking',
+    question: 'Question',
+    brief: 'Brief',
+    error: 'Error',
+  };
+  function showInterview() {
+    const phase = form.dataset.interview;
+    find('.interview-state').textContent = phases[phase];
+    find('.interviewer').setAttribute(
+      'aria-current',
+      String(form.classList.contains('interviewing')),
+    );
+  }
+  new MutationObserver(showInterview).observe(form, {
+    attributes: true,
+    attributeFilter: ['data-interview', 'class'],
+  });
+  showInterview();
+  const models = document.getElementById('models');
+  const modelButton = find('[data-do=models]');
+  modelButton.hidden = !models;
+  models?.addEventListener('toggle', () => {
+    modelButton.setAttribute('aria-expanded', String(models.open));
+    if (!models.open && models.contains(document.activeElement))
+      find(root.classList.contains('folded') ? '[data-do=toggle]' : '[data-do=models]').focus();
+  });
   root.addEventListener(
     'click',
     (e) => {
@@ -241,7 +342,7 @@ function planner(
     dismiss();
     const dialog = document.createElement('dialog');
     dialog.id = 'ticket-board';
-    dialog.setAttribute('aria-label', 'BananaEngine quests');
+    dialog.setAttribute('aria-label', 'Quests');
     function close() {
       if (dialog.classList.contains('leaving')) return;
       dialog.classList.add('leaving');
@@ -359,6 +460,7 @@ function planner(
         : 'Click a surface / ' + pins + '/' + mode;
   }
   function setMode(next) {
+    if (next && interview.starting) return;
     if (next && interview.active) interview.leave();
     if (next && (!connected || !ready())) return notify('Waiting for the local game to start.');
     dismiss();
@@ -383,6 +485,28 @@ function planner(
         document.body.classList.contains('immersive')
       )
         return;
+      if (e.key === 'Escape' && root.querySelector('.worker-hover, .visual-options')) return;
+      if (e.key === 'Escape' && root.querySelector('.export-menu[open]')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        find('.export-menu').open = false;
+        find('.export-menu summary').focus();
+        return;
+      }
+      if (e.key === 'Escape' && models?.open) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        models.open = false;
+        return;
+      }
+      if (e.key === 'Escape' && e.target.closest?.('.workers textarea')) return;
+      if (e.key === 'Escape' && narrow.matches && !root.classList.contains('folded')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        opened(false);
+        find('[data-do=toggle]').focus();
+        return;
+      }
       if (e.key === 'Escape' && interview.active) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -467,9 +591,10 @@ function planner(
     if (expand && root.classList.contains('folded')) slide(find('aside'), -24);
     root.classList.toggle('folded', !expand);
     const toggle = find('[data-do=toggle]');
-    toggle.innerHTML = expand ? icon('left') : mark + icon('right');
+    toggle.innerHTML = expand ? '' : mark;
     toggle.setAttribute('aria-expanded', String(expand));
   }
+  narrow.addEventListener('change', () => opened(!narrow.matches));
   function menu(show) {
     if (show) output.textContent = '';
     options.hidden = !show;
@@ -584,7 +709,20 @@ function planner(
       case 'many':
         setMode(mode === +sites ? 0 : +sites);
         return;
+      case 'interview':
+        if (models) models.open = false;
+        if (narrow.matches) opened(false);
+        if (interview.active) find('form textarea').focus();
+        else interview.open();
+        return;
+      case 'models':
+        if (!models) return;
+        if (narrow.matches) opened(false);
+        models.open = !models.open;
+        if (models.open) models.querySelector('summary').focus();
+        return;
       case 'toggle':
+        if (models) models.open = false;
         dismiss();
         opened(root.classList.contains('folded'));
         return;
@@ -656,9 +794,21 @@ function planner(
   });
   opened(!root.classList.contains('folded'));
   render();
+  let identified = false;
   return (lines = []) => {
     let changed = false;
     for (const line of lines) {
+      if (user && !identified) {
+        const player = line.match(/^client Output CITY_PLAYER ([1-9]\d*) (\w{3,20})$/);
+        if (
+          player &&
+          (String(user) === player[1] || String(user).toLowerCase() === player[2].toLowerCase())
+        ) {
+          identified = true;
+          interview.showPlayer({ id: player[1], name: player[2] });
+          continue;
+        }
+      }
       const hit = line.match(/^client Output CITY_POINT (\d+) (.+)$/);
       if (hit && picking && +hit[1] === request) {
         if (/^-?[\d.]+ -?[\d.]+ -?[\d.]+$/.test(hit[2])) send('pin', hit[2]);

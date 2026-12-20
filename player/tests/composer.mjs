@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { openTab, wait } from '../../web/tab.mjs';
 import { world } from '../server/world.mjs';
 
-const tab = await openTab({ env: { ADDON: '../player', WORLD: world } });
+const tab = await openTab({
+  early: ["sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
+  env: { ADDON: '../player', WORLD: world },
+});
 const { read, keep, send, until } = tab;
 const box = (selector) =>
   read('document.querySelector(' + JSON.stringify(selector) + ').getBoundingClientRect().toJSON()');

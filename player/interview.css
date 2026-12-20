@@ -1,0 +1,272 @@
+#planner .idea-actions:empty {
+  display: none;
+}
+#planner form[data-opening="true"] .idea-heading {
+  display: none;
+}
+#planner form[data-opening="true"] .idea-card:not(:has(.example-scene)) {
+  display: none;
+}
+#planner .idea-card:has(.example-scene) {
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: 8px;
+}
+#planner form[data-opening="true"] {
+  padding: 8px 12px 12px;
+}
+#planner form[data-opening="true"] .prompt {
+  padding: 4px 0 8px 4px;
+  background: transparent;
+}
+#planner .chat-drag:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#planner .chat-drag button {
+  background: #ffffff12;
+  border: 1px solid #ffffff1c;
+  border-radius: 7px;
+  height: 28px;
+  color: white;
+  padding: 4px 8px;
+  font: var(--type-meta);
+}
+#planner .chat-drag .chat-grip {
+  color: var(--dim);
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+}
+#planner .chat-drag .example-toggle {
+  margin-left: auto;
+}
+#planner .visuals span {
+  display: flex;
+  padding: 0 3px;
+}
+#planner .visuals svg {
+  width: 23px;
+  height: 17px;
+  border-radius: 4px;
+  margin: 0 -3px;
+  outline: 1px solid #0007;
+  box-shadow: 0 2px 4px #0005;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+#planner .visuals svg:first-child {
+  transform: rotate(-10deg);
+  z-index: 1;
+}
+#planner .visuals svg:last-child {
+  transform: rotate(10deg);
+}
+#planner .chat-drag button:hover,
+#planner .chat-drag button[aria-expanded="true"] {
+  background: #ffffff24;
+}
+#planner .chat-drag .lift {
+  position: absolute;
+  top: -28px;
+  left: calc(50% - 23px);
+  width: 46px;
+  height: 22px;
+  border-radius: 14px;
+  background: var(--glass);
+  border: 1px solid #ffffff4d;
+  box-shadow: 0 3px 10px #0003;
+}
+#planner .lift svg {
+  transform: rotate(-90deg);
+}
+#planner .lift[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+#planner .chat-drag .lift:is(:hover, [aria-expanded="true"]) {
+  background: #102545;
+}
+@media (max-width: 584px) {
+  #planner.folded:has(.visual-options) [data-do="toggle"] {
+    visibility: hidden;
+  }
+}
+#planner .visual-options {
+  position: absolute;
+  bottom: calc(100% + 36px);
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #09101dfa;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 8px;
+  gap: 8px;
+  max-height: min(var(--gallery-room, 45dvh), 300px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  cursor: auto;
+  touch-action: pan-y;
+  box-shadow: var(--shadow);
+  transform-origin: 48px bottom;
+}
+#planner .visual-options > div {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+}
+#planner .visual-options input {
+  flex: 1;
+  background: #ffffff0d;
+  padding: 4px 8px;
+  font: var(--type-body);
+}
+#planner .visual-options input:focus {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#planner .visual-options .scene-pick {
+  height: auto;
+  padding: 0 0 6px;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 9px;
+  font: var(--type-tag);
+}
+#planner .scene-pick svg {
+  width: 100%;
+  height: auto;
+}
+#planner .visual-options [role="status"] {
+  grid-column: 1 / -1;
+  padding: 12px;
+}
+#planner form.below .visual-options {
+  top: calc(100% + 10px);
+  bottom: auto;
+  transform-origin: 48px top;
+}
+@container (max-width: 390px) {
+  #planner .visual-options {
+    grid-template-columns: 1fr 1fr;
+  }
+  #planner .scene-pick svg {
+    height: 58px;
+    background: #010615;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .visuals:hover svg:first-child {
+    transform: translate(-3px, -1px) rotate(-14deg);
+  }
+  #planner .visuals:hover svg:nth-child(2) {
+    transform: translateY(-3px);
+  }
+  #planner .visuals:hover svg:last-child {
+    transform: translate(3px, -1px) rotate(14deg);
+  }
+  #planner .lift svg {
+    transition: transform var(--motion-panel) var(--ease-out);
+  }
+}
+@container (max-width: 355px) {
+  #planner .visuals span {
+    display: none;
+  }
+  #planner .chat-avatar {
+    width: 32px;
+    height: 32px;
+    left: -8px;
+    top: -20px;
+  }
+}
+#planner .example-scene {
+  position: relative;
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #00000070;
+}
+#planner .example-scene canvas {
+  position: static;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  display: block;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+#planner .example-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  gap: 8px;
+  font: var(--type-body);
+}
+#planner .example-line span {
+  flex: 1 1 144px;
+  text-wrap: pretty;
+}
+#planner .example-line button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #ffffff30;
+  background: #ffffff12;
+  color: white;
+  font: var(--type-label);
+  padding: 7px 12px;
+  border-radius: 10px;
+}
+#planner .example-line button:hover {
+  background: #ffffff24;
+}
+#planner .example-line button svg {
+  color: #00ff80;
+}
+@container (max-width: 420px) {
+  #planner .example-line span {
+    flex-basis: 100%;
+  }
+  #planner .example-line button {
+    flex: auto;
+  }
+}
+@media (max-height: 460px) {
+  #planner .example-scene canvas {
+    max-height: 20dvh;
+    object-fit: contain;
+  }
+}
+
+@media (max-height: 460px) {
+  #planner form[data-opening="true"] .idea-card:has(.example-scene) {
+    max-height: max(64px, calc(100dvh - 166px));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .scene-pick {
+    animation: banana-enter var(--motion-panel) var(--ease-out) backwards;
+  }
+  #planner .scene-pick:nth-child(3) {
+    animation-delay: 25ms;
+  }
+  #planner .scene-pick:nth-child(4) {
+    animation-delay: 50ms;
+  }
+  #planner .scene-pick:nth-child(5) {
+    animation-delay: 75ms;
+  }
+}

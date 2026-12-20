@@ -10,8 +10,8 @@
   --type-label: 600 0.875rem / 1.4 var(--font-ui);
   --type-meta: 400 0.75rem / 1.4 var(--font-ui);
   --type-tag: 600 0.75rem / 1.4 var(--font-ui);
-  --banana: #ffda58;
-  --banana-hover: #ffe48a;
+  --build-blue: #0055ff;
+  --build-hover: #006aff;
   --banana-ink: #172338;
   --motion-fast: 140ms;
   --motion-panel: 200ms;
