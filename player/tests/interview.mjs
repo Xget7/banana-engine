@@ -29,6 +29,16 @@ const tab = await openTab({
 });
 const { read, until, send } = tab;
 const click = (s) => read('el(' + JSON.stringify(s) + ').click()');
+async function checkStage(expected) {
+  assert.deepEqual(
+    await read(
+      `Array.from(el('aside .game-stages').querySelectorAll('li[aria-current="step"]'), item=>item.dataset.stage)`,
+    ),
+    [expected],
+  );
+  assert.equal(await read("el('.roster').childElementCount"), 0);
+  assert(await read("requests.every(r=>r.action==='open'||r.action==='reply')"));
+}
 async function press(key, windowsVirtualKeyCode) {
   for (const type of ['keyDown', 'keyUp'])
     await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode });
@@ -164,6 +174,14 @@ try {
   await tab.playable();
   assert.equal(await read('requests.length'), 0);
   assert.equal(await read("el('form').dataset.interview"), 'idea');
+  await fits('aside .game-stages');
+  assert.deepEqual(
+    await read(
+      "Array.from(el('aside .game-stages').querySelectorAll('li'), item=>item.dataset.stage)",
+    ),
+    ['idea', 'define', 'brief', 'build'],
+  );
+  await checkStage('idea');
   assert.ok(
     await read("el('input').hidden && !el('textarea').hidden && !el('.idea-close, .idea-new')"),
   );
@@ -254,6 +272,7 @@ try {
   await draft('wait');
   await press('Enter', 13);
   await until("typeof window.release==='function'", 'initial request');
+  await checkStage('idea');
   assert(await read("el('.go').disabled"));
   await click('.idea-close');
   await read('release();delete window.release;requests.length=0');
@@ -262,6 +281,7 @@ try {
     'initial cancel',
   );
   assert.equal(await read("el('textarea').value"), 'wait');
+  await checkStage('idea');
   await canSend();
   assert(await read("!el('.lift') || el('.lift').disabled"));
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
@@ -273,7 +293,8 @@ try {
     { action: 'open' },
     { action: 'reply', message: 'Build a bench', previous: null },
   ]);
-  assert.equal(await read("el('.roster').childElementCount"), 0);
+  await checkStage('define');
+  assert.equal(await read("el('.build-tools')"), null);
   assert.equal(await read("el('form').dataset.interview"), 'question');
   assert(await read("el('.go').disabled"));
   await draft('Race to the park');
@@ -298,6 +319,7 @@ try {
   assert.equal(await read("el('textarea').value"), 'Race to the park');
   await canSend();
   await click('.idea-undo');
+  await checkStage('idea');
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
   await read('requests.length=0');
   assert(await read("el('.go').disabled"));
@@ -425,12 +447,14 @@ try {
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');
   assert.equal(await read('requests.length'), 1);
   await turn('skip');
+  await checkStage('brief');
   assert.equal(await read("el('.idea-heading').textContent"), 'Game brief');
   assert.equal(await read("el('.idea-description')"), null);
   assert.equal(await read("el('.idea-example')"), null);
   assert.equal(await read("el('.idea-brief img')"), null);
   assert.equal(await read("el('.idea-brief').textContent"), 'A park <img src=x>');
   await click('.idea-undo');
+  await checkStage('define');
   assert.equal(await read("el('.idea-example').open"), false);
   await turn('Build a bench');
   assert.equal(await read("el('.idea-example')"), null);
@@ -441,7 +465,7 @@ try {
     'What should players get to try when they first enter the park?',
   );
   assert.equal(await read("el('.idea-brief').textContent"), 'Build a bench');
-  assert.equal(await read("el('.roster').childElementCount"), 0);
+  await checkStage('brief');
   await click('.idea-edit');
   await turn('A shared park');
   assert.equal(await read('requests.length'), 2);
@@ -515,9 +539,17 @@ try {
       "el('form').getBoundingClientRect().top>=0 && el('.go').getBoundingClientRect().bottom<=innerHeight",
     ),
   );
-  await click('.idea-close');
+  assert.equal(await read("el('.build-tools')"), null);
+  await read("el('textarea').select()");
+  await press('Backspace', 8);
+  await until("!!el('.build-tools')", 'build tools available with no unsent edits');
+  const requestsBeforeBuild = await read('requests.length');
+  await click('.build-tools');
+  await until("document.activeElement===el('input')", 'focus build command');
+  assert.equal(await read('requests.length'), requestsBeforeBuild);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert.equal(await read("el('input').hidden"), false);
+  await checkStage('build');
   await emptyDraft();
   await click('[data-do=menu]');
   await click('[data-do=pick][data-kind=tree]');
@@ -540,13 +572,14 @@ try {
   await send('Page.reload', {});
   await until("window.el && el('.idea-toggle')?.textContent==='Game brief'", 'brief after reload');
   await tab.playable();
+  await checkStage('build');
   assert(await read("!el('.lift') || el('.lift').disabled"));
   await read('window.manual=true');
   await click('.idea-toggle');
   await until("el('textarea').value==='A shared park'", 'manual editor');
   await turn('Edited locally');
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'Edited locally');
-  assert.equal(await read("el('.roster').childElementCount"), 0);
+  await checkStage('build');
   await read("sessionStorage.removeItem('banana.game-brief.v1')");
   await send('Page.reload', {});
   await until("window.el && el('form')?.dataset.interview==='idea'", 'new interview');
@@ -556,7 +589,7 @@ try {
   assert.deepEqual(await read('requests'), [{ action: 'open' }]);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'Build a bench');
   assert.ok(await read("el('textarea').hidden && !el('input').hidden"));
-  assert.equal(await read("el('.roster').childElementCount"), 0);
+  await checkStage('build');
   assert.deepEqual(tab.complaints, []);
   console.log(
     'PASS send states, Plus, Visuals, animation and effect previews, reduced motion, conversation history, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths and auto-save',

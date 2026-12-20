@@ -29,7 +29,15 @@ Reloading the tab keeps the latest brief and clears the conversation, unsent tex
 
 ## Workspace
 
-The left sidebar shows the Game Interviewer’s current state.
+The left sidebar tracks four stages of game creation.
+**Share your idea** covers the first message.
+**Define gameplay** stays active through follow-up questions and suggestions.
+An idea that already describes a playable moment can go straight to **Review your brief**.
+**Open build tools** focuses the build command without sending it.
+**Build** means the tools are available.
+The Active list shows any actual construction.
+Expanding Robots or displaying builds reduces the list of stages to the current one.
+The Game Interviewer’s own status stays beside its portrait.
 Each job released by an [attached coordinator](../../player/README.md#optional-ai-control-adapter) groups the robots working on its tasks.
 **Open card** shows a robot’s goal and questions.
 **Check logs** shows the task states and attempts the editor observed during this session.
@@ -113,6 +121,17 @@ The browser placement check initially missed the ground at every sampled point.
 The default package directory contained fonts and no camera CoreScripts.
 With the [complete local packages](../contributing/testing.md#web-test-inputs) and cached relay responses, the same test passed single and paired placement.
 Verify the package source before changing camera or ray calculations.
+
+## 20 December 2026 | Can the creator tell when building starts?
+
+BE-549 uses the [current interview card](../../player/interview/ui.jsx) to mark a stage.
+A count of answers would treat a one-message idea and several corrections as different amounts of progress.
+The [interview test](../../player/tests/interview.mjs) stepped through cancellation, a follow-up, review, undo and opening the build controls.
+The roster stayed empty and opening the tools issued no request.
+The [local build test](../../player/tests/builds.mjs) then verified the Build stage with two real local jobs.
+These checks used a simulated interview and a local scene.
+The editor still restores only the brief text on reload, so the stage cannot certify that a creator approved it.
+In the next creator trial, check whether a first-time creator can distinguish reviewing a brief from starting a job.
 
 ## 20 December 2026 | What should a creator see before answering?
 

@@ -170,6 +170,88 @@
 #planner .rail-scroll > * {
   flex: none;
 }
+#planner .game-stages {
+  list-style: none;
+  margin: 0;
+  padding: 8px 8px 4px;
+  display: grid;
+  gap: 4px;
+}
+#planner .game-stages li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  font: var(--type-label);
+  color: var(--muted);
+  transition:
+    color var(--motion-fast),
+    background-color var(--motion-fast);
+}
+#planner .game-stages li + li::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 18px;
+  width: 1px;
+  height: 12px;
+  background: var(--line);
+}
+#planner .game-stages li[aria-current] {
+  color: white;
+  background: #00c8ff12;
+}
+#planner .game-stages span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--accent);
+  background: #00c8ff16;
+  border-radius: 50%;
+  font: var(--type-tag);
+}
+#planner .game-stages span svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+}
+#planner .game-stages [aria-current] span {
+  background: var(--accent);
+  color: var(--surface);
+}
+#planner .game-stages [aria-current] ~ li span {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #ffffff38;
+  color: inherit;
+}
+#planner .game-stages li:has(~ [aria-current])::before,
+#planner .game-stages li[aria-current]::before {
+  background: var(--accent);
+}
+#planner
+  .rail-scroll:has(.builds:not([hidden]), .worker-toggle[aria-expanded="true"])
+  .game-stages
+  li:not([aria-current]),
+#planner
+  .rail-scroll:has(.builds:not([hidden]), .worker-toggle[aria-expanded="true"])
+  .game-stages
+  li::before {
+  display: none;
+}
+#planner .idea-card .build-tools {
+  grid-column: 1 / -1;
+  justify-self: start;
+  color: var(--accent);
+  padding: 4px 0;
+}
+#planner .idea-card .build-tools:hover {
+  color: white;
+  background: transparent;
+}
 #planner .team-tabs,
 #planner .project {
   display: grid;

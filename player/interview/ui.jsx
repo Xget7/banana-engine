@@ -396,8 +396,29 @@ function Profile({ ref }) {
   );
 }
 
+const milestones = [
+  ['idea', 'Share your idea'],
+  ['define', 'Define gameplay'],
+  ['brief', 'Review your brief'],
+  ['build', 'Build'],
+];
+
+function GameStages({ stage }) {
+  const current = milestones.findIndex(([id]) => id === stage);
+  return (
+    <ol className="game-stages" aria-label="Game creation" aria-live="polite" aria-atomic="true">
+      {milestones.map(([id, label], index) => (
+        <li key={id} data-stage={id} aria-current={index === current ? 'step' : undefined}>
+          <span aria-hidden="true">{index < current ? <Icon name="check" /> : index + 1}</span>
+          {label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 // The build controller owns live rows, job details, sound and placement.
-function ProjectRail({ player, brief, freeze, localWorld }) {
+function ProjectRail({ player, brief, stage, freeze, localWorld }) {
   const [frozen, setFrozen] = useState(false);
   const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
   const menu = useRef(null);
@@ -421,6 +442,7 @@ function ProjectRail({ player, brief, freeze, localWorld }) {
           <strong>Banana</strong>
         </header>
         <div className="rail-scroll">
+          <GameStages stage={stage} />
           <section className="workflow" aria-label="Workflow">
             <Workers />
           </section>
@@ -828,14 +850,12 @@ function Conversation({ turns, current, expanded, flip }) {
   );
 }
 
-function Composer({ ref, beforeOpen, record }) {
+function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
   const files = useMedia();
   const input = useRef(null),
     answer = useRef(null),
     toggle = useRef(null),
     panel = useRef(null);
-  const [expanded, setExpanded] = useState(false),
-    [card, setCard] = useState(saved);
   const [popup, setPopup] = useState(null);
   const [turns, setTurns] = useState([]);
   const [hasInput, setHasInput] = useState(false);
@@ -906,7 +926,7 @@ function Composer({ ref, beforeOpen, record }) {
     }
   }, [active, card, editing, issue, busy]);
 
-  function leave() {
+  function leave(nextFocus = toggle) {
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
@@ -919,7 +939,7 @@ function Composer({ ref, beforeOpen, record }) {
       setHasInput(false);
     }
     draft.current = '';
-    requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => nextFocus.current?.focus({ preventScroll: true }));
   }
 
   function show(next) {
@@ -929,7 +949,6 @@ function Composer({ ref, beforeOpen, record }) {
     setEditing(false);
     answer.current.value = '';
     const stored = remember(next);
-    record(next?.brief);
     setIssue(stored ? '' : 'Storage unavailable. Changes last until reload.');
     return stored;
   }
@@ -1089,6 +1108,11 @@ function Composer({ ref, beforeOpen, record }) {
           ) : (
             !editing && !busy && card?.brief && <p className="idea-brief">{card.brief}</p>
           )}
+          {active && phase === 'brief' && !editing && !hasInput && (
+            <button type="button" className="build-tools" onClick={() => leave(input)}>
+              Open build tools <Icon name="right" />
+            </button>
+          )}
           {issue && <p role="alert">{issue}</p>}
         </div>
         <div className="idea-actions">
@@ -1110,7 +1134,7 @@ function Composer({ ref, beforeOpen, record }) {
               name="close"
               className="idea-close"
               label={busy ? 'Cancel' : 'Close'}
-              onClick={leave}
+              onClick={() => leave()}
             />
           )}
         </div>
@@ -1229,11 +1253,26 @@ function Composer({ ref, beforeOpen, record }) {
 }
 
 function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
-  const [brief, record] = useState(() => saved()?.brief);
+  const [card, setCard] = useState(saved);
+  const [expanded, setExpanded] = useState(false);
+  const stage = !card ? 'idea' : card.move !== 'sketch' ? 'define' : expanded ? 'brief' : 'build';
   return (
     <>
-      <ProjectRail player={player} brief={brief} freeze={freeze} localWorld={localWorld} />
-      <Composer ref={composer} beforeOpen={beforeOpen} record={record} />
+      <ProjectRail
+        player={player}
+        brief={card?.brief}
+        stage={stage}
+        freeze={freeze}
+        localWorld={localWorld}
+      />
+      <Composer
+        ref={composer}
+        beforeOpen={beforeOpen}
+        card={card}
+        setCard={setCard}
+        expanded={expanded}
+        setExpanded={setExpanded}
+      />
     </>
   );
 }
