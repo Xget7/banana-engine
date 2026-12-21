@@ -490,27 +490,29 @@ function ProjectRail({ player, brief, children, freeze, localWorld, design, busy
               <button
                 type="button"
                 className="rail-link design-link"
+                aria-label="Design"
                 aria-haspopup="dialog"
                 disabled={busy}
                 onClick={design}
               >
                 <Icon name="edit" />
-                Design
+                <span>Design</span>
               </button>
             )}
-            <button type="button" className="rail-link tickets">
+            <button type="button" className="rail-link tickets" aria-label="To-do">
               <Icon name="tickets" />
-              To-do
+              <span>To-do</span>
             </button>
             <button
               type="button"
               className="rail-link"
               data-do="models"
+              aria-label="Import 3D"
               aria-controls="models"
               aria-expanded="false"
             >
               <Icon name="models" />
-              Import 3D
+              <span>Import 3D</span>
             </button>
           </section>
           <section className="builds" hidden>
@@ -774,13 +776,13 @@ function Visuals({ answer, dismiss, files }) {
 function Portrait() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="#006aff" d="M2 24v-5q0-2 2-2l5-1h6l5 1q2 0 2 2v5" />
-      <path fill="#0040c8" d="M6 19v5H4v-6zm12 0v5h2v-6z" />
-      <rect x="5.5" y="3" width="13" height="14" rx="3" fill="#dde4ee" />
+      <path fill="#a9a9aa" d="M2 24v-5q0-2 2-2l5-1h6l5 1q2 0 2 2v5" />
+      <path fill="#69696b" d="M6 19v5H4v-6zm12 0v5h2v-6z" />
+      <rect x="5.5" y="3" width="13" height="14" rx="3" fill="#dededf" />
       <rect x="5.5" y="3" width="13" height="11.8" rx="3" fill="white" />
       <path
         d="M9.5 7v1.4m5-1.4v1.4M9.5 11q2.5 2.6 5 0"
-        stroke="#121821"
+        stroke="#151618"
         strokeWidth="1.45"
         fill="none"
         strokeLinecap="round"
@@ -1150,7 +1152,7 @@ function Composer({
   const input = useRef(null),
     answer = useRef(null),
     panel = useRef(null);
-  const [reviewing, setReviewing] = useState(false);
+  const [review, setReview] = useState(null);
   const [panelMode, setPopup] = useState(null);
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 920px)').matches);
   useEffect(() => {
@@ -1388,7 +1390,7 @@ function Composer({
     },
     review(plan) {
       if (plan && (!plan.job || compact)) setPopup(null);
-      setReviewing(Boolean(plan && !plan.job));
+      setReview(plan ? (plan.job ? 'result' : 'plan') : null);
     },
     build,
     submit,
@@ -1417,8 +1419,11 @@ function Composer({
   function undo() {
     if (!history.current.length) return;
     const previous = history.current.pop();
-    if (previous?.move !== 'sketch') setDesign(false);
-    show(previous, design && previous?.move === 'sketch');
+    if (previous?.move !== 'sketch') {
+      setDesign(false);
+      setExpanded(true);
+    }
+    show(previous, design);
   }
   function focusChat() {
     document.querySelector('#planner .interviewer').click();
@@ -1438,6 +1443,8 @@ function Composer({
   return (
     <>
       <form
+        data-slot="prompt-composer-surface"
+        data-worker-card={review}
         data-interview={phase}
         data-opening={!card && !busy && !issue}
         aria-label={active ? 'Game interview' : 'Build'}
@@ -1542,7 +1549,7 @@ function Composer({
               type="submit"
               className="go"
               hidden={!!showingActivity}
-              disabled={!hasInput || busy || reviewing}
+              disabled={!hasInput || busy || review === 'plan'}
               aria-label={!active ? 'Review build plan' : card ? 'Send answer' : 'Send idea'}
             >
               <Icon name="send" />
@@ -1552,13 +1559,26 @@ function Composer({
             )}
           </div>
           <div className="chat-drag" hidden={!active || !!card || busy}>
+            {!hasInput && (
+              <button
+                type="button"
+                className="idea-picker"
+                aria-label="Starter ideas"
+                aria-expanded={popup === 'ideas'}
+                onClick={() => {
+                  flip('ideas');
+                  answer.current.focus({ preventScroll: true });
+                }}
+              >
+                <Icon name={popup === 'ideas' ? 'close' : 'plus'} />
+              </button>
+            )}
             <button
               type="button"
               className="visuals"
               aria-expanded={popup === 'visuals'}
               onClick={() => flip('visuals')}
             >
-              <Icon name={popup === 'visuals' ? 'close' : 'plus'} />
               {files.has('visuals/wave.webp') && (
                 <span aria-hidden="true">
                   {['tree', 'portal', 'wave'].map((kind) => (
@@ -1568,19 +1588,6 @@ function Composer({
               )}
               Visuals
             </button>
-            {!hasInput && (
-              <button
-                type="button"
-                className="idea-picker"
-                aria-expanded={popup === 'ideas'}
-                onClick={() => {
-                  flip('ideas');
-                  answer.current.focus({ preventScroll: true });
-                }}
-              >
-                <Icon name={popup === 'ideas' ? 'close' : 'spark'} /> Ideas
-              </button>
-            )}
             {popup === 'ideas' && (
               <section className="starters chat-popover" aria-label="Starter ideas">
                 {starters.map(([icon, label, idea]) => (

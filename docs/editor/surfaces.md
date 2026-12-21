@@ -18,7 +18,9 @@
 | Task card | Title | Owner and progress | Live state and action menu |
 | Task details | Editable name or live build title | Plan or review controls | Notes and comments |
 
-Center the command bar on the **viewport** when the editor opens.
+Size the game canvas to the space beside the sidebar and center the command bar on that canvas.
+The compact desktop sidebar uses 56 px.
+Use the full window in immersive mode and below the desktop breakpoint.
 Give the build grip and submit button equal space so the build field stays centered.
 Keep visible Backpack slots in front of the composer, including after a drag or resize.
 Keep the upper-right game toolbar and command bar independently movable.
@@ -37,7 +39,7 @@ Keep long titles readable in details and let secondary controls collapse before 
 
 Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the composer, build picker and model menu.
-Give the chat a dark gray gradient and a subtle shadow.
+Use the graphite background at 90% opacity, a 20 px radius and a 6 px translucent ring around the chat.
 Keep the send button muted while the input is empty.
 On first open, show the game idea question once in the input.
 Keep the first game title and chat action together below the illustration.
@@ -73,7 +75,7 @@ Keep one activity row per local build and update it in place through review, rep
 The [native card](../../player/worker-card.luau) shows each local prop plan above the builder’s helmet using a BillboardGui.
 It stays in the game as the camera moves.
 The title uses 15 units, the steps 13 and the estimate 12.
-The translucent background has a blue gradient and a fine edge.
+The translucent background has a graphite gradient and a fine edge.
 Keep the chat folded by default on narrow screens during a build.
 Show repeated items separately and pair each marked item with its point number.
 Changing the draft or the selected sites clears the plan.
@@ -86,7 +88,8 @@ Show batch controls only while work can be paused or resumed.
 
 ## Color and focus
 
-- Use white text on dark surfaces and saturated electric blue for primary actions.
+- Use graphite glass, white text and a white primary action with dark lettering.
+  Keep an empty send button dim and reserve color for warnings and work that needs attention.
   Keep the Banana mark and name in the sidebar.
 - Keep the task board on the same dark palette.
   Separate quest cards with space and a subtle change of tone.
@@ -96,6 +99,35 @@ Show batch controls only while work can be paused or resumed.
   Support arrow keys and Home on both drag grips.
 - Keep the scene visible while a plan is open.
   Keep the selected build accessible by keyboard.
+
+## 21 December 2026 | Does the HUD leave the active item reachable?
+
+BE-552 followed creator feedback that the HUD used too much color.
+The [composer](../../player/planner.css) and [task board](../../player/tickets.css) share graphite glass and white actions.
+The [worker plan](../../player/worker-card.luau) uses a translucent graphite gradient in the scene.
+The [interview test](../../player/tests/interview.mjs) checks the dim empty send button and dark lettering on white once a message is ready.
+
+During offline playback at 390 by 844, a missing content warning covered part of the active item.
+Moving the warning below the toolbar let the canvas receive the tap at the slot while the warning remained clickable.
+At 320 by 568 the task form now stacks the owner and stage fields so both selections fit.
+The offline run verified the HUD with incomplete scene content.
+Check the contrast again with the full asset cache.
+
+The first desktop capture showed the chat centered on the full canvas.
+At 1280 px with a 288 px sidebar, this put the chat 144 px left of the visible play area's center.
+Centering only the chat left the camera and native item slots behind.
+The editor now sizes the canvas before the first frame and moves its left edge when the sidebar folds.
+Folding the sidebar during startup left the simulation at 992 px while the renderer had grown to 1224 px.
+The [editor client](../../player/city.js) sends the current viewport when the first frame arrives.
+Repeating that test gave both sides 1224 px.
+The [composer test](../../player/tests/composer.mjs) measures both sidebar states, immersive mode and the reset after dragging.
+At 1512 px the canvas and chat centers measured 900 px with the sidebar open and 784 px with it folded.
+The supplied HTML and dark styles gave the opening prompt a 512 by 92 px box with a 40 px input.
+Banana retains its shared system font.
+
+The [worker test](../../player/tests/build-plan.mjs) checks projected bounds inside the canvas and translates clicks to page coordinates.
+At 320 by 568 the missing content warning intercepted the close button on the worker’s result.
+The warning now waits until the card closes on narrow screens.
 
 ## 20 December 2026 | Can a creator still select a tool after a failed send?
 
@@ -109,7 +141,7 @@ The [drag test](../../player/tests/composer.mjs) reproduced that failure by chec
 The Backpack and world share one canvas, so lifting the entire canvas would obscure the editor.
 The [local client](../../player/arrival.luau) reports visible slot bounds when the Backpack layout changes.
 The [item bridge](../../player/items.js) clips those rectangles out of the composer so the native image and input stay together.
-The [composer](../../player/planner.js) tracks the bottom center of the window during a drag.
+The [composer](../../player/planner.js) tracks the bottom center of the game canvas during a drag.
 In Banana the 60 px dock intersects the top 5 px of the Lantern slot.
 This covers native hotbar slots in the editor.
 Check the separate inventory window and tooltips independently.

@@ -50,7 +50,7 @@ Design edits stay local and never call a model, start a job, change the world or
 Choosing an idea fills the draft for editing.
 Only sending it starts the interview.
 Typing an original idea closes the suggestions.
-With the sidebar folded or the tutorial dismissed, **Ideas** opens the same choices in chat.
+The plus button opens the same ideas beside **Visuals** while the draft is empty.
 
 Dismissing the tutorial hides it for the rest of the tab.
 Opening the build tools focuses the build command without sending it.
@@ -66,6 +66,8 @@ When the coordinator supplies a task location, **Teleport** moves the camera the
 Only the job menu offers **Cancel job**.
 The speaker controls interface sounds independently of game audio.
 
+Folding the desktop sidebar keeps the project actions, sound and immersive mode available as icons.
+The game and command bar share the space beside it.
 The command bar and the game toolbar move independently.
 Drag either grip or focus it and use the arrow keys.
 Double-click the grip or press Home to reset that control.
@@ -192,7 +194,7 @@ In the next creator trial, check whether a first-time creator can distinguish re
 In BE-518 an independent reviewer compared the same tycoon question at desktop width and at 320 px.
 The background alone occupied four lines on the narrow screen.
 Both disclosures now start closed.
-The [question styles](../../player/interview.css) pair the open label with a cyan rule and a turning chevron.
+The [question styles](../../player/interview.css) pair the open label with a fine rule and a turning chevron.
 The reviewer found that a permanently cyan label looked selected even when closed.
 
 At 320 by 316 the example initially overlapped the reply.

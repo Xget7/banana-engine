@@ -1,5 +1,5 @@
 // The shared player handles rendering. This add-on owns the city's loading art and death sound.
-export function attach({ view, audio, query, user, place, ready }) {
+export function attach({ view, audio, query, user, place, ready, worker, canvas, viewport }) {
   // The web player owns the transition to gameplay and the final content warning.
   const joining = document.querySelector('#joining');
   if (!joining.hidden) {
@@ -77,6 +77,8 @@ export function attach({ view, audio, query, user, place, ready }) {
     progress,
     frame(bytes) {
       if (ready()) return;
+      const size = viewport();
+      worker.postMessage({ view: size, density: canvas.height / size[1] });
       if (bake) fetch('opening', { method: 'POST', body: bytes });
       if (local && query.includes('opening')) performance.mark('city-frame');
     },

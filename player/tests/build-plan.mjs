@@ -33,12 +33,13 @@ export async function inspectWorkerCard({ read, until }) {
   await until(
     `{
       const [x,y,w,h]=workerCard.rect||[], form=document.querySelector('#planner form').getBoundingClientRect();
-      const canvas=document.querySelector('canvas');
-      w>0 && h>0 && x>=0 && y>=0 && x+w<=innerWidth && y+h<=innerHeight &&
-        (y+h<=form.top || y>=form.bottom || x+w<=form.left || x>=form.right) &&
-        document.elementFromPoint(x+12,y+15)===canvas &&
+      const canvas=document.querySelector('canvas'), view=canvas.getBoundingClientRect();
+      const left=view.left+x, top=view.top+y;
+      w>0 && h>0 && x>=0 && y>=0 && x+w<=view.width && y+h<=view.height &&
+        (top+h<=form.top || top>=form.bottom || left+w<=form.left || left>=form.right) &&
+        document.elementFromPoint(left+12,top+15)===canvas &&
         Object.keys(workerCard.buttons).length && Object.values(workerCard.buttons).every(([bx,by])=>bx>x && by>y && bx<x+w && by<y+h &&
-          document.elementFromPoint(bx,by)===canvas)
+          document.elementFromPoint(view.left+bx,view.top+by)===canvas)
     }`,
     'the worker title and controls are reachable on the canvas outside the composer',
     5000,
@@ -46,7 +47,8 @@ export async function inspectWorkerCard({ read, until }) {
   await until(
     `{
       const [left,top,right,bottom]=workerCard.helmetBounds||[];
-      left>=0 && top>=0 && right>left && bottom>top && right<=innerWidth && bottom<=innerHeight
+      const view=document.querySelector('canvas').getBoundingClientRect();
+      left>=0 && top>=0 && right>left && bottom>top && right<=view.width && bottom<=view.height
     }`,
     'the selected worker’s entire helmet projects inside the game viewport',
     5000,
@@ -105,16 +107,14 @@ async function pressPoint(send, [x, y]) {
 }
 
 export async function pressWorkerAction({ read, send, until }, action) {
-  const button = `workerCard.buttons?.[${JSON.stringify(action)}]`;
-  await until(
-    `{
-      const [x,y]=${button}||[];
-      Number.isFinite(x) && Number.isFinite(y) && document.elementFromPoint(x,y)===document.querySelector('canvas')
-    }`,
-    `${action} is reachable on the canvas`,
-    5000,
-  );
-  await pressPoint(send, await read(button));
+  const point = `{
+    const [x,y]=workerCard.buttons?.[${JSON.stringify(action)}]||[];
+    const canvas=document.querySelector('canvas'), view=canvas.getBoundingClientRect();
+    const page=[view.left+x,view.top+y];
+    Number.isFinite(x) && Number.isFinite(y) && document.elementFromPoint(...page)===canvas && page
+  }`;
+  await until(point, `${action} is reachable on the canvas`, 5000);
+  await pressPoint(send, await read(point));
 }
 
 async function nextPlan(tab) {

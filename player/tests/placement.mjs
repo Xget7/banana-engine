@@ -18,8 +18,8 @@ const pin = async (x, y, expected) => {
   for (const type of ['mousePressed', 'mouseReleased'])
     await send('Input.dispatchMouseEvent', {
       type,
-      x: rect.width * x,
-      y: rect.height * y,
+      x: rect.left + rect.width * x,
+      y: rect.top + rect.height * y,
       button: 'left',
       clickCount: 1,
     });
@@ -51,7 +51,7 @@ try {
   assert(await read('document.querySelector("#joining").hidden'));
   assert.equal(await read(animated), 0);
   await key('KeyQ');
-  await pin(0.71, 0.57, '1 point selected');
+  await pin(0.71, 0.54, '1 point selected');
   await reviewBuild(tab, 'tree', ['tree'], true);
   await click('clear');
   await until('!workerCard.rect', 'clearing the pin retires its plan', 3000);

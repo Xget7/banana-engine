@@ -2,7 +2,7 @@ import { freeCamera, isSite } from './camera/runtime.js';
 import { feedback, slide } from './feedback.js';
 import { buildTicket, changedBoard, connectBoard, saveOutcome } from './ticket-model.js';
 
-function moveComposer(root, onImmersive) {
+function moveComposer(root, canvas, onImmersive) {
   const bar = root.querySelector('form');
   const tools = root.querySelector('.game-actions');
   const handle = tools.querySelector('.toolbar-grip');
@@ -60,8 +60,9 @@ function moveComposer(root, onImmersive) {
     const left = clamp(x, 18, innerWidth - w - 12),
       top = clamp(y, 36, innerHeight - h - 12);
     Object.assign(bar.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto' });
-    bar.style.setProperty('--hotbar-x', innerWidth / 2 - left + 'px');
-    bar.style.setProperty('--hotbar-y', innerHeight - top + 'px');
+    const game = canvas.getBoundingClientRect();
+    bar.style.setProperty('--hotbar-x', game.left + game.width / 2 - left + 'px');
+    bar.style.setProperty('--hotbar-y', game.bottom - top + 'px');
     const above = top - 44;
     const below = innerHeight - top - h - 18;
     bar.classList.toggle('below', below > above);
@@ -84,6 +85,7 @@ function moveComposer(root, onImmersive) {
   }
   const observer = new ResizeObserver(fit);
   observer.observe(bar);
+  observer.observe(canvas);
   window.addEventListener('resize', fit);
   bar.addEventListener('pointerdown', (e) => {
     if (e.target.matches('.prompt') && e.isPrimary && e.button === 0) {
@@ -332,7 +334,7 @@ function planner(
     output.textContent = '';
     if (mode) setMode(0);
   });
-  moveComposer(root, (on) => {
+  moveComposer(root, canvas, (on) => {
     if (on) {
       clearPlan();
       dismiss();

@@ -42,6 +42,10 @@ const tab = await openTab({
    return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What should players get to try when they first enter the park?',description:'That first activity decides where players arrive and what they see as soon as they step into the park.',example:'Players hop on a bike and race to the fountain.'});
  };
  window.el=selector=>document.querySelector('#planner '+selector);
+ window.hotbarReachable=()=>{
+   const canvas=document.querySelector('canvas'), box=canvas.getBoundingClientRect();
+   return document.elementFromPoint(box.left+box.width/2,box.bottom-63)===canvas;
+ };
  window.design=selector=>document.querySelector('#design-board')?.querySelector(selector);
  `,
   ],
@@ -103,18 +107,21 @@ async function draft(text) {
 }
 async function canSend() {
   await until(
-    "!el('.go').disabled && getComputedStyle(el('.go')).backgroundColor==='rgb(0, 85, 255)'",
-    'enabled blue send button',
+    `{
+      const button=el('.go'), style=getComputedStyle(button);
+      !button.disabled && style.backgroundColor==='rgb(255, 255, 255)' &&
+        style.color==='rgb(21, 22, 24)' && style.opacity==='1'
+    }`,
+    'enabled white send button with dark ink',
     3000,
   );
-  assert.equal(await read("getComputedStyle(el('.go')).color"), 'rgb(255, 255, 255)');
 }
 async function emptyDraft() {
   assert(await read("el('.go').disabled"));
   await draft('   ');
   assert(await read("el('.go').disabled"));
   await until(
-    "getComputedStyle(el('.go')).backgroundColor!=='rgb(0, 85, 255)'",
+    "getComputedStyle(el('.go')).backgroundColor!=='rgb(255, 255, 255)'",
     'muted send button',
     3000,
   );
@@ -142,7 +149,7 @@ async function failedIdeaLayout() {
       !el('.idea-heading').offsetHeight && alert.clientHeight>0 && alert.scrollHeight<=alert.clientHeight &&
         alert.getBoundingClientRect().bottom+10<=field.top && field.bottom+10<=tools.top &&
         tools.height>0 && tools.bottom<=el('form').getBoundingClientRect().bottom &&
-        document.elementFromPoint(innerWidth/2,innerHeight-63)===document.querySelector('canvas')
+        hotbarReachable()
     }`),
     'only the error appears above the answer, with space between the answer and toolbar',
   );
@@ -227,7 +234,7 @@ async function chatLayout() {
     await read(`{
       const field=el('.prompt :is(textarea,input):not([hidden])'), box=field.getBoundingClientRect();
       document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)===field &&
-        document.elementFromPoint(innerWidth/2,innerHeight-63)===document.querySelector('canvas')
+        hotbarReachable()
     }`),
     'the open conversation leaves the input and native hotbar reachable',
   );
@@ -461,6 +468,21 @@ try {
   });
   await until("document.querySelector('#planner').classList.contains('folded')", 'narrow error');
   await failedIdeaLayout();
+  assert(
+    await read(`{
+      const warning=document.querySelector('#load-warning');
+      const hidden=warning.hidden, text=warning.textContent;
+      warning.textContent='Content incomplete, 2261 failed ×';
+      warning.hidden=false;
+      const box=warning.getBoundingClientRect();
+      const visible=document.elementFromPoint(box.left+12,box.top+10)===warning;
+      warning.hidden=hidden;
+      warning.textContent=text;
+      visible && box.top>=el('.game-actions').getBoundingClientRect().bottom &&
+        box.bottom<el('form').getBoundingClientRect().top
+    }`),
+    'the content warning stays between the toolbar and the failed prompt',
+  );
   await read('window.failReply=false');
   await click('.go');
   await until("el('form').dataset.interview==='question'", 'retry the original idea');

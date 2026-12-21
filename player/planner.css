@@ -6,13 +6,12 @@
 #planner {
   color-scheme: dark;
   font: var(--type-body);
-  --line: #ffffff21;
-  --dim: #ffffffcc;
-  --accent: #00c8ff;
-  --complete: #00ff85;
-  --surface: #090e17;
-  --glass: #09101ded;
-  --shadow: 0 12px 34px #0005, 0 2px 5px #0003;
+  --line: var(--glass-edge);
+  --dim: #ffffffbf;
+  --accent: var(--primary);
+  --complete: #ebebec;
+  --surface: var(--graphite);
+  --shadow: var(--panel-shadow);
   position: fixed;
   inset: 0;
   z-index: 4;
@@ -26,9 +25,6 @@
 }
 #planner * {
   box-sizing: border-box;
-}
-#planner.folded aside {
-  display: none;
 }
 #planner :is(aside, form, [data-do="toggle"]) {
   position: absolute;
@@ -81,8 +77,10 @@
   gap: 8px;
   padding: 0 8px 8px;
   color: white;
-  background: #080e18f5;
-  border-right: 1px solid #ffffff12;
+  background: linear-gradient(160deg, #393b40ed, #292b2ff5 72%);
+  backdrop-filter: var(--glass-blur);
+  border-right: 1px solid var(--glass-edge);
+  box-shadow: 4px 0 20px #0001;
   --muted: #ffffffab;
 }
 #planner aside header {
@@ -101,11 +99,11 @@
   height: 24px;
 }
 #planner aside :is(.rail-scroll, footer) {
-  background: #141b26;
-  border: 1px solid #ffffff17;
-  border-radius: 16px;
   min-width: 0;
   padding: 4px;
+}
+#planner aside footer {
+  border-top: 1px solid var(--line);
 }
 #planner .profile-row,
 #planner .local-profile,
@@ -169,17 +167,19 @@
   isolation: isolate;
   overflow: hidden;
   border-radius: 12px;
-  background: linear-gradient(120deg, #142c49, #101e34);
+  background: var(--surface);
 }
 #planner .first-game[data-stage="idea"] {
   display: grid;
-  background: #111f34 url("./first-game.png") center bottom / cover;
+  background: #ffffff0a;
+  box-shadow: inset 0 0 0 1px var(--line);
   clip-path: inset(0 round 12px);
 }
 #planner .first-game img {
   display: block;
   width: 100%;
   aspect-ratio: 2.55;
+  filter: saturate(35%) brightness(0.92);
   object-fit: cover;
   object-position: top;
 }
@@ -193,12 +193,12 @@
   border-radius: 50%;
   padding: 0;
   color: white;
-  background: #04122585;
+  background: #15161899;
   backdrop-filter: blur(10px);
   box-shadow: inset 0 0 0 1px #ffffff30;
 }
 #planner .first-game .intro-dismiss:hover {
-  background: #041225;
+  background: var(--graphite);
 }
 #planner .intro-body {
   padding: 12px 14px;
@@ -244,13 +244,13 @@
 #planner .first-game[data-stage="idea"]::before {
   content: "";
   grid-area: 2 / 1;
-  background: #0a182aef;
+  background: var(--graphite);
   box-shadow: inset 0 1px #ffffff30;
 }
 @supports (backdrop-filter: blur(1px)) {
   #planner .first-game[data-stage="idea"]::before {
-    background: #061325a8;
-    backdrop-filter: blur(18px) saturate(135%);
+    background: #20212380;
+    backdrop-filter: var(--glass-blur);
   }
 }
 #planner .first-game[data-stage="idea"] .intro-body {
@@ -315,16 +315,6 @@
     animation: banana-enter var(--motion-panel) var(--ease-out);
   }
 }
-#planner .idea-card .build-tools {
-  grid-column: 1 / -1;
-  justify-self: start;
-  color: var(--accent);
-  padding: 4px 0;
-}
-#planner .idea-card .build-tools:hover {
-  color: white;
-  background: transparent;
-}
 #planner .team-tabs,
 #planner .project {
   display: grid;
@@ -332,7 +322,7 @@
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
-  background: #090f19;
+  background: #0003;
 }
 #planner .team-tabs button,
 #planner .project button {
@@ -389,7 +379,7 @@
 }
 #planner .interview-state {
   display: block;
-  color: var(--accent);
+  color: var(--dim);
   font: var(--type-status);
 }
 #planner .worker summary [data-state] {
@@ -406,7 +396,7 @@
   background: currentColor;
 }
 #planner:has([data-interview="error"]) .interview-state {
-  color: #ff6400;
+  color: #ff9648;
 }
 #planner .worker [data-state="waiting"] {
   color: #ffba00;
@@ -477,7 +467,7 @@
 }
 #planner [data-state]:is([data-state="blocked"], [data-state="failed"]),
 #planner #worker-list .danger {
-  color: #ff6400;
+  color: #ff9648;
 }
 #planner .worker summary {
   cursor: pointer;
@@ -606,7 +596,7 @@
 }
 #planner .work-actions .save-goal {
   background: white;
-  color: #17171d;
+  color: var(--primary-ink);
 }
 #planner .work-actions .save-goal:hover {
   background: #fff;
@@ -727,13 +717,6 @@
   background: #ffffffa1;
   border-radius: 4px;
 }
-#planner.folded [data-do="toggle"] {
-  left: 0;
-  width: 32px;
-}
-#planner.folded [data-do="toggle"]::after {
-  display: none;
-}
 #planner .game-actions {
   pointer-events: auto;
   position: absolute;
@@ -744,9 +727,9 @@
   right: 18px;
   padding: 10px 12px;
   border: 1px solid var(--line);
-  background: #070d17dc;
-  backdrop-filter: blur(16px);
-  box-shadow: 0 5px 16px #0003;
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--panel-shadow);
   border-radius: 16px;
   z-index: 2;
 }
@@ -759,8 +742,7 @@
   font: var(--type-body);
   color: white;
   padding: 4px 9px;
-  background: #ffffff10;
-  border: 1px solid var(--line);
+  background: transparent;
   border-radius: 6px;
 }
 #planner .game-actions summary::-webkit-details-marker {
@@ -782,10 +764,11 @@
   background: white;
 }
 #planner .freeze[aria-pressed="true"] span {
-  background: var(--build-blue);
+  background: var(--primary);
 }
 #planner .freeze[aria-pressed="true"] span::after {
   transform: translateX(14px);
+  background: var(--primary-ink);
 }
 #planner .export-menu > div {
   position: absolute;
@@ -960,12 +943,64 @@
   inset-inline: 0;
   margin-inline: auto;
   bottom: var(--dock);
-  width: min(510px, calc(100vw - 36px));
+  width: min(512px, calc(100vw - 36px));
   padding: 8px;
 }
 @media (min-width: 921px) {
-  #planner:not(.folded) form {
-    max-width: calc(100vw - 2 * (var(--rail) + 30px));
+  body:has(#planner.folded) {
+    --rail: 56px;
+  }
+  .fill body:not(.immersive) > canvas {
+    left: var(--rail);
+    width: calc(100% - var(--rail));
+  }
+  #planner form {
+    left: var(--rail);
+  }
+  #planner.folded
+    :is(
+      header strong,
+      .rail-scroll > :not(.project),
+      .project span,
+      footer b,
+      [data-do="toggle"] img
+    ) {
+    display: none;
+  }
+  #planner.folded aside header {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  #planner.folded .rail-scroll {
+    padding-inline: 0;
+  }
+  #planner.folded .project {
+    grid-template-columns: 1fr;
+    margin: 0;
+    background: none;
+    padding: 0;
+  }
+  #planner.folded .project button {
+    height: 36px;
+    background: transparent;
+    color: var(--muted);
+  }
+  #planner.folded .project button:hover {
+    color: white;
+    background: #ffffff18;
+  }
+  #planner.folded .profile-row {
+    height: auto;
+    padding: 0;
+    flex-direction: column;
+    gap: 8px;
+  }
+  #planner.folded .profile-row > span,
+  #planner.folded .profile {
+    order: 1;
+  }
+  #planner.folded .sound {
+    margin: 0;
   }
 }
 #planner form:not(.interviewing) .prompt {
@@ -976,16 +1011,16 @@
 body:has(#planner) #models {
   border-radius: 16px;
   color: white;
-  background: #161922f5;
+  background: var(--graphite);
   border: 1px solid #ffffff24;
-  box-shadow: 0 6px 24px #06071526;
+  box-shadow: 0 6px 24px #0002;
 }
 @supports (backdrop-filter: blur(1px)) {
   #planner :is(form, .options, output:not(:empty)),
   #world-progress,
   body:has(#planner) #models {
     background-color: var(--glass);
-    backdrop-filter: blur(28px) saturate(155%);
+    backdrop-filter: var(--glass-blur);
   }
 }
 #planner .emblem {
@@ -1026,12 +1061,17 @@ body:has(#planner) #models {
   outline: none;
 }
 #planner form[aria-label] {
-  background: linear-gradient(120deg, #36393eeb, #242629ed 80%);
-  border-radius: 20px;
-  border: 1px solid #ffffff17;
+  isolation: isolate;
+  letter-spacing: -0.01em;
+  background: #36383de6;
+  backdrop-filter: blur(24px);
+  border-radius: 1.25rem;
+  border: none;
   box-shadow:
-    0 1px 6px #0004,
-    0 14px 36px #0004;
+    0 0 0 1px #ffffff24,
+    0 0 0 6px #ffffff0e,
+    0 10px 28px -14px #0000009e,
+    0 32px 70px -30px #000000e6;
 }
 #planner .chat-avatar {
   position: absolute;
@@ -1042,7 +1082,7 @@ body:has(#planner) #models {
   padding: 0;
   border-radius: 50%;
   border: 1px solid #ffffff32;
-  background: #20242b;
+  background: #27282a;
   overflow: hidden;
   box-shadow: 0 2px 5px #0005;
   transition:
@@ -1062,15 +1102,19 @@ body:has(#planner) #models {
 #planner .chat-avatar[aria-pressed="true"] {
   box-shadow:
     0 0 0 2px var(--accent),
-    0 0 14px #00c8ff55;
+    0 0 14px #ffffff30;
 }
-#planner form:focus-within {
-  border-color: #ffffff26;
+#planner form[aria-label]:focus-within {
+  box-shadow:
+    0 0 0 1px #fff3,
+    0 0 0 6px #ffffff16,
+    0 12px 32px -14px #000000ad,
+    0 34px 74px -28px #000000f0;
 }
 #planner .go,
 #planner .task button[data-do="accept"] {
-  background: var(--build-blue);
-  color: white;
+  background: var(--primary);
+  color: var(--primary-ink);
   height: 32px;
 }
 #planner .go {
@@ -1078,13 +1122,13 @@ body:has(#planner) #models {
   border-radius: 8px;
   box-shadow:
     inset 0 1px #ffffff38,
-    0 2px 9px #0055ff45;
+    0 2px 9px #0003;
 }
 #planner .go:enabled:hover {
-  background: var(--build-hover);
+  background: var(--primary-hover);
 }
 #planner .task button[data-do="accept"]:hover {
-  background: var(--build-hover);
+  background: var(--primary-hover);
 }
 #planner .tools button {
   flex: none;
@@ -1131,9 +1175,6 @@ body:has(#planner) #models {
   left: calc(var(--rail) + var(--inset));
   top: var(--inset);
 }
-body:has(#planner.folded) #models {
-  left: 88px;
-}
 body:has(#planner:not(.folded)) :is(#hint, #out, #perf) {
   left: calc(var(--rail) + 22px);
 }
@@ -1141,8 +1182,19 @@ body:has(#planner) #hint {
   max-width: calc(50vw - var(--rail) - 72px);
 }
 @media (max-width: 920px) {
+  body:has(#planner.folded) #models {
+    left: 88px;
+  }
   :root {
     --rail: min(288px, calc(100vw - 48px));
+  }
+  #planner.folded aside,
+  #planner.folded [data-do="toggle"]::after {
+    display: none;
+  }
+  #planner.folded [data-do="toggle"] {
+    left: 0;
+    width: 32px;
   }
   #planner aside {
     z-index: 4;
@@ -1199,7 +1251,7 @@ body.immersive #return-editor {
   top: 0;
   left: 50%;
   transform: translateX(-50%);
-  background: #16202bed;
+  background: var(--glass);
   color: #fff;
   opacity: 0;
   border: 0;
@@ -1286,7 +1338,7 @@ canvas.pointing {
   margin: 0;
   padding: 0;
   border: 0;
-  background: #060910;
+  background: var(--graphite);
 }
 #ticket-board iframe {
   display: block;
@@ -1383,9 +1435,7 @@ canvas.pointing {
     transform: translateX(2px);
   }
   #planner form:not(.moving) {
-    transition:
-      box-shadow var(--motion-panel),
-      border-color var(--motion-panel);
+    transition: box-shadow 150ms cubic-bezier(0.2, 0, 0, 1);
   }
   #planner .options:not([hidden]),
   #planner .sites:not([hidden]),
@@ -1517,8 +1567,8 @@ canvas.pointing {
 }
 #planner .go:disabled {
   box-shadow: none;
-  background: #006aff;
-  opacity: 0.38;
+  background: #ffffff15;
+  color: #ffffff70;
   cursor: default;
 }
 #planner form[data-interview="thinking"] .go:disabled {
@@ -1568,7 +1618,7 @@ canvas.pointing {
   gap: 6px;
   border-radius: 14px;
   background: var(--glass);
-  backdrop-filter: blur(18px);
+  backdrop-filter: var(--glass-blur);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
@@ -1577,10 +1627,14 @@ canvas.pointing {
   padding: 6px 10px;
 }
 #planner #worker-list .worker-hover button:first-child {
-  background: var(--build-blue);
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 #planner #worker-list .worker-hover button:hover {
-  background: var(--build-hover);
+  background: #ffffff23;
+}
+#planner #worker-list .worker-hover button:first-child:hover {
+  background: var(--primary-hover);
 }
 #planner .worker-row:has(.worker-hover) summary {
   background: #0003;
@@ -1593,7 +1647,7 @@ canvas.pointing {
   cursor: grabbing;
 }
 #planner .chat-avatar:hover {
-  background: #32363d;
+  background: #3a3b3e;
 }
 #planner .profile-row .sound[aria-pressed="true"] {
   color: white;
@@ -1638,13 +1692,13 @@ canvas.pointing {
     0%,
     45%,
     100% {
-      box-shadow: 0 0 0 0 #00c8ff00;
+      box-shadow: 0 0 0 0 #ffffff00;
     }
     50% {
-      box-shadow: 0 0 0 0 #00c8ff66;
+      box-shadow: 0 0 0 0 #ffffff3d;
     }
     85% {
-      box-shadow: 0 0 0 5px #00c8ff00;
+      box-shadow: 0 0 0 5px #ffffff00;
     }
   }
 }

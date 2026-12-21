@@ -144,7 +144,10 @@ try {
   const eye = await read('position');
   const frames = await read('draws');
   const image = await tab.picture();
-  const { x, y } = await read('({x: innerWidth / 2, y: innerHeight / 2})');
+  const { x, y } = await read(`{
+    const box=document.querySelector('canvas').getBoundingClientRect();
+    ({x:box.left+box.width/2, y:box.top+box.height/2})
+  }`);
   for (const [type, delta, buttons] of [
     ['mousePressed', 0, 2],
     ['mouseMoved', 140, 2],

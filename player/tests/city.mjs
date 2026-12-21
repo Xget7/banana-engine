@@ -89,29 +89,29 @@ try {
     }
     await tab.keep('respawn');
   } else if (mode === 'items') {
+    await seen('slot 1 Lantern');
+    await wait(750);
+    const box = await read("document.querySelector('canvas').getBoundingClientRect().toJSON()");
+    const x = box.left + box.width / 2;
+    const y = box.bottom - 63;
     const use = async () => {
       await wait(250);
       for (const type of ['mousePressed', 'mouseReleased']) {
         await send('Input.dispatchMouseEvent', {
           type,
-          x: 640,
-          y: 410,
+          x,
+          y: box.top + box.height / 2,
           button: 'left',
           clickCount: 1,
         });
         await wait(120);
       }
     };
-    await seen('slot 1 Lantern');
-    await wait(750);
-    const slot = await read('({x:innerWidth/2,y:innerHeight-63})');
     assert(
-      await read(
-        "document.querySelector('#planner form').getBoundingClientRect().bottom > innerHeight-63",
-      ),
+      await read(`document.querySelector('#planner form').getBoundingClientRect().bottom > ${y}`),
     );
     for (const type of ['mousePressed', 'mouseReleased']) {
-      await send('Input.dispatchMouseEvent', { type, ...slot, button: 'left', clickCount: 1 });
+      await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
       await wait(120);
     }
     await seen('held 1');
@@ -121,8 +121,8 @@ try {
     await key('KeyE', 'e', 69);
     await seen('slot 2 Beacon');
     await until(
-      `[-32,32].every(dx=>document.elementFromPoint(innerWidth/2+dx,innerHeight-63)===document.querySelector('canvas')) &&
-        !!document.elementFromPoint(innerWidth/2,innerHeight-63)?.closest('#planner form')`,
+      `[-32,32].every(dx=>document.elementFromPoint(${x}+dx,${y})===document.querySelector('canvas')) &&
+        !!document.elementFromPoint(${x},${y})?.closest('#planner form')`,
       'two foreground slots with a clickable gap between them',
     );
     await use();

@@ -2,12 +2,12 @@
   color-scheme: dark;
   --ink: #fff;
   --muted: #ffffffbf;
-  --line: #ffffff29;
-  --panel: #141b26;
   --chip: #ffffff12;
   --hover: #ffffff20;
+  --warning: #ffb9ac;
   color: var(--ink);
-  background: #080d16;
+  background: var(--graphite);
+  accent-color: var(--primary);
   min-height: 100%;
   -webkit-font-smoothing: antialiased;
 }
@@ -35,6 +35,9 @@ select {
   color: inherit;
   min-width: 0;
 }
+::placeholder {
+  color: var(--muted);
+}
 button,
 a {
   font: var(--type-label);
@@ -54,18 +57,18 @@ a:hover {
   background: var(--hover);
 }
 :focus-visible {
-  outline: 2px solid #00c8ff;
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 button.primary {
-  background: var(--build-blue);
-  color: white;
+  background: var(--primary);
+  color: var(--primary-ink);
   height: 42px;
   padding: 0 17px;
   border-radius: 12px;
 }
 button.primary:hover {
-  background: var(--build-hover);
+  background: var(--primary-hover);
 }
 button.primary:active {
   transform: translateY(2px);
@@ -119,6 +122,7 @@ header {
 .brand img {
   width: 26px;
   height: 26px;
+  filter: brightness(0) invert(1);
 }
 .slash {
   font: var(--type-item);
@@ -166,12 +170,12 @@ h1 {
   width: 115px;
   height: 10px;
   border-radius: 8px;
-  background: var(--line);
+  background: var(--glass-edge);
   overflow: hidden;
 }
 .meter div {
   height: 100%;
-  background: #00c8ff;
+  background: var(--primary);
   border-radius: inherit;
 }
 .tools {
@@ -208,10 +212,11 @@ section {
   min-width: 0;
   padding: 14px;
   border-radius: 22px;
-  background: var(--chip);
+  background: var(--glass);
+  outline: 1px solid #ffffff10;
 }
 section.over {
-  outline: 3px solid #00c8ff;
+  outline: 2px solid var(--primary);
 }
 .column-head {
   gap: 10px;
@@ -229,15 +234,11 @@ h2 {
   position: relative;
 }
 .s0 {
-  color: #ffffffbf;
+  color: var(--muted);
   border-style: dashed;
 }
 .s1 {
-  color: #00c8ff;
   background: conic-gradient(currentColor 50%, transparent 0);
-}
-.s2 {
-  color: #c14aff;
 }
 .s2:after {
   content: "";
@@ -247,15 +248,14 @@ h2 {
   background: currentColor;
 }
 .s3 {
-  background: #0055ff;
-  color: #0055ff;
+  background: currentColor;
 }
 .s3:after {
   content: "";
   position: absolute;
   width: 7px;
   height: 4px;
-  border: solid white;
+  border: solid var(--primary-ink);
   border-width: 0 0 2px 2px;
   top: 2px;
   left: 2px;
@@ -264,7 +264,7 @@ h2 {
 article {
   position: relative;
   border-radius: 15px;
-  background: var(--panel);
+  background: var(--chip);
   padding: 18px 16px 16px;
 }
 article + article {
@@ -318,7 +318,7 @@ article + article {
 }
 .live {
   font: var(--type-tag);
-  color: #00c8ff;
+  color: var(--ink);
 }
 .avatar {
   width: 29px;
@@ -343,7 +343,7 @@ article + article {
   width: 100%;
   padding: 25px 5px;
   color: var(--ink);
-  border: 2px dashed var(--line);
+  border: 2px dashed var(--glass-edge);
   border-radius: 14px;
 }
 .list section {
@@ -363,7 +363,7 @@ article + article {
   top: calc(50% - 16px);
 }
 #notice {
-  color: #ff6800;
+  color: var(--warning);
   padding-bottom: 14px;
 }
 [popover],
@@ -371,8 +371,10 @@ dialog {
   padding: 18px;
   border-radius: 17px;
   color: var(--ink);
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--glass-edge);
   max-height: 90dvh;
   overscroll-behavior: contain;
 }
@@ -425,7 +427,8 @@ form .section button {
   flex: 1;
 }
 .views button[aria-pressed="true"] {
-  background: var(--panel);
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
 }
 label {
   font: var(--type-tag);
@@ -440,7 +443,7 @@ dialog {
   border-radius: 22px;
 }
 dialog::backdrop {
-  background: #08294166;
+  background: #0006;
 }
 #ticket-id {
   font: var(--type-tag);
@@ -456,15 +459,12 @@ form .name {
   border: 0;
   background: none;
 }
-form .name:focus-visible {
-  outline: 2px solid #00c8ff;
-}
 textarea,
 select,
 input:not([type="checkbox"], .name) {
   font: var(--type-input);
   background: var(--chip);
-  border: 1px solid var(--line);
+  border: 1px solid var(--glass-edge);
   border-radius: 10px;
   padding: 10px;
   width: 100%;
@@ -479,6 +479,12 @@ form .fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+}
+@media (max-width: 400px) {
+  form .fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
 }
 details {
   margin-top: 16px;
@@ -504,7 +510,6 @@ form p,
   color: var(--muted);
 }
 .check input[type="checkbox"] {
-  accent-color: #0055ff;
   width: 18px;
   height: 18px;
   flex: none;
@@ -534,7 +539,7 @@ form p,
 }
 #delete,
 #build-error {
-  color: #ff6800;
+  color: var(--warning);
   margin-right: auto;
 }
 @media (prefers-reduced-motion: no-preference) {

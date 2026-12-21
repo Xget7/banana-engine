@@ -3,7 +3,7 @@ local gui = player:WaitForChild("PlayerGui")
 local source = game:GetService("ReplicatedStorage"):WaitForChild("CityWorkerCard")
 local http = game:GetService("HttpService")
 local rgb, px = Color3.fromRGB, UDim2.fromOffset
-local white, mist, mint = rgb(255, 255, 255), rgb(230, 241, 255), rgb(115, 252, 179)
+local white, mist, ink = rgb(255, 255, 255), rgb(230, 230, 232), rgb(20, 21, 23)
 local plans = {
   tree = {
     "Potted tree",
@@ -63,13 +63,12 @@ local function label(name, text, x, y, w, h, size, bold, color, center, button)
   item.Parent = glass
   return item
 end
-local function button(name, text, x, y, w, h, click, accent)
-  local item =
-    label(name, text, x, y, w, h, 12, true, accent and rgb(8, 35, 28) or white, true, true)
-  item.BackgroundColor3 = accent and mint or white
-  item.BackgroundTransparency = accent and 0.04 or 0.85
+local function button(name, text, x, y, w, h, click, primary)
+  local item = label(name, text, x, y, w, h, 12, true, primary and ink or white, true, true)
+  item.BackgroundColor3 = white
+  item.BackgroundTransparency = primary and 0 or 0.88
   round(item, 7)
-  if not accent then
+  if not primary then
     line(item, 0.78)
   end
   item.Activated:Connect(click)
@@ -106,8 +105,8 @@ local function draw(data, choice, shot)
   round(glass, 13)
   line(glass, 0.68)
   local tint = Instance.new("UIGradient")
-  tint.Color = ColorSequence.new(rgb(38, 52, 79), rgb(72, 91, 132))
-  tint.Transparency = NumberSequence.new(0.3, 0.46)
+  tint.Color = ColorSequence.new(rgb(35, 36, 39), ink)
+  tint.Transparency = NumberSequence.new(0.2, 0.3)
   tint.Rotation = 80
   tint.Parent = glass
   local function action(op, kind)
@@ -182,7 +181,7 @@ local function draw(data, choice, shot)
       17,
       11,
       true,
-      success and mint or rgb(255, 206, 134)
+      success and white or rgb(255, 206, 134)
     )
     label("Time", string.format("%.1f s", data.duration), 132, 139, 39, 17, 11, false, mist, true)
     label("Cost", cost, 173, 139, 56, 17, 11, false, mist, true)
@@ -230,14 +229,13 @@ local function place()
   if view.X < 1 or view.Y < 1 then
     return
   end
-  local rail = view.X > 920 and math.min(view.X * 0.27, 288) or 0
   local at = anchor.Position + offset
   if view ~= viewport or framed ~= camera then
     release()
     framed, viewport, original = camera, view, camera.FieldOfView
     local p = camera:WorldToViewportPoint(at)
     local dx = p.X - view.X / 2
-    local limit = math.max(1, view.X / 2 - 45 - (dx < 0 and rail or 0))
+    local limit = math.max(1, view.X / 2 - 45)
     if p.Z > 0 and math.abs(dx) > limit then
       local tangent = math.tan(math.rad(original / 2)) * math.abs(dx) / limit
       camera.FieldOfView = math.min(120, math.deg(2 * math.atan(tangent)))
@@ -248,7 +246,7 @@ local function place()
     return
   end
   local point = camera:WorldToViewportPoint(at)
-  local edge = view.X <= 400 and 40 or rail + 10
+  local edge = view.X <= 400 and 40 or 10
   local x =
     math.clamp(point.X, edge + width / 2, math.max(edge + width / 2, view.X - width / 2 - 8))
   local shift = Vector2.new(

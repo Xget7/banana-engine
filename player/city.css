@@ -5,10 +5,13 @@
   top: 12px;
   z-index: 5;
   color: #fff;
-  background: #09101df5;
-  border: 1px solid #ffffff36;
+  color-scheme: dark;
+  accent-color: var(--primary);
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
   border-radius: 12px;
-  box-shadow: 0 3px 15px #0003;
+  box-shadow: var(--panel-shadow);
   max-height: 90vh;
   overflow: auto;
 }
@@ -25,15 +28,16 @@
   gap: 10px;
 }
 #models .drop {
-  border: 1px dashed #00c8ff;
+  border: 1px dashed #ffffff70;
   border-radius: 8px;
   text-align: center;
   padding: 13px;
   cursor: pointer;
 }
-#models .drop:hover,
-#models button:hover {
-  background: #0055ff;
+#models :focus-visible,
+#models .drop:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 #models input[type="file"] {
   position: absolute;
@@ -48,16 +52,19 @@
 }
 #models input,
 #models button {
-  background: #141b26;
+  background: #ffffff0d;
   color: inherit;
   padding: 8px;
-  border: 1px solid #ffffff38;
+  border: 1px solid var(--glass-edge);
   border-radius: 6px;
   font: inherit;
   min-width: 0;
 }
 #models button {
   cursor: pointer;
+}
+#models input::placeholder {
+  color: #ffffffbf;
 }
 #models form input,
 #models .imports span {
@@ -75,8 +82,8 @@
 #models fieldset button {
   font: var(--type-label);
   width: 100%;
-  background: var(--build-blue);
-  color: white;
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 #models small {
   font: var(--type-meta);
@@ -94,15 +101,32 @@
 }
 #models .imports > div {
   padding: 7px 0;
-  border-top: 1px solid #ffffff30;
+  border-top: 1px solid var(--glass-edge);
 }
 #planner .options[hidden] {
   display: none;
 }
+body:has(#planner) #load-warning {
+  z-index: 3;
+  font: var(--type-meta);
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-edge);
+  box-shadow: var(--panel-shadow);
+}
+@media (max-width: 920px) {
+  body:has(#planner) #load-warning {
+    inset: 64px 8px auto auto;
+    max-width: calc(100vw - 64px);
+  }
+  body:has(#planner form[data-worker-card]) #load-warning {
+    visibility: hidden;
+  }
+}
 body:has(#planner) #joining.city:not([hidden]) {
   z-index: 3;
   color: white;
-  background: #060910;
+  background: var(--graphite);
   font: var(--type-body);
 }
 body:has(#planner:not(.folded)) #joining.city:not([hidden]) {
@@ -110,15 +134,16 @@ body:has(#planner:not(.folded)) #joining.city:not([hidden]) {
   box-sizing: border-box;
 }
 #joining.city > span {
-  background: #131c2a;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
   padding: 12px 16px;
   border-radius: 12px;
-  box-shadow: 0 4px 15px #0005;
+  box-shadow: var(--panel-shadow);
 }
 #joining.city > button {
   font: var(--type-label);
-  background: var(--build-blue);
-  color: white;
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 
 /* This survives immersive mode. It never captures movement or clicks. */
@@ -184,8 +209,8 @@ body:has(#planner:not(.folded)) #joining.city:not([hidden]) {
   padding: 10px 14px;
   border-radius: 18px;
   border: 0;
-  color: var(--banana-ink);
-  background: #fff;
+  color: var(--primary-ink);
+  background: var(--primary);
   font: var(--type-tag);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -193,5 +218,16 @@ body:has(#planner:not(.folded)) #joining.city:not([hidden]) {
 #gameplay-benchmark:disabled {
   pointer-events: none;
   color: white;
-  background: #171f2df7;
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--panel-shadow);
+}
+#models .drop:hover,
+#models button:hover {
+  background: #ffffff20;
+}
+#models fieldset button:hover,
+#joining.city > button:hover,
+#gameplay-benchmark:enabled:hover {
+  background: var(--primary-hover);
 }
