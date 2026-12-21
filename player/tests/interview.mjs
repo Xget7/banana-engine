@@ -839,7 +839,7 @@ try {
       button: 'left',
       clickCount: 1,
     });
-  await until("el('.sites span').textContent==='1 point selected'", 'mark the baseplate');
+  await until("el('.sites span').textContent==='1 point'", 'mark the baseplate');
   await send('Emulation.setDeviceMetricsOverride', {
     width: 320,
     height: 568,

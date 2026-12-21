@@ -374,9 +374,14 @@ function planner(
       if (resume) freeze.click();
     }
   }
+  function resumePlay() {
+    leaveCamera(false);
+    if (freeze.getAttribute('aria-pressed') === 'true') freeze.click();
+  }
   cameraButton.onclick = () => (camera.active ? leaveCamera() : enterCamera());
   freeze.addEventListener('click', () => {
     clearPlan();
+    if (mode && pins < mode) setMode(0);
     if (freeze.getAttribute('aria-pressed') === 'true') leaveCamera(false);
   });
   root.addEventListener('banana-teleport', (event) => {
@@ -600,25 +605,57 @@ function planner(
     row?.setAttribute('aria-pressed', 'false');
     if (returnFocus) row?.focus({ preventScroll: true });
   }
+  let previewing = false;
+  function aim(...args) {
+    worker.postMessage({
+      server: false,
+      script: `game:GetService("ReplicatedStorage").CityPoint:Fire(${args.join(',')})`,
+    });
+  }
+  function preview() {
+    const active =
+      mode > pins &&
+      !picking &&
+      !root.classList.contains('game-menu') &&
+      !document.pointerLockElement &&
+      document.hasFocus() &&
+      canvas.matches(':hover');
+    if (active === previewing) return;
+    previewing = active;
+    aim(active ? 0 : false);
+  }
+  for (const event of ['pointerenter', 'pointerleave']) canvas.addEventListener(event, preview);
+  document.addEventListener('pointerlockchange', preview);
+  window.addEventListener('blur', preview);
+  window.addEventListener('focus', preview);
   function showSites() {
     clearPlan();
     canvas.classList.toggle('pointing', mode > pins);
-    for (const b of root.querySelectorAll('[data-sites]'))
+    preview();
+    const old = find('[data-sites][aria-pressed=true]');
+    const close = strip.querySelector('button');
+    const focused = document.activeElement;
+    for (const b of root.querySelectorAll('[data-sites]')) {
       b.setAttribute('aria-pressed', String(mode === +b.dataset.sites));
+    }
     strip.hidden = !mode;
-    strip.querySelector('span').textContent = picking
-      ? 'Checking surface…'
-      : pins === mode
-        ? pins === 2
-          ? '2 points / One build per point'
-          : '1 point selected'
-        : 'Click a surface / ' + pins + '/' + mode;
+    if (mode && focused?.matches(`[data-sites="${mode}"]`)) close.focus({ preventScroll: true });
+    if (!mode && focused === close) old?.focus({ preventScroll: true });
+    const status = strip.querySelector('span');
+    status.textContent = mode === 2 ? pins + '/2' : pins ? '1 point' : 'Point';
+    status.ariaLabel = picking
+      ? 'Checking surface'
+      : mode === 2
+        ? `${pins} of 2 points selected`
+        : pins
+          ? 'Point selected'
+          : 'Choose a point';
   }
   function setMode(next) {
     if (next && interview.starting) return;
     if (next && interview.active) interview.leave();
     if (next && (!connected || !ready())) return notify('Waiting for the local game to start.');
-    if (next) leaveCamera();
+    if (next) resumePlay();
     dismiss();
     if (pins || picking) send('clearPins');
     request++;
@@ -633,7 +670,7 @@ function planner(
   window.addEventListener(
     'keydown',
     (e) => {
-      if (root.querySelector('#design-board[open]')) return;
+      if (root.classList.contains('game-menu') || root.querySelector('#design-board[open]')) return;
       if (e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('immersive'))
         return;
       const field = e.target.closest?.('input,textarea,select,[contenteditable]');
@@ -678,10 +715,11 @@ function planner(
         find('[data-do=toggle]').focus();
         return;
       }
-      if (e.key === 'Escape' && interview.active) {
+      if (e.key === 'Escape' && interview.active && root.contains(e.target)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        interview.leave();
+        if (interview.starting && form.dataset.interview === 'idea') document.activeElement.blur();
+        else interview.leave();
         return;
       }
       if (e.key === 'Escape' && selected) {
@@ -709,7 +747,14 @@ function planner(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (!e.isPrimary || e.button !== 0 || mode <= pins || document.pointerLockElement) return;
+      if (
+        !e.isPrimary ||
+        e.button !== 0 ||
+        mode <= pins ||
+        document.pointerLockElement ||
+        root.classList.contains('game-menu')
+      )
+        return;
       e.preventDefault();
       e.stopImmediatePropagation();
       captured = e.pointerId;
@@ -720,22 +765,10 @@ function planner(
       showSites();
       const box = canvas.getBoundingClientRect();
       const [width, height] = viewport();
-      const x = Math.round(((e.clientX - box.left) * width) / box.width);
-      const y = Math.round(((e.clientY - box.top) * height) / box.height);
+      const x = ((e.clientX - box.left) * width) / box.width;
+      const y = ((e.clientY - box.top) * height) / box.height;
       const id = ++request;
-      // Cast on the client that owns this camera, in viewport coordinates.
-      worker.postMessage({
-        server: false,
-        script: `
-   local ray=workspace.CurrentCamera:ViewportPointToRay(${x},${y})
-   local params=RaycastParams.new()
-   local ignore={}
-   for _,p in game.Players:GetPlayers() do if p.Character then table.insert(ignore,p.Character) end end
-   params.FilterDescendantsInstances=ignore
-   local hit=workspace:Raycast(ray.Origin,ray.Direction*1000,params)
-   print("CITY_POINT ${id} "..(hit and hit.Normal.Y>=0.85 and string.format("%.4f %.4f %.4f",hit.Position.X,hit.Position.Y,hit.Position.Z) or "miss"))
-  `,
-      });
+      aim(id, x, y);
       setTimeout(() => {
         if (request === id && picking) {
           request++;
@@ -1006,6 +1039,11 @@ function planner(
   return (lines = []) => {
     let changed = false;
     for (const line of lines) {
+      if (line === 'client Output CITY_MENU open' || line === 'client Output CITY_MENU closed') {
+        root.classList.toggle('game-menu', line.endsWith(' open'));
+        preview();
+        continue;
+      }
       const action = line.match(
         /^client Output CITY_WORKER (\d+) (\d+) ([12]) ([a-z-]+)(?: ([a-z]+))?$/,
       );
@@ -1030,7 +1068,16 @@ function planner(
         else {
           picking = false;
           showSites();
-          notify('Choose flat ground in the world.');
+          const message =
+            hit[2] === 'steep' ? 'This surface is too steep.' : 'No surface in reach.';
+          notify(message);
+          canvas.addEventListener(
+            'pointermove',
+            () => {
+              if (output.textContent === message) output.textContent = '';
+            },
+            { once: true },
+          );
         }
         continue;
       }

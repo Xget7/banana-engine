@@ -21,6 +21,7 @@ export default async function bananaEngine({ manual, world }) {
     server: ['spawn.luau', 'items.luau', 'models.luau', 'planner.luau'],
     client: [
       'arrival.luau',
+      'point.luau',
       'worker-card.luau',
       ...(process.env.WORKER_CARD_TEST === '1' ? ['tests/worker-card-probe.luau'] : []),
     ],

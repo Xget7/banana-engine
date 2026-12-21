@@ -10,12 +10,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { openTab, wait } from '../../web/tab.mjs';
 import { world } from '../server/world.mjs';
 
 const mode = process.argv[2];
-assert(['life', 'items', 'models'].includes(mode));
+assert(['life', 'items', 'models', 'respawn'].includes(mode));
 const dir = mkdtempSync(join(tmpdir(), 'city-check-'));
 let tab;
 try {
@@ -38,10 +38,12 @@ try {
    this.onended=()=>lines.push('oof ended '+this.context.state);
    return start.apply(this,args);
   };
-  return {read(logs){lines.push(...logs.filter(line=>/CITY_(ITEM|MODEL)|MODEL_TEST|BARE /.test(line)))}};
+  return {read(logs){lines.push(...logs.filter(line=>/CITY_(ITEM|MODEL|MENU)|MODEL_TEST|BARE /.test(line)))}};
  }`,
   );
-  tab = await openTab({ env: { ADDON: dir, WORLD: world } });
+  tab = await openTab({
+    env: { ADDON: dir, WORLD: mode === 'respawn' ? resolve('baseplate.rbxlx') : world },
+  });
   const { send, read, until } = tab;
   await tab.playable();
   const seen = (text, count = 1) =>
@@ -57,9 +59,98 @@ try {
       await send('Input.dispatchKeyEvent', { type, code, key, windowsVirtualKeyCode });
   };
   const die = () => command('game.Players:GetPlayers()[1].Character.Humanoid.Health=0');
-  if (mode === 'life') {
-    await key('KeyC', 'c', 67);
+  async function click(point) {
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+      await wait(90);
+    }
+  }
+  if (mode === 'respawn' || mode === 'life') {
     await seen('BARE CITY_READY');
+    if (mode === 'respawn') await seen('CITY_MENU closed');
+    await click(
+      await read(`{
+      const box=document.querySelector('canvas').getBoundingClientRect();
+      ({x:box.left+box.width/2, y:box.top+box.height/2})
+    }`),
+    );
+  }
+  if (mode === 'respawn') {
+    let clicks = 0;
+    async function clickButton(name) {
+      const prefix = `BARE button ${++clicks} ${name} `;
+      await command(
+        `local menu=game.CoreGui.RobloxGui.SettingsClippingShield.SettingsShield
+        task.wait(0.6)
+        for _,button in menu:GetDescendants() do
+          if button:IsA("GuiButton") and button.Name=="${name}" then
+            if button.Name=="MenuButton" and button.ButtonText.Text~="Respawn" then continue end
+            local center=button.AbsolutePosition-menu.AbsolutePosition+button.AbsoluteSize/2
+            print("BARE button",${clicks},button.Name,center.X,center.Y)
+          end
+        end`,
+        false,
+      );
+      await seen(prefix);
+      const point = await read(`{
+        const [dx,dy]=lines.find(line=>line.includes('${prefix}')).split(' ').slice(-2).map(Number);
+        const canvas=document.querySelector('canvas'), box=canvas.getBoundingClientRect();
+        const x=box.left+dx,y=box.top+dy;
+        document.elementFromPoint(x,y)===canvas && {x,y}
+      }`);
+      assert(point, `${name} must be reachable through the editor`);
+      await click(point);
+    }
+    async function openReset() {
+      await key('Escape', 'Escape', 27);
+      await until("!!document.querySelector('#planner.game-menu')", 'open game menu');
+      await clickButton('MenuButton');
+    }
+    await openReset();
+    await clickButton('DontResetCharacterButton');
+    await wait(700);
+    if (await read("!!document.querySelector('#planner.game-menu')"))
+      await key('Escape', 'Escape', 27);
+    await until("!document.querySelector('#planner.game-menu')", 'cancel reset');
+    assert.equal(await read('lines.some(line=>line.includes("CITY_DIED"))'), false);
+    for (let n = 1; n <= 2; n++) {
+      await command(
+        `local player=game.Players:GetPlayers()[1]
+        local old=player.Character
+        player.CharacterAdded:Once(function(new)
+          print("BARE fresh",new~=old,new.Humanoid.Health)
+        end)`,
+      );
+      if (n === 2)
+        await send('Emulation.setDeviceMetricsOverride', {
+          width: 1440,
+          height: 920,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+      await openReset();
+      await clickButton('ResetCharacterButton');
+      await seen('server Output BARE CITY_DIED', n);
+      await seen('server Output BARE fresh true 100', n);
+      await seen('BARE CITY_READY', n + 1);
+      await until("!document.querySelector('#planner.game-menu')", 'return to play');
+      await command(
+        `local character=game.Players.LocalPlayer.Character
+        local root=character.HumanoidRootPart
+        local start=root.Position
+        while (root.Position-start).Magnitude<6 do task.wait() end
+        print("BARE moved",workspace.CurrentCamera.CameraSubject==character.Humanoid,character.Humanoid.Health)`,
+        false,
+      );
+      const walk = { code: 'KeyW', key: 'w', windowsVirtualKeyCode: 87 };
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', ...walk });
+      await seen('BARE moved true 100', n);
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...walk });
+    }
+    assert.equal(await read('lines.filter(line=>line.includes("CITY_DIED")).length'), 2);
+    assert.equal(await read('lines.filter(line=>line.includes("oof ended running")).length'), 2);
+    await tab.keep('respawn-menu');
+  } else if (mode === 'life') {
     await die();
     await seen('BARE CITY_READY', 2);
     await wait(900);

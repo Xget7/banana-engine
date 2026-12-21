@@ -145,6 +145,8 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/camera.mjs` | Free camera, freeze state, input isolation, build sites and simulated task locations |
 | `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |
 | `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |
+| `node tests/point.mjs` | Live beam, wall rejection, misses and picking an elevated surface |
+| `node tests/city.mjs respawn` | Native Respawn confirmation, cancellation, camera and movement |
 | `node tests/planner.mjs --clearview` | Headless comparison with the original map, player count, manual build and cancellation |
 | `node tests/viewport.mjs` | Profile matching and fallback, build review and placement rays at double canvas resolution before and after resize |
 | `sh life-test.sh` | Death sound and respawn |

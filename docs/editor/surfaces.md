@@ -100,6 +100,38 @@ Show batch controls only while work can be paused or resumed.
 - Keep the scene visible while a plan is open.
   Keep the selected build accessible by keyboard.
 
+## 21 December 2026 | Where does Point land?
+
+BE-555 started with a ray cast only on click and a separate row of selection text.
+The [client](../../player/point.luau) now uses the same [camera ray](https://create.roblox.com/docs/reference/engine/classes/Camera#ViewportPointToRay) and [world query](https://create.roblox.com/docs/reference/engine/classes/WorldRoot#Raycast) for the preview and the click.
+A [Beam](https://create.roblox.com/docs/reference/engine/classes/Beam) connects the hand to the hit.
+Red marks a face too steep for a build.
+The server rechecks the surface and keeps the existing spacing and clearance rules.
+The selected count and removal button share the original Point or Many slot.
+
+The [offline test](../../player/tests/point.mjs) aimed at the wall and top of a raised platform.
+The wall blocked placement, the top held the pin three studs above the baseplate, and cancellation removed the beam.
+The [placement test](../../player/tests/placement.mjs) also passed single and paired picks in a larger offline scene with an empty relay cache.
+The full cache replay stalled during content loading, with 18 jobs pending even after switching to serial decoding.
+Repeat that replay after checking the asset loader.
+A mouse can preview a surface before clicking.
+Touch still picks on contact.
+Check a touch device and a custom rig without either standard hand name separately.
+
+## 21 December 2026 | Why did Respawn leave the character stuck?
+
+BE-556 reproduced a local humanoid at zero health while the server still saw 100.
+The command bar also covered the native Respawn action at 1280 by 813.
+The [editor](../../player/planner.js) now clears the menu area while the native settings menu is visible.
+The [client](../../player/arrival.luau) waits for the native confirmation and local death.
+The [server](../../player/spawn.luau) checks the sender and character before applying the death once.
+
+The [browser test](../../player/tests/city.mjs) cancelled once and confirmed twice at two sizes.
+Both new characters had full health, movement, camera tracking and a single death sound per reset.
+The native R shortcut missed the first open in the local package and worked after reopening.
+Recheck the menu names and keyboard path on the next CoreScripts update.
+These measurements cover the local engine only.
+
 ## 21 December 2026 | Does the loading indicator follow the canvas?
 
 BE-554 reproduced a 144 px shift before the sidebar mounted and a 28 px shift after folding it at a window width of 1280 px.

@@ -51,13 +51,13 @@ try {
   assert(await read('document.querySelector("#joining").hidden'));
   assert.equal(await read(animated), 0);
   await key('KeyQ');
-  await pin(0.71, 0.54, '1 point selected');
+  await pin(0.71, 0.54, '1 point');
   await reviewBuild(tab, 'tree', ['tree'], true);
   await click('clear');
   await until('!workerCard.rect', 'clearing the pin retires its plan', 3000);
   await key('KeyM');
   await pin(0.35, 0.54, '1/2');
-  await pin(0.71, 0.54, '2 points');
+  await pin(0.71, 0.54, '2/2');
   await keep('city-points');
   await reviewBuild(tab, 'bench and tree', ['bench', 'tree'], true);
   await confirmBuild(tab);

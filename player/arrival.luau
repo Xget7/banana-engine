@@ -86,3 +86,34 @@ task.spawn(function()
     watch(slot)
   end
 end)
+
+task.spawn(function()
+  local gui = game:GetService("CoreGui"):WaitForChild("RobloxGui", 30)
+  local clip = gui and gui:WaitForChild("SettingsClippingShield", 30)
+  local menu = clip and clip:WaitForChild("SettingsShield", 30)
+  if not menu then
+    return
+  end
+  local reset = game:GetService("ReplicatedStorage"):WaitForChild("CityRespawn")
+  local function changed()
+    print(menu.Visible and "CITY_MENU open" or "CITY_MENU closed")
+  end
+  menu:GetPropertyChangedSignal("Visible"):Connect(changed)
+  changed()
+  local function confirmReset(character)
+    if not character or character ~= player.Character then
+      return
+    end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid and humanoid.Health <= 0 then
+      reset:FireServer(character)
+    end
+  end
+  menu.DescendantAdded:Connect(function(button)
+    if button.Name == "ResetCharacterButton" and button:IsA("GuiButton") then
+      button.Activated:Connect(function()
+        task.defer(confirmReset, player.Character)
+      end)
+    end
+  end)
+end)

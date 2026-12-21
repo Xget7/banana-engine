@@ -431,8 +431,9 @@ local function pinSite(value)
   if not x or not y or not z or math.max(math.abs(x), math.abs(y), math.abs(z)) > 1000000 then
     return send({ error = "Invalid point." })
   end
-  local hit = surfaceAt(V(x, y, z))
-  if not hit then
+  local selected = V(x, y, z)
+  local hit = surfaceAt(selected)
+  if not hit or (hit.Position - selected).Magnitude >= 0.05 then
     return send({ error = "Pick a flat surface." })
   end
   local point = hit.Position
@@ -446,22 +447,22 @@ local function pinSite(value)
   local site = CF(point)
   local n = #pins + 1
   local marker = folder("BuildPoint" .. n)
-  local color = n == 1 and cyan or gold
-  for _, s in { -1, 1 } do
-    block(marker, "Edge", V(2.5, 0.08, 0.1), site * CF(0, 0.08, s * 1.2), color, true)
-    block(marker, "Edge", V(0.1, 0.08, 2.5), site * CF(s * 1.2, 0.08, 0), color, true)
-  end
-  local post = block(marker, "Pin", V(0.1, 1.8, 0.1), site * CF(0, 0.94, 0), color, true)
+  local white = rgb(255, 255, 255)
+  local disk = CFrame.fromMatrix(point, hit.Normal, Vector3.zAxis:Cross(hit.Normal).Unit)
+  local foot = block(marker, "Target", V(0.03, 0.78, 0.78), disk * CF(0.025, 0, 0), white, true)
+  foot.Shape = Enum.PartType.Cylinder
+  local post = block(marker, "Pin", V(0.07, 1.45, 0.07), site * CF(0, 0.75, 0), white, true)
   local gui = Instance.new("BillboardGui")
-  gui.Size = UDim2.fromOffset(28, 28)
-  gui.StudsOffsetWorldSpace = V(0, 1.2, 0)
+  gui.Size = UDim2.fromOffset(23, 23)
+  gui.StudsOffsetWorldSpace = V(0, 0.8, 0)
   gui.AlwaysOnTop = true
   local number = Instance.new("TextLabel")
   number.Size = UDim2.fromScale(1, 1)
   number.Text = tostring(n)
-  number.TextSize = 16
-  number.TextColor3 = ink
-  number.BackgroundColor3 = color
+  number.Font = Enum.Font.BuilderSansBold
+  number.TextSize = 13
+  number.TextColor3 = white
+  number.BackgroundColor3 = rgb(37, 38, 42)
   number.BorderSizePixel = 0
   local circle = Instance.new("UICorner")
   circle.CornerRadius = UDim.new(0.5, 0)

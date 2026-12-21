@@ -81,12 +81,10 @@ try {
           button: 'left',
           clickCount: 1,
         });
-      await until('scripts.some(s=>s.includes("ViewportPointToRay"))', 'ray sent');
-      const script = await read('scripts.find(s=>s.includes("ViewportPointToRay"))');
-      assert(
-        script.includes('ViewportPointToRay(' + (x + 32) * factor + ',' + (y + 25) * factor + ')'),
-        script,
-      );
+      const click = 'scripts.find(s=>s.includes("CityPoint:Fire(") && s.includes(","))';
+      await until(click, 'camera pick sent');
+      const script = await read(click);
+      assert(script.endsWith(',' + (x + 32) * factor + ',' + (y + 25) * factor + ')'), script);
       await read("document.querySelector('[data-do=clear]').click()");
       console.log('PASS', legacy ? 'canvas fallback' : 'game viewport', width, height);
     }

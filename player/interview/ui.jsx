@@ -614,6 +614,13 @@ function Placement() {
         <Icon name="pin" />
         Point <kbd>Q</kbd>
       </button>
+      <div className="sites" hidden>
+        <Icon name="pin" />
+        <span role="status" />
+        <button type="button" data-do="clear" aria-label="Clear points" title="Clear points">
+          <Icon name="close" />
+        </button>
+      </div>
       <button
         type="button"
         data-do="many"
@@ -1602,12 +1609,6 @@ function Composer({
               <Icon name="grip" />
             </button>
             {popup === 'visuals' && <Visuals files={files} answer={answer} dismiss={setPopup} />}
-          </div>
-          <div className="sites" hidden>
-            <span role="status" />
-            <button type="button" data-do="clear">
-              Clear
-            </button>
           </div>
           <div className="tools">
             <Placement />

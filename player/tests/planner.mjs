@@ -343,6 +343,7 @@ assert.equal(fire('accept', '4')[0].status, 'kept');
 assert.equal(fire('build', 'lights')[0].status, 'building');
 assert.equal(fire('remove', '5')[0].status, 'removed');
 check('not workspace:FindFirstChild("LocalBuild5") and workspace.LocalBuild4.Tile');
+assert.ok(fire('pin', '-20 0.3 -20')[0].error);
 assert.equal(fire('pin', '-20 0 -20')[0].pins, 1);
 propose('proposeAtPins', 'bench', 4);
 assert.equal(cardState('showPlan', '4', 2), '');

@@ -50,3 +50,16 @@ p.CharacterAdded:Connect(watch)
 if p.Character then
   task.spawn(watch, p.Character)
 end
+
+local reset = Instance.new("RemoteEvent")
+reset.Name = "CityRespawn"
+reset.OnServerEvent:Connect(function(sender, character)
+  if sender ~= p or not character or character ~= sender.Character then
+    return
+  end
+  local humanoid = character:FindFirstChildOfClass("Humanoid")
+  if humanoid and humanoid.Health > 0 then
+    humanoid.Health = 0
+  end
+end)
+reset.Parent = game:GetService("ReplicatedStorage")

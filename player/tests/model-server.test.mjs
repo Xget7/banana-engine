@@ -32,6 +32,7 @@ test('served files match the installed build', async () => {
     'interview.css',
     'banana.svg',
     'arrival.luau',
+    'point.luau',
     'spawn.luau',
     'planner.luau',
     'feedback.js',
