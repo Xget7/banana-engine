@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { openTab } from '../../web/tab.mjs';
+import { key as ticketKey } from '../quests/config.js';
 import { watchWorkerCard } from './build-plan.mjs';
 
 const idea =
   'Players play solo. They start with zero coins, sell each carrot for five coins and spend twenty coins on their first sprinkler.';
 const saved = "sessionStorage.getItem('banana.game-brief.v1')";
+const draft = 'Add a windmill';
 
 async function exercise(width, height, sketch) {
   const tab = await openTab({
@@ -35,11 +37,13 @@ async function exercise(width, height, sketch) {
           return Response.json({move:'sketch',brief:request.message,reply:''});
         return Response.json({}, {status:422});
       };
-      window.el=selector=>document.querySelector('#planner form '+selector);
+      window.board=()=>document.querySelector('#design-board:modal');
+      window.chat=()=>document.querySelector('#planner form .prompt :is(textarea,input):not([hidden])');
       window.point=label=>{
-        const target=Array.from(document.querySelectorAll('#planner form :is(textarea,button)'))
-          .find(b=>b.ariaLabel===label||(b.querySelector('strong')||b).innerText===label);
-        if(!target||target.disabled)return null;
+        const root=board()||document.querySelector('#planner');
+        const target=Array.from(root.querySelectorAll('textarea,input,button'))
+          .find(b=>b.offsetWidth && !b.disabled && (b.ariaLabel===label||(b.querySelector('strong')||b).innerText.trim()===label));
+        if(!target)return null;
         const box=target.getBoundingClientRect();
         const x=box.x+box.width/2, y=box.y+box.height/2;
         return target.contains(document.elementFromPoint(x,y)) && {x,y};
@@ -48,7 +52,14 @@ async function exercise(width, height, sketch) {
     ],
   });
   const { read, send, until } = tab;
-  const keep = (stage) => tab.keep(`ba96-${width}-${stage}`);
+  async function keep(stage) {
+    await until(
+      "document.getAnimations().every(a=>a.playState!=='running'||a.effect.getComputedTiming().endTime===Infinity)",
+      `${stage} transitions complete`,
+      3000,
+    );
+    await tab.keep(`ba96-design-${width}-${stage}`);
+  }
   async function point(label) {
     const expression = `point(${JSON.stringify(label)})`;
     await until(expression, `${label} is reachable`, 5000);
@@ -59,30 +70,46 @@ async function exercise(width, height, sketch) {
     for (const type of ['mousePressed', 'mouseReleased'])
       await send('Input.dispatchMouseEvent', { type, ...position, button: 'left', clickCount: 1 });
   }
-  async function enter(label, text, submit) {
-    await click(label);
-    await send('Input.insertText', { text });
-    await click(submit);
+  async function openDesign() {
+    await until(
+      `${saved}===${JSON.stringify(idea)} && chat()?.offsetWidth && !chat().readOnly`,
+      'settled idea',
+    );
+    assert.equal(
+      await read("document.querySelector('#planner form :is(.decisions,.design-link)')"),
+      null,
+    );
+    await keep('ready');
+    await click(await read('chat().ariaLabel'));
+    await send('Input.insertText', { text: draft });
+    assert.equal(await read('chat().value'), draft);
+    await keep('chat');
+    if (width === 320) await click('Toggle planner');
+    await point('Design');
+    await keep('sidebar');
+    await click('Design');
   }
-  async function layout(title) {
+  async function layout() {
     await until(
       `{
-      const heading=el('.idea-heading'), list=el('.decisions');
-      const form=document.querySelector('#planner form').getBoundingClientRect();
-      heading?.innerText===${JSON.stringify(title)} && list?.clientHeight>0 &&
-        heading.getBoundingClientRect().bottom<=list.getBoundingClientRect().top &&
-        list.scrollWidth<=list.clientWidth &&
-        form.left>=0 && form.top>=0 && form.right<=innerWidth && form.bottom<=innerHeight
+      const dialog=board(), list=dialog?.querySelector('.decisions');
+      const box=dialog?.getBoundingClientRect();
+      list?.clientHeight>0 && list.scrollWidth<=list.clientWidth &&
+        dialog.scrollWidth<=dialog.clientWidth && box.left>=0 && box.top>=0 &&
+        box.right<=innerWidth && box.bottom<=innerHeight
     }`,
-      `${title} fits above the decisions`,
+      'Design fits the viewport',
       5000,
     );
   }
   async function plan(stage, applied = false) {
-    await layout('Your game');
+    await layout();
+    await point('Rewards');
+    assert.equal(await read("!!board().querySelector('.idea-undo')?.offsetWidth"), applied);
+    assert.equal(await read('chat().value'), draft);
     assert.equal(await read(saved), applied ? idea.replace('five', 'four') : idea);
     assert.deepEqual(
-      await read(`Array.from(el('.decisions').children, row=>
+      await read(`Array.from(board().querySelector('.decisions').children, row=>
         [row.querySelector('strong').innerText,row.querySelector('span').innerText])`),
       [
         ['Players', 'Players play solo.'],
@@ -92,7 +119,11 @@ async function exercise(width, height, sketch) {
         ['Progression', `${applied ? 5 : 4} sales to first purchase`],
       ],
     );
-    if (await read("el('.decisions').scrollHeight>el('.decisions').clientHeight")) {
+    if (
+      await read(
+        "board().querySelector('.decisions').scrollHeight>board().querySelector('.decisions').clientHeight",
+      )
+    ) {
       await send('Input.dispatchMouseEvent', {
         type: 'mouseWheel',
         ...(await point('Rewards')),
@@ -101,7 +132,7 @@ async function exercise(width, height, sketch) {
       });
       await until(
         `{
-        const list=el('.decisions');
+        const list=board().querySelector('.decisions');
         list.scrollTop+list.clientHeight>=list.scrollHeight-1
       }`,
         'progression is reachable by scrolling',
@@ -110,20 +141,63 @@ async function exercise(width, height, sketch) {
     }
     await keep(stage);
   }
-  async function preview() {
+  async function selectRewards() {
     await click('Rewards');
-    await enter('Change Rewards', 'Make that four coins', 'Review changes');
-    await layout('Review changes');
+    await until(
+      `{
+      const field=board()?.querySelector('.design-editor textarea');
+      field===document.activeElement && field.value==='sell each carrot for five coins' &&
+        field.selectionStart===0 && field.selectionEnd===field.value.length
+    }`,
+      'Rewards is selected for editing',
+      3000,
+    );
+    assert.equal(await read("board().querySelectorAll('textarea').length"), 1);
+    assert.equal(await read("board().querySelectorAll('.decisions > button:enabled').length"), 0);
+    assert.equal(await read("board().querySelector('.design-save').disabled"), true);
+  }
+  async function preview() {
+    await selectRewards();
+    await send('Input.insertText', { text: 'Make that four coins' });
+    await layout();
+    await point('Save');
+    await point('Cancel');
+    assert.equal(await read("board().querySelector('.design-task')"), null);
     assert.deepEqual(
-      await read(`Array.from(el('.decisions').children, row=>
-        Array.from(row.querySelectorAll('strong, del, ins'),node=>node.innerText))`),
+      await read(
+        `Array.from(board().querySelectorAll('.design-preview :is(del,ins),.design-effect :is(strong,del,ins)'), node=>node.innerText)`,
+      ),
       [
-        ['Rewards', 'sell each carrot for five coins', 'sell each carrot for four coins'],
-        ['Progression', '4 sales', '5 sales'],
+        'sell each carrot for five coins',
+        'sell each carrot for four coins',
+        'Progression',
+        '4 sales',
+        '5 sales',
       ],
     );
+    assert.equal(await read('chat().value'), draft);
     assert.equal(await read(saved), idea);
-    assert.equal(await read("el('.build-tools')"), null);
+  }
+  async function newTask() {
+    const store = `localStorage.getItem(${JSON.stringify(ticketKey)})`;
+    assert.equal(await read(store), null);
+    await selectRewards();
+    await keep('selected');
+    await click('New task');
+    const frame = "document.querySelector('#ticket-board iframe')?.contentDocument";
+    await until(`${frame}?.querySelector('dialog[open] input.name')`, 'unsaved task draft', 5000);
+    assert.equal(await read(`${frame}.querySelector('#ticket-id').innerText`), 'New task');
+    assert.equal(
+      await read(`${frame}.querySelector('input.name').value`),
+      'sell each carrot for five coins',
+    );
+    assert.equal(await read(`${frame}.querySelector('[name=description]').value`), '');
+    assert.equal(await read(`${frame}.querySelector('[name=kind]').value`), '');
+    assert.equal(await read(`${frame}.querySelector('#save').innerText`), 'Add task');
+    assert.equal(await read(store), null);
+    assert.equal(await read(saved), idea);
+    assert.equal(await read('chat().value'), draft);
+    await keep('task');
   }
   try {
     await tab.playable();
@@ -133,17 +207,21 @@ async function exercise(width, height, sketch) {
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await enter('Your game idea', idea, 'Send idea');
+    await click('Game idea');
+    await send('Input.insertText', { text: idea });
+    await click('Send idea');
+    await openDesign();
     await plan('idea');
     await preview();
     await keep('review');
-    await click('Discard');
-    await plan('discard');
+    await click('Cancel');
+    await plan('cancel');
     await preview();
-    await click('Apply changes');
-    await plan('applied', true);
+    await click('Save');
+    await plan('saved', true);
     await click('Undo');
     await plan('undo');
+    await newTask();
     const requests = [{ action: 'open' }];
     if (sketch) requests.push({ action: 'reply', previous: null, message: idea });
     assert.deepEqual(await read('requests'), requests);
@@ -155,7 +233,10 @@ async function exercise(width, height, sketch) {
       ),
       [],
     );
-    console.log('PASS section preview, discard, apply and undo without building at', width);
+    console.log(
+      'PASS Design preview, cancel, save, undo, unsaved To-do and preserved chat draft at',
+      width,
+    );
   } finally {
     await tab.close();
   }

@@ -145,7 +145,8 @@ function moveComposer(root, onImmersive) {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('#design-board'))
+        return;
       if (e.code === 'F8' || (immersive() && e.key === 'Escape')) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -416,7 +417,7 @@ function planner(
   );
   const jobs = new Map();
   let board, starting;
-  function openQuests(questId) {
+  function openQuests(questId, draft) {
     clearPlan();
     dismiss();
     const dialog = document.createElement('dialog');
@@ -443,6 +444,7 @@ function planner(
     board.planner = {
       sound,
       questId,
+      draft,
       send,
       close,
       tickets: () => [...jobs.values()].map((j) => buildTicket(j, recipes[j.kind], paused)),
@@ -468,6 +470,9 @@ function planner(
     dialog.showModal();
   }
   find('.tickets').onclick = () => openQuests();
+  root.addEventListener('banana-task-draft', ({ detail }) => {
+    if (!board && typeof detail === 'string' && detail.trim()) openQuests(undefined, detail);
+  });
   let selected,
     tab = 'active',
     editing,
@@ -626,6 +631,7 @@ function planner(
   window.addEventListener(
     'keydown',
     (e) => {
+      if (root.querySelector('#design-board[open]')) return;
       if (e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('immersive'))
         return;
       const field = e.target.closest?.('input,textarea,select,[contenteditable]');
@@ -986,6 +992,7 @@ function planner(
     if (!narrow.matches) opened(true);
   }
   root.addEventListener('keydown', (e) => {
+    if (e.target.closest?.('#design-board')) return;
     if (e.key === 'Escape') {
       menu(false);
       input.blur();

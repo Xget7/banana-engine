@@ -9,6 +9,7 @@ const tab = await openTab({
   env: {
     WORKER_CARD_TEST: '1',
     ADDON: '../player',
+    CITY_CONTROL: '',
     WORLD: resolve('baseplate.rbxlx'),
     RELAY_REPLAY: '1',
   },
@@ -41,21 +42,56 @@ const tab = await openTab({
    return Response.json({move:'ask',brief:'A park <img src=x>',reply:'What should players get to try when they first enter the park?',description:'That first activity decides where players arrive and what they see as soon as they step into the park.',example:'Players hop on a bike and race to the fountain.'});
  };
  window.el=selector=>document.querySelector('#planner '+selector);
+ window.design=selector=>document.querySelector('#design-board')?.querySelector(selector);
  `,
   ],
 });
 const { read, until, send } = tab;
 const click = (s) => read('el(' + JSON.stringify(s) + ').click()');
-async function checkStage(expected, brief) {
-  assert.doesNotMatch(await read("document.querySelector('#planner').innerText"), /\bbrief\b/i);
-  if (expected === null) assert.equal(await read("el('.first-game')"), null);
-  else assert.equal(await read("el('aside .first-game')?.dataset.stage"), expected);
-  if (brief) {
-    assert((await read("el('aside .first-game').textContent")).includes(brief));
-    assert.equal(await read(`el('aside .first-game img[src="x"]')`), null);
-  }
+async function checkIntro(open = false) {
+  assert.doesNotMatch(await read("el('form').innerText"), /\bbrief\b|Your game\b/i);
+  assert.equal(await read("!!el('aside .first-game')"), open);
   assert.equal(await read("el('.roster').childElementCount"), 0);
   assert(await read("requests.every(r=>r.action==='open'||r.action==='reply')"));
+}
+const boardOpen = "document.querySelector('#design-board')?.matches(':modal')";
+async function openDesign() {
+  await sidebar('.design-link');
+  await until(boardOpen, 'open Design');
+}
+async function closeDesign() {
+  await read("design('.design-close').click()");
+  await until(`!${boardOpen}`, 'close Design');
+}
+async function checkSketch() {
+  await until(
+    "el('.prompt textarea').placeholder==='Ask the Interviewer' && !el('.prompt textarea').hidden",
+    'chat ready',
+  );
+  assert.ok(
+    await read(
+      "!el('.idea-card')?.offsetHeight && !el('form :is(.idea-brief,.idea-edit,.idea-undo,.build-tools,.decisions)')",
+    ),
+  );
+  assert.doesNotMatch(await read("el('form').innerText"), /Your game/i);
+  await fits('.prompt');
+  await fits('.lift');
+}
+async function editDecision(before, after) {
+  const count = await read('requests.length');
+  assert.equal(await read("design('.decisions button span').innerText"), before);
+  await read("design('.decisions button').click()");
+  await until("document.activeElement===design('textarea')", 'focus decision');
+  assert.equal(await read("design('textarea').value"), before);
+  await read("design('textarea').select()");
+  await send('Input.insertText', { text: after });
+  await read("design('.design-save').click()");
+  await until(
+    `design('.decisions button span')?.innerText===${JSON.stringify(after)}`,
+    'save decision',
+  );
+  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), after);
+  assert.equal(await read('requests.length'), count);
 }
 async function press(key, windowsVirtualKeyCode) {
   for (const type of ['keyDown', 'keyUp'])
@@ -111,11 +147,19 @@ async function failedIdeaLayout() {
     'only the error appears above the answer, with space between the answer and toolbar',
   );
 }
-async function add(label) {
-  await click('.chat-plus');
-  await fits('.add-menu');
-  await choose('.add-menu button', label);
-  await until("!el('.add-menu')", 'close add menu', 3000);
+async function sidebar(selector) {
+  if (await read("el('[data-do=toggle]').ariaExpanded==='false'")) await click('[data-do=toggle]');
+  const target = `el('aside ${selector}')`;
+  await read(`${target}.scrollIntoView({block:'nearest'})`);
+  await until(
+    `{
+      const button=${target}, box=button.getBoundingClientRect();
+      !button.disabled && button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))
+    }`,
+    `sidebar ${selector} is reachable`,
+    3000,
+  );
+  await click(`aside ${selector}`);
 }
 async function choose(selector, label) {
   const buttons = `Array.from(document.querySelectorAll('${selector}'))`;
@@ -260,7 +304,7 @@ async function resumeInterview() {
   assert.equal(await read("el('.creator-message p').innerText"), 'A garden race');
   assert(await read("Date.parse(el('.creator-message time').dateTime)===sentAt"));
   assert.equal(await read("el('.idea-heading').innerText"), 'Where is the finish line?');
-  assert.equal(await read("el('.idea-brief').innerText"), 'Race through a garden.');
+  assert.equal(await read("el('.idea-brief')"), null);
   assert.equal(await read("el('.reply-message')"), null);
   await turn('By the pond');
   await until("el('form').dataset.interview==='brief'", 'answer the resumed question');
@@ -276,14 +320,22 @@ async function resumeInterview() {
       message: 'By the pond',
     },
   ]);
-  assert.equal(await read("el('.idea-brief').innerText"), 'Race through a garden to the pond.');
+  await checkSketch();
+  await openDesign();
+  assert.equal(
+    await read("design('.decisions button span').innerText"),
+    'Race through a garden to the pond.',
+  );
+  await closeDesign();
   assert.equal(await read("el('.roster').childElementCount"), 0);
 }
 try {
   await tab.playable();
   assert.equal(await read('requests.length'), 0);
   assert.equal(await read("el('form').dataset.interview"), 'idea');
-  await checkStage('idea');
+  await checkIntro(true);
+  assert.equal(await read("el('.prompt textarea').placeholder"), 'What are we making?');
+  assert.equal(await read("el('.prompt textarea').getAttribute('aria-label')"), 'Game idea');
   assert(await read("!el('aside .game-stages, aside .first-game ol')"));
   assert(await read(`!!el('aside .first-game button[data-do="interview"]')`));
   await until("el('aside .first-game img')?.naturalWidth>0", 'onboarding image');
@@ -292,6 +344,7 @@ try {
     await read("el('input').hidden && !el('textarea').hidden && !el('.idea-close, .idea-new')"),
   );
   assert(await read("!el('.example-toggle, .example-scene, .chat-history')"));
+  assert.equal(await read("el('.chat-plus, .add-menu')"), null);
   assert(await read("!el('.lift') || el('.lift').disabled"));
   assert(await read("el('.chat-avatar').getBoundingClientRect().width<=32"));
   await tab.keep('ba61-idea');
@@ -349,20 +402,19 @@ try {
     'open model importer',
     3000,
   );
-  await read("document.querySelector('#models').open=false");
-  await click('.chat-plus');
-  await fits('.add-menu');
   await press('Escape', 27);
-  await until("!el('.add-menu')", 'dismiss add menu', 3000);
+  await until("!document.querySelector('#models').open", 'close gallery import', 3000);
   assert.equal(await read("el('textarea').value"), 'An island with potted tree');
-  await add('Import 3D');
-  await until("document.querySelector('#models').open", 'open Import 3D from Plus', 3000);
+  await sidebar('[data-do=models]');
+  await until("document.querySelector('#models').open", 'open Import 3D from sidebar', 3000);
   await press('Escape', 27);
-  await add('To-do');
+  await until("!document.querySelector('#models').open", 'close sidebar import', 3000);
+  assert.equal(await read("el('textarea').value"), 'An island with potted tree');
+  await sidebar('.tickets');
   const board = "document.querySelector('#ticket-board iframe')?.contentDocument";
   await until(
     `${board}?.querySelector('#editor')?.textContent==='Back to editor'`,
-    'open To-do from Plus',
+    'open To-do from sidebar',
   );
   await read(board + ".querySelector('#editor').click()");
   await until("!document.querySelector('#ticket-board')", 'return from To-do');
@@ -380,7 +432,7 @@ try {
   await until("typeof window.release==='function'", 'initial request');
   await fits('.pending-message');
   assert.equal(await read("el('.creator-message p').innerText"), 'wait');
-  await checkStage('idea');
+  await checkIntro(true);
   assert(await read("el('.go').disabled"));
   await click('.idea-close');
   await read('release();delete window.release;requests.length=0');
@@ -389,7 +441,7 @@ try {
     'initial cancel',
   );
   assert.equal(await read("el('textarea').value"), 'wait');
-  await checkStage('idea');
+  await checkIntro(true);
   await canSend();
   assert(await read("!el('.lift') || el('.lift').disabled"));
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
@@ -420,8 +472,11 @@ try {
     { action: 'reply', message: 'Build a bench', previous: null },
     { action: 'reply', message: 'Build a bench', previous: null },
   ]);
-  await checkStage('define', 'Build a bench');
-  assert.equal(await read("el('.build-tools')"), null);
+  await checkIntro();
+  await openDesign();
+  assert.equal(await read("design('.design-summary').innerText"), 'Build a bench');
+  assert.equal(await read("design('textarea, .decisions button, .build-tools')"), null);
+  await closeDesign();
   assert.equal(await read("el('form').dataset.interview"), 'question');
   assert.equal(await read("el('.lift').ariaExpanded"), 'false');
   assert(await read("el('.go').disabled"));
@@ -448,16 +503,16 @@ try {
   assert.equal(await read("el('textarea').value"), 'Race to the park');
   await canSend();
   await click('.idea-undo');
-  await checkStage('idea');
+  await checkIntro(true);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
   await read('requests.length=0');
   assert(await read("el('.go').disabled"));
   assert.match(await read("getComputedStyle(el('form')).backdropFilter"), /blur/);
-  assert.equal(await read("el('.idea-heading').textContent"), 'What’s your game idea?');
+  assert.equal(await read("el('.prompt textarea').placeholder"), 'What are we making?');
   const hierarchy = async () =>
     assert.ok(
       await read(`{
-    const heading=el('h2.idea-heading'), copy=el('.idea-description, .idea-brief');
+    const heading=el('h2.idea-heading'), copy=el('.idea-description');
     const title=heading.getBoundingClientRect(), description=copy.getBoundingClientRect();
     const actions=el('.idea-actions').getBoundingClientRect();
     description.top>=title.bottom+7 && parseFloat(getComputedStyle(heading).fontSize)>parseFloat(getComputedStyle(copy).fontSize) &&
@@ -466,7 +521,7 @@ try {
     );
   const message = 'A park game. ' + 'long answer '.repeat(100).trim();
   await turn(message);
-  await checkStage('define', 'A park <img src=x>');
+  await checkIntro();
   assert.equal(await read('requests.at(-1).message'), message);
   assert.equal(await read("el('.idea-brief')"), null);
   assert.equal(
@@ -512,7 +567,7 @@ try {
   assert.equal(await read("el('.idea-skip, .idea-keep')"), null);
   assert.deepEqual(
     await read("Array.from(el('.idea-actions').children,b=>b.getAttribute('aria-label'))"),
-    ['Undo', 'Edit idea', 'Close'],
+    ['Undo', 'Close'],
   );
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');
   assert.equal(await read("el('.idea-details [open]')"), null);
@@ -577,14 +632,14 @@ try {
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');
   assert.equal(await read('requests.length'), 1);
   await turn('skip');
-  await checkStage('brief');
-  assert.equal(await read("el('.idea-heading').textContent"), 'Your game');
-  assert.equal(await read("el('.idea-description')"), null);
-  assert.equal(await read("el('.idea-example')"), null);
-  assert.equal(await read("el('.idea-brief img')"), null);
-  assert.equal(await read("el('.idea-brief').textContent"), 'A park <img src=x>');
-  await click('.idea-undo');
-  await checkStage('define', 'A park <img src=x>');
+  await checkIntro();
+  await checkSketch();
+  await openDesign();
+  assert.equal(await read("design('.decisions img')"), null);
+  assert.equal(await read("design('.decisions button span').innerText"), 'A park <img src=x>');
+  await read("design('.idea-undo').click()");
+  await until(`!${boardOpen}`, 'undo to the question');
+  await checkIntro();
   assert.equal(await read("el('.idea-example').open"), false);
   await turn('Build a bench');
   assert.equal(await read("el('.idea-example')"), null);
@@ -594,17 +649,21 @@ try {
     await read('requests.at(-1).previous.reply'),
     'What should players get to try when they first enter the park?',
   );
-  assert.equal(await read("el('.idea-brief').textContent"), 'Build a bench');
-  await checkStage('brief');
-  await click('.idea-edit');
-  assert.equal(await read("el('textarea').placeholder"), 'Your idea');
-  assert.equal(await read("el('.go').getAttribute('aria-label')"), 'Save changes');
-  await turn('A shared park');
+  await checkIntro();
+  await checkSketch();
+  await draft('Keep my unsent question');
+  await openDesign();
+  assert.equal(await read("design('.build-tools')"), null);
+  await editDecision('Build a bench', 'A shared park');
+  await closeDesign();
+  assert.equal(await read("el('.prompt textarea').value"), 'Keep my unsent question');
+  await canSend();
   assert.equal(await read('requests.length'), 2);
   await turn('fail');
+  assert.equal(await read('requests.at(-1).previous.brief'), 'A shared park');
   assert.equal(await read("el('.idea-copy [role=alert]').innerText"), 'Couldn’t send your answer.');
   assert.equal(await read("el('textarea').value"), 'fail');
-  assert.equal(await read("el('.idea-brief').textContent"), 'A shared park');
+  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert(await read("!el('aside .versions, aside .revision')"));
   await draft('wait');
   assert.equal(await read("el('.idea-copy [role=alert]')"), null);
@@ -614,7 +673,7 @@ try {
   await read('release()');
   await click('.interviewer[data-do=interview]');
   await until("!el('textarea').readOnly", 'resume');
-  assert.equal(await read("el('.idea-brief').textContent"), 'A shared park');
+  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert.equal(await read("el('.idea-new')"), null);
   for (const width of [320, 390, 768, 1280]) {
     await send('Emulation.setDeviceMetricsOverride', {
@@ -628,13 +687,21 @@ try {
       'rail responsive',
     );
     await wait(120);
-    await hierarchy();
+    await checkSketch();
     await click('.lift');
     await chatLayout();
     const history = await read("el('.chat-history').innerText");
     assert(history.includes(message));
     assert.match(history, /What should players get to try when they first enter the park\?/);
-    assert.doesNotMatch(history, /\b(?:wait|fail|late|bike)\b/);
+    assert.doesNotMatch(
+      history,
+      /\b(?:wait|fail|late|bike)\b|A shared park|Keep my unsent question|Your game/,
+    );
+    assert.ok(
+      await read(`Array.from(el('.chat-history').querySelectorAll('.reply-message p'))
+        .every(item=>item.innerText!=='Build a bench')`),
+      'previous plans stay out of the conversation',
+    );
     assert(
       await read(`{
       const panel=el('.chat-history');
@@ -654,9 +721,9 @@ try {
     await until("!el('.chat-history')", 'collapse history', 3000);
     assert.ok(
       await read(
-        "el('form').scrollWidth<=el('form').clientWidth && el('.idea-card').getBoundingClientRect().top>0",
+        "el('form').scrollWidth<=el('form').clientWidth && el('.prompt').getBoundingClientRect().top>0",
       ),
-      'card width ' + width,
+      'prompt width ' + width,
     );
     assert.ok(
       await read(
@@ -674,17 +741,20 @@ try {
       "el('form').getBoundingClientRect().top>=0 && el('.go').getBoundingClientRect().bottom<=innerHeight",
     ),
   );
-  assert.equal(await read("el('.build-tools')"), null);
-  await read("el('textarea').select()");
+  await openDesign();
+  assert.equal(await read("design('.build-tools')"), null);
+  await closeDesign();
+  await read("el('.prompt textarea').select()");
   await press('Backspace', 8);
-  await until("!!el('.build-tools')", 'build tools available with no unsent edits');
+  await openDesign();
+  await until("!!design('.build-tools')", 'build tools available with no unsent edits');
   const requestsBeforeBuild = await read('requests.length');
-  await click('.build-tools');
+  await read("design('.build-tools').click()");
   await until("document.activeElement===el('input')", 'focus build command');
   assert.equal(await read('requests.length'), requestsBeforeBuild);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert.equal(await read("el('input').hidden"), false);
-  await checkStage(null);
+  await checkIntro();
   await emptyDraft();
   await click('[data-do=menu]');
   await click('[data-do=pick][data-kind=tree]');
@@ -702,25 +772,31 @@ try {
   await canSend();
   await click('.go');
   await until("el('textarea').value==='A mall obby' && !el('textarea').readOnly", 'unsent idea');
-  assert.equal(await read("el('.idea-heading').textContent"), 'Your game');
-  await checkStage(null);
+  await checkSketch();
+  await checkIntro();
   assert.deepEqual(await read('requests.at(-1)'), { action: 'open' });
-  await click('.idea-close');
+  await openDesign();
+  assert.equal(await read("design('.decisions button span').innerText"), 'A shared park');
+  await closeDesign();
+  assert.equal(await read("el('.prompt textarea').value"), 'A mall obby');
   await send('Page.reload', {});
   await until(
     "window.el && el('form')?.getAttribute('aria-label')==='Build'",
     'saved idea after reload',
   );
   await tab.playable();
-  await checkStage(null);
+  await checkIntro();
   assert(await read("!el('.lift') || el('.lift').disabled"));
+  await openDesign();
+  assert.equal(await read("design('.decisions button span').innerText"), 'A shared park');
+  await closeDesign();
   await read('window.manual=true');
   await click('.interviewer[data-do=interview]');
-  await until("el('textarea').value==='A shared park'", 'manual editor');
-  await checkStage(null);
-  await turn('Edited locally');
-  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'Edited locally');
-  await checkStage(null);
+  await until(boardOpen, 'offline editor opens Design');
+  await editDecision('A shared park', 'Edited locally');
+  await closeDesign();
+  assert.deepEqual(await read('requests'), [{ action: 'open' }]);
+  await checkIntro();
   await read("sessionStorage.removeItem('banana.game-brief.v1')");
   await send('Page.reload', {});
   await until("window.el && el('form')?.dataset.interview==='idea'", 'new interview');
@@ -730,7 +806,7 @@ try {
   assert.deepEqual(await read('requests'), [{ action: 'open' }]);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'Build a bench');
   assert.ok(await read("el('textarea').hidden && !el('input').hidden"));
-  await checkStage(null);
+  await checkIntro();
   await click('[data-do=point]');
   const canvas = await read('document.querySelector("canvas").getBoundingClientRect().toJSON()');
   for (const type of ['mousePressed', 'mouseReleased'])
@@ -768,7 +844,7 @@ try {
   await resumeInterview();
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS send states, Plus, Visuals, animation and effect previews, reduced motion, conversation history, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths, auto-save, pinned build review and interview resume',
+    'PASS send states, sidebar tools, Visuals, animation and effect previews, reduced motion, conversation history, Design edits, draft preservation, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths, auto-save, pinned build review and interview resume',
   );
 } finally {
   await tab.close();

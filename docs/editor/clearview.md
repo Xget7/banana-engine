@@ -14,7 +14,7 @@ The interview never starts construction or releases a job.
 **Visuals** shows [local engine captures](../../player/README.md#visual-previews) of four animations, four effects and four props.
 Search covers all three groups.
 A selection inserts its name at the cursor and leaves the draft unsent.
-The plus menu and sidebar offer **To-do** for the task board and **Import 3D** for the [Studio model importer](studio-models.md).
+The sidebar offers **To-do** for the task board and **Import 3D** for the [Studio model importer](studio-models.md).
 The arrow above the conversation shows or hides earlier messages without changing the draft.
 The latest question stays above the outlined reply field.
 **Context** reveals the background to the question.
@@ -23,31 +23,37 @@ Opening either closes the other and leaves the draft and game brief untouched.
 The two smaller arrows jump to the first or latest message in a long conversation.
 
 **Game Interviewer** reopens the interview.
-When a sketch contains several settled decisions, selecting one in chat limits the next edit to that decision.
-For example, a player starts with zero coins and sells carrots for five coins each.
-After selecting **Rewards**, the creator writes “Make that four coins”.
-The preview shows the new reward and its effect on **Progression**.
-A 20-coin sprinkler now takes five sales instead of four.
-**Apply changes** saves the affected sections together in this tab.
-**Discard** keeps the current idea.
-**Undo** restores the previous idea.
-**Edit idea** edits the whole brief locally.
-These controls work on the existing sketch without calling a model, starting jobs, changing the world or publishing.
+Chat holds prompts, interview questions and the conversation.
 Reloading the tab keeps the latest brief and clears the conversation, unsent text and undo history.
+
+## Design
+
+Once the brief has content, **Design** in the sidebar opens a dialog inside the editor.
+It stays available during builds.
+Early interview answers are read-only.
+In a settled sketch, selecting a decision opens it for editing in place.
+
+For a player starting with zero coins, changing **Rewards** from five coins per carrot to four immediately updates the **Progression** preview.
+A 20-coin sprinkler now takes five sales instead of four.
+**Save** updates the sketch in this tab.
+**Cancel** leaves it untouched and **Undo** restores the previous version after a save.
+The next interview prompt and **Export** use the same saved sketch.
+
+From **Design**, the creator can focus chat or open the selected decision in **To-do** as an unsaved task draft.
+Neither action sends a message.
+Design edits stay local and never call a model, start a job, change the world or publish.
 
 ## Workspace
 
-**Your first game** opens with an illustrated invitation in the sidebar.
+**New project** opens with an illustrated invitation in the sidebar.
 **Start in chat** focuses the composer and offers three ideas when the draft is empty.
 Choosing an idea fills the draft for editing.
 Only sending it starts the interview.
 Typing an original idea closes the suggestions.
 With the sidebar folded or the tutorial dismissed, **Ideas** opens the same choices in chat.
 
-**Your game so far** shows the current brief as the Interviewer asks about gameplay.
-An idea that already describes a playable moment can go straight to **Your game**.
-**Open build tools** focuses the build command without sending it.
-Opening the tools or dismissing the tutorial hides it for the rest of the tab.
+Dismissing the tutorial hides it for the rest of the tab.
+Opening the build tools focuses the build command without sending it.
 The Active list shows actual construction.
 Expanding Robots or displaying builds makes room for the work by hiding the tutorial.
 The Game Interviewer’s own status stays beside its portrait.
@@ -148,14 +154,15 @@ The default package directory contained fonts and no camera CoreScripts.
 With the [complete local packages](../contributing/testing.md#web-test-inputs) and cached relay responses, the same test passed single and paired placement.
 Verify the package source before changing camera or ray calculations.
 
-## 21 December 2026 | How does a reward change affect the first purchase?
+## 21 December 2026 | Why move design decisions out of chat?
 
-The [decision test](../../player/tests/decisions.mjs) used mouse clicks in the running editor with a simulated interview reply at 1280 px and offline input at 320 px.
-Cutting the carrot price from five coins to four raised the sales needed for a sprinkler from four to five.
-**Discard** and **Undo** preserved the other decisions.
-At 320 px the heading followed the list of changes, so we moved it above the list.
-This run tested one local calculation without a live model or a creator review.
-In the next trial, watch whether a creator notices the extra sale before applying the change.
+The creator found the separate selection, chat correction and review steps too complex.
+The [Design dialog](#design) puts the edit and its effect together and keeps the conversation clear.
+The [decision test](../../player/tests/decisions.mjs) checked the separate dialog with a simulated reply at 1280 px and offline input at 320 px.
+The sales count changed from four to five and the chat draft survived editing, undo and the unsaved task handoff.
+The [interview test](../../player/tests/interview.mjs) checked the next request against the saved decision without a live model.
+The local preview calculates from an existing sketch and cannot generate a full game plan.
+In the next trial, watch whether a creator finds **Design** and notices the extra sale before saving.
 
 ## 20 December 2026 | Can the first action teach the chat?
 

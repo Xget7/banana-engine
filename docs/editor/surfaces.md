@@ -5,8 +5,8 @@
 | Surface | First read | Second read | Supporting detail |
 | --- | --- | --- | --- |
 | Editor | World and centered prompt | Banana sidebar and game toolbar | Session profile and sound |
-| Game idea | First idea or current question | Answer field and conversation | Undo and edit |
-| [Game idea review](clearview.md#game-idea) | Selected decision | Changes to affected sections | Apply changes and Discard |
+| Chat | Prompt or interview question | Conversation | Context and Example |
+| [Design](clearview.md#design) | Game decisions | Inline edit and progression preview | Save, Cancel and Undo |
 | Job | Job name and state | Robots grouped by task | Job menu |
 | Robot | Role portrait and task state | Goal and open questions | Open card, Check logs and Teleport |
 | Game toolbar | Freeze Game and Export | Place or brief download | Drag grip |
@@ -30,7 +30,7 @@ Keep the profile in the footer.
 Use smaller text for the profile and status than for the robot’s name.
 Fold it at 920 px and below.
 Opening the drawer on a narrow screen hides the composer and game toolbar.
-When a saved brief opens, close the narrow drawer and focus the answer field.
+When the creator returns to chat, close the narrow drawer and focus the answer field.
 Keep long titles readable in details and let secondary controls collapse before shrinking text.
 
 ## Editor surfaces
@@ -44,27 +44,32 @@ Keep the first game title and chat action together below the illustration.
 The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
 When sending fails, keep the draft editable and separate the alert, field and toolbar by 12 px.
-Keep **Visuals** separate from the plus menu, which offers **To-do** and **Import 3D**.
+Use **Visuals** to insert a reference into the prompt.
+Keep **To-do** and **Import 3D** in the sidebar.
+Reserve chat for prompts, interview questions and the conversation.
 Keep this tab’s conversation directly above the prompt, at the same width.
 The centered arrow folds the rows.
 Arrows for the first and latest messages appear when the conversation overflows.
 Show the creator’s portrait and send time with each message.
-A marked build includes the surface name confirmed by the scene.
-Keep one activity row per local build and update it in place through review, replacement and removal.
 Show the Interviewer’s activity while a reply is pending.
 The current question stays beside the answer field.
 When a creator resumes an interview, remove the link token from the address bar before requesting the saved turn.
-Show the original message, send time and current brief without resending the idea.
+Show the original message and send time without resending the idea.
 The next reply waits for the creator’s answer.
 Use a small player portrait to enter free camera mode.
 Group each follow-up question and its description above the answer field.
 Let long answers scroll within the composer.
 
-Keep the selected decision and its preview in the Game Interviewer chat.
+Once the brief has content, keep **Design** in the sidebar through construction.
+Open the sketch in its own dialog inside the editor, like **To-do**.
+Show early answers as read-only text and make settled decisions editable in place.
+Update **Progression** as the creator types, before **Save** or **Cancel**.
 Show the sales needed for the first purchase only when the sketch establishes the starting balance, reward per sale and price.
-The local preview uses the existing sketch and cannot generate a full game plan.
-Opening the tools leaves the world unchanged.
+Offer a return to chat and a way to open the selected decision as an unsaved **To-do** task.
 
+Opening the build tools leaves the world unchanged.
+A marked build includes the surface name confirmed by the scene.
+Keep one activity row per local build and update it in place through review, replacement and removal.
 The [native card](../../player/worker-card.luau) shows each local prop plan above the builder’s helmet using a BillboardGui.
 It stays in the game as the camera moves.
 The title uses 15 units, the steps 13 and the estimate 12.

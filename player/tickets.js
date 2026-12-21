@@ -248,7 +248,7 @@ function liveDetail(t) {
       session.send(b.dataset.op, t.jobId);
     };
 }
-function edit(ticket, status = 0) {
+function edit(ticket, status = 0, draft = '') {
   editing = ticket;
   $('#ticket-id').textContent = ticket
     ? ticket.jobId
@@ -263,8 +263,8 @@ function edit(ticket, status = 0) {
     return;
   }
   const t = ticket || {
-    title: '',
-    description: '',
+    title: draft.length > 140 ? draft.slice(0, 139).trimEnd() + '…' : draft,
+    description: draft.length > 140 ? draft : '',
     checks: [],
     comments: [],
     status,
@@ -285,7 +285,7 @@ function edit(ticket, status = 0) {
      )
      .join('')}
   </select></label>
-  <details ${t.checks.length || t.comments.length ? 'open' : ''}><summary>Notes and steps</summary>
+  <details ${t.checks.length || t.comments.length || draft.length > 140 ? 'open' : ''}><summary>Notes and steps</summary>
    <textarea name="description" aria-label="Description" maxlength="4000" placeholder="What should it look like?">${esc(t.description)}</textarea>
    <div class="section"><strong>Steps</strong><button type="button" id="add-step">${icon('plus')}Add step</button></div>
    <div class="checks">${t.checks.map(checkRow).join('')}</div>
@@ -461,4 +461,4 @@ if (session?.questId) {
   const ticket = all().find((t) => t.id === session.questId);
   if (ticket) edit(ticket);
   else warn('Could not find that task in this browser.');
-}
+} else if (session?.draft) edit(null, 0, session.draft);

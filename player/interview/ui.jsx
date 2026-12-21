@@ -424,7 +424,7 @@ const starters = [
 
 const introKey = 'banana.first-game.v1';
 
-function FirstGame({ stage, brief, composer }) {
+function FirstGame({ composer }) {
   const [hidden, setHidden] = useState(() => {
     try {
       return !!sessionStorage.getItem(introKey);
@@ -440,39 +440,24 @@ function FirstGame({ stage, brief, composer }) {
       return;
     }
   }
-  useEffect(() => {
-    if (stage === 'build' && !hidden) dismiss();
-  }, [stage, hidden]);
-
-  if (hidden || stage === 'build') return null;
-  const opening = stage === 'idea';
-  const review = stage === 'brief';
+  if (hidden) return null;
   return (
-    <section className="first-game" data-stage={stage} aria-label="First game">
-      {opening && <img src="./first-game.png" alt="" draggable={false} />}
+    <section className="first-game" data-stage="idea" aria-label="New project">
+      <img src="./first-game.png" alt="" draggable={false} />
       <Action name="close" label="Dismiss tutorial" className="intro-dismiss" onClick={dismiss} />
-      <div className="intro-body" key={stage}>
-        <h2>
-          {!opening && <Icon name={review ? 'check' : 'spark'} />}
-          {opening ? 'Your first game' : review ? 'Your game' : 'Your game so far'}
-        </h2>
-        {!opening && brief && (
-          <p dir="auto" key={brief}>
-            {brief}
-          </p>
-        )}
+      <div className="intro-body">
+        <h2>New project</h2>
         <button type="button" data-do="interview" onClick={() => composer.current?.offerIdeas()}>
-          {opening ? 'Start in chat' : review ? 'Review in chat' : 'Continue in chat'}
-          {!opening && <Icon name="right" />}
+          Start in chat
         </button>
-        {opening && <Icon name="send" />}
+        <Icon name="send" />
       </div>
     </section>
   );
 }
 
 // The build controller owns live rows, job details, sound and placement.
-function ProjectRail({ player, brief, children, freeze, localWorld }) {
+function ProjectRail({ player, brief, children, freeze, localWorld, design, busy }) {
   const [frozen, setFrozen] = useState(false);
   const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
   const menu = useRef(null);
@@ -501,6 +486,18 @@ function ProjectRail({ player, brief, children, freeze, localWorld }) {
             <Workers />
           </section>
           <section className="project">
+            {brief && (
+              <button
+                type="button"
+                className="rail-link design-link"
+                aria-haspopup="dialog"
+                disabled={busy}
+                onClick={design}
+              >
+                <Icon name="edit" />
+                Design
+              </button>
+            )}
             <button type="button" className="rail-link tickets">
               <Icon name="tickets" />
               To-do
@@ -961,13 +958,13 @@ function Conversation({ turns, current, outgoing, player, expanded, flip }) {
                   {turn.jobs?.map((job) => (
                     <Activity key={job.slot} job={job} />
                   ))}
-                  {turn.response && turn.response !== current && (
+                  {turn.response?.reply && turn.response !== current && (
                     <article className="reply-message" aria-label="Game Interviewer">
                       <span className="chat-author">
                         <Robot />
                       </span>
                       <div>
-                        <p dir="auto">{turn.response.reply || turn.response.brief}</p>
+                        <p dir="auto">{turn.response.reply}</p>
                         {turn.response.description && <p dir="auto">{turn.response.description}</p>}
                       </div>
                     </article>
@@ -988,41 +985,167 @@ function Conversation({ turns, current, outgoing, player, expanded, flip }) {
   );
 }
 
-function Decisions({ plan, select }) {
+function Design({ card, close, change, undo, chat, build }) {
+  const dialog = useRef(null);
+  const field = useRef(null);
+  const [row, select] = useState(null);
+  const [value, setValue] = useState('');
+  const settled = card.move === 'sketch';
+  const plan = useMemo(() => sections(card.brief), [card]);
+  const dirty = !!row && value.trim() !== row.text;
+  const result = dirty ? revise(card.brief, row.id, value) : null;
+  const effect = result?.brief ? sections(result.brief).progression : plan.progression;
+  useLayoutEffect(() => {
+    dialog.current.showModal();
+  }, []);
+  useLayoutEffect(() => {
+    if (row) field.current.select();
+  }, [row]);
+  function done(next) {
+    dialog.current.close();
+    close();
+    next?.();
+  }
+  function task() {
+    const node = dialog.current;
+    done(() =>
+      node.dispatchEvent(new CustomEvent('banana-task-draft', { bubbles: true, detail: row.text })),
+    );
+  }
   return (
-    <div className="decisions">
-      {plan.rows.map((row) => (
-        <button type="button" key={row.id} onClick={() => select(row)}>
-          <strong>{row.label}</strong>
-          <span dir="auto">{row.text}</span>
+    <dialog
+      id="design-board"
+      ref={dialog}
+      aria-labelledby="design-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (row) select(null);
+        else done();
+      }}
+    >
+      <div className="design-titlebar">
+        <h2 id="design-title">Design</h2>
+        {!row && settled && undo && (
+          <button type="button" className="idea-undo" onClick={undo}>
+            Undo
+          </button>
+        )}
+        <button type="button" className="design-close" onClick={() => done()}>
+          Close
         </button>
-      ))}
-      {plan.progression && (
-        <div>
-          <strong>Progression</strong>
-          <span>
-            {plan.progression}{' '}
-            {/ventas?$/.test(plan.progression) ? 'para la primera compra' : 'to first purchase'}
-          </span>
+      </div>
+      {!settled ? (
+        <p className="design-summary" dir="auto">
+          {card.brief}
+        </p>
+      ) : (
+        <div className="decisions">
+          {plan.rows.map((item) =>
+            row === item ? (
+              <div className="design-editor" key={item.id}>
+                <strong>{row.label}</strong>
+                <div>
+                  <textarea
+                    aria-label={row.label}
+                    ref={field}
+                    dir="auto"
+                    rows={2}
+                    maxLength={2000}
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                  />
+                  {result?.brief && (
+                    <p className="design-preview">
+                      <del dir="auto">{row.text}</del>
+                      <ins dir="auto">{result.text}</ins>
+                    </p>
+                  )}
+                  {result?.error && value.trim() && <p role="alert">{result.error}</p>}
+                  {effect !== plan.progression && (
+                    <p className="design-effect" aria-live="polite">
+                      <strong>Progression</strong>{' '}
+                      {plan.progression && <del>{plan.progression}</del>}{' '}
+                      <ins>{effect || 'Unknown'}</ins>
+                    </p>
+                  )}
+                  <div className="design-edit-actions">
+                    {!dirty && (
+                      <button type="button" className="design-task" onClick={task}>
+                        New task
+                      </button>
+                    )}
+                    <button type="button" onClick={() => select(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="design-save"
+                      disabled={!result?.brief}
+                      onClick={() => {
+                        select(null);
+                        change(result.brief);
+                      }}
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <button
+                key={item.id}
+                type="button"
+                disabled={!!row}
+                onClick={() => {
+                  select(item);
+                  setValue(item.text);
+                }}
+              >
+                <strong>{item.label}</strong>
+                <span dir="auto">{item.text}</span>
+              </button>
+            ),
+          )}
+          {plan.progression && effect === plan.progression && (
+            <div>
+              <strong>Progression</strong>
+              <span>
+                {plan.progression}{' '}
+                {/ventas?$/.test(plan.progression) ? 'para la primera compra' : 'to first purchase'}
+              </span>
+            </div>
+          )}
         </div>
       )}
-    </div>
+      {!row && (
+        <div className="design-actions">
+          {chat && (
+            <button type="button" onClick={() => done(chat)}>
+              Ask Interviewer
+            </button>
+          )}
+          {build && (
+            <button type="button" className="build-tools" onClick={() => done(build)}>
+              Open build tools
+            </button>
+          )}
+        </div>
+      )}
+    </dialog>
   );
 }
 
-function Change({ label, before, after }) {
-  return (
-    <div>
-      <strong>{label}</strong>
-      <span>
-        {before && <del dir="auto">{before}</del>}
-        <ins dir="auto">{after || 'Unknown'}</ins>
-      </span>
-    </div>
-  );
-}
-
-function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, player }) {
+function Composer({
+  ref,
+  beforeOpen,
+  card,
+  setCard,
+  expanded,
+  setExpanded,
+  player,
+  busy,
+  setBusy,
+}) {
   const files = useMedia();
   const input = useRef(null),
     answer = useRef(null),
@@ -1037,57 +1160,29 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     return () => query.removeEventListener('change', resize);
   }, []);
   const popup = panelMode === 'activity' ? (compact ? null : 'history') : panelMode;
-  const [resumed, setResumed] = useState(null);
+  const [design, setDesign] = useState(false);
   const [turns, setTurns] = useState([]);
   const [outgoing, setOutgoing] = useState(null);
   const showingActivity = outgoing && popup === 'history';
   const [hasInput, setHasInput] = useState(false);
-  const [live, setLive] = useState(false),
-    [editing, setEditing] = useState(false);
-  const plan = useMemo(() => {
-    if (card?.move !== 'sketch') return null;
-    const result = sections(card.brief);
-    return result.rows.length > 1 ? result : null;
-  }, [card]);
-  const [selection, setSelection] = useState(null);
-  const proposal = selection?.proposal;
-  const discard = useRef(null);
+  const [live, setLive] = useState(null);
   const sendFailure = card ? 'Couldn’t send your answer.' : 'Couldn’t send your idea.';
   const resumeFailure = 'This interview is unavailable.';
-  const [issue, setIssue] = useState(''),
-    [busy, setBusy] = useState(false);
+  const [issue, setIssue] = useState('');
   const pending = useRef(null),
-    history = useRef([]),
-    draft = useRef('');
+    history = useRef([]);
   const active = expanded || !card;
-  const hidePrompt = active && !busy && (!!proposal || (!!plan && !live && !editing && !selection));
-  const asking = card?.move === 'ask' && !editing && !busy;
-  const status = busy ? 'Thinking…' : editing ? 'Edit idea' : 'Your game';
-  const placeholder = selection
-    ? 'Change ' + selection.label
-    : editing
-      ? 'Your idea'
-      : asking
-        ? 'Your answer'
-        : card
-          ? 'Change the idea'
-          : 'Your game idea';
-  const title = proposal
-    ? 'Review changes'
-    : selection
-      ? selection.label
-      : busy || editing
-        ? status
-        : card
-          ? card.reply || status
-          : 'What’s your game idea?';
+  const asking = card?.move === 'ask' && !busy;
+  const settled = card?.move === 'sketch';
+  const placeholder = asking ? 'Your answer' : card ? 'Ask the Interviewer' : 'Game idea';
+  const title = busy ? 'Thinking…' : card ? card.reply : 'What are we making?';
   const description = asking && card.description;
   const details = active && asking && (description || card.example);
   function syncSend() {
     const field = active ? answer.current : input.current;
     setHasInput(Boolean(field?.value.trim()));
   }
-  useLayoutEffect(syncSend, [active, busy, editing, card, selection]);
+  useLayoutEffect(syncSend, [active, busy, card]);
   useEffect(() => {
     if (!popup) return;
     function close(event) {
@@ -1095,7 +1190,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
         if (event.key !== 'Escape') return;
         (active ? answer : input).current.focus({ preventScroll: true });
       } else if (
-        event.target.closest('.chat-popover,.visuals,.chat-stack,.chat-plus,.idea-picker') ||
+        event.target.closest('.chat-popover,.visuals,.chat-stack,.idea-picker') ||
         (popup === 'history' && event.target.closest('#planner .prompt, #planner .builds'))
       )
         return;
@@ -1140,16 +1235,11 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
           : 'question';
 
   useLayoutEffect(() => {
-    if (active) {
-      const target = proposal
-        ? discard.current
-        : hidePrompt
-          ? panel.current.querySelector('.decisions button')
-          : answer.current;
-      target?.focus({ preventScroll: true });
+    if (active && !design) {
+      answer.current.focus({ preventScroll: true });
       for (const text of panel.current.children) text.scrollTop = 0;
     }
-  }, [active, card, editing, issue, busy, selection, hidePrompt, proposal]);
+  }, [active, card, issue, busy, design]);
 
   function leave(nextFocus = input) {
     pending.current?.abort();
@@ -1158,8 +1248,6 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     setOutgoing(null);
     setPopup(null);
     setExpanded(false);
-    setEditing(false);
-    setSelection(null);
     setIssue('');
     if (card || !busy) {
       answer.current.value = '';
@@ -1167,38 +1255,31 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     } else if (outgoing) {
       answer.current.value = outgoing.draft;
     }
-    draft.current = '';
     requestAnimationFrame(() => nextFocus.current?.focus({ preventScroll: true }));
   }
 
-  function show(next) {
+  function show(next, local = false) {
     setPopup(null);
-    setExpanded(true);
+    if (!local) {
+      setExpanded(true);
+      answer.current.value = '';
+    }
     setCard(next);
-    setEditing(false);
-    setSelection(null);
-    answer.current.value = '';
     const stored = remember(next);
     setIssue(stored ? '' : 'Storage unavailable. Changes last until reload.');
     return stored;
   }
 
-  function update(next) {
+  function update(next, local) {
     history.current.push(card);
     if (history.current.length > 20) history.current.shift();
-    return show(next);
-  }
-
-  function saveLocalIdea(message, sentAt) {
-    if (message.length > 2000) return setIssue('Your idea is limited to 2,000 characters.');
-    logTurn({ message, sentAt });
-    if (update(asSketch(message)) && !live && sections(message).rows.length < 2) leave();
+    return show(next, local);
   }
 
   function openLocalIdea() {
-    if (plan && !answer.current.value.trim()) return;
-    setEditing(true);
-    answer.current.value ||= card?.brief || '';
+    input.current.value = answer.current.value;
+    leave();
+    if (card?.brief) setDesign(true);
   }
 
   async function send(data) {
@@ -1214,7 +1295,13 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
       if (data.action === 'reply' && !card && !live) {
         const availability = await request({ action: 'open' }, signal);
         if (pending.current !== current) return;
-        if (availability.live === false) return saveLocalIdea(data.message, sentAt);
+        if (availability.live === false) {
+          setLive(false);
+          if (data.message.length > 2000) return setIssue('Ideas are limited to 2,000 characters.');
+          logTurn({ message: data.message, sentAt });
+          if (update(asSketch(data.message))) leave();
+          return;
+        }
         if (availability.live !== true) throw Error('Invalid interview status');
         setLive(true);
       }
@@ -1240,7 +1327,6 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
           throw Error('Invalid interview');
         logTurn({ message, sentAt, response: reply });
         setLive(true);
-        setResumed(reply);
         show(reply);
         setPopup('history');
       } else if (data.action === 'open') {
@@ -1284,40 +1370,11 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     if (card?.brief) update(asSketch(card.brief));
     else leave();
   }
-  function select(row) {
-    draft.current = answer.current.value;
-    answer.current.value = '';
-    setIssue('');
-    setSelection(row);
-  }
-  function finishChange(apply) {
-    if (apply) {
-      logTurn({ message: selection.label + ' - ' + proposal.text, sentAt: Date.now() });
-      update(asSketch(proposal.brief));
-    } else {
-      setIssue('');
-      setSelection(null);
-    }
-    answer.current.value = draft.current;
-    draft.current = '';
-  }
   function submit() {
-    if (pending.current || proposal || hidePrompt) return;
+    if (pending.current || design) return;
     const message = answer.current.value.trim();
     if (!message) return answer.current.focus();
-    if (!editing && /^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i.test(message))
-      return selection ? finishChange(false) : leave();
-    if (selection) {
-      const result = revise(card.brief, selection.id, message);
-      if (result.error) return setIssue(result.error);
-      setIssue('');
-      setSelection({
-        ...selection,
-        proposal: { ...result, progression: sections(result.brief).progression },
-      });
-      return;
-    }
-    if (editing) return saveLocalIdea(message, Date.now());
+    if (/^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i.test(message)) return leave();
     if (/^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
     const previous = card && { brief: card.brief, move: card.move, reply: card.reply };
     send({ action: 'reply', previous, message });
@@ -1335,7 +1392,13 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     },
     build,
     submit,
-    leave: () => (selection ? finishChange(false) : leave()),
+    leave,
+    design() {
+      if (!pending.current && card?.brief) {
+        setPopup(null);
+        setDesign(true);
+      }
+    },
     open,
     offerIdeas() {
       if (!card && !busy && !answer.current.value.trim()) setPopup('ideas');
@@ -1353,13 +1416,17 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
   }
   function undo() {
     if (!history.current.length) return;
-    show(history.current.pop());
+    const previous = history.current.pop();
+    if (previous?.move !== 'sketch') setDesign(false);
+    show(previous, design && previous?.move === 'sketch');
   }
-  function edit() {
-    if (!editing) draft.current = answer.current.value;
-    setEditing(!editing);
-    setIssue('');
-    answer.current.value = editing ? draft.current : card.brief;
+  function focusChat() {
+    document.querySelector('#planner .interviewer').click();
+  }
+  function focusBuild() {
+    const toggle = document.querySelector('#planner [data-do=toggle]');
+    if (compact && toggle.ariaExpanded === 'true') toggle.click();
+    leave();
   }
   function onKeyDown(event) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -1369,275 +1436,199 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
   }
 
   return (
-    <form
-      data-interview={phase}
-      data-opening={!card && !busy && !issue}
-      aria-label={active ? 'Game interview' : 'Build'}
-      className={active ? 'interviewing' : ''}
-    >
-      <CameraBadge />
-      <Conversation
-        turns={turns}
-        player={player}
-        outgoing={outgoing}
-        current={active && !editing && !busy ? card : null}
-        expanded={popup === 'history'}
-        flip={flip}
-      />
-      <output aria-live="polite" />
-      <section className="idea-card" aria-label="Game idea" hidden={!active || !!showingActivity}>
-        <div ref={panel} className="idea-copy" aria-live="polite">
-          <h2 className="idea-heading" hidden={!card && !!issue}>
-            <button type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home">
-              {title}
-            </button>
-          </h2>
-          {details && (
-            <div className="idea-details" key={card.reply}>
-              {description && (
-                <details name="interview-detail" className="idea-context">
-                  <summary>
-                    Context <Icon name="right" />
-                  </summary>
-                  <p className="idea-description" dir="auto">
-                    {description}
-                  </p>
-                </details>
-              )}
-              {card.example && (
-                <details name="interview-detail" className="idea-example">
-                  <summary>
-                    <Icon name="spark" /> Example <Icon name="right" />
-                  </summary>
-                  <p dir="auto">{card.example}</p>
-                </details>
-              )}
-            </div>
-          )}
-          {proposal ? (
-            <>
-              <div className="decisions">
-                <Change label={selection.label} before={selection.text} after={proposal.text} />
-                {proposal.progression !== plan.progression && (
-                  <Change
-                    label="Progression"
-                    before={plan.progression}
-                    after={proposal.progression}
-                  />
+    <>
+      <form
+        data-interview={phase}
+        data-opening={!card && !busy && !issue}
+        aria-label={active ? 'Game interview' : 'Build'}
+        className={active ? 'interviewing' : ''}
+      >
+        <CameraBadge />
+        <Conversation
+          turns={turns}
+          player={player}
+          outgoing={outgoing}
+          current={active && !busy ? card : null}
+          expanded={popup === 'history'}
+          flip={flip}
+        />
+        <output aria-live="polite" />
+        <section
+          className="idea-card"
+          aria-label="Game idea"
+          hidden={!active || !!showingActivity || (settled && !busy && !issue)}
+        >
+          <div ref={panel} className="idea-copy" aria-live="polite">
+            <h2 className="idea-heading" hidden={!title || (!card && !!issue)}>
+              <button type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home">
+                {title}
+              </button>
+            </h2>
+            {details && (
+              <div className="idea-details" key={card.reply}>
+                {description && (
+                  <details name="interview-detail" className="idea-context">
+                    <summary>
+                      Context <Icon name="right" />
+                    </summary>
+                    <p className="idea-description" dir="auto">
+                      {description}
+                    </p>
+                  </details>
+                )}
+                {card.example && (
+                  <details name="interview-detail" className="idea-example">
+                    <summary>
+                      <Icon name="spark" /> Example <Icon name="right" />
+                    </summary>
+                    <p dir="auto">{card.example}</p>
+                  </details>
                 )}
               </div>
-              <div className="decision-actions">
-                <button type="button" ref={discard} onClick={() => finishChange(false)}>
-                  Discard
-                </button>
-                <button type="button" onClick={() => finishChange(true)}>
-                  Apply changes
-                </button>
-              </div>
-            </>
-          ) : selection ? (
-            <p className="idea-brief" dir="auto">
-              {selection.text}
-            </p>
-          ) : plan && !editing && !busy ? (
-            <Decisions plan={plan} select={select} />
-          ) : (
-            (!details || card === resumed) &&
-            !editing &&
-            !busy &&
-            card?.brief && (
-              <p className="idea-brief" dir="auto">
-                {card.brief}
-              </p>
-            )
-          )}
-          {active && phase === 'brief' && !selection && !editing && !hasInput && (
-            <button type="button" className="build-tools" onClick={() => leave(input)}>
-              Open build tools <Icon name="right" />
-            </button>
-          )}
-          {issue && (
-            <p role="alert">
-              <Icon name="alert" />
-              {issue}
-            </p>
-          )}
-        </div>
-        <div className="idea-actions">
-          {!selection && !busy && !editing && history.current.length > 0 && (
-            <Action className="idea-undo" name="undo" label="Undo" onClick={undo} />
-          )}
-          {selection && !proposal && (
-            <button type="button" onClick={() => finishChange(false)}>
-              Cancel
-            </button>
-          )}
-          {!selection &&
-            card?.brief &&
-            !busy &&
-            (live || plan) &&
-            (editing ? (
-              <button type="button" className="idea-edit" onClick={edit}>
-                Cancel
-              </button>
-            ) : (
-              <Action className="idea-edit" name="edit" label="Edit idea" onClick={edit} />
-            ))}
-          {!selection && (card || busy) && !showingActivity && (
-            <Action
-              name="close"
-              className="idea-close"
-              label={busy ? 'Cancel' : 'Close'}
-              onClick={() => leave()}
-            />
-          )}
-        </div>
-      </section>
-      <div className="composer-controls">
-        <div className="prompt" hidden={hidePrompt}>
-          <button type="button" className="emblem" aria-label="Move command bar">
-            <Icon name="grip" />
-          </button>
-          <input
-            ref={input}
-            onInput={syncSend}
-            hidden={active}
-            aria-label="Build command"
-            placeholder="Build command"
-            maxLength={6000}
-            autoComplete="off"
-          />
-          <textarea
-            ref={answer}
-            onInput={() => {
-              if (popup === 'ideas') setPopup(null);
-              if (selection || issue === sendFailure || issue === resumeFailure) setIssue('');
-              syncSend();
-            }}
-            hidden={!active}
-            rows={1}
-            maxLength={editing || selection ? 2000 : 6000}
-            readOnly={busy}
-            placeholder={busy ? (showingActivity ? placeholder : '') : !card ? title : placeholder}
-            aria-label={placeholder}
-            onKeyDown={onKeyDown}
-          />
-          <button
-            type="submit"
-            className="go"
-            hidden={!!showingActivity}
-            disabled={!hasInput || busy || reviewing}
-            aria-label={
-              !active
-                ? 'Review build plan'
-                : selection
-                  ? 'Review changes'
-                  : editing
-                    ? 'Save changes'
-                    : asking
-                      ? 'Send answer'
-                      : 'Send idea'
-            }
-          >
-            <Icon name={editing ? 'check' : 'send'} />
-          </button>
-          {showingActivity && (
-            <Action name="close" className="idea-close" label="Cancel" onClick={() => leave()} />
-          )}
-        </div>
-        <div className="chat-drag" hidden={!active || !!card || busy}>
-          <button
-            type="button"
-            className="chat-plus"
-            aria-label="Add"
-            aria-expanded={popup === 'add'}
-            onClick={() => flip('add')}
-          >
-            <Icon name={popup === 'add' ? 'close' : 'plus'} />
-          </button>
-          {popup === 'add' && (
-            <section className="add-menu chat-popover" aria-label="Add">
-              <button type="button" data-do="models" onClick={() => setPopup(null)}>
-                <Icon name="models" />
-                Import 3D
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPopup(null);
-                  document.querySelector('#planner .tickets').click();
-                }}
-              >
-                <Icon name="tickets" />
-                To-do
-              </button>
-            </section>
-          )}
-          <button
-            type="button"
-            className="visuals"
-            aria-expanded={popup === 'visuals'}
-            onClick={() => flip('visuals')}
-          >
-            {files.has('visuals/wave.webp') && (
-              <span aria-hidden="true">
-                {['tree', 'portal', 'wave'].map((kind) => (
-                  <Preview key={kind} kind={kind} files={files} still />
-                ))}
-              </span>
             )}
-            Visuals
-          </button>
-          {!hasInput && (
+            {issue && (
+              <p role="alert">
+                <Icon name="alert" />
+                {issue}
+              </p>
+            )}
+          </div>
+          <div className="idea-actions">
+            {!settled && !busy && history.current.length > 0 && (
+              <Action className="idea-undo" name="undo" label="Undo" onClick={undo} />
+            )}
+            {(card || busy) && !showingActivity && (
+              <Action
+                name="close"
+                className="idea-close"
+                label={busy ? 'Cancel' : 'Close'}
+                onClick={() => leave()}
+              />
+            )}
+          </div>
+        </section>
+        <div className="composer-controls">
+          <div className="prompt">
+            <button type="button" className="emblem" aria-label="Move command bar">
+              <Icon name="grip" />
+            </button>
+            <input
+              ref={input}
+              onInput={syncSend}
+              hidden={active}
+              aria-label="Build command"
+              placeholder="Build command"
+              maxLength={6000}
+              autoComplete="off"
+            />
+            <textarea
+              ref={answer}
+              onInput={() => {
+                if (popup === 'ideas') setPopup(null);
+                if (issue === sendFailure || issue === resumeFailure) setIssue('');
+                syncSend();
+              }}
+              hidden={!active}
+              rows={1}
+              maxLength={6000}
+              readOnly={busy}
+              placeholder={
+                busy ? (showingActivity ? placeholder : '') : !card ? title : placeholder
+              }
+              aria-label={placeholder}
+              onKeyDown={onKeyDown}
+            />
+            <button
+              type="submit"
+              className="go"
+              hidden={!!showingActivity}
+              disabled={!hasInput || busy || reviewing}
+              aria-label={!active ? 'Review build plan' : card ? 'Send answer' : 'Send idea'}
+            >
+              <Icon name="send" />
+            </button>
+            {showingActivity && (
+              <Action name="close" className="idea-close" label="Cancel" onClick={() => leave()} />
+            )}
+          </div>
+          <div className="chat-drag" hidden={!active || !!card || busy}>
             <button
               type="button"
-              className="idea-picker"
-              aria-expanded={popup === 'ideas'}
-              onClick={() => {
-                flip('ideas');
-                answer.current.focus({ preventScroll: true });
-              }}
+              className="visuals"
+              aria-expanded={popup === 'visuals'}
+              onClick={() => flip('visuals')}
             >
-              <Icon name={popup === 'ideas' ? 'close' : 'spark'} /> Ideas
+              <Icon name={popup === 'visuals' ? 'close' : 'plus'} />
+              {files.has('visuals/wave.webp') && (
+                <span aria-hidden="true">
+                  {['tree', 'portal', 'wave'].map((kind) => (
+                    <Preview key={kind} kind={kind} files={files} still />
+                  ))}
+                </span>
+              )}
+              Visuals
             </button>
-          )}
-          {popup === 'ideas' && (
-            <section className="starters chat-popover" aria-label="Starter ideas">
-              {starters.map(([icon, label, idea]) => (
-                <button type="button" key={label} onClick={() => insertStarter(idea)}>
-                  <Icon name={icon} />
-                  {label}
-                </button>
-              ))}
-            </section>
-          )}
-          <button type="button" className="chat-grip" aria-label="Move interview">
-            <Icon name="grip" />
-          </button>
-          {popup === 'visuals' && <Visuals files={files} answer={answer} dismiss={setPopup} />}
+            {!hasInput && (
+              <button
+                type="button"
+                className="idea-picker"
+                aria-expanded={popup === 'ideas'}
+                onClick={() => {
+                  flip('ideas');
+                  answer.current.focus({ preventScroll: true });
+                }}
+              >
+                <Icon name={popup === 'ideas' ? 'close' : 'spark'} /> Ideas
+              </button>
+            )}
+            {popup === 'ideas' && (
+              <section className="starters chat-popover" aria-label="Starter ideas">
+                {starters.map(([icon, label, idea]) => (
+                  <button type="button" key={label} onClick={() => insertStarter(idea)}>
+                    <Icon name={icon} />
+                    {label}
+                  </button>
+                ))}
+              </section>
+            )}
+            <button type="button" className="chat-grip" aria-label="Move interview">
+              <Icon name="grip" />
+            </button>
+            {popup === 'visuals' && <Visuals files={files} answer={answer} dismiss={setPopup} />}
+          </div>
+          <div className="sites" hidden>
+            <span role="status" />
+            <button type="button" data-do="clear">
+              Clear
+            </button>
+          </div>
+          <div className="tools">
+            <Placement />
+            <button
+              type="button"
+              data-do="menu"
+              aria-label="Builds"
+              title="Builds"
+              aria-expanded="false"
+            >
+              <Icon name="plus" />
+            </button>
+            <Action className="immerse" name="expand" label="Hide editor (F8)" />
+          </div>
         </div>
-        <div className="sites" hidden>
-          <span role="status" />
-          <button type="button" data-do="clear">
-            Clear
-          </button>
-        </div>
-        <div className="tools">
-          <Placement />
-          <button
-            type="button"
-            data-do="menu"
-            aria-label="Builds"
-            title="Builds"
-            aria-expanded="false"
-          >
-            <Icon name="plus" />
-          </button>
-          <Action className="immerse" name="expand" label="Hide editor (F8)" />
-        </div>
-      </div>
-      <div className="options" hidden />
-    </form>
+        <div className="options" hidden />
+      </form>
+      {design && card?.brief && (
+        <Design
+          card={card}
+          close={() => setDesign(false)}
+          change={(text) => update(asSketch(text), true)}
+          undo={history.current.at(-1) ? undo : null}
+          chat={live === false ? null : focusChat}
+          build={settled && active && !hasInput ? focusBuild : null}
+        />
+      )}
+    </>
   );
 }
 
@@ -1646,14 +1637,23 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
   useImperativeHandle(player, () => setIdentity, []);
   const [card, setCard] = useState(saved);
   const [expanded, setExpanded] = useState(false);
-  const stage = !card ? 'idea' : card.move !== 'sketch' ? 'define' : expanded ? 'brief' : 'build';
+  const [busy, setBusy] = useState(false);
   return (
     <>
-      <ProjectRail player={identity} brief={card?.brief} freeze={freeze} localWorld={localWorld}>
-        <FirstGame stage={stage} brief={card?.brief} composer={composer} />
+      <ProjectRail
+        player={identity}
+        brief={card?.brief}
+        freeze={freeze}
+        localWorld={localWorld}
+        busy={busy}
+        design={() => composer.current.design()}
+      >
+        {!card && <FirstGame composer={composer} />}
       </ProjectRail>
       <Composer
         ref={composer}
+        busy={busy}
+        setBusy={setBusy}
         player={identity}
         beforeOpen={beforeOpen}
         card={card}
