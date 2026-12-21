@@ -3,10 +3,17 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openTab, wait } from '../../web/tab.mjs';
+import { confirmBuild, reviewBuild, watchWorkerCard } from './build-plan.mjs';
 
 const tab = await openTab({
-  env: { ADDON: '../player', WORLD: resolve('baseplate.rbxlx'), RELAY_REPLAY: '1' },
+  env: {
+    WORKER_CARD_TEST: '1',
+    ADDON: '../player',
+    WORLD: resolve('baseplate.rbxlx'),
+    RELAY_REPLAY: '1',
+  },
   early: [
+    watchWorkerCard,
     `
  const nativeFetch=window.fetch;
  window.requests=[];
@@ -15,6 +22,16 @@ const tab = await openTab({
    const request=JSON.parse(opts.body);
    requests.push(request);
    if(request.action==='open')return Response.json({live:!window.manual});
+   if(request.action==='resume'){
+     window.resumeMethod=opts.method;
+     window.sentAt=request.token==='0'.repeat(32)?'invalid':Date.now()-120000;
+     return Response.json({
+       message:'A garden race',sentAt,
+       response:{move:'ask',brief:'Race through a garden.',reply:'Where is the finish line?',
+         description:'The finish line sets the destination for every racer.'}
+     });
+   }
+   if(request.message==='By the pond')return Response.json({move:'sketch',brief:'Race through a garden to the pond.',reply:''});
    if(request.message==='wait'){
      return new Promise(resolve=>{window.release=()=>resolve(Response.json({move:'sketch',brief:'late',reply:''}))});
    }
@@ -30,6 +47,7 @@ const tab = await openTab({
 const { read, until, send } = tab;
 const click = (s) => read('el(' + JSON.stringify(s) + ').click()');
 async function checkStage(expected, brief) {
+  assert.doesNotMatch(await read("document.querySelector('#planner').innerText"), /\bbrief\b/i);
   if (expected === null) assert.equal(await read("el('.first-game')"), null);
   else assert.equal(await read("el('aside .first-game')?.dataset.stage"), expected);
   if (brief) {
@@ -207,6 +225,60 @@ const turn = async (message) => {
   await click('.go');
   await until("!el('textarea').readOnly", 'interview response');
 };
+async function resumeInterview() {
+  const unavailable = '0'.repeat(32);
+  const token = '0123456789abcdef0123456789abcdef';
+  await read(`sessionStorage.removeItem('banana.game-brief.v1');
+    history.replaceState(null,'','#interview=${unavailable}')`);
+  await send('Page.reload');
+  await until(
+    "window.el && el('form')?.dataset.interview==='error'",
+    'reject an invalid timestamp',
+  );
+  await tab.playable();
+  assert.deepEqual(await read('requests'), [{ action: 'resume', token: unavailable }]);
+  assert.equal(
+    await read("el('.idea-copy [role=alert]').innerText"),
+    'This interview is unavailable.',
+  );
+  assert.equal(await read("el('.chat-history,.idea-brief')"), null);
+  assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), null);
+  await draft('A new game');
+  await canSend();
+  assert.equal(await read("el('form').dataset.interview"), 'idea');
+  await read(`history.replaceState(null,'','#interview=${token}')`);
+  await send('Page.reload');
+  await until(
+    "window.el && el('form')?.dataset.interview==='question'",
+    'resume the original question',
+  );
+  await tab.playable();
+  assert.equal(await read('location.hash'), '');
+  assert.equal(await read('resumeMethod'), 'POST');
+  assert.deepEqual(await read('requests'), [{ action: 'resume', token }]);
+  await chatLayout();
+  assert.equal(await read("el('.creator-message p').innerText"), 'A garden race');
+  assert(await read("Date.parse(el('.creator-message time').dateTime)===sentAt"));
+  assert.equal(await read("el('.idea-heading').innerText"), 'Where is the finish line?');
+  assert.equal(await read("el('.idea-brief').innerText"), 'Race through a garden.');
+  assert.equal(await read("el('.reply-message')"), null);
+  await turn('By the pond');
+  await until("el('form').dataset.interview==='brief'", 'answer the resumed question');
+  assert.deepEqual(await read('requests'), [
+    { action: 'resume', token },
+    {
+      action: 'reply',
+      previous: {
+        move: 'ask',
+        brief: 'Race through a garden.',
+        reply: 'Where is the finish line?',
+      },
+      message: 'By the pond',
+    },
+  ]);
+  assert.equal(await read("el('.idea-brief').innerText"), 'Race through a garden to the pond.');
+  assert.equal(await read("el('.roster').childElementCount"), 0);
+}
 try {
   await tab.playable();
   assert.equal(await read('requests.length'), 0);
@@ -440,7 +512,7 @@ try {
   assert.equal(await read("el('.idea-skip, .idea-keep')"), null);
   assert.deepEqual(
     await read("Array.from(el('.idea-actions').children,b=>b.getAttribute('aria-label'))"),
-    ['Undo', 'Edit brief', 'Close'],
+    ['Undo', 'Edit idea', 'Close'],
   );
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A park <img src=x>');
   assert.equal(await read("el('.idea-details [open]')"), null);
@@ -506,7 +578,7 @@ try {
   assert.equal(await read('requests.length'), 1);
   await turn('skip');
   await checkStage('brief');
-  assert.equal(await read("el('.idea-heading').textContent"), 'Game brief');
+  assert.equal(await read("el('.idea-heading').textContent"), 'Your game');
   assert.equal(await read("el('.idea-description')"), null);
   assert.equal(await read("el('.idea-example')"), null);
   assert.equal(await read("el('.idea-brief img')"), null);
@@ -525,6 +597,8 @@ try {
   assert.equal(await read("el('.idea-brief').textContent"), 'Build a bench');
   await checkStage('brief');
   await click('.idea-edit');
+  assert.equal(await read("el('textarea').placeholder"), 'Your idea');
+  assert.equal(await read("el('.go').getAttribute('aria-label')"), 'Save changes');
   await turn('A shared park');
   assert.equal(await read('requests.length'), 2);
   await turn('fail');
@@ -538,7 +612,7 @@ try {
   await until("typeof window.release==='function'", 'follow-up request');
   await click('.idea-close');
   await read('release()');
-  await click('.idea-toggle');
+  await click('.interviewer[data-do=interview]');
   await until("!el('textarea').readOnly", 'resume');
   assert.equal(await read("el('.idea-brief').textContent"), 'A shared park');
   assert.equal(await read("el('.idea-new')"), null);
@@ -628,17 +702,20 @@ try {
   await canSend();
   await click('.go');
   await until("el('textarea').value==='A mall obby' && !el('textarea').readOnly", 'unsent idea');
-  assert.equal(await read("el('.idea-heading').textContent"), 'Game brief');
+  assert.equal(await read("el('.idea-heading').textContent"), 'Your game');
   await checkStage(null);
   assert.deepEqual(await read('requests.at(-1)'), { action: 'open' });
   await click('.idea-close');
   await send('Page.reload', {});
-  await until("window.el && el('.idea-toggle')?.textContent==='Game brief'", 'brief after reload');
+  await until(
+    "window.el && el('form')?.getAttribute('aria-label')==='Build'",
+    'saved idea after reload',
+  );
   await tab.playable();
   await checkStage(null);
   assert(await read("!el('.lift') || el('.lift').disabled"));
   await read('window.manual=true');
-  await click('.idea-toggle');
+  await click('.interviewer[data-do=interview]');
   await until("el('textarea').value==='A shared park'", 'manual editor');
   await checkStage(null);
   await turn('Edited locally');
@@ -672,8 +749,11 @@ try {
     mobile: false,
   });
   await until("document.querySelector('#planner').classList.contains('folded')", 'narrow build');
-  await draft('Plant a tree');
-  await click('.go');
+  await reviewBuild(tab, 'Plant a tree', ['tree'], true);
+  await confirmBuild(tab);
+  await until("!!el('.roster .building')", 'the confirmed build starts');
+  assert.equal(await read("el('.lift').ariaExpanded"), 'false');
+  await click('.lift');
   await until("!!el('.build-message')", 'show the confirmed build');
   await chatLayout();
   assert.deepEqual(
@@ -685,9 +765,10 @@ try {
     ],
   );
   assert.deepEqual(await read('requests'), [{ action: 'open' }]);
+  await resumeInterview();
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS send states, Plus, Visuals, animation and effect previews, reduced motion, conversation history, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths and auto-save',
+    'PASS send states, Plus, Visuals, animation and effect previews, reduced motion, conversation history, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths, auto-save, pinned build review and interview resume',
   );
 } finally {
   await tab.close();

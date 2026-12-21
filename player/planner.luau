@@ -4,6 +4,35 @@ local http = game:GetService("HttpService")
 local commands = Instance.new("BindableEvent")
 commands.Name = "CityPlanner"
 commands.Parent = game:GetService("ServerStorage")
+local card = Instance.new("StringValue")
+card.Name = "CityWorkerCard"
+card.Value = ""
+card.Parent = game:GetService("ReplicatedStorage")
+local shownWorker, cardSerial = nil, 0
+local function hideCard()
+  shownWorker = nil
+  card.Value = ""
+end
+local function showCard(item, turn, slot, count, point)
+  if not item.worker or item.worker.model.Parent ~= workspace then
+    return
+  end
+  shownWorker = item.worker
+  cardSerial += 1
+  card.Value = http:JSONEncode({
+    serial = cardSerial,
+    model = shownWorker.model.Name,
+    kind = item.kind,
+    turn = turn,
+    slot = slot,
+    count = count,
+    point = point,
+    credits = 0,
+    id = item.id or 0,
+    duration = item.duration,
+    checked = item.checked,
+  })
+end
 local V, CF, rgb = Vector3.new, CFrame.new, Color3.fromRGB
 local ink, cyan = rgb(30, 39, 57), rgb(115, 248, 255)
 local gold, wood = rgb(255, 173, 48), rgb(178, 104, 55)
@@ -96,6 +125,7 @@ function recipes.path(step, make)
 end
 local function report(j)
   local position = j.site.Position
+  local top = j.worker and j.worker.top
   send({
     id = j.id,
     quest = j.quest,
@@ -104,11 +134,35 @@ local function report(j)
     target = j.target,
     kind = j.kind,
     site = { position.X, position.Y, position.Z },
+    anchor = top and { top.X, top.Y, top.Z },
+    duration = j.duration,
     status = j.status,
     step = j.step,
     paused = j.paused,
     checked = j.checked,
   })
+end
+local function verify(j)
+  local parts = j.model:GetChildren()
+  local seen, expected = 0, 0
+  for step = 1, 4 do
+    recipes[j.kind](step, function(name, x, y, z, w, h, d)
+      expected += 1
+      for i, part in parts do
+        if
+          part.Name == name
+          and part:IsA("BasePart")
+          and (part.Size - V(w, h, d)).Magnitude < 0.01
+          and (part.Position - (j.site * CF(x, y, z)).Position).Magnitude < 0.05
+        then
+          table.remove(parts, i)
+          seen += 1
+          break
+        end
+      end
+    end, true)
+  end
+  return seen == expected and #parts == 0
 end
 -- Use the same dimensions as the final parts, with no queries, collisions or light sources.
 local tweens = game:GetService("TweenService")
@@ -116,6 +170,57 @@ local function ease(part, duration, goal, delay)
   local info =
     TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, delay or 0)
   tweens:Create(part, info, goal):Play()
+end
+local yellow, shell, steel = rgb(255, 213, 24), rgb(246, 247, 235), rgb(85, 106, 130)
+local function builder(turn, slot, frame, site)
+  local model = folder("Builder" .. turn .. "_" .. slot)
+  local function piece(name, x, y, z, w, h, d, color, glow)
+    return block(model, name, V(w, h, d), frame * CF(x, y, z), color, glow)
+  end
+  local hand = frame.RightVector:Dot(site.Position - frame.Position) > 0 and 1 or -1
+  piece("Chassis", 0, 1.01, 0, 1.14, 1, 0.84, ink)
+  piece("Vest", 0, 1.16, 0, 1.26, 0.72, 0.93, gold)
+  piece("Reflector", 0, 1.01, 0, 1.28, 0.13, 0.95, shell)
+  piece("Head", 0, 2.12, 0, 1.88, 1.1, 1.3, shell)
+  piece("Visor", 0, 2.14, -0.67, 1.64, 0.8, 0.16, ink)
+  piece("Brim", 0, 2.73, -0.12, 2.18, 0.16, 1.77, yellow)
+  piece("Helmet", 0, 2.94, 0, 1.91, 0.34, 1.48, yellow)
+  local crest = piece("Crest", 0, 3.09, 0, 0.38, 0.22, 1.5, yellow)
+  for _, s in { -1, 1 } do
+    piece("Boot", s * 0.39, 0.2, -0.1, 0.63, 0.4, 0.94, ink)
+    piece("Shin", s * 0.39, 0.46, 0, 0.43, 0.28, 0.55, steel)
+    piece("Shoulder", s * 0.89, 1.31, 0, 0.48, 0.49, 0.65, shell)
+    piece("Ear", s, 2.1, 0, 0.2, 0.52, 0.52, gold)
+    piece("Eye", s * 0.36, 2.16, -0.76, 0.19, 0.37, 0.06, cyan, true)
+  end
+  piece("Arm", -hand * 0.93, 0.94, 0, 0.31, 0.55, 0.41, steel)
+  piece("Glove", -hand * 0.93, 0.7, -0.06, 0.48, 0.41, 0.54, ink)
+  local wrist = frame * CF(hand * 0.99, 1.32, 0)
+  local hammer = {
+    piece("Arm", hand * 0.99, 1.26, -0.41, 0.32, 0.36, 0.64, steel),
+    piece("Glove", hand * 0.99, 1.26, -0.8, 0.47, 0.46, 0.47, ink),
+    piece("Grip", hand * 0.99, 1.46, -0.82, 0.16, 0.99, 0.16, wood),
+    piece("Hammer", hand * 0.99, 2, -0.91, 0.36, 0.32, 0.69, steel),
+    piece("HammerFace", hand * 0.99, 2, -1.29, 0.38, 0.34, 0.1, yellow),
+  }
+  local function strike()
+    local swing = wrist * CFrame.Angles(-0.84, 0, 0)
+    local info = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In, 0, true)
+    for _, part in hammer do
+      local target = swing * wrist:ToObjectSpace(part.CFrame)
+      tweens:Create(part, info, { CFrame = target }):Play()
+    end
+  end
+  return { model = model, top = crest.Position + V(0, crest.Size.Y / 2, 0), strike = strike }
+end
+local function releaseWorker(item)
+  if item.worker then
+    if shownWorker == item.worker then
+      hideCard()
+    end
+    item.worker.model:Destroy()
+    item.worker = nil
+  end
 end
 local function blueprint(j)
   j.preview = folder("Blueprint" .. j.id)
@@ -145,6 +250,9 @@ end
 local settleTime = 0.28
 local function advance(j)
   j.step += 1
+  if j.worker then
+    j.worker.strike()
+  end
   j.layers[j.step]:Destroy()
   recipes[j.kind](j.step, function(name, x, y, z, w, h, d, color, glow)
     local final = j.site * CF(x, y, z)
@@ -164,12 +272,43 @@ local function advance(j)
       if jobs[j.id] ~= j then
         return
       end
+      if j.worker then
+        j.worker.model:SetAttribute("Building", false)
+        j.duration = time() - j.started
+        j.checked = verify(j)
+      end
       j.status = "review"
       report(j)
     end)
     return
   end
   report(j)
+end
+local function separated(point, entries, distance)
+  for _, entry in entries do
+    if
+      (entry.site.Position - point).Magnitude < distance
+      or (entry.worker and (entry.frame.Position - point).Magnitude < 4.5)
+    then
+      return false
+    end
+  end
+  return true
+end
+local function clearAbove(frame, floor, size)
+  local center = frame * CF(0, size.Y / 2 + 0.05, 0)
+  for _, part in workspace:GetPartBoundsInBox(center, size) do
+    if part ~= floor and part.CanCollide then
+      return false
+    end
+  end
+  return true
+end
+local function surfaceAt(point)
+  local hit = workspace:Raycast(point + V(0, 0.5, 0), V(0, -1, 0))
+  if hit and hit.Normal.Y >= 0.85 then
+    return hit
+  end
 end
 local function siteFor(side)
   local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -185,38 +324,77 @@ local function siteFor(side)
   for n = 0, 5 do
     local pos = root.Position + forward * (10 + n * 9) + right * (5 * side)
     local hit = workspace:Raycast(pos + V(0, 3, 0), V(0, -16, 0))
-    if not hit then
+    if not hit or hit.Normal.Y < 0.85 then
       continue
     end
     local point = V(pos.X, hit.Position.Y, pos.Z)
-    local clear = true
-    for _, j in jobs do
-      if (j.site.Position - point).Magnitude < 8 then
-        clear = false
-        break
-      end
-    end
-    if clear then
-      return CFrame.lookAt(point, point + forward)
+    if separated(point, jobs, 8) then
+      return { site = CFrame.lookAt(point, point + forward), floor = hit.Instance }
     end
   end
 end
-local function build(kind, site, quest, old, turn, slot, target)
+local function standFor(item, items)
+  local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+  if not root then
+    return
+  end
+  local site = item.site
+  local side = (site.Position - root.Position):Dot(site.RightVector) < 0 and -1 or 1
+  for _, x in { side, -side } do
+    local pos = site.Position + site.RightVector * (4.7 * x)
+    local hit = workspace:Raycast(pos + V(0, 1.5, 0), V(0, -3, 0))
+    if not hit or hit.Normal.Y < 0.85 then
+      continue
+    end
+    local point = hit.Position
+    local toward = (root.Position - point) * V(1, 0, 1)
+    if
+      toward.Magnitude < 3.5
+      or not separated(point, jobs, 4.5)
+      or not separated(point, items, 4.5)
+    then
+      continue
+    end
+    local direction = toward.Unit - site.RightVector * (x * 0.35)
+    local frame = CFrame.lookAt(point, point + direction)
+    local clear = clearAbove(frame, hit.Instance, V(2.4, 3.2, 2.5))
+    for _, other in items do
+      if other.frame and (other.frame.Position - point).Magnitude < 3.6 then
+        clear = false
+      end
+    end
+    if clear then
+      return frame
+    end
+  end
+end
+local function build(item, quest, old, turn, slot)
   if old then
+    item.worker = old.worker
+    old.worker = nil
     old.model:Destroy()
     jobs[old.id] = nil
     old.status = "removed"
     report(old)
+  end
+  if item.worker then
+    item.worker.model:SetAttribute("Building", true)
+  end
+  if shownWorker and shownWorker == item.worker then
+    hideCard()
   end
   serial += 1
   local j = {
     quest = quest,
     turn = old and old.turn or turn,
     slot = old and old.slot or slot,
-    target = old and old.target or target,
+    target = item.target,
     id = serial,
-    kind = kind,
-    site = site,
+    kind = item.kind,
+    site = item.site,
+    frame = item.frame,
+    worker = item.worker,
+    started = item.worker and time(),
     model = folder("LocalBuild" .. serial),
     step = 0,
     elapsed = 0,
@@ -230,7 +408,17 @@ local function build(kind, site, quest, old, turn, slot, target)
 end
 -- Pin sites are selected by the client camera, then checked against the server world.
 local pins = {}
+local pending, lastProposal = nil, 0
+local function dismiss()
+  if pending then
+    for _, item in pending.items do
+      releaseWorker(item)
+    end
+    pending = nil
+  end
+end
 local function clearPins()
+  dismiss()
   for _, pin in pins do
     pin.marker:Destroy()
   end
@@ -243,21 +431,18 @@ local function pinSite(value)
   if not x or not y or not z or math.max(math.abs(x), math.abs(y), math.abs(z)) > 1000000 then
     return send({ error = "Invalid point." })
   end
-  local hit = workspace:Raycast(V(x, y + 0.5, z), V(0, -1, 0))
-  if not hit or hit.Normal.Y < 0.85 then
+  local hit = surfaceAt(V(x, y, z))
+  if not hit then
     return send({ error = "Pick a flat surface." })
   end
   local point = hit.Position
   if #pins >= 2 then
     return send({ error = "Two sites selected. Clear them to start over." })
   end
-  for _, list in { jobs, pins } do
-    for _, entry in list do
-      if (entry.site.Position - point).Magnitude < 8 then
-        return send({ error = "Leave 8 studs between builds." })
-      end
-    end
+  if not separated(point, jobs, 8) or not separated(point, pins, 8) then
+    return send({ error = "Leave 8 studs between builds." })
   end
+  dismiss()
   local site = CF(point)
   local n = #pins + 1
   local marker = folder("BuildPoint" .. n)
@@ -283,13 +468,59 @@ local function pinSite(value)
   circle.Parent = number
   number.Parent = gui
   gui.Parent = post
-  pins[n] = { site = site, marker = marker, target = hit.Instance.Name }
+  pins[n] = { site = site, marker = marker, target = hit.Instance.Name, floor = hit.Instance }
   send({ pins = n })
 end
 -- Resolve the entire command before placing either model.
-local function start(value, pinned, quest, turn)
+local volumes = {
+  bench = V(5.1, 2.95, 2),
+  lights = V(3.6, 5.9, 1.45),
+  tree = V(5.14, 6.81, 3.9),
+  path = V(4, 0.23, 7.85),
+}
+local function available(item)
+  local point = item.site.Position
+  local surface = surfaceAt(point)
+  return surface
+    and surface.Instance == item.floor
+    and (surface.Position - point).Magnitude < 0.05
+    and separated(point, jobs, 8)
+    and clearAbove(item.site, item.floor, volumes[item.kind])
+end
+local function start(value, pinned, quest, turn, propose)
+  if propose or turn ~= nil then
+    if type(turn) ~= "number" or turn < 1 or turn > 9007199254740991 or turn % 1 ~= 0 then
+      return send({ error = "Invalid proposal." })
+    end
+  end
+  local approved
+  if propose then
+    if turn <= lastProposal then
+      return send({ error = "This plan has expired.", turn = turn })
+    end
+    lastProposal = turn
+    dismiss()
+  elseif turn then
+    if
+      not pending
+      or pending.turn ~= turn
+      or pending.pinned ~= pinned
+      or pending.value ~= value
+    then
+      return send({ error = "This plan has changed.", turn = turn })
+    end
+    approved = pending
+  elseif pending and not quest then
+    return send({ error = "A plan is awaiting approval." })
+  end
   local function reject(message)
+    if approved then
+      dismiss()
+    end
     send({ error = message, turn = turn })
+  end
+  if type(value) ~= "string" then
+    return reject("Unknown build.")
   end
   local kinds = string.split(value, ",")
   if #kinds > 2 or (quest and #kinds ~= 1) then
@@ -310,29 +541,81 @@ local function start(value, pinned, quest, turn)
   if active + #kinds > 2 then
     return reject("Finish a build first.")
   end
-  local sites = {}
+  local items = {}
   for i, kind in kinds do
     if not recipes[kind] then
       return reject("Unknown build.")
     end
-    local site = pinned and pins[i].site or siteFor(i + active == 1 and -1 or 1)
-    if not site then
+    local item
+    if approved then
+      item = approved.items[i]
+    elseif pinned then
+      local pin = pins[i]
+      item = { site = pin.site, floor = pin.floor, target = pin.target }
+    else
+      item = siteFor(i + active == 1 and -1 or 1)
+    end
+    if not item then
       return reject("Move to open ground and try again.")
     end
-    sites[i] = site
+    item.kind = kind
+    if (turn or pinned) and not available(item) then
+      return reject("This site is no longer clear.")
+    end
+    items[i] = item
   end
-  for i, kind in kinds do
-    build(kind, sites[i], quest, nil, turn, turn and i, pinned and pins[i].target or nil)
+  if propose then
+    for _, item in items do
+      item.frame = standFor(item, items)
+      if not item.frame then
+        return reject("No room for a builder next to this site.")
+      end
+    end
+    local anchors = {}
+    for i, item in items do
+      item.worker = builder(turn, i, item.frame, item.site)
+      local top = item.worker.top
+      anchors[i] = { top.X, top.Y, top.Z }
+    end
+    pending = { turn = turn, pinned = pinned, value = value, items = items }
+    return send({ proposal = turn, anchors = anchors })
+  end
+  if approved then
+    pending = nil
+  end
+  for i, item in items do
+    build(item, quest, nil, turn, turn and i)
   end
   if pinned then
     clearPins()
   end
 end
 commands.Event:Connect(function(op, value, turn)
-  if op == "pin" then
+  if op == "hideCard" then
+    hideCard()
+  elseif op == "showPlan" then
+    local slot = turn
+    if pending and value == tostring(pending.turn) and (slot == 1 or slot == 2) then
+      local item = pending.items[slot]
+      if item then
+        showCard(item, pending.turn, slot, #pending.items, pending.pinned and slot or 0)
+      end
+    end
+  elseif op == "showResult" then
+    local j = type(value) == "string" and jobs[tonumber(value)]
+    if j and value == tostring(j.id) and j.status == "review" then
+      showCard(j, j.turn, j.slot, 1, 0)
+    end
+  elseif op == "pin" then
     pinSite(value)
   elseif op == "clearPins" then
     clearPins()
+  elseif op == "propose" or op == "proposeAtPins" then
+    start(value, op == "proposeAtPins", nil, turn, true)
+  elseif op == "dismissPlan" then
+    if pending and pending.turn == turn then
+      dismiss()
+    end
   elseif op == "buildAtPins" or op == "build" then
     start(value, op == "buildAtPins", nil, turn)
   elseif op == "quest" then
@@ -351,6 +634,7 @@ commands.Event:Connect(function(op, value, turn)
       return send({ error = "This build is no longer available." })
     end
     if op == "remove" then
+      releaseWorker(j)
       if j.preview then
         j.preview:Destroy()
       end
@@ -359,32 +643,15 @@ commands.Event:Connect(function(op, value, turn)
       running[j.id] = nil
       j.status = "removed"
     elseif op == "test" and j.status == "review" then
-      local parts = j.model:GetChildren()
-      local seen, expected = 0, 0
-      for step = 1, 4 do
-        recipes[j.kind](step, function(name, x, y, z, w, h, d)
-          expected += 1
-          for i, part in parts do
-            if
-              part.Name == name
-              and (part.Size - V(w, h, d)).Magnitude < 0.01
-              and (part.Position - (j.site * CF(x, y, z)).Position).Magnitude < 0.05
-            then
-              table.remove(parts, i)
-              seen += 1
-              break
-            end
-          end
-        end, true)
-      end
-      j.checked = seen == expected and #parts == 0
+      j.checked = verify(j)
     elseif op == "accept" and j.status == "review" then
+      releaseWorker(j)
       j.status = "kept"
     elseif op == "edit" and j.status == "review" then
       if not recipes[kind] then
         return send({ error = "Unknown build." })
       end
-      return build(kind, j.site, j.quest, j)
+      return build({ kind = kind, site = j.site, target = j.target, frame = j.frame }, j.quest, j)
     elseif (op == "pause" or op == "resume") and j.status == "building" then
       j.paused = op == "pause"
     else

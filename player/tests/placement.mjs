@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { openTab, wait } from '../../web/tab.mjs';
 import { world } from '../server/world.mjs';
+import { confirmBuild, reviewBuild, watchWorkerCard } from './build-plan.mjs';
 
 const tab = await openTab({
-  early: ["sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
-  env: { ADDON: '../player', WORLD: world },
+  early: [watchWorkerCard, "sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
+  env: { WORKER_CARD_TEST: '1', ADDON: '../player', WORLD: world },
 });
 const { read, keep, send, until } = tab;
 const click = (op) => read('document.querySelector("#planner [data-do=' + op + ']").click()');
@@ -51,14 +52,15 @@ try {
   assert.equal(await read(animated), 0);
   await key('KeyQ');
   await pin(0.71, 0.57, '1 point selected');
+  await reviewBuild(tab, 'tree', ['tree'], true);
   await click('clear');
+  await until('!workerCard.rect', 'clearing the pin retires its plan', 3000);
   await key('KeyM');
   await pin(0.35, 0.54, '1/2');
   await pin(0.71, 0.54, '2 points');
   await keep('city-points');
-  await read(
-    'document.querySelector("#planner input").value="bench and tree";document.querySelector("#planner form").requestSubmit()',
-  );
+  await reviewBuild(tab, 'bench and tree', ['bench', 'tree'], true);
+  await confirmBuild(tab);
   await until(
     'document.querySelector(".sites").hidden&&document.querySelectorAll(".roster .building").length===2',
     'two jobs',

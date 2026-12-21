@@ -251,6 +251,17 @@ export function readPlan(line) {
   if (!line.startsWith(prefix)) return;
   try {
     const item = JSON.parse(line.slice(prefix.length));
+    if (item?.proposal != null) {
+      if (
+        Number.isSafeInteger(item.proposal) &&
+        item.proposal > 0 &&
+        Array.isArray(item.anchors) &&
+        [1, 2].includes(item.anchors.length) &&
+        item.anchors.every(isSite)
+      )
+        return { proposal: item.proposal, anchors: item.anchors };
+      return;
+    }
     if (item?.turn != null && (!Number.isSafeInteger(item.turn) || item.turn < 1)) return;
     if (
       item?.id === undefined &&
@@ -264,6 +275,9 @@ export function readPlan(line) {
       item.id > 0 &&
       (item.turn == null || (!item.quest && [1, 2].includes(item.slot))) &&
       (item.target == null || typeof item.target === 'string') &&
+      (item.anchor == null || isSite(item.anchor)) &&
+      (item.duration == null || (Number.isFinite(item.duration) && item.duration >= 0)) &&
+      (item.checked == null || typeof item.checked === 'boolean') &&
       Object.hasOwn(recipes, item.kind) &&
       ['building', 'review', 'kept', 'removed'].includes(item.status) &&
       (item.quest == null || (typeof item.quest === 'string' && /^CV-\d+$/.test(item.quest))) &&
@@ -312,12 +326,14 @@ function planner(
   root.classList.toggle('folded', narrow.matches);
   document.body.append(root);
   const interview = mount(root, () => {
+    clearPlan();
     menu(false);
     output.textContent = '';
     if (mode) setMode(0);
   });
   moveComposer(root, (on) => {
     if (on) {
+      clearPlan();
       dismiss();
       root.querySelector('.freeze[aria-pressed=true]')?.click();
     }
@@ -334,6 +350,7 @@ function planner(
   const freeze = find('.freeze');
   let resumeOnExit = false;
   function enterCamera(site) {
+    clearPlan();
     const active = camera.active;
     if (!camera.enter(site)) return notify('Waiting for the local game to start.');
     if (!active) {
@@ -356,6 +373,7 @@ function planner(
   }
   cameraButton.onclick = () => (camera.active ? leaveCamera() : enterCamera());
   freeze.addEventListener('click', () => {
+    clearPlan();
     if (freeze.getAttribute('aria-pressed') === 'true') leaveCamera(false);
   });
   root.addEventListener('banana-teleport', (event) => {
@@ -365,7 +383,7 @@ function planner(
     idea: 'Ready',
     thinking: 'Thinking',
     question: 'Waiting for you',
-    brief: 'Brief ready',
+    brief: 'Ready',
     error: 'Error',
   };
   function showInterview() {
@@ -399,6 +417,7 @@ function planner(
   const jobs = new Map();
   let board, starting;
   function openQuests(questId) {
+    clearPlan();
     dismiss();
     const dialog = document.createElement('dialog');
     dialog.id = 'ticket-board';
@@ -511,6 +530,60 @@ function planner(
     pins = 0,
     request = 0,
     picking = false;
+  let proposal;
+  function endReview(hide = true) {
+    proposal = null;
+    interview.review(null);
+    if (hide && connected) fire('CityPlanner', 'hideCard', '');
+  }
+  function showResult(job) {
+    if (!job.turn || !job.anchor || job.status !== 'review') return;
+    proposal = { job };
+    interview.review(proposal);
+    send('showResult', job.id);
+  }
+  function clearPlan(restore = true) {
+    if (!proposal) return;
+    if (proposal.job) return endReview();
+    const { turn, text } = proposal;
+    endReview();
+    if (connected) fire('CityPlanner', 'dismissPlan', '', turn);
+    if (restore && !input.value) setBuild(text);
+  }
+  function cardAction(turn, id, slot, op, kind) {
+    const job = proposal?.job;
+    if (job) {
+      if (job.turn !== turn || job.id !== id || job.slot !== slot || jobs.get(id) !== job) return;
+      switch (op) {
+        case 'dismiss-result':
+          return endReview();
+        case 'check-result':
+          return send('test', id);
+        case 'accept-result':
+          return send('accept', id);
+        case 'reject-result':
+          return send('remove', id);
+        case 'replace-result':
+          if (Object.hasOwn(recipes, kind) && kind !== job.kind) send('edit', id + ' ' + kind);
+          return;
+      }
+      return;
+    }
+    if (!proposal?.anchors || id !== 0 || proposal.turn !== turn || proposal.slot !== slot) return;
+    if (op === 'confirm-build' && slot === proposal.kinds.length) return confirmBuild();
+    if (op === 'edit-plan' || op === 'dismiss-plan') {
+      clearPlan();
+      input.focus({ preventScroll: true });
+      if (op === 'edit-plan') input.select();
+      return;
+    }
+    if (proposal.kinds.length !== 2) return;
+    if ((op === 'next-plan' && slot === 1) || (op === 'back-plan' && slot === 2)) {
+      proposal.slot = 3 - slot;
+      send('showPlan', turn, proposal.slot);
+    }
+  }
+  input.addEventListener('input', () => clearPlan(false));
   function dismiss() {
     selected = editing = null;
     const returnFocus = task.contains(document.activeElement);
@@ -521,6 +594,7 @@ function planner(
     if (returnFocus) row?.focus({ preventScroll: true });
   }
   function showSites() {
+    clearPlan();
     canvas.classList.toggle('pointing', mode > pins);
     for (const b of root.querySelectorAll('[data-sites]'))
       b.setAttribute('aria-pressed', String(mode === +b.dataset.sites));
@@ -576,6 +650,13 @@ function planner(
         return;
       }
       if (e.key === 'Escape' && e.target.closest?.('.workers textarea')) return;
+      if (e.key === 'Escape' && proposal) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        clearPlan();
+        input.focus({ preventScroll: true });
+        return;
+      }
       if (e.key === 'Escape' && camera.active) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -678,7 +759,10 @@ function planner(
   }
   narrow.addEventListener('change', () => opened(!narrow.matches));
   function menu(show) {
-    if (show) output.textContent = '';
+    if (show) {
+      clearPlan();
+      output.textContent = '';
+    }
     options.hidden = !show;
     find('[data-do=menu]').setAttribute('aria-expanded', String(show));
   }
@@ -834,6 +918,7 @@ function planner(
         send(paused ? 'resumeAll' : 'pauseAll');
         return;
       case 'select':
+        clearPlan();
         selected = +id;
         editing = null;
         break;
@@ -859,6 +944,8 @@ function planner(
     e.preventDefault();
     menu(false);
     if (interview.active) return interview.submit();
+    if (proposal?.job) endReview();
+    if (proposal) return;
     const prompt = input.value.trim();
     if (!prompt) return;
     sound('tap', true);
@@ -872,14 +959,32 @@ function planner(
     if (mode === 2 && kinds.length === 1) kinds.push(kinds[0]);
     if (active().length + kinds.length > 2) return notify('Finish a build first.');
     dismiss();
+    output.textContent = '';
+    const text = input.value;
     const turn = ++nextTurn;
-    submitted.set(turn, { message: prompt, sentAt: Date.now() });
-    send(mode ? 'buildAtPins' : 'build', kinds.join(','), turn);
-    tab = 'active';
     setBuild('');
+    proposal = { text, mode, kinds, turn };
+    send(mode ? 'proposeAtPins' : 'propose', kinds.join(','), turn);
+  };
+  function confirmBuild() {
+    const reviewed = proposal;
+    if (!reviewed?.anchors || reviewed.slot !== reviewed.kinds.length || interview.active) return;
+    input.focus({ preventScroll: true });
+    if (input.value || mode !== reviewed.mode || pins !== mode || picking) return clearPlan();
+    if (!connected || !ready() || active().length + reviewed.kinds.length > 2) {
+      clearPlan();
+      return notify(
+        !connected || !ready() ? 'Waiting for the local game to start.' : 'Finish a build first.',
+      );
+    }
+    endReview(false);
+    const { turn } = reviewed;
+    submitted.set(turn, { message: reviewed.text.trim(), sentAt: Date.now() });
+    send(mode ? 'buildAtPins' : 'build', reviewed.kinds.join(','), turn);
+    tab = 'active';
     output.textContent = '';
     if (!narrow.matches) opened(true);
-  };
+  }
   root.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       menu(false);
@@ -892,6 +997,13 @@ function planner(
   return (lines = []) => {
     let changed = false;
     for (const line of lines) {
+      const action = line.match(
+        /^client Output CITY_WORKER (\d+) (\d+) ([12]) ([a-z-]+)(?: ([a-z]+))?$/,
+      );
+      if (action) {
+        cardAction(+action[1], +action[2], +action[3], action[4], action[5]);
+        continue;
+      }
       if (user && !identified) {
         const player = line.match(/^client Output CITY_PLAYER ([1-9]\d*) (\w{3,20})$/);
         if (
@@ -915,6 +1027,18 @@ function planner(
       }
       const j = readPlan(line);
       if (!j) continue;
+      if (j.proposal) {
+        if (proposal?.turn !== j.proposal) continue;
+        if (proposal.kinds.length !== j.anchors.length) {
+          clearPlan();
+          notify('Couldn’t locate the builder.');
+          continue;
+        }
+        proposal = { ...proposal, anchors: j.anchors, slot: 1 };
+        send('showPlan', proposal.turn, proposal.slot);
+        interview.review(proposal);
+        continue;
+      }
       if (j.pins !== undefined) {
         if (j.pins === 0 && mode && !pins) continue;
         pins = j.pins;
@@ -927,6 +1051,9 @@ function planner(
         continue;
       }
       if (j.error) {
+        if (j.turn && j.turn !== proposal?.turn && !submitted.has(j.turn)) continue;
+        const original = submitted.get(j.turn);
+        if (original && !input.value && !proposal) setBuild(original.message);
         submitted.delete(j.turn);
         if (starting) {
           starting = null;
@@ -955,6 +1082,26 @@ function planner(
       if (j.status === 'removed') jobs.delete(j.id);
       else jobs.set(j.id, j);
       showBuild(j);
+      if (proposal?.job?.id === j.id) {
+        if (j.status === 'review') showResult(j);
+        else {
+          endReview();
+          const next = active().find((item) => item.turn === j.turn && item.status === 'review');
+          if (next) showResult(next);
+        }
+      } else if (
+        !proposal &&
+        j.status === 'review' &&
+        before?.status === 'building' &&
+        !selected &&
+        !interview.active &&
+        !input.value &&
+        !mode &&
+        !camera.active &&
+        !models?.open &&
+        !document.getElementById('ticket-board')?.open
+      )
+        showResult(j);
       if (j.quest && starting === j.quest) {
         starting = null;
         board?.planner.close();
@@ -978,6 +1125,8 @@ function planner(
         dismiss();
       }
     }
+    if (proposal && (!ready() || (!proposal.job && active().length + proposal.kinds.length > 2)))
+      clearPlan();
     if (changed) {
       render();
       board?.refresh?.();

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Local imports go through the same Rust decoder as published assets.
@@ -14,6 +15,12 @@ const inactive = [
   'AnimationConstraint',
 ];
 const files = new Map();
+const shots = new Map(
+  ['tree', 'bench', 'lights', 'path'].map((kind, i) => [
+    8900000000000001 + i,
+    new URL('../plan-shots/' + kind + '.png', import.meta.url),
+  ]),
+);
 const limit = 32 * 1024 * 1024;
 const prefix = 'https://rbxcdn.com/local-model/';
 const inspector =
@@ -67,7 +74,15 @@ export function modelResponse(req, res) {
   const match = url.match(/^https:\/\/assetdelivery\.roblox\.com\/v2\/assetId\/(8\d{15})$/);
   if (!match && !url.startsWith(prefix)) return false;
   const id = Number(match ? match[1] : url.slice(prefix.length));
-  const bytes = files.get(id);
+  let bytes = files.get(id);
+  if (shots.has(id)) {
+    try {
+      bytes = readFileSync(shots.get(id));
+    } catch {
+      res.writeHead(404, { 'x-relay': '1' }).end();
+      return true;
+    }
+  }
   res.writeHead(bytes ? 200 : 404, {
     'x-relay': '1',
     'cache-control': 'no-store',

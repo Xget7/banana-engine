@@ -9,9 +9,10 @@
 | Job | Job name and state | Robots grouped by task | Job menu |
 | Robot | Role portrait and task state | Goal and open questions | Open card, Check logs and Teleport |
 | Game toolbar | Freeze Game and Export | Place or brief download | Drag grip |
+| Build plan | Object and numbered steps above its builder | Player outcome, stage captures and credit estimate | Edit, Cancel and Build |
 | Build row | Task title or build type | Task ID and status | Progress and pause state |
 | Build in progress | Task name or build type | Description and construction steps | Pause and cancel |
-| Ready plan | Finished object | Title, Test, Edit and Accept | Notes, steps and Reject |
+| Finished build | Object and part check | Elapsed time and credits | Accept, Edit, Reject or Test parts |
 | To-do board | One page heading and add action | Stage names and counts | Filters, view switch and examples |
 | Task card | Title | Owner and progress | Live state and action menu |
 | Task details | Editable name or live build title | Plan or review controls | Notes and comments |
@@ -51,11 +52,25 @@ A marked build includes the surface name confirmed by the scene.
 Keep one activity row per local build and update it in place through review, replacement and removal.
 Show the Interviewer’s activity while a reply is pending.
 The current question stays beside the answer field.
+When a creator resumes an interview, remove the link token from the address bar before requesting the saved turn.
+Show the original message, send time and current brief without resending the idea.
+The next reply waits for the creator’s answer.
 Use a small player portrait to enter free camera mode.
 Group each follow-up question and its description above the answer field.
 Let long answers scroll within the composer.
 
-Hide the build list until the first command.
+The editable idea describes the game.
+Opening the tools leaves the world unchanged.
+The [native card](../../player/worker-card.luau) uses a BillboardGui on the builder’s helmet.
+It stays in the game as the camera moves.
+The title uses 15 units, the steps 13 and the estimate 12.
+The translucent background has a blue gradient and a fine edge.
+Keep the chat folded by default on narrow screens during a build.
+Show repeated items separately and pair each marked item with its point number.
+Changing the draft or the selected sites clears the plan.
+Opening a capture leaves the plan unchanged.
+Only **Build** or **Build both** starts construction.
+Keep the build list hidden until the scene confirms a job.
 Open one selected build in the sidebar and keep its review controls available as the camera moves.
 Restore focus to the selected row when closing its details.
 Show batch controls only while work can be paused or resumed.

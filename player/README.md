@@ -36,6 +36,17 @@ Asset availability affects appearance and the idle test.
 
 See [editor controls and the To-do board](../docs/editor/clearview.md) for placement, builds and review.
 
+## Plan captures
+
+The [worker card](worker-card.luau) shows four engine captures for each local recipe.
+The [capture script](tests/plan-shots.mjs) renders the same part definitions as the [server](planner.luau) in a separate scene.
+Each PNG under `player/plan-shots/` contains four 192 by 120 views in build order.
+The local relay reserves IDs 8900000000000001 through 8900000000000004 for these images.
+No upload or account is involved.
+
+After a recipe change, run `node player/tests/plan-shots.mjs` from the Engine root.
+Run `node player/tests/builds.mjs` to verify the native controls, cost and expanded images.
+
 ## Visual previews
 
 From the Engine root, `npm --prefix player run previews` writes eight silent WebM clips and twelve WebP stills under `out/visuals/`.

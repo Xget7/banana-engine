@@ -452,7 +452,7 @@ function FirstGame({ stage, brief, composer }) {
       <div className="intro-body" key={stage}>
         <h2>
           {!opening && <Icon name={review ? 'check' : 'spark'} />}
-          {opening ? 'Your first game' : review ? 'Your first brief' : 'Your game so far'}
+          {opening ? 'Your first game' : review ? 'Your game' : 'Your game so far'}
         </h2>
         {!opening && brief && (
           <p dir="auto" key={brief}>
@@ -544,12 +544,6 @@ function ProjectRail({ player, brief, children, freeze, localWorld }) {
               <Icon name="expand" />
             </button>
           </div>
-          {brief && (
-            <button type="button" className="brief-link" data-do="interview">
-              <Icon name="idea" />
-              Game brief
-            </button>
-          )}
         </footer>
       </aside>
       <button type="button" data-do="toggle" aria-label="Toggle planner" />
@@ -592,7 +586,7 @@ function ProjectRail({ player, brief, children, freeze, localWorld }) {
                   menu.current.open = false;
                 }}
               >
-                Game brief
+                Game notes
               </a>
             )}
             {!localWorld && !download && <span>Nothing to export</span>}
@@ -996,9 +990,18 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
   const files = useMedia();
   const input = useRef(null),
     answer = useRef(null),
-    toggle = useRef(null),
     panel = useRef(null);
-  const [popup, setPopup] = useState(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [panelMode, setPopup] = useState(null);
+  const [compact, setCompact] = useState(() => matchMedia('(max-width: 920px)').matches);
+  useEffect(() => {
+    const query = matchMedia('(max-width: 920px)');
+    const resize = () => setCompact(query.matches);
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, []);
+  const popup = panelMode === 'activity' ? (compact ? null : 'history') : panelMode;
+  const [resumed, setResumed] = useState(null);
   const [turns, setTurns] = useState([]);
   const [outgoing, setOutgoing] = useState(null);
   const showingActivity = outgoing && popup === 'history';
@@ -1006,6 +1009,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
   const [live, setLive] = useState(false),
     [editing, setEditing] = useState(false);
   const sendFailure = card ? 'Couldn’t send your answer.' : 'Couldn’t send your idea.';
+  const resumeFailure = 'This interview is unavailable.';
   const [issue, setIssue] = useState(''),
     [busy, setBusy] = useState(false);
   const pending = useRef(null),
@@ -1013,9 +1017,9 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     draft = useRef('');
   const active = expanded || !card;
   const asking = card?.move === 'ask' && !editing && !busy;
-  const status = busy ? 'Thinking…' : editing ? 'Edit brief' : 'Game brief';
+  const status = busy ? 'Thinking…' : editing ? 'Edit idea' : 'Your game';
   const placeholder = editing
-    ? 'Game brief'
+    ? 'Your idea'
     : asking
       ? 'Your answer'
       : card
@@ -1023,6 +1027,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
         : 'Your game idea';
   const title = busy || editing ? status : card ? card.reply || status : 'What’s your game idea?';
   const description = asking && card.description;
+  const details = active && asking && (description || card.example);
   function syncSend() {
     const field = active ? answer.current : input.current;
     setHasInput(Boolean(field?.value.trim()));
@@ -1049,7 +1054,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     };
   }, [popup, active]);
   function flip(panel) {
-    setPopup((current) => (current === panel ? null : panel));
+    setPopup(popup === panel ? null : panel);
   }
   function logTurn(turn) {
     setTurns((previous) => [...previous.slice(-39), turn]);
@@ -1057,7 +1062,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
   function build(id, command, job) {
     if (command) {
       logTurn({ ...command, id, jobs: [job] });
-      if (!active) setPopup('history');
+      if (!active) setPopup('activity');
       return;
     }
     setTurns((previous) =>
@@ -1086,7 +1091,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     }
   }, [active, card, editing, issue, busy]);
 
-  function leave(nextFocus = toggle) {
+  function leave(nextFocus = input) {
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
@@ -1137,7 +1142,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
         if (pending.current !== current) return;
         if (availability.live === false) {
           if (data.message.length > 2000)
-            return setIssue('The brief is limited to 2,000 characters.');
+            return setIssue('Your idea is limited to 2,000 characters.');
           logTurn({ message: data.message, sentAt });
           if (update(asSketch(data.message))) leave();
           return;
@@ -1152,7 +1157,25 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
       }
       const response = await request(data, signal);
       if (pending.current !== current) return;
-      if (data.action === 'open') {
+      if (data.action === 'resume') {
+        const { message, sentAt, response: reply } = response;
+        if (
+          typeof message !== 'string' ||
+          !message.trim() ||
+          message.length > 6000 ||
+          !Number.isSafeInteger(sentAt) ||
+          sentAt <= 0 ||
+          !Number.isFinite(new Date(sentAt).getTime()) ||
+          !validCard(reply) ||
+          reply.move === 'stop'
+        )
+          throw Error('Invalid interview');
+        logTurn({ message, sentAt, response: reply });
+        setLive(true);
+        setResumed(reply);
+        show(reply);
+        setPopup('history');
+      } else if (data.action === 'open') {
         setLive(response?.live === true);
         if (!response?.live) {
           setEditing(true);
@@ -1167,7 +1190,9 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     } catch (error) {
       if (pending.current !== current) return;
       answer.current.value = original;
-      if (data.action === 'open') {
+      if (data.action === 'resume') {
+        setIssue(resumeFailure);
+      } else if (data.action === 'open') {
         setEditing(true);
         answer.current.value ||= card?.brief || '';
       } else if (error.message === 'busy') setIssue('Another interview turn is running.');
@@ -1177,7 +1202,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
       if (pending.current === current) {
         pending.current = null;
         setOutgoing(null);
-        setPopup(null);
+        if (data.action !== 'resume') setPopup(null);
         setBusy(false);
       }
     }
@@ -1202,7 +1227,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     if (!editing && /^(?:stop|cancel|par[aá]|detente)[.!]?$/i.test(message)) return leave();
     if (!editing && /^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
     if (editing) {
-      if (message.length > 2000) return setIssue('The brief is limited to 2,000 characters.');
+      if (message.length > 2000) return setIssue('Your idea is limited to 2,000 characters.');
       logTurn({ message, sentAt: Date.now() });
       const stored = update(asSketch(message));
       if (!live && stored) leave();
@@ -1214,6 +1239,14 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
   useImperativeHandle(ref, () => ({
     active,
     starting: !card,
+    resume(token) {
+      setExpanded(true);
+      send({ action: 'resume', token });
+    },
+    review(plan) {
+      if (plan && (!plan.job || compact)) setPopup(null);
+      setReviewing(Boolean(plan && !plan.job));
+    },
     build,
     submit,
     leave,
@@ -1273,7 +1306,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
               {title}
             </button>
           </h2>
-          {active && asking && (description || card.example) ? (
+          {details && (
             <div className="idea-details" key={card.reply}>
               {description && (
                 <details name="interview-detail" className="idea-context">
@@ -1294,8 +1327,11 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
                 </details>
               )}
             </div>
-          ) : (
-            !editing && !busy && card?.brief && <p className="idea-brief">{card.brief}</p>
+          )}
+          {(!details || card === resumed) && !editing && !busy && card?.brief && (
+            <p className="idea-brief" dir="auto">
+              {card.brief}
+            </p>
           )}
           {active && phase === 'brief' && !editing && !hasInput && (
             <button type="button" className="build-tools" onClick={() => leave(input)}>
@@ -1321,7 +1357,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
                 Cancel
               </button>
             ) : (
-              <Action className="idea-edit" name="edit" label="Edit brief" onClick={edit} />
+              <Action className="idea-edit" name="edit" label="Edit idea" onClick={edit} />
             ))}
           {(card || busy) && !showingActivity && (
             <Action
@@ -1351,7 +1387,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
             ref={answer}
             onInput={() => {
               if (popup === 'ideas') setPopup(null);
-              if (issue === sendFailure) setIssue('');
+              if (issue === sendFailure || issue === resumeFailure) setIssue('');
               syncSend();
             }}
             hidden={!active}
@@ -1366,9 +1402,15 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
             type="submit"
             className="go"
             hidden={!!showingActivity}
-            disabled={!hasInput || busy}
+            disabled={!hasInput || busy || reviewing}
             aria-label={
-              !active ? 'Build' : editing ? 'Save brief' : asking ? 'Send answer' : 'Send idea'
+              !active
+                ? 'Review build plan'
+                : editing
+                  ? 'Save changes'
+                  : asking
+                    ? 'Send answer'
+                    : 'Send idea'
             }
           >
             <Icon name={editing ? 'check' : 'send'} />
@@ -1456,10 +1498,6 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
         </div>
         <div className="tools">
           <Placement />
-          <button type="button" ref={toggle} className="idea-toggle" hidden={active} onClick={open}>
-            <Icon name="idea" />
-            Game brief
-          </button>
           <button
             type="button"
             data-do="menu"
@@ -1502,6 +1540,8 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
 }
 
 function mount(root, beforeOpen, freeze, localWorld) {
+  const resume = location.hash.match(/^#interview=([a-f0-9]{32})$/);
+  if (resume) history.replaceState(history.state, '', location.pathname + location.search);
   const editor = createRoot(root);
   const ref = createRef();
   const player = createRef();
@@ -1516,8 +1556,10 @@ function mount(root, beforeOpen, freeze, localWorld) {
       />,
     ),
   );
+  if (resume) ref.current.resume(resume[1]);
   return {
     showPlayer: (identity) => player.current(identity),
+    review: (plan) => ref.current.review(plan),
     build: (...args) => ref.current.build(...args),
     get starting() {
       return ref.current.starting;

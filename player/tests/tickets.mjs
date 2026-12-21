@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { openTab } from '../../web/tab.mjs';
+import { confirmBuild, reviewBuild, watchWorkerCard } from './build-plan.mjs';
 
 const tab = await openTab({
-  early: ["sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
-  env: { ADDON: '../player' },
+  early: [watchWorkerCard, "sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
+  env: { WORKER_CARD_TEST: '1', ADDON: '../player' },
 });
 const { read, send, until, keep } = tab;
 try {
@@ -11,9 +12,8 @@ try {
   await until('document.querySelector(".tickets")?.hidden===false', 'ticket launcher');
   await tab.playable();
   assert.equal(await read('document.querySelectorAll(".roster button").length'), 0);
-  await read(
-    'document.querySelector("#planner input").value="lights";document.querySelector("#planner form").requestSubmit()',
-  );
+  await reviewBuild(tab, 'lights', ['lights']);
+  await confirmBuild(tab);
   await until('document.querySelector(".roster .building")', 'manual build');
   await read(`{
   const post=Worker.prototype.postMessage;

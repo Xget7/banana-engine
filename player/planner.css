@@ -132,12 +132,6 @@
 #planner .profile-row b {
   font: var(--type-tag);
 }
-#planner .brief-link {
-  width: 100%;
-  font: var(--type-meta);
-  margin-top: 4px;
-  border-radius: 11px;
-}
 #planner .avatar {
   display: grid;
   place-items: center;
@@ -838,9 +832,6 @@
   #planner aside header {
     padding-top: 0;
   }
-  #planner .brief-link {
-    display: none;
-  }
 }
 #planner .builds:has(.task:not([hidden])) .roster {
   display: none;
@@ -1239,11 +1230,6 @@ canvas.pointing {
   border-color: transparent;
   color: white;
 }
-#planner .tools .idea-toggle {
-  color: white;
-  background: #ffffff12;
-  border-color: #ffffff1c;
-}
 #planner .tools .modes {
   display: flex;
   background: transparent;
@@ -1560,8 +1546,7 @@ canvas.pointing {
   }
 }
 @container (max-width: 360px) {
-  #planner .modes svg,
-  #planner .idea-toggle svg {
+  #planner .modes svg {
     display: none;
   }
   #planner .idea-actions {

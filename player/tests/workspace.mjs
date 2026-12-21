@@ -391,10 +391,12 @@ try {
   await read("window.response='offline'");
   await send('Input.insertText', { text: brief });
   await key('Enter', 13);
-  const briefLink = '.export-menu a[download="game-brief.txt"]';
-  await until('!!el(' + JSON.stringify(briefLink) + ')', 'local brief available');
-  assert.equal(await read("el('aside .brief-link').textContent.trim()"), 'Game brief');
-  await exportFile(briefLink, 'game-brief.txt', Buffer.from(brief));
+  const notes = '.export-menu a[download="game-brief.txt"]';
+  await until(`!!el('${notes}')`, 'game notes available');
+  assert.equal(await read(`el('${notes}').textContent.trim()`), 'Game notes');
+  assert.equal(await read("el('aside .brief-link, .idea-toggle')"), null);
+  assert.doesNotMatch(await read("document.querySelector('#planner').textContent"), /\bbrief\b/i);
+  await exportFile(notes, 'game-brief.txt', Buffer.from(brief));
   assert.deepEqual(tab.complaints, []);
   console.log(
     'PASS freeze, resume, export, toolbar movement, reduced motion, worker hover and keyboard actions, location, logs, correction, cancellation, offline recovery and responsive layout',

@@ -22,8 +22,8 @@ The latest question stays above the outlined reply field.
 Opening either closes the other and leaves the draft and game brief untouched.
 The two smaller arrows jump to the first or latest message in a long conversation.
 
-**Game brief** reopens the interview when a brief is available.
-**Edit brief** changes the text locally.
+**Game Interviewer** reopens the interview.
+**Edit idea** changes the text locally.
 **Undo** steps back one turn.
 Reloading the tab keeps the latest brief and clears the conversation, unsent text and undo history.
 
@@ -37,7 +37,7 @@ Typing an original idea closes the suggestions.
 With the sidebar folded or the tutorial dismissed, **Ideas** opens the same choices in chat.
 
 **Your game so far** shows the current brief as the Interviewer asks about gameplay.
-An idea that already describes a playable moment can go straight to **Your first brief**.
+An idea that already describes a playable moment can go straight to **Your game**.
 **Open build tools** focuses the build command without sending it.
 Opening the tools or dismissing the tutorial hides it for the rest of the tab.
 The Active list shows actual construction.
@@ -75,12 +75,25 @@ Point (Q) selects one flat surface.
 Many (M) selects two sites at least eight studs apart.
 Click them in build order, then enter one build type to repeat or two joined by “and”.
 Clear or Escape discards the selection.
-The server checks the full request before any part is placed.
+Before construction, each builder presents the plan in the scene.
+The four [stage captures](../../player/README.md#plan-captures) open individually.
+Each shows the recipe in an isolated scene.
+The estimate is zero credits because these four commands run locally without inference.
+**Edit** restores the command for changes.
+**Cancel** removes the proposal and keeps the draft.
+With two builders, **Next plan** and **Back** switch between them.
+Only **Build** or **Build both** starts the reviewed work.
+The server checks both sites again before placing the first part.
 A blueprint shows each layer as the solid pieces settle into place.
 Up to two builds can be active, including builds awaiting review.
 
 Open **Active** and select a build to pause, resume or cancel it.
-At review, **Test** checks the finished parts, **Edit** replaces the build at the same location and **Accept** keeps it for this session.
+The builder reports the actual part check and elapsed simulation time, including pauses.
+**Test parts** repeats the check for names, sizes, positions and extra or missing parts.
+This check leaves player movement and gameplay untested.
+**Edit** previews a replacement at the same location and **Replace** starts it.
+**Accept** keeps the result for this session.
+**Later** closes the card and leaves the review in **Active**.
 **Reject build** removes the result.
 Select a kept build in **Accepted** to remove it.
 
