@@ -3,12 +3,14 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, recipes, attach as start } from '../planner.js';
+import { revise, sections } from './runtime/sections.js';
 import { roles, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, validCard } from './runtime.js';
 
@@ -986,6 +988,40 @@ function Conversation({ turns, current, outgoing, player, expanded, flip }) {
   );
 }
 
+function Decisions({ plan, select }) {
+  return (
+    <div className="decisions">
+      {plan.rows.map((row) => (
+        <button type="button" key={row.id} onClick={() => select(row)}>
+          <strong>{row.label}</strong>
+          <span dir="auto">{row.text}</span>
+        </button>
+      ))}
+      {plan.progression && (
+        <div>
+          <strong>Progression</strong>
+          <span>
+            {plan.progression}{' '}
+            {/ventas?$/.test(plan.progression) ? 'para la primera compra' : 'to first purchase'}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Change({ label, before, after }) {
+  return (
+    <div>
+      <strong>{label}</strong>
+      <span>
+        {before && <del dir="auto">{before}</del>}
+        <ins dir="auto">{after || 'Unknown'}</ins>
+      </span>
+    </div>
+  );
+}
+
 function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, player }) {
   const files = useMedia();
   const input = useRef(null),
@@ -1008,6 +1044,14 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
   const [hasInput, setHasInput] = useState(false);
   const [live, setLive] = useState(false),
     [editing, setEditing] = useState(false);
+  const plan = useMemo(() => {
+    if (card?.move !== 'sketch') return null;
+    const result = sections(card.brief);
+    return result.rows.length > 1 ? result : null;
+  }, [card]);
+  const [selection, setSelection] = useState(null);
+  const proposal = selection?.proposal;
+  const discard = useRef(null);
   const sendFailure = card ? 'Couldn’t send your answer.' : 'Couldn’t send your idea.';
   const resumeFailure = 'This interview is unavailable.';
   const [issue, setIssue] = useState(''),
@@ -1016,23 +1060,34 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     history = useRef([]),
     draft = useRef('');
   const active = expanded || !card;
+  const hidePrompt = active && !busy && (!!proposal || (!!plan && !live && !editing && !selection));
   const asking = card?.move === 'ask' && !editing && !busy;
   const status = busy ? 'Thinking…' : editing ? 'Edit idea' : 'Your game';
-  const placeholder = editing
-    ? 'Your idea'
-    : asking
-      ? 'Your answer'
-      : card
-        ? 'Change the idea'
-        : 'Your game idea';
-  const title = busy || editing ? status : card ? card.reply || status : 'What’s your game idea?';
+  const placeholder = selection
+    ? 'Change ' + selection.label
+    : editing
+      ? 'Your idea'
+      : asking
+        ? 'Your answer'
+        : card
+          ? 'Change the idea'
+          : 'Your game idea';
+  const title = proposal
+    ? 'Review changes'
+    : selection
+      ? selection.label
+      : busy || editing
+        ? status
+        : card
+          ? card.reply || status
+          : 'What’s your game idea?';
   const description = asking && card.description;
   const details = active && asking && (description || card.example);
   function syncSend() {
     const field = active ? answer.current : input.current;
     setHasInput(Boolean(field?.value.trim()));
   }
-  useLayoutEffect(syncSend, [active, busy, editing, card]);
+  useLayoutEffect(syncSend, [active, busy, editing, card, selection]);
   useEffect(() => {
     if (!popup) return;
     function close(event) {
@@ -1086,10 +1141,15 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
 
   useLayoutEffect(() => {
     if (active) {
-      answer.current.focus({ preventScroll: true });
+      const target = proposal
+        ? discard.current
+        : hidePrompt
+          ? panel.current.querySelector('.decisions button')
+          : answer.current;
+      target?.focus({ preventScroll: true });
       for (const text of panel.current.children) text.scrollTop = 0;
     }
-  }, [active, card, editing, issue, busy]);
+  }, [active, card, editing, issue, busy, selection, hidePrompt, proposal]);
 
   function leave(nextFocus = input) {
     pending.current?.abort();
@@ -1099,6 +1159,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     setPopup(null);
     setExpanded(false);
     setEditing(false);
+    setSelection(null);
     setIssue('');
     if (card || !busy) {
       answer.current.value = '';
@@ -1115,6 +1176,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     setExpanded(true);
     setCard(next);
     setEditing(false);
+    setSelection(null);
     answer.current.value = '';
     const stored = remember(next);
     setIssue(stored ? '' : 'Storage unavailable. Changes last until reload.');
@@ -1125,6 +1187,18 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     history.current.push(card);
     if (history.current.length > 20) history.current.shift();
     return show(next);
+  }
+
+  function saveLocalIdea(message, sentAt) {
+    if (message.length > 2000) return setIssue('Your idea is limited to 2,000 characters.');
+    logTurn({ message, sentAt });
+    if (update(asSketch(message)) && !live && sections(message).rows.length < 2) leave();
+  }
+
+  function openLocalIdea() {
+    if (plan && !answer.current.value.trim()) return;
+    setEditing(true);
+    answer.current.value ||= card?.brief || '';
   }
 
   async function send(data) {
@@ -1140,13 +1214,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
       if (data.action === 'reply' && !card && !live) {
         const availability = await request({ action: 'open' }, signal);
         if (pending.current !== current) return;
-        if (availability.live === false) {
-          if (data.message.length > 2000)
-            return setIssue('Your idea is limited to 2,000 characters.');
-          logTurn({ message: data.message, sentAt });
-          if (update(asSketch(data.message))) leave();
-          return;
-        }
+        if (availability.live === false) return saveLocalIdea(data.message, sentAt);
         if (availability.live !== true) throw Error('Invalid interview status');
         setLive(true);
       }
@@ -1177,10 +1245,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
         setPopup('history');
       } else if (data.action === 'open') {
         setLive(response?.live === true);
-        if (!response?.live) {
-          setEditing(true);
-          answer.current.value ||= card?.brief || '';
-        }
+        if (!response?.live) openLocalIdea();
       } else {
         if (!validCard(response)) throw Error('Invalid reply');
         if (response.move === 'stop') return leave();
@@ -1193,8 +1258,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
       if (data.action === 'resume') {
         setIssue(resumeFailure);
       } else if (data.action === 'open') {
-        setEditing(true);
-        answer.current.value ||= card?.brief || '';
+        openLocalIdea();
       } else if (error.message === 'busy') setIssue('Another interview turn is running.');
       else if (error.message === 'limit') setIssue('This session reached its interview limit.');
       else setIssue(sendFailure);
@@ -1220,21 +1284,43 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     if (card?.brief) update(asSketch(card.brief));
     else leave();
   }
+  function select(row) {
+    draft.current = answer.current.value;
+    answer.current.value = '';
+    setIssue('');
+    setSelection(row);
+  }
+  function finishChange(apply) {
+    if (apply) {
+      logTurn({ message: selection.label + ' - ' + proposal.text, sentAt: Date.now() });
+      update(asSketch(proposal.brief));
+    } else {
+      setIssue('');
+      setSelection(null);
+    }
+    answer.current.value = draft.current;
+    draft.current = '';
+  }
   function submit() {
-    if (pending.current) return;
+    if (pending.current || proposal || hidePrompt) return;
     const message = answer.current.value.trim();
     if (!message) return answer.current.focus();
-    if (!editing && /^(?:stop|cancel|par[aá]|detente)[.!]?$/i.test(message)) return leave();
-    if (!editing && /^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
-    if (editing) {
-      if (message.length > 2000) return setIssue('Your idea is limited to 2,000 characters.');
-      logTurn({ message, sentAt: Date.now() });
-      const stored = update(asSketch(message));
-      if (!live && stored) leave();
-    } else {
-      const previous = card && { brief: card.brief, move: card.move, reply: card.reply };
-      send({ action: 'reply', previous, message });
+    if (!editing && /^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i.test(message))
+      return selection ? finishChange(false) : leave();
+    if (selection) {
+      const result = revise(card.brief, selection.id, message);
+      if (result.error) return setIssue(result.error);
+      setIssue('');
+      setSelection({
+        ...selection,
+        proposal: { ...result, progression: sections(result.brief).progression },
+      });
+      return;
     }
+    if (editing) return saveLocalIdea(message, Date.now());
+    if (/^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
+    const previous = card && { brief: card.brief, move: card.move, reply: card.reply };
+    send({ action: 'reply', previous, message });
   }
   useImperativeHandle(ref, () => ({
     active,
@@ -1249,7 +1335,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
     },
     build,
     submit,
-    leave,
+    leave: () => (selection ? finishChange(false) : leave()),
     open,
     offerIdeas() {
       if (!card && !busy && !answer.current.value.trim()) setPopup('ideas');
@@ -1328,12 +1414,44 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
               )}
             </div>
           )}
-          {(!details || card === resumed) && !editing && !busy && card?.brief && (
+          {proposal ? (
+            <>
+              <div className="decisions">
+                <Change label={selection.label} before={selection.text} after={proposal.text} />
+                {proposal.progression !== plan.progression && (
+                  <Change
+                    label="Progression"
+                    before={plan.progression}
+                    after={proposal.progression}
+                  />
+                )}
+              </div>
+              <div className="decision-actions">
+                <button type="button" ref={discard} onClick={() => finishChange(false)}>
+                  Discard
+                </button>
+                <button type="button" onClick={() => finishChange(true)}>
+                  Apply changes
+                </button>
+              </div>
+            </>
+          ) : selection ? (
             <p className="idea-brief" dir="auto">
-              {card.brief}
+              {selection.text}
             </p>
+          ) : plan && !editing && !busy ? (
+            <Decisions plan={plan} select={select} />
+          ) : (
+            (!details || card === resumed) &&
+            !editing &&
+            !busy &&
+            card?.brief && (
+              <p className="idea-brief" dir="auto">
+                {card.brief}
+              </p>
+            )
           )}
-          {active && phase === 'brief' && !editing && !hasInput && (
+          {active && phase === 'brief' && !selection && !editing && !hasInput && (
             <button type="button" className="build-tools" onClick={() => leave(input)}>
               Open build tools <Icon name="right" />
             </button>
@@ -1346,12 +1464,18 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
           )}
         </div>
         <div className="idea-actions">
-          {!busy && !editing && history.current.length > 0 && (
+          {!selection && !busy && !editing && history.current.length > 0 && (
             <Action className="idea-undo" name="undo" label="Undo" onClick={undo} />
           )}
-          {card?.brief &&
+          {selection && !proposal && (
+            <button type="button" onClick={() => finishChange(false)}>
+              Cancel
+            </button>
+          )}
+          {!selection &&
+            card?.brief &&
             !busy &&
-            live &&
+            (live || plan) &&
             (editing ? (
               <button type="button" className="idea-edit" onClick={edit}>
                 Cancel
@@ -1359,7 +1483,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
             ) : (
               <Action className="idea-edit" name="edit" label="Edit idea" onClick={edit} />
             ))}
-          {(card || busy) && !showingActivity && (
+          {!selection && (card || busy) && !showingActivity && (
             <Action
               name="close"
               className="idea-close"
@@ -1370,7 +1494,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
         </div>
       </section>
       <div className="composer-controls">
-        <div className="prompt">
+        <div className="prompt" hidden={hidePrompt}>
           <button type="button" className="emblem" aria-label="Move command bar">
             <Icon name="grip" />
           </button>
@@ -1387,12 +1511,12 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
             ref={answer}
             onInput={() => {
               if (popup === 'ideas') setPopup(null);
-              if (issue === sendFailure || issue === resumeFailure) setIssue('');
+              if (selection || issue === sendFailure || issue === resumeFailure) setIssue('');
               syncSend();
             }}
             hidden={!active}
             rows={1}
-            maxLength={editing ? 2000 : 6000}
+            maxLength={editing || selection ? 2000 : 6000}
             readOnly={busy}
             placeholder={busy ? (showingActivity ? placeholder : '') : !card ? title : placeholder}
             aria-label={placeholder}
@@ -1406,11 +1530,13 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, playe
             aria-label={
               !active
                 ? 'Review build plan'
-                : editing
-                  ? 'Save changes'
-                  : asking
-                    ? 'Send answer'
-                    : 'Send idea'
+                : selection
+                  ? 'Review changes'
+                  : editing
+                    ? 'Save changes'
+                    : asking
+                      ? 'Send answer'
+                      : 'Send idea'
             }
           >
             <Icon name={editing ? 'check' : 'send'} />

@@ -1,6 +1,83 @@
 #planner .idea-actions:empty {
   display: none;
 }
+#planner .decisions {
+  grid-column: 1 / -1;
+  min-height: 0;
+  max-height: min(320px, 36dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#planner .decisions > :is(button, div) {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: baseline;
+  width: 100%;
+  text-align: left;
+  gap: 4px 12px;
+  padding: 10px 8px;
+  font: var(--type-body);
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  outline-offset: -2px;
+  touch-action: pan-y;
+}
+#planner .decisions strong {
+  color: var(--accent);
+  font: var(--type-tag);
+}
+#planner .decisions del {
+  display: block;
+  color: var(--dim);
+  margin-bottom: 4px;
+}
+#planner .decisions ins {
+  display: block;
+  font: var(--type-label);
+  text-decoration: none;
+}
+#planner .decision-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#planner .decision-actions button {
+  padding: 8px 12px;
+}
+#planner .decision-actions button:last-child {
+  background: var(--accent);
+  color: var(--surface);
+}
+#planner .decision-actions button:last-child:hover {
+  background: white;
+}
+#planner .idea-card:has(.decision-actions) {
+  margin-bottom: 0;
+}
+#planner .idea-card:has(.decisions) .idea-heading {
+  grid-area: 1 / 1;
+}
+#planner .idea-card:has(.decisions) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+#planner .idea-card:has(.decisions) .idea-actions {
+  grid-area: 1 / 2;
+}
+#planner .idea-card:has(.decision-actions) .idea-heading {
+  grid-column: 1 / -1;
+}
+@container (max-width: 400px) {
+  #planner .idea-card:has(.decisions) .idea-heading {
+    align-self: center;
+    padding: 0;
+  }
+  #planner .decisions > :is(button, div) {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 8px;
+  }
+}
 #planner .idea-card:has(.idea-details) {
   margin-bottom: 8px;
 }

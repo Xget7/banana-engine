@@ -6,6 +6,7 @@
 | --- | --- | --- | --- |
 | Editor | World and centered prompt | Banana sidebar and game toolbar | Session profile and sound |
 | Game idea | First idea or current question | Answer field and conversation | Undo and edit |
+| [Game idea review](clearview.md#game-idea) | Selected decision | Changes to affected sections | Apply changes and Discard |
 | Job | Job name and state | Robots grouped by task | Job menu |
 | Robot | Role portrait and task state | Goal and open questions | Open card, Check logs and Teleport |
 | Game toolbar | Freeze Game and Export | Place or brief download | Drag grip |
@@ -59,9 +60,12 @@ Use a small player portrait to enter free camera mode.
 Group each follow-up question and its description above the answer field.
 Let long answers scroll within the composer.
 
-The editable idea describes the game.
+Keep the selected decision and its preview in the Game Interviewer chat.
+Show the sales needed for the first purchase only when the sketch establishes the starting balance, reward per sale and price.
+The local preview uses the existing sketch and cannot generate a full game plan.
 Opening the tools leaves the world unchanged.
-The [native card](../../player/worker-card.luau) uses a BillboardGui on the builder’s helmet.
+
+The [native card](../../player/worker-card.luau) shows each local prop plan above the builder’s helmet using a BillboardGui.
 It stays in the game as the camera moves.
 The title uses 15 units, the steps 13 and the estimate 12.
 The translucent background has a blue gradient and a fine edge.

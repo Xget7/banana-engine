@@ -23,8 +23,16 @@ Opening either closes the other and leaves the draft and game brief untouched.
 The two smaller arrows jump to the first or latest message in a long conversation.
 
 **Game Interviewer** reopens the interview.
-**Edit idea** changes the text locally.
-**Undo** steps back one turn.
+When a sketch contains several settled decisions, selecting one in chat limits the next edit to that decision.
+For example, a player starts with zero coins and sells carrots for five coins each.
+After selecting **Rewards**, the creator writes “Make that four coins”.
+The preview shows the new reward and its effect on **Progression**.
+A 20-coin sprinkler now takes five sales instead of four.
+**Apply changes** saves the affected sections together in this tab.
+**Discard** keeps the current idea.
+**Undo** restores the previous idea.
+**Edit idea** edits the whole brief locally.
+These controls work on the existing sketch without calling a model, starting jobs, changing the world or publishing.
 Reloading the tab keeps the latest brief and clears the conversation, unsent text and undo history.
 
 ## Workspace
@@ -139,6 +147,15 @@ The browser placement check initially missed the ground at every sampled point.
 The default package directory contained fonts and no camera CoreScripts.
 With the [complete local packages](../contributing/testing.md#web-test-inputs) and cached relay responses, the same test passed single and paired placement.
 Verify the package source before changing camera or ray calculations.
+
+## 21 December 2026 | How does a reward change affect the first purchase?
+
+The [decision test](../../player/tests/decisions.mjs) used mouse clicks in the running editor with a simulated interview reply at 1280 px and offline input at 320 px.
+Cutting the carrot price from five coins to four raised the sales needed for a sprinkler from four to five.
+**Discard** and **Undo** preserved the other decisions.
+At 320 px the heading followed the list of changes, so we moved it above the list.
+This run tested one local calculation without a live model or a creator review.
+In the next trial, watch whether a creator notices the extra sale before applying the change.
 
 ## 20 December 2026 | Can the first action teach the chat?
 
