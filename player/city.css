@@ -129,10 +129,6 @@ body:has(#planner) #joining.city:not([hidden]) {
   background: var(--graphite);
   font: var(--type-body);
 }
-body:has(#planner:not(.folded)) #joining.city:not([hidden]) {
-  padding-left: var(--rail);
-  box-sizing: border-box;
-}
 #joining.city > span {
   background: var(--glass);
   border: 1px solid var(--glass-edge);

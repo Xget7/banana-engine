@@ -18,7 +18,7 @@
 | Task card | Title | Owner and progress | Live state and action menu |
 | Task details | Editable name or live build title | Plan or review controls | Notes and comments |
 
-Size the game canvas to the space beside the sidebar and center the command bar on that canvas.
+Size the game canvas to the space beside the sidebar and center the loading indicator and command bar on that canvas.
 The compact desktop sidebar uses 56 px.
 Use the full window in immersive mode and below the desktop breakpoint.
 Give the build grip and submit button equal space so the build field stays centered.
@@ -99,6 +99,15 @@ Show batch controls only while work can be paused or resumed.
   Support arrow keys and Home on both drag grips.
 - Keep the scene visible while a plan is open.
   Keep the selected build accessible by keyboard.
+
+## 21 December 2026 | Does the loading indicator follow the canvas?
+
+BE-554 reproduced a 144 px shift before the sidebar mounted and a 28 px shift after folding it at a window width of 1280 px.
+The [layout](../../player/planner.css) now uses the canvas inset for the loading overlay as soon as the editor sizes the game.
+In offline playback the indicator and canvas shared a center at 784 px with the sidebar open, 668 px folded and 640 px in immersive mode.
+At 390 px they both centered at 195 px.
+The shared player centers the indicator in the window before the editor styles load.
+The [composer test](../../player/tests/composer.mjs) checks the visible indicator during startup.
 
 ## 21 December 2026 | Does the HUD leave the active item reachable?
 

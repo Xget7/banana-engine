@@ -9,9 +9,14 @@ const tab = await openTab({
     Worker.prototype.postMessage=function(data,...args) {
       const result=post.call(this,data,...args);
       if (data?.view) window.lastView=data.view;
-      if (data?.query && sessionStorage.getItem('fold-on-load')) {
-        sessionStorage.removeItem('fold-on-load');
-        document.querySelector('#planner [data-do=toggle]').click();
+      if (data?.query) {
+        if (sessionStorage.getItem('fold-on-load')) {
+          sessionStorage.removeItem('fold-on-load');
+          document.querySelector('#planner [data-do=toggle]').click();
+        }
+        window.loadingBounds=['#joining > span','canvas'].map(selector=>
+          document.querySelector(selector).getBoundingClientRect().toJSON()
+        );
       }
       return result;
     };
@@ -29,7 +34,16 @@ const key = async (code, k, number) => {
 const mouse = (type, x, y, buttons) =>
   send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
 try {
+  async function loadingCentered() {
+    const [loader, canvas] = await read('window.loadingBounds');
+    assert(loader.width > 0, 'loading indicator visible during startup');
+    const expected = canvas.left + canvas.width / 2;
+    const actual = loader.left + loader.width / 2;
+    assert(Math.abs(actual - expected) < 1, `loader center expected ${expected}, got ${actual}`);
+    assert(await read('document.querySelector("#joining").hidden'), 'loader dismissed on entry');
+  }
   console.log('playable', await tab.playable());
+  await loadingCentered();
   async function gameCenter(mode = 'expanded') {
     await until(
       "!document.querySelector('#planner aside').getAnimations().length",
@@ -109,6 +123,7 @@ try {
   await send('Page.reload');
   await until("!!document.querySelector('#planner .prompt input:not([hidden])')", 'build input');
   await tab.playable();
+  await loadingCentered();
   await centered(true);
   assert.deepEqual(
     await read('window.lastView'),
@@ -187,7 +202,7 @@ try {
     );
   }
   console.log(
-    'PASS canvas and composer centering, sidebar, drag, hotbar, immersive, reset, resize',
+    'PASS canvas, loader and composer centering, sidebar, drag, hotbar, immersive, reset, resize',
   );
 } finally {
   await tab.close();

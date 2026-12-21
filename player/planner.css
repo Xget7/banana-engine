@@ -954,6 +954,10 @@
     left: var(--rail);
     width: calc(100% - var(--rail));
   }
+  .fill body:not(.immersive) > #joining {
+    padding-left: var(--rail);
+    box-sizing: border-box;
+  }
   #planner form {
     left: var(--rail);
   }
