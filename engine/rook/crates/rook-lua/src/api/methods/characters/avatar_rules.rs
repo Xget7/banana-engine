@@ -253,7 +253,7 @@ impl Applied {
         };
         for part in dom.children(model).to_vec() {
             let root = dom.name(part) == "HumanoidRootPart" && dom.is_a(part, "BasePart");
-            if root || super::body::limb_name(dom, h, part) != "Unknown" {
+            if root || super::body::limb_name(dom, part) != "Unknown" {
                 dom.set_property_by_name(part, "CanCollide", Value::Bool(!root && collide))?;
             }
         }

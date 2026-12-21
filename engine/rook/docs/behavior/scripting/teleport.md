@@ -1,7 +1,9 @@
 # Teleport settings and the teleport GUI
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-20 (reflection 0.744.0.7441077); automated tests are offline.
+On 2026-12-20, Studio 0.751.0.7511598 ran local TeleportOptions probes
+in Glasswake-API.
+The TeleportService sections use the Creator Hub snapshot
+and offline tests with reflection 0.744.0.7441077.
 
 TeleportService is implemented in
 `rook_lua::api::methods::teleport`, with TeleportOptions data.
@@ -27,6 +29,27 @@ The pinned reflection has the same four methods and the property, with no
 security level of their own.
 The documented capabilities (Teleport, UI) are
 sandbox capabilities Rook does not model separately.
+
+## Local TeleportOptions data
+
+Two Play sessions ran the same seven inputs in a Script and a LocalScript.
+With index 1 present, the result kept the contiguous prefix.
+A table with
+indices 1 and 3 and a named field returned only index 1.
+Without index 1,
+numeric keys 0 and 2 became strings and the named field survived.
+A boolean
+dictionary key failed and the previous value remained readable.
+A function
+in a discarded named field did not prevent the array copy.
+
+The original Rook copy preserved sparse numeric keys and accepted boolean
+keys.
+The local copy now applies the observed conversion recursively.
+The harness keeps the fixtures and paired captures under
+`out/relay-coverage/world-batches/teleport-shape` and `services-detail`.
+Numeric and string keys that collide after conversion, exact error text
+and cross-place transfer remain unverified.
 
 ## Teleport settings
 
@@ -111,7 +134,8 @@ module registrations applied, sharing the target directory:
 (153 filtered out). `rustfmt --edition 2024 --check` passes on both changed
 files.
 
-Limits: no Studio comparison was made, so the exact error text for invalid
+The offline settings and GUI tests did not measure Studio errors.
+Text for invalid
 settings and GUI arguments is Inference.
 Whether Studio refuses a value at
 set time or strips it during the teleport is unmeasured; Rook refuses it at

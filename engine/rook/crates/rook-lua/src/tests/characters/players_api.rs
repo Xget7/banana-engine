@@ -133,6 +133,9 @@ fn players_server_only_members_error_on_a_client() {
         print("ban", pcall(function() return Players:BanAsync({UserIds = {1}, Duration = 5, DisplayReason = "x", PrivateReason = "y"}) end))
         print("unban", pcall(function() return Players:UnbanAsync({UserIds = {1}}) end))
         print("history", pcall(function() return Players:GetBanHistoryAsync(1) end))
+        print("profileMissing", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync() end))
+        print("profileNil", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync(nil) end))
+        print("profileBad", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync("x") end))
         print("profile", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync(1) end))
         local fp = Players:GetFriendsAsync(1)
         print("friends", fp.ClassName, fp.IsFinished, #fp:GetCurrentPage())
@@ -148,11 +151,45 @@ fn players_server_only_members_error_on_a_client() {
             "ban false Players:BanAsync() can only be called by the backend server",
             "unban false Players:UnbanAsync() can only be called by the backend server",
             "history false Players:GetBanHistoryAsync() can only be called by the backend server",
+            "profileMissing false Argument 1 missing or nil",
+            "profileNil false Argument 1 missing or nil",
+            "profileBad false invalid argument #1 to 'GetProfileConfigurationFromUserIdAsync' (number expected, got string)",
             "profile false Players:GetProfileConfigurationFromUserIdAsync() can only be called by the backend server",
             "friends FriendPages true 0",
             "model Model",
         ]
     );
+}
+
+#[test]
+fn players_profile_configuration_client_denial_skips_web_requests() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.set_endpoints(std::sync::Arc::new(
+        rook_platform::endpoints::Endpoints::new(Some("http://127.0.0.1:9"), []),
+    ));
+    rt.run_source(
+        "Workspace.ClientScript",
+        r#"
+        local Players = game:GetService("Players")
+        print("missing", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync() end))
+        print("nilArg", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync(nil) end))
+        print("bad", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync("x") end))
+        print("valid", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync(1) end))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "missing false Argument 1 missing or nil",
+            "nilArg false Argument 1 missing or nil",
+            "bad false invalid argument #1 to 'GetProfileConfigurationFromUserIdAsync' (number expected, got string)",
+            "valid false Players:GetProfileConfigurationFromUserIdAsync() can only be called by the backend server",
+        ]
+    );
+    assert!(rt.take_web_requests().is_empty());
 }
 
 #[test]

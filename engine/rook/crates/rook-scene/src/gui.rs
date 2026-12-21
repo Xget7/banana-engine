@@ -236,3 +236,29 @@ pub(crate) fn gui_image(hash: ImageHash, image: ImageInfo) -> GuiImage {
         height: image.height,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn emitter_calls_take_only_what_2d_emitters_do() {
+        let mut dom = Dom::new();
+        let frame = dom.create_by_name("Frame").unwrap();
+        let emitter = dom.create_by_name("ParticleEmitter2D").unwrap();
+        dom.set_parent(emitter, Some(frame)).unwrap();
+        let calls = [
+            (emitter, rook_lua::EffectCall::Emit(3)),
+            (frame, rook_lua::EffectCall::Emit(1)),
+            (emitter, rook_lua::EffectCall::Clear),
+            (emitter, rook_lua::EffectCall::TextureOffset(0.5)),
+        ];
+        assert_eq!(
+            emitter_calls(&dom, &calls).collect::<Vec<_>>(),
+            [
+                (emitter, rook_gui::EmitterCall::Emit(3)),
+                (emitter, rook_gui::EmitterCall::Clear),
+            ]
+        );
+    }
+}

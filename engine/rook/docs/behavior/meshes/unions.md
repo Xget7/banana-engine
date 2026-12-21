@@ -6,7 +6,8 @@ A union (`UnionOperation`,
 `NegateOperation`, `IntersectOperation`) draws its own geometry, decoded
 by `rook_content::decode::mesh::union` into the same `Mesh` as mesh files and
 loaded, uploaded and drawn through the same path (`Want::Mesh`, the GPU
-mesh cache). What unions collide as (their saved hulls, since M15) is in
+mesh cache).
+What unions collide as (their saved hulls, since M15) is in
 [collision](../physics/collision-shapes.md#unions).
 
 *What the archive uses* (`cargo xtask corpus-scan`, which now counts unions by
@@ -34,18 +35,22 @@ counts aren't comparable with the tables above):
 
 Newer files also save `MeshData2` (a shared string) and
 `PhysicalConfigData`; the decoder reads `MeshData2` too, but the scan that
-counts it was stopped, so how often it holds geometry isn't known. Rook
-draws only geometry behind an `AssetId`: in-file geometry without one is a
-single union in the archive.
+counts it was stopped, so how often it holds geometry isn't known.
+The archive scan counted in-file geometry without an `AssetId` separately;
+Rook's offline scene now also draws valid local `MeshData`/`MeshData2`
+geometry (below).
 
 *Which assets load* (`cargo xtask content --place`, which now decodes union
 assets; a sample of 3 named places and about 20 random ones, stopped
 partway): every union asset that loaded anonymously holds `CSGMDL2`
 geometry, from 2015-2016 places (a small place 4 of 4
-distinct, a large 2016 place 49, a third large place 50). Union assets of newer
+distinct, a large 2016 place 49, a third large place 50).
+Union assets of newer
 places are refused without an account (most of them
-of the random sample), so their `MeshData` versions are unknown. No Open
-Cloud key was available to count what a key unlocks. A union asset is a
+of the random sample), so their `MeshData` versions are unknown.
+No Open
+Cloud key was available to count what a key unlocks.
+A union asset is a
 model holding one `PartOperationAsset` with `MeshData`, `PhysicsData`
 and `ChildData` (the parts it was made from).
 
@@ -63,7 +68,8 @@ else three bytes) and range markers, of which the first two bound the
 drawn triangles (Inference: the rest are levels of detail).
 
 *The geometry* (`cargo xtask content` on a small place's assets): its bounds equal the
-union's `InitialSize`, centered on its origin. Each vertex carries a
+union's `InitialSize`, centered on its origin.
+Each vertex carries a
 color (that of the part it came from), the `NormalId` of the box face it
 was cut from, and UVs that are planar and in studs from the union's
 center.
@@ -71,7 +77,8 @@ center.
 *Checked in Studio 0.742* (2026-10-14, a test place of one place's unions plus
 variants, opened in a fresh Studio and laid out by the same script in
 Studio and in `rook-player --script`, compared at FieldOfView 20 from the
-same cameras). Observed unless marked:
+same cameras).
+Observed unless marked:
 
 - *Size:* the geometry is drawn at its vertices × Size / `InitialSize`
   about the union's position, the MeshPart rule (`mesh_part_scale`): a
@@ -83,16 +90,20 @@ same cameras). Observed unless marked:
   its Color (a union set to red still drew its parts' gold); on, its
   Color.
 - *No geometry:* a union whose asset isn't a union (asset 1) and one with
-  neither `AssetId` nor `MeshData` both draw nothing. While the asset
+  neither `AssetId` nor `MeshData` both draw nothing.
+  While the asset
   loads Rook draws nothing, as for a new mesh file (Inference: Studio
-  loads too fast to catch it). Assets that need an account draw nothing
+  loads too fast to catch it).
+  Assets that need an account draw nothing
   in Rook; Studio, signed in, draws them.
 - *Decals* go on the geometry cut from their face's side of the box,
   stretched over the box face (a face decal on a cylinder union covered
-  its front only, not its rims). *Textures* tile from each face's center,
+  its front only, not its rims).
+  *Textures* tile from each face's center,
   the origin of the union's UVs: on a Bar resized to 12.4 × 4.5 × 4.5 the
   tiles sat a quarter stud from where corner tiling puts them, and moved
-  there when Rook tiled from the center. Rook tiles material textures the
+  there when Rook tiled from the center.
+  Rook tiles material textures the
   same way (Inference).
 - *Surfaces:* a Plastic union with Studs on its Front drew none.
 - *Materials* show on unions (a Wood union drew wood grain over its
@@ -100,8 +111,10 @@ same cameras). Observed unless marked:
   for parts in step 5).
 - *NegateOperation:* draws its geometry in a fixed orange-red, whatever
   its Color and `UsePartColor` (a gold one and a blue one alike; Neon made
-  it white, so its material still applies). The color, (252, 140, 90),
-  is fitted against plain parts under the same light (Approximation). A
+  it white, so its material still applies).
+  The color, (252, 140, 90),
+  is fitted against plain parts under the same light (Approximation).
+  A
   new NegateOperation is named `NegativePart`, a new union `Union` and an
   IntersectOperation `Intersection` (conformance case).
 - *Unions inside unions* each draw their own geometry where they are.
@@ -114,8 +127,35 @@ same cameras). Observed unless marked:
 against 19.8 ms, where the server step, which unions don't touch, moved
 by as much (8.6 to 9.6 ms): within run-to-run noise.
 
-Left for later: unions whose assets need an account; in-file geometry
-without an asset; `MeshData` versions 4 and 5 are decoded but no archive
-asset Rook can fetch uses them, so they're unchecked against Studio; the
-NegateOperation color's exact value. `PhysicsData` hulls came with M15
+## Offline local geometry (2026-12-20, not Studio-checked)
+
+Rook's scene extraction now decodes a `PartOperation`'s own local
+`MeshData`/`MeshData2` bytes through the same `rook_content` union reader
+as asset geometry.
+A valid local blob renders without a `Content`/`AssetId` asset, including
+`GeometryService:UnionAsync` results, and takes precedence over the asset
+path; when local data is absent or invalid, the existing asset path runs.
+The scene hashes the bytes with BLAKE3, shares the decoded `Mesh` under
+that `MeshHash`, and inserts it into `Scene::meshes` like a mesh file, so
+`Size / InitialSize` scaling, `CFrame` placement, `UsePartColor` vertex
+colors, `NegateOperation` color and Decal face placement stay on the
+existing renderer path.
+Changing geometry or calling `SubstituteGeometry` replaces the local mesh.
+`Destroy`, leaving the drawn tree, invalid or corrupt bytes and switching
+to asset geometry drop it and report the `MeshHash` in `ToRender::dropped`.
+
+Limits: no Studio capture covers local geometry precedence, invalid-data
+handling or invalidation timing; only offline scene extraction and
+headless renderer tests cover the path.
+Only `PartOperation` instances use this local blob path, not `MeshPart`
+local blobs.
+Empty, `CSGK`, truncated, mis-listed, non-finite or triangle-less blobs
+draw nothing rather than a box.
+`ChildData` is not used.
+
+Left for later: unions whose assets need an account; Studio comparison of
+in-file geometry without an asset; `MeshData` versions 4 and 5 are decoded
+but no archive asset Rook can fetch uses them, so they're unchecked against
+Studio; the NegateOperation color's exact value. `PhysicsData` hulls came
+with M15
 ([collision](../physics/collision-shapes.md#unions)).

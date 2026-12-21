@@ -62,6 +62,7 @@ pub(crate) struct Tracker {
     retired: FxHashMap<ColliderHandle, InstanceId>,
     pub(crate) untouchable: FxHashSet<InstanceId>,
     events: Vec<Touch>,
+    pub(crate) summaries: super::summaries::Recorder,
 }
 
 impl Tracker {

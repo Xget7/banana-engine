@@ -5,3 +5,4 @@ mod api;
 mod channels;
 mod collision;
 mod look;
+mod slots;

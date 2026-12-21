@@ -50,6 +50,7 @@ impl SceneCache {
             adornments,
         }) = look
         else {
+            self.clear_local_mesh(id);
             if let Some(i) = self.index.remove(&id) {
                 self.shown.remove(&id);
                 self.release(i);

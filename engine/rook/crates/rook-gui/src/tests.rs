@@ -8,6 +8,7 @@ use rook_types::{UDim, UDim2, Value, Vector2};
 use super::*;
 
 mod draw;
+mod emitters;
 mod images;
 mod input;
 mod layouts;

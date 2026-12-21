@@ -98,8 +98,9 @@ fn apply_mesh_runtime() -> Runtime {
 #[test]
 fn apply_mesh_copies_content_geometry_and_fidelity() {
     let rt = apply_mesh_runtime();
-    rt.run_source(
-        "Workspace.Script",
+    rt.run_source_in(
+        "CommandBar",
+        "CommandBar",
         r#"
         local src = workspace:FindFirstChild("Source")
         local dst = workspace:FindFirstChild("Target")
@@ -140,7 +141,6 @@ fn apply_mesh_copies_content_geometry_and_fidelity() {
         local resetRay = workspace:Raycast(Vector3.new(25, 0.75, 0), Vector3.new(-10, 0, 0))
         print("reset ray", resetRay ~= nil and resetRay.Instance == dst)
         "#,
-        None,
     )
     .unwrap();
     assert_eq!(
@@ -183,6 +183,302 @@ fn apply_mesh_works_on_a_client() {
     );
 }
 
+fn surface_slots_runtime() -> Runtime {
+    let mut dom = Dom::new();
+    let workspace = dom.get_service("Workspace").unwrap();
+    mesh_part(
+        &mut dom,
+        workspace,
+        "Empty",
+        Vec3::new(0.0, 0.0, 0.0),
+        None,
+        false,
+    );
+    mesh_part(
+        &mut dom,
+        workspace,
+        "Loaded",
+        Vec3::new(10.0, 0.0, 0.0),
+        Some("rbxassetid://123"),
+        false,
+    );
+    Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
+}
+
+/// The cycle 7 relay probe exactly (`out/relay-coverage/cycle7/run1` and
+/// `run2/cases/probes/mesh.luau`), with the conformance runner's `log` as
+/// `print`. Studio 0.751.0.7511598 Edit's captured rows follow it.
+const SURFACE_SLOTS_PROBE: &str = r#"
+    local function log(...) print(...) end
+    local function check(name,fn) local ok,v=pcall(fn) log(name,tostring(ok),tostring(v)) end
+    local p=Instance.new("MeshPart")
+    local a=Instance.new("SurfaceAppearance",p)
+    check("default",function()return a.SurfaceSlot end)
+    for _,v in {-2,-1,0,2,3.5} do check("slot"..v,function()a.SurfaceSlot=v return a.SurfaceSlot end) end
+    check("slots",function()return #p:GetSurfaceSlotsAsync() end)
+    check("plain",function()a:Destroy() return #p:GetSurfaceSlotsAsync() end)
+    p:Destroy()
+"#;
+
+#[test]
+fn get_surface_slots_replays_the_measured_studio_probe() {
+    let rt = surface_slots_runtime();
+    rt.run_source("Workspace.Script", SURFACE_SLOTS_PROBE, None)
+        .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "default true -1",
+            "slot-2 true -2",
+            "slot-1 true -1",
+            "slot0 true 0",
+            "slot2 true 2",
+            "slot3.5 true 3",
+            "slots false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+            "plain false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+        ]
+    );
+}
+
+const SURFACE_SLOTS_SOURCE: &str = r#"
+    local empty = workspace:FindFirstChild("Empty")
+    local loaded = workspace:FindFirstChild("Loaded")
+    local loose = Instance.new("MeshPart")
+    local function try(label, f)
+        local ok, result = pcall(f)
+        if ok then
+            print(label, true, type(result), #result, next(result) == nil)
+        else
+            print(label, false, result)
+        end
+    end
+    try("loose", function() return loose:GetSurfaceSlotsAsync() end)
+    loose.Parent = workspace
+    try("loose parented", function() return loose:GetSurfaceSlotsAsync() end)
+    try("empty", function() return empty:GetSurfaceSlotsAsync() end)
+    try("loaded", function() return loaded:GetSurfaceSlotsAsync() end)
+    try("wrong receiver", function() return Instance.new("Part"):GetSurfaceSlotsAsync() end)
+    local appearance = Instance.new("SurfaceAppearance")
+    print("slot default", appearance.SurfaceSlot)
+    appearance.SurfaceSlot = 2
+    appearance.Parent = empty
+    print("slot set", appearance.SurfaceSlot, pcall(function() return #empty:GetSurfaceSlotsAsync() end))
+"#;
+
+#[test]
+fn get_surface_slots_checks_availability_before_the_hierarchy() {
+    let rt = surface_slots_runtime();
+    rt.run_source("Workspace.Script", SURFACE_SLOTS_SOURCE, None)
+        .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "loose false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+            "loose parented false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+            "empty false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+            "loaded false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+            "wrong receiver false GetSurfaceSlotsAsync is not a valid member of Part \"Part\"",
+            "slot default -1",
+            "slot set 2 false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+        ]
+    );
+}
+
+#[test]
+fn get_surface_slots_works_on_a_client() {
+    let rt = surface_slots_runtime();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local empty = workspace:FindFirstChild("Empty")
+        local loaded = workspace:FindFirstChild("Loaded")
+        print("client", pcall(function() return #empty:GetSurfaceSlotsAsync() end))
+        print("client loaded", pcall(function() return loaded:GetSurfaceSlotsAsync() end))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "client false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+            "client loaded false MeshPart:GetSurfaceSlotsAsync is not yet enabled",
+        ]
+    );
+}
+
+#[test]
+fn mesh_part_fidelity_writes_require_capability() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local mp = Instance.new("MeshPart")
+        local function try(label, f)
+            local ok, err = pcall(f)
+            print(label, ok, err)
+        end
+        try("render", function() mp.RenderFidelity = Enum.RenderFidelity.Precise end)
+        try("collision", function() mp.CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition end)
+        try("fluid", function() mp.FluidFidelity = Enum.FluidFidelity.UsePreciseGeometry end)
+        try("render reset", function() mp:ResetPropertyToDefault("RenderFidelity") end)
+        try("collision reset", function() mp:ResetPropertyToDefault("CollisionFidelity") end)
+        try("fluid reset", function() mp:ResetPropertyToDefault("FluidFidelity") end)
+        print("kept", mp.RenderFidelity, mp.CollisionFidelity, mp.FluidFidelity,
+            mp:IsPropertyModified("RenderFidelity"), mp:IsPropertyModified("CollisionFidelity"),
+            mp:IsPropertyModified("FluidFidelity"))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "render false The current thread cannot write 'RenderFidelity' (lacking capability PluginOrOpenCloud)",
+            "collision false The current thread cannot write 'CollisionFidelity' (lacking capability PluginOrOpenCloud)",
+            "fluid false The current thread cannot write 'FluidFidelity' (lacking capability PluginOrOpenCloud)",
+            "render reset false The current thread cannot write 'RenderFidelity' (lacking capability PluginOrOpenCloud)",
+            "collision reset false The current thread cannot write 'CollisionFidelity' (lacking capability PluginOrOpenCloud)",
+            "fluid reset false The current thread cannot write 'FluidFidelity' (lacking capability PluginOrOpenCloud)",
+            "kept Enum.RenderFidelity.Automatic Enum.CollisionFidelity.Box Enum.FluidFidelity.Automatic false false false",
+        ]
+    );
+}
+
+#[test]
+fn mesh_part_fidelity_writes_require_capability_on_a_client() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local mp = Instance.new("MeshPart")
+        print("render", pcall(function() mp.RenderFidelity = Enum.RenderFidelity.Precise end))
+        print("collision", pcall(function() mp.CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition end))
+        print("fluid", pcall(function() mp.FluidFidelity = Enum.FluidFidelity.UsePreciseGeometry end))
+        print("kept", mp.RenderFidelity, mp.CollisionFidelity, mp.FluidFidelity)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "render false The current thread cannot write 'RenderFidelity' (lacking capability PluginOrOpenCloud)",
+            "collision false The current thread cannot write 'CollisionFidelity' (lacking capability PluginOrOpenCloud)",
+            "fluid false The current thread cannot write 'FluidFidelity' (lacking capability PluginOrOpenCloud)",
+            "kept Enum.RenderFidelity.Automatic Enum.CollisionFidelity.Box Enum.FluidFidelity.Automatic",
+        ]
+    );
+}
+
+#[test]
+fn mesh_part_fidelity_writes_work_for_command_bar() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source_in(
+        "CommandBar",
+        "CommandBar",
+        r#"
+        local src = Instance.new("MeshPart")
+        local dst = Instance.new("MeshPart")
+        src.RenderFidelity = Enum.RenderFidelity.Precise
+        src.CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition
+        src.FluidFidelity = Enum.FluidFidelity.UsePreciseGeometry
+        print("written", src.RenderFidelity, src.FluidFidelity,
+            src:IsPropertyModified("CollisionFidelity"))
+        dst:ApplyMesh(src)
+        print("copied", dst.RenderFidelity, dst.FluidFidelity,
+            dst:IsPropertyModified("CollisionFidelity"))
+        src:ResetPropertyToDefault("RenderFidelity")
+        src:ResetPropertyToDefault("FluidFidelity")
+        print("reset", src.RenderFidelity, src.FluidFidelity)
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "written Enum.RenderFidelity.Precise Enum.FluidFidelity.UsePreciseGeometry true",
+            "copied Enum.RenderFidelity.Precise Enum.FluidFidelity.UsePreciseGeometry true",
+            "reset Enum.RenderFidelity.Automatic Enum.FluidFidelity.Automatic",
+        ]
+    );
+}
+
+#[test]
+fn mesh_apply_matches_measured_studio_rows() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local src = Instance.new("MeshPart")
+        local dst = Instance.new("MeshPart")
+        local plain = Instance.new("MeshPart")
+        local function try(label, f)
+            local ok, err = pcall(f)
+            print(label, ok, err)
+        end
+        print("defaults", src.RenderFidelity, src.CollisionFidelity, src.FluidFidelity)
+        try("render", function()
+            src.RenderFidelity = Enum.RenderFidelity.Precise
+            return src.RenderFidelity
+        end)
+        try("collision", function()
+            src.CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition
+            return src.CollisionFidelity
+        end)
+        try("fluid", function()
+            src.FluidFidelity = Enum.FluidFidelity.UsePreciseGeometry
+            return src.FluidFidelity
+        end)
+        print("source", src.RenderFidelity, src.CollisionFidelity, src.FluidFidelity)
+        try("missing", function() return dst:ApplyMesh() end)
+        try("nil", function() return dst:ApplyMesh(nil) end)
+        try("part", function() return dst:ApplyMesh(Instance.new("Part")) end)
+        try("number", function() return dst:ApplyMesh(5) end)
+        try("string", function() return dst:ApplyMesh("x") end)
+        try("table", function() return dst:ApplyMesh({}) end)
+        try("wrong", function() return Instance.new("Part"):ApplyMesh(src) end)
+        try("extra", function() return dst:ApplyMesh(src, "extra") end)
+        print("target", dst.RenderFidelity, dst.CollisionFidelity, dst.FluidFidelity)
+        try("source to dst", function() return dst:ApplyMesh(src) end)
+        print("applied", dst.RenderFidelity, dst.CollisionFidelity, dst.FluidFidelity)
+        try("self", function() return dst:ApplyMesh(dst) end)
+        try("repeat", function() return dst:ApplyMesh(src) end)
+        try("plain", function() return dst:ApplyMesh(plain) end)
+        print("reset", dst.RenderFidelity, dst.CollisionFidelity, dst.FluidFidelity)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "defaults Enum.RenderFidelity.Automatic Enum.CollisionFidelity.Box Enum.FluidFidelity.Automatic",
+            "render false The current thread cannot write 'RenderFidelity' (lacking capability PluginOrOpenCloud)",
+            "collision false The current thread cannot write 'CollisionFidelity' (lacking capability PluginOrOpenCloud)",
+            "fluid false The current thread cannot write 'FluidFidelity' (lacking capability PluginOrOpenCloud)",
+            "source Enum.RenderFidelity.Automatic Enum.CollisionFidelity.Box Enum.FluidFidelity.Automatic",
+            "missing false Argument 1 missing or nil",
+            "nil false ApplyMesh requires an MeshPart object",
+            "part false ApplyMesh requires an MeshPart object",
+            "number false Unable to cast value to Object",
+            "string false Unable to cast value to Object",
+            "table false Unable to cast value to Object",
+            "wrong false ApplyMesh is not a valid member of Part \"Part\"",
+            "extra true nil",
+            "target Enum.RenderFidelity.Automatic Enum.CollisionFidelity.Box Enum.FluidFidelity.Automatic",
+            "source to dst true nil",
+            "applied Enum.RenderFidelity.Automatic Enum.CollisionFidelity.Box Enum.FluidFidelity.Automatic",
+            "self true nil",
+            "repeat true nil",
+            "plain true nil",
+            "reset Enum.RenderFidelity.Automatic Enum.CollisionFidelity.Box Enum.FluidFidelity.Automatic",
+        ]
+    );
+}
+
 #[test]
 fn apply_mesh_argument_errors() {
     expect(
@@ -197,16 +493,18 @@ fn apply_mesh_argument_errors() {
         try("part", function() mp:ApplyMesh(Instance.new("Part")) end)
         try("number", function() mp:ApplyMesh(5) end)
         try("string", function() mp:ApplyMesh("x") end)
+        try("table", function() mp:ApplyMesh({}) end)
         try("wrong receiver", function() Instance.new("Part"):ApplyMesh(mp) end)
         try("self", function() mp:ApplyMesh(mp) end)
         "#,
         0,
         &[
             "missing false Argument 1 missing or nil",
-            "nil false Unable to cast value to Object",
-            "part false Unable to cast value to Object",
+            "nil false ApplyMesh requires an MeshPart object",
+            "part false ApplyMesh requires an MeshPart object",
             "number false Unable to cast value to Object",
             "string false Unable to cast value to Object",
+            "table false Unable to cast value to Object",
             "wrong receiver false ApplyMesh is not a valid member of Part \"Part\"",
             "self true nil",
         ],

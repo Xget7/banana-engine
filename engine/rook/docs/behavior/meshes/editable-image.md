@@ -59,8 +59,14 @@ antialiasing coverage are Inference.
   the source's pivot (default `image.Size / 2`) to `position`, scaling by
   `scale` and rotating by `rotation` degrees clockwise in screen
   coordinates.
-  `SamplingMode` defaults to bilinear (`Default`; out-of-bounds neighbors
-  are transparent black) and may be `Pixelated` (nearest neighbor).
+  `SamplingMode` defaults to bilinear (`Default`) and may be `Pixelated`
+  (nearest neighbor).
+  The inverse transform maps destination pixel centers
+  into the source rectangle from zero to `Size`.
+  Outside samples are
+  skipped.
+  Inside the rectangle, bilinear interpolation clamps to the
+  nearest edge texels.
   `CombineType` defaults to `AlphaBlend` and `AlphaBlendType` to `Default`.
   A zero scale, non-finite transform or non-image source is an error.
 - `transparency` is `0` for opaque and `1` for transparent; pixel buffers
@@ -148,11 +154,59 @@ triangle's geometric normal.
   fade.
   Values outside `0..=180` or non-finite values are errors.
   The exact Studio falloff curve is Inference.
-- Both methods accept a live `EditableMesh` only.
-  Passing a `WrapTextureTransfer` raises an offline
-  `PrepareProjectionMeshDataAsync` unsupported error, and other objects,
-  missing or malformed dictionaries, invalid projection vectors or
-  invalid brush values raise errors without changing the destination.
+- Both methods accept a live `EditableMesh`, or a `WrapTextureTransfer`
+  whose `PrepareProjectionMeshDataAsync` preparation is still valid.
+  Other objects, an unprepared or invalidated transfer, missing or
+  malformed dictionaries, invalid projection vectors or invalid brush
+  values raise errors without changing the destination.
+
+### WrapTextureTransfer preparation
+
+`WrapTextureTransfer:PrepareProjectionMeshDataAsync()` takes no
+parameters, yields until the offline transfer is built, and returns no
+values.
+It requires the transfer to be parented to a `Decal` whose parent is a
+`MeshPart` with mesh content and a `WrapTarget` child in the DataModel.
+Rook reads `ReferenceCageMeshContent`, `UVMinBound`, `UVMaxBound` and the
+MeshPart's `Size` at preparation time.
+`UVMinBound` and `UVMaxBound` that a script never set default to positive
+and negative infinity, so each axis takes the cage's own UV range, as the
+Creator Hub documents; an explicit value limits the cage triangles whose
+UV center lies outside it.
+
+Offline preparation works on local `EditableMesh` content only: the
+MeshPart mesh, the `WrapTarget.CageMeshContent` and an optional
+`ReferenceCageMeshContent` must be `Content.fromObject` values naming live
+EditableMeshes.
+Asset URI content, opaque content, a missing mesh or cage and a cage
+without UVs are explicit errors.
+The prepared projection mesh keeps the target triangles whose corners
+reach the cage surface, gives each corner the barycentric UV of its
+closest cage point, remaps UVs linearly between the bounds and scales
+positions to the MeshPart `Size`.
+When a reference cage is set, cage corners without a shared reference UV
+are pruned first, and no shared UVs is an error.
+Target triangles with no cage coverage are dropped, and a result with no
+triangles is an error.
+
+The prepared data is cached on the WrapTextureTransfer instance.
+Changing the target mesh, cage, reference cage, UV bounds, MeshPart size or
+the hierarchy invalidates it, and the next projected call raises
+`WrapTextureTransfer projection mesh data is invalid; call
+PrepareProjectionMeshDataAsync again`.
+Calling a projection method before preparation raises
+`WrapTextureTransfer projection mesh data has not been prepared`.
+Destroying the transfer drops the cache.
+
+Inference and limits: the Creator Hub describes target segmentation for
+better projection near cage holes, which Rook does not model; Rook uses
+the nearest cage surface for every target corner.
+The exact Studio cage-to-target UV transfer, pruning tolerance and scaling
+are Inference.
+Prepared data is internal: scripts cannot read, convert or publish it, and
+Rook stores it in the DOM only.
+Normals from the target mesh are not interpolated by the projection code,
+which uses each triangle's geometric normal as before.
 
 ## Drawing local images on parts
 
@@ -323,10 +377,45 @@ Local GUI image drawing (2026-12-19):
   `crates/rook-lua/src/api/methods/world_drag.rs`; the changed crates above
   had already passed, and `npm run check:docs` passed after the guide edits.
 
+WrapTextureTransfer preparation (2026-12-20):
+
+- `cargo test --offline --locked -j 3 -p rook-dom` passed 48 tests,
+  including eight texture transfer tests: preparation from local mesh and
+  cage content with Size scaling and normalized UVs, reference-cage
+  pruning and disjoint-UV rejection, invalidation after UV bound or target
+  geometry changes with re-preparation, malformed hierarchy and content,
+  explicit URI unsupported errors, no-UV cages and the not-prepared and
+  destroyed lifecycle.
+- `cargo test --offline --locked -j 3 -p rook-lua texture_transfer` passed
+  3 tests: a prepared transfer paints every projected pixel and samples
+  known source corners, unprepared, invalidated, URI reference and
+  destroyed-cage errors, and hierarchy and destroyed-transfer errors.
+- `cargo test --offline --locked -j 3 -p rook-lua` passed 677 tests and
+  `cargo test --offline --locked -j 3 -p rook-engine meshes` passed 5.
+- `rustfmt --edition 2024 --check` passed on the changed Rust files.
+- No Studio comparison was run: no asset-backed mesh or cage content is
+  loadable offline, so the exact transfer and error text stay Inference.
+
 Still to check against Studio: exact antialiasing coverage, combine and
-alpha rounding, bilinear edge sampling, read/write bounds and rounding,
+alpha rounding, fractional bilinear edge sampling, read/write bounds and rounding,
 `Size` write error text, projector box/basis semantics, projection
 occlusion and fade curves, bilinear projection sampling, `WrapTextureTransfer`
 preparation, displaying EditableImage content on ImageLabels, ImageButtons,
 Decals and Textures, GUI image filtering and tinting, and world GUI labels and
 buttons in Studio itself.
+
+## Transformed image readback, 2026-12-20
+
+Two server and client Play runs on Studio 0.751.0.7511598 used an opaque
+four-color 2 × 2 source with zero pivot.
+Scaling by two at position (1, 1)
+produced 16 opaque pixels in both sampling modes.
+The upper-left texel
+remained opaque red.
+A positive 90-degree rotation at (4, 0) put red at
+(3, 0) and green at (3, 1).
+The harness stores the traces in
+`out/relay-coverage/world-batches/image-recheck`.
+These observations cover pixel buffer readback.
+Fractional pivots,
+non-right-angle rotations and browser rendering need separate tests.

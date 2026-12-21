@@ -56,11 +56,10 @@ pub(crate) fn apply(
         ) else {
             continue;
         };
-        let (part0_name, part1_name) = (dom.name(part0), dom.name(part1));
-        let Some(current) = joint_pose(dom, a, animator, part0_name, part1_name, 0.0) else {
+        let Some(current) = joint_pose(dom, a, animator, part0, part1, 0.0) else {
             continue;
         };
-        let Some(next) = joint_pose(dom, a, animator, part0_name, part1_name, SAMPLE) else {
+        let Some(next) = joint_pose(dom, a, animator, part0, part1, SAMPLE) else {
             continue;
         };
         let c0 = dom.cframe_property(motor, "C0").unwrap_or(CFrame::IDENTITY);

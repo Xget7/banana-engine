@@ -4,6 +4,7 @@ use crate::api::methods::{RawMethod, first, mutate};
 
 mod core_gui;
 pub(crate) mod flags;
+mod functional_test;
 mod mem_storage;
 pub(crate) mod stats;
 mod test_service;
@@ -13,6 +14,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         &[
             flags::native,
             core_gui::native,
+            functional_test::native,
             stats::native,
             test_service::native,
         ],
@@ -29,6 +31,7 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
         "GetLogger" => "return (...).logging.GetLogger",
         "ClearOutput" if owner == "LogService" => "return (...).logging.ClearOutput",
         "GetLogHistory" if owner == "LogService" => "return (...).logging.GetLogHistory",
+        "GetLogHistoryAsync" if owner == "LogService" => "return (...).logging.GetLogHistoryAsync",
         "Log" => "return (...).logging.Log",
         "Info" => "return (...).logging.Info",
         "Output" => "return (...).logging.Output",

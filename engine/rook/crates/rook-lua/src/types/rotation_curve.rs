@@ -62,8 +62,8 @@ impl UserData for LRotationCurveKey {
         f.add_field_method_get("Interpolation", |lua, t| {
             enum_item(lua, INTERPOLATION_ENUM, t.0.interpolation)
         });
-        f.add_field_method_get("LeftTangent", |_, t| Ok(t.0.left_tangent));
-        f.add_field_method_get("RightTangent", |_, t| Ok(t.0.right_tangent));
+        f.add_field_method_get("LeftTangent", |_, t| Ok(t.0.left_tangent.unwrap_or(0.0)));
+        f.add_field_method_get("RightTangent", |_, t| Ok(t.0.right_tangent.unwrap_or(0.0)));
 
         f.add_field_method_set("Time", |_, t, v: Num| {
             t.0.time = v.0;
@@ -131,12 +131,7 @@ fn rotation_curve_key_new(lua: &Lua, args: MultiValue) -> mlua::Result<LRotation
         })?,
     };
     let value = get(1);
-    let Some(frame) = frame_of(&value) else {
-        return Err(err(format!(
-            "Unable to cast {} to CFrame",
-            cast_name(&value)
-        )));
-    };
+    let frame = frame_of(&value).unwrap_or(CFrame::IDENTITY);
     Ok(LRotationCurveKey(RotationKey::new(
         Num::from_lua(get(0), lua)?.0,
         frame,

@@ -16,6 +16,7 @@ mod journal;
 mod observe;
 mod opaque;
 mod properties;
+mod texture_transfer;
 mod tree;
 mod voxels;
 
@@ -32,6 +33,7 @@ pub use journal::Change;
 pub use observe::Observed;
 pub use opaque::{OPAQUE_CONTENT_PREFIX, OpaqueContent, content_object_id, object_ref};
 pub use properties::zero_value;
+pub use texture_transfer::TextureTransferError;
 
 use instance::Instance;
 use journal::Journal;
@@ -128,6 +130,7 @@ pub struct Dom {
     editable_meshes: FxHashMap<InstanceId, EditableMesh>,
     /// Each EditableImage's size and pixels (`editable_image.rs`).
     editable_images: FxHashMap<InstanceId, EditableImage>,
+    texture_transfers: FxHashMap<InstanceId, texture_transfer::PreparedProjection>,
     /// EditableImages whose pixels or presence changed since last checked.
     editable_image_edits: FxHashSet<InstanceId>,
     /// The pixel generation last reported for each EditableImage.
@@ -176,6 +179,7 @@ impl Dom {
                 .map(|p| p.id),
             editable_meshes: FxHashMap::default(),
             editable_images: FxHashMap::default(),
+            texture_transfers: FxHashMap::default(),
             editable_image_edits: FxHashSet::default(),
             reported_editable_images: FxHashMap::default(),
             opaque_contents: FxHashMap::default(),
@@ -231,6 +235,12 @@ impl Dom {
 
     pub fn is_empty(&self) -> bool {
         self.instances.is_empty()
+    }
+
+    /// Every instance still in the arena, in the tree or not. A scene
+    /// analysis counts the ones no parent reaches.
+    pub fn ids(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.instances.keys()
     }
 
     /// Create an unparented instance of `class`, named after the class.

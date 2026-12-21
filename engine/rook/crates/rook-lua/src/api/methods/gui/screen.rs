@@ -16,7 +16,9 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("GuiService", "GetInsetArea") => get_inset_area,
         ("GuiService", "GetHardwareSafeViewport") => get_hardware_safe_viewport,
         ("GuiService", "Select") => select,
-        ("BasePlayerGui", "GetGuiObjectsAtPosition") => get_gui_objects_at_position,
+        ("BasePlayerGui" | "LayerCollector", "GetGuiObjectsAtPosition") => {
+            get_gui_objects_at_position
+        }
         ("PlayerGui", "GetTopbarTransparency") => get_topbar_transparency,
         ("PlayerGui", "SetTopbarTransparency") => set_topbar_transparency,
         _ => return None,
@@ -129,11 +131,172 @@ fn set_topbar_transparency(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
     Outcome::ret(lua, ())
 }
 
-/// The local player's on-screen GUI objects at (x, y) in GUI coordinates,
-/// top first (measured: the order they're drawn in, reversed, as of the
-/// last frame's layout).
-fn get_gui_objects_at_position(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+/// The GUI objects at (x, y) in GUI coordinates, top first (measured: the
+/// order they're drawn in, reversed, as of the last frame's layout), under
+/// the LayerCollector called or the BasePlayerGui's own LayerCollectors.
+fn get_gui_objects_at_position(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let at = glam::Vec2::new(a.number(0)? as f32, a.number(1)? as f32);
-    let found = with_world(lua, |w| w.gui.objects_at(&w.dom, at));
+    let found = with_world(lua, |w| w.gui.objects_at_in(&w.dom, this, at));
     ret_instances(lua, &found)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Runtime;
+    use crate::runtime::scheduler::Clock;
+    use rook_dom::Dom;
+    use rook_types::Value;
+
+    fn run(rt: &Runtime, source: &str) -> Vec<String> {
+        rt.run_source("Workspace.Script", source, None).unwrap();
+        rt.take_log().into_iter().map(|e| e.message).collect()
+    }
+
+    fn server() -> Runtime {
+        Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
+    }
+
+    fn client() -> Runtime {
+        let mut dom = Dom::new();
+        let players = dom.get_service("Players").unwrap();
+        let local = dom.create_by_name("Player").unwrap();
+        dom.set_parent(local, Some(players)).unwrap();
+        let other = dom.create_by_name("Player").unwrap();
+        dom.set_name(other, "Other".to_owned()).unwrap();
+        dom.set_parent(other, Some(players)).unwrap();
+        let local_gui = dom.create_by_name("PlayerGui").unwrap();
+        dom.set_parent(local_gui, Some(local)).unwrap();
+        let other_gui = dom.create_by_name("PlayerGui").unwrap();
+        dom.set_parent(other_gui, Some(other)).unwrap();
+        dom.set_property_by_name(players, "LocalPlayer", Value::Ref(Some(local.to_ref())))
+            .unwrap();
+        let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = true;
+        rt
+    }
+
+    #[test]
+    fn a_layer_collector_lists_what_it_holds_top_first() {
+        let rt = server();
+        let out = run(
+            &rt,
+            r#"
+            local starter = game:GetService("StarterGui")
+            local first = Instance.new("ScreenGui")
+            first.Name = "First"
+            first.DisplayOrder = 1
+            first.Parent = starter
+            local second = Instance.new("ScreenGui")
+            second.Name = "Second"
+            second.DisplayOrder = 2
+            second.Parent = starter
+            local function button(parent, name, z, visible)
+                local b = Instance.new("TextButton")
+                b.Name = name
+                b.Position = UDim2.fromOffset(10, 10)
+                b.Size = UDim2.fromOffset(100, 50)
+                b.ZIndex = z
+                if visible ~= nil then b.Visible = visible end
+                b.Parent = parent
+                return b
+            end
+            local low = button(first, "low", 1)
+            local top = button(first, "top", 3)
+            button(first, "hidden", 4, false)
+            local over = button(second, "over", 1)
+            local off = Instance.new("ScreenGui")
+            off.Name = "Off"
+            off.Enabled = false
+            off.Parent = starter
+            button(off, "offButton", 1)
+            local _ = low.AbsolutePosition
+            local _ = over.AbsolutePosition
+            local function names(list)
+                local out = {}
+                for _, o in list do table.insert(out, o.Name) end
+                return table.concat(out, " ")
+            end
+            print("first", names(first:GetGuiObjectsAtPosition(20, 20)))
+            print("second", names(second:GetGuiObjectsAtPosition(20, 20)))
+            print("starter", names(starter:GetGuiObjectsAtPosition(20, 20)))
+            print("off", names(off:GetGuiObjectsAtPosition(20, 20)))
+            print("outside", names(first:GetGuiObjectsAtPosition(500, 500)))
+            first.Enabled = false
+            print("disabled", names(first:GetGuiObjectsAtPosition(20, 20)))
+            "#,
+        );
+        assert_eq!(
+            out,
+            [
+                "first top low",
+                "second over",
+                "starter over top low",
+                "off ",
+                "outside ",
+                "disabled ",
+            ]
+        );
+    }
+
+    #[test]
+    fn get_gui_objects_at_position_checks_its_arguments() {
+        let rt = server();
+        let out = run(
+            &rt,
+            r#"
+            local s = Instance.new("ScreenGui")
+            local function check(f)
+                local ok, err = pcall(f)
+                print(ok, err)
+            end
+            check(function() s:GetGuiObjectsAtPosition() end)
+            check(function() s:GetGuiObjectsAtPosition(1) end)
+            check(function() s:GetGuiObjectsAtPosition("x", 1) end)
+            check(function() s:GetGuiObjectsAtPosition(1, {}) end)
+            local ok, list = pcall(function() return s:GetGuiObjectsAtPosition(1, 1) end)
+            print(ok, #list)
+            local frame = Instance.new("Frame")
+            check(function() return frame:GetGuiObjectsAtPosition(1, 1) end)
+            "#,
+        );
+        assert_eq!(
+            out,
+            [
+                "false Argument 1 missing or nil",
+                "false Argument 2 missing or nil",
+                "false invalid argument #1 to 'GetGuiObjectsAtPosition' (number expected, got string)",
+                "false invalid argument #2 to 'GetGuiObjectsAtPosition' (number expected, got table)",
+                "true 0",
+                "false GetGuiObjectsAtPosition is not a valid member of Frame \"Frame\"",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_client_searches_only_the_collector_it_calls() {
+        let rt = client();
+        let out = run(
+            &rt,
+            r#"
+            local players = game:GetService("Players")
+            local gui = players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            local other = players:FindFirstChild("Other"):FindFirstChildOfClass("PlayerGui")
+            local function button(parent)
+                local screen = Instance.new("ScreenGui")
+                screen.Parent = parent
+                local b = Instance.new("TextButton")
+                b.Position = UDim2.fromOffset(0, 0)
+                b.Size = UDim2.fromOffset(50, 50)
+                b.Parent = screen
+                local _ = b.AbsolutePosition
+                return screen, b
+            end
+            local screen, b = button(gui)
+            local otherScreen, otherButton = button(other)
+            print(#gui:GetGuiObjectsAtPosition(10, 10), #screen:GetGuiObjectsAtPosition(10, 10), #other:GetGuiObjectsAtPosition(10, 10), #otherScreen:GetGuiObjectsAtPosition(10, 10))
+            print(gui:GetGuiObjectsAtPosition(10, 10)[1] == b, other:GetGuiObjectsAtPosition(10, 10)[1] == otherButton)
+            "#,
+        );
+        assert_eq!(out, ["1 1 1 1", "true true"]);
+    }
 }

@@ -18,17 +18,36 @@ pub(crate) fn screens(dom: &Dom) -> Vec<InstanceId> {
     else {
         return Vec::new();
     };
-    let ordered = |holder: InstanceId| {
-        let mut screens = through_folders(dom, holder, |id| dom.class_name(id) == "ScreenGui");
-        screens.retain(|&s| dom.bool_property(s, "Enabled") != Some(false));
-        screens.sort_by_key(|&s| dom.number_property(s, "DisplayOrder").unwrap_or(0.0) as i64);
-        screens
-    };
-    let mut screens = ordered(player_gui);
+    let mut screens = ordered(dom, player_gui, |id| dom.class_name(id) == "ScreenGui");
     if let Some(core) = dom.find_service("CoreGui") {
-        screens.extend(ordered(core));
+        screens.extend(ordered(dom, core, |id| dom.class_name(id) == "ScreenGui"));
     }
     screens
+}
+
+/// The LayerCollectors that show under `holder` (a BasePlayerGui, or a
+/// LayerCollector itself), bottom first, each an isolated root: by
+/// `DisplayOrder`, later ones on top on a tie.
+pub(crate) fn collectors(dom: &Dom, holder: InstanceId) -> Vec<InstanceId> {
+    if dom.is_a(holder, "LayerCollector") {
+        return shown(dom, holder).then_some(holder).into_iter().collect();
+    }
+    ordered(dom, holder, |id| dom.is_a(id, "LayerCollector"))
+}
+
+fn ordered(
+    dom: &Dom,
+    holder: InstanceId,
+    keep: impl Fn(InstanceId) -> bool + Copy,
+) -> Vec<InstanceId> {
+    let mut ids = through_folders(dom, holder, keep);
+    ids.retain(|&id| shown(dom, id));
+    ids.sort_by_key(|&id| dom.number_property(id, "DisplayOrder").unwrap_or(0.0) as i64);
+    ids
+}
+
+fn shown(dom: &Dom, id: InstanceId) -> bool {
+    dom.bool_property(id, "Enabled") != Some(false)
 }
 
 #[derive(Debug, Clone, Copy)]

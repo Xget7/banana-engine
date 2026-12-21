@@ -56,6 +56,153 @@ fn humanoid_rig_description_joint_names_and_lookup() {
 }
 
 #[test]
+fn humanoid_rig_description_get_joint_follows_the_joint_through_destruction() {
+    expect(
+        r#"
+        local rd = Instance.new("HumanoidRigDescription")
+        local joint = Instance.new("Motor6D")
+        local folder = Instance.new("Folder")
+        joint.Parent = folder
+        local label = Enum.RigLabel.Chest
+        rd:SetJoint(label, joint)
+        local function state()
+            return tostring(rd:GetJoint(label) == joint) .. "/" .. tostring(rd.Chest == joint)
+        end
+        print("set", state())
+        joint.Parent = nil
+        print("detach", state())
+        joint:Destroy()
+        print("destroy", state(), tostring(rd:GetJoint(label)), rawequal(rd:GetJoint(label), rd.Chest))
+        rd:SetJoint(label, nil)
+        print("clear", rd:GetJoint(label), rd.Chest)
+        local replacement = Instance.new("Bone")
+        rd:SetJoint(label, replacement)
+        print("reuse", rd:GetJoint(label) == replacement, rd.Chest == replacement)
+        rd:Destroy()
+        folder:Destroy()
+        "#,
+        0,
+        &[
+            "set true/true",
+            "detach true/true",
+            "destroy true/true Motor6D true",
+            "clear nil nil",
+            "reuse true true",
+        ],
+    );
+}
+
+#[test]
+fn humanoid_rig_description_supported_joint_members_and_denials() {
+    expect(
+        r#"
+        local rd = Instance.new("HumanoidRigDescription")
+        local chest = Instance.new("Motor6D")
+        rd:SetJoint(Enum.RigLabel.Chest, chest)
+        print("get", rd:GetJoint(Enum.RigLabel.Chest) == chest, rd.Chest == chest)
+        print("byName", rd:GetJoint("Chest") == chest)
+        local labels = rd:GetR15JointLabels()
+        print("r15labels", #labels, labels[1].Name, labels[15].Name, labels[1].EnumType == Enum.RigLabel)
+        labels[1] = "Changed"
+        print("r15fresh", rd:GetR15JointLabels()[1].Name)
+        rd:SetJoint(Enum.RigLabel.Chest, nil)
+        print("cleared", rd:GetJoint(Enum.RigLabel.Chest), rd.Chest)
+        print("invalid", rd:GetJoint(Enum.RigLabel.Invalid))
+        rd:SetJoint(Enum.RigLabel.Invalid, chest)
+        print("invalidSet", rd.Chest)
+        print("otherClass", pcall(function() rd:SetJoint(Enum.RigLabel.Index1, chest) end))
+        local part = Instance.new("Part")
+        rd:SetJoint(Enum.RigLabel.Spine, part)
+        print("anyInstance", rd:GetJoint(Enum.RigLabel.Spine) == part)
+        rd:SetJoint(Enum.RigLabel.Chest, chest)
+        chest:Destroy()
+        print("destroyed", rd:GetJoint(Enum.RigLabel.Chest))
+        rd:SetTposeAdjustment(Enum.RigLabel.Waist, CFrame.new(1, 2, 3))
+        print("tpose", rd.WaistTposeAdjustment == CFrame.new(1, 2, 3))
+        print("tposeOther", pcall(function() rd:SetTposeAdjustment(Enum.RigLabel.Index1, CFrame.identity) end))
+        print("badMissing", pcall(function() return rd:GetJoint() end))
+        print("badCast", pcall(function() return rd:GetJoint({}) end))
+        print("badEnum", pcall(function() return rd:GetJoint(Enum.Material.Wood) end))
+        print("setMissing", pcall(function() rd:SetJoint(Enum.RigLabel.Root) end))
+        print("setBadType", pcall(function() rd:SetJoint(Enum.RigLabel.Root, 5) end))
+        print("tposeMissing", pcall(function() rd:SetTposeAdjustment(Enum.RigLabel.Root) end))
+        print("tposeBad", pcall(function() rd:SetTposeAdjustment(Enum.RigLabel.Root, 5) end))
+        for _, name in ipairs({"AutoRig", "GetContainedJointLabels", "GetJointLabels", "GetJointRangeMax", "GetJointRangeMin", "GetJointSize", "GetR6JointLabels", "GetTposeAdjustment", "SetJointRangeMax", "SetJointRangeMin", "SetJointSize", "ShowVolumes"}) do
+            local ok, err = pcall(function() return rd[name] end)
+            print("denied", name, ok, err)
+        end
+        "#,
+        0,
+        &[
+            "get true true",
+            "byName true",
+            "r15labels 15 Root RightAnkle true",
+            "r15fresh Root",
+            "cleared nil nil",
+            "invalid nil",
+            "invalidSet nil",
+            "otherClass true",
+            "anyInstance true",
+            "destroyed Motor6D",
+            "tpose true",
+            "tposeOther true",
+            "badMissing false Argument 1 missing or nil",
+            "badCast false Unable to cast Array to RigLabel",
+            "badEnum false Unable to cast Material to RigLabel",
+            "setMissing false Argument 2 missing or nil",
+            "setBadType false Unable to cast value to Object",
+            "tposeMissing false Argument 2 missing or nil",
+            "tposeBad false invalid argument #2 to 'SetTposeAdjustment' (CFrame expected, got number)",
+            "denied AutoRig false The current thread cannot call 'AutoRig' (lacking capability RobloxScript)",
+            "denied GetContainedJointLabels false The current thread cannot call 'GetContainedJointLabels' (lacking capability RobloxScript)",
+            "denied GetJointLabels false The current thread cannot call 'GetJointLabels' (lacking capability RobloxScript)",
+            "denied GetJointRangeMax false The current thread cannot call 'GetJointRangeMax' (lacking capability RobloxScript)",
+            "denied GetJointRangeMin false The current thread cannot call 'GetJointRangeMin' (lacking capability RobloxScript)",
+            "denied GetJointSize false The current thread cannot call 'GetJointSize' (lacking capability RobloxScript)",
+            "denied GetR6JointLabels false The current thread cannot call 'GetR6JointLabels' (lacking capability RobloxScript)",
+            "denied GetTposeAdjustment false The current thread cannot call 'GetTposeAdjustment' (lacking capability RobloxScript)",
+            "denied SetJointRangeMax false The current thread cannot call 'SetJointRangeMax' (lacking capability RobloxScript)",
+            "denied SetJointRangeMin false The current thread cannot call 'SetJointRangeMin' (lacking capability RobloxScript)",
+            "denied SetJointSize false The current thread cannot call 'SetJointSize' (lacking capability RobloxScript)",
+            "denied ShowVolumes false The current thread cannot call 'ShowVolumes' (lacking capability RobloxScript)",
+        ],
+    );
+}
+
+#[test]
+fn digits_rig_description_set_joint_and_denials() {
+    expect(
+        r#"
+        local d = Instance.new("DigitsRigDescription")
+        local bone = Instance.new("Bone")
+        d:SetJoint(Enum.RigLabel.Index1, bone)
+        print("set", d.Index1 == bone)
+        d:SetJoint(Enum.RigLabel.Index1, nil)
+        print("cleared", d.Index1)
+        print("otherClass", pcall(function() d:SetJoint(Enum.RigLabel.Chest, bone) end))
+        print("badLabel", pcall(function() d:SetJoint() end))
+        print("badJoint", pcall(function() d:SetJoint(Enum.RigLabel.Index1, 5) end))
+        for _, name in ipairs({"GetJoint", "GetJointLabels", "GetTposeAdjustment", "SetTposeAdjustment"}) do
+            local ok, err = pcall(function() return d[name] end)
+            print("denied", name, ok, err)
+        end
+        "#,
+        0,
+        &[
+            "set true",
+            "cleared nil",
+            "otherClass true",
+            "badLabel false Argument 1 missing or nil",
+            "badJoint false Unable to cast value to Object",
+            "denied GetJoint false The current thread cannot call 'GetJoint' (lacking capability RobloxScript)",
+            "denied GetJointLabels false The current thread cannot call 'GetJointLabels' (lacking capability RobloxScript)",
+            "denied GetTposeAdjustment false The current thread cannot call 'GetTposeAdjustment' (lacking capability RobloxScript)",
+            "denied SetTposeAdjustment false The current thread cannot call 'SetTposeAdjustment' (lacking capability RobloxScript)",
+        ],
+    );
+}
+
+#[test]
 fn digits_rig_description_controls_clamp_and_drive_finger_joints() {
     expect(
         r#"

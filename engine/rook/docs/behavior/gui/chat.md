@@ -3,13 +3,16 @@
 Checked against Studio 0.744 on 2026-10-23.
 
 [M8](../../roadmap/m8-gui.md) step 10: TextChatService, which Roblox's
-chat window and bubbles and games' chat code run on. Checked by running
+chat window and bubbles and games' chat code run on.
+Checked by running
 Roblox's own chat CoreScripts ([Roblox's core scripts](core-scripts.md))
 on Studio 0.744's install on 2026-10-23 with a place that sends a message
 and a system message; looks from `rook-player --core-scripts --screenshot`.
 
 Code: setting up in `rook-engine`'s `chat.rs`, messages in `rook-lua`'s
-`api/luau/text_chat.luau` and `api/methods/gui/text_chat.rs`.
+`api/luau/text_chat.luau` and `api/methods/gui/text_chat.rs`, and the
+TextChatService and TextChannel members that read the world in
+`api/methods/chat/text_chat.rs`.
 
 ## Setting up
 
@@ -17,7 +20,8 @@ Code: setting up in `rook-engine`'s `chat.rs`, messages in `rook-lua`'s
   `ChatInputBarConfiguration`, `BubbleChatConfiguration` and
   `ChannelTabsConfiguration` (Inference: new places save them, and
   Roblox's chat window reads them in places saved before they existed).
-- `ChatVersion` stays what the place saves. Unset in a file it reads
+- `ChatVersion` stays what the place saves.
+  Unset in a file it reads
   LegacyChatService (Studio 0.746), so every old place is on the
   [legacy chat](#the-legacy-chat). `Chat.IsAutoMigrated` reads false
   (Inference: Roblox's servers migrate a live experience, which nothing
@@ -34,12 +38,15 @@ Code: setting up in `rook-engine`'s `chat.rs`, messages in `rook-lua`'s
   everyone may chat in a local server.
 - Each client's own Player has `ChatAvailabilityStatus` `Enabled`: a
   local player is never region-locked, age-gated or kept from chat by
-  settings. The property is hidden and not replicated, so the client sets
-  it, and only on its own player. Roblox's chat window shows its input bar
+  settings.
+  The property is hidden and not replicated, so the client sets
+  it, and only on its own player.
+  Roblox's chat window shows its input bar
   and no notice for `Enabled`; with `Ineligible` or the empty default it
   hides the bar and says "You can only view system messages here.",
   though `/` still focuses a box that sends (Rook, with Studio
-  0.747's CoreScripts, 2026-11-13). Studio's play mode shows the bar and
+  0.747's CoreScripts, 2026-11-13).
+  Studio's play mode shows the bar and
   sends to RBXGeneral on a Baseplate (Studio 0.744); the property itself is
   RobloxScriptSecurity, which Studio's tools can't read, so `Enabled` is
   the value that gives the same window (Inference).
@@ -49,7 +56,8 @@ Code: setting up in `rook-engine`'s `chat.rs`, messages in `rook-lua`'s
 What a server does for a place on `ChatVersion` LegacyChatService with
 `Chat.LoadDefaultChat` on, from Roblox's `ServerStarterScript`,
 `ChatWindowInstaller` and `ChatServiceInstaller`, checked in Studio 0.746
-on a legacy copy of a Baseplate. Code: `rook-engine`'s `chat/legacy.rs`.
+on a legacy copy of a Baseplate.
+Code: `rook-engine`'s `chat/legacy.rs`.
 
 - It happens after the place's first scripts start: they find no
   `ChatServiceRunner` in ServerScriptService, and one that waits for it
@@ -60,7 +68,8 @@ on a legacy copy of a Baseplate. Code: `rook-engine`'s `chat/legacy.rs`.
   developer overrides, with `coreScripts` on, load it.
 - `ChatServiceRunner` is copied to ServerScriptService, `ChatScript` and
   `BubbleChat` to StarterPlayerScripts, each unless one of that name is
-  there. A script waits for those copies, so a place's saved forks are
+  there.
+  A script waits for those copies, so a place's saved forks are
   copied with no Roblox file at all.
 - A place with no fork needs that file: without it nothing makes a runner,
   and a script waiting for one waits forever, until Rook has its own
@@ -70,9 +79,11 @@ on a legacy copy of a Baseplate. Code: `rook-engine`'s `chat/legacy.rs`.
 - Clients see what the Chat service holds, though the API dump marks the
   service NotReplicated: the window waits for `ClientChatModules` there.
 - `Players.ClassicChat` is true and `Players.BubbleChat` false, as Studio
-  reads them for a place. The window starts only if one is on.
+  reads them for a place.
+  The window starts only if one is on.
 - The window tells the server what's said with `Players:Chat`, which fires
-  `Player.Chatted`. Its messages travel by the runner's own remotes.
+  `Player.Chatted`.
+  Its messages travel by the runner's own remotes.
 
 `Chat:Chat` (bubbles a script makes) fires `Chat.Chatted`; see the
 [Chat service API](chat-api.md).
@@ -82,10 +93,12 @@ on a legacy copy of a Baseplate. Code: `rook-engine`'s `chat/legacy.rs`.
 - `TextChannel:SendAsync(text, metadata)` on a client fires
   `TextChatService.SendingMessage` with a TextChatMessage whose `Status`
   is Sending and returns it; the message goes to the server only when the
-  local player's TextSource in that channel `CanSend`. Before it returns,
+  local player's TextSource in that channel `CanSend`.
+  Before it returns,
   the message passes `OnIncomingMessage` as a delivered one does, so a
   game's styling (a colored name) is on it before the chat window shows
-  it (Studio 0.747). The server's copy arrives later as a new
+  it (Studio 0.747).
+  The server's copy arrives later as a new
   TextChatMessage with the same `MessageId`; the returned one stays
   Sending.
 - The server fires `Player.Chatted`, then delivers it to every client, or
@@ -101,6 +114,61 @@ on a legacy copy of a Baseplate. Code: `rook-engine`'s `chat/legacy.rs`.
 - Messages aren't filtered: a local server has no one to filter for.
 - The speaker's name reaches Roblox's chat window only through
   `PrefixText` (Inference: the window draws it before the text, colored).
+
+## TextChatService methods
+
+- `CanUsersDirectChatAsync(requesterUserId, userIds)` is a server method.
+  The requester must be a player in the server, or it raises; ids not in
+  the server are ignored, and the result is the requested ids that are in
+  it, in the order given.
+  Locally every user in the server can direct chat
+  with every other: there is no age-check or parental-control data, so
+  Rook refuses no one it knows (Inference: Roblox's own answer comes from
+  its servers).
+- `DisplayBubble(partOrCharacter, message)` is a client method.
+  It makes a
+  TextChatMessage with `Text`, Status Success, a `MessageId`, empty
+  `PrefixText` and `Metadata`, no `TextSource` or `TextChannel`, and the
+  current `Timestamp`.
+  When `OnBubbleAdded` is bound, it gets the message
+  and the part first; then `BubbleDisplayed` fires with the part and the
+  message, before the call returns.
+  Nothing draws the bubble yet.
+- `GetChatGroupsAsync(players)` is a server method that needs Roblox's
+  chat-group backend and the Chat & Voice Groups setting (in Studio only
+  with Team Test).
+  Offline it raises `TextChatService:GetChatGroupsAsync
+  requires Roblox web services and is not available offline` after
+  checking the players array; it invents no group ids.
+- `CanUserChatAsync` and `CanUsersChatAsync` stay true: everyone may chat
+  in a local server.
+
+## TextChannel lifecycle
+
+- TextSources are a channel's participants. `AddUserAsync(userId)` on the
+  server makes one named the player's `DisplayName` with their `UserId`
+  and `CanSend` true, and returns it with true; an existing one comes back
+  with false; a user who isn't in the server gives nil, false.
+  `TextSource.Destroy` removes it, and the next call makes a new one.
+- `AddPlayersOnJoin` (false unless set) makes a channel take every player
+  who joins afterwards; a server sets it on a channel it made.
+- `SetDirectChatRequester(player)` is a server method.
+  It sets the
+  channel's read-only `DirectChatRequester`, and when the channel is a
+  child of TextChatService with no TextSource yet, it first adds the
+  requester as one.
+  A channel with a requester delivers only to users that
+  can direct chat with it; locally that is everyone in the server
+  (Inference: from the property's description).
+- `SendAsync` and `DisplaySystemMessage` are client methods, and
+  `MessageReceived` fires only on clients. `SendAsync` sends nothing when
+  its metadata is longer than 200 characters and returns a message with
+  empty `Text` and `Metadata` (Inference: Status Success).
+  A sender with no
+  TextSource, or one whose `CanSend` is false, gets Status
+  InvalidTextChannelPermissions. `DisplaySystemMessage` makes a message on
+  that client alone and fires the channel's then the service's
+  `MessageReceived`.
 
 ## Details
 

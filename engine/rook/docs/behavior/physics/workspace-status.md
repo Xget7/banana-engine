@@ -1,8 +1,8 @@
 # Workspace physics status and outsider joints
 
-Not yet checked against Studio: written from the local Creator Hub
-snapshot on 2026-12-18 (reflection 0.744.0.7441077); the automated Rook
-tests run offline.
+Studio 0.751.0.7511598 measurements from 2026-12-20 are stored in the
+harness under `out/relay-coverage/world-batches/physics-play`.
+The native runner uses an isolated fixture without the full Glasswake map.
 
 ## Workspace status methods
 
@@ -15,8 +15,10 @@ tests run offline.
   Approximation: a server's remote-owned
   assemblies are excluded instead of reflecting the owner's simulation.
 - `GetPhysicsThrottling(): int` returns a percentage from 0 to 100.
-  Rook
-  never drops or slows physics time, so it returns 0.
+  Both server and client reported 100 twice in Studio.
+  Rook models
+  full-speed simulation as 100.
+  It does not simulate throttling under load.
 - `GetRealPhysicsFPS(): double` returns the rate physics frames are
   simulated at.
   Rook reports the average frame rate from the frame deltas
@@ -51,10 +53,15 @@ implements them through `rook_physics::joints::surfaces` and
   A joint whose two parts are both selected is
   kept.
   Joints outside Workspace are not active and are not changed.
-- Invalid arguments raise the same errors as the other `Instances`
-  parameters: a non-table is `invalid argument #1 to 'MethodName' (table
-  expected, got ...)` and a table element that isn't an Instance is
-  `Unable to cast value to Object`.
+- On 2026-12-20, Studio 0.751.0.7511598 returned
+  `Expected table argument, got nil` and `Expected table argument, got string`
+  for explicit nil and string selections.
+  Both methods now check the
+  selection before modifying joints.
+  A missing argument is a separate
+  case.
+  The paired captures are in the harness under
+  `out/relay-coverage/world-batches/physics-play`, probe `workspace_join_outsiders`.
 - The reflection snapshot keeps 30 Workspace properties unavailable to
   game scripts and `NextGenerationPhysicsSolver` unlisted; reading or
   writing each raises `<name> is not a valid member of Workspace

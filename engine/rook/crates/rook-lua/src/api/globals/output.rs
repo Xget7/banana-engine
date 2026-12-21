@@ -117,7 +117,14 @@ pub(super) fn install_logging(lua: &Lua, std: &Table) -> mlua::Result<()> {
     std.set(
         "emit_log",
         lua.create_function(
-            |lua, (name, text, stored, event): (String, String, Option<Table>, Option<Table>)| {
+            |lua,
+             (name, text, stored, event, record): (
+                String,
+                String,
+                Option<Table>,
+                Option<Table>,
+                Option<bool>,
+            )| {
                 let kind = match name.as_str() {
                     "MessageOutput" => MessageType::Output,
                     "MessageWarning" => MessageType::Warning,
@@ -126,13 +133,26 @@ pub(super) fn install_logging(lua: &Lua, std: &Table) -> mlua::Result<()> {
                     _ => return Err(mlua::Error::runtime("Invalid log level")),
                 };
                 let source = caller(lua);
-                with_world(lua, |w| {
-                    w.push_log_from(kind, text.clone(), source);
-                    if let Some(last) = w.history.back_mut() {
-                        last.1 = stored;
-                    }
-                });
-                emit_event(lua, kind, &text, event);
+                if record.unwrap_or(true) {
+                    with_world(lua, |w| {
+                        w.push_log_from(kind, text.clone(), source);
+                        if let Some(last) = w.history.back_mut() {
+                            last.1 = stored;
+                        }
+                    });
+                    emit_event(lua, kind, &text, event);
+                } else {
+                    with_world(lua, |w| {
+                        let entry = crate::runtime::world::LogEntry {
+                            kind,
+                            message: text.clone(),
+                            time: w.scheduler.now(),
+                            wall: std::time::SystemTime::now(),
+                            source,
+                        };
+                        w.log.push(entry);
+                    });
+                }
                 Ok(())
             },
         )?,

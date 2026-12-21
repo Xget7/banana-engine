@@ -107,6 +107,10 @@ a non-Instance value raises `Unable to cast value to Object`.
 `Player:DistanceFromCharacter(point)` reads the distance from the
 character's `Head` (or 0 without a character or Head);
 `Player:Kick(message)` removes a connected player from server scripts.
+`Player:LoadCharacterWithHumanoidDescriptionAsync(description, assetTypeVerification?)`
+and the deprecated `Player:LoadCharacterWithHumanoidDescription` are
+server-only description loads documented in
+[looks](looks.md#loading-with-a-humanoiddescription).
 A manual `LoadCharacter` while a dead character waits to respawn cancels
 the pending respawn: a dead entry is dropped once the player's current
 Humanoid is another one.
@@ -128,6 +132,49 @@ Each call builds a fresh copy, so a changed result does not reach the next call 
 The state belongs to one Player and is dropped when it leaves, so a rejoined player starts clean.
 It answers on the server and the client; Creator Hub limits teleport data to the server.
 Calling it with a non-Player `self` raises `Expected ':' not '.' calling member function GetJoinData`.
+
+## Replication focus
+
+`Player:AddReplicationFocus(part)` and
+`Player:RemoveReplicationFocus(part)` are implemented from Creator Hub
+snapshot 2026-12-18T21:25:37Z (`Player.md` SHA-256
+`96dbb5e6a2ec1974ed3402497f37743dcea2f931d24c7dbd5a72eedace40296e`,
+lines 1812-1838 and 2792-2812) and pinned reflection 0.744.0.7441077.
+Both declare one required `BasePart` parameter, return `()`, have no
+security field and run in both server and client script contexts.
+
+On the server, when `Workspace.StreamingEnabled` is true, a valid call
+records `part` as an additional replication focus for that `Player`.
+Repeated adds of the same part do not duplicate it; an unknown or
+repeated remove does nothing.
+Each player has an independent list, and a
+destroyed part is removed from every player's list.
+Leaving clears the
+player's list, so a rejoined player starts empty and a late join has no
+earlier foci.
+On a client DataModel both methods validate their argument
+and then have no effect, matching Creator Hub's server-only note; no
+player's client receives the server's focus list.
+With streaming
+disabled both methods are valid no-ops on the server.
+
+Arguments are checked before the client no-op: a missing or `nil` part
+raises `Argument 1 missing or nil`, a non-Instance value raises
+`Unable to cast value to Object`, and an Instance that is not a
+`BasePart` raises `Argument 1 is invalid: expected 'BasePart' instance
+type` (Inference, matching the measured typed-Instance error wording).
+A destroyed receiver or part is ignored rather than stored; an unparented
+live `BasePart` is accepted because only destruction is checked
+(Inference).
+Calling either method on a non-`Player` receiver raises the
+usual invalid-member error.
+
+Rook has no instance streaming, so even with `StreamingEnabled` true
+these calls do not stream parts or terrain, change network ownership,
+change update rates or replicate anything to clients; the per-player
+list is offline bookkeeping only. `RequestStreamAroundAsync`,
+`Player.ReplicationFocus` semantics and streaming radii are outside this
+slice and still have no streaming behavior in Rook.
 
 ## StarterPlayer scriptability
 
@@ -152,12 +199,18 @@ No bindings were added; the denials hold on server and both clients.
   respawn cancellation, option limits, `GetJoinData` on server and two
   clients (empty direct-join state, copy isolation, invalid callers,
   rejoin cleanup) and the web endpoint shapes.
+- `rook-engine` tests `tests/replication/player_focus.rs`:
+  server argument validation and repeated add/remove, disabled-streaming
+  no-ops, destroyed-part cleanup, two-client authorization where client
+  calls are no-ops and the server list stays authoritative, and
+  per-player lifetime through destroy, leave, rejoin and late join.
 - Conformance cases `characters/direct_join_readers`,
   `characters/direct_join_client` and `characters/lifecycle_two_clients`
   record Rook's direct-join join and teleport readers, head distance and
   headless outcome, two clients, a late join, a disconnect and a rejoin.
   Their traces are under `conformance/observed/`; no Studio baseline has
   been recorded.
-- Studio comparison is still untested for these new paths; the existing
-  spawning and character observations remain in
+- Studio comparison is still untested for these new paths, including the
+  replication-focus error text, server/client authorization and focus
+  cleanup; the existing spawning and character observations remain in
   [spawning](spawning.md), [rigs](rigs.md) and [looks](looks.md).

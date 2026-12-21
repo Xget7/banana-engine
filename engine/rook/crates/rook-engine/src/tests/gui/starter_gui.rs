@@ -69,13 +69,16 @@ fn starter_gui_session() -> (Session, usize, usize) {
             return string.format("%g,%g", math.round(p.X * 100) / 100 + 0, math.round(p.Y * 100) / 100 + 0)
         end
         print("identity", hud.Parent == gui, sg.ClassName, sg:IsA("BasePlayerGui"), game:GetService("StarterGui") == sg)
-        local hits = 0
-        sg:GetPropertyChangedSignal("ClipsDescendantsSupportsRotation"):Connect(function() hits += 1 end)
-        print("defaults", sg.ClipsDescendantsSupportsRotation, sg.RtlTextSupport, sg.VirtualCursorMode)
-        sg.ClipsDescendantsSupportsRotation = Enum.RolloutState.Enabled
-        sg.RtlTextSupport = Enum.RtlTextSupport.Disabled
-        sg.VirtualCursorMode = Enum.VirtualCursorMode.Enabled
-        print("set", sg.ClipsDescendantsSupportsRotation, sg.RtlTextSupport, sg.VirtualCursorMode, hits)
+        local function attempt(label, fn)
+            local ok, err = pcall(fn)
+            print(label, ok, err)
+        end
+        attempt("clips read", function() return sg.ClipsDescendantsSupportsRotation end)
+        attempt("clips write", function() sg.ClipsDescendantsSupportsRotation = Enum.RolloutState.Enabled end)
+        attempt("rtl read", function() return sg.RtlTextSupport end)
+        attempt("rtl write", function() sg.RtlTextSupport = Enum.RtlTextSupport.Disabled end)
+        attempt("cursor read", function() return sg.VirtualCursorMode end)
+        attempt("cursor write", function() sg.VirtualCursorMode = Enum.VirtualCursorMode.Enabled end)
         task.wait()
         field:CaptureFocus()
         print("bounds", v(panel.AbsolutePosition), v(panel.AbsoluteSize), v(child.AbsolutePosition - panel.AbsolutePosition), v(child.AbsoluteSize), field:IsFocused(), uis:GetFocusedTextBox() == field)
@@ -85,8 +88,8 @@ fn starter_gui_session() -> (Session, usize, usize) {
         panel.Visible = false
         task.wait()
         print("hidden", panel.Visible, child.Visible, v(panel.AbsoluteSize), field:IsFocused(), uis:GetFocusedTextBox() == field)
-        local bad = pcall(function() sg.RtlTextSupport = "nope" end)
-        print("bad", bad, sg.RtlTextSupport, field:IsFocused(), uis:GetFocusedTextBox() == field)
+        attempt("rtl invalid after focus", function() sg.RtlTextSupport = "nope" end)
+        print("focus after denial", field:IsFocused(), uis:GetFocusedTextBox() == field)
         "#,
     );
     server.start();
@@ -99,10 +102,9 @@ fn starter_gui_session() -> (Session, usize, usize) {
     (session, small, large)
 }
 
-/// StarterGui is copied into each player's PlayerGui; its switches are
-/// scriptable enums on clients, reject bad values, and leave the copied
-/// HUD's bounds, visibility, focus and layout invalidation intact on two
-/// viewport sizes.
+/// StarterGui is copied into each player's PlayerGui; game scripts are denied
+/// its hidden and PluginOrOpenCloud switches, leaving the copied HUD's bounds,
+/// visibility, focus and layout invalidation intact on two viewport sizes.
 #[test]
 fn starter_gui_switches_and_hud_layout_match_on_two_viewports() {
     let (session, small, large) = starter_gui_session();
@@ -112,24 +114,34 @@ fn starter_gui_switches_and_hud_layout_match_on_two_viewports() {
         small_lines,
         [
             "identity true StarterGui true true",
-            "defaults Enum.RolloutState.Default Enum.RtlTextSupport.Default Enum.VirtualCursorMode.Default",
-            "set Enum.RolloutState.Enabled Enum.RtlTextSupport.Disabled Enum.VirtualCursorMode.Enabled 1",
+            r#"clips read false ClipsDescendantsSupportsRotation is not a valid member of StarterGui "StarterGui""#,
+            r#"clips write false ClipsDescendantsSupportsRotation is not a valid member of StarterGui "StarterGui""#,
+            r#"rtl read false RtlTextSupport is not a valid member of StarterGui "StarterGui""#,
+            r#"rtl write false RtlTextSupport is not a valid member of StarterGui "StarterGui""#,
+            "cursor read false The current thread cannot read 'VirtualCursorMode' (lacking capability PluginOrOpenCloud)",
+            "cursor write false The current thread cannot write 'VirtualCursorMode' (lacking capability PluginOrOpenCloud)",
             "bounds 80,135.5 160,135.5 10,20 20,10 true true",
             "resized 80,135.5 160,271 10,20 20,10 true true",
             "hidden false true 160,271 true true",
-            "bad false Enum.RtlTextSupport.Disabled true true",
+            r#"rtl invalid after focus false RtlTextSupport is not a valid member of StarterGui "StarterGui""#,
+            "focus after denial true true",
         ]
     );
     assert_eq!(
         large_lines,
         [
             "identity true StarterGui true true",
-            "defaults Enum.RolloutState.Default Enum.RtlTextSupport.Default Enum.VirtualCursorMode.Default",
-            "set Enum.RolloutState.Enabled Enum.RtlTextSupport.Disabled Enum.VirtualCursorMode.Enabled 1",
+            r#"clips read false ClipsDescendantsSupportsRotation is not a valid member of StarterGui "StarterGui""#,
+            r#"clips write false ClipsDescendantsSupportsRotation is not a valid member of StarterGui "StarterGui""#,
+            r#"rtl read false RtlTextSupport is not a valid member of StarterGui "StarterGui""#,
+            r#"rtl write false RtlTextSupport is not a valid member of StarterGui "StarterGui""#,
+            "cursor read false The current thread cannot read 'VirtualCursorMode' (lacking capability PluginOrOpenCloud)",
+            "cursor write false The current thread cannot write 'VirtualCursorMode' (lacking capability PluginOrOpenCloud)",
             "bounds 480,255.5 960,255.5 10,20 20,10 true true",
             "resized 480,255.5 960,511 10,20 20,10 true true",
             "hidden false true 960,511 true true",
-            "bad false Enum.RtlTextSupport.Disabled true true",
+            r#"rtl invalid after focus false RtlTextSupport is not a valid member of StarterGui "StarterGui""#,
+            "focus after denial true true",
         ]
     );
 }

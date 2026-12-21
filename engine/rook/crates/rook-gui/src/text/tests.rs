@@ -105,6 +105,20 @@ fn hinted_widths_survive_size_changes() {
 }
 
 #[test]
+fn gotham_bold_widths_match_cycle19_measurement() {
+    let mut f = need_fonts!();
+    let area = (1000.0, 100.0);
+    let word = source("GLASSWAKE", "GothamBold", 20.0);
+    assert_eq!(bounds(&mut f, &word, area), (113.0, 20.0, true));
+    assert_eq!(
+        bounds(&mut f, &source("G", "GothamBold", 20.0), area),
+        (13.0, 20.0, true)
+    );
+    let narrow = bounds(&mut f, &word, (112.0, 100.0));
+    assert_eq!((narrow.0, narrow.2), (113.0, false));
+}
+
+#[test]
 fn lines() {
     let mut f = need_fonts!();
     let area = (400.0, 200.0);

@@ -7,6 +7,9 @@
 //! because a test callback may yield: Rust can start a run but cannot wait
 //! inside a callback. Everything that does not yield is done here.
 
+mod assertions;
+mod test_case;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -27,6 +30,7 @@ use crate::runtime::world::{Job, MessageType};
 const DEFAULT_TIMEOUT: f64 = 30.0;
 const MAX_TIMEOUT: f64 = 86_400.0;
 const MAX_FAILURES: usize = 1000;
+pub(super) const END_TEST: &str = "\u{1}rook.test_service.EndTest";
 const RUNNER: &str = include_str!("test_service/runner.luau");
 
 #[derive(Clone)]
@@ -937,6 +941,8 @@ fn finish_case(
     if done {
         return Ok(());
     }
+    let ended = text == END_TEST;
+    let ok = ok || ended;
     let current = handle.0.borrow_mut().current.take();
     let Some(current) = current else {
         return Ok(());
@@ -1159,22 +1165,28 @@ fn first_failure_message(lua: &Lua, result: InstanceId) -> String {
 }
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
-    Some(match (owner, name) {
-        ("TestService", "RegisterSuite") => register_suite,
-        ("TestService", "RegisterTest") => register_test_service,
-        ("TestService", "ListTests") => list_tests,
-        ("TestService", "ResetTestRegistry") => reset_registry,
-        ("TestService", "RunTestsAsync") => run_tests,
-        ("TestSuite", "RegisterTest") => register_suite_test,
-        ("TestSuite" | "TestCase" | "TestResult", "GetTestTags") => get_tags,
-        ("TestCase", "Check") => check,
-        ("TestCase", "Require") => require,
-        ("TestRunResult", "GetTests") => get_tests,
-        ("TestResult", "GetFailures") => get_failures,
-        ("TestFailure", "GetActual") => failure_actual,
-        ("TestFailure", "GetExpected") => failure_expected,
-        ("TestFailure", "GetSource") => failure_source,
-        ("TestFailure", "GetContext") => failure_context,
-        _ => return None,
-    })
+    if let Some(method) = assertions::native(owner, name) {
+        return Some(method);
+    }
+    if let Some(method) = test_case::native(owner, name) {
+        return Some(method);
+    }
+    match (owner, name) {
+        ("TestService", "RegisterSuite") => Some(register_suite),
+        ("TestService", "RegisterTest") => Some(register_test_service),
+        ("TestService", "ListTests") => Some(list_tests),
+        ("TestService", "ResetTestRegistry") => Some(reset_registry),
+        ("TestService", "RunTestsAsync") => Some(run_tests),
+        ("TestSuite", "RegisterTest") => Some(register_suite_test),
+        ("TestSuite" | "TestCase" | "TestResult", "GetTestTags") => Some(get_tags),
+        ("TestCase", "Check") => Some(check),
+        ("TestCase", "Require") => Some(require),
+        ("TestRunResult", "GetTests") => Some(get_tests),
+        ("TestResult", "GetFailures") => Some(get_failures),
+        ("TestFailure", "GetActual") => Some(failure_actual),
+        ("TestFailure", "GetExpected") => Some(failure_expected),
+        ("TestFailure", "GetSource") => Some(failure_source),
+        ("TestFailure", "GetContext") => Some(failure_context),
+        _ => None,
+    }
 }

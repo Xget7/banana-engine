@@ -8,13 +8,13 @@
 //! model is `rook_physics::fluid`.
 
 use glam::Vec3;
-use mlua::Lua;
+use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
-use rook_types::{Value, Vector3};
+use rook_types::{CFrame, Value, Vector3};
 
 use crate::api::methods::RawMethod;
-use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::convert::vector3_to_lua;
+use crate::runtime::ctx::args::{Args, borrow_clone};
+use crate::runtime::ctx::convert::{from_lua_vector, vector3_to_lua};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::{dispatch, fire};
@@ -109,10 +109,26 @@ fn sense(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
+fn vector3_argument(a: &Args, i: usize) -> ApiResult<Vec3> {
+    match a.get(i) {
+        LuaValue::Vector(v) => Ok(from_lua_vector(*v).0),
+        _ => Err(a.cast_error(i, "Vector3")),
+    }
+}
+
+fn cframe_argument(a: &Args, i: usize) -> ApiResult<CFrame> {
+    match a.get(i) {
+        LuaValue::UserData(ud) => borrow_clone::<LCFrame>(ud)
+            .map(|frame| frame.0)
+            .ok_or_else(|| a.cast_error(i, "CoordinateFrame")),
+        _ => Err(a.cast_error(i, "CoordinateFrame")),
+    }
+}
+
 fn evaluate_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let linear = a.vector3(0)?.0;
-    let angular = a.vector3(1)?.0;
-    let cframe = a.userdata::<LCFrame>(2, "CFrame")?.0;
+    let linear = vector3_argument(a, 0)?;
+    let angular = vector3_argument(a, 1)?;
+    let cframe = cframe_argument(a, 2)?;
     let result = with_world(lua, |w| {
         w.dom
             .parent(this)

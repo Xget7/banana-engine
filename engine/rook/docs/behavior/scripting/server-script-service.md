@@ -1,7 +1,8 @@
 # ServerScriptService
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-19 (reflection 0.744.0.7441077); automated tests are offline.
+The local Creator Hub snapshot and reflection 0.744.0.7441077 disagree
+on script visibility.
+Studio 0.751.0.7511598 supplied the read control.
 
 ## Identity and access
 
@@ -27,18 +28,15 @@ Rook creates it as a default DataModel service:
 Creator-docs list `ServerScriptService.LoadStringEnabled` as boolean,
 ReadWrite, security None, capability Basic, serialized with the place, and
 default false.
-The pinned 0.744 reflection database marks it non-scriptable;
-Rook treats it as a documented late scriptable property like three StarterGui
-switches, so scripts can read and write it.
-
-- Reads return a boolean defaulting to `false`.
-  Writes use the normal boolean
-  coercion (truthiness: nil and false are false; strings, tables and numbers
-  are true); assigning the current value fires no signal.
-- `GetPropertyChangedSignal("LoadStringEnabled")` and `Changed` fire on a
-  real change; the signal handlers see the updated `loadstring` availability.
-- `ResetPropertyToDefault("LoadStringEnabled")` returns it to false and
-  turns `loadstring` off.
+Two Glasswake-API Play runs on 2026-12-20 rejected reads by both
+server and client game scripts with the invalid-member diagnostic.
+The captures are in Banana Harness under
+`out/relay-coverage/world-batches/local-denials` in the runtime probe.
+Rook follows the pinned non-scriptable flag.
+Its offline tests also
+cover denied writes, reset and signal access.
+Those diagnostics have
+not been measured in Studio.
 
 ## The loadstring global
 
@@ -48,25 +46,20 @@ Rook keeps the original Luau function in the Lua registry and installs or
 removes the global from that setting:
 
 - A fresh DataModel has no `loadstring` global (it reads as nil), and a
-  client DataModel never enables it, even if a local script writes the
-  property true.
-- A server script setting the property true makes `loadstring` callable
-  immediately; setting it false makes it nil again.
-  Engine host writes,
-  `DataModel:set_property` on that property, and `DataModel::start` also sync
-  the global; a place loaded with `LoadStringEnabled = true` passes it
-  through DataModel construction.
+  client DataModel never enables it.
+- Engine host writes and DataModel startup synchronize the server global.
+  Game scripts cannot enable it by assigning the property.
 - `loadstring(source, chunkname?)` returns the compiled function on success.
   On a syntax error it returns `nil` followed by the error message string,
   following the Creator Hub LuaGlobals contract instead of letting raw Luau
   raise.
-- Offline tests cover default false, scripted enable/disable, ResetProperty
+- Offline tests cover default false, script access denial
   and host-set enable in the engine, client denial, argument/return shapes
   and the server DataModel script path.
 
 ## Limits and inference
 
-The following are `Inference`, not Studio measurements: exact Studio error
+The following are `Inference`, not Studio measurements: untested error
 wording, whether Studio lets `Existing` scripts capture loadstring before it
 is disabled, and the environment a loaded chunk inherits (Rook's wrapper
 calls Luau's original `loadstring`).

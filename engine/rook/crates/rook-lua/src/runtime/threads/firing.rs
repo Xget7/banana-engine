@@ -152,6 +152,7 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
             for id in destroyed {
                 w.signals.disconnect_instance(id);
                 w.actors.forget(id);
+                w.player_focus.forget(id);
             }
         });
     }

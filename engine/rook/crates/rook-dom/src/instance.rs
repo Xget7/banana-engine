@@ -68,6 +68,7 @@ pub struct Instance {
     /// Counts up with every instance made, in any DataModel, so later
     /// ones compare greater (ids are reused and say nothing of age).
     pub(crate) created: u64,
+    replicated: bool,
 }
 
 /// An instance's children in order. They change only through `push` and
@@ -123,7 +124,16 @@ impl Instance {
             attributes: Attributes::default(),
             tags: Vec::new(),
             created: CREATED.fetch_add(1, Ordering::Relaxed),
+            replicated: false,
         }
+    }
+
+    pub fn is_replicated(&self) -> bool {
+        self.replicated
+    }
+
+    pub fn mark_replicated(&mut self) {
+        self.replicated = true;
     }
 
     pub fn name(&self) -> &str {

@@ -253,7 +253,7 @@ pub(super) fn store_name_arg(a: &Args, i: usize) -> ApiResult<String> {
     Ok(name)
 }
 
-fn int64_arg(a: &Args, i: usize) -> ApiResult<i64> {
+pub(super) fn int64_arg(a: &Args, i: usize) -> ApiResult<i64> {
     if a.get(i).is_nil() {
         return Err(a.missing(i));
     }

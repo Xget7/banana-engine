@@ -1,0 +1,11 @@
+local service = game:GetService("TextService")
+local bounds = Vector2.new(1000, 100)
+local single = service:GetTextSize("G", 20, Enum.Font.GothamBold, bounds)
+local pair = service:GetTextSize("GG", 20, Enum.Font.GothamBold, bounds)
+local word = service:GetTextSize("GLASSWAKE", 20, Enum.Font.GothamBold, bounds)
+local doubled = service:GetTextSize("G", 40, Enum.Font.GothamBold, bounds)
+assert(single.X > 0 and single.Y > 0, "mounted font has no extent for a single glyph")
+assert(pair.X > single.X and pair.Y == single.Y, "two glyphs do not extend one line")
+assert(word.X > pair.X and word.Y == single.Y, "word does not extend two glyphs")
+assert(doubled.X >= single.X and doubled.Y > single.Y, "double size does not grow the line")
+return true

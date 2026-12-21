@@ -114,6 +114,7 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
         let result = (|| -> Result<Vec<InstanceId>, ScriptError> {
             let root = w.dom.root();
             let converted = rook_formats::copy_into_dom(&loaded.dom, &mut w.dom, root);
+            w.float_curves.load_dom(&w.dom, &converted.top);
             for &top in &converted.top {
                 w.dom.set_parent(top, None).map_err(ScriptError::from)?;
             }

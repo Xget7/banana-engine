@@ -48,7 +48,13 @@ pub(crate) fn part_ids() -> &'static PartIds {
 /// `CollisionFidelity`: Studio works it out from the saved geometry, and a
 /// value in the file means nothing (observed in Studio 0.746).
 pub(super) fn saved_fidelity(dom: &Dom, id: InstanceId) -> u32 {
-    const BOX: u32 = 1;
+    const BOX: u32 = 2;
+    if dom.is_a(id, "MeshPart")
+        && matches!(dom.property_id(id, "MeshContent").and_then(|key| dom.property(id, key)), Some(Value::Content(content)) if content.as_object().is_some())
+        && let Some(fidelity) = dom.enum_property(id, "CollisionFidelity")
+    {
+        return fidelity;
+    }
     rook_physics::saved_blob(dom, id)
         .and_then(|bytes| rook_content::decode::mesh::union::physics::fidelity(&bytes).ok())
         .unwrap_or(BOX)

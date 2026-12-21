@@ -87,10 +87,10 @@ fn user_input_service_device_queries_without_hardware() {
     );
 }
 
-/// CreateVirtualInput makes a VirtualInput for the main viewport or a
-/// parented LayerCollector target; it rejects a target that is unparented,
-/// destroyed, not a LayerCollector or not an Instance, and the server
-/// context denies it.
+/// CreateVirtualInput makes an Object for the main viewport or a
+/// parented LayerCollector target on both sides; it rejects a target that is
+/// unparented, destroyed, not a LayerCollector or not an Instance, and a
+/// server VirtualInput cannot send input.
 #[test]
 fn user_input_service_creates_virtual_input_with_checked_target() {
     let mut server = Server::new(&Options::default()).unwrap();
@@ -100,8 +100,35 @@ fn user_input_service_creates_virtual_input_with_checked_target() {
         "Virtual",
         r#"
         local uis = game:GetService("UserInputService")
-        local ok, err = pcall(function() return uis:CreateVirtualInput() end)
-        print("server", ok, err)
+        local ok, vi = pcall(function() return uis:CreateVirtualInput() end)
+        if not ok then
+            print("server", ok, vi)
+            return
+        end
+        print("server", ok, typeof(vi), vi.ClassName, typeof(workspace))
+        for _, name in {"SendMouseButton", "SendMousePosition", "SendMouseDelta",
+            "SendTextInput", "SendPointerAction"} do
+            local success, result = pcall(function() return vi[name](vi) end)
+            print("missing", name, success, result)
+        end
+        task.wait(0.15)
+        local calls = {
+            {"key", function() vi:SendKey(true, Enum.KeyCode.Q) end},
+            {"mouse-button", function()
+                vi:SendMouseButton(Vector2.new(10, 10),
+                    Enum.UserInputType.MouseButton1, true)
+            end},
+            {"mouse-position", function() vi:SendMousePosition(Vector2.new(10, 10)) end},
+            {"mouse-delta", function() vi:SendMouseDelta(Vector2.new(2, 3)) end},
+            {"text", function() vi:SendTextInput("server") end},
+            {"pointer", function()
+                vi:SendPointerAction(Vector2.new(10, 10), { Wheel = 1 })
+            end},
+        }
+        for _, call in calls do
+            local success, result = pcall(call[2])
+            print("deny", call[1], success, result)
+        end
         "#,
     );
     let starter = service(&server, "StarterGui");
@@ -113,14 +140,23 @@ fn user_input_service_creates_virtual_input_with_checked_target() {
         "Virtual",
         r#"
         local uis = game:GetService("UserInputService")
+        uis.InputBegan:Connect(function(input)
+            print("client input", input.UserInputType.Name, input.KeyCode.Name)
+        end)
         local vi = uis:CreateVirtualInput()
         print("main", vi.ClassName, typeof(vi))
+        for _, name in {"SendMouseButton", "SendMousePosition", "SendMouseDelta",
+            "SendTextInput", "SendPointerAction"} do
+            local success, result = pcall(function() return vi[name](vi) end)
+            print("missing", name, success, result)
+        end
         local target = Instance.new("ScreenGui")
+        print("other type", typeof(target), typeof(workspace))
         local ok, err = pcall(function() return uis:CreateVirtualInput(target) end)
         print("unparented", ok, err)
         target.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
         local yes = uis:CreateVirtualInput(target)
-        print("target", yes.ClassName, yes ~= vi)
+        print("target", yes.ClassName, yes ~= vi, typeof(yes))
         local ok2, err2 = pcall(function() return uis:CreateVirtualInput(workspace) end)
         print("not-layer", ok2, err2)
         local ok3, err3 = pcall(function() return uis:CreateVirtualInput("x") end)
@@ -128,25 +164,47 @@ fn user_input_service_creates_virtual_input_with_checked_target() {
         target:Destroy()
         local ok4, err4 = pcall(function() return uis:CreateVirtualInput(target) end)
         print("destroyed", ok4, err4)
+        task.wait(0.25)
+        print("client done")
         "#,
     );
     server.start();
     let mut session = Session::new(server, Options::default());
     let index = session.join("Virtual", 1).unwrap();
-    session.run_for(0.1);
+    session.run_for(0.3);
     assert_eq!(
         lines(session.server()),
-        ["server false VirtualInput is not supported in this context"]
+        [
+            "server true Object VirtualInput Instance",
+            "missing SendMouseButton false Argument 1 missing or nil",
+            "missing SendMousePosition false Argument 1 missing or nil",
+            "missing SendMouseDelta false Argument 1 missing or nil",
+            "missing SendTextInput false Argument 1 missing or nil",
+            "missing SendPointerAction false Argument 1 missing or nil",
+            "deny key false VirtualInput is not supported in this context",
+            "deny mouse-button false VirtualInput is not supported in this context",
+            "deny mouse-position false VirtualInput is not supported in this context",
+            "deny mouse-delta false VirtualInput is not supported in this context",
+            "deny text false VirtualInput is not supported in this context",
+            "deny pointer false VirtualInput is not supported in this context",
+        ]
     );
     assert_eq!(
         lines(session.client(index).unwrap()),
         [
-            "main VirtualInput Instance",
+            "main VirtualInput Object",
+            "missing SendMouseButton false Argument 1 missing or nil",
+            "missing SendMousePosition false Argument 1 missing or nil",
+            "missing SendMouseDelta false Argument 1 missing or nil",
+            "missing SendTextInput false Argument 1 missing or nil",
+            "missing SendPointerAction false Argument 1 missing or nil",
+            "other type Instance Instance",
             "unparented false VirtualInput target must be parented to the DataModel",
-            "target VirtualInput true",
+            "target VirtualInput true Object",
             "not-layer false VirtualInput target must be a LayerCollector",
             "not-instance false Unable to cast value to Object",
             "destroyed false VirtualInput target has been destroyed",
+            "client done",
         ]
     );
 }

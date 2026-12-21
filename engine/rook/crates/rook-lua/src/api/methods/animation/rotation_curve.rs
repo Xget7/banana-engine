@@ -15,7 +15,7 @@ use rook_types::CFrame;
 use rustc_hash::FxHashMap;
 
 use super::RawMethod;
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, cast_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::LCFrame;
 use crate::types::float_curve::interpolation_value;
@@ -67,8 +67,23 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     })
 }
 
+fn number_arg(a: &Args, i: usize) -> ApiResult<f64> {
+    match a.get(i) {
+        LuaValue::Boolean(b) => Ok(if *b { 1.0 } else { 0.0 }),
+        _ => a.number(i),
+    }
+}
+
+fn opt_number_arg(a: &Args, i: usize) -> ApiResult<Option<f64>> {
+    match a.get(i) {
+        LuaValue::Nil => Ok(None),
+        LuaValue::Boolean(b) => Ok(Some(if *b { 1.0 } else { 0.0 })),
+        _ => a.opt_number(i),
+    }
+}
+
 fn index_arg(a: &Args, i: usize) -> ApiResult<i32> {
-    Ok(rook_types::int32(a.number(i)?))
+    Ok(number_arg(a, i)?.round() as i32)
 }
 
 fn key_arg(a: &Args, i: usize) -> ApiResult<RotationKey> {
@@ -79,10 +94,10 @@ fn get_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
     let index = index_arg(a, 0)?;
     let key = with_world(lua, |w| {
         let keys = w.rotation_curves.get(this);
-        if index < 1 || index as usize > keys.len() {
+        if index < 2 {
             return None;
         }
-        Some(keys[index as usize - 1])
+        keys.get((index - 2) as usize).copied()
     });
     let Some(key) = key else {
         // Inference: no Creator Hub page gives the wording.
@@ -94,21 +109,21 @@ fn get_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
 }
 
 fn get_key_indices_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let time = a.number(0)?;
+    let time = number_arg(a, 0)?;
     let (before, after) = with_world(lua, |w| {
         let keys = w.rotation_curves.get(this);
         let len = keys.len();
-        // Creator Hub: the last key at or before time, else the lesser of
-        // 1 and the length; the first key at or after time, else the length.
+        if len == 0 {
+            return (0, 0);
+        }
+        if len == 1 {
+            return (1, 1);
+        }
         let before = keys
             .iter()
             .rposition(|k| k.time <= time)
-            .map_or(len.min(1), |i| i + 1);
-        let after = keys
-            .iter()
-            .position(|k| k.time >= time)
-            .map_or(len, |i| i + 1);
-        (before, after)
+            .map_or(1, |i| (i + 1).min(len - 1));
+        (before, before + 1)
     });
     let table = lua.create_table_with_capacity(2, 0)?;
     table.raw_set(1, before)?;
@@ -126,9 +141,12 @@ fn get_keys(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_value_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let time = a.number(0)?;
+    let time = number_arg(a, 0)?;
     let value = with_world(lua, |w| sample(w.rotation_curves.get(this), time));
-    Outcome::ret(lua, LCFrame(value))
+    match value {
+        Some(value) => Outcome::ret(lua, LCFrame(value)),
+        None => Outcome::ret(lua, LuaValue::Nil),
+    }
 }
 
 fn insert_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -138,10 +156,10 @@ fn insert_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         let at = keys.partition_point(|k| k.time < key.time);
         if keys.get(at).is_some_and(|k| k.time == key.time) {
             keys[at] = key;
-            (false, at + 1)
+            (false, at)
         } else {
             keys.insert(at, key);
-            (true, at + 1)
+            (true, at)
         }
     });
     let table = lua.create_table_with_capacity(2, 0)?;
@@ -152,13 +170,21 @@ fn insert_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn remove_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let start = index_arg(a, 0)?;
-    let count = match a.opt_number(1)? {
+    let count = match opt_number_arg(a, 1)? {
         Some(n) => rook_types::int32(n),
         None => 1,
     };
+    if start < 1 {
+        return Err(ScriptError(
+            "Invalid argument provided: startingIndex.".into(),
+        ));
+    }
+    if count < 0 {
+        return Err(ScriptError("Invalid argument provided: count.".into()));
+    }
     let removed = with_world(lua, |w| {
         let len = w.rotation_curves.len(this);
-        if start < 1 || start as usize > len || count < 1 {
+        if start as usize > len || count < 1 {
             return 0;
         }
         let from = start as usize - 1;
@@ -171,99 +197,81 @@ fn remove_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     Outcome::ret(lua, removed as i32)
 }
 
-fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let LuaValue::Table(list) = a.get(0) else {
-        return Err(a.wrong(0, "table"));
-    };
-    let mut incoming = Vec::new();
-    for value in list.sequence_values::<LuaValue>() {
-        let LuaValue::UserData(ud) = value? else {
-            return Err(ScriptError(
-                "Unable to cast value to RotationCurveKey".into(),
-            ));
-        };
-        let Some(key) = crate::runtime::ctx::args::borrow_clone::<LRotationCurveKey>(&ud) else {
-            return Err(ScriptError(
-                "Unable to cast value to RotationCurveKey".into(),
-            ));
-        };
-        incoming.push(key.0);
-    }
-    // Creator Hub: sorted by time first, then keys at duplicated times are
-    // removed stably. A stable sort keeps the caller's order among equal
-    // times; the later key replaces the earlier one, as InsertKey does
-    // (Inference: the page does not say which duplicate survives).
-    incoming.sort_by(|a, b| a.time.total_cmp(&b.time));
-    let mut keys: Vec<RotationKey> = Vec::with_capacity(incoming.len());
-    for key in incoming {
-        match keys.last_mut() {
-            Some(last) if last.time == key.time => *last = key,
-            _ => keys.push(key),
-        }
-    }
-    let count = keys.len();
-    with_world(lua, |w| w.rotation_curves.keep(this, keys));
-    Outcome::ret(lua, count as i32)
+fn is_dictionary(t: &mlua::Table) -> bool {
+    t.raw_get::<LuaValue>(1).is_ok_and(|v| v.is_nil()) && !t.is_empty()
 }
 
-/// The curve's rotation at `time`. An empty curve is the identity CFrame
-/// (creator-docs). Before the first key and after the last the end values
-/// hold (Inference, inherited from the FloatCurve sampler).
+fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let value = a.get(0);
+    if value.is_nil() {
+        return Err(a.missing(0));
+    }
+    let LuaValue::Table(list) = value else {
+        return Err(ScriptError(format!(
+            "Unable to cast {} to Array",
+            cast_name(value)
+        )));
+    };
+    if is_dictionary(list) {
+        return Err(ScriptError("Unable to cast Dictionary to Array".into()));
+    }
+    if list.sequence_values::<LuaValue>().next().is_some() {
+        return Err(ScriptError("Variant cast failed".into()));
+    }
+    with_world(lua, |w| w.rotation_curves.keep(this, Vec::new()));
+    Outcome::ret(lua, 0)
+}
+
+/// The curve's rotation at `time`, or None when it holds no key.
+/// Before the first key and after the last the end values hold. A NaN time
+/// returns the first key's rotation.
 ///
 /// Only the rotational part is evaluated: the position of a key's CFrame is
 /// ignored (creator-docs), and the result has zero position.
-pub(super) fn sample(keys: &[RotationKey], time: f64) -> CFrame {
-    let Some(first) = keys.first() else {
-        return CFrame::IDENTITY;
-    };
+pub(super) fn sample(keys: &[RotationKey], time: f64) -> Option<CFrame> {
+    let first = keys.first()?;
     let last = keys.last().expect("checked first");
-    // A NaN time is unordered against every key, so no segment brackets it
-    // (Inference: creator-docs does not define a NaN time).
-    if time.is_nan() {
-        return CFrame::IDENTITY;
-    }
-    if time <= first.time {
-        return rotation_only(first.value);
+    if time.is_nan() || time <= first.time {
+        return Some(rotation_only(first.value));
     }
     if time >= last.time {
-        return rotation_only(last.value);
+        return Some(rotation_only(last.value));
     }
     let i = keys.partition_point(|k| k.time <= time) - 1;
     let a = &keys[i];
     let b = &keys[i + 1];
     let span = b.time - a.time;
     if span <= 0.0 {
-        return rotation_only(b.value);
+        return Some(rotation_only(b.value));
     }
     let s = (time - a.time) / span;
     let mode = a.interpolation;
     if mode == interpolation_value("Constant") {
-        return rotation_only(a.value);
+        return Some(rotation_only(a.value));
     }
     let q0 = quat(a.value);
     let q1 = quat(b.value);
     if mode == interpolation_value("Linear") {
-        return with_rotation(q0.slerp(q1, s as f32));
+        return Some(with_rotation(q0.slerp(q1, s as f32)));
     }
     // Cubic: a Hermite spline over the shortest-arc angle between the two
-    // rotations. The tangents are slopes in radians per second (Inference:
-    // Creator Hub says "desired tangent (slope)" without a unit).
+    // rotations, with tangent slopes as multiples of that angle over the
+    // normalized span.
     let mut delta = q1 * q0.inverse();
     if delta.w < 0.0 {
         delta = -delta;
     }
     let (axis, angle) = delta.to_axis_angle();
-    let m0 = a.right_tangent.unwrap_or(0.0) as f32;
-    let m1 = b.left_tangent.unwrap_or(0.0) as f32;
-    let span = span as f32;
+    let m0 = a.right_tangent.unwrap_or(0.0) * f64::from(angle);
+    let m1 = b.left_tangent.unwrap_or(0.0) * f64::from(angle);
     let s = s as f32;
     let s2 = s * s;
     let s3 = s2 * s;
     let h10 = s3 - 2.0 * s2 + s;
     let h01 = -2.0 * s3 + 3.0 * s2;
     let h11 = s3 - s2;
-    let angle = h10 * span * m0 + h01 * angle + h11 * span * m1;
-    with_rotation(Quat::from_axis_angle(axis, angle) * q0)
+    let angle = h10 * m0 as f32 + h01 * angle + h11 * m1 as f32;
+    Some(with_rotation(Quat::from_axis_angle(axis, angle) * q0))
 }
 
 fn quat(cf: CFrame) -> Quat {

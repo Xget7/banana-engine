@@ -45,13 +45,8 @@ measured in Studio.
   `UserInputService:GetUserCFrame(type)` validates `Enum.UserCFrame` and
   returns the identity CFrame, matching `VRService:GetUserCFrame`;
   missing or non-UserCFrame arguments raise the usual argument errors.
-- `CreateVirtualInput(target?)` makes a `VirtualInput` object on a client
-  (`Class.Name` VirtualInput; the main viewport when target is nil or left
-  out).
-  A target must be an existing LayerCollector parented in the
-  DataModel; otherwise it raises a runtime error, as does calling the
-  method on a server DataModel. `VirtualInput`'s send methods are separate
-  input work.
+- `CreateVirtualInput()` returns an object on both server and client.
+  Rook registers an input target only on the client.
 - Rook's `Enum.UserInputType` now also names `Accelerometer` and `Gyro`
   so sensor InputObjects print their Roblox names.
 
@@ -136,11 +131,14 @@ kept in `InputState.vr_touchpad_modes`.
 
 ## VirtualInput
 
-Dated 2026-12-18, from creator-docs VirtualInput and Rook tests; not
-measured in Studio.
+On 2026-12-20 two Studio 0.751.0.7511598 Play captures and two native
+replays agreed on construction, `typeof` returning `Object` and five missing
+argument failures on each side.
+The harness evidence is in
+`out/relay-coverage/world-batches/levels-play/pass8/argument-play`.
+Valid sends and target restrictions below have only offline coverage.
 
-- `UserInputService:CreateVirtualInput(target?)` makes a `VirtualInput`
-  on a client; its six methods listed in the reflection snapshot are
+- Rook has six send methods from the reflection snapshot
   implemented (creator-docs also lists a `ScreenInsets` property and
   `SendTouch`, which the older reflection member table does not declare
   and so game scripts cannot reach yet).

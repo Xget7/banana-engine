@@ -26,6 +26,9 @@ fn route(kind: &str, member: Option<&Member>) -> &'static str {
             }
         }
         Some(Member::Property(p)) if kind == "Property" => {
+            if p.required_capability.is_some() {
+                return "restricted";
+            }
             let read = !p.flags.write_only && allowed(p.security[0], Identity::Game);
             let write = p.security.into_iter().all(|s| allowed(s, Identity::Game))
                 && !p.flags.read_only

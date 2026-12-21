@@ -76,3 +76,104 @@ fn the_local_player_may_chat() {
         Some("Enabled")
     );
 }
+
+/// A whisper channel takes only the TextSources the server put in it: all
+/// three players are in the server, but the third was never added, so only
+/// the first two see either message.
+#[test]
+fn a_whisper_channel_delivers_only_to_its_sources() {
+    let server = Server::new(&Options::default()).unwrap();
+    add_under(
+        &server,
+        service(&server, "ServerScriptService"),
+        "Script",
+        "Whisper",
+        r#"
+        local chat = game:GetService("TextChatService")
+        local players = game:GetService("Players")
+        local channel = Instance.new("TextChannel")
+        channel.Name = "Whisper"
+        channel.Parent = chat
+        players.PlayerAdded:Connect(function(player)
+            if not channel.DirectChatRequester then
+                channel:SetDirectChatRequester(player)
+            elseif player.Name ~= "Player3" then
+                channel:AddUserAsync(player.UserId)
+            end
+        end)
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Talk",
+        r#"
+        local chat = game:GetService("TextChatService")
+        local players = game:GetService("Players")
+        local channel = chat:WaitForChild("Whisper")
+        while not channel:FindFirstChildOfClass("TextSource") do task.wait() end
+        channel.MessageReceived:Connect(function(m)
+            print("got", m.Text)
+        end)
+        task.delay(0.5, function()
+            channel:SendAsync("from " .. players.LocalPlayer.Name)
+        end)
+        "#,
+    );
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let first = session.join("Player1", 1).unwrap();
+    let second = session.join("Player2", 2).unwrap();
+    let third = session.join("Player3", 3).unwrap();
+    session.run_for(1.0);
+    let got = |index: usize| {
+        let mut lines = lines(session.client(index).unwrap());
+        lines.sort();
+        lines
+    };
+    let expected = ["got from Player1".to_owned(), "got from Player2".to_owned()];
+    assert_eq!(got(first), expected);
+    assert_eq!(got(second), expected);
+    assert!(got(third).is_empty());
+}
+
+/// `AddPlayersOnJoin` makes a channel take every joining player; a channel
+/// without it takes none.
+#[test]
+fn add_players_on_join_adds_each_joining_player() {
+    let server = Server::new(&Options::default()).unwrap();
+    add_under(
+        &server,
+        service(&server, "ServerScriptService"),
+        "Script",
+        "OptIn",
+        r#"
+        local chat = game:GetService("TextChatService")
+        local channel = Instance.new("TextChannel")
+        channel.Name = "OptIn"
+        channel.AddPlayersOnJoin = true
+        channel.Parent = chat
+        local off = Instance.new("TextChannel")
+        off.Name = "OptOut"
+        off.Parent = chat
+        "#,
+    );
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("Player1", 1).unwrap();
+    session.run_for(0.2);
+    session.join("Player2", 2).unwrap();
+    session.run_for(0.2);
+    let dom = &session.server().runtime.world().dom;
+    let chat = dom.find_service("TextChatService").unwrap();
+    let sources = |name: &str| {
+        let channel = dom.find_first_child(chat, name, false).unwrap();
+        dom.children(channel)
+            .iter()
+            .filter(|&&id| dom.is_a(id, "TextSource"))
+            .count()
+    };
+    assert_eq!(sources("OptIn"), 2);
+    assert_eq!(sources("OptOut"), 0);
+}

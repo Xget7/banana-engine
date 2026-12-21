@@ -116,7 +116,7 @@ fn set_value_notifies_only_attached_receivers_and_returns_nothing() {
             print("other", v)
         end)
         print("before", r1:GetCurrentValue(), other:GetCurrentValue(), typeof(r1:GetCurrentValue()))
-        local count = select("#", eventA:SetValue(2.5))
+        local count = select("#", eventA:SetValue(0.25))
         print("set", count, #eventA:GetAttachedReceivers(), #eventB:GetAttachedReceivers())
         print("current", r1:GetCurrentValue(), r2:GetCurrentValue(), other:GetCurrentValue())
         print("order", table.concat(order, ","))
@@ -125,27 +125,66 @@ fn set_value_notifies_only_attached_receivers_and_returns_nothing() {
             print(label, ok, err)
         end
         report("set missing value", function() eventA:SetValue() end)
+        report("set nil value", function() eventA:SetValue(nil) end)
         report("set string value", function() eventA:SetValue("x") end)
         report("set table value", function() eventA:SetValue({}) end)
         report("set boolean value", function() eventA:SetValue(true) end)
-        eventA:SetValue(-1.25)
+        eventA:SetValue(1.25)
         print("current2", r1:GetCurrentValue(), r2:GetCurrentValue(), other:GetCurrentValue())
         "##,
         0,
         &[
             "before 0 0 number",
-            "r1 number 2.5",
-            "r2 number 2.5",
+            "r1 number 0.25",
+            "r2 number 0.25",
             "set 0 2 1",
-            "current 2.5 2.5 0",
+            "current 0.25 0.25 0",
             "order r1,r2",
             "set missing value false Argument 1 missing or nil",
-            "set string value false invalid argument #1 to 'SetValue' (number expected, got string)",
-            "set table value false invalid argument #1 to 'SetValue' (number expected, got table)",
-            "set boolean value false invalid argument #1 to 'SetValue' (number expected, got boolean)",
-            "r1 number -1.25",
-            "r2 number -1.25",
-            "current2 -1.25 -1.25 0",
+            "set nil value false Argument 1 missing or nil",
+            "set string value false Unable to cast string to float",
+            "set table value false Unable to cast Array to float",
+            "set boolean value false Unable to cast bool to float",
+            "r1 number 1",
+            "r2 number 1",
+            "current2 1 1 0",
+        ],
+    );
+}
+
+#[test]
+fn set_value_clamps_to_unit_interval_and_notifies_only_on_change() {
+    expect(
+        r##"
+        local event = Instance.new("CustomEvent")
+        local receiver = Instance.new("CustomEventReceiver")
+        receiver.Source = event
+        local values = {}
+        receiver.SourceValueChanged:Connect(function(value)
+            table.insert(values, string.format("%g", value))
+        end)
+        local levels = {}
+        for _, value in {-1, 0, 0.25, 0.5, 1, 1.5, 2.5} do
+            event:SetValue(value)
+            table.insert(levels, string.format("%g:%g", value, receiver:GetCurrentValue()))
+        end
+        print("levels", table.concat(levels, ","))
+        event:SetValue(2.5)
+        print("after-first", string.format("%g", receiver:GetCurrentValue()), table.concat(values, ","))
+        event:SetValue(-1.25)
+        print("after-second", string.format("%g", receiver:GetCurrentValue()), table.concat(values, ","))
+        receiver.Source = nil
+        print("detached", #event:GetAttachedReceivers())
+        receiver.Source = event
+        print("reattached", #event:GetAttachedReceivers(), receiver:GetCurrentValue() == 2.5 or receiver:GetCurrentValue() == -1.25)
+        "##,
+        0,
+        &[
+            "levels -1:0,0:0,0.25:0.25,0.5:0.5,1:1,1.5:1,2.5:1",
+            "after-first 1 0.25,0.5,1",
+            "after-second 0 0.25,0.5,1,0",
+            "detached 0",
+            "reattached 1 false",
         ],
     );
 }
@@ -158,13 +197,13 @@ fn current_value_reads_the_attached_events_value_and_zero_without_one() {
         local eventB = Instance.new("CustomEvent")
         local receiver = Instance.new("CustomEventReceiver")
         local part = Instance.new("Part")
-        eventA:SetValue(7)
+        eventA:SetValue(0.75)
         print("unattached", receiver:GetCurrentValue())
         receiver.Source = eventA
         print("attached", receiver:GetCurrentValue(), typeof(receiver:GetCurrentValue()))
         receiver.Source = eventB
         print("switched", receiver:GetCurrentValue())
-        eventB:SetValue(3)
+        eventB:SetValue(0.5)
         print("eventB", receiver:GetCurrentValue())
         receiver.Source = part
         print("non-event", receiver:GetCurrentValue())
@@ -175,9 +214,9 @@ fn current_value_reads_the_attached_events_value_and_zero_without_one() {
         0,
         &[
             "unattached 0",
-            "attached 7 number",
+            "attached 0.75 number",
             "switched 0",
-            "eventB 3",
+            "eventB 0.5",
             "non-event 0",
             "nil source 0",
             "discard 1",
@@ -216,19 +255,19 @@ fn destroying_a_receiver_or_event_cleans_up_attachments_and_notifications() {
         print("attached", #event:GetAttachedReceivers())
         r1:Destroy()
         print("after r1 destroy", #event:GetAttachedReceivers(), event:GetAttachedReceivers()[1] == r2, table.concat(calls, ","))
-        event:SetValue(4)
+        event:SetValue(0.25)
         print("value calls", table.concat(calls, ","))
         calls = {}
         event:Destroy()
         print("after event destroy", #event:GetAttachedReceivers(), table.concat(calls, ","))
-        event:SetValue(5)
+        event:SetValue(0.5)
         print("detached", r2:GetCurrentValue(), table.concat(calls, ","))
         "##,
         0,
         &[
             "attached 2",
             "after r1 destroy 1 true event-disc:R1",
-            "value calls event-disc:R1,r2-value:4",
+            "value calls event-disc:R1,r2-value:0.25",
             "after event destroy 0 r2-disc:Event",
             "detached 0 r2-disc:Event",
         ],
@@ -242,12 +281,12 @@ fn custom_events_work_on_clients_and_are_isolated_per_data_model() {
         local event = Instance.new("CustomEvent")
         local receiver = Instance.new("CustomEventReceiver")
         receiver.Source = event
-        event:SetValue(7)
+        event:SetValue(0.75)
         print(receiver:GetCurrentValue(), #event:GetAttachedReceivers())
         "##,
         0,
     );
-    assert_eq!(server, ["7 1"]);
+    assert_eq!(server, ["0.75 1"]);
 
     let fresh = run(
         r##"
@@ -270,13 +309,13 @@ fn custom_events_work_on_clients_and_are_isolated_per_data_model() {
         local seen
         receiver.SourceValueChanged:Connect(function(v) seen = v end)
         receiver.Source = event
-        event:SetValue(9)
+        event:SetValue(0.5)
         print(receiver:GetCurrentValue(), seen, #event:GetAttachedReceivers())
         "##,
         None,
     )
     .unwrap();
-    assert_eq!(finish(&rt, 0), ["9 9 1"]);
+    assert_eq!(finish(&rt, 0), ["0.5 0.5 1"]);
 }
 
 #[test]

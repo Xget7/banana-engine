@@ -3,6 +3,7 @@
 
 mod client_tweens;
 mod ownership;
+mod player_focus;
 mod remote_parts;
 mod session;
 mod two_clients;

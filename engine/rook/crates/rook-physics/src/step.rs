@@ -83,12 +83,20 @@ impl Physics {
                 let rb = &self.world.bodies[handle];
                 self.before_step.push((handle, rb.linvel(), rb.angvel()));
             }
+            self.touch.summaries.advance(f64::from(h));
+            let recording = self.touch.summaries.recording();
+            if recording {
+                self.prepare_collision_summaries();
+            }
             let mixer = contacts::Mixer {
                 flying: &self.flying,
             };
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);
             let clock = staged.then(Instant::now);
+            if recording {
+                self.record_collision_summaries();
+            }
             self.keep_accelerating_awake(h);
             self.notice_flight(h);
             self.update_humanoids(h);

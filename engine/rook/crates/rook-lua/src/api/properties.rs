@@ -21,6 +21,7 @@ mod rotation_curve;
 pub(crate) mod selection;
 mod sound;
 mod text;
+mod value_curve;
 mod views;
 
 use crate::runtime::world::World;
@@ -60,6 +61,41 @@ pub(crate) fn rejected(w: &World, id: InstanceId, name: &str, value: &Value) -> 
     views::wrong_ref_class(w, id, name, value)
 }
 
+fn humanoid_bound(
+    w: &World,
+    id: InstanceId,
+    name: &str,
+    number: f64,
+) -> Option<(&'static str, f64)> {
+    Some(match name {
+        "WalkSpeed" => ("WalkSpeed", number.max(0.0)),
+        "JumpHeight" => ("JumpHeight", number.max(0.0)),
+        "JumpPower" => (
+            "JumpPower",
+            if number.is_nan() {
+                0.0
+            } else {
+                number.clamp(0.0, 1000.0)
+            },
+        ),
+        "MaxSlopeAngle" => (
+            "MaxSlopeAngle",
+            if number.is_nan() {
+                0.0
+            } else {
+                number.clamp(0.0, 89.9)
+            },
+        ),
+        "MaxHealth" => ("MaxHealth", number.max(0.0)),
+        "Health" => {
+            let max = w.dom.float_property(id, "MaxHealth").unwrap_or(100.0);
+            let max = if max > 0.0 { max as f64 } else { 0.0 };
+            ("Health_XML", number.max(0.0).min(max))
+        }
+        _ => return None,
+    })
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "a property view returns another property's Value as it is"
@@ -86,6 +122,11 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     {
         return Some(v);
     }
+    if dom.is_a(id, "ValueCurve")
+        && let Some(v) = value_curve::get(w, id, name)
+    {
+        return Some(v);
+    }
     if dom.is_a(id, "Attachment")
         && let Some(v) = attachment::get(w, id, name)
     {
@@ -95,19 +136,6 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         && let Some(v) = super::methods::world_drag::derived_property(w, id, name)
     {
         return Some(v);
-    }
-    if dom.is_a(id, "Motor6D") && matches!(name, "ChildName" | "ParentName") {
-        let part_property = if name == "ChildName" {
-            "Part1"
-        } else {
-            "Part0"
-        };
-        let text = dom
-            .ref_property(id, part_property)
-            .filter(|&p| dom.get(p).is_some() && !dom.is_destroyed(p) && dom.is_a(p, "BasePart"))
-            .map(|p| dom.name(p).to_owned())
-            .unwrap_or_default();
-        return Some(Value::String(text));
     }
     if name == "FixedSize" && dom.is_a(id, "EditableMesh") {
         return Some(Value::Bool(
@@ -218,6 +246,20 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
                 .unwrap_or(70.0)
                 .clamp(1.0, 120.0),
         )),
+        "DiagonalFieldOfView" | "MaxAxisFieldOfView" if dom.class_name(id) == "Camera" => {
+            let viewport = super::methods::camera::rays::viewport(dom, id);
+            (viewport.x == viewport.y).then(|| {
+                let fov = dom
+                    .float_property(id, "FieldOfView")
+                    .unwrap_or(70.0)
+                    .clamp(1.0, 120.0);
+                Value::Float32(if name == "DiagonalFieldOfView" {
+                    super::methods::camera::rays::diagonal_fov(fov)
+                } else {
+                    fov
+                })
+            })
+        }
         // Creator Hub: only the current camera has a real viewport; every
         // other camera reads 1 by 1 until it becomes the current one.
         "ViewportSize" if dom.class_name(id) == "Camera" => {
@@ -340,11 +382,6 @@ pub(crate) fn set(
     {
         return Some(done);
     }
-    // Creator Hub: ChildName and ParentName are derived from Part1/Part0,
-    // so writing either has no effect.
-    if w.dom.is_a(id, "Motor6D") && matches!(name, "ChildName" | "ParentName") {
-        return Some(Ok(()));
-    }
     if w.dom.is_a(id, "Tool")
         && let Some(done) = grip::set(w, id, name, value)
     {
@@ -352,6 +389,12 @@ pub(crate) fn set(
     }
     if let Some(done) = crate::audio_api::clamp(w, id, name, value) {
         return Some(done);
+    }
+    if w.dom.is_a(id, "Humanoid")
+        && let Some(number) = value.as_number()
+        && let Some((target, clamped)) = humanoid_bound(w, id, name, number)
+    {
+        return Some(set_named(w, id, target, Value::Float32(clamped as f32)));
     }
     if is_text_object(w, id)
         && let Some(done) = text::set(w, id, name, value)
@@ -414,6 +457,24 @@ pub(crate) fn set(
                 id,
                 "FieldOfView",
                 Value::Float32(v.clamp(1.0, 120.0) as f32),
+            ))
+        }
+        ("DiagonalFieldOfView" | "MaxAxisFieldOfView", v) if w.dom.class_name(id) == "Camera" => {
+            let viewport = crate::api::methods::camera::rays::viewport(&w.dom, id);
+            if viewport.x != viewport.y {
+                return None;
+            }
+            let v = v.as_number()? as f32;
+            let fov = if name == "DiagonalFieldOfView" {
+                crate::api::methods::camera::rays::vertical_fov(v)
+            } else {
+                v
+            };
+            Some(set_named(
+                w,
+                id,
+                "FieldOfView",
+                Value::Float32(fov.clamp(1.0, 120.0)),
             ))
         }
         // A camera's roll lasts until its CameraType changes (observed).

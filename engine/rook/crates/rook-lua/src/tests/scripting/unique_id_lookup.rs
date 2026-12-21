@@ -1,50 +1,57 @@
 use rook_dom::Dom;
+use rook_types::Value;
 
 use crate::Runtime;
 use crate::runtime::scheduler::Clock;
 use crate::tests::*;
 
 #[test]
-fn unique_id_remote_command_returns_stable_hex_strings_for_graph() {
+fn unique_id_remote_command_denies_server_scripts_before_arguments() {
     expect(
         r##"
         local service = game:GetService("UniqueIdLookupService")
-        local folder = Instance.new("Folder")
-        local child = Instance.new("Part", folder)
-        local grandchild = Instance.new("Folder", child)
-        local first = service:GetOrCreateUniqueIdRemoteCommand(folder)
-        local again = service:GetOrCreateUniqueIdRemoteCommand(folder)
-        local childId = service:GetOrCreateUniqueIdRemoteCommand(child)
-        local grandchildId = service:GetOrCreateUniqueIdRemoteCommand(grandchild)
-        print(typeof(first), #first, string.match(first, "^[0-9a-f]+$") ~= nil)
-        print(first == again, first ~= childId, childId ~= grandchildId, first ~= grandchildId)
-        print(#childId, #grandchildId, string.match(grandchildId, "^[0-9a-f]+$") ~= nil)
-        local other = Instance.new("Part")
-        print(service:GetOrCreateUniqueIdRemoteCommand(other) ~= first)
+        local part = Instance.new("Part")
+        local function report(label, fn)
+            local ok, err = pcall(fn)
+            print(label, ok, err)
+        end
+        report("missing", function() return service:GetOrCreateUniqueIdRemoteCommand() end)
+        report("nil", function() return service:GetOrCreateUniqueIdRemoteCommand(nil) end)
+        report("number", function() return service:GetOrCreateUniqueIdRemoteCommand(5) end)
+        report("table", function() return service:GetOrCreateUniqueIdRemoteCommand({}) end)
+        report("datatype", function() return service:GetOrCreateUniqueIdRemoteCommand(CFrame.new()) end)
+        report("valid", function() return service:GetOrCreateUniqueIdRemoteCommand(part) end)
+        report("valid again", function() return service:GetOrCreateUniqueIdRemoteCommand(part) end)
         "##,
         0,
         &[
-            "string 32 true",
-            "true true true true",
-            "32 32 true",
-            "true",
+            "missing false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "nil false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "number false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "table false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "datatype false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "valid false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "valid again false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
         ],
     );
 }
 
 #[test]
-fn unique_id_command_preserves_loaded_ids_and_fills_missing_descendants() {
+fn denied_remote_command_leaves_unique_ids_untouched() {
     let mut dom = Dom::new();
     let workspace = dom.get_service("Workspace").unwrap();
     let holder = dom.create_by_name("Folder").unwrap();
     dom.set_name(holder, "Holder".into()).unwrap();
     dom.set_parent(holder, Some(workspace)).unwrap();
+    let missing = dom.create_by_name("Part").unwrap();
+    dom.set_name(missing, "Missing".into()).unwrap();
+    dom.set_parent(missing, Some(holder)).unwrap();
     let keep = dom.create_by_name("Part").unwrap();
     dom.set_name(keep, "Keep".into()).unwrap();
     dom.set_parent(keep, Some(holder)).unwrap();
     let loaded = rbx_types::UniqueId::new(1, 2, 3);
     let property = dom.property_id(keep, "UniqueId").unwrap();
-    dom.load_property(keep, property, rook_types::Value::UniqueId(loaded));
+    dom.load_property(keep, property, Value::UniqueId(loaded));
 
     let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
@@ -52,19 +59,46 @@ fn unique_id_command_preserves_loaded_ids_and_fills_missing_descendants() {
         r##"
         local service = game:GetService("UniqueIdLookupService")
         local holder = workspace.Holder
-        local holderId = service:GetOrCreateUniqueIdRemoteCommand(holder)
-        local keepId = service:GetOrCreateUniqueIdRemoteCommand(holder.Keep)
-        print(#holderId, holderId ~= keepId, keepId == "00000000000000030000000200000001")
+        local function report(label, fn)
+            local ok, err = pcall(fn)
+            print(label, ok, err)
+        end
+        report("holder", function() return service:GetOrCreateUniqueIdRemoteCommand(holder) end)
+        report("missing", function() return service:GetOrCreateUniqueIdRemoteCommand(holder.Missing) end)
+        report("keep", function() return service:GetOrCreateUniqueIdRemoteCommand(holder.Keep) end)
         "##,
         None,
     )
     .unwrap();
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, ["32 true true"]);
+    assert_eq!(
+        out,
+        [
+            "holder false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "missing false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "keep false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+        ]
+    );
+    let w = rt.world();
+    for id in [holder, missing] {
+        let property = w.dom.property_id(id, "UniqueId").unwrap();
+        let has_id = matches!(
+            w.dom.property(id, property),
+            Some(Value::UniqueId(uid)) if !uid.is_nil()
+        );
+        assert!(!has_id);
+    }
+    let property = w.dom.property_id(keep, "UniqueId").unwrap();
+    match w.dom.property(keep, property) {
+        Some(Value::UniqueId(uid)) => {
+            assert_eq!(uid.to_string(), "00000000000000030000000200000001")
+        }
+        _ => panic!("loaded UniqueId was cleared"),
+    }
 }
 
 #[test]
-fn unique_id_lookup_identity_argument_errors_and_denials() {
+fn unique_id_lookup_identity_and_hidden_member_denials() {
     expect(
         r##"
         local service = game:GetService("UniqueIdLookupService")
@@ -79,11 +113,6 @@ fn unique_id_lookup_identity_argument_errors_and_denials() {
             local ok, err = pcall(fn)
             print(label, ok, err)
         end
-        report("missing", function() return service:GetOrCreateUniqueIdRemoteCommand() end)
-        report("nil", function() return service:GetOrCreateUniqueIdRemoteCommand(nil) end)
-        report("number", function() return service:GetOrCreateUniqueIdRemoteCommand(5) end)
-        report("table", function() return service:GetOrCreateUniqueIdRemoteCommand({}) end)
-        report("datatype", function() return service:GetOrCreateUniqueIdRemoteCommand(CFrame.new()) end)
         report("hidden unique", function() return service:GetOrCreateUniqueId(part) end)
         report("hidden lookup", function() return service:GetInstanceByRfc4122String("x") end)
         report("property", function() return part.UniqueId end)
@@ -94,11 +123,6 @@ fn unique_id_lookup_identity_argument_errors_and_denials() {
         0,
         &[
             "UniqueIdLookupService true true true",
-            "missing false Argument 1 missing or nil",
-            "nil false Argument 1 missing or nil",
-            "number false Unable to cast value to Object",
-            "table false Unable to cast value to Object",
-            "datatype false Unable to cast value to Object",
             "hidden unique false The current thread cannot call 'GetOrCreateUniqueId' (lacking capability RobloxScript)",
             "hidden lookup false The current thread cannot call 'GetInstanceByRfc4122String' (lacking capability RobloxScript)",
             "property false The current thread cannot read 'UniqueId' (lacking capability RobloxScript)",
@@ -109,7 +133,7 @@ fn unique_id_lookup_identity_argument_errors_and_denials() {
 }
 
 #[test]
-fn unique_id_lookup_works_in_a_client_data_model() {
+fn unique_id_remote_command_denies_client_scripts() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;
     rt.run_source(
@@ -117,12 +141,24 @@ fn unique_id_lookup_works_in_a_client_data_model() {
         r##"
         local service = game:GetService("UniqueIdLookupService")
         local part = Instance.new("Part")
-        local id = service:GetOrCreateUniqueIdRemoteCommand(part)
-        print(#id, id == service:GetOrCreateUniqueIdRemoteCommand(part))
+        local function report(label, fn)
+            local ok, err = pcall(fn)
+            print(label, ok, err)
+        end
+        report("missing", function() return service:GetOrCreateUniqueIdRemoteCommand() end)
+        report("invalid", function() return service:GetOrCreateUniqueIdRemoteCommand(5) end)
+        report("valid", function() return service:GetOrCreateUniqueIdRemoteCommand(part) end)
         "##,
         None,
     )
     .unwrap();
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, ["32 true"]);
+    assert_eq!(
+        out,
+        [
+            "missing false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "invalid false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+            "valid false The current thread cannot call 'GetOrCreateUniqueIdRemoteCommand' (lacking capability RemoteCommand)",
+        ]
+    );
 }

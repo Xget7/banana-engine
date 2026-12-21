@@ -4,6 +4,16 @@ fn pixel(image: &EditableImage, x: i64, y: i64) -> [u8; 4] {
     image.pixel(x, y)
 }
 
+fn opaque_count(image: &EditableImage) -> usize {
+    image
+        .pixels()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[3] != 0)
+        .count()
+}
+
 #[test]
 fn size_bounds_and_buffer_round_trips() {
     assert!(EditableImage::blank(0, 1).is_err());
@@ -262,8 +272,10 @@ fn image_drawing_clips_transforms_and_clears() {
             1,
         )
         .unwrap();
-    assert_eq!(pixel(&rotated, 4, 1), [0, 255, 0, 255]);
-    assert_eq!(pixel(&rotated, 3, 0), [0, 0, 255, 255]);
+    assert_eq!(pixel(&rotated, 3, 0), [255, 0, 0, 255]);
+    assert_eq!(pixel(&rotated, 3, 1), [0, 255, 0, 255]);
+    assert_eq!(pixel(&rotated, 2, 0), [0, 0, 255, 255]);
+    assert_eq!(pixel(&rotated, 4, 0), [0, 0, 0, 0]);
     let mut bilinear = EditableImage::blank(4, 4).unwrap();
     bilinear
         .draw_image_transformed(
@@ -278,6 +290,8 @@ fn image_drawing_clips_transforms_and_clears() {
         )
         .unwrap();
     assert_eq!(pixel(&bilinear, 0, 0), [255, 0, 0, 255]);
+    assert_eq!(pixel(&bilinear, 1, 0), [191, 64, 0, 255]);
+    assert_eq!(pixel(&bilinear, 3, 3), [255, 255, 255, 0]);
     let mid = pixel(&bilinear, 1, 1);
     assert!(
         mid[0] > 0 && mid[1] > 0 && mid[2] > 0,
@@ -297,6 +311,195 @@ fn image_drawing_clips_transforms_and_clears() {
             )
             .is_err()
     );
+}
+
+#[test]
+fn draw_image_transformed_matches_studio_pixel_grid() {
+    let mut src = EditableImage::blank(2, 2).unwrap();
+    src.write_pixels(
+        Vec2::ZERO,
+        Vec2::new(2.0, 2.0),
+        &[
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+        ],
+    )
+    .unwrap();
+
+    let mut placed = EditableImage::blank(8, 8).unwrap();
+    placed
+        .draw_image_transformed(
+            Vec2::new(3.0, 2.0),
+            Vec2::new(1.0, 1.0),
+            0.0,
+            &src,
+            2,
+            true,
+            Vec2::ZERO,
+            1,
+        )
+        .unwrap();
+    assert_eq!(pixel(&placed, 3, 2), [255, 0, 0, 255]);
+    assert_eq!(pixel(&placed, 4, 2), [0, 255, 0, 255]);
+    assert_eq!(pixel(&placed, 3, 3), [0, 0, 255, 255]);
+    assert_eq!(pixel(&placed, 4, 3), [255, 255, 255, 255]);
+    assert_eq!(opaque_count(&placed), 4);
+    assert_eq!(pixel(&placed, 2, 2), [0, 0, 0, 0]);
+    assert_eq!(pixel(&placed, 5, 2), [0, 0, 0, 0]);
+    assert_eq!(pixel(&placed, 3, 4), [0, 0, 0, 0]);
+
+    let mut scaled = EditableImage::blank(8, 8).unwrap();
+    scaled
+        .draw_image_transformed(
+            Vec2::new(1.0, 1.0),
+            Vec2::new(2.0, 2.0),
+            0.0,
+            &src,
+            2,
+            true,
+            Vec2::ZERO,
+            1,
+        )
+        .unwrap();
+    assert_eq!(opaque_count(&scaled), 16);
+    assert_eq!(pixel(&scaled, 1, 1), [255, 0, 0, 255]);
+    assert_eq!(pixel(&scaled, 2, 2), [255, 0, 0, 255]);
+    assert_eq!(pixel(&scaled, 3, 1), [0, 255, 0, 255]);
+    assert_eq!(pixel(&scaled, 4, 1), [0, 255, 0, 255]);
+    assert_eq!(pixel(&scaled, 1, 4), [0, 0, 255, 255]);
+    assert_eq!(pixel(&scaled, 4, 4), [255, 255, 255, 255]);
+    assert_eq!(pixel(&scaled, 0, 0), [0, 0, 0, 0]);
+    assert_eq!(pixel(&scaled, 5, 5), [0, 0, 0, 0]);
+    assert_eq!(pixel(&scaled, 6, 1), [0, 0, 0, 0]);
+}
+
+#[test]
+fn draw_image_transformed_clips_and_mirrors_negative_axes() {
+    let mut src = EditableImage::blank(2, 2).unwrap();
+    src.write_pixels(
+        Vec2::ZERO,
+        Vec2::new(2.0, 2.0),
+        &[
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+        ],
+    )
+    .unwrap();
+
+    let mut clipped = EditableImage::blank(4, 4).unwrap();
+    clipped
+        .draw_image_transformed(
+            Vec2::new(-1.0, 1.0),
+            Vec2::new(2.0, 2.0),
+            0.0,
+            &src,
+            2,
+            true,
+            Vec2::ZERO,
+            1,
+        )
+        .unwrap();
+    assert_eq!(opaque_count(&clipped), 9);
+    assert_eq!(pixel(&clipped, 0, 0), [0, 0, 0, 0]);
+    assert_eq!(pixel(&clipped, 0, 1), [255, 0, 0, 255]);
+    assert_eq!(pixel(&clipped, 0, 2), [255, 0, 0, 255]);
+    assert_eq!(pixel(&clipped, 0, 3), [0, 0, 255, 255]);
+    assert_eq!(pixel(&clipped, 2, 1), [0, 255, 0, 255]);
+    assert_eq!(pixel(&clipped, 2, 3), [255, 255, 255, 255]);
+    assert_eq!(pixel(&clipped, 3, 1), [0, 0, 0, 0]);
+    assert_eq!(pixel(&clipped, 3, 3), [0, 0, 0, 0]);
+
+    let mut stretched = EditableImage::blank(6, 4).unwrap();
+    stretched
+        .draw_image_transformed(
+            Vec2::new(1.0, 1.0),
+            Vec2::new(2.0, 1.0),
+            0.0,
+            &src,
+            2,
+            true,
+            Vec2::ZERO,
+            1,
+        )
+        .unwrap();
+    assert_eq!(opaque_count(&stretched), 8);
+    assert_eq!(pixel(&stretched, 1, 1), [255, 0, 0, 255]);
+    assert_eq!(pixel(&stretched, 2, 1), [255, 0, 0, 255]);
+    assert_eq!(pixel(&stretched, 3, 1), [0, 255, 0, 255]);
+    assert_eq!(pixel(&stretched, 4, 1), [0, 255, 0, 255]);
+    assert_eq!(pixel(&stretched, 1, 2), [0, 0, 255, 255]);
+    assert_eq!(pixel(&stretched, 4, 2), [255, 255, 255, 255]);
+    assert_eq!(pixel(&stretched, 5, 1), [0, 0, 0, 0]);
+
+    let mut mirrored = EditableImage::blank(8, 8).unwrap();
+    mirrored
+        .draw_image_transformed(
+            Vec2::new(5.0, 5.0),
+            Vec2::new(-2.0, -2.0),
+            0.0,
+            &src,
+            2,
+            true,
+            Vec2::ZERO,
+            1,
+        )
+        .unwrap();
+    assert_eq!(opaque_count(&mirrored), 16);
+    assert_eq!(pixel(&mirrored, 1, 1), [255, 255, 255, 255]);
+    assert_eq!(pixel(&mirrored, 2, 2), [255, 255, 255, 255]);
+    assert_eq!(pixel(&mirrored, 1, 4), [0, 255, 0, 255]);
+    assert_eq!(pixel(&mirrored, 4, 1), [0, 0, 255, 255]);
+    assert_eq!(pixel(&mirrored, 3, 3), [255, 0, 0, 255]);
+    assert_eq!(pixel(&mirrored, 4, 4), [255, 0, 0, 255]);
+    assert_eq!(pixel(&mirrored, 0, 0), [0, 0, 0, 0]);
+    assert_eq!(pixel(&mirrored, 5, 5), [0, 0, 0, 0]);
+
+    let mut flipped = EditableImage::blank(8, 8).unwrap();
+    flipped
+        .draw_image_transformed(
+            Vec2::new(4.0, 1.0),
+            Vec2::new(-1.0, 1.0),
+            0.0,
+            &src,
+            2,
+            true,
+            Vec2::ZERO,
+            1,
+        )
+        .unwrap();
+    assert_eq!(opaque_count(&flipped), 4);
+    assert_eq!(pixel(&flipped, 3, 1), [255, 0, 0, 255]);
+    assert_eq!(pixel(&flipped, 2, 1), [0, 255, 0, 255]);
+    assert_eq!(pixel(&flipped, 3, 2), [0, 0, 255, 255]);
+    assert_eq!(pixel(&flipped, 2, 2), [255, 255, 255, 255]);
+    assert_eq!(pixel(&flipped, 4, 1), [0, 0, 0, 0]);
+
+    let mut negative_rotation = EditableImage::blank(8, 8).unwrap();
+    negative_rotation
+        .draw_image_transformed(
+            Vec2::new(2.0, 2.0),
+            Vec2::new(1.0, 1.0),
+            -90.0,
+            &src,
+            2,
+            true,
+            Vec2::ZERO,
+            1,
+        )
+        .unwrap();
+    let mut full_rotation = EditableImage::blank(8, 8).unwrap();
+    full_rotation
+        .draw_image_transformed(
+            Vec2::new(2.0, 2.0),
+            Vec2::new(1.0, 1.0),
+            270.0,
+            &src,
+            2,
+            true,
+            Vec2::ZERO,
+            1,
+        )
+        .unwrap();
+    assert_eq!(opaque_count(&negative_rotation), 4);
+    assert_eq!(negative_rotation, full_rotation);
 }
 
 #[test]

@@ -45,4 +45,7 @@ Creator Hub documents these five methods and `RotationOrder`, and the API dump d
 ## Verification
 
 `cargo test --offline --locked -j 3 -p rook-lua --lib rotation_curve` covers channel creation and reuse, class and parent filtering, sampling with nil channels, all rotation orders, empty channels as zero, and the invalid calls.
+Result on 2026-12-20 in the shared checkout: 9 passed, 0 failed (3 of them EulerRotationCurve tests).
+A `curve`-filtered run of the same suite is 28 passed, 0 failed, including the existing FloatCurve, MarkerCurve, Vector3Curve and Path2D curve tests.
+No Studio comparison was run, so the Studio half of the acceptance criteria stays open.
 The results are recorded on Desk ticket BE-178.

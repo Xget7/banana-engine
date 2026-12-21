@@ -2,24 +2,156 @@
 //! makes: validation here, input queued for the engine's frame loop in
 //! `InputState.virtual_events`.
 
-use mlua::{Lua, Table, Value as LuaValue};
+use mlua::{
+    AnyUserData, Function, Lua, MultiValue, Table, UserData, UserDataFields, Value as LuaValue,
+};
 use rook_dom::InstanceId;
 use rook_types::Vector2;
 
-use crate::api::instance::push_instance;
-use crate::runtime::ctx::args::{Args, number_of};
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::api::instance::{Member, find_member, get_member, key_of};
+use crate::api::methods::RawMethod;
+use crate::api::signal::LSignal;
+use crate::runtime::ctx::args::{Args, display_value, number_of};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, ctx, with_world};
+use crate::runtime::signal::SignalKind;
 use crate::types::LVector2;
 use crate::virtual_input::VirtualInputEvent;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LuaVirtualInput(InstanceId);
+
+impl UserData for LuaVirtualInput {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        f.add_meta_field("__type", "Object");
+        f.add_meta_field_with("__index", |lua| {
+            lua.named_registry_value::<Function>("rook.virtual_input.index")
+        });
+        f.add_meta_field_with("__newindex", |lua| {
+            lua.named_registry_value::<Function>("rook.virtual_input.newindex")
+        });
+        f.add_meta_field_with("__tostring", |lua| {
+            lua.create_function(|_, _: mlua::UserDataRef<LuaVirtualInput>| Ok("VirtualInput"))
+        });
+    }
+}
+
+fn object_method(lua: &Lua, name: &'static str, raw: RawMethod) -> mlua::Result<Function> {
+    api_fn(lua, move |lua, args| {
+        let mut vals = args.into_vec();
+        let this = match vals.first() {
+            Some(LuaValue::UserData(ud)) => ud.borrow::<LuaVirtualInput>().ok().map(|t| t.0),
+            _ => None,
+        };
+        let Some(this) = this else {
+            return Err(ScriptError(format!(
+                "Expected ':' not '.' calling member function {name}"
+            )));
+        };
+        vals.remove(0);
+        raw(lua, this, &Args::new(MultiValue::from_vec(vals), name))
+    })
+}
+
+fn object_is_a(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let class = a.string(0)?;
+    Outcome::ret(lua, with_world(lua, |w| w.dom.is_a(this, &class)))
+}
+
+fn object_property_changed_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let name = a.string(0)?;
+    let (member, _) = find_member(lua, this, &name, false);
+    if !matches!(member, Some(Member::Property(_))) {
+        return Err(ScriptError(format!("{name} is not a valid property name.")));
+    }
+    let pid = with_world(lua, |w| {
+        crate::api::properties::stored_property(w, this, &name)
+    })
+    .ok_or_else(|| ScriptError(format!("{name} is not a valid property name.")))?;
+    Outcome::ret(
+        lua,
+        LSignal {
+            instance: this,
+            kind: SignalKind::Property(pid),
+        },
+    )
+}
+
+fn install_object(lua: &Lua) -> mlua::Result<()> {
+    if lua
+        .named_registry_value::<Option<Function>>("rook.virtual_input.index")?
+        .is_some()
+    {
+        return Ok(());
+    }
+    let methods = lua.create_table()?;
+    for (name, raw) in [
+        ("SendKey", send_key as RawMethod),
+        ("SendMouseButton", send_mouse_button),
+        ("SendMouseDelta", send_mouse_delta),
+        ("SendMousePosition", send_mouse_position),
+        ("SendPointerAction", send_pointer_action),
+        ("SendTextInput", send_text_input),
+        ("IsA", object_is_a),
+        ("isA", object_is_a),
+        ("GetPropertyChangedSignal", object_property_changed_signal),
+    ] {
+        methods.set(name, object_method(lua, name, raw)?)?;
+    }
+    let index = lua.create_function(
+        move |lua, (this, key): (AnyUserData, LuaValue)| -> mlua::Result<LuaValue> {
+            let id = this.borrow::<LuaVirtualInput>()?.0;
+            let name = match &key {
+                LuaValue::String(s) => s.to_string_lossy(),
+                other => display_value(lua, other),
+            };
+            if let LuaValue::Function(f) = methods.raw_get::<LuaValue>(name.as_str())? {
+                return Ok(LuaValue::Function(f));
+            }
+            let (value, _, _) = get_member(lua, id, &name).map_err(|e| crate::types::err(e.0))?;
+            Ok(value)
+        },
+    )?;
+    let newindex = lua.create_function(
+        |lua, (this, key, _value): (AnyUserData, LuaValue, LuaValue)| -> mlua::Result<()> {
+            let id = this.borrow::<LuaVirtualInput>()?.0;
+            let name = match &key {
+                LuaValue::String(s) => s.to_string_lossy(),
+                other => display_value(lua, other),
+            };
+            if matches!(name.as_str(), "ClassName" | "className") {
+                return Err(crate::types::err(
+                    "Unable to assign property ClassName. Property is read only",
+                ));
+            }
+            let (class, full) = with_world(lua, |w| {
+                (w.dom.class_name(id).to_owned(), w.dom.full_name(id))
+            });
+            Err(crate::types::err(format!(
+                "{name} is not a valid member of {class} \"{full}\""
+            )))
+        },
+    )?;
+    lua.set_named_registry_value("rook.virtual_input.index", index)?;
+    lua.set_named_registry_value("rook.virtual_input.newindex", newindex)?;
+    Ok(())
+}
+
+fn push_virtual_input(lua: &Lua, id: InstanceId) -> mlua::Result<AnyUserData> {
+    install_object(lua)?;
+    let c = ctx(lua);
+    let key = key_of(id);
+    if let LuaValue::UserData(u) = c.instances.raw_get::<LuaValue>(key)? {
+        return Ok(u);
+    }
+    let ud = lua.create_userdata(LuaVirtualInput(id))?;
+    c.instances.raw_set(key, ud.clone())?;
+    c.instance_keys.raw_set(ud.clone(), key)?;
+    Ok(ud)
+}
 
 pub(super) fn create_virtual_input(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let target = a.opt_instance(0)?;
     let id = with_world(lua, |w| -> Result<InstanceId, ScriptError> {
-        if !w.is_client {
-            return Err(ScriptError(
-                "VirtualInput is not supported in this context".into(),
-            ));
-        }
         if let Some(target) = target {
             if w.dom.is_destroyed(target) {
                 return Err(ScriptError("VirtualInput target has been destroyed".into()));
@@ -39,10 +171,12 @@ pub(super) fn create_virtual_input(lua: &Lua, _: InstanceId, a: &Args) -> ApiRes
             .dom
             .create_by_name("VirtualInput")
             .map_err(ScriptError::from)?;
-        w.input.virtual_inputs.insert(id, target);
+        if w.is_client {
+            w.input.virtual_inputs.insert(id, target);
+        }
         Ok(id)
     })?;
-    Outcome::ret(lua, push_instance(lua, id)?)
+    Outcome::ret(lua, push_virtual_input(lua, id)?)
 }
 
 /// The virtual input's target, after checking this DataModel is a client

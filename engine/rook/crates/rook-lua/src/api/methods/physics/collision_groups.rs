@@ -62,11 +62,11 @@ fn edit(
 }
 
 /// Collision group edits are server-side only.
-fn deny_client(lua: &Lua, member: &str) -> ApiResult<()> {
+fn deny_client(lua: &Lua) -> ApiResult<()> {
     if with_world(lua, |w| w.is_client) {
-        return Err(ScriptError(format!(
-            "Cannot call {member} from the client."
-        )));
+        return Err(ScriptError(
+            "This API can only be used on the server!".into(),
+        ));
     }
     Ok(())
 }
@@ -77,29 +77,37 @@ fn workspace(lua: &Lua) -> ApiResult<InstanceId> {
 }
 
 fn register(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    deny_client(lua, "RegisterCollisionGroup")?;
     let name = a.string(0)?;
+    deny_client(lua)?;
     edit(lua, target, |g| g.register(&name))?;
     Outcome::ret(lua, ())
 }
 
 fn unregister(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    deny_client(lua, "UnregisterCollisionGroup")?;
     let name = a.string(0)?;
+    deny_client(lua)?;
+    if name.is_empty() {
+        return Err(ScriptError(GroupError::EmptyName.to_string()));
+    }
     edit(lua, target, |g| g.unregister(&name))?;
     Outcome::ret(lua, ())
 }
 
 fn rename(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    deny_client(lua, "RenameCollisionGroup")?;
     let (from, to) = (a.string(0)?, a.string(1)?);
+    deny_client(lua)?;
     edit(lua, target, |g| g.rename(&from, &to))?;
     Outcome::ret(lua, ())
 }
 
 fn set_collidable(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    deny_client(lua, "CollisionGroupSetCollidable")?;
-    let (x, y, collides) = (a.string(0)?, a.string(1)?, a.truthy(2));
+    let x = a.string(0)?;
+    let y = a.string(1)?;
+    if matches!(a.get(2), mlua::Value::Nil) {
+        return Err(a.missing(2));
+    }
+    let collides = a.truthy(2);
+    deny_client(lua)?;
     edit(lua, target, |g| g.set_collidable(&x, &y, collides))?;
     Outcome::ret(lua, ())
 }
@@ -145,8 +153,8 @@ fn max_groups(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
 /// Deprecated: registers the group and returns its id; the name must be
 /// new.
 fn create(lua: &Lua, target: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    deny_client(lua, "CreateCollisionGroup")?;
     let name = a.string(0)?;
+    deny_client(lua)?;
     if read(lua, target).get(&name).is_some() {
         return Err(ScriptError(GroupError::Exists.to_string()));
     }

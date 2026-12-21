@@ -25,6 +25,7 @@ pub type AssetModel = Result<InstanceId, FailureKind>;
 pub struct AssetRequests {
     /// Asset ids to fetch, by request id, since the engine last took them.
     pub(crate) outbox: Vec<(u64, i64)>,
+    pub(crate) version_outbox: Vec<(u64, i64)>,
     waiting: FxHashMap<u64, Waiter>,
     /// What `require` found for each asset id: its MainModule, or the
     /// error every later `require` of it raises.
@@ -66,6 +67,12 @@ impl AssetRequests {
         self.next += 1;
         self.outbox.push((self.next, asset));
         self.waiting.insert(self.next, waiter);
+    }
+
+    pub(crate) fn queue_version(&mut self, version: i64, thread: Thread) {
+        self.next += 1;
+        self.version_outbox.push((self.next, version));
+        self.waiting.insert(self.next, Waiter::LoadAsset(thread));
     }
 
     /// Fetch an animation's asset for `crate::animation::loaded`.

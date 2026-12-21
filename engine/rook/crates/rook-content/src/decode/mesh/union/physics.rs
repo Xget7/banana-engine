@@ -32,8 +32,8 @@ pub fn is_block(bytes: &[u8]) -> bool {
 /// that one hull reads Hull and several Default. Observed in Studio 0.746.
 pub fn fidelity(bytes: &[u8]) -> Result<u32, MeshError> {
     const DEFAULT: u32 = 0;
-    const BOX: u32 = 1;
-    const HULL: u32 = 2;
+    const BOX: u32 = 2;
+    const HULL: u32 = 1;
     const PRECISE: u32 = 3;
     if bytes.get(6).is_some_and(|v| *v >= 7) {
         return match bytes.get(10) {
@@ -385,8 +385,8 @@ mod tests {
     fn fidelity_comes_from_the_blob() {
         let one = encode(&[half_box()]);
         let two = encode(&[half_box(), half_box()]);
-        assert_eq!(fidelity(BLOCK), Ok(1));
-        assert_eq!(fidelity(&one), Ok(2));
+        assert_eq!(fidelity(BLOCK), Ok(2));
+        assert_eq!(fidelity(&one), Ok(1));
         assert_eq!(fidelity(&two), Ok(0));
         let v7 = |byte: u8| {
             let mut b = b"CSGPHS\x07\0\0\0".to_vec();
@@ -395,7 +395,7 @@ mod tests {
             b.extend_from_slice(&one[10..]);
             b
         };
-        for (byte, value) in [(0, 1), (1, 2), (2, 0), (3, 3)] {
+        for (byte, value) in [(0, 2), (1, 1), (2, 0), (3, 3)] {
             assert_eq!(fidelity(&v7(byte)), Ok(value));
         }
     }

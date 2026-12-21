@@ -3,6 +3,7 @@
 use crate::api::methods::{RawMethod, first, mutate, ret_instances, true_};
 
 mod adornment_text;
+pub(crate) mod chat_window;
 pub(crate) mod dialog;
 pub(crate) mod drag;
 pub(crate) mod layout_nodes;
@@ -15,11 +16,13 @@ mod styles;
 pub(crate) mod text;
 pub(crate) mod text_chat;
 pub(crate) mod textbox;
+pub(crate) mod video_frame;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(
         &[
             adornment_text::native,
+            chat_window::native,
             dialog::native,
             drag::native,
             layout_nodes::native,
@@ -32,6 +35,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             text::native,
             styles::native,
             text_chat::native,
+            video_frame::native,
         ],
         owner,
         name,

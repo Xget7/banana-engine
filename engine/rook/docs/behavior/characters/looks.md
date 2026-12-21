@@ -77,8 +77,10 @@ Body part assets (Torso, Left Arm, Right Arm, Left Leg, Right Leg; asset types 2
 - Each replaces the body's part of its name: it takes that part's place, its color and how it behaves in the world (anchoring, collisions, massless and the like: Inference), is scaled as the body is, and the old part's joints, Decals and other children move to it except its attachments, which come from the new part.
 - Then every Motor6D's frames are set from its two parts' attachments named after it plus `RigAttachment` (Confirmed: creator-docs Humanoid:BuildRigFromAttachments builds joints from such pairs), the parts go where their joints hold them, and `HipHeight` fits the new legs.
 - An R6 body takes the asset's CharacterMesh as a child of the character (Confirmed: creator-docs CharacterMesh).
-  A loaded mesh replaces the matching R6 part visually. The ordinary part stays visible while the asset loads or if it fails.
-  Rook scales the mesh by the ratio of the part size to its standard R6 size and draws the base and overlay textures below and above classic clothing. This is an approximation tested with a package torso, without a pixel comparison to Studio.
+  A loaded mesh replaces the matching R6 part visually.
+  The ordinary part stays visible while the asset loads or if it fails.
+  Rook scales the mesh by the ratio of the part size to its standard R6 size and draws the base and overlay textures below and above classic clothing.
+  This is an approximation tested with a package torso, without a pixel comparison to Studio.
 
 ## Classic clothing
 
@@ -98,9 +100,11 @@ Their vertices are positions on that picture and their UVs points on the templat
 UpperTorso and LowerTorso read the torso's; each arm and hand its arm's.
 The packages have no leg meshes, so legs and feet read the arm layouts with the Pants template (Inference: the template's legs sit where its arms do).
 
-For a package limb, the matching Composit mesh maps clothing to the 1024 by 512 atlas. For a plain R6 limb, each face of the box shows its template rectangle, the right way up as the template shows it (Approximation: Roblox's R6 limbs are bevelled meshes whose UVs it lays the template on; a box face is its flat stand-in).
+For a package limb, the matching Composit mesh maps clothing to the 1024 by 512 atlas.
+For a plain R6 limb, each face of the box shows its template rectangle, the right way up as the template shows it (Approximation: Roblox's R6 limbs are bevelled meshes whose UVs it lays the template on; a box face is its flat stand-in).
 
-Template sampling uses bilinear interpolation with premultiplied alpha. A shared triangle edge receives each layer once.
+Template sampling uses bilinear interpolation with premultiplied alpha.
+A shared triangle edge receives each layer once.
 A template image some GUI loaded before any character wore it isn't kept, and that clothing isn't drawn (Rook's choice: the scene keeps no image's pixels otherwise).
 
 ## Descriptions
@@ -145,3 +149,69 @@ No bindings were
 added; the denials hold on server and both clients.
 Layer deformation
 and the WrapLayer fitting-map pipeline remain unimplemented.
+
+## Clearing character appearance and cached avatars
+
+Implemented 2026-12-20 for BE-106 against Creator Hub snapshot 2026-12-18T21:25:37Z (`Player.md`, SHA-256 `96dbb5e6a2ec1974ed3402497f37743dcea2f931d24c7dbd5a72eedace40296e`, lines 1839-1898) and the pinned 0.744.0.7441077 reflection database, where both methods are accessible to game scripts with Security None.
+
+- `Player:ClearCharacterAppearance()` destroys direct `Accessory`, `Shirt`, `Pants`, `CharacterMesh`, `BodyColors` and `ShirtGraphic` children of the player's character, and drops matching `looks.put_on` and applied-description associations.
+  It also removes a legacy torso `Decal` named `Shirt Graphic` or `ShirtGraphic` (Inference: the page says the T-Shirt Decal on the torso, while its example removes a `ShirtGraphic` instance).
+  Body part colors, the `Head`'s face `Decal` and other children stay; the default empty `roblox` torso Decal stays.
+- A player with no character, a destroyed character or repeated calls does nothing.
+  The server call replicates the removals to every client; it does not change the cached avatar, so a later spawn uses the same look.
+- `Player:ClearCachedAvatarAppearance()` forgets the look fetched for that player from the `avatar` domain.
+  The current character stays as it is.
+  The next server `Player:LoadCharacter` or `Player:LoadCharacterAsync` with no cached look asks the avatar API again and spawns once the answer arrives; a cached look is reused without another request.
+  Repeated clears before a load cause one fresh request, and each player's cache is separate.
+- With no avatar endpoint, with `CanLoadCharacterAppearance` false, or for a player without a cached look, `ClearCachedAvatarAppearance` is a no-op and the next load uses the default look as before.
+  A failed fresh fetch logs a warning and spawns the default look (Inference: Roblox's failure behavior is not documented).
+- Regression tests are in `crates/rook-engine/src/tests/characters/looks.rs`: `clear_character_appearance_clears_only_that_players_worn_look`, `clear_character_appearance_without_a_character_is_a_noop`, `clear_cached_avatar_appearance_refetches_only_that_players_look` and `clear_cached_avatar_appearance_without_a_cached_look_keeps_default`.
+  They cover server and two-client state, repeated calls, invalid receivers, and per-player cache isolation.
+
+Limits: no Studio comparison was run here, so Studio behavior remains unmeasured.
+A background auto-respawn after `ClearCachedAvatarAppearance` but before a script calls `LoadCharacterAsync` spawns the default look because the cache is empty; only the script load refetches.
+Client-side `ClearCachedAvatarAppearance` has no server cache to clear and is a no-op.
+An avatar dressing already in flight is not cancelled by `ClearCharacterAppearance`.
+
+## Loading with a HumanoidDescription
+
+Implemented 2026-12-20 for BE-106 against Creator Hub snapshot 2026-12-18T21:25:37Z (`Player.md`, SHA-256 `96dbb5e6a2ec1974ed3402497f37743dcea2f931d24c7dbd5a72eedace40296e`, lines 2665-2726 and 3370-3421; deprecated inventory entry line 327) and the pinned 0.744.0.7441077 reflection database, where both methods have Security None and Capabilities Players, and the deprecated method names `LoadCharacterWithHumanoidDescriptionAsync` as its preferred replacement.
+
+- `Player:LoadCharacterWithHumanoidDescriptionAsync(description, assetTypeVerification?)` and the deprecated `Player:LoadCharacterWithHumanoidDescription(description, assetTypeVerification?)` are server-only.
+  Measured in Studio 0.751.0.7511598 on 2026-12-20: a client call with a valid description raises `LoadCharacter can only be called by the backend server` from both names.
+- A missing or nil description raises `Argument 1 missing or nil`, a non-`HumanoidDescription` instance raises `Argument 1 is invalid: expected 'HumanoidDescription' instance type`, and a supplied `assetTypeVerification` must cast to `Enum.AssetTypeVerification`.
+  Studio 0.751.0.7511598 measured the missing and wrong-instance errors on the server and on a client before client authorization, so argument validation precedes the denial.
+  Validation happens before the current character or cache changes.
+  The enum is validated only; asset type verification policy is not enforced (same limit as `ApplyDescription` and `CreateHumanoidModelFromDescription`).
+- The call reuses the existing Player load lifecycle: it fires `CharacterRemoving` for the old character, builds the new one with the description's colors and scales, copies the description under the new Humanoid (applying nested `AccessoryDescription` and `MakeupDescription` children as `Humanoid:ApplyDescription` does), sets `Player.Character`, fires `CharacterAdded`, parents the character to Workspace, then loads the description's worn asset ids offline through the content loader.
+  It yields until that dressing finishes, then `CharacterAppearanceLoaded` has fired and `HasAppearanceLoaded()` is true.
+  Missing assets leave the plain look with one warning rather than claiming success.
+- Description loads do not use or change the player's cached avatar.
+  They make no `avatar` domain request even when no look is cached, and a later `LoadCharacter` or `LoadCharacterAsync` still uses the cached player avatar or refetches it after `ClearCachedAvatarAppearance`. `CanLoadCharacterAppearance` is not consulted for an explicit description.
+- Duplicate positive asset ids in the description's costume or body-part properties log a warning before spawning (Inference: Creator Hub only says duplicate costume assets or duplicate body parts log a warning; the wording and duplicate definition are local).
+- `UseAvatarSettings` and an `AvatarRules` child of the description are not applied, and `Player:LoadCharacterWithAvatarRulesAsync` remains unimplemented.
+  Creator Hub and the pinned reflection declare it (Security None, Yields, parameter type Variant), but Rook's existing avatar rules code covers only the `AvatarCollisionRules` subset and has no full experience Avatar Settings model; applying all documented rule categories is not grounded in current Rook behavior.
+- Regression tests are in `crates/rook-engine/src/tests/characters/looks.rs`: `load_character_with_humanoid_description_applies_look_and_repeats`, `load_character_with_humanoid_description_denies_clients_and_invalid_inputs`, `load_character_with_humanoid_description_preserves_avatar_cache` and `load_character_with_humanoid_description_matches_studio_fixture`.
+  They cover server and two-client appearance changes (body colors, scales in the applied description, hat, shirt, pants and face assets, missing asset warning), retained cached avatar with one avatar request per player, repeated Async and deprecated loads with `CharacterRemoving`/`CharacterAdded`/`CharacterAppearanceLoaded` order on the server and target client, isolation of a second player's character and look, client denial and invalid arguments, denial of wrong receivers, and the Studio 0.751 trace fixture.
+
+### Studio 0.751 fixture
+
+On 2026-12-20, Studio 0.751.0.7511598 ran two independent Play sessions of Glasswake rev2 with the harness fixture `out/relay-coverage/avatar-play/load.luau` as a transient `LocalScript` in `PlayerScripts` and `Script` in `ServerScriptService`.
+Both sessions produced identical captures: `Server1.txt` equals `Server2.txt` and `Client1.txt` equals `Client2.txt`, with the SHA-256 sums in that directory.
+The script calls both methods with a synthetic `HumanoidDescription`, with a red head first and then a blue head after changing `HeadColor`.
+
+Server captures: the missing-argument and wrong-`Part` calls fail with `Argument 1 missing or nil` and `Argument 1 is invalid: expected 'HumanoidDescription' instance type`, leave the old character in place and record only the `return` event, with the head not matching the description color and `HasAppearanceLoaded()` true.
+The Async and deprecated calls both succeed, replace the character, and record `remove,add,appearance,return` with the new head matching the description color and `HasAppearanceLoaded()` true.
+Client captures: the missing-argument and wrong-`Part` calls receive the same argument errors before client authorization; both calls with a valid description receive `LoadCharacter can only be called by the backend server`; the character stays unchanged and only `return` is recorded.
+
+`load_character_with_humanoid_description_matches_studio_fixture` runs the same fixture source on server and client in Rook and compares the trace rows with these captures.
+Trace normalization: the Rook fixture adds a wait for the initial `HasAppearanceLoaded()` before the probes, because Rook starts Play scripts before the initial default look finishes loading while the Studio probes recorded no initial appearance event; the server and client fixtures run in separate sessions so server-driven character events from the same fixture cannot interleave with the client's denied-call probes, matching the Studio client captures that record only `return`; the fixture's own `gsub("^.-:%d+: ","")` strips any source prefix and Rook's `pcall` errors carry none.
+Rook's earlier wrong-`Part` message and client denial text differed from these captures and were corrected on 2026-12-20.
+
+Limits: Studio 0.751 comparison covers only the `load.luau` fixture: missing argument, wrong `Part`, successful Async and deprecated server calls with a synthetic description carrying no worn assets, and client calls with missing, wrong and valid descriptions.
+Studio has not measured explicit `nil`, non-instance values, invalid `assetTypeVerification` enums, wrong receivers, description asset success or failure and warning wording, client replication of description-load events, or multi-client and hosted-asset behavior; those paths remain Rook local behavior or Inference.
+Asset results come only from the local content cache or configured offline content providers; no hosted services are used and a missing asset is never treated as loaded. `assetTypeVerification` is validated only.
+The description's `UseAvatarSettings`/`AvatarRules` child is ignored and `LoadCharacterWithAvatarRulesAsync` stays unimplemented.
+The duplicate warning's exact wording and duplicate definition are Inference.
+Interaction with a `StarterCharacter` and auto-respawn after a description load are unmeasured; auto-respawn uses the player's cached avatar because description looks are not stored in the avatar cache.
+Multiple description loads in one server frame may coalesce client replication as existing `LoadCharacter` does; `CharacterRemoving`/`CharacterAdded` still fire on the server in order.

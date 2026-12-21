@@ -1,0 +1,296 @@
+use glam::{Vec2, Vec3};
+use rook_types::{Content, Value, Vector2, Vector3};
+
+use super::*;
+use crate::object_ref;
+
+fn quad_mesh(dom: &mut Dom, uv_offset: Vec2, z: f32) -> InstanceId {
+    let id = dom.create_by_name("EditableMesh").unwrap();
+    let mesh = dom.editable_mesh_mut(id).unwrap();
+    let vertices = [
+        mesh.add_vertex(Vec3::new(-0.5, -0.5, z)).unwrap(),
+        mesh.add_vertex(Vec3::new(0.5, -0.5, z)).unwrap(),
+        mesh.add_vertex(Vec3::new(0.5, 0.5, z)).unwrap(),
+        mesh.add_vertex(Vec3::new(-0.5, 0.5, z)).unwrap(),
+    ];
+    let face = mesh.add_face(&vertices).unwrap();
+    let uvs = [
+        mesh.add_uv(Vec2::new(0.0, 0.0) + uv_offset).unwrap(),
+        mesh.add_uv(Vec2::new(1.0, 0.0) + uv_offset).unwrap(),
+        mesh.add_uv(Vec2::new(1.0, 1.0) + uv_offset).unwrap(),
+        mesh.add_uv(Vec2::new(0.0, 1.0) + uv_offset).unwrap(),
+    ];
+    mesh.set_face_uvs(face, &uvs).unwrap();
+    id
+}
+
+fn content(id: InstanceId) -> Value {
+    Value::Content(Content::from_referent(object_ref(id)))
+}
+
+struct Fixture {
+    dom: Dom,
+    part: InstanceId,
+    target: InstanceId,
+    wrap_target: InstanceId,
+    cage: InstanceId,
+    transfer: InstanceId,
+}
+
+fn fixture() -> Fixture {
+    let mut dom = Dom::new();
+    let part = dom.create_by_name("MeshPart").unwrap();
+    let target = quad_mesh(&mut dom, Vec2::ZERO, 0.0);
+    dom.set_property_by_name(part, "MeshContent", content(target))
+        .unwrap();
+    dom.set_property_by_name(part, "Size", Value::Vector3(Vector3::new(2.0, 2.0, 1.0)))
+        .unwrap();
+    let wrap_target = dom.create_by_name("WrapTarget").unwrap();
+    dom.set_parent(wrap_target, Some(part)).unwrap();
+    let cage = quad_mesh(&mut dom, Vec2::ZERO, 0.1);
+    dom.set_property_by_name(wrap_target, "CageMeshContent", content(cage))
+        .unwrap();
+    let decal = dom.create_by_name("Decal").unwrap();
+    dom.set_parent(decal, Some(part)).unwrap();
+    let transfer = dom.create_by_name("WrapTextureTransfer").unwrap();
+    dom.set_parent(transfer, Some(decal)).unwrap();
+    Fixture {
+        dom,
+        part,
+        target,
+        wrap_target,
+        cage,
+        transfer,
+    }
+}
+
+#[test]
+fn prepares_projection_from_local_meshes() {
+    let mut f = fixture();
+    f.dom.prepare_texture_transfer(f.transfer).unwrap();
+    let prepared = f.dom.texture_transfer_mesh(f.transfer).unwrap();
+    let triangles = prepared.triangles();
+    assert_eq!(triangles.len(), 2);
+    let mut min = Vec2::splat(f32::INFINITY);
+    let mut max = Vec2::splat(f32::NEG_INFINITY);
+    for triangle in &triangles {
+        for uv in triangle.uvs {
+            min = min.min(uv);
+            max = max.max(uv);
+        }
+    }
+    assert!((min - Vec2::ZERO).length() < 1e-5, "{min:?}");
+    assert!((max - Vec2::ONE).length() < 1e-5, "{max:?}");
+    let positions = triangles
+        .iter()
+        .flat_map(|triangle| triangle.positions)
+        .fold(
+            (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+            |(lo, hi), p| (lo.min(p), hi.max(p)),
+        );
+    assert!((positions.0 - Vec3::new(-1.0, -1.0, 0.0)).length() < 1e-5);
+    assert!((positions.1 - Vec3::new(1.0, 1.0, 0.0)).length() < 1e-5);
+}
+
+#[test]
+fn reference_cage_prunes_and_rejects_disjoint_uvs() {
+    let mut f = fixture();
+    let reference = quad_mesh(&mut f.dom, Vec2::ZERO, 0.2);
+    f.dom
+        .set_property_by_name(f.transfer, "ReferenceCageMeshContent", content(reference))
+        .unwrap();
+    f.dom.prepare_texture_transfer(f.transfer).unwrap();
+    assert_eq!(
+        f.dom
+            .texture_transfer_mesh(f.transfer)
+            .unwrap()
+            .triangles()
+            .len(),
+        2
+    );
+
+    let disjoint = quad_mesh(&mut f.dom, Vec2::splat(10.0), 0.2);
+    f.dom
+        .set_property_by_name(f.transfer, "ReferenceCageMeshContent", content(disjoint))
+        .unwrap();
+    assert_eq!(
+        f.dom.prepare_texture_transfer(f.transfer),
+        Err(TextureTransferError::NoSharedUVs)
+    );
+}
+
+#[test]
+fn invalidates_when_inputs_change_and_repares() {
+    let mut f = fixture();
+    f.dom.prepare_texture_transfer(f.transfer).unwrap();
+    f.dom
+        .set_property_by_name(
+            f.transfer,
+            "UVMaxBound",
+            Value::Vector2(Vector2::new(0.75, 0.75)),
+        )
+        .unwrap();
+    assert_eq!(
+        f.dom.texture_transfer_mesh(f.transfer).unwrap_err(),
+        TextureTransferError::Invalidated
+    );
+    f.dom.prepare_texture_transfer(f.transfer).unwrap();
+    assert!(f.dom.texture_transfer_mesh(f.transfer).is_ok());
+}
+
+#[test]
+fn target_geometry_edits_invalidate_preparation() {
+    let mut f = fixture();
+    f.dom.prepare_texture_transfer(f.transfer).unwrap();
+    {
+        let mesh = f.dom.editable_mesh_mut(f.target).unwrap();
+        let vertex = mesh.add_vertex(Vec3::new(0.0, 0.0, 0.2)).unwrap();
+        let first = mesh.face_ids().next().unwrap();
+        let mut ids = mesh.get_face_vertices(first).unwrap();
+        ids[0] = vertex;
+        mesh.set_face_vertices(first, &ids).unwrap();
+    }
+    assert_eq!(
+        f.dom.texture_transfer_mesh(f.transfer).unwrap_err(),
+        TextureTransferError::Invalidated
+    );
+}
+
+#[test]
+fn rejects_malformed_hierarchy_and_content() {
+    let mut f = fixture();
+    assert_eq!(
+        f.dom.prepare_texture_transfer(f.wrap_target),
+        Err(TextureTransferError::NotATextureTransfer)
+    );
+
+    let loose = f.dom.create_by_name("WrapTextureTransfer").unwrap();
+    assert!(matches!(
+        f.dom.prepare_texture_transfer(loose),
+        Err(TextureTransferError::InvalidHierarchy(_))
+    ));
+    let part = f.dom.create_by_name("Part").unwrap();
+    f.dom.set_parent(loose, Some(part)).unwrap();
+    assert!(matches!(
+        f.dom.prepare_texture_transfer(loose),
+        Err(TextureTransferError::InvalidHierarchy(_))
+    ));
+
+    let decal = f.dom.create_by_name("Decal").unwrap();
+    f.dom.set_parent(loose, Some(decal)).unwrap();
+    assert!(matches!(
+        f.dom.prepare_texture_transfer(loose),
+        Err(TextureTransferError::InvalidHierarchy(_))
+    ));
+    let mesh_part = f.dom.create_by_name("MeshPart").unwrap();
+    f.dom.set_parent(decal, Some(mesh_part)).unwrap();
+    assert_eq!(
+        f.dom.prepare_texture_transfer(loose),
+        Err(TextureTransferError::MissingContent("MeshPart.MeshContent"))
+    );
+
+    let mesh = f.dom.create_by_name("EditableMesh").unwrap();
+    f.dom
+        .set_property_by_name(mesh_part, "MeshContent", content(mesh))
+        .unwrap();
+    assert!(matches!(
+        f.dom.prepare_texture_transfer(loose),
+        Err(TextureTransferError::InvalidHierarchy(_))
+    ));
+    let wrap_target = f.dom.create_by_name("WrapTarget").unwrap();
+    f.dom.set_parent(wrap_target, Some(mesh_part)).unwrap();
+    assert_eq!(
+        f.dom.prepare_texture_transfer(loose),
+        Err(TextureTransferError::MissingContent(
+            "WrapTarget.CageMeshContent"
+        ))
+    );
+
+    f.dom
+        .set_property_by_name(wrap_target, "CageMeshContent", content(f.cage))
+        .unwrap();
+    f.dom
+        .set_property_by_name(
+            loose,
+            "ReferenceCageMeshContent",
+            Value::Content(Content::from_uri("rbxassetid://1")),
+        )
+        .unwrap();
+    assert!(matches!(
+        f.dom.prepare_texture_transfer(loose),
+        Err(TextureTransferError::UnsupportedContent(_))
+    ));
+    f.dom
+        .set_property_by_name(
+            loose,
+            "ReferenceCageMeshContent",
+            Value::Content(Content::none()),
+        )
+        .unwrap();
+
+    f.dom
+        .set_property_by_name(loose, "UVMinBound", Value::Vector2(Vector2::new(1.0, 0.0)))
+        .unwrap();
+    f.dom
+        .set_property_by_name(loose, "UVMaxBound", Value::Vector2(Vector2::new(0.0, 1.0)))
+        .unwrap();
+    assert_eq!(
+        f.dom.prepare_texture_transfer(loose),
+        Err(TextureTransferError::InvalidBounds)
+    );
+}
+
+#[test]
+fn unsupported_uri_mesh_content_stays_explicit() {
+    let mut f = fixture();
+    f.dom
+        .set_property_by_name(
+            f.part,
+            "MeshContent",
+            Value::Content(Content::from_uri("rbxassetid://1")),
+        )
+        .unwrap();
+    assert!(matches!(
+        f.dom.prepare_texture_transfer(f.transfer),
+        Err(TextureTransferError::UnsupportedContent(
+            "MeshPart.MeshContent"
+        ))
+    ));
+}
+
+#[test]
+fn not_prepared_and_destroyed_lifecycle() {
+    let mut f = fixture();
+    assert_eq!(
+        f.dom.texture_transfer_mesh(f.transfer).unwrap_err(),
+        TextureTransferError::NotPrepared
+    );
+    f.dom.prepare_texture_transfer(f.transfer).unwrap();
+    f.dom.destroy(f.transfer).unwrap();
+    assert_eq!(
+        f.dom.prepare_texture_transfer(f.transfer),
+        Err(TextureTransferError::Destroyed)
+    );
+    assert_eq!(
+        f.dom.texture_transfer_mesh(f.transfer).unwrap_err(),
+        TextureTransferError::Invalidated
+    );
+}
+
+#[test]
+fn cage_without_uvs_is_rejected() {
+    let mut f = fixture();
+    let cage = f.dom.create_by_name("EditableMesh").unwrap();
+    let mesh = f.dom.editable_mesh_mut(cage).unwrap();
+    let a = mesh.add_vertex(Vec3::new(0.0, 0.0, 0.0)).unwrap();
+    let b = mesh.add_vertex(Vec3::new(1.0, 0.0, 0.0)).unwrap();
+    let c = mesh.add_vertex(Vec3::new(0.0, 1.0, 0.0)).unwrap();
+    mesh.add_face(&[a, b, c]).unwrap();
+    f.dom
+        .set_property_by_name(f.wrap_target, "CageMeshContent", content(cage))
+        .unwrap();
+    assert_eq!(
+        f.dom.prepare_texture_transfer(f.transfer),
+        Err(TextureTransferError::NoUVs)
+    );
+}

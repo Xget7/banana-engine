@@ -1,24 +1,25 @@
 # Controller
 
-Not yet checked against Studio: written from the local Creator Hub
-snapshot (2026-12-18) and Rook's offline tests on 2026-12-19.
+On 2026-12-20 two Studio 0.751.0.7511598 Play sessions in Glasswake-API
+ran server and client probes.
+The original server fixture accessed
+`ClassName` on nil.
+The corrected fixture in the harness under
+`out/relay-coverage/world-batches/controller-detail` records service
+availability separately from vehicle controller behavior.
 
 `Controller` is the non-creatable base of `HumanoidController`,
 `VehicleController` and `SkateboardController` (creator-docs Controller,
 HumanoidController, VehicleController and SkateboardController).
-`ControllerService` is a container service; its
-`FindFirstChildOfClass("HumanoidController")` returns the humanoid
-controller Rook creates when a script first calls
-`game:GetService("ControllerService")` (Inference from the documented
-example; `HumanoidController` is creatable and named `HumanoidController`
-there).
-Each DataModel, server or client, has its own service and
-controller state.
+On the client, `game:GetService("ControllerService")` returned a service
+containing a HumanoidController.
+On the server the call returned nil.
+Both sides could create a VehicleController.
 
 Documented members implemented:
 
 - `Controller:BindButton(button, caption)` binds `button` (an
-  `Enum.Button` item) and keeps `caption` (a string) for a later bind of
+  `Enum.Button` item) and keeps a caption string for a later bind of
   the same button.
   Rebinding replaces the caption.
   No members read the
@@ -28,8 +29,7 @@ Documented members implemented:
   It doesn't
   change the button's held state.
 - `Controller:GetButton(button)` returns whether the button is held now.
-  It reads the DataModel's input state regardless of whether the button
-  is bound.
+  An unbound button raises `Button has not been bound. Call BindButton first.`
   Servers never receive local input, so it reads false there.
 - `Controller:bindButton` and `Controller:getButton` are the deprecated
   spellings of the two methods above (creator-docs deprecated list);
@@ -46,14 +46,12 @@ client's state after UserInputService hears the event.
 Repeating a down
 event while held doesn't fire again, and a release for a button that
 isn't held does nothing.
-Unbinding while held keeps `GetButton` true and
-stops `ButtonChanged` until it is bound again.
+Unbinding stops `ButtonChanged` and makes `GetButton` fail until rebinding.
 
 Invalid calls use the normal member checks: a missing or wrong-typed
 button raises `Argument 1 missing or nil` or
 `Unable to cast <Enum> to Button`; a missing caption raises
-`Argument 2 missing or nil`, and a non-string caption raises
-`invalid argument #2 to 'BindButton' (string expected, got table)`.
+`Argument 2 missing or nil`, and both table and numeric captions were accepted.
 Calling the methods on a class that isn't a Controller fails at member
 lookup, and `Instance.new("Controller")` raises
 `Unable to create an Instance of type "Controller"`.
@@ -63,6 +61,6 @@ argument errors, per-instance and per-DataModel state) and `rook-engine`
 tests `input::controller` (keyboard and gamepad presses on one client,
 two clients and the server staying separate, unbinding while held).
 Limits and next checks: no Studio run has confirmed the input mapping,
-the per-side controller presence, or the event timing relative to
+or the event timing relative to
 UserInputService; captions and the controller's touch controls have no
 drawing path yet.

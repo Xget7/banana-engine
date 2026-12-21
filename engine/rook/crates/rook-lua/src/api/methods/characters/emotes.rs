@@ -57,6 +57,8 @@ fn read_owned(text: &str) -> Owned {
             fields.pop();
         }
         ids.reverse();
+        ids.sort_unstable();
+        ids.dedup();
         if !ids.is_empty() {
             owned.insert(fields.join("^"), ids);
         }
@@ -167,11 +169,7 @@ pub(super) fn play(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
         let d = w.dom.find_first_child_of_class(h, "HumanoidDescription")?;
         owned(&w.dom, d).remove(&name)
     })
-    .ok_or_else(|| {
-        ScriptError(format!(
-            "Emote {name:?} was not found in the applied HumanoidDescription"
-        ))
-    })?;
+    .ok_or_else(|| ScriptError(format!("No emote exists with name {name}")))?;
     let Some(id) = ids.into_iter().find(|&id| id > 0) else {
         return Outcome::ret(lua, false);
     };
@@ -221,10 +219,12 @@ pub(super) fn set_emotes(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
         let LuaValue::Table(list) = value else {
             continue;
         };
-        let ids: Vec<i64> = (list.sequence_values::<LuaValue>())
+        let mut ids: Vec<i64> = (list.sequence_values::<LuaValue>())
             .filter_map(|v| whole(&v.ok()?).filter(|n| n.fract() == 0.0))
             .map(|n| n as i64)
             .collect();
+        ids.sort_unstable();
+        ids.dedup();
         if !ids.is_empty() {
             owned.insert(name, ids);
         }
@@ -239,8 +239,8 @@ pub(super) fn add_emote(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     let id = a.number(1)? as i64;
     let mut owned = with_world(lua, |w| owned(&w.dom, this));
     let ids = owned.entry(name).or_default();
-    if !ids.contains(&id) {
-        ids.push(id);
+    if let Err(at) = ids.binary_search(&id) {
+        ids.insert(at, id);
     }
     store_owned(lua, this, &owned)?;
     Outcome::ret(lua, ())

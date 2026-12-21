@@ -72,13 +72,6 @@ const INERT: &[(&str, &str)] = &[
     // Pre-approves an asset for LoadAsset, which doesn't check approvals.
     ("InsertService", "ApproveAssetId"),
     ("InsertService", "ApproveAssetVersionId"),
-    // FunctionalTest reports results to Roblox's internal test harness.
-    ("FunctionalTest", "Passed"),
-    ("FunctionalTest", "Failed"),
-    ("FunctionalTest", "Error"),
-    ("FunctionalTest", "Warn"),
-    // The legacy camera's pan mode: nothing a script sees changes.
-    ("Camera", "SetCameraPanMode"),
 ];
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {

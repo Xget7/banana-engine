@@ -275,6 +275,14 @@ fn non_empty_content(content: &LContent) -> bool {
     !matches!(content.0.value(), ContentType::None)
 }
 
+fn is_content_uri(content: &LContent) -> bool {
+    matches!(content.0.value(), ContentType::Uri(_))
+        && !content
+            .0
+            .as_uri()
+            .is_some_and(|uri| uri.starts_with(OPAQUE_CONTENT_PREFIX))
+}
+
 fn new_instance(lua: &Lua, class: &str) -> ApiResult<InstanceId> {
     mutate(lua, |w| w.dom.create_by_name(class))
 }
@@ -558,6 +566,11 @@ fn compose_decal_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
                 "Layer ColorMap must not be empty Content".into(),
             ));
         }
+        if !is_content_uri(&color) {
+            return Err(ScriptError(
+                "AssetService:ComposeDecalAsync Key 'ColorMap' should be a Content URI".into(),
+            ));
+        }
         for key in ["RoughnessMap", "MetalnessMap", "NormalMap", "EmissiveMap"] {
             let v = raw_key(layer, key)?;
             if !v.is_nil() {
@@ -565,6 +578,11 @@ fn compose_decal_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
                 if !non_empty_content(&content) {
                     return Err(ScriptError(format!(
                         "Layer {key} must not be empty Content"
+                    )));
+                }
+                if !is_content_uri(&content) {
+                    return Err(ScriptError(format!(
+                        "AssetService:ComposeDecalAsync Key '{key}' should be a Content URI"
                     )));
                 }
             }

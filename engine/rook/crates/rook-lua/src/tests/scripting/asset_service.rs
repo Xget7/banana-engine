@@ -110,7 +110,7 @@ fn mesh_parts_decals_and_surface_appearances() {
             RenderFidelity = Enum.RenderFidelity.Precise,
             FluidFidelity = Enum.FluidFidelity.UsePreciseGeometry,
         })
-        print("meshpart", mp.ClassName, mp.Parent == nil, mp.RenderFidelity.Name, mp.FluidFidelity.Name)
+        print("meshpart", mp.ClassName, mp.Parent == nil, mp.RenderFidelity.Name, mp.FluidFidelity.Name, mp.CollisionFidelity.Name)
         local plain = service:CreateMeshPartAsync(Content.fromAssetId(123))
         print("meshpart default", plain.RenderFidelity.Name, plain.FluidFidelity.Name)
         print("meshpart errors",
@@ -151,11 +151,11 @@ fn mesh_parts_decals_and_surface_appearances() {
         local target = Instance.new("Decal")
         target.TextureContent = imageContent
         service:ComposeDecalAsync(target, {
-            {ColorMap = imageContent, NormalMap = Content.fromAssetId(7), UVScale = Vector2.new(1, 1)},
+            {ColorMap = Content.fromAssetId(6), NormalMap = Content.fromAssetId(7), UVScale = Vector2.new(1, 1)},
         })
         print("composed", target.TextureContent.SourceType.Name, target.NormalMapContent.SourceType.Name)
         local tooMany = {}
-        for i = 1, 9 do tooMany[i] = {ColorMap = imageContent} end
+        for i = 1, 9 do tooMany[i] = {ColorMap = Content.fromAssetId(6)} end
         print("compose errors",
             (pcall(function() return service:ComposeDecalAsync(Instance.new("Part"), {{ColorMap = imageContent}}) end)),
             (pcall(function() return service:ComposeDecalAsync(target, tooMany) end)),
@@ -165,7 +165,7 @@ fn mesh_parts_decals_and_surface_appearances() {
         "#,
         0,
         &[
-            "meshpart MeshPart true Precise UsePreciseGeometry",
+            "meshpart MeshPart true Precise UsePreciseGeometry Hull",
             "meshpart default Automatic Automatic",
             "meshpart errors false false false false false",
             "surface SurfaceAppearance true true true rbxassetid://5 rbxasset://x.png rbxassetid://6",
@@ -174,6 +174,94 @@ fn mesh_parts_decals_and_surface_appearances() {
             "decal errors false false false false false",
             "composed None None",
             "compose errors false false false false false",
+        ],
+    );
+}
+
+#[test]
+fn create_mesh_part_async_defaults_collision_fidelity_and_keeps_hull() {
+    expect(
+        r#"
+        local service = game:GetService("AssetService")
+        local mesh = service:CreateEditableMesh()
+        local a = mesh:AddVertex(Vector3.new(0, 0, 0))
+        local b = mesh:AddVertex(Vector3.new(1, 0, 0))
+        local c = mesh:AddVertex(Vector3.new(0, 1, 0))
+        mesh:AddTriangle(a, b, c)
+        local content = Content.fromObject(mesh)
+        local plain = service:CreateMeshPartAsync(content)
+        print("default", plain.ClassName, plain.Parent == nil,
+            plain.RenderFidelity.Name, plain.FluidFidelity.Name, plain.CollisionFidelity.Name)
+        local empty = service:CreateMeshPartAsync(content, {})
+        print("empty options", empty.CollisionFidelity.Name)
+        local renderOnly = service:CreateMeshPartAsync(content, {RenderFidelity = Enum.RenderFidelity.Precise})
+        print("render only", renderOnly.CollisionFidelity.Name, renderOnly.RenderFidelity.Name)
+        local explicitDefault = service:CreateMeshPartAsync(content, {CollisionFidelity = Enum.CollisionFidelity.Default})
+        print("explicit default", explicitDefault.CollisionFidelity.Name)
+        local hull = service:CreateMeshPartAsync(content, {CollisionFidelity = Enum.CollisionFidelity.Hull})
+        print("explicit hull", hull.CollisionFidelity.Name)
+        print("source unchanged", #mesh:GetVertices(), #mesh:GetFaces())
+        "#,
+        0,
+        &[
+            "default MeshPart true Automatic Automatic Default",
+            "empty options Default",
+            "render only Default Precise",
+            "explicit default Default",
+            "explicit hull Hull",
+            "source unchanged 3 1",
+        ],
+    );
+}
+
+#[test]
+fn compose_decal_rejects_object_layers_without_changing_the_target() {
+    expect(
+        r#"
+        local service = game:GetService("AssetService")
+        local image = service:CreateEditableImage({Size = Vector2.new(2, 2)})
+        local objectContent = Content.fromObject(image)
+        local colorUri = Content.fromAssetId(123)
+        local normalUri = Content.fromUri("rbxasset://normal.png")
+        local target = Instance.new("Decal")
+        target.TextureContent = Content.fromAssetId(10)
+        target.ColorMapContent = colorUri
+        local function state()
+            return target.TextureContent.SourceType.Name,
+                target.TextureContent == Content.fromAssetId(10),
+                target.ColorMapContent == colorUri,
+                target.NormalMapContent.SourceType.Name,
+                target.MetalnessMapContent.SourceType.Name,
+                target.RoughnessMapContent.SourceType.Name,
+                target.EmissiveMaskContent.SourceType.Name
+        end
+        local ok, err = pcall(function()
+            return service:ComposeDecalAsync(target, {{ColorMap = objectContent}})
+        end)
+        print("reject color", ok,
+            tostring(err) == "AssetService:ComposeDecalAsync Key 'ColorMap' should be a Content URI")
+        print("color unchanged", state())
+        local ok2, err2 = pcall(function()
+            return service:ComposeDecalAsync(target, {{ColorMap = colorUri, NormalMap = objectContent}})
+        end)
+        print("reject optional", ok2,
+            tostring(err2) == "AssetService:ComposeDecalAsync Key 'NormalMap' should be a Content URI")
+        print("optional unchanged", state())
+        service:ComposeDecalAsync(target, {{ColorMap = colorUri, NormalMap = normalUri}})
+        print("valid control", target.TextureContent.SourceType.Name,
+            target.ColorMapContent.SourceType.Name,
+            target.NormalMapContent.SourceType.Name,
+            target.MetalnessMapContent.SourceType.Name,
+            target.RoughnessMapContent.SourceType.Name,
+            target.EmissiveMaskContent.SourceType.Name)
+        "#,
+        0,
+        &[
+            "reject color false true",
+            "color unchanged Uri true true None None None None",
+            "reject optional false true",
+            "optional unchanged Uri true true None None None None",
+            "valid control None None None None None None",
         ],
     );
 }

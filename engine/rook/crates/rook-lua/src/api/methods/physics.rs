@@ -11,6 +11,7 @@ pub(crate) mod joints_service;
 mod mesh_part;
 pub(crate) mod models;
 mod movers;
+mod part_operation;
 mod parts;
 mod queries;
 pub(crate) mod sensors;
@@ -28,6 +29,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             geometry_service::native,
             joints_service::native,
             mesh_part::native,
+            part_operation::native,
             queries::native,
             sensors::native,
             parts::native,

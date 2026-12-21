@@ -12,6 +12,7 @@ pub(crate) mod data_stores;
 pub(crate) mod filtering;
 pub(crate) mod http;
 pub(crate) mod json;
+mod matchmaking;
 mod memory_store_hash;
 mod memory_store_queue;
 mod memory_store_sorted;
@@ -37,6 +38,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             users::native,
             filtering::native,
             pages::native,
+            matchmaking::native,
             memory_stores::native,
             messaging::native,
             avatar_editor::native,

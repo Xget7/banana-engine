@@ -318,6 +318,8 @@ fn load_string_enabled_controls_server_loadstring() {
         "ServerScriptService",
         "Run",
         r#"
+        local ok, err = pcall(function() return game:GetService("ServerScriptService").LoadStringEnabled end)
+        print(ok, err)
         local compiled, compileErr = loadstring("return 40 + 2")
         print(type(loadstring), type(compiled), compileErr, compiled and compiled())
         local broken, syntaxErr = loadstring("return +")
@@ -326,7 +328,14 @@ fn load_string_enabled_controls_server_loadstring() {
     );
     on.start();
     on.run_for(0.1);
-    assert_eq!(lines(&on), ["function function nil 42", "true string",]);
+    assert_eq!(
+        lines(&on),
+        [
+            "false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
+            "function function nil 42",
+            "true string",
+        ]
+    );
 
     let mut off = Server::new(&Options::default()).unwrap();
     add_script(
@@ -338,4 +347,42 @@ fn load_string_enabled_controls_server_loadstring() {
     off.start();
     off.run_for(0.1);
     assert_eq!(lines(&off), ["nil"]);
+}
+
+#[test]
+fn host_set_property_load_string_enabled_toggles_server_loadstring() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    let sss = service(&s, "ServerScriptService");
+    s.start();
+    s.run_extra_script("print(type(loadstring))").unwrap();
+    s.set_property(sss, "LoadStringEnabled", Value::Bool(true));
+    s.run_extra_script(
+        r#"
+        local compiled = loadstring("return 7")
+        print(type(loadstring), type(compiled), compiled and compiled())
+        local ok, err = pcall(function() return game:GetService("ServerScriptService").LoadStringEnabled end)
+        print(ok, err)
+        "#,
+    )
+    .unwrap();
+    s.set_property(sss, "LoadStringEnabled", Value::Bool(false));
+    s.run_extra_script("print(type(loadstring))").unwrap();
+    assert_eq!(
+        lines(&s),
+        [
+            "nil",
+            "function function 7",
+            "false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
+            "nil",
+        ]
+    );
+}
+
+#[test]
+fn client_host_load_string_enabled_never_enables_loadstring() {
+    let client = DataModel::new_client(&Options::default()).unwrap();
+    let sss = service(&client, "ServerScriptService");
+    client.set_property(sss, "LoadStringEnabled", Value::Bool(true));
+    client.run_extra_script("print(type(loadstring))").unwrap();
+    assert_eq!(lines(&client), ["nil"]);
 }

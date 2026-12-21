@@ -15,6 +15,7 @@ const MEGABYTE: f64 = 1024.0 * 1024.0;
 pub(crate) struct Stats {
     pub(crate) harmony_target: Option<i64>,
     pub(crate) saved_limit: Option<usize>,
+    resident: Option<(u64, Option<f64>)>,
 }
 
 fn require_capability(lua: &Lua, method: &str) -> ApiResult<()> {
@@ -31,8 +32,18 @@ fn heap_mb(lua: &Lua) -> f64 {
     lua.used_memory() as f64 / MEGABYTE
 }
 
-fn resident_mb() -> Option<f64> {
-    memory::resident_bytes().map(|bytes| bytes as f64 / MEGABYTE)
+fn resident_mb(lua: &Lua) -> Option<f64> {
+    with_world(lua, |w| {
+        let frame = w.scheduler.frame();
+        match w.stats.resident {
+            Some((cached, value)) if cached == frame => value,
+            _ => {
+                let value = memory::resident_bytes().map(|bytes| bytes as f64 / MEGABYTE);
+                w.stats.resident = Some((frame, value));
+                value
+            }
+        }
+    })
 }
 
 fn tracking_enabled(lua: &Lua) -> bool {
@@ -50,7 +61,7 @@ fn warn(lua: &Lua, message: String) {
 
 fn categories(lua: &Lua) -> Vec<(&'static str, f64)> {
     let heap = heap_mb(lua);
-    match resident_mb() {
+    match resident_mb(lua) {
         Some(total) => vec![("LuaHeap", heap), ("Internal", (total - heap).max(0.0))],
         None => vec![("LuaHeap", heap)],
     }
@@ -102,7 +113,7 @@ fn get_memory_usage_for_tag(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Out
     let heap = heap_mb(lua);
     let value = match tag {
         "LuaHeap" => heap,
-        "Internal" => resident_mb().map_or(0.0, |total| (total - heap).max(0.0)),
+        "Internal" => resident_mb(lua).map_or(0.0, |total| (total - heap).max(0.0)),
         _ => 0.0,
     };
     Outcome::ret(lua, value)
@@ -116,7 +127,7 @@ fn get_total_memory_usage(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outco
         );
         return Outcome::ret(lua, 0.0);
     }
-    let total = resident_mb().unwrap_or_else(|| heap_mb(lua));
+    let total = resident_mb(lua).unwrap_or_else(|| heap_mb(lua));
     Outcome::ret(lua, total)
 }
 
@@ -185,4 +196,33 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Stats", "SetHarmonyMemoryTarget") => set_harmony_memory_target,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resident_mb;
+    use crate::Runtime;
+    use crate::runtime::scheduler::Clock;
+    use rook_dom::Dom;
+
+    #[test]
+    fn stats_resident_snapshot_is_local_and_expires_on_frame_advance() {
+        let new_runtime = || Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let first = new_runtime();
+        let second = new_runtime();
+        let frame = first.world().scheduler.frame();
+        first.world_mut().stats.resident = Some((frame, None));
+        assert_eq!(resident_mb(first.lua()), None);
+        assert!(second.world().stats.resident.is_none());
+        let sample = resident_mb(second.lua());
+        assert_eq!(second.world().stats.resident, Some((frame, sample)));
+        first.world_mut().stats.resident = Some((frame, Some(42.0)));
+        assert_eq!(resident_mb(first.lua()), Some(42.0));
+        first.world_mut().scheduler.begin_frame();
+        let next = first.world().scheduler.frame();
+        assert_ne!(frame, next);
+        let refreshed = resident_mb(first.lua());
+        assert_eq!(first.world().stats.resident, Some((next, refreshed)));
+        assert_eq!(second.world().stats.resident, Some((frame, sample)));
+    }
 }

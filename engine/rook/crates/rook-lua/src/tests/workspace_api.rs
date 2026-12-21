@@ -51,7 +51,7 @@ fn workspace_status_reports_awake_parts_fps_and_throttling() {
     .unwrap();
     assert_eq!(
         lines(&rt),
-        ["start 1 0", "fps number true", "extra true 1",]
+        ["start 1 100", "fps number true", "extra true 1",]
     );
     advance_physics(&rt, 180);
     rt.run_source(
@@ -65,7 +65,7 @@ fn workspace_status_reports_awake_parts_fps_and_throttling() {
         None,
     )
     .unwrap();
-    assert_eq!(lines(&rt), ["rest 0 0 60"]);
+    assert_eq!(lines(&rt), ["rest 0 100 60"]);
 }
 
 #[test]
@@ -240,23 +240,120 @@ fn workspace_join_and_unjoin_argument_errors() {
         try("unjoin bad objects", function()
             workspace:UnjoinFromOutsiders("A")
         end)
+        try("unjoin nil objects", function()
+            workspace:UnjoinFromOutsiders(nil)
+        end)
         try("unjoin bad item", function()
             workspace:UnjoinFromOutsiders({ {} })
         end)
         "#,
         0,
         &[
-            "join nil objects false invalid argument #1 to 'JoinToOutsiders' (table expected, got nil)",
-            "join bad objects false invalid argument #1 to 'JoinToOutsiders' (table expected, got string)",
+            "join nil objects false Expected table argument, got nil",
+            "join bad objects false Expected table argument, got string",
             "join bad object item false Unable to cast value to Object",
             "join missing mode false Argument 2 missing or nil",
             "join bad mode string true nil",
             "join unknown mode string false Unable to cast string to JointCreationMode",
             "join bad mode number false Unable to cast double to JointCreationMode",
-            "unjoin bad objects false invalid argument #1 to 'UnjoinFromOutsiders' (table expected, got string)",
+            "unjoin bad objects false Expected table argument, got string",
+            "unjoin nil objects false Expected table argument, got nil",
             "unjoin bad item false Unable to cast value to Object",
         ],
     );
+}
+
+fn check_invalid_table_arguments_leave_joints_unchanged(is_client: bool) {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    if is_client {
+        rt.world_mut().is_client = true;
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local function box(name, x, y, z)
+            local p = Instance.new("Part")
+            p.Name = name
+            p.Anchored = true
+            p.Size = Vector3.new(2, 2, 2)
+            p.Position = Vector3.new(x, y, z)
+            for _, face in ipairs({ "Top", "Bottom", "Left", "Right", "Front", "Back" }) do
+                p[face .. "Surface"] = Enum.SurfaceType.Weld
+            end
+            p.Parent = workspace
+            return p
+        end
+        local function joints(p)
+            local out = {}
+            for _, j in ipairs(p:GetJoints()) do
+                local other = (j.Part0 == p) and j.Part1 or j.Part0
+                out[#out + 1] = j.ClassName .. ":" .. other.Name
+            end
+            table.sort(out)
+            return #out == 0 and "-" or table.concat(out, ",")
+        end
+        local A = box("A", 0, 0, 0)
+        local B = box("B", 0, 2, 0)
+        local C = box("C", 2, 0, 0)
+        local function state(label)
+            print(label, joints(A), joints(B), joints(C))
+        end
+        local function attempt(label, f)
+            local ok, err = pcall(f)
+            print(label, ok, err)
+        end
+        state("initial")
+        attempt("join nil", function()
+            workspace:JoinToOutsiders(nil, Enum.JointCreationMode.All)
+        end)
+        attempt("join string", function()
+            workspace:JoinToOutsiders("A", Enum.JointCreationMode.All)
+        end)
+        attempt("join bad item", function()
+            workspace:JoinToOutsiders({ 5 }, Enum.JointCreationMode.All)
+        end)
+        state("after bad join")
+        workspace:JoinToOutsiders({ A }, Enum.JointCreationMode.All)
+        state("joined")
+        attempt("unjoin nil", function()
+            workspace:UnjoinFromOutsiders(nil)
+        end)
+        attempt("unjoin string", function()
+            workspace:UnjoinFromOutsiders("A")
+        end)
+        attempt("unjoin bad item", function()
+            workspace:UnjoinFromOutsiders({ {} })
+        end)
+        state("after bad unjoin")
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "initial - - -",
+            "join nil false Expected table argument, got nil",
+            "join string false Expected table argument, got string",
+            "join bad item false Unable to cast value to Object",
+            "after bad join - - -",
+            "joined Weld:B,Weld:C Weld:A Weld:A",
+            "unjoin nil false Expected table argument, got nil",
+            "unjoin string false Expected table argument, got string",
+            "unjoin bad item false Unable to cast value to Object",
+            "after bad unjoin Weld:B,Weld:C Weld:A Weld:A",
+        ]
+    );
+}
+
+#[test]
+fn workspace_invalid_table_arguments_leave_joints_unchanged_on_server() {
+    check_invalid_table_arguments_leave_joints_unchanged(false);
+}
+
+#[test]
+fn workspace_invalid_table_arguments_leave_joints_unchanged_on_client() {
+    check_invalid_table_arguments_leave_joints_unchanged(true);
 }
 
 #[test]
@@ -291,6 +388,55 @@ fn workspace_physics_members_run_on_a_client() {
     .unwrap();
     assert_eq!(
         lines(&rt),
-        ["status number 0", "joined 1 1", "unjoined 0 0", "fps true"]
+        [
+            "status number 100",
+            "joined 1 1",
+            "unjoined 0 0",
+            "fps true"
+        ]
     );
+}
+
+fn check_physics_throttling_units_and_denial(is_client: bool) {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    if is_client {
+        rt.world_mut().is_client = true;
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local value = workspace:GetPhysicsThrottling()
+        print("integer", type(value) == "number" and value == math.floor(value))
+        print("percent", value >= 0 and value <= 100, value)
+        print("repeated", workspace:GetPhysicsThrottling() == value)
+        print("extra args", workspace:GetPhysicsThrottling("extra") == value)
+        local folder = Instance.new("Folder")
+        local ok, err = pcall(function()
+            return folder:GetPhysicsThrottling()
+        end)
+        print("wrong receiver", ok, err)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "integer true",
+            "percent true 100",
+            "repeated true",
+            "extra args true",
+            "wrong receiver false GetPhysicsThrottling is not a valid member of Folder \"Folder\"",
+        ]
+    );
+}
+
+#[test]
+fn workspace_physics_throttling_units_and_denial_on_server() {
+    check_physics_throttling_units_and_denial(false);
+}
+
+#[test]
+fn workspace_physics_throttling_units_and_denial_on_client() {
+    check_physics_throttling_units_and_denial(true);
 }

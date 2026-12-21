@@ -198,11 +198,14 @@ impl Sink {
     pub fn snapshot(&mut self, snapshot: &Snapshot, client: &mut Dom) {
         let was = client.journal().is_enabled();
         client.journal_mut().set_enabled(false);
-        self.map(snapshot.root.id, client.root());
+        let root = client.root();
+        mark_replicated(client, root);
+        self.map(snapshot.root.id, root);
         for (class, service) in &snapshot.services {
             let Ok(cid) = client.get_service(class) else {
                 continue;
             };
+            mark_replicated(client, cid);
             self.map(service.id, cid);
             self.copy_data(service, client, cid, false);
             for child in &service.children {
@@ -237,6 +240,7 @@ impl Sink {
                         && self.server_id(*c).is_none()
                         && self.client_id(*server).is_none();
                     if free {
+                        mark_replicated(client, *c);
                         self.map(*server, *c);
                     }
                 }
@@ -306,6 +310,7 @@ impl Sink {
             NodeClass::Unknown(name) => client.create_unknown(name),
             NodeClass::Known(class) => client.create(*class),
         };
+        mark_replicated(client, cid);
         warn_failed(
             client.set_name(cid, node.name.clone()),
             client,
@@ -346,6 +351,12 @@ impl Sink {
             ),
             other => other.clone(),
         }
+    }
+}
+
+fn mark_replicated(client: &mut Dom, id: InstanceId) {
+    if let Some(instance) = client.instance_mut(id) {
+        instance.mark_replicated();
     }
 }
 

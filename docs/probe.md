@@ -130,8 +130,10 @@ Oversized negative resize clamping still needs a Studio measurement.
 | [Player removal](https://create.roblox.com/docs/reference/engine/classes/Player#Kick) during a [joined session](../scripts/fixtures/player-kick.luau) | The server observes one CreatorKick removal and an empty player list. The client assertion runs before the kick. | Verify disconnect presentation, message limits and removal timing in Studio |
 
 The offline package contains the simulator and probe entry point.
-The successful font measurement used an additional local in-memory mount of the font family descriptor and regular face.
-An unmounted probe cannot establish text layout fidelity.
+The probe entry point mounts local client packages listed under `ROBLOX_PACKAGES`, or `~/Library/Application Support/Rook/content/packages` by default, at the host's package root before loading a place.
+It mirrors the browser worker's lazy file mount and copies no package files into the bundle or output.
+A missing package directory leaves the probe usable without fonts.
+The [regression fixture](../scripts/fixtures/headless-fonts.luau) checks text extent relationships rather than sized measurements, and a control with an empty package directory verifies that it fails when no fonts are mounted.
 The Studio comparison will use the same fixtures, input values and execution sides, with separate build identifiers and observations.
 
 ## Studio physics measurements on 2026-12-18

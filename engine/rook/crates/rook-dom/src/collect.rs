@@ -94,6 +94,7 @@ impl Dom {
         self.drawn.remove(&id);
         self.voxels.remove(&id);
         self.editable_meshes.remove(&id);
+        self.texture_transfers.remove(&id);
         if self.editable_images.remove(&id).is_some() {
             self.editable_image_edits.insert(id);
         }

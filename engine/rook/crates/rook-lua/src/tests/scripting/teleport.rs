@@ -54,52 +54,149 @@ fn teleport_options_are_isolated() {
     );
 }
 
+/// Measured in Studio (2026-12-20): a nil argument errors and the data
+/// already stored stays.
 #[test]
-fn teleport_options_data_clears() {
+fn teleport_options_reject_nil_and_keep_data() {
     expect(
         r#"
         local options = Instance.new("TeleportOptions")
         options:SetTeleportData({ kept = true })
-        options:SetTeleportData(nil)
-        print(options:GetTeleportData())
-        options:SetTeleportData({ again = 1 })
-        print(options:GetTeleportData().again)
-        "#,
-        0,
-        &["nil", "1"],
-    );
-}
-
-/// The failing control: values the documentation excludes are refused, and
-/// a refused set leaves the data that was already there.
-#[test]
-fn teleport_options_reject_invalid_data() {
-    expect(
-        r#"
-        local options = Instance.new("TeleportOptions")
-        options:SetTeleportData({ kept = true })
-        local ok, err = pcall(function() options:SetTeleportData({ bad = workspace }) end)
-        print(ok, err)
-        local nested = pcall(function() options:SetTeleportData({ a = { workspace } }) end)
-        print(nested)
-        local mixed = pcall(function() options:SetTeleportData({ 1, x = 2 }) end)
-        print(mixed)
-        local callable = pcall(function() options:SetTeleportData(function() end) end)
-        print(callable)
-        local cyclic = {}
-        cyclic.self = cyclic
-        print(pcall(function() options:SetTeleportData(cyclic) end))
+        print(pcall(function() options:SetTeleportData(nil) end))
+        print(pcall(function() options:SetTeleportData() end))
         print(options:GetTeleportData().kept)
         "#,
         0,
         &[
-            "false Teleport data cannot contain Instance",
-            "false",
-            "false",
-            "false",
+            "false Argument 1 missing or nil",
+            "false Argument 1 missing or nil",
+            "true",
+        ],
+    );
+}
+
+/// The failing control: cyclic data is refused, and a refused set leaves the
+/// data that was already there. Studio accepted Instances, functions and
+/// mixed-key tables locally (2026-12-20), so those are not refused.
+#[test]
+fn teleport_options_reject_cyclic_data() {
+    expect(
+        r#"
+        local options = Instance.new("TeleportOptions")
+        options:SetTeleportData({ kept = true })
+        local cyclic = {}
+        cyclic.self = cyclic
+        print(pcall(function() options:SetTeleportData(cyclic) end))
+        print(pcall(function() options:SetTeleportData({ a = { cyclic } }) end))
+        print(options:GetTeleportData().kept)
+        "#,
+        0,
+        &[
+            "false Teleport data cannot contain itself",
             "false Teleport data cannot contain itself",
             "true",
         ],
+    );
+}
+
+/// Measured in Studio (2026-12-20): the local setter keeps functions and
+/// Instances, and a mixed-key table keeps only its array part. A teleport
+/// itself would still drop what it can't carry.
+#[test]
+fn teleport_options_keep_local_variant_values() {
+    expect(
+        r#"
+        local options = Instance.new("TeleportOptions")
+        options:SetTeleportData({ 1, x = 2 })
+        local mixed = options:GetTeleportData()
+        print(mixed[1], mixed.x)
+        local callable = function() return 1 end
+        options:SetTeleportData(callable)
+        print(typeof(options:GetTeleportData()), options:GetTeleportData() == callable)
+        options:SetTeleportData(workspace)
+        print(typeof(options:GetTeleportData()), options:GetTeleportData() == workspace)
+        options:SetTeleportData({ inner = { 1, y = 2 }, f = callable, i = workspace })
+        local nested = options:GetTeleportData()
+        print(nested.inner[1], nested.inner.y, nested.f == callable, nested.i == workspace)
+        "#,
+        0,
+        &["1 nil", "function true", "Instance true", "1 nil true true"],
+    );
+}
+
+#[test]
+fn teleport_options_drop_mixed_named_fields() {
+    expect(
+        r#"
+        local o = Instance.new("TeleportOptions")
+        for i, t in ipairs({{1, 2}, {x = 2}, {1, x = 2}, {x = 2, 1}, {nested = {1, x = 2}}}) do
+            o:SetTeleportData(t)
+            local v = o:GetTeleportData()
+            v = v.nested or v
+            print(i, v[1], v[2], v.x)
+        end
+        o:Destroy()
+        "#,
+        0,
+        &[
+            "1 1 2 nil",
+            "2 nil nil 2",
+            "3 1 nil nil",
+            "4 1 nil nil",
+            "5 1 nil nil",
+        ],
+    );
+}
+
+#[test]
+fn teleport_options_copy_mixed_tables_are_isolated() {
+    expect(
+        r#"
+        local options = Instance.new("TeleportOptions")
+        local source = { 1, 2, x = 3 }
+        options:SetTeleportData(source)
+        source[1] = 9
+        source.x = 8
+        local got = options:GetTeleportData()
+        print(got[1], got[2], got.x)
+        got[1] = 7
+        print(options:GetTeleportData()[1])
+        local outer = { nested = { 3, y = 4 } }
+        options:SetTeleportData(outer)
+        outer.nested[1] = 9
+        outer.nested.y = 8
+        local nested = options:GetTeleportData().nested
+        print(nested[1], nested[2], nested.y)
+        nested[1] = 7
+        print(options:GetTeleportData().nested[1])
+        options:SetTeleportData({ list = { 1, 2 }, dict = { a = 1, b = 2 }, mixed = { 1, c = 2 } })
+        local kept = options:GetTeleportData()
+        print(kept.list[1], kept.list[2], kept.dict.a, kept.dict.b, kept.mixed[1], kept.mixed.c)
+        "#,
+        0,
+        &["1 2 nil", "1", "3 nil nil", "3", "1 2 1 2 1 nil"],
+    );
+}
+
+/// The copy probe recorded in Studio (2026-12-20): input and output stay
+/// isolated and a nil set errors without clearing.
+#[test]
+fn teleport_options_copy_probe_matches_studio() {
+    expect(
+        r#"
+        local p = Instance.new("TeleportOptions")
+        local t = { nested = { n = 1 } }
+        p:SetTeleportData(t)
+        t.nested.n = 2
+        print(p:GetTeleportData().nested.n)
+        local x = p:GetTeleportData()
+        x.nested.n = 3
+        print(p:GetTeleportData().nested.n)
+        print(pcall(function() p:SetTeleportData(nil) end))
+        print(typeof(p:GetTeleportData()))
+        "#,
+        0,
+        &["1", "1", "false Argument 1 missing or nil", "table"],
     );
 }
 
@@ -307,5 +404,24 @@ fn remote_teleport_calls_still_report_unimplemented() {
             "false TeleportService:TeleportAsync is not implemented in Rook yet",
             "false TeleportService:ReserveServer is not implemented in Rook yet",
         ],
+    );
+}
+
+#[test]
+fn teleport_options_sparse_keys_and_rejected_dictionary() {
+    expect(
+        r#"
+        local o = Instance.new("TeleportOptions")
+        o:SetTeleportData({nested = {[2]="b", [0]="z", x="v"}})
+        local ok = pcall(function() o:SetTeleportData({[true]="yes"}) end)
+        local v = o:GetTeleportData().nested
+        print(ok, v[2], v["2"], v["0"], v.x)
+        o:SetTeleportData({[1]="a", [3]="c", x="v"})
+        v = o:GetTeleportData()
+        print(v[1], v[3], v["3"], v.x)
+        o:Destroy()
+        "#,
+        0,
+        &["false nil b z v", "a nil nil nil"],
     );
 }

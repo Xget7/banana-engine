@@ -1,6 +1,8 @@
-//! Path2D's control points and cubic Bezier queries: methods documented in
+//! Path2D's control points and Bezier queries: methods documented in
 //! creator-docs Path2D, with curve math from the 2D paths guide
-//! (docs/behavior/gui/path2d.md). Path2D rendering is not drawn yet.
+//! (docs/behavior/gui/path2d.md). A section is a line, a quadratic or a
+//! cubic depending on which of its two handles are set. Path2D rendering
+//! is not drawn yet.
 
 use glam::Vec2;
 use mlua::{Lua, Value as LuaValue};
@@ -71,7 +73,7 @@ fn get_control_points(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcom
 }
 
 fn index_arg(a: &Args) -> ApiResult<i32> {
-    Ok(rook_types::int32(a.number(0)?))
+    Ok(rook_types::int32(a.number(0)?.round()))
 }
 
 fn get_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -249,6 +251,30 @@ fn container_size(w: &mut crate::runtime::world::World, path: InstanceId) -> Vec
     Vec2::ONE
 }
 
+fn has_valid_parent(w: &crate::runtime::world::World, path: InstanceId) -> bool {
+    let mut node = w.dom.parent(path);
+    while let Some(id) = node {
+        if w.dom.get(id).is_none() {
+            break;
+        }
+        if w.dom.is_a(id, "GuiBase2d") || w.dom.is_a(id, "LayerCollector") {
+            return true;
+        }
+        node = w.dom.parent(id);
+    }
+    false
+}
+
+fn require_parent(lua: &Lua, this: InstanceId) -> ApiResult<()> {
+    if with_world(lua, |w| has_valid_parent(w, this)) {
+        Ok(())
+    } else {
+        Err(ScriptError(
+            "Attempting to use Path2D with invalid parent".into(),
+        ))
+    }
+}
+
 fn closed_property(lua: &Lua, this: InstanceId) -> bool {
     with_world(lua, |w| w.dom.bool_property(this, "Closed") == Some(true))
 }
@@ -341,39 +367,177 @@ fn resolve_point(udim: UDim2, size: Vec2) -> Vec2 {
     Vec2::new(udim.x.resolve(size.x), udim.y.resolve(size.y))
 }
 
+fn zero(udim: UDim2) -> bool {
+    udim.x.scale == 0.0 && udim.x.offset == 0 && udim.y.scale == 0.0 && udim.y.offset == 0
+}
+
+fn straight(a: LPath2DControlPoint, b: LPath2DControlPoint) -> bool {
+    zero(a.right) && zero(b.left)
+}
+
+/// A section with exactly one nonzero handle is a quadratic Bezier in
+/// Studio, controlled by the handled endpoint plus that tangent:
+/// `P0 + first.RightTangent` or `P1 + second.LeftTangent`. Returns the
+/// control point in UDim space, where the quadratic weights are applied
+/// before each axis is normalized or truncated.
+fn quadratic_control(a: LPath2DControlPoint, b: LPath2DControlPoint) -> Option<UDim2> {
+    match (zero(a.right), zero(b.left)) {
+        (false, true) => Some(a.position + a.right),
+        (true, false) => Some(b.position + b.left),
+        _ => None,
+    }
+}
+
+fn line_cubic(p0: Vec2, p3: Vec2) -> Cubic {
+    let step = (p3 - p0) / 3.0;
+    Cubic {
+        p0,
+        p1: p0 + step,
+        p2: p0 + step * 2.0,
+        p3,
+    }
+}
+
+/// The exact cubic form of a quadratic: `P1 = P0 + 2/3 (C - P0)` and
+/// `P2 = P3 + 2/3 (C - P3)` reproduce its position and derivative at every
+/// parameter, so length, bounds and arc mapping stay cubic-only.
+fn elevate_quadratic(p0: Vec2, control: Vec2, p3: Vec2) -> Cubic {
+    let k = 2.0 / 3.0;
+    Cubic {
+        p0,
+        p1: p0 + (control - p0) * k,
+        p2: p3 + (control - p3) * k,
+        p3,
+    }
+}
+
 fn pixel_cubics(points: &[LPath2DControlPoint], closed: bool, size: Vec2) -> Vec<Cubic> {
     segments(points, closed)
         .into_iter()
         .map(|(a, b)| {
             let p0 = resolve_point(a.position, size);
             let p3 = resolve_point(b.position, size);
+            if straight(a, b) {
+                return line_cubic(p0, p3);
+            }
             let p1 = p0 + resolve_point(a.right, size);
             let p2 = p3 + resolve_point(b.left, size);
+            if zero(a.right) || zero(b.left) {
+                let control = if zero(b.left) { p1 } else { p2 };
+                return elevate_quadratic(p0, control, p3);
+            }
             Cubic { p0, p1, p2, p3 }
         })
         .collect()
 }
 
-fn udim_bezier(a: UDim, b: UDim, c: UDim, d: UDim, t: f32) -> UDim {
+/// One UDim component kept in floating point until the result is
+/// converted. In a sized parent each component is normalized to scale
+/// before the Bezier weights are applied, so offsets only stay offsets
+/// (and are truncated) when that axis has no size to divide them by.
+#[derive(Debug, Clone, Copy)]
+struct UDimValue {
+    scale: f64,
+    offset: f64,
+}
+
+impl UDimValue {
+    /// Studio returns GetPositionOnCurve as pure scale UDim2s inside a
+    /// sized parent, adding each offset divided by that axis's
+    /// AbsoluteSize; with a zero-size axis it keeps the scale and the
+    /// truncated offset (measured on 2026-12-20).
+    fn axis(udim: UDim, size: f32) -> Self {
+        if size == 0.0 {
+            Self {
+                scale: f64::from(udim.scale),
+                offset: f64::from(udim.offset),
+            }
+        } else {
+            Self {
+                scale: f64::from(udim.scale) + f64::from(udim.offset) / f64::from(size),
+                offset: 0.0,
+            }
+        }
+    }
+
+    fn to_udim(self) -> UDim {
+        UDim::new(self.scale as f32, rook_types::int32(self.offset))
+    }
+}
+
+fn udim_bezier(a: UDimValue, b: UDimValue, c: UDimValue, d: UDimValue, t: f32) -> UDimValue {
+    let t = f64::from(t);
     let mt = 1.0 - t;
     let w0 = mt * mt * mt;
     let w1 = 3.0 * mt * mt * t;
     let w2 = 3.0 * mt * t * t;
     let w3 = t * t * t;
-    let scale = a.scale * w0 + b.scale * w1 + c.scale * w2 + d.scale * w3;
-    let offset = f64::from(a.offset) * f64::from(w0)
-        + f64::from(b.offset) * f64::from(w1)
-        + f64::from(c.offset) * f64::from(w2)
-        + f64::from(d.offset) * f64::from(w3);
-    UDim::new(scale, rook_types::int32(offset))
+    UDimValue {
+        scale: a.scale * w0 + b.scale * w1 + c.scale * w2 + d.scale * w3,
+        offset: a.offset * w0 + b.offset * w1 + c.offset * w2 + d.offset * w3,
+    }
 }
 
-fn udim2_bezier(a: LPath2DControlPoint, b: LPath2DControlPoint, t: f32) -> UDim2 {
+fn udim_lerp(a: UDimValue, b: UDimValue, t: f32) -> UDimValue {
+    let t = f64::from(t);
+    UDimValue {
+        scale: a.scale + (b.scale - a.scale) * t,
+        offset: a.offset + (b.offset - a.offset) * t,
+    }
+}
+
+fn udim_quadratic(a: UDimValue, control: UDimValue, b: UDimValue, t: f32) -> UDimValue {
+    let t = f64::from(t);
+    let mt = 1.0 - t;
+    let w0 = mt * mt;
+    let w1 = 2.0 * mt * t;
+    let w2 = t * t;
+    UDimValue {
+        scale: a.scale * w0 + control.scale * w1 + b.scale * w2,
+        offset: a.offset * w0 + control.offset * w1 + b.offset * w2,
+    }
+}
+
+fn udim2_bezier(a: LPath2DControlPoint, b: LPath2DControlPoint, t: f32, size: Vec2) -> UDim2 {
+    let (ax, ay) = (
+        UDimValue::axis(a.position.x, size.x),
+        UDimValue::axis(a.position.y, size.y),
+    );
+    let (bx, by) = (
+        UDimValue::axis(b.position.x, size.x),
+        UDimValue::axis(b.position.y, size.y),
+    );
+    if straight(a, b) {
+        return UDim2 {
+            x: udim_lerp(ax, bx, t).to_udim(),
+            y: udim_lerp(ay, by, t).to_udim(),
+        };
+    }
+    if let Some(control) = quadratic_control(a, b) {
+        return UDim2 {
+            x: udim_quadratic(ax, UDimValue::axis(control.x, size.x), bx, t).to_udim(),
+            y: udim_quadratic(ay, UDimValue::axis(control.y, size.y), by, t).to_udim(),
+        };
+    }
     let p1 = a.position + a.right;
     let p2 = b.position + b.left;
     UDim2 {
-        x: udim_bezier(a.position.x, p1.x, p2.x, b.position.x, t),
-        y: udim_bezier(a.position.y, p1.y, p2.y, b.position.y, t),
+        x: udim_bezier(
+            ax,
+            UDimValue::axis(p1.x, size.x),
+            UDimValue::axis(p2.x, size.x),
+            bx,
+            t,
+        )
+        .to_udim(),
+        y: udim_bezier(
+            ay,
+            UDimValue::axis(p1.y, size.y),
+            UDimValue::axis(p2.y, size.y),
+            by,
+            t,
+        )
+        .to_udim(),
     }
 }
 
@@ -390,32 +554,87 @@ fn parameter_at(t: f32, segment_count: usize) -> (usize, f32) {
     (index, (u - index as f32).clamp(0.0, 1.0))
 }
 
-fn position_udim(points: &[LPath2DControlPoint], closed: bool, t: f32) -> Option<UDim2> {
+fn position_udim(
+    points: &[LPath2DControlPoint],
+    closed: bool,
+    t: f32,
+    size: Vec2,
+) -> Option<UDim2> {
     let segs = segments(points, closed);
     if segs.is_empty() {
         return None;
     }
     let (index, local) = parameter_at(t, segs.len());
     let (a, b) = segs[index];
-    Some(udim2_bezier(a, b, local))
+    Some(udim2_bezier(a, b, local, size))
 }
 
-fn gauss_length(c: Cubic) -> f32 {
-    partial_length(c, 1.0)
+const GAUSS_NODES: [f64; 4] = [
+    0.183_434_642_495_649_8,
+    0.525_532_409_916_329,
+    0.796_666_477_413_626_7,
+    0.960_289_856_497_536_3,
+];
+const GAUSS_WEIGHTS: [f64; 4] = [
+    0.362_683_783_378_362,
+    0.313_706_645_877_887_3,
+    0.222_381_034_453_374_5,
+    0.101_228_536_290_376_3,
+];
+const LENGTH_TOLERANCE: f64 = 1e-9;
+const LENGTH_DEPTH: u32 = 12;
+
+fn speed(c: Cubic, t: f64) -> f64 {
+    let (p0, p1, p2, p3) = (
+        (f64::from(c.p0.x), f64::from(c.p0.y)),
+        (f64::from(c.p1.x), f64::from(c.p1.y)),
+        (f64::from(c.p2.x), f64::from(c.p2.y)),
+        (f64::from(c.p3.x), f64::from(c.p3.y)),
+    );
+    let mt = 1.0 - t;
+    let dx = (p1.0 - p0.0) * (3.0 * mt * mt)
+        + (p2.0 - p1.0) * (6.0 * mt * t)
+        + (p3.0 - p2.0) * (3.0 * t * t);
+    let dy = (p1.1 - p0.1) * (3.0 * mt * mt)
+        + (p2.1 - p1.1) * (6.0 * mt * t)
+        + (p3.1 - p2.1) * (3.0 * t * t);
+    dx.hypot(dy)
 }
 
-fn partial_length(c: Cubic, u: f32) -> f32 {
-    // Map the quadrature nodes to [0, u]. Scaling the control points
-    // would scale the entire length and assume constant traversal speed.
-    let half = 0.5 * u;
-    const X: [f32; 4] = [0.183_434_64, 0.525_532_4, 0.796_666_5, 0.960_289_86];
-    const W: [f32; 4] = [0.362_683_78, 0.313_706_65, 0.222_381_03, 0.101_228_54];
+fn gauss_interval(c: Cubic, a: f64, b: f64) -> f64 {
+    let half = 0.5 * (b - a);
+    let mid = 0.5 * (a + b);
     let mut sum = 0.0;
-    for (x, w) in X.iter().zip(W.iter()) {
-        sum += w * c.derivative(half - half * x).length();
-        sum += w * c.derivative(half + half * x).length();
+    for (&x, &w) in GAUSS_NODES.iter().zip(GAUSS_WEIGHTS.iter()) {
+        sum += w * speed(c, mid - half * x);
+        sum += w * speed(c, mid + half * x);
     }
     half * sum
+}
+
+fn integrate(c: Cubic, a: f64, b: f64, whole: f64, depth: u32) -> f64 {
+    let mid = 0.5 * (a + b);
+    let left = gauss_interval(c, a, mid);
+    let right = gauss_interval(c, mid, b);
+    let split = left + right;
+    if depth == 0 || (split - whole).abs() <= LENGTH_TOLERANCE * (1.0 + split.abs()) {
+        return split;
+    }
+    integrate(c, a, mid, left, depth - 1) + integrate(c, mid, b, right, depth - 1)
+}
+
+fn gauss_length(c: Cubic) -> f64 {
+    let whole = gauss_interval(c, 0.0, 1.0);
+    integrate(c, 0.0, 1.0, whole, LENGTH_DEPTH)
+}
+
+fn partial_length(c: Cubic, u: f64) -> f64 {
+    let u = u.clamp(0.0, 1.0);
+    if u <= 0.0 {
+        return 0.0;
+    }
+    let whole = gauss_interval(c, 0.0, u);
+    integrate(c, 0.0, u, whole, LENGTH_DEPTH)
 }
 
 fn arc_parameter(cubics: &[Cubic], t: f32) -> f32 {
@@ -429,23 +648,23 @@ fn arc_parameter(cubics: &[Cubic], t: f32) -> f32 {
     if t >= 1.0 {
         return 1.0;
     }
-    let lengths: Vec<f32> = cubics.iter().map(|&c| gauss_length(c)).collect();
-    let total: f32 = lengths.iter().sum();
+    let lengths: Vec<f64> = cubics.iter().map(|&c| gauss_length(c)).collect();
+    let total: f64 = lengths.iter().sum();
     if !total.is_finite() || total <= 0.0 {
         return t;
     }
-    let target = t * total;
+    let target = f64::from(t) * total;
     let mut acc = 0.0;
     for (index, (&c, &length)) in cubics.iter().zip(lengths.iter()).enumerate() {
         if acc + length >= target || index + 1 == cubics.len() {
             let local = (target - acc).clamp(0.0, length);
-            let mut lo = 0.0f32;
-            let mut hi = 1.0f32;
+            let mut lo = 0.0f64;
+            let mut hi = 1.0f64;
             for _ in 0..32 {
                 let mid = (lo + hi) * 0.5;
                 let distance = partial_length(c, mid);
-                if (distance - local).abs() <= 4.0 * f32::EPSILON * local {
-                    return (index as f32 + mid) / cubics.len() as f32;
+                if (distance - local).abs() <= 4.0 * f64::from(f32::EPSILON) * local {
+                    return (index as f32 + mid as f32) / cubics.len() as f32;
                 }
                 if distance < local {
                     lo = mid;
@@ -454,7 +673,7 @@ fn arc_parameter(cubics: &[Cubic], t: f32) -> f32 {
                 }
             }
             let u = (lo + hi) * 0.5;
-            return (index as f32 + u) / cubics.len() as f32;
+            return (index as f32 + u as f32) / cubics.len() as f32;
         }
         acc += length;
     }
@@ -469,12 +688,13 @@ fn get_length(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
         (points, size)
     });
     let cubics = pixel_cubics(&points, closed, size);
-    let length: f32 = if cubics.is_empty() {
+    let length: f64 = if cubics.is_empty() {
         0.0
     } else {
+        require_parent(lua, this)?;
         cubics.into_iter().map(gauss_length).sum()
     };
-    Outcome::ret(lua, length as f64)
+    Outcome::ret(lua, length)
 }
 
 fn get_bounding_rect(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -488,8 +708,11 @@ fn get_bounding_rect(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
     let mut min = Vec2::ZERO;
     let mut max = Vec2::ZERO;
     let has_points = !points.is_empty();
+    let cubics = pixel_cubics(&points, closed, size);
+    if !cubics.is_empty() {
+        require_parent(lua, this)?;
+    }
     if has_points {
-        let cubics = pixel_cubics(&points, closed, size);
         if let Some(first_cubic) = cubics.first() {
             let (lo, hi) = first_cubic.loose_bounds();
             min = lo;
@@ -524,12 +747,17 @@ fn t_arg(a: &Args) -> ApiResult<f32> {
 fn get_position_on_curve(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let t = t_arg(a)?;
     let closed = closed_property(lua, this);
-    let points = with_world(lua, |w| w.paths.get(this).to_vec());
-    let Some(position) = position_udim(&points, closed, t) else {
+    let (points, size) = with_world(lua, |w| {
+        let points = w.paths.get(this).to_vec();
+        let size = container_size(w, this);
+        (points, size)
+    });
+    let Some(position) = position_udim(&points, closed, t, size) else {
         return Err(ScriptError(
             "Path2D must have at least 2 control points".into(),
         ));
     };
+    require_parent(lua, this)?;
     Outcome::ret(lua, LUDim2(position))
 }
 
@@ -547,8 +775,9 @@ fn get_position_on_curve_arc_length(lua: &Lua, this: InstanceId, a: &Args) -> Ap
             "Path2D must have at least 2 control points".into(),
         ));
     }
+    require_parent(lua, this)?;
     let parameter = arc_parameter(&cubics, t);
-    let position = position_udim(&points, closed, parameter).expect("cubics nonempty");
+    let position = position_udim(&points, closed, parameter, size).expect("cubics nonempty");
     Outcome::ret(lua, LUDim2(position))
 }
 
@@ -571,6 +800,7 @@ fn get_tangent_on_curve(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
             "Path2D must have at least 2 control points".into(),
         ));
     }
+    require_parent(lua, this)?;
     let tangent = tangent_at(&cubics, t.clamp(0.0, 1.0));
     Outcome::ret(lua, LVector2(Vector2::new(tangent.x, tangent.y)))
 }
@@ -589,6 +819,7 @@ fn get_tangent_on_curve_arc_length(lua: &Lua, this: InstanceId, a: &Args) -> Api
             "Path2D must have at least 2 control points".into(),
         ));
     }
+    require_parent(lua, this)?;
     let parameter = arc_parameter(&cubics, t);
     let tangent = tangent_at(&cubics, parameter);
     Outcome::ret(lua, LVector2(Vector2::new(tangent.x, tangent.y)))

@@ -15,7 +15,7 @@ use rustc_hash::FxHashMap;
 
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
@@ -237,19 +237,30 @@ fn get_attached_receivers(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Ou
 }
 
 fn set_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let value = a.number(0)? as f32;
+    let value = match a.get(0) {
+        LuaValue::Nil => return Err(a.missing(0)),
+        v => number_of(v)
+            .ok_or_else(|| a.cast_error(0, "float"))?
+            .clamp(0.0, 1.0) as f32,
+    };
     let receivers = with_world(lua, |w| {
+        let previous = w.custom_events.values.get(&this).copied().unwrap_or(0.0);
+        if previous == value {
+            return Vec::new();
+        }
         w.custom_events.values.insert(this, value);
         w.custom_events.attached(&w.dom, this)
     });
-    let arg = LuaValue::Number(f64::from(value));
-    for receiver in receivers {
-        fire_event(
-            lua,
-            receiver,
-            "SourceValueChanged",
-            std::slice::from_ref(&arg),
-        );
+    if !receivers.is_empty() {
+        let arg = LuaValue::Number(f64::from(value));
+        for receiver in receivers {
+            fire_event(
+                lua,
+                receiver,
+                "SourceValueChanged",
+                std::slice::from_ref(&arg),
+            );
+        }
     }
     Outcome::ret(lua, ())
 }

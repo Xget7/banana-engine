@@ -141,6 +141,7 @@ pub struct SceneCache {
     editable_images: FxHashMap<InstanceId, look::EditableImageState>,
     editable_users: FxHashMap<InstanceId, FxHashSet<InstanceId>>,
     part_editable_images: FxHashMap<InstanceId, Vec<InstanceId>>,
+    local_meshes: look::LocalMeshes,
     /// The camera and view size textures are sized on screen by
     /// ([`SceneCache::set_view`]).
     view: Option<content::streaming::View>,
@@ -197,6 +198,7 @@ impl SceneCache {
             editable_images: FxHashMap::default(),
             editable_users: FxHashMap::default(),
             part_editable_images: FxHashMap::default(),
+            local_meshes: look::LocalMeshes::default(),
             view: None,
             streaming: FxHashSet::default(),
             streamed_at: None,
@@ -263,6 +265,7 @@ impl SceneCache {
         self.scene.post = lighting::post_effects(dom, dom.find_service("Lighting"));
         self.lights.build(dom, &mut self.scene.lights);
         self.with_effects(|effects, drawn, images| effects.build(dom, drawn, images));
+        self.retain_local_meshes();
     }
 
     /// Apply scripts' effect calls (`Emit` and the like) made before this

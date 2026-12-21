@@ -6,6 +6,7 @@ mod geometry_service;
 mod joints_service;
 mod motor6d;
 mod movers;
+mod part_operation;
 mod sensors;
 
 /// Writing a NaN or infinite number into a part's pose, size or velocity
@@ -567,21 +568,116 @@ fn collision_group_edits_are_server_only() {
     assert_eq!(
         out,
         [
-            "ws register false Cannot call RegisterCollisionGroup from the client.",
-            "ws rename false Cannot call RenameCollisionGroup from the client.",
-            "ws set false Cannot call CollisionGroupSetCollidable from the client.",
-            "ws unregister false Cannot call UnregisterCollisionGroup from the client.",
-            "wm register false Cannot call RegisterCollisionGroup from the client.",
-            "wm rename false Cannot call RenameCollisionGroup from the client.",
-            "wm set false Cannot call CollisionGroupSetCollidable from the client.",
-            "wm unregister false Cannot call UnregisterCollisionGroup from the client.",
-            "ps register false Cannot call RegisterCollisionGroup from the client.",
-            "ps rename false Cannot call RenameCollisionGroup from the client.",
-            "ps set false Cannot call CollisionGroupSetCollidable from the client.",
-            "ps unregister false Cannot call UnregisterCollisionGroup from the client.",
-            "ps create false Cannot call CreateCollisionGroup from the client.",
+            "ws register false This API can only be used on the server!",
+            "ws rename false This API can only be used on the server!",
+            "ws set false This API can only be used on the server!",
+            "ws unregister false This API can only be used on the server!",
+            "wm register false This API can only be used on the server!",
+            "wm rename false This API can only be used on the server!",
+            "wm set false This API can only be used on the server!",
+            "wm unregister false This API can only be used on the server!",
+            "ps register false This API can only be used on the server!",
+            "ps rename false This API can only be used on the server!",
+            "ps set false This API can only be used on the server!",
+            "ps unregister false This API can only be used on the server!",
+            "ps create false This API can only be used on the server!",
             "reads true true true 32",
             "state 2 2 2",
+        ]
+    );
+}
+
+#[test]
+fn collision_group_calls_validate_names_and_required_boolean() {
+    expect(
+        r#"
+        workspace:RegisterCollisionGroup("A")
+        workspace:RegisterCollisionGroup("B")
+        local function try(name, f)
+            local ok, err = pcall(f)
+            print(name, ok, err)
+        end
+        local function names()
+            local t = {}
+            for _, g in ipairs(workspace:GetRegisteredCollisionGroups()) do
+                t[#t + 1] = g.name
+            end
+            return table.concat(t, " ")
+        end
+        try("set-missing", function() workspace:CollisionGroupSetCollidable("A", "B") end)
+        try("set-nil", function() workspace:CollisionGroupSetCollidable("A", "B", nil) end)
+        try("unregister-empty", function() workspace:UnregisterCollisionGroup("") end)
+        print("state", workspace:CollisionGroupsAreCollidable("A", "B"), names())
+        workspace:CollisionGroupSetCollidable("A", "B", false)
+        print("valid", workspace:CollisionGroupsAreCollidable("A", "B"))
+        "#,
+        0,
+        &[
+            "set-missing false Argument 3 missing or nil",
+            "set-nil false Argument 3 missing or nil",
+            "unregister-empty false Collision group requires a valid name.",
+            "state true Default A B",
+            "valid false",
+        ],
+    );
+}
+
+#[test]
+fn collision_group_argument_checks_run_before_client_denial() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Setup",
+        r#"
+        workspace:RegisterCollisionGroup("ServerOnly")
+        local wm = Instance.new("WorldModel")
+        wm.Name = "ClientWorld"
+        wm.Parent = workspace
+        wm:RegisterCollisionGroup("WmOnly")
+        "#,
+        None,
+    )
+    .unwrap();
+    rt.take_log();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.Client",
+        r#"
+        local PS = game:GetService("PhysicsService")
+        local wm = workspace.ClientWorld
+        local function try(name, f)
+            local ok, err = pcall(f)
+            print(name, ok, err)
+        end
+        try("ws register nil", function() workspace:RegisterCollisionGroup(nil) end)
+        try("wm rename nil", function() wm:RenameCollisionGroup("WmOnly", nil) end)
+        try("ws set missing", function() workspace:CollisionGroupSetCollidable("ServerOnly", "Default") end)
+        try("ws set nil", function() workspace:CollisionGroupSetCollidable("ServerOnly", "Default", nil) end)
+        try("ws unregister empty", function() workspace:UnregisterCollisionGroup("") end)
+        try("wm set missing", function() wm:CollisionGroupSetCollidable("WmOnly", "Default") end)
+        try("wm unregister empty", function() wm:UnregisterCollisionGroup("") end)
+        try("ps set missing", function() PS:CollisionGroupSetCollidable("ServerOnly", "Default") end)
+        try("ps unregister empty", function() PS:UnregisterCollisionGroup("") end)
+        print("state", workspace:CollisionGroupsAreCollidable("ServerOnly", "Default"),
+              wm:CollisionGroupsAreCollidable("WmOnly", "Default"),
+              #workspace:GetRegisteredCollisionGroups(), #wm:GetRegisteredCollisionGroups())
+        "#,
+        None,
+    )
+    .unwrap();
+    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(
+        out,
+        [
+            "ws register nil false Argument 1 missing or nil",
+            "wm rename nil false Argument 2 missing or nil",
+            "ws set missing false Argument 3 missing or nil",
+            "ws set nil false Argument 3 missing or nil",
+            "ws unregister empty false This API can only be used on the server!",
+            "wm set missing false Argument 3 missing or nil",
+            "wm unregister empty false This API can only be used on the server!",
+            "ps set missing false Argument 3 missing or nil",
+            "ps unregister empty false This API can only be used on the server!",
+            "state true true 2 2",
         ]
     );
 }

@@ -95,6 +95,14 @@ impl Entry {
         }
     }
 
+    fn remove_exact_value(&mut self, locale: &str) {
+        self.values.remove(locale);
+    }
+
+    fn exact_text(&self, locale: &str) -> Option<&str> {
+        self.locale_key(locale).map(|key| self.values[key].as_str())
+    }
+
     /// The text for `locale`: its own, its language's, or the source.
     fn text(&self, locale: &str) -> &str {
         let language = locale.split('-').next().unwrap_or(locale);
@@ -443,7 +451,7 @@ fn remove_target_locale(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     let locale = a.string(0)?;
     update_entries(lua, this, |list| {
         for entry in list.iter_mut() {
-            entry.remove_value(&locale);
+            entry.remove_exact_value(&locale);
         }
         Ok(())
     })?;
@@ -678,12 +686,18 @@ fn set_entry_source(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
 fn get_string(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let locale = a.string(0)?;
     let key = a.string(1)?;
-    let text = entries(lua, this)
-        .iter()
-        .find(|e| e.key == key)
-        .map(|e| e.text(&locale).to_owned())
-        .unwrap_or_default();
-    Outcome::ret(lua, text)
+    let list = entries(lua, this);
+    let Some(entry) = list.iter().find(|e| e.key == key) else {
+        return Err(ScriptError(format!(
+            "LocalizationTable does not contain key \"{key}\""
+        )));
+    };
+    let Some(text) = entry.exact_text(&locale) else {
+        return Err(ScriptError(format!(
+            "LocalizationTable entry with key \"{key}\" does not contain locale \"{locale}\""
+        )));
+    };
+    Outcome::ret(lua, text.to_owned())
 }
 
 fn locale_of(lua: &Lua, translator: InstanceId) -> String {

@@ -142,6 +142,8 @@ impl SceneCache {
             SceneChange::Full => rook_types::count!(ViewEntriesRewritten, self.scene.parts.len()),
             SceneChange::None => {}
         }
+        let mut dropped = self.take_dropped_meshes();
+        dropped.extend(self.take_dropped_local_meshes());
         ToRender {
             gui,
             change,
@@ -149,7 +151,7 @@ impl SceneCache {
             viewports: self.take_viewport_changes(),
             terrain: self.take_light_voxels(),
             effects: self.effects.take_changes(),
-            dropped: self.take_dropped_meshes(),
+            dropped,
             images: self.images.take_fresh(),
             upgraded: self.images.take_upgraded(),
         }

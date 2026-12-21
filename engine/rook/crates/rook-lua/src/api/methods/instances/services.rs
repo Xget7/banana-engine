@@ -12,6 +12,9 @@ use crate::runtime::world::Job;
 /// are).
 pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
+    if name == "ControllerService" && with_world(lua, |w| this == w.dom.root() && !w.is_client) {
+        return ret_instance(lua, None);
+    }
     let id = mutate(lua, |w| {
         if this == w.dom.root() {
             let id = w.dom.get_service(&name)?;

@@ -3,7 +3,8 @@
 Checked against Studio 0.744 on 2026-10-23.
 
 The player's own settings: `UserSettings().GameSettings`, the
-UserGameSettings the in-game menu's Settings page edits. Read from the
+UserGameSettings the in-game menu's Settings page edits.
+Read from the
 Roblox client's saved file (by hand) and Studio 0.744's CoreScripts on 2026-10-23,
 and run headless with `cargo xtask run-headless --join --core-scripts
 --user-settings <file>` on an empty baseplate.
@@ -41,7 +42,8 @@ its members in `api/methods/user_settings.rs`; loading and saving in
   `IsUsingCameraYInverted`) aren't saved, as in Roblox's file.
 - Without that file, Rook starts from Roblox's defaults (a fresh
   client's file: volume and sensitivity 1, windowed, automatic
-  graphics), and writes it the first time something changes. It never
+  graphics), and writes it the first time something changes.
+  It never
   reads the Roblox client's file; the shared format lets a launcher
   bring those settings over.
 - Properties Rook's API snapshot doesn't know are kept as the file had
@@ -56,39 +58,51 @@ its members in `api/methods/user_settings.rs`; loading and saving in
 
 - `MasterVolume`: everything heard. `rook-player --volume` holds for
   the run until the menu changes the volume.
-- `FramerateCap`: how often `rook-player` draws. A fresh client's file
+- `FramerateCap`: how often `rook-player` draws.
+  A fresh client's file
   has -1, and the API has `GetDefaultFramerateCap`, so -1 is read as
   Roblox's default, which Rook takes as the display's rate (Inference:
-  not seen in Studio, whose Settings page offers no frame rate). A cap
+  not seen in Studio, whose Settings page offers no frame rate).
+  A cap
   above 0 draws at most that many frames a second without waiting for
-  the display, and 0 draws as fast as it can (Rook's reading). The
+  the display, and 0 draws as fast as it can (Rook's reading).
+  The
   `uncapped` and `framerateCap` settings (`rook-player --uncapped`,
   `--framerate-cap`) override it.
 - `RookOutputDevice`, Rook's own: the name of the output device
   `rook-player` plays through, the system's default when it is missing
-  or empty. Roblox's UserGameSettings has no such property (its client
+  or empty.
+  Roblox's UserGameSettings has no such property (its client
   picks a device with `SoundService:SetOutputDevice`), so Rook keeps
   one beside Roblox's in the same file, where a launcher can set it.
   The menu's Output Device row sets it, and the window switches device
   at once; the `audioDevice` setting (`ROOK_AUDIO`) overrides it.
   Sounds go on from where they were across a switch to a device at the
   same rate.
-- The device follows the system on Windows. With the default chosen,
+- The device follows the system on Windows.
+  With the default chosen,
   sound moves to the system's new default when it changes, as when the
-  device in use is unplugged. A chosen device that is unplugged gives way
+  device in use is unplugged.
+  A chosen device that is unplugged gives way
   to the default, and sound goes back to it when it is plugged in again
-  (Approximation: Roblox's own choice there isn't measured). A device
+  (Approximation: Roblox's own choice there isn't measured).
+  A device
   that stops on its own is opened again; on other systems only that
   part works yet.
 - The Output Device row lists what `SoundService:GetOutputDevices`
-  returns: names, ids and the chosen index. Measured in Studio's menu:
+  returns: names, ids and the chosen index.
+  Measured in Studio's menu:
   first "Default (*the system default's name*)", then every output
   device by the system's name for it ("Headphones (2- HyperX Cloud III S
-  Wireless)"). Roblox's own script adds the "Default (...)" around the
-  first name when its id is "". Rook gives each other device its name as
-  id (Inference). The window lists the devices when the game starts and
+  Wireless)").
+  Roblox's own script adds the "Default (...)" around the
+  first name when its id is "".
+  Rook gives each other device its name as
+  id (Inference).
+  The window lists the devices when the game starts and
   again each time the system's devices change (on Windows); where
-  nothing plays sound the list is empty. Without the list, the
+  nothing plays sound the list is empty.
+  Without the list, the
   menu's own script failed each time the menu opened again (`pairs` on
   nil).
 - `MouseSensitivityThirdPerson` (the menu's Camera Sensitivity slider
@@ -115,8 +129,8 @@ its members in `api/methods/user_settings.rs`; loading and saving in
   string.
   Completion is kept as the comma-separated `OnboardingsCompleted`
   property: the getter reads it, and the setter appends an ID once.
-  Setting is one-way, so a repeated call changes nothing and there is no
-  reset.
+  Setting is one-way, so a repeated call changes nothing;
+  `UserSettings:Reset` leaves completion alone (see [Reset](#reset)).
   The error text for an unknown ID is Inference, as Studio's was not
   recorded.
 - `OnboardingsCompleted` has `RobloxScriptSecurity`, so game scripts
@@ -131,6 +145,37 @@ its members in `api/methods/user_settings.rs`; loading and saving in
   read and write as invalid members.
   Rook's window keeps its own size and position.
 
+## User features
+
+`UserSettings:IsUserFeatureEnabled(name)` says whether a user feature is on.
+User features are the boolean fast flags whose names start with `User`, so it reads the same flags as `DataModel:GetFastFlag` (`FFlag`, then `DFFlag`).
+A known feature returns its value: `true` when the flag's text is `true` in any case, `false` otherwise.
+An unknown one raises `Flag <name> does not exist`, measured in Studio 0.751 for `UserGlasswakeNonexistentFeature` on 2026-12-20.
+Only `User` names count: any other name raises the same error even when a fast flag of that name exists (Inference: Studio was not asked for one).
+It changes nothing, so repeated calls answer the same, and each runtime answers from its own flags.
+The API dump gives it no security restriction (Capabilities: Players), so a game script may call it, though the Creator Hub says it is intended for Roblox's scripts.
+
+Limits: no Studio measurement of a known feature's true or false answer, or of a non-`User` name; the flag lookup and the prefix rule are Inference from the documentation and the one measured rejection.
+
+## Reset
+
+`UserSettings:Reset()` puts every saved setting back to Roblox's default and returns nothing.
+It uses the same default table a client with no saved file starts from, so it restores the settings Rook knows, not only the ones that changed.
+The writes go through the ordinary change path, so signals fire for changed properties and the file is saved once they settle.
+A second call changes nothing.
+
+- Properties outside Rook's API snapshot (a setting from a later version) and Rook's own `RookOutputDevice` are kept, as they are when the file is saved.
+  Reset cannot restore what it does not know, so it does not discard it (Rook's choice).
+- Onboarding completion is left alone: it is not saved state, and `ResetOnboardingCompleted` is the member that clears it (Inference).
+- Every restored property is `RobloxScriptSecurity`, so a game script is denied before anything changes, with `The current thread cannot call 'Reset' (lacking capability RobloxScript)`.
+  Roblox's own CoreScripts hold that capability and can run it.
+  The creator-docs page says a LocalScript fails because it cannot restore all the properties; the exact Studio error text is unmeasured, so Rook's message is Inference.
+  Rook checks every property before writing any, so a denied call leaves the settings as they were, where a per-property failure could have left them partly restored.
+- Each runtime has its own `UserSettings`, so Reset in one runtime does not reach another's.
+
+Limits: Reset has not been measured in Studio.
+The window following a restored `Fullscreen` and the sound following a restored volume were not exercised, and Rook leaves the output device choice in place.
+
 ## The Settings page
 
 Opening the menu (the logo button, then the Settings tab) shows, in
@@ -138,7 +183,8 @@ order: Volume, In-game friends chat notifications, Fullscreen,
 Background transparency, Text size, Performance Stats, MicroProfiler,
 Graphics Mode, Graphics Quality, Haptics, Reduce motion, Camera Mode,
 Camera Sensitivity (with its number box), Movement Mode, Shift Lock
-Switch and UI navigation toggle. Changing Volume and Fullscreen, then
+Switch and UI navigation toggle.
+Changing Volume and Fullscreen, then
 loading again, shows them kept.
 
 What doesn't work yet:

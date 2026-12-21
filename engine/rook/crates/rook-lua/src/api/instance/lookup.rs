@@ -51,6 +51,8 @@ pub(crate) struct PropInfo {
     pub(super) scriptability: Scriptability,
     pub(super) flags: PropertyFlags,
     pub(super) security: [Security; 2],
+    pub(super) required_capability: Option<&'static str>,
+    pub(super) write_capability: Option<&'static str>,
 }
 
 /// What a key names on a class.
@@ -105,11 +107,10 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
             // rbx-dom's database calls the properties only Roblox's own
             // code reaches (`UserGameSettings.MasterVolume`) not
             // scriptable; the API dump's security says who reaches them.
-            // The pinned 0.744 database also marks documented StarterGui
-            // switches and ServerScriptService.LoadStringEnabled not
-            // scriptable; creator-docs give them None security, ReadWrite,
-            // for scripts.
+            let required_capability = property_capability(db.class(class).name, p.name);
+            let write_capability = property_write_capability(db.class(class).name, p.name);
             let scriptability = match p.scriptability {
+                Scriptability::None if required_capability.is_some() => Scriptability::ReadWrite,
                 Scriptability::None
                     if !p.flags.not_scriptable && security != [Security::None; 2] =>
                 {
@@ -118,9 +119,6 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
                     } else {
                         Scriptability::ReadWrite
                     }
-                }
-                Scriptability::None if late_scriptable_property(db.class(class).name, p.name) => {
-                    Scriptability::ReadWrite
                 }
                 Scriptability::None => continue,
                 s => s,
@@ -141,6 +139,8 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
                     scriptability,
                     flags: p.flags,
                     security,
+                    required_capability,
+                    write_capability,
                 }),
             );
         }
@@ -212,44 +212,23 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
             preferred: None,
         });
     }
-    // Creator Hub documents Motor6D.ChildName and ParentName as scriptable
-    // derived strings (ReadWrite, Security None). The 0.744 reflection
-    // database carries them as NotScriptable ReadOnly; keep every other
-    // denied property as it is and expose just these two.
-    if database().class(class).name == "Motor6D" {
-        for name in ["ChildName", "ParentName"] {
-            if let Some(p) = database().find_property(class, name) {
-                let mut flags = p.flags;
-                flags.read_only = false;
-                flags.not_scriptable = false;
-                table.insert(
-                    name,
-                    Member::Property(PropInfo {
-                        name: p.name,
-                        id: p.id,
-                        enum_id: None,
-                        scriptability: Scriptability::ReadWrite,
-                        flags,
-                        security: [Security::None; 2],
-                    }),
-                );
-            }
-        }
-    }
     table
 }
 
-/// Documented properties the pinned 0.744 database omits as non-scriptable,
-/// though creator-docs list them ReadWrite with no security: three StarterGui
-/// switches and ServerScriptService.LoadStringEnabled.
-fn late_scriptable_property(class: &str, property: &str) -> bool {
-    matches!(
-        (class, property),
-        (
-            "StarterGui",
-            "ClipsDescendantsSupportsRotation" | "RtlTextSupport" | "VirtualCursorMode"
-        ) | ("ServerScriptService", "LoadStringEnabled")
-    )
+fn property_capability(class: &str, property: &str) -> Option<&'static str> {
+    match (class, property) {
+        ("StarterGui", "VirtualCursorMode") => Some("PluginOrOpenCloud"),
+        _ => None,
+    }
+}
+
+fn property_write_capability(class: &str, property: &str) -> Option<&'static str> {
+    match (class, property) {
+        ("MeshPart", "RenderFidelity" | "CollisionFidelity" | "FluidFidelity") => {
+            Some("PluginOrOpenCloud")
+        }
+        _ => None,
+    }
 }
 
 /// The capitalized property a deprecated lowercase spelling stands for
@@ -280,7 +259,7 @@ fn capitalized_twin(
 
 /// What `key` names on an instance's class for the running code, if
 /// anything (`write`: for assigning it), and who that code is.
-pub(super) fn find_member(
+pub(crate) fn find_member(
     lua: &Lua,
     id: InstanceId,
     key: &str,
@@ -390,7 +369,7 @@ pub(crate) fn get_member(
     let mut fast = None;
     let value = match member {
         Some(Member::Property(p)) => {
-            check_read(key, p, identity)?;
+            check_read(lua, key, p, identity)?;
             if PLACE_READS.contains(&p.name) {
                 let attachment = with_world(lua, |w| w.dom.is_a(id, "Attachment"));
                 let part = with_world(lua, |w| w.dom.parent(id));
@@ -402,6 +381,7 @@ pub(crate) fn get_member(
             let (value, plain) = read(lua, &c, id, p.name, Some((p.id, p.enum_id)))?;
             if plain
                 && identity == Identity::Game
+                && p.required_capability.is_none()
                 && let Some((static_key, _)) = found
             {
                 fast = Some(register_fast_read(&c, id, static_key, p));
@@ -470,17 +450,41 @@ pub(crate) fn readable_property(
     let Some(Member::Property(p)) = member else {
         return Ok(None);
     };
-    check_read(key, p, identity)?;
+    check_read(lua, key, p, identity)?;
     Ok(Some((p.id, p.name)))
 }
 
-fn check_read(key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
+pub(super) fn check_property_capability(
+    lua: &Lua,
+    key: &str,
+    p: PropInfo,
+    write: bool,
+) -> ApiResult<()> {
+    let capability = if write {
+        p.write_capability.or(p.required_capability)
+    } else {
+        p.required_capability
+    };
+    let Some(capability) = capability else {
+        return Ok(());
+    };
+    if crate::api::methods::script_context::may_use_capability(lua) {
+        return Ok(());
+    }
+    let verb = if write { "write" } else { "read" };
+    Err(ScriptError(format!(
+        "The current thread cannot {verb} '{key}' (lacking capability {capability})"
+    )))
+}
+
+fn check_read(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
     if !allowed(p.security[0], identity) {
         return Err(ScriptError(format!(
             "The current thread cannot read '{key}' (lacking capability {})",
             p.security[0].capability()
         )));
     }
+    check_property_capability(lua, key, p, false)?;
     if p.flags.write_only || p.scriptability == Scriptability::Write {
         return Err(ScriptError(format!("{key} is a write-only member")));
     }
@@ -495,6 +499,8 @@ pub(crate) fn style_property(lua: &Lua, id: InstanceId, key: &str) -> Option<&'s
     };
     if p.flags.read_only
         || p.flags.write_only
+        || p.required_capability.is_some()
+        || p.write_capability.is_some()
         || matches!(p.scriptability, Scriptability::Read | Scriptability::Write)
         || p.security != [Security::None; 2]
         || matches!(p.name, "Name" | "Parent")

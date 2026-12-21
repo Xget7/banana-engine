@@ -1,7 +1,8 @@
 # Custom events
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-19 (reflection 0.744.0.7441077); automated tests are offline.
+On 2026-12-20, two Studio 0.751.0.7511598 sessions and two native
+runs agreed on the server and client for the attached receiver in
+`out/relay-coverage/world-batches/levels-play/pass1/levels-play` in Banana Harness.
 
 `CustomEvent` and `CustomEventReceiver` are deprecated legacy classes that
 attach receivers to named events on the same DataModel.
@@ -15,13 +16,14 @@ replicated property changes take the same path.
 
 ## CustomEvent
 
-`CustomEvent:SetValue(newValue)` stores a 32-bit float on that DataModel and
-fires `SourceValueChanged(newValue)` on every attached receiver.
-It returns
-no values.
-A missing argument raises `Argument 1 missing or nil`; a value
-that isn't a number raises `invalid argument #1 to 'SetValue' (number
-expected, got ...)`. `GetCurrentValue` reads the stored float, defaulting to
+`CustomEvent:SetValue(newValue)` clamps the input to [0, 1] and stores a
+32-bit float.
+It fires `SourceValueChanged` only when the stored level changes.
+The measured sequence -1, 0, 0.25, 0.5, 1, 1.5, 2.5, 2.5, -1.25 yielded
+notifications 0.25, 0.5, 1, 0.
+A missing argument raised
+`Argument 1 missing or nil` and the string `bad` raised
+`Unable to cast string to float`. `GetCurrentValue` reads the stored float, defaulting to
 0 before the first `SetValue`.
 
 `CustomEvent:GetAttachedReceivers()` returns an `Instances` array of the live
@@ -65,7 +67,7 @@ notifies nobody.
 
 ## Limits and inference
 
-The following are `Inference`, not Studio measurements: exact error wording,
+The following are `Inference`, not Studio measurements: untested error messages,
 connection-event ordering and ordering before `Source.Changed`, the
 creation-order array from `GetAttachedReceivers`, accepting non-CustomEvent
 `Source` instances, returning 0 from `GetCurrentValue` without an attached

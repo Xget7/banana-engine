@@ -56,7 +56,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
 }
 
 fn index_arg(a: &Args, i: usize) -> ApiResult<i32> {
-    Ok(rook_types::int32(a.number(i)?))
+    Ok(rook_types::int32(a.number(i)?.round()))
 }
 
 fn marker_table(lua: &Lua, marker: &Marker) -> mlua::Result<Table> {
@@ -76,9 +76,7 @@ fn get_marker_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         Some(markers[index as usize - 1].clone())
     });
     let Some(marker) = marker else {
-        return Err(ScriptError(
-            "MarkerCurve:GetMarkerAtIndex index out of range".into(),
-        ));
+        return Err(ScriptError("MarkerCurve index is out of range".into()));
     };
     Outcome::ret(lua, marker_table(lua, &marker)?)
 }
@@ -115,10 +113,10 @@ fn insert_marker_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
         let at = markers.partition_point(|m| m.time < time);
         if markers.get(at).is_some_and(|m| m.time == time) {
             markers[at] = Marker { time, value };
-            (false, at + 1)
+            (false, at)
         } else {
             markers.insert(at, Marker { time, value });
-            (true, at + 1)
+            (true, at)
         }
     });
     let table = lua.create_table_with_capacity(2, 0)?;
@@ -133,9 +131,14 @@ fn remove_marker_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
         Some(n) => rook_types::int32(n),
         None => 1,
     };
+    if start < 1 {
+        return Err(ScriptError(
+            "Invalid argument provided: startingIndex.".into(),
+        ));
+    }
     let removed = with_world(lua, |w| {
         let len = w.marker_curves.len(this);
-        if start < 1 || start as usize > len || count < 1 {
+        if start as usize > len || count < 1 {
             return 0;
         }
         let from = start as usize - 1;

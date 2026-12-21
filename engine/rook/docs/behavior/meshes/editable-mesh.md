@@ -126,6 +126,18 @@ A vertex holds up to four distinct existing bones and matching weights in
 `0..=1`; `RemoveBone` clears the bone from every vertex's bones and
 weights and from every FACS pose, and reparents its children to root.
 
+On 2026-12-20, Studio 0.751.0.7511598 returned 0.25098041 for an input
+of 0.25 both before and after removing the other bone.
+Two Play runs per fixture agreed on the server and client.
+Rook applies `min(255, floor(256 * w)) / 255` independently to each
+weight on assignment.
+This rule fits the 22 input rows in the harness
+`weight-detail` and `weight-boundaries` captures under
+`out/relay-coverage/world-batches/`.
+The probes measure readback only.
+The internal Studio representation
+and rendered deformation remain unverified.
+
 FACS base and corrective poses only accept virtual bones.
 Base poses map a `FacsActionUnit` to bone transforms; corrective poses map
 two or three distinct action units, stored in canonical sorted order so

@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
 const probe = resolve(process.env.BANANA_ENGINE_PROBE || 'engine/probe.mjs');
 const place = readFileSync(new URL('../web/baseplate.rbxlx', import.meta.url));
+const packages = resolve(
+  process.env.ROBLOX_PACKAGES ||
+    join(homedir(), 'Library/Application Support/Rook/content/packages'),
+);
 const server = `assert(game:GetService("RunService"):IsServer())
 assert(workspace.Baseplate.Anchored)
 return true`;
@@ -14,7 +18,7 @@ const client = `assert(game:GetService("RunService"):IsClient())
 assert(workspace.Baseplate.Size.X == 512)
 return true`;
 
-function run(t, version, check, serverCheck = server, input = place) {
+function run(t, version, check, serverCheck = server, input = place, env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'banana-engine-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const args = [probe, version, 'server.luau'];
@@ -26,7 +30,7 @@ function run(t, version, check, serverCheck = server, input = place) {
   const result = spawnSync(process.execPath, args, {
     input,
     cwd: dir,
-    env: {},
+    env,
     encoding: 'utf8',
     timeout: 30000,
     killSignal: 'SIGKILL',
@@ -44,6 +48,24 @@ test('a baseplate is readable on both sides of a disposable simulation', (t) => 
       `banana-probe-v1 behavior=passed steps=180 server=passed${script ? ' client=passed' : ''}`,
     );
   }
+});
+
+test('headless replay mounts local font packages for text measurement on both sides', {
+  skip: !existsSync(packages),
+}, (t) => {
+  const script = readFileSync(new URL('./fixtures/headless-fonts.luau', import.meta.url), 'utf8');
+  const out = run(t, 'banana-probe-v1', script, script);
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /behavior=passed steps=180 server=passed client=passed/);
+});
+
+test('font measurement fails without mounted packages', (t) => {
+  const script = readFileSync(new URL('./fixtures/headless-fonts.luau', import.meta.url), 'utf8');
+  const empty = mkdtempSync(join(tmpdir(), 'banana-packages-'));
+  t.after(() => rmSync(empty, { recursive: true, force: true }));
+  const out = run(t, 'banana-probe-v1', undefined, script, place, { ROBLOX_PACKAGES: empty });
+  assert.notEqual(out.status, 0);
+  assert.match(out.stderr, /mounted font has no extent for a single glyph/);
 });
 
 test('a failed client assertion or unknown protocol cannot produce approval', (t) => {

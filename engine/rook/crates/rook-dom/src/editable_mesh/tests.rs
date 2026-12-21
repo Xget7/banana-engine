@@ -459,13 +459,66 @@ fn bones_and_facs_validate_relationships_and_clean_up() {
 
     mesh.remove_bone(jaw).unwrap();
     assert_eq!(mesh.get_vertex_bones(v).unwrap(), vec![brow]);
-    assert_eq!(mesh.get_vertex_bone_weights(v).unwrap(), vec![0.25]);
+    assert_eq!(
+        mesh.get_vertex_bone_weights(v).unwrap(),
+        vec![64.0_f32 / 255.0]
+    );
     assert_eq!(
         mesh.get_facs_pose(0),
         vec![(brow, CFrame::from_position(Vec3::X))]
     );
     assert_eq!(mesh.get_bone_parent(brow).unwrap(), None);
     assert!(mesh.set_vertex_bones(v, &[jaw]).is_err());
+}
+
+#[test]
+fn bone_weights_quantize_on_set_and_survive_bone_removal() {
+    let cases: &[(f64, u8, u8)] = &[
+        (0.0, 255, 0),
+        (0.001, 255, 0),
+        (0.002, 255, 0),
+        (0.0039, 255, 0),
+        (0.00390625, 255, 1),
+        (0.00391, 254, 1),
+        (0.1, 230, 25),
+        (0.2, 204, 51),
+        (0.24999, 192, 63),
+        (0.25, 192, 64),
+        (0.25001, 191, 64),
+        (0.333333, 170, 85),
+        (0.49999, 128, 127),
+        (0.5, 128, 128),
+        (0.50001, 127, 128),
+        (0.75, 64, 192),
+        (0.9, 25, 230),
+        (0.996, 1, 254),
+        (0.9999, 0, 255),
+        (1.0, 0, 255),
+    ];
+    for &(weight, first_units, second_units) in cases {
+        let mut mesh = EditableMesh::new(false);
+        let a = mesh
+            .add_bone("A".into(), None, CFrame::IDENTITY, true)
+            .unwrap();
+        let b = mesh
+            .add_bone("B".into(), None, CFrame::IDENTITY, true)
+            .unwrap();
+        let v = mesh.add_vertex(Vec3::ZERO).unwrap();
+        mesh.set_vertex_bones(v, &[a, b]).unwrap();
+        let first_input = (1.0 - weight) as f32;
+        let second_input = weight as f32;
+        mesh.set_vertex_bone_weights(v, &[first_input, second_input])
+            .unwrap();
+        let first = first_units as f32 / 255.0;
+        let second = second_units as f32 / 255.0;
+        assert_eq!(
+            mesh.get_vertex_bone_weights(v).unwrap(),
+            vec![first, second]
+        );
+        mesh.remove_bone(a).unwrap();
+        assert_eq!(mesh.get_vertex_bones(v).unwrap(), vec![b]);
+        assert_eq!(mesh.get_vertex_bone_weights(v).unwrap(), vec![second]);
+    }
 }
 
 #[test]

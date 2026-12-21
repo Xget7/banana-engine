@@ -9,13 +9,13 @@
 //! server has no local input, so its buttons stay up. Captions are
 //! validated and kept, but no touch or controller UI draws them yet.
 
-use mlua::Lua;
+use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::api::methods::RawMethod;
-use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::args::{Args, display_value, format_number};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::World;
 
 /// `Enum.Button.Jump` and `Enum.Button.Dismount` from the pinned database.
@@ -45,6 +45,12 @@ impl Controllers {
                 self.binds.remove(&controller);
             }
         }
+    }
+
+    pub(crate) fn is_bound(&self, controller: InstanceId, button: u32) -> bool {
+        self.binds
+            .get(&controller)
+            .is_some_and(|binds| binds.contains_key(&button))
     }
 
     pub(crate) fn is_pressed(&self, button: u32) -> bool {
@@ -104,14 +110,28 @@ pub(crate) fn ensure_humanoid_controller(
 
 fn bind_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let button = a.enum_value(lua, 0, "Button")?;
-    let caption = a.string(1)?;
+    let caption = match a.get(1) {
+        LuaValue::Nil => return Err(a.missing(1)),
+        LuaValue::String(s) => s.to_string_lossy(),
+        LuaValue::Integer(n) => n.to_string(),
+        LuaValue::Number(n) => format_number(*n),
+        v => display_value(lua, v),
+    };
     with_world(lua, |w| w.controllers.bind(this, button, caption));
     Outcome::ret(lua, ())
 }
 
-fn get_button(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+fn get_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let button = a.enum_value(lua, 0, "Button")?;
-    let pressed = with_world(lua, |w| w.controllers.is_pressed(button));
+    let pressed = with_world(lua, |w| -> ApiResult<bool> {
+        if w.controllers.is_bound(this, button) {
+            Ok(w.controllers.is_pressed(button))
+        } else {
+            Err(ScriptError(
+                "Button has not been bound. Call BindButton first.".into(),
+            ))
+        }
+    })?;
     Outcome::ret(lua, pressed)
 }
 

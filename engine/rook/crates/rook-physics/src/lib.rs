@@ -108,6 +108,7 @@ pub enum Authority {
     /// what it was made the owner of). With none, the world never steps
     /// and only answers queries.
     Only(Vec<InstanceId>),
+    Client(Vec<InstanceId>),
 }
 
 impl Default for Authority {
@@ -119,25 +120,42 @@ impl Default for Authority {
 impl Authority {
     /// Whether this world simulates the assembly holding `parts`.
     fn simulates(&self, dom: &Dom, parts: impl IntoIterator<Item = InstanceId>) -> bool {
-        let (models, inside) = match self {
-            Self::Except(models) => (models, false),
-            Self::Only(models) => (models, true),
-        };
-        if models.is_empty() {
-            return !inside;
-        }
-        let owned = parts.into_iter().any(|part| {
-            let mut cur = Some(part);
-            while let Some(c) = cur {
-                if models.binary_search(&c).is_ok() {
-                    return true;
+        match self {
+            Self::Except(models) => !in_models(dom, models, parts),
+            Self::Only(models) => in_models(dom, models, parts),
+            Self::Client(models) => {
+                let mut all_local = true;
+                let mut owned = false;
+                for part in parts {
+                    all_local &= dom
+                        .get(part)
+                        .is_some_and(|instance| !instance.is_replicated());
+                    owned |= in_models(dom, models, [part]);
                 }
-                cur = dom.parent(c);
+                owned || all_local
             }
-            false
-        });
-        owned == inside
+        }
     }
+}
+
+fn in_models(
+    dom: &Dom,
+    models: &[InstanceId],
+    parts: impl IntoIterator<Item = InstanceId>,
+) -> bool {
+    if models.is_empty() {
+        return false;
+    }
+    parts.into_iter().any(|part| {
+        let mut cur = Some(part);
+        while let Some(c) = cur {
+            if models.binary_search(&c).is_ok() {
+                return true;
+            }
+            cur = dom.parent(c);
+        }
+        false
+    })
 }
 
 pub struct Physics {

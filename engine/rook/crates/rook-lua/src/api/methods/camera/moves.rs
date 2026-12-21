@@ -37,6 +37,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Camera", "ZoomToExtents") => zoom_to_extents,
         // Deprecated: both read 0 whatever the camera does (Observed).
         ("Camera", "GetPanSpeed" | "GetTiltSpeed") => |lua, _, _| Outcome::ret(lua, 0.0),
+        ("Camera", "SetCameraPanMode") => set_camera_pan_mode,
         _ => return None,
     })
 }
@@ -192,6 +193,13 @@ fn pan_units(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let level = Vec2::new(orbit.look.x, orbit.look.z).length();
     let look = heading_look(heading, level, orbit.look.y);
     set_cframe(lua, this, orbit.cframe(look))?;
+    Outcome::ret(lua, ())
+}
+
+fn set_camera_pan_mode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !matches!(a.get(0), mlua::Value::Nil) {
+        a.enum_value(lua, 0, "CameraPanMode")?;
+    }
     Outcome::ret(lua, ())
 }
 

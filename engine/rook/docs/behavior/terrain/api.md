@@ -4,7 +4,8 @@ Checked against Studio 0.742 on 2026-10-16.
 
 Measured in an empty place, reading each call's result back with `ReadVoxels`
 (bytes below are `SmoothGrid`'s, 255 full) and recorded as the
-conformance case `terrain/terrain_api`. Archive use, by files calling
+conformance case `terrain/terrain_api`.
+Archive use, by files calling
 each method name (some names are shared with other classes, so these
 are upper bounds): `WorldToCellPreferSolid` 339, `GetCell` 329,
 `WorldToCell` 169, `CellCenterToWorld` 166, `SetCell` 147,
@@ -19,7 +20,8 @@ are upper bounds): `WorldToCellPreferSolid` 339, `GetCell` 329,
 where its center lies, rounded to the nearest byte:
 
 - **`FillBlock`**: the least, over the box's own three axes, of how much
-  of the voxel's 4-stud span the box covers. A 1-stud cube in a voxel
+  of the voxel's 4-stud span the box covers.
+  A 1-stud cube in a voxel
   fills a quarter of it (64), not 1/64; a 4-stud cube straddling eight
   voxels fills each half (128); one shifted half a stud up fills 223 and
   32. A box turned 45° fills its edge neighbors 202 and its corner
@@ -38,14 +40,17 @@ where its center lies, rounded to the nearest byte:
   nothing; its bottom and back cut wherever the voxel reaches into
   them at all.
 - Materials terrain doesn't have (Plastic, Wood, Neon, Glass,
-  ForceField, ...) fill as Grass. A negative size or radius is
+  ForceField, ...) fill as Grass.
+  A negative size or radius is
   "Extents cannot be empty".
 
 *Merging* (Confirmed): a solid material takes a voxel when it fills at
 least as much as what is there (Rock 128 over Grass 128 is Rock 128;
-Rock 128 over Grass 255 leaves the Grass). Water fills air and water but
+Rock 128 over Grass 255 leaves the Grass).
+Water fills air and water but
 never takes a solid voxel's place (full water over half Grass leaves the
-Grass at 128). Air takes its occupancy away (half a voxel of Air on full
+Grass at 128).
+Air takes its occupancy away (half a voxel of Air on full
 Grass leaves 127).
 
 *Regions* (Confirmed): `FillRegion`, `ReplaceMaterial`, `ReadVoxels` and
@@ -97,38 +102,49 @@ find a fill only 2 frames later, and still hit a carved hole's old
 surface for a frame.
 
 *Rook*: the edits live in `rook_terrain::edit` and `rook_terrain::cells`;
-the Lua side is `rook-lua`'s `api/methods/terrain.rs`. Scripts edit the
+the Lua side is `rook-lua`'s `api/methods/terrain.rs`.
+Scripts edit the
 physics world's decoded copy of Workspace's Terrain
-(`rook_physics::terrain::edit`), so reads see edits at once. At the end
+(`rook_physics::terrain::edit`), so reads see edits at once.
+At the end
 of the frame the colliders of the chunks the frame's edits reach (2
 voxels around them, as far as the mesher reads) come down, sleeping
 bodies there wake, and each edited region goes to the Terrain's voxels
 in the DOM (`Dom::write_voxels`), journaled as that region alone
-(`Change::Voxels`). So rays see edits from the next frame. A Terrain
+(`Change::Voxels`).
+So rays see edits from the next frame.
+A Terrain
 holds its voxels decoded, as Roblox's Terrain holds its voxel storage:
 `SmoothGrid` is their saved form, decoded when it's written whole (a
 file loading, a whole write) and encoded when it's read whole (saving, a
-joining client's first copy). Replication sends each region's chunks to
+joining client's first copy).
+Replication sends each region's chunks to
 clients ([replication](../replication.md#terrain)); a client's physics
 takes them and rebuilds what they reach, and the renderer takes the same
 chunks into its levels of detail, keeps its material counts by those
-chunks, and swaps just the chunks drawn there in its scene. Grids share
+chunks, and swaps just the chunks drawn there in its scene.
+Grids share
 their chunks' voxels until one writes to them (copy on write), so the
 DOM's, physics' and the renderer's voxels are one copy, and taking a
-region copies no voxels. Any other Terrain is edited in the DOM's voxels
-directly. A whole new `SmoothGrid` is compared with the voxels held
+region copies no voxels.
+Any other Terrain is edited in the DOM's voxels
+directly.
+A whole new `SmoothGrid` is compared with the voxels held
 (chunks still shared are equal unread), and only the chunks that differ
-are rebuilt. Workspace always has a Terrain now, as in Roblox.
+are rebuilt.
+Workspace always has a Terrain now, as in Roblox.
 
 *Costs* (release build, an 86k-part place, the archive's largest terrain: 2.5 MB of
 `SmoothGrid`, 3,165 chunks): decoding takes 250 to 300 ms and encoding
 90 ms, paid only when a place loads, a client joins or a script writes
-the whole grid. An edit costs the chunks it reaches (meshing a chunk
+the whole grid.
+An edit costs the chunks it reaches (meshing a chunk
 again is about 2 ms), however large the terrain.
 
 *Approximations and gaps*:
 
-- `CountCells` counts voxels that aren't air. Studio counts differently
+- `CountCells` counts voxels that aren't air.
+  Studio counts differently
   for small terrain (a lone voxel, or two side by side, count 2; a full
   chunk its 32,768).
 - `WorldToCellPreferEmpty` on a point where every cell around is solid
@@ -142,3 +158,6 @@ again is about 2 ms), however large the terrain.
 - Not implemented: `ReadVoxelChannels` and `WriteVoxelChannels` (no
   archive use), the `*_beta` and Roblox-only methods, TerrainRegion's
   transforms.
+- Material slots (`GetMaterialSlot`, `SetMaterialSlot` and
+  `ResetMaterialSlot`) are kept per Terrain in the Lua runtime: see
+  [material slots](material-slots.md) for what they can and cannot change.

@@ -10,17 +10,11 @@ use crate::types::enums::{item_name, named_item};
 
 /// The same six groups as BodyColors. The first name is R6's, the
 /// remainder are R15's. Head is shared by both.
-pub(super) fn limb_name(dom: &Dom, h: InstanceId, part: InstanceId) -> &'static str {
-    let r15 = dom.enum_item_property(h, "RigType") == Some("R15");
+pub(super) fn limb_name(dom: &Dom, part: InstanceId) -> &'static str {
     if dom.is_a(part, "BasePart") {
         for (names, limb) in appearance::PAINTED.iter().zip([
             "Head", "Torso", "LeftArm", "RightArm", "LeftLeg", "RightLeg",
         ]) {
-            let names = if names.len() == 1 || !r15 {
-                &names[..1]
-            } else {
-                &names[1..]
-            };
             if names.contains(&dom.name(part)) {
                 return limb;
             }
@@ -29,12 +23,15 @@ pub(super) fn limb_name(dom: &Dom, h: InstanceId, part: InstanceId) -> &'static 
     "Unknown"
 }
 
+fn same_parent(dom: &Dom, h: InstanceId, part: InstanceId) -> bool {
+    dom.parent(h).is_some() && dom.parent(h) == dom.parent(part)
+}
+
 pub(super) fn limb(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let part = a.instance(0)?;
     let name = with_world(lua, |w| {
         let dom = &w.dom;
-        (dom.parent(h).is_some() && dom.parent(h) == dom.parent(part))
-            .then(|| limb_name(dom, h, part))
+        same_parent(dom, h, part).then(|| limb_name(dom, part))
     })
     .ok_or_else(|| {
         ScriptError(
@@ -48,20 +45,38 @@ pub(super) fn body_part(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome
     let part = a.instance(0)?;
     let name = with_world(lua, |w| {
         let dom = &w.dom;
-        if dom.enum_item_property(h, "RigType") != Some("R15")
-            || dom.parent(h).is_none()
-            || dom.parent(h) != dom.parent(part)
-        {
-            "Unknown".to_owned()
-        } else if dom.is_a(part, "BasePart") && dom.name(part) == "HumanoidRootPart" {
-            "RootPart".to_owned()
-        } else if limb_name(dom, h, part) != "Unknown" {
-            dom.name(part).to_owned()
-        } else {
-            "Unknown".to_owned()
-        }
-    });
-    Outcome::ret(lua, named_item(lua, "BodyPartR15", &name)?)
+        same_parent(dom, h, part).then(|| {
+            if !dom.is_a(part, "BasePart") {
+                return "Unknown";
+            }
+            match dom.name(part) {
+                "Head" => "Head",
+                "UpperTorso" => "UpperTorso",
+                "LowerTorso" => "LowerTorso",
+                "LeftFoot" => "LeftFoot",
+                "LeftLowerLeg" => "LeftLowerLeg",
+                "LeftUpperLeg" => "LeftUpperLeg",
+                "RightFoot" => "RightFoot",
+                "RightLowerLeg" => "RightLowerLeg",
+                "RightUpperLeg" => "RightUpperLeg",
+                "LeftHand" => "LeftHand",
+                "LeftLowerArm" => "LeftLowerArm",
+                "LeftUpperArm" => "LeftUpperArm",
+                "RightHand" => "RightHand",
+                "RightLowerArm" => "RightLowerArm",
+                "RightUpperArm" => "RightUpperArm",
+                "HumanoidRootPart" => "RootPart",
+                _ => "Unknown",
+            }
+        })
+    })
+    .ok_or_else(|| {
+        ScriptError(
+            "Humanoid:GetBodyPartR15() requires the part and Humanoid to have the same parent"
+                .into(),
+        )
+    })?;
+    Outcome::ret(lua, named_item(lua, "BodyPartR15", name)?)
 }
 
 pub(super) fn replace(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {

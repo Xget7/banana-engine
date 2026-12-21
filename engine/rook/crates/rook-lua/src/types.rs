@@ -19,6 +19,7 @@ pub(crate) mod sequences;
 mod shared_table;
 pub(crate) mod space;
 pub(crate) mod tween_info;
+pub(crate) mod value_curve;
 
 pub(crate) use color::{LBrickColor, LColor3};
 pub(crate) use content::LContent;
@@ -48,6 +49,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     sequences::install(lua)?;
     float_curve::install(lua)?;
     rotation_curve::install(lua)?;
+    value_curve::install(lua)?;
     space::geometry::install(lua)?;
     enums::install(lua)?;
     gui::font::install(lua)?;

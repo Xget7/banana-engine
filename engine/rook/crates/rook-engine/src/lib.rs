@@ -219,7 +219,7 @@ impl DataModel {
         // of its world follows replication and answers its LocalScripts'
         // and the mouse's queries.
         w.physics =
-            rook_physics::Physics::with_authority(rook_physics::Authority::Only(Vec::new()));
+            rook_physics::Physics::with_authority(rook_physics::Authority::Client(Vec::new()));
         drop(w);
         Ok(dm)
     }

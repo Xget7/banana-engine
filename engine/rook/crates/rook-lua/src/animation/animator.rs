@@ -62,10 +62,11 @@ pub(crate) fn joint_pose(
     dom: &Dom,
     a: &Animations,
     animator: InstanceId,
-    part0: &str,
-    part1: &str,
+    part0: InstanceId,
+    part1: InstanceId,
     advance: f64,
 ) -> Option<CFrame> {
+    let (part0_name, part1_name) = (dom.name(part0), dom.name(part1));
     let contributions: Vec<blend::Contribution> =
         (a.animators.get(&animator).into_iter().flatten())
             .filter(|t| !dom.is_destroyed(**t))
@@ -75,7 +76,10 @@ pub(crate) fn joint_pose(
                     return None;
                 }
                 let clip = a.clip(track.clip)?;
-                let curve = (clip.curves.iter()).find(|c| c.part0 == part0 && c.part1 == part1)?;
+                let curve = (clip.curves.iter()).find(|c| {
+                    track.matches_part(&c.part0, part0, part0_name)
+                        && track.matches_part(&c.part1, part1, part1_name)
+                })?;
                 Some(blend::Contribution {
                     priority: track.priority(Some(clip)),
                     weight: track.weight_current(),
@@ -114,8 +118,7 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId) {
             ) else {
                 continue;
             };
-            let (part0, part1) = (dom.name(p0), dom.name(p1));
-            let Some(transform) = joint_pose(dom, a, animator, part0, part1, 0.0) else {
+            let Some(transform) = joint_pose(dom, a, animator, p0, p1, 0.0) else {
                 continue;
             };
             posed.push(joint);

@@ -7,7 +7,7 @@ use rook_dom::{Dom, InstanceId};
 use rook_types::Viewer;
 
 use crate::Gui;
-use crate::order::{self, Stacked};
+use crate::order::{self, Clip, Stacked};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorldHit {
@@ -53,6 +53,19 @@ impl Gui {
             .rev()
             .flat_map(|stack| top_first(stack, at))
             .collect()
+    }
+
+    /// The GUI objects at `at` (GUI coordinates) under `root`: the
+    /// LayerCollector's own, or a BasePlayerGui's LayerCollectors', each
+    /// root isolated, top first. What a LayerCollector's
+    /// `GetGuiObjectsAtPosition` lists.
+    pub fn objects_at_in(&self, dom: &Dom, root: InstanceId, at: Vec2) -> Vec<InstanceId> {
+        let mut out = Vec::new();
+        for root in order::collectors(dom, root).iter().rev() {
+            let stack = order::stack(dom, &self.layout, *root, Clip::NONE);
+            out.extend(top_first(&stack, at));
+        }
+        out
     }
 
     /// Whether a shown on-screen GuiButton has `Modal` on, which frees

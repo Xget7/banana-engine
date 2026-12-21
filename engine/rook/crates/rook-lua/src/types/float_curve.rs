@@ -27,23 +27,37 @@ pub(crate) fn interpolation_value(name: &str) -> u32 {
 pub(crate) const INTERPOLATION_ENUM: &str = "KeyInterpolationMode";
 
 /// One key of a FloatCurve, copied by value.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct FloatKey {
     pub(crate) time: f64,
     pub(crate) value: f64,
     pub(crate) interpolation: u32,
     pub(crate) left_tangent: Option<f64>,
     pub(crate) right_tangent: Option<f64>,
+    pub(crate) sampling_left_tangent: Option<f64>,
+    pub(crate) sampling_right_tangent: Option<f64>,
+}
+
+impl PartialEq for FloatKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.time == other.time
+            && self.value == other.value
+            && self.interpolation == other.interpolation
+            && self.left_tangent == other.left_tangent
+            && self.right_tangent == other.right_tangent
+    }
 }
 
 impl FloatKey {
     pub(crate) fn new(time: f64, value: f64, interpolation: u32) -> Self {
         Self {
-            time,
+            time: f64::from(time as f32),
             value,
             interpolation,
             left_tangent: None,
             right_tangent: None,
+            sampling_left_tangent: None,
+            sampling_right_tangent: None,
         }
     }
 
@@ -67,7 +81,7 @@ impl UserData for LFloatCurveKey {
         f.add_field_method_get("RightTangent", |_, t| Ok(t.0.right_tangent));
 
         f.add_field_method_set("Time", |_, t, v: Num| {
-            t.0.time = v.0;
+            t.0.time = f64::from(v.0 as f32);
             Ok(())
         });
         f.add_field_method_set("Value", |_, t, v: Num| {
@@ -82,17 +96,15 @@ impl UserData for LFloatCurveKey {
                 )));
             };
             t.0.interpolation = mode;
-            // Creator Hub: changing to a non-cubic mode clears the right
-            // tangent, because only cubic segments use one.
             if !t.0.is_cubic() {
                 t.0.right_tangent = None;
+                t.0.sampling_right_tangent = None;
             }
             Ok(())
         });
-        // Creator Hub: a left tangent is allowed on any key, because the
-        // preceding segment may be cubic.
         f.add_field_method_set("LeftTangent", |_, t, v: Option<Num>| {
             t.0.left_tangent = v.map(|n| n.0);
+            t.0.sampling_left_tangent = t.0.left_tangent;
             Ok(())
         });
         f.add_field_method_set("RightTangent", |_, t, v: Option<Num>| {
@@ -102,6 +114,7 @@ impl UserData for LFloatCurveKey {
                 ));
             }
             t.0.right_tangent = v.map(|n| n.0);
+            t.0.sampling_right_tangent = t.0.right_tangent;
             Ok(())
         });
     }

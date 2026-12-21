@@ -3,14 +3,14 @@
 //! Creator Hub documents the sensor outputs and Workspace air properties
 //! but not the exact force model (Experimental; "the behavior of the
 //! aerodynamic force model may change"). Rook approximates a part as its
-//! `Size` box, applying flat-plate normal pressure on windward faces:
-//! `F = -n * 0.5 * rho * Cd * A * (v_rel . n)^2` for each face moving into
+//! `Size` box, using area-weighted translation and a rotational correction:
+//! `F = -n * 0.5 * rho * Cd * A * (v_rel . n)^2` for the change on each face moving into
 //! the air, at the face center in world coordinates. Tangential skin drag,
 //! wake effects, shape-specific geometry and turbulence are not modelled.
 
 use glam::Vec3;
 use rook_dom::{Dom, InstanceId};
-use rook_types::{CFrame, Vector3};
+use rook_types::CFrame;
 
 /// Sea-level air density in Roblox units (creator-docs physics/units:
 /// 0.00129 RMU/stud³).
@@ -34,14 +34,9 @@ pub struct FluidForce {
 /// Ground-level air density from Workspace.AirDensity, decaying with
 /// altitude to 5% at 100,000 studs and fixed below zero.
 pub fn air_density(dom: &Dom, altitude: f32) -> f32 {
-    let ws = dom.find_service("Workspace");
-    let base = ws
-        .and_then(|ws| {
-            let pid = dom.property_id(ws, "AirDensity")?;
-            dom.is_set(ws, pid)
-                .then(|| dom.float_property(ws, "AirDensity"))
-                .flatten()
-        })
+    let base = dom
+        .find_service("Workspace")
+        .and_then(|ws| dom.float_property(ws, "AirDensity"))
         .unwrap_or(SEA_LEVEL_AIR_DENSITY);
     if !base.is_finite() || base <= 0.0 {
         return 0.0;
@@ -61,7 +56,7 @@ pub fn wind(dom: &Dom) -> Vec3 {
 }
 
 /// Evaluate the fluid force, torque about `cframe.position`, and center of
-/// pressure offset from it for `part` at `cframe` moving with world-space
+/// pressure in world space for `part` at `cframe` moving with world-space
 /// `linear` and `angular` velocities.
 pub fn evaluate_part(
     dom: &Dom,
@@ -87,8 +82,18 @@ pub fn evaluate_part(
         return FluidForce::default();
     }
     let wind = wind(dom);
+    let velocity = linear - wind;
+    let local_velocity = cframe.rotation.transpose() * velocity;
+    let areas = Vec3::new(size.y * size.z, size.z * size.x, size.x * size.y);
+    let mut force = cframe.rotation * (areas * local_velocity) * (-density * velocity.length());
+    if angular == Vec3::ZERO {
+        return FluidForce {
+            force,
+            torque: Vec3::ZERO,
+            center_of_pressure: cframe.position,
+        };
+    }
     let half = size * 0.5;
-    let mut force = Vec3::ZERO;
     let mut torque = Vec3::ZERO;
     // Nine sample cells per face capture the pressure distribution from
     // linear and angular motion; face centers alone miss spin torque.
@@ -108,17 +113,14 @@ pub fn evaluate_part(
                     let mut local = local_center;
                     local[ta] = half[ta] * sa;
                     local[tb] = half[tb] * sb;
-                    let world = cframe.point_to_world_space(Vector3(local)).0;
-                    let point_velocity = linear + angular.cross(world - cframe.position);
-                    let relative = point_velocity - wind;
-                    let normal_speed = relative.dot(world_normal);
-                    if normal_speed > 0.0 {
-                        let pressure =
-                            0.5 * density * DRAG_COEFFICIENT * area * normal_speed * normal_speed;
-                        let f = -world_normal * pressure;
-                        force += f;
-                        torque += (world - cframe.position).cross(f);
-                    }
+                    let offset = cframe.rotation * local;
+                    let relative = velocity + angular.cross(offset);
+                    let normal_speed = relative.dot(world_normal).max(0.0);
+                    let translation = velocity.dot(world_normal).max(0.0);
+                    let delta = (normal_speed - translation) * (normal_speed + translation);
+                    let f = -world_normal * (0.5 * density * DRAG_COEFFICIENT * area * delta);
+                    force += f;
+                    torque += offset.cross(f);
                 }
             }
         }
@@ -132,14 +134,33 @@ pub fn evaluate_part(
     FluidForce {
         force,
         torque,
-        center_of_pressure,
+        center_of_pressure: cframe.position + center_of_pressure,
     }
+}
+
+fn fluid_forces_enabled(dom: &Dom, part: InstanceId) -> bool {
+    let Some(ws) = dom.find_service("Workspace") else {
+        return false;
+    };
+    if !dom
+        .bool_property(part, "EnableFluidForces")
+        .unwrap_or(false)
+    {
+        return false;
+    }
+    matches!(
+        dom.enum_item_property(ws, "FluidForces"),
+        Some("Experimental" | "Enabled")
+    )
 }
 
 /// Evaluate for a FluidForceSensor's parent BasePart at its current pose
 /// and assembly velocities. `None` when the parent isn't a BasePart.
 pub fn evaluate_parent(dom: &Dom, sensor: InstanceId) -> Option<FluidForce> {
     let part = dom.parent(sensor).filter(|&p| dom.is_a(p, "BasePart"))?;
+    if !fluid_forces_enabled(dom, part) {
+        return Some(FluidForce::default());
+    }
     let cframe = dom
         .cframe_property(part, "CFrame")
         .unwrap_or(CFrame::IDENTITY);
@@ -155,7 +176,7 @@ pub fn evaluate_parent(dom: &Dom, sensor: InstanceId) -> Option<FluidForce> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rook_types::Value;
+    use rook_types::{Value, Vector3};
 
     fn setup() -> (Dom, InstanceId) {
         let mut dom = Dom::new();
@@ -170,17 +191,49 @@ mod tests {
     #[test]
     fn density_is_sea_level_below_and_decays_to_five_percent() {
         let (mut dom, part) = setup();
+        let ws = dom.get_service("Workspace").unwrap();
+        let property = dom.float_property(ws, "AirDensity").unwrap();
         let base = air_density(&dom, 0.0);
-        assert!((base - SEA_LEVEL_AIR_DENSITY).abs() < 1e-6, "{base}");
+        assert!(base > 0.0, "{base}");
+        assert!((base - property).abs() < 1e-6, "{base} != {property}");
         assert_eq!(air_density(&dom, -100.0), base);
         let high = air_density(&dom, 100_000.0);
         assert!((high - base * 0.05).abs() < base * 1e-4, "{high}");
-        let ws = dom.get_service("Workspace").unwrap();
         dom.set_property_by_name(ws, "AirDensity", Value::Float32(0.002))
             .unwrap();
         assert!((air_density(&dom, 0.0) - 0.002).abs() < 1e-7);
         let zero = evaluate_part(&dom, part, Vec3::ZERO, Vec3::ZERO, CFrame::IDENTITY);
         assert_eq!(zero, FluidForce::default());
+    }
+
+    #[test]
+    fn sensor_outputs_follow_fluid_force_enablement() {
+        let (mut dom, part) = setup();
+        let sensor = dom.create_by_name("FluidForceSensor").unwrap();
+        dom.set_parent(sensor, Some(part)).unwrap();
+        dom.set_property_by_name(
+            part,
+            "AssemblyLinearVelocity",
+            Value::Vector3(Vector3(Vec3::new(10.0, 0.0, 0.0))),
+        )
+        .unwrap();
+        let manual = evaluate_part(
+            &dom,
+            part,
+            Vec3::new(10.0, 0.0, 0.0),
+            Vec3::ZERO,
+            CFrame::IDENTITY,
+        );
+        assert!(manual.force.x < 0.0, "{manual:?}");
+        assert_eq!(evaluate_parent(&dom, sensor), Some(FluidForce::default()));
+        let ws = dom.get_service("Workspace").unwrap();
+        dom.set_property_by_name(ws, "FluidForces", Value::Enum(1))
+            .unwrap();
+        let enabled = evaluate_parent(&dom, sensor).unwrap();
+        assert!(enabled.force.x < 0.0, "{enabled:?}");
+        dom.set_property_by_name(part, "EnableFluidForces", Value::Bool(false))
+            .unwrap();
+        assert_eq!(evaluate_parent(&dom, sensor), Some(FluidForce::default()));
     }
 
     #[test]
@@ -193,7 +246,7 @@ mod tests {
             Vec3::ZERO,
             CFrame::IDENTITY,
         );
-        let expected = -0.5 * SEA_LEVEL_AIR_DENSITY * DRAG_COEFFICIENT * 4.0 * 100.0;
+        let expected = -0.48;
         assert!((moving.force.x - expected).abs() < 1e-5, "{moving:?}");
         assert!(moving.force.y == 0.0 && moving.force.z == 0.0);
         assert!(moving.torque.length() < 1e-6);
@@ -206,11 +259,29 @@ mod tests {
             CFrame::IDENTITY,
         );
         assert!((moving.force.x / slower.force.x - 4.0).abs() < 1e-4);
-        // Turning the cube 45 degrees about Y pushes it sideways too.
         let turned = CFrame::angles(0.0, std::f32::consts::PI / 6.0, 0.0);
         let rotated = evaluate_part(&dom, part, Vec3::new(10.0, 0.0, 0.0), Vec3::ZERO, turned);
-        assert!(rotated.force.x < 0.0, "{rotated:?}");
-        assert!(rotated.force.z.abs() > 0.01, "{rotated:?}");
+        assert!(rotated.force.distance(moving.force) < 1e-5);
+    }
+
+    #[test]
+    fn box_translation_uses_local_face_areas_and_world_pressure_center() {
+        let (mut dom, part) = setup();
+        dom.set_property_by_name(
+            part,
+            "Size",
+            Value::Vector3(Vector3(Vec3::new(3.0, 5.0, 7.0))),
+        )
+        .unwrap();
+        let mut pose = CFrame::IDENTITY;
+        pose.position = Vec3::new(20.0, -5.0, 30.0);
+        let diagonal = evaluate_part(&dom, part, Vec3::new(2.0, -3.0, 6.0), Vec3::ZERO, pose);
+        assert!(diagonal.force.distance(Vec3::new(-0.588, 0.5292, -0.756)) < 1e-5);
+        assert_eq!(diagonal.center_of_pressure, pose.position);
+        pose.rotation = CFrame::angles(0.0, std::f32::consts::FRAC_PI_4, 0.0).rotation;
+        let rotated = evaluate_part(&dom, part, Vec3::X * 10.0, Vec3::ZERO, pose);
+        assert!(rotated.force.distance(Vec3::new(-3.0, 0.0, 1.2)) < 1e-5);
+        assert_eq!(rotated.torque, Vec3::ZERO);
     }
 
     #[test]
@@ -235,5 +306,102 @@ mod tests {
             CFrame::IDENTITY,
         );
         assert!(spinning.torque.y < 0.0, "{spinning:?}");
+    }
+
+    #[test]
+    fn measured_pure_spin_torque_matches_printed_studio_control() {
+        let (dom, part) = setup();
+        let spinning = evaluate_part(
+            &dom,
+            part,
+            Vec3::ZERO,
+            Vec3::new(0.0, 5.0, 0.0),
+            CFrame::IDENTITY,
+        );
+        assert!(spinning.force.length() < 1e-6, "{spinning:?}");
+        assert!((spinning.torque.x).abs() < 1e-6, "{spinning:?}");
+        assert!(
+            ((spinning.torque.y * 1000.0).round() / 1000.0 + 0.028).abs() < 1e-6,
+            "{spinning:?}"
+        );
+        assert!((spinning.torque.z).abs() < 1e-6, "{spinning:?}");
+        assert_eq!(spinning.center_of_pressure, Vec3::ZERO);
+    }
+
+    #[test]
+    fn measured_translation_controls_match_studio_to_four_decimals() {
+        let (mut dom, part) = setup();
+        let set_size = |dom: &mut Dom, size: Vec3| {
+            dom.set_property_by_name(part, "Size", Value::Vector3(Vector3(size)))
+                .unwrap();
+        };
+        let check = |dom: &Dom, velocity: Vec3, pose: CFrame, expected: Vec3| {
+            let result = evaluate_part(dom, part, velocity, Vec3::ZERO, pose);
+            assert!(
+                result.force.distance(expected) < 1e-4,
+                "{result:?} expected {expected:?}"
+            );
+            assert_eq!(result.torque, Vec3::ZERO);
+            assert_eq!(result.center_of_pressure, pose.position);
+        };
+        let yaw = |angle: f32| CFrame::angles(0.0, angle, 0.0);
+        set_size(&mut dom, Vec3::splat(2.0));
+        check(
+            &dom,
+            Vec3::X * 10.0,
+            CFrame::IDENTITY,
+            Vec3::new(-0.48, 0.0, 0.0),
+        );
+        check(
+            &dom,
+            Vec3::X * 5.0,
+            CFrame::IDENTITY,
+            Vec3::new(-0.12, 0.0, 0.0),
+        );
+        check(
+            &dom,
+            Vec3::X * -20.0,
+            CFrame::IDENTITY,
+            Vec3::new(1.92, 0.0, 0.0),
+        );
+        check(
+            &dom,
+            Vec3::new(6.0, 8.0, 0.0),
+            CFrame::IDENTITY,
+            Vec3::new(-0.288, -0.384, 0.0),
+        );
+        set_size(&mut dom, Vec3::new(6.0, 2.0, 2.0));
+        check(
+            &dom,
+            Vec3::Y * 10.0,
+            CFrame::IDENTITY,
+            Vec3::new(0.0, -1.44, 0.0),
+        );
+        set_size(&mut dom, Vec3::new(2.0, 4.0, 3.0));
+        check(
+            &dom,
+            Vec3::X * 10.0,
+            yaw(std::f32::consts::FRAC_PI_2),
+            Vec3::new(-0.96, 0.0, 0.0),
+        );
+        set_size(&mut dom, Vec3::new(3.0, 5.0, 7.0));
+        let mut pose = yaw(std::f32::consts::FRAC_PI_4);
+        pose.position = Vec3::new(20.0, -5.0, 30.0);
+        check(
+            &dom,
+            Vec3::new(3.0, 0.0, 4.0),
+            pose,
+            Vec3::new(-0.21, 0.0, -0.42),
+        );
+        check(&dom, Vec3::Y * 10.0, pose, Vec3::new(0.0, -2.52, 0.0));
+        check(&dom, Vec3::X * 10.0, pose, Vec3::new(-3.0, 0.0, 1.2));
+        let mut unrotated = CFrame::IDENTITY;
+        unrotated.position = pose.position;
+        check(
+            &dom,
+            Vec3::new(2.0, -3.0, 6.0),
+            unrotated,
+            Vec3::new(-0.588, 0.5292, -0.756),
+        );
     }
 }

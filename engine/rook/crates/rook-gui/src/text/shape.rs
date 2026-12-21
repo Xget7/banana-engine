@@ -75,7 +75,7 @@ impl Scale {
 pub(super) struct Hints {
     styles: Option<GlyphStyles>,
     instance: Option<HintingInstance>,
-    widths: FxHashMap<(u32, u32), (f32, f32)>,
+    widths: FxHashMap<(u32, u32), Option<f32>>,
 }
 
 impl Hints {
@@ -88,7 +88,7 @@ impl Hints {
         if self.widths.len() >= 16384 {
             self.widths.clear();
         }
-        let (hinted, nominal) = *self.widths.entry(key).or_insert_with(|| {
+        let hinted = *self.widths.entry(key).or_insert_with(|| {
             let font = face.font();
             let outlines = font.outline_glyphs();
             let size = Size::new(k * face.upm);
@@ -112,24 +112,15 @@ impl Hints {
                 .ok();
             }
             let id = glyph.id.into();
-            let nominal = font
-                .glyph_metrics(Size::unscaled(), LocationRef::default())
-                .advance_width(id)
-                .unwrap_or(raw);
-            let hinted = self
-                .instance
-                .as_ref()
-                .and_then(|hint| {
-                    outlines
-                        .get(id)?
-                        .draw(hint, &mut NullPen)
-                        .ok()?
-                        .advance_width
-                })
-                .unwrap_or(nominal * k);
-            (hinted, nominal)
+            self.instance.as_ref().and_then(|hint| {
+                outlines
+                    .get(id)?
+                    .draw(hint, &mut NullPen)
+                    .ok()?
+                    .advance_width
+            })
         });
-        (hinted + (raw - nominal) * k).round().max(0.0)
+        hinted.unwrap_or(raw * k).round().max(0.0)
     }
 }
 

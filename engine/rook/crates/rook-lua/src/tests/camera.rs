@@ -121,3 +121,154 @@ fn a_server_has_no_top_bar_inset() {
     .unwrap();
     assert_eq!(finish(&rt, 0), ["server true true"]);
 }
+
+fn pan_mode(source: &str, is_client: bool) -> Vec<String> {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = is_client;
+    let script = if is_client {
+        "Workspace.LocalScript"
+    } else {
+        "Workspace.Script"
+    };
+    rt.run_source(script, source, None).unwrap();
+    finish(&rt, 0)
+}
+
+#[test]
+fn set_camera_pan_mode_changes_nothing_on_either_side() {
+    let source = r#"
+        local cam = Instance.new("Camera")
+        cam.Parent = workspace
+        cam.CFrame = CFrame.new(1, 2, 3)
+        cam.Focus = CFrame.new(4, 5, 6)
+        cam.FieldOfView = 50
+        cam.CameraType = Enum.CameraType.Scriptable
+        local other = Instance.new("Camera")
+        other.CFrame = CFrame.new(7, 8, 9)
+        local changed = 0
+        cam.Changed:Connect(function() changed = changed + 1 end)
+        local function state(label)
+            print(label, cam.CFrame == CFrame.new(1, 2, 3), cam.Focus == CFrame.new(4, 5, 6), cam.FieldOfView, cam.CameraType == Enum.CameraType.Scriptable, cam.ViewportSize, cam.NearPlaneZ, cam.CameraSubject == nil, changed)
+        end
+        state("before")
+        print("returns", cam:SetCameraPanMode(), cam:SetCameraPanMode(nil), cam:SetCameraPanMode(Enum.CameraPanMode.Classic), cam:SetCameraPanMode(Enum.CameraPanMode.EdgeBump), cam:SetCameraPanMode(1), cam:SetCameraPanMode(Enum.CameraPanMode.Classic, "extra"))
+        state("after")
+        print("other", other.CFrame == CFrame.new(7, 8, 9))
+    "#;
+    let expected = [
+        "before true true 50 true 1, 1 -0.5 true 0",
+        "returns nil nil nil nil nil",
+        "after true true 50 true 1, 1 -0.5 true 0",
+        "other true",
+    ];
+    assert_eq!(pan_mode(source, false), expected);
+    assert_eq!(pan_mode(source, true), expected);
+}
+
+#[test]
+fn set_camera_pan_mode_rejects_values_that_are_not_the_enum() {
+    expect(
+        r#"
+        local cam = Instance.new("Camera")
+        local function bad(label, value)
+            local ok, err = pcall(function() cam:SetCameraPanMode(value) end)
+            print(label, ok, err)
+        end
+        bad("material", Enum.Material.Wood)
+        bad("number", 99)
+        bad("string", "NotAMode")
+        bad("table", {})
+        bad("bool", true)
+        "#,
+        0,
+        &[
+            "material false Unable to cast Material to CameraPanMode",
+            "number false Unable to cast double to CameraPanMode",
+            "string false Unable to cast string to CameraPanMode",
+            "table false Unable to cast Array to CameraPanMode",
+            "bool false Unable to cast bool to CameraPanMode",
+        ],
+    );
+}
+
+#[test]
+fn field_of_view_views_match_studio_on_a_detached_camera() {
+    expect(
+        r#"
+        local c = Instance.new("Camera")
+        local function show(label)
+            print(label, string.format("%.4f/%.4f/%.4f", c.FieldOfView, c.DiagonalFieldOfView, c.MaxAxisFieldOfView))
+        end
+        for _, a in {30, 45, 60, 70, 80, 90, 100, 120} do
+            c.FieldOfView = a
+            show("vertical" .. a)
+            c.DiagonalFieldOfView = a
+            show("diagonal" .. a)
+        end
+        "#,
+        0,
+        &[
+            "vertical30 30.0000/16.3429/30.0000",
+            "diagonal30 40.2078/30.0000/40.2078",
+            "vertical45 45.0000/37.8789/45.0000",
+            "diagonal45 48.9396/45.0000/48.9396",
+            "vertical60 60.0000/67.3801/60.0000",
+            "diagonal60 56.4969/60.0000/56.4969",
+            "vertical70 70.0000/88.8765/70.0000",
+            "diagonal70 61.2252/70.0000/61.2252",
+            "vertical80 80.0000/109.2400/80.0000",
+            "diagonal80 65.8644/80.0000/65.8644",
+            "vertical90 90.0000/126.8699/90.0000",
+            "diagonal90 70.5288/90.0000/70.5288",
+            "vertical100 100.0000/141.2114/100.0000",
+            "diagonal100 75.3313/100.0000/75.3313",
+            "vertical120 120.0000/161.0754/120.0000",
+            "diagonal120 85.8828/120.0000/85.8828",
+        ],
+    );
+}
+
+#[test]
+fn max_axis_field_of_view_writes_clamp_to_studio_limits() {
+    expect(
+        r#"
+        local c = Instance.new("Camera")
+        for _, a in {10, 30, 60, 90, 120, 140} do
+            c.MaxAxisFieldOfView = a
+            print(string.format("%.4f/%.4f/%.4f", c.FieldOfView, c.DiagonalFieldOfView, c.MaxAxisFieldOfView))
+        end
+        "#,
+        0,
+        &[
+            "10.0000/1.7541/10.0000",
+            "30.0000/16.3429/30.0000",
+            "60.0000/67.3801/60.0000",
+            "90.0000/126.8699/90.0000",
+            "120.0000/161.0754/120.0000",
+            "120.0000/161.0754/120.0000",
+        ],
+    );
+}
+
+#[test]
+fn field_of_view_mode_does_not_change_the_views() {
+    expect(
+        r#"
+        local c = Instance.new("Camera")
+        c.FieldOfView = 70
+        print(string.format("%.4f/%.4f", c.DiagonalFieldOfView, c.MaxAxisFieldOfView), c.FieldOfViewMode)
+        for _, mode in {Enum.FieldOfViewMode.Vertical, Enum.FieldOfViewMode.Diagonal, Enum.FieldOfViewMode.MaxAxis} do
+            c.FieldOfViewMode = mode
+            c.FieldOfView = 60
+            print(mode.Name, string.format("%.3f/%.3f/%.3f", c.FieldOfView, c.DiagonalFieldOfView, c.MaxAxisFieldOfView))
+        end
+        "#,
+        0,
+        &[
+            "88.8765/70.0000 Enum.FieldOfViewMode.Vertical",
+            "Vertical 60.000/67.380/60.000",
+            "Diagonal 60.000/67.380/60.000",
+            "MaxAxis 60.000/67.380/60.000",
+        ],
+    );
+}

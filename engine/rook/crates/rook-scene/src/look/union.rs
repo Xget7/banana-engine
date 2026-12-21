@@ -1,5 +1,5 @@
-//! What a union draws: its own geometry, from the asset its `AssetId`
-//! names, loaded and drawn through the same path as mesh files.
+//! What a union draws: its own geometry, from local MeshData when it
+//! decodes, or from the asset its `AssetId` names.
 
 use super::*;
 
@@ -27,18 +27,19 @@ impl SceneCache {
         size: Vec3,
         out: &mut PartInstance,
     ) -> Decals {
-        let url = content_url(dom, id, &["Content", "AssetId"]);
-        // Without an asset there's no geometry: Studio draws nothing (a
-        // union saved without `AssetId` or `MeshData`, observed).
-        if url.is_empty() {
-            out.transparency = 1.0;
-            return Decals::None;
-        }
-        // Like a new mesh file: nothing while it loads (Inference) and
-        // nothing if it fails (observed: an asset that isn't a union).
-        let FileDraw::Mesh(hash) = self.file(id, id, &url) else {
-            out.transparency = 1.0;
-            return Decals::None;
+        let hash = if let Some(hash) = self.use_local_mesh(dom, id) {
+            hash
+        } else {
+            let url = content_url(dom, id, &["Content", "AssetId"]);
+            if url.is_empty() {
+                out.transparency = 1.0;
+                return Decals::None;
+            }
+            let FileDraw::Mesh(hash) = self.file(id, id, &url) else {
+                out.transparency = 1.0;
+                return Decals::None;
+            };
+            hash
         };
         let initial = dom
             .vector3_property(id, "InitialSize")

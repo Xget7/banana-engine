@@ -283,3 +283,22 @@ fn a_set_owner_lasts_until_the_assembly_changes() {
     physics.forget_network_owner(player);
     assert_eq!(physics.network_setting(&dom, a), None, "its player left");
 }
+
+#[test]
+fn a_client_authority_simulates_only_local_and_explicitly_owned_parts() {
+    let mut dom = Dom::new();
+    floor(&mut dom);
+    let local = block(&mut dom, Vec3::new(0.0, 4.0, 0.0), false);
+    let replicated = block(&mut dom, Vec3::new(6.0, 4.0, 0.0), false);
+    let owned = block(&mut dom, Vec3::new(-6.0, 4.0, 0.0), false);
+    dom.instance_mut(replicated).unwrap().mark_replicated();
+    dom.instance_mut(owned).unwrap().mark_replicated();
+    let mut physics = Physics::with_authority(Authority::Client(vec![owned]));
+    run(&mut physics, &mut dom, 1.0);
+    assert!(position(&dom, local).y < 2.5);
+    assert_eq!(position(&dom, replicated).y, 4.0);
+    assert!(position(&dom, owned).y < 2.5);
+    assert!(physics.simulates(local));
+    assert!(!physics.simulates(replicated));
+    assert!(physics.simulates(owned));
+}

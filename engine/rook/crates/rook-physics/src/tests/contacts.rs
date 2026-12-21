@@ -521,3 +521,204 @@ fn landed_parts_rest_on_the_surface() {
     let depth = 1.5 - position(&dom, b).y;
     assert!(depth < 0.01, "rests {depth} deep");
 }
+
+#[test]
+fn collision_summaries_follow_contact_and_stop_after_separation_or_unsubscribe() {
+    let mut dom = Dom::new();
+    let floor = part(
+        &mut dom,
+        Vec3::new(100.0, 50.0, -20.0),
+        Vec3::new(20.0, 2.0, 20.0),
+        true,
+    );
+    let block = part(
+        &mut dom,
+        Vec3::new(100.0, 54.0, -20.0),
+        Vec3::splat(2.0),
+        false,
+    );
+    custom(&mut dom, floor, 0.7, 0.3, 0.0, 1.0, 1.0);
+    custom(&mut dom, block, 0.7, 0.3, 0.0, 1.0, 1.0);
+    let mut physics = Physics::new();
+    physics.subscribe_collision_summaries(floor);
+    physics.subscribe_collision_summaries(block);
+    let mut all = Vec::new();
+    let mut max_frame = 0;
+    for _ in 0..15 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        let frame = physics.take_collision_summaries();
+        max_frame = max_frame.max(frame.len());
+        all.extend(frame);
+    }
+    let floor_summary = all
+        .iter()
+        .find(|s| s.part0 == floor && s.part1 == block)
+        .copied()
+        .expect("floor summary");
+    let block_summary = all
+        .iter()
+        .find(|s| s.part0 == block && s.part1 == floor)
+        .copied()
+        .expect("block summary");
+    assert!(floor_summary.time > 0.0);
+    assert!((floor_summary.normal - Vec3::Y).length() < 1e-3);
+    assert!((block_summary.normal + Vec3::Y).length() < 1e-3);
+    assert!(
+        (floor_summary.point - Vec3::new(100.0, 51.0, -20.0)).length() < 0.5,
+        "{:?}",
+        floor_summary.point
+    );
+    assert!((block_summary.point - floor_summary.point).length() < 0.05);
+    assert!(floor_summary.area > 0.5, "{}", floor_summary.area);
+    assert!((floor_summary.area - block_summary.area).abs() < 0.05);
+    assert!((floor_summary.relative_velocity + block_summary.relative_velocity).length() < 0.05);
+    assert!(floor_summary.relative_velocity.dot(floor_summary.normal) < -0.5);
+    assert!(block_summary.relative_velocity.dot(block_summary.normal) < -0.5);
+    assert!(max_frame > 1, "one frame held {max_frame} summaries");
+
+    set(
+        &mut dom,
+        block,
+        "CFrame",
+        Value::CFrame(CFrame::from_position(Vec3::new(-100.0, 80.0, 80.0))),
+    );
+    let mut separated = Vec::new();
+    for _ in 0..4 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        separated.extend(physics.take_collision_summaries());
+    }
+    assert!(separated.is_empty(), "{separated:?}");
+
+    physics.unsubscribe_collision_summaries(floor);
+    physics.unsubscribe_collision_summaries(block);
+    set(
+        &mut dom,
+        block,
+        "CFrame",
+        Value::CFrame(CFrame::from_position(Vec3::new(100.0, 54.0, -20.0))),
+    );
+    let mut unsubscribed = Vec::new();
+    for _ in 0..15 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        unsubscribed.extend(physics.take_collision_summaries());
+    }
+    assert!(unsubscribed.is_empty(), "{unsubscribed:?}");
+}
+
+#[test]
+fn collision_summaries_skip_noncolliding_and_sleeping_pairs() {
+    let mut dom = Dom::new();
+    let pad = part(
+        &mut dom,
+        Vec3::new(-50.0, 20.0, 30.0),
+        Vec3::new(10.0, 1.0, 10.0),
+        true,
+    );
+    let ghost = part(
+        &mut dom,
+        Vec3::new(-50.0, 24.0, 30.0),
+        Vec3::splat(2.0),
+        false,
+    );
+    set(&mut dom, ghost, "CanCollide", Value::Bool(false));
+    let mut physics = Physics::new();
+    physics.subscribe_collision_summaries(pad);
+    physics.subscribe_collision_summaries(ghost);
+    let mut summaries = Vec::new();
+    for _ in 0..40 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        summaries.extend(physics.take_collision_summaries());
+    }
+    assert!(summaries.is_empty(), "{summaries:?}");
+
+    let mut dom = Dom::new();
+    let ground = floor(&mut dom);
+    let resting = block(&mut dom, Vec3::new(0.0, 1.5, 0.0), false);
+    let mut physics = Physics::new();
+    physics.subscribe_collision_summaries(ground);
+    physics.subscribe_collision_summaries(resting);
+    run(&mut physics, &mut dom, 2.0);
+    let before_sleep = physics.take_collision_summaries();
+    assert!(!before_sleep.is_empty());
+    assert_eq!(physics.awake_parts(), 0, "the block should be asleep");
+    let mut sleepy = Vec::new();
+    for _ in 0..30 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        sleepy.extend(physics.take_collision_summaries());
+    }
+    assert!(sleepy.is_empty(), "{sleepy:?}");
+}
+
+#[test]
+fn collision_summaries_include_terrain_contacts() {
+    use glam::IVec3;
+    use rook_terrain::{Grid, TerrainMaterial, Voxel};
+    use rook_types::BinaryString;
+
+    let mut grid = Grid::new();
+    for x in 17..=32 {
+        for z in -8..=7 {
+            grid.set(
+                IVec3::new(x, 10, z),
+                Voxel::new(TerrainMaterial::Grass, 255),
+            );
+        }
+    }
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let terrain = dom.create_by_name("Terrain").unwrap();
+    let bytes = Value::BinaryString(BinaryString::from(grid.encode()));
+    set(&mut dom, terrain, "SmoothGrid", bytes);
+    dom.set_parent(terrain, Some(ws)).unwrap();
+    let block = part(
+        &mut dom,
+        Vec3::new(102.0, 52.0, 2.0),
+        Vec3::new(2.0, 1.0, 2.0),
+        false,
+    );
+    let mut physics = Physics::new();
+    physics.subscribe_collision_summaries(terrain);
+    physics.subscribe_collision_summaries(block);
+    let mut all = Vec::new();
+    for _ in 0..90 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        all.extend(physics.take_collision_summaries());
+    }
+    assert!(
+        !all.is_empty(),
+        "no summaries; block at {:?}",
+        position(&dom, block)
+    );
+    let from_terrain = all
+        .iter()
+        .find(|s| s.part0 == terrain && s.part1 == block)
+        .copied()
+        .expect("terrain summary");
+    let from_block = all
+        .iter()
+        .find(|s| s.part0 == block && s.part1 == terrain)
+        .copied()
+        .expect("block summary");
+    assert!(from_terrain.normal.y > 0.9, "{:?}", from_terrain.normal);
+    assert!(from_block.normal.y < -0.9, "{:?}", from_block.normal);
+    assert!(from_terrain.point.y > 45.5 && from_terrain.point.y < 47.0);
+    let max_area = all
+        .iter()
+        .filter(|s| s.part0 == terrain && s.part1 == block)
+        .map(|s| s.area)
+        .fold(0.0, f32::max);
+    assert!(max_area > 0.1, "{max_area} from {all:?}");
+    assert!(position(&dom, block).y > 46.0);
+}

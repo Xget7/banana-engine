@@ -9,7 +9,7 @@ use rook_types::{Value, Vector2};
 
 /// Roblox's defaults for a player who never changed anything, from a
 /// fresh client's saved settings and creator-docs UserGameSettings.
-fn defaults() -> Vec<(&'static str, Value)> {
+pub(crate) fn defaults() -> Vec<(&'static str, Value)> {
     let item = |e: &str, name: &str| {
         let db = rook_reflection::database();
         let id = db.enum_by_name(e).expect("enum in the database").id;

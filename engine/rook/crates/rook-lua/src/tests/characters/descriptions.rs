@@ -47,6 +47,41 @@ fn emotes() {
 }
 
 #[test]
+fn emotes_sort_unique_asset_ids_and_preserve_equipped_slots() {
+    expect(
+        r#"
+        local d = Instance.new("HumanoidDescription")
+        d:SetEquippedEmotes({"Wave", "Missing", "Wave"})
+        d.EmotesChanged:Connect(function(owned)
+            print("changed", table.concat(owned.Wave, ","))
+        end)
+        d:AddEmote("Wave", 40)
+        d:AddEmote("Wave", 10)
+        d:AddEmote("Wave", 10)
+        d:AddEmote("Wave", -1)
+        d:SetEmotes({Wave = {100, 5, 100, 40, 0, 5}})
+        local clone = d:Clone()
+        print("owned", table.concat(clone:GetEmotes().Wave, ","))
+        for _, entry in clone:GetEquippedEmotes() do
+            print("slot", entry.Slot, entry.Name)
+        end
+        "#,
+        0,
+        &[
+            "changed 40",
+            "changed 10,40",
+            "changed 10,40",
+            "changed -1,10,40",
+            "changed 0,5,40,100",
+            "owned 0,5,40,100",
+            "slot 1 Wave",
+            "slot 2 Missing",
+            "slot 3 Wave",
+        ],
+    );
+}
+
+#[test]
 fn accessories_list_round_trip_layered_and_rigid_separately() {
     expect(
         r#"

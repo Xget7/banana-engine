@@ -51,9 +51,9 @@ A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws 
   `MeshContent` may be an `EditableMesh` object, an opaque mesh snapshot
   or non-empty URI content; an image, empty content or non-`Content`
   argument fails.
-  `CollisionFidelity` reads through Rook's saved-geometry rule, so a new
-  MeshPart without saved collision geometry reads `Box` regardless of the
-  requested value; the option is still stored.
+  Object-backed meshes read the stored collision option.
+  Other meshes
+  retain the saved-geometry rule.
   The MeshPart does not draw an `EditableMesh` or take its collision shape
   yet.
 - `CreateDecalAsync(content)` accepts the dictionary keys
@@ -67,7 +67,7 @@ A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws 
   updates incrementally as that `EditableImage` changes; the other map
   properties are stored but not drawn yet.
 - `ComposeDecalAsync(decal, layers)` validates up to 8 layer tables, a
-  mandatory non-empty `ColorMap` in each layer, optional
+  mandatory URI `ColorMap` in each layer, optional URI
   `RoughnessMap`, `MetalnessMap`, `NormalMap`, `EmissiveMap` contents and
   optional `UVScale`/`UVOffset` vectors, then clears the decal's map
   properties.
@@ -141,3 +141,15 @@ empty meshes, `ComposeDecalAsync` pixel output, Decal, ImageLabel,
 ImageButton and SurfaceAppearance draw behavior in Studio, GUI image
 filtering and tinting, MeshPart geometry/size from an EditableMesh, opaque
 content format, and every web-backed method's online behavior.
+
+## Local asset readback, 2026-12-20
+
+Two server and client runs in Studio 0.751.0.7511598 returned `Default`
+for an object-backed triangle mesh without options and `Hull` when requested.
+An object-backed `ColorMap` failed URI validation during composition.
+The local implementation applies the same validation to optional maps.
+Only the required map rejection was observed in Studio.
+The evidence in
+`out/relay-coverage/world-batches/repair-assets-go` in Banana Harness
+covers metadata and validation.
+No collision hull was generated or tested.

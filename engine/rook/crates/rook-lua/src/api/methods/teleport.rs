@@ -10,7 +10,7 @@ use std::ffi::c_void;
 use mlua::{Lua, Table, Value as LuaValue};
 use rook_dom::InstanceId;
 
-use crate::api::instance::key_of;
+use crate::api::instance::{LuaInstance, key_of};
 use crate::api::methods::{RawMethod, nil};
 use crate::runtime::ctx::args::{Args, type_name};
 use crate::runtime::ctx::convert::datatype_value;
@@ -68,16 +68,20 @@ fn cast(e: &mlua::Error) -> ScriptError {
 fn get_teleport_data(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let all = options_table(lua).map_err(|e| cast(&e))?;
     let stored: LuaValue = all.raw_get(key_of(this)).map_err(|e| cast(&e))?;
-    let copy = teleport_value(lua, &stored, &mut CopyBudget::default())?;
+    let copy = local_value(lua, &stored, &mut CopyBudget::default())?;
     Outcome::ret(lua, copy)
 }
 
 /// SetTeleportData keeps a copy of the value, so later changes to the
-/// table a script passed don't reach it. Data crossing a teleport is
-/// serialized, and what GetTeleportData hands back is copied too, so one
-/// instance's data can't be reached from another.
+/// table a script passed don't reach it (measured in Studio, 2026-12-20).
+/// The argument is required: an explicit nil is `Argument 1 missing or nil`
+/// and keeps the data already stored. What GetTeleportData hands back is
+/// copied too, so one instance's data can't be reached from another.
 fn set_teleport_data(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let copy = teleport_value(lua, a.get(0), &mut CopyBudget::default())?;
+    if matches!(a.get(0), LuaValue::Nil) {
+        return Err(a.missing(0));
+    }
+    let copy = local_value(lua, a.get(0), &mut CopyBudget::default())?;
     let all = options_table(lua).map_err(|e| cast(&e))?;
     all.raw_set(key_of(this), copy).map_err(|e| cast(&e))?;
     Outcome::ret(lua, ())
@@ -131,11 +135,37 @@ struct CopyBudget {
     bytes: usize,
 }
 
-/// What teleport data may hold (creator-docs TeleportOptions:SetTeleportData,
-/// "Allowed data types"): primitives, value types, Enum items, and tables
-/// without mixed keys holding only those. Instances and other engine state,
-/// functions and threads can't cross a server boundary.
+/// Which table keys a copy accepts.
+#[derive(Clone, Copy, PartialEq)]
+enum Keys {
+    Local,
+    /// Array or dictionary keys, not both: what crosses a teleport.
+    Unmixed,
+}
+
+/// What teleport data may hold to cross a server boundary (creator-docs
+/// TeleportOptions:SetTeleportData, "Allowed data types"): primitives, value
+/// types, Enum items, and tables without mixed keys holding only those.
+/// Instances and other engine state, functions and threads can't cross.
 fn teleport_value(lua: &Lua, value: &LuaValue, within: &mut CopyBudget) -> ApiResult<LuaValue> {
+    copied_value(lua, value, within, Keys::Unmixed)
+}
+
+/// What a local TeleportOptions keeps: any Variant a script passes, with
+/// mixed-key tables keeping only their array keys. Studio (2026-12-20)
+/// accepted functions and Instances and dropped named fields from mixed
+/// tables. Copies stay bounded and cyclic data is still refused. What a
+/// teleport would carry is the narrower teleport_value set.
+fn local_value(lua: &Lua, value: &LuaValue, within: &mut CopyBudget) -> ApiResult<LuaValue> {
+    copied_value(lua, value, within, Keys::Local)
+}
+
+fn copied_value(
+    lua: &Lua,
+    value: &LuaValue,
+    within: &mut CopyBudget,
+    keys: Keys,
+) -> ApiResult<LuaValue> {
     Ok(match value {
         LuaValue::Nil
         | LuaValue::Boolean(_)
@@ -150,14 +180,18 @@ fn teleport_value(lua: &Lua, value: &LuaValue, within: &mut CopyBudget) -> ApiRe
             LuaValue::Buffer(lua.create_buffer(buffer.to_vec()).map_err(|e| cast(&e))?)
         }
         LuaValue::Vector(vector) => LuaValue::Vector(*vector),
+        LuaValue::Function(_) if keys == Keys::Local => value.clone(),
         LuaValue::UserData(ud) => {
-            if ud.is::<LEnumItem>() || datatype_value(ud).is_some() {
+            if ud.is::<LEnumItem>()
+                || datatype_value(ud).is_some()
+                || (keys == Keys::Local && ud.is::<LuaInstance>())
+            {
                 value.clone()
             } else {
                 return Err(unsupported(value));
             }
         }
-        LuaValue::Table(table) => LuaValue::Table(teleport_table(lua, table, within)?),
+        LuaValue::Table(table) => LuaValue::Table(copied_table(lua, table, within, keys)?),
         _ => return Err(unsupported(value)),
     })
 }
@@ -166,7 +200,7 @@ fn unsupported(value: &LuaValue) -> ScriptError {
     ScriptError(format!("Teleport data cannot contain {}", type_name(value)))
 }
 
-fn teleport_table(lua: &Lua, table: &Table, within: &mut CopyBudget) -> ApiResult<Table> {
+fn copied_table(lua: &Lua, table: &Table, within: &mut CopyBudget, keys: Keys) -> ApiResult<Table> {
     let address = table.to_pointer();
     if within.ancestors.contains(&address) {
         return Err(ScriptError("Teleport data cannot contain itself".into()));
@@ -177,6 +211,7 @@ fn teleport_table(lua: &Lua, table: &Table, within: &mut CopyBudget) -> ApiResul
     within.ancestors.push(address);
     let copy = lua.create_table().map_err(|e| cast(&e))?;
     let (mut array, mut dictionary) = (false, false);
+    let mut pairs = Vec::new();
     for pair in table.clone().pairs::<LuaValue, LuaValue>() {
         within.entries += 1;
         if within.entries > 65_536 {
@@ -187,12 +222,38 @@ fn teleport_table(lua: &Lua, table: &Table, within: &mut CopyBudget) -> ApiResul
             LuaValue::Integer(_) | LuaValue::Number(_) => array = true,
             _ => dictionary = true,
         }
-        let key = teleport_value(lua, &key, within)?;
-        let value = teleport_value(lua, &value, within)?;
+        pairs.push((key, value));
+    }
+    if keys == Keys::Local && !table.raw_get::<LuaValue>(1).map_err(|e| cast(&e))?.is_nil() {
+        for index in 1..=pairs.len() {
+            let value = table.raw_get::<LuaValue>(index).map_err(|e| cast(&e))?;
+            if value.is_nil() {
+                break;
+            }
+            let value = copied_value(lua, &value, within, keys)?;
+            copy.raw_set(index, value).map_err(|e| cast(&e))?;
+        }
+        within.ancestors.pop();
+        return Ok(copy);
+    }
+    for (key, value) in pairs {
+        let key =
+            if keys == Keys::Local {
+                LuaValue::String(lua.coerce_string(key).map_err(|e| cast(&e))?.ok_or_else(
+                    || {
+                        ScriptError(
+                            "Teleport data dictionary keys must be strings or numbers".into(),
+                        )
+                    },
+                )?)
+            } else {
+                copied_value(lua, &key, within, keys)?
+            };
+        let value = copied_value(lua, &value, within, keys)?;
         copy.raw_set(key, value).map_err(|e| cast(&e))?;
     }
     within.ancestors.pop();
-    if array && dictionary {
+    if keys == Keys::Unmixed && array && dictionary {
         return Err(ScriptError(
             "Teleport data tables cannot mix array and dictionary keys".into(),
         ));

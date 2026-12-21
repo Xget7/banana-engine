@@ -196,8 +196,8 @@ fn server_only(lua: &Lua, method: &str) -> ApiResult<()> {
 /// empty; with a users endpoint it asks
 /// `GET /v1/users/{id}/profile-configuration`.
 pub(super) fn profile_configuration(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    server_only(lua, "GetProfileConfigurationFromUserIdAsync")?;
     let user = a.number(0)? as i64;
+    server_only(lua, "GetProfileConfigurationFromUserIdAsync")?;
     let Some(url) = web::url(
         lua,
         "users",

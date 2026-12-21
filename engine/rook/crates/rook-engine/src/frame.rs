@@ -188,12 +188,14 @@ impl DataModel {
         let requests = self.runtime.take_content_requests();
         let mut results = self.runtime.take_content_answers();
         let assets = self.runtime.take_asset_requests();
+        let versions = self.runtime.take_asset_version_requests();
         let fonts = self.runtime.world_mut().gui.take_font_requests();
         let content = &mut self.content;
         let mut sounds_done = Vec::new();
         if requests.is_empty()
             && results.is_empty()
             && assets.is_empty()
+            && versions.is_empty()
             && sound_files.is_empty()
             && fonts.is_empty()
             && content.tickets.is_empty()
@@ -223,6 +225,16 @@ impl DataModel {
             match u64::try_from(id).ok().filter(|&id| id > 0) {
                 Some(id) => {
                     let r = rook_content::ContentRef::Asset { id, version: None };
+                    let ticket = loader.request_as(r, rook_content::Want::Model);
+                    content.assets.insert(ticket, request);
+                }
+                None => assets_done.push((request, Err(rook_content::FailureKind::NotFound))),
+            }
+        }
+        for (request, id) in versions {
+            match u64::try_from(id).ok().filter(|&id| id > 0) {
+                Some(id) => {
+                    let r = rook_content::ContentRef::AssetVersion(id);
                     let ticket = loader.request_as(r, rook_content::Want::Model);
                     content.assets.insert(ticket, request);
                 }

@@ -320,6 +320,10 @@ pub struct World {
     pub(crate) marker_curves: crate::api::methods::animation::marker_curve::MarkerCurves,
     /// RotationCurve keys, by instance.
     pub(crate) rotation_curves: crate::api::methods::animation::rotation_curve::RotationCurves,
+    /// ValueCurve keys, by instance.
+    pub(crate) value_curves: crate::api::methods::animation::value_curve::ValueCurves,
+    pub(crate) composite_value_curves:
+        crate::api::methods::animation::composite_value_curve::CompositeValueCurves,
     /// Threads waiting for an invoke's reply, by call id.
     pub(crate) pending_calls: FxHashMap<u64, Thread>,
     pub(crate) next_call: u64,
@@ -474,6 +478,9 @@ pub struct World {
     /// Nonce counter for `NetworkServer:EncryptStringForPlayerId`.
     pub session_nonce: u64,
     pub join_data: FxHashMap<InstanceId, Table>,
+    pub(crate) player_focus: crate::api::methods::characters::Focuses,
+    /// Terrain material slots a script configured, by Terrain.
+    pub(crate) material_slots: crate::api::methods::terrain::MaterialSlots,
     pub(crate) stats: crate::api::methods::core::stats::Stats,
 }
 
@@ -493,6 +500,11 @@ impl World {
         dom.track_class(spawn_class());
         let custom_events = crate::api::methods::instances::custom_events::tracked(&mut dom);
         let procedural_models = crate::api::methods::procedural_models::tracked(&mut dom);
+        let composite_value_curves =
+            crate::api::methods::animation::composite_value_curve::CompositeValueCurves::loaded(
+                &dom,
+            );
+        let float_curves = crate::api::methods::animation::float_curve::FloatCurves::loaded(&dom);
         let wiring = crate::audio_api::wiring_now(&dom);
         Self {
             dom,
@@ -517,9 +529,11 @@ impl World {
             layout_sorts: Default::default(),
             dialogs: Default::default(),
             paths: Default::default(),
-            float_curves: Default::default(),
+            float_curves,
             marker_curves: Default::default(),
             rotation_curves: Default::default(),
+            value_curves: Default::default(),
+            composite_value_curves,
             pending_calls: FxHashMap::default(),
             next_call: 0,
             resume_epoch: 0,
@@ -590,6 +604,8 @@ impl World {
             session_key: None,
             session_nonce: 0,
             join_data: FxHashMap::default(),
+            player_focus: Default::default(),
+            material_slots: Default::default(),
             stats: Default::default(),
         }
     }
@@ -707,6 +723,8 @@ impl World {
         self.float_curves.forget(id);
         self.marker_curves.forget(id);
         self.rotation_curves.forget(id);
+        self.value_curves.forget(id);
+        self.composite_value_curves.forget(id);
         for dialog in self.dialogs.forget(id) {
             if dialog != id && self.dom.get(dialog).is_some() && !self.dom.is_destroyed(dialog) {
                 let _ =
@@ -733,6 +751,8 @@ impl World {
         });
         self.kick_requests.retain(|r| r.player != id);
         self.join_data.remove(&id);
+        self.player_focus.forget(id);
+        self.material_slots.forget(id);
     }
 
     /// The roll `camera` is drawn with (`Camera:SetRoll`), in radians.

@@ -49,16 +49,24 @@ pub(super) fn build(w: &mut World, rig_type: RigType) -> Result<InstanceId, DomE
 /// StarterPlayer), else the rig the game's avatar setting picks (the
 /// player's own with PlayerChoice) dressed in the player's look.
 pub(super) fn body(w: &mut World, player: InstanceId) -> Result<InstanceId, DomError> {
+    let avatar = w.avatars.get(&player).cloned().unwrap_or_default();
+    body_with(w, player, &avatar)
+}
+
+pub(super) fn body_with(
+    w: &mut World,
+    player: InstanceId,
+    avatar: &Avatar,
+) -> Result<InstanceId, DomError> {
     let starter = w
         .dom
         .find_service("StarterPlayer")
         .and_then(|sp| w.dom.find_first_child(sp, "StarterCharacter", false))
         .filter(|&c| w.dom.is_a(c, "Model"));
-    let avatar = w.avatars.get(&player).cloned().unwrap_or_default();
     let model = match starter.and_then(|c| w.dom.clone_instance(c)) {
         Some(model) => model,
         None => {
-            let rig = rig_type(&w.dom, &avatar);
+            let rig = rig_type(&w.dom, avatar);
             let built = match (rig, w.rigs.clone()) {
                 (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
                 _ => None,
@@ -68,7 +76,7 @@ pub(super) fn body(w: &mut World, player: InstanceId) -> Result<InstanceId, DomE
                 // Without the R15 file the body is R6, which needs no file.
                 None => r6(&mut w.dom)?,
             };
-            appearance::dress(&mut w.dom, model, &avatar)?;
+            appearance::dress(&mut w.dom, model, avatar)?;
             model
         }
     };

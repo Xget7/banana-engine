@@ -3,7 +3,7 @@
 //! Roblox's classic default look, and HumanoidDescriptions: body colors,
 //! scales, and the assets worn (docs/behavior/characters/looks.md).
 
-use mlua::{Lua, MultiValue};
+use mlua::{Lua, MultiValue, Thread};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Color3, Value, Vector3};
 use serde_json::Value as Json;
@@ -17,6 +17,7 @@ use crate::api::methods::web::requests::{self as web, WebRequest};
 use crate::api::methods::{mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::world::World;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Avatar {
@@ -236,6 +237,142 @@ pub(crate) fn request(lua: &Lua, player: InstanceId) -> bool {
     true
 }
 
+/// Classes `Player:ClearCharacterAppearance` takes off the character
+/// (creator-docs Player:ClearCharacterAppearance; its example also has
+/// the ShirtGraphic a T-shirt wears).
+const CLEARED_APPEARANCE: [&str; 6] = [
+    "Accessory",
+    "Shirt",
+    "Pants",
+    "CharacterMesh",
+    "BodyColors",
+    "ShirtGraphic",
+];
+
+/// `Player:ClearCharacterAppearance()`: removes worn appearance from the
+/// player's character, leaving body part colors and the face; a player
+/// without a character does nothing (creator-docs). A legacy T-Shirt Decal
+/// named Shirt Graphic on the torso is taken off too (Inference: the page
+/// mentions a torso Decal; the example removes a ShirtGraphic instance).
+pub(super) fn clear_character_appearance(
+    lua: &Lua,
+    this: InstanceId,
+    _: &Args,
+) -> ApiResult<Outcome> {
+    mutate(lua, |w| {
+        let Some(character) = w.dom.ref_property(this, "Character") else {
+            return Ok(());
+        };
+        if w.dom.is_destroyed(character) {
+            return Ok(());
+        }
+        let mut destroyed = Vec::new();
+        for child in w.dom.children(character).to_vec() {
+            let class = w.dom.class_name(child).to_owned();
+            if CLEARED_APPEARANCE.contains(&class.as_str()) {
+                w.dom.destroy(child)?;
+                destroyed.push(child);
+                continue;
+            }
+            let torso = w.dom.is_a(child, "BasePart")
+                && matches!(w.dom.name(child), "Torso" | "UpperTorso" | "LowerTorso");
+            if torso {
+                for decal in w.dom.children(child).to_vec() {
+                    let legacy = w.dom.is_a(decal, "Decal")
+                        && (w.dom.name(decal).eq_ignore_ascii_case("Shirt Graphic")
+                            || w.dom.name(decal).eq_ignore_ascii_case("ShirtGraphic"));
+                    if legacy {
+                        w.dom.destroy(decal)?;
+                        destroyed.push(decal);
+                    }
+                }
+            }
+        }
+        if let Some(worn) = w.looks.put_on.get_mut(&character) {
+            worn.retain(|&(_, _, instance)| !destroyed.contains(&instance));
+        }
+        w.looks
+            .applied_children
+            .retain(|_, instance| !destroyed.contains(instance));
+        Ok(())
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// `Player:ClearCachedAvatarAppearance()`: forgets the look fetched for
+/// this player so the next character load asks the avatar API again
+/// (creator-docs); the character on screen is left as it is.
+pub(super) fn clear_cached_avatar_appearance(
+    lua: &Lua,
+    this: InstanceId,
+    _: &Args,
+) -> ApiResult<Outcome> {
+    with_world(lua, |w| {
+        if !w.dom.is_destroyed(this) && w.dom.parent(this).is_some() {
+            w.avatars.remove(&this);
+        }
+    });
+    Outcome::ret(lua, ())
+}
+
+/// `Player:LoadCharacter`/`LoadCharacterAsync` for a player with no cached
+/// look asks the avatar API for the look before spawning: with a request
+/// sent it returns that call's outcome, and the spawn resumes the calling
+/// thread after the answer; `None` means spawn at once (a cached look,
+/// appearance loading off, or no avatar endpoint).
+pub(super) fn fetch_for_load(lua: &Lua, player: InstanceId) -> ApiResult<Option<Outcome>> {
+    let cached = with_world(lua, |w| w.avatars.contains_key(&player));
+    if cached {
+        return Ok(None);
+    }
+    let (allowed, user) = with_world(lua, |w| {
+        let appearance = worn::id_property(&w.dom, player, "CharacterAppearanceId");
+        let allowed = !w.dom.is_destroyed(player)
+            && w.dom.parent(player).is_some()
+            && w.dom.bool_property(player, "CanLoadCharacterAppearance") != Some(false);
+        (
+            allowed,
+            if appearance > 0 {
+                appearance
+            } else {
+                worn::id_property(&w.dom, player, "UserId")
+            },
+        )
+    });
+    if !allowed {
+        return Ok(None);
+    }
+    let Some(url) = web::url(lua, "avatar", &format!("/v1/users/{user}/avatar")) else {
+        return Ok(None);
+    };
+    with_world(lua, |w| w.avatars_pending.insert(player));
+    let outcome = web::call(
+        lua,
+        WebRequest::get(url),
+        Box::new(move |lua, answer| {
+            let avatar = web::json(answer).map(|j| from_json(&j));
+            let alive = with_world(lua, |w| {
+                w.avatars_pending.remove(&player);
+                if w.dom.is_destroyed(player) || w.dom.parent(player).is_none() {
+                    return false;
+                }
+                match avatar {
+                    Ok(avatar) => {
+                        w.avatars.insert(player, avatar);
+                    }
+                    Err(e) => tracing::warn!("avatar of user {user}: {e}"),
+                }
+                true
+            });
+            if alive {
+                super::spawn_character(lua, player).map_err(|e| e.0)?;
+            }
+            Ok(MultiValue::new())
+        }),
+    )?;
+    Ok(Some(outcome))
+}
+
 /// Paint a new body, scale it and give its Humanoid a HumanoidDescription
 /// of `avatar`, as Roblox's own spawning does (observed: Studio's
 /// characters carry Body Colors and the description they were built from).
@@ -258,6 +395,119 @@ pub(super) fn dress(dom: &mut Dom, model: InstanceId, avatar: &Avatar) -> Result
     let description = dom.create_by_name("HumanoidDescription")?;
     write_description(dom, description, avatar)?;
     dom.set_parent(description, Some(humanoid))
+}
+
+pub(super) fn apply_spawn_description(
+    w: &mut World,
+    model: InstanceId,
+    description: InstanceId,
+    avatar: &Avatar,
+) -> Result<(), DomError> {
+    let Some(humanoid) = w.dom.find_first_child_of_class(model, "Humanoid") else {
+        return Ok(());
+    };
+    let current = w
+        .dom
+        .find_first_child_of_class(humanoid, "HumanoidDescription");
+    let from = current.map_or(Scales::UNSCALED, |d| read_description(&w.dom, d).scales);
+    paint(&mut w.dom, model, &avatar.colors)?;
+    if let Some(colors) = w.dom.find_first_child_of_class(model, "BodyColors") {
+        for (i, c) in avatar.colors.iter().enumerate() {
+            w.dom.set_property_by_name(
+                colors,
+                &format!("{}3", DESCRIPTION_COLORS[i]),
+                Value::Color3(*c),
+            )?;
+        }
+    } else {
+        let colors = w.dom.create_by_name("BodyColors")?;
+        w.dom.set_name(colors, "Body Colors".into())?;
+        for (i, c) in avatar.colors.iter().enumerate() {
+            w.dom.set_property_by_name(
+                colors,
+                &format!("{}3", DESCRIPTION_COLORS[i]),
+                Value::Color3(*c),
+            )?;
+        }
+        w.dom.set_parent(colors, Some(model))?;
+    }
+    scale(&mut w.dom, model, from, avatar.scales)?;
+    if let Some(old) = current {
+        description_parts::clear(&mut w.dom, &mut w.looks.applied_children, old)?;
+        w.dom.destroy(old)?;
+    }
+    if let Some(copy) = w.dom.clone_instance(description) {
+        w.dom.set_parent(copy, Some(humanoid))?;
+        let applied = description_parts::apply_children(&mut w.dom, copy, model)?;
+        for (child, instance) in applied {
+            w.looks.applied_children.insert(child, instance);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn warn_duplicate_description_assets(w: &mut World, description: InstanceId) {
+    let (name, duplicate_costume, duplicate_body) = {
+        let dom = &w.dom;
+        let mut costume = Vec::new();
+        let mut body = Vec::new();
+        let mut duplicate_costume = false;
+        let mut duplicate_body = false;
+        for (property, ..) in worn::ACCESSORY_SLOTS {
+            let raw = dom
+                .string_property(description, property)
+                .unwrap_or_default();
+            for id in raw
+                .split(',')
+                .filter_map(|part| part.trim().parse::<i64>().ok())
+                .filter(|&id| id > 0)
+            {
+                if costume.contains(&id) {
+                    duplicate_costume = true;
+                } else {
+                    costume.push(id);
+                }
+            }
+        }
+        for (i, (property, _)) in worn::SINGLE_SLOTS.iter().enumerate() {
+            let id = worn::id_property(dom, description, property);
+            if id <= 0 {
+                continue;
+            }
+            if i >= 4 {
+                if body.contains(&id) {
+                    duplicate_body = true;
+                } else {
+                    body.push(id);
+                }
+            } else if costume.contains(&id) {
+                duplicate_costume = true;
+            } else {
+                costume.push(id);
+            }
+        }
+        (
+            dom.name(description).to_owned(),
+            duplicate_costume,
+            duplicate_body,
+        )
+    };
+    if duplicate_costume && duplicate_body {
+        w.push_log(
+            crate::MessageType::Warning,
+            format!("{name} has duplicate costume assets and body parts"),
+        );
+    } else if duplicate_costume {
+        w.push_log(
+            crate::MessageType::Warning,
+            format!("{name} has duplicate costume assets"),
+        );
+    } else if duplicate_body {
+        w.push_log(
+            crate::MessageType::Warning,
+            format!("{name} has duplicate body parts"),
+        );
+    }
 }
 
 fn paint(dom: &mut Dom, model: InstanceId, colors: &[Color3; 6]) -> Result<(), DomError> {
@@ -607,6 +857,16 @@ pub(super) fn wear(lua: &Lua, player: InstanceId, character: InstanceId) {
     if let Some(assets) = assets {
         dressing::start(lua, character, Some(player), assets, None);
     }
+}
+
+pub(super) fn wear_description(
+    lua: &Lua,
+    player: InstanceId,
+    character: InstanceId,
+    avatar: &Avatar,
+    thread: Option<Thread>,
+) -> bool {
+    dressing::start(lua, character, Some(player), avatar.worn.assets(), thread)
 }
 
 /// `Player:HasAppearanceLoaded()`: whether its character's look is all on

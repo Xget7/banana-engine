@@ -3,6 +3,7 @@
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
+use rook_reflection::members::Security;
 use rook_types::Value;
 
 use super::{RawMethod, mutate};
@@ -22,6 +23,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("UserGameSettings", "SetCameraYInvertVisible") => camera_y_invert_visible,
         ("UserGameSettings", "SetGamepadCameraSensitivityVisible") => gamepad_sensitivity_visible,
         ("UserGameSettings", "SetOnboardingCompleted") => set_onboarding_completed,
+        ("UserSettings", "Reset") => reset,
         ("GuiService", "ToggleFullscreen") => toggle_fullscreen,
         ("SoundService", "GetOutputDevices") => get_output_devices,
         ("SoundService", "SetOutputDevice") => set_output_device,
@@ -79,6 +81,48 @@ fn set_onboarding_completed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
         done.push(id);
         w.dom
             .set_property_by_name(this, "OnboardingsCompleted", Value::String(done.join(",")))
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// `UserSettings:Reset()`: every saved setting back to Roblox's default.
+/// The settings properties are RobloxScriptSecurity, so a game script is
+/// denied before anything changes, as creator-docs say a LocalScript fails.
+fn reset(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let core = crate::api::scripts::caller_is_core(lua);
+    let settings = rook_reflection::members()
+        .classes
+        .get("UserGameSettings")
+        .expect("UserGameSettings in the member list");
+    for (name, _) in crate::user_settings::defaults() {
+        let security = settings
+            .property_security
+            .get(name)
+            .map_or(Security::None, |s| s[1]);
+        let allowed = if core {
+            !matches!(
+                security,
+                Security::RobloxSecurity | Security::NotAccessibleSecurity
+            )
+        } else {
+            security == Security::None
+        };
+        if !allowed {
+            return Err(ScriptError(format!(
+                "The current thread cannot call 'Reset' (lacking capability {})",
+                security.capability()
+            )));
+        }
+    }
+    mutate(lua, |w| {
+        let game = match crate::user_settings::game_settings(&w.dom, this) {
+            Some(game) => game,
+            None => crate::user_settings::complete(&mut w.dom, this),
+        };
+        for (name, value) in crate::user_settings::defaults() {
+            w.dom.set_property_by_name(game, name, value)?;
+        }
+        Ok(())
     })?;
     Outcome::ret(lua, ())
 }

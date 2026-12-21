@@ -199,6 +199,11 @@ end
 
 -- Server: everyone may chat in the default channels.
 function api.playerAdded(player)
+	for _, channel in ipairs(chat:GetDescendants()) do
+		if channel:IsA("TextChannel") and channel.AddPlayersOnJoin then
+			api.addUserAsync(channel, player.UserId)
+		end
+	end
 	local folder = chat:FindFirstChild("TextChannels")
 	if not folder then
 		return

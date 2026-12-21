@@ -227,11 +227,13 @@ pub(super) fn get_spectrum(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<O
 /// documented).
 const MAX_WAVEFORM_SAMPLES: usize = 1_000_000;
 
-/// `AudioPlayer:GetWaveformAsync(timeRange, samples)`: `samples` values in
-/// -1 to 1 from the loaded asset's waveform over `timeRange`, or an empty
-/// table when it isn't loaded or the range misses it (creator-docs;
-/// `AudioPlayer`, `docs/behavior/audio/audio-api.md`). The waveform is
-/// read at once from the engine's loaded audio.
+/// `AudioPlayer:GetWaveformAsync(timeRange, samples)` and
+/// `AudioTextToSpeech:GetWaveformAsync(timeRange, samples)`: `samples`
+/// values in -1 to 1 from the loaded asset's waveform over `timeRange`, or
+/// an empty table when it isn't loaded or the range misses it
+/// (creator-docs; `docs/behavior/audio/audio-api.md`). The waveform is
+/// read at once from the engine's loaded audio; text-to-speech audio is
+/// never generated in Rook, so its table is always empty.
 pub(super) fn get_waveform(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let range = a
         .userdata::<crate::types::LNumberRange>(0, "NumberRange")?
@@ -253,6 +255,97 @@ pub(super) fn get_waveform(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         lua,
         lua.create_sequence_from(values.into_iter().map(f64::from))?,
     )
+}
+
+/// `AudioTextToSpeech:LoadAsync`: generating speech needs Roblox's
+/// service, which Rook has no part of, so generation cannot complete and
+/// this returns `Enum.AssetFetchStatus.Failure` (creator-docs: Failure
+/// when generation could not be completed). Nothing is synthesized and no
+/// remote service is used.
+pub(super) fn tts_load(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let status = crate::types::enums::named_item(lua, "AssetFetchStatus", "Failure")?;
+    Outcome::ret(lua, status)
+}
+
+/// `AudioTextToSpeech:Play`: plays generated speech from `TimePosition`.
+/// Rook generates none, so only an instance whose `IsLoaded` is true
+/// becomes `IsPlaying`; otherwise nothing changes.
+pub(super) fn tts_play(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    mutate(lua, |w| {
+        if w.dom.bool_property(this, "IsLoaded") == Some(true) {
+            w.dom
+                .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(true))?;
+        }
+        Ok(())
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// `AudioTextToSpeech:Pause`: stops where `TimePosition` is.
+pub(super) fn tts_pause(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    mutate(lua, |w| {
+        w.dom
+            .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(false))
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// `AudioTextToSpeech:Unload`: frees the generated speech, if any.
+pub(super) fn tts_unload(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    mutate(lua, |w| {
+        w.dom
+            .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(false))?;
+        w.dom
+            .set_property_by_name(this, "IsLoaded", rook_types::Value::Bool(false))
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// `VideoPlayer:LoadAsync`: fetching and decoding video needs a media
+/// pipeline, which Rook has no part of, so the content cannot load and
+/// this returns `Enum.AssetFetchStatus.Failure` (creator-docs: a failure
+/// status when the content could not be fetched). Nothing is fetched or
+/// decoded and `IsLoaded` stays false.
+pub(super) fn video_load(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let status = crate::types::enums::named_item(lua, "AssetFetchStatus", "Failure")?;
+    Outcome::ret(lua, status)
+}
+
+/// `VideoPlayer:Play`: plays from `TimePosition`. Rook decodes no video,
+/// so only a loaded player (which Rook never makes) starts playing;
+/// otherwise nothing changes and `IsPlaying` stays false.
+pub(super) fn video_play(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    mutate(lua, |w| {
+        if w.dom.bool_property(this, "IsLoaded") == Some(true) {
+            w.dom
+                .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(true))?;
+        }
+        Ok(())
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// `VideoPlayer:Pause`: stops where `TimePosition` is.
+pub(super) fn video_pause(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    mutate(lua, |w| {
+        w.dom
+            .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(false))
+    })?;
+    Outcome::ret(lua, ())
+}
+
+/// `VideoPlayer:Unload`: frees the content: `IsLoaded` and `IsPlaying`
+/// become false and `TimePosition` resets to 0 (creator-docs).
+pub(super) fn video_unload(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    mutate(lua, |w| {
+        w.dom
+            .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(false))?;
+        w.dom
+            .set_property_by_name(this, "IsLoaded", rook_types::Value::Bool(false))?;
+        w.dom
+            .set_property_by_name(this, "TimePosition", rook_types::Value::Float64(0.0))
+    })?;
+    Outcome::ret(lua, ())
 }
 
 /// `AudioFilter:GetGainAt(frequency)`: the gain in decibels of the
@@ -319,6 +412,36 @@ pub(super) fn set_user_id_access_list(lua: &Lua, this: InstanceId, a: &Args) -> 
     Outcome::ret(lua, ())
 }
 
+pub(super) fn recorder_can_record(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, false)
+}
+
+pub(super) fn recorder_record(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Err(ScriptError(
+        "AudioRecorder:RecordAsync cannot record audio in Rook".into(),
+    ))
+}
+
+pub(super) fn recorder_stop(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, ())
+}
+
+pub(super) fn recorder_clear(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, ())
+}
+
+pub(super) fn recorder_temporary_content(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(
+        lua,
+        crate::types::content::LContent(rook_types::Content::none()),
+    )
+}
+
+pub(super) fn recorder_unrecordable(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let ids = with_world(lua, |w| audio_api::unrecordable_upstream(&w.dom, this));
+    ret_instances(lua, &ids)
+}
+
 /// Fire each wirable instance's `WiringChanged(connected, pin, wire,
 /// other)` for a connection or disconnection the journal just caused.
 pub(crate) fn fire_wiring_changed(lua: &Lua, events: Vec<audio_api::WiringEvent>) {
@@ -352,10 +475,24 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("AudioPlayer", "Play") => audio_play,
         ("AudioPlayer", "Stop") => audio_stop,
         ("AudioPlayer", "Cancel") => audio_cancel,
-        ("AudioPlayer", "GetWaveformAsync") => get_waveform,
+        ("AudioPlayer" | "AudioTextToSpeech", "GetWaveformAsync") => get_waveform,
+        ("AudioTextToSpeech", "LoadAsync") => tts_load,
+        ("AudioTextToSpeech", "Play") => tts_play,
+        ("AudioTextToSpeech", "Pause") => tts_pause,
+        ("AudioTextToSpeech", "Unload") => tts_unload,
+        ("VideoPlayer", "LoadAsync") => video_load,
+        ("VideoPlayer", "Play") => video_play,
+        ("VideoPlayer", "Pause") => video_pause,
+        ("VideoPlayer", "Unload") => video_unload,
         ("AudioFilter", "GetGainAt") => get_gain_at,
         ("AudioDeviceInput", "GetUserIdAccessList") => get_user_id_access_list,
         ("AudioDeviceInput", "SetUserIdAccessList") => set_user_id_access_list,
+        ("AudioRecorder", "CanRecordAsync") => recorder_can_record,
+        ("AudioRecorder", "RecordAsync") => recorder_record,
+        ("AudioRecorder", "Stop") => recorder_stop,
+        ("AudioRecorder", "Clear") => recorder_clear,
+        ("AudioRecorder", "GetTemporaryContent") => recorder_temporary_content,
+        ("AudioRecorder", "GetUnrecordableInstancesAsync") => recorder_unrecordable,
         (c, "GetInputPins") if crate::audio_api::pins(c).is_some() => get_input_pins,
         (c, "GetOutputPins") if crate::audio_api::pins(c).is_some() => get_output_pins,
         (c, "GetConnectedWires") if crate::audio_api::pins(c).is_some() => get_connected_wires,

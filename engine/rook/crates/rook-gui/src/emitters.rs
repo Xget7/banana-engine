@@ -49,6 +49,7 @@ struct Pool {
     particles: Vec<Particle>,
     rng: Rng,
     anchor: Option<(Vec2, f32)>,
+    parent: Option<InstanceId>,
 }
 
 impl Pool {
@@ -159,14 +160,14 @@ impl Emitters {
             let Some(parent) = dom.parent(id) else {
                 continue;
             };
-            let Some(parent_placed) = layout.placed.get(&parent).copied() else {
-                continue;
-            };
+            let parent_placed = layout.placed.get(&parent).copied();
             let pool = self.pools.entry(id).or_insert_with(|| Pool::new(id));
             match call {
                 EmitterCall::Emit(n) => {
-                    for _ in 0..n.min(MOST_BURST) {
-                        pool.birth(dom, id, parent_placed);
+                    if let Some(parent_placed) = parent_placed {
+                        for _ in 0..n.min(MOST_BURST) {
+                            pool.birth(dom, id, parent_placed);
+                        }
                     }
                 }
                 EmitterCall::Clear => pool.particles.clear(),
@@ -175,14 +176,21 @@ impl Emitters {
         }
         let mut gone = Vec::new();
         for (&id, pool) in &mut self.pools {
+            let parent = dom.parent(id);
+            if pool.parent != parent {
+                if let Some(old) = pool.parent {
+                    changed.insert(old);
+                }
+                pool.parent = parent;
+            }
+            let Some(parent) = parent else {
+                gone.push(id);
+                continue;
+            };
             if dom.get(id).is_none() || dom.is_destroyed(id) {
                 gone.push(id);
                 continue;
             }
-            let Some(parent) = dom.parent(id) else {
-                gone.push(id);
-                continue;
-            };
             let Some(parent_placed) = layout.placed.get(&parent).copied() else {
                 continue;
             };
@@ -247,6 +255,7 @@ impl Emitters {
             let transparency = dom.number_sequence_property(id, "Transparency");
             let squash = dom.number_sequence_property(id, "Squash");
             let color = dom.color_sequence_property(id, "Color");
+            let brightness = dom.float_property(id, "Brightness").unwrap_or(1.0).max(0.0);
             for p in &pool.particles {
                 let t = p.life();
                 let full = size.as_ref().map_or(1.0, |s| number_at(s, t, p.seed)) * 2.0;
@@ -265,6 +274,7 @@ impl Emitters {
                     continue;
                 }
                 let rgb = color.as_ref().map_or([1.0; 3], |c| color_at(c, t));
+                let rgb = rgb.map(|c| c * brightness);
                 let paint = match texture {
                     Some(image) => Paint::Image(ImagePaint {
                         hash: image.hash,

@@ -64,6 +64,6 @@ pub(super) use macos::resident_bytes;
 pub(super) use unix::resident_bytes;
 
 #[cfg(not(unix))]
-pub(super) fn resident_bytes() -> Option<u64> {
+pub(crate) fn resident_bytes() -> Option<u64> {
     None
 }

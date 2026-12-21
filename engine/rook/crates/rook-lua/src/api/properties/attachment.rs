@@ -106,20 +106,14 @@ fn project(v: glam::Vec3, normal: glam::Vec3) -> Option<glam::Vec3> {
     unit(v - normal * v.dot(normal))
 }
 
-/// Some unit vector perpendicular to `x`, preferring `preferred`.
-fn perpendicular(x: glam::Vec3, preferred: glam::Vec3) -> Option<glam::Vec3> {
-    project(preferred, x)
-        .or_else(|| project(glam::Vec3::Y, x))
-        .or_else(|| project(glam::Vec3::X, x))
-        .or_else(|| project(glam::Vec3::Z, x))
-}
-
 /// Rotation with X along `axis`, Y re-projected from the old Y (as the
-/// Creator Hub documents for Attachment.Axis). Inference: a zero,
-/// non-finite or parallel axis keeps the old orientation.
+/// Creator Hub documents for Attachment.Axis). When the old Y is parallel,
+/// the old Z is kept and Y becomes Z cross X (Studio: Axis +Y gives
+/// SecondaryAxis -X). Inference: a zero or non-finite axis keeps the old
+/// orientation.
 fn axis_rotation(old: glam::Mat3, axis: glam::Vec3) -> Option<glam::Mat3> {
     let x = unit(axis)?;
-    let y = perpendicular(x, old.y_axis)?;
+    let y = project(old.y_axis, x).or_else(|| unit(old.z_axis.cross(x)))?;
     let z = x.cross(y).normalize();
     Some(glam::Mat3::from_cols(x, z.cross(x), z))
 }

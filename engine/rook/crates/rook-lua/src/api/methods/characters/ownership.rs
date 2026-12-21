@@ -106,7 +106,7 @@ pub fn authority(w: &mut World) -> Authority {
         owned.extend(&w.owned_here.parts);
         owned.sort_unstable();
         owned.dedup();
-        return Authority::Only(owned);
+        return Authority::Client(owned);
     }
     let owners = Owners::of(w);
     // A character is its client's unless a script gave it away, whatever

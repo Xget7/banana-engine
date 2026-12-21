@@ -24,6 +24,16 @@ fn attachment_axis_methods_and_constraint_snapshot() {
         p.CFrame = CFrame.new(10, 0, 0) * CFrame.Angles(0, math.rad(90), 0)
         a.WorldAxis = Vector3.new(0, 0, 1)
         print(vec(a.WorldAxis), vec(a.Axis))
+        local function fresh_axis(v)
+            local f = Instance.new("Attachment")
+            f.Axis = v
+            local result = vec(f.Axis) .. " " .. vec(f.SecondaryAxis)
+            f:Destroy()
+            return result
+        end
+        print(fresh_axis(Vector3.yAxis))
+        print(fresh_axis(Vector3.new(0, -1, 0)))
+        print(fresh_axis(Vector3.new(3, 4, 5)))
         print(pcall(a.SetAxis, a, "x"))
         print(pcall(a.SetSecondaryAxis, a))
         local function part(name)
@@ -60,6 +70,9 @@ fn attachment_axis_methods_and_constraint_snapshot() {
             "1,0,0 0,1,0",
             "1,0,0 0,0,1",
             "0,0,1 -1,0,0",
+            "0,1,0 -1,0,0",
+            "0,-1,0 1,0,0",
+            "0.424,0.566,0.707 -0.291,0.825,-0.485",
             "false invalid argument #1 to 'SetAxis' (Vector3 expected, got string)",
             "false Argument 1 missing or nil",
             "2 true true",

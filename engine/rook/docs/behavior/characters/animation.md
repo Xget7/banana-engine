@@ -53,10 +53,38 @@ Without them characters don't animate, and the log says so once.
 - `TimePosition` can be set; it is kept within the clip (Inference).
 - `GetTimeOfKeyframe(name)` returns the earliest keyframe of that name, and errors with `Could not find a keyframe by that name: <name>` otherwise (Inference: the wording).
 - `GetParameter(key)` returns the value last set with `SetParameter(key, value)`, or nil, and `GetParameterDefaults()` is empty because Rook reads KeyframeSequences, never animation graphs (Confirmed: creator-docs AnimationTrack:GetParameter, GetParameterDefaults and SetParameter).
-  `SetParameter` keeps its value across `Play`, `Stop` and replay, nil clears it, and a non-finite number is stored as 0 with a warning (Confirmed: creator-docs; Inference: the warning's wording).
+  On 2026-12-20, Studio 0.751.0.7511598 retained the value across
+  `Play` and `Stop`.
+  A nil assignment raised `Argument 2 missing or nil`
+  and preserved 3.5.
+  Non-finite numbers read back as zero.
+  A function
+  assignment preserved the previous value and left an unset key nil.
 
-Parameter members were checked on 2026-12-19 against the local Creator Hub snapshot, not Studio.
-The Studio comparison stays open.
+Two client and server runs in Banana Harness under
+`out/relay-coverage/world-batches/parameter-keys` showed that distinct
+empty tables selected the same parameter.
+Neither the empty string nor
+the string `table` selected it.
+Boolean false and numeric 3.5 selected
+the same parameters as their string forms.
+These observations concern a
+local KeyframeSequence.
+Animation graph behavior remains open.
+
+### Buffer parameter keys
+
+In two Studio 0.751.0.7511598 Play runs per fixture on 2026-12-20,
+server and client tracks distinguished buffer lengths 0, 1, 2, 3, 4,
+8, 16 and 257.
+Equal-length buffers shared a value across different
+contents and byte mutations.
+A string with the same bytes stayed distinct.
+Rook stores the length as the key.
+The `key-buffer` and `key-length`
+fixtures in Banana Harness cover these cases.
+Arbitrary userdata
+conversions remain unverified.
 
 ## Keyframe sequences
 
@@ -104,5 +132,7 @@ Writing `Transform` doesn't fire `Changed` (Inference: as physics' own writes).
 - Animation graphs: no graph animation is read, so track parameters have no graph nodes to drive and no defaults.
 - Characters' Animate script on R6 rigs.
 - `Animator:RegisterEvaluationParallelCallback` has no resolved Creator Hub declaration or documented behavior in the local library snapshot, so it stays explicitly unimplemented instead of accepting a callback that never runs.
+- `AnimationClipProvider:GetClipEvaluatorAsync` stays explicitly unimplemented with the dispatch fallback error because the local Creator Hub snapshot and the pinned reflection declare no `ClipEvaluator` datatype, members or pose contract; no evaluator object is invented.
+  The local probes in `conformance/cases/animation/` and the required contract are listed in its README.
 - `Animator:ApplyJointVelocities` covers Motor6D joints only; AnimationConstraint inputs, animation graphs and loops crossing a clip boundary during the derivative sample are not covered.
 - `Animator:StepAnimations` has no separate Plugin execution context in Rook yet; the command bar and compiled Roblox code are permitted and game scripts are denied.

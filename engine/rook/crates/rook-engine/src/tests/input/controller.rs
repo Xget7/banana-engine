@@ -127,7 +127,8 @@ fn controller_binds_stay_on_their_side_and_client() {
         "Server",
         r#"
         local service = game:GetService("ControllerService")
-        local humanoid = service:FindFirstChildOfClass("HumanoidController")
+        assert(service == nil)
+        local humanoid = Instance.new("VehicleController")
         humanoid:BindButton(Enum.Button.Jump, "server jump")
         humanoid.ButtonChanged:Connect(function(button)
             print("server changed", button.Name, humanoid:GetButton(button))
@@ -224,12 +225,18 @@ fn controller_unbinding_stops_events_but_keeps_the_held_state() {
         .runtime()
         .run_source(
             "Controller.Unbind",
-            "local h = game:GetService('ControllerService'):FindFirstChildOfClass('HumanoidController') h:UnbindButton(Enum.Button.Jump) print('held', h:GetButton(Enum.Button.Jump))",
+            "local h = game:GetService('ControllerService'):FindFirstChildOfClass('HumanoidController') h:UnbindButton(Enum.Button.Jump) print('unbound', pcall(function() return h:GetButton(Enum.Button.Jump) end)) h:BindButton(Enum.Button.Jump, 'jump') print('held', h:GetButton(Enum.Button.Jump)) h:UnbindButton(Enum.Button.Jump)",
             None,
         )
         .unwrap();
     session.run_for(0.05);
-    assert_eq!(lines(session.client(index).unwrap()), ["held true"]);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "unbound false Button has not been bound. Call BindButton first.",
+            "held true",
+        ]
+    );
     session.input(
         index,
         InputEvent::Key {
@@ -252,10 +259,10 @@ fn controller_unbinding_stops_events_but_keeps_the_held_state() {
         .runtime()
         .run_source(
             "Controller.Held",
-            "local h = game:GetService('ControllerService'):FindFirstChildOfClass('HumanoidController') print(h:GetButton(Enum.Button.Jump))",
+            "local h = game:GetService('ControllerService'):FindFirstChildOfClass('HumanoidController') h:BindButton(Enum.Button.Jump, 'jump') print('held', h:GetButton(Enum.Button.Jump))",
             None,
         )
         .unwrap();
     session.run_for(0.05);
-    assert_eq!(lines(session.client(index).unwrap()), ["true"]);
+    assert_eq!(lines(session.client(index).unwrap()), ["held true"]);
 }

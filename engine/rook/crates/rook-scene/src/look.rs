@@ -6,12 +6,16 @@ mod editable_image_tests;
 mod editable_images;
 pub(super) use editable_images::EditableImageState;
 pub(crate) use editable_images::is_live_editable_image;
+mod local_mesh;
+pub(super) use local_mesh::LocalMeshes;
 pub(super) mod materials;
 mod meshes;
 #[cfg(test)]
 mod tests;
 mod truss;
 mod union;
+#[cfg(test)]
+mod union_tests;
 
 use super::*;
 use meshes::is_fallback_head;
@@ -61,9 +65,22 @@ impl SceneCache {
     /// draws nothing leaves the part fully transparent, so it stays in the
     /// scene for a script to change back.
     pub(super) fn part(&mut self, dom: &Dom, id: InstanceId) -> Option<Drawn> {
-        let space = crate::viewports::space(dom, id)?;
+        let space = match crate::viewports::space(dom, id) {
+            Some(space) => space,
+            None => {
+                self.clear_local_mesh(id);
+                return None;
+            }
+        };
         let mut pose = Pose::default();
-        let (mut part, decals) = self.look(dom, id, &mut pose)?;
+        let (mut part, decals) = match self.look(dom, id, &mut pose) {
+            Some(look) => look,
+            None => {
+                self.clear_local_mesh(id);
+                return None;
+            }
+        };
+        self.keep_local_mesh(id, part.shape);
         part.space = space;
         self.material_maps(dom, id, &mut part);
         let images: Vec<(PartInstance, Pose)> = match decals {

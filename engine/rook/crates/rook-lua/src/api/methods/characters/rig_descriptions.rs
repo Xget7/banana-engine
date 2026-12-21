@@ -3,6 +3,7 @@
 
 use mlua::{Lua, Table};
 use rook_dom::{Dom, DomError, InstanceId};
+use rook_reflection::database;
 use rook_types::{CFrame, Value, Vector3};
 use rustc_hash::FxHashMap;
 
@@ -10,6 +11,8 @@ use crate::api::methods::{mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::vector3_to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::types::LCFrame;
+use crate::types::enums::named_item;
 
 /// The 22 standard joint names, in hierarchy order (creator-docs
 /// HumanoidRigDescription:GetJointNames).
@@ -142,6 +145,59 @@ pub(super) fn humanoid_joint_from_name(
         })
     });
     ret_instance(lua, found)
+}
+
+/// The name of the `RigLabel` item argument `i` names, as an EnumItem, its
+/// number or its name. An item with no property on the class (a finger label
+/// on a HumanoidRigDescription, `Invalid`) maps to nothing.
+fn rig_label(lua: &Lua, a: &Args, i: usize) -> ApiResult<&'static str> {
+    let value = a.enum_value(lua, i, "RigLabel")?;
+    Ok(database()
+        .enum_by_name("RigLabel")
+        .and_then(|e| e.item_name(value))
+        .unwrap_or("Invalid"))
+}
+
+pub(super) fn humanoid_get_joint(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let label = rig_label(lua, a, 0)?;
+    let found = with_world(lua, |w| w.dom.ref_property(this, label));
+    ret_instance(lua, found)
+}
+
+/// Set the joint property a label names. A label with no property on this
+/// class does nothing, and the property takes any Instance, as assigning it
+/// from a script does; an explicit nil clears it.
+pub(super) fn set_joint(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let label = rig_label(lua, a, 0)?;
+    let joint = a.object(1)?;
+    mutate(lua, |w| {
+        w.dom
+            .set_property_by_name(this, label, Value::Ref(joint.map(InstanceId::to_ref)))
+    })?;
+    Outcome::ret(lua, ())
+}
+
+pub(super) fn humanoid_r15_joint_labels(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let labels = lua.create_table()?;
+    for (i, name) in R15_JOINT_NAMES.iter().enumerate() {
+        labels.raw_set(i + 1, named_item(lua, "RigLabel", name)?)?;
+    }
+    Outcome::ret(lua, labels)
+}
+
+pub(super) fn humanoid_set_tpose_adjustment(
+    lua: &Lua,
+    this: InstanceId,
+    a: &Args,
+) -> ApiResult<Outcome> {
+    let label = rig_label(lua, a, 0)?;
+    let transform = a.userdata::<LCFrame>(1, "CFrame")?.0;
+    let property = format!("{label}TposeAdjustment");
+    mutate(lua, |w| {
+        w.dom
+            .set_property_by_name(this, &property, Value::CFrame(transform))
+    })?;
+    Outcome::ret(lua, ())
 }
 
 /// DigitsRigDescription's runtime finger controls, by instance. Defaults

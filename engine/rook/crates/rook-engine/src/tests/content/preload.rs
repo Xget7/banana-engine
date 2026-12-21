@@ -120,7 +120,9 @@ fn fetch_status_and_signal_follow_real_results() {
 
 /// The deprecated Preload queues content in the background: the status moves
 /// to Success once the loader finishes, a string it can't parse fails at
-/// once, and RequestQueueSize counts what is waiting.
+/// once, and RequestQueueSize counts what is waiting. The loader finishes on
+/// its own threads, so the script waits for the queue to drain (bounded)
+/// rather than for a fixed delay.
 #[test]
 fn preload_queues_content_and_updates_status() {
     let mut client = DataModel::new_client(&content_options("preload-status")).unwrap();
@@ -132,7 +134,13 @@ fn preload_queues_content_and_updates_status() {
             CP:Preload("rbxasset://textures/face.png")
             CP:Preload("nonsense")
             print("queued", CP.RequestQueueSize, CP:GetAssetFetchStatus("nonsense").Name)
-            task.wait(0.2)
+            -- The loader finishes on other threads: wait for the queue to
+            -- drain, bounded so a stuck loader still fails the test.
+            local frames = 0
+            while CP.RequestQueueSize > 0 and frames < 6000 do
+                task.wait()
+                frames += 1
+            end
             print("after", CP:GetAssetFetchStatus("rbxasset://textures/face.png").Name,
                 CP:GetAssetFetchStatus("nonsense").Name, CP.RequestQueueSize)
             print("bad", pcall(CP.Preload, CP, {}))

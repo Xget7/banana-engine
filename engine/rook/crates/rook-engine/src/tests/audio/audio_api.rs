@@ -273,8 +273,8 @@ fn waveform_samples_a_loaded_clip() {
 
 /// `AudioFilter:GetGainAt(frequency)`: the gain in decibels at a frequency
 /// for each curve, on a server and a client, with bad arguments raising.
-/// The curves' own points are covered synthetically in `rook-audio`'s
-/// `filter` module; Studio's exact curves aren't measured.
+/// The archived Studio points are covered in `rook-audio`'s `filter`
+/// module; this checks the script API on both sides.
 #[test]
 fn audio_filter_gain_at() {
     let options = Options::default();
@@ -299,7 +299,7 @@ fn audio_filter_gain_at() {
         f.Gain = 6
         f.Q = 2
         print('peak', fmt(f:GetGainAt(1000)), fmt(f:GetGainAt(10)), fmt(f:GetGainAt(100000)))
-        print('peak near', near(f:GetGainAt(1000), 6, 1e-9),
+        print('peak near', near(f:GetGainAt(1000), 6, 1e-4),
             near(f:GetGainAt(10), 0, 0.001), near(f:GetGainAt(100000), 0, 0.001))
 
         f.FilterType = T.LowShelf
@@ -332,7 +332,7 @@ fn audio_filter_gain_at() {
         f.Frequency = 20
         local function slope(kind)
             f.FilterType = kind
-            return f:GetGainAt(20000) - f:GetGainAt(40000)
+            return f:GetGainAt(2000) - f:GetGainAt(4000)
         end
         print('slopes', fmt(slope(T.Lowpass6dB)), fmt(slope(T.Lowpass12dB)),
             fmt(slope(T.Lowpass24dB)), fmt(slope(T.Lowpass48dB)))
@@ -352,14 +352,14 @@ fn audio_filter_gain_at() {
         print('bandpass gain', f:GetGainAt(1500) == band, fmt(f:GetGainAt(1000)))
         f.FilterType = T.Notch
         local notch = f:GetGainAt(1000)
-        print('notch', notch == -math.huge, fmt(f:GetGainAt(100)), fmt(f:GetGainAt(10000)))
+        print('notch', notch <= -80, fmt(f:GetGainAt(100)), fmt(f:GetGainAt(10000)))
 
         f.FilterType = T.Lowpass12dB
         f.Q = math.sqrt(2) / 2
         f.Gain = 0
         local at_neg = f:GetGainAt(-2000)
         print('edges', fmt(f:GetGainAt(0)), at_neg == f:GetGainAt(2000),
-            f:GetGainAt(math.huge) == -math.huge, f:GetGainAt(0 / 0) ~= f:GetGainAt(0))
+            f:GetGainAt(math.huge) == f:GetGainAt(50000), f:GetGainAt(0 / 0) ~= f:GetGainAt(0))
 
         f.FilterType = T.Peak
         f.Gain = 6
@@ -390,7 +390,7 @@ fn audio_filter_gain_at() {
         f.Frequency = 1000
         f.Q = math.sqrt(2) / 2
         print('client', string.format('%.3f', f:GetGainAt(1000)),
-            f:GetGainAt(math.huge) == -math.huge)
+            f:GetGainAt(math.huge) == f:GetGainAt(50000))
         local ok, err = pcall(function() return f:GetGainAt('x') end)
         print('client bad', ok, err)
         "#,
@@ -409,17 +409,17 @@ fn audio_filter_gain_at() {
         "low shelf q true",
         "high shelf 0.000 3.000 6.000",
         "high shelf q true",
-        "lp12 0.000 -3.010 -12.304 -24.099",
-        "hp12 0.000 -3.010 -12.304",
+        "lp12 0.000 -3.010 -12.375 -24.476",
+        "hp12 0.000 -3.010 -12.322",
         "lp24 cutoff -3.010",
         "lp48 cutoff -3.010",
         "hp24 cutoff -3.010",
         "hp48 cutoff -3.010",
-        "slopes 6.021 12.041 24.082 48.165",
+        "slopes 5.946 12.345 24.690 49.381",
         "lp6 fixed true",
-        "bandpass 0.000 -25.944 -25.944",
+        "bandpass 0.000 -25.957 -27.334",
         "bandpass gain true 0.000",
-        "notch true -0.011 -0.011",
+        "notch true -0.011 -0.008",
         "edges 0.000 true true true",
         "bypass 6.000 true",
         "missing false Argument 1 missing or nil",
@@ -1555,4 +1555,520 @@ fn audio_graph_remaining_effects_are_wired() {
     };
     assert_eq!(threshold, [-40.0, -20.0]);
     assert!((attack - 0.02).abs() < 1e-6 && (release - 0.2).abs() < 1e-6);
+}
+
+/// `AudioTextToSpeech`: identity, scriptable properties, restricted
+/// properties, Output pin and wiring event on server and client, invalid
+/// pins, and the offline lifecycle of `LoadAsync`, `Play`, `Pause`,
+/// `Unload` and `GetWaveformAsync`.
+#[test]
+fn audio_text_to_speech_api() {
+    let options = Options::default();
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Speech",
+        r#"
+        local function try(f) local ok, e = pcall(f) return ok, e end
+        local tts = Instance.new("AudioTextToSpeech")
+        print("identity", tts.ClassName, tts:IsA("AudioTextToSpeech"), tts:IsA("Instance"))
+        print("defaults", tts.AutoLocalize, tts.IsLoaded, tts.IsPlaying, tts.Looping,
+            tts.Pitch, tts.PlaybackSpeed, tts.Speed, tts.Text, tts.TimeLength,
+            tts.TimePosition, tts.VoiceId, tts.Volume)
+        tts.AutoLocalize = false
+        tts.Looping = true
+        tts.Pitch = -12
+        tts.PlaybackSpeed = 2
+        tts.Speed = 0.5
+        tts.Text = "hello"
+        tts.TimePosition = 1.5
+        tts.VoiceId = "2"
+        tts.Volume = 3
+        print("set", tts.AutoLocalize, tts.Looping, tts.Pitch, tts.PlaybackSpeed,
+            tts.Speed, tts.Text, tts.TimePosition, tts.VoiceId, tts.Volume)
+        tts.Pitch = -1e9 tts.PlaybackSpeed = 1e9 tts.Speed = 1e9 tts.Volume = 1e9
+        print("clamped", tts.Pitch, tts.PlaybackSpeed, tts.Speed, tts.Volume)
+        print("denied IsPlaying", try(function() tts.IsPlaying = true end))
+        print("denied TimeLength", try(function() tts.TimeLength = 1 end))
+        print("pins", #tts:GetInputPins(), table.concat(tts:GetOutputPins(), ","))
+        print("wires", #tts:GetConnectedWires("Output"), #tts:GetConnectedWires("Input"),
+            #tts:GetConnectedWires("output"), #tts:GetConnectedWires(1))
+        print("wires missing", try(function() return tts:GetConnectedWires() end))
+
+        print("load", tts:LoadAsync().Name, tts.IsLoaded)
+        print("waveform", #tts:GetWaveformAsync(NumberRange.new(0, 1), 10))
+        print("waveform zero", #tts:GetWaveformAsync(NumberRange.new(0, 1), 0))
+        print("waveform bad range", try(function() return tts:GetWaveformAsync(0, 10) end))
+        print("waveform bad samples",
+            try(function() return tts:GetWaveformAsync(NumberRange.new(0, 1), "x") end))
+        print("waveform missing", try(function() return tts:GetWaveformAsync() end))
+
+        print("loaded write", try(function() tts.IsLoaded = true end), tts.IsLoaded)
+        print("play", tts:Play(), tts.IsPlaying)
+        print("pause", tts:Pause(), tts.IsPlaying)
+        print("unload", tts:Unload(), tts.IsLoaded, tts.IsPlaying)
+
+        tts.Parent = workspace
+        local events = {}
+        tts.WiringChanged:Connect(function(connected, pin, wire, other)
+            table.insert(events, string.format("%s:%s:%s:%s",
+                tostring(connected), pin, wire.Name, other.Name))
+        end)
+        local output = Instance.new("AudioDeviceOutput")
+        output.Name = "Out"
+        output.Parent = workspace
+        local wire = Instance.new("Wire")
+        wire.Name = "Feed"
+        wire.Parent = workspace
+        wire.SourceInstance = tts
+        wire.TargetInstance = output
+        print("wired", wire.Connected, #events, table.concat(events, "|"),
+            #tts:GetConnectedWires("Output"))
+        wire.SourceName = "Bogus"
+        print("invalid pin", wire.Connected, #events, table.concat(events, "|"))
+        wire.SourceName = "Output"
+        print("rewired", wire.Connected, #events, table.concat(events, "|"))
+        wire.Parent = nil
+        print("unparented", wire.Connected, #events, table.concat(events, "|"))
+        wire.Parent = workspace
+        print("reparented", wire.Connected, #events, table.concat(events, "|"))
+        wire:Destroy()
+        print("destroyed", #events, table.concat(events, "|"))
+        "#,
+    );
+    add_local_script(
+        &server,
+        "SpeechClient",
+        r#"
+        local function try(f) local ok, e = pcall(f) return ok, e end
+        local tts = Instance.new("AudioTextToSpeech")
+        tts.Parent = workspace
+        print("client pins", #tts:GetInputPins(), table.concat(tts:GetOutputPins(), ","))
+        print("client denied", try(function() tts.IsPlaying = true end))
+        print("client load", tts:LoadAsync().Name, tts.IsLoaded)
+        local events = {}
+        tts.WiringChanged:Connect(function(connected, pin, wire, other)
+            table.insert(events, string.format("c:%s:%s:%s",
+                tostring(connected), pin, other.ClassName))
+        end)
+        local output = Instance.new("AudioDeviceOutput")
+        output.Parent = workspace
+        local wire = Instance.new("Wire")
+        wire.Parent = workspace
+        wire.SourceInstance = tts
+        wire.TargetInstance = output
+        print("client wired", wire.Connected, #events, table.concat(events, "|"))
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(0.4);
+    let log = lines(session.server());
+    for line in [
+        "identity AudioTextToSpeech true true",
+        "defaults true false false false 0 1 1  0 0  1",
+        "set false true -12 2 0.5 hello 1.5 2 3",
+        "clamped -12 20 2 3",
+        "denied IsPlaying false The current thread cannot write 'IsPlaying' (lacking capability RobloxEngine)",
+        "denied TimeLength false Unable to assign property TimeLength. Property is read only",
+        "pins 0 Output",
+        "wires 0 0 0 0",
+        "wires missing false Argument 1 missing or nil",
+        "load Failure false",
+        "waveform 0",
+        "waveform zero 0",
+        "waveform bad range false invalid argument #1 to 'GetWaveformAsync' (NumberRange expected, got number)",
+        "waveform bad samples false invalid argument #2 to 'GetWaveformAsync' (number expected, got string)",
+        "waveform missing false Argument 1 missing or nil",
+        "loaded write false false",
+        "play nil false",
+        "pause nil false",
+        "unload nil false false",
+        "wired true 1 true:Output:Feed:Out 1",
+        "invalid pin false 2 true:Output:Feed:Out|false:Output:Feed:Out",
+        "rewired true 3 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out",
+        "unparented false 4 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out|false:Output:Feed:Out",
+        "reparented true 5 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out",
+        "destroyed 6 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out|false:Output:Feed:Out",
+    ] {
+        assert!(log.contains(&line.to_owned()), "{line}: {log:?}");
+    }
+    let client = session.client(index).unwrap();
+    let client_log = lines(client);
+    for line in [
+        "client pins 0 Output",
+        "client denied false The current thread cannot write 'IsPlaying' (lacking capability RobloxEngine)",
+        "client load Failure false",
+        "client wired true 1 c:true:Output:AudioDeviceOutput",
+    ] {
+        assert!(
+            client_log.contains(&line.to_owned()),
+            "{line}: {client_log:?}"
+        );
+    }
+}
+
+/// `AudioWindSynthesizer`: identity, scriptable properties, Output pin and
+/// wiring event on server and client, invalid pins. No wind audio is
+/// synthesized.
+#[test]
+fn audio_wind_synthesizer_api() {
+    let options = Options::default();
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Wind",
+        r#"
+        local function try(f) local ok, e = pcall(f) return ok, e end
+        local ws = Instance.new("AudioWindSynthesizer")
+        print("identity", ws.ClassName, ws:IsA("AudioWindSynthesizer"), ws:IsA("Instance"))
+        print("defaults", ws.Enabled, ws.PositionInstance, ws.PositionType, ws.Profile,
+            ws.Volume)
+        ws.Enabled = false
+        ws.PositionType = Enum.AudioPositionType.Instance
+        ws.Profile = Enum.WindSoundProfile.Whistle
+        ws.Volume = 0.5
+        print("set", ws.Enabled, ws.PositionType, ws.Profile, ws.Volume)
+        print("pins", #ws:GetInputPins(), table.concat(ws:GetOutputPins(), ","))
+        print("wires", #ws:GetConnectedWires("Output"), #ws:GetConnectedWires("Input"),
+            #ws:GetConnectedWires(1))
+        print("wires missing", try(function() return ws:GetConnectedWires() end))
+
+        ws.Parent = workspace
+        local events = {}
+        ws.WiringChanged:Connect(function(connected, pin, wire, other)
+            table.insert(events, string.format("%s:%s:%s:%s",
+                tostring(connected), pin, wire.Name, other.Name))
+        end)
+        local output = Instance.new("AudioDeviceOutput")
+        output.Name = "Out"
+        output.Parent = workspace
+        local wire = Instance.new("Wire")
+        wire.Name = "Feed"
+        wire.Parent = workspace
+        wire.SourceInstance = ws
+        wire.TargetInstance = output
+        print("wired", wire.Connected, #events, table.concat(events, "|"),
+            #ws:GetConnectedWires("Output"))
+        wire.SourceName = "Bogus"
+        print("invalid pin", wire.Connected, #events, table.concat(events, "|"))
+        wire.SourceName = "Output"
+        print("rewired", wire.Connected, #events, table.concat(events, "|"))
+        wire:Destroy()
+        print("destroyed", #events, table.concat(events, "|"))
+        "#,
+    );
+    add_local_script(
+        &server,
+        "WindClient",
+        r#"
+        local ws = Instance.new("AudioWindSynthesizer")
+        ws.Parent = workspace
+        print("client pins", #ws:GetInputPins(), table.concat(ws:GetOutputPins(), ","))
+        local events = {}
+        ws.WiringChanged:Connect(function(connected, pin, wire, other)
+            table.insert(events, string.format("c:%s:%s:%s",
+                tostring(connected), pin, other.ClassName))
+        end)
+        local output = Instance.new("AudioDeviceOutput")
+        output.Parent = workspace
+        local wire = Instance.new("Wire")
+        wire.Parent = workspace
+        wire.SourceInstance = ws
+        wire.TargetInstance = output
+        print("client wired", wire.Connected, #events, table.concat(events, "|"))
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(0.4);
+    let log = lines(session.server());
+    for line in [
+        "identity AudioWindSynthesizer true true",
+        "defaults true nil Enum.AudioPositionType.Parent Enum.WindSoundProfile.Turbulence 1",
+        "set false Enum.AudioPositionType.Instance Enum.WindSoundProfile.Whistle 0.5",
+        "pins 0 Output",
+        "wires 0 0 0",
+        "wires missing false Argument 1 missing or nil",
+        "wired true 1 true:Output:Feed:Out 1",
+        "invalid pin false 2 true:Output:Feed:Out|false:Output:Feed:Out",
+        "rewired true 3 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out",
+        "destroyed 4 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out|false:Output:Feed:Out",
+    ] {
+        assert!(log.contains(&line.to_owned()), "{line}: {log:?}");
+    }
+    let client = session.client(index).unwrap();
+    let client_log = lines(client);
+    for line in [
+        "client pins 0 Output",
+        "client wired true 1 c:true:Output:AudioDeviceOutput",
+    ] {
+        assert!(
+            client_log.contains(&line.to_owned()),
+            "{line}: {client_log:?}"
+        );
+    }
+}
+
+#[test]
+fn audio_recorder_api() {
+    let options = Options::default();
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Recorder",
+        r#"
+        local function try(f)
+            local ok, value = pcall(f)
+            return tostring(ok) .. " " .. tostring(value)
+        end
+        local r = Instance.new("AudioRecorder")
+        print("identity", r.ClassName, r:IsA("AudioRecorder"), r:IsA("Instance"))
+        print("defaults", r.IsRecording, r.TimeLength)
+        print("denied recording", try(function() r.IsRecording = true end))
+        print("denied time", try(function() r.TimeLength = 5 end))
+        print("denied layout read", try(function() return r.Layout end))
+        print("denied layout write", try(function() r.Layout = Enum.AudioChannelLayout.Mono end))
+        print("pins", table.concat(r:GetInputPins(), ","), #r:GetOutputPins())
+        print("wires", #r:GetConnectedWires("Input"), #r:GetConnectedWires("Output"),
+            #r:GetConnectedWires("input"), #r:GetConnectedWires(1))
+        print("wires missing", try(function() return r:GetConnectedWires() end))
+        print("wires table", try(function() return r:GetConnectedWires({}) end))
+        print("can record", r:CanRecordAsync())
+        print("record", try(function() return r:RecordAsync() end))
+        print("after record", r.IsRecording, r.TimeLength)
+        print("stop", r:Stop(), r.IsRecording, r.TimeLength)
+        print("clear", r:Clear(), r.IsRecording, r.TimeLength)
+        local content = r:GetTemporaryContent()
+        print("content", tostring(content.SourceType), tostring(content.Uri),
+            content == Content.none, tostring(content))
+        print("unrecordable", #r:GetUnrecordableInstancesAsync())
+        "#,
+    );
+    add_local_script(
+        &server,
+        "RecorderClient",
+        r#"
+        local function try(f)
+            local ok, value = pcall(f)
+            return tostring(ok) .. " " .. tostring(value)
+        end
+        local r = Instance.new("AudioRecorder")
+        r.Parent = workspace
+        print("client pins", table.concat(r:GetInputPins(), ","), #r:GetOutputPins())
+        print("client defaults", r.IsRecording, r.TimeLength)
+        print("client denied", try(function() r.IsRecording = true end))
+        print("client can record", r:CanRecordAsync())
+        print("client content", tostring(r:GetTemporaryContent().SourceType))
+        local events = {}
+        r.WiringChanged:Connect(function(connected, pin, wire, other)
+            table.insert(events, string.format("c:%s:%s:%s", tostring(connected), pin, other.ClassName))
+        end)
+        local device = Instance.new("AudioDeviceInput")
+        device.Parent = workspace
+        local wire = Instance.new("Wire")
+        wire.Parent = workspace
+        wire.SourceInstance = device
+        wire.TargetInstance = r
+        print("client wired", wire.Connected, #r:GetConnectedWires("Input"),
+            #r:GetUnrecordableInstancesAsync(), #events, table.concat(events, "|"))
+        wire:Destroy()
+        print("client unwired", #r:GetConnectedWires("Input"), #r:GetUnrecordableInstancesAsync(), #events)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(0.4);
+    let log = lines(session.server());
+    for line in [
+        "identity AudioRecorder true true",
+        "defaults false 0",
+        "denied recording false The current thread cannot write 'IsRecording' (lacking capability RobloxEngine)",
+        "denied time false Unable to assign property TimeLength. Property is read only",
+        "denied layout read false Layout is not a valid member of AudioRecorder \"AudioRecorder\"",
+        "denied layout write false Layout is not a valid member of AudioRecorder \"AudioRecorder\"",
+        "pins Input 0",
+        "wires 0 0 0 0",
+        "wires missing false Argument 1 missing or nil",
+        "wires table false invalid argument #1 to 'GetConnectedWires' (string expected, got table)",
+        "can record false",
+        "record false AudioRecorder:RecordAsync cannot record audio in Rook",
+        "after record false 0",
+        "stop nil false 0",
+        "clear nil false 0",
+        "content Enum.ContentSourceType.None nil true Content{SourceType=None}",
+        "unrecordable 0",
+    ] {
+        assert!(log.contains(&line.to_owned()), "{line}: {log:?}");
+    }
+    let client = session.client(index).unwrap();
+    let client_log = lines(client);
+    for line in [
+        "client pins Input 0",
+        "client defaults false 0",
+        "client denied false The current thread cannot write 'IsRecording' (lacking capability RobloxEngine)",
+        "client can record false",
+        "client content Enum.ContentSourceType.None",
+        "client wired true 1 1 1 c:true:Input:AudioDeviceInput",
+        "client unwired 0 0 2",
+    ] {
+        assert!(
+            client_log.contains(&line.to_owned()),
+            "{line}: {client_log:?}"
+        );
+    }
+}
+
+#[test]
+fn audio_recorder_graph_isolation_and_cleanup() {
+    let options = Options::default();
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "RecorderGraph",
+        r#"
+        local function names(list)
+            local out = {}
+            for i, item in list do out[i] = item.Name end
+            return table.concat(out, ",")
+        end
+        local recorder = Instance.new("AudioRecorder")
+        recorder.Name = "Recorder"
+        recorder.Parent = workspace
+        local other = Instance.new("AudioRecorder")
+        other.Name = "Other"
+        other.Parent = workspace
+        local events = {}
+        recorder.WiringChanged:Connect(function(connected, pin, wire, instance)
+            table.insert(events, string.format("%s:%s:%s:%s",
+                tostring(connected), pin, wire.Name, instance.Name))
+        end)
+        local source = Instance.new("AudioPlayer")
+        source.Name = "Source"
+        source.Parent = workspace
+        local wire = Instance.new("Wire")
+        wire.Name = "Feed"
+        wire.Parent = workspace
+        wire.SourceInstance = source
+        wire.TargetInstance = recorder
+        print("connected", wire.Connected, #events, table.concat(events, "|"),
+            #recorder:GetConnectedWires("Input"), #recorder:GetConnectedWires("Output"),
+            #other:GetConnectedWires("Input"), #recorder:GetUnrecordableInstancesAsync())
+        wire.TargetName = "Output"
+        print("invalid target", wire.Connected, #events, table.concat(events, "|"),
+            #recorder:GetConnectedWires("Input"))
+        wire.TargetName = "Input"
+        print("reconnected", wire.Connected, #events, table.concat(events, "|"),
+            #recorder:GetConnectedWires("Input"))
+        wire.Parent = nil
+        print("unparented", #events, table.concat(events, "|"),
+            #recorder:GetConnectedWires("Input"))
+        wire.Parent = workspace
+        print("reparented", wire.Connected, #events, table.concat(events, "|"),
+            #recorder:GetConnectedWires("Input"))
+
+        local device = Instance.new("AudioDeviceInput")
+        device.Name = "Mic"
+        device.Parent = workspace
+        local otherDevice = Instance.new("AudioDeviceInput")
+        otherDevice.Name = "OtherMic"
+        otherDevice.Parent = workspace
+        local effect = Instance.new("AudioFader")
+        effect.Name = "Boost"
+        effect.Parent = workspace
+        local micToEffect = Instance.new("Wire")
+        micToEffect.Name = "MicToEffect"
+        micToEffect.Parent = workspace
+        micToEffect.SourceInstance = device
+        micToEffect.TargetInstance = effect
+        local effectToRecorder = Instance.new("Wire")
+        effectToRecorder.Name = "EffectToRecorder"
+        effectToRecorder.Parent = workspace
+        effectToRecorder.SourceInstance = effect
+        effectToRecorder.TargetInstance = recorder
+        local direct = Instance.new("Wire")
+        direct.Name = "Direct"
+        direct.Parent = workspace
+        direct.SourceInstance = device
+        direct.TargetInstance = recorder
+        local otherWire = Instance.new("Wire")
+        otherWire.Name = "OtherWire"
+        otherWire.Parent = workspace
+        otherWire.SourceInstance = otherDevice
+        otherWire.TargetInstance = other
+        print("devices", micToEffect.Connected, effectToRecorder.Connected, direct.Connected,
+            otherWire.Connected, names(recorder:GetUnrecordableInstancesAsync()),
+            names(other:GetUnrecordableInstancesAsync()))
+        print("deduplicated", #recorder:GetUnrecordableInstancesAsync(),
+            names(recorder:GetUnrecordableInstancesAsync()))
+
+        direct.TargetName = "Bogus"
+        print("direct off", direct.Connected, names(recorder:GetUnrecordableInstancesAsync()),
+            #events, table.concat(events, "|"))
+        effectToRecorder.Parent = nil
+        print("effect off", names(recorder:GetUnrecordableInstancesAsync()),
+            #events, table.concat(events, "|"))
+        effectToRecorder.Parent = workspace
+        print("effect on", effectToRecorder.Connected, names(recorder:GetUnrecordableInstancesAsync()),
+            #events, table.concat(events, "|"))
+        device:Destroy()
+        micToEffect:Destroy()
+        print("device cleaned", #recorder:GetUnrecordableInstancesAsync(),
+            names(other:GetUnrecordableInstancesAsync()), #other:GetConnectedWires("Input"))
+
+        local last = Instance.new("Wire")
+        last.Name = "Last"
+        last.Parent = workspace
+        last.SourceInstance = source
+        last.TargetInstance = recorder
+        print("last connected", last.Connected, #recorder:GetConnectedWires("Input"))
+        recorder:Destroy()
+        print("recorder cleaned", last.Connected, #source:GetConnectedWires("Output"),
+            #other:GetConnectedWires("Input"), #events, table.concat(events, "|"))
+        last:Destroy()
+        local otherEvents = {}
+        source.WiringChanged:Connect(function(connected, pin, wire, instance)
+            table.insert(otherEvents, string.format("s:%s:%s:%s", tostring(connected), pin, instance.Name))
+        end)
+        local final = Instance.new("Wire")
+        final.Name = "Final"
+        final.Parent = workspace
+        final.SourceInstance = source
+        final.TargetInstance = other
+        print("other wired", final.Connected, #otherEvents, table.concat(otherEvents, "|"),
+            #other:GetConnectedWires("Input"))
+        final:Destroy()
+        print("other cleaned", #otherEvents, table.concat(otherEvents, "|"),
+            #other:GetConnectedWires("Input"))
+        "#,
+    );
+    server.start();
+    server.run_for(0.2);
+    let log = lines(&server);
+    for line in [
+        "connected true 1 true:Input:Feed:Source 1 0 0 0",
+        "invalid target false 2 true:Input:Feed:Source|false:Input:Feed:Source 0",
+        "reconnected true 3 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source 1",
+        "unparented 4 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source 0",
+        "reparented true 5 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source 1",
+        "devices true true true true Mic OtherMic",
+        "deduplicated 1 Mic",
+        "direct off false Mic 8 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic",
+        "effect off  9 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic|false:Input:EffectToRecorder:Boost",
+        "effect on true Mic 10 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic|false:Input:EffectToRecorder:Boost|true:Input:EffectToRecorder:Boost",
+        "device cleaned 0 OtherMic 1",
+        "last connected true 3",
+        "recorder cleaned false 0 1 14 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic|false:Input:EffectToRecorder:Boost|true:Input:EffectToRecorder:Boost|true:Input:Last:Source|false:Input:Feed:Source|false:Input:EffectToRecorder:Boost|false:Input:Last:Source",
+        "other wired true 1 s:true:Output:Other 2",
+        "other cleaned 2 s:true:Output:Other|s:false:Output:Other 1",
+    ] {
+        assert!(log.contains(&line.to_owned()), "{line}: {log:?}");
+    }
 }

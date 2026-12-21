@@ -1,4 +1,5 @@
 use rook_dom::Dom;
+use rook_types::Value;
 
 use crate::Runtime;
 use crate::runtime::scheduler::Clock;
@@ -34,57 +35,68 @@ fn server_script_service_identity_and_scriptability() {
 }
 
 #[test]
-fn load_string_enabled_defaults_false_is_scriptable_and_toggles_loadstring() {
+fn load_string_enabled_is_hidden_from_scripts_and_keeps_loadstring_off() {
     expect(
         r##"
         local sss = game:GetService("ServerScriptService")
-        print("initial", sss.LoadStringEnabled, typeof(sss.LoadStringEnabled), sss:IsPropertyModified("LoadStringEnabled"), type(loadstring))
-        sss:GetPropertyChangedSignal("LoadStringEnabled"):Connect(function()
-            print("changed", sss.LoadStringEnabled, type(loadstring))
-        end)
-        local ok, err = pcall(function() sss.LoadStringEnabled = true end)
-        print("enable", ok, err, sss.LoadStringEnabled, sss:IsPropertyModified("LoadStringEnabled"), type(loadstring))
+        local function report(label, fn)
+            local ok, value = pcall(fn)
+            print(label, ok, value)
+        end
+        report("read", function() return sss.LoadStringEnabled end)
+        report("write", function() sss.LoadStringEnabled = true end)
+        report("modified", function() return sss:IsPropertyModified("LoadStringEnabled") end)
+        report("changed", function() return sss:GetPropertyChangedSignal("LoadStringEnabled") end)
+        report("styled", function() return sss:GetStyled("LoadStringEnabled") end)
+        report("styled changed", function() return sss:GetStyledPropertyChangedSignal("LoadStringEnabled") end)
+        report("reset", function() return sss:ResetPropertyToDefault("LoadStringEnabled") end)
+        print("default", type(loadstring))
+        local callOk, callErr = pcall(function() return loadstring("return 1") end)
+        print("call", callOk, string.find(tostring(callErr), "nil value", 1, true) ~= nil)
+        "##,
+        0,
+        &[
+            "read false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
+            "write false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
+            "modified false LoadStringEnabled is not a valid property name.",
+            "changed false LoadStringEnabled is not a valid property name.",
+            "styled false LoadStringEnabled is not a valid property name.",
+            "styled changed false LoadStringEnabled is not a valid property name.",
+            "reset false LoadStringEnabled is not a valid property name.",
+            "default nil",
+            "call false true",
+        ],
+    );
+}
+
+#[test]
+fn host_load_string_enabled_enables_loadstring_without_exposing_property() {
+    let mut dom = Dom::new();
+    let sss = dom.get_service("ServerScriptService").unwrap();
+    dom.set_property_by_name(sss, "LoadStringEnabled", Value::Bool(true))
+        .unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "ServerScriptService.Run",
+        r##"
+        local ok, err = pcall(function() return game:GetService("ServerScriptService").LoadStringEnabled end)
+        print("read", ok, err)
         local compiled, compileErr = loadstring("return 2 + 3", "chunk")
         print("compiled", type(compiled), compileErr, compiled and compiled())
         local broken, syntaxErr = loadstring("return +")
         print("broken", broken == nil, type(syntaxErr), string.find(tostring(syntaxErr), "Expected", 1, true) ~= nil)
-        sss.LoadStringEnabled = false
-        print("disable", sss.LoadStringEnabled, type(loadstring))
-        local callOk, callErr = pcall(function() return loadstring("return 1") end)
-        print("disabled call", callOk, string.find(tostring(callErr), "nil value", 1, true) ~= nil)
-        sss.LoadStringEnabled = "yes"
-        print("truthy", sss.LoadStringEnabled, type(loadstring))
-        sss.LoadStringEnabled = nil
-        print("nil", sss.LoadStringEnabled, type(loadstring))
-        sss.LoadStringEnabled = true
-        sss:ResetPropertyToDefault("LoadStringEnabled")
-        print("reset", sss.LoadStringEnabled, sss:IsPropertyModified("LoadStringEnabled"), type(loadstring))
-        local changed = 0
-        sss:GetPropertyChangedSignal("LoadStringEnabled"):Connect(function() changed += 1 end)
-        sss.LoadStringEnabled = true
-        sss.LoadStringEnabled = true
-        print("repeated", changed, sss.LoadStringEnabled, type(loadstring))
         "##,
-        0,
-        &[
-            "initial false boolean false nil",
-            "changed true function",
-            "enable true nil true true function",
+        None,
+    )
+    .unwrap();
+    let out = finish(&rt, 0);
+    assert_eq!(
+        out,
+        [
+            "read false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
             "compiled function nil 5",
             "broken true string true",
-            "changed false nil",
-            "disable false nil",
-            "disabled call false true",
-            "changed true function",
-            "truthy true function",
-            "changed false nil",
-            "nil false nil",
-            "changed true function",
-            "changed false nil",
-            "reset false false nil",
-            "changed true function",
-            "repeated 1 true function",
-        ],
+        ]
     );
 }
 
@@ -96,9 +108,13 @@ fn load_string_is_never_enabled_on_a_client() {
         "Workspace.Client",
         r##"
         local sss = game:GetService("ServerScriptService")
-        print("client default", sss.LoadStringEnabled, type(loadstring))
-        sss.LoadStringEnabled = true
-        print("client enable", sss.LoadStringEnabled, type(loadstring))
+        local function report(label, fn)
+            local ok, value = pcall(fn)
+            print(label, ok, value)
+        end
+        report("client read", function() return sss.LoadStringEnabled end)
+        report("client write", function() sss.LoadStringEnabled = true end)
+        print("client loadstring", type(loadstring))
         local ok = pcall(function() return loadstring("return 1") end)
         print("client call", ok)
         "##,
@@ -109,8 +125,9 @@ fn load_string_is_never_enabled_on_a_client() {
     assert_eq!(
         out,
         [
-            "client default false nil",
-            "client enable true nil",
+            "client read false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
+            "client write false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
+            "client loadstring nil",
             "client call false",
         ]
     );

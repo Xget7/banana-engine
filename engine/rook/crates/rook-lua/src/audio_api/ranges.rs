@@ -12,6 +12,12 @@ use crate::runtime::world::World;
 const RANGES: &[(&str, &str, f64, f64)] = &[
     ("AudioPlayer", "Volume", 0.0, 10.0),
     ("AudioPlayer", "PlaybackSpeed", 0.0, 20.0),
+    // AudioTextToSpeech: creator-docs give "ranges from" each, so they
+    // clamp as the others do (Inference: Studio unmeasured).
+    ("AudioTextToSpeech", "Pitch", -12.0, 12.0),
+    ("AudioTextToSpeech", "PlaybackSpeed", 0.0, 20.0),
+    ("AudioTextToSpeech", "Speed", 0.5, 2.0),
+    ("AudioTextToSpeech", "Volume", 0.0, 3.0),
     ("AudioFader", "Volume", 0.0, 3.0),
     ("AudioDeviceInput", "Volume", 0.0, 3.0),
     ("AudioEqualizer", "LowGain", -80.0, 10.0),
@@ -58,6 +64,11 @@ const RANGES: &[(&str, &str, f64, f64)] = &[
     ("AudioTremolo", "Square", 0.0, 1.0),
     ("AudioLimiter", "MaxLevel", -12.0, 0.0),
     ("AudioLimiter", "Release", 0.001, 1.0),
+    // VideoPlayer: creator-docs give "ranges from" each, so they clamp as
+    // the others do (Inference: Studio unmeasured).
+    ("VideoPlayer", "PlaybackSpeed", 0.0, 1.0),
+    ("VideoPlayer", "Volume", 0.0, 3.0),
+    ("VideoFrame", "Volume", 0.0, 10.0),
 ];
 
 /// AudioEqualizer's `MidRange` ends each keep within 200 to 20,000 Hz

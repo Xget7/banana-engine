@@ -5,13 +5,16 @@
 use crate::api::methods::{RawMethod, first};
 
 mod animator;
+pub(crate) mod composite_value_curve;
 mod euler_rotation_curve;
 pub(crate) mod float_curve;
 mod keyframes;
 mod loading;
 pub(crate) mod marker_curve;
+mod node_definition;
 pub(crate) mod rotation_curve;
 mod tracks;
+pub(crate) mod value_curve;
 mod vector3_curve;
 
 pub(crate) use tracks::fire_events;
@@ -21,12 +24,15 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         &[
             loading::native,
             animator::native,
+            node_definition::native,
             tracks::native,
             keyframes::native,
             float_curve::native,
             marker_curve::native,
             rotation_curve::native,
             euler_rotation_curve::native,
+            value_curve::native,
+            composite_value_curve::native,
             vector3_curve::native,
         ],
         owner,

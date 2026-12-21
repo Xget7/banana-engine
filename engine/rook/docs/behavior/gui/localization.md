@@ -1,7 +1,8 @@
 # LocalizationService
 
-Not yet checked against Studio: written on 2026-12-19 from creator-docs
-LocalizationService, LocalizationTable and GuiBase2d, and Rook's tests.
+Written on 2026-12-19 from creator-docs LocalizationService,
+LocalizationTable and GuiBase2d, and Rook's tests; `GetString` lookup was
+compared with Studio on 2026-12-20.
 
 ## Table entries
 
@@ -110,19 +111,38 @@ Locale ids are canonicalized for comparison and storage (lower case, `_` read as
 | `SetEntryExample(key, source, context, example)` | Sets `Example`, creating the entry when absent. |
 | `RemoveEntry`, `RemoveEntryValue`, `RemoveTargetLocale` | Remove a whole entry, one locale from one entry, or one locale from every entry; entries stay when they lose their last translation. |
 | `RemoveKey(key)` (deprecated) | The same as `RemoveEntry(key, "", "")`. |
-| `GetString(targetLocaleId, key)` (deprecated) | The entry's text for the locale, falling back to its language and then its source; `""` when no entry has the key. |
+| `GetString(targetLocaleId, key)` (deprecated) | Finds the entry whose `Key` is exactly `key` (case-sensitive) and returns its text for the locale that matches `targetLocaleId` exactly after canonicalization (lower case, `_` read as `-`); it never falls back to the language or the source. A missing key errors `LocalizationTable does not contain key "<key>"`; an entry without that locale errors `LocalizationTable entry with key "<key>" does not contain locale "<locale>"`. `Translator:FormatByKey` and `Translator:Translate` keep their own language-then-source fallback. |
 
 Every mutation writes the whole `Contents` JSON, so `GetEntries`, `GetContents`, `GetTableEntries` and translators see it on the next call.
 The parsed-entries cache remembers the JSON it came from and re-parses when `Contents` changes, including a change replicated from the server.
 
 Code: `rook-lua`'s `api/methods/localization.rs`.
 
-Evidence, recorded 2026-12-19 for BE-207:
+Evidence, recorded 2026-12-19 and 2026-12-20 for BE-207:
 
-- `cargo test --locked -p rook-lua --lib tests::gui::localization_table` covers every method above, locale canonicalization and fallback, the documented no-ops and conflict errors, invalid format strings, missing and wrongly typed arguments, a wrong-class call, a dotted call, and two independent tables (a returned entry table is a fresh copy).
-- `cargo test --locked -p rook-engine tests::gui::localization_table` runs two clients: a `LocalizationTable` under `ReplicatedStorage` has its `Contents` and later `SetEntryValue` changes reach both clients, and a server-created table under `LocalizationService` is absent from both clients' `GetTableEntries`, because the API dump marks that service NotReplicated.
-- The wider `tests::gui` suites pass: 36 in `rook-lua` and 40 in `rook-engine`.
+- `cargo test --locked --offline -j 3 -p rook-lua --lib tests::gui::localization_table` passes 2 tests: every method above, locale canonicalization, exact `GetString` lookup (case-insensitive locale with `_` as `-`, no language or source fallback, case-sensitive key, both error messages) with the Translator's fallback checked separately, the documented no-ops and conflict errors, invalid format strings, missing and wrongly typed arguments, a wrong-class call, a dotted call, and two independent tables (a returned entry table is a fresh copy).
+- `cargo test --locked --offline -j 3 -p rook-engine --lib tests::gui::localization_table` runs two clients: a `LocalizationTable` under `ReplicatedStorage` has its `Contents` and later `SetEntryValue` changes reach both clients, and a server-created table under `LocalizationService` is absent from both clients' `GetTableEntries`, because the API dump marks that service NotReplicated.
+- The wider `tests::gui` suites pass: 41 in `rook-lua` and 42 in `rook-engine`.
+- A Studio comparison recorded 2026-12-20 on build `0.751.0.7511598` with Immediate signals ran the cycle-15 `locale` and `lookup` probes; the rerun in the Harness `out/relay-coverage/be207-cycle15-repair` reports 2 passed, 0 failed.
+  Before the repair the same traces showed Rook returning `[]` or a language/source fallback where Studio errored, `[Hello]` for `FR-FR` where Studio returned `[Bonjour]`, and `[Item]` for `EN-US` and `pt_br` where Studio returned `[Thing]` and `[Teste]`.
 
-Limits: behavior and the format-string rule come from creator-docs; exact Studio error text, `GetString`'s missing-key result and the conflict checks are Inference.
+Limits: behavior and the format-string rule come from creator-docs; the conflict checks are Inference.
+`GetString` locale matching was checked against Studio on 2026-12-20 (build `0.751.0.7511598`, Immediate signals): `fr-fr`, `FR-FR` and `fr_FR` find a `fr-fr` value while `fr` and `fr-ca` error, `pt_br` and `pt-BR` find `pt-br`, `EN-US` finds `en-us`, `pt` and `en` error, and keys are case-sensitive.
+The Studio traces record only `error` or the returned value, so the exact error text is measured only for `de` and `missing`; the wording for other locales, whether the message echoes the argument or its canonical form, and lookup of an entry with an empty key are Inference.
+The rerun in the Harness `out/relay-coverage/be207-cycle15-repair` passed both probes against those traces.
 `LocalizationService` being NotReplicated means server-made service tables never reach clients; Studio comparison of that propagation is pending.
 The cloud LocalizationTable and real locale/region data are offline.
+
+## Locale removal, 2026-12-20
+
+Two Studio 0.751.0.7511598 runs on server and client retained the stored
+`de-de` translation after `RemoveTargetLocale("de-DE")`.
+Removing `de-de`
+deleted it.
+In contrast, `GetString` accepted either case for this key.
+A missing locale and a missing key produced distinct errors.
+Native replays
+agreed in Banana Harness under `out/relay-coverage/world-batches/levels-play/pass1`
+in the `locale` and `locale_read` probes.
+This comparison covers one table
+and does not establish fallback behavior in a Translator.

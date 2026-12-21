@@ -1,7 +1,8 @@
 # Attachments, constraints and sensors
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-19; the automated Rook tests run offline.
+Attachment axes and constraint debug methods were checked against Studio 0.751.0.7511598 on 2026-12-20.
+The other sections come from the local Creator Hub snapshot on 2026-12-19,
+and the automated Rook tests run offline.
 
 ## Attachment axes
 
@@ -14,9 +15,13 @@ Rook keeps the axes in the attachment's
 follow every write.
 
 - `SetAxis(axis)` normalizes the new X direction and projects the existing
-  Y direction onto the plane perpendicular to it; when the new X is
-  parallel to the old Y, an orthogonal direction is chosen so the frame
-  stays right-handed.
+  Y direction onto the plane perpendicular to it.
+  When the new X is parallel to the old Y, the old Z is kept and Y becomes
+  `Z × X`, so the frame stays right-handed.
+  Studio measured `Axis = +Y` giving `SecondaryAxis = -X`, and the same for
+  `WorldAxis` on an unrotated part; a `(3, 4, 5)` axis matched the projection
+  exactly.
+  Components compare equal when they differ only in the sign of zero.
 - `SetSecondaryAxis(axis)` keeps X and projects the given direction onto
   the perpendicular plane. `WorldAxis` and `WorldSecondaryAxis` convert the
   written world direction through the parent part's rotation before the
@@ -41,23 +46,26 @@ Creator Hub documents `Constraint:GetDebugAppliedForce(bodyId)` and
 `GetDebugAppliedTorque(bodyId)` as deprecated methods with no further
 description, both returning a Vector3.
 
-Rook maps `bodyId` 0 to the body holding `Attachment0`'s part and 1 to
-`Attachment1`'s part (Inference: Roblox doesn't document the index).
-After a simulated step it returns the impulse joint's linear impulse
-transformed to world axes and divided by the 240 Hz substep duration,
-and its torque as the angular row impulse plus the lever arm of that
-force about the body's center of mass.
-Thus a 2 × 2 × 2 plastic cube
-(mass 5.6) hanging from an anchored hinge reports about 1098.7 units
-upward on the free side and the opposite force on the anchor side; a
-bar held by two ball sockets reports equal and opposite torques at its
-ends.
-Other body ids, unparented or disabled constraints, bodies without
-a simulated joint, and mover constraints report the zero vector.
-Motor and limit impulses aren't included yet.
-A missing `bodyId` raises
-`Argument 1 missing or nil` and a non-numeric one raises
-`Unable to cast <type> to int64`.
+On 2026-12-20, Studio 0.751.0.7511598 ran two Play sessions in
+Glasswake-API.
+A server Script and a client LocalScript each tested
+both methods on 18 unparented constraint classes.
+Each call with body
+ID 0 raised `Querying applied forces is not currently supported.`
+A nil ID raised `Argument 1 missing or nil`.
+The string `x` raised
+`Unable to cast string to int`.
+A separate attached hinge probe covered
+both body IDs, invalid indices, fractional arguments and destruction.
+
+The Lua binding validates the ID before returning the unsupported error.
+The physics solver still computes forces and torques internally.
+Returning
+those vectors to scripts previously made an unsupported query look successful.
+The harness keeps paired traces in `out/relay-coverage/world-batches` under
+`constraint-family` and `physics-play`.
+Other classes, numeric strings,
+non-finite values and actively loaded joints remain unverified.
 
 Automated coverage: `rook-physics` test
 `constraints::debug_applied_force_and_torque_follow_the_supporting_impulses`
@@ -65,8 +73,10 @@ and `rook-lua` test `physics::constraints`.
 
 ## FluidForceSensor outputs and SensorBase:Sense
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-19; automated tests run offline.
+On 2026-12-20, Studio 0.751.0.7511598 ran the fluid sensor probes in
+Glasswake-API.
+The default configuration kept the automatic outputs
+at zero while explicit evaluations returned nonzero drag.
 
 Creator Hub documents `FluidForceSensor.Force`, `Torque` and
 `CenterOfPressure` as its fluid-force outputs,
@@ -78,25 +88,35 @@ Rook implements the aerodynamic approximation in
 `rook-physics::fluid` and the script behavior in
 `rook-lua/src/api/methods/physics/sensors.rs`:
 
-- The parent BasePart is approximated by its `Size` box.
-  Each of the six
-  faces is sampled on a 3 × 3 grid, and each sample moving into the air
-  gets flat-plate normal pressure `0.5 * rho * Cd * A * (v_rel · n)^2`
-  opposing its normal relative motion, where `v_rel` includes
-  `Workspace.GlobalWind`, the linear velocity and `angularVelocity × r`.
-  Tangential drag, wake effects, turbulence, non-box shapes and
-  Roblox's unpublished beta coefficients are not modelled
-  (`Cd = 1.2` is an Approximation).
-- Air density defaults to sea level 0.00129 RMU/stud³, reads
-  `Workspace.AirDensity` when set, decays to 5% at 100,000 studs above
-  zero and is fixed below zero.
-  Assessment uses the pose's Y coordinate.
-- Automatic sensor outputs read the parent part's `CFrame`,
-  `AssemblyLinearVelocity` and `AssemblyAngularVelocity`; a sensor with
-  no BasePart parent reports zero.
-  Rook doesn't gate the sensor on
-  `Workspace.FluidForces` or `BasePart.EnableFluidForces` because its
-  physics step doesn't integrate aerodynamic forces (Approximation).
+- Rook approximates each parent by its oriented Size box.
+  For relative
+  velocity in local coordinates `v`, the force along axis `i` is
+  `-density * length(v) * v[i] * area[i]`, where area is the product
+  of the two perpendicular dimensions.
+  Rook rotates that vector back
+  to world space.
+  This relationship is inferred from translation probes.
+- With spin, Rook samples each face on a 3 by 3 grid.
+  It adds the change
+  in normal pressure due to rotation, subtracting the translation-only
+  term at each sample.
+  The rotational coefficient of 1.2 remains an
+  approximation.
+  Pure spin and combined motion still need comparison
+  against additional geometries.
+  The solver does not integrate these
+  sensor estimates into part motion.
+- Studio reported `Workspace.AirDensity` of 0.0012 and zero global wind
+  in the test world.
+  Rook reads the property including its reflection
+  default.
+  Density decays to 5% at 100,000 studs and stays fixed below
+  zero.
+  Nonzero wind has only offline coverage here.
+- Automatic readings require a BasePart parent with EnableFluidForces
+  and an Experimental or Enabled Workspace.FluidForces mode.
+  Enabled
+  readings use current pose and velocity, an approximation of frame timing.
 - With `UpdateType` `OnRead`, reading Force, Torque or CenterOfPressure
   recomputes all three outputs and fires `OnSensorOutputChanged` once if
   any changed.
@@ -128,26 +148,29 @@ denied output writes, Sense, output event count, denied receiver).
 
 ## FluidForceSensor:EvaluateAsync
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-19; automated tests run offline.
+Two server and client Play runs per fixture tested four box sizes
+in `fluid-matrix` and a separate 3 by 5 by 7 box at (20, -5, 30) in
+`fluid-holdout`.
+Raw captures are under the harness directory
+`out/relay-coverage/world-batches`.
+The latter includes a 45-degree yaw,
+diagonal motion and a stationary control.
+Air density and wind settings
+were unchanged.
 
-`FluidForceSensor:EvaluateAsync(linearVelocity, angularVelocity, cframe)`
-returns three Vector3 values (Force, Torque, CenterOfPressure) computed
-for the sensor's parent BasePart at the supplied world pose and
-velocities using the same `rook-physics::fluid` model as the automatic
-outputs (box faces sampled 3 × 3 with flat-plate normal pressure, wind
-from `Workspace.GlobalWind`, altitude-dependent air density, and center
-of pressure as `F × T / |F|²`).
-Rook evaluates it synchronously and
-immediately; the Creator Hub lists it as yielding, and no frame delay is
-modelled.
-A sensor with no BasePart parent returns three zero vectors
-(Inference).
-Missing or wrongly typed arguments raise the usual
-`Argument N missing or nil` or `invalid argument #N to 'EvaluateAsync'
-(Vector3/CFrame expected, got ...)` errors.
-It does not modify the
-sensor's stored output properties.
+Explicit evaluation bypasses the automatic output gates.
+The force,
+torque and center of pressure are world-space vectors.
+Rook uses the
+pose origin plus `F × T / |F|²` when force is large enough to define
+an offset.
+At near-zero force the offset is ill-conditioned and Rook
+returns the origin.
+Studio returned a large offset for the pure-spin
+case.
+An orphan returned three zero vectors.
+The native call remains
+synchronous despite the yielding declaration.
 
 Automated coverage: `rook-lua` test `physics::sensors::fluid_force_sensor_evaluate_async`
 (types, opposing drag, speed-squared ratio 4, spin torque, altitude 5%,

@@ -2,14 +2,41 @@
 //! goes, its weight fading toward a target, and what it reaches as it
 //! moves (docs/behavior/characters/animation.md#tracks).
 //!
-//! Knows nothing of Lua: [`Track::advance`] returns the events to fire.
+//! [`Track::advance`] returns the events to fire.
 
+use std::collections::BTreeMap;
+
+use mlua::Value as LuaValue;
 use rook_dom::InstanceId;
-use rook_types::Value;
 use rustc_hash::FxHashMap;
 
 use super::ClipKey;
 use super::clip::Clip;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum ParameterKey {
+    Name(String),
+    Table,
+    Function,
+    Thread,
+    Components([u32; 3]),
+    Frame([u32; 12]),
+    BufferLength(usize),
+    UserData,
+    Other,
+}
+
+impl From<&str> for ParameterKey {
+    fn from(value: &str) -> Self {
+        Self::Name(value.to_owned())
+    }
+}
+
+impl From<String> for ParameterKey {
+    fn from(value: String) -> Self {
+        Self::Name(value)
+    }
+}
 
 /// Confirmed: the API dump's default `fadeTime` of `Play`, `Stop` and
 /// `AdjustWeight` (0.100000001, a float's 0.1).
@@ -75,7 +102,8 @@ pub(crate) struct Track {
     /// Values a script set with `SetParameter`, read back by
     /// `GetParameter`. Nothing consumes them: Rook reads KeyframeSequences,
     /// never an animation graph (docs/behavior/characters/animation.md#tracks).
-    parameters: FxHashMap<String, Value>,
+    parameters: FxHashMap<ParameterKey, LuaValue>,
+    targets: BTreeMap<String, InstanceId>,
 }
 
 impl Track {
@@ -104,6 +132,7 @@ impl Track {
             },
             play_fade: DEFAULT_FADE,
             parameters: FxHashMap::default(),
+            targets: BTreeMap::new(),
         }
     }
 
@@ -170,22 +199,39 @@ impl Track {
         self.fade_to(weight, fade);
     }
 
-    /// `GetParameter(key)`: the value last set, or none.
-    pub(crate) fn parameter(&self, key: &str) -> Option<&Value> {
+    pub(crate) fn parameter(&self, key: &ParameterKey) -> Option<&LuaValue> {
         self.parameters.get(key)
     }
 
-    /// `SetParameter(key, value)`: none clears the key. A value set before
-    /// an animation graph loads is kept for when it does (creator-docs
-    /// AnimationTrack:SetParameter).
-    pub(crate) fn set_parameter(&mut self, key: String, value: Option<Value>) {
-        match value {
-            Some(value) => {
-                self.parameters.insert(key, value);
+    pub(crate) fn set_parameter(&mut self, key: ParameterKey, value: LuaValue) {
+        self.parameters.insert(key, value);
+    }
+
+    pub(crate) fn target(&self, name: &str) -> Option<InstanceId> {
+        self.targets.get(name).copied()
+    }
+
+    pub(crate) fn target_names(&self) -> Vec<String> {
+        self.targets.keys().cloned().collect()
+    }
+
+    pub(crate) fn set_target(&mut self, name: String, target: Option<InstanceId>) {
+        match target {
+            Some(target) => {
+                self.targets.insert(name, target);
             }
             None => {
-                self.parameters.remove(&key);
+                self.targets.remove(&name);
             }
+        }
+    }
+
+    /// Whether a clip's named side of a joint is `part`: a target set for
+    /// the name stands in for it, otherwise the name is the part's.
+    pub(crate) fn matches_part(&self, name: &str, part: InstanceId, part_name: &str) -> bool {
+        match self.targets.get(name) {
+            Some(&target) => target == part,
+            None => name == part_name,
         }
     }
 

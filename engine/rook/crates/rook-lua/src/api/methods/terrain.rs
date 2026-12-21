@@ -26,6 +26,7 @@ mod colors;
 mod fills;
 mod legacy;
 mod regions;
+mod slots;
 mod voxels;
 
 pub(super) use colors::{get_material_color, set_material_color};
@@ -39,6 +40,7 @@ pub(super) use legacy::{
 };
 pub(crate) use regions::region_voxels_of;
 pub(super) use regions::{copy_region, paste_region};
+pub(crate) use slots::MaterialSlots;
 pub(super) use voxels::{count_cells, read_voxels, terrain_clear, write_voxels};
 
 fn enum_id(name: &str) -> rook_reflection::EnumId {
@@ -193,6 +195,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Terrain", "PasteRegion") => paste_region,
         ("Terrain", "GetMaterialColor") => get_material_color,
         ("Terrain", "SetMaterialColor") => set_material_color,
+        ("Terrain", "GetMaterialSlot") => slots::get_material_slot,
+        ("Terrain", "SetMaterialSlot") => slots::set_material_slot,
+        ("Terrain", "ResetMaterialSlot") => slots::reset_material_slot,
         _ => return None,
     })
 }

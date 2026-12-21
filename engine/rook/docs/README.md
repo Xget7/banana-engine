@@ -20,7 +20,8 @@
   - [Research](design/research.md): background, prior work, libraries and sources
   - [Data and logging](design/data-and-logging.md): the data folder, build settings, developer overrides, logs, crash reports and kept content
   - [Web endpoints](design/web-endpoints.md): where web requests go, and what each web-backed API asks for
-- **[behavior/](behavior/)**: what Rook found in Studio and the archive, topic by topic. Each page opens with when it was last checked against Studio.
+- **[behavior/](behavior/)**: what Rook found in Studio and the archive, topic by topic.
+  Each page opens with when it was last checked against Studio.
   - Audio
     - [Decoding and playback](behavior/audio/playback.md): formats, loading, `TimeLength`, what replicates
     - [The Sound API](behavior/audio/sound-api.md): methods, seeking, ends and loops, output level
@@ -30,6 +31,8 @@
   - Animation
     - [FloatCurve and FloatCurveKey](behavior/animation/float-curve.md): keys, insertion and removal, index bracketing and Constant, Linear and Cubic sampling
     - [Vector3Curve](behavior/animation/vector3-curve.md): X, Y and Z channel curves, and sampling all three at a time
+    - [ValueCurve and CompositeValueCurve](behavior/animation/value-curve.md): typed keys, interpolation by value type, and composite component curves
+    - [AnimationNodeDefinition input pins](behavior/animation/animation-node-definition.md): ordered pin lists, duplicates, copies, the change event and pinned property denials
   - Characters
     - [Rigs and looks](behavior/characters/rigs.md): R15 and R6 bodies, StarterCharacter, avatars and HumanoidDescriptions
     - [Looks](behavior/characters/looks.md): accessories, faces and heads, body parts and classic clothes from a player's avatar
@@ -46,6 +49,7 @@
   - Content
     - [Asset fetching](behavior/content/asset-fetching.md): where archived places' content comes from
     - [AssetService](behavior/content/asset-service.md): local editable mesh and image creation, opaque content, decals and offline web failures
+    - [InsertService](behavior/content/insert-service.md): loading models and asset versions, local MeshParts, inserting instances and offline catalog failures
     - [Client packages](behavior/content/client-packages.md): Roblox's client files, downloaded from its CDN as needed
     - [Thumbnails](behavior/content/thumbnails.md): `rbxthumb://` and the old thumbnail URLs, and `GetUserThumbnailAsync`
     - [Legacy XML](behavior/content/legacy-xml.md): how 2006 to 2010 files are upgraded
@@ -69,6 +73,7 @@
     - [Roblox's core scripts](behavior/gui/core-scripts.md): where Studio keeps them, running them as Roblox's own code, StyleSheets, what Rook lacks
     - [Chat](behavior/gui/chat.md): TextChatService's setup, sending and delivering messages
     - [Chat service API](behavior/gui/chat-api.md): the legacy Chat service's event, callbacks, bubble settings and deprecated filter
+    - [Chat window configuration](behavior/gui/chat-window.md): `ChatWindowConfiguration:DeriveNewMessageProperties` and the message properties it makes
     - [GUI selection](behavior/gui/selection.md): what moving SelectedObject fires, what GuiService:Select picks
     - [GUI service](behavior/gui/core-scripts.md#guiservice-state-notifications-and-selection-groups): GuiService native UI state, notifications, inspect menu and selection groups
     - [LocalizationService](behavior/gui/localization.md): table search order, GetTableEntries, country region and LocalizationTable entry methods
@@ -107,7 +112,9 @@
     - [Movers](behavior/physics/movers.md): BodyMovers and force constraints
     - [Network ownership](behavior/physics/ownership.md): who simulates each assembly, and `SetNetworkOwner`
     - [Scene queries](behavior/physics/queries.md)
+    - [BasePart:Resize](behavior/physics/part-resize.md): fractional deltas round away from zero, size limits and truss rules
     - [Collision shapes](behavior/physics/collision-shapes.md): what MeshParts and unions collide, are queried and weigh as
+    - [PartOperation:SubstituteGeometry](behavior/physics/part-operation.md): the geometry it copies, what stays on the receiver and the collision refresh
     - [Landing](behavior/physics/landing.md): parts dropped flat stay flat
     - [Sleeping](behavior/physics/sleeping.md): when assemblies sleep, how deep resting parts sit
     - [Timestepping](behavior/physics/timestepping.md): which assemblies Roblox steps at 240, 120 or 60 Hz
@@ -120,7 +127,9 @@
     - [Datatype errors](behavior/scripting/datatype-errors.md): their messages in `pcall`
     - [Encoding](behavior/scripting/encoding.md): EncodingService's Base64 and zstd, and their errors
     - [Faces, Axes and PhysicalProperties](behavior/scripting/faces-and-axes.md): their `typeof` and printing
+    - [FunctionalTest](behavior/scripting/functional-test.md): result methods' output, counters and collection events
     - [JSON](behavior/scripting/json.md): which tables `JSONEncode` writes as arrays
+    - [LogService](behavior/scripting/log-service.md): the 512-entry history, clearing, structured entries and the one participant `GetLogHistoryAsync` can read
     - [Member lookup](behavior/scripting/member-lookup.md): lowercase first letters, and what a child of that name beats
     - [NetworkReplicator](behavior/scripting/network-replicator.md): connection replicators, their Player, join/leave lifecycle and denials
     - [NetworkServer](behavior/scripting/network-server.md): encrypted strings per player session key, argument errors and key lifecycle
@@ -130,6 +139,7 @@
     - [Require by string](behavior/scripting/require-by-string.md): `./`, `../` and `@self` paths, and their errors
     - [Running scripts](behavior/scripting/running-scripts.md): scripts stop the moment they're removed from where they run or disabled
     - [ReplicatedFirst](behavior/scripting/replicated-first.md): loading-screen removal state, per-DataModel isolation and restricted members
+    - [SceneAnalysisService](behavior/scripting/scene-analysis.md): instance counts, script code memory, animation and audio memory, unparented instances, and the render query it cannot answer
     - [SerializationService](behavior/scripting/serialization-service.md): binary rbxm instance serialization, capability gating and detached deserialization
     - [ServerScriptService](behavior/scripting/server-script-service.md): service identity, LoadStringEnabled and server loadstring
     - [Shared tables](behavior/scripting/shared-tables.md): SharedTable values and the SharedTableRegistry
@@ -155,6 +165,7 @@
     - [Grass](behavior/terrain/grass.md): blades, sway and wind
     - [Collision and queries](behavior/terrain/collision.md)
     - [The Terrain API](behavior/terrain/api.md)
+    - [Material slots](behavior/terrain/material-slots.md): Get, Set and Reset, and what Rook can represent
   - [Model API](behavior/model-api.md): persistent players and legacy identity orientation methods
   - [Pivots](behavior/pivots.md): where models and parts pivot from
   - [Property defaults](behavior/property-defaults.md): what unsaved properties read before anything sets them

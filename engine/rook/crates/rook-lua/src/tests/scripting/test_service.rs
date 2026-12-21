@@ -353,6 +353,60 @@ fn test_failure_values_are_converted_for_display() {
 }
 
 #[test]
+fn test_failure_values_stay_readable_after_reset() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("keeps", function(test) test:Check({ 1, 2 }, { 3 }) end)
+        local failure = ts:RunTestsAsync():GetTests()[1]:GetFailures()[1]
+        print(#failure:GetActual(), failure:GetExpected()[1])
+        ts:ResetTestRegistry()
+        print(#failure:GetActual(), failure:GetExpected()[1])
+        "#,
+        60,
+        &[
+            "0 passed, 1 failed, 0 skipped (1 total) in Xms",
+            "Default/keeps: Values are not equal",
+            "2 3",
+            "2 3",
+        ],
+    );
+}
+
+#[test]
+fn test_result_failures_and_tags() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local suite = ts:RegisterSuite("T", { Tags = { "suite" } })
+        suite:RegisterTest("mixed", function(test)
+            test:Check(1, 2)
+            test:Check(true, true)
+            test:Require(2, 3, "stop")
+        end, { Tags = { "own" } })
+        ts:RegisterTest("throws", function() error("boom", 0) end)
+        local result = ts:RunTestsAsync()
+        local mixed = result:GetTests()[1]
+        print(mixed.Status.Name, mixed.PassedChecks, mixed.FailedChecks, #mixed:GetFailures())
+        local tags = mixed:GetTestTags()
+        tags[1] = "changed"
+        print(table.concat(mixed:GetTestTags(), ","))
+        local thrown = result:GetTests()[2]
+        print(thrown.Status.Name, #thrown:GetFailures(), thrown.UncaughtError)
+        "#,
+        60,
+        &[
+            "0 passed, 2 failed, 0 skipped (2 total) in Xms",
+            "T/mixed: Values are not equal",
+            "Default/throws: boom",
+            "Fail 1 2 2",
+            "suite,own",
+            "Fail 0 boom",
+        ],
+    );
+}
+
+#[test]
 fn test_uncaught_errors_are_reported_and_skip_reason_is_not_a_member() {
     expect_tests(
         r#"
@@ -475,6 +529,100 @@ fn test_failure_source_is_nil_after_the_script_is_destroyed() {
     let log: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
     assert!(log.contains(&"true".to_owned()), "{log:?}");
     assert!(log.contains(&"true true".to_owned()), "{log:?}");
+}
+
+#[test]
+fn test_case_check_message_must_be_a_string_number_or_nil() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("messages", function(test)
+            local ok, err = pcall(function() test:Check(1, 1, true) end)
+            print(ok, err)
+            local ok2, err2 = pcall(function() test:Require(1, 1, {}) end)
+            print(ok2, err2)
+            test:Check(1, 2, 4.5)
+        end)
+        local r = ts:RunTestsAsync():GetTests()[1]
+        print(r.FailedChecks, r:GetFailures()[1].Message)
+        "#,
+        60,
+        &[
+            "false invalid argument #3 to 'Check' (string expected, got boolean)",
+            "false invalid argument #3 to 'Require' (string expected, got table)",
+            "0 passed, 1 failed, 0 skipped (1 total) in Xms",
+            "Default/messages: 4.5",
+            "1 4.5",
+        ],
+    );
+}
+
+#[test]
+fn test_skip_after_a_failure_or_a_caught_skip() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("after fail", function(test, ctx)
+            test:Check(1, 2)
+            ctx:Skip("late")
+        end)
+        ts:RegisterTest("caught then error", function(test, ctx)
+            pcall(function() ctx:Skip("caught") end)
+            error("other", 0)
+        end)
+        ts:RegisterTest("caught then return", function(test, ctx)
+            pcall(function() ctx:Skip("caught") end)
+        end)
+        local result = ts:RunTestsAsync()
+        for _, r in result:GetTests() do
+            print(r.TestName, r.Status.Name, r.FailedChecks, r.UncaughtError == "")
+        end
+        print(result.Status.Name, result.Passed, result.Failed, result.Skipped)
+        ts:ResetTestRegistry()
+        ts:RegisterTest("only skip", function(test, ctx) ctx:Skip() end)
+        local all = ts:RunTestsAsync()
+        print(all.Status.Name, all.Skipped, all.Total)
+        "#,
+        60,
+        &[
+            "0 passed, 2 failed, 1 skipped (3 total) in Xms",
+            "Default/after fail: Values are not equal",
+            "Default/caught then error: other",
+            "after fail Fail 1 true",
+            "caught then error Fail 0 false",
+            "caught then return Skipped 0 true",
+            "Fail 0 2 1",
+            "0 passed, 0 failed, 1 skipped (1 total) in Xms",
+            "Skipped 1 1",
+        ],
+    );
+}
+
+#[test]
+fn test_name_pattern_is_case_sensitive_plain_text() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("a.b", function() end)
+        ts:RegisterTest("axb", function() end)
+        ts:RegisterTest("Upper", function() end)
+        for _, filter in { { NamePattern = "a.b" }, { NamePattern = "a" }, { NamePattern = "upper" }, { NamePattern = "Upper" } } do
+            local result = ts:RunTestsAsync(filter)
+            print(result.Total, result.Status.Name)
+        end
+        "#,
+        60,
+        &[
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "1 Pass",
+            "2 passed, 0 failed, 0 skipped (2 total) in Xms",
+            "2 Pass",
+            "0 passed, 0 failed, 0 skipped (0 total) in Xms",
+            "0 NoTests",
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "1 Pass",
+        ],
+    );
 }
 
 #[test]

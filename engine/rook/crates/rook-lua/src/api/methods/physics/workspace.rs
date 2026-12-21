@@ -3,19 +3,32 @@
 //! `GetNumAwakeParts`, `GetPhysicsThrottling` and `GetRealPhysicsFPS` read
 //! physics' status; `JoinToOutsiders` and `UnjoinFromOutsiders` join or
 //! break joints between selected parts and parts outside the selection.
-//! The Creator Hub documents their contracts; Studio comparison for the
-//! exact sleep and throttle readings is still open.
+//! The Creator Hub documents their contracts; Studio comparison of the
+//! status readings is recorded in the harness physics-play captures.
 
-use mlua::Lua;
+use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_physics::joints;
 use rustc_hash::FxHashSet;
 
 use super::models::parts_of;
 use crate::api::methods::{RawMethod, mutate};
-use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::args::{Args, type_name};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::World;
+
+fn instance_list(a: &Args, i: usize) -> ApiResult<Vec<InstanceId>> {
+    if i >= a.len() {
+        return Err(a.missing(i));
+    }
+    if !matches!(a.get(i), LuaValue::Table(_)) {
+        return Err(ScriptError(format!(
+            "Expected table argument, got {}",
+            type_name(a.get(i))
+        )));
+    }
+    a.instances(i)
+}
 
 fn awake_parts(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let count = with_world(lua, |w| {
@@ -25,10 +38,15 @@ fn awake_parts(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, count as i32)
 }
 
-/// Rook never throttles physics: it always advances the time a frame
-/// gives it, so the documented idle value 0 is reported.
+/// Percentage of real time physics advances at when it is not throttled.
+const FULL_REAL_TIME_PERCENT: i32 = 100;
+
+/// `Workspace:GetPhysicsThrottling()` is an integer from 0 to 100: the
+/// percentage of real time physics is simulated at. Creator Hub lists
+/// 0 to 100 and Studio 0.751.0 reads 100 while idle; Rook never drops or
+/// slows physics time, so it stays at full real time, 100.
 fn physics_throttling(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    Outcome::ret(lua, 0_i32)
+    Outcome::ret(lua, FULL_REAL_TIME_PERCENT)
 }
 
 fn real_physics_fps(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -52,7 +70,7 @@ fn parts_in(w: &World, ids: &[InstanceId]) -> Vec<InstanceId> {
 /// parts never join each other. `All` (0) and `Surface` (1) behave the
 /// same; `None` (2) creates nothing.
 fn join_to_outsiders(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let objects = a.instances(0)?;
+    let objects = instance_list(a, 0)?;
     let mode = a.enum_value(lua, 1, "JointCreationMode")?;
     if mode == 2 {
         return Outcome::ret(lua, ());
@@ -68,7 +86,7 @@ fn join_to_outsiders(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 /// between a selected part and a part outside the selection, keeping
 /// joints whose two parts are both selected.
 fn unjoin_from_outsiders(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let objects = a.instances(0)?;
+    let objects = instance_list(a, 0)?;
     mutate(lua, |w| {
         let parts = parts_in(w, &objects);
         let selected: FxHashSet<InstanceId> = parts.iter().copied().collect();

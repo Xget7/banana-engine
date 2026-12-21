@@ -1,65 +1,104 @@
+use crate::Runtime;
+use crate::runtime::scheduler::Clock;
 use crate::tests::*;
+use rook_dom::Dom;
 
 #[test]
-fn starter_gui_switches_are_scriptable_and_typed() {
+fn starter_gui_properties_match_studio_game_access() {
     expect(
         r#"
         local sg = game:GetService("StarterGui")
         print("identity", sg.ClassName, sg.Name, sg:IsA("BasePlayerGui"), sg:IsA("Instance"), sg.Parent == game, game:GetService("StarterGui") == sg)
-        local switches = {
-            { name = "ClipsDescendantsSupportsRotation", enabled = Enum.RolloutState.Enabled, disabled = Enum.RolloutState.Disabled, default = Enum.RolloutState.Default },
-            { name = "RtlTextSupport", enabled = Enum.RtlTextSupport.Enabled, disabled = Enum.RtlTextSupport.Disabled, default = Enum.RtlTextSupport.Default },
-            { name = "VirtualCursorMode", enabled = Enum.VirtualCursorMode.Enabled, disabled = Enum.VirtualCursorMode.Disabled, default = Enum.VirtualCursorMode.Default },
+        local absent = {
+            { name = "ClipsDescendantsSupportsRotation", on = Enum.RolloutState.Enabled },
+            { name = "RtlTextSupport", on = Enum.RtlTextSupport.Enabled },
         }
-        for _, s in ipairs(switches) do
-            local hits = 0
-            local conn = sg:GetPropertyChangedSignal(s.name):Connect(function() hits += 1 end)
-            print("default", s.name, sg[s.name], sg[s.name] == s.default)
-            sg[s.name] = s.enabled
-            print("enabled", sg[s.name] == s.enabled, hits, sg:IsPropertyModified(s.name))
-            sg[s.name] = s.disabled
-            print("disabled", sg[s.name] == s.disabled, hits)
-            print("same", pcall(function() sg[s.name] = s.disabled end), hits)
-            print("string", pcall(function() sg[s.name] = "nope" end))
-            print("boolean", pcall(function() sg[s.name] = true end))
-            print("wrong enum", pcall(function() sg[s.name] = Enum.CoreGuiType.Backpack end))
-            print("values", sg[s.name] == s.disabled, hits)
-            conn:Disconnect()
-            sg:ResetPropertyToDefault(s.name)
-            print("reset", sg[s.name] == s.default, sg:IsPropertyModified(s.name))
+        for _, entry in ipairs(absent) do
+            local readOk, readErr = pcall(function() return sg[entry.name] end)
+            local writeOk, writeErr = pcall(function() sg[entry.name] = entry.on end)
+            print("absent", entry.name, readOk, readErr, writeOk, writeErr)
         end
+        local readOk, readErr = pcall(function() return sg.VirtualCursorMode end)
+        local writeOk, writeErr = pcall(function() sg.VirtualCursorMode = Enum.VirtualCursorMode.Enabled end)
+        local wrongOk, wrongErr = pcall(function() sg.VirtualCursorMode = "bad" end)
+        print("cursor", readOk, readErr, writeOk, writeErr, wrongOk, wrongErr)
+        local folder = Instance.new("Folder")
+        print("wrong owner", pcall(function() return folder.ClipsDescendantsSupportsRotation end))
+        folder:Destroy()
         "#,
         0,
         &[
             "identity StarterGui StarterGui true true true true",
-            "default ClipsDescendantsSupportsRotation Enum.RolloutState.Default true",
-            "enabled true 1 true",
-            "disabled true 2",
-            "same true 2",
-            "string false Unable to assign property ClipsDescendantsSupportsRotation. Invalid value \"nope\" for enum RolloutState",
-            "boolean false Unable to assign property ClipsDescendantsSupportsRotation. EnumItem expected, got boolean",
-            "wrong enum false Unable to assign property ClipsDescendantsSupportsRotation. Invalid value \"Backpack\" for enum RolloutState",
-            "values true 2",
-            "reset true false",
-            "default RtlTextSupport Enum.RtlTextSupport.Default true",
-            "enabled true 1 true",
-            "disabled true 2",
-            "same true 2",
-            "string false Unable to assign property RtlTextSupport. Invalid value \"nope\" for enum RtlTextSupport",
-            "boolean false Unable to assign property RtlTextSupport. EnumItem expected, got boolean",
-            "wrong enum false Unable to assign property RtlTextSupport. Invalid value \"Backpack\" for enum RtlTextSupport",
-            "values true 2",
-            "reset true false",
-            "default VirtualCursorMode Enum.VirtualCursorMode.Default true",
-            "enabled true 1 true",
-            "disabled true 2",
-            "same true 2",
-            "string false Unable to assign property VirtualCursorMode. Invalid value \"nope\" for enum VirtualCursorMode",
-            "boolean false Unable to assign property VirtualCursorMode. EnumItem expected, got boolean",
-            "wrong enum false Unable to assign property VirtualCursorMode. Invalid value \"Backpack\" for enum VirtualCursorMode",
-            "values true 2",
-            "reset true false",
+            r#"absent ClipsDescendantsSupportsRotation false ClipsDescendantsSupportsRotation is not a valid member of StarterGui "StarterGui" false ClipsDescendantsSupportsRotation is not a valid member of StarterGui "StarterGui""#,
+            r#"absent RtlTextSupport false RtlTextSupport is not a valid member of StarterGui "StarterGui" false RtlTextSupport is not a valid member of StarterGui "StarterGui""#,
+            "cursor false The current thread cannot read 'VirtualCursorMode' (lacking capability PluginOrOpenCloud) false The current thread cannot write 'VirtualCursorMode' (lacking capability PluginOrOpenCloud) false The current thread cannot write 'VirtualCursorMode' (lacking capability PluginOrOpenCloud)",
+            r#"wrong owner false ClipsDescendantsSupportsRotation is not a valid member of Folder "Folder""#,
         ],
+    );
+}
+
+#[test]
+fn starter_gui_virtual_cursor_mode_is_typed_for_command_bar() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source_in(
+        "CommandBar",
+        "CommandBar",
+        r#"
+        local sg = game:GetService("StarterGui")
+        local hits = 0
+        sg:GetPropertyChangedSignal("VirtualCursorMode"):Connect(function() hits += 1 end)
+        print("default", sg.VirtualCursorMode, sg.VirtualCursorMode == Enum.VirtualCursorMode.Default, sg:IsPropertyModified("VirtualCursorMode"))
+        sg.VirtualCursorMode = Enum.VirtualCursorMode.Enabled
+        print("enabled", sg.VirtualCursorMode, hits, sg:IsPropertyModified("VirtualCursorMode"))
+        sg.VirtualCursorMode = Enum.VirtualCursorMode.Disabled
+        print("disabled", sg.VirtualCursorMode, hits)
+        print("same", pcall(function() sg.VirtualCursorMode = Enum.VirtualCursorMode.Disabled end), hits)
+        print("string", pcall(function() sg.VirtualCursorMode = "nope" end))
+        print("boolean", pcall(function() sg.VirtualCursorMode = true end))
+        print("wrong enum", pcall(function() sg.VirtualCursorMode = Enum.CoreGuiType.Backpack end))
+        print("values", sg.VirtualCursorMode == Enum.VirtualCursorMode.Disabled, hits)
+        sg:ResetPropertyToDefault("VirtualCursorMode")
+        print("reset", sg.VirtualCursorMode == Enum.VirtualCursorMode.Default, sg:IsPropertyModified("VirtualCursorMode"))
+        for _, name in ipairs({"ClipsDescendantsSupportsRotation", "RtlTextSupport"}) do
+            print("absent", name, pcall(function() return sg[name] end))
+        end
+        "#,
+    )
+    .unwrap();
+    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(
+        out,
+        [
+            "default Enum.VirtualCursorMode.Default true false",
+            "enabled Enum.VirtualCursorMode.Enabled 1 true",
+            "disabled Enum.VirtualCursorMode.Disabled 2",
+            "same true 2",
+            r#"string false Unable to assign property VirtualCursorMode. Invalid value "nope" for enum VirtualCursorMode"#,
+            "boolean false Unable to assign property VirtualCursorMode. EnumItem expected, got boolean",
+            r#"wrong enum false Unable to assign property VirtualCursorMode. Invalid value "Backpack" for enum VirtualCursorMode"#,
+            "values true 2",
+            "reset true false",
+            r#"absent ClipsDescendantsSupportsRotation false ClipsDescendantsSupportsRotation is not a valid member of StarterGui "StarterGui""#,
+            r#"absent RtlTextSupport false RtlTextSupport is not a valid member of StarterGui "StarterGui""#,
+        ]
+    );
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local sg = game:GetService("StarterGui")
+        print("read", pcall(function() return sg.VirtualCursorMode end))
+        print("write", pcall(function() sg.VirtualCursorMode = Enum.VirtualCursorMode.Enabled end))
+        "#,
+        None,
+    )
+    .unwrap();
+    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(
+        out,
+        [
+            "read false The current thread cannot read 'VirtualCursorMode' (lacking capability PluginOrOpenCloud)",
+            "write false The current thread cannot write 'VirtualCursorMode' (lacking capability PluginOrOpenCloud)",
+        ]
     );
 }
 
@@ -117,6 +156,9 @@ fn core_scripts_register_and_call_starter_gui_handlers() {
         sg:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
         print("seen", table.concat(seen, " "))
         print("state", sg:GetCoreGuiEnabled(Enum.CoreGuiType.Backpack), sg:GetCoreGuiEnabled(Enum.CoreGuiType.All))
+        print("cursor", sg.VirtualCursorMode)
+        sg.VirtualCursorMode = Enum.VirtualCursorMode.Enabled
+        print("cursor set", sg.VirtualCursorMode)
         "#,
         1,
     );
@@ -127,6 +169,8 @@ fn core_scripts_register_and_call_starter_gui_handlers() {
             "set 7",
             "seen Backpack=false All=true",
             "state true true",
+            "cursor Enum.VirtualCursorMode.Default",
+            "cursor set Enum.VirtualCursorMode.Enabled",
         ]
     );
 }

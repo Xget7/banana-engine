@@ -398,12 +398,12 @@ impl EditableImage {
         }
         let theta = rotation_degrees.to_radians();
         let (sin, cos) = theta.sin_cos();
-        // Destination bounding box of the source's pixel-center rectangle.
+        // Destination bounding box of the source's pixel rectangle.
         let corners = [
             Vec2::new(0.0, 0.0),
-            Vec2::new((source.width - 1) as f32, 0.0),
-            Vec2::new(0.0, (source.height - 1) as f32),
-            Vec2::new((source.width - 1) as f32, (source.height - 1) as f32),
+            Vec2::new(source.width as f32, 0.0),
+            Vec2::new(0.0, source.height as f32),
+            Vec2::new(source.width as f32, source.height as f32),
         ];
         let (mut min_x, mut min_y) = (f32::INFINITY, f32::INFINITY);
         let (mut max_x, mut max_y) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
@@ -423,14 +423,21 @@ impl EditableImage {
         let mut changed = false;
         for y in y0..=y1 {
             for x in x0..=x1 {
-                let dx = x as f32 - position.x;
-                let dy = y as f32 - position.y;
+                let dx = x as f32 + 0.5 - position.x;
+                let dy = y as f32 + 0.5 - position.y;
                 // Inverse rotation and scale to source pixel coordinates.
                 let rx = dx * cos + dy * sin;
                 let ry = -dx * sin + dy * cos;
                 let sx = rx / scale.x + pivot.x;
                 let sy = ry / scale.y + pivot.y;
-                let Some(sample) = sample_image(source, sx, sy, pixelated) else {
+                if !(0.0..source.width as f32).contains(&sx)
+                    || !(0.0..source.height as f32).contains(&sy)
+                {
+                    continue;
+                }
+                let sample_x = (sx - 0.5).clamp(0.0, source.width as f32 - 1.0);
+                let sample_y = (sy - 0.5).clamp(0.0, source.height as f32 - 1.0);
+                let Some(sample) = sample_image(source, sample_x, sample_y, pixelated) else {
                     continue;
                 };
                 changed |= self.draw_pixel(
@@ -540,8 +547,8 @@ fn sample_image(image: &EditableImage, sx: f32, sy: f32, pixelated: bool) -> Opt
     let w = image.width as i64;
     let h = image.height as i64;
     if pixelated {
-        let x = sx.round() as i64;
-        let y = sy.round() as i64;
+        let x = (sx + 0.5).floor() as i64;
+        let y = (sy + 0.5).floor() as i64;
         if x < 0 || y < 0 || x >= w || y >= h {
             return None;
         }

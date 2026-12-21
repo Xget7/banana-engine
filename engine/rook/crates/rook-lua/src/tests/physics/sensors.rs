@@ -1,4 +1,18 @@
+use crate::runtime::scheduler::Clock;
 use crate::tests::*;
+use rook_dom::Dom;
+use rook_types::Value;
+
+fn expect_with_fluid_forces(source: &str, lines: &[&str]) {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    dom.set_property_by_name(ws, "FluidForces", Value::Enum(1))
+        .unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    let out = crate::tests::finish(&rt, 0);
+    assert_eq!(out, lines, "\nsource:\n{source}");
+}
 
 /// SensorBase:Sense recomputes a FluidForceSensor's outputs immediately;
 /// OnRead recomputes on output reads, Manual keeps the stored sample until
@@ -6,7 +20,7 @@ use crate::tests::*;
 /// Rook's own changes.
 #[test]
 fn fluid_force_sensor_sense_and_update_types() {
-    expect(
+    expect_with_fluid_forces(
         r#"
         local function r(v) local n = math.round(v * 1000) / 1000 if n == 0 then return 0 end return n end
         local p = Instance.new("Part")
@@ -41,7 +55,6 @@ fn fluid_force_sensor_sense_and_update_types() {
         local ok, err = pcall(function() return q:Sense() end)
         print("denied", ok, string.find(err, "not a valid member", 1, true) ~= nil)
         "#,
-        0,
         &[
             "defaults true 0, 0, 0 0, 0, 0 0, 0, 0",
             "onread true 0 0 true",
@@ -98,16 +111,51 @@ fn fluid_force_sensor_evaluate_async() {
             "altitude true",
             "repeat true true true",
             "orphan true true true",
-            "bad1 false invalid argument #1 to 'EvaluateAsync' (Vector3 expected, got string)",
-            "bad2 false invalid argument #2 to 'EvaluateAsync' (Vector3 expected, got number)",
-            "bad3 false invalid argument #3 to 'EvaluateAsync' (CFrame expected, got Vector3)",
+            "bad1 false Unable to cast string to Vector3",
+            "bad2 false Unable to cast double to Vector3",
+            "bad3 false Unable to cast Vector3 to CoordinateFrame",
+        ],
+    );
+}
+
+#[test]
+fn fluid_force_sensor_evaluate_async_argument_diagnostics() {
+    expect(
+        r#"
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.Size = Vector3.new(2, 2, 2)
+        p.Parent = workspace
+        local sensor = Instance.new("FluidForceSensor", p)
+        local c = CFrame.new(0, 0, 0)
+        local function check(label, f)
+            local ok, err = pcall(f)
+            print(label, ok, err)
+        end
+        check("missing", function() sensor:EvaluateAsync() end)
+        check("nil-linear", function() sensor:EvaluateAsync(nil, Vector3.zero, c) end)
+        check("nil-angular", function() sensor:EvaluateAsync(Vector3.zero, nil, c) end)
+        check("bad-linear", function() sensor:EvaluateAsync("x", Vector3.zero, c) end)
+        check("bad-angular", function() sensor:EvaluateAsync(Vector3.zero, 5, c) end)
+        check("bad-cframe", function() sensor:EvaluateAsync(Vector3.zero, Vector3.zero, Vector3.zero) end)
+        check("nil-cframe", function() sensor:EvaluateAsync(Vector3.zero, Vector3.zero, nil) end)
+        "#,
+        0,
+        &[
+            "missing false Argument 1 missing or nil",
+            "nil-linear false Argument 1 missing or nil",
+            "nil-angular false Argument 2 missing or nil",
+            "bad-linear false Unable to cast string to Vector3",
+            "bad-angular false Unable to cast double to Vector3",
+            "bad-cframe false Unable to cast Vector3 to CoordinateFrame",
+            "nil-cframe false Argument 3 missing or nil",
         ],
     );
 }
 
 #[test]
 fn manual_read_does_not_disable_later_on_read() {
-    expect(
+    expect_with_fluid_forces(
         r#"
         local part = Instance.new("Part", workspace)
         part.Anchored = true
@@ -124,7 +172,74 @@ fn manual_read_does_not_disable_later_on_read() {
         local updated = force()
         print(updated.X == 0, updated.Y < 0)
         "#,
-        0,
         &["true true", "true true"],
+    );
+}
+
+#[test]
+fn fluid_force_sensor_outputs_stay_zero_while_fluid_forces_are_disabled() {
+    expect(
+        r#"
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.Size = Vector3.new(2, 2, 2)
+        p.CFrame = CFrame.new(0, 2400, 0)
+        p.Parent = workspace
+        local sensor = Instance.new("FluidForceSensor", p)
+        p.AssemblyLinearVelocity = Vector3.new(10, 10, 0)
+        local f = sensor.Force
+        print("onread", f == Vector3.zero, sensor.Torque == Vector3.zero, sensor.CenterOfPressure == Vector3.zero)
+        sensor:Sense()
+        print("sense", sensor.Force == Vector3.zero)
+        local ef, et, ec = sensor:EvaluateAsync(Vector3.new(10, 0, 0), Vector3.zero, CFrame.new(0, 0, 0))
+        print("evaluate", ef.X < 0, et.Magnitude < 1e-6, ec.Magnitude < 1e-6)
+        "#,
+        0,
+        &[
+            "onread true true true",
+            "sense true",
+            "evaluate true true true",
+        ],
+    );
+}
+
+#[test]
+fn fluid_force_sensor_outputs_follow_part_enable_flag_when_workspace_enabled() {
+    expect_with_fluid_forces(
+        r#"
+        local p = Instance.new("Part", workspace)
+        p.Anchored = true
+        p.Size = Vector3.new(2, 2, 2)
+        local sensor = Instance.new("FluidForceSensor", p)
+        p.AssemblyLinearVelocity = Vector3.new(10, 0, 0)
+        print("enabled", sensor.Force.X < 0)
+        p.EnableFluidForces = false
+        p.AssemblyLinearVelocity = Vector3.new(0, 10, 0)
+        sensor:Sense()
+        print("disabled", sensor.Force == Vector3.zero)
+        "#,
+        &["enabled true", "disabled true"],
+    );
+}
+
+#[test]
+fn fluid_force_sensor_evaluate_async_scales_with_workspace_air_density() {
+    expect(
+        r#"
+        local p = Instance.new("Part", workspace)
+        p.Anchored = true
+        p.Size = Vector3.new(2, 2, 2)
+        local sensor = Instance.new("FluidForceSensor", p)
+        local low = CFrame.new(0, 0, 0)
+        local f = sensor:EvaluateAsync(Vector3.new(10, 0, 0), Vector3.zero, low)
+        local base = workspace.AirDensity
+        workspace.AirDensity = base * 2
+        local doubled = sensor:EvaluateAsync(Vector3.new(10, 0, 0), Vector3.zero, low)
+        workspace.AirDensity = 0
+        local zero = sensor:EvaluateAsync(Vector3.new(10, 0, 0), Vector3.zero, low)
+        print("density", base > 0 and f.X < 0 and math.abs(doubled.X / f.X - 2) < 0.001, zero == Vector3.zero)
+        "#,
+        0,
+        &["density true true"],
     );
 }

@@ -60,6 +60,7 @@ fn expect(source: &str, frames: u32, lines: &[&str]) {
 }
 
 mod animation;
+mod audio_api;
 mod base_part;
 mod camera;
 mod characters;

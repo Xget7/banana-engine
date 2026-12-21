@@ -44,12 +44,16 @@ updates the HUD.
 ## Evidence
 
 The tests send only `InputEvent`s; they never call the RemoteEvent
-themselves.
+themselves, so a broken input route fails them instead of being bypassed.
 
 - `keyboard_movement_is_suppressed_by_text_box_focus`: holding W walks the
-  character; after clicking a TextBox, W is logged as `began W true`, types
-  `w` into the box with a Text event, and the character stays within 0.2
-  studs; clicking away releases focus and W walks again.
+  character more than 2 studs in 0.5 s (WalkSpeed 16); after clicking a
+  TextBox, W is logged as `began W true`, types `w` into the box with a
+  Text event, and the character stays within 0.2 studs; clicking away
+  releases focus and 0.4 s of W walks more than 1 stud again.
+  The control
+  is the same W press before and after focus: only the focused interval
+  stands still.
 - `a_hud_click_round_trips_through_the_server_remote`: a real click on the
   HUD button reaches `Activated`, the client fires the RemoteEvent, the
   server attribute becomes 1, the HUD label reads `Score 1`, and a second
@@ -60,6 +64,11 @@ Command, from `engine/rook`:
 ```sh
 cargo test --offline --locked -j 3 -p rook-engine input::controls
 ```
+
+Observed 2026-12-20: both tests passed, five runs in a row, and the whole
+input module (42 tests) passed.
+No engine defect reproduced in this
+trace, so no routing change was made.
 
 ## Limits
 

@@ -22,13 +22,23 @@ fn localization_table_entry_methods() {
             local ok, err = pcall(f)
             print(label, ok and "ok" or ("err " .. tostring(err)))
         end
+        local function read(label, locale, key)
+            local ok, value = pcall(function() return t:GetString(locale, key) end)
+            print(label, ok and q(value) or tostring(value))
+        end
         t:SetEntryValue("k1", "", "", "en-us", "Hello")
         dump("create")
         t:SetEntryValue("k1", "", "", "FR-fr", "Bonjour")
         dump("value")
-        print("string", q(t:GetString("fr-fr", "k1")), q(t:GetString("de-de", "k1")))
+        read("string", "fr-fr", "k1")
+        read("string case", "FR-FR", "k1")
+        read("string underscore", "fr_FR", "k1")
+        read("string missing locale", "de-de", "k1")
+        read("string language", "fr", "k1")
+        read("string missing key", "fr-fr", "nope")
+        read("string key case", "fr-fr", "K1")
         t:SetEntrySource("k1", "", "", "Hi")
-        print("fallback", q(t:GetString("de-de", "k1")), q(t:GetString("fr", "k1")))
+        print("translator", q(t:GetTranslator("de-de"):FormatByKey("k1")), q(t:GetTranslator("fr"):FormatByKey("k1")))
         t:SetEntryContext("k1", "Hi", "", "Screen.Frame")
         t:SetEntryExample("k1", "Hi", "Screen.Frame", "ex {1}")
         dump("metadata")
@@ -39,7 +49,9 @@ fn localization_table_entry_methods() {
         dump("remove value")
         t:SetEntryValue("key1", "Hi", "Screen.Frame", "de-de", "Hallo")
         t:RemoveTargetLocale("de-DE")
-        dump("remove locale")
+        dump("remove locale case")
+        t:RemoveTargetLocale("de-de")
+        dump("remove locale exact")
         t:SetEntry("legacy", "en-us", "Legacy")
         dump("legacy source")
         t:SetEntry("legacy", "fr-fr", "Heritage")
@@ -89,12 +101,19 @@ fn localization_table_entry_methods() {
         &[
             "create 1 k1||||en-us=Hello",
             "value 1 k1||||en-us=Hello,fr-fr=Bonjour",
-            "string [Bonjour] []",
-            "fallback [Hi] [Bonjour]",
+            "string [Bonjour]",
+            "string case [Bonjour]",
+            "string underscore [Bonjour]",
+            "string missing locale LocalizationTable entry with key \"k1\" does not contain locale \"de-de\"",
+            "string language LocalizationTable entry with key \"k1\" does not contain locale \"fr\"",
+            "string missing key LocalizationTable does not contain key \"nope\"",
+            "string key case LocalizationTable does not contain key \"K1\"",
+            "translator [Hi] [Bonjour]",
             "metadata 1 k1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour",
             "rename 1 key1|Hi|Screen.Frame|ex {1}|de-de=Hallo,en-us=Hello,fr-fr=Bonjour",
             "remove value 1 key1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour",
-            "remove locale 1 key1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour",
+            "remove locale case 1 key1|Hi|Screen.Frame|ex {1}|de-de=Hallo,en-us=Hello,fr-fr=Bonjour",
+            "remove locale exact 1 key1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour",
             "legacy source 2 key1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour / legacy|Legacy|||en-us=Legacy",
             "legacy value 2 key1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour / legacy|Legacy|||en-us=Legacy,fr-fr=Heritage",
             "remove key 1 key1|Hi|Screen.Frame|ex {1}|en-us=Hello,fr-fr=Bonjour",
@@ -118,5 +137,77 @@ fn localization_table_entry_methods() {
             "isolation 0 One",
             "fresh iso One",
         ],
+    );
+}
+
+#[test]
+fn localization_table_get_string_uses_an_exact_locale() {
+    expect(
+        r#"
+        local t = Instance.new("LocalizationTable")
+        t:SetEntries({{ Key = "greet", Source = "Hello", Values = { ["fr-fr"] = "Bonjour", es = "Hola" } }})
+        local function read(label, locale, key)
+            local ok, value = pcall(function() return t:GetString(locale, key) end)
+            print(label, ok and ("[" .. value .. "]") or tostring(value))
+        end
+        for _, locale in { "fr-fr", "fr", "fr-ca", "FR-FR", "fr_FR", "es", "es-es", "de", "en-us", "" } do
+            read("[" .. locale .. "] greet", locale, "greet")
+        end
+        read("missing key", "fr-fr", "missing")
+        read("empty key", "fr-fr", "")
+        read("key case", "fr-fr", "Greet")
+        local pt = Instance.new("LocalizationTable")
+        pt:SetEntries({{ Key = "Item", Source = "Item", Values = { ["pt-br"] = "Teste", ["en-us"] = "Thing" } }})
+        local function lookup(label, locale, key)
+            local ok, value = pcall(function() return pt:GetString(locale, key) end)
+            print(label, ok and ("[" .. value .. "]") or tostring(value))
+        end
+        for _, locale in { "pt-BR", "pt", "pt_br", "en-us", "en", "EN-US" } do
+            lookup("[" .. locale .. "] Item", locale, "Item")
+        end
+        lookup("item case", "pt-BR", "item")
+        "#,
+        1,
+        &[
+            "[fr-fr] greet [Bonjour]",
+            "[fr] greet LocalizationTable entry with key \"greet\" does not contain locale \"fr\"",
+            "[fr-ca] greet LocalizationTable entry with key \"greet\" does not contain locale \"fr-ca\"",
+            "[FR-FR] greet [Bonjour]",
+            "[fr_FR] greet [Bonjour]",
+            "[es] greet [Hola]",
+            "[es-es] greet LocalizationTable entry with key \"greet\" does not contain locale \"es-es\"",
+            "[de] greet LocalizationTable entry with key \"greet\" does not contain locale \"de\"",
+            "[en-us] greet LocalizationTable entry with key \"greet\" does not contain locale \"en-us\"",
+            "[] greet LocalizationTable entry with key \"greet\" does not contain locale \"\"",
+            "missing key LocalizationTable does not contain key \"missing\"",
+            "empty key LocalizationTable does not contain key \"\"",
+            "key case LocalizationTable does not contain key \"Greet\"",
+            "[pt-BR] Item [Teste]",
+            "[pt] Item LocalizationTable entry with key \"Item\" does not contain locale \"pt\"",
+            "[pt_br] Item [Teste]",
+            "[en-us] Item [Thing]",
+            "[en] Item LocalizationTable entry with key \"Item\" does not contain locale \"en\"",
+            "[EN-US] Item [Thing]",
+            "item case LocalizationTable does not contain key \"item\"",
+        ],
+    );
+}
+
+#[test]
+fn localization_table_remove_target_locale_matches_exactly() {
+    expect(
+        r#"
+        for _, locale in ipairs({ "de-de", "de-DE", "fr-fr" }) do
+            local t = Instance.new("LocalizationTable")
+            t:SetEntryValue("door", "", "", "en-us", "Door")
+            t:SetEntryValue("door", "", "", "de-de", "Tür")
+            t:RemoveTargetLocale(locale)
+            local v = t:GetEntries()[1].Values
+            print(locale, v["en-us"], v["de-de"])
+            t:Destroy()
+        end
+        "#,
+        1,
+        &["de-de Door nil", "de-DE Door Tür", "fr-fr Door Tür"],
     );
 }

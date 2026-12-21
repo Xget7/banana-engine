@@ -97,6 +97,45 @@ fn path2d_control_points_methods_and_failures() {
 }
 
 #[test]
+fn path2d_position_converts_to_scale_in_sized_parent() {
+    // Studio 0.751.0.7511598 returns GetPositionOnCurve as pure scale
+    // UDim2s in a 400x200 Frame, even for offset control points
+    // (harness out/relay-coverage/cycle14/validation/run1/studio/pure.txt
+    // and cycle14/run1/studio/path.txt). A zero-size Frame keeps the UDim
+    // components (cycle12/run1/studio/curve.txt).
+    expect(
+        r#"
+        local f = Instance.new("Frame")
+        f.Size = UDim2.fromOffset(400, 200)
+        local p = Instance.new("Path2D")
+        p.Parent = f
+        local point, offset = Path2DControlPoint.new, UDim2.fromOffset
+        local function n(v) return math.round(v * 1000) end
+        local function pos(t)
+            local u = p:GetPositionOnCurve(t)
+            return n(u.X.Scale) .. "," .. u.X.Offset .. "," .. n(u.Y.Scale) .. "," .. u.Y.Offset
+        end
+        p:SetControlPoints({ point(offset(10, -10)), point(offset(60, 40)) })
+        print("line", pos(0), pos(0.25), pos(0.5), pos(0.75), pos(1))
+        p:SetControlPoints({
+            point(offset(10, -10), UDim2.new(), UDim2.fromScale(0.25, 0.25)),
+            point(offset(60, 40)),
+        })
+        print("quad", pos(0.25), pos(0.5), pos(0.75))
+        f.Size = UDim2.fromOffset(0, 0)
+        p:SetControlPoints({ point(offset(10, -10)), point(offset(60, 40)) })
+        print("zero", pos(0), pos(0.5))
+        "#,
+        0,
+        &[
+            "line 25,0,-50,0 56,0,13,0 87,0,75,0 119,0,138,0 150,0,200,0",
+            "quad 127,0,59,0 181,0,138,0 189,0,184,0",
+            "zero 0,10,0,-10 0,35,0,15",
+        ],
+    );
+}
+
+#[test]
 fn path2d_state_is_forgotten_with_instance() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
@@ -165,6 +204,7 @@ fn path2d_curve_queries_scale_with_parent_and_close() {
         print("hidden", p.Visible, n(p:GetLength()), ud(p:GetPositionOnCurve(0.5)))
 
         local q = Instance.new("Path2D")
+        q.Parent = root
         q:SetControlPoints({
             Path2DControlPoint.new(UDim2.fromOffset(0, 0), UDim2.fromOffset(0, 0), UDim2.fromOffset(100, 0)),
             Path2DControlPoint.new(UDim2.fromOffset(300, 0), UDim2.fromOffset(-100, 0), UDim2.fromOffset(0, 0)),
@@ -176,6 +216,7 @@ fn path2d_curve_queries_scale_with_parent_and_close() {
         q.Closed = false
 
         local r = Instance.new("Path2D")
+        r.Parent = root
         r.Thickness = 0
         r:SetControlPoints({
             Path2DControlPoint.new(UDim2.fromOffset(0, 0), UDim2.fromOffset(0, 0), UDim2.fromOffset(0, 100)),
@@ -184,6 +225,14 @@ fn path2d_curve_queries_scale_with_parent_and_close() {
         print("arch", vec(r:GetTangentOnCurve(0)), vec(r:GetTangentOnCurve(0.5)), vec(r:GetTangentOnCurve(1)))
         print("arch arc", ud(r:GetPositionOnCurve(0.5)), ud(r:GetPositionOnCurveArcLength(0.5)), vec(r:GetTangentOnCurveArcLength(0.5)))
         print("arch length", n(r:GetLength()), rect(r:GetBoundingRect()))
+        print("rounded", q:GetControlPoint(0.5).Position.X.Offset, q:GetControlPoint(1.6).Position.X.Offset)
+        local u = Instance.new("Path2D")
+        u:SetControlPoints({
+            Path2DControlPoint.new(UDim2.fromOffset(0, 0)),
+            Path2DControlPoint.new(UDim2.fromOffset(100, 0)),
+        })
+        print("detached", pcall(function() return u:GetPositionOnCurve(0.25) end))
+        print("detached length", pcall(function() return u:GetLength() end))
         print("bad t", pcall(function() return r:GetPositionOnCurve("x") end))
         "#,
         0,
@@ -198,11 +247,14 @@ fn path2d_curve_queries_scale_with_parent_and_close() {
             "closed two 200 2",
             "resized 400 0.5,0,0,0 0,0,400,0",
             "hidden false 400 0.5,0,0,0",
-            "open 400 0,300,0,0 0,300,0,50 0,300",
+            "open 400 0.75,0,0,0 0.75,0,0.5,0 0,200",
             "closed 716.23 -0.5,-0.5,300.5,100.5",
             "arch 0,300 150,0 0,-300",
-            "arch arc 0,50,0,75 0,50,0,75 150,0",
+            "arch arc 0.13,0,0.75,0 0.13,0,0.75,0 150,0",
             "arch length 200 0,0,100,75",
+            "rounded 0 300",
+            "detached false Attempting to use Path2D with invalid parent",
+            "detached length false Attempting to use Path2D with invalid parent",
             "bad t false invalid argument #1 to 'GetPositionOnCurve' (number expected, got string)",
         ],
     );
@@ -213,12 +265,17 @@ fn arc_distance_inverts_nonuniform_speed() {
     expect(
         r#"
         local p = Instance.new("Path2D")
+        p.Parent = Instance.new("Frame")
         p:SetControlPoints({
             Path2DControlPoint.new(UDim2.fromOffset(0, 0)),
             Path2DControlPoint.new(UDim2.fromOffset(128, 0), UDim2.fromOffset(-128, 0), UDim2.fromOffset(0, 0)),
         })
-        -- x(t) = 128t^3. Distance fraction 1/8 corresponds to t = 1/2.
-        print(p:GetPositionOnCurveArcLength(0.125).X.Offset, p:GetTangentOnCurveArcLength(0.125).X)
+        -- One incoming handle makes the section quadratic: x(t) = 128t^2.
+        -- Distance fraction 1/8 is x = 16, so t = sqrt(1/8) and the
+        -- tangent is 256t = 90.51.
+        local pos = p:GetPositionOnCurveArcLength(0.125)
+        local tan = p:GetTangentOnCurveArcLength(0.125)
+        print(math.abs(pos.X.Offset - 16) <= 1, math.abs(tan.X - 90.51) < 0.01)
         local point, offset = Path2DControlPoint.new, UDim2.fromOffset
         p:SetControlPoints({
             point(offset(0, 0), offset(0, 0), offset(0, 120)),
@@ -227,6 +284,154 @@ fn arc_distance_inverts_nonuniform_speed() {
         assert(p:GetPositionOnCurveArcLength(0.5) == offset(60, 90))
         "#,
         0,
-        &["16 96"],
+        &["true true"],
+    );
+}
+
+#[test]
+fn path2d_length_matches_dense_polyline() {
+    expect(
+        r#"
+        local f = Instance.new("Frame")
+        f.Size = UDim2.fromOffset(400, 200)
+        local p = Instance.new("Path2D")
+        p.Parent = f
+        local point, offset = Path2DControlPoint.new, UDim2.fromOffset
+        local samples = 2400
+        local function polyline()
+            local length = 0
+            local px, py
+            for i = 0, samples do
+                local u = p:GetPositionOnCurve(i / samples)
+                local x, y = u.X.Scale * 400, u.Y.Scale * 200
+                if px then length += math.sqrt((x - px) ^ 2 + (y - py) ^ 2) end
+                px, py = x, y
+            end
+            return length
+        end
+        local function check(label)
+            local measured = p:GetLength()
+            local reference = polyline()
+            print(label, math.abs(measured - reference) / reference < 1e-4, measured >= reference - 0.01)
+        end
+        p:SetControlPoints({ point(offset(10, -10)), point(offset(60, 40)) })
+        print("line exact", math.abs(p:GetLength() - math.sqrt(50 ^ 2 + 50 ^ 2)) < 1e-3)
+        check("line")
+        p:SetControlPoints({
+            point(offset(10, -10), UDim2.new(), UDim2.new(0.25, 0, 0.25, 0)),
+            point(offset(60, 40)),
+        })
+        check("quadratic")
+        p:SetControlPoints({
+            point(offset(50, 30), UDim2.new(), UDim2.new(-0.2, 0, -0.2, 0)),
+            point(offset(380, 220)),
+        })
+        check("near cusp")
+        p:SetControlPoints({
+            point(offset(0, 0), offset(0, 0), offset(100, 100)),
+            point(offset(200, 0), offset(-100, 100), offset(0, 0)),
+        })
+        check("cubic")
+        p.Closed = true
+        p:SetControlPoints({
+            point(offset(0, 0)),
+            point(offset(200, 0)),
+            point(offset(100, 150)),
+        })
+        check("closed")
+        p.Closed = false
+        p:SetControlPoints({
+            point(offset(50, 30), UDim2.new(), UDim2.new(-0.2, 0, -0.2, 0)),
+            point(offset(380, 220)),
+        })
+        local pts, cum, total = {}, {}, 0
+        for i = 0, samples do
+            local u = p:GetPositionOnCurve(i / samples)
+            pts[i + 1] = { u.X.Scale * 400, u.Y.Scale * 200 }
+            if i > 0 then
+                local a, b = pts[i], pts[i + 1]
+                total += math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
+            end
+            cum[i + 1] = total
+        end
+        for _, target in { 0.25, 0.5, 0.75 } do
+            local u = p:GetPositionOnCurveArcLength(target)
+            local x, y = u.X.Scale * 400, u.Y.Scale * 200
+            local best, bestd = 0, math.huge
+            for i = 1, #pts do
+                local d = math.sqrt((pts[i][1] - x) ^ 2 + (pts[i][2] - y) ^ 2)
+                if d < bestd then bestd, best = d, i end
+            end
+            print("arc", target, math.abs(cum[best] - target * p:GetLength()) < 1, bestd < 1)
+        end
+        "#,
+        0,
+        &[
+            "line exact true",
+            "line true true",
+            "quadratic true true",
+            "near cusp true true",
+            "cubic true true",
+            "closed true true",
+            "arc 0.25 true true",
+            "arc 0.5 true true",
+            "arc 0.75 true true",
+        ],
+    );
+}
+
+#[test]
+fn one_handle_sections_use_quadratic_curves() {
+    expect(
+        r#"
+        local root = Instance.new("Frame")
+        root.Size = UDim2.fromOffset(200, 100)
+        local p = Instance.new("Path2D")
+        p.Parent = root
+        p.Thickness = 0
+        local function n(v) return string.format("%g", math.round(v * 100) / 100 + 0) end
+        local function ud(u) return n(u.X.Scale * 200 + u.X.Offset) .. "," .. n(u.Y.Scale * 100 + u.Y.Offset) end
+        local function vec(v) return n(v.X) .. "," .. n(v.Y) end
+        local point, offset = Path2DControlPoint.new, UDim2.fromOffset
+        p:SetControlPoints({
+            point(offset(0, 0), offset(0, 0), offset(50, 50)),
+            point(offset(100, 0)),
+        })
+        print("out pos", ud(p:GetPositionOnCurve(0.25)), ud(p:GetPositionOnCurve(0.5)), ud(p:GetPositionOnCurve(0.75)))
+        local mid = p:GetPositionOnCurve(0.5)
+        print("out normalized", mid.X.Offset, mid.Y.Offset)
+        print("out tan", vec(p:GetTangentOnCurve(0)), vec(p:GetTangentOnCurve(0.5)), vec(p:GetTangentOnCurve(1)))
+        print("out arc", ud(p:GetPositionOnCurveArcLength(0.5)), vec(p:GetTangentOnCurveArcLength(0.5)))
+        print("out length", n(p:GetLength()))
+        local r = p:GetBoundingRect()
+        print("out rect", n(r.Min.X), n(r.Min.Y), n(r.Max.X), n(r.Max.Y))
+        p:SetControlPoints({
+            point(offset(0, 0)),
+            point(offset(100, 0), offset(-50, -50), offset(0, 0)),
+        })
+        print("in pos", ud(p:GetPositionOnCurve(0.5)), vec(p:GetTangentOnCurve(0)), vec(p:GetTangentOnCurve(1)))
+        p:SetControlPoints({
+            point(offset(0, 0), offset(0, 0), offset(30, 60)),
+            point(offset(100, 0), offset(-30, 60), offset(0, 0)),
+        })
+        print("cubic pos", ud(p:GetPositionOnCurve(0.5)), vec(p:GetTangentOnCurve(0)), vec(p:GetTangentOnCurve(1)))
+        p:SetControlPoints({
+            point(offset(0, 0)),
+            point(offset(100, 0)),
+        })
+        print("line pos", ud(p:GetPositionOnCurve(0.5)), vec(p:GetTangentOnCurve(0.5)))
+        "#,
+        0,
+        &[
+            "out pos 25,18.75 50,25 75,18.75",
+            "out normalized 0 0",
+            "out tan 100,100 100,0 100,-100",
+            "out arc 50,25 100,0",
+            "out length 114.78",
+            "out rect 0 0 100 25",
+            "in pos 50,-25 100,-100 100,100",
+            "cubic pos 50,45 90,180 90,-180",
+            "line pos 50,0 100,0",
+        ],
     );
 }

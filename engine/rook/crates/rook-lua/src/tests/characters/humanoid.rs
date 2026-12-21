@@ -108,7 +108,29 @@ fn get_limb_accepts_a_detached_model_and_rejects_an_unparented_part() {
 }
 
 #[test]
-fn get_body_part_r15_maps_r15_only_and_handles_invalid_parts() {
+fn limb_queries_classify_names_independently_of_rig_type() {
+    expect_rigs(
+        r#"
+        local m, h, p = rig(Enum.HumanoidRigType.R6, {"Left Arm", "UpperTorso", "RightHand", "LeftFoot"})
+        m.Parent = nil
+        for _, rigType in Enum.HumanoidRigType:GetEnumItems() do
+            h.RigType = rigType
+            print(h:GetLimb(p["Left Arm"]), h:GetLimb(p.UpperTorso), h:GetLimb(p.RightHand), h:GetLimb(p.LeftFoot))
+            print(h:GetBodyPartR15(p["Left Arm"]), h:GetBodyPartR15(p.UpperTorso),
+                h:GetBodyPartR15(p.RightHand), h:GetBodyPartR15(p.LeftFoot))
+        end
+        "#,
+        &[
+            "Enum.Limb.LeftArm Enum.Limb.Torso Enum.Limb.RightArm Enum.Limb.LeftLeg",
+            "Enum.BodyPartR15.Unknown Enum.BodyPartR15.UpperTorso Enum.BodyPartR15.RightHand Enum.BodyPartR15.LeftFoot",
+            "Enum.Limb.LeftArm Enum.Limb.Torso Enum.Limb.RightArm Enum.Limb.LeftLeg",
+            "Enum.BodyPartR15.Unknown Enum.BodyPartR15.UpperTorso Enum.BodyPartR15.RightHand Enum.BodyPartR15.LeftFoot",
+        ],
+    );
+}
+
+#[test]
+fn get_body_part_r15_maps_r15_names_and_rejects_outsiders() {
     expect_rigs(
         r#"
         local m, h, p = rig(Enum.HumanoidRigType.R15, R15)
@@ -123,10 +145,12 @@ fn get_body_part_r15_maps_r15_only_and_handles_invalid_parts() {
         folder.Name = "Head"
         folder.Parent = m
         local outside = part(workspace, "Head")
-        print(h:GetBodyPartR15(extra), h:GetBodyPartR15(folder), h:GetBodyPartR15(outside))
+        print(h:GetBodyPartR15(extra), h:GetBodyPartR15(folder), (pcall(h.GetBodyPartR15, h, outside)))
         local owned = part(m, "Head")
+        owned.Parent = nil
+        print((pcall(h.GetBodyPartR15, h, owned)))
         owned:Destroy()
-        print(h:GetBodyPartR15(owned))
+        print((pcall(h.GetBodyPartR15, h, owned)))
         print(pcall(function() return h:GetBodyPartR15(nil) end))
         print(pcall(function() return h:GetBodyPartR15(5) end))
         local m6, h6, p6 = rig(Enum.HumanoidRigType.R6, R6)
@@ -137,13 +161,100 @@ fn get_body_part_r15_maps_r15_only_and_handles_invalid_parts() {
             "Enum.BodyPartR15.Head Enum.BodyPartR15.UpperTorso Enum.BodyPartR15.LowerTorso Enum.BodyPartR15.LeftFoot Enum.BodyPartR15.LeftLowerLeg Enum.BodyPartR15.LeftUpperLeg",
             "Enum.BodyPartR15.RightFoot Enum.BodyPartR15.RightLowerLeg Enum.BodyPartR15.RightUpperLeg Enum.BodyPartR15.LeftHand Enum.BodyPartR15.LeftLowerArm Enum.BodyPartR15.LeftUpperArm",
             "Enum.BodyPartR15.RightHand Enum.BodyPartR15.RightLowerArm Enum.BodyPartR15.RightUpperArm Enum.BodyPartR15.RootPart",
-            "Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown",
-            "Enum.BodyPartR15.Unknown",
+            "Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown false",
+            "false",
+            "false",
             "false Argument 1 missing or nil",
             "false Unable to cast value to Object",
-            "Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown",
+            "Enum.BodyPartR15.Head Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown Enum.BodyPartR15.RootPart",
         ],
     );
+}
+
+#[test]
+fn humanoid_property_bounds_apply_to_script_writes() {
+    expect(
+        r#"
+        local h = Instance.new("Humanoid")
+        local health = {}
+        h:GetPropertyChangedSignal("Health"):Connect(function()
+            table.insert(health, h.Health)
+        end)
+        h.Health = 125
+        print(h.Health, h.MaxHealth)
+        h.MaxHealth = 25
+        print(h.Health, h.MaxHealth)
+        h.Health = 120
+        h.MaxHealth = -5
+        print(h.Health, h.MaxHealth)
+        h.Health = 120
+        print(h.Health, h.MaxHealth)
+        h.MaxHealth = 40
+        h.Health = -1
+        h.Health = 12.5
+        print(h.Health, h.MaxHealth, table.concat(health, "/"))
+        for _, name in {"WalkSpeed", "JumpHeight", "JumpPower", "MaxSlopeAngle", "HipHeight"} do
+            h[name] = -1
+            local lower = h[name]
+            h[name] = 1001
+            print(name, lower, math.round(h[name] * 1000))
+        end
+        "#,
+        0,
+        &[
+            "100 100",
+            "100 25",
+            "25 0",
+            "0 0",
+            "12.5 40 25/0/12.5",
+            "WalkSpeed 0 1001000",
+            "JumpHeight 0 1001000",
+            "JumpPower 0 1000000",
+            "MaxSlopeAngle 0 89900",
+            "HipHeight -1 1001000",
+        ],
+    );
+}
+
+#[test]
+fn humanoid_property_bounds_apply_on_server_and_client() {
+    let source = r#"
+        local h = Instance.new("Humanoid")
+        h.Health = 125
+        print(tostring(h.Health) .. "/" .. tostring(h.MaxHealth))
+        h.MaxHealth = 60
+        print(tostring(h.Health) .. "/" .. tostring(h.MaxHealth))
+        h.Health = 50
+        h.MaxHealth = 25
+        print(tostring(h.Health) .. "/" .. tostring(h.MaxHealth))
+        h.MaxHealth = -5
+        print(tostring(h.Health) .. "/" .. tostring(h.MaxHealth))
+        h.MaxHealth = 80
+        h.Health = 120
+        print(tostring(h.Health) .. "/" .. tostring(h.MaxHealth))
+        h.WalkSpeed = -1
+        h.JumpPower = 1001
+        h.JumpHeight = -5
+        h.MaxSlopeAngle = 1001
+        h.HipHeight = -5
+        h.Health = 12.5
+        print(tostring(h.Health) .. "/" .. tostring(h.MaxHealth), h.WalkSpeed,
+            h.JumpPower, h.JumpHeight, math.round(h.MaxSlopeAngle * 1000), h.HipHeight)
+        "#;
+    let expected = [
+        "100/100",
+        "100/60",
+        "50/25",
+        "50/0",
+        "80/80",
+        "12.5/80 0 1000 0 89900 -5",
+    ];
+    for client in [false, true] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = client;
+        rt.run_source("Workspace.Script", source, None).unwrap();
+        assert_eq!(finish(&rt, 0), expected, "client={client}");
+    }
 }
 
 #[test]
@@ -340,6 +451,45 @@ fn play_emote_uses_the_applied_description_and_reports_missing_emotes() {
             "false",
         ],
     );
+}
+
+#[test]
+fn play_emote_reports_unknown_names_per_method_and_environment() {
+    let source = r#"
+        local h = Instance.new("Humanoid")
+        local names = {"BananaAbsentEmote", "Missing Emote", "Wave"}
+        for _, method in {"PlayEmote", "PlayEmoteAsync"} do
+            local ok, err = pcall(function() return h[method](h) end)
+            print(method, "missing", ok, err)
+            ok, err = pcall(function() return h[method](h, nil) end)
+            print(method, "nil", ok, err)
+            for _, name in names do
+                ok, err = pcall(function() return h[method](h, name) end)
+                print(method, name, ok, err)
+            end
+        end
+        h:Destroy()
+        print("done")
+        "#;
+    let expected = [
+        "PlayEmote missing false Argument 1 missing or nil",
+        "PlayEmote nil false Argument 1 missing or nil",
+        "PlayEmote BananaAbsentEmote false No emote exists with name BananaAbsentEmote",
+        "PlayEmote Missing Emote false No emote exists with name Missing Emote",
+        "PlayEmote Wave false No emote exists with name Wave",
+        "PlayEmoteAsync missing false Argument 1 missing or nil",
+        "PlayEmoteAsync nil false Argument 1 missing or nil",
+        "PlayEmoteAsync BananaAbsentEmote false No emote exists with name BananaAbsentEmote",
+        "PlayEmoteAsync Missing Emote false No emote exists with name Missing Emote",
+        "PlayEmoteAsync Wave false No emote exists with name Wave",
+        "done",
+    ];
+    for client in [false, true] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = client;
+        rt.run_source("Workspace.Script", source, None).unwrap();
+        assert_eq!(finish(&rt, 0), expected, "client={client}");
+    }
 }
 
 #[test]

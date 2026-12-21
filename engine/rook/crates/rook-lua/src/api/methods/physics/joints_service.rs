@@ -4,10 +4,12 @@
 //! Creator Hub documents only the argument and effect summaries. Rook keeps
 //! the assigned PVInstances per DataModel, computes the permissible
 //! surface joints between them with the same face rules as `MakeJoints`,
-//! creates those joints on `CreateJoinAfterMoveJoints`, and removes the
-//! ones it created on `ClearJoinAfterMoveJoints`. Rook has no editor
-//! overlay for `ShowPermissibleJoints`; the computed pair list is what
-//! `CreateJoinAfterMoveJoints` consumes.
+//! creates those joints on `CreateJoinAfterMoveJoints` from the command bar
+//! or compiled Roblox code, and removes the ones it created on
+//! `ClearJoinAfterMoveJoints`. Rook has no editor overlay for
+//! `ShowPermissibleJoints`; the computed pair list is what
+//! `CreateJoinAfterMoveJoints` consumes. Ordinary game scripts validate
+//! arguments and treat the methods as no-ops, matching Studio Play.
 
 use mlua::Lua;
 use rook_dom::{DomError, InstanceId};
@@ -42,6 +44,10 @@ impl State {
     }
 }
 
+fn editor(lua: &Lua) -> bool {
+    crate::api::methods::script_context::may_use_capability(lua)
+}
+
 fn live(w: &World, id: Option<InstanceId>) -> Option<InstanceId> {
     let id = id?;
     (w.dom.get(id).is_some() && !w.dom.is_destroyed(id)).then_some(id)
@@ -74,6 +80,9 @@ fn permissible_between(
 
 fn set_target(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let value = a.object(0)?;
+    if !editor(lua) {
+        return Outcome::ret(lua, ());
+    }
     with_world(lua, |w| {
         let live_value = live(w, value);
         w.joints_service.target = live_value;
@@ -85,6 +94,9 @@ fn set_target(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn set_instance(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let value = a.object(0)?;
+    if !editor(lua) {
+        return Outcome::ret(lua, ());
+    }
     with_world(lua, |w| {
         let live_value = live(w, value);
         w.joints_service.instance = live_value;
@@ -95,6 +107,9 @@ fn set_instance(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn show_permissible(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    if !editor(lua) {
+        return Outcome::ret(lua, ());
+    }
     with_world(lua, |w| {
         let target = live(w, w.joints_service.target);
         let instance = live(w, w.joints_service.instance);
@@ -109,6 +124,9 @@ fn show_permissible(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
 }
 
 fn create_after_move(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    if !editor(lua) {
+        return Outcome::ret(lua, ());
+    }
     mutate(lua, |w| {
         let old = std::mem::take(&mut w.joints_service.created);
         for joint in old {
@@ -136,6 +154,9 @@ fn create_after_move(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
 }
 
 fn clear_after_move(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    if !editor(lua) {
+        return Outcome::ret(lua, ());
+    }
     mutate(lua, |w| {
         let old = std::mem::take(&mut w.joints_service.created);
         for joint in old {

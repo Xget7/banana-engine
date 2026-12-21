@@ -42,6 +42,10 @@ impl Runtime {
         std::mem::take(&mut self.world_mut().assets.outbox)
     }
 
+    pub fn take_asset_version_requests(&self) -> Vec<(u64, i64)> {
+        std::mem::take(&mut self.world_mut().assets.version_outbox)
+    }
+
     /// Deliver a fetched asset: the waiting call gets `model`, a Model
     /// holding its instances, and the threads waiting for it resume.
     pub fn deliver_asset(&self, request: u64, model: AssetModel) {

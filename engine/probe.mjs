@@ -1,7 +1,57 @@
 // Banana Engine owns the Rook ABI. Run one candidate in a disposable process.
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 import { runInThisContext } from 'node:vm';
+
+function mountPackages(m) {
+  const dir = resolve(
+    process.env.ROBLOX_PACKAGES ||
+      join(homedir(), 'Library/Application Support/Rook/content/packages'),
+  );
+  if (!existsSync(dir)) return;
+  const root = m.UTF8ToString(m._packages() >>> 0);
+  const dirs = new Set();
+  const walk = (path, prefix) => {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const at = join(path, entry.name);
+      const name = prefix + entry.name;
+      if (entry.isDirectory()) {
+        walk(at, name + '/');
+      } else if (entry.isFile()) {
+        const source = resolve(dir, name);
+        if (!source.startsWith(dir + sep)) continue;
+        const target = root + '/' + name;
+        const cut = target.lastIndexOf('/');
+        const parent = target.slice(0, cut);
+        if (!dirs.has(parent)) {
+          dirs.add(parent);
+          m.FS.mkdirTree(parent);
+        }
+        const node = m.FS.createFile(parent, target.slice(cut + 1), {}, true, false);
+        let bytes;
+        Object.defineProperty(node, 'contents', {
+          get() {
+            if (!bytes) {
+              try {
+                bytes = readFileSync(source);
+              } catch {
+                throw new m.FS.ErrnoError(29);
+              }
+            }
+            return bytes;
+          },
+          set(value) {
+            bytes = value;
+          },
+        });
+        node.usedBytes = statSync(at).size;
+      }
+    }
+  };
+  walk(dir, '');
+}
 
 async function simulate(server, client) {
   globalThis.self = globalThis;
@@ -17,6 +67,7 @@ async function simulate(server, client) {
       return inst.exports;
     },
   });
+  mountPackages(m);
   function give(bytes) {
     const ptr = m._reserve(bytes.length) >>> 0;
     m.HEAPU8.set(bytes, ptr);

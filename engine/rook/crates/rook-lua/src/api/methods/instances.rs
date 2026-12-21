@@ -7,6 +7,7 @@ pub(crate) mod bindables;
 pub(crate) mod collections;
 pub(crate) mod custom_events;
 mod query;
+mod scene_analysis;
 mod services;
 mod style;
 pub(crate) mod tree;
@@ -21,6 +22,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             collections::native,
             custom_events::native,
             services::native,
+            scene_analysis::native,
             bindables::native,
         ],
         owner,

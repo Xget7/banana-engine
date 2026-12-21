@@ -37,9 +37,19 @@ pub fn pins(class: &str) -> Option<(&'static [&'static str], &'static [&'static 
     const OUT: &[&str] = &["Output"];
     const NONE: &[&str] = &[];
     Some(match class {
-        "AudioPlayer" | "AudioListener" | "AudioDeviceInput" => (NONE, OUT),
+        // AudioTextToSpeech: creator-docs, one Output pin and no input pin.
+        // VideoPlayer: Studio 0.751 Edit, GetInputPins is empty and
+        // GetOutputPins is Output.
+        // AudioWindSynthesizer: Inference, it has no input properties and
+        // its pinned declaration lists only the wiring methods.
+        "AudioPlayer"
+        | "AudioListener"
+        | "AudioDeviceInput"
+        | "AudioTextToSpeech"
+        | "VideoPlayer"
+        | "AudioWindSynthesizer" => (NONE, OUT),
         "AudioEmitter" | "AudioDeviceOutput" | "AudioAnalyzer" | "AudioSpeechToText"
-        | "VideoDisplay" => (IN, NONE),
+        | "AudioRecorder" | "VideoDisplay" => (IN, NONE),
         "AudioCompressor" => (&["Input", "Sidechain"], OUT),
         // Measured in Studio 0.748 (GetInputPins / GetOutputPins).
         "AudioChannelMixer" => (
@@ -415,4 +425,92 @@ pub(crate) fn interacting_with(w: &World, id: InstanceId, class: &str) -> Vec<In
     let mut found = w.audio.graph.borrow_mut().of_class(dom, class);
     found.retain(|&i| interacting(dom, i, id));
     found
+}
+
+pub fn unrecordable_upstream(dom: &Dom, recorder: InstanceId) -> Vec<InstanceId> {
+    let wires: Vec<InstanceId> = dom
+        .descendants(dom.root())
+        .into_iter()
+        .filter(|&id| dom.class_name(id) == "Wire")
+        .collect();
+    let connections = connections(dom, &wires);
+    let mut visited = FxHashSet::default();
+    visited.insert(recorder);
+    let mut stack = vec![recorder];
+    let mut found = BTreeSet::new();
+    while let Some(node) = stack.pop() {
+        for connection in connections.iter().filter(|c| c.to == node) {
+            if !visited.insert(connection.from) {
+                continue;
+            }
+            if dom.class_name(connection.from) == "AudioDeviceInput" {
+                found.insert(connection.from);
+            }
+            stack.push(connection.from);
+        }
+    }
+    found.into_iter().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wire(
+        dom: &mut Dom,
+        from: InstanceId,
+        to: InstanceId,
+        source: &str,
+        target: &str,
+    ) -> InstanceId {
+        let id = dom.create_by_name("Wire").unwrap();
+        dom.set_parent(id, Some(dom.root())).unwrap();
+        dom.set_property_by_name(id, "SourceInstance", Value::Ref(Some(from.to_ref())))
+            .unwrap();
+        dom.set_property_by_name(id, "TargetInstance", Value::Ref(Some(to.to_ref())))
+            .unwrap();
+        dom.set_property_by_name(id, "SourceName", Value::String(source.into()))
+            .unwrap();
+        dom.set_property_by_name(id, "TargetName", Value::String(target.into()))
+            .unwrap();
+        id
+    }
+
+    #[test]
+    fn audio_recorder_pins_and_unrecordable_traversal() {
+        assert_eq!(pins("AudioRecorder"), Some((&["Input"][..], &[][..])));
+        assert!(in_graph("AudioRecorder"));
+        let mut dom = Dom::new();
+        let root = dom.root();
+        let mut make = |class| {
+            let id = dom.create_by_name(class).unwrap();
+            dom.set_parent(id, Some(root)).unwrap();
+            id
+        };
+        let recorder = make("AudioRecorder");
+        let other = make("AudioRecorder");
+        let mic = make("AudioDeviceInput");
+        let other_mic = make("AudioDeviceInput");
+        let effect = make("AudioFader");
+        let into_effect = wire(&mut dom, mic, effect, "Output", "Input");
+        let into_recorder = wire(&mut dom, effect, recorder, "Output", "Input");
+        let direct = wire(&mut dom, mic, recorder, "Output", "Input");
+        let other_wire = wire(&mut dom, other_mic, other, "Output", "Input");
+        assert_eq!(unrecordable_upstream(&dom, recorder), vec![mic]);
+        assert_eq!(unrecordable_upstream(&dom, other), vec![other_mic]);
+        dom.set_property_by_name(direct, "TargetName", Value::String("Missing".into()))
+            .unwrap();
+        assert_eq!(unrecordable_upstream(&dom, recorder), vec![mic]);
+        dom.set_property_by_name(into_recorder, "TargetName", Value::String("Missing".into()))
+            .unwrap();
+        assert!(unrecordable_upstream(&dom, recorder).is_empty());
+        dom.set_property_by_name(into_recorder, "TargetName", Value::String("Input".into()))
+            .unwrap();
+        assert_eq!(unrecordable_upstream(&dom, recorder), vec![mic]);
+        dom.set_property_by_name(into_effect, "TargetInstance", Value::Ref(None))
+            .unwrap();
+        assert!(unrecordable_upstream(&dom, recorder).is_empty());
+        dom.set_parent(other_wire, None).unwrap();
+        assert!(unrecordable_upstream(&dom, other).is_empty());
+    }
 }

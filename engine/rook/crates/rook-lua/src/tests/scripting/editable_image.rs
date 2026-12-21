@@ -6,6 +6,10 @@ fn drawing_shapes_and_combine_modes() {
         r#"
         local service = game:GetService("AssetService")
         local image = service:CreateEditableImage({Size = Vector2.new(8, 8)})
+        local ok, err = pcall(function() image:DrawLine("bad", Vector2.zero, Color3.new()) end)
+        assert(not ok and string.find(err, "Unable to cast string to Vector2", 1, true))
+        ok, err = pcall(function() image:DrawCircle(Vector2.zero, 1, "bad") end)
+        assert(not ok and string.find(err, "Unable to cast string to Color3", 1, true))
         local function bytes(x, y)
             local b = image:ReadPixelsBuffer(Vector2.new(x, y), Vector2.new(1, 1))
             return buffer.readu8(b, 0), buffer.readu8(b, 1), buffer.readu8(b, 2), buffer.readu8(b, 3)
@@ -148,7 +152,7 @@ fn drawing_images_transformed_and_raw_buffers() {
             "clip image 255,255,255,255 0,0,0,0",
             "overwrite clear 0,0,0,0",
             "placed 255,0,0,255 0,255,0,255 0,0,255,255 0,0,0,0",
-            "rotated 0,255,0,255 0,0,255,255 255,0,0,255",
+            "rotated 0,0,0,0 255,0,0,255 0,0,0,0",
             "centered 255,255,255,255 255,0,0,255 0,0,0,0",
             "buffer roundtrip 16 0 240 0",
             "buffer errors false false false false false false",

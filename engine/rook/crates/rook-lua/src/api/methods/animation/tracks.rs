@@ -5,12 +5,12 @@ use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
 
-use crate::animation::track::{DEFAULT_FADE, Event, Track};
+use crate::animation::track::{DEFAULT_FADE, Event, ParameterKey, Track};
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
 use crate::api::signal::LSignal;
-use crate::runtime::ctx::args::{Args, number_of, type_name};
-use crate::runtime::ctx::convert::{datatype_value, from_lua_vector, to_lua};
+use crate::runtime::ctx::args::{Args, display_value, number_of};
+use crate::runtime::ctx::convert::datatype_value;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::{SignalKey, SignalKind};
 use crate::runtime::threads::fire;
@@ -30,6 +30,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         "GetParameter" => get_parameter,
         "GetParameterDefaults" => parameter_defaults,
         "SetParameter" => set_parameter,
+        "GetTargetNames" => get_target_names,
+        "GetTargetInstance" => get_target_instance,
+        "SetTargetInstance" => set_target_instance,
         _ => return None,
     })
 }
@@ -126,15 +129,31 @@ fn time_of_keyframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
     }
 }
 
-/// `GetParameter(key)`: the value `SetParameter` last set, or nil
-/// (creator-docs AnimationTrack:GetParameter).
+fn parameter_key(lua: &Lua, a: &Args) -> ApiResult<ParameterKey> {
+    Ok(match a.get(0) {
+        LuaValue::Nil => return Err(a.missing(0)),
+        LuaValue::String(s) => ParameterKey::Name(s.to_string_lossy()),
+        LuaValue::Boolean(_) | LuaValue::Integer(_) | LuaValue::Number(_) => {
+            ParameterKey::Name(display_value(lua, a.get(0)))
+        }
+        LuaValue::Table(_) => ParameterKey::Table,
+        LuaValue::Function(_) => ParameterKey::Function,
+        LuaValue::Thread(_) => ParameterKey::Thread,
+        LuaValue::Vector(v) => ParameterKey::Components([v.x(), v.y(), v.z()].map(f32::to_bits)),
+        LuaValue::UserData(u) => match datatype_value(u) {
+            Some(Value::Color3(c)) => ParameterKey::Components([c.r, c.g, c.b].map(f32::to_bits)),
+            Some(Value::CFrame(c)) => ParameterKey::Frame(c.components().map(f32::to_bits)),
+            _ => ParameterKey::UserData,
+        },
+        LuaValue::Buffer(b) => ParameterKey::BufferLength(b.len()),
+        _ => ParameterKey::Other,
+    })
+}
+
 fn get_parameter(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let key = a.string(0)?;
+    let key = parameter_key(lua, a)?;
     let value = with_track(lua, this, |t| t.parameter(&key).cloned()).flatten();
-    match value {
-        Some(value) => Outcome::ret(lua, to_lua(lua, &value, None)?),
-        None => Outcome::ret(lua, LuaValue::Nil),
-    }
+    Outcome::ret(lua, value.unwrap_or(LuaValue::Nil))
 }
 
 /// `GetParameterDefaults()`: the animation graph's defaults, which Rook has
@@ -144,29 +163,29 @@ fn parameter_defaults(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> 
     Outcome::ret(lua, lua.create_table()?)
 }
 
-/// `SetParameter(key, value)`: nil clears the key and a value set before a
-/// graph loads is kept for when it does (creator-docs
-/// AnimationTrack:SetParameter).
 fn set_parameter(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let key = a.string(0)?;
-    let value = parameter_value(lua, &key, a.get(1))?;
-    with_track(lua, this, |t| t.set_parameter(key, value));
+    let key = parameter_key(lua, a)?;
+    if let Some(value) = parameter_value(lua, &key, a)? {
+        with_track(lua, this, |t| t.set_parameter(key, value));
+    }
     Outcome::ret(lua, ())
 }
 
-/// A `SetParameter` value as a stored one: nil clears it, and each type a
-/// property can hold is kept. A non-finite number becomes 0 with a warning
-/// (creator-docs AnimationTrack:SetParameter; Inference: the warning's
-/// wording).
-fn parameter_value(lua: &Lua, key: &str, v: &LuaValue) -> ApiResult<Option<Value>> {
+fn parameter_value(lua: &Lua, key: &ParameterKey, a: &Args) -> ApiResult<Option<LuaValue>> {
+    let v = a.get(1);
+    if v.is_nil() {
+        return Err(a.missing(1));
+    }
     Ok(match v {
-        LuaValue::Nil => None,
-        LuaValue::Boolean(b) => Some(Value::Bool(*b)),
         LuaValue::Integer(_) | LuaValue::Number(_) => {
             let n = number_of(v).unwrap_or(0.0);
             if n.is_finite() {
-                Some(Value::Float64(n))
+                Some(v.clone())
             } else {
+                let key = match key {
+                    ParameterKey::Name(name) => name.as_str(),
+                    _ => "",
+                };
                 with_world(lua, |w| {
                     w.push_log(
                         MessageType::Warning,
@@ -175,36 +194,39 @@ fn parameter_value(lua: &Lua, key: &str, v: &LuaValue) -> ApiResult<Option<Value
                         ),
                     )
                 });
-                Some(Value::Float64(0.0))
+                Some(LuaValue::Number(0.0))
             }
         }
-        LuaValue::String(s) => Some(Value::String(s.to_string_lossy())),
-        LuaValue::Vector(v) => Some(Value::Vector3(from_lua_vector(*v))),
-        LuaValue::UserData(u) => {
-            if let Ok(item) = u.borrow::<crate::types::enums::LEnumItem>() {
-                Some(Value::EnumItem {
-                    enum_type: rook_reflection::database()
-                        .enum_info(item.enum_id)
-                        .name
-                        .to_owned(),
-                    value: item.value,
-                })
-            } else {
-                match datatype_value(u) {
-                    Some(value) => Some(value),
-                    None => return Err(unsupported_parameter(v)),
-                }
-            }
-        }
-        other => return Err(unsupported_parameter(other)),
+        LuaValue::Boolean(_)
+        | LuaValue::String(_)
+        | LuaValue::Vector(_)
+        | LuaValue::UserData(_) => Some(v.clone()),
+        _ => None,
     })
 }
 
-fn unsupported_parameter(v: &LuaValue) -> ScriptError {
-    ScriptError(format!(
-        "{} is not a supported parameter type",
-        type_name(v)
-    ))
+fn get_target_names(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let names = with_track(lua, this, |t| t.target_names()).unwrap_or_default();
+    let table = lua.create_table()?;
+    for name in names {
+        table.push(name)?;
+    }
+    Outcome::ret(lua, table)
+}
+
+fn get_target_instance(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let name = a.string(0)?;
+    match with_track(lua, this, |t| t.target(&name)).flatten() {
+        Some(target) => Outcome::ret(lua, push_instance(lua, target)?),
+        None => Outcome::ret(lua, LuaValue::Nil),
+    }
+}
+
+fn set_target_instance(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let name = a.string(0)?;
+    let target = a.object(1)?;
+    with_track(lua, this, |t| t.set_target(name, target));
+    Outcome::ret(lua, ())
 }
 
 /// Fire what the tracks reached this step, in order.

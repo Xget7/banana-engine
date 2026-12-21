@@ -27,7 +27,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("GuiService", "IsTenFootInterface") => no,
         ("Player", "GetUnder13") => no,
         ("RenderSettings", "GetMaxQualityLevel") => max_quality_level,
-        ("UserSettings", "IsUserFeatureEnabled") => no,
+        ("UserSettings", "IsUserFeatureEnabled") => user_feature,
         ("RunService", "GetRobloxVersion" | "GetCoreScriptVersion") => roblox_version,
         ("RunService", "GetRobloxClientChannel") => channel,
         ("VRService", "IsVRAppBuild") => no,
@@ -157,6 +157,19 @@ fn fast_string(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         lua,
         flag(lua, ["FString", "DFString"], a)?.unwrap_or_default(),
     )
+}
+
+fn user_feature(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let name = a.string(0)?;
+    let value = if name.starts_with("User") {
+        flag_value(lua, ["FFlag", "DFFlag"], &name)
+    } else {
+        None
+    };
+    let Some(value) = value else {
+        return Err(ScriptError(format!("Flag {name} does not exist")));
+    };
+    Outcome::ret(lua, value.eq_ignore_ascii_case("true"))
 }
 
 /// `settings():GetFFlag(name)`: the flag by its name without prefix.

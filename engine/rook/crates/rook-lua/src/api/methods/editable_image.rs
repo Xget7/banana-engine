@@ -15,6 +15,12 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::{LColor3, LVector2};
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+    if owner == "WrapTextureTransfer" {
+        return match name {
+            "PrepareProjectionMeshDataAsync" => Some(prepare_projection_mesh_data),
+            _ => None,
+        };
+    }
     if owner != "EditableImage" {
         return None;
     }
@@ -65,11 +71,16 @@ fn with_image_mut<T>(
 }
 
 fn vec2_arg(a: &Args, i: usize) -> ApiResult<glam::Vec2> {
-    Ok(a.userdata::<LVector2>(i, "Vector2")?.0.0)
+    Ok(a.userdata::<LVector2>(i, "Vector2")
+        .map_err(|_| a.cast_error(i, "Vector2"))?
+        .0
+        .0)
 }
 
 fn color3_arg(a: &Args, i: usize) -> ApiResult<Color3> {
-    Ok(a.userdata::<LColor3>(i, "Color3")?.0)
+    Ok(a.userdata::<LColor3>(i, "Color3")
+        .map_err(|_| a.cast_error(i, "Color3"))?
+        .0)
 }
 
 fn dict_arg(a: &Args, i: usize) -> ApiResult<Table> {
@@ -176,6 +187,12 @@ fn source_image(lua: &Lua, id: InstanceId) -> ApiResult<EditableImage> {
 fn destroy(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     crate::runtime::removal::destroy(lua, this).map_err(ScriptError::from)?;
     with_world(lua, |w| w.dom.remove_editable_image(this));
+    Outcome::ret(lua, ())
+}
+
+fn prepare_projection_mesh_data(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    with_world(lua, |w| w.dom.prepare_texture_transfer(this))
+        .map_err(|e| ScriptError(e.to_string()))?;
     Outcome::ret(lua, ())
 }
 
@@ -373,15 +390,21 @@ fn projection_arg(a: &Args, index: usize) -> ApiResult<Projector> {
     Projector::new(position, direction, up, size).map_err(|e| ScriptError(e.to_string()))
 }
 
-fn projection_mesh_arg(lua: &Lua, a: &Args, index: usize) -> ApiResult<InstanceId> {
+#[derive(Clone, Copy)]
+enum ProjectionSource {
+    EditableMesh(InstanceId),
+    TextureTransfer(InstanceId),
+}
+
+fn projection_mesh_arg(lua: &Lua, a: &Args, index: usize) -> ApiResult<ProjectionSource> {
     let Some(id) = a.object(index)? else {
         return Err(ScriptError(
-            "Projection source must be an EditableMesh".into(),
+            "Projection source must be an EditableMesh or WrapTextureTransfer".into(),
         ));
     };
     let state = with_world(lua, |w| {
         if w.dom.is_a(id, "WrapTextureTransfer") {
-            3
+            if w.dom.is_destroyed(id) { 4 } else { 3 }
         } else if !w.dom.is_a(id, "EditableMesh") {
             1
         } else if w.dom.is_destroyed(id) || w.dom.editable_mesh(id).is_none() {
@@ -391,15 +414,24 @@ fn projection_mesh_arg(lua: &Lua, a: &Args, index: usize) -> ApiResult<InstanceI
         }
     });
     match state {
-        0 => Ok(id),
+        0 => Ok(ProjectionSource::EditableMesh(id)),
         2 => Err(ScriptError("EditableMesh has been destroyed".into())),
-        3 => Err(ScriptError(
-            "WrapTextureTransfer projection requires PrepareProjectionMeshDataAsync, which is not implemented offline"
-                .into(),
-        )),
+        3 => Ok(ProjectionSource::TextureTransfer(id)),
+        4 => Err(ScriptError("WrapTextureTransfer has been destroyed".into())),
         _ => Err(ScriptError(
-            "Projection source must be an EditableMesh".into(),
+            "Projection source must be an EditableMesh or WrapTextureTransfer".into(),
         )),
+    }
+}
+
+fn projection_mesh(lua: &Lua, source: ProjectionSource) -> ApiResult<EditableMesh> {
+    match source {
+        ProjectionSource::EditableMesh(id) => source_mesh(lua, id),
+        ProjectionSource::TextureTransfer(id) => with_world(lua, |w| {
+            w.dom
+                .texture_transfer_mesh(id)
+                .map_err(|e| ScriptError(e.to_string()))
+        }),
     }
 }
 
@@ -409,7 +441,7 @@ fn source_mesh(lua: &Lua, id: InstanceId) -> ApiResult<EditableMesh> {
 }
 
 fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let mesh_id = projection_mesh_arg(lua, a, 0)?;
+    let mesh = projection_mesh(lua, projection_mesh_arg(lua, a, 0)?)?;
     let projector = projection_arg(a, 1)?;
     let brush = dict_arg(a, 2)?;
     let decal_id = dict_image(lua, &brush, "BrushConfig", "Decal")?;
@@ -431,7 +463,6 @@ fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     )?;
     let fade_angle_degrees = dict_number(&brush, "BrushConfig", "FadeAngle", 90.0)?;
     let blend_intensity = dict_number(&brush, "BrushConfig", "BlendIntensity", 1.0)?;
-    let mesh = source_mesh(lua, mesh_id)?;
     let decal = source_image(lua, decal_id)?;
     let brush = DrawProjectionBrush {
         color_combine,
@@ -446,7 +477,7 @@ fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
 }
 
 fn sample_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let mesh_id = projection_mesh_arg(lua, a, 0)?;
+    let mesh = projection_mesh(lua, projection_mesh_arg(lua, a, 0)?)?;
     let source_id = image_arg(lua, a, 1)?;
     let projector = projection_arg(a, 2)?;
     let brush = dict_arg(a, 3)?;
@@ -468,7 +499,6 @@ fn sample_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     )?;
     let fade_angle_degrees = dict_number(&brush, "BrushConfig", "FadeAngle", 180.0)?;
     let source = source_image(lua, source_id)?;
-    let mesh = source_mesh(lua, mesh_id)?;
     let brush = SampleProjectionBrush {
         color_combine,
         alpha_mode,

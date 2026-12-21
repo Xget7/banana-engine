@@ -48,10 +48,10 @@ fn marker_curve_insert_orders_and_replaces() {
         "#,
         0,
         &[
-            "first true 1 1",
-            "before true 1 2",
-            "middle true 2 3",
-            "replace false 2 3 uno",
+            "first true 0 1",
+            "before true 0 2",
+            "middle true 1 3",
+            "replace false 1 3 uno",
             "order 0:zero 1:uno 2:two",
         ],
     );
@@ -69,7 +69,7 @@ fn marker_curve_duplicate_times_keep_one_marker() {
         print("markers", #c:GetMarkers())
         "#,
         0,
-        &["dupes 1 false 1 c", "markers 1"],
+        &["dupes 1 false 0 c", "markers 1"],
     );
 }
 
@@ -120,7 +120,6 @@ fn marker_curve_remove_clamps_to_available() {
         print("remove two", c:RemoveMarkerAtIndex(2, 2), c.Length)
         print("remove default", c:RemoveMarkerAtIndex(1), c.Length)
         print("remove past end", c:RemoveMarkerAtIndex(9), c.Length)
-        print("remove zero index", c:RemoveMarkerAtIndex(0), c.Length)
         print("remove zero count", c:RemoveMarkerAtIndex(1, 0), c.Length)
         print("remove too many", c:RemoveMarkerAtIndex(2, 5), c.Length)
         "#,
@@ -130,7 +129,6 @@ fn marker_curve_remove_clamps_to_available() {
             "remove two 2 3",
             "remove default 1 2",
             "remove past end 0 2",
-            "remove zero index 0 2",
             "remove zero count 0 2",
             "remove too many 1 1",
         ],
@@ -157,7 +155,90 @@ fn marker_curve_rejects_invalid_markers() {
             "nul false 0",
             "table false 0",
             "time false 0",
-            "exactly 64 true 1 1",
+            "exactly 64 true 0 1",
+        ],
+    );
+}
+
+// Studio Edit 0.751.0.7511598: the returned index is 0-based even though
+// GetMarkerAtIndex takes a 1-based index.
+#[test]
+fn marker_curve_insert_returns_zero_based_position() {
+    expect(
+        r#"
+        local c = Instance.new("MarkerCurve")
+        for _, t in { 1, 0.5, 1, -1, 0, 0.501 } do
+            local r = c:InsertMarkerAtTime(t, "m" .. t)
+            print(t, r[1], r[2], c.Length)
+        end
+        "#,
+        0,
+        &[
+            "1 true 0 1",
+            "0.5 true 0 2",
+            "1 false 1 2",
+            "-1 true 0 3",
+            "0 true 1 4",
+            "0.501 true 3 5",
+        ],
+    );
+}
+
+// Studio Edit 0.751.0.7511598: a fractional index rounds to the nearest
+// integer, a tie away from zero, and an out-of-range index names the class.
+#[test]
+fn marker_curve_get_rounds_and_names_the_class() {
+    expect(
+        r#"
+        local c = Instance.new("MarkerCurve")
+        for i = 1, 5 do c:InsertMarkerAtTime(i * 100, "m" .. i) end
+        for _, k in { 0.49, 0.5, 1.5, 2.5, 5.5, -0.5 } do
+            local ok, m = pcall(function() return c:GetMarkerAtIndex(k) end)
+            print(k, ok, ok and m.Time .. "/" .. m.Value or m)
+        end
+        "#,
+        0,
+        &[
+            "0.49 false MarkerCurve index is out of range",
+            "0.5 true 100/m1",
+            "1.5 true 200/m2",
+            "2.5 true 300/m3",
+            "5.5 false MarkerCurve index is out of range",
+            "-0.5 false MarkerCurve index is out of range",
+        ],
+    );
+}
+
+// Studio Edit 0.751.0.7511598 with count 2: the start rounds the same way,
+// a start below 1 raises, a start past the end removes nothing, and an
+// invalid call leaves the curve unchanged.
+#[test]
+fn marker_curve_remove_rounds_start_and_rejects_below_one() {
+    expect(
+        r#"
+        local function left(c)
+            local out = {}
+            for _, m in c:GetMarkers() do table.insert(out, m.Value) end
+            return "[" .. table.concat(out, ",") .. "]"
+        end
+        for _, k in { -1, 0, 0.49, 0.5, 1.5, 2, 3, 4 } do
+            local c = Instance.new("MarkerCurve")
+            for j = 1, 3 do c:InsertMarkerAtTime(j, "v" .. j) end
+            local ok, removed = pcall(function() return c:RemoveMarkerAtIndex(k, 2) end)
+            print(k, ok, removed, left(c))
+            c:Destroy()
+        end
+        "#,
+        0,
+        &[
+            "-1 false Invalid argument provided: startingIndex. [v1,v2,v3]",
+            "0 false Invalid argument provided: startingIndex. [v1,v2,v3]",
+            "0.49 false Invalid argument provided: startingIndex. [v1,v2,v3]",
+            "0.5 true 2 [v3]",
+            "1.5 true 2 [v1]",
+            "2 true 2 [v1]",
+            "3 true 1 [v1,v2]",
+            "4 true 0 [v1,v2,v3]",
         ],
     );
 }

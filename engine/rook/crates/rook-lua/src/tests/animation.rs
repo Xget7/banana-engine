@@ -4,10 +4,12 @@
 
 use super::*;
 
+mod composite_value_curve;
 mod euler_rotation_curve;
 mod float_curve;
 mod marker_curve;
 mod rotation_curve;
+mod value_curve;
 mod vector3_curve;
 
 /// A rig with a Humanoid and a joint `Root` (HumanoidRootPart to
@@ -526,7 +528,7 @@ fn apply_joint_velocities_transfers_angular_velocity() {
 }
 
 #[test]
-fn track_parameters_read_back_and_clear_with_the_track() {
+fn track_parameters_follow_measured_acceptance_and_errors() {
     expect(
         &rig(r#"
             local track = humanoid:LoadAnimation(sequence(true, true))
@@ -547,15 +549,39 @@ fn track_parameters_read_back_and_clear_with_the_track() {
             track:Play(0)
             frames(1)
             print("kept", track:GetParameter("Speed"))
-            track:SetParameter("Speed", nil)
-            print("cleared", track:GetParameter("Speed"))
+            local okClear, errClear = pcall(function() track:SetParameter("Speed", nil) end)
+            print("clear", okClear, errClear, track:GetParameter("Speed"))
             track:SetParameter("Bad", 0/0)
             print("sanitized", track:GetParameter("Bad"))
             local okGet, errGet = pcall(function() track:GetParameter() end)
+            local okNil, errNil = pcall(function() track:GetParameter(nil) end)
             local okType, errType = pcall(function() track:GetParameter({}) end)
+            local okSetMissing, errSetMissing = pcall(function() track:SetParameter() end)
+            local okKeyNil, errKeyNil = pcall(function() track:SetParameter(nil, 1) end)
             local okKey, errKey = pcall(function() track:SetParameter({}, 1) end)
-            local okValue, errValue = pcall(function() track:SetParameter("x", function() end) end)
-            print("invalid", okGet, errGet, okType, errType, okKey, errKey, okValue, errValue)
+            local callback = function() end
+            local okValue, errValue = pcall(function() track:SetParameter("Callback", callback) end)
+            print("get", okGet, errGet, okNil, errNil, okType, errType)
+            print("set", okSetMissing, errSetMissing, okKeyNil, errKeyNil, okKey, errKey, okValue, errValue)
+            print("callback", track:GetParameter("Callback") == nil, typeof(track:GetParameter("Callback")))
+            local tableKey = {}
+            local okTable = pcall(function() track:SetParameter(tableKey, 42) end)
+            print("table", okTable, track:GetParameter(tableKey), track:GetParameter({}), track:GetParameter(tostring(tableKey)))
+            track:SetParameter(12, 34)
+            print("number", track:GetParameter(12), track:GetParameter("12"))
+            local function read(key)
+                local ok, v = pcall(function() return track:GetParameter(key) end)
+                return if ok then tostring(v) else "error"
+            end
+            track:SetParameter({}, 17)
+            print("table-alias", read({}), read(""), read("table"), read(true), read(false), read(Vector3.one), read(function() end))
+            track:SetParameter("Prior", 19)
+            track:SetParameter("Prior", function() end)
+            print("prior", read("Prior"))
+            track:SetParameter(false, 21)
+            print("bool", read(false), read("false"), read({}), read(true))
+            track:SetParameter(3.5, 23)
+            print("numeric", read("3.5"), read(3.5), read({}))
             track:Destroy()
             print("destroyed", track:GetParameter("Flag"), next(track:GetParameterDefaults()))
         "#),
@@ -565,11 +591,69 @@ fn track_parameters_read_back_and_clear_with_the_track() {
             "set 2 true walk Vector3",
             "other nil",
             "kept 2",
-            "cleared nil",
+            "clear false Argument 2 missing or nil 2",
             "WARN AnimationTrack:SetParameter: parameter \"Bad\" must be finite; using 0",
             "sanitized 0",
-            "invalid false Argument 1 missing or nil false invalid argument #1 to 'GetParameter' (string expected, got table) false invalid argument #1 to 'SetParameter' (string expected, got table) false function is not a supported parameter type",
+            "get false Argument 1 missing or nil false Argument 1 missing or nil true nil",
+            "set false Argument 1 missing or nil false Argument 1 missing or nil true nil true nil",
+            "callback true nil",
+            "table true 42 42 nil",
+            "number 34 34",
+            "table-alias 17 nil nil nil nil nil nil",
+            "prior 19",
+            "bool 21 21 17 nil",
+            "numeric 23 23 17",
             "destroyed true nil",
+        ],
+    );
+}
+
+#[test]
+fn track_parameters_distinguish_typed_key_values_and_aliases() {
+    expect(
+        &rig(r#"
+            local track = humanoid:LoadAnimation(sequence(true))
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            local groups = {
+                {"function", function() end, function() end},
+                {"table", {}, {}},
+                {"buffer", buffer.create(1), buffer.create(2)},
+                {"thread", coroutine.create(function() end), coroutine.create(function() end)},
+                {"Vector3", Vector3.one, Vector3.zero},
+                {"Color3", Color3.new(), Color3.new(1, 0, 0)},
+                {"CFrame", CFrame.new(), CFrame.new(1, 2, 3)},
+                {"Instance", root, model},
+            }
+            for i, row in groups do
+                local ok = pcall(function() track:SetParameter(row[2], i) end)
+                print("set", row[1], ok)
+            end
+            for _, row in groups do
+                local ok, a, b = pcall(function()
+                    return track:GetParameter(row[2]), track:GetParameter(row[3])
+                end)
+                print("read", row[1], ok, if ok then tostring(a) else "error", tostring(b))
+            end
+        "#),
+        1,
+        &[
+            "set function true",
+            "set table true",
+            "set buffer true",
+            "set thread true",
+            "set Vector3 true",
+            "set Color3 true",
+            "set CFrame true",
+            "set Instance true",
+            "read function true 1 1",
+            "read table true 2 2",
+            "read buffer true 3 nil",
+            "read thread true 4 4",
+            "read Vector3 true 5 6",
+            "read Color3 true 6 nil",
+            "read CFrame true 7 nil",
+            "read Instance true 8 8",
         ],
     );
 }
@@ -1023,4 +1107,76 @@ fn get_animation_clip_async_reports_a_failed_asset() {
     rt.deliver_asset(request, Err(rook_content::FailureKind::NotFound));
     let out: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
     assert_eq!(out, ["false Request asset was not found"]);
+}
+
+#[test]
+fn get_clip_evaluator_reports_explicit_unimplemented_fallback() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+            local provider = game:GetService("AnimationClipProvider")
+            local s = Instance.new("KeyframeSequence")
+            local k = Instance.new("Keyframe")
+            k.Time = 1
+            s:AddKeyframe(k)
+            local hash = provider:RegisterAnimationClip(s)
+            local active = provider:RegisterActiveAnimationClip(s)
+            local function attempt(label, id)
+                local ok, result = pcall(function()
+                    return provider:GetClipEvaluatorAsync(id)
+                end)
+                print(label, ok, result)
+            end
+            attempt("hash", hash)
+            attempt("active", active)
+            attempt("asset", "rbxassetid://42")
+            attempt("malformed", "not a content id")
+            attempt("table", {})
+            attempt("number", 42)
+            print("missing", pcall(function()
+                return provider:GetClipEvaluatorAsync()
+            end))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert!(rt.take_asset_requests().is_empty());
+    let out: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
+    let message = "AnimationClipProvider:GetClipEvaluatorAsync is not implemented in Rook yet";
+    assert_eq!(
+        out,
+        [
+            format!("hash false {message}"),
+            format!("active false {message}"),
+            format!("asset false {message}"),
+            format!("malformed false {message}"),
+            format!("table false {message}"),
+            format!("number false {message}"),
+            format!("missing false {message}"),
+        ]
+    );
+}
+
+#[test]
+fn track_parameters_use_buffer_length_across_mutations() {
+    expect(
+        &rig(r#"
+            local track = humanoid:LoadAnimation(sequence(true))
+            local lengths = {0,1,2,3,4,8,16,257}
+            for _,n in lengths do
+                track:SetParameter(buffer.create(n),100+n)
+            end
+            for _,n in lengths do
+                local key = buffer.fromstring(string.rep("x",n))
+                assert(track:GetParameter(key) == 100+n)
+                if n>0 then buffer.writeu8(key,0,0) end
+                assert(track:GetParameter(key) == 100+n)
+            end
+            track:SetParameter(buffer.fromstring("abc"),42)
+            print(track:GetParameter(buffer.fromstring("abd")),track:GetParameter("abc"))
+        "#),
+        0,
+        &["42 nil"],
+    );
 }

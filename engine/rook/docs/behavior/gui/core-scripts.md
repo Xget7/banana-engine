@@ -6,7 +6,8 @@ Checked against Studio 0.744 on 2026-10-23.
 bar, player list, backpack, menus, prompts, chat) comes from Roblox's own
 Luau CoreScripts, which Rook runs from Studio's packages (downloaded from
 Roblox's CDN, see [client packages](../content/client-packages.md)) or the
-user's Studio install, and never ships ([content policy](../../design/policies.md#content-and-assets)). Read
+user's Studio install, and never ships ([content policy](../../design/policies.md#content-and-assets)).
+Read
 from Studio 0.744's install on 2026-10-23 and run headless with
 `cargo xtask run-headless --join --core-scripts` on an empty baseplate;
 looks from `rook-player --core-scripts --screenshot`.
@@ -31,17 +32,21 @@ Code: loading in `rook-engine`'s `core_scripts.rs` (and the
   `CoreScripts/<Name>`, and `StarterScript`), `DataModelInstances`
   (`CoreGui.RobloxGui.Modules` and `CorePackages`, laid out as the game
   sees them) and `PlayerScripts` (the PlayerModule and
-  `RbxCharacterSounds`). Their `Source` is Luau bytecode, version 9 with
+  `RbxCharacterSounds`).
+  Their `Source` is Luau bytecode, version 9 with
   types version 3, saved as property type 0x1D, which `rbx_binary`
-  skips. The opcodes aren't encoded: Rook's Luau (0.740) loads all 42,990
+  skips.
+  The opcodes aren't encoded: Rook's Luau (0.740) loads all 42,990
   as they are, and they run.
 - The player's packages hold
   `ExtraContent/models/InExperience/InExperience.rbxm` in its place, which
   doesn't run in Rook yet: its `StarterScript` fails with "attempt to load
-  a text chunk" (2026-10-24). Rook takes Studio's.
+  a text chunk" (2026-10-24).
+  Rook takes Studio's.
 - `%LOCALAPPDATA%\Roblox\ClientSettings\StudioAppSettings.json` holds the
   fast flags Studio last downloaded (`FFlagX`, `DFIntY`, ... as strings),
-  so the scripts take the paths they take in Studio. Engine-side flags
+  so the scripts take the paths they take in Studio.
+  Engine-side flags
   aren't in it; Rook gives the few the scripts read as numbers a value
   (`InGameGlobalGuiInset` 58, Inference: the top bar's height).
 
@@ -61,42 +66,51 @@ Code: loading in `rook-engine`'s `core_scripts.rs` (and the
   counted under "Not implemented in Rook yet" (game scripts still get an
   error): most of them talk to Roblox's website (analytics, experiments,
   voice, purchases, friends), and one missing member mustn't stop the
-  whole GUI. Requests through `HttpService:RequestInternal` and
+  whole GUI.
+  Requests through `HttpService:RequestInternal` and
   HttpRbxApiService fail at once, as if offline, unless their web domain
   has an endpoint ([web endpoints](../../design/web-endpoints.md)).
 - `GetEngineFeature` says no except for the features whose API Rook has
   and the scripts need to take their current path (`AvatarChatServiceEnabled`,
   without which the menu's voice settings find no service, and
   `TextChatServiceSettingsSaved`, without which the chat window shows its
-  translation tip every time). Saying yes to every feature stops the top
+  translation tip every time).
+  Saying yes to every feature stops the top
   bar.
 - The CoreScripts read members with a lowercase first letter
   ([member lookup](../scripting/member-lookup.md)):
   `RunService.renderStepped`, `Instance.name`,
   `RbxAnalyticsService:setRBXEventStream` (without it the settings menu
-  stops halfway, its bottom buttons unsized). They also call `UDim2:lerp`.
+  stops halfway, its bottom buttons unsized).
+  They also call `UDim2:lerp`.
 
 ## What runs
 
 On an empty baseplate, 29 CoreScripts start and run without errors.
 The top bar (Roblox's logo button, and the menu and chat buttons in their
 pill), the player list and Roblox's notification toasts draw (Roblox's
-own React code, laid out by Rook's GUI). Clicking the logo button, or Escape (the menu's
+own React code, laid out by Rook's GUI).
+Clicking the logo button, or Escape (the menu's
 `ContextActionService` core action), opens
 the in-game menu (its People, Settings, Report and Help tabs, and Leave,
 Respawn and Resume with their keys), dimming the screen and hiding the
 player list. `RobloxGui` stacks its objects by sibling
 (`ZIndexBehavior` Sibling; Observed: the menu's newer buttons, at ZIndex
-1, show over its older panel). The menu slides in with
+1, show over its older panel).
+The menu slides in with
 `GuiObject:TweenPositionInternal`, the CoreScripts' own copy of
-`TweenPosition`. The settings menu, backpack,
+`TweenPosition`.
+The settings menu, backpack,
 emotes menu, purchase prompts, screenshots and the fullscreen title bar
-load. Clicking the menu's tabs shows the People, Report and Help pages
-laid out as in Roblox. The Report page is the legacy one: Studio
+load.
+Clicking the menu's tabs shows the People, Report and Help pages
+laid out as in Roblox.
+The Report page is the legacy one: Studio
 reads `SwitchOverToAbuseReportMenuV2` as true (Observed 2026-10-26,
 `GetFastFlag` in a Studio client), but only through an experiment
 (`FFlagSwitchOverToAbuseReportMenuV2_IXP`) Rook has no layers for, so
-the script's default, false, applies. In the legacy page an experience's
+the script's default, false, applies.
+In the legacy page an experience's
 "Reason for Abuse?" is text by design (only Inappropriate Content), and
 "Experience or Person?" switches only with other players to report.
 The chat window shows messages sent and received
@@ -110,7 +124,8 @@ Run with a spawning character, two Tools in StarterPack and a server
 script calling `TakeDamage` every half second:
 
 - The health bar is the top bar's (`TopBarApp`), 125 by 20 pixels at
-  the window's top right, 16 from its edge. It shows
+  the window's top right, 16 from its edge.
+  It shows
   only while `Health` is below `MaxHealth` (Roblox's `HealthBar`), so it
   appears with the first damage and shortens, green to yellow to red, as
   `HealthChanged` arrives; the top bar's `HurtOverlay`, a red edge over
@@ -120,18 +135,22 @@ script calling `TakeDamage` every half second:
   Luau in the install too): the hotbar is centered at the bottom, a row
   of ten 60-pixel slots 5 apart in a 655-pixel frame 70 tall, showing
   only slots with a tool, each with the tool's name (or `TextureId`
-  image) and its key's number at 15% of the slot. Clicking a slot, or
+  image) and its key's number at 15% of the slot.
+  Clicking a slot, or
   pressing its number key, equips the tool, outlining the slot in blue
-  (90, 142, 233); again, or another slot, unequips it. Backquote opens
+  (90, 142, 233); again, or another slot, unequips it.
+  Backquote opens
   the inventory above the hotbar (655 by 320, with a search box) and
   shows all ten slots.
 - The script equips by setting `tool.Parent = Character` on the client
   (its own comment says `Humanoid:EquipTool` was broken), and unequips
-  with `Humanoid:UnequipTools()`. A client's moves of its own player's
+  with `Humanoid:UnequipTools()`.
+  A client's moves of its own player's
   Tools between their Backpack and character reach the server, so a
   server Script in the tool hears `Equipped` (Inference: what classic
   gear relies on; Rook repeats only those moves, nothing else a client
-  changes). Legacy server Scripts run in a player's Backpack, so gear
+  changes).
+  Legacy server Scripts run in a player's Backpack, so gear
   connects `Equipped` before its first equip (Inference, as above).
 - How an equipped tool is held, used, dropped and picked up, and the
   Mouse `Equipped` passes, are on [tools](../characters/tools.md).
@@ -144,7 +163,8 @@ screenshot.
 
 The new GUI (Foundation, the top bar) sizes, places and colors its
 objects only through StyleSheets: a component sets tags (`size-full-full`,
-`bg-surface-100`) and the sheet's StyleRules give the properties. Rook
+`bg-surface-100`) and the sheet's StyleRules give the properties.
+Rook
 applies them each frame before GUI lays out:
 
 - A StyleLink attaches its `StyleSheet` to its parent's tree; StyleDerive
@@ -161,10 +181,12 @@ applies them each frame before GUI lays out:
   supported.
 - Values starting with `$` are tokens: the sheet's attribute of that
   name, then its derived sheets'.
-- Higher `Priority` wins, then the later rule. A rule sets a property only
+- Higher `Priority` wins, then the later rule.
+  A rule sets a property only
   where the object hasn't set it itself (Inference, from Foundation
   setting some properties directly and leaving the rest to styles); a
-  property no rule sets any more goes back to its default. A script's
+  property no rule sets any more goes back to its default.
+  A script's
   own write makes a property its own again, and `ResetPropertyToDefault`
   hands it back to the rules at once (React clears props that way: the
   player list's hover color).
@@ -641,30 +663,18 @@ steer movement or `GuiService:Select` today.
 
 ### StarterGui switches and core handlers
 
-Not yet checked against Studio: written on 2026-12-18 from creator-docs
-StarterGui and Rook's tests.
-
-The pinned 0.744 reflection database marks three documented StarterGui
-switches non-scriptable; creator-docs give them security None, ReadWrite
-and capability UI, so `rook-lua`'s member table exposes them to game
-scripts (`api/instance/lookup.rs`, `late_starter_gui_property`).
-They
-store and read their enums on any DataModel, defaulting to
-`Enum.<Enum>.Default`:
-`ClipsDescendantsSupportsRotation` (`Enum.RolloutState`),
-`RtlTextSupport` (`Enum.RtlTextSupport`) and `VirtualCursorMode`
-(`Enum.VirtualCursorMode`).
-Each accepts its own enum item (or an item's
-name), fires its property-changed signal only when the value changes, and
-`ResetPropertyToDefault` returns it to `Default` and unmodified.
-Assigning a string that names no item raises `Unable to assign property
-<name>. Invalid value "<value>" for enum <Enum>`; a boolean raises
-`Unable to assign property <name>. EnumItem expected, got boolean`; an
-item from another enum raises `... Invalid value "<item>" for enum
-<Enum>`. The properties are stored switches only: Rook does not yet clip
-rotated descendants when `ClipsDescendantsSupportsRotation` is on, apply
-right-to-left text layout when `RtlTextSupport` is on, or draw the
-gamepad virtual cursor enabled by `VirtualCursorMode` (M8/M19 work).
+On 2026-12-20, two Studio 0.751.0.7511598 Play sessions rejected
+reads and writes to `ClipsDescendantsSupportsRotation` and `RtlTextSupport`
+as absent members.
+Both server and client game scripts received
+`PluginOrOpenCloud` denials for `VirtualCursorMode`.
+The prior Rook
+override allowed all three.
+The paired evidence is in Banana Harness
+under `out/relay-coverage/world-batches/levels-play`.
+These probes do
+not establish privileged access, rotated clipping, RTL layout or virtual
+cursor rendering.
 
 StarterGui's core methods already had native handlers in
 `api/methods/core/core_gui.rs`; the regression tests now verify their

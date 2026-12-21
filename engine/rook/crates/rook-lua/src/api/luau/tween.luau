@@ -342,7 +342,8 @@ end
 
 local function spring(delta, velocity, duration, speed, dt)
 	if duration == 0 then return delta, velocity * 0 end
-	if speed == 0 then return delta * 0, velocity * 0 end
+	-- maxSpeed is a clamp on the target-seeking distance, not a stop: an
+	-- initial velocity still moves the value when the cap is zero.
 	local omega = 2 / duration
 	local x = omega * dt
 	local decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x)
@@ -384,14 +385,16 @@ function tween.smoothDamp(current, target, velocity, duration, speed, dt)
 		or type(speed) ~= "number" or not (speed >= 0) then
 		error("Invalid SmoothDamp timing or speed", 2)
 	end
-	if dt <= 0 then return current, velocity end
+	if dt <= 0 and duration ~= 0 then return current, velocity end
 	if kind == "CFrame" then
 		local change, linear = spring(target.Position - current.Position, velocity.Position, duration, speed, dt)
 		local offset = rotationVector(current.Rotation * target.Rotation:Inverse())
-		local _, _, _, wx, wy, wz = velocity:GetComponents()
+		local _, _, _, wx, wy, wz, v10, v11, v12, v20, v21, v22 = velocity:GetComponents()
 		local turn, spin = spring(-offset, Vector3.new(wx, wy, wz), duration, speed, dt)
 		local rotation = rotationFrame(offset + turn) * target.Rotation
-		local rate = CFrame.new(linear.X, linear.Y, linear.Z, spin.X, spin.Y, spin.Z, 0, 1, 0, 0, 0, 1)
+		local rate = if duration == 0
+			then CFrame.new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+			else CFrame.new(linear.X, linear.Y, linear.Z, spin.X, spin.Y, spin.Z, v10, v11, v12, v20, v21, v22)
 		return rotation + (current.Position + change), rate
 	end
 	local change, rate = spring(target - current, velocity, duration, speed, dt)

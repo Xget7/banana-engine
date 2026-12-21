@@ -293,3 +293,128 @@ fn smooth_damp_types_timing_limits_and_errors() {
         &["damping verified"],
     );
 }
+
+#[test]
+fn smooth_damp_zero_smoothing_snaps_at_zero_dt() {
+    expect(
+        r#"
+        local ts = game:GetService("TweenService")
+        local function near(a,b) assert(math.abs(a-b)<1e-4, tostring(a).." vs "..tostring(b)) end
+        for _, speed in {0, 2, 1000} do
+            local x, v = ts:SmoothDamp(0, 10, 0, 0, speed, 0)
+            near(x, 10)
+            near(v, 0)
+        end
+        local x, v = ts:SmoothDamp(0, 10, 3, 0, nil, 0)
+        near(x, 10)
+        near(v, 0)
+        local p, pv = ts:SmoothDamp(Vector3.zero, Vector3.new(3, 4, 0), Vector3.one, 0, 2, 0)
+        near(p.X, 3)
+        near(p.Y, 4)
+        near(pv.Magnitude, 0)
+        local cf, cv = ts:SmoothDamp(CFrame.identity,
+            CFrame.new(1, 2, 3) * CFrame.Angles(0, 1, 0), CFrame.identity, 0, nil, 0)
+        near(cf.X, 1)
+        near(cf.Y, 2)
+        near(cf.Z, 3)
+        near(cv.Position.Magnitude, 0)
+        local held, heldV = ts:SmoothDamp(1, 3, 2, 0.5, nil, 0)
+        near(held, 1)
+        near(heldV, 2)
+        print("snap verified")
+        "#,
+        0,
+        &["snap verified"],
+    );
+}
+
+#[test]
+fn smooth_damp_instant_cframe_velocity_is_zero() {
+    expect(
+        r#"
+        local ts = game:GetService("TweenService")
+        local given = CFrame.Angles(0.5, 0, 0)
+        for _, dt in {-0.1, 0, 0.1, 1} do
+            for _, cap in {2, 1000} do
+                local _, rate = ts:SmoothDamp(CFrame.identity,
+                    CFrame.new(1, 2, 3) * CFrame.Angles(0, 1, 0), given, 0, cap, dt)
+                for i, n in { rate:GetComponents() } do assert(n == 0, i .. "=" .. n) end
+            end
+        end
+        print("instant velocity zero")
+        "#,
+        0,
+        &["instant velocity zero"],
+    );
+}
+
+#[test]
+fn smooth_damp_cframe_velocity_updates_only_the_first_row() {
+    expect(
+        r#"
+        local ts = game:GetService("TweenService")
+        local function near(a, b, eps)
+            eps = eps or 1e-4
+            assert(math.abs(a-b) < eps, tostring(a) .. " vs " .. tostring(b))
+        end
+        local velocity = CFrame.Angles(0.5, 0, 0)
+        local given = { velocity:GetComponents() }
+        local _, rate = ts:SmoothDamp(CFrame.identity, CFrame.Angles(0, 1, 0), velocity, 0.5, 10, 0.1)
+        local got = { rate:GetComponents() }
+        near(got[4], 0.402, 2e-3)
+        near(got[5], 1.073, 2e-3)
+        near(got[6], 0)
+        for i = 7, 12 do near(got[i], given[i]) end
+        local _, moved = ts:SmoothDamp(CFrame.new(1, 2, 0), CFrame.new(4, 6, 0), velocity, 0.5, 10, 0.1)
+        local _, linear = ts:SmoothDamp(Vector3.new(1, 2, 0), Vector3.new(4, 6, 0), Vector3.zero, 0.5, 10, 0.1)
+        near(moved.X, linear.X)
+        near(moved.Y, linear.Y)
+        near(moved.Z, linear.Z)
+        local held, kept = ts:SmoothDamp(CFrame.identity, CFrame.Angles(0, 1, 0), velocity, 0.5, 10, 0)
+        assert(held == CFrame.identity)
+        local keptComps = { kept:GetComponents() }
+        for i = 1, 12 do near(keptComps[i], given[i]) end
+        print("velocity row updated")
+        "#,
+        0,
+        &["velocity row updated"],
+    );
+}
+
+#[test]
+fn smooth_damp_zero_max_speed_keeps_initial_velocity() {
+    expect(
+        r#"
+        local ts = game:GetService("TweenService")
+        local function near(a, b)
+            assert(math.abs(a-b) < 1e-3, tostring(a) .. " vs " .. tostring(b))
+        end
+        local current = CFrame.new(1, 2, 3) * CFrame.Angles(0.3, 0, 0)
+        local target = CFrame.new(-2, 6, 7) * CFrame.Angles(0, 1, 0)
+        local velocity = CFrame.new(4, 0, -2) * CFrame.Angles(0, 0.4, 0)
+        local pose, rate = ts:SmoothDamp(current, target, velocity, 0.4, 0, 0.05)
+        near(pose.X, 1.156)
+        near(pose.Y, 2)
+        near(pose.Z, 2.922)
+        near(rate.X, 2.337)
+        near(rate.Y, 0)
+        near(rate.Z, -1.169)
+        local _, _, _, wx, wy, wz = rate:GetComponents()
+        near(wx, 0.538)
+        near(wy, 0)
+        near(wz, 0.228)
+        local slowPose, slowRate = ts:SmoothDamp(current, target, velocity, 0.4, 0, 0.5)
+        near(slowPose.X, 1.197)
+        near(slowPose.Z, 2.902)
+        near(slowRate.X, -0.590)
+        near(slowRate.Z, 0.295)
+        local _, _, _, sx, sy, sz = slowRate:GetComponents()
+        near(sx, -0.136)
+        near(sy, 0)
+        near(sz, -0.057)
+        print("zero cap keeps velocity")
+        "#,
+        0,
+        &["zero cap keeps velocity"],
+    );
+}

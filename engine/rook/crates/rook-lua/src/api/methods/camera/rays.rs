@@ -54,6 +54,23 @@ fn is_current(dom: &Dom, camera: InstanceId) -> bool {
         == Some(camera)
 }
 
+pub(crate) fn viewport(dom: &Dom, camera: InstanceId) -> Vec2 {
+    match dom.vector2_property(camera, "ViewportSize") {
+        Some(v) if v.x() > 0.0 && v.y() > 0.0 => v.0,
+        _ => Vec2::ONE,
+    }
+}
+
+pub(crate) fn diagonal_fov(vertical: f32) -> f32 {
+    let t = (vertical.to_radians() * 0.5).tan();
+    (2.0 * (2.0 * t * t).atan()).to_degrees()
+}
+
+pub(crate) fn vertical_fov(diagonal: f32) -> f32 {
+    let t = (diagonal.clamp(0.0, 180.0).to_radians() * 0.5).tan();
+    (2.0 * (t / 2.0).sqrt().atan()).to_degrees()
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Lens {
     pub cframe: CFrame,
@@ -75,10 +92,7 @@ impl Lens {
             .float_property(camera, "FieldOfView")
             .unwrap_or(70.0)
             .clamp(1.0, 120.0);
-        let viewport = match dom.vector2_property(camera, "ViewportSize") {
-            Some(v) if v.x() > 0.0 && v.y() > 0.0 => v.0,
-            _ => Vec2::ONE,
-        };
+        let viewport = viewport(dom, camera);
         Self {
             cframe,
             fov,
@@ -251,6 +265,42 @@ mod tests {
         let ndc = Vec2::new(2.0 * x / l.viewport.x - 1.0, 1.0 - 2.0 * y / l.viewport.y);
         let local = Vec3::new(ndc.x * t * aspect * depth, ndc.y * t * depth, -depth);
         l.cframe.position + l.cframe.rotation * local
+    }
+
+    #[test]
+    fn diagonal_field_of_view_matches_studio() {
+        for (vertical, diagonal) in [
+            (30.0, 16.3429),
+            (45.0, 37.8789),
+            (60.0, 67.3801),
+            (70.0, 88.8765),
+            (80.0, 109.24),
+            (90.0, 126.8699),
+            (100.0, 141.2114),
+            (120.0, 161.0753),
+        ] {
+            let got = diagonal_fov(vertical);
+            assert!(
+                (got - diagonal).abs() < 1e-3,
+                "{vertical}: {got} against {diagonal}"
+            );
+        }
+    }
+
+    #[test]
+    fn vertical_field_of_view_inverts_the_diagonal() {
+        for diagonal in [30.0, 45.0, 60.0, 70.0, 80.0, 90.0, 100.0, 120.0] {
+            let vertical = vertical_fov(diagonal);
+            let back = diagonal_fov(vertical);
+            assert!(
+                (back - diagonal).abs() < 1e-3,
+                "{diagonal}: {vertical} gave {back}"
+            );
+        }
+        for vertical in [1.0, 30.0, 70.0, 120.0] {
+            let back = vertical_fov(diagonal_fov(vertical));
+            assert!((back - vertical).abs() < 1e-3, "{vertical} gave {back}");
+        }
     }
 
     #[test]

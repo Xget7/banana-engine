@@ -106,7 +106,7 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
         }
         _ => return Err(not_a_member(lua, id, key)),
     };
-    check_write(key, p, identity)?;
+    check_write(lua, key, p, identity)?;
     write(lua, id, p.name, &value, true)
         .map_err(|e| ScriptError(format!("Unable to assign property {key}. {e}")))
         .and_then(|r| r)?;
@@ -122,14 +122,14 @@ pub(crate) fn reset_target(
     let Some(Member::Property(p)) = member else {
         return Err(ScriptError(format!("{key} is not a valid property name.")));
     };
-    check_write(key, p, identity)?;
+    check_write(lua, key, p, identity)?;
     let stored = with_world(lua, |w| {
         properties::stored_property(w, id, p.name).unwrap_or(p.id)
     });
     Ok((p.name, stored))
 }
 
-fn check_write(key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
+fn check_write(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
     // What can't be read names the read's capability, whatever writing takes
     // (conformance case `instance/locked_member_children`).
     if let Some(denied) = p.security.into_iter().find(|&s| !allowed(s, identity)) {
@@ -138,6 +138,7 @@ fn check_write(key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
             denied.capability()
         )));
     }
+    check_property_capability(lua, key, p, true)?;
     if p.flags.read_only || p.scriptability == Scriptability::Read {
         return Err(ScriptError(format!(
             "Unable to assign property {key}. Property is read only"

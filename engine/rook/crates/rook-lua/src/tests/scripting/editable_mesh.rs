@@ -455,7 +455,7 @@ fn bones_skinning_and_facs_poses() {
         print("skin bones", #m:GetVertexBones(v), m:GetVertexBones(v)[1] == jaw, m:GetVertexBoneWeights(v)[1])
         m:SetVertexBoneWeights(v, {0.75, 0.25})
         local w = m:GetVertexBoneWeights(v)
-        print("skin weights", w[1], w[2])
+        print("skin weights", string.format("%.8f %.8f", w[1], w[2]))
         print("skin errors", (pcall(function() return m:SetVertexBones(v, {jaw, jaw}) end)),
             (pcall(function() return m:SetVertexBoneWeights(v, {1}) end)),
             (pcall(function() return m:SetVertexBoneWeights(v, {2, 0}) end)),
@@ -495,7 +495,7 @@ fn bones_skinning_and_facs_poses() {
         print("removed bone", #m:GetBones(), (pcall(function() return m:GetBoneName(jaw) end)))
         local wb = m:GetVertexBones(v)
         local ww = m:GetVertexBoneWeights(v)
-        print("skin cleanup", #wb, wb[1] == brow, ww[1])
+        print("skin cleanup", #wb, wb[1] == brow, string.format("%.8f", ww[1]))
         local ppB, ppC = m:GetFacsPose(Enum.FacsActionUnit.JawDrop)
         print("pose cleanup", #ppB, ppB[1] == brow, ppC[1].Position.X)
         print("corrective cleanup", #m:GetFacsCorrectivePoses())
@@ -513,13 +513,13 @@ fn bones_skinning_and_facs_poses() {
             "long name false Bone names can be at most 100 characters",
             "bad parent false Invalid bone ID 9999",
             "unknown bone false Invalid bone ID 9999",
-            "unknown name false No bone named \"Nope\" exists",
+            "unknown name false No bone named \"Nope\"",
             "dup rename false A bone named \"Root\" already exists",
             "self parent false A bone cannot be its own parent",
             "cycle false Setting this parent would create a cycle in the bone hierarchy",
             "weights before 0 0",
             "skin bones 2 true 0",
-            "skin weights 0.75 0.25",
+            "skin weights 0.75294119 0.25098041",
             "skin errors false false false false false",
             "facs nonvirtual false Bone b1 is not virtual; FACS poses only accept virtual bones",
             "facs set 1 true 2",
@@ -532,11 +532,11 @@ fn bones_skinning_and_facs_poses() {
             "corrective errors false false false false false",
             "set pose mismatch false Expected the same number of bone IDs and CFrames, got 2 and 1",
             "removed bone 4 false",
-            "skin cleanup 1 true 0.25",
+            "skin cleanup 1 true 0.25098041",
             "pose cleanup 1 true 1",
             "corrective cleanup 1",
             "remove bad bone false Invalid bone ID 9999",
-            "removed name lookup false No bone named \"Jaw\" exists",
+            "removed name lookup false No bone named \"Jaw\"",
         ],
     );
 }

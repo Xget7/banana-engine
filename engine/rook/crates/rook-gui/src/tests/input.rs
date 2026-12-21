@@ -69,6 +69,59 @@ fn hits_follow_the_drawing() {
 }
 
 #[test]
+fn a_collector_lists_only_its_own_objects_top_first() {
+    let (mut dom, player_gui) = client();
+    let under = child(
+        &mut dom,
+        "ScreenGui",
+        player_gui,
+        &[("DisplayOrder", Value::Int32(1))],
+    );
+    let over = child(
+        &mut dom,
+        "ScreenGui",
+        player_gui,
+        &[("DisplayOrder", Value::Int32(2))],
+    );
+    let low = button(&mut dom, under, (50, 50), &[("ZIndex", Value::Int32(1))]);
+    let high = button(&mut dom, under, (50, 50), &[("ZIndex", Value::Int32(3))]);
+    let top = button(&mut dom, over, (50, 50), &[]);
+    let mut gui = laid_out(&mut dom);
+    let at = Vec2::new(75.0, 75.0);
+    // ScreenGuis are isolated roots: the higher DisplayOrder's ZIndex 1 is
+    // over the lower one's ZIndex 3.
+    assert_eq!(gui.objects_at(&dom, at), [top, high, low]);
+    assert_eq!(gui.objects_at_in(&dom, under, at), [high, low]);
+    assert_eq!(gui.objects_at_in(&dom, over, at), [top]);
+    assert_eq!(gui.objects_at_in(&dom, player_gui, at), [top, high, low]);
+}
+
+#[test]
+fn a_collector_leaves_out_hidden_and_outside_objects() {
+    let (mut dom, player_gui) = client();
+    let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
+    let shown = button(&mut dom, screen, (10, 10), &[]);
+    button(
+        &mut dom,
+        screen,
+        (10, 10),
+        &[("Visible", Value::Bool(false)), ("ZIndex", Value::Int32(2))],
+    );
+    let off = child(
+        &mut dom,
+        "ScreenGui",
+        player_gui,
+        &[("Enabled", Value::Bool(false))],
+    );
+    button(&mut dom, off, (10, 10), &[]);
+    let gui = laid_out(&mut dom);
+    let at = Vec2::new(20.0, 20.0);
+    assert_eq!(gui.objects_at_in(&dom, screen, at), [shown]);
+    assert_eq!(gui.objects_at_in(&dom, off, at), []);
+    assert_eq!(gui.objects_at_in(&dom, screen, Vec2::new(500.0, 500.0)), []);
+}
+
+#[test]
 fn auto_button_color_tints_the_background() {
     let (mut dom, player_gui) = client();
     let screen = child(&mut dom, "ScreenGui", player_gui, &[]);

@@ -7,6 +7,7 @@ mod body;
 mod description_parts;
 mod dressing;
 mod emotes;
+mod focus;
 pub(crate) mod ik;
 pub(crate) mod movement;
 pub(crate) mod ownership;
@@ -21,6 +22,7 @@ mod statuses;
 mod teams;
 mod wearing;
 mod worn;
+mod wrap;
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
@@ -41,6 +43,7 @@ pub use dressing::Dressed;
 pub(crate) use dressing::Looks;
 pub(crate) use dressing::arrived as look_arrived;
 pub(crate) use dressing::replicated as look_replicated;
+pub(crate) use focus::Focuses;
 pub use rigs::{BuildRig, RigSource, RigType};
 pub(crate) use worn::Slot;
 
@@ -83,6 +86,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if let Some(m) = ik::native(owner, name) {
         return Some(m);
     }
+    if let Some(m) = wrap::native(owner, name) {
+        return Some(m);
+    }
     if owner == "Humanoid"
         && let Some(m) = movement::native(name).or_else(|| statuses::native(name))
     {
@@ -110,6 +116,12 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Players", "UnbanAsync") => players_api::unban,
         ("Players", "GetBanHistoryAsync") => players_api::ban_history,
         ("Player", "LoadCharacter" | "LoadCharacterAsync") => load_character,
+        (
+            "Player",
+            "LoadCharacterWithHumanoidDescriptionAsync" | "LoadCharacterWithHumanoidDescription",
+        ) => load_character_with_humanoid_description,
+        ("Player", "ClearCharacterAppearance") => appearance::clear_character_appearance,
+        ("Player", "ClearCachedAvatarAppearance") => appearance::clear_cached_avatar_appearance,
         ("Humanoid", "TakeDamage") => take_damage,
         ("Humanoid", "ApplyAvatarRulesAsync") => avatar_rules::apply,
         ("Humanoid", "GetLimb") => body::limb,
@@ -134,14 +146,24 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("AccessoryDescription" | "MakeupDescription", "GetAppliedInstance") => {
             description_parts::get_applied_instance
         }
+        ("HumanoidRigDescription", "GetJoint") => rig_descriptions::humanoid_get_joint,
         ("HumanoidRigDescription", "GetJointFromName") => {
             rig_descriptions::humanoid_joint_from_name
         }
         ("HumanoidRigDescription", "GetJointNames") => rig_descriptions::humanoid_joint_names,
+        ("HumanoidRigDescription", "GetR15JointLabels") => {
+            rig_descriptions::humanoid_r15_joint_labels
+        }
         ("HumanoidRigDescription", "GetR15JointNames") => {
             rig_descriptions::humanoid_r15_joint_names
         }
         ("HumanoidRigDescription", "GetR6JointNames") => rig_descriptions::humanoid_r6_joint_names,
+        ("HumanoidRigDescription" | "DigitsRigDescription", "SetJoint") => {
+            rig_descriptions::set_joint
+        }
+        ("HumanoidRigDescription", "SetTposeAdjustment") => {
+            rig_descriptions::humanoid_set_tpose_adjustment
+        }
         ("DigitsRigDescription", "GetFingerControl") => rig_descriptions::digits_get_finger_control,
         ("DigitsRigDescription", "GetFingerTip") => rig_descriptions::digits_get_finger_tip,
         ("DigitsRigDescription", "SetFingerControl") => rig_descriptions::digits_set_finger_control,
@@ -168,6 +190,8 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Player", "DistanceFromCharacter") => distance_from_character,
         ("Player", "GetJoinData") => get_join_data,
         ("Player", "Kick") => kick_player,
+        ("Player", "AddReplicationFocus") => focus::add_replication_focus,
+        ("Player", "RemoveReplicationFocus") => focus::remove_replication_focus,
         _ => return None,
     })
 }
@@ -326,8 +350,51 @@ pub(super) fn load_character(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult
             "LoadCharacter can only be called by the backend server".into(),
         ));
     }
+    if let Some(outcome) = appearance::fetch_for_load(lua, this)? {
+        return Ok(outcome);
+    }
     spawn_character(lua, this)?;
     Outcome::ret(lua, ())
+}
+
+fn load_character_with_humanoid_description(
+    lua: &Lua,
+    this: InstanceId,
+    a: &Args,
+) -> ApiResult<Outcome> {
+    let description = a.instance(0)?;
+    if !with_world(lua, |w| w.dom.is_a(description, "HumanoidDescription")) {
+        return Err(ScriptError(
+            "Argument 1 is invalid: expected 'HumanoidDescription' instance type".into(),
+        ));
+    }
+    if !a.get(1).is_nil() {
+        let _ = a.enum_value(lua, 1, "AssetTypeVerification")?;
+    }
+    if with_world(lua, |w| w.is_client) {
+        return Err(ScriptError(
+            "LoadCharacter can only be called by the backend server".into(),
+        ));
+    }
+    let avatar = with_world(lua, |w| {
+        let mut avatar = appearance::read_description(&w.dom, description);
+        if let Some(cached) = w.avatars.get(&this) {
+            avatar.rig = cached.rig;
+        }
+        appearance::warn_duplicate_description_assets(w, description);
+        avatar
+    });
+    let (_, done) = spawn_character_with(
+        lua,
+        this,
+        Some(&(description, avatar)),
+        Some(lua.current_thread()),
+    )?;
+    if done {
+        Outcome::ret(lua, ())
+    } else {
+        Ok(Outcome::Yield)
+    }
 }
 
 /// Spawn `player` a new character, in creator-docs order (Player:
@@ -338,6 +405,16 @@ pub(super) fn load_character(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult
 /// CharacterAdded fires, and only then is the character parented to
 /// Workspace.
 pub(crate) fn spawn_character(lua: &Lua, player: InstanceId) -> ApiResult<InstanceId> {
+    let (character, _) = spawn_character_with(lua, player, None, None)?;
+    Ok(character)
+}
+
+fn spawn_character_with(
+    lua: &Lua,
+    player: InstanceId,
+    look_ref: Option<&(InstanceId, Avatar)>,
+    thread: Option<mlua::Thread>,
+) -> ApiResult<(InstanceId, bool)> {
     let old = with_world(lua, |w| w.dom.ref_property(player, "Character"));
     if let Some(old) = old {
         let ud = push_instance(lua, old)?;
@@ -350,7 +427,13 @@ pub(crate) fn spawn_character(lua: &Lua, player: InstanceId) -> ApiResult<Instan
     }
     let character = mutate(lua, |w| {
         let first = w.spawned.insert(player);
-        let character = rigs::body(w, player)?;
+        let character = match look_ref {
+            Some((_, avatar)) => rigs::body_with(w, player, avatar)?,
+            None => rigs::body(w, player)?,
+        };
+        if let Some((description, avatar)) = look_ref {
+            appearance::apply_spawn_description(w, character, *description, avatar)?;
+        }
         movement::apply_starter_settings(&mut w.dom, character)?;
         let (at, spawn) = spawning::spawn_point(w, player, character);
         let dom = &mut w.dom;
@@ -388,8 +471,14 @@ pub(crate) fn spawn_character(lua: &Lua, player: InstanceId) -> ApiResult<Instan
         let workspace = w.dom.find_service("Workspace").ok_or(DomError::Stale)?;
         w.dom.set_parent(character, Some(workspace))
     })?;
-    appearance::wear(lua, player, character);
-    Ok(character)
+    let done = match look_ref {
+        Some((_, avatar)) => appearance::wear_description(lua, player, character, avatar, thread),
+        None => {
+            appearance::wear(lua, player, character);
+            true
+        }
+    };
+    Ok((character, done))
 }
 
 /// Copies of `from`'s archivable children under `to`.

@@ -17,6 +17,22 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::World;
 
+const CAPABILITY: &str = "RemoteCommand";
+
+fn remote_command_service_supported() -> bool {
+    false
+}
+
+fn require_capability(method: &str) -> ApiResult<()> {
+    if remote_command_service_supported() {
+        Ok(())
+    } else {
+        Err(ScriptError(format!(
+            "The current thread cannot call '{method}' (lacking capability {CAPABILITY})"
+        )))
+    }
+}
+
 fn unique_id_of(w: &World, id: InstanceId) -> Option<rbx_types::UniqueId> {
     let property = w.dom.property_id(id, "UniqueId")?;
     match w.dom.property(id, property) {
@@ -32,6 +48,7 @@ fn store_unique_id(w: &mut World, id: InstanceId, uid: rbx_types::UniqueId) {
 }
 
 fn get_or_create_remote(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    require_capability("GetOrCreateUniqueIdRemoteCommand")?;
     let target = a.instance(0)?;
     let text = with_world(lua, |w| -> Result<String, ScriptError> {
         if w.dom.get(target).is_none() {

@@ -8,11 +8,13 @@ What a client DataModel receives from the server, as `rook-net` copies it.
 
 From creator-docs "Client-server model" and "Replication":
 
-- Instances under services that replicate. Classes marked NotReplicated
+- Instances under services that replicate.
+  Classes marked NotReplicated
   in the API dump (ServerScriptService, ServerStorage, Camera,
   PlayerScripts, ...) and everything under them never reach clients.
 - A player's PlayerGui reaches only that player (PlayerReplicated).
-- Properties except those marked NotReplicated. Server `Script` source
+- Properties except those marked NotReplicated.
+  Server `Script` source
   is withheld (Inference: Roblox doesn't send server code to clients);
   LocalScript and ModuleScript source is sent, and so is a `Script`'s
   whose `RunContext` is Client.
@@ -25,7 +27,8 @@ modern Roblox always uses).
 
 Some properties are NotReplicated in the database because Roblox sends
 them through a hidden twin Rook doesn't store, so Rook sends the property
-itself (`rook_net::source`). Found by listing every saved, NotReplicated
+itself (`rook_net::source`).
+Found by listing every saved, NotReplicated
 property in the database (the rest are server- or Studio-only):
 
 - a replicated twin named `<name>Replicator`, `<name>Replicate` or
@@ -46,7 +49,8 @@ Confirmed for Sound's three (the server's sounds are heard on clients,
 at their speed); Inference from the database for the rest.
 
 Parts' `AssemblyLinearVelocity` and `AssemblyAngularVelocity` reach
-clients too: Roblox sends them with parts' physics. A client-simulated
+clients too: Roblox sends them with parts' physics.
+A client-simulated
 character rides an anchored conveyor in Studio (measured 2026-10-26;
 [movement](characters/movement.md)), and a client reads 10 for a part the
 server moves at 10 studs/s (measured 2026-10-31).
@@ -73,16 +77,21 @@ In Rook (`rook_physics`'s `remote.rs`): each server frame's updates carry
 its server time, and a client keeps the poses and velocities of the
 assemblies it doesn't simulate as they arrive, played back 0.146 s behind
 the newest by cubic Hermite interpolation between them (the standard
-snapshot interpolation), as each 240 Hz step's kinematic target. So what
+snapshot interpolation), as each 240 Hz step's kinematic target.
+So what
 it draws, what its scripts read (by whole steps, as for its own parts),
 contacts and a floor's velocity under its character all follow the same
-smooth motion: a character rides a platform the server moves. An
-assembly a frame's updates don't move held still. Past the server's
+smooth motion: a character rides a platform the server moves.
+An
+assembly a frame's updates don't move held still.
+Past the server's
 newest frame it goes on at its velocity for at most 0.146 s (Inference:
-the delay covers late updates). The playback clock closes on its target
+the delay covers late updates).
+The playback clock closes on its target
 over about a second, so updates arriving unevenly (a server falling behind
 and catching up) don't jerk it, and jumps when more than half a second
-off. Another player's character is one of these assemblies.
+off.
+Another player's character is one of these assemblies.
 Before, a client moved such an assembly when updates arrived: a 144 Hz
 client saw a moving part stand still for frames and jump four 240 Hz steps
 at once, and a character on a server's platform rode 0 of its 6 studs.
@@ -102,13 +111,16 @@ been about half a millisecond spent moving them and finding no contact.
 
 An assembly that moves whole sends one pose, its root part's CFrame and
 velocities, not one per part: the client places the rest by its own copy of
-the joints, as playback does anyway. For that, a WeldConstraint keeps where
+the joints, as playback does anyway.
+For that, a WeldConstraint keeps where
 it holds its parts in its hidden `CFrame0` (Part1's pose in Part0's frame,
 as saved files show: it equals `Part0.CFrame:Inverse() * Part1.CFrame` in
 each one read), which replicates with it; Rook used to read the parts'
-poses again, which a client that hears only the root can't do. It's taken
+poses again, which a client that hears only the root can't do.
+It's taken
 when a script sets Part0, Part1 or Enabled, or moves one of the parts on
-its own by Position (Inference). A part a motor turns while its root holds
+its own by Position (Inference).
+A part a motor turns while its root holds
 still is sent itself.
 
 ## Terrain
@@ -126,14 +138,18 @@ while it ran (`DataReceiveKbps` reads 0 in a local playtest).
   grid: a radius-1.5 ball costs 441 bytes in empty air but 4.9 KB inside
   the random voxels (its neighbors go with it), a radius-6 one 2.4 KB in
   air and 6.3 KB inside; a radius-24 ball in air, all full voxels, 272
-  bytes. The random grid alone is hundreds of KB. From 4.9 KB of random
+  bytes.
+  The random grid alone is hundreds of KB.
+  From 4.9 KB of random
   voxels, the block is about 16 voxels on a side (Inference).
 
 In Rook (`rook_net::source`): an edit's region (`Change::Voxels`) goes to
 each client that sees the Terrain as `Update::Voxels`, the chunks holding
 the region as the server has them, which the client takes in place of
-its own (`Dom::write_voxels`). Rook's chunks are its storage's 32 voxels
-on a side, larger than Roblox's block. A joining client gets the voxels
+its own (`Dom::write_voxels`).
+Rook's chunks are its storage's 32 voxels
+on a side, larger than Roblox's block.
+A joining client gets the voxels
 whole, as `SmoothGrid`, and so does a script's whole write of it.
 
 ## From clients
@@ -142,14 +158,16 @@ Changes made on a client stay there, except what Roblox takes from
 clients: the moves of a player's own character, which its client
 simulates (network ownership; see
 [who simulates a character](physics/ownership.md)), and the Tools it
-equips. Remote events and ClickDetector clicks also reach the server.
+equips.
+Remote events and ClickDetector clicks also reach the server.
 
 ## Remote arguments
 
 - A `buffer` passes through RemoteEvents and RemoteFunctions as the
   receiver's own copy, nested in tables too (creator-docs "Remote events
   and callbacks" lists buffers among the values that pass).
-- `Player:GetNetworkPing` reads 0. Approximation: a Rook session's server
+- `Player:GetNetworkPing` reads 0.
+  Approximation: a Rook session's server
   and clients share one process, and messages cross within a step (Studio's
   Play Solo read 0.124 s on 2026-11-22).
 
@@ -179,7 +197,8 @@ reference tests.
   Destroying the target clears the
   reference for good.
 - Instance streaming (`Workspace.StreamingEnabled`, `ModelStreamingMode`,
-  `Player:RequestStreamAroundAsync`, and streaming radii) is not
+  `Player:RequestStreamAroundAsync`, `Player:AddReplicationFocus`,
+  `Player:RemoveReplicationFocus`, and streaming radii) is not
   implemented yet; the out-of-scope cases above are replication
   visibility through containers and removal, not streaming by distance.
   The Studio comparison for these cases remains open.

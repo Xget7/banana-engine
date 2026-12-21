@@ -27,3 +27,7 @@ Thumbs.db
 
 # Local reports (corpus scans contain local file paths)
 /reports/
+
+# Local probe runs and native observations
+/out/
+/conformance/observed/**/*.txt

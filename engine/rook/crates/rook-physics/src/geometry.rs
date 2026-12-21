@@ -18,10 +18,9 @@ use crate::{Physics, shape};
 pub const MAX_PART_SIZE: f32 = 2048.0;
 /// The smallest `Size` an axis of a part keeps (creator-docs BasePart.Size).
 pub const MIN_PART_SIZE: f32 = shape::MIN_PART_SIZE;
-/// The smallest change `Resize` makes on a truss (`TrussPart.ResizeIncrement`).
-const TRUSS_RESIZE_INCREMENT: f32 = 2.0;
-/// The smallest change `Resize` makes on every other part.
-const PART_RESIZE_INCREMENT: f32 = 1.0;
+/// The smallest `deltaAmount` `Resize` acts on (creator-docs BasePart.ResizeIncrement:
+/// 1, and 2 for a truss, though Studio 0.751 accepted a truss delta of 1).
+const RESIZE_INCREMENT: f32 = 1.0;
 /// How far two shapes must overlap to block a resize, matching
 /// `query::overlaps::OVERLAP` for shapes that only meet.
 const RESIZE_OVERLAP: f32 = 1.9e-4;
@@ -44,9 +43,10 @@ impl Physics {
     }
 
     /// `BasePart:Resize` and its deprecated `resize` alias: move one face by
-    /// `delta_amount`, keeping the opposite face in place. Returns whether
-    /// the part changed; a blocked or sub-increment resize leaves the DOM
-    /// untouched.
+    /// `delta_amount`, keeping the opposite face in place while the size can
+    /// follow, and moving the whole part by the requested delta when the size
+    /// clamps (Studio 0.751). Returns whether the part changed; a blocked or
+    /// sub-increment resize leaves the DOM untouched.
     pub fn resize_part(
         &mut self,
         dom: &mut Dom,
@@ -57,19 +57,14 @@ impl Physics {
         if !shape::is_part(dom, part) || !delta_amount.is_finite() {
             return Ok(false);
         }
-        let truss = dom.class_name(part) == "TrussPart";
-        let increment = if truss {
-            TRUSS_RESIZE_INCREMENT
-        } else {
-            PART_RESIZE_INCREMENT
-        };
-        if delta_amount.abs() < f64::from(increment) {
+        if delta_amount.abs() < f64::from(RESIZE_INCREMENT) {
             return Ok(false);
         }
         let delta = delta_amount as f32;
         if !delta.is_finite() {
             return Ok(false);
         }
+        let truss = dom.class_name(part) == "TrussPart";
         let Some(current_size) = dom.vector3_property(part, "Size") else {
             return Ok(false);
         };
@@ -90,38 +85,23 @@ impl Physics {
         } else {
             2
         };
-        let base_size = if truss {
-            let size = rook_types::truss_size(current_size);
-            let long = (0..3).find(|&i| size[i] != 2.0).unwrap_or(1);
-            if axis != long {
-                return Ok(false);
-            }
-            size
+        let mut new_size = current_size;
+        if truss {
+            // A truss stays a 2-stud cross section around its longest axis,
+            // whichever face was resized.
+            let mut candidate = current_size;
+            candidate[axis] += delta;
+            new_size = rook_types::truss_size(candidate);
         } else {
-            current_size
-        };
-        let old_axis = base_size[axis];
-        let mut new_size = base_size;
-        new_size[axis] = if truss {
-            let mut candidate = base_size;
-            candidate[axis] = old_axis + delta;
-            rook_types::truss_size(candidate)[axis]
-        } else {
-            (old_axis + delta).clamp(MIN_PART_SIZE, MAX_PART_SIZE)
-        };
+            new_size[axis] = (current_size[axis] + delta).clamp(MIN_PART_SIZE, MAX_PART_SIZE);
+        }
         if !new_size.is_finite() {
             return Ok(false);
         }
-        if truss {
-            // Keep the other two axes at the truss's 2-stud cross section.
-            new_size = rook_types::truss_size(new_size);
-        }
-        let actual = new_size[axis] - old_axis;
-        if actual == 0.0 && new_size == current_size {
-            return Ok(false);
-        }
+        // Studio moves the part by half the requested delta even when the
+        // size stops at a limit, so the moved face lands where asked.
         let new_cf = CFrame {
-            position: current_cf.position + current_cf.rotation * (normal_vec * (actual * 0.5)),
+            position: current_cf.position + current_cf.rotation * (normal_vec * (delta * 0.5)),
             rotation: current_cf.rotation,
         }
         .written()

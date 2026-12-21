@@ -97,7 +97,7 @@ impl EditableMesh {
             .iter()
             .find(|(_, bone)| bone.name == name)
             .map(|(&id, _)| id)
-            .ok_or_else(|| MeshError::invalid(format!("No bone named \"{name}\" exists")))
+            .ok_or_else(|| MeshError::invalid(format!("No bone named \"{name}\"")))
     }
 
     pub fn get_bones(&self) -> Vec<i64> {
@@ -245,7 +245,10 @@ impl EditableMesh {
             return Err(MeshError::invalid("Bone weights must be between 0 and 1"));
         }
         if let Some(skinning) = self.skinning.get_mut(&vertex_id) {
-            skinning.weights = weights.to_vec();
+            skinning.weights = weights
+                .iter()
+                .map(|&weight| quantize_bone_weight(weight))
+                .collect();
         } else if !weights.is_empty() {
             return Err(MeshError::invalid(
                 "Call SetVertexBones before SetVertexBoneWeights",
@@ -364,4 +367,8 @@ impl EditableMesh {
         }
         Ok(())
     }
+}
+
+fn quantize_bone_weight(weight: f32) -> f32 {
+    (weight * 256.0).floor().min(255.0) / 255.0
 }

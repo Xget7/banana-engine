@@ -210,3 +210,254 @@ fn a_clients_copy_of_a_server_assembly_moves_whole() {
     let changes = client.take_render_changes();
     assert!(changes.moved.contains(&arm_id) || changes.parts.contains(&arm_id) || changes.full);
 }
+
+#[test]
+fn a_client_simulates_only_local_parts_and_reports_their_contact_summaries() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"game.Players.CharacterAutoLoads = false
+        local floor = Instance.new("Part")
+        floor.Name = "Floor"
+        floor.Anchored = true
+        floor.Size = Vector3.new(40, 1, 40)
+        floor.Position = Vector3.new(0, 0, 0)
+        floor.Parent = workspace
+        local crate = Instance.new("Part")
+        crate.Name = "ServerCrate"
+        crate.Size = Vector3.new(2, 2, 2)
+        crate.Position = Vector3.new(10, 4, 0)
+        crate.Parent = workspace"#,
+    );
+    add_local_script(
+        &server,
+        "Probe",
+        r#"local counts = {}
+        local maxArea = 0
+        local firstLocal = nil
+        local function collect(label)
+            return function(summaries)
+                counts[label] = (counts[label] or 0) + 1
+                for _, item in ipairs(summaries) do
+                    if item.Area > maxArea then
+                        maxArea = item.Area
+                    end
+                    if (label == "localFloor" or label == "localBlock") and firstLocal == nil then
+                        firstLocal = item
+                    end
+                end
+            end
+        end
+        local model = Instance.new("Model")
+        model.Name = "LocalModel"
+        model.Parent = workspace
+        local floor = Instance.new("Part")
+        floor.Name = "LocalFloor"
+        floor.Anchored = true
+        floor.Size = Vector3.new(10, 1, 10)
+        floor.CFrame = CFrame.new(0, 50, 0)
+        floor.Parent = model
+        local block = Instance.new("Part")
+        block.Name = "LocalBlock"
+        block.Size = Vector3.new(2, 2, 2)
+        block.CFrame = CFrame.new(0, 53, 0)
+        block.Parent = model
+        local serverFloor = workspace:WaitForChild("Floor")
+        local serverCrate = workspace:WaitForChild("ServerCrate")
+        local mover = Instance.new("BodyPosition")
+        mover.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+        mover.Position = Vector3.new(10, 8, 0)
+        mover.Parent = serverCrate
+        local connections = {
+            floor:BindToCollisionSummaries(collect("localFloor")),
+            block:BindToCollisionSummaries(collect("localBlock")),
+            serverFloor:BindToCollisionSummaries(collect("serverFloor")),
+            serverCrate:BindToCollisionSummaries(collect("serverCrate")),
+        }
+        task.wait(0.7)
+        local y = block.Position.Y
+        print("local", y < 52.5, y > 51.0, (counts.localFloor or 0) > 0, (counts.localBlock or 0) > 0, maxArea > 0.5)
+        print("shape", firstLocal ~= nil, firstLocal ~= nil and (firstLocal.Part0 == floor or firstLocal.Part0 == block), firstLocal ~= nil and math.abs(firstLocal.Point.Y - 50.5) < 0.75, firstLocal ~= nil and math.abs(firstLocal.Normal.Y) > 0.99)
+        print("server summaries", (counts.serverFloor or 0) == 0, (counts.serverCrate or 0) == 0)
+        print("server crate", serverCrate.Position.Y < 2.5)
+        for _, connection in connections do
+            connection:Disconnect()
+        end"#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("A", 1).unwrap();
+    session.run_for(1.2);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "local true true true true true",
+            "shape true true true true",
+            "server summaries true true",
+            "server crate true",
+        ]
+    );
+    assert!(lines(session.server()).is_empty());
+    let server_w = session.server().runtime().world();
+    let server_ws = server_w.dom.find_service("Workspace").unwrap();
+    assert!(
+        server_w
+            .dom
+            .find_first_child(server_ws, "LocalModel", false)
+            .is_none()
+    );
+    let floor = server_w
+        .dom
+        .find_first_child(server_ws, "Floor", false)
+        .unwrap();
+    let server_crate = server_w
+        .dom
+        .find_first_child(server_ws, "ServerCrate", false)
+        .unwrap();
+    assert_eq!(
+        position(session.server(), floor),
+        glam::Vec3::new(0.0, 0.0, 0.0)
+    );
+    let server_y = position(session.server(), server_crate).y;
+    assert!((1.5 - server_y).abs() < 0.1, "{server_y}");
+    let client_w = session.client(index).unwrap().runtime().world();
+    let client_ws = client_w.dom.find_service("Workspace").unwrap();
+    let client_crate = client_w
+        .dom
+        .find_first_child(client_ws, "ServerCrate", false)
+        .unwrap();
+    let client_y = client_w
+        .dom
+        .cframe_property(client_crate, "CFrame")
+        .unwrap()
+        .position
+        .y;
+    assert!(
+        (client_y - server_y).abs() < 0.5,
+        "{client_y} vs {server_y}"
+    );
+}
+
+#[test]
+fn local_clone_of_a_replicated_part_falls_with_local_summaries_across_clients() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"game.Players.CharacterAutoLoads = false
+        local floor = Instance.new("Part")
+        floor.Name = "Floor"
+        floor.Anchored = true
+        floor.Size = Vector3.new(60, 1, 30)
+        floor.Position = Vector3.new(0, -0.5, 0)
+        floor.Parent = workspace
+        local source = Instance.new("Part")
+        source.Name = "Source"
+        source.Size = Vector3.new(2, 2, 2)
+        source.Position = Vector3.new(-8, 8, 0)
+        source.Parent = workspace"#,
+    );
+    add_local_script(
+        &server,
+        "Probe",
+        r#"local Players = game:GetService("Players")
+        local me = Players.LocalPlayer
+        local floor = workspace:WaitForChild("Floor")
+        local source = workspace:WaitForChild("Source")
+        local clone = nil
+        local counts = { clone = 0, source = 0, floor = 0 }
+        local shape = false
+        local floorOnlyClone = true
+        local connections = {}
+        connections.source = source:BindToCollisionSummaries(function(summaries)
+            counts.source += #summaries
+        end)
+        connections.floor = floor:BindToCollisionSummaries(function(summaries)
+            counts.floor += #summaries
+            for _, item in ipairs(summaries) do
+                if item.Part0 ~= floor or clone == nil or item.Part1 ~= clone then
+                    floorOnlyClone = false
+                end
+            end
+        end)
+        if me.Name == "A" then
+            clone = source:Clone()
+            clone.Name = "LocalClone"
+            clone.Position = Vector3.new(8, 8, 0)
+            clone.Parent = workspace
+            connections.clone = clone:BindToCollisionSummaries(function(summaries)
+                counts.clone += #summaries
+                for _, item in ipairs(summaries) do
+                    if item.Part0 == clone and item.Part1 == floor
+                        and math.abs(item.Point.Y) < 0.75
+                        and item.Normal.Y < -0.99
+                        and item.Area > 0.5 then
+                        shape = true
+                    end
+                end
+            end)
+        end
+        task.wait(1.0)
+        local present = clone ~= nil and workspace:FindFirstChild("LocalClone") == clone
+        local fell = clone ~= nil and clone.Position.Y < 1.5 and clone.Position.Y > 0.5
+        print(me.Name, present, fell, counts.clone > 0, counts.source == 0, counts.floor > 0, shape, floorOnlyClone)
+        for _, connection in connections do
+            connection:Disconnect()
+        end"#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(1.2);
+    assert_eq!(
+        lines(session.client(a).unwrap()),
+        ["A true true true true true true true"]
+    );
+    assert_eq!(
+        lines(session.client(b).unwrap()),
+        ["B false false false true false false true"]
+    );
+    assert!(lines(session.server()).is_empty());
+    let part = |dm: &DataModel, name: &str| -> Option<InstanceId> {
+        let w = dm.runtime().world();
+        let ws = w.dom.find_service("Workspace")?;
+        w.dom.find_first_child(ws, name, false)
+    };
+    let source = |dm: &DataModel| -> glam::Vec3 { position(dm, part(dm, "Source").unwrap()) };
+    let expected_source = glam::Vec3::new(-8.0, 1.0, 0.0);
+    assert!(source(session.server()).distance(expected_source) < 0.2);
+    assert!(source(session.client(a).unwrap()).distance(expected_source) < 0.2);
+    assert!(source(session.client(b).unwrap()).distance(expected_source) < 0.2);
+    assert!(part(session.server(), "LocalClone").is_none());
+    assert!(part(session.client(b).unwrap(), "LocalClone").is_none());
+    let clone_a = part(session.client(a).unwrap(), "LocalClone").unwrap();
+    let clone_pos = position(session.client(a).unwrap(), clone_a);
+    assert!(
+        clone_pos.distance(glam::Vec3::new(8.0, 1.0, 0.0)) < 0.2,
+        "{clone_pos}"
+    );
+    assert!(session.leave(a));
+    session.run_for(0.4);
+    assert!(!session.is_connected(a));
+    assert!(session.is_connected(b));
+    assert!(source(session.server()).distance(expected_source) < 0.2);
+    assert!(source(session.client(b).unwrap()).distance(expected_source) < 0.2);
+    assert!(part(session.client(b).unwrap(), "LocalClone").is_none());
+    assert!(part(session.server(), "LocalClone").is_none());
+    let c = session.join("C", 3).unwrap();
+    session.run_for(1.2);
+    assert_eq!(
+        lines(session.client(c).unwrap()),
+        ["C false false false true false false true"]
+    );
+    assert!(session.is_connected(b));
+    assert!(part(session.client(c).unwrap(), "LocalClone").is_none());
+    assert!(source(session.client(c).unwrap()).distance(expected_source) < 0.2);
+    assert!(source(session.client(b).unwrap()).distance(expected_source) < 0.2);
+    assert!(source(session.server()).distance(expected_source) < 0.2);
+    assert!(lines(session.server()).is_empty());
+}
