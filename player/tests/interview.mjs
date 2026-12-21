@@ -139,14 +139,35 @@ async function checkMotion(group) {
 async function chatLayout() {
   await fits('.chat-history');
   await fits('.lift');
+  await fits('.prompt');
+  await until(
+    `{
+      const arrow=el('.lift').getBoundingClientRect(), history=el('.chat-history').getBoundingClientRect();
+      const form=el('form').getBoundingClientRect();
+      history.height>0 && arrow.bottom <= history.top && history.bottom <= form.top &&
+        Math.abs(history.left-form.left)<2 && Math.abs(history.right-form.right)<2 &&
+        Math.abs(arrow.x+arrow.width/2-form.x-form.width/2)<2
+    }`,
+    'the transcript aligns with the composer and sits below the collapse control',
+    3000,
+  );
+  assert(
+    await read(`Array.from(el('.chat-history').querySelectorAll('.creator-message')).every(row=>{
+      const avatar=row.querySelector('.avatar').getBoundingClientRect();
+      const message=row.querySelector('p').getBoundingClientRect();
+      const time=row.querySelector('time[datetime]');
+      return avatar.width>0 && avatar.right<=message.left && message.right<=time.getBoundingClientRect().left &&
+        time.offsetWidth>0 && time.innerText.trim().length>0 && Number.isFinite(Date.parse(time.dateTime));
+    })`),
+    'the avatar, creator message and timestamp fit in a row',
+  );
   assert(
     await read(`{
-    const arrow=el('.lift').getBoundingClientRect(), history=el('.chat-history').getBoundingClientRect();
-    const form=el('form').getBoundingClientRect();
-    arrow.bottom <= history.top && history.bottom <= form.top &&
-      Math.abs(arrow.x+arrow.width/2-form.x-form.width/2)<2
-  }`),
-    'the collapse control sits above the transcript',
+      const field=el('.prompt :is(textarea,input):not([hidden])'), box=field.getBoundingClientRect();
+      document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)===field &&
+        document.elementFromPoint(innerWidth/2,innerHeight-63)===document.querySelector('canvas')
+    }`),
+    'the open conversation leaves the input and native hotbar reachable',
   );
 }
 async function previews() {
@@ -285,6 +306,8 @@ try {
   await draft('wait');
   await press('Enter', 13);
   await until("typeof window.release==='function'", 'initial request');
+  await fits('.pending-message');
+  assert.equal(await read("el('.creator-message p').innerText"), 'wait');
   await checkStage('idea');
   assert(await read("el('.go').disabled"));
   await click('.idea-close');
@@ -328,13 +351,15 @@ try {
   await checkStage('define', 'Build a bench');
   assert.equal(await read("el('.build-tools')"), null);
   assert.equal(await read("el('form').dataset.interview"), 'question');
+  assert.equal(await read("el('.lift').ariaExpanded"), 'false');
   assert(await read("el('.go').disabled"));
   await draft('Race to the park');
   await click('.lift');
   await chatLayout();
   assert.equal(await read("el('.lift').ariaExpanded"), 'true');
   const history = await read("el('.chat-history').innerText");
-  assert.equal(history.trim(), 'Build a bench');
+  assert.equal(await read("el('.creator-message p').innerText"), 'Build a bench');
+  assert.equal(await read("el('.reply-message, .pending-message, .chat-target')"), null);
   assert.equal(await read("el('.idea-heading').innerText"), 'What can players do at the bench?');
   assert.equal(await read("el('.idea-context').open"), false);
   assert.equal(await read("el('.idea-example')"), null);
@@ -534,6 +559,7 @@ try {
     await chatLayout();
     const history = await read("el('.chat-history').innerText");
     assert(history.includes(message));
+    assert.match(history, /What should players get to try when they first enter the park\?/);
     assert.doesNotMatch(history, /\b(?:wait|fail|late|bike)\b/);
     assert(
       await read(`{
@@ -628,6 +654,37 @@ try {
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'Build a bench');
   assert.ok(await read("el('textarea').hidden && !el('input').hidden"));
   await checkStage(null);
+  await click('[data-do=point]');
+  const canvas = await read('document.querySelector("canvas").getBoundingClientRect().toJSON()');
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await send('Input.dispatchMouseEvent', {
+      type,
+      x: canvas.left + canvas.width * 0.71,
+      y: canvas.top + canvas.height * 0.57,
+      button: 'left',
+      clickCount: 1,
+    });
+  await until("el('.sites span').textContent==='1 point selected'", 'mark the baseplate');
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 320,
+    height: 568,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await until("document.querySelector('#planner').classList.contains('folded')", 'narrow build');
+  await draft('Plant a tree');
+  await click('.go');
+  await until("!!el('.build-message')", 'show the confirmed build');
+  await chatLayout();
+  assert.deepEqual(
+    await read(`Array.from(el('.chat-history').querySelectorAll('.creator-message'), row =>
+      [row.querySelector('p').innerText, row.querySelector('.chat-target')?.innerText ?? null])`),
+    [
+      ['Build a bench', null],
+      ['Plant a tree', 'At Baseplate'],
+    ],
+  );
+  assert.deepEqual(await read('requests'), [{ action: 'open' }]);
   assert.deepEqual(tab.complaints, []);
   console.log(
     'PASS send states, Plus, Visuals, animation and effect previews, reduced motion, conversation history, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths and auto-save',

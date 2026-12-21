@@ -468,7 +468,7 @@
   padding: 8px 30px 8px 8px;
   font: var(--type-label);
 }
-#planner [data-state] {
+#planner :where(.worker) [data-state] {
   font: var(--type-status);
   margin-left: auto;
   text-transform: capitalize;

@@ -369,28 +369,34 @@ function Workers() {
   );
 }
 
-function Profile({ ref }) {
-  const [player, setPlayer] = useState(null);
+function Avatar({ player, children }) {
   const [missing, setMissing] = useState(false);
-  useImperativeHandle(ref, () => setPlayer, []);
+  return (
+    <span className="avatar" aria-hidden="true">
+      {!player ? (
+        children
+      ) : missing ? (
+        player.name[0].toUpperCase()
+      ) : (
+        <img src={'/avatar/' + player.id + '.png'} alt="" onError={() => setMissing(true)} />
+      )}
+    </span>
+  );
+}
+
+function Profile({ player }) {
   if (!player)
     return (
       <span className="local-profile">
-        <span className="avatar">
+        <Avatar>
           <Icon name="person" />
-        </span>
+        </Avatar>
         <b>Creator</b>
       </span>
     );
   return (
     <div className="profile" title={'@' + player.name}>
-      <span className="avatar" aria-hidden="true">
-        {missing ? (
-          player.name[0].toUpperCase()
-        ) : (
-          <img src={'/avatar/' + player.id + '.png'} alt="" onError={() => setMissing(true)} />
-        )}
-      </span>
+      <Avatar player={player} />
       <b>{player.name}</b>
     </div>
   );
@@ -527,7 +533,7 @@ function ProjectRail({ player, brief, children, freeze, localWorld }) {
         </div>
         <footer>
           <div className="profile-row">
-            <Profile ref={player} />
+            <Profile player={player} />
             <button className="sound" type="button" aria-label="Interface sounds" />
             <button
               type="button"
@@ -772,6 +778,24 @@ function Visuals({ answer, dismiss, files }) {
   );
 }
 
+function Portrait() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#006aff" d="M2 24v-5q0-2 2-2l5-1h6l5 1q2 0 2 2v5" />
+      <path fill="#0040c8" d="M6 19v5H4v-6zm12 0v5h2v-6z" />
+      <rect x="5.5" y="3" width="13" height="14" rx="3" fill="#dde4ee" />
+      <rect x="5.5" y="3" width="13" height="11.8" rx="3" fill="white" />
+      <path
+        d="M9.5 7v1.4m5-1.4v1.4M9.5 11q2.5 2.6 5 0"
+        stroke="#121821"
+        strokeWidth="1.45"
+        fill="none"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function CameraBadge() {
   return (
     <button
@@ -781,27 +805,81 @@ function CameraBadge() {
       aria-label="Free camera"
       aria-pressed={false}
     >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="#006aff" d="M2 24v-5q0-2 2-2l5-1h6l5 1q2 0 2 2v5" />
-        <path fill="#0040c8" d="M6 19v5H4v-6zm12 0v5h2v-6z" />
-        <rect x="5.5" y="3" width="13" height="14" rx="3" fill="#dde4ee" />
-        <rect x="5.5" y="3" width="13" height="11.8" rx="3" fill="white" />
-        <path
-          d="M9.5 7v1.4m5-1.4v1.4M9.5 11q2.5 2.6 5 0"
-          stroke="#121821"
-          strokeWidth="1.45"
-          fill="none"
-          strokeLinecap="round"
-        />
-      </svg>
+      <Portrait />
     </button>
   );
 }
 
-function Conversation({ turns, current, expanded, flip }) {
+function elapsed(sentAt, now) {
+  const minutes = Math.floor((now - sentAt) / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return minutes + ' min ago';
+  if (minutes < 1440) return Math.floor(minutes / 60) + ' hr ago';
+  const days = Math.floor(minutes / 1440);
+  return days + (days === 1 ? ' day ago' : ' days ago');
+}
+
+function CreatorMessage({ turn, player, now }) {
+  const { message, sentAt, jobs } = turn;
+  const target = jobs && [...new Set(jobs.map((job) => job.target).filter(Boolean))].join(', ');
+  const date = new Date(sentAt);
+  return (
+    <article className="creator-message" aria-label={player?.name || 'Creator'}>
+      <Avatar player={player}>
+        <Portrait />
+      </Avatar>
+      <div>
+        <p dir="auto">{message}</p>
+        {target && (
+          <span className="chat-target" title={target}>
+            <Icon name="pin" />
+            <span>
+              At <bdi>{target}</bdi>
+            </span>
+          </span>
+        )}
+      </div>
+      <time dateTime={date.toISOString()} title={date.toLocaleString()}>
+        {elapsed(sentAt, now)}
+      </time>
+    </article>
+  );
+}
+
+function Activity({ job }) {
+  const working = !job || job.state === 'Building';
+  return (
+    <div className={job ? 'build-message' : 'pending-message'} data-state={job?.state}>
+      <span className="chat-author">
+        <Robot role={job ? 'models' : 'interviewer'} />
+        {job && <Icon name={job.kind} />}
+      </span>
+      <p role="status">
+        {job ? (
+          <>
+            {job.state === 'Ready' ? 'Ready to review' : job.state} <strong>{job.title}</strong>
+          </>
+        ) : (
+          <>Game Interviewer is thinking</>
+        )}
+      </p>
+      {working ? (
+        <span className="chat-dots" aria-hidden="true" />
+      ) : (
+        <Icon
+          name={job.state === 'Paused' ? 'pause' : job.state === 'Removed' ? 'close' : 'check'}
+        />
+      )}
+    </div>
+  );
+}
+
+function Conversation({ turns, current, outgoing, player, expanded, flip }) {
   const messages = useRef(null);
+  const [now, setNow] = useState(Date.now);
   const [edges, setEdges] = useState({ start: true, end: true });
   const latest = useRef(true);
+  const lastSent = outgoing?.sentAt ?? turns.at(-1)?.sentAt;
   function measure() {
     const el = messages.current;
     if (!el) return;
@@ -810,8 +888,14 @@ function Conversation({ turns, current, expanded, flip }) {
       end = latest.current;
     setEdges((old) => (old.start === start && old.end === end ? old : { start, end }));
   }
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!expanded) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, [expanded]);
+  useLayoutEffect(() => {
+    if (!expanded || !lastSent) return;
     const el = messages.current;
     el.scrollTop = el.scrollHeight;
     measure();
@@ -820,15 +904,17 @@ function Conversation({ turns, current, expanded, flip }) {
       measure();
     });
     observer.observe(el);
+    observer.observe(el.firstElementChild);
     return () => observer.disconnect();
-  }, [expanded, turns]);
-  if (!turns.length) return null;
+  }, [expanded, lastSent]);
+  if (!turns.length && !outgoing) return null;
   return (
     <div className="chat-stack">
       <button
         className="lift"
         type="button"
         aria-label="Conversation"
+        aria-controls={expanded ? 'conversation' : undefined}
         aria-expanded={expanded}
         onClick={() => flip('history')}
       >
@@ -847,7 +933,7 @@ function Conversation({ turns, current, expanded, flip }) {
                   measure();
                 }}
               >
-                <Icon name="right" />
+                <Icon name="up" />
               </button>
               <button
                 type="button"
@@ -858,37 +944,47 @@ function Conversation({ turns, current, expanded, flip }) {
                   measure();
                 }}
               >
-                <Icon name="right" />
+                <Icon name="up" />
               </button>
             </div>
           )}
           <section
+            id="conversation"
             ref={messages}
             aria-label="Conversation"
+            tabIndex={edges.start && edges.end ? undefined : 0}
             className="chat-history chat-popover"
             data-start={edges.start}
             data-end={edges.end}
             onScroll={measure}
           >
-            {turns.map(({ message, response }, index) => (
-              <div key={index} className="chat-turn">
-                <div className="creator-message">
-                  <span className="chat-author">
-                    <Icon name="person" />
-                  </span>
-                  <p>{message}</p>
+            <div className="chat-messages">
+              {turns.map((turn) => (
+                <div key={turn.sentAt} className="chat-turn">
+                  <CreatorMessage turn={turn} player={player} now={now} />
+                  {turn.jobs?.map((job) => (
+                    <Activity key={job.slot} job={job} />
+                  ))}
+                  {turn.response && turn.response !== current && (
+                    <article className="reply-message" aria-label="Game Interviewer">
+                      <span className="chat-author">
+                        <Robot />
+                      </span>
+                      <div>
+                        <p dir="auto">{turn.response.reply || turn.response.brief}</p>
+                        {turn.response.description && <p dir="auto">{turn.response.description}</p>}
+                      </div>
+                    </article>
+                  )}
                 </div>
-                {response && response !== current && (
-                  <div className="reply-message">
-                    <Robot />
-                    <div>
-                      <p>{response.reply || response.brief}</p>
-                      {response.description && <p>{response.description}</p>}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
+              ))}
+              {outgoing && (
+                <div className="chat-turn">
+                  <CreatorMessage turn={outgoing} player={player} now={now} />
+                  <Activity />
+                </div>
+              )}
+            </div>
           </section>
         </>
       )}
@@ -896,7 +992,7 @@ function Conversation({ turns, current, expanded, flip }) {
   );
 }
 
-function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
+function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded, player }) {
   const files = useMedia();
   const input = useRef(null),
     answer = useRef(null),
@@ -904,6 +1000,8 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
     panel = useRef(null);
   const [popup, setPopup] = useState(null);
   const [turns, setTurns] = useState([]);
+  const [outgoing, setOutgoing] = useState(null);
+  const showingActivity = outgoing && popup === 'history';
   const [hasInput, setHasInput] = useState(false);
   const [live, setLive] = useState(false),
     [editing, setEditing] = useState(false);
@@ -938,7 +1036,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
         (active ? answer : input).current.focus({ preventScroll: true });
       } else if (
         event.target.closest('.chat-popover,.visuals,.chat-stack,.chat-plus,.idea-picker') ||
-        (popup === 'history' && event.target.closest('#planner .prompt'))
+        (popup === 'history' && event.target.closest('#planner .prompt, #planner .builds'))
       )
         return;
       setPopup(null);
@@ -953,8 +1051,23 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
   function flip(panel) {
     setPopup((current) => (current === panel ? null : panel));
   }
-  function logTurn(message, response) {
-    setTurns((previous) => [...previous.slice(-39), { message, response }]);
+  function logTurn(turn) {
+    setTurns((previous) => [...previous.slice(-39), turn]);
+  }
+  function build(id, command, job) {
+    if (command) {
+      logTurn({ ...command, id, jobs: [job] });
+      if (!active) setPopup('history');
+      return;
+    }
+    setTurns((previous) =>
+      previous.map((turn) => {
+        if (turn.id !== id) return turn;
+        const jobs = [...turn.jobs];
+        jobs[job.slot - 1] = job;
+        return { ...turn, jobs };
+      }),
+    );
   }
   const phase = busy
     ? 'thinking'
@@ -977,6 +1090,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
+    setOutgoing(null);
     setPopup(null);
     setExpanded(false);
     setEditing(false);
@@ -984,6 +1098,8 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
     if (card || !busy) {
       answer.current.value = '';
       setHasInput(false);
+    } else if (outgoing) {
+      answer.current.value = outgoing.draft;
     }
     draft.current = '';
     requestAnimationFrame(() => nextFocus.current?.focus({ preventScroll: true }));
@@ -1009,6 +1125,8 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
   async function send(data) {
     const current = new AbortController();
     pending.current = current;
+    const sentAt = Date.now();
+    const original = answer.current.value;
     setBusy(true);
     setPopup(null);
     setIssue('');
@@ -1020,12 +1138,17 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
         if (availability.live === false) {
           if (data.message.length > 2000)
             return setIssue('The brief is limited to 2,000 characters.');
-          logTurn(data.message);
+          logTurn({ message: data.message, sentAt });
           if (update(asSketch(data.message))) leave();
           return;
         }
         if (availability.live !== true) throw Error('Invalid interview status');
         setLive(true);
+      }
+      if (data.action === 'reply') {
+        setOutgoing({ message: data.message, sentAt, draft: original });
+        answer.current.value = '';
+        setPopup('history');
       }
       const response = await request(data, signal);
       if (pending.current !== current) return;
@@ -1038,11 +1161,12 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
       } else {
         if (!validCard(response)) throw Error('Invalid reply');
         if (response.move === 'stop') return leave();
-        logTurn(data.message, response);
+        logTurn({ message: data.message, sentAt, response });
         update(response);
       }
     } catch (error) {
       if (pending.current !== current) return;
+      answer.current.value = original;
       if (data.action === 'open') {
         setEditing(true);
         answer.current.value ||= card?.brief || '';
@@ -1052,6 +1176,8 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
     } finally {
       if (pending.current === current) {
         pending.current = null;
+        setOutgoing(null);
+        setPopup(null);
         setBusy(false);
       }
     }
@@ -1077,7 +1203,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
     if (!editing && /^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
     if (editing) {
       if (message.length > 2000) return setIssue('The brief is limited to 2,000 characters.');
-      logTurn(message);
+      logTurn({ message, sentAt: Date.now() });
       const stored = update(asSketch(message));
       if (!live && stored) leave();
     } else {
@@ -1088,6 +1214,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
   useImperativeHandle(ref, () => ({
     active,
     starting: !card,
+    build,
     submit,
     leave,
     open,
@@ -1132,12 +1259,14 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
       <CameraBadge />
       <Conversation
         turns={turns}
+        player={player}
+        outgoing={outgoing}
         current={active && !editing && !busy ? card : null}
         expanded={popup === 'history'}
         flip={flip}
       />
       <output aria-live="polite" />
-      <section className="idea-card" aria-label="Game idea" hidden={!active}>
+      <section className="idea-card" aria-label="Game idea" hidden={!active || !!showingActivity}>
         <div ref={panel} className="idea-copy" aria-live="polite">
           <h2 className="idea-heading" hidden={!card && !!issue}>
             <button type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home">
@@ -1194,7 +1323,7 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
             ) : (
               <Action className="idea-edit" name="edit" label="Edit brief" onClick={edit} />
             ))}
-          {(card || busy) && (
+          {(card || busy) && !showingActivity && (
             <Action
               name="close"
               className="idea-close"
@@ -1229,13 +1358,14 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
             rows={1}
             maxLength={editing ? 2000 : 6000}
             readOnly={busy}
-            placeholder={busy ? '' : !card ? title : placeholder}
+            placeholder={busy ? (showingActivity ? placeholder : '') : !card ? title : placeholder}
             aria-label={placeholder}
             onKeyDown={onKeyDown}
           />
           <button
             type="submit"
             className="go"
+            hidden={!!showingActivity}
             disabled={!hasInput || busy}
             aria-label={
               !active ? 'Build' : editing ? 'Save brief' : asking ? 'Send answer' : 'Send idea'
@@ -1243,6 +1373,9 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
           >
             <Icon name={editing ? 'check' : 'send'} />
           </button>
+          {showingActivity && (
+            <Action name="close" className="idea-close" label="Cancel" onClick={() => leave()} />
+          )}
         </div>
         <div className="chat-drag" hidden={!active || !!card || busy}>
           <button
@@ -1345,16 +1478,19 @@ function Composer({ ref, beforeOpen, card, setCard, expanded, setExpanded }) {
 }
 
 function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
+  const [identity, setIdentity] = useState(null);
+  useImperativeHandle(player, () => setIdentity, []);
   const [card, setCard] = useState(saved);
   const [expanded, setExpanded] = useState(false);
   const stage = !card ? 'idea' : card.move !== 'sketch' ? 'define' : expanded ? 'brief' : 'build';
   return (
     <>
-      <ProjectRail player={player} brief={card?.brief} freeze={freeze} localWorld={localWorld}>
+      <ProjectRail player={identity} brief={card?.brief} freeze={freeze} localWorld={localWorld}>
         <FirstGame stage={stage} brief={card?.brief} composer={composer} />
       </ProjectRail>
       <Composer
         ref={composer}
+        player={identity}
         beforeOpen={beforeOpen}
         card={card}
         setCard={setCard}
@@ -1382,6 +1518,7 @@ function mount(root, beforeOpen, freeze, localWorld) {
   );
   return {
     showPlayer: (identity) => player.current(identity),
+    build: (...args) => ref.current.build(...args),
     get starting() {
       return ref.current.starting;
     },

@@ -251,6 +251,7 @@ export function readPlan(line) {
   if (!line.startsWith(prefix)) return;
   try {
     const item = JSON.parse(line.slice(prefix.length));
+    if (item?.turn != null && (!Number.isSafeInteger(item.turn) || item.turn < 1)) return;
     if (
       item?.id === undefined &&
       ([0, 1, 2].includes(item?.pins) ||
@@ -261,6 +262,8 @@ export function readPlan(line) {
     if (
       Number.isSafeInteger(item.id) &&
       item.id > 0 &&
+      (item.turn == null || (!item.quest && [1, 2].includes(item.slot))) &&
+      (item.target == null || typeof item.target === 'string') &&
       Object.hasOwn(recipes, item.kind) &&
       ['building', 'review', 'kept', 'removed'].includes(item.status) &&
       (item.quest == null || (typeof item.quest === 'string' && /^CV-\d+$/.test(item.quest))) &&
@@ -469,6 +472,20 @@ function planner(
           ? 'Paused'
           : 'Building';
   const title = (j) => recipes[j.kind][0];
+  let nextTurn = 0;
+  const submitted = new Map();
+  function showBuild(job) {
+    if (!job.turn) return;
+    const command = submitted.get(job.turn);
+    submitted.delete(job.turn);
+    interview.build(job.turn, command, {
+      slot: job.slot,
+      kind: job.kind,
+      title: title(job),
+      state: job.status === 'removed' ? 'Removed' : state(job),
+      target: job.target?.trim(),
+    });
+  }
   const status = (j) =>
     `<small class="${j.status}">${state(j)}${j.status === 'building' ? ' / ' + j.step * 25 + '%' : ''}</small>`;
   const choices = (op) =>
@@ -485,9 +502,9 @@ function planner(
     output.textContent = message;
     timer = setTimeout(() => (output.textContent = ''), 5000);
   }
-  function send(op, value = '') {
+  function send(op, value = '', ...args) {
     if (!ready() || !connected) return notify('Waiting for the local game to start.');
-    fire('CityPlanner', op, String(value));
+    fire('CityPlanner', op, String(value), ...args);
   }
   const strip = find('.sites');
   let mode = 0,
@@ -855,11 +872,13 @@ function planner(
     if (mode === 2 && kinds.length === 1) kinds.push(kinds[0]);
     if (active().length + kinds.length > 2) return notify('Finish a build first.');
     dismiss();
-    send(mode ? 'buildAtPins' : 'build', kinds.join(','));
+    const turn = ++nextTurn;
+    submitted.set(turn, { message: prompt, sentAt: Date.now() });
+    send(mode ? 'buildAtPins' : 'build', kinds.join(','), turn);
     tab = 'active';
     setBuild('');
     output.textContent = '';
-    opened(true);
+    if (!narrow.matches) opened(true);
   };
   root.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -908,6 +927,7 @@ function planner(
         continue;
       }
       if (j.error) {
+        submitted.delete(j.turn);
         if (starting) {
           starting = null;
           board?.buildError?.(j.error);
@@ -928,11 +948,13 @@ function planner(
           }
         }
         paused = j.paused;
+        for (const job of active()) showBuild(job);
         continue;
       }
       const before = jobs.get(j.id);
       if (j.status === 'removed') jobs.delete(j.id);
       else jobs.set(j.id, j);
+      showBuild(j);
       if (j.quest && starting === j.quest) {
         starting = null;
         board?.planner.close();

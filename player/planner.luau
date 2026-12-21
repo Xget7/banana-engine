@@ -99,6 +99,9 @@ local function report(j)
   send({
     id = j.id,
     quest = j.quest,
+    turn = j.turn,
+    slot = j.slot,
+    target = j.target,
     kind = j.kind,
     site = { position.X, position.Y, position.Z },
     status = j.status,
@@ -198,7 +201,7 @@ local function siteFor(side)
     end
   end
 end
-local function build(kind, site, quest, old)
+local function build(kind, site, quest, old, turn, slot, target)
   if old then
     old.model:Destroy()
     jobs[old.id] = nil
@@ -208,6 +211,9 @@ local function build(kind, site, quest, old)
   serial += 1
   local j = {
     quest = quest,
+    turn = old and old.turn or turn,
+    slot = old and old.slot or slot,
+    target = old and old.target or target,
     id = serial,
     kind = kind,
     site = site,
@@ -277,55 +283,58 @@ local function pinSite(value)
   circle.Parent = number
   number.Parent = gui
   gui.Parent = post
-  pins[n] = { site = site, marker = marker }
+  pins[n] = { site = site, marker = marker, target = hit.Instance.Name }
   send({ pins = n })
 end
 -- Resolve the entire command before placing either model.
-local function start(value, pinned, quest)
+local function start(value, pinned, quest, turn)
+  local function reject(message)
+    send({ error = message, turn = turn })
+  end
   local kinds = string.split(value, ",")
   if #kinds > 2 or (quest and #kinds ~= 1) then
-    return send({ error = "Choose one or two builds." })
+    return reject("Choose one or two builds.")
   end
   if pinned and #kinds ~= #pins then
-    return send({ error = "Select one point per build." })
+    return reject("Select one point per build.")
   end
   local active = 0
   for _, j in jobs do
     if quest and j.quest == quest then
-      return send({ error = "This quest already has a build." })
+      return reject("This quest already has a build.")
     end
     if j.status ~= "kept" then
       active += 1
     end
   end
   if active + #kinds > 2 then
-    return send({ error = "Finish a build first." })
+    return reject("Finish a build first.")
   end
   local sites = {}
   for i, kind in kinds do
     if not recipes[kind] then
-      return send({ error = "Unknown build." })
+      return reject("Unknown build.")
     end
     local site = pinned and pins[i].site or siteFor(i + active == 1 and -1 or 1)
     if not site then
-      return send({ error = "Move to open ground and try again." })
+      return reject("Move to open ground and try again.")
     end
     sites[i] = site
   end
   for i, kind in kinds do
-    build(kind, sites[i], quest)
+    build(kind, sites[i], quest, nil, turn, turn and i, pinned and pins[i].target or nil)
   end
   if pinned then
     clearPins()
   end
 end
-commands.Event:Connect(function(op, value)
+commands.Event:Connect(function(op, value, turn)
   if op == "pin" then
     pinSite(value)
   elseif op == "clearPins" then
     clearPins()
   elseif op == "buildAtPins" or op == "build" then
-    start(value, op == "buildAtPins")
+    start(value, op == "buildAtPins", nil, turn)
   elseif op == "quest" then
     local kind, quest = value:match("^(%a+) (CV%-%d+)$")
     if not quest then

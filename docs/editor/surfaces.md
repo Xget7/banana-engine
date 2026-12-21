@@ -43,7 +43,14 @@ The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
 When sending fails, keep the draft editable and separate the alert, field and toolbar by 12 px.
 Keep **Visuals** separate from the plus menu, which offers **To-do** and **Import 3D**.
-Use a white outlined arrow to toggle this tab’s conversation.
+Keep this tab’s conversation directly above the prompt, at the same width.
+The centered arrow folds the rows.
+Arrows for the first and latest messages appear when the conversation overflows.
+Show the creator’s portrait and send time with each message.
+A marked build includes the surface name confirmed by the scene.
+Keep one activity row per local build and update it in place through review, replacement and removal.
+Show the Interviewer’s activity while a reply is pending.
+The current question stays beside the answer field.
 Use a small player portrait to enter free camera mode.
 Group each follow-up question and its description above the answer field.
 Let long answers scroll within the composer.
