@@ -62,7 +62,8 @@ const OVERRIDE_CLASSES: [&str; 3] = [
     "AvatarClothingRules",
 ];
 
-pub(crate) const OPEN_TO_SCRIPTS: [(&str, &[&str]); 4] = [
+pub(crate) const OPEN_TO_SCRIPTS: [(&str, &[&str]); 5] = [
+    ("Workspace", &["AuthorityMode"]),
     (
         "AnimationPlayer",
         &[
@@ -232,6 +233,9 @@ pub(crate) const MEMBERS: &str = r#"{
             {"name": "UninstallCloudPluginAsync", "params": [["pluginId", "p:string"]], "returns": ["p:null"], "capability": "Assistant", "tags": ["Yields"]}
         ]
     },
+    "TestExecutionContext": {
+        "functions": [{"name": "Skip", "params": [["reason", "p:string", ""]], "returns": ["p:null"]}]
+    },
     "VirtualInput": {
         "functions": [{
             "name": "SendTouch",
@@ -244,9 +248,75 @@ pub(crate) const MEMBERS: &str = r#"{
 static NOT_OVERRIDDEN: Variant = Variant::Int64(-1);
 static AUTO_PLAY: Variant = Variant::Bool(true);
 
+const NOT_CLONED: [(&str, &str); 1] = [("AudioDeviceInput", "AccessList")];
+
+pub(crate) fn not_cloned(class: &str, property: &str) -> bool {
+    NOT_CLONED.contains(&(class, property))
+}
+
+static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 9]> = LazyLock::new(|| {
+    let vector = |x, y, z| Variant::Vector3(Vector3::new(x, y, z));
+    [
+        ("AlignOrientation", "PrimaryAxis", vector(1.0, 0.0, 0.0)),
+        ("AlignOrientation", "SecondaryAxis", vector(0.0, 1.0, 0.0)),
+        ("Player", "Presence", Variant::Enum(Enum::from_u32(1))),
+        (
+            "CylindricalConstraint",
+            "WorldRotationAxis",
+            vector(1.0, 0.0, 0.0),
+        ),
+        ("BasePart", "Elasticity", Variant::Float32(0.5)),
+        ("BasePart", "Friction", Variant::Float32(0.3)),
+        ("Terrain", "Decoration", Variant::Bool(false)),
+        ("Terrain", "IsSmooth", Variant::Bool(true)),
+        ("Workspace", "FilteringEnabled", Variant::Bool(true)),
+    ]
+});
+
+pub(crate) const NOT_MEMBERS: [(&str, &str); 2] =
+    [("Model", "Scale"), ("Terrain", "MaterialColors")];
+
+pub(crate) const WRITE_CAPABILITIES: [(&str, &[&str], &str); 7] = [
+    (
+        "BaseWrap",
+        &[
+            "CageMeshContent",
+            "CageMeshId",
+            "CageOrigin",
+            "ImportOrigin",
+        ],
+        "PluginOrOpenCloud",
+    ),
+    (
+        "WrapLayer",
+        &[
+            "BindOffset",
+            "ReferenceMeshContent",
+            "ReferenceMeshId",
+            "ReferenceOrigin",
+        ],
+        "PluginOrOpenCloud",
+    ),
+    ("WrapTarget", &["Stiffness"], "PluginOrOpenCloud"),
+    (
+        "Terrain",
+        &["Decoration", "GrassLength"],
+        "PluginOrOpenCloud",
+    ),
+    ("Workspace", &["AuthorityMode"], "PluginOrOpenCloud"),
+    ("Player", &["Presence"], "RobloxEngine"),
+    ("Humanoid", &["UsesAvatarCollider"], "NotAccessible"),
+];
+
 pub(crate) fn pinned_default(class: &str, property: &str) -> Option<&'static Variant> {
     if (class, property) == ("AnimationPlayer", "AutoPlay") {
         return Some(&AUTO_PLAY);
+    }
+    if let Some((.., default)) = OBSERVED_DEFAULTS
+        .iter()
+        .find(|(c, p, _)| (*c, *p) == (class, property))
+    {
+        return Some(default);
     }
     (property.ends_with("Override") && OVERRIDE_CLASSES.contains(&class)).then_some(&NOT_OVERRIDDEN)
 }

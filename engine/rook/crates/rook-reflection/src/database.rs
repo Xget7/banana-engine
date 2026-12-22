@@ -228,7 +228,10 @@ impl Database {
                     owner: id,
                     ty,
                     scriptability: convert_scriptability(p.scriptability),
-                    flags: property_flags(&p.tags),
+                    flags: PropertyFlags {
+                        not_cloned: supplement::not_cloned(name, prop_name),
+                        ..property_flags(&p.tags)
+                    },
                     kind: convert_kind(&p.kind),
                 });
                 own_properties.push(pid);

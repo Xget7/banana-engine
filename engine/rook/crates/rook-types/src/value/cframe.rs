@@ -212,7 +212,7 @@ impl CFrame {
     /// loose (observed in Studio 0.744 for CFrame, Position and Orientation
     /// writes; huge finite values are kept).
     pub fn written(self) -> CFrame {
-        if self.position.is_finite() && self.rotation.is_finite() {
+        if self.is_finite() {
             self
         } else {
             CFrame::from_position(glam::Vec3::new(0.0, -1_000_000.0, 0.0))
@@ -274,43 +274,43 @@ impl CFrame {
         self.orthonormalize()
     }
 
-    pub fn through_quaternion(self) -> CFrame {
-        let [_, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22] = self.components();
-        let trace = r00 + r11 + r22;
-        let [x, y, z, w] = if trace > 0.0 {
-            let s = (trace + 1.0).sqrt() * 2.0;
-            [(r21 - r12) / s, (r02 - r20) / s, (r10 - r01) / s, 0.25 * s]
-        } else if r00 > r11 && r00 > r22 {
-            let s = (1.0 + r00 - r11 - r22).sqrt() * 2.0;
-            [0.25 * s, (r01 + r10) / s, (r02 + r20) / s, (r21 - r12) / s]
-        } else if r11 > r22 {
-            let s = (1.0 + r11 - r00 - r22).sqrt() * 2.0;
-            [(r01 + r10) / s, 0.25 * s, (r12 + r21) / s, (r02 - r20) / s]
+    pub fn unit_quaternion(self) -> Quat {
+        let m = self.rotation.transpose().to_cols_array_2d();
+        let trace = m[0][0] + m[1][1] + m[2][2];
+        let q = if trace > 0.0 {
+            let root = (trace + 1.0).sqrt();
+            let over = 0.5 / root;
+            [
+                (m[2][1] - m[1][2]) * over,
+                (m[0][2] - m[2][0]) * over,
+                (m[1][0] - m[0][1]) * over,
+                root * 0.5,
+            ]
         } else {
-            let s = (1.0 + r22 - r00 - r11).sqrt() * 2.0;
-            [(r02 + r20) / s, (r12 + r21) / s, 0.25 * s, (r10 - r01) / s]
+            let (i, j, k) = largest_diagonal(&m);
+            let root = (m[i][i] - m[j][j] - m[k][k] + 1.0).sqrt();
+            let over = 0.5 / root;
+            let mut q = [0.0; 4];
+            q[i] = root * 0.5;
+            q[j] = (m[j][i] + m[i][j]) * over;
+            q[k] = (m[k][i] + m[i][k]) * over;
+            q[3] = (m[k][j] - m[j][k]) * over;
+            q
         };
-        let over = 1.0 / (x * x + y * y + z * z + w * w).sqrt();
-        let [x, y, z, w] = [x * over, y * over, z * over, w * over];
+        unit_turn(Quat::from_array(q))
+    }
+
+    pub fn through_quaternion(self) -> CFrame {
         CFrame {
             position: self.position,
-            rotation: Mat3::from_cols(
-                Vec3::new(
-                    1.0 - 2.0 * (y * y + z * z),
-                    2.0 * (x * y + z * w),
-                    2.0 * (x * z - y * w),
-                ),
-                Vec3::new(
-                    2.0 * (x * y - z * w),
-                    1.0 - 2.0 * (x * x + z * z),
-                    2.0 * (y * z + x * w),
-                ),
-                Vec3::new(
-                    2.0 * (x * z + y * w),
-                    2.0 * (y * z - x * w),
-                    1.0 - 2.0 * (x * x + y * y),
-                ),
-            ),
+            rotation: Mat3::from_quat(self.unit_quaternion()),
+        }
+    }
+
+    pub fn through_rotation_vector(self) -> CFrame {
+        CFrame {
+            position: self.position,
+            rotation: turned_by(rotation_vector(self.rotation)),
         }
     }
 
@@ -325,6 +325,10 @@ impl CFrame {
             rotation: Mat3::from_cols(right, up, right.cross(up)),
         }
         .or_unturned()
+    }
+
+    pub fn is_finite(self) -> bool {
+        self.position.is_finite() && self.rotation.is_finite()
     }
 
     pub fn or_unturned(self) -> CFrame {
@@ -347,6 +351,67 @@ impl CFrame {
             .zip(other.components())
             .all(|(a, b)| (a - b).abs() <= epsilon)
     }
+}
+
+fn largest_diagonal(m: &[[f32; 3]; 3]) -> (usize, usize, usize) {
+    let i = if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
+        0
+    } else if m[1][1] > m[2][2] {
+        1
+    } else {
+        2
+    };
+    (i, (i + 1) % 3, (i + 2) % 3)
+}
+
+pub fn unit_turn(q: Quat) -> Quat {
+    let over = 1.0 / ((q.x * q.x + q.y * q.y) + (q.z * q.z + q.w * q.w)).sqrt();
+    Quat::from_xyzw(q.x * over, q.y * over, q.z * over, q.w * over)
+}
+
+fn rotation_vector(rotation: Mat3) -> Vec3 {
+    if rotation.is_nan() {
+        return Vec3::NAN;
+    }
+    let m = rotation.transpose().to_cols_array_2d();
+    let cosine = (0.5 * (m[0][0] + m[1][1] + m[2][2] - 1.0)).clamp(-1.0, 1.0);
+    let angle = f64::from(cosine).acos() as f32;
+    if angle <= 0.0 {
+        return Vec3::ZERO;
+    }
+    if angle < std::f32::consts::PI {
+        let axis = Vec3::new(m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1]);
+        let length = (axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).sqrt();
+        if length == 0.0 {
+            return Vec3::ZERO;
+        }
+        return axis * (1.0 / length) * angle;
+    }
+    let (i, j, k) = largest_diagonal(&m);
+    let mut axis = [0.0; 3];
+    axis[i] = 0.5 * (m[i][i] - m[j][j] - m[k][k] + 1.0).sqrt();
+    let over = 0.5 / axis[i];
+    axis[j] = over * m[i.min(j)][i.max(j)];
+    axis[k] = over * m[i.min(k)][i.max(k)];
+    Vec3::from_array(axis) * angle
+}
+
+fn turned_by(vector: Vec3) -> Mat3 {
+    if vector == Vec3::ZERO {
+        return Mat3::IDENTITY;
+    }
+    let Vec3 { x, y, z } = vector;
+    let angle = (x * x + y * y + z * z).sqrt();
+    let Vec3 { x, y, z } = vector * (1.0 / angle);
+    let (sine, cosine) = f64::from(angle).sin_cos();
+    let (sine, cosine) = (sine as f32, cosine as f32);
+    let rest = 1.0 - cosine;
+    let (xy, xz, yz) = (x * y * rest, x * z * rest, y * z * rest);
+    Mat3::from_cols(
+        Vec3::new(x * x * rest + cosine, xy + z * sine, xz - y * sine),
+        Vec3::new(xy - z * sine, y * y * rest + cosine, yz + x * sine),
+        Vec3::new(xz + y * sine, yz - x * sine, z * z * rest + cosine),
+    )
 }
 
 impl Mul for CFrame {

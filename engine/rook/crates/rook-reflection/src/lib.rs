@@ -105,6 +105,17 @@ fn add_missing<T>(known: &mut Vec<T>, added: Vec<T>, name: fn(&T) -> &str) {
     }
 }
 
+pub fn is_member(class: &str, name: &str) -> bool {
+    !supplement::NOT_MEMBERS.contains(&(class, name))
+}
+
+pub fn write_capability(class: &str, name: &str) -> Option<&'static str> {
+    supplement::WRITE_CAPABILITIES
+        .iter()
+        .find(|(owner, names, _)| *owner == class && names.contains(&name))
+        .map(|(.., capability)| *capability)
+}
+
 pub fn members() -> &'static Members {
     &MEMBERS
 }
