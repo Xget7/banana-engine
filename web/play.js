@@ -140,7 +140,11 @@ export async function play(worker, result, report, query, user, place, addon = {
   //   batch()           how many game steps run between two draws while it says so (one otherwise)
   // A hook that throws is dropped, and what it threw goes with the page's complaints.
   const hooks = [];
+  // An add-on may stop the game's clock while something else has the screen.
+  let paused = false,
+    pause = () => {};
   const api = {
+    pause: (on) => pause(on),
     worker,
     canvas,
     view,
@@ -765,8 +769,14 @@ export async function play(worker, result, report, query, user, place, addon = {
   };
   // The game's clock is the wall clock, 60 steps a second: the steps due are asked for when a display tick comes, when a
   // packet lands and when it is drawn, so a frame that takes longer than a tick doesn't wait out the rest of the next one.
+  pause = (on) => {
+    if (on) release();
+    paused = on;
+    // Focus back from a frame fires no focus event.
+    if (!on && foreground()) window.onfocus();
+  };
   const pump = () => {
-    if (document.hidden) return;
+    if (document.hidden || paused) return;
     const t = performance.now();
     if (prev) debt = Math.min(4, debt + (t - prev) * 0.06);
     prev = t;

@@ -39,7 +39,7 @@ if(playing&&!/gpu|paced/.test(query))joining.hidden=false;
 const report=async data=>{if(data.failure){
  joining.hidden=true;
  window.rookLoad??={};Object.assign(window.rookLoad,{state:'error',error:String(data.failure)});
-}Object.assign(result,data);out.textContent=JSON.stringify(result,null,2);await fetch('/result',{method:'POST',body:out.textContent})};
+}Object.assign(result,data);out.textContent=JSON.stringify(result,null,2);await fetch('result',{method:'POST',body:out.textContent})};
 // What the server's add-on brings the page (addon.mjs): its title and styles here, its modules in play.js.
 const addon=fetch('addon').then(answer=>answer.json()).then(brought=>{
  if(brought.title)document.title=brought.title;

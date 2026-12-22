@@ -64,6 +64,8 @@ const modules = {
       'models.js',
       'items.js',
       'robots.js',
+      'test-copy.js',
+      'test-world.js',
       'tickets.js',
       'start.js',
     ],
@@ -93,6 +95,8 @@ const bridges = {
   'web/render-lab/addon.mjs': ['player/addon.mjs'],
   // The editor hands the photographer to its control adapter.
   'player/addon.mjs': ['web/photos/photograph.mjs'],
+  // A test copy gets its model the way a photographed one does.
+  'player/server/test-view.mjs': ['web/photos/addon.mjs'],
   // The React shell mounts the existing build and placement controller.
   'player/interview/ui.jsx': ['player/planner.js'],
   'player/tests/planner.mjs': ['web/browser.js', 'web/server/packages.mjs'],

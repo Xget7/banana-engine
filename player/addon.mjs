@@ -7,6 +7,7 @@ import { inspect, modelResponse } from './server/model-server.mjs';
 import { opening } from './server/opening.mjs';
 import { localProfile } from './server/profile.mjs';
 import { onlyEditor } from './server/single.mjs';
+import { testView } from './server/test-view.mjs';
 import { visuals } from './server/visuals.mjs';
 import { world as fixture } from './server/world.mjs';
 
@@ -22,8 +23,17 @@ export default async function bananaEngine({ manual, world }) {
   return {
     world: fixture,
     title: 'Banana',
-    styles: ['design.css', 'city.css', 'planner.css', 'interview.css'],
-    page: ['city.js', 'models.js', 'items.js', 'planner.js', 'blueprint.js', 'robots.js'],
+    styles: ['design.css', 'city.css', 'planner.css', 'interview.css', 'test-world.css'],
+    views: { test: testView(control) },
+    page: [
+      'test-world.js',
+      'city.js',
+      'models.js',
+      'items.js',
+      'planner.js',
+      'blueprint.js',
+      'robots.js',
+    ],
     server: ['spawn.luau', 'items.luau', 'models.luau', 'planner.luau', 'robots.luau'],
     client: ['arrival.luau', 'point.luau', 'robot-cast.luau', 'robot-path.luau'],
     events: ['CityPlanner', 'CityModels', 'CityItems', 'CityRobots'],

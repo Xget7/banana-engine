@@ -174,7 +174,7 @@ export function watch(query, context = () => ({})) {
     // Not while a test's page reports its own result: a test asks the meter itself.
     if (!local && !query.includes('paced') && performance.now() - told >= 2000) {
       told = performance.now();
-      fetch('/perf', {
+      fetch('perf', {
         method: 'POST',
         body: JSON.stringify({ at: new Date().toISOString(), ...c, ...s }),
       }).catch(() => {});

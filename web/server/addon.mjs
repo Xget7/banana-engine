@@ -16,6 +16,8 @@
 //   pages    other pages a person may open, by address (`{tickets: 'tickets.html'}` is /tickets), which the tab may frame
 //   route    (req, res, {path, url, whole, origin, json}) => true, or a promise of it, when it answers a request itself
 //            json(status, value) replies with a JSON body that must not be cached
+//   views    add-ons of the same shape by name, each a second tab at /<name>/<id>/ with these files, its own manifest
+//            and its own route, which also gets the id. A view takes none of the above from the add-on but assetToken
 //   arrive   (req, res, {url, origin}) => true when it answered a request itself, before the rule on who may ask:
 //            for an address another site must send its visitor back to. It checks who is asking on its own
 //   assetToken  (req, origin) => a promise of the player's own Roblox token when it may read assets, or of nothing
@@ -30,14 +32,9 @@ import { pathToFileURL } from 'node:url';
 const event = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 const name = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/;
 
-/**
- * Loads the add-on in `folder` (from `from` when relative). `reserved` holds the names the tab serves and answers
- * itself, a folder's name standing for all below it. Throws, naming what is wrong, for an add-on this cannot serve.
- */
-export async function loadAddon(folder, from, reserved, context) {
-  const root = resolve(from, folder);
+function checker(reserved) {
   // A plain name of a file in the folder, that is not the tab's.
-  const check = (file, what) => {
+  return (file, what) => {
     if (
       typeof file !== 'string' ||
       !name.test(file) ||
@@ -48,7 +45,35 @@ export async function loadAddon(folder, from, reserved, context) {
       throw Error(`add-on ${what} "${file}" takes a name the tab uses`);
     return file;
   };
+}
+
+/**
+ * Loads the add-on in `folder` (from `from` when relative). `reserved` holds the names the tab serves and answers
+ * itself, a folder's name standing for all below it. Throws, naming what is wrong, for an add-on this cannot serve.
+ */
+export async function loadAddon(folder, from, reserved, context) {
+  const root = resolve(from, folder);
+  const check = checker(reserved);
   const made = await (await import(pathToFileURL(root + sep + 'addon.mjs').href)).default(context);
+  const loaded = shaped(made, root, reserved, check);
+  const views = new Map(
+    Object.entries(made.views ?? {}).map(([as, view]) => {
+      if (!/^[a-z][a-z0-9-]{0,40}$/.test(as) || reserved.has(as))
+        throw Error(`add-on view "${as}" is not a plain name of its own`);
+      return [as, shaped({ assetToken: made.assetToken, ...view }, root, reserved, check)];
+    }),
+  );
+  return {
+    ...loaded,
+    view(path) {
+      const [, as, id, rest] = path.match(/^([a-z][a-z0-9-]*)\/([\w-]{1,64})\/(.*)$/) ?? [];
+      const found = views.get(as);
+      return found && { addon: found, id, path: rest };
+    },
+  };
+}
+
+function shaped(made, root, reserved, check) {
   if (!made || typeof made !== 'object')
     throw Error('add-on ' + root + ': addon.mjs gives no add-on');
   const list = (key, what) => {

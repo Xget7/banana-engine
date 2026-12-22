@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 
-const work = 8000000000000001;
+export const work = 8000000000000001;
 const file = 'https://rbxcdn.com/local-model/' + work;
 const content = [
   ['GET', /^https:\/\/assetdelivery\.roblox\.com\/v2\/assetId\/\d+(?:\/version\/\d+)?$/],
@@ -12,9 +12,15 @@ const content = [
 export const readable = (method, url) =>
   content.some(([verb, address]) => verb === method && address.test(url));
 
-function deliver(model, url, answer) {
+export function deliver(model, url, answer) {
   const headers = { 'x-relay': '1', 'content-type': 'application/octet-stream' };
-  if (model && url === file) answer(200, headers, readFileSync(model));
+  if (model && url === file)
+    Promise.resolve()
+      .then(model)
+      .then(
+        (bytes) => answer(bytes ? 200 : 404, headers, bytes),
+        () => answer(503, headers),
+      );
   else if (model && url === 'https://assetdelivery.roblox.com/v2/assetId/' + work)
     answer(
       200,
@@ -42,7 +48,7 @@ export default () => {
         );
       else if (path === 'relay') {
         const url = req.headers['x-relay-url'] || '';
-        if (deliver(model, url, answer)) return true;
+        if (deliver(model && (() => readFileSync(model)), url, answer)) return true;
         if (readable(req.headers['x-relay-method'] || 'GET', url)) return false;
         answer(403, { 'x-relay-error': 'not content' });
       } else if (['sync', 'perf', 'result', 'shot'].includes(path.split('/')[0])) answer(404);

@@ -3,7 +3,14 @@ import { pathToFileURL } from 'node:url';
 
 const version = 'banana-control-v1';
 
+const largest = 32 * 1024 * 1024;
+
 const accountMethods = ['arrives', 'arrive', 'handles', 'handle', 'user', 'portrait', 'assetToken'];
+
+const sameOrigin = (req, origin, required) =>
+  req.headers.host === new URL(origin).host &&
+  req.headers['sec-fetch-site'] === 'same-origin' &&
+  ((!required && req.headers.origin === undefined) || req.headers.origin === origin);
 
 async function adapter(entry, photograph) {
   if (!entry) return;
@@ -23,7 +30,8 @@ async function adapter(entry, photograph) {
       typeof module.handle !== 'function' ||
       (module.shutdown !== undefined && typeof module.shutdown !== 'function') ||
       (module.openAccount !== undefined && typeof module.openAccount !== 'function') ||
-      (module.openPhotos !== undefined && typeof module.openPhotos !== 'function')
+      (module.openPhotos !== undefined && typeof module.openPhotos !== 'function') ||
+      (module.testWorld !== undefined && typeof module.testWorld !== 'function')
     )
       throw Error('Incompatible control adapter');
     const account = module.openAccount?.();
@@ -31,7 +39,8 @@ async function adapter(entry, photograph) {
       throw Error('Incompatible account');
     module.openPhotos?.(photograph);
     const photos = !!module.openPhotos;
-    return { handle: module.handle, shutdown: module.shutdown, account, photos };
+    const { handle, shutdown, testWorld } = module;
+    return { handle, shutdown, account, photos, testWorld };
   } catch {
     // Never print the adapter's initialization error, which can include credentials.
     console.warn(
@@ -49,14 +58,20 @@ export async function loadControl(entry, photograph) {
     async handle(req, res, path, origin) {
       if (!control) return res.writeHead(503).end();
       const turn = path === 'api/turn';
-      if (
-        req.headers.host !== new URL(origin).host ||
-        req.headers['sec-fetch-site'] !== 'same-origin' ||
-        ((turn || req.headers.origin !== undefined) && req.headers.origin !== origin)
-      )
-        return res.writeHead(403).end();
+      if (!sameOrigin(req, origin, turn)) return res.writeHead(403).end();
       if (req.method !== (turn ? 'POST' : 'GET')) return res.writeHead(405).end();
       await control.handle(req, res, path, origin);
+    },
+    async testWorld(req, job, origin) {
+      if (!control?.testWorld || !sameOrigin(req, origin, true)) return;
+      try {
+        const model = (await control.testWorld(req, job))?.model;
+        if (typeof model !== 'string' || !model.startsWith('<roblox')) return;
+        if (Buffer.byteLength(model) <= largest) return model;
+      } catch {
+        // The reason can quote the creator's work.
+        console.warn('CITY_CONTROL could not build a test world.');
+      }
     },
     close() {
       const open = control;

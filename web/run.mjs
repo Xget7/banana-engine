@@ -82,12 +82,15 @@ const server = createServer(async (req, res) => {
   if (addon?.arrive(req, res, { url, origin })) return;
   // An add-on's page is asked for by its address and is a file of the add-on's.
   const page = addon?.page(url.pathname.slice(1));
-  const path = page || url.pathname.slice(1) || 'index.html';
+  const inside = addon?.view(url.pathname.slice(1));
+  const served = inside?.addon ?? addon;
+  const path = page || (inside ? inside.path : url.pathname.slice(1)) || 'index.html';
   // Who may ask: this server under its own name (not another site's name pointed at this machine), and its own
   // pages. Another site can send its visitor to a page, as a link does; it gets nothing else, its own requests
   // refused whether the browser names their origin or only says they come from elsewhere.
   const elsewhere = req.headers['sec-fetch-site'] === 'cross-site',
-    visit = req.headers['sec-fetch-mode'] === 'navigate' && (path === 'index.html' || page);
+    visit =
+      !inside && req.headers['sec-fetch-mode'] === 'navigate' && (path === 'index.html' || page);
   if (
     visit &&
     req.headers['sec-fetch-dest'] === 'document' &&
@@ -120,9 +123,10 @@ const server = createServer(async (req, res) => {
   }
   // What the add-on answers itself, then what the page and the worker are told of it.
   const reply = responses(res);
-  if (await addon?.route(req, res, { path, url, whole, origin, json: reply.json })) return;
+  const asked = { path, url, whole, origin, json: reply.json, id: inside?.id };
+  if (await served?.route(req, res, asked)) return;
   if (path === 'addon') {
-    reply.json(200, addon?.manifest || {});
+    reply.json(200, served?.manifest || {});
     return;
   }
   if (path === 'result' && req.method === 'POST') {
@@ -184,7 +188,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   if (path === 'relay' && req.method === 'POST') {
-    whole((body) => relay(req, res, body, packs?.capture, () => addon?.assetToken(req, origin)));
+    whole((body) => relay(req, res, body, packs?.capture, () => served?.assetToken(req, origin)));
     return;
   }
   // The place's sync with Roblox: what this server can do, a place pulled by its id, a place file saved back (sync.mjs).
@@ -225,7 +229,7 @@ const server = createServer(async (req, res) => {
     });
     return;
   }
-  const added = !own.has(path) && addon?.file(path);
+  const added = !own.has(path) && served?.file(path);
   if (!own.has(path) && !added) {
     res.writeHead(404).end();
     return;
@@ -240,7 +244,7 @@ const server = createServer(async (req, res) => {
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; img-src 'self' data:; frame-ancestors " +
-      (page ? "'self'" : "'none'"),
+      (page || inside ? "'self'" : "'none'"),
   );
   res.setHeader('Content-Type', types.get(path.split('.').pop()) || 'application/octet-stream');
   if (added) {
