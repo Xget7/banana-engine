@@ -535,7 +535,7 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
           state={stalled ? 'failed' : 'ready'}
         >
           {!stalled && (
-            <button type="button" disabled={busy} onClick={() => decide(false)}>
+            <button type="button" className="reject" disabled={busy} onClick={() => decide(false)}>
               Decline
             </button>
           )}
@@ -546,7 +546,12 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
       )}
       {uncovered.map((item) => (
         <LiveItem key={item.job} label={item.label} state="review">
-          <button type="button" disabled={busy} onClick={() => act(() => discard(item.job))}>
+          <button
+            type="button"
+            className="reject"
+            disabled={busy}
+            onClick={() => act(() => discard(item.job))}
+          >
             Discard
           </button>
           {item.path && (
@@ -1322,7 +1327,7 @@ function Review({ item, busy, accept, edit, test, reject }) {
             Edit
           </button>
         )}
-        <button type="button" disabled={busy} onClick={reject}>
+        <button type="button" className="reject" disabled={busy} onClick={reject}>
           Reject
         </button>
       </div>
@@ -2661,6 +2666,7 @@ function Composer({
                   <button
                     type="button"
                     key={path}
+                    className="answer"
                     title={path}
                     onClick={() => reply(() => omnibox.answer(path))}
                   >
@@ -2671,6 +2677,7 @@ function Composer({
                   <button
                     type="button"
                     key={option}
+                    className="answer"
                     onClick={() => reply(() => omnibox.choose(option))}
                   >
                     {option}

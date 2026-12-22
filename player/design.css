@@ -16,6 +16,11 @@
   --glass-edge: #ffffff21;
   --glass-blur: blur(28px) saturate(45%);
   --panel-shadow: inset 0 1px 0 #ffffff0d, 0 12px 32px #0003, 0 2px 5px #0002;
+  --blue: #4d9de0;
+  --red: #e15554;
+  --saffron: #e1bc29;
+  --green: #3bb273;
+  --lilac: #7768ae;
   --primary: #fff;
   --primary-ink: #151618;
   --primary-hover: #e6e6e7;

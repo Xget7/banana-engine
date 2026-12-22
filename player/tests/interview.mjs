@@ -118,10 +118,10 @@ async function canSend() {
   await until(
     `{
       const button=el('.go'), style=getComputedStyle(button);
-      !button.disabled && style.backgroundColor==='rgb(255, 255, 255)' &&
-        style.color==='rgb(21, 22, 24)' && style.opacity==='1'
+      !button.disabled && style.backgroundColor==='rgb(77, 157, 224)' &&
+        style.color==='rgb(255, 255, 255)' && style.opacity==='1'
     }`,
-    'enabled white send button with dark ink',
+    'enabled blue send button with a white arrow',
     3000,
   );
 }
@@ -130,7 +130,7 @@ async function emptyDraft() {
   await draft('   ');
   assert(await read("el('.go').disabled"));
   await until(
-    "getComputedStyle(el('.go')).backgroundColor!=='rgb(255, 255, 255)'",
+    "getComputedStyle(el('.go')).backgroundColor!=='rgb(77, 157, 224)'",
     'muted send button',
     3000,
   );

@@ -16,8 +16,8 @@ local order = { "queue", "work", "check", "review" }
 local now = rgb(64, 150, 255)
 local reached = { greet = 1, work = 2, asks = 2, stuck = 2, check = 3, review = 4, done = 4 }
 local labels = { greet = "Got it", asks = "Needs you" }
-local tones = { greet = white, work = rgb(108, 180, 255), asks = rgb(255, 159, 67) }
-local repair = rgb(255, 214, 10)
+local tones = { greet = white, work = rgb(122, 182, 232), asks = rgb(255, 159, 67) }
+local repair = rgb(225, 188, 41)
 local spacing = 9
 local speed = 8
 

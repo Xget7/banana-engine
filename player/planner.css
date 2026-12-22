@@ -10,10 +10,11 @@
   --dim: #ffffffbf;
   --accent: var(--primary);
   --complete: #ebebec;
-  --state-work: #6cb4ff;
-  --state-repair: #ffd60a;
+  --state-work: color-mix(in srgb, var(--blue) 75%, white);
+  --state-repair: var(--saffron);
   --state-asks: #ff9f43;
-  --state-review: #4ade80;
+  --state-review: color-mix(in srgb, var(--green) 75%, white);
+  --state-stuck: color-mix(in srgb, var(--red) 60%, white);
   --surface: var(--graphite);
   --shadow: var(--panel-shadow);
   position: fixed;
@@ -462,10 +463,10 @@
   background: currentColor;
 }
 #planner:has([data-interview="error"]) .interview-state {
-  color: #ff9648;
+  color: var(--state-stuck);
 }
 #planner .worker [data-state="waiting"] {
-  color: #ffba00;
+  color: var(--state-asks);
 }
 #planner .worker [data-state="verified"] {
   color: var(--complete);
@@ -526,14 +527,14 @@
   flex: none;
 }
 #planner [data-state="running"] {
-  color: var(--accent);
+  color: var(--state-work);
 }
 #planner [data-state]:is([data-state="ready"], [data-state="accepted"]) {
   color: var(--accent);
 }
 #planner [data-state]:is([data-state="blocked"], [data-state="failed"]),
 #planner #worker-list .danger {
-  color: #ff9648;
+  color: var(--state-stuck);
 }
 #planner .worker summary {
   cursor: pointer;
@@ -659,6 +660,9 @@
 #planner .work-actions > button:hover,
 #planner .work-confirm button:hover {
   background: #ffffff24;
+}
+#planner .work-actions > .reject:enabled:hover {
+  background: var(--red);
 }
 #planner .work-actions .save-goal {
   background: white;
@@ -993,8 +997,8 @@ body:has(#planner) #models {
     0 34px 74px -28px #000000f0;
 }
 #planner .go {
-  background: var(--primary);
-  color: var(--primary-ink);
+  background: var(--blue);
+  color: white;
   height: 32px;
 }
 #planner .go {
@@ -1005,7 +1009,7 @@ body:has(#planner) #models {
     0 2px 9px #0003;
 }
 #planner .go:enabled:hover {
-  background: var(--primary-hover);
+  background: color-mix(in srgb, var(--blue) 88%, white);
 }
 #planner .tools button {
   flex: none;
@@ -1345,7 +1349,7 @@ canvas.pointing {
 }
 #planner .idea-copy [role="alert"] svg {
   margin-top: 2px;
-  color: #ff9900;
+  color: var(--state-stuck);
 }
 #planner .prompt textarea {
   min-width: 0;
@@ -1366,7 +1370,7 @@ canvas.pointing {
 }
 #planner .go:disabled {
   box-shadow: none;
-  background: color-mix(in srgb, var(--primary) 60%, transparent);
+  background: color-mix(in srgb, var(--blue) 60%, transparent);
   cursor: default;
 }
 #planner form[data-interview="thinking"] .go:disabled {

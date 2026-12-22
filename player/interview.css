@@ -1008,10 +1008,21 @@
 #planner .idea-choices button:enabled:hover {
   background: #ffffff24;
 }
-#planner .idea-choices .save-goal,
+#planner .idea-choices .save-goal {
+  background: var(--green);
+}
 #planner .idea-choices .save-goal:enabled:hover {
-  background: var(--primary);
-  color: var(--primary-ink);
+  background: color-mix(in srgb, var(--green) 88%, white);
+}
+#planner .idea-choices .answer {
+  background: color-mix(in srgb, var(--lilac) 50%, transparent);
+}
+#planner .idea-choices .answer:enabled:hover {
+  background: var(--lilac);
+}
+#planner .idea-choices .reject:enabled:hover,
+#planner .standing .idea-choices .reject:enabled:hover {
+  background: var(--red);
 }
 #planner .idea-choices button:disabled {
   opacity: 0.5;
@@ -1178,9 +1189,11 @@
 #planner .standing .review-test:enabled:hover {
   background: #ffffff38;
 }
-#planner .standing .idea-choices .save-goal,
+#planner .standing .idea-choices .save-goal {
+  background: var(--green);
+}
 #planner .standing .idea-choices .save-goal:enabled:hover {
-  background: var(--primary);
+  background: color-mix(in srgb, var(--green) 88%, white);
 }
 #planner .standing .review-test {
   grid-auto-flow: column;
@@ -1253,7 +1266,7 @@
   font: var(--type-meta);
 }
 #planner .build-message[data-state="Failed"] > svg {
-  color: #ff9900;
+  color: var(--state-stuck);
 }
 @container (max-width: 430px) {
   #planner .idea-card:has(.idea-actions:empty) .idea-heading {

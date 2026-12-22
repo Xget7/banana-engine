@@ -119,8 +119,12 @@ Robots never collide, block a pick or change the exported place.
 
 ## Color and focus
 
-- Use graphite glass, or blue glass over a robot, white text and a white primary action with dark lettering.
-  Keep an empty send button dim and reserve color for warnings and work that needs attention.
+- Use graphite glass, or blue glass over a robot, white text and a white primary action with dark lettering, except where a color below names the action.
+  Give Accept a green fill and the send button a blue one, both with white lettering, and keep an empty send button dim.
+- Give each color one meaning.
+  Blue is starting or doing work, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
+  Fill the answers themselves with lilac, and turn Reject, Decline and Discard red only under the pointer.
+  Mix a color with white for small text until it reads at 4.5:1 on graphite.
   Keep the Banana mark and name in the sidebar.
 - Keep the task board on the same dark palette.
   Separate quest cards with space and a subtle change of tone.
@@ -207,7 +211,7 @@ The [composer test](../../player/tests/composer.mjs) checks the visible indicato
 BE-552 followed creator feedback that the HUD used too much color.
 The [composer](../../player/planner.css) and [task board](../../player/tickets.css) share graphite glass and white actions.
 The worker plan, since retired, used a translucent graphite gradient in the scene.
-The [interview test](../../player/tests/interview.mjs) checks the dim empty send button and dark lettering on white once a message is ready.
+The [interview test](../../player/tests/interview.mjs) checks the dim empty send button and a white arrow on blue once a message is ready.
 
 During offline playback at 390 by 844, a missing content warning covered part of the active item.
 Moving the warning below the toolbar let the canvas receive the tap at the slot while the warning remained clickable.

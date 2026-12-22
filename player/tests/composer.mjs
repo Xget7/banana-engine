@@ -128,8 +128,8 @@ try {
     [go.disabled,rgba(backgroundColor)[3]/255,rgba(color).slice(0,3)]
   }`);
   assert(idle[0], 'nothing to send yet');
-  assert(idle[1] > 0.5, `an idle send button keeps the primary color, got ${idle[1]} of it`);
-  assert(Math.max(...idle[2]) < 40, 'an idle send button keeps its dark arrow');
+  assert(idle[1] > 0.5, `an idle send button keeps its blue, got ${idle[1]} of it`);
+  assert(Math.min(...idle[2]) > 240, 'an idle send button keeps its white arrow');
   await read("document.querySelector('#planner .prompt textarea').focus()");
   for (const letter of ['a', ' ', 'b']) {
     const code = letter === ' ' ? 'Space' : 'Key' + letter.toUpperCase();

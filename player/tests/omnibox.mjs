@@ -159,6 +159,17 @@ try {
   const { read, until, send } = tab;
   const click = (selector) => read(`el(${JSON.stringify(selector)}).click()`);
   const press = (name) => read(`press(${JSON.stringify(name)})`);
+  const middle = (selector, down = 0.5) =>
+    read(
+      `{const box=el(${JSON.stringify(selector)}).getBoundingClientRect();[box.left+box.width/2,box.top+box.height*${down}]}`,
+    );
+  const paint = (selector, part) =>
+    read(`{
+      const context=document.createElement('canvas').getContext('2d');
+      context.fillStyle=getComputedStyle(el(${JSON.stringify(selector)}))[${JSON.stringify(part)}];
+      context.fillRect(0,0,1,1);
+      [...context.getImageData(0,0,1,1).data].slice(0,3).join()
+    }`);
   const decide = async (name) => {
     await until("!!el('.standing')", 'a robot holds the review');
     if (await read("!!el('.standing-pill')")) await click('.standing-pill');
@@ -542,6 +553,8 @@ try {
   await say('Paint the post red');
   await until("els('.idea-choices button').length===2", 'candidates');
   assert.equal(await heading(), 'Which one?');
+  const answer = "els('.idea-choices .answer').length";
+  assert.equal(await read(answer), 2, 'every answer to a question looks the same');
   const asked = await read('requests.at(-1).id');
   await until("el('.chat-tag')?.innerText.trim()==='Point'", 'pointing starts by itself');
   await pick(0, 'white');
@@ -691,8 +704,7 @@ try {
   assert.deepEqual(await team(), [], 'a queued robot is not shown');
   await scene('none');
   const colours = new Set();
-  const colour = () =>
-    read("getComputedStyle(el('.team li[data-role=models] span[data-state]')).color");
+  const colour = () => paint('.team li[data-role=models] span[data-state]', 'color');
   for (const [task, attempt, step, label] of [
     ['running', 1, 'work', 'Working'],
     ['running', 2, 'work', 'Repairing'],
@@ -710,6 +722,22 @@ try {
   }
   await wait(2500);
   await tab.keep('omnibox-route');
+  await read(`{
+    const crew=[['models','running',1],['animation','running',2],['sfx','waiting',1],['vfx','verified',1]];
+    host.jobs=crew.map(([role,state,attempt],i)=>({id:'team-'+i,state:state==='verified'?'review':'running',
+      tasks:[{id:'task',role,goal:'Build part '+i,state,attempt}]}));
+    stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
+  }`);
+  await until("els('.team span[data-state]').length===4", 'four robots at once');
+  await tab.keep('omnibox-team');
+  assert.deepEqual(
+    await read(`[
+      els('.team span[data-state]').map(state=>state.dataset.state).sort().join(),
+      new Set(els('.team span[data-state], .team b').map(part=>part.getBoundingClientRect().left)).size,
+    ]`),
+    ['asks,repair,review,work', 1],
+    'names and states share one left edge',
+  );
   await report('review', 'verified', 3);
   await until(
     "el('.team li[data-role=models] span[data-state]')?.innerText==='Ready for review'",
@@ -718,8 +746,8 @@ try {
   colours.add(await colour());
   assert.deepEqual(
     [...colours],
-    ['rgb(108, 180, 255)', 'rgb(255, 214, 10)', 'rgb(255, 159, 67)', 'rgb(74, 222, 128)'],
-    'working, repairing, asking and review look different',
+    ['122,182,232', '225,188,41', '255,159,67', '108,197,150'],
+    'blue work, saffron repair, orange question and green review',
   );
   await scene('models review 3 true');
 
@@ -760,6 +788,13 @@ try {
     ),
     ['Accept', 'Edit', 'Reject', 'Test it'],
   );
+  assert.equal(await paint('.standing .save-goal', 'backgroundColor'), '59,178,115');
+  assert.equal(await paint('.standing .save-goal', 'color'), '255,255,255');
+  const reject = await middle('.standing .reject');
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: reject[0], y: reject[1] });
+  await wait(300);
+  await tab.keep('omnibox-reject');
+  assert.equal(await paint('.standing .reject', 'backgroundColor'), '225,85,84');
   await click('.review-test');
   assert.equal(await read('tested.join()===host.reviews.at(-1).job'), true, 'the work to test');
   const waiting = await read('host.reviews.at(-1).job');
@@ -791,10 +826,6 @@ try {
   await read("el('.idea-heading button')?.click()");
   await wait(2500);
   await tab.keep('omnibox-robot-pill');
-  const middle = (selector, down = 0.5) =>
-    read(
-      `{const box=el(${JSON.stringify(selector)}).getBoundingClientRect();[box.left+box.width/2,box.top+box.height*${down}]}`,
-    );
   const point = ([x, y]) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   await point(await middle('.standing-pill', 1.8));
   await until("el('.standing .review-card')?.offsetHeight>0", 'the robot opens its card');
