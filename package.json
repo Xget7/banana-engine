@@ -4,6 +4,7 @@
   "scripts": {
     "check": "node scripts/quality/run.mjs check && npm run check:docs && npm run test:quality && npm run test:bundle && npm run test:editor",
     "check:engine": "node scripts/quality/run.mjs check --scope=engine && sh scripts/quality/engine.sh",
+    "check:photos": "node --test web/photos/tests/*.test.mjs",
     "check:editor": "node scripts/quality/run.mjs check --scope=editor && npm --prefix player test",
     "check:docs": "node scripts/quality/guides.mjs",
     "check:rook": "sh engine/rook/scripts/check.sh",
