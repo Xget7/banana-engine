@@ -1,60 +1,44 @@
 -- The order Completed fires in when several tweens end on the same frame,
 -- when one ends earlier, and when a handler starts a new tween.
 local TweenService = game:GetService("TweenService")
-local frame = 0
-local function frames(n)
-    for _ = 1, n do
-        frame += 1
-        task.wait()
-    end
+local events = {}
+local function create(name, seconds, onDone)
+    local part = Instance.new("Part")
+    part.Transparency = 0
+    local tween = TweenService:Create(part, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Transparency = 1 })
+    tween.Completed:Connect(function(state)
+        table.insert(events, name .. ":" .. state.Name)
+        if onDone then onDone() end
+    end)
+    return tween
 end
-local parts = {}
+local function report(name)
+    task.wait(0.8)
+    log(name, table.concat(events, " "))
+    table.clear(events)
+end
 local same = {}
 for i = 1, 3 do
-    parts[i] = Instance.new("Part")
-    parts[i].Transparency = 0
-    same[i] = TweenService:Create(parts[i], TweenInfo.new(0.2, Enum.EasingStyle.Linear), { Transparency = 1 })
-    same[i].Completed:Connect(function()
-        log("same", i, "frame", frame)
-    end)
+    same[i] = create("made" .. i, 0.2)
 end
 for i = 1, 3 do
     same[i]:Play()
 end
-frames(12)
-log("same done", "frame", frame)
-local early = Instance.new("Part")
-early.Transparency = 0
-local short = TweenService:Create(early, TweenInfo.new(0.1, Enum.EasingStyle.Linear), { Transparency = 1 })
-local long = TweenService:Create(early, TweenInfo.new(0.3, Enum.EasingStyle.Linear), { Reflectance = 1 })
-short.Completed:Connect(function()
-    log("short", "frame", frame)
-end)
-long.Completed:Connect(function()
-    log("long", "frame", frame)
-end)
-short:Play()
-frames(1)
-long:Play()
-frames(20)
-log("both done", short.PlaybackState, long.PlaybackState, "frame", frame)
-local spawner = Instance.new("Part")
-spawner.Transparency = 0
-local first = TweenService:Create(spawner, TweenInfo.new(0.1, Enum.EasingStyle.Linear), { Transparency = 0.5 })
-local second
-first.Completed:Connect(function()
-    log("first", "frame", frame)
-    second:Play()
-end)
-second = TweenService:Create(spawner, TweenInfo.new(0.1, Enum.EasingStyle.Linear), { Transparency = 1 })
-second.Completed:Connect(function()
-    log("second", "frame", frame)
-end)
-first:Play()
-frames(14)
-log("spawned done", "frame", frame)
-spawner:Destroy()
-for i = 1, 3 do
-    parts[i]:Destroy()
+report("same frame")
+for _, i in { 2, 3, 1 } do
+    same[i]:Play()
 end
-early:Destroy()
+report("played 2 3 1")
+local short, long = create("short", 0.1), create("long", 0.4)
+short:Play()
+long:Play()
+report("short first")
+long:Play()
+short:Play()
+report("long first")
+local second = create("second", 0.1)
+create("first", 0.1, function()
+    second:Play()
+    table.insert(events, "started:" .. second.PlaybackState.Name)
+end):Play()
+report("chained")

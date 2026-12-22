@@ -13,7 +13,7 @@ pub(crate) fn encode(bytes: &[u8]) -> Option<Vec<u8>> {
     let model = rook_formats::load(bytes).ok()?;
     // Legacy XML has an upgrade report used by diagnostics. Let the
     // ordinary reader handle it, including restoration of control chars.
-    if model.legacy.is_some() {
+    if model.legacy.is_some() || !model.skipped.is_empty() {
         return None;
     }
     let rows: Vec<_> = model
@@ -56,12 +56,22 @@ pub(crate) fn restore(original: &[u8], packet: &[u8]) -> Option<Loaded> {
         format,
         dom,
         legacy: None,
+        skipped: Vec::new(),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skipped_xml_properties_require_the_full_reader() {
+        let xml = br#"<roblox version="4"><Item class="Terrain" referent="R"><Properties>
+            <FutureType name="Later">1</FutureType>
+            </Properties></Item></roblox>"#;
+        assert_eq!(rook_formats::load(xml).unwrap().skipped.len(), 1);
+        assert!(encode(xml).is_none());
+    }
 
     #[test]
     fn keeps_child_order_script_source_and_sibling_references() {

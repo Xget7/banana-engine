@@ -58,15 +58,47 @@ const said = (report, word) =>
   report.said.filter((line) => line.includes(word + ' ')).map((line) => line.split(word + ' ')[1]);
 // Errors the game's scripts or Roblox's own raised while a test ran: shown, since each is a gap in the engine.
 const errors = (report) => (report.said || []).filter((line) => line.includes(' Error '));
+export const runtimeErrors = (report) =>
+  [...new Set([...(report.said || []), ...(report.logs || [])])].filter((line) =>
+    /^(?:server|client) Error(?: |$)/.test(line),
+  );
+function assertNoRuntimeErrors(...reports) {
+  const failures = [...new Set(reports.flatMap(runtimeErrors))];
+  assert.deepEqual(
+    failures,
+    [],
+    `the server or client raised runtime errors: ${failures.join('; ')}`,
+  );
+}
+export function validateFall(report) {
+  const lines = said(report, 'FALL');
+  assert.equal(lines[0], 'dropped -500 5');
+  assert.match(lines[1], /^respawned true /);
+  assert.match(lines[2], /^walked /);
+  assertNoRuntimeErrors(report);
+  return 'respawned';
+}
+export function validateWalk(report) {
+  assert(z(report.logs[0]) < 0, 'the character walked');
+  assert.equal(z(report.logs[0]), z(report.logs.at(-1)), 'server and client agree');
+  assert(report.cam[2] < report.initial.cam[2] - 25, 'the camera followed');
+  assert(report.sound.mixed.frames > 0, 'its steps were mixed');
+  assertNoRuntimeErrors(report);
+  return `to z ${z(report.logs[0]).toFixed(2)}, ${report.sound.mixed.frames} frames of sound`;
+}
+const jumps = (report) => said(report, 'TAP').filter((line) => line.startsWith('jumped'));
+export function validateJump(tap, hop) {
+  const taps = jumps(tap);
+  assert.equal(taps.length, 3, 'three taps, three jumps: ' + JSON.stringify(taps));
+  const hops = jumps(hop);
+  assert(hops.length >= 4, 'Space held jumps at each landing: ' + JSON.stringify(hops));
+  assertNoRuntimeErrors(tap, hop);
+  return taps.length + ' taps jumped, ' + hops.length + ' jumps with Space held';
+}
 const tests = {
   // W held for two seconds: Roblox's own controls walk the character 30 studs, the server agrees, and its steps are heard.
   walk() {
-    const r = run('walk', 'play-paced-walk-shot');
-    assert(z(r.logs[0]) < 0, 'the character walked');
-    assert.equal(z(r.logs[0]), z(r.logs.at(-1)), 'server and client agree');
-    assert(r.cam[2] < r.initial.cam[2] - 25, 'the camera followed');
-    assert(r.sound.mixed.frames > 0, 'its steps were mixed');
-    return `to z ${z(r.logs[0]).toFixed(2)}, ${r.sound.mixed.frames} frames of sound`;
+    return validateWalk(run('walk', 'play-paced-walk-shot'));
   },
   // Key E at a ProximityPrompt triggers it and the game answers.
   prompt() {
@@ -81,29 +113,11 @@ const tests = {
   // Every tap of Space is a jump, also one that goes down and comes up between two of the game's steps, and Space held
   // jumps again at each landing.
   jump() {
-    const taps = said(run('tap', 'play-paced-tap-shot'), 'TAP').filter((line) =>
-      line.startsWith('jumped'),
-    );
-    assert.equal(taps.length, 3, 'three taps, three jumps: ' + JSON.stringify(taps));
-    const hops = said(run('hop', 'play-paced-hop-shot'), 'TAP').filter((line) =>
-      line.startsWith('jumped'),
-    );
-    assert(hops.length >= 4, 'Space held jumps at each landing: ' + JSON.stringify(hops));
-    return taps.length + ' taps jumped, ' + hops.length + ' jumps with Space held';
+    return validateJump(run('tap', 'play-paced-tap-shot'), run('hop', 'play-paced-hop-shot'));
   },
   // A fall out of the world kills, the character comes back and walks again.
   fall() {
-    const r = run('fall', 'play-paced-fall-shot'),
-      lines = said(r, 'FALL');
-    assert.equal(lines[0], 'dropped -500 5');
-    assert.match(lines[1], /^respawned true /);
-    assert.match(lines[2], /^walked /);
-    return (
-      'respawned' +
-      errors(r)
-        .map((line) => '\n   known: ' + line)
-        .join('')
-    );
+    return validateFall(run('fall', 'play-paced-fall-shot'));
   },
   // A place with a car (CAR names its file; the one pulled from Roblox if there is one): the driver's seat takes the
   // player who lands on it, W drives the car away with the player still seated, and a jump lets go.
@@ -496,60 +510,62 @@ const tests = {
 };
 // The tests that measure time rather than behavior.
 const timed = new Set(['look', 'perf', 'load', 'sound']);
-const args = process.argv.slice(2),
-  at = args.indexOf('--tier'),
-  tier = at >= 0 ? args.splice(at, 2)[1] : null;
-if (tier && !['correct', 'timed'].includes(tier))
-  throw new Error('--tier is correct or timed, not ' + tier);
-const unknown = args.filter((name) => !(name in tests));
-if (unknown.length) throw new Error('no such test: ' + unknown.join(', '));
-const chosen = Object.keys(tests).filter(
-  (name) =>
-    (!args.length || args.includes(name)) && (!tier || (tier === 'timed') === timed.has(name)),
-);
-const results = [];
-const record = (line) => {
-  console.log(line);
-  results.push(line);
-};
-const one = (name) => {
-  try {
-    record('PASS ' + name + ': ' + tests[name]());
-  } catch (e) {
-    record('FAIL ' + name + ': ' + e.message);
-  }
-};
-// One test in a process of its own, for JOBS: its PASS or FAIL line, whatever else it printed, and its exit.
-const apart = (name) =>
-  new Promise((done) => {
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), name], {
-      cwd: here,
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    let out = '';
-    child.stdout.on('data', (text) => (out += text));
-    child.on('close', (code) => {
-      const line = out.split('\n').find((line) => /^(PASS|FAIL) /.test(line));
-      record(line || 'FAIL ' + name + ': exit ' + code + ' without a result');
-      done();
-    });
-  });
-const jobs = Math.max(1, Number(process.env.JOBS) || 1),
-  correct = chosen.filter((name) => !timed.has(name));
-if (jobs > 1 && correct.length > 1) {
-  const queue = [...correct];
-  await Promise.all(
-    Array.from({ length: Math.min(jobs, queue.length) }, async () => {
-      while (queue.length) await apart(queue.shift());
-    }),
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2),
+    at = args.indexOf('--tier'),
+    tier = at >= 0 ? args.splice(at, 2)[1] : null;
+  if (tier && !['correct', 'timed'].includes(tier))
+    throw new Error('--tier is correct or timed, not ' + tier);
+  const unknown = args.filter((name) => !(name in tests));
+  if (unknown.length) throw new Error('no such test: ' + unknown.join(', '));
+  const chosen = Object.keys(tests).filter(
+    (name) =>
+      (!args.length || args.includes(name)) && (!tier || (tier === 'timed') === timed.has(name)),
   );
-} else correct.forEach(one);
-chosen.filter((name) => timed.has(name)).forEach(one);
-const failed = results
-  .filter((line) => line.startsWith('FAIL'))
-  .map((line) => line.slice(5, line.indexOf(':')));
-console.log(
-  `${results.length - failed.length} of ${results.length} PASS` +
-    (failed.length ? `; FAIL: ${failed.join(', ')}` : ''),
-);
-process.exitCode = failed.length ? 1 : 0;
+  const results = [];
+  const record = (line) => {
+    console.log(line);
+    results.push(line);
+  };
+  const one = (name) => {
+    try {
+      record('PASS ' + name + ': ' + tests[name]());
+    } catch (e) {
+      record('FAIL ' + name + ': ' + e.message);
+    }
+  };
+  // One test in a process of its own, for JOBS: its PASS or FAIL line, whatever else it printed, and its exit.
+  const apart = (name) =>
+    new Promise((done) => {
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), name], {
+        cwd: here,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      let out = '';
+      child.stdout.on('data', (text) => (out += text));
+      child.on('close', (code) => {
+        const line = out.split('\n').find((line) => /^(PASS|FAIL) /.test(line));
+        record(line || 'FAIL ' + name + ': exit ' + code + ' without a result');
+        done();
+      });
+    });
+  const jobs = Math.max(1, Number(process.env.JOBS) || 1),
+    correct = chosen.filter((name) => !timed.has(name));
+  if (jobs > 1 && correct.length > 1) {
+    const queue = [...correct];
+    await Promise.all(
+      Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+        while (queue.length) await apart(queue.shift());
+      }),
+    );
+  } else correct.forEach(one);
+  chosen.filter((name) => timed.has(name)).forEach(one);
+  const failed = results
+    .filter((line) => line.startsWith('FAIL'))
+    .map((line) => line.slice(5, line.indexOf(':')));
+  console.log(
+    `${results.length - failed.length} of ${results.length} PASS` +
+      (failed.length ? `; FAIL: ${failed.join(', ')}` : ''),
+  );
+  process.exitCode = failed.length ? 1 : 0;
+}

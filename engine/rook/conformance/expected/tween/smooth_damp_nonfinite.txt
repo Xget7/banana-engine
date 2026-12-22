@@ -1,0 +1,10 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+control 0.01726 0.32758
+infinite smoothTime 0.20000 2.00000
+nan smoothTime nan nan
+infinite maxSpeed 0.18105 1.63789
+nan maxSpeed 0.18105 1.63789
+infinite dt nan nan
+negative infinite dt 0.00000 2.00000
+nan dt nan nan

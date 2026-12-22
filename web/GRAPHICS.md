@@ -54,8 +54,8 @@ Check its working directory before reporting a live update.
 
 ## Known gaps
 
-- Not simulated: UniversalConstraint, PlaneConstraint, RigidConstraint, LineForce, TorsionSpringConstraint and AnimationConstraint.
-  A model with one loads, and the constraint does nothing.
+- Not simulated: AnimationConstraint and ControllerManager.
+  A model with one loads, and it does nothing.
 - Rapier caps a body at 400 studs a second.
 - A VehicleSeat does not turn hinges or legacy motors by itself (`MaxSpeed`, `Torque`, `TurnSpeed`), there is no VehicleSeat speed HUD, and a passenger in another player's car cannot jump out.
 - web/vendor/rapier3d is crates.io's Rapier 0.36.1 with one change, a `PARENT_POSE` flag (VENDORED.md).
@@ -362,3 +362,6 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Verify local font metadata, bounds and failure paths with server and client scripts.
 - 2026-12-18 Codex / BE-110.
   Terrain channel reads and writes in rook-lua use the shared terrain grid and invalidation path.
+- 2026-12-21 Codex / BE-009.
+  The paced walk check now retains errors from every frame in `web/play.js`.
+  Two browser runs caught a mid-walk server error despite clean final frames.

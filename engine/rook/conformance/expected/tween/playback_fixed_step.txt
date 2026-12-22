@@ -1,0 +1,9 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+begin Enum.PlaybackState.Begin 0.0000
+play 1 Enum.PlaybackState.Playing 0.0000
+Completed Enum.PlaybackState.Completed 1.0000
+end 1 Enum.PlaybackState.Completed 1.0000 rising true on time true
+play 2 Enum.PlaybackState.Playing 0.0000
+Completed Enum.PlaybackState.Completed 1.0000
+end 2 Enum.PlaybackState.Completed 1.0000 rising true on time true

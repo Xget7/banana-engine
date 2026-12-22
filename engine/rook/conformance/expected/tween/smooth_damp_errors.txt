@@ -1,0 +1,21 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+control 0.01726 0.32758
+no arguments refused Argument 1 missing or nil
+no target refused Argument 2 missing or nil
+no velocity refused Argument 3 missing or nil
+no smoothTime refused Argument 4 missing or nil
+mixed target refused Unable to cast Vector3 to float
+mixed velocity 0.01726,0.01726,0.01726 0.32758,0.32758,0.32758
+cframe with vector velocity 0.01726,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000,0.00000,0.00000,0.00000,1.00000 0.32758,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000,0.00000
+strings refused Unsupported type (string) for argument #1 in TweenService.SmoothDamp. SmoothDamp supports number, Vector2, Vector3, and CFrame.
+numeric strings refused Unsupported type (string) for argument #1 in TweenService.SmoothDamp. SmoothDamp supports number, Vector2, Vector3, and CFrame.
+color refused Unsupported type (Color3) for argument #1 in TweenService.SmoothDamp. SmoothDamp supports number, Vector2, Vector3, and CFrame.
+string smoothTime refused Unable to cast string to float
+string maxSpeed refused Unable to cast string to float
+string dt refused Unable to cast string to float
+negative smoothTime 1.00000 0.00000
+negative smoothTime with velocity 1.00000 0.00000
+negative maxSpeed 0.01726 0.32758
+negative maxSpeed with velocity 0.18105 1.63789
+negative dt at zero smoothTime 1.00000 0.00000

@@ -1,8 +1,7 @@
 local input = game:GetService("UserInputService")
 if game:GetService("RunService"):IsServer() then
-  assert(not pcall(function()
-    input:CreateVirtualInput()
-  end), "server created virtual input")
+  local virtual = input:CreateVirtualInput()
+  assert(typeof(virtual) == "Object" and virtual:IsA("VirtualInput"))
   return true
 end
 local actions = game:GetService("ContextActionService")

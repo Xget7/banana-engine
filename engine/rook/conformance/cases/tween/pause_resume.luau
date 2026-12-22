@@ -1,45 +1,48 @@
 -- Pause freezes the value and the elapsed time; Play carries on from there
--- instead of restarting. Also checks Pause during DelayTime, which does
--- nothing (the tween stays Delayed).
+-- instead of restarting. Pause during DelayTime does nothing.
 local TweenService = game:GetService("TweenService")
-local frame = 0
-local function frames(n)
-    for _ = 1, n do
-        frame += 1
+local function untilState(tween, state)
+    for _ = 1, 600 do
+        if tween.PlaybackState == state then return true end
         task.wait()
     end
+    return false
 end
 local function format(v)
     return string.format("%.4f", v)
 end
 local p = Instance.new("Part")
 p.Transparency = 0
-local t = TweenService:Create(p, TweenInfo.new(0.4, Enum.EasingStyle.Linear), { Transparency = 1 })
+local t = TweenService:Create(p, TweenInfo.new(0.8, Enum.EasingStyle.Linear), { Transparency = 1 })
 t.Completed:Connect(function(state)
-    log("Completed", state, format(p.Transparency), "frame", frame)
+    log("Completed", state, format(p.Transparency))
 end)
 t:Play()
-frames(6)
-local atPause = p.Transparency
-log("before pause", t.PlaybackState, format(atPause), "frame", frame)
+while p.Transparency < 0.5 do task.wait() end
 t:Pause()
-log("paused", t.PlaybackState, format(p.Transparency), "frame", frame)
-frames(12)
-log("frozen", t.PlaybackState, p.Transparency == atPause, format(p.Transparency), "frame", frame)
+local atPause = p.Transparency
+log("paused", t.PlaybackState, atPause >= 0.5 and atPause < 1)
+t:Pause()
+task.wait(0.3)
+log("frozen", t.PlaybackState, p.Transparency == atPause)
+local start = time()
 t:Play()
-log("resumed", t.PlaybackState, format(p.Transparency), "frame", frame)
-frames(20)
-log("finished", t.PlaybackState, format(p.Transparency), "frame", frame)
-local delayed = TweenService:Create(p, TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.2), { Transparency = 0 })
+log("resumed", t.PlaybackState, p.Transparency == atPause)
+untilState(t, Enum.PlaybackState.Completed)
+task.wait()
+task.wait()
+log("finished", t.PlaybackState, format(p.Transparency), "only the rest", time() - start < 0.75)
+local delayed = TweenService:Create(p, TweenInfo.new(0.2, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.3), { Transparency = 0 })
 delayed.Completed:Connect(function(state)
-    log("delayed Completed", state, format(p.Transparency), "frame", frame)
+    log("delayed Completed", state, format(p.Transparency))
 end)
 delayed:Play()
 log("delayed", delayed.PlaybackState)
 delayed:Pause()
-log("paused while delayed", delayed.PlaybackState)
-frames(12)
-log("delay over", delayed.PlaybackState, format(p.Transparency), "frame", frame)
-frames(8)
-log("delayed done", delayed.PlaybackState, format(p.Transparency), "frame", frame)
+log("paused while delayed", delayed.PlaybackState, format(p.Transparency))
+log("delay over", untilState(delayed, Enum.PlaybackState.Playing))
+untilState(delayed, Enum.PlaybackState.Completed)
+task.wait()
+task.wait()
+log("delayed done", delayed.PlaybackState, format(p.Transparency))
 p:Destroy()

@@ -1,29 +1,24 @@
 # Curve diagnostics
 
-Minimal independent Luau probes for the two curve differences between the
-archived Studio capture and the current Rook build.
+Independent Luau probes for the `ValueCurve` and `CompositeValueCurve` differences between Studio and Rook.
 Each case runs unchanged in Studio and in Rook.
-`expected/curves/` stays empty until a Studio recording exists: the files
-under `observed/curves/` are Rook output, not baselines.
+`expected/curves/` stays empty because no exact case has a Studio Play server recording with a known signal mode.
+The files under `observed/curves/` are Rook output, not baselines.
 
 ## Evidence
 
-- `out/relay-coverage/studio-diagnostics.json` in the harness repo, recorded in
-  Studio 0.751.0.7511598, and the original probe
-  `fixtures/relay-coverage/diagnostics.luau`.
-- `out/relay-coverage/cycle3/comparison.tsv`, rows `server BE-290 value-curve`
-  and `server BE-157,BE-180 composite-curves`.
-- Studio failed `value-curve` at `diagnostics.luau:9` with
-  `attempt to perform arithmetic (sub) on nil and number`.
-  Line 9 is the `close` helper, so `ValueCurve:GetValueAtTime(1)` returned nil
-  after two linear keys at times 0 and 2.
-- Studio failed `composite-curves` at `diagnostics.luau:50`, the assertion
-  that `GetComponentCurves()` returned three curves named X, Y and Z after
-  `CurveType = Vector3`.
-- The rebuilt WASM build passed both probes, so current Rook behavior is the
-  other side of each difference.
-- Both archived probes stop at the first assertion, so the exact Studio values
-  beyond the failing expression are unknown.
+All Studio evidence below is from 0.751.0.7511598 and lives under `out/relay-coverage` in the harness repo.
+
+| Capture | Side | Source | Use |
+| --- | --- | --- | --- |
+| `cycle4/studio1`, `studio2` | Edit | The 13 cases as they were on 2026-12-20 | Repeats agree, not pinned: Edit side, no signal mode |
+| `cycle5`, `cycle6` | Edit | Other probes: `value`, `composite`, `binding` | Corroboration |
+| `be536-play/run1`, `run2` | Server and client | The cycle 5 `composite` and cycle 6 `binding` probes | Corroboration |
+| `go-studio-controls/run1`, `run2` | Server | Corrected diagnostics fixtures | Corroboration |
+| `world-batches/curves-play/studio1`, `studio2` | Server and client | Other probes: `composite`, `keyframes` | Corroboration |
+
+An expectation needs the exact case source, a Play server run, a recorded signal mode and two agreeing captures.
+None of the 13 cases meets the side and signal mode requirements.
 
 ## Cases
 
@@ -34,14 +29,14 @@ under `observed/curves/` are Rook output, not baselines.
 | `value_curve_typed_vs_default` | ValueCurve | Number, Vector3, Color3 and string values with explicit Linear, then omitted interpolation |
 | `value_curve_empty_and_single` | ValueCurve | Empty curve properties and samples, then one key sampled before, at and after |
 | `value_curve_insert_key_vs_value` | ValueCurve | `InsertKeyValue` against `InsertKey` with the same keys, plus the default mode |
-| `value_curve_controls` | ValueCurve | A known-good linear sample and refused invalid calls |
+| `value_curve_controls` | ValueCurve | Linear inserts on a fresh curve, default keys and refused calls |
 | `composite_original_probe` | CompositeValueCurve | Repeats the archived probe: default type, children, identity, X sample, composite sample and invalid time |
 | `composite_default_type` | CompositeValueCurve | Default `CurveType`, default children and default sample |
 | `composite_axis_order` | CompositeValueCurve | Component names, classes and order for every `CompositeValueCurveType` |
 | `composite_empty_vs_filled_axes` | CompositeValueCurve | Vector3 with no keys, one filled axis and all axes, beside each child's own sample |
 | `composite_fresh_vs_existing` | CompositeValueCurve | Component creation on a fresh curve against a pre-parented FloatCurve |
-| `composite_retype` | CompositeValueCurve | Changing `CurveType` after children exist, including reuse and leftover children |
-| `composite_controls` | CompositeValueCurve | A known-good ColorRGB sample, an existing stray child and invalid arguments |
+| `composite_retype` | CompositeValueCurve | Changing `CurveType` while keyed X, Y and Z children exist |
+| `composite_controls` | CompositeValueCurve | A fresh ColorRGB sample, an existing stray child and invalid arguments |
 
 ## Coverage
 
@@ -53,37 +48,46 @@ under `observed/curves/` are Rook output, not baselines.
 - Positive and negative controls: `value_curve_controls`, `composite_controls`
   and the FloatCurve control in `value_curve_original_probe`.
 
-## Current Rook observations
+## Reconciliation on 2026-12-22
 
-- ValueCurve accepts two number keys, reports `Length 2` and `ValueType number`,
-  and samples 4 at time 1.
-  The FloatCurve control samples 4 with the same keys.
-- CompositeValueCurve defaults to NumberRange with children Min and Max.
-  Vector3 returns X, Y, Z in that order, and an axis without keys samples as 0.
-- `GetValueAtTime` with a string time raises
-  `invalid argument #1 to 'GetValueAtTime' (number expected, got string)` for
-  both classes.
-- The exact lines are in `observed/curves/`.
+The archived cycle 4 sources were replayed twice in current Rook and compared with both Edit captures.
+Details are in `out/relay-coverage/be526-reconcile` in the harness repo.
+
+| Case | Edit capture | Rook against Edit | Source since cycle 4 |
+| --- | --- | --- | --- |
+| `value_curve_original_probe` | Complete | 21 of 21 | Unchanged |
+| `value_curve_ordering` | Complete | 14 of 14 | Unchanged |
+| `value_curve_typed_vs_default` | Complete | 5 of 5 | Unchanged |
+| `value_curve_empty_and_single` | Complete | 9 of 9 | Unchanged |
+| `value_curve_insert_key_vs_value` | Complete | 3 of 3 | Unchanged |
+| `composite_axis_order` | Complete | 8 of 8 | Unchanged |
+| `value_curve_controls` | Stopped at row 1 | Same error text | Rewritten |
+| `composite_original_probe` | Stopped at row 5 | 4 rows and the error text | Rewritten |
+| `composite_default_type` | Stopped at row 4 | 3 rows and the error text | Rewritten |
+| `composite_empty_vs_filled_axes` | Stopped at row 1 | Same error text | Rewritten |
+| `composite_fresh_vs_existing` | Stopped at row 1 | Same error text | Rewritten |
+| `composite_retype` | Stopped at row 1 | Same error text | Rewritten |
+| `composite_controls` | Stopped at row 1 | Same error text | Rewritten |
+
+No measured value differs, so this pass changed no engine code.
+The seven stopped cases indexed a component or sample that Studio does not return.
+Their error row contained a chunk name and line that differ between hosts, so no recording of them could match.
+The rewritten sources report absent components and samples as rows and run to the end.
+The cycle 4 captures do not cover the rewritten sources.
 
 ## Pending Studio measurements
 
-1. ValueCurve: does `InsertKeyValue` return true and leave `Length` at 2?
-2. ValueCurve: which string does `ValueType` report after the inserts?
-3. ValueCurve: what does `GetValueAtTime` return at -1, 0, 1, 2 and 3, and is
-   only time 1 nil?
-4. ValueCurve: does `InsertKey` behave differently from `InsertKeyValue`?
-5. ValueCurve: does a FloatCurve with the same keys sample 4?
-6. CompositeValueCurve: what is the default `CurveType`?
-7. CompositeValueCurve: how many children, with which names, does
-   `GetComponentCurves` return for a fresh Vector3 curve, and does a second call
-   return the same instances?
-8. CompositeValueCurve: which `CompositeValueCurveType` entries differ in
-   count, name or order?
-9. CompositeValueCurve: what does `GetValueAtTime` return for empty and
-   partially filled axes?
-10. CompositeValueCurve: what happens on `CurveType` changes and with a
-    pre-existing child curve?
+1. All 13 current sources on the Play server, twice, with the signal mode.
+   This is the only step needed before the matching traces can become expectations.
+2. `composite_controls` and `composite_original_probe`: the error for `CompositeValueCurve:GetValueAtTime("invalid")`.
+   Rook raises `invalid argument #1 to 'GetValueAtTime' (number expected, got string)`, while the measured `ValueCurve` error is `Unable to cast string to float`.
+3. `composite_controls`: the missing time error, and whether `CurveType = 5` reads back as `UDim2`.
+4. `value_curve_controls`: the missing time error.
+5. `composite_retype`: components after retyping to `ColorRGB` with X, Y and Z children.
+   Only `Vector2` and `Vector3` were measured.
 
+Typed `ValueCurve` sampling and populated `CompositeValueCurve` sampling cannot be reached from these cases, because a script-created curve stays untyped and unbound in Studio.
+They need a saved place or model that already contains populated curves.
 None of these may be filled from Rook output.
 
 ## Running
@@ -92,7 +96,7 @@ None of these may be filled from Rook output.
 cargo run --locked --offline -j 3 --quiet --bin xtask -- conformance run --filter curves/ --observe
 ```
 
-To record Studio later, run `cargo xtask conformance record --filter curves/`
-in a Studio playtest, keep the result under `expected/curves/`, and compare it
-with the observed trace.
+To record Studio, run `cargo xtask conformance record --filter curves/` in a Studio playtest twice.
+Keep a trace under `expected/curves/` only when both recordings agree and the case ran to its last row.
+Then compare it with `cargo xtask conformance run --filter curves/`.
 Never copy an observed trace into `expected/`.

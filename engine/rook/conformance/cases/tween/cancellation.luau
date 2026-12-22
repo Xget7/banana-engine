@@ -1,13 +1,13 @@
 -- Cancel stops the tween where it is, reports Cancelled through Completed,
 -- and leaves the property alone afterwards. Playing it again starts from the
--- value it stopped at. Cancelling a finished tween does nothing.
+-- value it stopped at and takes the whole duration.
 local TweenService = game:GetService("TweenService")
-local frame = 0
-local function frames(n)
-    for _ = 1, n do
-        frame += 1
+local function untilState(tween, state)
+    for _ = 1, 600 do
+        if tween.PlaybackState == state then return true end
         task.wait()
     end
+    return false
 end
 local function format(v)
     return string.format("%.4f", v)
@@ -15,31 +15,37 @@ end
 local p = Instance.new("Part")
 p.Transparency = 0
 local t = TweenService:Create(p, TweenInfo.new(0.4, Enum.EasingStyle.Linear), { Transparency = 1 })
+local events = {}
 t.Completed:Connect(function(state)
-    log("Completed", state, format(p.Transparency), "frame", frame)
+    table.insert(events, state.Name)
 end)
+local function settled(name, ...)
+    task.wait()
+    task.wait()
+    log(name, t.PlaybackState, table.concat(events, ","), ...)
+    table.clear(events)
+end
 t:Play()
-frames(6)
+while p.Transparency < 0.4 do task.wait() end
 local atCancel = p.Transparency
-log("playing", t.PlaybackState, format(atCancel), "frame", frame)
 t:Cancel()
-log("cancelled", t.PlaybackState, format(p.Transparency), "frame", frame)
-frames(6)
-log("frozen", t.PlaybackState, p.Transparency == atCancel, format(p.Transparency), "frame", frame)
+log("cancelled", t.PlaybackState, p.Transparency == atCancel)
+settled("frozen", p.Transparency == atCancel)
+local start = time()
 t:Play()
-log("replay", t.PlaybackState, format(p.Transparency), "frame", frame)
-frames(26)
-log("replayed", t.PlaybackState, format(p.Transparency), "frame", frame)
+log("replay", t.PlaybackState, p.Transparency == atCancel)
+untilState(t, Enum.PlaybackState.Completed)
+local took = time() - start
+settled("replayed", format(p.Transparency), "whole duration", took > 0.33)
 t:Cancel()
-log("cancel completed", t.PlaybackState, format(p.Transparency), "frame", frame)
-local delayed = TweenService:Create(p, TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.2), { Transparency = 0 })
+settled("cancel completed", format(p.Transparency))
+local delayed = TweenService:Create(p, TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.5), { Transparency = 0 })
 delayed.Completed:Connect(function(state)
-    log("delayed Completed", state, format(p.Transparency), "frame", frame)
+    log("delayed Completed", state, format(p.Transparency))
 end)
 delayed:Play()
 log("delayed", delayed.PlaybackState)
 delayed:Cancel()
-log("delayed cancelled", delayed.PlaybackState, format(p.Transparency), "frame", frame)
-frames(3)
-log("delayed frozen", delayed.PlaybackState, format(p.Transparency), "frame", frame)
+task.wait(0.1)
+log("delayed frozen", delayed.PlaybackState, format(p.Transparency))
 p:Destroy()

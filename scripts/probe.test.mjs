@@ -161,7 +161,15 @@ for (const [fixture, behavior] of [
   ],
   [
     'navigation-events',
-    'navigation rejects unsupported routes and reports changes without polling',
+    'a failed route search retains the obstruction without activating path events',
+  ],
+  [
+    'navigation-refresh',
+    'a successful overlapping search releases a retained obstruction exactly once',
+  ],
+  [
+    'camera-subject',
+    'the camera retains its subject through replicated removal until a replacement arrives',
   ],
   ['instance-apis', 'selector scopes, property overrides and styled signals stay independent'],
   ['humanoid-apis', 'R6 and R15 limb queries and movement remain isolated'],
@@ -207,7 +215,7 @@ test('Studio physics inputs stay isolated and incomplete captures cannot pass', 
   assert.notEqual(generate('--verify').status, 0);
 });
 
-test('virtual input is client-only and unbinding a held key cancels its action once', (t) => {
+test('both sides create virtual input and unbinding a held client key cancels its action once', (t) => {
   const script = readFileSync(new URL('./fixtures/virtual-input.luau', import.meta.url), 'utf8');
   const out = run(t, 'banana-probe-v1', script, script);
   assert.equal(out.status, 0, out.stderr);

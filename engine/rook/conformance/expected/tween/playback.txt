@@ -1,0 +1,11 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+a before Enum.PlaybackState.Begin
+a playing Enum.PlaybackState.Playing
+a paused Enum.PlaybackState.Paused
+a after b Enum.PlaybackState.Playing b Enum.PlaybackState.Playing
+a.Completed Enum.PlaybackState.Cancelled
+b.Completed Enum.PlaybackState.Completed
+end Enum.PlaybackState.Cancelled Enum.PlaybackState.Completed 0.5
+c.Completed Enum.PlaybackState.Cancelled
+canceled Enum.PlaybackState.Cancelled 0.5

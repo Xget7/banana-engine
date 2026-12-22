@@ -88,6 +88,10 @@ pinned 0.744 member database:
   Rook yet`.
 - No silent success appeared in this set.
 
+Since 2026-12-22 the GroupService, BadgeService and MarketplaceService rows of
+`server_unavailable.luau` raise `<Class>:<Member> requires Roblox web services
+and is not available offline`.
+
 ## Unresolved
 
 - Studio plugin identity: which members a plugin reaches, and the denial a

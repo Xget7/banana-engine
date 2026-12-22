@@ -1,0 +1,14 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+none at once Playing Playing 0
+none PreAnimation=Cancelled/1 PreSimulation=Cancelled/1 PostSimulation=Cancelled/1 Heartbeat=Cancelled/1 PreAnimation=Cancelled/1 PreSimulation=Cancelled/1 PostSimulation=Cancelled/1 Heartbeat=Cancelled/1
+none settled Cancelled Completed old:Cancelled new:Completed
+play at once Playing Playing 0
+play PreAnimation=Cancelled/1 PreSimulation=Cancelled/1 PostSimulation=Cancelled/1 Heartbeat=Cancelled/1 PreAnimation=Cancelled/1 PreSimulation=Cancelled/1 PostSimulation=Cancelled/1 Heartbeat=Cancelled/1
+play settled Cancelled Completed old:Cancelled new:Completed
+cancel at once Cancelled Playing 1
+cancel PreAnimation=Cancelled/1 PreSimulation=Cancelled/1 PostSimulation=Cancelled/1 Heartbeat=Cancelled/1 PreAnimation=Cancelled/1 PreSimulation=Cancelled/1 PostSimulation=Cancelled/1 Heartbeat=Cancelled/1
+cancel settled Cancelled Completed old:Cancelled new:Completed
+stop new at once Playing Cancelled 1
+stop new PreAnimation=Cancelled/2 PreSimulation=Cancelled/2 PostSimulation=Cancelled/2 Heartbeat=Cancelled/2 PreAnimation=Cancelled/2 PreSimulation=Cancelled/2 PostSimulation=Cancelled/2 Heartbeat=Cancelled/2
+stop new settled Cancelled Cancelled new:Cancelled old:Cancelled

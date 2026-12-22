@@ -1,0 +1,12 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+paused Enum.PlaybackState.Paused true
+frozen Enum.PlaybackState.Paused true
+resumed Enum.PlaybackState.Playing true
+Completed Enum.PlaybackState.Completed 1.0000
+finished Enum.PlaybackState.Completed 1.0000 only the rest true
+delayed Enum.PlaybackState.Delayed
+paused while delayed Enum.PlaybackState.Delayed 1.0000
+delay over true
+delayed Completed Enum.PlaybackState.Completed 0.0000
+delayed done Enum.PlaybackState.Completed 0.0000

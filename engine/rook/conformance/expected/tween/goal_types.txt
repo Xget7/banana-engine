@@ -1,0 +1,20 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+enum false TweenService:Create property named 'Material' cannot be tweened due to type mismatch (property is a 'int', but given type is 'token')
+enum name false TweenService:Create property named 'Material' cannot be tweened due to type mismatch (property is a 'int', but given type is 'string')
+other enum false TweenService:Create property named 'Material' cannot be tweened due to type mismatch (property is a 'int', but given type is 'token')
+string false TweenService:Create property named 'Name' on object 'Part' is not a data type that can be tweened
+wrong type false TweenService:Create property named 'Transparency' cannot be tweened due to type mismatch (property is a 'float', but given type is 'Vector3')
+unknown false TweenService:Create no property named 'Missing' for object 'Part'
+list false Unable to cast Array to Dictionary
+read only false TweenService:Create property named 'Mass' on object 'Part' is read only
+empty true Tween
+no goals false Argument 3 missing or nil
+no info false Argument 2 missing or nil
+no instance false Argument 1 missing or nil
+enum linear rejected
+enum overshoot rejected
+boolean linear true > false before the end false follows eased value true started true
+boolean overshoot true > false before the end false follows eased value false started true
+integer 3 nearest true floor false truncate false ceil false
+integer -3 nearest true floor false truncate false ceil false

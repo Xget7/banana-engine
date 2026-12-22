@@ -416,6 +416,7 @@ export async function play(worker, result, report, query, user, place, addon = {
   // once this many steps have run, reports at `end`, and fails unless the script's lines say what it `needs`.
   const tests = {
     walk: {
+      says: 'POS',
       keys: [
         [0, 'KeyW', true],
         [120, 'KeyW', false],

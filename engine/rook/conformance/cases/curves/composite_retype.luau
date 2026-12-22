@@ -1,35 +1,25 @@
 local curve = Instance.new("CompositeValueCurve")
-curve.CurveType = Enum.CompositeValueCurveType.Vector3
-local first = curve:GetComponentCurves()
-first[1]:InsertKey(FloatCurveKey.new(0, 4))
-log("vector3", #first, first[1].Name, first[2].Name, first[3].Name, #curve:GetChildren())
+local made = {}
+for i, name in { "X", "Y", "Z" } do
+    local child = Instance.new("FloatCurve")
+    child.Name = name
+    child.Parent = curve
+    child:InsertKey(FloatCurveKey.new(0, i))
+    made[i] = child
+end
 
-curve.CurveType = Enum.CompositeValueCurveType.Vector2
-local second = curve:GetComponentCurves()
-log(
-    "vector2",
-    #second,
-    second[1].Name,
-    second[2].Name,
-    tostring(second[1] == first[1]),
-    tostring(second[2] == first[2]),
-    #curve:GetChildren()
-)
+local function state(tag, item)
+    curve.CurveType = item
+    local components = curve:GetComponentCurves()
+    local value = curve:GetValueAtTime(0)
+    log(tag, #components, #curve:GetChildren(), typeof(value), tostring(value))
+    for i, child in components do
+        log(tag, i, child.Name, tostring(table.find(made, child)))
+    end
+end
 
-curve.CurveType = Enum.CompositeValueCurveType.ColorRGB
-local third = curve:GetComponentCurves()
-log("color", #third, third[1].Name, third[2].Name, third[3].Name, #curve:GetChildren())
-log("color sample", typeof(curve:GetValueAtTime(0)), tostring(curve:GetValueAtTime(0)))
-
-curve.CurveType = Enum.CompositeValueCurveType.Vector3
-local back = curve:GetComponentCurves()
-log(
-    "back",
-    #back,
-    back[1].Name,
-    back[2].Name,
-    back[3].Name,
-    tostring(back[1] == first[1]),
-    tostring(back[1]:GetValueAtTime(0))
-)
+state("vector3", Enum.CompositeValueCurveType.Vector3)
+state("vector2", Enum.CompositeValueCurveType.Vector2)
+state("color", Enum.CompositeValueCurveType.ColorRGB)
+state("back", Enum.CompositeValueCurveType.Vector3)
 curve:Destroy()

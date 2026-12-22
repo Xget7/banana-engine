@@ -1,0 +1,20 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+control true true
+control settled {0, 70}, {0, 80} Canceled
+bezier false GuiObject:TweenPosition does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier
+bezier settled {0, 30}, {0, 40} Completed
+spring false GuiObject:TweenPosition does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier
+spring settled {0, 30}, {0, 40} Completed
+bad style false Unable to cast string to EasingStyle
+bad style settled {0, 30}, {0, 40} Completed
+number goal false Unable to cast double to UDim2
+number goal settled {0, 30}, {0, 40} Completed
+no goal false Argument 1 missing or nil
+no goal settled {0, 30}, {0, 40} Completed
+vector goal false Unable to cast Vector2 to UDim2
+vector goal settled {0, 30}, {0, 40} Completed
+size over position false true
+size over position settled false true {0, 70}, {0, 80} position:Completed,size:Completed
+size over position true true
+size over position settled true true {0, 70}, {0, 80} position:Completed,size:Completed

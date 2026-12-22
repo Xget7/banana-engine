@@ -1,22 +1,23 @@
--- studio 0.743.0.7431133
--- signals: deferred
-source sans 24 107, 24 true
-legacy 48 359, 72 true
-legacy 13 41, 19 true
-ten H 520, 100 true
+-- studio 0.751.0.7511598
+-- viewport: 797 661 2
+-- signals: immediate
+source sans 24 104, 24 true
+legacy 48 347, 72 true
+legacy 13 40, 20 true
+ten H 522, 100 true
 empty 0, 36 true
-trailing spaces 45, 36 true
+trailing spaces 44, 36 true
 two lines 22, 72 true
-trailing newline 22, 72 true
+trailing newline 21, 72 true
 line height 22, 90 true
 unwrapped 36 false
 split word 180 false
-scaled 43, 50 true
-scaled to 100 85, 100 true
-rich size 58, 60 true
-rich escapes 104, 36 true
+scaled 42, 50 true
+scaled to 100 83, 100 true
+rich size 57, 60 true
+rich escapes 102, 36 true
 content text Hi & you
-automatic 107, 24
+automatic 104, 24
 font face Font { Family = rbxasset://fonts/families/SourceSansPro.json, Weight = Bold, Style = Normal }
 font Enum.Font.ArialBold
 other font Enum.Font.Unknown

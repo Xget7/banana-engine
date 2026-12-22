@@ -1,0 +1,6 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+returning Enum.PlaybackState.Playing reached the goal true true
+paused in reverse Enum.PlaybackState.Paused true
+Completed Enum.PlaybackState.Completed 0.0000
+returned Enum.PlaybackState.Completed true 0.0000

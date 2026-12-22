@@ -10,7 +10,14 @@ checked against it.
   them at the end.
 - `expected/<group>/<name>.txt`: the output recorded in Roblox Studio. The
   first lines give the Studio version and whether the place used Immediate
-  or Deferred signals; Rook runs the case in the same mode.
+  or Deferred signals.
+  Rook runs the case in the same mode.
+  An optional second line `-- viewport: WIDTH HEIGHT DENSITY` records the
+  client viewport in logical pixels and the display scale.
+  Older captures
+  use 800 by 600 at 1x.
+  The 0.751 gui/text recording used 797 by 661
+  on a built-in 2x display, with the scale measured by CoreGraphics.
 - A case with a `--! client input ...` line runs on the playtest client (a
   client DataModel in Rook), with the mouse and keyboard steps it lists
   played 0.2 s apart while it runs: `x,y` moves the mouse there (GUI
@@ -18,6 +25,8 @@ checked against it.
   and release button 1 or 2, `wheelup` and `wheeldown` turn the wheel a
   notch, `key:Return` presses a key, `text:abc` types text and `wait`
   does nothing for a step. A bare `--! client` line plays nothing.
+- A client case starts one frame after its player's character is in the
+  Workspace, as in a Studio playtest, and fails if none arrives.
 - A server case with a `--! player` line needs the player a Studio playtest
   has: Rook joins one before it runs. Studio
   eases each move over a few events and Rook sends one, and Studio's MCP
@@ -63,6 +72,17 @@ saying it is not a Studio baseline.
 Compare it with a later Studio
 recording; never copy it into `expected/`.
 
+Observed client cases run at 800 by 600 at 1x.
+With `--captured-display` they run at the display the folder's `display.txt` records, in one line written like an expectation's:
+
+```
+-- viewport: 797 661 2
+```
+
+Write the file from what the capture measured.
+A trace can print the viewport, but no script API gives the density, so read that from the display Studio was on.
+The run stops when the file is missing or incomplete.
+
 ## Coverage notes
 
 Each expectation is recorded in one signal mode, named in its header. New
@@ -94,7 +114,7 @@ native executable digest and both Studio manifest digests.
 Its stdout includes
 ordered differences where the native runner detects them.
 The comparison is
-exact after the fixture's rounding and native trailing-whitespace normalization.
+exact after the fixture's rounding, including spaces at the end of a row.
 A failed capture, missing case, changed recording or reload mismatch fails the
 workflow.
 Each new run needs fresh output directories.

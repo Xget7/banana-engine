@@ -1,0 +1,7 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+GetValue Bezier ok false
+TweenInfo.new Bezier ok false
+GetValue Spring ok false
+TweenInfo.new Spring ok false
+Linear Enum.EasingStyle.Linear 0.5

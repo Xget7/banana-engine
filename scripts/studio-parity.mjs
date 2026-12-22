@@ -75,8 +75,7 @@ function finish(root, cases, provenance) {
     runtime: 'Roblox Studio',
     ...provenance,
     capturedAt: new Date().toISOString(),
-    tolerance:
-      'Exact ordered log lines after native trailing-whitespace normalization and fixture rounding',
+    tolerance: 'Exact ordered log lines after fixture rounding',
     cases,
   });
 }

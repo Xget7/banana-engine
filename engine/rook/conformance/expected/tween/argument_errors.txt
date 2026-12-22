@@ -1,0 +1,27 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+value true 0.75
+value names true 0.75
+value numbers true 0.75
+value numeric string true 0.75
+value no alpha false Argument 1 missing or nil
+value table alpha false Unable to cast Array to float
+value no style false Argument 2 missing or nil
+value no direction false Argument 3 missing or nil
+value bad name false Unable to cast string to EasingStyle
+value bad number false Unable to cast double to EasingStyle
+value other enum false Unable to cast EasingDirection to EasingStyle
+value Bezier false TweenService:GetValue does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier
+value Spring false TweenService:GetValue does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier
+info names false TweenInfo.new second argument expects Enum.EasingStyle input
+info numbers true 1 Sine In 0 false 0
+info bad name false TweenInfo.new second argument expects Enum.EasingStyle input
+info other enum false TweenInfo.new second argument expects Enum.EasingStyle input
+info bad direction false TweenInfo.new third argument expects Enum.EasingDirection input
+info fraction repeat true 1 Quad Out 1 false 0
+info number reverses false TweenInfo.new fifth arg should be a boolean for Reverses.
+info negative time true -1 Quad Out 0 false 0
+info negative delay true 1 Quad Out 0 false -1
+info string time false TweenInfo.new first argument expects a number for time.
+info Bezier false TweenInfo.new does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier
+info Spring false TweenInfo.new does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier

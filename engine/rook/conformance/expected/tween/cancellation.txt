@@ -1,0 +1,10 @@
+-- studio 0.751.0.7511598
+-- signals: immediate
+cancelled Enum.PlaybackState.Cancelled true
+frozen Enum.PlaybackState.Cancelled Cancelled true
+replay Enum.PlaybackState.Playing true
+replayed Enum.PlaybackState.Completed Completed 1.0000 whole duration true
+cancel completed Enum.PlaybackState.Cancelled Cancelled 1.0000
+delayed Enum.PlaybackState.Delayed
+delayed Completed Enum.PlaybackState.Cancelled 1.0000
+delayed frozen Enum.PlaybackState.Cancelled 1.0000

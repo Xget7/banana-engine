@@ -7,7 +7,12 @@ local sibling = Instance.new("TextLabel", screen)
 sibling.Name = "Heading"
 local hits = screen:QueryDescendants("Frame > TextLabel#Heading[$Rank = 2]")
 assert(#hits == 1 and hits[1] == title, "selector included the wrong branch")
-assert(#screen:QueryDescendants("TextLabel, #Heading") == 2)
+local combined = screen:QueryDescendants("TextLabel, #Heading")
+local counts = {}
+for _, item in ipairs(combined) do
+  counts[item] = (counts[item] or 0) + 1
+end
+assert(#combined == 4 and counts[title] == 2 and counts[sibling] == 2)
 assert(not pcall(function()
   screen:QueryDescendants("Frame[")
 end))

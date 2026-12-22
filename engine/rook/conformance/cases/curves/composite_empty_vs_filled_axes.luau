@@ -1,24 +1,28 @@
 local curve = Instance.new("CompositeValueCurve")
 curve.CurveType = Enum.CompositeValueCurveType.Vector3
-local x, y, z = table.unpack(curve:GetComponentCurves())
+local axes = curve:GetComponentCurves()
+log("components", #axes)
 local function sample(tag)
     local value = curve:GetValueAtTime(1)
-    log(
-        tag,
-        string.format("%.4f,%.4f,%.4f", value.X, value.Y, value.Z),
-        tostring(x:GetValueAtTime(1)),
-        tostring(y:GetValueAtTime(1)),
-        tostring(z:GetValueAtTime(1))
-    )
+    log(tag, if value then string.format("%.4f,%.4f,%.4f", value.X, value.Y, value.Z) else "nil")
+    for _, axis in axes do
+        log(tag, axis.Name, tostring(axis:GetValueAtTime(1)))
+    end
+end
+local function fill(index, ...)
+    if axes[index] then
+        for _, key in { ... } do
+            axes[index]:InsertKey(key)
+        end
+    end
 end
 
+local mode = Enum.KeyInterpolationMode.Linear
 sample("empty")
-z:InsertKey(FloatCurveKey.new(0, 3, Enum.KeyInterpolationMode.Linear))
-z:InsertKey(FloatCurveKey.new(2, 7, Enum.KeyInterpolationMode.Linear))
+fill(3, FloatCurveKey.new(0, 3, mode), FloatCurveKey.new(2, 7, mode))
 sample("only z")
-x:InsertKey(FloatCurveKey.new(0, 1, Enum.KeyInterpolationMode.Linear))
-x:InsertKey(FloatCurveKey.new(2, 5, Enum.KeyInterpolationMode.Linear))
+fill(1, FloatCurveKey.new(0, 1, mode), FloatCurveKey.new(2, 5, mode))
 sample("x and z")
-y:InsertKey(FloatCurveKey.new(1, 9))
+fill(2, FloatCurveKey.new(1, 9))
 sample("all")
 curve:Destroy()

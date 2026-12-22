@@ -23,9 +23,11 @@ log(
     tostring(again[3] == children[3])
 )
 local x = children[1]
-x:InsertKey(FloatCurveKey.new(0, 2, Enum.KeyInterpolationMode.Linear))
-x:InsertKey(FloatCurveKey.new(2, 6, Enum.KeyInterpolationMode.Linear))
-log("x sample", string.format("%.4f", x:GetValueAtTime(1)))
+if x then
+    x:InsertKey(FloatCurveKey.new(0, 2, Enum.KeyInterpolationMode.Linear))
+    x:InsertKey(FloatCurveKey.new(2, 6, Enum.KeyInterpolationMode.Linear))
+end
+log("x sample", if x then string.format("%.4f", x:GetValueAtTime(1)) else "nil")
 log("composite sample", show(curve:GetValueAtTime(1)))
 local ok, err = pcall(function()
     return curve:GetValueAtTime("invalid")
