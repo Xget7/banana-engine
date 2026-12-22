@@ -356,7 +356,7 @@ try {
     await read("el('input').hidden && !el('textarea').hidden && !el('.idea-close, .idea-new')"),
   );
   assert(await read("!el('.example-toggle, .example-scene, .chat-history')"));
-  assert.equal(await read("el('.chat-plus, .add-menu')"), null);
+  assert.equal(await read("el('.add-menu')"), null);
   assert(await read("!el('.lift') || el('.lift').disabled"));
   assert(await read("el('.chat-avatar').getBoundingClientRect().width<=32"));
   await tab.keep('ba61-idea');

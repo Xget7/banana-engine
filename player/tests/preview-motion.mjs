@@ -10,8 +10,9 @@ function watch() {
       const stage = {
         logs: [],
         frames: [],
-        start: (source) => {
+        start: (source, cast) => {
           stage.active = true;
+          if (cast) this.postMessage({ script: cast, server: true });
           this.postMessage({ script: source, server: false });
         },
       };
@@ -32,7 +33,16 @@ function watch() {
 }
 
 const output = fileURLToPath(new URL('../../out/visuals/', import.meta.url));
-async function render({ source, name, warmup = 0, frames }) {
+export async function render({
+  source,
+  cast,
+  name,
+  warmup = 0,
+  frames,
+  width = 640,
+  height = 480,
+  patience = 30000,
+}) {
   const tab = await openTab({
     query: 'play&bake&nativeResolution&overlap=off',
     early: [`(${watch})()`],
@@ -45,19 +55,19 @@ async function render({ source, name, warmup = 0, frames }) {
   });
   try {
     await tab.send('Emulation.setDeviceMetricsOverride', {
-      width: 640,
-      height: 480,
+      width,
+      height,
       deviceScaleFactor: 1,
       mobile: false,
     });
     await tab.playable();
     await tab.read(
-      `stage.count=${frames}; stage.warmup=${warmup}; stage.start(${JSON.stringify(source)})`,
+      `stage.count=${frames}; stage.warmup=${warmup}; stage.start(${JSON.stringify(source)}, ${JSON.stringify(cast)})`,
     );
     await tab.until(
       'stage.frames.length === stage.count || rookLoad.error || stage.logs.some(line=>line.includes("client Error"))',
       name,
-      30000,
+      patience,
     );
     const logs = await tab.read('stage.logs');
     console.log(name, logs);
@@ -136,7 +146,12 @@ export async function capture(clips) {
 
 if (import.meta.main) {
   const stage = readFileSync(new URL('./preview-motion/stage.luau', import.meta.url), 'utf8');
-  const clips = { wave: [54, 12], run: [57, 0], jump: [51, 23], dance: [65, 13] };
+  const clips = {
+    wave: [54, 12],
+    run: [57, 0],
+    jump: [51, 23],
+    dance: [65, 13],
+  };
   await capture(
     Object.entries(clips).map(([name, [frames, poster]]) => ({
       poster,

@@ -370,7 +370,17 @@ try {
     if (width <= 920) await click('[data-do=toggle]');
   }
   await click('.idea-picker');
-  await until("el('.idea-picker').ariaExpanded==='true'", 'starter ideas on a narrow screen');
+  await until("!!el('.add-menu')", 'add menu on a narrow screen');
+  await wait(300);
+  assert(
+    await read(`[...el('.add-menu').children].every(item=>{
+      const r=item.getBoundingClientRect();
+      return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=el('form').getBoundingClientRect().top
+    })`),
+  );
+  await tab.keep('add-menu-narrow');
+  await click('.add-menu button:nth-child(3)');
+  await until("!!el('.starters')", 'starter ideas on a narrow screen');
   await wait(300);
   assert(
     await read(`[...el('.starters').children].every(item=>{

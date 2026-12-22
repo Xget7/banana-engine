@@ -8,10 +8,18 @@ function clarification(item) {
   return text(item.question) && list(item.options, text);
 }
 
+const photo = ({ url, width, height }) => /^\/(?![/\\])/.test(url) && width > 0 && height > 0;
+export const validReview = ({ title, steps, photos, center }) =>
+  (title === undefined || text(title)) &&
+  (steps === undefined || list(steps, text)) &&
+  (photos === undefined || list(photos, photo)) &&
+  (center === undefined || (center?.length === 3 && center.every(Number.isFinite)));
+
 export function validHud(hud) {
   const pending = hud?.omnibox?.pendingClarification;
   return (
     text(hud?.omnibox?.placeholder) &&
+    (hud.model === undefined || (text(hud.model.id) && text(hud.model.label))) &&
     list(
       hud.robots,
       ({ role, label, status }) => text(role) && text(label) && statuses.includes(status),

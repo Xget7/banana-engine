@@ -9,6 +9,7 @@
 | [Design](clearview.md#design) | Game decisions | Inline edit and progression preview | Save, Cancel and Undo |
 | Job | Job name and state | Robots grouped by task | Job menu |
 | Robot | Role portrait and task state | Goal and open questions | Open card, Check logs and Teleport |
+| Robot in the world | Outfit and action | Route pads and repair lights | None |
 | Game toolbar | Freeze Game and Export | Place or brief download | Drag grip |
 | To-do board | One page heading and add action | Stage names and counts | Filters and view switch |
 | Task card | Title | Owner and steps | Queued state and action menu |
@@ -23,7 +24,9 @@ Keep the upper-right game toolbar and command bar independently movable.
 Preserve the command bar position through immersive mode and reset it on reload.
 
 Attach the workspace to the left edge for the full viewport height.
-Give each robot role a distinct portrait.
+Give each robot role a distinct portrait, rendered from the same outfit it wears in the world.
+List a robot only while it works, waits for an answer or holds a review.
+Give working, repairing, asking and ready for review their own color in the list and over the robot.
 Keep the profile in the footer.
 Use smaller text for the profile and status than for the robot’s name.
 Fold it at 920 px and below.
@@ -46,12 +49,16 @@ Keep the first game title and chat action together below the illustration.
 The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
 When sending fails, keep the draft editable below the alert.
+The **+** button opens **Point and Prompt**, **Many**, **Suggestions** and **Attach images**, with or without a draft.
+Many and Attach images stay disabled until the control adapter accepts several objects and images.
 Use **Visuals** to insert a reference into the prompt.
 Ask for a screen in the same prompt, and the router sends it to the UI agent.
 **Revise** in the sidebar opens the same prompt for the selected screen.
 A tag beside **Visuals** shows the screen, object or pointing mode in use and clears it.
 Keep one prompt in the editor.
-The sidebar lists screens and builds for review and never asks for text about a new one.
+The sidebar opens a robot's review and never asks for text about a new one.
+Keep one Accept, Edit and Reject, on the robot's card, and one Undo, in the sidebar.
+Keep all four out of the chat.
 Keep **To-do** and **Import 3D** in the sidebar.
 Reserve chat for prompts, interview questions and the conversation.
 Keep this tab’s conversation directly above the prompt, at the same width.
@@ -73,6 +80,26 @@ Show early answers as read-only text and make settled decisions editable in plac
 Update **Progression** as the creator types, before **Save** or **Cancel**.
 Show the sales needed for the first purchase only when the sketch establishes the starting balance, reward per sale and price.
 Offer a return to chat and a way to open the selected decision as an unsaved **To-do** task.
+
+## Robots in the world
+
+A robot arrives when its task starts, acts out its trade around its own station and leaves once the creator decides on its work.
+The interviewer arrives as soon as a message is sent and leaves when a specialist starts.
+A queued or idle robot stays out of the scene.
+The first pad turns green on arrival and the work pad stays blue until the task's own check passes.
+Each repair adds an orange light above the station.
+The loop between props shows activity and never claims completion.
+A passed task carries its result through the gate to the podium, and a failed one slumps before it leaves.
+The [task states](../../player/interview/runtime/crew.js) come from the coordinator, so nothing on the route is estimated.
+
+A robot with finished work waits beside it under a small pill with its face and a tick.
+Hovering the robot or its pill opens the review card above its head, at one size from any distance.
+Leaving the card outlines it for 600 ms before it folds.
+When the robot is out of view, its pill waits at the edge of the scene.
+Jev, the orchestrator, holds any review without a specialist and shows how many it holds.
+
+Lay the route on the clearest ground ahead of the creator.
+Robots never collide, block a pick or change the exported place.
 
 ## Color and focus
 

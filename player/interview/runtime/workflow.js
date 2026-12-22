@@ -1,4 +1,4 @@
-import { validHud } from '../service/omnibox.js';
+import { validHud, validReview } from '../service/omnibox.js';
 import { command, post } from '../service/turn.js';
 
 const jobStates = ['running', 'ready', 'review', 'accepted', 'cancelled', 'blocked'];
@@ -80,7 +80,7 @@ export async function live() {
       (list) => Array.isArray(list) && list.every(({ job, label }) => text(job) && text(label)),
     ) &&
     body.units.every(({ id }) => text(id)) &&
-    body.reviews.every(({ approval }) => text(approval));
+    body.reviews.every((review) => text(review.approval) && validReview(review));
   if (!valid) throw Error('Invalid live work');
   return { ...body, hud: validHud(body.hud) ? body.hud : undefined };
 }

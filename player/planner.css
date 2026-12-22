@@ -10,6 +10,10 @@
   --dim: #ffffffbf;
   --accent: var(--primary);
   --complete: #ebebec;
+  --state-work: #6cb4ff;
+  --state-repair: #ffd60a;
+  --state-asks: #ff9f43;
+  --state-review: #4ade80;
   --surface: var(--graphite);
   --shadow: var(--panel-shadow);
   position: fixed;
@@ -361,34 +365,8 @@
   height: 25px;
   display: inline-block;
   flex: none;
-  overflow: hidden;
-}
-#planner .robot img {
-  display: block;
-  width: 200%;
-  height: 200%;
-}
-#planner .robot[data-role="models"] img {
-  transform: translateX(-50%);
-}
-#planner .robot[data-role="gameplay"] img {
-  transform: translateY(-50%);
-}
-#planner .robot[data-role="vfx"] img {
-  transform: translate(-50%, -50%);
-}
-#planner .robot-glyph {
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: #ffffff1c;
-}
-#planner .robot-glyph svg {
-  width: 15px;
-  height: 15px;
-}
-#planner .chat-author .robot-glyph {
-  background: none;
+  border-radius: 7px;
+  background: url("robot-faces.webp") calc(var(--face) * 10%) 0 / 1100% 100%;
 }
 #planner .team {
   display: grid;
@@ -397,14 +375,22 @@
   padding: 0;
   list-style: none;
 }
-#planner .team li {
+#planner .team li > * {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 12px;
+  width: 100%;
   padding: 6px;
+  border-radius: 10px;
+  text-align: left;
 }
-#planner .team li > span:last-child {
+#planner .team li > * > span:last-child {
   min-width: 0;
+}
+#planner .team time {
+  margin-left: 6px;
+  color: var(--dim);
 }
 #planner .team b {
   display: block;
@@ -423,14 +409,17 @@
   margin-right: 8px;
   background: currentColor;
 }
-#planner .team span[data-state="working"] {
-  color: var(--accent);
+#planner .team span[data-state="work"] {
+  color: var(--state-work);
 }
-#planner .team span[data-state="waiting"] {
-  color: #ffba00;
+#planner .team span[data-state="repair"] {
+  color: var(--state-repair);
 }
-#planner .team li[data-state="stub"] {
-  opacity: 0.55;
+#planner .team span[data-state="asks"] {
+  color: var(--state-asks);
+}
+#planner .team span[data-state="review"] {
+  color: var(--state-review);
 }
 #planner .team .team-goal {
   display: block;
@@ -1491,7 +1480,7 @@ canvas.pointing {
   #planner
     :is(
       .worker [data-state="running"],
-      .team span[data-state="working"],
+      .team span:is([data-state="work"], [data-state="repair"]),
       .interview-state
     )::before {
     animation: robot-online 2.4s ease-out infinite;

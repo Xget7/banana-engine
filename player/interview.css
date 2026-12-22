@@ -415,6 +415,48 @@
   height: 14px;
   color: var(--dim);
 }
+#planner .idea-picker:disabled {
+  opacity: 0.45;
+}
+#planner .add-menu {
+  right: auto;
+  width: min(290px, 100%);
+  gap: 0;
+  padding: 4px;
+}
+#planner .chat-drag .add-menu button {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  align-items: center;
+  column-gap: 12px;
+  width: 100%;
+  height: auto;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: none;
+  box-shadow: none;
+  color: white;
+  text-align: left;
+}
+#planner .chat-drag .add-menu button:enabled:is(:hover, :focus-visible) {
+  background: #ffffff14;
+}
+#planner .add-menu button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+#planner .add-menu svg {
+  grid-row: span 2;
+  width: 18px;
+  height: 18px;
+}
+#planner .add-menu strong {
+  font: var(--type-label);
+}
+#planner .chat-drag .add-menu span {
+  color: var(--dim);
+  font: var(--type-meta);
+}
 #planner .starters {
   display: flex;
   justify-content: center;
@@ -898,6 +940,186 @@
 #planner .idea-choices button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+#planner .review-card {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  max-height: min(320px, 44dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#planner .review-card ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font: var(--type-body);
+}
+#planner .review-card li {
+  display: flex;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  counter-increment: step;
+}
+#planner .review-card li::before {
+  content: counter(step);
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff1f;
+  font: var(--type-tag);
+  display: grid;
+  place-items: center;
+}
+#planner .review-card p {
+  margin: 0;
+  color: var(--dim);
+  font: var(--type-meta);
+}
+#planner .review-photos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+#planner .review-photos button {
+  padding: 0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+#planner .review-photos img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+#planner .review-photo {
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  overflow: hidden;
+}
+#planner .review-photo button {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+}
+#planner .review-photo img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 88vw;
+  max-height: 84dvh;
+}
+#planner .review-photo::backdrop {
+  background: #000a;
+}
+#planner .standing {
+  --half: 128px;
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  translate: calc(
+      clamp(var(--left, 0px) + var(--half), var(--x, 50vw), var(--right, 100vw) - var(--half)) -
+      50%
+    )
+    max(min(var(--y, 96px), 100dvh - 190px) - 100%, 8px);
+}
+#planner .standing[data-open="false"] {
+  --half: 36px;
+}
+#planner .standing-pill,
+#planner .standing-card {
+  border: 1px solid var(--glass-edge);
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--panel-shadow);
+}
+#planner .standing-pill {
+  gap: 4px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 99px;
+}
+#planner .standing-pill:hover {
+  background: var(--graphite);
+}
+#planner .standing-pill svg {
+  color: var(--state-review);
+}
+#planner .standing-pill .robot {
+  width: 20px;
+  height: 20px;
+}
+#planner .standing-card {
+  width: 240px;
+  padding: 10px;
+  border-radius: 12px;
+  transform-origin: bottom;
+  animation: standing-open 0.16s ease-out;
+}
+#planner .standing[data-leaving="true"] .standing-card {
+  outline: 2px solid white;
+}
+#planner .standing header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+#planner .standing header b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#planner .standing header button {
+  flex: none;
+  padding: 2px;
+}
+#planner .standing .idea-choices {
+  padding: 2px 0 0;
+}
+#planner .standing .idea-choices button {
+  flex: 1;
+}
+@keyframes standing-open {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #planner .standing-card {
+    animation: none;
+  }
+}
+#planner .chat-model {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--dim);
+  font: var(--type-meta);
+  text-transform: none;
+}
+#planner .chat-model b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: white;
+}
+#planner .chat-model > span {
+  text-transform: capitalize;
+}
+#planner .chat-drag .chat-model + .chat-grip {
+  margin-left: 0;
 }
 #planner .idea-queue li {
   display: flex;

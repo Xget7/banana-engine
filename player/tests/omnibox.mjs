@@ -39,8 +39,9 @@ const host = `
     ['ui','UI Specialist'],['vfx','VFX Specialist'],['sfx','SFX Specialist'],['animation','Animation Specialist'],
     ['testing','Blind Playtester']];
   const stubs=['animation','map','sfx','testing'];
-  window.host={revision:3,undo:undefined,reviews:[],units:[],todo:[],active:{},pending:undefined};
+  window.host={revision:3,undo:undefined,jobs:[],reviews:[],units:[],todo:[],active:{},pending:undefined};
   const hud=()=>({
+    model:{id:'model-1',label:'Model One',effort:'low'},
     robots:order.map(([role,label])=>({role,label,
       status:host.active[role]?'working':stubs.includes(role)?'stub':'ready',
       ...(host.active[role]&&{activeTaskGoal:host.active[role]})})),
@@ -50,7 +51,7 @@ const host = `
   });
   const deferred=(role,goal)=>({role,label:order.find(([name])=>name===role)[1],goal,reason:'specialist_not_ready'});
   const preview=(request,builders,later=[])=>{
-    host.reviews=[...host.reviews,{job:request.id,label:request.message,approval:'digest'}];
+    host.reviews=[...host.reviews,{job:request.id,label:request.message,approval:'digest',...host.extra}];
     host.todo=[...host.todo,...later.map(item=>({kind:'capability',...item}))];
     return {kind:'preview',topology:'feature',builders,deferred:later,job:request.id,approval:'digest',verdict:'pass'};
   };
@@ -88,7 +89,7 @@ const host = `
     if(request.action==='live') { lives++; return Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,units:host.units,hud:hud()}); }
     if(request.action==='model')return new Response(${JSON.stringify(model)});
     requests.push(request);
-    if(request.action==='status')return Response.json({jobs:[]});
+    if(request.action==='status')return Response.json({jobs:host.jobs});
     if(request.action==='approve'){
       const review=host.reviews.find(({job})=>job===request.job);
       host.reviews=host.reviews.filter(item=>item!==review);
@@ -123,6 +124,8 @@ const host = `
         for(const line of data.logs||[]){
           const match=line.match(/^client Output AIM (.+)$/);
           if(match) window.aim=JSON.parse(match[1]);
+          const crew=line.match(/^client Output CREW (.*)$/);
+          if(crew) window.crew=crew[1];
         }
       });
     }
@@ -130,7 +133,8 @@ const host = `
   };
   window.el=selector=>document.querySelector('#planner '+selector);
   window.els=selector=>[...document.querySelectorAll('#planner '+selector)];
-  window.press=name=>els('.idea-card button').find(button=>button.innerText===name).click();
+  window.press=name=>els(':is(.idea-card,.standing) button').find(button=>button.innerText===name).click();
+  window.controls=name=>els('button').filter(button=>button.innerText.trim()===name).length;
   window.rows=()=>els('.chat-turn:last-child > *').slice(1).map(row=>row.querySelector('p').innerText);
 `;
 
@@ -148,6 +152,17 @@ try {
   const { read, until, send } = tab;
   const click = (selector) => read(`el(${JSON.stringify(selector)}).click()`);
   const press = (name) => read(`press(${JSON.stringify(name)})`);
+  const decide = async (name) => {
+    await until("!!el('.standing')", 'a robot holds the review');
+    if (await read("!!el('.standing-pill')")) await click('.standing-pill');
+    await until("!!el('.standing-card')", 'open review');
+    assert.deepEqual(
+      await read("['Accept','Approve','Reject','Discard'].map(name=>controls(name))"),
+      [1, 0, 1, 0],
+      'one place to decide',
+    );
+    await press(name);
+  };
   const say = async (text) => {
     await read("el('.prompt textarea').select()");
     await send('Input.insertText', { text });
@@ -162,17 +177,45 @@ try {
   await until("!!el('.visuals')", 'one composer for every request');
   assert.deepEqual(
     await read("els('.chat-drag > button').map(button=>button.ariaLabel??button.innerText.trim())"),
-    ['Starter ideas', 'Visuals', 'Move interview'],
+    ['Add', 'Visuals', 'Move interview'],
   );
   const shine = await read(
     "(({ animationName, pointerEvents }) => [animationName, pointerEvents])(getComputedStyle(el('.visuals'), '::after'))",
   );
   assert.deepEqual(shine, ['visuals-shine', 'none']);
   assert.equal(await read("el('.prompt textarea').placeholder"), 'Ask Banana anything');
-  assert.equal(await read("el('.worker-toggle span').innerText"), '7');
+  assert.equal(await read("el('.worker-toggle span').innerText"), '');
+  assert.equal(await read("el('.chat-model').innerText.replace(/\\s+/g,' ')"), 'Model One Low');
   assert.deepEqual(await team(), []);
   assert.equal(await read("el('aside .tickets').innerText.trim()"), 'To-do');
   assert.equal(await read("el('.builds, .roster, [data-do=builds], [data-kind]')"), null);
+
+  await click('.idea-picker');
+  await until("!!el('.add-menu')", 'add menu');
+  assert.deepEqual(
+    await read(
+      "els('.add-menu button').map(row=>[row.querySelector('strong').innerText,row.disabled])",
+    ),
+    [
+      ['Point and Prompt', false],
+      ['Many', true],
+      ['Suggestions', false],
+      ['Attach images', true],
+    ],
+  );
+  assert.equal(await read("document.activeElement===el('.add-menu button')"), true);
+  await wait(300);
+  await tab.keep('add-menu');
+  await click('.add-menu button');
+  await until("el('.chat-tag')?.innerText.trim()==='Point'", 'the menu starts pointing');
+  assert.equal(await read("el('.add-menu')"), null);
+  await click('.chat-tag');
+  await until("!el('.chat-tag')", 'pointing stops');
+  await click('.idea-picker');
+  await click('.add-menu button:nth-child(3)');
+  await until("els('.starters button').length===3", 'suggestions');
+  await click('.idea-picker');
+  await until("!el('.starters, .add-menu')", 'the same button closes suggestions');
 
   await click('.visuals');
   assert.equal(await read("el('.visuals').ariaPressed"), 'true');
@@ -184,6 +227,7 @@ try {
     chip: 'visuals',
   });
   assert.equal(await read("el('.visuals').ariaPressed"), 'false', 'a chip covers one message');
+  assert.equal(await read("el('.team li')?.dataset.step"), 'greet', 'a robot answers at once');
   await until("el('.team li')?.dataset.role==='vfx'", 'the working robot, without an event');
   assert.match((await team())[0][2], /VFX Specialist\s+Working\s+Sparkle around the gem/);
   assert.equal(await read("el('form').dataset.interview"), 'thinking');
@@ -191,12 +235,10 @@ try {
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
   await tab.keep('omnibox-working');
   await read('finish()');
-  await until(
-    "el('.save-goal')?.offsetHeight>0 && els('.idea-card .save-goal').length===1",
-    'review',
-  );
-  assert.equal(await heading(), 'Make a gem that chimes');
-  assert.deepEqual(await team(), []);
+  await until("el('.standing-pill')?.offsetHeight>0", 'review');
+  assert.equal(await read("!el('form .review-card, form .save-goal')"), true, 'not in the chat');
+  await until("el('.team li')?.dataset.role==='planner'", 'Jev carries it');
+  assert.match((await team())[0][2], /Jev\s+Ready for review\s+Make a gem that chimes/);
   assert.equal(await read("el('.idea-queue').innerText.trim()"), 'Queued SFX Specialist');
   assert.deepEqual(await read('rows()'), [
     'Ready to review Make a gem that chimes',
@@ -206,18 +248,19 @@ try {
   await wait(300);
   await tab.keep('omnibox-review');
 
-  await press('Approve');
-  await until("els('.idea-choices button').some(button=>button.innerText==='Undo')", 'approved');
+  await decide('Accept');
+  await until("controls('Undo')>0", 'approved');
   assert.equal((await last()).action, 'approve');
-  assert.equal((await read('rows()'))[0], 'Accepted Make a gem that chimes');
-  await press('Undo');
+  await until("rows()[0]==='Accepted Make a gem that chimes'", 'accepted');
+  assert.equal(await read("controls('Undo')"), 1, 'one Undo');
+  await read("els('.live-work button').find(button=>button.innerText.trim()==='Undo').click()");
   await until("rows()[0].startsWith('Removed')", 'undone');
   assert.deepEqual(await last(), { action: 'undo', revision: 4 });
 
   await say('Coin counter');
   await until("rows()[0]==='Ready to review Coin counter'", 'interface');
   assert.equal((await last()).chip, null, 'the router finds the UI agent');
-  await press('Discard');
+  await decide('Reject');
   await until("rows()[0]==='Removed Coin counter'", 'discarded');
   assert.equal((await last()).action, 'cancel');
 
@@ -230,7 +273,7 @@ try {
   await press('Faster lava');
   await until("rows()[0]==='Ready to review Faster lava'", 'answered');
   assert.deepEqual(await last(), { action: 'omnibox', message: 'Faster lava', chip: null });
-  await press('Approve');
+  await decide('Accept');
   await until("!!el('.live-work [data-state=live]')", 'the unit is in the world', 20000);
 
   await read(
@@ -265,9 +308,8 @@ try {
       await send('Input.dispatchMouseEvent', { type, ...target, button: 'left', clickCount: 1 });
   }
   assert.equal(await read("els('.chat-turn').some(row=>row.offsetHeight>0)"), true);
-  await read('document.activeElement.blur()');
-  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'q', code: 'KeyQ' });
-  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'q', code: 'KeyQ' });
+  await click('.idea-picker');
+  await click('.add-menu button');
   await until("!els('.chat-turn').some(row=>row.offsetHeight>0)", 'the chat uncovers the scene');
   await pick(2, 'red');
   await until(
@@ -290,7 +332,7 @@ try {
     await read("el('.chat-turn:last-child .chat-target').innerText.trim()"),
     'At Post#2',
   );
-  await press('Discard');
+  await decide('Reject');
   await until("rows()[0].startsWith('Removed')", 'discarded');
 
   await say('Paint the post red');
@@ -307,7 +349,7 @@ try {
     chip: null,
     target: 'Workspace/B1a2b3c_Gate/Post',
   });
-  await press('Discard');
+  await decide('Reject');
   await until("rows()[0].startsWith('Removed')", 'discarded');
 
   await say('Play a chime');
@@ -347,6 +389,13 @@ try {
   assert.equal((await read('rows()'))[0], 'Collect gems before the lava rises.');
   assert.equal(await read("!!el('.design-link')"), true);
   assert.equal(await read("el('.prompt textarea').offsetHeight>0"), true, 'the composer stays');
+  await click('.idea-picker');
+  await click('.add-menu button:nth-child(3)');
+  await until("els('.starters button').length===3", 'ideas for the game that exists');
+  await click('.starters button');
+  await until("!el('.starters') && !el('.go').disabled", 'unsent suggestion');
+  assert.match(await read("el('.prompt textarea').value"), /second time in the air/);
+  assert.equal(await read("el('.idea-picker').offsetWidth>0"), true, 'the menu stays with a draft');
 
   await click('.visuals');
   await say('Break it');
@@ -369,16 +418,159 @@ try {
     "host.active.vfx===undefined && rows().includes('Stopped')",
     'a message can interrupt',
   );
+  await wait(500);
+  await read("host.reviews=[];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await until("!el('.team li')", 'nothing left to review');
 
   await click('.worker-toggle');
-  await until("els('.team li').length===10", 'every robot');
-  assert.deepEqual(
-    (await team()).filter(([, state]) => state === 'stub').map(([role]) => role),
-    ['map', 'sfx', 'animation', 'testing'],
-  );
+  await until("el('.worker-toggle').ariaExpanded==='true'", 'open robots');
+  assert.deepEqual(await team(), [], 'only working robots are listed');
+  assert.equal(await read("el('.interviewer').offsetHeight"), 0);
   await wait(300);
   await tab.keep('omnibox-robots');
   await click('.worker-toggle');
+
+  const report = (state, task, attempt = 1) =>
+    read(`{
+      host.jobs=[{id:'route',state:${JSON.stringify(state)},tasks:[
+        {id:'gate',role:'models',goal:'Build a gate',state:${JSON.stringify(task)},attempt:${attempt}}]}];
+      stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
+    }`);
+  const scene = async (expected) => {
+    for (let i = 0; i < 80; i++) {
+      await read(
+        `scene.postMessage({server:false,script:${JSON.stringify(`
+        local list = {}
+        for _, model in workspace.CityRobots:GetChildren() do
+          table.insert(list, model.Name .. " " .. tostring(model:GetAttribute("Step"))
+            .. " " .. tostring(model:GetAttribute("Attempt")) .. " " .. tostring(model:GetAttribute("Pose") ~= nil))
+        end
+        table.sort(list)
+        print("CREW " .. (list[1] and table.concat(list, ",") or "none"))
+      `)}})`,
+      );
+      await wait(250);
+      if ((await read('window.crew')) === expected) return;
+    }
+    assert.equal(await read('window.crew'), expected);
+  };
+  await scene('none');
+  await report('running', 'pending', 0);
+  await wait(500);
+  assert.deepEqual(await team(), [], 'a queued robot is not shown');
+  await scene('none');
+  const colours = new Set();
+  const colour = () =>
+    read("getComputedStyle(el('.team li[data-role=models] span[data-state]')).color");
+  for (const [task, attempt, step, label] of [
+    ['running', 1, 'work', 'Working'],
+    ['running', 2, 'work', 'Repairing'],
+    ['waiting', 2, 'asks', 'Needs you'],
+    ['running', 3, 'work', 'Repairing'],
+  ]) {
+    await report('running', task, attempt);
+    await until(
+      `el('.team li[data-role=models] span[data-state]')?.innerText.trim().startsWith(${JSON.stringify(label)})`,
+      label,
+    );
+    colours.add(await colour());
+    assert.equal(await read("el('.worker-toggle span').innerText"), '1');
+    await scene(`models ${step} ${attempt} true`);
+  }
+  await wait(2500);
+  await tab.keep('omnibox-route');
+  await report('review', 'verified', 3);
+  await until(
+    "el('.team li[data-role=models] span[data-state]')?.innerText==='Ready for review'",
+    'a finished robot waits for the creator',
+  );
+  colours.add(await colour());
+  assert.deepEqual(
+    [...colours],
+    ['rgb(108, 180, 255)', 'rgb(255, 214, 10)', 'rgb(255, 159, 67)', 'rgb(74, 222, 128)'],
+    'working, repairing, asking and review look different',
+  );
+  await scene('models review 3 true');
+
+  await report('accepted', 'verified', 3);
+  await until("!el('.team li')", 'an accepted robot leaves the list');
+  await scene('models done 3 true');
+  await scene('none');
+
+  await read(`
+    window.works=[];
+    document.addEventListener('banana-work',({detail})=>works.push(detail.reviews.length));
+    host.extra={title:'Try the gate',steps:['Walk up to the gate','Press E to open it'],
+      photos:[1,2,3].map(n=>({url:'/robots.png?'+n,width:640,height:360})),
+      elapsedMs:612000,costMicroUsd:710000,center:[0,0,-30]};`);
+  await read('host.active={};delete window.finish');
+  await say('Make a gem that chimes');
+  await until("typeof window.finish==='function'", 'request in flight');
+  await read('finish()');
+  await until("el('.standing-pill')?.offsetHeight>0", 'review');
+  await scene('planner review 1 true');
+  await wait(2500);
+  await tab.keep('omnibox-jev');
+  await click('.standing-pill');
+  await until("el('.review-card')?.offsetHeight>0", 'review card');
+  assert.equal(await read("el('.standing header b').innerText"), 'Try the gate');
+  assert.deepEqual(await read("els('.review-card li').map(({innerText})=>innerText)"), [
+    'Walk up to the gate',
+    'Press E to open it',
+  ]);
+  assert.equal(await read("el('.review-card p').innerText"), '10 min, $0.71');
+  assert.equal(await read('works.at(-1)>0'), true, 'the scene hears about the work');
+  await wait(300);
+  await tab.keep('omnibox-review-card');
+  await click('.review-photos button');
+  await until("el('.review-photo')?.open", 'larger photo');
+  await click('.review-photo button');
+  await until("!el('.review-photo')", 'photo closed');
+  await read(
+    "host.jobs=[{id:host.reviews.at(-1).job,state:'review',tasks:[{id:'gem',role:'vfx',goal:'Sparkle',state:'verified',attempt:1}]}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
+  await until(
+    "el('.team li[data-role=vfx] button')?.innerText.includes('Ready for review')",
+    'reviewable robot',
+  );
+  assert.equal(await read("el('.team li[data-role=vfx] .team-goal').innerText"), 'Try the gate');
+  await scene('vfx review 1 true');
+  await read("el('.standing-card .standing-turn').click()");
+  await until("el('.standing-pill')?.offsetHeight>0", 'a pill over the robot');
+  assert.equal(await read("els('.standing').length"), 1, 'the specialist takes it from Jev');
+  await read("el('.idea-heading button')?.click()");
+  await wait(2500);
+  await tab.keep('omnibox-robot-pill');
+  const middle = (selector, down = 0.5) =>
+    read(
+      `{const box=el(${JSON.stringify(selector)}).getBoundingClientRect();[box.left+box.width/2,box.top+box.height*${down}]}`,
+    );
+  const point = ([x, y]) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await point(await middle('.standing-pill', 1.8));
+  await until("el('.standing .review-card')?.offsetHeight>0", 'the robot opens its card');
+  await wait(300);
+  await tab.keep('omnibox-robot-card');
+  assert.equal(
+    await read(
+      "{const box=el('.standing').getBoundingClientRect();box.width===240&&box.left>=0&&box.top>=0&&box.bottom<=innerHeight}",
+    ),
+    true,
+    'card fits',
+  );
+  await point(await middle('.standing-card'));
+  await wait(900);
+  assert.equal(await read("!!el('.standing-card')"), true, 'the card stays under the pointer');
+  await point(await read('[innerWidth-20,120]'));
+  await until("el('.standing').dataset.leaving==='true'", 'outlined before it folds');
+  await until("!!el('.standing-pill')", 'folded');
+  await click('.team li[data-role=vfx] button');
+  await until("el('.standing .review-card')?.offsetHeight>0", 'the robot row opens its review');
+  await read('host.jobs=[]');
+  await decide('Reject');
+  await until("!host.reviews.some(({title})=>title)&&!el('.standing')", 'rejected');
+  await read("stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await until("!el('.team li')", 'rejected work sends the robot home');
+  await scene('none');
 
   const quiet = await read('lives');
   await wait(4500);
@@ -408,7 +600,7 @@ try {
   }
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS chips, picked object, robots, queue, question, pointing, approval, undo, brief, failure, stop and widths',
+    'PASS chips, picked object, robots, routes, queue, question, pointing, approval, undo, brief, failure, stop and widths',
   );
 } finally {
   await tab?.close();

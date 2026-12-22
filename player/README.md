@@ -59,6 +59,11 @@ The picker keeps the names searchable when a clip is missing.
 A still replaces the clip if the browser cannot play it.
 `CHECK_VISUALS=1 node player/tests/interview.mjs` checks playback and reduced motion with the complete set.
 
+`node player/tests/preview-robots.mjs journey` films three specialists on their routes into `out/robots/`.
+`hello` films the first reply and `review` a finished job waiting for the creator.
+`trouble`, `desk` and `later` film a failed task, the planning roles and the roles without a connected specialist.
+`portraits` renders `player/robot-faces.webp`, the sidebar and chat faces, and also needs cwebp.
+
 ## Local session
 
 Set `BANANA_ROBLOX_ID` in the Engine root’s ignored `.env` file to select a player on `/?play`.
@@ -107,7 +112,8 @@ Without it, the editor keeps the interview.
 
 | `hud` field | Editor surface |
 | --- | --- |
-| `robots` | Robots count and the state of each working or queued specialist |
+| `robots` | Each specialist at work or holding a review, in the sidebar and in the world, and their count |
+| `model` | Name and effort of the model in use, beside the send button |
 | `omnibox` | Placeholder and the open question, as choices or a pick in the 3D view |
 | `todo` | Queued work and open decisions on the To-do board |
 
@@ -172,7 +178,7 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
 | `node tests/sign-in.mjs` | Start screen, refused sign-in, identity, kept draft, hidden session and sign-out. `CITY_CONTROL` selects a real adapter with synthetic Roblox replies |
 | `node tests/interview.mjs` | First send, conversation, Visuals, reduced motion, local save, retry, cancellation and reload |
-| `node tests/omnibox.mjs` | Mocked host: chips, picked object, live robots, queue, questions, approval, undo, failure, stop and widths |
+| `node tests/omnibox.mjs` | Mocked host: chips, picked object, working robots and their routes, reviews held by robots, queue, questions, approval, undo, failure, stop and widths |
 | `node tests/camera.mjs` | Free camera, freeze state, input isolation and simulated task locations |
 | `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |
 | `node tests/placement.mjs` | Full-screen loader and picking with Point and Many |
