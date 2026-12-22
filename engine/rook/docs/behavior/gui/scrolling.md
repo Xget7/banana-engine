@@ -69,24 +69,11 @@ rounded in their inner halves) as `TopImage`, `MidImage` and
 
 ## Scroll velocity
 
-Not yet checked against Studio: written on 2026-12-18 from creator-docs
-ScrollingFrame:GetScrollVelocity and ResetScrollVelocity and Rook's
-tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/input-state`, probe `scroll_wheel`).
 
-`ScrollingFrame:GetScrollVelocity()` returns a `Vector2` in pixels per
-second: Rook reports the velocity of the wheel's eased scroll while the
-frame coasts to its target, with each axis following the direction its
-`CanvasPosition` moves (Inference: creator-docs only describe "current
-inertial scroll velocity" after input stops, such as a finger lift on
-touch).
-The measured easing leaves `e^(-25 t)` of the way after `t`
-seconds, so the speed is the remaining distance times 25 per second: one
-100-pixel notch starts at 2500 pixels/s and decays to zero when it lands
-(less than a pixel left).
-A frame that isn't coasting, including one
-whose script or bar drag moved `CanvasPosition`, returns `(0, 0)`.
-Touch flings aren't implemented, so wheel easing is the only coasting
-Rook has and the only source of nonzero velocity.
+`ScrollingFrame:GetScrollVelocity()` is `(0, 0)` while a wheel notch eases the canvas to its target, and after it lands (measured).
+The velocity is the inertia a touch fling leaves (creator-docs), and Rook has no touch flings, so it always reads zero.
+The easing itself still leaves `e^(-25 t)` of the way after `t` seconds.
 
 `ScrollingFrame:ResetScrollVelocity()` removes the frame's eased scroll
 in both axes, leaving `CanvasPosition` where it is now, so the frame

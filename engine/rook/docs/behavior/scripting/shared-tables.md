@@ -1,7 +1,8 @@
 # Shared tables
 
-Written from the local Creator Hub snapshot on 2026-12-19 (reflection 0.744.0.7441077); automated tests are offline.
-Only what Printing calls measured was checked against Studio.
+Checked against Studio 0.751 on 2026-12-22, in two Play sessions, server and client.
+Only what Handles and Printing call measured was checked.
+The rest was written from the local Creator Hub snapshot on 2026-12-19 (reflection 0.744.0.7441077); automated tests are offline.
 
 `SharedTableRegistry` and the `SharedTable` datatype are implemented in
 `rook_lua::api::methods::shared_tables` and `rook_lua::types::shared_table`.
@@ -15,8 +16,7 @@ server and client.
 under `name`.
 When the name is absent it creates an empty table, registers it
 and returns it.
-Calling it again returns the same table identity, so `==` and
-`rawequal` are true and every script in the DataModel sees the same entries.
+Calling it again returns another [handle](#handles) of the same table, and every script in the DataModel sees the same entries.
 
 `SharedTableRegistry:SetSharedTable(name, st)` registers `st` under `name`,
 replacing any prior table there.
@@ -81,12 +81,18 @@ read-only flag.
   sorted order (number keys ascending, then string keys by byte order) and
   does not observe writes made during that loop.
 
+## Handles
+
+Every read of a table from the registry or from another SharedTable gives a new handle.
+Two handles of one table are `==`, but `rawequal` is false.
+Measured in Studio 0.751 on 2026-12-22, on server and client.
+
 ## Printing
 
 `tostring(st)` gives `SharedTable: 0x` and 16 lowercase hex digits.
-Measured in Studio 0.751 on 2026-12-22: that form, with other digits in each session, and that two reads of one registered table compare equal.
-Inference: two handles of one table print the same digits, and a clone or a nested table prints its own.
-Rook's digits come from the table's identity and a key drawn once per process, so they hold no address and differ from run to run.
+The digits belong to the handle: one handle prints the same text every time, also after a write, and two handles of one table print different ones.
+Measured in Studio 0.751 on 2026-12-22, with other digits in each session.
+Rook makes the digits from a count of handles and a key drawn once per process, so they hold no address and differ from run to run.
 
 ## Limits and inference
 

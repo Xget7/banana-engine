@@ -195,9 +195,16 @@ skipped; a repeated entry gets a callback each time.
 On a server it never
 returned (over 30 s) once an image or a string was to be fetched, even `"abc"`, and
 returned at once for `{}`, `{""}` or a Folder.
-A server does load sounds: a Folder holding a Decal and a Sound called back `Success` for the sound and stayed pending on the image (measured in Studio 0.751 on 2026-12-22).
+A server does answer for sounds and meshes: a call holding only a Sound or a SpecialMesh returned with `Success`, and a list with a Decal and a Sound called back for the sound and stayed pending on the image (measured in Studio 0.751 on 2026-12-22).
 In runs that must repeat exactly, Rook holds the step until a preloaded sound has arrived, so the callback always comes in the same frame.
-Inference: a server's call that holds only sounds returns, one whose file is missing calls back `Failure`, and meshes stay pending as images do.
+
+A Sound's `rbxasset://` file reports `Success` whether it is a sound, an image or missing, on both sides.
+The exception is content that was last loaded as something else and failed: after the sound file was preloaded as a string, a Sound holding it reported `Failure`.
+On a server that string never reported and left the status alone, yet the later Sound failed as on a client.
+A later result replaces an earlier final status.
+An `AudioPlayer` has no callback, and its `Asset` is not fetched.
+All of this is measured on 2026-12-22.
+Inference: every string entry on a server is tried this way, and only an `rbxasset://` file is taken as sound without reading it.
 Argument errors: `Unable to
 cast string to Array`, `Unable to cast double to ContentId`, `Unable to
 cast double to Function`. `RequestQueueSize` read 0 on an idle server and
@@ -500,10 +507,10 @@ new status.
 A request from `PreloadAsync` or the deprecated `Preload` moves a
 string from `None` to `Loading`, and delivering the last result for it moves
 `Loading` to `Success` or `Failure`.
-Terminal statuses stay: a later request
-for the same string does not reset them. `TimedOut` never occurs (the local
+A later request for the same string does not reset a final status to `Loading`, but its result replaces it (measured).
+`TimedOut` never occurs (the local
 loader has no timeout).
-On a server only a `PreloadAsync` entry that is a sound starts, as above; the status of any other stays `None`.
+On a server only a `PreloadAsync` entry that is a sound or a mesh changes its status, as above.
 Content fetched
 by the renderer, sounds or other engine systems does not update these
 statuses, unlike Studio, where any fetch does (see

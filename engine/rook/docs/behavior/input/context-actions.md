@@ -60,7 +60,9 @@ ContextActionService and verified by Rook tests only).
   A client with no Tool held gets an empty string (measured in Studio
   0.751.0.7511598 Play on 2026-12-22, harness
   `out/relay-coverage/world-batches/ui-runtime-play`, probe `cas_controls`).
-  The server gets nil (Inference).
+  The server gets an empty string as well (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/interface-server`, same probe).
+- `BindAction` on the server raises `ContextActionService:BindAction can only be called from a local script` (measured, same probe).
+  The other bind methods don't raise there (Inference).
 
 ## How Rook does it
 

@@ -1,12 +1,13 @@
 # TestCase
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-20 (reflection 0.744.0.7441077); automated tests are offline.
+Checked against Studio 0.751 on 2026-12-22, in two Play sessions, server and client: `Check`, `Require`, skipping, thrown errors, time-outs, and the values a failure shows.
+The rest, all of `Assert`, `AssertLegacy`, `RequireLegacy`, `Message` and `EndTest`, was written from the local Creator Hub snapshot on 2026-12-20 (reflection 0.744.0.7441077).
+The captures are in Banana Harness under `out/relay-coverage/studio-queue/test-api`.
 
 ## Identity and access
 
 `TestCase` is a `NotCreatable`, `NotReplicated` instance handed to a test callback and returned by `TestService:ListTests()`.
-It inherits `Object` and cannot be parented.
+It inherits `Object`, not `Instance`, and cannot be parented: `typeof` gives `Object` for it, for a TestResult and for the TestExecutionContext (measured).
 
 Local Creator Hub documents `Check`, `Require` and `GetTestTags`, plus the `SuiteName`, `TestId`, `TestName` and `TimeoutSec` properties (page SHA-256 `03393914...`).
 It documents none of `Assert`, `AssertLegacy`, `RequireLegacy`, `Message` or `EndTest`.
@@ -40,6 +41,17 @@ Argument errors are still raised from an inactive handle, because the declaratio
 
 Values of other Roblox data types compare with Luau's `==`, also inside tables, so two equal CFrames match and values of two different types never do (creator-docs).
 Tables with an `__eq` metamethod compare with `==` too, which is false when only one of the two has it.
+
+A call with fewer than two arguments raises `TestCase:Check requires an actualValue and an expectedValue.`, and the case fails with that `UncaughtError` and no failed check (measured).
+Inference: `Require` names itself in the same text.
+
+`GetActual()` and `GetExpected()` return a copy made when the check failed (measured):
+
+- A table is a new table on every call, nested tables included.
+- A table with a value at `[1]` keeps only its array part, so `{1, 2, a = 3}` shows as `{1, 2}`.
+- Other keys become text, as `SerializationService` writes them.
+- A table that holds itself is the string `<table>`.
+- An Instance is the Instance itself, a function is a function, and a thread is nil.
 
 ### Assert and AssertLegacy
 
@@ -77,10 +89,24 @@ The case then finishes with what it already recorded: `Pass` when there is no fa
 
 ### Skipped tests
 
-`TestResult.SkipReason` holds the reason given to `TestExecutionContext:Skip`, and is empty when none was given or the test wasn't skipped (creator-docs).
-The pinned reflection lacks the property, so `rook_reflection::supplement` declares it.
-The harness probe `studio-queue-3/newer-members/test_skip` asks Studio what a skipped test reports.
+`TestExecutionContext:Skip(reason?)` stops the callback, makes the case `Skipped` and keeps the reason in `TestResult.SkipReason`, which is empty without one.
+Checks that already passed keep their count.
+A test with a failed check stays `Fail` with an empty `SkipReason`.
+A callback that catches the skip is still skipped, but one that then raises another error is `Fail` with that error.
+Any value is accepted as text, so `Skip(5)` gives `5`.
+All of this is measured.
+The error that stops the callback reads `Test skipped: <reason>`.
+
+The pinned reflection lacks `SkipReason` and `Skip`, so `rook_reflection::supplement` declares them.
 Rook never skips a test by itself, though creator-docs says Studio does when the script that registered it no longer exists.
+
+### Thrown errors and time-outs
+
+A string or number that a callback raises becomes `UncaughtError`, with the place when `error` added one.
+A table, an empty string or nil gives `Test callback raised a non-string error value; no message could be extracted. Throw a string to report a failure message.`
+A test that runs past its limit is `TimedOut` with an empty `UncaughtError`.
+An error in a thread the callback spawned does not fail the case.
+All of this is measured.
 
 ## Arguments
 
@@ -92,7 +118,7 @@ Arguments follow the reflection:
 
 ## Limits and inference
 
-- No Studio comparison was run, so all of the above is Rook measured against the declarations and its own tests, not against Studio.
+- What is not marked measured is Rook held against the declarations and its own tests.
 - Creator Hub documents none of these five methods, so each behavior is Inference from its name and from the sibling assertions: `Assert` mirrors `Check`, the legacy forms mirror `TestService`'s legacy assertions, `Message` mirrors `TestService:Message`, and `EndTest` mirrors the runner's clean early exit.
 - Whether `Assert` should raise, whether the legacy forms should record a `TestFailure`, and whether any of them touches the TestService counters in Studio are unmeasured.
 - `AssertLegacy` and `RequireLegacy` both stop the callback in Rook; the split between the legacy pair is unmeasured.

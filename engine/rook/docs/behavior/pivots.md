@@ -34,14 +34,17 @@ Measured in Studio 0.751 on 2026-12-22, with every component bit for bit.
 - A joint's `C0` and `C1` do the same more strictly: a squared length off by
   4.8e-7 is kept and one off by 7.2e-7 cleaned; Rook takes 5e-7.
 - A joint's `C0` and `C1` and a Bone's `Transform` hold NaN after a rotation that can't be cleaned, and keep the position.
-  Inference: Rook's physics holds the parts of such a joint as if the frame weren't turned; what Studio does to them wasn't measured.
+  The part it places then has a NaN CFrame ([NaN values](physics/nan-and-infinite-values.md)).
+- `tostring` of a CFrame writes a NaN number as `NAN`, while a Vector3 writes `nan` (measured, harness `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `nan_joint_parts`).
+  How it writes infinite, tiny and huge ones is not measured; the harness probe `out/relay-coverage/studio-queue-5/avatar`, `non_finite_text`, asks it.
 - An Attachment's or Bone's `CFrame` takes the back vector from its right and
   up ones, whatever was given.
 - `PivotOffset`, `WorldPivot`, a Camera's `CFrame` and a CFrameValue keep what
   they're given.
 - A Motor6D's `Transform` reads back as if stored as a unit quaternion, whatever was given: a shear of 2e-7 reads as a turn of half that, and a zero rotation as a half turn about Z.
-  Inference: the rounding for a general rotation, which the measured rows (stretched and sheared identities, a flat and a zero rotation) don't fix.
-- Not yet: the `Transform` the Animator writes doesn't pass through a quaternion.
+  The quaternion is normalized before the matrix is built again, in single precision, which gives every measured digit of 28 general rotations (harness `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `motor_transform_turns`).
+- An AnimationConstraint's `Transform` reads back as if stored as a rotation vector, the axis times the angle (measured, the same probe).
+- The `Transform` the Animator writes comes from the keyframe's packed quaternion ([animation](characters/animation.md#easing)).
 - Studio on Apple silicon multiplies rotations with fused multiply-add, so
   the last bit of `CFrame * CFrame` can differ from Rook's.
   That follows the

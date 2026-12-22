@@ -323,7 +323,11 @@ The harness captures are under `out/relay-coverage/world-batches/night1/`.
 `CollisionMode.Legacy` is accepted in a rules table and on the instance, because Creator Hub lists it as a mode.
 It leaves the collision shapes as they are: Creator Hub gives no size for the inner boxes of that mode.
 `TouchAndQueryDetectionMode.UseHitbox` works only with `CollisionMode.SingleCollider`, as Creator Hub states.
-`Humanoid.UsesAvatarCollider` is read only and true while the character has an avatar collider.
+With an avatar collider the `HumanoidRootPart` and the 15 R15 body parts that are direct children of the character lose `CanCollide`, and `CanTouch` and `CanQuery` too unless the mode is `UseParts`; a direct part of any other name keeps its flags (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `avatar_reset_flags`; Inference for the parts of accessories and tools, which Rook leaves alone).
+Applying the default rules again does not restore what the flags were: all three become true on `HumanoidRootPart`, `UpperTorso` and `LowerTorso`, and `CanCollide` stays false on the others (measured, also for parts whose flags were all off before).
+Studio also changes `CanCollide` by itself when a Humanoid enters the world: head, arms and legs start off and turn on within 5 to 10 heartbeats, and both torsos are forced on.
+Rook does not do that; the harness probe `out/relay-coverage/studio-queue-5/avatar`, `limb_collision_states`, asks which Humanoid state decides it.
+`Humanoid.UsesAvatarCollider` is true while the character has an avatar collider, and a script write refuses for lacking the `NotAccessible` capability (measured 2026-12-22).
 The queued harness probes `avatar-rules/death_rules` and `avatar-rules/collider_rules` cover these.
 
 Limits and uncertainty: `AvatarCollisionRules` instances carry `BodyPartsCollidableOnDeath`, `HitboxSize` and `TouchAndQueryDetectionMode` through the reflection supplement, because the pinned database predates them.

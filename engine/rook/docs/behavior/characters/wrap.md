@@ -2,7 +2,7 @@
 
 Implemented 2026-12-20 from the Creator Hub snapshot
 2026-12-18T21:25:37Z and the 0.744.0.7441077 reflection database.
-Not compared in Studio (untested).
+Only the property writes are compared with Studio.
 
 `WrapTarget` and `WrapDeformer` are creatable `BaseWrap`/`Instance`
 classes, and `WrapTextureTransfer` is an `Instance` used under a
@@ -11,18 +11,15 @@ Rook stores their inherited properties from the reflection database
 (`CageMeshContent`, `CageMeshId`, `CageOrigin`, `CageOriginWorld`,
 `ImportOrigin`, `ImportOriginWorld`, `HSRContent` and `HSRAssetId`;
 the HSR members stay inaccessible to scripts).
-Scripts can write `CageMeshContent`, `CageMeshId`, `CageOrigin` and `ImportOrigin`,
+Game scripts read `CageMeshContent`, `CageMeshId`, `CageOrigin`, `ImportOrigin`,
 `WrapTarget.Stiffness`, and WrapLayer's `BindOffset`, `ReferenceMeshContent`,
-`ReferenceMeshId`, `ReferenceOrigin` and `TargetShaping`.
-The Creator Hub gives these no write security, and its WrapLayer sample
-script sets `TargetShaping`; the pinned database still asks for Plugin.
-`crates/rook-reflection/src/supplement.rs` lists them until the pinned API
-data is updated.
-`ShrinkFactor` stays Plugin in both.
+`ReferenceMeshId` and `ReferenceOrigin`, and a write of any of them is refused
+for lacking `PluginOrOpenCloud` (Studio capture 2026-12-22).
+WrapLayer's `TargetShaping` stays writable.
+`ShrinkFactor` stays Plugin.
 `CageOriginWorld`, `ImportOriginWorld` and `ReferenceOriginWorld` stay
 read-only, because the database tags them ReadOnly and the Creator Hub's
 access field leaves that tag out for other properties too.
-No Studio capture covers any of these writes.
 `WrapTarget.Color` and `WrapTarget.DebugMode` are not in the 0.744
 database, so scripts see them as invalid members, as the Creator Hub
 documents them.

@@ -25,8 +25,10 @@ lets either reach a part.
   `0, 0, 0`, though `CFrame.new():ToOrientation()` returns `-0` for X.
 
 A joint's `C0` and `C1` keep a NaN rotation that cannot be cleaned (measured; [pivots](../pivots.md)).
-Rook poses such a joint as unturned, and takes a NaN or infinite joint position as zero, so neither reaches a part (Inference: `rook_physics::joints::held_frame`, used by joints, animation, IK and the character fitting).
-Where Studio puts the parts is not captured.
+The part such a joint places reads NaN in all twelve numbers of its CFrame, while the part it hangs from stays where it is (measured for `Weld` and `Motor6D` with a flat or a zero rotation in `C0`, harness `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `nan_joint_parts`).
+When no part of the assembly is anchored the placed part becomes the root and keeps its place, and the other one reads NaN (measured).
+Rook takes a NaN or infinite joint position as zero, and a `Transform` rotation that is NaN as unturned (Inference; the harness probe `out/relay-coverage/studio-queue-5/avatar`, `non_finite_joints`, asks both).
+Animation, IK and the character fitting take a NaN joint rotation as unturned (Inference: `rook_physics::joints::held_frame`).
 
 Physics also leaves out any part whose box has a NaN or infinite number
 in it, whatever wrote it (a file, or a body thrown far enough), so one

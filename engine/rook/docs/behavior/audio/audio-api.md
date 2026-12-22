@@ -136,21 +136,13 @@ harness `out/relay-coverage/member-rows`, probe `audio_attenuation`).
 harness `out/relay-coverage/world-batches/sound-net-play`, probe
 `audio_device_input`): its one pin is `Output` and it has no input
 pin; `GetInputPins`/`GetOutputPins`/`GetConnectedWires` and
-`WiringChanged` work as for the other graph classes. `GetUserIdAccessList`
-returns the stored user IDs in order (initially empty) and
-`SetUserIdAccessList(array)` returns nil; Rook keeps the list in the
-internal `AccessList` BinaryString property as little-endian `i64`s, which
-replicates from a server to clients (Approximation: Studio's encoding
-isn't documented).
-A missing or non-table argument raises `Argument 1
-missing or nil` or `Unable to cast string to Array`; every entry is accepted, a string and a negative number included, and 1.5 is
-kept as 2 (measured).
-Rook leaves out an entry that isn't a number and keeps a negative one
-(Inference).
-Studio returned `{111, 222, 333}` as 333, 111, 222 and `{7, 42}` as 42, 7;
-Rook keeps the order given, because two lists do not show the rule.
-A probe that reads back longer lists, a string and a negative ID would
-settle both.
+`WiringChanged` work as for the other graph classes. 
+`SetUserIdAccessList(array)` returns nil and `GetUserIdAccessList` returns the distinct stored user IDs (initially empty) in the order of a hash set, not in the order given: `{111, 222, 333}` reads 333, 111, 222.
+The set starts with 4 slots and doubles before an insert that would fill three quarters of them; an ID takes slot `id * 37` modulo the slot count, or the next free one 1, 3, 6 and so on slots further (measured for 26 lists of up to 40 IDs, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `access_list`; the numbers are the ones that reproduce every list).
+`Clone` does not copy the list (measured).
+Rook keeps the list in the internal `AccessList` BinaryString property as little-endian `i64`s, which replicates from a server to clients (Approximation: Studio's encoding isn't documented, and the order a client reads is not measured).
+A missing or non-table argument raises `Argument 1 missing or nil` or `Unable to cast string to Array`.
+1.5 is kept as 2, a negative number is kept, and an entry that is not a number is left out, numeric text included (measured).
 `AccessType` defaults to `Deny`, `Muted` false, `Volume` 1 and keeps to 0
 to 3 (clamped when set), `Player` nil and `Active` reads true by
 reflection default; scripts can read `Active` but writing it raises

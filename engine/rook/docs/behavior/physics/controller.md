@@ -42,6 +42,7 @@ Documented members implemented:
 Input mapping (Inference from the documented defaults and example):
 `Space` and gamepad `ButtonA` hold `Jump`; `Backspace` and gamepad
 `ButtonB` hold `Dismount`.
+Keys sent through a `VirtualInput` hold neither (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/controller-dialog`, probe `button_input`).
 Keyboard and gamepad presses update the
 client's state after UserInputService hears the event.
 Repeating a down

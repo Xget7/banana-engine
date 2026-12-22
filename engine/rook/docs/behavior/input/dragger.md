@@ -2,8 +2,8 @@
 
 Error texts and call order were compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `dragger_controls`).
 Implemented from the Creator Hub snapshot
-of 2026-12-18T21:25:37Z (`Dragger`, `AdvancedDragger` and `DraggerService`)
-and otherwise verified by Rook tests only.
+of 2026-12-18T21:25:37Z (`Dragger`, `AdvancedDragger` and `DraggerService`).
+Placement, turns and collisions were compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/interface-server`, probe `dragger_move`, client and server).
 
 ## The object and its state
 
@@ -42,8 +42,10 @@ and otherwise verified by Rook tests only.
 
 - `MouseMove(mouseRay)` must follow `MouseDown`, else it raises
   `Call to LuaDragger::mouseMove without mouseDown` (measured).
-- The ray is cast against Workspace parts outside the drag, or against
-  the Y = 0 ground plane when it hits nothing.
+  After a `MouseUp` the text is `Call to LuaDragger::mouseMove after mouseUp` (measured).
+- The ray is cast against Workspace parts outside the drag, whatever its length (measured).
+  Rook stops at 15,000 studs (Inference).
+  A ray that hits nothing puts the parts back where the drag started (measured).
 - Break-free: the distance from the grabbed point to the ray, measured at
   closest approach, must exceed half the grid increment.
   Below that the
@@ -52,30 +54,22 @@ and otherwise verified by Rook tests only.
   joints tying dragged parts to the rest of the geometry are disabled
   (their `Enabled` values are remembered), and each part's CFrame is
   recorded as the base of the drag.
-- Movement places the grabbed point at the cursor hit.
-  With
-  `DraggerService.LinearSnapEnabled` the target is rounded to the
-  `LinearSnapIncrement` grid first.
-  Without a `DraggerService` in the
-  place the increment is 1 stud and snapping is on (Inference).
-- A single part is then pushed out of the hit surface along its normal
-  until its box touches it, which is the surface snap.
+- The parts rest on the hit surface, and the grabbed point follows the ray at the height it has there (measured).
+  With `DraggerService.LinearSnapEnabled` the mouse part's position is rounded to the `LinearSnapIncrement` grid across the surface, never along its normal (measured).
+  Without a `DraggerService` in the place the increment is 1 stud and snapping is on (Inference).
 - A group moves rigidly by the same displacement.
-  When a candidate
-  overlaps other parts, it is lifted in Y by grid steps until it clears,
-  and if 64 steps do not clear it the move is dropped and the parts stay
-  where they were. `DraggerService.CollisionsEnabled = false` skips the
-  check.
+- Parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
+  If 64 steps don't clear them, the parts stay where they were (Inference).
+  `DraggerService.CollisionsEnabled = false` skips the check.
 
 ## AxisRotate
 
 - `AxisRotate(axis)` does nothing without an active drag, before
   `MouseDown` and before a moving `MouseMove` alike (measured).
-- The optional `Axis` argument is `X` (default), `Y` or `Z`, in world
-  space, and turns the parts 90 degrees.
-- A single part turns about the grabbed point on it.
-  A group turns about
-  the center of the dragged parts' combined bounds.
+- The optional `Axis` argument is `X` (default), `Y` or `Z`, and turns the parts 90 degrees.
+- A single part turns about the grabbed point on it: `X` about world -X, `Y` about world +Z and `Z` about world +Y (measured on a floor).
+  On a wall the axes may follow the surface, which no capture covers.
+- A group turns about the world axis named, through the center of the parts' combined bounds (measured).
 - The turn is refused when the result would overlap another part, leaving
   the parts as they were.
 - After a turn the new poses become the base of later moves.
@@ -108,8 +102,7 @@ methods. `rook-lua/src/tests/dragger.rs` holds the regression tests.
 
 ## Limits
 
-No Studio comparison exists yet, so exact snapping, break-free and pivot
-behavior is Inference from the documentation.
+The break-free distance is Inference from the documentation, and so is every rule on a surface that isn't a floor.
 Collision avoidance and surface placement use axis-aligned bounding boxes,
 not the exact part shapes.
 Group Y avoidance lifts instead of simulating a physical drop.

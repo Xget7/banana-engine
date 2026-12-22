@@ -159,13 +159,14 @@ UIPageLayout) by the deprecated `SetCustomSortFunction(function?)`
 callback.
 The callback receives two visible GUI child instances (Folders
 flattened) and returns true when the first comes before the second.
-`SetCustomSortFunction(nil)` with a function set and `SortOrder` Custom raises
-`Empty sort function`, though the function goes and the children keep their
-last order (measured).
-With no function set, a call without arguments succeeds, and `ApplyLayout`
-raises `Empty sort function` under Custom (measured).
-A left-out argument with a function set does what nil does (Inference).
-To settle it, call `SetCustomSortFunction()` while a function is set.
+The rows below marked measured without a source come from Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/input-state`, probe `custom_sort`) too.
+`SetCustomSortFunction` with nil or no argument always clears the function.
+It raises `Empty sort function` only when a function was set and `SortOrder` is Custom, and the children keep their last order (measured).
+With no function set, `ApplyLayout` raises `Empty sort function` under Custom (measured).
+Setting a function under Custom sorts at once.
+A callback that raises makes that call raise `Custom sort callback generated an error: <message>` (measured).
+Rook then orders the children by Name, and `ApplyLayout` raises the same text (Inference).
+The order an inconsistent callback gives differed between the two Studio sessions, so Rook doesn't copy it.
 The input is the visible children in child
 order with their Name and LayoutOrder plus the layout's SortOrder, so
 adding or removing a child or changing a child's Name, LayoutOrder or

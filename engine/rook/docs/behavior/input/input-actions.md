@@ -21,10 +21,9 @@ A key's InputObject keeps the modifiers held when that key was last pressed, its
 Later changes to other keys don't alter it (measured).
 Each key has one InputObject, which every later press and release updates and passes again (measured).
 A script that destroys it gets a new one at the next press (Inference).
-A mouse button's InputObject lasts from its press to its release, which sets `UserInputState` to `End` and updates `Position` (creator-docs InputObject, not measured).
-The next press makes a new one (Inference).
-Mouse, touch and gamepad InputObjects answer with the modifiers held when the call runs (Inference).
-To settle those, hold a mouse button's InputObject from `InputBegan`, then press and release Shift and read it after each step.
+Each mouse button has one InputObject too, which every later press and release updates and passes again.
+It keeps the modifiers held at its last press or release (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/input-state`, probe `mouse_modifier`).
+Touch and gamepad InputObjects answer with the modifiers held when the call runs (Inference).
 Missing, non-ModifierKey and non-enum arguments fail with the usual
 argument errors (`Argument 1 missing or nil`, `Unable to cast ... to
 ModifierKey`).
@@ -88,12 +87,10 @@ Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-cove
   No `Released` comes with it (Inference).
 - Setting `Enabled` to false on a pressed action or on its context resets
   the state and fires `Released` and then `StateChanged` (measured).
-  So does adding an Automatic `InputBinding` to a pressed action (measured).
-  Adding a Scriptable one doesn't (Inference).
-- These signals fire before the property's own `Changed` (Inference).
-  To settle it, log `Changed` and `StateChanged` in one list while disabling a pressed action.
-- `Fire` with a mismatched value inside an enabled context raises (Inference).
-  To settle it, call `Fire(5)` on a Bool action inside an enabled `InputContext`.
+  So do parenting any `InputBinding` to a pressed action, changing the `Type` of one it has, and moving the action out of its `InputContext` (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/input-state`, probe `action_order`).
+  Removing or destroying a binding doesn't (measured).
+- These signals fire before the property's own `Changed` (measured, same probe).
+- `Fire` with a mismatched value inside an enabled context raises `Action:Fire() on InputActionType.Bool should be called with a bool state`, with the type's own names: `number` for Direction1D, `Vector2` for Direction2D and ViewportPosition, `Vector3` for Direction3D (same set, probe `direction_states`).
 - The RobloxScriptSecurity state properties (`BoolState`,
   `Direction1DState`, `Direction2DState`, `Direction3DState`,
   `ViewportPositionState`) stay hidden from game scripts: reading one
@@ -114,7 +111,7 @@ Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-cove
   A Scriptable binding applies its state to the parent
   action with the same deduplication and signals as `InputAction:Fire`.
   A mismatched value raises `InputBinding:Fire() on InputActionType.Bool should
-  be called with a bool state` (measured for Bool).
+  be called with a bool state`, with the same names per type as `InputAction:Fire` (measured).
 - `Fire` is silently ignored while the parent action's `Enabled` is false
   or its first ancestor `InputContext` has `Enabled` false.
   Disabling a
@@ -129,8 +126,8 @@ the same file.
 Dated 2026-12-18, from creator-docs VRService and Rook tests; no headset or
 VR runtime was available to measure.
 
-- Touchpad modes start as `VRTouchpadMode.Touch` for both
-  `VRTouchpad.Left` and `VRTouchpad.Right` (Inference: first enum item).
+- Touchpad modes start as `VRTouchpadMode.VirtualThumbstick` for both
+  `VRTouchpad.Left` and `VRTouchpad.Right` (measured 2026-12-22, harness probe `instance-services/vr_service`).
   `SetTouchpadMode(pad, mode)` stores the mode and fires
   `TouchpadModeChanged(pad, mode)` only when the mode changes;
   `GetTouchpadMode(pad)` reads it back.
@@ -169,17 +166,19 @@ Valid sends and target restrictions below have only offline coverage.
   parented.
   Arguments are validated: vectors finite and within ±1,000,000
   pixels for positions, `UserInputType` restricted to MouseButton1-3 for
-  buttons, `isRepeatedKey` only allowed for an unfolded press of
-  Backspace/Delete/Left/Right/Up/Down, and main-viewport keys permanently
-  bound to core actions (Escape, F9, F11, F12, PrintScreen) refused
-  (Inference: the list is from the creator-docs reserved-input table).
+  buttons, and `isRepeatedKey` only allowed for an unfolded press of
+  Backspace/Delete/Left/Right/Up/Down.
+  Any other key raises `VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.` (measured).
+- Main-viewport keys bound to core actions are refused: Escape, F9, F11, F12 and PrintScreen from the creator-docs reserved-input table (Inference), and `ButtonB` (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/controller-dialog`, probe `button_input`).
+- `SendKey` doesn't hold a `Controller`'s buttons, while UserInputService still hears the key (measured, same probe).
+- On the server a send raises `VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.` (measured, same set).
 - `SendKey` queues a key press or release; `SendTextInput` queues text for
   the focused TextBox; `SendMousePosition` queues a move; `SendMouseButton`
   queues a move to its position and a press or release, refusing a button
   already in that state (including earlier presses still queued);
   `SendMouseDelta` requires `LockCenter` or `LockCurrentPosition` and the
   main viewport; `SendPointerAction` reads `Wheel`, `Pan` and `Pinch`,
-  returns without injecting when all are zero, and otherwise injects a
+  returns without injecting when all are zero, whatever `ScreenInsets` is, and otherwise injects a
   wheel change and/or `UserInputService.PointerAction`.
 - Queued events are drained at the start of the client's next frame
   through the same pipeline as window input, so UserInputService,

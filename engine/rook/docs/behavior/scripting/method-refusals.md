@@ -37,6 +37,11 @@ Rook does the opposite in both cases.
 | `RegisterTest` with a used name, on TestService or a TestSuite | `RegisterTest: duplicate TestId 'Door/opens'` |
 | `RunTestsAsync` with an unknown filter field | `TestService:RunTestsAsync: unknown filter field 'Nope'. Valid fields: Suite, TestId, NamePattern, IncludeTags.` |
 | `RunTestsAsync` with empty `IncludeTags` | `TestService:RunTestsAsync: filter field 'IncludeTags' must not be empty.` |
+| `RunTestsAsync` with a `Suite` that is not a string | `TestService:RunTestsAsync: filter field 'Suite' must be a string.` |
+| `RunTestsAsync` with `IncludeTags` that is not a table | `TestService:RunTestsAsync: filter field 'IncludeTags' must be an array of strings.` |
+| `RunTestsAsync` during a run | `TestService:RunTestsAsync request dropped: a test run is already in progress.` |
+| `ResetTestRegistry` during a run | `TestService:ResetTestRegistry cannot be called while a test run is in progress.` |
 
+Inference: `TestId` and `NamePattern` use the `Suite` text, and an `IncludeTags` entry that is not a string uses the `IncludeTags` text.
 Inference: `RegisterTest` options use the `Tags` and `TimeoutSec` texts, and an empty `Suite` or `TestId` filter uses the `IncludeTags` text with its own name.
-Not measured, so Rook keeps its own wording: `Tags` with named keys, a `TimeoutSec` that is not a number, and filter fields of the wrong type.
+Not measured, so Rook keeps its own wording: `Tags` with named keys, and a `TimeoutSec` that is not a number.

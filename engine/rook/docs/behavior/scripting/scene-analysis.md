@@ -40,7 +40,7 @@ This is the code memory Rook keeps per script, not a Luau VM heap attribution: o
 
 `AnimationMemory`, with `Size` the sum over loaded clips of the memory Rook keeps for each clip, counted once per clip.
 A clip entry is named by its asset id (`rbxassetid://<id>`), which `AssetId` repeats.
-A clip registered by `KeyframeSequenceProvider` or `AnimationClipProvider` is not listed: Studio left one out right after `Animator:LoadAnimation` (measured), and Rook leaves it out in every state (Inference).
+A clip registered by `KeyframeSequenceProvider` or `AnimationClipProvider` is listed under its id only while a track of it runs: from `Play` until the track has stopped moving the rig, and neither when registered nor when loaded (measured on the server and the client, probe `animation_clip_memory`).
 `Owners` lists every Animator with a track on that clip once, by full path and class `Animator`.
 A clip whose owners are all outside the DataModel goes into the single `Not In DataModel` group, whose owners are named by class as the page's example shows; a clip with no owners, or with any owner in the DataModel, stays at the root.
 The size is the Rust structure of the clip: its vectors' capacity, each curve's two part names and keys, and the named keyframes and markers with their strings.
@@ -97,7 +97,8 @@ Inference: a LocalScript, which inherits the property, refuses it the same way.
 One measured difference remains.
 Studio's `GetScriptMemoryAsync` total grew between two calls although neither new script was listed, so it counts more than the listed code; Rook's total is the sum of its entries and stayed the same.
 
-Whether Studio lists a registered clip after a wait, after `Play` or after `Stop` is not measured; the harness's `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `animation_clip_memory`, asks it.
+Studio kept two more children at the root in every state of `animation_clip_memory`, with no animation of the probe running.
+What they are is not measured, so Rook has none; the harness probe `out/relay-coverage/studio-queue-5/avatar`, `clip_length_and_roots`, asks it.
 
 Apart from the outer shape and the names at the root, the exact dictionary shape, the owner paths and the grouping choices above are Inference from the Creator Hub page except where a test pins Rook's own behavior.
 Rook reports the memory it actually keeps, which is smaller than Roblox's asset and VM figures; the numbers are not comparable across engines.

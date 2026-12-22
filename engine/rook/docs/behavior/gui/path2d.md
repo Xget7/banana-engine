@@ -94,18 +94,17 @@ through Roblox's integer conversion, as measured in cycle 12.
 `GetBoundingRect()` resolve control points and tangents against the
 nearest ancestor GUI container's `AbsoluteSize` in pixels (laying that
 container out first).
+A quadratic section whose control point lies on the line through its ends is the exception: its length is the two chords through t = 0.5 (measured).
 Length
-sums the section lengths with bounded adaptive Gauss-Legendre
+sums the other section lengths with bounded adaptive Gauss-Legendre
 integration in double precision: a section's speed is integrated until
 the 8-point rule on an interval agrees with the sum of its two halves
 (relative 1e-9, absolute near zero), splitting at most 12 times deep.
 A straight section has constant speed, so it stays exact.
 Arc-length queries follow the [stepped rule below](#arc-length-steps-and-bounds-on-2026-12-22).
-Tangents return the derivative with respect to
-the whole path parameter `t` in pixel space (multiplied by the section
-count), not a unit vector (Inference); arc-length tangents evaluate
-that derivative at the mapped parameter. `GetBoundingRect()` returns
-the exact cubic extrema (endpoints plus derivative roots) in the window's
+Tangents return the derivative with respect to the section's own parameter in pixel space, not scaled by the section count and not a unit vector (measured).
+Arc-length tangents evaluate that derivative at the mapped parameter. `GetBoundingRect()` returns
+the exact cubic extrema (endpoints plus derivative roots) in screen
 pixels, as [measured below](#arc-length-steps-and-bounds-on-2026-12-22).
 
 Code: `rook-lua`'s `api/methods/gui/path2d.rs` (`Paths`, methods and
@@ -364,24 +363,19 @@ Play) sampled a two-handle cubic in a 400x200 Frame at the screen's corner.
 
 - `RemoveControlPoint` and `UpdateControlPoint` with an index out of bounds
   raise `Path2D:<name>() at index 99 access out of bounds` (measured).
-- Studio's arc-length samples fit 32 classic Runge-Kutta steps of du/ds =
-  1/speed from the section's start.
-  They fall short of the end where the speed drops: at t = 1 the parameter is
-  0.9952, so the tangent is (-50.036, 5.407) rather than (-60, 0) (measured).
-- Rook's tangents are within 0.002 of Studio's there, which shows in the
-  third decimal of the samples at 0.75 and 1.
-- A straight section maps distance exactly, as the cycle 10 captures need.
-- With several sections, the steps start at the one that holds the distance
-  (Inference).
-- Where the steps overrun the section or hit a standstill, as near a cusp,
-  Rook inverts the exact length instead (Inference).
-  To settle both, sample arc lengths on a near-cusp quadratic and on a
-  three-point path with handles.
-- `GetBoundingRect` is in the window's pixels, 58 below the Frame's own
-  coordinates under a ScreenGui, and 1 larger on every side at Thickness 1
-  (measured).
-  Adding the container's `AbsolutePosition`, and growing by the whole
-  Thickness at other values, are Inference.
-  To settle them, read the bounds at Thickness 4 in a Frame at (100, 50).
 - With no points `GetBoundingRect` runs from the lowest to the highest
   single-precision number (measured).
+
+The rules below also explain every row of `path_shapes` in `out/relay-coverage/studio-queue/input-state` (same Studio, client and server), which adds a near-cusp quadratic, a folded line, a true cusp, several sections, thicknesses and a turned, offset Frame.
+
+- An arc-length query takes 32 classic Runge-Kutta steps of du/ds = 1/speed from the start of the section that holds the distance, over the exact section length and without a clamp (measured).
+  The steps fall short of the end where the speed drops, and run past it after a cusp: a cusp cubic from x = 50 to 250 reads x = 599.8 at t = 1.
+- A straight section maps distance exactly, as the cycle 10 captures need.
+- `GetBoundingRect` takes the Frame's last layout, so a Size written in the same step doesn't count (measured).
+  The curve turns with the Frame about its center (measured).
+- The bounds grow on each side by half the Thickness plus 0.5, and by nothing at Thickness 0 (measured).
+- The bounds are in screen pixels: 58 below the Frame's own coordinates under a ScreenGui on a client, and level with them on the server (measured).
+- Where the steps reach no finite parameter, as from a start with zero speed, Rook inverts the exact length instead (Inference).
+
+Two rows of `path2d_curve` in `out/relay-coverage/studio-queue/interface-server` still differ in the third decimal: the arc-length tangent at t = 1 is (-50.036, 5.407) in Studio and (-50.038, 5.406) in Rook, and one component at 0.75 is 428.405 against 428.406.
+The parameter there differs by about 1e-6, which a rounding step inside Studio's single-precision arithmetic would give, and no variant tried reproduces it.

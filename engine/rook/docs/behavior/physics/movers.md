@@ -145,29 +145,13 @@ Automated coverage: `rook-physics` tests `powered`, `aligners` and `places`.
 
 ## Last applied force (`GetLastForce`, `lastForce`)
 
-Added 2026-12-19 from the local Creator Hub snapshot; not yet compared in
-Studio.
+`BodyPosition` and `BodyVelocity` read `(0, 0, 0)` from both `GetLastForce()` and its deprecated alias `lastForce()`, whatever force the mover applies and once it has settled (Observed: Studio play sessions, server and client).
+A Studio part held by a `BodyPosition` with P 10000 and D 1250 rests within 0.005 studs of `Position`, while Rook lets it sag by about 0.01 studs.
+The harness probe `out/relay-coverage/studio-queue-5/avatar`, `body_position_sag`, asks whether Studio holds gravity off or put the resting part to sleep.
 
-- `BodyPosition:GetLastForce()` and its deprecated alias `lastForce()`
-  return the force the mover applied on its last 240 Hz step, in world
-  coordinates, after the per-axis `MaxForce` clamp.
-  An anchored or
-  inactive mover applies nothing and reads `(0, 0, 0)` (Inference for the
-  inactive case).
-  The value is computed by `rook_physics` each step and
-  stored per mover instance (`Physics::mover_last_force`).
-- `BodyVelocity:GetLastForce()` is documented by Creator Hub as not
-  implemented and always returning the zero vector; `BodyVelocity:lastForce()`
-  returns its last applied force after the `MaxForce` clamp (Inference:
-  Creator Hub only says "the last force in the object", while the
-  capitalized method is explicitly documented as always zero).
-- Both methods take no arguments.
-  Calling them on an instance that is not
-  a `BodyPosition` or `BodyVelocity` raises the usual not-a-valid-member
-  error.
+Creator Hub documents this only for `BodyVelocity:GetLastForce()`, as not implemented.
 
-Automated coverage: `rook-physics` tests
-`movers::body_position_reports_its_last_applied_force` and
-`movers::body_velocity_tracks_its_last_applied_force`, and `rook-lua`
-tests `physics::movers` (including the `BodyVelocity:GetLastForce` zero
-vector and the `BodyVelocity:lastForce` reader).
+Both methods take no arguments.
+Calling them on an instance that is not a `BodyPosition` or `BodyVelocity` raises the usual not-a-valid-member error.
+
+Automated coverage: `rook-lua` tests `physics::movers` and `rook-engine` test `physics::mover_force_readers_stay_zero_while_the_mover_pushes`.

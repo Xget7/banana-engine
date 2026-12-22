@@ -158,7 +158,8 @@ again is about 2 ms), however large the terrain.
 - `ReadVoxelChannels` errors, from Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-batches/physics-play`, probe `terrain_read`): a missing region is `Argument 1 must be a Region3`, an empty list or anything that is not a list of names is `Argument 3 must be array of channel ids`, and an unknown name is `Unknown channel id '<name>'`.
   It reads `SolidMaterial` and `SolidMaterialIndex` in one call, which `WriteVoxelChannels` still refuses (Inference).
 - `WriteVoxelChannels` takes the table `ReadVoxelChannels` returned, whose `Size` it ignores (creator-docs give the returned table a `Size`; ignoring it on write is Inference).
-- `Terrain.MaxExtents` is the editable region from -32000 to 32000 on each axis, in cells (creator-docs; not measured).
+- `Terrain.MaxExtents` is the editable region from -32000 to 32000 on each axis, in cells (creator-docs; the bounds are not measured).
+  A script write fails with `Unable to set property MaxExtents, type Region3int16` (measured 2026-12-22).
 - Not implemented: the `*_beta` and Roblox-only methods, TerrainRegion's
   transforms.
 - Material slots (`GetMaterialSlot`, `SetMaterialSlot` and

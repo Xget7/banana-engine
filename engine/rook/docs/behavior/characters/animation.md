@@ -26,18 +26,17 @@ Without them characters don't animate, and the log says so once.
 - The track is named after the Animation and has no parent (Inference).
 - An asset id's KeyframeSequence loads through the same queue as `InsertService:LoadAsset`, so `LoadAnimation` and `Play` never wait.
   Until it arrives the track plays at its start, moves no joint, and reads a `Length` of 0 (Inference: scripts that wait for `Length > 0` rely on this).
+- On the server a new track of a registered clip reads a `Length` of 0 until the Animator has stepped it; on a client it reads the clip's length at once (measured, harness `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `animation_clip_memory`; Inference for the step being the cause).
 - `KeyframeSequenceProvider:RegisterKeyframeSequence` returns an id that does not start with `rbxtemp://` (measured in Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/motion-play`, probe `animator_tracks`).
   Rook returns the 32 hexadecimal digits `RegisterAnimationClip` returns, so equal content gives an equal id, and `GetKeyframeSequenceAsync` takes that id (Inference: Creator Hub says the method generates a hash).
-- `RegisterActiveKeyframeSequence` returns an id under `rbxtemp://` that plays the given sequence as it is when the id is handed out (Inference: Roblox's temporary ids read `rbxtemp://`).
-- `AnimationClipProvider:RegisterAnimationClip` and `RegisterActiveAnimationClip` read the given AnimationClip once and keep a private copy: the first returns a `rbxtemp://` id and the second an `active://` id, both in one number sequence, and either plays on a track that names it. `GetAnimationClipAsync` hands out a fresh copy per call (a KeyframeSequence or another AnimationClip), so changing one changes no other (Inference: the docs say a hash and an `active://` URL, without their exact spelling).
+- `RegisterActiveKeyframeSequence` and `RegisterActiveAnimationClip` raise `Usage error: RegisterActiveKeyframeSequence can only be used in Solo mode.` (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `animation_id`).
+- `AnimationClipProvider:RegisterAnimationClip` reads the given AnimationClip once and keeps a private copy, under the same 32 hexadecimal digits. `GetAnimationClipAsync` hands out a fresh copy per call (a KeyframeSequence or another AnimationClip), so changing one changes no other (Inference).
 - `AnimationClipProvider:GetAnimationClipAsync` loads an animation asset through the same queue as `GetKeyframeSequenceAsync`, and `GetAnimations`/`GetAnimationsAsync` return an empty, finished InventoryPages (Confirmed: creator-docs AnimationClipProvider; Inference for the error wording).
   `KeyframeSequenceProvider` has the same two methods, and on either service a user id of 0 or less raises `<Class>:GetAnimations userId is not a positive number!`, the Async one naming `GetAnimations` too (Studio 0.751.0.7511598 Play, harness `out/relay-coverage/provider-play`).
 - `GetPlayingAnimationTracks` on an Animator, Humanoid or AnimationController lists the active tracks, in load order, including ones fading out after `Stop` and not depending on `IsPlaying`; a track leaves the list once its weight reaches zero (Confirmed: creator-docs Animator).
-- `GetTrackByAnimationId(animationId)` returns the first loaded, undestroyed track on this Animator whose Animation had that id when loaded, or nil; it never creates a track (Confirmed: creator-docs Animator).
-  The id is kept at load, so loading state, later AnimationId changes and destroying the Animation do not relabel the track (Inference).
-  A stopped track remains loaded and findable until destroyed; destroying it removes it from later lookups, revealing a later duplicate with the same id (Inference).
-  A track of a registered clip is not found by its id before `Play`, nor in the frame `Stop` was called (measured, probe `animator_tracks`).
-  Rook never finds one, playing included (Inference: a registered clip has no animation asset id).
+- `GetTrackByAnimationId(animationId)` returns the first loaded track on this Animator that is running and whose Animation had that id when loaded, or nil; it never creates a track.
+  A track is found as soon as `Play` is called, and not before it, after it has stopped or once it is destroyed (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `animation_id`).
+  The id is kept at load, so later AnimationId changes and destroying the Animation do not relabel the track (Inference).
 - `StepAnimations(deltaTime)` advances only this Animator's tracks with the same evaluator as the frame step, poses its rig and fires the keyframes, markers, loops and ended events they reach (Confirmed: creator-docs Animator for advancing and posing; event firing follows the evaluator).
   It requires plugin or command bar permission; ordinary game scripts are denied with `The current thread cannot call 'StepAnimations' (lacking capability PluginOrOpenCloud)` (measured in Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/motion-play`, probe `animator_tracks`).
   Rook recognizes the command bar environment and compiled Roblox code as permitted, and has no separate Plugin host yet.
@@ -114,6 +113,10 @@ A Pose's name is the part its joint moves (`Part1` of the Motor6D), and its pare
 Between two poses of a joint, the earlier pose's `EasingStyle` and `EasingDirection` say how the joint moves to the later one (Inference: the animation editor sets easing on a keyframe for the segment after it).
 Before the first pose and after the last the joint holds them.
 
+A keyframe keeps its rotation as the three smallest parts of a unit quaternion, 15 bits each, so a joint's `Transform` reads the unpacked turn rather than the pose's own digits.
+Between two keyframes the quaternions are interpolated linearly and normalized when their dot product is above 0.9995, and spherically otherwise.
+The packing reproduces every measured digit; the threshold is Inference from two poses that a linear interpolation missed (harness `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `animator_transform`, and `out/relay-coverage/uncaptured-20261222-cross-area`).
+
 - `Linear` and `Constant` (holds the pose until the next) are as named.
 - `CubicV2`, `Elastic` and `Bounce` ease as TweenService's styles of those names (Inference).
 - The legacy `Cubic` eases with In and Out swapped (Inference: why `CubicV2` was added).
@@ -124,7 +127,7 @@ Each frame, a joint's `Transform` is made from every track that poses it.
 Tracks are taken from the highest priority down while their weights add up to less than 1; tracks of one priority share in proportion to their weights, normalized when those pass 1 (Confirmed: creator-docs AnimationTrack.Priority and AnimationPriority, Core the lowest).
 
 - What the weights leave goes to the joint's rest pose, the identity, so a track at half weight moves its joints half way (Inference).
-- Rotations are averaged by weight as quaternions and positions linearly (Approximation: Roblox's exact blend isn't known; a Studio recording of two tracks at partial weights would settle it).
+- Rotations are summed by weight as quaternions and normalized once, and positions are averaged linearly (Approximation: a Studio recording of two tracks at partial weights would settle it).
 - A joint no track poses any longer goes back to the identity once, then is left alone, so scripts that set `Transform` themselves keep working when nothing plays.
 
 ## The frame

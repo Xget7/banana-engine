@@ -116,3 +116,44 @@ Setting `Style` changes none of the properties scripts read
 (`BackgroundColor3`, `BackgroundTransparency`, `BorderSizePixel`,
 `AutoButtonColor`, `TextColor3` stay as they were). ScrollingFrame has no
 `Style`.
+
+# StyleSheet rules
+
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/signals`, probe `styled_signal`, and `input-state`, probes `style_mixed_rules` and `style_query_active`), and with `uncaptured-20261222-small-rows` and `world-batches/ui-runtime-play` for the first sheet.
+
+## The style pass
+
+- A rule, sheet, query or transition change styles instances in the frame's style pass, not at once (measured).
+  `GetStyled` and `ResetPropertyToDefault` read the new style at once.
+- Styling never fires a property's own `Changed` or `GetPropertyChangedSignal` (measured).
+  Layout then fires `Changed` for what it derives, so a rule that turns a Frame gives one `AbsoluteRotation`.
+  That Studio's one late `Changed` is `AbsoluteRotation` is Inference, since the probe only counts it.
+- Writing a property, or resetting an explicit one, fires both plain signals at once, even when the value is the one the rule gives (measured).
+
+## Signals
+
+- `GetStyledPropertyChangedSignal` fires once in the pass when the value the rules give changed, even under an explicit write that hides it (measured).
+  Two writes that end where they started fire nothing.
+- It also fires once when a StyleSheet first reaches the instance, though the value stays the default (measured).
+  Rook counts any linked sheet, whether or not a rule matches (Inference).
+- Leaving every sheet counts as a change too (measured from a styled value, Inference from the default).
+- `StyledPropertiesChanged` fires once in the pass when rules were applied again, the instance moved or a given value changed (measured).
+  It doesn't fire for writes and resets.
+
+## Rule lists
+
+- `GetStyleRules` sorts by Priority, then child order (measured).
+- `SetStyleRules` checks every entry's class first, then unparents the children it doesn't name and parents the new ones with their index as `Priority` (measured).
+  An entry that is already a child stays there and keeps its `Priority`, but `GetStyleRules` no longer lists it (measured).
+- `StyleRulesChanged` fires once for each sheet or rule whose list a call edited (measured).
+- `SetDerives` names its children `Derive from <SheetName>` (measured).
+
+## Queries
+
+- `StyleQuery.IsActive` starts false and settles once a frame, for queries with a parent (measured).
+- Unknown names, values of the wrong type and nil are ignored when deciding, while `GetCondition` still returns what was given (measured).
+  A query with no condition left is active.
+- On the server the host's size counts as zero, so `MinSize` fails, and `MaxSize` and `AspectRatioRange` pass (measured).
+
+Code: `rook-lua/src/styles.rs`, `styles/cascade.rs`, `styles/observers.rs`, `styles/conditions.rs` and `api/methods/gui/styles.rs`.
+Tests: `rook-lua/src/tests/gui/styles.rs` and `rook-engine/src/tests/gui/styles.rs`.

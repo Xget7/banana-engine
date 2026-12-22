@@ -193,6 +193,8 @@ The pinned
 0.744 reflection marks `Workspace.AuthorityMode` RobloxScriptSecurity and
 not scriptable, while the Creator Hub snapshot documents it ReadWrite
 Security None; Rook's default is `Automatic` (`Enum.AuthorityMode` 1).
+A game script reads it and a write is refused for lacking
+`PluginOrOpenCloud` (Studio capture 2026-12-22).
 Rook does not implement Server Authority prediction or camera state
 replication.
 
@@ -344,5 +346,4 @@ Both methods and the denied properties match Studio 0.751.0.7511598 Play on serv
 
 `Player.Presence` is `Loading` until the player's client has loaded and `Connected` after (creator-docs).
 `Player.DeviceTrustLevel` stays `Pending`, because Rook has no device to check.
-A script cannot write either one.
-Creator-docs describe both as read only while their metadata says otherwise, so the refusal is Inference; the queued harness probe `player/player_properties` covers it.
+A script cannot write either one: `Presence` refuses for lacking the `RobloxEngine` capability and `DeviceTrustLevel` as read only (measured 2026-12-22, harness probe `player/player_properties`).

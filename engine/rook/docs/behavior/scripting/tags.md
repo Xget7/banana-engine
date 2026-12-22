@@ -32,8 +32,10 @@ Two Studio 0.751.0.7511598 Play sessions measured `CollectionService:CreateColle
 
 - `typeof` reads `CollectionHandle`.
 - `GetCollections` answers at once after a tag or tree change.
-- `GetCount`, `ForEach`, `OnAdded` and `OnRemoved` follow later, on the deferred queue.
-- `OnAdded` runs before the instance counts, and `OnRemoved` after it stops counting.
+- `GetCount` and `ForEach` lose a member at once, and gain one when the deferred queue settles (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/signals`, probes `collection_callbacks` and `collection_events`; the rows below too).
+- Callbacks run when the queue settles, members in tree order: `OnRemoved` first, then `OnAdded`, then property changes and events with their arguments.
+- An instance that leaves and returns within one step gives no callback.
+- For a RunService event, a collection's callbacks run before connected handlers.
 - `GetCount` and `ForEach` on a destroyed collection raise `Collection does not exist`.
 
 Rook counts 0 for a collection whose root was destroyed, which is unmeasured.
