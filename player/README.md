@@ -17,6 +17,13 @@ WORLD='/absolute/path/to/a place.rbxl' sh start-city.sh
 ```
 
 Open [the player](http://127.0.0.1:4173/?play).
+`start-city.sh` reads `PORT`, `WORLD`, `CITY_CONTROL`, `ROBLOX_PACKAGES` and the adapter's settings from the Engine root's ignored `.env` file.
+A variable set on the command line takes priority.
+Each checkout runs one editor.
+Starting it again with a fixed `PORT` stops the previous process, even on another port.
+Its process is recorded in `out/editor.json`.
+Tests use `PORT=0` and leave it running.
+`http://localhost:<PORT>` redirects to the same page on `127.0.0.1`.
 Without WORLD the scripts look for the private map at `../fixtures/clearview.rbxl`.
 For an empty scene use `WORLD=../web/baseplate.rbxlx`.
 The city tests require the original map.
@@ -31,7 +38,9 @@ Use an absolute path for WORLD when starting the web server directly.
 
 The browser needs WebGPU.
 See [test inputs](../docs/contributing/testing.md#web-test-inputs) for Chrome paths and private fixtures.
-The relay looks in the local Rook content packages directory or ROBLOX_PACKAGES.
+The server reads client packages from `ROBLOX_PACKAGES` or the local Rook content packages directory.
+`start-city.sh` names the missing package folders.
+A folder that holds only fonts fails the avatar, sounds and core textures without a request in the browser's network log.
 Asset availability affects appearance and the idle test.
 
 See [editor controls and the To-do board](../docs/editor/clearview.md) for placement and saved tasks.

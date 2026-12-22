@@ -7,6 +7,22 @@ const packages = resolve(
   process.env.ROBLOX_PACKAGES ||
     join(homedir(), 'Library/Application Support/Rook/content/packages'),
 );
+const needed = [
+  'avatar',
+  'ExtraContent/LuaPackages',
+  'ExtraContent/models',
+  'ExtraContent/textures',
+  'PlatformContent/pc/textures',
+  'sounds',
+  'textures',
+];
+const held = (folder) => {
+  try {
+    return readdirSync(join(packages, folder)).length > 0;
+  } catch {
+    return false;
+  }
+};
 /** Every file under the packages folder as [path, bytes], paths with forward slashes. */
 export function packageIndex() {
   const out = [];
@@ -29,4 +45,12 @@ export function packageFile(path) {
   try {
     return readFileSync(at);
   } catch {}
+}
+
+if (import.meta.main) {
+  const missing = needed.filter((folder) => !held(folder));
+  if (missing.length)
+    console.error(
+      `Content will fail to load. Client packages missing in ${packages}: ${missing.join(', ')}`,
+    );
 }
