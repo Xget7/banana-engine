@@ -256,6 +256,8 @@ impl Renderer {
         if draw_shadow {
             self.shadow_pass(&mut encoder, &mut shadow_runs, starts[0]);
         }
+        self.blueprints
+            .record_depth(&self.device, &mut encoder, &self.bind_group, scene_size);
         self.main_pass(
             &mut encoder,
             (&views, &depth, keep_depth),
@@ -504,6 +506,8 @@ impl Renderer {
         });
         self.record_ribbons(&mut pass, ribbons);
         self.record_particles(&mut pass, particles);
+        self.blueprints.record(&mut pass);
+        pass.set_bind_group(1, &self.main_bind_group, &[]);
         // Canvases nearer than every transparent part, and those on top.
         self.gui
             .record_world(&mut pass, &world_gui[runs.canvases_cut()..]);

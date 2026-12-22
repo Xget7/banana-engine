@@ -158,6 +158,7 @@ pub struct Renderer {
     /// The frame the main pass draws into, and the pass taking it to the
     /// target.
     tonemap: Tonemap,
+    blueprints: passes::blueprint::Blueprints,
     gui: GuiPass,
     /// The last frame's draw calls.
     draw_counts: DrawCounts,

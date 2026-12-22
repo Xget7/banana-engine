@@ -216,6 +216,7 @@ impl Renderer {
             depth: None,
             post,
             tonemap,
+            blueprints: Default::default(),
             gui,
             draw_counts: DrawCounts::default(),
             timer: None,

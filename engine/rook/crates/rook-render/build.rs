@@ -14,7 +14,8 @@ use wesl::{CompileOptions, CompileResult, Compiler};
 
 /// The entry modules, by path under src/shaders: one shader module each,
 /// named by its file.
-const ENTRIES: [&str; 12] = [
+const ENTRIES: [&str; 13] = [
+    "blueprint",
     "parts",
     "scatter",
     "visibility",

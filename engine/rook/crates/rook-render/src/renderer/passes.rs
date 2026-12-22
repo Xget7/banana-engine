@@ -2,6 +2,7 @@
 //! transparent parts and where world GUI cuts in among them, Highlights,
 //! the post effects, the tone pass and ViewportFrames' pictures.
 
+pub(crate) mod blueprint;
 pub(crate) mod cuts;
 pub(crate) mod draw;
 pub(crate) mod highlights;

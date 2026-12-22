@@ -4,6 +4,7 @@
 //! voxels come only for the light voxels ([`TerrainVoxels`]).
 
 mod batch;
+mod blueprint;
 mod effects;
 mod frame;
 mod gpu;
@@ -16,6 +17,7 @@ mod scene;
 mod surfaces;
 mod window_surface;
 
+pub use blueprint::BlueprintLook;
 pub use frame::{GuiChanges, SceneChange, ToRender};
 pub use scene::{
     AdornShape, Anchor, Beam, Bloom, Camera, ColorCorrection, Curve, DepthOfField, Detile,
