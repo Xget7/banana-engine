@@ -42,10 +42,10 @@ try {
     viewport:${legacy} ? undefined : ()=>[canvas.clientWidth,canvas.clientHeight],
     worker:{postMessage:({script})=>scripts.push(script)},
     fire:()=>{}});
-   api.read(['client Output CITY_PLAYER 789 AnotherPlayer','client Output CITY_PLAYER 123 <b>bad</b>']);
+   api.read(['client Output CITY_PLAYER 789 AnotherPlayer','client Output CITY_PLAYER 123 <b>bad</b>'], []);
    if (document.querySelector('#planner .profile')) throw Error('Unrelated profile accepted');
-   api.read(['client Output CITY_PLAYER 123 Test_Player']);
-   api.read(['server Output CITY_PLAN {"ready":true,"paused":false}','server Output CITY_PLAN {"id":1,"kind":"bench","status":"review","step":4}']);
+   api.read(['client Output CITY_PLAYER 123 Test_Player'], []);
+   api.read(['server Output CITY_PLAN {"ready":true,"paused":false}','server Output CITY_PLAN {"id":1,"kind":"bench","status":"review","step":4}'], []);
   })()`,
     });
     assert(!exceptionDetails, exceptionDetails?.exception?.description);
@@ -81,7 +81,7 @@ try {
           button: 'left',
           clickCount: 1,
         });
-      const click = 'scripts.find(s=>s.includes("CityPoint:Fire(") && s.includes(","))';
+      const click = 'scripts.find(s=>/CityPoint:Fire\\([1-9]/.test(s))';
       await until(click, 'camera pick sent');
       const script = await read(click);
       assert(script.endsWith(',' + (x + 32) * factor + ',' + (y + 25) * factor + ')'), script);
