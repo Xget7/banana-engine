@@ -56,8 +56,17 @@ const modules = {
   player: {
     app: ['addon.mjs', 'tickets.html', 'start.html'],
     providers: ['server/'],
-    runtime: ['ticket-model.js', 'feedback.js'],
-    ui: ['city.js', 'planner.js', 'models.js', 'items.js', 'robots.js', 'tickets.js', 'start.js'],
+    runtime: ['ticket-model.js', 'blueprint-model.js', 'feedback.js'],
+    ui: [
+      'city.js',
+      'planner.js',
+      'blueprint.js',
+      'models.js',
+      'items.js',
+      'robots.js',
+      'tickets.js',
+      'start.js',
+    ],
     tests: ['tests/'],
   },
 };
