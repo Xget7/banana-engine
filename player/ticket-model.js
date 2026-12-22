@@ -62,6 +62,31 @@ export function filterTickets(
   );
 }
 
+const queueTags = { map: 'World', models: 'World', ui: 'UI', vfx: 'Lighting' };
+export function queuedTicket(item, index) {
+  const { kind, goal, role, label, reason } = item;
+  const decision = kind === 'decision';
+  const ready = decision || reason === 'specialist_ready';
+  return {
+    id: decision ? 'ASK-' + item.id : 'NEXT-' + role + '-' + (index + 1),
+    queued: decision ? 'Question' : ready ? 'Ready' : 'Queued',
+    chat: ready ? (decision ? '' : goal) : undefined,
+    goal,
+    title: goal.length > 140 ? goal.slice(0, 139).trimEnd() + '…' : goal,
+    description: decision
+      ? 'Waiting for you'
+      : ready
+        ? label + ' is ready'
+        : 'Waiting for ' + label,
+    owner: decision ? 'You' : label,
+    priority: 1,
+    tag: queueTags[role] || 'Gameplay',
+    checks: [],
+    comments: [],
+    status: 0,
+  };
+}
+
 export function buildTicket(job, recipe, paused) {
   const { id, step, status, checked } = job;
   const held = status === 'building' && Boolean(paused || job.paused);

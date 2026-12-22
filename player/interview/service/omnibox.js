@@ -1,0 +1,64 @@
+const statuses = ['ready', 'working', 'waiting', 'stub'];
+const text = (value) => typeof value === 'string' && !!value.trim();
+const list = (value, valid) => Array.isArray(value) && value.every((item) => item && valid(item));
+
+function clarification(item) {
+  if (!text(item?.id)) return false;
+  if (item.candidates) return list(item.candidates, ({ path }) => text(path));
+  return text(item.question) && list(item.options, text);
+}
+
+export function validHud(hud) {
+  const pending = hud?.omnibox?.pendingClarification;
+  return (
+    text(hud?.omnibox?.placeholder) &&
+    list(
+      hud.robots,
+      ({ role, label, status }) => text(role) && text(label) && statuses.includes(status),
+    ) &&
+    list(
+      hud.todo,
+      ({ kind, goal, role, label, id }) =>
+        text(goal) && (kind === 'capability' ? text(role) && text(label) : text(id)),
+    ) &&
+    (pending === undefined || clarification(pending))
+  );
+}
+
+export const targetName = (path) =>
+  path
+    .slice(path.lastIndexOf('/') + 1)
+    .replace(/^[A-Z][0-9a-f]{6,}_/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+
+const notes = {
+  stop: 'Stopped',
+  stopped: 'Stopped',
+  reject: 'Discarded',
+  undone: 'Undone',
+  unchanged: 'Nothing to undo',
+  superseded: 'Replaced by a newer message',
+};
+export function describe(outcome) {
+  const { kind } = outcome ?? {};
+  if (Object.hasOwn(notes, kind ?? '')) return { note: notes[kind] };
+  switch (kind) {
+    case 'clarify':
+      return { question: outcome.id, reply: outcome.question };
+    case 'point':
+      return { question: outcome.id, reply: 'Which one?' };
+    case 'brief':
+      return { reply: outcome.brief.summary, brief: outcome.brief.summary };
+    case 'deferred':
+      return { queued: outcome.deferred };
+    case 'preview':
+      return {
+        build: { job: outcome.job, role: outcome.builders[0] },
+        queued: outcome.deferred,
+      };
+    case 'failed':
+      return { failure: outcome.reason };
+    default:
+      throw Error('Invalid reply');
+  }
+}

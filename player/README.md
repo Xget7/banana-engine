@@ -85,7 +85,7 @@ It never stores those answers.
 Without a saved brief, the editor opens the game idea prompt.
 The chat arrow shows the conversation in this tab until reload.
 The [editor](interview/ui.jsx) saves only the latest brief in `sessionStorage`.
-Reloading a saved brief opens local build controls.
+Reloading a saved brief opens local build controls, or the live composer when the adapter reports a `hud`.
 The quest board and local builds work without an AI service.
 
 ## Optional AI control adapter
@@ -96,6 +96,23 @@ The editor uses two independent handlers on `POST /api/turn`.
 | --- | --- |
 | `X-Banana-Interview: 1` | The first send or reopening a brief checks availability with `open`. Only `reply` sends the creator’s message. With no provider, the brief stays editable locally. |
 | `X-Banana-Workflow: 1` | The sidebar requests `status` for released jobs. The editor can send `correct` for a task goal or `cancel` for a task or job. |
+
+When `status` includes a valid `hud`, one composer sends every request as `omnibox`.
+Without it, the editor keeps the interview and the separate build prompts.
+
+| Workflow action | Sent when |
+| --- | --- |
+| `omnibox` | The creator sends a message, with `chip` set to `visuals`, `game-ui` or `null` and an optional scene path in `target`. Answering a `point` reply reuses its `id`. |
+| `approve`, `cancel` | The creator approves or discards the preview |
+| `undo` | The creator undoes the accepted build |
+
+| `hud` field | Editor surface |
+| --- | --- |
+| `robots` | Robots count and the state of each working or queued specialist |
+| `omnibox` | Placeholder and the open question, as choices or a pick in the 3D view |
+| `todo` | Queued work and open decisions on the To-do board |
+
+The editor reads `status` every two seconds while a robot works.
 
 The [Harness adapter](https://github.com/Xget7/banana-harness/blob/main/control/README.md#run-a-local-interview) owns routing, model calls and credentials.
 Worker controls require a separate [coordinator connection](https://github.com/Xget7/banana-harness/blob/main/control/README.md#attach-a-workflow).
@@ -157,6 +174,7 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
 | `node tests/sign-in.mjs` | Start screen, refused sign-in, identity, kept draft, hidden session and sign-out. `CITY_CONTROL` selects a real adapter with synthetic Roblox replies |
 | `node tests/interview.mjs` | First send, conversation, Visuals, reduced motion, local save, retry, cancellation and reload |
+| `node tests/omnibox.mjs` | Mocked host: chips, picked object, live robots, queue, questions, approval, undo, failure, stop and widths |
 | `node tests/camera.mjs` | Free camera, freeze state, input isolation, build sites and simulated task locations |
 | `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |
 | `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |

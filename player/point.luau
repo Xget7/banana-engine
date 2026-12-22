@@ -25,6 +25,31 @@ local function cast(x, y)
   return workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
 end
 
+local function segment(object)
+  local twins = 0
+  for _, sibling in object.Parent:GetChildren() do
+    if sibling.Name == object.Name then
+      twins += 1
+    end
+    if sibling == object then
+      break
+    end
+  end
+  return twins > 1 and object.Name .. "#" .. twins or object.Name
+end
+local function unitPath(part)
+  local names = {}
+  local object = part
+  while object.Parent and object.Parent ~= workspace do
+    table.insert(names, 1, segment(object))
+    object = object.Parent
+  end
+  table.insert(names, 1, object.Name)
+  if object:GetAttribute("BananaUnit") then
+    return "Workspace/" .. table.concat(names, "/")
+  end
+end
+
 local function disk(name, color)
   local part = Instance.new("Part")
   part.Name = name
@@ -85,6 +110,7 @@ local function hide()
   end
 end
 
+local selecting = false
 local function preview()
   local mouse = input:GetMouseLocation()
   local hit = cast(mouse.X, mouse.Y)
@@ -100,7 +126,11 @@ local function preview()
   center.Size = Vector3.new(0.025, diameter * 0.75, diameter * 0.75)
   rim.CFrame = frame * CFrame.new(0.02, 0, 0)
   center.CFrame = frame * CFrame.new(0.04, 0, 0)
-  local color = normal.Y >= 0.85 and white or red
+  local allowed = normal.Y >= 0.85
+  if selecting then
+    allowed = unitPath(hit.Instance) ~= nil
+  end
+  local color = allowed and white or red
   if not rim.Parent or rim.Color ~= color then
     rim.Color = color
     core.Color = ColorSequence.new(color)
@@ -128,12 +158,17 @@ aim.Event:Connect(function(id, x, y)
   end
   excludeCharacters()
   if id == 0 then
+    selecting = x == true
     connection = frames.RenderStepped:Connect(preview)
     return
   end
   local hit = cast(x, y)
   local result = "miss"
   if hit then
+    local path = unitPath(hit.Instance)
+    if path then
+      print("CITY_OBJECT " .. id .. " " .. path)
+    end
     local p = hit.Position
     result = hit.Normal.Y >= 0.85 and string.format("%.4f %.4f %.4f", p.X, p.Y, p.Z) or "steep"
   end

@@ -10,6 +10,7 @@ import {
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, recipes, attach as start } from '../planner.js';
+import { aimAtObjects, moving, prompt, targetName } from './runtime/omnibox.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, signIn, takeDraft, validCard } from './runtime.js';
@@ -269,7 +270,22 @@ function WorkerJob({ job, send }) {
   );
 }
 
+const glyphs = {
+  designer: 'spark',
+  planner: 'tickets',
+  ui: 'layers',
+  map: 'map',
+  sfx: 'sfx',
+  animation: 'animation',
+  testing: 'play',
+};
 function Robot({ role = 'interviewer' }) {
+  if (glyphs[role])
+    return (
+      <span aria-hidden="true" className="robot robot-glyph" data-role={role}>
+        <Icon name={glyphs[role]} />
+      </span>
+    );
   return (
     <span aria-hidden="true" className="robot" data-role={role}>
       <img src="./robots.png" alt="" draggable={false} />
@@ -277,7 +293,36 @@ function Robot({ role = 'interviewer' }) {
   );
 }
 
-function Workers({ activity }) {
+const robotStates = {
+  ready: 'Ready',
+  working: 'Working',
+  waiting: 'Waiting',
+  stub: 'Not ready',
+};
+function Team({ robots, open }) {
+  const shown = robots.filter((robot) => robot.role !== 'interviewer' && (open || moving(robot)));
+  if (!shown.length) return null;
+  return (
+    <ul className="team" aria-label="Robots">
+      {shown.map(({ role, label, status, activeTaskGoal }) => (
+        <li key={role} data-role={role} data-state={status}>
+          <Robot role={role} />
+          <span>
+            <b>{label}</b>
+            <span data-state={status}>{robotStates[status]}</span>
+            {activeTaskGoal && (
+              <span className="team-goal" title={activeTaskGoal} dir="auto">
+                {activeTaskGoal}
+              </span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Workers({ activity, robots }) {
   const [open, setOpen] = useState(false);
   const [jobs, setJobs] = useState([]);
   const [error, setError] = useState('');
@@ -337,7 +382,12 @@ function Workers({ activity }) {
             setOpen(!open);
           }}
         >
-          Robots <span>{1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}</span>
+          Robots{' '}
+          <span>
+            {robots
+              ? robots.filter(({ status }) => status !== 'stub').length
+              : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
+          </span>
         </button>
         <button type="button" disabled>
           Friends
@@ -350,6 +400,7 @@ function Workers({ activity }) {
           <span className="interview-state" />
         </span>
       </button>
+      {robots && <Team robots={robots} open={open} />}
       <div id="worker-list" ref={panel} hidden={!open}>
         <div className="worker-status">
           <span role="status">
@@ -411,7 +462,7 @@ const failures = {
   failed: ({ reason }) => reason,
   cancelled: () => 'Cancelled',
 };
-function LiveWork({ work, refresh, activity, units, revise, drawing }) {
+function LiveWork({ work, refresh, accept, discard, revert, activity, units, revise, drawing }) {
   const [mounted, setMounted] = useState(new Map());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -464,11 +515,7 @@ function LiveWork({ work, refresh, activity, units, revise, drawing }) {
       )}
       {work.reviews.map((item) => (
         <LiveItem key={item.job} label={item.label} state="review">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => act(() => workflow({ action: 'cancel', job: item.job }))}
-          >
+          <button type="button" disabled={busy} onClick={() => act(() => discard(item.job))}>
             Discard
           </button>
           {item.path && (
@@ -480,7 +527,7 @@ function LiveWork({ work, refresh, activity, units, revise, drawing }) {
             type="button"
             className="save-goal"
             disabled={busy}
-            onClick={() => act(() => approve(item))}
+            onClick={() => act(() => accept(item))}
           >
             Approve
           </button>
@@ -499,7 +546,7 @@ function LiveWork({ work, refresh, activity, units, revise, drawing }) {
             </button>
           )}
           {work.undo === unit.job && (
-            <button type="button" disabled={busy} onClick={() => act(() => undo(work.revision))}>
+            <button type="button" disabled={busy} onClick={() => act(revert)}>
               Undo
             </button>
           )}
@@ -512,12 +559,31 @@ function LiveWork({ work, refresh, activity, units, revise, drawing }) {
 function useLiveWork() {
   const [work, setWork] = useState(null);
   const [activity, setActivity] = useState(null);
+  const [decided, setDecided] = useState({});
+  const newest = useRef(null);
   const latest = useRef(0);
   async function refresh() {
     const asked = ++latest.current;
     const current = await live().catch(() => null);
-    if (current && asked === latest.current) setWork(current);
-    return !!current;
+    if (current && asked === latest.current) {
+      newest.current = current;
+      setWork(current);
+    }
+    return current;
+  }
+  const decide = (job, state) => setDecided((previous) => ({ ...previous, [job]: state }));
+  async function accept(item) {
+    await approve(item);
+    decide(item.job, 'Accepted');
+  }
+  async function discard(job) {
+    if (!(await workflow({ action: 'cancel', job }))) throw Error('Workflow unavailable');
+    decide(job, 'Removed');
+  }
+  async function revert() {
+    const { undo: job, revision } = newest.current;
+    await undo(revision);
+    decide(job, 'Removed');
   }
   useEffect(() => {
     if (!CONTROL_CONNECTED) return;
@@ -535,13 +601,23 @@ function useLiveWork() {
       close?.();
     };
   }, []);
-  return { work, activity, refresh };
+  return {
+    work,
+    activity,
+    refresh,
+    current: () => newest.current,
+    decided,
+    decide,
+    accept,
+    discard,
+    revert,
+  };
 }
 
 function Workflow({ project, units, revise, drawing }) {
   return (
     <section className="workflow" aria-label="Workflow">
-      <Workers activity={project.activity} />
+      <Workers activity={project.activity} robots={project.work?.hud?.robots} />
       {project.work && <LiveWork {...project} units={units} revise={revise} drawing={drawing} />}
     </section>
   );
@@ -658,7 +734,17 @@ function FirstGame({ composer }) {
 }
 
 // The build controller owns live rows, job details, sound and placement.
-function ProjectRail({ player, brief, children, freeze, localWorld, workflow, design, busy }) {
+function ProjectRail({
+  player,
+  brief,
+  children,
+  freeze,
+  localWorld,
+  workflow,
+  design,
+  busy,
+  queued,
+}) {
   const account = useRobloxAccount();
   const [frozen, setFrozen] = useState(false);
   const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
@@ -702,6 +788,7 @@ function ProjectRail({ player, brief, children, freeze, localWorld, workflow, de
             <button type="button" className="rail-link tickets" aria-label="To-do">
               <Icon name="tickets" />
               <span>To-do</span>
+              {queued > 0 && <b className="queue-count">{queued}</b>}
             </button>
             <button
               type="button"
@@ -1036,7 +1123,8 @@ function elapsed(sentAt, now) {
 
 function CreatorMessage({ turn, player, now }) {
   const { message, sentAt, jobs } = turn;
-  const target = jobs && [...new Set(jobs.map((job) => job.target).filter(Boolean))].join(', ');
+  const target =
+    turn.target || (jobs && [...new Set(jobs.map((job) => job.target).filter(Boolean))].join(', '));
   const date = new Date(sentAt);
   return (
     <article className="creator-message" aria-label={player?.name || 'Creator'}>
@@ -1061,13 +1149,14 @@ function CreatorMessage({ turn, player, now }) {
   );
 }
 
-function Activity({ job }) {
+function Activity({ job, robots = [] }) {
   const working = !job || job.state === 'Building';
+  const names = robots.map(({ label }) => label).join(', ');
   return (
     <div className={job ? 'build-message' : 'pending-message'} data-state={job?.state}>
       <span className="chat-author">
-        <Robot role={job ? 'models' : 'interviewer'} />
-        {job && <Icon name={job.kind} />}
+        <Robot role={job ? job.role || 'models' : robots[0]?.role} />
+        {job?.kind && <Icon name={job.kind} />}
       </span>
       <p role="status">
         {job ? (
@@ -1075,7 +1164,7 @@ function Activity({ job }) {
             {job.state === 'Ready' ? 'Ready to review' : job.state} <strong>{job.title}</strong>
           </>
         ) : (
-          <>Game Interviewer is thinking</>
+          <>{names ? names + ' working' : 'Game Interviewer is thinking'}</>
         )}
       </p>
       {working ? (
@@ -1089,7 +1178,29 @@ function Activity({ job }) {
   );
 }
 
-function Conversation({ turns, current, outgoing, player, expanded, flip }) {
+function Outcome({ state, role, icon, children }) {
+  return (
+    <div className="build-message" data-state={state}>
+      <span className="chat-author">
+        <Robot role={role} />
+      </span>
+      <p role="status">{children}</p>
+      <Icon name={icon} />
+    </div>
+  );
+}
+
+function Conversation({
+  turns,
+  current,
+  outgoing,
+  player,
+  expanded,
+  flip,
+  decided,
+  question,
+  robots,
+}) {
   const messages = useRef(null);
   const [now, setNow] = useState(Date.now);
   const [edges, setEdges] = useState({ start: true, end: true });
@@ -1175,22 +1286,43 @@ function Conversation({ turns, current, outgoing, player, expanded, flip }) {
           >
             <div className="chat-messages">
               {turns.map((turn) => (
-                <div key={turn.sentAt} className="chat-turn">
+                <div key={turn.id ?? turn.sentAt} className="chat-turn">
                   <CreatorMessage turn={turn} player={player} now={now} />
                   {turn.jobs?.map((job) => (
-                    <Activity key={job.slot} job={job} />
+                    <Activity
+                      key={job.slot}
+                      job={{ ...job, state: decided[job.id] ?? job.state }}
+                    />
                   ))}
-                  {turn.response?.reply && turn.response !== current && (
-                    <article className="reply-message" aria-label="Game Interviewer">
-                      <span className="chat-author">
-                        <Robot />
-                      </span>
-                      <div>
-                        <p dir="auto">{turn.response.reply}</p>
-                        {turn.response.description && <p dir="auto">{turn.response.description}</p>}
-                      </div>
-                    </article>
+                  {turn.pending && <Activity robots={robots} />}
+                  {turn.queued?.map(({ role, label, goal }) => (
+                    <Outcome key={role + goal} state="Queued" role={role} icon="tickets">
+                      Queued <strong>{label}</strong>
+                    </Outcome>
+                  ))}
+                  {turn.note && (
+                    <Outcome
+                      state={turn.failed ? 'Failed' : 'Settled'}
+                      icon={turn.failed ? 'alert' : 'check'}
+                    >
+                      {turn.note}
+                    </Outcome>
                   )}
+                  {turn.response?.reply &&
+                    turn.response !== current &&
+                    !(question && turn.question === question) && (
+                      <article className="reply-message" aria-label="Game Interviewer">
+                        <span className="chat-author">
+                          <Robot />
+                        </span>
+                        <div>
+                          <p dir="auto">{turn.response.reply}</p>
+                          {turn.response.description && (
+                            <p dir="auto">{turn.response.description}</p>
+                          )}
+                        </div>
+                      </article>
+                    )}
                 </div>
               ))}
               {outgoing && (
@@ -1357,6 +1489,160 @@ function Design({ card, close, change, undo, chat, build }) {
   );
 }
 
+const pollMs = 2000;
+function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
+  const [chip, setChip] = useState(null);
+  const [picked, setPicked] = useState(null);
+  const [asking, setAsking] = useState(0);
+  const [queued, setQueued] = useState([]);
+  const [latest, setLatest] = useState(null);
+  const latestTurn = useRef(null);
+  const [seen, setSeen] = useState(undefined);
+  const { work, decided } = project;
+  const hud = work?.hud;
+  const working = asking > 0 || !!hud?.robots.some(moving);
+
+  useEffect(() => {
+    if (!hud || !working) return;
+    let open = true;
+    let timer;
+    async function poll() {
+      if (!document.hidden) await project.refresh();
+      if (open) timer = setTimeout(poll, pollMs);
+    }
+    timer = setTimeout(poll, pollMs);
+    return () => {
+      open = false;
+      clearTimeout(timer);
+    };
+  }, [!!hud, working]);
+
+  function clear() {
+    setChip(null);
+    setPicked(null);
+    aimAtObjects(false);
+  }
+
+  function dismiss() {
+    setQueued([]);
+    setLatest(null);
+    setSeen(project.current()?.undo);
+  }
+
+  function settle(kind, before, after) {
+    if (kind === 'undone' && before.undo) project.decide(before.undo, 'Removed');
+    if (kind !== 'reject' || !after) return;
+    for (const { job } of before.reviews)
+      if (!after.reviews.some((item) => item.job === job)) project.decide(job, 'Removed');
+  }
+
+  async function send({ id = crypto.randomUUID(), message, target, using = null, typed }) {
+    const turn = crypto.randomUUID();
+    const before = project.current();
+    latestTurn.current = turn;
+    log({
+      id: turn,
+      message,
+      sentAt: Date.now(),
+      target: target?.label === message ? undefined : target?.label,
+      pending: true,
+    });
+    clear();
+    dismiss();
+    setIssue('');
+    setAsking((count) => count + 1);
+    let result;
+    try {
+      result = await prompt({ id, message, chip: using, target: target?.path });
+      settle(result.kind, before, await project.refresh());
+      if (result.kind === 'point') aimAtObjects(true);
+    } catch (error) {
+      if (error.message === 'signed out') {
+        restore(message, true);
+        return;
+      }
+      const gone = target && error.message === 'Out of date';
+      result = { failure: gone ? 'This object changed' : error.message, gone };
+      await project.refresh();
+    }
+    setAsking((count) => count - 1);
+    const { build, failure, gone, brief } = result;
+    patch(turn, {
+      pending: false,
+      question: result.question,
+      queued: result.queued,
+      note: failure ?? result.note,
+      failed: !!failure,
+      ...(result.reply && { response: { reply: result.reply } }),
+      ...(build && {
+        jobs: [{ slot: 1, id: build.job, role: build.role, title: message, state: 'Ready' }],
+      }),
+    });
+    if (brief) showBrief(brief);
+    if (latestTurn.current !== turn) return;
+    if (build) setLatest(build.job);
+    if (result.queued) setQueued(result.queued);
+    if (!failure) return;
+    setIssue(failure);
+    if (typed && restore(message)) {
+      setChip(using);
+      if (!gone) setPicked(target ?? null);
+    }
+  }
+
+  const free = !chip && !picked;
+  const pending = free ? hud?.omnibox.pendingClarification : undefined;
+  const question = pending && {
+    ...pending,
+    candidates: pending.candidates?.map(({ path }) => ({ path, label: targetName(path) })),
+  };
+  const reviews = work?.reviews ?? [];
+  const review =
+    free && !question ? (reviews.find(({ job }) => job === latest) ?? reviews.at(-1)) : undefined;
+  const accepted =
+    free && !question && !review && work?.undo !== seen && decided[work?.undo] === 'Accepted'
+      ? work.undo
+      : undefined;
+
+  function answer(path) {
+    const label = targetName(path);
+    return send({ id: question.id, message: label, target: { path, label } });
+  }
+  function pick(path) {
+    if (!question?.candidates) return setPicked({ path, label: targetName(path) });
+    if (question.candidates.some((item) => item.path === path)) return answer(path);
+    setIssue('Not one of these');
+  }
+  async function stop() {
+    try {
+      await prompt({ id: crypto.randomUUID(), message: 'stop' });
+    } catch (error) {
+      setIssue(error.message);
+    }
+    await project.refresh();
+  }
+
+  return {
+    hud,
+    chip,
+    setChip,
+    picked,
+    setPicked,
+    working,
+    queued,
+    question,
+    review,
+    accepted,
+    clear,
+    dismiss,
+    answer,
+    pick,
+    stop,
+    submit: (message) => send({ message, target: picked, using: chip, typed: true }),
+    choose: (message) => send({ message }),
+  };
+}
+
 function Composer({
   ref,
   beforeOpen,
@@ -1395,22 +1681,70 @@ function Composer({
   const resumeFailure = 'This interview is unavailable.';
   const [issue, setIssue] = useState('');
   const [screen, setScreen] = useState(null);
+  const [aiming, setAiming] = useState(false);
+  const omni = !!project.work?.hud && !busy && card?.move !== 'ask';
+  const [settling, setSettling] = useState(false);
+  const omnibox = useOmnibox({
+    project,
+    log: logTurn,
+    patch(id, change) {
+      setTurns((previous) =>
+        previous.map((turn) => (turn.id === id ? { ...turn, ...change } : turn)),
+      );
+    },
+    restore(message, leaving) {
+      if (leaving) return signIn(message);
+      if (answer.current.value.trim()) return false;
+      answer.current.value = message;
+      syncSend();
+      return true;
+    },
+    setIssue,
+    showBrief(brief) {
+      const next = asSketch(brief.slice(0, 2000));
+      history.current.push(card);
+      setCard(next);
+      remember(next);
+    },
+  });
+  const { question, review: waiting, accepted, queued } = omni && !screen ? omnibox : {};
   const pending = useRef(null),
     history = useRef([]);
-  const active = expanded || !card;
+  const active = omni || expanded || !card;
   const asking = card?.move === 'ask' && !busy;
   const settled = card?.move === 'sketch';
   const placeholder = screen
     ? screen.path
       ? 'What should change?'
       : 'HUD, shop or menu'
-    : asking
-      ? 'Your answer'
+    : omni
+      ? question
+        ? 'Your answer'
+        : omnibox.picked
+          ? 'What should change?'
+          : omnibox.chip === 'game-ui'
+            ? 'HUD, shop or menu'
+            : omnibox.hud.omnibox.placeholder
+      : asking
+        ? 'Your answer'
+        : card
+          ? 'Ask the Interviewer'
+          : 'Game idea';
+  const added = accepted && project.work.units.find(({ job }) => job === accepted);
+  const feedback =
+    (question && (question.question ?? 'Which one?')) ||
+    waiting?.label ||
+    (accepted && (added?.label ?? 'Added')) ||
+    queued?.[0]?.goal;
+  const title = omni
+    ? feedback || ''
+    : busy
+      ? 'Thinking…'
       : card
-        ? 'Ask the Interviewer'
-        : 'Game idea';
-  const title = busy ? 'Thinking…' : card ? card.reply : 'What are we making?';
+        ? card.reply
+        : 'What are we making?';
   const description = asking && card.description;
+  const stopping = omni && omnibox.working && !hasInput;
   const details = active && asking && (description || card.example);
   function syncSend() {
     const field = active ? answer.current : input.current;
@@ -1466,20 +1800,64 @@ function Composer({
     ? 'thinking'
     : issue
       ? 'error'
-      : !card
-        ? 'idea'
-        : card.move === 'sketch'
-          ? 'brief'
-          : 'question';
+      : omni && (question || waiting)
+        ? 'question'
+        : omni && omnibox.working
+          ? 'thinking'
+          : !card
+            ? 'idea'
+            : card.move === 'sketch'
+              ? 'brief'
+              : 'question';
 
   useLayoutEffect(() => {
-    if (active && !design) {
+    if (active && !design && !omni) {
       answer.current.focus({ preventScroll: true });
       for (const text of panel.current.children) text.scrollTop = 0;
     }
   }, [active, card, issue, busy, design]);
 
+  useLayoutEffect(() => {
+    if (!omni) return;
+    beforeOpen();
+    const { value } = input.current;
+    if (value && !answer.current.value) answer.current.value = value;
+    input.current.value = '';
+    if (document.activeElement === input.current) answer.current.focus({ preventScroll: true });
+    syncSend();
+  }, [omni]);
+
+  function focusAnswer() {
+    requestAnimationFrame(() => answer.current.focus({ preventScroll: true }));
+  }
+  function clearTarget() {
+    omnibox.clear();
+    omnibox.dismiss();
+    setScreen(null);
+    setIssue('');
+    setPopup(null);
+  }
+  async function settle(run) {
+    setSettling(true);
+    setIssue('');
+    try {
+      await run();
+    } catch (error) {
+      if (error.message === 'signed out') return signIn(answer.current.value);
+      setIssue(error.message);
+    }
+    await project.refresh();
+    setSettling(false);
+    focusAnswer();
+  }
+  function reply(send) {
+    setPopup('history');
+    send();
+    focusAnswer();
+  }
+
   function leave(nextFocus = input) {
+    if (omni) return clearTarget();
     pending.current?.abort();
     pending.current = null;
     setBusy(false);
@@ -1516,6 +1894,7 @@ function Composer({
   }
 
   function target(next) {
+    omnibox.clear();
     setPopup(null);
     setIssue('');
     setScreen(next);
@@ -1647,10 +2026,16 @@ function Composer({
     else leave();
   }
   function submit() {
-    if (pending.current || design || drawing) return;
+    if (pending.current || design || (drawing && (screen || !omni))) return;
     const message = answer.current.value.trim();
     if (!message) return answer.current.focus();
     if (screen) return drawScreen(message);
+    if (omni) {
+      answer.current.value = '';
+      syncSend();
+      setPopup('history');
+      return omnibox.submit(message);
+    }
     if (/^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i.test(message)) return leave();
     if (/^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
     const previous = card && { brief: card.brief, move: card.move, reply: card.reply };
@@ -1659,6 +2044,25 @@ function Composer({
   useImperativeHandle(ref, () => ({
     active,
     starting: !card,
+    targeting: omni,
+    idle: omni && !omnibox.chip && !omnibox.picked && !screen && !issue && !feedback,
+    selecting(on) {
+      setAiming(on);
+      if (on) setPopup(null);
+    },
+    pick(path) {
+      setIssue('');
+      const answered = omnibox.pick(path);
+      if (answered) setPopup('history');
+      focusAnswer();
+    },
+    report: setIssue,
+    draft(text) {
+      if (!active) setExpanded(true);
+      if (text) answer.current.value = text;
+      syncSend();
+      focusAnswer();
+    },
     resume(token) {
       setExpanded(true);
       send({ action: 'resume', token });
@@ -1671,7 +2075,11 @@ function Composer({
     revise(item) {
       const toggle = document.querySelector('#planner [data-do=toggle]');
       if (compact && toggle.ariaExpanded === 'true') toggle.click();
-      target(item);
+      if (!omni || item.approval) return target(item);
+      clearTarget();
+      omnibox.setChip('game-ui');
+      omnibox.setPicked({ path: item.path, label: item.label });
+      focusAnswer();
     },
     submit,
     leave,
@@ -1737,20 +2145,27 @@ function Composer({
           current={active && !busy ? card : null}
           expanded={popup === 'history'}
           flip={flip}
+          decided={project.decided}
+          question={question?.id}
+          robots={omnibox.hud?.robots.filter(({ status }) => status === 'working')}
         />
         <output aria-live="polite" />
         <section
           className="idea-card"
           aria-label="Game idea"
-          hidden={!active || !!showingActivity || ((!card || settled || screen) && !busy && !issue)}
+          hidden={
+            !active ||
+            !!showingActivity ||
+            (omni ? !feedback && !issue : (!card || settled || screen) && !busy && !issue)
+          }
         >
           <div ref={panel} className="idea-copy" aria-live="polite">
-            <h2 className="idea-heading" hidden={!title || ((!card || screen) && !!issue)}>
+            <h2 className="idea-heading" hidden={!title || (!omni && (!card || screen) && !!issue)}>
               <button type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home">
                 {title}
               </button>
             </h2>
-            {details && !screen && (
+            {details && !screen && !omni && (
               <div className="idea-details" key={card.reply}>
                 {description && (
                   <details name="interview-detail" className="idea-context">
@@ -1778,12 +2193,74 @@ function Composer({
                 {issue}
               </p>
             )}
+            {queued?.length > 0 && (
+              <ul className="idea-queue" aria-label="Queued">
+                {queued.map(({ role, label, goal }) => (
+                  <li key={role + goal} title={goal}>
+                    <Robot role={role} />
+                    Queued {label}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {question && (
+              <div className="idea-choices">
+                {question.candidates?.map(({ path, label }) => (
+                  <button
+                    type="button"
+                    key={path}
+                    title={path}
+                    onClick={() => reply(() => omnibox.answer(path))}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {question.options?.map((option) => (
+                  <button
+                    type="button"
+                    key={option}
+                    onClick={() => reply(() => omnibox.choose(option))}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            )}
+            {waiting && (
+              <div className="idea-choices">
+                <button
+                  type="button"
+                  disabled={settling}
+                  onClick={() => settle(() => project.discard(waiting.job))}
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  className="save-goal"
+                  disabled={settling}
+                  onClick={() => settle(() => project.accept(waiting))}
+                >
+                  Approve
+                </button>
+              </div>
+            )}
+            {accepted && (
+              <div className="idea-choices">
+                <button type="button" disabled={settling} onClick={() => settle(project.revert)}>
+                  Undo
+                </button>
+              </div>
+            )}
           </div>
           <div className="idea-actions">
-            {!settled && !busy && !screen && history.current.length > 0 && (
+            {!omni && !settled && !busy && !screen && history.current.length > 0 && (
               <Action className="idea-undo" name="undo" label="Undo" onClick={undo} />
             )}
-            {(card || busy) && !screen && !showingActivity && (
+            {omni && !question && !waiting && (
+              <Action name="close" className="idea-close" label="Close" onClick={clearTarget} />
+            )}
+            {!omni && (card || busy) && !screen && !showingActivity && (
               <Action
                 name="close"
                 className="idea-close"
@@ -1811,15 +2288,22 @@ function Composer({
               ref={answer}
               onInput={() => {
                 if (popup === 'ideas') setPopup(null);
-                if (screen || issue === sendFailure || issue === resumeFailure) setIssue('');
+                if (omni || screen || issue === sendFailure || issue === resumeFailure)
+                  setIssue('');
                 syncSend();
               }}
               hidden={!active}
               rows={1}
-              maxLength={screen ? 2000 : 6000}
+              maxLength={omni || screen ? 2000 : 6000}
               readOnly={busy}
               placeholder={
-                busy ? (showingActivity ? placeholder : '') : card || screen ? placeholder : title
+                busy
+                  ? showingActivity
+                    ? placeholder
+                    : ''
+                  : omni || card || screen
+                    ? placeholder
+                    : title
               }
               aria-label={placeholder}
               onKeyDown={onKeyDown}
@@ -1827,12 +2311,17 @@ function Composer({
             <button
               type="submit"
               className="go"
-              hidden={!!showingActivity}
-              disabled={!hasInput || busy || drawing || review === 'plan'}
-              aria-label={!active ? 'Review build plan' : card ? 'Send answer' : 'Send idea'}
+              hidden={!!showingActivity || stopping}
+              disabled={!hasInput || busy || (drawing && (!!screen || !omni)) || review === 'plan'}
+              aria-label={
+                !active ? 'Review build plan' : omni ? 'Send' : card ? 'Send answer' : 'Send idea'
+              }
             >
               <Icon name="send" />
             </button>
+            {stopping && (
+              <Action name="stop" className="idea-close" label="Stop" onClick={omnibox.stop} />
+            )}
             {showingActivity && (
               <Action name="close" className="idea-close" label="Cancel" onClick={() => leave()} />
             )}
@@ -1856,8 +2345,15 @@ function Composer({
               type="button"
               className="visuals"
               disabled={busy}
+              aria-pressed={omni ? omnibox.chip === 'visuals' : undefined}
               aria-expanded={popup === 'visuals'}
-              onClick={() => flip('visuals')}
+              onClick={() => {
+                if (!omni) return flip('visuals');
+                const on = omnibox.chip === 'visuals';
+                setScreen(null);
+                omnibox.setChip(on ? null : 'visuals');
+                setPopup(on ? null : 'visuals');
+              }}
             >
               {files.has('visuals/wave.webp') && (
                 <span aria-hidden="true">
@@ -1873,12 +2369,40 @@ function Composer({
                 type="button"
                 className="game-ui"
                 disabled={busy || drawing}
-                aria-pressed={!!screen}
-                onClick={() => target(screen ? null : {})}
+                aria-pressed={!!screen || (omni && omnibox.chip === 'game-ui')}
+                onClick={() => {
+                  if (!omni || screen) return target(screen ? null : {});
+                  setPopup(null);
+                  omnibox.setChip(omnibox.chip === 'game-ui' ? null : 'game-ui');
+                  focusAnswer();
+                }}
               >
                 <Icon name="layers" />
                 <span>{screen?.path ? 'Revise ' + screen.label : 'Game UI'}</span>
-                {screen && <Icon name="close" />}
+                {(screen || (omni && omnibox.chip === 'game-ui')) && <Icon name="close" />}
+              </button>
+            )}
+            {omni && (
+              <button
+                type="button"
+                className="point-target"
+                disabled={!!screen}
+                aria-pressed={aiming || !!omnibox.picked}
+                aria-label={omnibox.picked ? 'Clear ' + omnibox.picked.label : 'Point'}
+                title={omnibox.picked?.path ?? 'Point (Q)'}
+                onClick={() => {
+                  setIssue('');
+                  if (omnibox.picked) omnibox.setPicked(null);
+                  else aimAtObjects(!aiming);
+                }}
+              >
+                <Icon name="pin" />
+                {omnibox.picked && (
+                  <>
+                    <span>{omnibox.picked.label}</span>
+                    <Icon name="close" />
+                  </>
+                )}
               </button>
             )}
             {popup === 'ideas' && (
@@ -1918,8 +2442,8 @@ function Composer({
           close={() => setDesign(false)}
           change={(text) => update(asSketch(text), true)}
           undo={history.current.at(-1) ? undo : null}
-          chat={live === false ? null : focusChat}
-          build={settled && active && !hasInput ? focusBuild : null}
+          chat={live === false && !omni ? null : focusChat}
+          build={!omni && settled && active && !hasInput ? focusBuild : null}
         />
       )}
     </>
@@ -1934,6 +2458,13 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
   const [busy, setBusy] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const project = useLiveWork();
+  const todo = project.work?.hud?.todo;
+  useEffect(() => {
+    if (!todo) return;
+    document
+      .getElementById('planner')
+      .dispatchEvent(new CustomEvent('banana-todo', { detail: todo }));
+  }, [todo]);
   return (
     <>
       <ProjectRail
@@ -1950,6 +2481,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
           />
         }
         busy={busy}
+        queued={todo?.length}
         design={() => composer.current.design()}
       >
         {!card && <FirstGame composer={composer} />}
@@ -2004,6 +2536,16 @@ function mount(units, root, beforeOpen, freeze, localWorld) {
     open: () => ref.current.open(),
     leave: () => ref.current.leave(),
     submit: () => ref.current.submit(),
+    get targeting() {
+      return ref.current.targeting;
+    },
+    get idle() {
+      return ref.current.idle;
+    },
+    selecting: (on) => ref.current.selecting(on),
+    pick: (path) => ref.current.pick(path),
+    report: (message) => ref.current.report(message),
+    draft: (text) => ref.current.draft(text),
   };
 }
 

@@ -845,3 +845,72 @@
     display: none;
   }
 }
+#planner .chat-drag .point-target {
+  min-width: 28px;
+  padding: 0 7px;
+}
+#planner .point-target svg {
+  width: 14px;
+  height: 14px;
+}
+#planner .point-target span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+}
+#planner .chat-drag :is(.visuals, .point-target)[aria-pressed="true"],
+#planner .chat-drag :is(.visuals, .point-target)[aria-pressed="true"]:enabled:hover {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+#planner .chat-drag .point-target:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#planner :is(.idea-choices, .idea-queue) {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: min(192px, 24dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2px 8px 8px 0;
+  margin: 0;
+  list-style: none;
+}
+#planner .idea-choices button {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 4px 12px;
+  background: #ffffff12;
+  overflow-wrap: anywhere;
+}
+#planner .idea-choices button:enabled:hover {
+  background: #ffffff24;
+}
+#planner .idea-choices .save-goal,
+#planner .idea-choices .save-goal:enabled:hover {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+#planner .idea-choices button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#planner .idea-queue li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dim);
+  font: var(--type-meta);
+}
+#planner .build-message[data-state="Failed"] > svg {
+  color: #ff9900;
+}
+@container (max-width: 430px) {
+  #planner .idea-card:has(.idea-actions:empty) .idea-heading {
+    grid-area: 1 / 1;
+  }
+}

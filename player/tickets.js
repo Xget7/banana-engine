@@ -85,15 +85,17 @@ function load() {
 function all() {
   return board.tickets(session);
 }
+const fixed = (ticket) => !!(ticket?.jobId || ticket?.queued);
 function card(t) {
   const { title, checks, owner } = t;
   const id = esc(t.id);
-  return `<article data-id="${id}" ${t.jobId ? '' : 'draggable="true"'}>
+  return `<article data-id="${id}" ${fixed(t) ? '' : 'draggable="true"'}>
   <button class="title" data-open="${id}">${esc(title)}</button>
   <button class="more-btn" data-more="${id}" aria-label="Actions for ${esc(title)}" popovertarget="actions">${icon('more')}</button>
   <div class="foot">
    ${avatar}${esc(owner)}
    ${t.jobId ? '<span class="live">' + (t.status === 3 ? 'Accepted' : t.paused ? 'Paused' : 'Live') + '</span>' : ''}
+   ${t.queued ? '<span class="live">' + t.queued + '</span>' : ''}
    ${checks.length ? `<span class="steps" aria-label="Steps complete">${icon('checklist')}${checks.filter((c) => c.done).length}/${checks.length}</span>` : ''}
   </div>
  </article>`;
@@ -208,7 +210,7 @@ results.onclick = (e) => {
   if (b.dataset.open) return edit(t);
   actions.innerHTML =
     '<button>Open task</button>' +
-    (t.jobId
+    (fixed(t)
       ? ''
       : stages
           .map((name, i) =>
@@ -248,17 +250,21 @@ function liveDetail(t) {
       session.send(b.dataset.op, t.jobId);
     };
 }
+function queuedDetail(t) {
+  form.innerHTML = `<h2>${esc(t.goal)}</h2><p>${avatar} ${esc(t.owner)} / ${esc(t.description)}</p>
+  <div class="end">${t.chat === undefined ? '' : '<button type="button" class="primary" id="chat">Open in chat</button>'}</div>`;
+  if (t.chat !== undefined) $('#chat').onclick = () => session.chat(t.chat);
+}
+const showFixed = (ticket) => (ticket.jobId ? liveDetail : queuedDetail)(ticket);
 function edit(ticket, status = 0, draft = '') {
   editing = ticket;
   $('#ticket-id').textContent = ticket
     ? ticket.jobId
       ? 'Live build'
-      : ticket.example
-        ? 'Sample task'
-        : 'Task'
+      : ticket.queued || (ticket.example ? 'Sample task' : 'Task')
     : 'New task';
-  if (ticket?.jobId) {
-    liveDetail(ticket);
+  if (fixed(ticket)) {
+    showFixed(ticket);
     dialog.showModal();
     return;
   }
@@ -324,7 +330,7 @@ function edit(ticket, status = 0, draft = '') {
 }
 form.onsubmit = (e) => {
   e.preventDefault();
-  if (editing?.jobId) return;
+  if (fixed(editing)) return;
   const data = new FormData(form);
   const title = data.get('title').trim();
   if (!title) {
@@ -400,7 +406,7 @@ document.addEventListener('keydown', (e) => {
 });
 window.addEventListener('storage', (e) => {
   if (!changedBoard(e)) return;
-  if (dialog.open && !editing?.jobId) {
+  if (dialog.open && !fixed(editing)) {
     dialog.close();
     warn('Tasks changed in another tab. Reopen your task to see the latest version.');
   }
@@ -424,8 +430,8 @@ if (shared) {
   };
   window.frameElement.refresh = () => {
     render();
-    if (!editing?.jobId || !dialog.open) return;
-    const job = all().find((t) => t.jobId && t.id === editing.id);
+    if (!fixed(editing) || !dialog.open) return;
+    const job = all().find((t) => fixed(t) && t.id === editing.id);
     if (!job) {
       dialog.close();
       return;
@@ -433,7 +439,7 @@ if (shared) {
     if (job.status === 3 && editing.status !== 3) {
       dialog.close();
       react(job.id, true);
-    } else liveDetail(job);
+    } else showFixed(job);
     editing = job;
   };
 }

@@ -1,6 +1,12 @@
 import { freeCamera, isSite } from './camera/runtime.js';
 import { feedback, slide } from './feedback.js';
-import { buildTicket, changedBoard, connectBoard, saveOutcome } from './ticket-model.js';
+import {
+  buildTicket,
+  changedBoard,
+  connectBoard,
+  queuedTicket,
+  saveOutcome,
+} from './ticket-model.js';
 
 function moveComposer(root, canvas, onImmersive) {
   const bar = root.querySelector('form');
@@ -216,6 +222,7 @@ export const paths = {
   left: 'M14 6l-6 6 6 6',
   right: 'M10 6l6 6-6 6',
   play: 'M7 5l11 7L7 19Z',
+  stop: 'M7 7h10v10H7z',
   pause: 'M9 6v12m6-12v12',
   check: 'M4 12l5 5L20 6',
   send: 'M5 12h14m-6-6 6 6-6 6',
@@ -224,6 +231,9 @@ export const paths = {
   lights: 'M5 4h14M12 4v16M9 20h6M5 7h3m8 0h3',
   bench: 'M4 14h16M6 14v6m12-6v6M5 5h14v5H5zM8 10v4m8-4v4',
   tree: 'M12 21v-5m-6 0a4 4 0 0 1 0-8 6 6 0 1 1 12 0 4 4 0 0 1 0 8z',
+  sfx: 'M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11',
+  animation: 'M14 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM5 9l5 1 4-1 4-3M12 10l-1 5-5 5M11 15l4 2 1 5',
+  map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15',
   path: 'M8 3 3 21M16 3l5 18M12 5v2m0 4v2m0 4v2',
   pin: 'M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
 };
@@ -342,6 +352,7 @@ function planner(
       root.querySelector('.freeze[aria-pressed=true]')?.click();
     }
     if (on && mode) setMode(0);
+    if (on) setSelecting(false);
   });
   const find = (s) => root.querySelector(s);
   const input = find('form input'),
@@ -363,6 +374,7 @@ function planner(
       cameraButton.setAttribute('aria-pressed', 'true');
     }
     if (mode) setMode(0);
+    setSelecting(false);
     if (narrow.matches) opened(false);
     cameraButton.focus({ preventScroll: true });
   }
@@ -383,6 +395,7 @@ function planner(
   freeze.addEventListener('click', () => {
     clearPlan();
     if (mode && pins < mode) setMode(0);
+    setSelecting(false);
     if (freeze.getAttribute('aria-pressed') === 'true') leaveCamera(false);
   });
   root.addEventListener('banana-teleport', (event) => {
@@ -425,6 +438,7 @@ function planner(
   );
   const jobs = new Map();
   let board, starting;
+  let queue = [];
   function openQuests(questId, draft) {
     clearPlan();
     dismiss();
@@ -455,7 +469,14 @@ function planner(
       draft,
       send,
       close,
-      tickets: () => [...jobs.values()].map((j) => buildTicket(j, recipes[j.kind], paused)),
+      tickets: () => [
+        ...queue.map(queuedTicket),
+        ...[...jobs.values()].map((j) => buildTicket(j, recipes[j.kind], paused)),
+      ],
+      chat(text) {
+        interview.draft(text);
+        close();
+      },
       start: ({ id, kind }) => {
         if (!ready() || !connected) return 'The world is still loading. Try again in a moment.';
         if (starting) return 'A build is already starting.';
@@ -478,6 +499,10 @@ function planner(
     dialog.showModal();
   }
   find('.tickets').onclick = () => openQuests();
+  root.addEventListener('banana-todo', ({ detail }) => {
+    queue = detail;
+    board?.refresh?.();
+  });
   root.addEventListener('banana-task-draft', ({ detail }) => {
     if (!board && typeof detail === 'string' && detail.trim()) openQuests(undefined, detail);
   });
@@ -542,7 +567,8 @@ function planner(
   let mode = 0,
     pins = 0,
     request = 0,
-    picking = false;
+    picking = false,
+    selecting = false;
   let proposal;
   function endReview(hide = true) {
     proposal = null;
@@ -615,7 +641,7 @@ function planner(
   }
   function preview() {
     const active =
-      mode > pins &&
+      (selecting || mode > pins) &&
       !picking &&
       !root.classList.contains('game-menu') &&
       !document.pointerLockElement &&
@@ -623,7 +649,8 @@ function planner(
       canvas.matches(':hover');
     if (active === previewing) return;
     previewing = active;
-    aim(active ? 0 : false);
+    if (active) aim(0, selecting);
+    else aim(false);
   }
   for (const event of ['pointerenter', 'pointerleave']) canvas.addEventListener(event, preview);
   document.addEventListener('pointerlockchange', preview);
@@ -631,7 +658,7 @@ function planner(
   window.addEventListener('focus', preview);
   function showSites() {
     clearPlan();
-    canvas.classList.toggle('pointing', mode > pins);
+    canvas.classList.toggle('pointing', selecting || mode > pins);
     preview();
     const old = find('[data-sites][aria-pressed=true]');
     const close = strip.querySelector('button');
@@ -652,8 +679,24 @@ function planner(
           ? 'Point selected'
           : 'Choose a point';
   }
+  function setSelecting(on) {
+    if (on === selecting) return;
+    if (on && (!connected || !ready()))
+      return interview.report('Waiting for the local game to start.');
+    if (on) {
+      if (mode) setMode(0);
+      resumePlay();
+      if (narrow.matches) opened(false);
+    }
+    selecting = on;
+    request++;
+    picking = false;
+    showSites();
+    interview.selecting(on);
+  }
+  root.addEventListener('banana-select', ({ detail }) => setSelecting(detail));
   function setMode(next) {
-    if (next && interview.starting) return;
+    if (next && (selecting || interview.starting || interview.targeting)) return;
     if (next && interview.active) interview.leave();
     if (next && (!connected || !ready())) return notify('Waiting for the local game to start.');
     if (next) resumePlay();
@@ -716,10 +759,17 @@ function planner(
         find('[data-do=toggle]').focus();
         return;
       }
+      if (e.key === 'Escape' && selecting) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setSelecting(false);
+        return;
+      }
       if (e.key === 'Escape' && interview.active && root.contains(e.target)) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (interview.starting && form.dataset.interview === 'idea') document.activeElement.blur();
+        if (interview.idle || (interview.starting && form.dataset.interview === 'idea'))
+          document.activeElement.blur();
         else interview.leave();
         return;
       }
@@ -740,6 +790,10 @@ function planner(
       if (!next) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (interview.targeting) {
+        if (next === 1) setSelecting(!selecting);
+        return;
+      }
       setMode(mode === next ? 0 : next);
     },
     true,
@@ -751,7 +805,7 @@ function planner(
       if (
         !e.isPrimary ||
         e.button !== 0 ||
-        mode <= pins ||
+        !(selecting || mode > pins) ||
         document.pointerLockElement ||
         root.classList.contains('game-menu')
       )
@@ -775,7 +829,8 @@ function planner(
           request++;
           picking = false;
           showSites();
-          notify('Try another surface.');
+          if (selecting) interview.report('Try another object.');
+          else notify('Try another surface.');
         }
       }, 5000);
     },
@@ -1063,7 +1118,21 @@ function planner(
           continue;
         }
       }
+      const object = line.match(/^client Output CITY_OBJECT (\d+) (.+)$/);
+      if (object) {
+        if (selecting && picking && +object[1] === request) {
+          setSelecting(false);
+          interview.pick(object[2]);
+        }
+        continue;
+      }
       const hit = line.match(/^client Output CITY_POINT (\d+) (.+)$/);
+      if (hit && selecting && picking && +hit[1] === request) {
+        picking = false;
+        showSites();
+        interview.report('Banana didn’t build this.');
+        continue;
+      }
       if (hit && picking && +hit[1] === request) {
         if (/^-?[\d.]+ -?[\d.]+ -?[\d.]+$/.test(hit[2])) send('pin', hit[2]);
         else {

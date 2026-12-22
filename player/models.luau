@@ -27,7 +27,7 @@ local function nearPlayer(model)
     Vector3.new(at.X, (ground and ground.Position.Y or at.Y - 3) + size.Y / 2 + 0.04, at.Z)
   model:PivotTo(model:GetPivot() + (center - box.Position))
 end
-command.Event:Connect(function(op, id, active, original)
+command.Event:Connect(function(op, id, active, original, unit)
   local function report(msg)
     print("CITY_MODEL " .. string.format("%.0f", id) .. " " .. msg)
   end
@@ -80,6 +80,9 @@ command.Event:Connect(function(op, id, active, original)
         target = player.PlayerGui
       end
       table.insert(roots, obj)
+      if unit then
+        obj:SetAttribute("BananaUnit", true)
+      end
       obj.Parent = target
     end
     report(

@@ -1,6 +1,17 @@
+import { validHud } from '../service/omnibox.js';
+import { command, post } from '../service/turn.js';
+
 const jobStates = ['running', 'ready', 'review', 'accepted', 'cancelled', 'blocked'];
 const taskStates = ['pending', 'running', 'verified', 'waiting', 'failed', 'cancelled'];
-export const roles = { gameplay: 'Gameplay', models: '3D Models', vfx: 'VFX', ui: 'UI' };
+export const roles = {
+  gameplay: 'Gameplay',
+  models: '3D Models',
+  vfx: 'VFX',
+  ui: 'UI',
+  map: 'Map',
+  sfx: 'SFX',
+  animation: 'Animation',
+};
 
 function records(items, valid) {
   if (!Array.isArray(items)) return false;
@@ -37,16 +48,6 @@ function task(item) {
   );
 }
 
-function post(data, signal) {
-  return fetch('/api/turn', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Banana-Workflow': '1' },
-    body: JSON.stringify(data),
-    redirect: 'error',
-    signal,
-  });
-}
-
 export async function workflow(data, signal) {
   const response = await post(data, signal);
   if (response.status === 503) return null;
@@ -57,12 +58,6 @@ export async function workflow(data, signal) {
   return body.jobs;
 }
 
-async function command(data) {
-  const response = await post(data);
-  if (response.status === 401) throw Error('signed out');
-  if (!response.ok) throw Error(response.status === 409 ? 'Out of date' : 'Workflow unavailable');
-  return response.json();
-}
 export const draw = (id, message, base) => command({ action: 'ui', id, message, base });
 export const undo = (revision) => command({ action: 'undo', revision });
 export async function approve({ job, approval }) {
@@ -87,7 +82,7 @@ export async function live() {
     body.units.every(({ id }) => text(id)) &&
     body.reviews.every(({ approval }) => text(approval));
   if (!valid) throw Error('Invalid live work');
-  return body;
+  return { ...body, hud: validHud(body.hud) ? body.hud : undefined };
 }
 
 export function hud(show) {
@@ -131,7 +126,7 @@ export function mountUnits({ fire, ready }) {
   function change(op, model) {
     const { promise, resolve } = Promise.withResolvers();
     reports.set(model, resolve);
-    if (op === 'insert') fire('CityModels', op, model, true, true);
+    if (op === 'insert') fire('CityModels', op, model, true, true, true);
     else fire('CityModels', op, model);
     return promise;
   }

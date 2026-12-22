@@ -377,6 +377,73 @@
 #planner .robot[data-role="vfx"] img {
   transform: translate(-50%, -50%);
 }
+#planner .robot-glyph {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #ffffff1c;
+}
+#planner .robot-glyph svg {
+  width: 15px;
+  height: 15px;
+}
+#planner .chat-author .robot-glyph {
+  background: none;
+}
+#planner .team {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#planner .team li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px;
+}
+#planner .team li > span:last-child {
+  min-width: 0;
+}
+#planner .team b {
+  display: block;
+}
+#planner .team span[data-state] {
+  display: block;
+  font: var(--type-status);
+  color: var(--dim);
+}
+#planner .team span[data-state]::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 8px;
+  background: currentColor;
+}
+#planner .team span[data-state="working"] {
+  color: var(--accent);
+}
+#planner .team span[data-state="waiting"] {
+  color: #ffba00;
+}
+#planner .team li[data-state="stub"] {
+  opacity: 0.55;
+}
+#planner .team .team-goal {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-meta);
+  color: var(--dim);
+}
+#planner .project .queue-count {
+  font: var(--type-tag);
+  color: var(--dim);
+}
 #planner .interviewer {
   margin-top: 8px;
   justify-content: start;
@@ -1663,7 +1730,12 @@ canvas.pointing {
   #planner .chat-avatar:hover svg {
     transform: rotate(8deg) scale(1.08);
   }
-  #planner :is(.worker [data-state="running"], .interview-state)::before {
+  #planner
+    :is(
+      .worker [data-state="running"],
+      .team span[data-state="working"],
+      .interview-state
+    )::before {
     animation: robot-online 2.4s ease-out infinite;
   }
   @keyframes robot-actions {
