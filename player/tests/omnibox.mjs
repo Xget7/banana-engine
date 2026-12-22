@@ -841,6 +841,22 @@ try {
     true,
     'card fits',
   );
+  for (const bar of ['', '700px']) {
+    const covered = await read(`{
+      const tools=el('.game-actions');
+      tools.style.right=${JSON.stringify(bar)};
+      const at=tools.getBoundingClientRect();
+      [at.left-20,at.left+at.width/2,at.right-20].filter(x=>{
+        document.dispatchEvent(new CustomEvent('banana-spot',{detail:{role:'vfx',spot:{x,y:290,height:90,left:288,right:innerWidth}}}));
+        const card=el('.standing').getBoundingClientRect();
+        return card.left<at.right&&card.right>at.left&&card.top<at.bottom&&card.bottom>at.top
+          || card.left<288 || card.right>innerWidth;
+      }).length
+    }`);
+    if (!bar) await tab.keep('omnibox-card-bar');
+    assert.equal(covered, 0, `the card leaves the top bar free ${bar}`);
+  }
+  await read("el('.game-actions').style.right=''");
   await point(await middle('.standing-card'));
   await wait(900);
   assert.equal(await read("!!el('.standing-card')"), true, 'the card stays under the pointer');

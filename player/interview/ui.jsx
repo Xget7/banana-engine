@@ -1355,6 +1355,23 @@ function Review({ item, busy, accept, edit, test, reject }) {
 
 const foldMs = 600;
 
+function besideTools(spot, node) {
+  const bar = document.querySelector('.game-actions')?.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = node;
+  if (!bar?.width || !width) return spot;
+  const gap = 8;
+  const top = Math.max(Math.min(spot.y, innerHeight - 190) - height - 10, gap);
+  const left = Math.max(spot.left, Math.min(spot.x - width / 2, spot.right - width));
+  if (top >= bar.bottom + gap || top + height <= bar.top - gap) return spot;
+  if (left >= bar.right + gap || left + width <= bar.left - gap) return spot;
+  const before = bar.left - gap - width >= spot.left;
+  const after = bar.right + gap + width <= spot.right;
+  if (before && (!after || spot.x < bar.left + bar.width / 2))
+    return { ...spot, right: bar.left - gap };
+  if (after) return { ...spot, left: bar.right + gap };
+  return { ...spot, y: bar.bottom + gap + height + 10 };
+}
+
 function useStanding({ work, crew: team }) {
   const spots = useRef(new Map());
   const nodes = useRef(new Map());
@@ -1374,8 +1391,9 @@ function useStanding({ work, crew: team }) {
 
   function put(role) {
     const node = nodes.current.get(role);
-    const spot = spots.current.get(role);
+    const found = spots.current.get(role);
     if (!node) return;
+    const spot = found && besideTools(found, node);
     for (const side of ['x', 'y', 'left', 'right'])
       if (spot) node.style.setProperty('--' + side, spot[side] + 'px');
       else node.style.removeProperty('--' + side);
@@ -1400,6 +1418,9 @@ function useStanding({ work, crew: team }) {
     document.addEventListener('banana-spot', locate);
     return () => document.removeEventListener('banana-spot', locate);
   }, []);
+  useLayoutEffect(() => {
+    for (const role of nodes.current.keys()) put(role);
+  }, [open]);
   useEffect(() => {
     document.dispatchEvent(new CustomEvent('banana-lit', { detail: lit }));
   }, [lit]);

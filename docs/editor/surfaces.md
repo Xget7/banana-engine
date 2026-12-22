@@ -106,6 +106,7 @@ There it covers neither the blueprint nor the creator's avatar.
 It waits there under a small pill with its face and a tick.
 Beside work too wide for that, it stands in front and off to one side, within 12 studs of the middle.
 Hovering the robot or its pill opens the review card above its head, at one size from any distance, and outlines the robot while the card is open.
+The card and the pill move beside the top bar instead of covering it, wherever the creator drags the bar.
 The card and the pill are blue see-through glass, so the scene and the blueprint show through.
 Accept, Edit and Reject share one row, and Test it sits below them.
 Edit puts the work in the prompt box, and the next message corrects it instead of starting something new.
