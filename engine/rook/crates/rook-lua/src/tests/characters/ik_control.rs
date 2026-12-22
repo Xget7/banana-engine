@@ -276,7 +276,10 @@ fn ik_targets_are_taken_and_smoothed_at_each_animation_step() {
 }
 
 const SOLVED_RIG: &str = r#"
-local function cf(c) return string.format("%.3f,%.3f,%.3f", c.Position.X, c.Position.Y, c.Position.Z) end
+local function cf(c)
+    local text = string.format("%.3f,%.3f,%.3f", c.Position.X, c.Position.Y, c.Position.Z)
+    return (string.gsub(text, "%-0%.000", "0.000"))
+end
 local function part(parent, name, x, y, z)
     local p = Instance.new("Part")
     p.Name = name
@@ -361,7 +364,7 @@ fn ik_control_solves_two_joint_chain_toward_target() {
         ),
         80,
         &[
-            "reach 1.000,1.001,0.000 0.000,0.000,0.000 0.000,-0.000,0.000",
+            "reach 1.000,1.001,0.000 0.000,0.000,0.000 0.000,0.000,0.000",
             "disabled 0.000,0.000,0.000 0.000,0.000,0.000 2.250,0.000,0.000",
             "zero 0.000,0.000,0.000 0.000,0.000,0.000 2.250,0.000,0.000",
             "far 0.441,2.206,0.000",
