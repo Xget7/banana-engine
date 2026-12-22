@@ -6,6 +6,7 @@ Start with the [editor](../README.md), [build setup](contributing/setup.md) or [
 
 | Task | Read |
 | --- | --- |
+| Give an agent a checkout that cleans itself up | [Agent checkouts](contributing/checkouts.md) |
 | Prepare a clone or worktree | [Setup](contributing/setup.md) and [private fixtures](contributing/testing.md#web-test-inputs) |
 | Build and verify the headless runtime artifact | [Probe packaging](probe.md) |
 | Place a module or change an import | [Architecture](architecture.md) |

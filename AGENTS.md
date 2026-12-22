@@ -4,6 +4,7 @@ Use the [task index](docs/README.md) and [architecture](docs/architecture.md) be
 Review the working tree and keep other sessions' changes intact.
 Do not add code comments, including documentation comments.
 Commit only your own work and inspect each commit with `git show --stat`.
+Create an agent's checkout with [the checkout tool](docs/contributing/checkouts.md), which removes it when the work ends.
 
 ## Parallel work
 
