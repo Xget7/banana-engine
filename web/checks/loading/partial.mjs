@@ -43,11 +43,11 @@ try {
   );
   await tab.playable();
   const done = await tab.read(
-    '({...rookLoad.atReady,hidden:joining.hidden,warning:!document.getElementById("load-warning").hidden})',
+    '({...rookLoad.atReady,hidden:joining.hidden,warned:!!document.getElementById("load-warning").textContent})',
   );
   assert(done.hidden && done.pending === 0 && done.readyMs > entered.enteredMs);
   assert.equal(await tab.read('!!document.querySelector("#world-progress")'), false);
-  assert.equal(done.warning, !!(done.failed || done.cancelled));
+  assert.equal(done.warned, !!(done.failed || done.cancelled));
   assert.deepEqual(tab.complaints, []);
   console.log(
     JSON.stringify({

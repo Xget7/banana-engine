@@ -247,19 +247,53 @@ test('late asset failures update the warning without reopening a dismissed warni
     Object.assign(content, { requested: 4, failed: 2 });
     await run(100);
     assert.equal(warning.hidden, false);
-    assert.equal(warning.textContent, 'Content incomplete · 2 failed ×');
+    assert.equal(warning.textContent, 'Content incomplete, 2 failed ×');
     assert.equal(load.state, 'degraded');
     assert.equal(load.atReady.failed, initial);
     assert.equal(globalThis.joining.hidden, true);
     content.cancelled++;
     await run(100);
-    assert.equal(warning.textContent, 'Content incomplete · 2 failed · 1 cancelled ×');
+    assert.equal(warning.textContent, 'Content incomplete, 2 failed, 1 cancelled ×');
     warning.onclick();
     content.failed++;
     await run(100);
     assert.equal(warning.hidden, true);
     assert.equal(load.failed, 3);
   }
+});
+
+test('the asset warning leaves after 3 seconds and returns for a later failure', async () => {
+  const timers = new Map();
+  let last = 0;
+  mock.method(globalThis, 'setTimeout', (call, ms) => {
+    if (ms === 3000) timers.set(++last, call);
+    return last;
+  });
+  mock.method(globalThis, 'clearTimeout', (id) => timers.delete(id));
+  const elapse = () => {
+    assert.equal(timers.size, 1);
+    for (const [id, call] of timers) {
+      timers.delete(id);
+      call();
+    }
+  };
+  const { content, run, warning } = await open('play');
+  Object.assign(content, { requested: 4, failed: 1 });
+  await run(1000);
+  assert.equal(warning.hidden, false);
+  content.failed++;
+  await run(100);
+  elapse();
+  assert.equal(warning.hidden, true);
+  await run(100);
+  assert.equal(warning.hidden, true);
+  content.failed++;
+  await run(100);
+  assert.equal(warning.hidden, false);
+  assert.equal(warning.textContent, 'Content incomplete, 3 failed ×');
+  warning.onclick();
+  elapse();
+  assert.equal(warning.hidden, true);
 });
 
 test('the worker steps the game while the page draws, so a slow draw no longer slows the game', async () => {

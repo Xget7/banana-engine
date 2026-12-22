@@ -192,6 +192,7 @@ export async function play(worker, result, report, query, user, place, addon = {
   };
   if (!joining.hidden) joining.append(progress, partial);
   let warning,
+    warningTimer,
     shownFailures = 0,
     shownCancellations = 0;
   const opened = () => {
@@ -208,12 +209,15 @@ export async function play(worker, result, report, query, user, place, addon = {
     shownFailures = failed;
     shownCancellations = cancelled;
     warning.textContent =
-      'Content incomplete · ' +
-      [failed && failed + ' failed', cancelled && cancelled + ' cancelled']
+      ['Content incomplete', failed && failed + ' failed', cancelled && cancelled + ' cancelled']
         .filter(Boolean)
-        .join(' · ') +
-      ' ×';
+        .join(', ') + ' ×';
     warning.hidden = false;
+    const shown = warning;
+    clearTimeout(warningTimer);
+    warningTimer = setTimeout(() => {
+      shown.hidden = true;
+    }, 3000);
   };
   // The worklet's own count of what it played, for a paced test's report.
   const played = () =>
