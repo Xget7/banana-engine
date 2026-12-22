@@ -51,6 +51,10 @@ The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
 When sending fails, keep the draft editable below the alert.
 Use **Visuals** to insert a reference into the prompt.
+Use **Game UI** beside it to send a message to the UI agent.
+**Revise** in the sidebar opens the same prompt for the selected screen.
+Keep one prompt in the editor.
+The sidebar lists screens and builds for review and never asks for text about a new one.
 Keep **To-do** and **Import 3D** in the sidebar.
 Reserve chat for prompts, interview questions and the conversation.
 Keep this tab’s conversation directly above the prompt, at the same width.
@@ -103,6 +107,14 @@ Show batch controls only while work can be paused or resumed.
   Support arrow keys and Home on both drag grips.
 - Keep the scene visible while a plan is open.
   Keep the selected build accessible by keyboard.
+
+## 21 December 2026 | Where does a creator ask for game UI?
+
+BE-562 followed creator feedback on an unlabeled sidebar box with a Draw button.
+It was a second prompt for the UI agent and nothing said so.
+The request now starts from **Game UI** in the [chat](../../player/interview/ui.jsx).
+The [test](../../player/tests/game-ui.mjs) covers a request, a revision, a question and a failed send with synthetic replies.
+The creator still chooses when a message goes to the UI agent.
 
 ## 21 December 2026 | Why did the chat change shape after the first answer?
 

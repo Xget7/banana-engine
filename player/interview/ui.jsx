@@ -399,9 +399,7 @@ function LiveItem({ label, state, children }) {
       <h3>
         <Icon name="layers" />
         <b>{label.length > 90 ? label.slice(0, 89) + '…' : label}</b>
-        <span data-state={state} style={{ flex: 'none' }}>
-          {itemStates[state]}
-        </span>
+        <span data-state={state}>{itemStates[state]}</span>
       </h3>
       <div className="work-actions">{children}</div>
     </article>
@@ -413,14 +411,10 @@ const failures = {
   failed: ({ reason }) => reason,
   cancelled: () => 'Cancelled',
 };
-function LiveWork({ work, refresh, activity, units }) {
+function LiveWork({ work, refresh, activity, units, revise, drawing }) {
   const [mounted, setMounted] = useState(new Map());
-  const [draft, setDraft] = useState('');
-  const [base, setBase] = useState(null);
-  const [drawing, setDrawing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const field = useRef(null);
   useEffect(() => {
     units.listen(setMounted);
     units.show(work.units);
@@ -436,31 +430,6 @@ function LiveWork({ work, refresh, activity, units }) {
     await refresh();
     setBusy(false);
   }
-  async function submit() {
-    const message = draft.trim();
-    if (!message || drawing) return;
-    setDrawing(true);
-    setNotice('');
-    try {
-      const result = await draw(
-        crypto.randomUUID(),
-        message,
-        base ? { job: base.job, path: base.path } : undefined,
-      );
-      if (result.kind === 'preview') {
-        setDraft('');
-        setBase(null);
-      } else setNotice(failures[result.kind](result));
-    } catch (error) {
-      setNotice(error.message);
-    }
-    await refresh();
-    setDrawing(false);
-  }
-  function edit(item) {
-    setBase(item);
-    field.current.focus();
-  }
   const proposal = activity?.proposal;
   const decide = (approve) =>
     act(() =>
@@ -475,48 +444,8 @@ function LiveWork({ work, refresh, activity, units }) {
   const status = activity && stage(activity);
   return (
     <div className="live-work">
-      <div className="worker-detail" style={{ margin: 0, border: 0, padding: 4 }}>
-        <div className="worker-status" style={{ padding: 0 }}>
-          <label htmlFor="ui-request">{base ? 'Revise ' + base.label : 'New interface'}</label>
-          <span role="status">{status || (drawing && 'Drawing')}</span>
-        </div>
-        <textarea
-          id="ui-request"
-          ref={field}
-          rows={3}
-          maxLength={2000}
-          value={draft}
-          disabled={drawing}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              submit();
-            }
-            if (event.key === 'Escape') setBase(null);
-          }}
-        />
-        {notice && (
-          <p className="worker-requests" role="alert">
-            {notice}
-          </p>
-        )}
-        <div className="work-actions">
-          {base && (
-            <button type="button" disabled={drawing} onClick={() => setBase(null)}>
-              Cancel
-            </button>
-          )}
-          <button
-            type="button"
-            className="save-goal"
-            disabled={drawing || !draft.trim()}
-            onClick={submit}
-          >
-            {base ? 'Revise' : 'Draw'}
-          </button>
-        </div>
-      </div>
+      {status && <p role="status">{status}</p>}
+      {notice && <p role="alert">{notice}</p>}
       {(proposal?.state === 'pending' || stalled) && (
         <LiveItem
           label={(stalled && work.problem) || 'Game build'}
@@ -542,7 +471,7 @@ function LiveWork({ work, refresh, activity, units }) {
             Discard
           </button>
           {item.path && (
-            <button type="button" disabled={busy || drawing} onClick={() => edit(item)}>
+            <button type="button" disabled={busy || drawing} onClick={() => revise(item)}>
               Revise
             </button>
           )}
@@ -564,7 +493,7 @@ function LiveWork({ work, refresh, activity, units }) {
             </button>
           )}
           {unit.path && (
-            <button type="button" disabled={busy || drawing} onClick={() => edit(unit)}>
+            <button type="button" disabled={busy || drawing} onClick={() => revise(unit)}>
               Revise
             </button>
           )}
@@ -579,7 +508,7 @@ function LiveWork({ work, refresh, activity, units }) {
   );
 }
 
-function Workflow({ units }) {
+function useLiveWork() {
   const [work, setWork] = useState(null);
   const [activity, setActivity] = useState(null);
   const latest = useRef(0);
@@ -605,10 +534,14 @@ function Workflow({ units }) {
       close?.();
     };
   }, []);
+  return { work, activity, refresh };
+}
+
+function Workflow({ project, units, revise, drawing }) {
   return (
     <section className="workflow" aria-label="Workflow">
-      <Workers activity={activity} />
-      {work && <LiveWork work={work} refresh={refresh} activity={activity} units={units} />}
+      <Workers activity={project.activity} />
+      {project.work && <LiveWork {...project} units={units} revise={revise} drawing={drawing} />}
     </section>
   );
 }
@@ -699,7 +632,7 @@ function FirstGame({ composer }) {
 }
 
 // The build controller owns live rows, job details, sound and placement.
-function ProjectRail({ player, brief, children, freeze, localWorld, units, design, busy }) {
+function ProjectRail({ player, brief, children, freeze, localWorld, workflow, design, busy }) {
   const [frozen, setFrozen] = useState(false);
   const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
   const menu = useRef(null);
@@ -724,7 +657,7 @@ function ProjectRail({ player, brief, children, freeze, localWorld, units, desig
         </header>
         <div className="rail-scroll">
           {children}
-          <Workflow units={units} />
+          {workflow}
           <section className="project">
             {brief && (
               <button
@@ -1394,6 +1327,9 @@ function Composer({
   player,
   busy,
   setBusy,
+  project,
+  drawing,
+  setDrawing,
 }) {
   const files = useMedia();
   const input = useRef(null),
@@ -1418,12 +1354,21 @@ function Composer({
   const sendFailure = card ? 'Couldn’t send your answer.' : 'Couldn’t send your idea.';
   const resumeFailure = 'This interview is unavailable.';
   const [issue, setIssue] = useState('');
+  const [screen, setScreen] = useState(null);
   const pending = useRef(null),
     history = useRef([]);
   const active = expanded || !card;
   const asking = card?.move === 'ask' && !busy;
   const settled = card?.move === 'sketch';
-  const placeholder = asking ? 'Your answer' : card ? 'Ask the Interviewer' : 'Game idea';
+  const placeholder = screen
+    ? screen.path
+      ? 'What should change?'
+      : 'HUD, shop or menu'
+    : asking
+      ? 'Your answer'
+      : card
+        ? 'Ask the Interviewer'
+        : 'Game idea';
   const title = busy ? 'Thinking…' : card ? card.reply : 'What are we making?';
   const description = asking && card.description;
   const details = active && asking && (description || card.example);
@@ -1498,6 +1443,7 @@ function Composer({
     setPopup(null);
     setExpanded(false);
     setIssue('');
+    setScreen(null);
     if (card || !busy) {
       answer.current.value = '';
       setHasInput(false);
@@ -1523,6 +1469,41 @@ function Composer({
     history.current.push(card);
     if (history.current.length > 20) history.current.shift();
     return show(next, local);
+  }
+
+  function target(next) {
+    setPopup(null);
+    setIssue('');
+    setScreen(next);
+    setExpanded(true);
+    requestAnimationFrame(() => answer.current.focus({ preventScroll: true }));
+  }
+  async function drawScreen(message) {
+    const id = crypto.randomUUID();
+    const title = screen.label || 'Game UI';
+    const job = { slot: 1, kind: 'layers', title, state: 'Building' };
+    build(id, { message, sentAt: Date.now() }, job);
+    answer.current.value = '';
+    syncSend();
+    setIssue('');
+    setDrawing(true);
+    setPopup('history');
+    let failure;
+    try {
+      const base = screen.path && { job: screen.job, path: screen.path };
+      const result = await draw(id, message, base || undefined);
+      if (result.kind !== 'preview') failure = failures[result.kind](result);
+    } catch (error) {
+      failure = error.message;
+    }
+    build(id, null, { ...job, state: failure ? 'Removed' : 'Ready' });
+    if (failure) {
+      if (!answer.current.value.trim()) answer.current.value = message;
+      setIssue(failure);
+    } else setScreen(null);
+    syncSend();
+    setDrawing(false);
+    await project.refresh();
   }
 
   function openLocalIdea() {
@@ -1620,9 +1601,10 @@ function Composer({
     else leave();
   }
   function submit() {
-    if (pending.current || design) return;
+    if (pending.current || design || drawing) return;
     const message = answer.current.value.trim();
     if (!message) return answer.current.focus();
+    if (screen) return drawScreen(message);
     if (/^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i.test(message)) return leave();
     if (/^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
     const previous = card && { brief: card.brief, move: card.move, reply: card.reply };
@@ -1640,6 +1622,11 @@ function Composer({
       setReview(plan ? (plan.job ? 'result' : 'plan') : null);
     },
     build,
+    revise(item) {
+      const toggle = document.querySelector('#planner [data-do=toggle]');
+      if (compact && toggle.ariaExpanded === 'true') toggle.click();
+      target(item);
+    },
     submit,
     leave,
     design() {
@@ -1709,15 +1696,15 @@ function Composer({
         <section
           className="idea-card"
           aria-label="Game idea"
-          hidden={!active || !!showingActivity || ((!card || settled) && !busy && !issue)}
+          hidden={!active || !!showingActivity || ((!card || settled || screen) && !busy && !issue)}
         >
           <div ref={panel} className="idea-copy" aria-live="polite">
-            <h2 className="idea-heading" hidden={!title || (!card && !!issue)}>
+            <h2 className="idea-heading" hidden={!title || ((!card || screen) && !!issue)}>
               <button type="button" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home">
                 {title}
               </button>
             </h2>
-            {details && (
+            {details && !screen && (
               <div className="idea-details" key={card.reply}>
                 {description && (
                   <details name="interview-detail" className="idea-context">
@@ -1747,10 +1734,10 @@ function Composer({
             )}
           </div>
           <div className="idea-actions">
-            {!settled && !busy && history.current.length > 0 && (
+            {!settled && !busy && !screen && history.current.length > 0 && (
               <Action className="idea-undo" name="undo" label="Undo" onClick={undo} />
             )}
-            {(card || busy) && !showingActivity && (
+            {(card || busy) && !screen && !showingActivity && (
               <Action
                 name="close"
                 className="idea-close"
@@ -1778,15 +1765,15 @@ function Composer({
               ref={answer}
               onInput={() => {
                 if (popup === 'ideas') setPopup(null);
-                if (issue === sendFailure || issue === resumeFailure) setIssue('');
+                if (screen || issue === sendFailure || issue === resumeFailure) setIssue('');
                 syncSend();
               }}
               hidden={!active}
               rows={1}
-              maxLength={6000}
+              maxLength={screen ? 2000 : 6000}
               readOnly={busy}
               placeholder={
-                busy ? (showingActivity ? placeholder : '') : !card ? title : placeholder
+                busy ? (showingActivity ? placeholder : '') : card || screen ? placeholder : title
               }
               aria-label={placeholder}
               onKeyDown={onKeyDown}
@@ -1795,7 +1782,7 @@ function Composer({
               type="submit"
               className="go"
               hidden={!!showingActivity}
-              disabled={!hasInput || busy || review === 'plan'}
+              disabled={!hasInput || busy || drawing || review === 'plan'}
               aria-label={!active ? 'Review build plan' : card ? 'Send answer' : 'Send idea'}
             >
               <Icon name="send" />
@@ -1805,7 +1792,7 @@ function Composer({
             )}
           </div>
           <div className="chat-drag" hidden={!active}>
-            {!card && !busy && !hasInput && (
+            {!card && !screen && !busy && !hasInput && (
               <button
                 type="button"
                 className="idea-picker"
@@ -1835,6 +1822,19 @@ function Composer({
               )}
               Visuals
             </button>
+            {project.work && (
+              <button
+                type="button"
+                className="game-ui"
+                disabled={busy || drawing}
+                aria-pressed={!!screen}
+                onClick={() => target(screen ? null : {})}
+              >
+                <Icon name="layers" />
+                <span>{screen?.path ? 'Revise ' + screen.label : 'Game UI'}</span>
+                {screen && <Icon name="close" />}
+              </button>
+            )}
             {popup === 'ideas' && (
               <section className="starters chat-popover" aria-label="Starter ideas">
                 {starters.map(([icon, label, idea]) => (
@@ -1886,6 +1886,8 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
   const [card, setCard] = useState(saved);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const project = useLiveWork();
   return (
     <>
       <ProjectRail
@@ -1893,7 +1895,14 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
         brief={card?.brief}
         freeze={freeze}
         localWorld={localWorld}
-        units={units}
+        workflow={
+          <Workflow
+            project={project}
+            units={units}
+            drawing={drawing || busy}
+            revise={(item) => composer.current.revise(item)}
+          />
+        }
         busy={busy}
         design={() => composer.current.design()}
       >
@@ -1909,6 +1918,9 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
         setCard={setCard}
         expanded={expanded}
         setExpanded={setExpanded}
+        project={project}
+        drawing={drawing}
+        setDrawing={setDrawing}
       />
     </>
   );

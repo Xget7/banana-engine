@@ -303,7 +303,52 @@
 #planner .idea-card:has(.idea-heading[hidden]) {
   padding-top: 8px;
 }
-#planner .chat-drag .visuals:disabled {
+#planner .chat-drag .game-ui {
+  min-width: 0;
+}
+#planner .game-ui span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+}
+#planner .game-ui svg {
+  width: 14px;
+  height: 14px;
+}
+#planner .chat-drag .game-ui[aria-pressed="true"],
+#planner .chat-drag .game-ui[aria-pressed="true"]:enabled:hover {
+  background: var(--primary);
+  color: var(--primary-ink);
+}
+#planner .chat-drag :is(.visuals, .chat-grip) {
+  flex: none;
+}
+#planner .live-work .job h3 {
+  padding-right: 8px;
+}
+#planner .live-work .job b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#planner .live-work [data-state] {
+  margin-left: auto;
+  font: var(--type-status);
+  color: var(--dim);
+}
+#planner .live-work .work-actions > button {
+  flex: 1;
+}
+#planner .live-work .work-actions > button:not(.save-goal, :hover) {
+  background: #ffffff12;
+}
+#planner .live-work > p {
+  padding: 4px;
+  overflow-wrap: anywhere;
+  font: var(--type-body);
+  color: var(--dim);
+}
+#planner .chat-drag :is(.visuals, .game-ui):disabled {
   opacity: 0.5;
   cursor: default;
 }
