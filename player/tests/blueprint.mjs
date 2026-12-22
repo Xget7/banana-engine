@@ -140,7 +140,29 @@ try {
   const heard = (state) => until(`states.at(-1)===${JSON.stringify(state)}`, state, 10000);
   const drawn = () => read('window.view ? [...view.blueprint_stats()] : [0,0,0]');
   const count = (server) =>
-    run(server, 'return #workspace:GetDescendants() + #game.ReplicatedStorage:GetDescendants()');
+    run(
+      server,
+      `local total=#game.ReplicatedStorage:GetDescendants()
+       local own={}
+       for _,name in {"CityRobots","RobotPaths"} do table.insert(own,workspace:FindFirstChild(name)) end
+       for _,player in game.Players:GetPlayers() do table.insert(own,player.Character) end
+       for _,o in workspace:GetDescendants() do
+         local moving=false
+         for _,owner in own do moving=moving or o==owner or o:IsDescendantOf(owner) end
+         if not moving then total+=1 end
+       end
+       return total`,
+    );
+  const settled = async () => {
+    let last = '';
+    for (let same = 0, tries = 0; same < 4 && tries < 40; tries++) {
+      const now = [await count(true), await count(false)];
+      same = String(now) === last ? same + 1 : 0;
+      last = String(now);
+      await wait(300);
+    }
+    return last.split(',');
+  };
   const review = (version) => ({
     reviews: [{ job: 'plan', label: 'Plan', approval: 'digest', version, center: [0, 10, -60] }],
   });
@@ -154,7 +176,7 @@ try {
   );
   await wait(600);
   const bare = await blue();
-  const [server, client] = [await count(true), await count(false)];
+  const instances = await settled();
 
   await work(review(1));
   await heard('plan shown');
@@ -172,7 +194,7 @@ try {
   assert((await blue()) > bare + 20, 'the plan is blue over the world');
   await tab.keep('blueprint-shown');
 
-  assert.deepEqual([await count(true), await count(false)], [server, client], 'no instances');
+  assert.deepEqual([await count(true), await count(false)], instances, 'no instances');
   const look =
     'for _,o in game:GetDescendants() do if o.Name=="B7_Plan" or o.Name=="PlanSpy" then return o:GetFullName() end end return "none"';
   assert.deepEqual([await run(true, look), await run(false, look)], ['none', 'none']);
