@@ -28,6 +28,7 @@ test('only a complete hud turns on the single composer', () => {
     null,
     {},
     { ...hud, omnibox: undefined },
+    { ...hud, omnibox: { ...hud.omnibox, images: 0 } },
     { ...hud, robots: [null] },
     { ...hud, robots: [{ role: 'vfx', label: 'VFX Specialist', status: 'asleep' }] },
     { ...hud, todo: undefined },

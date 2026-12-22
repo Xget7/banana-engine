@@ -11,6 +11,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
 import { carrier, crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
+import { imageTypes, pastedImages, readImage } from './runtime/images.js';
 import { aimAtObjects, moving, prompt, targetName } from './runtime/omnibox.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
@@ -1196,7 +1197,7 @@ function elapsed(sentAt, now) {
 }
 
 function CreatorMessage({ turn, player, now }) {
-  const { message, sentAt, target } = turn;
+  const { message, sentAt, target, images = [] } = turn;
   const date = new Date(sentAt);
   return (
     <article className="creator-message" aria-label={player?.name || 'Creator'}>
@@ -1205,6 +1206,13 @@ function CreatorMessage({ turn, player, now }) {
       </Avatar>
       <div>
         <p dir="auto">{message}</p>
+        {images.length > 0 && (
+          <span className="chat-images">
+            {images.map(({ id, url, name }) => (
+              <img key={id} src={url} alt={name} />
+            ))}
+          </span>
+        )}
         {target && (
           <span className="chat-target" title={target}>
             <Icon name="pin" />
@@ -1837,7 +1845,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       if (!after.reviews.some((item) => item.job === job)) project.decide(job, 'Removed');
   }
 
-  async function send({ id = crypto.randomUUID(), message, target, using = null, typed }) {
+  async function send({ id = crypto.randomUUID(), message, target, using = null, images, typed }) {
     const turn = crypto.randomUUID();
     const before = project.current();
     latestTurn.current = turn;
@@ -1846,6 +1854,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       message,
       sentAt: Date.now(),
       target: target?.label === message ? undefined : target?.label,
+      images,
       pending: true,
     });
     clear();
@@ -1855,7 +1864,13 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     project.greet(true);
     let result;
     try {
-      result = await prompt({ id, message, chip: using, target: target?.path });
+      result = await prompt({
+        id,
+        message,
+        chip: using,
+        target: target?.path,
+        images: images?.map(({ url }) => url),
+      });
       settle(result.kind, before, await project.refresh());
       if (result.kind === 'point') aimAtObjects(true);
     } catch (error) {
@@ -1894,7 +1909,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     if (result.queued) setQueued(result.queued);
     if (!failure) return;
     setIssue(failure);
-    if (typed && restore(message)) {
+    if (typed && restore(message, false, images)) {
       // Without its screen, a revision is an ordinary request again.
       setChip(gone && using === 'game-ui' ? null : using);
       if (!gone) setPicked(target ?? null);
@@ -1942,12 +1957,13 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     answer,
     pick,
     stop,
-    submit: (message) => send({ message, target: picked, using: chip, typed: true }),
+    submit: (message, images) =>
+      send({ message, target: picked, using: chip, images, typed: true }),
     choose: (message) => send({ message }),
   };
 }
 
-function AddMenu({ point, suggest }) {
+function AddMenu({ point, suggest, attach }) {
   const menu = useRef(null);
   useLayoutEffect(() => {
     menu.current.querySelector('button:enabled')?.focus({ preventScroll: true });
@@ -1956,7 +1972,7 @@ function AddMenu({ point, suggest }) {
     ['point', 'Point and Prompt', 'Click a spot and prompt there', point],
     ['layers', 'Many', 'One note on several spots'],
     ['bulb', 'Suggestions', 'Ideas for what to add next', suggest],
-    ['image', 'Attach images', 'Or paste them into your message'],
+    ['image', 'Attach images', 'Or paste them into your message', attach],
   ];
   return (
     <section ref={menu} className="add-menu chat-popover" aria-label="Add">
@@ -2008,15 +2024,18 @@ function Composer({
   const [issue, setIssue] = useState('');
   const [screen, setScreen] = useState(null);
   const [aiming, setAiming] = useState(false);
+  const [images, setImages] = useState([]);
+  const chooser = useRef(null);
   const omni = !!project.work?.hud && !busy && card?.move !== 'ask';
   const omnibox = useOmnibox({
     project,
     log: logTurn,
     patch: patchTurn,
-    restore(message, leaving) {
+    restore(message, leaving, sent = []) {
       if (leaving) return signIn(message);
       if (answer.current.value.trim()) return false;
       answer.current.value = message;
+      setImages((added) => [...sent, ...added].slice(0, imageLimit));
       syncSend();
       return true;
     },
@@ -2029,6 +2048,8 @@ function Composer({
     },
   });
   const { question, queued } = omni && !screen ? omnibox : {};
+  const imageLimit = (omni && !screen && omnibox.hud.omnibox.images) || 0;
+  const attached = imageLimit ? images : [];
   const pending = useRef(null),
     history = useRef([]);
   const active = omni || expanded || !card;
@@ -2154,6 +2175,28 @@ function Composer({
     }
     await project.refresh();
     focusAnswer();
+  }
+  async function attach(files) {
+    setPopup(null);
+    setIssue('');
+    focusAnswer();
+    const found = await Promise.allSettled(
+      files.slice(0, imageLimit).map(async (file) => ({
+        id: crypto.randomUUID(),
+        name: file.name,
+        url: await readImage(file),
+      })),
+    );
+    const read = found.flatMap(({ value }) => value ?? []);
+    setImages((added) => [...added, ...read].slice(0, imageLimit));
+    if (images.length + files.length > imageLimit) setIssue('Up to ' + imageLimit + ' images');
+    else if (read.length < files.length) setIssue('Couldn’t open this image');
+  }
+  function onPaste(event) {
+    const files = imageLimit ? pastedImages(event.clipboardData) : [];
+    if (!files.length) return;
+    event.preventDefault();
+    attach(files);
   }
   function reply(send) {
     setPopup('history');
@@ -2359,7 +2402,9 @@ function Composer({
       answer.current.value = '';
       syncSend();
       setPopup('history');
-      return omnibox.submit(message);
+      if (!attached.length) return omnibox.submit(message);
+      setImages([]);
+      return omnibox.submit(message, attached);
     }
     if (/^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i.test(message)) return leave();
     if (/^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
@@ -2600,6 +2645,7 @@ function Composer({
               }
               aria-label={placeholder}
               onKeyDown={onKeyDown}
+              onPaste={onPaste}
             />
             <button
               type="submit"
@@ -2617,6 +2663,35 @@ function Composer({
               <Action name="close" className="idea-close" label="Cancel" onClick={() => leave()} />
             )}
           </div>
+          {attached.length > 0 && (
+            <ul className="prompt-images" aria-label="Images">
+              {attached.map(({ id, name, url }) => (
+                <li key={id}>
+                  <img src={url} alt={name} />
+                  <Action
+                    name="close"
+                    label={'Remove ' + name}
+                    onClick={() => {
+                      setImages((added) => added.filter((image) => image.id !== id));
+                      focusAnswer();
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+          <input
+            ref={chooser}
+            type="file"
+            accept={imageTypes}
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = [...event.target.files];
+              event.target.value = '';
+              if (files.length) attach(files);
+            }}
+          />
           <div className="chat-drag" hidden={!active}>
             <button
               type="button"
@@ -2687,6 +2762,7 @@ function Composer({
                       }
                     : undefined
                 }
+                attach={imageLimit ? () => chooser.current.click() : undefined}
               />
             )}
             {popup === 'ideas' && (

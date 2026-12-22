@@ -50,7 +50,10 @@ The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
 When sending fails, keep the draft editable below the alert.
 The **+** button opens **Point and Prompt**, **Many**, **Suggestions** and **Attach images**, with or without a draft.
-Many and Attach images stay disabled until the control adapter accepts several objects and images.
+Many stays disabled until the control adapter accepts several objects.
+Attach images and pasted images work when the adapter reports `hud.omnibox.images`, the most images one message can carry.
+Scale each image to at most 1536 px, send it as JPEG and show it above the toolbar until the message leaves.
+Return the images with the draft when sending fails.
 Use **Visuals** to insert a reference into the prompt.
 Ask for a screen in the same prompt, and the router sends it to the UI agent.
 **Revise** in the sidebar opens the same prompt for the selected screen.

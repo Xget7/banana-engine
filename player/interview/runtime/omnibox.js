@@ -4,8 +4,8 @@ import { command } from '../service/turn.js';
 export { targetName };
 export const moving = ({ status }) => status === 'working' || status === 'waiting';
 
-export async function prompt({ id, message, chip, target }) {
-  const outcome = await command({ action: 'omnibox', id, message, chip, target });
+export async function prompt({ id, message, chip, target, images }) {
+  const outcome = await command({ action: 'omnibox', id, message, chip, target, images });
   return { kind: outcome?.kind, ...describe(outcome) };
 }
 

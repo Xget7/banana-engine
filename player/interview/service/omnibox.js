@@ -19,6 +19,8 @@ export function validHud(hud) {
   const pending = hud?.omnibox?.pendingClarification;
   return (
     text(hud?.omnibox?.placeholder) &&
+    (hud.omnibox.images === undefined ||
+      (Number.isSafeInteger(hud.omnibox.images) && hud.omnibox.images > 0)) &&
     (hud.model === undefined || (text(hud.model.id) && text(hud.model.label))) &&
     list(
       hud.robots,

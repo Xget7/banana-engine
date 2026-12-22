@@ -45,7 +45,7 @@ const host = `
     robots:order.map(([role,label])=>({role,label,
       status:host.active[role]?'working':stubs.includes(role)?'stub':'ready',
       ...(host.active[role]&&{activeTaskGoal:host.active[role]})})),
-    omnibox:{placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
+    omnibox:{images:host.images,placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
       ...(host.pending&&{pendingClarification:host.pending})},
     todo:host.todo,
   });
@@ -62,6 +62,7 @@ const host = `
       host.active={};
       return preview(request,['vfx'],[deferred('sfx','Chime when collected')]);
     },
+    'Copy this look':request=>preview(request,['models']),
     'Coin counter':request=>preview(request,['ui']),
     'Play a chime':request=>{
       const later=[deferred('sfx','Play a chime')];
@@ -168,6 +169,30 @@ try {
     await send('Input.insertText', { text });
     await click('.go');
   };
+  const draw = async (count, width = 64, height = 64) => {
+    await read(`(async()=>{
+    window.transfer=new DataTransfer();
+    for(let i=0;i<${count};i++){
+      const canvas=Object.assign(document.createElement('canvas'),{width:${width},height:${height}});
+      const paint=canvas.getContext('2d');
+      paint.fillStyle=['#e33','#3c6','#36e','#fb0','#a4e'][i]; paint.fillRect(0,0,${width},${height});
+      const blob=await new Promise(done=>canvas.toBlob(done));
+      transfer.items.add(new File([blob],'look-'+(i+1)+'.png',{type:'image/png'}));
+    }
+  })()`);
+    await until(`transfer.items.length===${count}`, 'drawn images');
+  };
+  const thumbs = () => read("els('.prompt-images img').map(({alt})=>alt)");
+  const choose = async (...size) => {
+    await draw(...size);
+    await read(
+      "{const field=el('input[type=file][accept^=image]');field.files=transfer.files;field.dispatchEvent(new Event('change',{bubbles:true}))}",
+    );
+  };
+  const paste = (extra = '') =>
+    read(
+      `{${extra};el('.prompt textarea').dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true}))}`,
+    );
   const last = () =>
     read("(({ id, ...request }) => request)(requests.findLast(({ action }) => action!=='status'))");
   const heading = () => read("el('.idea-card').offsetHeight ? el('.idea-heading').innerText : ''");
@@ -217,6 +242,57 @@ try {
   await click('.idea-picker');
   await until("!el('.starters, .add-menu')", 'the same button closes suggestions');
 
+  await draw(1);
+  await paste();
+  await wait(300);
+  assert.deepEqual(await thumbs(), [], 'nothing is attached before the adapter reads images');
+  await read("host.images=4;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await click('.idea-picker');
+  await until("el('.add-menu button:nth-child(4)')?.disabled===false", 'images can be attached');
+  await click('.idea-picker');
+  await choose(1, 3000, 1500);
+  await until("els('.prompt-images img').length===1", 'chosen image');
+  await draw(2);
+  await paste();
+  await until("els('.prompt-images img').length===3", 'pasted images');
+  await paste("transfer.setData('text/plain','words')");
+  await wait(300);
+  assert.equal((await thumbs()).length, 3, 'pasted words stay words');
+  await click('.prompt-images li:nth-child(3) button');
+  await until("els('.prompt-images img').length===2", 'removed');
+  await wait(300);
+  await tab.keep('omnibox-images');
+  await say('Copy this look');
+  await until("rows()[0]==='Ready to review Copy this look'", 'sent with images');
+  assert.deepEqual(await thumbs(), []);
+  assert.equal(await read("els('.chat-turn:last-child .chat-images img').length"), 2);
+  await read(`Promise.all(requests.at(-1).images.map(async url=>{
+    const image=new Image(); image.src=url; await image.decode();
+    return [url.split(',')[0],image.width,image.height];
+  })).then(sizes=>{window.sizes=sizes})`);
+  await until('!!window.sizes', 'decoded images');
+  assert.deepEqual(await read('sizes'), [
+    ['data:image/jpeg;base64', 1536, 768],
+    ['data:image/jpeg;base64', 64, 64],
+  ]);
+  await tab.keep('omnibox-images-sent');
+  await decide('Reject');
+  await until("rows()[0]==='Removed Copy this look'", 'discarded');
+  await choose(5);
+  await until("el('.idea-copy [role=alert]')?.innerText.trim()==='Up to 4 images'", 'limit');
+  assert.equal((await thumbs()).length, 4);
+  await say('Break it');
+  await until("el('.idea-copy [role=alert]')?.innerText.includes('ran out')", 'failure');
+  assert.equal((await thumbs()).length, 4, 'a failed send keeps its images');
+  for (let left = 4; left > 0; left--) await click('.prompt-images button');
+  await until("!el('.prompt-images')", 'all removed');
+  await read(
+    "transfer=new DataTransfer();transfer.items.add(new File(['no'],'broken.png',{type:'image/png'}))",
+  );
+  await paste();
+  await until("el('.idea-copy [role=alert]')?.innerText.includes('open this image')", 'unreadable');
+  await click('.idea-close');
+
   await click('.visuals');
   assert.equal(await read("el('.visuals').ariaPressed"), 'true');
   await say('Make a gem that chimes');
@@ -229,7 +305,7 @@ try {
   assert.equal(await read("el('.visuals').ariaPressed"), 'false', 'a chip covers one message');
   assert.equal(await read("el('.team li')?.dataset.step"), 'greet', 'a robot answers at once');
   await until("el('.team li')?.dataset.role==='vfx'", 'the working robot, without an event');
-  assert.match((await team())[0][2], /VFX Specialist\s+Working\s+Sparkle around the gem/);
+  assert.match((await team())[0][2], /VFX Specialist\s+Working <1 min\s+Sparkle around the gem/);
   assert.equal(await read("el('form').dataset.interview"), 'thinking');
   assert.match((await read('rows()'))[0], /VFX Specialist working/);
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
@@ -600,7 +676,7 @@ try {
   }
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS chips, picked object, robots, routes, queue, question, pointing, approval, undo, brief, failure, stop and widths',
+    'PASS images, chips, picked object, robots, routes, queue, question, pointing, approval, undo, brief, failure, stop and widths',
   );
 } finally {
   await tab?.close();
