@@ -663,9 +663,11 @@ try {
       );
       await wait(250);
       const [x, z] = (await read('window.crew')).split(' ').map(Number);
-      if (Math.abs(x) < 8 && z > -26.5 && z < -22) return;
+      if (Math.abs(x) > 9.5 && Math.abs(x) < 12.5 && z > -32 && z < -28) return;
     }
-    assert.fail('the robot stands inside its work: ' + (await read('window.crew')));
+    assert.fail(
+      'the robot stands clear of its work and the creator: ' + (await read('window.crew')),
+    );
   };
   const alone = async (expected) => {
     for (let i = 0; i < 40; i++) {

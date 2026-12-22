@@ -314,15 +314,27 @@ local function badge(model)
   return gui, text
 end
 
-local function beside(center, size)
+local reach = 12
+local function beside(center, size, from)
   local character = players.LocalPlayer.Character
   local toward = character and (character:GetPivot().Position - center) * V(1, 0, 1)
   if not size or not toward or toward.Magnitude < 0.1 then
     return center
   end
-  local half = size / 2 + V(2.5, 0, 2.5)
-  local edge = math.min(half.X / math.abs(toward.X), half.Z / math.abs(toward.Z))
-  return edge < 1 and center + toward * edge or center, toward
+  local ahead = toward.Unit
+  local side = V(-ahead.Z, 0, ahead.X)
+  if side:Dot(from - center) < 0 then
+    side = -side
+  end
+  local function clear(way)
+    return (math.abs(way.X) * size.X + math.abs(way.Z) * size.Z) / 2 + 2.5
+  end
+  local out = math.max(clear(side), 5)
+  local place = center + side * math.min(out, reach)
+  if out > reach then
+    place += ahead * math.min(clear(ahead), toward.Magnitude)
+  end
+  return place, center + toward - place
 end
 
 local busy = {
@@ -419,7 +431,8 @@ local function travel(model)
       goal = rest
       hold = { yaw = 0, pose = "idle" }
       if center then
-        local place, toward = beside(center, model:GetAttribute("Size"))
+        local place, toward =
+          beside(center, model:GetAttribute("Size"), set.base:PointToWorldSpace(at))
         goal = set.base:PointToObjectSpace(place)
         if toward then
           local ahead = set.base:VectorToObjectSpace(toward)

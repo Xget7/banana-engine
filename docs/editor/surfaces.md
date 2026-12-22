@@ -101,9 +101,10 @@ The loop between props shows activity and never claims completion.
 A passed task carries its result through the gate to the podium, and a failed one slumps before it leaves.
 The [task states](../../player/interview/runtime/crew.js) come from the coordinator, so nothing on the route is estimated.
 
-A robot with finished work leaves its station, which disappears, and stands at the edge of the work that faces the creator.
+A robot with finished work leaves its station, which disappears, and stands at the nearer side of the work as the creator sees it, facing them.
+There it covers neither the blueprint nor the creator's avatar.
 It waits there under a small pill with its face and a tick.
-Inside work larger than the creator's surroundings, it stands in the middle.
+Beside work too wide for that, it stands in front and off to one side, within 12 studs of the middle.
 Hovering the robot or its pill opens the review card above its head, at one size from any distance, and outlines the robot while the card is open.
 The card and the pill are blue see-through glass, so the scene and the blueprint show through.
 Accept, Edit and Reject share one row, and Test it sits below them.
