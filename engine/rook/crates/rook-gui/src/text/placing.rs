@@ -1,6 +1,7 @@
 //! Setting text in a box: shaping each line, wrapping and scaling it to fit,
 //! and placing its glyphs and decorations.
 
+use super::shape::Metrics;
 use super::*;
 
 impl TextBlock {
@@ -95,8 +96,19 @@ pub(super) fn scaled(
     spans: &[rich::Span],
     shaped: &Shaped,
     size: Vec2,
+    metrics: Option<Metrics>,
 ) -> Set {
-    let try_px = |px: u32| set_lines(fonts, source, spans, shaped, Some(px as f32), Some(size.x));
+    let try_px = |px: u32| {
+        set_lines(
+            fonts,
+            source,
+            spans,
+            shaped,
+            Some(px as f32),
+            Some(size.x),
+            metrics,
+        )
+    };
     let fits = |s: &Set| !s.split && s.size.x <= size.x && s.size.y <= size.y;
     let (mut lo, mut hi) = (1, MAX_SCALED_PX);
     if let Some((min, max)) = source.size_limits {
@@ -187,20 +199,30 @@ pub(super) fn set_lines(
     shaped: &Shaped,
     px: Option<f32>,
     wrap: Option<f32>,
+    model: Option<Metrics>,
 ) -> Set {
-    let metrics = |picked: Picked, size: f32| -> (shape::Scale, f32, f32) {
-        let line_px = px.unwrap_or(size * picked.scale);
+    let metrics = |picked: Picked, size: f32, resized: bool| -> (shape::Scale, f32, f32) {
         let face = fonts.face(picked.face);
+        if let Some(model) = model {
+            let set_px = px.unwrap_or_else(|| model.size(size) * picked.scale);
+            let line_px = model.line_height(set_px);
+            let ascent = face.ascent / face.line * line_px;
+            let scale = shape::Scale::measured(face, picked.face, set_px, line_px, model);
+            return (scale, ascent, line_px - ascent);
+        }
+        let line_px = px.unwrap_or(size * picked.scale);
         let ascent = face.ascent / face.line * line_px;
-        let scale = shape::Scale::new(face, picked.face, line_px);
+        let scale = shape::Scale::new(face, picked.face, line_px, resized);
         (scale, ascent, line_px - ascent)
     };
     let empty = shaped.base.map_or((0.0, 0.0), |p| {
-        let (_, a, d) = metrics(p, source.style.size);
+        let (_, a, d) = metrics(p, source.style.size, false);
         (a, d)
     });
     let runs: Vec<_> = (shaped.runs.iter().zip(spans))
-        .map(|(p, span)| p.map(|p| metrics(p, span.style.size)))
+        .map(|(p, span)| {
+            p.map(|p| metrics(p, span.style.size, span.style.size != source.style.size))
+        })
         .collect();
     let items: Vec<Item> = (shaped.items.iter())
         .map(|(run, item)| {
@@ -216,7 +238,7 @@ pub(super) fn set_lines(
             }
         })
         .collect();
-    let (lines, split) = break_lines(&items, wrap, empty);
+    let (lines, split) = break_lines(&items, wrap, empty, model);
     // Measured: n lines of height h are h + (n - 1) × h × LineHeight tall.
     let mut tops = Vec::with_capacity(lines.len());
     let mut y = 0.0;
@@ -281,7 +303,7 @@ pub(super) fn place(
             let style = &spans[g.run].style;
             let (color, stroke) = paint(style);
             let left = Vec2::new(x, baseline - g.ascent);
-            let right = Vec2::new(x + g.advance, baseline + g.descent);
+            let right = Vec2::new(x + g.advance as f32, baseline + g.descent);
             if let Some((c, t)) = style.mark {
                 block.rects.push(TextRect {
                     min: left,
@@ -318,7 +340,7 @@ pub(super) fn place(
                 });
             }
             shown += 1;
-            x += g.advance;
+            x += g.advance as f32;
             carets.stops.push((g.index + 1, x));
         }
         match source.carets {

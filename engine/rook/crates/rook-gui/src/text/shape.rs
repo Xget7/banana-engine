@@ -23,7 +23,7 @@ pub(crate) struct Glyph {
     /// The line height this glyph's text is set at, in pixels (`TextSize`,
     /// or half as big again for Legacy).
     pub(crate) px: f32,
-    pub(crate) advance: f32,
+    pub(crate) advance: f64,
     /// The shaper's nudge from the pen, in pixels (y down).
     pub(crate) offset: [f32; 2],
     /// Above and below the baseline, in pixels.
@@ -40,10 +40,82 @@ pub(crate) struct Glyph {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Shaped {
     id: u32,
+    nominal: i32,
     advance: i32,
     offset: [i32; 2],
     space: bool,
     index: usize,
+}
+
+/// Whether a fractional `Size` floors (`GetTextBoundsAsync`) or rounds
+/// (`GetTextSize`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SizeMode {
+    Floor,
+    Round,
+}
+
+const SUBPIXELS: f64 = 64.0;
+
+fn nearest(value: f64) -> f64 {
+    (value + 0.5).floor()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Metrics {
+    density: f64,
+    size_mode: SizeMode,
+}
+
+impl Metrics {
+    pub(crate) fn bounds(density: f64) -> Self {
+        Self {
+            density,
+            size_mode: SizeMode::Floor,
+        }
+    }
+
+    pub(crate) fn get_size(density: f64) -> Self {
+        Self {
+            density,
+            size_mode: SizeMode::Round,
+        }
+    }
+
+    pub(crate) fn size(self, size: f32) -> f32 {
+        match self.size_mode {
+            SizeMode::Floor => size.floor(),
+            SizeMode::Round => size.round(),
+        }
+    }
+
+    pub(crate) fn line_height(self, px: f32) -> f32 {
+        ((f64::from(px) * self.density).floor() / self.density).ceil() as f32
+    }
+
+    fn em(self, face: &Face, px: f32) -> f64 {
+        let line = (f64::from(px) * self.density).floor() + 1.0;
+        nearest(line * f64::from(face.upm) * SUBPIXELS / f64::from(face.line))
+    }
+
+    pub(crate) fn measure(self, start: f64, end: f64) -> f32 {
+        let pixels = nearest(end * self.density) - nearest(start * self.density);
+        (pixels / self.density).ceil() as f32
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Subpixel {
+    per_unit: f64,
+    density: f64,
+}
+
+impl Subpixel {
+    fn advance(self, glyph: &Shaped) -> f64 {
+        let nominal = nearest(f64::from(glyph.nominal) * self.per_unit);
+        let kerning = nearest(f64::from(glyph.advance - glyph.nominal) * self.per_unit);
+        (nominal + kerning) / SUBPIXELS / self.density
+    }
 }
 
 /// A face set at a line height: what turns font units into pixels.
@@ -54,19 +126,44 @@ pub(crate) struct Scale {
     k: f32,
     ascent: f32,
     descent: f32,
+    subpixel: Option<Subpixel>,
 }
 
 impl Scale {
     /// Measured: the face is scaled so its ascent to descent is `px`.
-    pub(crate) fn new(f: &Face, face: FaceId, px: f32) -> Self {
-        let k = px / f.line;
-        let ascent = f.ascent * k;
+    pub(crate) fn new(f: &Face, face: FaceId, px: f32, resized: bool) -> Self {
+        let line = if resized { f.line - f.line_gap } else { f.line };
+        let k = px / line;
+        let ascent = f.ascent / f.line * px;
         Self {
             face,
             px,
             k,
             ascent,
             descent: px - ascent,
+            subpixel: None,
+        }
+    }
+
+    pub(crate) fn measured(
+        f: &Face,
+        face: FaceId,
+        px: f32,
+        line_px: f32,
+        metrics: Metrics,
+    ) -> Self {
+        let per_unit = metrics.em(f, px) / f64::from(f.upm);
+        let ascent = f.ascent / f.line * line_px;
+        Self {
+            face,
+            px: line_px,
+            k: (per_unit / SUBPIXELS / metrics.density) as f32,
+            ascent,
+            descent: line_px - ascent,
+            subpixel: Some(Subpixel {
+                per_unit,
+                density: metrics.density,
+            }),
         }
     }
 }
@@ -128,11 +225,15 @@ impl Shaped {
     /// The glyph set at `scale`, as part of run `run`.
     pub(crate) fn at(&self, scale: &Scale, run: usize, face: &Face) -> Glyph {
         let k = scale.k;
+        let advance = match scale.subpixel {
+            Some(subpixel) => subpixel.advance(self),
+            None => f64::from(face.hints.lock().unwrap().advance(face, self, k)),
+        };
         Glyph {
             face: scale.face,
             id: self.id,
             px: scale.px,
-            advance: face.hints.lock().unwrap().advance(face, self, k),
+            advance,
             offset: [self.offset[0] as f32 * k, -(self.offset[1] as f32) * k],
             ascent: scale.ascent,
             descent: scale.descent,
@@ -210,6 +311,7 @@ fn shape(f: &Face, text: &str) -> Vec<Shaped> {
     buffer.push_str(text);
     buffer.guess_segment_properties();
     let shaped = shaper.shape(buffer, ShapeOptions::new());
+    let widths = font.glyph_metrics(Size::unscaled(), LocationRef::default());
     shaped
         .glyph_infos()
         .iter()
@@ -219,6 +321,8 @@ fn shape(f: &Face, text: &str) -> Vec<Shaped> {
             let ch = text[cluster..].chars().next().unwrap_or(' ');
             Shaped {
                 id: info.glyph_id,
+                nominal: (widths.advance_width(info.glyph_id.into()))
+                    .map_or(pos.x_advance, |width| width as i32),
                 advance: pos.x_advance,
                 offset: [pos.x_offset, pos.y_offset],
                 space: ch.is_whitespace(),

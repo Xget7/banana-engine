@@ -7,7 +7,7 @@ use super::*;
 /// Where each turning UIPageLayout's view is, as a page index.
 pub(crate) type Turning = FxHashMap<InstanceId, f32>;
 
-pub(crate) type Fonted<'a> = (&'a mut Fonts, &'a Turning);
+pub(crate) type Fonted<'a> = (&'a mut Fonts, &'a Turning, Density);
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Kid {
@@ -38,6 +38,7 @@ pub(super) struct Pass<'a> {
     pub(super) previous: &'a Layout,
     pub(super) turning: &'a Turning,
     pub(super) fonts: &'a mut Fonts,
+    pub(super) density: f64,
     /// `SortOrder.Custom` child orders by layout.
     pub(super) custom_orders: &'a FxHashMap<InstanceId, Vec<InstanceId>>,
     pub(super) out: Layout,
@@ -52,7 +53,7 @@ impl<'a> Pass<'a> {
     pub(super) fn new(
         dom: &'a Dom,
         (previous, turning): (&'a Layout, &'a Turning),
-        fonts: &'a mut Fonts,
+        (fonts, density): (&'a mut Fonts, Density),
         custom_orders: &'a FxHashMap<InstanceId, Vec<InstanceId>>,
         out: Layout,
     ) -> Self {
@@ -61,6 +62,7 @@ impl<'a> Pass<'a> {
             previous,
             turning,
             fonts,
+            density: density.measured(dom.local_player().is_some()),
             custom_orders,
             out,
             screen: screen_size(dom),
@@ -282,8 +284,10 @@ impl<'a> Pass<'a> {
         };
         let inner = padding::inner(self.dom, id, size);
         let area = (inner.origin, inner.size);
-        let same = |old: &Laid| old.source == source && old.area == area && !old.waited;
-        let recolors = |old: &Laid| old.area == area && !old.waited && old.source.recolors(&source);
+        let density = self.density;
+        let set_alike = |old: &Laid| old.area == area && old.density == density && !old.waited;
+        let same = |old: &Laid| old.source == source && set_alike(old);
+        let recolors = |old: &Laid| set_alike(old) && old.source.recolors(&source);
         // Unchanged since it was last laid out, or only its colors: kept.
         let kept = match self.out.texts.remove(&id) {
             Some(old) if same(&old) => Some(old.block),
@@ -299,7 +303,7 @@ impl<'a> Pass<'a> {
             Some(block) => (block, false),
             None => {
                 self.fonts.take_waited();
-                let mut block = text::lay_out(self.fonts, &source, inner.size, None);
+                let mut block = text::lay_out_gui(self.fonts, &source, inner.size, None, density);
                 block.shift(inner.origin);
                 (block, self.fonts.take_waited())
             }
@@ -308,6 +312,7 @@ impl<'a> Pass<'a> {
             source,
             area,
             waited,
+            density,
             block,
         };
         self.out.texts.insert(id, laid);

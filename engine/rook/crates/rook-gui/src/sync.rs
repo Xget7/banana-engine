@@ -49,7 +49,7 @@ impl Gui {
             self.layout.restyle_texts(
                 dom,
                 &retexted,
-                (&mut self.fonts, &self.turning),
+                (&mut self.fonts, &self.turning, self.density),
                 &self.custom_orders,
             );
             self.restyled.extend(retexted);
@@ -85,7 +85,7 @@ impl Gui {
             (self.layout).redo(
                 dom,
                 &[top],
-                (&mut self.fonts, &self.turning),
+                (&mut self.fonts, &self.turning, self.density),
                 &self.custom_orders,
             );
             self.write_trees(dom, &[top]);
@@ -122,7 +122,7 @@ impl Gui {
         let (layout, kept) = Layout::screens(
             dom,
             (&mut previous, &self.turning),
-            &mut self.fonts,
+            (&mut self.fonts, self.density),
             &world,
             &self.fresh,
             &self.custom_orders,
@@ -205,7 +205,7 @@ impl Gui {
             (self.layout).redo(
                 dom,
                 &relaid,
-                (&mut self.fonts, &self.turning),
+                (&mut self.fonts, &self.turning, self.density),
                 &self.custom_orders,
             );
             self.write_trees(dom, &relaid);
@@ -231,7 +231,7 @@ impl Gui {
             (self.layout).place_again(
                 dom,
                 &shifted,
-                (&mut self.fonts, &self.turning),
+                (&mut self.fonts, &self.turning, self.density),
                 &self.custom_orders,
             );
             self.write_trees(dom, &shifted);
@@ -267,7 +267,7 @@ impl Gui {
         (self.layout).redo(
             dom,
             &resized,
-            (&mut self.fonts, &self.turning),
+            (&mut self.fonts, &self.turning, self.density),
             &self.custom_orders,
         );
         self.write_trees(dom, &resized);

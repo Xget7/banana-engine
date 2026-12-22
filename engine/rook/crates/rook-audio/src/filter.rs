@@ -8,7 +8,8 @@
 //! coefficient angle `frequency / 24000 * pi` in f32. Studio designs
 //! normalized coefficients in f32, multiplies by `1 / a0`, and evaluates
 //! `b0 + z^-1 * (b1 + b2 * z^-1)` over the matching denominator with f32
-//! complex arithmetic. That cancellation at the high edge, low edge and
+//! complex arithmetic; the gain is `20 log10` of the magnitude's f32 square
+//! root. That cancellation at the high edge, low edge and
 //! notch centers differs from the exact f64 prototype by up to 2 dB;
 //! `data/studio-filter-observations.tsv` pins the archived rows to the
 //! millibel, and an exactly zero response reports [`SILENCE_DB`].
@@ -65,10 +66,8 @@ pub fn gain_db(curve: Curve, frequency: f64, cutoff: f64, gain: f64, q: f64) -> 
     }
     let rate = f64::from(SAMPLE_RATE);
     let nyquist = 0.5 * rate;
-    let frequency = frequency
-        .abs()
-        .clamp(FREQUENCY_EDGE * nyquist, (1.0 - FREQUENCY_EDGE) * nyquist)
-        as f32;
+    let frequency =
+        frequency.clamp(FREQUENCY_EDGE * nyquist, (1.0 - FREQUENCY_EDGE) * nyquist) as f32;
     let cutoff = cutoff.min(0.499 * rate);
     let gain = gain as f32;
     let q = q as f32;
@@ -235,9 +234,15 @@ fn response_power(frequency: f32, coeffs: &[f32; 5]) -> f32 {
 }
 
 fn section_db(curve: Curve, frequency: f32, cutoff: f32, gain: f32, q: f32) -> f32 {
-    let response = response_power(frequency, &coefficients(curve, cutoff, gain, q));
-    if response > 0.0 {
-        10.0f32 * response.log10()
+    decibels(response_power(
+        frequency,
+        &coefficients(curve, cutoff, gain, q),
+    ))
+}
+
+fn decibels(power: f32) -> f32 {
+    if power > 0.0 {
+        20.0f32 * power.sqrt().log10()
     } else {
         SILENCE_DB as f32
     }
@@ -246,12 +251,7 @@ fn section_db(curve: Curve, frequency: f32, cutoff: f32, gain: f32, q: f32) -> f
 fn one_pole_db(frequency: f32, cutoff: f64) -> f32 {
     let p = (-2.0 * PI * cutoff / f64::from(SAMPLE_RATE)).exp() as f32;
     let coeffs = [1.0f32 - p, 0.0, 0.0, -p, 0.0];
-    let response = response_power(frequency, &coeffs);
-    if response > 0.0 {
-        10.0f32 * response.log10()
-    } else {
-        SILENCE_DB as f32
-    }
+    decibels(response_power(frequency, &coeffs))
 }
 
 /// Butterworth section Qs for a 4th-order (24 dB/octave) response.
@@ -654,12 +654,21 @@ mod tests {
             let edge = |frequency| gain_db(curve, frequency, 1000.0, gain, q);
             assert_eq!(edge(0.0), edge(low), "{curve:?} at zero");
             assert_eq!(edge(1.0), edge(low), "{curve:?} at one hertz");
+            assert_eq!(edge(-2000.0), edge(low), "{curve:?} below zero");
             assert_eq!(edge(24_000.0), edge(high), "{curve:?} at Nyquist");
             assert_eq!(edge(f64::INFINITY), edge(high), "{curve:?} at infinity");
         }
         assert_ne!(
             gain_db(Curve::Bandpass, 2.5, 1000.0, 0.0, 1.0),
             gain_db(Curve::Bandpass, 2.4, 1000.0, 0.0, 1.0)
+        );
+    }
+
+    #[test]
+    fn a_small_gain_is_taken_from_the_single_precision_magnitude() {
+        assert_eq!(
+            gain_db(Curve::Peak, 1.0, 1000.0, 6.0, 2.0),
+            0.000_099_401_549_960_020_93
         );
     }
 
@@ -826,11 +835,9 @@ mod tests {
             -24.476,
             1e-3,
         );
-        // Negative frequencies mirror positive ones.
-        close(
+        assert_ne!(
             gain_db(Curve::Lowpass12, -2000.0, 1000.0, 0.0, FLAT),
-            gain_db(Curve::Lowpass12, 2000.0, 1000.0, 0.0, FLAT),
-            0.0,
+            gain_db(Curve::Lowpass12, 2000.0, 1000.0, 0.0, FLAT)
         );
         // Infinite frequency is clamped to the high edge, so it reads as
         // 23,997.6 Hz rather than the asymptote.

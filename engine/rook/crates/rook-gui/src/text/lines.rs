@@ -2,7 +2,7 @@
 //! a word that would pass the width; a word wider than a whole line is
 //! split between glyphs (docs/behavior/gui/text.md#lines).
 
-use super::shape::Glyph;
+use super::shape::{Glyph, Metrics};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Item {
@@ -22,6 +22,8 @@ pub(crate) struct Line {
     /// Measured: spaces at the end of a line count ("a   " is wider than
     /// "a"), except where it wrapped (Inference).
     pub(crate) width: f32,
+    from: f64,
+    sum: f64,
     pub(crate) ascent: f32,
     pub(crate) descent: f32,
     /// The character it starts at, when it has no glyphs.
@@ -45,24 +47,31 @@ impl Line {
             self.ascent = self.ascent.max(g.ascent);
             self.descent = self.descent.max(g.descent);
         }
-        self.width += g.advance;
+        self.sum += g.advance;
         self.glyphs.push(g);
+    }
+
+    fn measured(&self, sum: f64, metrics: Option<Metrics>) -> f32 {
+        match metrics {
+            Some(metrics) => metrics.measure(self.from, self.from + sum),
+            None => sum as f32,
+        }
     }
 
     pub(crate) fn start(&self) -> usize {
         self.glyphs.first().map_or(self.empty_start, |g| g.index)
     }
 
-    /// The width without the spaces it ends with.
-    fn inked(&self) -> f32 {
-        let trailing: f32 = self
+    /// The continuous advance sum without the spaces it ends with.
+    fn inked_sum(&self) -> f64 {
+        let trailing: f64 = self
             .glyphs
             .iter()
             .rev()
             .take_while(|g| g.space)
             .map(|g| g.advance)
             .sum();
-        self.width - trailing
+        self.sum - trailing
     }
 }
 
@@ -72,6 +81,7 @@ pub(crate) fn break_lines(
     items: &[Item],
     wrap: Option<f32>,
     empty: (f32, f32),
+    metrics: Option<Metrics>,
 ) -> (Vec<Line>, bool) {
     let mut lines = Vec::new();
     let mut line = Line::new(empty);
@@ -86,11 +96,13 @@ pub(crate) fn break_lines(
             } => {
                 if line.glyphs.is_empty() {
                     line = Line {
+                        from: line.from,
                         empty_start: line.empty_start,
                         ..Line::new((ascent, descent))
                     };
                 }
                 let next = Line {
+                    from: line.from + line.sum,
                     empty_start: index + 1,
                     ..Line::new((ascent, descent))
                 };
@@ -115,12 +127,15 @@ pub(crate) fn break_lines(
                         Item::Break { .. } => None,
                     })
                     .collect();
-                place_word(&mut lines, &mut line, &word, wrap, &mut split);
+                place_word(&mut lines, &mut line, &word, wrap, &mut split, metrics);
                 i = end;
             }
         }
     }
     lines.push(line);
+    for line in &mut lines {
+        line.width = line.measured(line.sum, metrics);
+    }
     (lines, split)
 }
 
@@ -130,20 +145,24 @@ fn place_word(
     word: &[Glyph],
     wrap: Option<f32>,
     split: &mut bool,
+    metrics: Option<Metrics>,
 ) {
     let Some(width) = wrap else {
         word.iter().for_each(|&g| line.push(g));
         return;
     };
-    let inked: f32 = word.iter().filter(|g| !g.space).map(|g| g.advance).sum();
-    if !line.glyphs.is_empty() && line.width + inked > width {
+    let inked: f64 = word.iter().filter(|g| !g.space).map(|g| g.advance).sum();
+    if !line.glyphs.is_empty() && line.measured(line.sum + inked, metrics) > width {
         wrap_line(lines, line);
     }
-    if line.glyphs.is_empty() && inked > width {
+    if line.glyphs.is_empty() && line.measured(inked, metrics) > width {
         // Split between glyphs, at least one on each line.
         *split = true;
         for &g in word {
-            if !g.space && !line.glyphs.is_empty() && line.width + g.advance > width {
+            if !g.space
+                && !line.glyphs.is_empty()
+                && line.measured(line.sum + g.advance, metrics) > width
+            {
                 wrap_line(lines, line);
             }
             line.push(g);
@@ -155,7 +174,10 @@ fn place_word(
 
 /// End `line` where it wrapped: its trailing spaces don't count.
 fn wrap_line(lines: &mut Vec<Line>, line: &mut Line) {
-    line.width = line.inked();
-    let metrics = (line.ascent, line.descent);
-    lines.push(std::mem::replace(line, Line::new(metrics)));
+    let next = Line {
+        from: line.from + line.sum,
+        ..Line::new((line.ascent, line.descent))
+    };
+    line.sum = line.inked_sum();
+    lines.push(std::mem::replace(line, next));
 }

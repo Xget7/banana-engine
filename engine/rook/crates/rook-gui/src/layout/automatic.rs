@@ -215,6 +215,7 @@ fn text_extent(pass: &mut Pass<'_>, id: InstanceId, base: Vec2, axes: Vec2) -> V
     };
     let inner = padding::inner(pass.dom, id, base);
     let wrap = (source.wrapped && axes.x == 0.0).then_some(inner.size.x);
-    let bounds = text::lay_out(pass.fonts, &source, inner.size, Some(wrap)).bounds;
+    let bounds =
+        text::lay_out_gui(pass.fonts, &source, inner.size, Some(wrap), pass.density).bounds;
     inner.origin + bounds + inner.far
 }

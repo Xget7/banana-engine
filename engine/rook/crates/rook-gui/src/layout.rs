@@ -25,7 +25,7 @@ use rook_dom::{Dom, InstanceId};
 use rook_types::UDim2;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::text::{self, Fonts, Source, TextBlock};
+use crate::text::{self, Density, Fonts, Source, TextBlock};
 use crate::world::{self, Eye, Hung};
 pub use nodes::LayoutNode;
 use padding::Inner;
@@ -124,5 +124,6 @@ pub(crate) struct Laid {
     /// Whether a font it wanted was still on its way: its text lays out
     /// again when one arrives.
     waited: bool,
+    density: f64,
     pub(crate) block: TextBlock,
 }

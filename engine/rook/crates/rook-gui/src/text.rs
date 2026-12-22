@@ -3,6 +3,7 @@
 //! `TextScaled`, `RichText`), as glyphs to draw. Rules measured in Studio
 //! are in docs/behavior/gui/text.md.
 
+mod density;
 mod distance;
 mod fonts;
 mod glyphs;
@@ -16,6 +17,7 @@ use glam::Vec2;
 use rook_dom::{Dom, InstanceId};
 use rook_types::Font;
 
+pub(crate) use density::Density;
 pub(crate) use distance::FIELD_PX;
 #[cfg(test)]
 pub(crate) use fonts::FALLBACK_FAMILY;
@@ -124,7 +126,33 @@ pub(crate) fn lay_out(
     size: Vec2,
     wrap: Option<Option<f32>>,
 ) -> TextBlock {
-    layout_spans(fonts, source, size, wrap, &spans_for(source))
+    lay_out_with(fonts, source, size, wrap, None)
+}
+
+fn lay_out_with(
+    fonts: &mut Fonts,
+    source: &Source,
+    size: Vec2,
+    wrap: Option<Option<f32>>,
+    metrics: Option<shape::Metrics>,
+) -> TextBlock {
+    layout_spans(fonts, source, size, wrap, &spans_for(source), metrics)
+}
+
+pub(crate) fn lay_out_gui(
+    fonts: &mut Fonts,
+    source: &Source,
+    size: Vec2,
+    wrap: Option<Option<f32>>,
+    density: f64,
+) -> TextBlock {
+    lay_out_with(
+        fonts,
+        source,
+        size,
+        wrap,
+        Some(shape::Metrics::bounds(density)),
+    )
 }
 
 fn spans_for(source: &Source) -> Vec<rich::Span> {
@@ -151,6 +179,60 @@ impl super::Gui {
         width: f32,
         rich: bool,
     ) -> Result<Vec2, FontError> {
+        self.text_bounds_with(text, font, size, width, rich, None)
+    }
+
+    /// `TextService:GetTextBoundsAsync` on `client` (or server) with
+    /// Studio's measured side-specific metrics: fractional sizes floor.
+    pub fn text_bounds_on(
+        &mut self,
+        text: &str,
+        font: Font,
+        size: f32,
+        width: f32,
+        rich: bool,
+        client: bool,
+    ) -> Result<Vec2, FontError> {
+        self.text_bounds_with(
+            text,
+            font,
+            size,
+            width,
+            rich,
+            Some(shape::Metrics::bounds(self.density.measured(client))),
+        )
+    }
+
+    /// `TextService:GetTextSize` on `client` (or server) with Studio's
+    /// measured side-specific metrics: fractional sizes round.
+    pub fn text_size_on(
+        &mut self,
+        text: &str,
+        font: Font,
+        size: f32,
+        frame: Vec2,
+        client: bool,
+    ) -> Vec2 {
+        let source = Source::plain(text, font, size);
+        lay_out_with(
+            &mut self.fonts,
+            &source,
+            frame,
+            Some(Some(frame.x)),
+            Some(shape::Metrics::get_size(self.density.measured(client))),
+        )
+        .bounds
+    }
+
+    fn text_bounds_with(
+        &mut self,
+        text: &str,
+        font: Font,
+        size: f32,
+        width: f32,
+        rich: bool,
+        metrics: Option<shape::Metrics>,
+    ) -> Result<Vec2, FontError> {
         let mut source = Source::plain(text, font, size);
         source.rich = rich;
         let spans = spans_for(&source);
@@ -167,6 +249,7 @@ impl super::Gui {
             Vec2::new(width, 0.0),
             Some(wrap),
             &spans,
+            metrics,
         )
         .bounds)
     }
@@ -178,19 +261,20 @@ fn layout_spans(
     size: Vec2,
     wrap: Option<Option<f32>>,
     spans: &[rich::Span],
+    metrics: Option<shape::Metrics>,
 ) -> TextBlock {
     let content: String = spans.iter().map(|s| s.text.as_str()).collect();
     let wrap_at = wrap.unwrap_or((source.wrapped || source.scaled).then_some(size.x));
     let shaped = Shaped::new(fonts, source, spans);
     let mut set = if source.scaled {
-        scaled(fonts, source, spans, &shaped, size)
+        scaled(fonts, source, spans, &shaped, size, metrics)
     } else {
-        set_lines(fonts, source, spans, &shaped, None, wrap_at)
+        set_lines(fonts, source, spans, &shaped, None, wrap_at, metrics)
     };
     // Measured: unwrapped text taller than the object still fits (21-pixel
     // text in a 120 × 10 button).
     let tall = wrap_at.is_some() && set.size.y > size.y;
-    let mut fits = !set.split && set.size.x <= size.x && !tall;
+    let mut fits = set.size.x <= size.x && !tall;
     if wrap.is_none() && wrap_at.is_some() {
         fits &= !set.keep_fitting(size.y);
     }

@@ -2,6 +2,7 @@
 //! graph, sorted so each runs after what feeds it, and rendered.
 
 use super::*;
+use timeline::Playhead;
 
 #[derive(Debug)]
 pub(super) struct State<K> {
@@ -13,6 +14,7 @@ pub(super) struct State<K> {
     /// A listener's gains per emitter last block, ramped from.
     pub(super) gains: FxHashMap<K, [f32; 2]>,
     pub(super) meter: Option<Meter>,
+    pub(super) playhead: Playhead,
     /// The node's input wires last synced, by key rather than index, so a
     /// reconnection clears the effect state it left behind.
     pub(super) incoming: Vec<Wire<K>>,
@@ -112,6 +114,7 @@ impl<K: Hash + Eq + Copy> Runner<K> {
                 voice: None,
                 gains: FxHashMap::default(),
                 meter: None,
+                playhead: Playhead::default(),
                 incoming: Vec::new(),
             });
             if rewired {
@@ -238,10 +241,18 @@ impl<K: Hash + Eq + Copy> Runner<K> {
                         meter.feed(&buffer);
                     }
                 }
+                NodeKind::Stream(timeline) => {
+                    timeline.play(&mut state.playhead, &mut buffer, self.rate);
+                }
                 NodeKind::Effect(None) | NodeKind::Emitter => {}
             }
             state.buffer = buffer;
         }
+    }
+
+    pub fn heard_by(&self, key: K) -> Option<&[Frame]> {
+        let state = self.states.get(&key)?;
+        (!state.incoming.is_empty()).then_some(&state.buffer[..])
     }
 
     pub fn meter(&self, key: K) -> Option<&Meter> {

@@ -9,8 +9,10 @@
 
 pub mod meter;
 mod runner;
+mod timeline;
 
 pub use runner::Runner;
+pub use timeline::Timeline;
 
 use rustc_hash::FxHashMap;
 use std::hash::Hash;
@@ -52,6 +54,7 @@ pub enum NodeKind<K> {
     Output,
     /// An AudioAnalyzer: its input is measured.
     Analyzer,
+    Stream(Arc<Timeline>),
 }
 
 #[derive(Debug, Clone)]

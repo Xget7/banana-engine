@@ -677,6 +677,174 @@ fn objects_placed_again_alone_match_a_whole_layout() {
     assert_eq!(alone[4].1, Some(30.0));
 }
 
+#[test]
+fn client_text_labels_use_measured_metrics() {
+    let Some(config) = font_content() else {
+        return;
+    };
+    let (mut dom, player_gui) = client();
+    let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
+    let sized = child(
+        &mut dom,
+        "TextLabel",
+        screen,
+        &[
+            ("Size", udim2(0.0, 3000, 0.0, 400)),
+            ("Text", Value::String("A<font size=\"40\">B</font>".into())),
+            ("TextSize", Value::Float32(24.0)),
+            ("RichText", Value::Bool(true)),
+        ],
+    );
+    let source_sans = rook_types::font_from_enum("SourceSans").unwrap();
+    set(&mut dom, sized, "FontFace", Value::Font(source_sans));
+    let auto = child(
+        &mut dom,
+        "TextLabel",
+        screen,
+        &[
+            ("Size", udim2(0.0, 0, 0.0, 0)),
+            ("Text", Value::String("a & b <".into())),
+            ("TextSize", Value::Float32(24.0)),
+        ],
+    );
+    set_enum(&mut dom, auto, "AutomaticSize", "XY");
+    let mut gui = Gui::default();
+    gui.set_content(std::sync::Arc::new(rook_content::Resolver::new(
+        config.clone(),
+    )));
+    gui.sync(&mut dom);
+    assert_eq!(vec2_of(&dom, sized, "TextBounds"), Vec2::new(30.0, 40.0));
+    assert_eq!(vec2_of(&dom, auto, "TextBounds"), Vec2::new(102.0, 36.0));
+    assert_eq!(vec2_of(&dom, auto, "AbsoluteSize"), Vec2::new(102.0, 36.0));
+
+    let mut server = Dom::new();
+    let starter = server.get_service("StarterGui").unwrap();
+    let screen = child(&mut server, "ScreenGui", starter, &[]);
+    let label = child(
+        &mut server,
+        "TextLabel",
+        screen,
+        &[
+            ("Size", udim2(0.0, 3000, 0.0, 400)),
+            ("Text", Value::String("a &amp; b &lt;".into())),
+            ("TextSize", Value::Float32(24.0)),
+            ("RichText", Value::Bool(true)),
+        ],
+    );
+    let mut gui = Gui::default();
+    gui.set_content(std::sync::Arc::new(rook_content::Resolver::new(config)));
+    gui.sync(&mut server);
+    assert_eq!(
+        vec2_of(&server, label, "TextBounds"),
+        Vec2::new(103.0, 36.0)
+    );
+}
+
+#[test]
+fn a_new_display_density_measures_client_text_again() {
+    let Some(config) = font_content() else {
+        return;
+    };
+    let resolver = std::sync::Arc::new(rook_content::Resolver::new(config));
+    let fresh = |density: Option<f32>| {
+        let mut gui = Gui::default();
+        gui.set_content(resolver.clone());
+        if let Some(density) = density {
+            gui.set_density(density);
+        }
+        gui
+    };
+    let (mut dom, player_gui) = client();
+    let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
+    let make = |dom: &mut Dom, parent: InstanceId, auto: bool| {
+        let label = child(
+            dom,
+            "TextLabel",
+            parent,
+            &[
+                ("Size", udim2(0.0, 400, 0.0, 100)),
+                ("Text", Value::String("Hello, world!".into())),
+                ("TextSize", Value::Float32(48.0)),
+            ],
+        );
+        if auto {
+            set(dom, label, "Size", udim2(0.0, 0, 0.0, 0));
+            set_enum(dom, label, "AutomaticSize", "XY");
+        }
+        label
+    };
+    let shown = make(&mut dom, screen, false);
+    let grown = make(&mut dom, screen, true);
+    let storage = dom.get_service("ReplicatedStorage").unwrap();
+    let stored_screen = child(&mut dom, "ScreenGui", storage, &[]);
+    let stored = make(&mut dom, stored_screen, false);
+    let labels = [shown, grown, stored];
+
+    let mut gui = fresh(None);
+    let check = |gui: &mut Gui, dom: &mut Dom, width: f32| {
+        for id in labels {
+            gui.sync_for(dom, id);
+            assert_eq!(vec2_of(dom, id, "TextBounds"), Vec2::new(width, 72.0));
+        }
+        gui.sync(dom);
+        for id in labels {
+            assert_eq!(vec2_of(dom, id, "TextBounds"), Vec2::new(width, 72.0));
+        }
+        assert_eq!(vec2_of(dom, grown, "AbsoluteSize"), Vec2::new(width, 72.0));
+        let font = rook_types::font_from_enum("Legacy").unwrap();
+        let frame = Vec2::new(2000.0, 400.0);
+        for (client, want) in [(true, width), (false, 349.0)] {
+            let bounds = gui
+                .text_bounds_on("Hello, world!", font.clone(), 48.0, 0.0, false, client)
+                .unwrap();
+            let size = gui.text_size_on("Hello, world!", font.clone(), 48.0, frame, client);
+            assert_eq!((bounds.x, size.x), (want, want), "client: {client}");
+        }
+    };
+    check(&mut gui, &mut dom, 347.0);
+    for (density, width) in [(1.0, 349.0), (2.0, 347.0), (1.0, 349.0)] {
+        gui.set_density(density);
+        set(
+            &mut dom,
+            shown,
+            "TextTransparency",
+            Value::Float32(0.25 * density),
+        );
+        check(&mut gui, &mut dom, width);
+        let looks = |gui: &mut Gui, dom: &Dom| -> Vec<_> {
+            (drawn(gui, dom).iter())
+                .map(|q| (q.center, q.size, q.color))
+                .collect()
+        };
+        let quads = looks(&mut gui, &dom);
+        let mut whole = fresh(Some(density));
+        whole.sync(&mut dom);
+        assert!(quads == looks(&mut whole, &dom), "drawn at {density}");
+    }
+    let generation = gui.generation();
+    for ignored in [1.0, 0.0, -2.0, f32::NAN, f32::INFINITY] {
+        gui.set_density(ignored);
+        check(&mut gui, &mut dom, 349.0);
+        assert_eq!(gui.generation(), generation, "density {ignored}");
+    }
+
+    let mut server = Dom::new();
+    let starter = server.get_service("StarterGui").unwrap();
+    let screen = child(&mut server, "ScreenGui", starter, &[]);
+    let label = make(&mut server, screen, false);
+    let mut gui = fresh(None);
+    for density in [None, Some(2.0), Some(3.0)] {
+        if let Some(density) = density {
+            gui.set_density(density);
+        }
+        gui.sync(&mut server);
+        assert_eq!(
+            vec2_of(&server, label, "TextBounds"),
+            Vec2::new(349.0, 72.0)
+        );
+    }
+}
+
 /// A font arriving lays out again only the text that waited for it, with
 /// its tree: other GUI keeps its layout.
 #[test]

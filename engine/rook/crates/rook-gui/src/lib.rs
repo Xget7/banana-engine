@@ -178,7 +178,7 @@ pub struct Gui {
     glyphs: text::Glyphs,
     images: images::Images,
     /// The display's pixels to each GUI pixel ([`Gui::set_density`]).
-    density: f32,
+    density: text::Density,
 }
 
 impl Default for Gui {
@@ -223,7 +223,7 @@ impl Default for Gui {
             fonts: text::Fonts::default(),
             glyphs: text::Glyphs::default(),
             images: images::Images::default(),
-            density: 1.0,
+            density: text::Density::default(),
         }
     }
 }
@@ -241,13 +241,19 @@ impl Gui {
     /// the GUI is laid out at the same size and the renderer draws it
     /// sharper. Every size and position stays in GUI pixels; small text's
     /// masks are made at the display's pixels, so they land one to one on
-    /// them. 1 until set; a density that isn't a positive number is
-    /// ignored. A new one draws the screen again.
+    /// them, and a client's text is measured on them
+    /// (docs/behavior/gui/text.md#widths). Until set, GUI is drawn at 1
+    /// and a client's text measured at 2; a density that isn't a positive
+    /// number is ignored. A new one lays out and draws everything again.
     pub fn set_density(&mut self, density: f32) {
-        if !(density.is_finite() && density > 0.0) || density == self.density {
+        let Some(density) = text::Density::configured(density) else {
+            return;
+        };
+        if density == self.density {
             return;
         }
         self.density = density;
+        self.screen_changed();
         self.laid_out += 1;
         self.screen.forget();
     }

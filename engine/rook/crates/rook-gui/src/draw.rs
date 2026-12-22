@@ -266,7 +266,7 @@ impl Gui {
         let mut text = draw::Text {
             fonts: &mut self.fonts,
             glyphs: &mut self.glyphs,
-            density: self.density,
+            density: self.density.drawn(),
         };
         let (layout, messages) = (&self.layout, &self.messages);
         (self.screen).draw(

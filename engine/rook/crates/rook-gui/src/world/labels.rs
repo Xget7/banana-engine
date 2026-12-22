@@ -15,7 +15,7 @@ impl Gui {
         let mut drawing = draw::Text {
             fonts: &mut self.fonts,
             glyphs: &mut self.glyphs,
-            density: self.density,
+            density: self.density.drawn(),
         };
         Arc::new(draw::overlays::adornment::canvas(
             text,

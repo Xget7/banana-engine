@@ -13,7 +13,7 @@ impl Layout {
     pub(crate) fn screens(
         dom: &Dom,
         (previous, turning): (&mut Layout, &Turning),
-        fonts: &mut Fonts,
+        (fonts, density): (&mut Fonts, Density),
         world: &[InstanceId],
         kept: &FxHashSet<InstanceId>,
         custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
@@ -40,7 +40,7 @@ impl Layout {
         let mut pass = Pass::new(
             dom,
             (&*previous, turning),
-            fonts,
+            (fonts, density),
             custom_orders,
             Layout::default(),
         );
@@ -101,7 +101,7 @@ impl Layout {
         &mut self,
         dom: &Dom,
         tops: &[InstanceId],
-        (fonts, turning): Fonted<'_>,
+        (fonts, turning, density): Fonted<'_>,
         custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
     ) {
         for top in tops {
@@ -111,7 +111,7 @@ impl Layout {
         let mut pass = Pass::new(
             dom,
             (&previous, turning),
-            fonts,
+            (fonts, density),
             custom_orders,
             std::mem::take(self),
         );
@@ -200,14 +200,14 @@ impl Layout {
         &mut self,
         dom: &Dom,
         ids: &[InstanceId],
-        (fonts, turning): Fonted<'_>,
+        (fonts, turning, density): Fonted<'_>,
         custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
     ) {
         let previous = Layout::default();
         let mut pass = Pass::new(
             dom,
             (&previous, turning),
-            fonts,
+            (fonts, density),
             custom_orders,
             std::mem::take(self),
         );
@@ -229,14 +229,14 @@ impl Layout {
         &mut self,
         dom: &Dom,
         ids: &[InstanceId],
-        (fonts, turning): Fonted<'_>,
+        (fonts, turning, density): Fonted<'_>,
         custom_orders: &FxHashMap<InstanceId, Vec<InstanceId>>,
     ) {
         let previous = Layout::default();
         let mut pass = Pass::new(
             dom,
             (&previous, turning),
-            fonts,
+            (fonts, density),
             custom_orders,
             std::mem::take(self),
         );

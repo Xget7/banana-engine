@@ -36,11 +36,13 @@ pub(crate) struct Face {
     pub(super) hints: std::sync::Mutex<super::shape::Hints>,
     pub(crate) shaper: ShaperData,
     pub(crate) upm: f32,
-    /// The hhea ascent, and ascent less descent, in font units. Measured:
-    /// a line of text is `TextSize` tall, and that height is the face's
-    /// ascent to descent (Source Sans and Arimo widths fit only that).
+    /// The hhea ascent, and ascent less descent plus line gap, in font
+    /// units, which is FreeType's face height. Measured: a line of text
+    /// is `TextSize` tall, and Legacy widths fit the face height
+    /// including the line gap (Source Sans and Arimo).
     pub(crate) ascent: f32,
     pub(crate) line: f32,
+    pub(crate) line_gap: f32,
 }
 
 impl std::fmt::Debug for Face {
@@ -57,7 +59,8 @@ impl Face {
         let upm = f32::from(font.head().ok()?.units_per_em());
         let hhea = font.hhea().ok()?;
         let ascent = f32::from(hhea.ascender().to_i16());
-        let line = ascent - f32::from(hhea.descender().to_i16());
+        let line_gap = f32::from(hhea.line_gap().to_i16());
+        let line = ascent - f32::from(hhea.descender().to_i16()) + line_gap;
         let shaper = ShaperData::new(&font);
         (upm > 0.0 && line > 0.0).then_some(Self {
             data,
@@ -66,6 +69,7 @@ impl Face {
             upm,
             ascent,
             line,
+            line_gap,
         })
     }
 
