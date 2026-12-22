@@ -45,7 +45,7 @@ const host = `
     model:{id:'claude-opus-5-6',label:'Claude Opus 5.6',effort:'medium'},
     robots:order.map(([role,label])=>({role,label,
       status:host.active[role]?'working':stubs.includes(role)?'stub':'ready',
-      ...(host.active[role]&&{activeTaskGoal:host.active[role]})})),
+      ...(host.active[role]&&{activeTaskGoal:host.active[role],progress:host.progress})})),
     omnibox:{images:host.images,targets:host.targets,spots:host.spots,placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
       ...(host.pending&&{pendingClarification:host.pending})},
     todo:host.todo,
@@ -365,17 +365,21 @@ try {
   assert.equal(await read("el('.visuals').ariaPressed"), 'false', 'a chip covers one message');
   assert.equal(await read("el('.team li')?.dataset.step"), 'greet', 'a robot answers at once');
   await until("el('.team li')?.dataset.role==='vfx'", 'the working robot, without an event');
-  assert.match((await team())[0][2], /VFX Specialist\s+Working <1 min\s+Sparkle around the gem/);
+  assert.match((await team())[0][2], /^VFX\s+Working$/, 'no request and no invented step');
+  await read(
+    "host.progress={step:'writing',made:12,unit:'lines',since:Date.now()};stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
+  await until("el('.team li').innerText.includes('Writing 12 lines')", 'what is made so far');
   assert.equal(await read("el('form').dataset.interview"), 'thinking');
-  assert.match((await read('rows()'))[0], /VFX Specialist working/);
+  assert.match((await read('rows()'))[0], /VFX Specialist writing 12 lines/);
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
   await arrives('vfx');
   await tab.keep('omnibox-working');
   await read('finish()');
   await until("el('.standing-pill')?.offsetHeight>0", 'review');
   assert.equal(await read("!el('form .review-card, form .save-goal')"), true, 'not in the chat');
-  await until("el('.team li')?.dataset.role==='planner'", 'Jev carries it');
-  assert.match((await team())[0][2], /Jev\s+Ready for review\s+Make a gem that chimes/);
+  await until("el('.team li')?.dataset.role==='planner'", 'the planner carries it');
+  assert.match((await team())[0][2], /^Build Planner\s+Ready for review$/);
   assert.equal(await read("el('.idea-queue').innerText.trim()"), 'Queued SFX Specialist');
   assert.deepEqual(await read('rows()'), [
     'Ready to review Make a gem that chimes',
@@ -769,29 +773,35 @@ try {
   await wait(2500);
   await tab.keep('omnibox-route');
   await read(`{
-    const crew=[['models','running',1],['animation','running',2],['sfx','waiting',1],['vfx','verified',1]];
+    const crew=[['models','running',1],['animation','running',2],['sfx','waiting',1],['vfx','verified',1],['map','running',1]];
     host.jobs=crew.map(([role,state,attempt],i)=>({id:'team-'+i,state:state==='verified'?'review':'running',
-      tasks:[{id:'task',role,goal:'Build part '+i+' of a long request'.repeat(i ? 0 : 15),state,attempt}]}));
+      tasks:[{id:'task',role,goal:'Build part '+i+' of a long request'.repeat(15),writes:['Workspace/BotBackWall'],state,attempt},
+        ...(i?[]:[{id:'next',role,goal:'Later',state:'verified',attempt:1}])]}));
     stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
   }`);
-  await until("els('.team span[data-state]').length===4", 'four robots at once');
+  await until("els('.team span[data-state]').length===5", 'five robots at once');
   await tab.keep('omnibox-team');
   assert.deepEqual(
     await read(`[
       els('.team span[data-state]').map(state=>state.dataset.state).sort().join(),
-      new Set(els('.team span[data-state], .team b').map(part=>part.getBoundingClientRect().left)).size,
+      new Set(els('.team b').map(part=>part.getBoundingClientRect().left)).size,
+      new Set(els('.team span[data-state]').map(part=>Math.round(part.getBoundingClientRect().right))).size,
+      Math.max(...els('.team li').map(row=>row.offsetHeight))<=32,
+      el('.worker-toggle span').innerText,
+      el('.team li[data-role=models] > *').title,
+      el('.live-work > p').offsetHeight,
     ]`),
-    ['asks,repair,review,work', 1],
-    'names and states share one left edge',
+    ['asks,repair,review,work,work', 1, 1, true, '1/2', 'Bot back wall', 1],
+    'one line for each robot, with the finished tasks in the tab',
   );
   assert.deepEqual(
     await read(`{
       const list=el('.team');
-      const goal=el('.team li[data-role=models] .team-goal');
-      [els('.team li').every(row=>row.offsetWidth<=list.parentElement.clientWidth),goal.scrollWidth>goal.clientWidth];
+      [els('.team li').every(row=>row.offsetWidth<=list.parentElement.clientWidth),
+        list.innerText.includes('long request'),els('.team b').every(name=>name.scrollWidth<=name.clientWidth)];
     }`),
-    [true, true],
-    'a long goal is cut inside its row',
+    [true, false, true],
+    'names fit and no goal shows',
   );
   await report('review', 'verified', 3);
   await until(
@@ -801,8 +811,8 @@ try {
   colours.add(await colour());
   assert.deepEqual(
     [...colours],
-    ['122,182,232', '225,188,41', '255,159,67', '108,197,150'],
-    'blue work, saffron repair, orange question and green review',
+    ['201,204,210', '225,188,41', '255,159,67', '108,197,150'],
+    'grey work, saffron repair, orange question and green review',
   );
   await scene('models review 3 true');
 
@@ -896,11 +906,15 @@ try {
     "el('.team li[data-role=vfx] button')?.innerText.includes('Ready for review')",
     'reviewable robot',
   );
-  assert.equal(await read("el('.team li[data-role=vfx] .team-goal').innerText"), 'Try the gate');
+  assert.equal(await read("el('.team li[data-role=vfx] button').title"), 'Try the gate');
   await scene('vfx review 1 true');
   await read("el('.standing-card .standing-turn').click()");
   await until("el('.standing-pill')?.offsetHeight>0", 'a pill over the robot');
-  assert.equal(await read("els('.standing').length"), 1, 'the specialist takes it from Jev');
+  assert.equal(
+    await read("els('.standing').length"),
+    1,
+    'the specialist takes it from the planner',
+  );
   await read("el('.idea-heading button')?.click()");
   await wait(2500);
   await tab.keep('omnibox-robot-pill');

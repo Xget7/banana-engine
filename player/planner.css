@@ -10,7 +10,7 @@
   --dim: #ffffffbf;
   --accent: var(--primary);
   --complete: #ebebec;
-  --state-work: color-mix(in srgb, var(--blue) 75%, white);
+  --state-work: #c9ccd2;
   --state-repair: var(--saffron);
   --state-asks: #ff9f43;
   --state-review: color-mix(in srgb, var(--green) 75%, white);
@@ -381,35 +381,27 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
-  padding: 6px;
-  border-radius: 10px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border-radius: 8px;
   text-align: left;
 }
-#planner .team li > * > span:last-child {
-  min-width: 0;
-}
-#planner .team time {
-  margin-left: 6px;
-  color: var(--dim);
+#planner .team .robot {
+  width: 20px;
+  height: 20px;
 }
 #planner .team b {
-  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 #planner .team span[data-state] {
-  display: block;
+  flex: none;
   font: var(--type-status);
-  color: var(--dim);
-}
-#planner .team span[data-state]::before {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  margin-right: 8px;
-  background: currentColor;
 }
 #planner .team span[data-state="work"] {
   color: var(--state-work);
@@ -422,14 +414,6 @@
 }
 #planner .team span[data-state="review"] {
   color: var(--state-review);
-}
-#planner .team .team-goal {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--type-meta);
-  color: var(--dim);
 }
 #planner .project .queue-count {
   font: var(--type-tag);
@@ -1482,12 +1466,7 @@ canvas.pointing {
   #planner .chat-avatar:hover svg {
     transform: rotate(8deg) scale(1.08);
   }
-  #planner
-    :is(
-      .worker [data-state="running"],
-      .team span:is([data-state="work"], [data-state="repair"]),
-      .interview-state
-    )::before {
+  #planner :is(.worker [data-state="running"], .interview-state)::before {
     animation: robot-online 2.4s ease-out infinite;
   }
   @keyframes robot-actions {
@@ -1509,4 +1488,13 @@ canvas.pointing {
       box-shadow: 0 0 0 5px #ffffff00;
     }
   }
+}
+#planner .live-work > .spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

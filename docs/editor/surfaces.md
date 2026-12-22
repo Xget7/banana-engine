@@ -26,6 +26,9 @@ Preserve the command bar position through immersive mode and reset it on reload.
 Attach the workspace to the left edge for the full viewport height.
 Give each robot role a distinct portrait, rendered from the same outfit it wears in the world.
 List a robot only while it works, waits for an answer or holds a review.
+Give each robot one line with its face, short name and state, and show the name of its work on hover.
+Say what a robot has made only from the host's numbers, such as "Writing 12 parts".
+Show the finished tasks of a planned build in the **Robots** tab instead of on a line of their own.
 Give working, repairing, asking and ready for review their own color in the list and over the robot.
 Keep the profile in the footer.
 Use smaller text for the profile and status than for the robot’s name.
@@ -114,7 +117,7 @@ Test it asks the page to play that work before the creator decides.
 Edit and Test it appear only when the host says the work supports them.
 Leaving the card outlines it for 600 ms before it folds.
 When the robot is out of view, its pill waits at the edge of the scene.
-Jev, the orchestrator, holds any review without a specialist and shows how many it holds.
+The Build Planner holds any review without a specialist and shows how many it holds.
 
 Lay the route on the clearest ground ahead of the creator.
 Robots never collide, block a pick or change the exported place.
@@ -124,7 +127,7 @@ Robots never collide, block a pick or change the exported place.
 - Use graphite glass, or blue glass over a robot, white text and a white primary action with dark lettering, except where a color below names the action.
   Give Accept a green fill and the send button a blue one, both with white lettering, and keep an empty send button dim.
 - Give each color one meaning.
-  Blue is starting or doing work, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
+  Grey is work under way, blue is send, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
   Fill the answers themselves with lilac, and turn Reject, Decline and Discard red only under the pointer.
   Mix a color with white for small text until it reads at 4.5:1 on graphite.
   Keep the Banana mark and name in the sidebar.

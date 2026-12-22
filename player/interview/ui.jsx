@@ -10,7 +10,7 @@ import {
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
-import { carrier, crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
+import { crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
 import { imageTypes, pastedImages, readImage } from './runtime/images.js';
 import {
   aimAtObjects,
@@ -324,26 +324,20 @@ function Team({ robots, team, review }) {
   return (
     <ul className="team" aria-label="Robots">
       {team.map((robot) => {
-        const { label, activeTaskGoal } = robots.find(({ role }) => role === robot.role) ?? {};
-        const goal = robot.goal || activeTaskGoal;
+        const { label } = robots.find(({ role }) => role === robot.role) ?? {};
         const Row = robot.step === 'review' ? 'button' : 'div';
+        const since = robot.progress?.since ?? robot.since;
+        const spent = working(robot) && !robot.progress?.made && since ? now - since : 0;
         return (
           <li key={robot.role} data-role={robot.role} data-step={robot.step}>
-            <Row {...(Row === 'button' && { type: 'button', onClick: () => review(robot.job) })}>
+            <Row
+              {...(Row === 'button' && { type: 'button', onClick: () => review(robot.job) })}
+              title={robot.work}
+            >
               <Robot role={robot.role} />
-              <span>
-                <b>{robot.role === carrier ? 'Jev' : label}</b>
-                <span data-state={stepState(robot)}>
-                  {stepLabel(robot)}{' '}
-                  {working(robot) && robot.since && (
-                    <time>{duration(Math.max(0, now - robot.since))}</time>
-                  )}
-                </span>
-                {goal && (
-                  <span className="team-goal" title={goal} dir="auto">
-                    {goal}
-                  </span>
-                )}
+              <b>{label?.replace(/ Specialist$/, '')}</b>
+              <span data-state={stepState(robot)}>
+                {stepLabel(robot)} {spent >= 60000 && <time>{duration(spent)}</time>}
               </span>
             </Row>
           </li>
@@ -355,6 +349,9 @@ function Team({ robots, team, review }) {
 
 function Workers({ activity, robots, crew: everyone, review }) {
   const team = everyone.filter(present);
+  const building = activity && underway(activity);
+  const built =
+    building?.tasks.length > 1 ? finished(building) + '/' + building.tasks.length : null;
   const [open, setOpen] = useState(false);
   const [jobs, setJobs] = useState([]);
   const [error, setError] = useState('');
@@ -416,7 +413,9 @@ function Workers({ activity, robots, crew: everyone, review }) {
         >
           Robots{' '}
           <span>
-            {robots ? team.length || '' : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
+            {robots
+              ? (built ?? (team.length || ''))
+              : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
           </span>
         </button>
         <button type="button" disabled>
@@ -455,10 +454,13 @@ function Workers({ activity, robots, crew: everyone, review }) {
   );
 }
 
+const underway = ({ jobs }) => jobs.find(({ state }) => state === 'running' || state === 'ready');
+const finished = ({ tasks }) => tasks.filter(({ state }) => state === 'verified').length;
+
 function stage({ build, jobs }) {
-  const job = jobs.find(({ state }) => state === 'running' || state === 'ready');
+  const job = underway({ jobs });
   if (job) {
-    const done = job.tasks.filter(({ state }) => state === 'verified').length;
+    const done = finished(job);
     if (done === job.tasks.length) return 'Checking';
     const retry = job.tasks.some(({ state, attempt }) => state === 'running' && attempt > 1);
     return (retry ? 'Repairing ' : 'Building ') + done + '/' + job.tasks.length;
@@ -527,7 +529,11 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
   const status = activity && stage(activity);
   return (
     <div className="live-work">
-      {status && <p role="status">{status}</p>}
+      {status && (
+        <p role="status" className={work.hud && status !== 'Blocked' ? 'spoken' : undefined}>
+          {status}
+        </p>
+      )}
       {notice && <p role="alert">{notice}</p>}
       {(proposal?.state === 'pending' || stalled) && (
         <LiveItem
@@ -659,18 +665,21 @@ function useLiveWork() {
     for (const role of known.keys()) if (!active.has(role)) known.delete(role);
     for (const role of active)
       if (!known.has(role)) known.set(role, watched.current ? Date.now() : null);
-    const reviewed = ({ job, step }) => {
+    const reported = ({ role, job, step }) => {
       const review = reviews?.find((item) => item.job === job);
       return {
         center: review?.center,
         size: review?.size,
-        ...(step === 'review' && review && { goal: review.title ?? review.label }),
+        ...(step === 'review' && review?.title && { work: review.title }),
+        ...(step === 'work' && {
+          progress: robots?.find((robot) => robot.role === role)?.progress,
+        }),
       };
     };
     return found.map((robot) => ({
       ...robot,
       since: known.get(robot.role),
-      ...reviewed(robot),
+      ...reported(robot),
     }));
   }, [jobs, activity, robots, reviews, sent]);
   useEffect(() => {
@@ -1244,7 +1253,9 @@ function CreatorMessage({ turn, player, now }) {
 
 function Activity({ job, robots = [] }) {
   const working = !job || job.state === 'Building';
-  const names = robots.map(({ label }) => label).join(', ');
+  const doing = robots
+    .map(({ label, progress }) => label + ' ' + stepLabel({ step: 'work', progress }).toLowerCase())
+    .join(', ');
   return (
     <div className={job ? 'build-message' : 'pending-message'} data-state={job?.state}>
       <span className="chat-author">
@@ -1257,7 +1268,7 @@ function Activity({ job, robots = [] }) {
             {job.state === 'Ready' ? 'Ready to review' : job.state} <strong>{job.title}</strong>
           </>
         ) : (
-          <>{names ? names + ' working' : 'Game Interviewer is thinking'}</>
+          <>{doing || 'Game Interviewer is thinking'}</>
         )}
       </p>
       {working ? (

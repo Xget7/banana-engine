@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { crew, crewOrders } from '../interview/runtime/crew.js';
+import { crew, crewOrders, stepLabel, workName } from '../interview/runtime/crew.js';
 
 const job = (id, state, ...tasks) => ({
   id,
@@ -106,7 +106,7 @@ test('a robot waits by its work until the creator decides', () => {
   assert.deepEqual(crewOrders(present, []), [['leave', 'models', 'home']]);
 });
 
-test('Jev carries a review that no specialist holds', () => {
+test('the planner carries a review that no specialist holds', () => {
   const carried = (jobs, robots, ...ids) =>
     crew(
       jobs,
@@ -141,4 +141,26 @@ test('a robot is in the scene only while it works', () => {
   assert.deepEqual(crewOrders(present, at('stuck')), [['leave', 'models', 'stuck']]);
   crewOrders(present, at('work'));
   assert.deepEqual(crewOrders(present, []), [['leave', 'models', 'home']]);
+});
+
+test('a robot says only what the host reports', () => {
+  const says = (progress, attempt = 1, step = 'work') => stepLabel({ step, attempt, progress });
+  assert.equal(says(), 'Working');
+  assert.equal(says({ step: 'thinking' }), 'Thinking');
+  assert.equal(says({ step: 'writing' }), 'Writing');
+  assert.equal(says({ step: 'writing', made: 1, unit: 'parts' }), 'Writing 1 part');
+  assert.equal(says({ step: 'writing', made: 40, unit: 'lines' }), 'Writing 40 lines');
+  assert.equal(says({ step: 'writing', made: 3, unit: 'parts' }, 2), 'Repairing 3 parts');
+  assert.equal(says({ step: 'writing', made: 3, unit: 'parts' }, 1, 'asks'), 'Needs you');
+});
+
+test('planned work has a short name and a direct request has none', () => {
+  assert.equal(
+    workName({ writes: ['Workspace/Arena/BotBackWall'], goal: 'Long' }),
+    'Bot back wall',
+  );
+  assert.equal(workName({ goal: 'First line\nmore' }), 'First line');
+  const only = job('a', 'running', ['models', 'running']);
+  only.tasks[0].goal = 'make me an arena';
+  assert.equal(crew([only])[0].work, undefined);
 });

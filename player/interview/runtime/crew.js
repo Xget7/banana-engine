@@ -13,8 +13,29 @@ const labels = { greet: 'Getting ready', asks: 'Needs you', review: 'Ready for r
 export const working = ({ step }) => step === 'work' || step === 'asks';
 export const present = ({ step }) => step === 'work' || Object.hasOwn(labels, step);
 export const stepState = ({ step, attempt }) => (step === 'work' && attempt > 1 ? 'repair' : step);
-export const stepLabel = (robot) =>
-  labels[robot.step] ?? (stepState(robot) === 'repair' ? 'Repairing' : 'Working');
+const actions = {
+  choosing: 'Choosing',
+  thinking: 'Thinking',
+  writing: 'Writing',
+  checking: 'Checking',
+};
+export function stepLabel(robot) {
+  if (labels[robot.step]) return labels[robot.step];
+  const { step, made, unit } = robot.progress ?? {};
+  const action = stepState(robot) === 'repair' ? 'Repairing' : (actions[step] ?? 'Working');
+  if (!made || !unit) return action;
+  return `${action} ${made} ${made === 1 ? unit.slice(0, -1) : unit}`;
+}
+
+export function workName({ writes, goal }) {
+  const last = writes?.[0]?.split('/').at(-1);
+  if (!last) return goal?.split('\n')[0];
+  const words = last
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .toLowerCase();
+  return words[0].toUpperCase() + words.slice(1);
+}
 
 function stepOf(job, task) {
   if (job.state === 'cancelled' || task.state === 'cancelled') return;
@@ -45,7 +66,7 @@ export function crew(jobs = [], activity, robots = [], sent = false, reviews = [
           role: task.role,
           step,
           attempt: Math.max(1, task.attempt),
-          goal: task.goal,
+          work: job.tasks.length > 1 ? workName(task) : undefined,
           job: job.id,
           rank,
           ended,
@@ -58,11 +79,11 @@ export function crew(jobs = [], activity, robots = [], sent = false, reviews = [
     if (step && (!found.has(role) || found.get(role).ended))
       found.set(role, { role, step, attempt: 1 });
   }
-  const team = [...found.values()].map(({ role, step, attempt, goal, job }) => ({
+  const team = [...found.values()].map(({ role, step, attempt, work, job }) => ({
     role,
     step,
     attempt,
-    goal,
+    work,
     job,
   }));
   const carried = reviews.findLast(({ job }) => holder(team, job) === carrier);
