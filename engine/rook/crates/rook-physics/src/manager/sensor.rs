@@ -141,13 +141,13 @@ impl Physics {
         let (feeler, frame) = match self.parts.get(&reach.part)? {
             Home::Static => {
                 let at = self.statics.get(&reach.part)?;
-                (Feeler::Static(at.collider.map(|(c, _)| c)), at.cframe)
+                (Feeler::Still(at.collider.map(|(c, _)| c)), at.cframe)
             }
             Home::Body(body) => {
                 let members = &self.bodies.get(body)?.asm.members;
                 let offset = members.iter().find(|m| m.part == reach.part)?.offset;
                 let pose = cframe_of(self.world.bodies.get(*body)?.position());
-                (Feeler::Body(*body), pose * offset)
+                (Feeler::Sensor(*body), pose * offset)
             }
         };
         match reach.mode {
@@ -184,7 +184,7 @@ impl Physics {
                     collider: Some(climb.collider),
                     hit: climb.point,
                     level: climb.point,
-                    normal: climb.normal,
+                    normal: -way,
                     velocity: self.velocity_at(climb.collider, climb.point),
                 })
             }

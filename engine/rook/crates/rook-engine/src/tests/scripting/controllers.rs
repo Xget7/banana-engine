@@ -199,7 +199,7 @@ fn a_controller_stands_its_root_up() {
         [
             "GroundController 0 25 40 0",
             "AirController 0 25 40 0",
-            "SwimController 0 25 40 0",
+            "SwimController 55 65 65 90",
         ]
     );
 }
@@ -215,13 +215,13 @@ fn a_controller_turns_to_the_facing_direction_at_its_turn_speed() {
         local weak = rig("AirController", { manager = left, floats = true, floor = false, controller = { TurnMaxTorque = 0 } })
         local swim = rig("SwimController", { manager = left, floats = true, floor = false })
         task.wait(0.4)
-        print(math.abs(heading(plain) - 45) <= 5, math.abs(heading(half) - 25) <= 5, math.abs(heading(air) - 45) <= 5, heading(weak), math.abs(heading(swim) - 45) <= 5)
+        print(math.abs(heading(plain) - 45) <= 5, math.abs(heading(half) - 25) <= 5, math.abs(heading(air) - 45) <= 5, heading(weak), heading(swim))
         task.wait(1.5)
         print(heading(plain), heading(half), heading(air), heading(weak), heading(swim), heading(momentum))
     "##;
     assert_eq!(
         rigged(source, 2.5),
-        ["true true true 0 true", "90 90 90 0 90 0"]
+        ["true true true 0 0", "90 90 90 0 0 0"]
     );
 }
 
@@ -273,15 +273,15 @@ fn a_swim_controller_moves_and_turns_in_every_direction() {
     let source = r##"
         local up = rig("SwimController", { floor = false, manager = { MovingDirection = V(0, 1, 0) } })
         local along = rig("SwimController", { floor = false, manager = right, controller = { MoveSpeedFactor = 0.5 } })
-        local dives = rig("SwimController", { floor = false, manager = { FacingDirection = V(0, -3, -4) } })
-        local level = rig("SwimController", { floor = false, manager = { FacingDirection = V(0, -3, -4) }, controller = { PitchSpeedFactor = 0 } })
+        local dives = rig("SwimController", { floor = false, manager = { FacingDirection = V(0, 3, -4) } })
+        local level = rig("SwimController", { floor = false, manager = { FacingDirection = V(0, 3, -4) }, controller = { PitchSpeedFactor = 0 } })
         task.wait(1)
         print(near3(up.root.AssemblyLinearVelocity, 0.5), near3(along.root.AssemblyLinearVelocity, 0.5))
         print(near3(dives.root.CFrame.LookVector, 0.1), near3(level.root.CFrame.LookVector, 0.1))
     "##;
     assert_eq!(
         rigged(source, 1.5),
-        ["0 10 0 5 0 0", "0 -0.6000000000000001 -0.8 0 0 -1"]
+        ["0 10 0 5 0 0", "0 -0.8 -0.6000000000000001 0 0 -1"]
     );
 }
 
@@ -302,6 +302,7 @@ fn a_climb_controller_moves_along_what_its_sensor_finds() {
         local rows = {
             { "toward", climber({ manager = { MovingDirection = V(0, 0, -1) } }) },
             { "still", climber({}) },
+            { "aslant", climber({ manager = { MovingDirection = V(0, 1, -1) } }) },
             { "half", climber({ manager = { MovingDirection = V(0, 0, -1) }, controller = { MoveSpeedFactor = 0.5 } }) },
             { "weak", climber({ controller = { MoveMaxForce = 0 } }) },
             { "blind", climber({ blind = true }) },
@@ -309,8 +310,9 @@ fn a_climb_controller_moves_along_what_its_sensor_finds() {
             { "plain", climber({ wall = "Part" }) },
             { "up", climber({ manager = { MovingDirection = V(0, 1, 0) } }) },
             { "down", climber({ manager = { MovingDirection = V(0, -1, 0) } }) },
+            { "along", climber({ manager = { MovingDirection = V(1, 0, 0) } }) },
         }
-        rows[2][2].root.CFrame *= CFrame.Angles(0, math.rad(20), 0)
+        rows[2][2].root.CFrame *= CFrame.Angles(0, math.rad(30), 0)
         task.wait(0.5)
         for _, row in rows do
             local r = row[2]
@@ -319,12 +321,15 @@ fn a_climb_controller_moves_along_what_its_sensor_finds() {
         end
         local sensor = rows[2][2].manager.ClimbSensor
         print(sensor.SensedPart == rows[2][2].wall, near3(sensor.HitNormal, 0.1), sensor.SensedMaterial.Name)
+        local left = rows[#rows][2].manager.ClimbSensor
+        print(left.SensedPart, near3(left.HitNormal, 0.1))
     "##;
     assert_eq!(
         rigged(source, 1.0),
         [
             "toward 10 true 0",
-            "still 0 true 0",
+            "still 0 true 30",
+            "aslant 10 true 0",
             "half 5 true 0",
             "weak falls true 0",
             "blind falls false 0",
@@ -332,7 +337,9 @@ fn a_climb_controller_moves_along_what_its_sensor_finds() {
             "plain falls false 0",
             "up 0 true 0",
             "down 0 true 0",
-            "true 0 0 1 Plastic",
+            "along falls false 0",
+            "true 0.5 0 0.9 Plastic",
+            "nil 0 0 1",
         ]
     );
 }
@@ -393,6 +400,54 @@ fn a_part_sensor_reads_what_is_under_or_ahead_of_its_part() {
             "no part nil Air 0 1 0 0 0 0",
         ]
     );
+}
+
+#[test]
+fn a_manager_keeps_the_sensor_it_uses_up_to_date() {
+    let source = r##"
+        local r = rig("GroundController")
+        local fired = 0
+        r.sensor.OnSensorOutputChanged:Connect(function()
+            fired += 1
+        end)
+        task.wait(0.2)
+        print(fired > 0)
+    "##;
+    assert_eq!(rigged(source, 0.5), ["true"]);
+}
+
+#[test]
+fn a_floor_sensor_senses_through_a_no_collision_constraint() {
+    let source = r##"
+        local floor = make("Part", workspace, { Anchored = true, Size = V(20, 2, 20), Position = V(0, 95, 0) })
+        local root = make("Part", workspace, { Anchored = true, Size = V(2, 2, 1), Position = V(0, 100, 0) })
+        make("NoCollisionConstraint", root, { Part0 = root, Part1 = floor })
+        task.wait()
+        local sensor = make("ControllerPartSensor", root, { SearchDistance = 8 })
+        print(sensor.SensedPart, near3(sensor.HitNormal, 0.1))
+    "##;
+    assert_eq!(rigged(source, 0.5), ["Part 0 1 0"]);
+}
+
+#[test]
+fn a_swim_controller_turns_its_up_vector_to_the_facing_direction() {
+    let source = r##"
+        local function swim(options)
+            options.floats, options.floor = true, false
+            return rig("SwimController", options)
+        end
+        local ahead = swim({ manager = { FacingDirection = V(0, 0, 1) } })
+        local back = swim({ manager = { FacingDirection = V(-1, 0, 0) } })
+        local rolled = swim({ tilt = 40 })
+        local fast = swim({ manager = right })
+        task.wait(0.05)
+        print(speed(fast))
+        task.wait(0.05)
+        print(lean(rolled))
+        task.wait(2)
+        print(near3(ahead.root.CFrame.LookVector, 0.1), near3(back.root.CFrame.LookVector, 0.1), near3(back.root.CFrame.UpVector, 0.1))
+    "##;
+    assert_eq!(rigged(source, 2.5), ["10", "30", "0 1 0 0 0 -1 -1 0 0"]);
 }
 
 #[test]
@@ -458,7 +513,7 @@ fn a_manager_runs_one_controller_at_a_time() {
             "false false",
             "true false",
             "true false",
-            "true false",
+            "true true",
             "true false",
             "true false",
         ]
@@ -671,4 +726,19 @@ fn whoever_owns_a_rig_runs_its_controller() {
         seen.distance(real) < 3.0,
         "the client sees {seen}, not {real}"
     );
+}
+
+#[test]
+fn a_swim_controller_levels_its_roll_while_it_pitches() {
+    let source = r##"
+        local both = rig("SwimController", { floats = true, floor = false, tilt = 40 })
+        local pitching = rig("SwimController", { floats = true, floor = false, tilt = 40, manager = { BaseTurnSpeed = 8 }, controller = { RollMaxTorque = 0 } })
+        local last = 0
+        for _, at in { 0.1, 0.25, 0.5, 1 } do
+            task.wait(at - last)
+            last = at
+            print(lean(both), at >= 0.5 and lean(pitching) or "-")
+        end
+    "##;
+    assert_eq!(rigged(source, 1.5), ["30 -", "30 -", "55 90", "90 90"]);
 }

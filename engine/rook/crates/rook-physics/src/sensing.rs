@@ -53,51 +53,45 @@ pub(crate) struct Climb {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Feeler {
     Body(RigidBodyHandle),
-    Static(Option<ColliderHandle>),
+    Sensor(RigidBodyHandle),
+    Still(Option<ColliderHandle>),
 }
 
 impl Physics {
     fn feel<R>(&self, feeler: Feeler, ask: impl FnOnce(QueryPipeline<'_>) -> R) -> R {
-        let (own, collider) = match feeler {
-            Feeler::Body(body) => {
+        let collider = match feeler {
+            Feeler::Body(body) | Feeler::Sensor(body) => {
                 let own = self.bodies.get(&body);
                 let first = own.and_then(|b| b.colliders.iter().flatten().next());
-                (own, first.map(|(collider, _)| *collider))
+                first.map(|(collider, _)| *collider)
             }
-            Feeler::Static(collider) => (None, collider),
+            Feeler::Still(collider) => collider,
         };
         let groups = collider
             .and_then(|c| self.world.colliders.get(c))
             .map(Collider::collision_groups);
         let mut filter = QueryFilter::new().exclude_sensors();
         filter = match (feeler, collider) {
-            (Feeler::Body(body), _) => filter.exclude_rigid_body(body),
-            (Feeler::Static(_), Some(own)) => filter.exclude_collider(own),
-            (Feeler::Static(_), None) => filter,
+            (Feeler::Body(body) | Feeler::Sensor(body), _) => filter.exclude_rigid_body(body),
+            (Feeler::Still(_), Some(own)) => filter.exclude_collider(own),
+            (Feeler::Still(_), None) => filter,
         };
         if let Some(g) = groups {
             filter = filter.groups(g);
         }
-        let mut through: Vec<InstanceId> = Vec::new();
-        if !self.passing.is_empty() {
-            match feeler {
-                Feeler::Body(_) => through.extend(
-                    (own.iter().flat_map(|own| &own.asm.members))
-                        .map(|m| m.part)
-                        .filter(|&p| self.passing.holds(p)),
-                ),
-                Feeler::Static(_) => through.extend(
-                    (collider.and_then(|c| self.colliders.get(&c)))
-                        .copied()
-                        .filter(|&p| self.passing.holds(p)),
-                ),
-            }
-        }
+        let through = match feeler {
+            Feeler::Body(_) => collider
+                .and_then(|c| self.colliders.get(&c))
+                .copied()
+                .filter(|&p| self.passing.holds(p)),
+            Feeler::Sensor(_) | Feeler::Still(_) => None,
+        };
         let collides = |h: ColliderHandle, _: &Collider| {
             !(self.colliders.get(&h))
-                .is_some_and(|&part| through.iter().any(|&own| self.passing.passes(own, part)))
+                .zip(through)
+                .is_some_and(|(&part, own)| self.passing.passes(own, part))
         };
-        if !through.is_empty() {
+        if through.is_some() {
             filter = filter.predicate(&collides);
         }
         ask(self.world.query_pipeline_with_filter(filter))

@@ -45,12 +45,17 @@ fn stored(w: &World, id: InstanceId, name: &str) -> Option<Value> {
 fn computed(w: &mut World, id: InstanceId) -> Vec<Value> {
     if w.dom.class_name(id) == "ControllerPartSensor" {
         let sensed = w.physics.sense_part(&mut w.dom, id);
+        let attached = w.dom.parent(id).is_some_and(|p| w.dom.is_a(p, "BasePart"));
+        let kept = match stored(w, id, "HitNormal") {
+            Some(Value::Vector3(Vector3(normal))) if attached && normal != Vec3::ZERO => normal,
+            _ => Vec3::Y,
+        };
         return vec![
             Value::Ref(sensed.map(|s| s.part.to_ref())),
             Value::CFrame(CFrame::from_position(
                 sensed.map_or(Vec3::ZERO, |s| s.position),
             )),
-            Value::Vector3(Vector3(sensed.map_or(Vec3::Y, |s| s.normal))),
+            Value::Vector3(Vector3(sensed.map_or(kept, |s| s.normal))),
             Value::Enum(sensed.map_or(AIR, |s| s.material)),
         ];
     }
@@ -87,6 +92,17 @@ fn recompute(lua: &Lua, id: InstanceId) -> ApiResult<bool> {
     dispatch(lua, start);
     fire(lua, &SignalKey::event(id, "OnSensorOutputChanged"), &[]);
     Ok(true)
+}
+
+pub(crate) fn update(lua: &Lua, id: InstanceId) {
+    let live = with_world(lua, |w| {
+        !w.dom.is_destroyed(id) && w.dom.enum_item_property(id, "UpdateType") != Some("Manual")
+    });
+    if live {
+        if let Err(error) = recompute(lua, id) {
+            tracing::warn!("could not update a sensor: {error}");
+        }
+    }
 }
 
 /// Even Manual reads must use the derived-property path. A cached plain

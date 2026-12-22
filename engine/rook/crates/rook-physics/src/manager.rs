@@ -17,6 +17,12 @@ pub(crate) struct Managers {
     driving: Vec<Manager>,
 }
 
+#[derive(Debug, Default)]
+pub struct Readied {
+    pub active: Vec<(InstanceId, bool)>,
+    pub sensors: Vec<InstanceId>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Balance {
     speed: f32,
@@ -65,6 +71,7 @@ struct Manager {
     velocity: glam::Vec3,
     kind: Kind,
     source: Source,
+    sensed: Option<InstanceId>,
 }
 
 fn number(dom: &Dom, id: InstanceId, name: &str) -> f32 {
@@ -87,9 +94,6 @@ impl Manager {
     fn read(dom: &Dom, id: InstanceId) -> Option<Self> {
         let root = dom.ref_property(id, "RootPart")?;
         let controller = dom.ref_property(id, "ActiveController")?;
-        if dom.parent(controller) != Some(id) {
-            return None;
-        }
         let size = dom.vector3_property(root, "Size")?;
         let n = |name| number(dom, controller, name);
         let turn_speed = number(dom, id, "BaseTurnSpeed").max(0.0);
@@ -100,9 +104,11 @@ impl Manager {
             rigid,
         };
         let mut source = Source::Unneeded;
+        let mut sensed = None;
         let kind = match dom.class_name(controller) {
             "GroundController" => {
-                source = Source::read(dom, dom.ref_property(id, "GroundSensor"));
+                sensed = dom.ref_property(id, "GroundSensor");
+                source = Source::read(dom, sensed);
                 Kind::Ground {
                     balance: balance(),
                     turn_speed: turn_speed * n("TurnSpeedFactor").max(0.0),
@@ -136,7 +142,8 @@ impl Manager {
                 rigid,
             },
             "ClimbController" => {
-                source = Source::read(dom, dom.ref_property(id, "ClimbSensor"));
+                sensed = dom.ref_property(id, "ClimbSensor");
+                source = Source::read(dom, sensed);
                 Kind::Climb {
                     balance: balance(),
                     force: n("MoveMaxForce").max(0.0),
@@ -154,6 +161,7 @@ impl Manager {
             full_speed,
             velocity: vector(dom, id, "MovingDirection").clamp_length_max(1.0) * full_speed,
             kind,
+            sensed: sensed.filter(|_| matches!(source, Source::Sensing(_))),
             source,
         })
     }
@@ -172,21 +180,22 @@ impl Physics {
         }
     }
 
-    pub fn ready_managers(&mut self, dom: &mut Dom) -> Vec<(InstanceId, bool)> {
+    pub fn ready_managers(&mut self, dom: &mut Dom) -> Readied {
         self.managers.driving.clear();
         self.managers.holding.clear();
         if self.managers.ids.is_empty() && self.managers.controllers.is_empty() {
-            return Vec::new();
+            return Readied::default();
         }
         self.managers.ids.retain(|&id| !dom.is_destroyed(id));
         (self.managers.controllers).retain(|&id| !dom.is_destroyed(id));
         self.prepare(dom);
         let Some(ws) = dom.find_service("Workspace") else {
-            return Vec::new();
+            return Readied::default();
         };
         let mut ids: Vec<InstanceId> = self.managers.ids.iter().copied().collect();
         ids.sort_unstable();
         let mut active = FxHashSet::default();
+        let mut sensors = Vec::new();
         for id in ids {
             if !in_workspace_world(dom, ws, id) {
                 continue;
@@ -200,6 +209,7 @@ impl Physics {
             if self.bodies[&body].asm.anchored || !self.managers.holding.insert(body) {
                 continue;
             }
+            sensors.extend(manager.sensed);
             if manager.source == Source::Unneeded || self.felt(&manager.source).is_some() {
                 active.insert(manager.controller);
             }
@@ -213,7 +223,10 @@ impl Physics {
             .filter(|&(id, active)| flag(dom, id, "Active") != active)
             .collect();
         changes.sort_unstable();
-        changes
+        Readied {
+            active: changes,
+            sensors,
+        }
     }
 
     pub fn is_managed(&self, root: InstanceId) -> bool {

@@ -49,10 +49,6 @@ impl Passing {
         self.parts.contains_key(&part)
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        self.parts.is_empty()
-    }
-
     pub(crate) fn passes(&self, a: InstanceId, b: InstanceId) -> bool {
         self.pairs.contains_key(&[a.min(b), a.max(b)])
     }

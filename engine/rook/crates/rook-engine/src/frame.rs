@@ -337,27 +337,30 @@ impl DataModel {
             self.age_explosions(dt);
             self.set_off_explosions();
         }
-        let (activated, fallen, touches, reached, humanoids) = {
+        let (readied, fallen, touches, reached, humanoids) = {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
             w.physics.set_authority(&w.dom, authority);
             w.physics.sync(&mut w.dom);
-            let activated = w.physics.ready_managers(&mut w.dom);
+            let readied = w.physics.ready_managers(&mut w.dom);
             let drives = rook_lua::humanoid_drives(w);
             w.physics.drive_humanoids(drives);
             w.physics.step(dt);
             let fallen = w.physics.write_back(&mut w.dom);
             let humanoids = w.physics.humanoid_reports(&w.dom);
             (
-                activated,
+                readied,
                 fallen,
                 w.physics.take_touches(&w.dom),
                 w.physics.take_reached(),
                 humanoids,
             )
         };
-        for (controller, active) in activated {
+        for (controller, active) in readied.active {
             self.set_property(controller, "Active", Value::Bool(active));
+        }
+        for sensor in readied.sensors {
+            self.runtime.update_sensor(sensor);
         }
         self.runtime.humanoids_stepped(humanoids);
         // Both parts fire, the lower id first (observed: the part made

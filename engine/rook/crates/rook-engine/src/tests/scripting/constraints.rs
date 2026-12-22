@@ -151,7 +151,7 @@ fn a_humanoid_does_not_stand_on_what_it_does_not_collide_with() {
         [
             "nothing 3 Plastic",
             "root fell Air",
-            "limb 1 Air",
+            "limb 3 Plastic",
             "disabled 3 Plastic"
         ]
     );

@@ -1,11 +1,12 @@
-use glam::{Mat3, Vec3};
+use std::f32::consts::{PI, TAU};
+
+use glam::{Mat3, Quat, Vec3};
 
 use super::*;
 
 const STIFFNESS: f32 = 2890.0;
 const DAMPING: f32 = 119.0;
 const TURN_RATE: f32 = 85.0;
-const SWIM_ACCELERATION: f32 = 143.0;
 const LEAST_FACING: f32 = 0.01;
 const LEAST_ANGLE: f32 = 1e-6;
 
@@ -52,7 +53,7 @@ impl Moved {
         let own = self.rotation.y_axis;
         let mut err = swing(own, up, 0.0);
         if err == Vec3::ZERO && own.dot(up) < 0.0 {
-            err = self.rotation.x_axis * std::f32::consts::PI;
+            err = self.rotation.x_axis * PI;
         }
         self.turning(err, across(self.is.w, up), balance)
     }
@@ -136,14 +137,14 @@ impl Physics {
                 },
                 _,
             ) => {
-                let speeding = ((m.velocity - moved.is.v) / h).clamp_length_max(SWIM_ACCELERATION);
+                let speeding = (m.velocity - moved.is.v) / h;
                 (
                     moved.is.mass * (speeding - self.besides(&moved)),
                     moved.swim(m, speeds, torques, rigid),
                 )
             }
             (Kind::Climb { balance, force }, Some(wall)) => {
-                let walk = across(m.velocity, m.up);
+                let walk = across(m.velocity, m.up).normalize_or_zero() * m.velocity.length();
                 let rising = across(m.up, wall.normal).normalize_or_zero();
                 let wanted =
                     across(walk, wall.normal) - rising * walk.dot(wall.normal) + wall.velocity;
@@ -251,28 +252,33 @@ impl Physics {
 
 impl Moved {
     fn swim(&self, m: &Manager, speeds: Vec3, torques: Vec3, rigid: bool) -> Vec3 {
-        let look = m
-            .facing
-            .try_normalize()
-            .or_else(|| across(-self.rotation.z_axis, m.up).try_normalize());
-        let to = look
-            .and_then(|look| looking(look, m.up))
-            .unwrap_or(self.rotation);
         let r = self.rotation;
-        let err = r.transpose() * turn(r, to);
+        let upward = Mat3::from_quat(Quat::from_rotation_arc(Vec3::Y, m.up));
+        let own = upward.transpose() * r;
+        let way = upward.transpose() * m.facing.try_normalize().unwrap_or(m.up);
+        let (right, back) = (across(own.x_axis, Vec3::Y), across(own.z_axis, Vec3::Y));
+        let yaw = if right.length_squared() >= back.length_squared() {
+            (-right.z).atan2(right.x)
+        } else {
+            back.x.atan2(back.z)
+        };
+        let heading = Mat3::from_rotation_y(yaw);
+        let tipped = heading.transpose() * own;
+        let aim = heading.transpose() * way;
+        let pitch = aim.z.atan2(aim.y) - (-tipped.z_axis.y).atan2(tipped.z_axis.z);
+        let roll = (-aim.x).clamp(-1.0, 1.0).asin() - (-tipped.y_axis.x).atan2(tipped.x_axis.x);
+        let pitch = (pitch + PI).rem_euclid(TAU) - PI;
         let mut wanted = Vec3::ZERO;
         let mut most = torques;
-        for i in 0..3 {
-            if rigid && i != 1 {
-                wanted[i] = err[i] / self.h;
+        for (i, axis, angle) in [(0, upward * heading.x_axis, pitch), (2, r.z_axis, roll)] {
+            if rigid {
+                wanted += axis * (angle / self.h);
                 most[i] = f32::INFINITY;
             } else {
-                wanted[i] = self
-                    .spin(r.col(i) * err[i], speeds[i], torques[i])
-                    .dot(r.col(i));
+                wanted += self.spin(axis * angle, speeds[i], torques[i]);
             }
         }
-        let torque = r.transpose() * (self.is.torque_for(r * wanted - self.is.w) / self.h);
+        let torque = r.transpose() * (self.is.torque_for(wanted - self.is.w) / self.h);
         r * torque.clamp(-most, most)
     }
 }

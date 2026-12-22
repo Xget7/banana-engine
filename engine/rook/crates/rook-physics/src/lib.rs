@@ -49,7 +49,7 @@ use sync::props::Props;
 use contacts::{groups, materials};
 pub use joints::constraints::joined_without_collision;
 use joints::{constraints, movers};
-pub use manager::Sensed;
+pub use manager::{Readied, Sensed};
 pub use shape::mesh::{MeshHulls, box_hull, mesh_hulls};
 pub use shape::saved::saved_blob;
 use shape::{saved, terrain};
