@@ -135,13 +135,7 @@ impl DataModel {
             InputEvent::GamepadDisconnected { pad } => self.gamepad_disconnected(pad),
             InputEvent::GamepadButton { pad, key, down } => self.gamepad_button(pad, key, down),
             InputEvent::GamepadAxis { pad, axis, value } => self.gamepad_axis(pad, axis, value),
-            InputEvent::Key { code, down } => {
-                let processed = self.key(&code, down);
-                if down && code == "Escape" {
-                    self.drag_cancel();
-                }
-                processed
-            }
+            InputEvent::Key { code, down } => self.hardware_key(&code, down),
             InputEvent::Text { text } => self.type_text(&text),
             InputEvent::MouseButton { button, down } => {
                 self.mouse_button(button, down, &mut clicks)
@@ -267,7 +261,9 @@ impl DataModel {
             for event in events {
                 let clicks = match event {
                     rook_lua::VirtualInputEvent::Key { code, down } => {
-                        self.input(InputEvent::Key { code, down })
+                        self.ensure_mouse();
+                        self.input.processed = self.typed_key(&code, down);
+                        Vec::new()
                     }
                     rook_lua::VirtualInputEvent::Text { text } => {
                         self.input(InputEvent::Text { text })

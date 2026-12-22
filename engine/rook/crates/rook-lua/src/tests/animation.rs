@@ -95,7 +95,7 @@ fn humanoid_load_animation_makes_an_animator_and_a_track() {
         &[
             "nil",
             "Animator AnimationTrack Ramp nil",
-            "Ramp false 1 true Enum.AnimationPriority.Movement",
+            "Ramp false 0 true Enum.AnimationPriority.Movement",
         ],
     );
 }
@@ -333,60 +333,113 @@ fn a_destroyed_track_lets_its_joint_rest() {
 }
 
 #[test]
-fn get_track_by_animation_id_matches_loaded_identity_and_lifecycle() {
+fn get_track_by_animation_id_finds_only_a_running_track() {
     expect(
         &rig(r#"
-            local original = humanoid:LoadAnimation(sequence(true))
+            local animation = sequence(true)
+            local id = animation.AnimationId
+            local track = humanoid:LoadAnimation(animation)
             local animator = humanoid:FindFirstChildOfClass("Animator")
-            local registered = original.Animation.AnimationId
-            print("registered", animator:GetTrackByAnimationId(registered) == nil)
-            original:Destroy()
-            local a = Instance.new("Animation")
-            a.AnimationId = "rbxassetid://808"
-            local old = a.AnimationId
-            original = animator:LoadAnimation(a)
-            local first = animator:LoadAnimation(a)
-            local second = animator:LoadAnimation(a)
-            local unloaded = Instance.new("Animation")
-            unloaded.AnimationId = "rbxassetid://909"
-            local pending = animator:LoadAnimation(unloaded)
-            local gone = Instance.new("Animation")
-            gone.AnimationId = "rbxassetid://777"
-            local fromGone = animator:LoadAnimation(gone)
-            gone:Destroy()
-            print("first", animator:GetTrackByAnimationId(old) == original, animator:GetTrackByAnimationId(old) == first)
-            print("pending", animator:GetTrackByAnimationId(unloaded.AnimationId) == pending, pending.Length)
-            print("animationDestroyed", animator:GetTrackByAnimationId("rbxassetid://777") == fromGone)
-            print("missing", animator:GetTrackByAnimationId("rbxassetid://404") == nil)
-            a.AnimationId = "rbxassetid://changed"
-            print("identity", animator:GetTrackByAnimationId(old) == original, animator:GetTrackByAnimationId("rbxassetid://changed") == nil)
-            original:Play(0)
-            original:Stop(0)
+            local function show(label)
+                local found = animator:GetTrackByAnimationId(id)
+                print(label, found == track, found == nil)
+            end
+            show("loaded")
             frames(2)
-            print("stopped", original.IsPlaying, animator:GetTrackByAnimationId(old) == original)
-            original:Destroy()
-            print("destroyed", animator:GetTrackByAnimationId(old) == first)
-            first:Destroy()
-            print("destroyed2", animator:GetTrackByAnimationId(old) == second)
-            second:Destroy()
-            print("none", animator:GetTrackByAnimationId(old) == nil)
-            local okNil, eNil = pcall(function() animator:GetTrackByAnimationId() end)
-            local okType, eType = pcall(function() animator:GetTrackByAnimationId({}) end)
-            print("invalid", okNil, eNil, okType, eType)
+            show("ready")
+            track:Play(0)
+            show("playing at once")
+            frames(2)
+            show("playing")
+            local second = animator:LoadAnimation(animation)
+            show("two loaded")
+            second:Play(0)
+            frames(2)
+            show("two playing")
+            track:Stop(0)
+            second:Stop(0)
+            frames(3)
+            show("stopped")
+            track:Destroy()
+            show("destroyed")
+            print("missing", animator:GetTrackByAnimationId("rbxassetid://404"))
+            print("nil", pcall(function() animator:GetTrackByAnimationId() end))
+            print("table", pcall(function() animator:GetTrackByAnimationId({}) end))
         "#),
-        4,
+        20,
         &[
-            "registered true",
-            "first true false",
-            "pending true 0",
-            "animationDestroyed true",
-            "missing true",
-            "identity true true",
+            "loaded false true",
+            "ready false true",
+            "playing at once true false",
+            "playing true false",
+            "two loaded true false",
+            "two playing true false",
             "stopped false true",
-            "destroyed true",
-            "destroyed2 true",
-            "none true",
-            "invalid false Argument 1 missing or nil false Unable to cast Array to ContentId",
+            "destroyed false true",
+            "missing nil",
+            "nil false Argument 1 missing or nil",
+            "table false Unable to cast Array to ContentId",
+        ],
+    );
+}
+
+#[test]
+fn a_track_has_no_length_on_the_server_until_it_has_been_stepped() {
+    let source = rig(r#"
+        local track = humanoid:LoadAnimation(sequence(true))
+        print(track.Length)
+        frames(3)
+        print(track.Length)
+    "#);
+    expect(&source, 5, &["0", "1"]);
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source("Workspace.ClientScript", &source, None)
+        .unwrap();
+    assert_eq!(finish(&rt, 5), ["1", "1"]);
+}
+
+#[test]
+fn a_sequence_cannot_be_registered_as_active_outside_solo_mode() {
+    expect(
+        r#"
+            local provider = game:GetService("KeyframeSequenceProvider")
+            print(pcall(provider.RegisterActiveKeyframeSequence, provider, Instance.new("KeyframeSequence")))
+        "#,
+        0,
+        &["false Usage error: RegisterActiveKeyframeSequence can only be used in Solo mode."],
+    );
+}
+
+#[test]
+fn a_keyframe_holds_the_turn_its_packed_quaternion_gives() {
+    expect(
+        &rig(r#"
+            local s = Instance.new("KeyframeSequence")
+            s.Loop = true
+            for _, time in { 0, 1 } do
+                local key = Instance.new("Keyframe")
+                key.Time = time
+                local top, pose = Instance.new("Pose"), Instance.new("Pose")
+                top.Name, pose.Name = "HumanoidRootPart", "LowerTorso"
+                pose.CFrame = CFrame.Angles(0.4, 0.3, 0.2)
+                top:AddSubPose(pose)
+                key:AddPose(top)
+                s:AddKeyframe(key)
+            end
+            local animation = Instance.new("Animation")
+            animation.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(s)
+            humanoid:LoadAnimation(animation):Play(0)
+            frames(3)
+            local turn = {}
+            for i, x in { joint.Transform:GetComponents() } do
+                turn[i] = string.format("%.9g", x)
+            end
+            print(table.concat(turn, ",", 4))
+        "#),
+        10,
+        &[
+            "0.936313152,-0.189726323,0.295502245,0.295696765,0.87986958,-0.372012019,-0.189422995,0.435698807,0.879934967",
         ],
     );
 }

@@ -8,7 +8,7 @@ use rook_dom::{Dom, InstanceId};
 use rook_types::Value;
 
 use super::clip::Clip;
-use super::{ACTIVE, Animations, ClipKey, ClipState, REGISTERED};
+use super::{Animations, ClipKey, ClipState};
 use crate::runtime::world::World;
 
 /// The `AnimationId` a track loaded from `animation` keeps: the identity
@@ -22,14 +22,11 @@ pub(crate) fn animation_id(dom: &Dom, animation: InstanceId) -> Option<String> {
     Some(value.content_url()?.trim().to_owned())
 }
 
-/// The number in a registered temporary id (`rbxtemp://12`).
-pub(crate) fn registered_id(url: &str) -> Option<u64> {
-    url.trim().strip_prefix(REGISTERED)?.parse().ok()
-}
-
-/// The number in an `active://12` id.
-pub(crate) fn active_id(url: &str) -> Option<u64> {
-    url.trim().strip_prefix(ACTIVE)?.parse().ok()
+pub(crate) fn is_temporary_id(url: &str) -> bool {
+    let url = url.trim();
+    (url.strip_prefix("rbxtemp://")
+        .or(url.strip_prefix("active://")))
+    .is_some_and(|number| number.parse::<u64>().is_ok())
 }
 
 pub(crate) fn is_animation_clip_id(url: &str) -> bool {
@@ -160,9 +157,6 @@ fn clip_content_id(dom: &Dom, clip: InstanceId) -> String {
 /// clip.
 pub(crate) fn clip_key(dom: &Dom, animation: InstanceId) -> Option<ClipKey> {
     let url = animation_id(dom, animation)?;
-    if let Some(n) = registered_id(&url).or_else(|| active_id(&url)) {
-        return Some(ClipKey::Registered(n));
-    }
     if is_animation_clip_id(&url) {
         return Some(ClipKey::Registered(hashed_clip_key(&url)));
     }
@@ -170,26 +164,6 @@ pub(crate) fn clip_key(dom: &Dom, animation: InstanceId) -> Option<ClipKey> {
         rook_content::ContentRef::Asset { id, .. } => i64::try_from(id).ok().map(ClipKey::Asset),
         _ => None,
     }
-}
-
-/// Register `clip`, an AnimationClip, under the next temporary id: its
-/// clip is read once and a private copy is kept for retrieval.
-fn register_clip(w: &mut World, clip: InstanceId) -> u64 {
-    let id = w.animation.next_registered;
-    w.animation.next_registered += 1;
-    let read = Clip::read(&w.dom, clip);
-    let copy = w.dom.copy_instance(clip);
-    let a = &mut w.animation;
-    a.clips
-        .insert(ClipKey::Registered(id), ClipState::Ready(Arc::new(read)));
-    a.registered.insert(id, copy);
-    id
-}
-
-/// A clip registered under a `rbxtemp://` id, the form
-/// `KeyframeSequenceProvider:RegisterActiveKeyframeSequence` returns.
-pub(crate) fn register(w: &mut World, clip: InstanceId) -> String {
-    format!("{REGISTERED}{}", register_clip(w, clip))
 }
 
 pub(crate) fn register_animation_clip(w: &mut World, clip: InstanceId) -> (String, InstanceId) {
@@ -204,13 +178,6 @@ pub(crate) fn register_animation_clip(w: &mut World, clip: InstanceId) -> (Strin
     a.clips.insert(key, ClipState::Ready(Arc::new(read)));
     a.registered_clips.insert(id.clone(), copy);
     (id, copy)
-}
-
-/// A fresh copy of the clip registered under `id`, or `None` when no id
-/// was handed out or its copy is gone.
-pub(crate) fn retrieve(w: &mut World, id: u64) -> Option<InstanceId> {
-    let source = *w.animation.registered.get(&id)?;
-    (!w.dom.is_destroyed(source)).then(|| w.dom.copy_instance(source))
 }
 
 pub(crate) fn retrieve_animation_clip(w: &World, id: &str) -> Option<InstanceId> {

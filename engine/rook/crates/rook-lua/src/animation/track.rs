@@ -97,6 +97,7 @@ pub(crate) struct Track {
     /// Moving a joint: playing, or fading out after stopping.
     pub(crate) active: bool,
     pub(crate) moved: bool,
+    pub(crate) stepped: bool,
     weight: Fade,
     /// The fade `Play` was given, which an unlooped end fades out over.
     play_fade: f64,
@@ -126,6 +127,7 @@ impl Track {
             playing: false,
             active: false,
             moved: false,
+            stepped: false,
             weight: Fade {
                 from: 0.0,
                 to: 1.0,
@@ -198,6 +200,10 @@ impl Track {
         was
     }
 
+    pub(crate) fn running(&self) -> bool {
+        self.playing || (self.active && self.moved)
+    }
+
     pub(crate) fn adjust_weight(&mut self, weight: f64, fade: f64) {
         self.fade_to(weight, fade);
     }
@@ -250,6 +256,7 @@ impl Track {
     /// speed.
     pub(crate) fn advance(&mut self, dt: f64, clip: Option<&Clip>) -> Vec<Event> {
         let mut events = Vec::new();
+        self.stepped = true;
         if !self.active {
             return events;
         }

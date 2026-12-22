@@ -9,7 +9,7 @@ use mlua::{AnyUserData, Function, Lua, MultiValue, UserData, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_reflection::members::{Tag, TypeKind, TypeRef};
 
-use crate::api::instance::LuaInstance;
+use crate::api::instance::instance_id;
 use crate::runtime::ctx::errors::unable_to_cast;
 use crate::runtime::ctx::{ApiResult, ScriptError};
 use crate::types::user::LUser;
@@ -97,7 +97,7 @@ pub(crate) fn string_text(v: &LuaValue) -> String {
         LuaValue::Buffer(b) => format!("buffer {{ Size = {} }}", b.len()),
         LuaValue::Vector(v) => [v.x(), v.y(), v.z()].map(crate::types::fmt_f32).join(", "),
         LuaValue::UserData(u) => {
-            if u.is::<LuaInstance>() {
+            if instance_id(u).is_some() {
                 return "Instance".into();
             }
             match u.borrow::<crate::types::enums::LEnumItem>() {
@@ -176,7 +176,7 @@ impl Args {
     ) -> ApiResult<(InstanceId, Self)> {
         let mut vals = args.into_vec();
         let this = match vals.first() {
-            Some(LuaValue::UserData(ud)) => ud.borrow::<LuaInstance>().ok().map(|i| i.0),
+            Some(LuaValue::UserData(ud)) => instance_id(ud),
             _ => None,
         };
         let Some(this) = this else {
@@ -309,7 +309,10 @@ impl Args {
                 luau_type(v)
             ))),
             (_, _, LuaValue::Nil) => Some(self.missing(i)),
-            (TypeKind::Class, ..) => (type_name(v) != "Instance").then(cast_to_object),
+            (TypeKind::Class, ..) => {
+                let given = matches!(v, LuaValue::UserData(ud) if instance_id(ud).is_some());
+                (!given).then(cast_to_object)
+            }
             (_, "string" | "Variant" | "Tuple", _) => None,
             (_, target, _) => {
                 (cast_name(v) != reflected_name(target)).then(|| cast_error(v, target))
@@ -468,10 +471,7 @@ impl Args {
         match self.get(i) {
             LuaValue::Nil => Ok(None),
             LuaValue::Thread(_) if self.owner.is_some() => Ok(None),
-            LuaValue::UserData(ud) => match ud.borrow::<LuaInstance>() {
-                Ok(inst) => Ok(Some(inst.0)),
-                Err(_) => Err(cast_to_object()),
-            },
+            LuaValue::UserData(ud) => instance_id(ud).map(Some).ok_or_else(cast_to_object),
             _ => Err(cast_to_object()),
         }
     }
@@ -483,10 +483,7 @@ impl Args {
         };
         t.sequence_values::<LuaValue>()
             .map(|v| match v? {
-                LuaValue::UserData(ud) => ud
-                    .borrow::<LuaInstance>()
-                    .map(|inst| inst.0)
-                    .map_err(|_| cast_to_object()),
+                LuaValue::UserData(ud) => instance_id(&ud).ok_or_else(cast_to_object),
                 _ => Err(cast_to_object()),
             })
             .collect()

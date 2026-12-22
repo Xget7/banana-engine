@@ -181,12 +181,12 @@ fn user_input_service_creates_virtual_input_with_checked_target() {
             "missing SendMouseDelta false Argument 1 missing or nil",
             "missing SendTextInput false Argument 1 missing or nil",
             "missing SendPointerAction false Argument 1 missing or nil",
-            "deny key false VirtualInput is not supported in this context",
-            "deny mouse-button false VirtualInput is not supported in this context",
-            "deny mouse-position false VirtualInput is not supported in this context",
-            "deny mouse-delta false VirtualInput is not supported in this context",
-            "deny text false VirtualInput is not supported in this context",
-            "deny pointer false VirtualInput is not supported in this context",
+            "deny key false VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.",
+            "deny mouse-button false VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.",
+            "deny mouse-position false VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.",
+            "deny mouse-delta false VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.",
+            "deny text false VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.",
+            "deny pointer false VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.",
         ]
     );
     assert_eq!(

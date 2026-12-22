@@ -30,12 +30,16 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("KeyframeSequenceProvider", "RegisterKeyframeSequence") => {
             |lua, _, a| register_content(lua, a, "KeyframeSequence")
         }
-        ("KeyframeSequenceProvider", "RegisterActiveKeyframeSequence") => register,
+        ("KeyframeSequenceProvider", "RegisterActiveKeyframeSequence") => {
+            |lua, _, a| refuse_active(lua, a, "KeyframeSequence")
+        }
         ("KeyframeSequenceProvider", "GetKeyframeSequenceAsync") => get_keyframe_sequence_async,
         ("AnimationClipProvider", "RegisterAnimationClip") => {
             |lua, _, a| register_content(lua, a, "AnimationClip")
         }
-        ("AnimationClipProvider", "RegisterActiveAnimationClip") => register_active_animation_clip,
+        ("AnimationClipProvider", "RegisterActiveAnimationClip") => {
+            |lua, _, a| refuse_active(lua, a, "AnimationClip")
+        }
         ("AnimationClipProvider", "GetAnimationClipAsync") => get_animation_clip_async,
         ("AnimationClipProvider", "GetClipEvaluatorAsync") => get_clip_evaluator_async,
         ("AnimationClipProvider", "GetAnimations" | "GetAnimationsAsync") => {
@@ -142,29 +146,15 @@ fn playing_tracks_core(lua: &Lua, animator: InstanceId, a: &Args) -> ApiResult<O
     playing_tracks(lua, animator, a)
 }
 
-/// `RegisterActiveKeyframeSequence(sequence)`: an id an Animation can name to
-/// play the sequence as it is now (creator-docs KeyframeSequenceProvider).
-fn register(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let Some(sequence) = a.object_of(lua, 0, "KeyframeSequence")? else {
-        return Err(ScriptError("Unable to cast value to Object".into()));
-    };
-    let id = with_world(lua, |w| animation::register(w, sequence));
-    Outcome::ret(lua, id)
-}
-
 /// `GetKeyframeSequenceAsync(assetId)`: the KeyframeSequence an animation
-/// asset holds, or a fresh copy of one a registered temporary id names
+/// asset holds, or a fresh copy of a registered one
 /// (creator-docs KeyframeSequenceProvider). Every call copies, so changing
 /// a returned sequence changes no other.
 fn get_keyframe_sequence_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let url = a.string(0)?;
     let trimmed = url.trim();
-    let temporary = animation::registered_id(trimmed);
-    if temporary.is_some() || animation::is_animation_clip_id(trimmed) {
-        let sequence = with_world(lua, |w| match temporary {
-            Some(id) => animation::retrieve(w, id),
-            None => animation::retrieve_keyframe_sequence(w, trimmed),
-        })
+    if animation::is_temporary_id(trimmed) || animation::is_animation_clip_id(trimmed) {
+        let sequence = with_world(lua, |w| animation::retrieve_keyframe_sequence(w, trimmed))
         .ok_or_else(|| {
             ScriptError(format!(
                 "KeyframeSequenceProvider:GetKeyframeSequenceAsync() failed: no KeyframeSequence is registered as {url}"
@@ -241,8 +231,8 @@ fn hold_animation_clip(lua: &Lua, id: &str, clip: InstanceId) -> ApiResult<()> {
     Ok(())
 }
 
-fn register_active_animation_clip(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let Some(_clip) = a.object_of(lua, 0, "AnimationClip")? else {
+fn refuse_active(lua: &Lua, a: &Args, class: &str) -> ApiResult<Outcome> {
+    let Some(_clip) = a.object_of(lua, 0, class)? else {
         return Err(ScriptError("Unable to cast value to Object".into()));
     };
     Err(ScriptError(
@@ -256,7 +246,7 @@ fn register_active_animation_clip(lua: &Lua, _: InstanceId, a: &Args) -> ApiResu
 fn get_animation_clip_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let url = a.string(0)?;
     let trimmed = url.trim();
-    if animation::is_animation_clip_id(trimmed) {
+    if animation::is_temporary_id(trimmed) || animation::is_animation_clip_id(trimmed) {
         let clip = with_world(lua, |w| animation::retrieve_animation_clip(w, trimmed))
             .ok_or_else(|| {
                 ScriptError(format!(
@@ -264,14 +254,6 @@ fn get_animation_clip_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Out
                 ))
             })?;
         hold_animation_clip(lua, trimmed, clip)?;
-        return ret_instance(lua, Some(clip));
-    }
-    if let Some(id) = animation::registered_id(&url).or_else(|| animation::active_id(&url)) {
-        let clip = with_world(lua, |w| animation::retrieve(w, id)).ok_or_else(|| {
-            ScriptError(format!(
-                "AnimationClipProvider:GetAnimationClipAsync() failed: no AnimationClip is registered as {url}"
-            ))
-        })?;
         return ret_instance(lua, Some(clip));
     }
     let asset = match rook_content::ContentRef::parse(&url) {
@@ -290,24 +272,13 @@ fn get_animation_clip_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Out
     ))
 }
 
-fn get_clip_evaluator_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+fn get_clip_evaluator_async(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let arg = a.get(0);
     let url = match arg {
         LuaValue::String(_) | LuaValue::Integer(_) | LuaValue::Number(_) => a.string(0)?,
         _ => return Err(a.cast_error(0, "ContentId")),
     };
-    if let Some(id) = animation::registered_id(&url).or_else(|| animation::active_id(&url)) {
-        let registered = with_world(lua, |w| {
-            w.animation
-                .registered
-                .get(&id)
-                .is_some_and(|&source| !w.dom.is_destroyed(source))
-        });
-        if registered {
-            return Err(ScriptError(
-                "AnimationClipProvider:GetClipEvaluatorAsync is not currently enabled".into(),
-            ));
-        }
+    if animation::is_temporary_id(&url) {
         return Err(ScriptError(format!(
             "AnimationClipProvider:GetClipEvaluatorAsync() failed: no AnimationClip is registered as {url}"
         )));

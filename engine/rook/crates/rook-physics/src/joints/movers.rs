@@ -741,10 +741,8 @@ pub(crate) fn apply<'a>(
     movers: impl Iterator<Item = &'a Mover> + Clone,
     h: f32,
     forced: &mut Vec<RigidBodyHandle>,
-    last_forces: &mut FxHashMap<InstanceId, glam::Vec3>,
 ) {
     profiling::scope!("movers::apply");
-    last_forces.clear();
     for b in forced.drain(..) {
         if let Some(rb) = world.bodies.get_mut(b) {
             rb.reset_forces(false);
@@ -760,7 +758,7 @@ pub(crate) fn apply<'a>(
             states.insert(b, State::of(rb));
         }
     }
-    let pushes = pushes(movers, &states, h, gravity, last_forces);
+    let pushes = pushes(movers, &states, h, gravity);
     for (b, push) in pushes {
         if !states.get(&b).is_some_and(|s| s.dynamic) {
             continue;
@@ -790,17 +788,26 @@ pub(crate) fn apply<'a>(
 /// What every mover asks of its bodies this step, from the bodies' state
 /// before it.
 fn pushes<'a>(
-    movers: impl Iterator<Item = &'a Mover>,
+    movers: impl Iterator<Item = &'a Mover> + Clone,
     states: &FxHashMap<RigidBodyHandle, State>,
     h: f32,
     gravity: Vec3,
-    last_forces: &mut FxHashMap<InstanceId, glam::Vec3>,
 ) -> FxHashMap<RigidBodyHandle, Push> {
     let mut pushes: FxHashMap<RigidBodyHandle, Push> = FxHashMap::default();
     let rotation_of = |rel: Option<Frame>| match rel {
         Some((b, f)) => states.get(&b).map(|s| (s.pose * f).rotation),
         None => Some(Mat3::IDENTITY),
     };
+    let mut carried: FxHashMap<RigidBodyHandle, Vec3> = FxHashMap::default();
+    for m in movers.clone() {
+        if let Kind::Force {
+            force, relative, ..
+        } = &m.kind
+            && let Some(r) = rotation_of(*relative)
+        {
+            *carried.entry(m.at.0).or_default() += r * *force;
+        }
+    }
     for m in movers {
         let (body, frame) = m.at;
         let Some(s) = states.get(&body) else {
@@ -843,9 +850,7 @@ fn pushes<'a>(
             }
             Kind::Velocity { target, max_force } => {
                 let a = (*target - s.v) / h - gravity;
-                let f = clamp_axes(s.mass * a, *max_force);
-                pushes.entry(body).or_default().force += f;
-                last_forces.insert(m.id, f);
+                pushes.entry(body).or_default().force += clamp_axes(s.mass * a, *max_force);
             }
             Kind::AngularVelocity { target, max_torque } => {
                 let alpha = (*target - s.w) / h;
@@ -860,9 +865,7 @@ fn pushes<'a>(
             } => {
                 let err = *target - world_frame.position;
                 let a = spring_accel(err, s.v, *p, *d, h, gravity);
-                let f = clamp_axes(s.mass * a, *max_force);
-                pushes.entry(body).or_default().force += f;
-                last_forces.insert(m.id, f);
+                pushes.entry(body).or_default().force += clamp_axes(s.mass * a, *max_force);
             }
             Kind::Gyro {
                 target,
@@ -1035,7 +1038,8 @@ fn pushes<'a>(
                 let back = base.filter(|(_, o)| *reaction && o.dynamic);
                 let falls = |o: &State| if o.dynamic { gravity } else { Vec3::ZERO };
                 let rest = base.map_or(Vec3::ZERO, |(_, o)| o.v + falls(o) * h);
-                let dv = rest - s.v - gravity * h;
+                let besides = gravity + carried.get(&body).map_or(Vec3::ZERO, |f| *f / s.mass);
+                let dv = rest - s.v - besides * h;
                 // The change of velocity asked, on the axes the mode holds.
                 let dv = match wanted {
                     Wanted::Vector(v) => r * *v + dv,

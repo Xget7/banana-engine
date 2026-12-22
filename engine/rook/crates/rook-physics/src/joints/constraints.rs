@@ -82,7 +82,7 @@ pub(crate) fn passing_pair(dom: &Dom, id: InstanceId) -> Option<[InstanceId; 2]>
             ];
             pair.iter().all(|p| is_part(dom, *p)).then_some(pair)
         }
-        "HingeConstraint" | "BallSocketConstraint" => {
+        "HingeConstraint" | "BallSocketConstraint" | "UniversalConstraint" => {
             let [a0, a1] = attachments(dom, id)?;
             Some([attachment(dom, a0)?.0, attachment(dom, a1)?.0])
         }
@@ -96,6 +96,11 @@ pub fn joined_without_collision(
     a: InstanceId,
     b: InstanceId,
 ) -> bool {
+    if a != b
+        && crate::assembly::Assembly::of(dom, a).is_some_and(|whole| whole.offset_of(b).is_some())
+    {
+        return true;
+    }
     let attached = (dom.children(a).iter()).filter(|&&at| dom.class_name(at) == "Attachment");
     std::iter::once(&a)
         .chain(attached)

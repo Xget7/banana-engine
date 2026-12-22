@@ -181,29 +181,29 @@ fn style_base_rule_methods_validate_and_fire_changes() {
             "insert b ok",
             "b 2 A:0:child,B:5:child 2 5",
             "insert c ok",
-            "c 3 A:0:child,B:5:child,C:0:child 3 0",
+            "c 3 A:0:child,C:0:child,B:5:child 3 0",
             "insert d ok",
-            "d 4 A:0:child,B:5:child,C:0:child,D:-2:child 4 -2",
+            "d 4 D:-2:child,A:0:child,C:0:child,B:5:child 4 -2",
             "insert auto ok",
-            "auto 4 A:0:child,B:5:child,C:0:child,D:0:child 5 0",
+            "auto 4 A:0:child,C:0:child,D:0:child,B:5:child 5 0",
             "bad missing Argument 1 missing or nil",
             "bad nil Argument 1 missing or nil",
             "bad str Unable to cast value to Object",
             "bad class InsertStyleRule(): Expected StyleRule, got nil",
             "bad sheet InsertStyleRule(): Expected StyleRule, got nil",
             "bad priority Unable to cast string to int",
-            "still 4 A:0:child,B:5:child,C:0:child,D:0:child 5",
+            "still 4 A:0:child,C:0:child,D:0:child,B:5:child 5",
             "nested insert ok",
             "nested 1 true true 0 1",
-            "cycle self A StyleRule cannot contain itself",
-            "nested changes 2",
-            "cycle move A StyleRule cannot be moved into its descendant",
-            "nested after 2",
+            "cycle self Attempt to set Parent as its own parent",
+            "nested changes 1",
+            "cycle move Attempt to set parent of Outer to Outer.Parent would result in circular reference",
+            "nested after 1",
             "wrong class GetStyleRules is not a valid member of Frame \"Frame\"",
             "wrong insert InsertStyleRule is not a valid member of Frame \"Frame\"",
             "wrong set SetStyleRules is not a valid member of Frame \"Frame\"",
             "dot Expected ':' not '.' calling member function GetStyleRules",
-            "set known 0  6 nil nil",
+            "set known 0  6 StyleSheet StyleSheet",
             "set ok",
             "set state 2 E:0:child,F:1:child 7 nil nil nil nil",
             "set replace ok",
@@ -213,10 +213,10 @@ fn style_base_rule_methods_validate_and_fire_changes() {
             "set bad type Expected table argument, got string",
             "set bad item Expected StyleRule at index 1, got Frame",
             "after bad item 0  9",
-            "set self A StyleRule cannot contain itself",
-            "set dup SetStyleRules expects an array of unique StyleRule instances",
-            "after dup 0  9 2",
-            "after set 2 E:0:child,F:1:child 10",
+            "set self Attempt to set Parent as its own parent",
+            "set dup ok",
+            "after dup 1 D:1:child 10 1",
+            "after set 2 E:0:child,F:1:child 11",
         ],
     );
 }
@@ -268,9 +268,9 @@ fn style_query_conditions_get_set_and_validate() {
             local ok, err = pcall(f)
             print(label, ok and "ok" or tostring(err))
         end
-        local function v2(v) return v and string.format("%g,%g", v.X, v.Y) or "nil" end
+        local function v2(v) return typeof(v) == "Vector2" and string.format("%g,%g", v.X, v.Y) or tostring(v) end
         local function nr(v) return v and string.format("%g..%g", v.Min, v.Max) or "nil" end
-        local function en(v) return v and v.Name or "nil" end
+        local function en(v) return typeof(v) == "EnumItem" and v.Name or tostring(v) end
         attempt("empty", function()
             local c = q:GetConditions()
             assert(type(c) == "table" and next(c) == nil)
@@ -347,7 +347,7 @@ fn style_query_conditions_get_set_and_validate() {
             "enum ok",
             "bool ok",
             "bad bool ok",
-            "one 200,inf Gamepad true",
+            "one {1, 0}, {1, 0} Gamepad yes",
             "multi ok",
             "all AspectRatioRange,MinSize,PreferredTextSize,ViewportDisplaySize 0.5..2.5 10,20 nil nil Large Medium",
             "bad dict Unable to cast string to Dictionary",
@@ -356,9 +356,9 @@ fn style_query_conditions_get_set_and_validate() {
             "copy 50,60 true",
             "invalid bad true 2",
             "cleared nil nil 0",
-            "fresh true",
+            "fresh false",
             "readonly Unable to assign property IsActive. Property is read only",
-            "active true false",
+            "active false false",
             "wrong GetConditions is not a valid member of Frame \"Frame\"",
             "wrong set SetCondition is not a valid member of Frame \"Frame\"",
             "dot Expected ':' not '.' calling member function GetConditions",
@@ -367,7 +367,7 @@ fn style_query_conditions_get_set_and_validate() {
 }
 
 #[test]
-fn style_query_selectors_apply_and_toggle_immediately() {
+fn style_query_selectors_read_live_conditions_while_is_active_waits_for_the_frame() {
     expect(
         r#"
         local gui = Instance.new("ScreenGui")
@@ -401,10 +401,10 @@ fn style_query_selectors_apply_and_toggle_immediately() {
         1,
         &[
             "off false true",
-            "on true 0.5",
+            "on false 0.5",
             "multi false true",
             "still false true",
-            "back true 0.5",
+            "back false 0.5",
             "destroyed true",
         ],
     );
@@ -551,6 +551,422 @@ fn style_rule_transitions_animate_property_changes() {
             "done 0.75 100",
             "default true true true",
             "size true true true",
+        ],
+    );
+}
+
+const STYLE_SIGNALS: &str = r#"
+    task.wait()
+    local gui = Instance.new("ScreenGui")
+    local panel = Instance.new("Frame")
+    panel.Parent = gui
+    local sheet = Instance.new("StyleSheet")
+    local link = Instance.new("StyleLink")
+    link.StyleSheet = sheet
+    link.Parent = gui
+    local rule = Instance.new("StyleRule")
+    rule.Selector = "Frame"
+    rule.Parent = sheet
+    task.wait()
+    task.wait()
+    local counts = {}
+    local order = { "styled", "plain", "changed", "all" }
+    local function count(name, signal)
+        counts[name] = 0
+        signal:Connect(function() counts[name] += 1 end)
+    end
+    local function take()
+        local out = {}
+        for i, name in order do
+            out[i] = counts[name]
+            counts[name] = 0
+        end
+        return table.concat(out, " ")
+    end
+    count("styled", panel:GetStyledPropertyChangedSignal("Rotation"))
+    count("plain", panel:GetPropertyChangedSignal("Rotation"))
+    count("changed", panel.Changed)
+    count("all", panel.StyledPropertiesChanged)
+    task.wait()
+    task.wait()
+    take()
+    local function step(label, fn)
+        fn()
+        local now = take()
+        task.wait()
+        task.wait()
+        print(label, now, "|", take(), "|", panel.Rotation, panel:GetStyled("Rotation"), panel:IsPropertyModified("Rotation"))
+    end
+"#;
+
+#[test]
+fn styled_changes_reach_observers_once_in_the_style_pass() {
+    let source = format!(
+        "{STYLE_SIGNALS}{}",
+        r#"
+        step("first", function() rule:SetProperty("Rotation", 15) end)
+        step("same", function() rule:SetProperty("Rotation", 15) end)
+        step("other", function() rule:SetProperty("BackgroundTransparency", 0.5) end)
+        step("twice", function()
+            rule:SetProperty("Rotation", 16)
+            rule:SetProperty("Rotation", 17)
+        end)
+        step("back", function()
+            rule:SetProperty("Rotation", 99)
+            rule:SetProperty("Rotation", 17)
+        end)
+        step("removed", function() rule:SetProperty("Rotation", nil) end)
+        step("returned", function() rule:SetProperty("Rotation", 5) end)
+        step("detach", function() panel.Parent = nil end)
+        step("attach", function() panel.Parent = gui end)
+        step("unparented", function() rule.Parent = nil end)
+        step("reparented", function() rule.Parent = sheet end)
+        "#
+    );
+    expect(
+        &source,
+        60,
+        &[
+            "first 0 0 0 0 | 1 0 0 1 | 0 15 false",
+            "same 0 0 0 0 | 0 0 0 1 | 0 15 false",
+            "other 0 0 0 0 | 0 0 0 1 | 0 15 false",
+            "twice 0 0 0 0 | 1 0 0 1 | 0 17 false",
+            "back 0 0 0 0 | 0 0 0 1 | 0 17 false",
+            "removed 0 0 0 0 | 1 0 0 1 | 0 0 false",
+            "returned 0 0 0 0 | 1 0 0 1 | 0 5 false",
+            "detach 0 0 1 0 | 1 0 0 1 | 0 0 false",
+            "attach 0 0 1 0 | 1 0 0 1 | 0 5 false",
+            "unparented 0 0 0 0 | 1 0 0 1 | 0 0 false",
+            "reparented 0 0 0 0 | 1 0 0 1 | 0 5 false",
+        ],
+    );
+}
+
+#[test]
+fn writes_and_resets_fire_plain_signals_for_the_value_scripts_read() {
+    let source = format!(
+        "{STYLE_SIGNALS}{}",
+        r#"
+        rule:SetProperty("Rotation", 17)
+        task.wait()
+        task.wait()
+        take()
+        step("write", function() panel.Rotation = 25 end)
+        step("again", function() panel.Rotation = 26 end)
+        step("under", function() rule:SetProperty("Rotation", 35) end)
+        step("reset", function() panel:ResetPropertyToDefault("Rotation") end)
+        step("reset again", function() panel:ResetPropertyToDefault("Rotation") end)
+        step("styled value", function() panel.Rotation = 35 end)
+        step("reset same", function() panel:ResetPropertyToDefault("Rotation") end)
+        step("no rule", function()
+            rule:SetProperty("Rotation", nil)
+            panel.Rotation = 8
+        end)
+        step("reset bare", function() panel:ResetPropertyToDefault("Rotation") end)
+        "#
+    );
+    expect(
+        &source,
+        60,
+        &[
+            "write 0 1 1 0 | 0 0 0 0 | 25 25 true",
+            "again 0 1 1 0 | 0 0 0 0 | 26 26 true",
+            "under 0 0 0 0 | 1 0 0 1 | 26 26 true",
+            "reset 0 1 1 0 | 0 0 0 0 | 0 35 false",
+            "reset again 0 0 0 0 | 0 0 0 0 | 0 35 false",
+            "styled value 0 1 1 0 | 0 0 0 0 | 35 35 true",
+            "reset same 0 1 1 0 | 0 0 0 0 | 0 35 false",
+            "no rule 0 1 1 0 | 1 0 0 1 | 8 8 true",
+            "reset bare 0 1 1 0 | 0 0 0 0 | 0 0 false",
+        ],
+    );
+}
+
+#[test]
+fn a_styled_signal_connected_before_any_rule_fires_when_one_first_applies() {
+    expect(
+        r#"
+        task.wait()
+        local gui = Instance.new("ScreenGui")
+        local sheet = Instance.new("StyleSheet")
+        local link = Instance.new("StyleLink")
+        link.StyleSheet = sheet
+        link.Parent = gui
+        local rule = Instance.new("StyleRule")
+        rule.Selector = "Frame"
+        rule.Parent = sheet
+        local late = Instance.new("Frame")
+        local fired = 0
+        late:GetStyledPropertyChangedSignal("Rotation"):Connect(function() fired += 1 end)
+        task.wait()
+        task.wait()
+        rule:SetProperty("Rotation", 12)
+        late.Parent = gui
+        print("entered", fired, late:GetStyled("Rotation"))
+        task.wait()
+        task.wait()
+        print("later", fired, late.Rotation, late:GetStyled("Rotation"))
+        "#,
+        20,
+        &["entered 0 12", "later 1 0 12"],
+    );
+}
+
+const RULE_LISTS: &str = r#"
+    local sheet = Instance.new("StyleSheet")
+    sheet.Name = "Sheet"
+    local fired = 0
+    sheet.StyleRulesChanged:Connect(function() fired += 1 end)
+    local function rule(name, parent)
+        local made = Instance.new("StyleRule")
+        made.Name = name
+        made.Parent = parent
+        return made
+    end
+    local function list(base)
+        local out = {}
+        for i, item in (base or sheet):GetStyleRules() do
+            out[i] = item.Name .. ":" .. item.Priority
+        end
+        return #out == 0 and "empty" or table.concat(out, ",")
+    end
+    local function where(object)
+        return object.Parent and object.Parent.Name or "none"
+    end
+    local function step(label, fn)
+        fired = 0
+        local ok, err = pcall(fn)
+        print(label, ok and "ok" or err, list(), fired)
+    end
+    local inside, outside, third = rule("Inside", sheet), rule("Outside"), rule("Third")
+"#;
+
+#[test]
+fn setting_rules_drops_held_ones_from_the_list_but_keeps_them_parented() {
+    let source = format!(
+        "{RULE_LISTS}{}",
+        r#"
+        inside.Priority = 7
+        step("inside first", function() sheet:SetStyleRules({ inside, outside }) end)
+        print("parents", where(inside), where(outside))
+        inside.Parent = sheet
+        outside.Parent = nil
+        step("outside first", function() sheet:SetStyleRules({ outside, inside }) end)
+        print("parents", where(inside), where(outside))
+        inside.Parent, outside.Parent = nil, nil
+        step("outside", function() sheet:SetStyleRules({ third, outside, inside }) end)
+        step("again", function() sheet:SetStyleRules({ third, outside, inside }) end)
+        print("parents", where(third), where(outside), where(inside))
+        inside.Parent, outside.Parent, third.Parent = nil, nil, nil
+        step("repeated", function() sheet:SetStyleRules({ outside, outside }) end)
+        outside.Parent = nil
+        inside.Parent = sheet
+        step("bad", function() sheet:SetStyleRules({ outside, sheet }) end)
+        print("parents", where(inside), where(outside))
+        "#
+    );
+    expect(
+        &source,
+        0,
+        &[
+            "inside first ok Outside:1 1",
+            "parents Sheet Sheet",
+            "outside first ok Outside:0 1",
+            "parents Sheet Sheet",
+            "outside ok Third:0,Outside:1,Inside:2 1",
+            "again ok empty 0",
+            "parents Sheet Sheet Sheet",
+            "repeated ok Outside:1 1",
+            "bad Expected StyleRule at index 1, got StyleSheet Inside:2 0",
+            "parents Sheet none",
+        ],
+    );
+}
+
+#[test]
+fn rule_lists_sort_by_priority_and_report_each_edit_once() {
+    let source = format!(
+        "{RULE_LISTS}{}",
+        r#"
+        inside.Priority = 2
+        step("insert", function() sheet:InsertStyleRule(third, 3) end)
+        step("insert held", function() sheet:InsertStyleRule(third, 9) end)
+        step("parent", function()
+            outside.Priority = 1
+            outside.Parent = sheet
+        end)
+        step("priority", function() outside.Priority = 5 end)
+        step("property", function() outside:SetProperty("Rotation", 5) end)
+        step("unparent", function() outside.Parent = nil end)
+        step("derives", function()
+            local base = Instance.new("StyleSheet")
+            base.Name = "Base"
+            sheet:SetDerives({ base })
+        end)
+        local derive = sheet:FindFirstChildOfClass("StyleDerive")
+        print("derive", derive.Name, derive.Priority)
+        step("itself", function() inside:SetStyleRules({ inside }) end)
+        print("left", where(inside))
+        step("descendant", function() rule("Nested", inside):InsertStyleRule(inside) end)
+        local other = Instance.new("StyleSheet")
+        other.Name = "Other"
+        inside.Parent = sheet
+        step("moved", function() other:SetStyleRules({ inside }) end)
+        print("other", list(other), where(inside))
+        "#
+    );
+    expect(
+        &source,
+        0,
+        &[
+            "insert ok Inside:2,Third:3 1",
+            "insert held ok Inside:2,Third:9 1",
+            "parent ok Outside:1,Inside:2,Third:9 1",
+            "priority ok Inside:2,Outside:5,Third:9 1",
+            "property ok Inside:2,Outside:5,Third:9 0",
+            "unparent ok Inside:2,Third:9 1",
+            "derives ok Inside:2,Third:9 0",
+            "derive Derive from Base 0",
+            "itself Attempt to set Inside as its own parent Third:9 1",
+            "left none",
+            "descendant Attempt to set parent of Inside to Inside.Nested would result in circular reference Third:9 0",
+            "moved ok Third:9 1",
+            "other Inside:0 Other",
+        ],
+    );
+}
+
+#[test]
+fn style_queries_settle_once_a_frame_and_ignore_conditions_they_cannot_read() {
+    expect(
+        r#"
+        task.wait()
+        local host = Instance.new("Frame")
+        local query = Instance.new("StyleQuery")
+        query.Parent = host
+        local fired = 0
+        query:GetPropertyChangedSignal("IsActive"):Connect(function() fired += 1 end)
+        local function step(label, fn)
+            fired = 0
+            local value = fn()
+            local now = query.IsActive
+            task.wait()
+            task.wait()
+            print(label, value, now, query.IsActive, fired)
+        end
+        step("nothing", function() end)
+        step("met", function() query:SetCondition("ReducedMotionEnabled", false) end)
+        step("unmet", function() query:SetCondition("ReducedMotionEnabled", true) end)
+        step("there and back", function()
+            query:SetCondition("ReducedMotionEnabled", false)
+            query:SetCondition("ReducedMotionEnabled", true)
+        end)
+        step("unknown", function() query:SetConditions({ Bogus = "bad" }) end)
+        step("unknown and unmet", function() query:SetConditions({ Bogus = "bad", ReducedMotionEnabled = true }) end)
+        step("wrong type", function()
+            query:SetCondition("ReducedMotionEnabled", 5)
+            return query:GetCondition("ReducedMotionEnabled")
+        end)
+        step("back unmet", function() query:SetCondition("ReducedMotionEnabled", true) end)
+        step("nil", function()
+            query:SetCondition("ReducedMotionEnabled", nil)
+            return query:GetCondition("ReducedMotionEnabled")
+        end)
+        step("set unknown", function()
+            query:SetCondition("Bogus", true)
+            return query:GetCondition("Bogus")
+        end)
+        step("server size", function() query:SetConditions({ MinSize = Vector2.new(1, 1) }) end)
+        step("server ratio", function() query:SetConditions({ AspectRatioRange = NumberRange.new(2, 3) }) end)
+        step("without parent", function()
+            query.Parent = nil
+            query:SetConditions({ ReducedMotionEnabled = true })
+        end)
+        "#,
+        80,
+        &[
+            "nothing nil false true 1",
+            "met nil true true 0",
+            "unmet nil true false 1",
+            "there and back nil false false 0",
+            "unknown nil false true 1",
+            "unknown and unmet nil true false 1",
+            "wrong type 5 false true 1",
+            "back unmet nil true false 1",
+            "nil nil false true 1",
+            "set unknown true true true 0",
+            "server size nil true false 1",
+            "server ratio nil false true 1",
+            "without parent nil true true 0",
+        ],
+    );
+}
+
+#[test]
+fn a_styled_signal_fires_once_when_a_sheet_first_reaches_the_instance() {
+    expect(
+        r##"
+        task.wait()
+        local screen = Instance.new("ScreenGui")
+        local sheet = Instance.new("StyleSheet", screen)
+        local rule = Instance.new("StyleRule", sheet)
+        rule.Selector = "Frame"
+        local panel = Instance.new("Frame", screen)
+        screen.Parent = workspace
+        local calls = 0
+        panel:GetStyledPropertyChangedSignal("Rotation"):Connect(function() calls += 1 end)
+        local function show(label)
+            task.wait()
+            task.wait()
+            print(label, calls, panel:GetStyled("Rotation"), panel:IsPropertyModified("Rotation"))
+        end
+        show("connected, no link")
+        local link = Instance.new("StyleLink", screen)
+        show("empty link")
+        link.StyleSheet = sheet
+        show("linked")
+        panel.Rotation = 5
+        show("local write alone")
+        panel:ResetPropertyToDefault("Rotation")
+        show("reset alone")
+        rule:SetProperty("Size", UDim2.fromOffset(1, 1))
+        show("other property styled")
+        rule:SetProperty("Rotation", 15)
+        show("styled")
+        panel.Rotation = 25
+        show("local write over a rule")
+        rule:SetProperty("Rotation", 35)
+        show("rule under a local write")
+        panel:ResetPropertyToDefault("Rotation")
+        show("reset over a rule")
+        link.StyleSheet = nil
+        show("unlinked")
+
+        local second = Instance.new("ScreenGui", workspace)
+        local late = Instance.new("Frame", second)
+        local other = Instance.new("StyleSheet", second)
+        local join = Instance.new("StyleLink", second)
+        join.StyleSheet = other
+        local heard = 0
+        late:GetStyledPropertyChangedSignal("Rotation"):Connect(function() heard += 1 end)
+        task.wait()
+        task.wait()
+        print("linked before connecting", heard)
+        "##,
+        60,
+        &[
+            "connected, no link 0 0 false",
+            "empty link 0 0 false",
+            "linked 1 0 false",
+            "local write alone 1 5 true",
+            "reset alone 1 0 false",
+            "other property styled 1 0 false",
+            "styled 2 15 false",
+            "local write over a rule 2 25 true",
+            "rule under a local write 3 25 true",
+            "reset over a rule 3 35 false",
+            "unlinked 4 0 false",
+            "linked before connecting 1",
         ],
     );
 }

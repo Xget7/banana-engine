@@ -284,3 +284,24 @@ fn equipping_again_after_a_held_tool_is_destroyed_leaves_one_grip() {
         &["unequipped true", "1 Handle"],
     );
 }
+
+#[test]
+fn equipped_waits_for_the_character_to_be_in_workspace() {
+    expect_npc(
+        r#"
+        local m, h = npc(Enum.HumanoidRigType.R6)
+        m.Parent = nil
+        local t = tool("Sword", true)
+        local seen = {}
+        t.AncestryChanged:Connect(function(_, parent)
+            table.insert(seen, `moved {parent.ClassName} {t:IsDescendantOf(workspace)}`)
+        end)
+        t.Equipped:Connect(function() table.insert(seen, "Equipped") end)
+        h:EquipTool(t)
+        table.insert(seen, "equipped to " .. t.Parent.ClassName)
+        m.Parent = workspace
+        print(table.concat(seen, ", "))
+    "#,
+        &["moved Model false, equipped to Model, moved Workspace true, Equipped"],
+    );
+}

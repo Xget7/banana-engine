@@ -4,18 +4,14 @@
 use super::*;
 use crate::runtime::scheduler::Queue;
 use crate::runtime::signal::{SignalKind, Step};
+use rook_reflection::PropertyId;
 
 /// Fire a signal with already-converted arguments.
 pub(crate) fn fire(lua: &Lua, key: &SignalKey, args: &[LuaValue]) {
-    fire_with(lua, key, || args.to_vec());
     if let SignalKind::Event(event) = &key.kind {
-        crate::api::methods::instances::collections::fire_event_callbacks(
-            lua,
-            key.instance,
-            event,
-            args,
-        );
+        crate::api::methods::instances::collections::note_event(lua, key.instance, event, args);
     }
+    fire_with(lua, key, || args.to_vec());
 }
 
 /// Fire a signal, asking `args` for each handler's arguments.
@@ -70,8 +66,14 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
     let end = with_world(lua, |w| w.dom.journal().end());
     rook_types::count!(JournalReadSignals, end.saturating_sub(start));
     let mut destroyed: Vec<InstanceId> = Vec::new();
-    let has_collections = with_world(lua, |w| !w.collections.states.is_empty());
+    let (has_collections, edited_rule_lists) = with_world(lua, |w| {
+        (
+            !w.collections.states.is_empty(),
+            w.styles.edited_rule_lists(&w.dom, start, end),
+        )
+    });
     for pos in start..end {
+        let quiet = with_world(lua, |w| w.styles.is_quiet(pos));
         let mut moved_focus = None;
         let mut moved = None;
         let mut stopped = Vec::new();
@@ -101,11 +103,15 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
             }
             let starts = crate::api::scripts::started_by(w, change);
             w.starting.extend(&starts);
-            if starts.is_empty() && w.signals.is_empty() {
+            if starts.is_empty() && (quiet || w.signals.is_empty() && !has_collections) {
                 return None;
             }
             Some(crate::runtime::signal::expand(
-                change, &starts, &w.signals, &w.dom,
+                change,
+                &starts,
+                &w.signals,
+                &w.collections,
+                &w.dom,
             ))
         });
         if let Some(id) = moved {
@@ -125,15 +131,11 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
         }
         for step in steps.into_iter().flatten() {
             match step {
-                Step::Fire(firing) => {
-                    if let Some(args) = firing_args(lua, &firing) {
-                        fire(lua, &firing.key, &args);
-                    }
-                }
+                Step::Fire(firing) => fire_firing(lua, &firing),
                 Step::Start(script) => start_script(lua, script),
             }
         }
-        if has_collections {
+        if has_collections && !quiet {
             let change = with_world(lua, |w| w.dom.journal().get(pos).cloned());
             if let Some(change) = change {
                 crate::api::methods::instances::collections::on_change(lua, &change);
@@ -142,6 +144,10 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
         if let Some((id, false)) = moved_focus {
             release_moved(lua, id);
         }
+    }
+    with_world(lua, |w| w.styles.forget_quiet(end));
+    for base in edited_rule_lists {
+        fire(lua, &SignalKey::event(base, "StyleRulesChanged"), &[]);
     }
     let wiring = with_world(lua, |w| {
         let touched = (start..end).any(|pos| {
@@ -174,6 +180,27 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
     let has_collections = with_world(lua, |w| !w.collections.states.is_empty());
     if has_collections && let Err(e) = crate::api::methods::instances::collections::reconcile(lua) {
         with_world(lua, |w| w.push_log(MessageType::Error, e.0));
+    }
+}
+
+pub(crate) fn fire_firing(lua: &Lua, firing: &Firing) {
+    if let Some(args) = firing_args(lua, firing) {
+        fire(lua, &firing.key, &args);
+    }
+}
+
+pub(crate) fn fire_change(lua: &Lua, id: InstanceId, property: PropertyId) {
+    let change = Change::Property { id, property };
+    let steps = with_world(lua, |w| {
+        crate::runtime::signal::expand(&change, &[], &w.signals, &w.collections, &w.dom)
+    });
+    for step in steps {
+        if let Step::Fire(firing) = step {
+            fire_firing(lua, &firing);
+        }
+    }
+    if with_world(lua, |w| !w.collections.states.is_empty()) {
+        crate::api::methods::instances::collections::on_change(lua, &change);
     }
 }
 

@@ -12,7 +12,7 @@ pub(crate) use rook_dom::content_object_id as object_id;
 use rook_dom::{InstanceId, OPAQUE_CONTENT_PREFIX, content_object_id, object_ref};
 use rook_types::Content;
 
-use crate::runtime::ctx::args::{borrow_clone, format_number, number_of, type_name};
+use crate::runtime::ctx::args::{format_number, number_of, type_name};
 use crate::runtime::ctx::with_world;
 use crate::types::enums::enum_item;
 use crate::types::err;
@@ -209,9 +209,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             match &v {
                 LuaValue::Nil => Err(err("Expected Object, got nil.")),
                 LuaValue::UserData(ud) => {
-                    let Some(id) =
-                        borrow_clone::<crate::api::instance::LuaInstance>(ud).map(|i| i.0)
-                    else {
+                    let Some(id) = crate::api::instance::instance_id(ud) else {
                         return Err(wrong("fromObject", "Object", &v));
                     };
                     let editable = with_world(lua, |w| {

@@ -23,7 +23,11 @@ fn velocity_at_position(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     Outcome::ret(lua, vector3_to_lua(rook_types::Vector3(v)))
 }
 
-fn impulse(lua: &Lua, this: InstanceId, value: Impulse) -> ApiResult<Outcome> {
+pub(in crate::api::methods) fn impulse(
+    lua: &Lua,
+    this: InstanceId,
+    value: Impulse,
+) -> ApiResult<Outcome> {
     with_world(lua, |w| {
         let authority = crate::api::methods::characters::ownership::authority(w);
         w.physics.set_authority(&w.dom, authority);

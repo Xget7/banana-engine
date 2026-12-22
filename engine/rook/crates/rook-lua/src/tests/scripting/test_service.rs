@@ -171,8 +171,8 @@ fn test_service_validates_registration_and_filters() {
             "unknown filter false TestService:RunTestsAsync: unknown filter field 'Nope'. Valid fields: Suite, TestId, NamePattern, IncludeTags.",
             "empty suite filter false TestService:RunTestsAsync: filter field 'Suite' must not be empty.",
             "empty tags filter false TestService:RunTestsAsync: filter field 'IncludeTags' must not be empty.",
-            "bad tags filter false Tags must be an array of strings",
-            "bad test id filter false Expected a string",
+            "bad tags filter false TestService:RunTestsAsync: filter field 'IncludeTags' must be an array of strings.",
+            "bad test id filter false TestService:RunTestsAsync: filter field 'TestId' must be a string.",
             "filter not a table false Unable to cast string to Dictionary",
         ],
     );
@@ -238,7 +238,7 @@ fn test_service_times_out_a_yielding_test() {
             "2 passed, 1 failed, 0 skipped (3 total) in Xms",
             "Default/hangs: Test timed out after 0.05 seconds",
             "Fail 1 2",
-            "TimedOut Test timed out after 0.05 seconds",
+            "TimedOut ",
             "Pass Pass",
         ],
     );
@@ -303,8 +303,8 @@ fn test_service_refuses_a_second_run_and_a_reset_during_a_run() {
         "#,
         60,
         &[
-            "false A test run is already in progress",
-            "false Cannot reset the test registry while a test run is in progress",
+            "false TestService:RunTestsAsync request dropped: a test run is already in progress.",
+            "false TestService:ResetTestRegistry cannot be called while a test run is in progress.",
             "1 passed, 0 failed, 0 skipped (1 total) in Xms",
             "Pass 1 0",
             "nil",
@@ -335,7 +335,7 @@ fn test_failure_values_are_converted_for_display() {
         for k in dictionary do table.insert(keys, k) end
         table.sort(keys)
         print(table.concat(keys, ","), dictionary.x, dictionary.y.z)
-        print(failures[3]:GetActual().self)
+        print(failures[3]:GetActual())
         print(failures[4]:GetActual())
         print(failures[5]:GetActual() == workspace, failures[5]:GetExpected() == workspace)
         "#,
@@ -429,12 +429,12 @@ fn test_uncaught_errors_and_skip_reasons_are_reported() {
         60,
         &[
             "1 passed, 4 failed, 3 skipped (8 total) in Xms",
-            "Default/table: An error occurred while running the test",
-            "Default/empty: An error occurred while running the test",
+            "Default/table: Test callback raised a non-string error value; no message could be extracted. Throw a string to report a failure message.",
+            "Default/empty: Test callback raised a non-string error value; no message could be extracted. Throw a string to report a failure message.",
             "Default/number: 42",
             "Default/failed: Values are not equal",
-            "table Fail [An error occurred while running the test] []",
-            "empty Fail [An error occurred while running the test] []",
+            "table Fail [Test callback raised a non-string error value; no message could be extracted. Throw a string to report a failure message.] []",
+            "empty Fail [Test callback raised a non-string error value; no message could be extracted. Throw a string to report a failure message.] []",
             "number Fail [42] []",
             "skips Skipped [] [why]",
             "silent Skipped [] []",
@@ -811,6 +811,123 @@ fn test_case_compares_roblox_data_types_with_the_equality_operator() {
             "Default/different: Values are not equal",
             "equal Pass 8 0 ",
             "different Fail 0 5 ",
+        ],
+    );
+}
+
+#[test]
+fn test_objects_are_objects_and_not_instances() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local suite = ts:RegisterSuite("Kinds")
+        local context
+        local case = suite:RegisterTest("kind", function(test, ctx)
+            context = ctx
+            test:Check(1, 2)
+        end)
+        local result = ts:RunTestsAsync()
+        local one = result:GetTests()[1]
+        for _, object in { suite, case, context, result, one, one:GetFailures()[1] } do
+            print(typeof(object), type(object), object.ClassName, object:IsA("Object"), object:IsA("Instance"))
+        end
+        print(typeof(ts), typeof(workspace), case == ts:ListTests()[1], tostring(case))
+        print(pcall(Instance.new, "TestExecutionContext"))
+        "#,
+        60,
+        &[
+            "0 passed, 1 failed, 0 skipped (1 total) in Xms",
+            "Kinds/kind: Values are not equal",
+            "Object userdata TestSuite true false",
+            "Object userdata TestCase true false",
+            "Object userdata TestExecutionContext true false",
+            "Object userdata TestRunResult true false",
+            "Object userdata TestResult true false",
+            "Object userdata TestFailure true false",
+            "Instance Instance true kind",
+            "false Unable to create an Instance of type \"TestExecutionContext\"",
+        ],
+    );
+}
+
+#[test]
+fn test_skip_takes_any_reason_and_raises_it() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local kept
+        ts:RegisterTest("number", function(_, ctx) kept = ctx ctx:Skip(5) end)
+        ts:RegisterTest("nil", function(_, ctx) ctx:Skip(nil) end)
+        ts:RegisterTest("table", function(_, ctx) ctx:Skip({}) end)
+        ts:RegisterTest("function form", function(_, ctx) ctx.Skip() end)
+        ts:RegisterTest("from thread", function(test, ctx)
+            task.spawn(function() print(pcall(ctx.Skip, ctx, "from a thread")) end)
+            test:Check(1, 1)
+        end)
+        ts:RegisterTest("other context", function(test)
+            print(pcall(kept.Skip, kept, "not mine"))
+            test:Check(1, 1)
+        end)
+        local result = ts:RunTestsAsync()
+        for _, r in result:GetTests() do
+            print(r.TestName, r.Status.Name, r.PassedChecks, `[{r.SkipReason}] [{r.UncaughtError}]`)
+        end
+        print(pcall(kept.Skip, kept, "too late"))
+        "#,
+        60,
+        &[
+            "false Test skipped: from a thread",
+            "false Test skipped: not mine",
+            "1 passed, 1 failed, 4 skipped (6 total) in Xms",
+            "Default/function form: Expected ':' not '.' calling member function Skip",
+            "number Skipped 0 [5] []",
+            "nil Skipped 0 [] []",
+            "table Skipped 0 [{}] []",
+            "function form Fail 0 [] [Expected ':' not '.' calling member function Skip]",
+            "from thread Skipped 1 [from a thread] []",
+            "other context Pass 1 [] []",
+            "false Test skipped: too late",
+        ],
+    );
+}
+
+#[test]
+fn test_checks_need_both_values() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("one value", function(test) test:Check(1) end)
+        ts:RegisterTest("explicit nil", function(test) test:Check(nil, nil) end)
+        for _, r in ts:RunTestsAsync():GetTests() do
+            print(r.Status.Name, r.FailedChecks, r.PassedChecks, r.UncaughtError)
+        end
+        "#,
+        60,
+        &[
+            "1 passed, 1 failed, 0 skipped (2 total) in Xms",
+            "Default/one value: TestCase:Check requires an actualValue and an expectedValue.",
+            "Fail 0 0 TestCase:Check requires an actualValue and an expectedValue.",
+            "Pass 0 1 ",
+        ],
+    );
+}
+
+#[test]
+fn test_failure_values_name_the_type_of_an_instance_key() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local folder = Instance.new("Folder")
+        folder.Name = "Value"
+        ts:RegisterTest("key", function(test) test:Check({ [folder] = 1 }, {}) end)
+        local failure = ts:RunTestsAsync():GetTests()[1]:GetFailures()[1]
+        for key, value in failure:GetActual() do print(typeof(key), key, value) end
+        "#,
+        60,
+        &[
+            "0 passed, 1 failed, 0 skipped (1 total) in Xms",
+            "Default/key: Values are not equal",
+            "string <Instance> (Value) 1",
         ],
     );
 }

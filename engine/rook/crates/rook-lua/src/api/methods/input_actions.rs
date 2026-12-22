@@ -88,6 +88,7 @@ struct Watched {
     action_enabled: PropertyId,
     action_type: PropertyId,
     context_enabled: PropertyId,
+    binding_type: PropertyId,
     binding: ClassId,
 }
 
@@ -99,6 +100,7 @@ static WATCHED: LazyLock<Watched> = LazyLock::new(|| {
         action_enabled: property("InputAction", "Enabled"),
         action_type: property("InputAction", "Type"),
         context_enabled: property("InputContext", "Enabled"),
+        binding_type: property("InputBinding", "Type"),
         binding: class("InputBinding"),
     }
 });
@@ -109,7 +111,7 @@ pub(crate) enum Pending {
         source: InstanceId,
         actions: Vec<InstanceId>,
     },
-    Bound(InstanceId),
+    Reset(Vec<InstanceId>),
 }
 
 pub(crate) fn note_change(w: &World, change: &Change) -> Option<Pending> {
@@ -140,11 +142,31 @@ pub(crate) fn note_change(w: &World, change: &Change) -> Option<Pending> {
             id,
             new_parent: Some(action),
             ..
-        } if active.contains(action)
-            && w.dom.is_a_class(*id, WATCHED.binding)
-            && w.dom.enum_property(*id, "Type") != Some(SCRIPTABLE) =>
-        {
-            Some(Pending::Bound(*action))
+        } if active.contains(action) && w.dom.is_a_class(*id, WATCHED.binding) => {
+            Some(Pending::Reset(vec![*action]))
+        }
+        Change::Property { id, property } if *property == WATCHED.binding_type => {
+            let action = w.dom.parent(*id).filter(|parent| active.contains(parent))?;
+            Some(Pending::Reset(vec![action]))
+        }
+        Change::Reparented {
+            id,
+            old_ancestors,
+            new_ancestors,
+            subtree,
+            ..
+        } => {
+            let left = first_context(w, old_ancestors)?;
+            if first_context(w, new_ancestors) == Some(left) {
+                return None;
+            }
+            let moved: Vec<_> = subtree
+                .iter()
+                .copied()
+                .filter(|action| active.contains(action))
+                .filter(|&action| !has_context_up_to(w, action, *id))
+                .collect();
+            (!moved.is_empty()).then_some(Pending::Reset(moved))
         }
         _ => None,
     }
@@ -153,7 +175,9 @@ pub(crate) fn note_change(w: &World, change: &Change) -> Option<Pending> {
 pub(crate) fn apply(lua: &Lua, pending: Pending) {
     let result = match pending {
         Pending::Retyped(action) => retyped(lua, action),
-        Pending::Bound(action) => reset(lua, action),
+        Pending::Reset(actions) => actions
+            .into_iter()
+            .try_for_each(|action| reset(lua, action)),
         Pending::Disabled { source, actions } => actions.into_iter().try_for_each(|action| {
             if with_world(lua, |w| enabled(w, source)) {
                 return Ok(());
@@ -168,7 +192,7 @@ pub(crate) fn apply(lua: &Lua, pending: Pending) {
 
 fn reset(lua: &Lua, action: InstanceId) -> ApiResult<()> {
     let default = with_world(lua, |w| {
-        (w.input.active_actions.contains(&action) && !w.dom.is_destroyed(action))
+        (w.input.active_actions.contains(&action) && w.dom.contains(action))
             .then(|| zero_state(action_type(w, action)))
     });
     default.map_or(Ok(()), |state| apply_state(lua, action, &state))
@@ -184,34 +208,44 @@ fn retyped(lua: &Lua, action: InstanceId) -> ApiResult<()> {
     Ok(())
 }
 
-fn state_from_lua(lua: &Lua, a: &Args, action_type: u32) -> ApiResult<Value> {
+fn state_from_lua(a: &Args, action_type: u32, caller: &str) -> ApiResult<Value> {
     let v = a.get(0);
     if v.is_nil() {
         return Err(a.missing(0));
     }
-    Ok(match action_type {
-        BOOL => match v {
-            LuaValue::Boolean(b) => Value::Bool(*b),
-            _ => return Err(a.wrong(0, "boolean")),
-        },
-        DIRECTION_1D => match v {
-            LuaValue::Integer(n) => Value::Float32(*n as f32),
-            LuaValue::Number(n) => Value::Float32(*n as f32),
-            _ => return Err(a.wrong(0, "number")),
-        },
-        DIRECTION_2D | VIEWPORT_POSITION => {
-            let v2 = a.userdata::<LVector2>(0, "Vector2")?.0;
-            Value::Vector2(Vector2::new(v2.x(), v2.y()))
-        }
-        DIRECTION_3D => match v {
-            LuaValue::Vector(vector) => Value::Vector3(from_lua_vector(*vector)),
-            _ => return Err(a.wrong(0, "Vector3")),
-        },
-        _ => {
-            let _ = lua;
-            return Err(ScriptError("InputAction has an invalid Type".into()));
-        }
+    let (kind, expected, state) = match action_type {
+        BOOL => ("Bool", "bool", v.as_boolean().map(Value::Bool)),
+        DIRECTION_1D => ("Direction1D", "number", number(v)),
+        DIRECTION_2D => ("Direction2D", "Vector2", vector2(v)),
+        VIEWPORT_POSITION => ("ViewportPosition", "Vector2", vector2(v)),
+        DIRECTION_3D => ("Direction3D", "Vector3", vector3(v)),
+        _ => return Err(ScriptError("InputAction has an invalid Type".into())),
+    };
+    state.ok_or_else(|| {
+        ScriptError(format!(
+            "{caller}:Fire() on InputActionType.{kind} should be called with a {expected} state"
+        ))
     })
+}
+
+fn number(v: &LuaValue) -> Option<Value> {
+    match v {
+        LuaValue::Integer(n) => Some(Value::Float32(*n as f32)),
+        LuaValue::Number(n) => Some(Value::Float32(*n as f32)),
+        _ => None,
+    }
+}
+
+fn vector2(v: &LuaValue) -> Option<Value> {
+    let v = v.as_userdata()?.borrow::<LVector2>().ok()?.0;
+    Some(Value::Vector2(Vector2::new(v.x(), v.y())))
+}
+
+fn vector3(v: &LuaValue) -> Option<Value> {
+    match v {
+        LuaValue::Vector(vector) => Some(Value::Vector3(from_lua_vector(*vector))),
+        _ => None,
+    }
 }
 
 fn state_lua(lua: &Lua, value: &Value) -> ApiResult<LuaValue> {
@@ -234,6 +268,27 @@ fn enabled(w: &World, id: InstanceId) -> bool {
 fn context(w: &World, action: InstanceId) -> Option<InstanceId> {
     std::iter::successors(w.dom.parent(action), |&node| w.dom.parent(node))
         .find(|&node| w.dom.class_name(node) == "InputContext")
+}
+
+fn first_context(w: &World, nodes: &[InstanceId]) -> Option<InstanceId> {
+    nodes
+        .iter()
+        .copied()
+        .find(|&node| w.dom.class_name(node) == "InputContext")
+}
+
+fn has_context_up_to(w: &World, action: InstanceId, top: InstanceId) -> bool {
+    let mut node = action;
+    while node != top {
+        let Some(parent) = w.dom.parent(node) else {
+            return false;
+        };
+        if w.dom.class_name(parent) == "InputContext" {
+            return true;
+        }
+        node = parent;
+    }
+    false
 }
 
 /// Apply `state` to `action` and fire its signals; the caller has checked
@@ -289,7 +344,7 @@ fn fire_action(lua: &Lua, action: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if !has_context {
         return Outcome::ret(lua, ());
     }
-    let state = state_from_lua(lua, a, kind)?;
+    let state = state_from_lua(a, kind, "Action")?;
     let allowed = with_world(lua, |w| check_action_receives(w, action));
     if allowed {
         apply_state(lua, action, &state)?;
@@ -319,12 +374,7 @@ fn fire_binding(lua: &Lua, binding: InstanceId, a: &Args) -> ApiResult<Outcome> 
     let (Some(action), Some(kind)) = (action, kind) else {
         return Outcome::ret(lua, ());
     };
-    if kind == BOOL && !matches!(a.get(0), LuaValue::Nil | LuaValue::Boolean(_)) {
-        return Err(ScriptError(
-            "InputBinding:Fire() on InputActionType.Bool should be called with a bool state".into(),
-        ));
-    }
-    let state = state_from_lua(lua, a, kind)?;
+    let state = state_from_lua(a, kind, "InputBinding")?;
     let allowed = with_world(lua, |w| check_action_receives(w, action));
     if allowed {
         apply_state(lua, action, &state)?;

@@ -974,7 +974,7 @@ fn avatar_collision_rules_validate_before_mutation_and_restore_flags() {
             "true false true false false false",
             "false true true true true",
             "nil true nil",
-            "nil true false true",
+            "nil false true true",
             "false",
             "nil",
         ],

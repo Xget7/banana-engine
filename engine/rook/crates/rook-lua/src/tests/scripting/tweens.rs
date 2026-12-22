@@ -1361,12 +1361,12 @@ fn property_descriptors_agree_with_writes_and_change_nothing() {
                 class.name
             );
             if !refusal.contains("lacking capability") {
-                assert_eq!(
-                    fixed == Some(true),
-                    refusal.contains("Property is read only"),
-                    "{}.{name}: {refusal}",
-                    class.name
-                );
+                let read_only = refusal.contains("Property is read only");
+                let agrees = match fixed {
+                    Some(true) => read_only || refusal.contains(" expected, got "),
+                    _ => !read_only,
+                };
+                assert!(agrees, "{}.{name}: {refusal}", class.name);
             }
             described += usize::from(kind.is_some());
             read_only += usize::from(fixed == Some(true));

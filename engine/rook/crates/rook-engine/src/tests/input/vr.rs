@@ -1,6 +1,6 @@
 use crate::tests::*;
 
-/// VRService touchpad modes default to Touch, SetTouchpadMode stores them
+/// VRService touchpad modes default to VirtualThumbstick, SetTouchpadMode stores them
 /// and fires TouchpadModeChanged only on a real change, navigation requests
 /// fire NavigationRequested with the CFrame and UserCFrame, recentering does
 /// nothing, and invalid enum/CFrame arguments fail. Server and client
@@ -36,8 +36,8 @@ fn vr_service_touchpads_navigation_and_recentering() {
         vr.TouchpadModeChanged:Connect(function(pad, mode)
             print("mode changed", pad.Name, mode.Name)
         end)
-        vr:SetTouchpadMode(Enum.VRTouchpad.Left, Enum.VRTouchpadMode.VirtualThumbstick)
-        vr:SetTouchpadMode(Enum.VRTouchpad.Left, Enum.VRTouchpadMode.VirtualThumbstick)
+        vr:SetTouchpadMode(Enum.VRTouchpad.Left, Enum.VRTouchpadMode.ABXY)
+        vr:SetTouchpadMode(Enum.VRTouchpad.Left, Enum.VRTouchpadMode.ABXY)
         print("left", vr:GetTouchpadMode(Enum.VRTouchpad.Left).Name,
             vr:GetTouchpadMode(Enum.VRTouchpad.Right).Name)
         local ok, err = pcall(function()
@@ -80,7 +80,7 @@ fn vr_service_touchpads_navigation_and_recentering() {
     assert_eq!(
         lines(session.server()),
         [
-            "server modes Touch Touch",
+            "server modes VirtualThumbstick VirtualThumbstick",
             "server set ABXY",
             "server recentered",
         ]
@@ -88,9 +88,9 @@ fn vr_service_touchpads_navigation_and_recentering() {
     assert_eq!(
         lines(session.client(index).unwrap()),
         [
-            "modes Touch Touch",
-            "mode changed Left VirtualThumbstick",
-            "left VirtualThumbstick Touch",
+            "modes VirtualThumbstick VirtualThumbstick",
+            "mode changed Left ABXY",
+            "left ABXY VirtualThumbstick",
             "bad mode false Unable to cast KeyCode to VRTouchpadMode",
             "bad pad false Unable to cast KeyCode to VRTouchpad",
             "missing mode false Argument 2 missing or nil",

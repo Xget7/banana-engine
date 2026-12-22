@@ -210,17 +210,18 @@ fn a_controller_turns_to_the_facing_direction_at_its_turn_speed() {
         local left = { FacingDirection = V(-5, 0, 0) }
         local plain = rig("GroundController", { manager = left })
         local half = rig("GroundController", { manager = left, controller = { TurnSpeedFactor = 0.5 } })
-        local air = rig("AirController", { manager = left, floats = true, floor = false })
+        local air = rig("AirController", { manager = left, floats = true, floor = false, controller = { MaintainAngularMomentum = false } })
+        local momentum = rig("AirController", { manager = left, floats = true, floor = false })
         local weak = rig("AirController", { manager = left, floats = true, floor = false, controller = { TurnMaxTorque = 0 } })
         local swim = rig("SwimController", { manager = left, floats = true, floor = false })
         task.wait(0.4)
         print(math.abs(heading(plain) - 45) <= 5, math.abs(heading(half) - 25) <= 5, math.abs(heading(air) - 45) <= 5, heading(weak), math.abs(heading(swim) - 45) <= 5)
         task.wait(1.5)
-        print(heading(plain), heading(half), heading(air), heading(weak), heading(swim))
+        print(heading(plain), heading(half), heading(air), heading(weak), heading(swim), heading(momentum))
     "##;
     assert_eq!(
         rigged(source, 2.5),
-        ["true true true 0 true", "90 90 90 0 90"]
+        ["true true true 0 true", "90 90 90 0 90 0"]
     );
 }
 
@@ -237,6 +238,7 @@ fn an_air_controller_moves_with_limited_force() {
         local stops = air({ MoveMaxForce = 40, MaintainLinearMomentum = false })
         local spins = air({}, { FacingDirection = Vector3.zero })
         local settles = air({ MaintainAngularMomentum = false }, { FacingDirection = Vector3.zero })
+        local aside = air({ TurnMaxTorque = 1e5 }, { FacingDirection = V(-1, 0, 0) })
         keeps.root.AssemblyLinearVelocity = V(10, 0, 0)
         stops.root.AssemblyLinearVelocity = V(10, 0, 0)
         spins.root.AssemblyAngularVelocity = V(0, 3, 0)
@@ -245,9 +247,25 @@ fn an_air_controller_moves_with_limited_force() {
         print(speed(pushed), near(up.root.AssemblyLinearVelocity.Y, 1), falling.root.AssemblyLinearVelocity.Y < -80)
         print(speed(keeps), speed(stops), near(spins.root.AssemblyAngularVelocity.Y, 0.5), near(settles.root.AssemblyAngularVelocity.Y, 0.5))
         task.wait(1)
-        print(speed(pushed), speed(stops), pushed.controller.Active)
+        print(speed(pushed), speed(stops), pushed.controller.Active, heading(aside))
     "##;
-    assert_eq!(rigged(source, 2.0), ["5 0 true", "10 5 3 0", "10 0 true"]);
+    assert_eq!(rigged(source, 2.0), ["5 0 true", "10 5 3 0", "10 0 true 0"]);
+}
+
+#[test]
+fn a_body_held_up_by_a_force_holds_the_velocity_asked() {
+    let source = r##"
+        local swimmer = rig("SwimController", { floats = true, floor = false, manager = right })
+        local part = make("Part", workspace, { Size = V(2, 2, 2), Position = V(30, 120, 0) })
+        local hook = make("Attachment", part)
+        make("VectorForce", part, { Attachment0 = hook, RelativeTo = Enum.ActuatorRelativeTo.World, ApplyAtCenterOfMass = true, Force = V(0, part:GetMass() * workspace.Gravity, 0) })
+        make("LinearVelocity", part, { Attachment0 = hook, MaxForce = 1e5, RelativeTo = Enum.ActuatorRelativeTo.World, VectorVelocity = V(6, 0, 2) })
+        task.wait(0.1)
+        print(speed(swimmer))
+        task.wait(0.4)
+        print(speed(swimmer), near(swimmer.root.AssemblyLinearVelocity.Y, 1), near(part.AssemblyLinearVelocity.Y, 0.5))
+    "##;
+    assert_eq!(rigged(source, 1.0), ["10", "10 0 0"]);
 }
 
 #[test]
@@ -282,13 +300,15 @@ fn a_climb_controller_moves_along_what_its_sensor_finds() {
             return r
         end
         local rows = {
-            { "up", climber({ manager = { MovingDirection = V(0, 1, 0) } }) },
+            { "toward", climber({ manager = { MovingDirection = V(0, 0, -1) } }) },
             { "still", climber({}) },
-            { "half", climber({ manager = { MovingDirection = V(0, -1, 0) }, controller = { MoveSpeedFactor = 0.5 } }) },
+            { "half", climber({ manager = { MovingDirection = V(0, 0, -1) }, controller = { MoveSpeedFactor = 0.5 } }) },
             { "weak", climber({ controller = { MoveMaxForce = 0 } }) },
             { "blind", climber({ blind = true }) },
             { "nothing", climber({ wall = false }) },
             { "plain", climber({ wall = "Part" }) },
+            { "up", climber({ manager = { MovingDirection = V(0, 1, 0) } }) },
+            { "down", climber({ manager = { MovingDirection = V(0, -1, 0) } }) },
         }
         rows[2][2].root.CFrame *= CFrame.Angles(0, math.rad(20), 0)
         task.wait(0.5)
@@ -303,13 +323,15 @@ fn a_climb_controller_moves_along_what_its_sensor_finds() {
     assert_eq!(
         rigged(source, 1.0),
         [
-            "up 10 true 0",
+            "toward 10 true 0",
             "still 0 true 0",
-            "half -5 true 0",
+            "half 5 true 0",
             "weak falls true 0",
             "blind falls false 0",
             "nothing falls false 0",
             "plain falls false 0",
+            "up 0 true 0",
+            "down 0 true 0",
             "true 0 0 1 Plastic",
         ]
     );
@@ -466,7 +488,7 @@ fn a_manager_keeps_unit_directions() {
         [
             "0.6000000000000001 0 0.8 0 0 1",
             "0 0 1",
-            "3, 0, 0",
+            "1, 0, 0",
             "6 5",
             "0 0"
         ]

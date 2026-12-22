@@ -14,7 +14,7 @@ const HOP_HEADROOM: f32 = 7.0;
 const HOP_WEIGHT: f32 = 4.0;
 const CLIMB_WEIGHT: f32 = 2.75;
 const LEAST_MOUNT: i32 = 2;
-const SEAM_DROP: i32 = 2;
+pub(super) const SEAM_STEP: i32 = 2;
 const EDGE_INSET: f32 = 0.5;
 const ON_MESH: f32 = 1e-3;
 
@@ -55,7 +55,7 @@ enum Key {
 #[derive(Clone, Copy, Debug)]
 enum Via {
     Portal(Link),
-    Drop(Link),
+    Stride(Link),
     TakeOff,
     Land,
 }
@@ -71,13 +71,13 @@ struct Network {
     storeys: Vec<Storey>,
     leaps: Vec<Leap>,
     exits: FxHashMap<Place, Vec<(usize, bool)>>,
-    drops: FxHashMap<Place, Vec<(Place, Link)>>,
+    strides: FxHashMap<Place, Vec<(Place, Link)>>,
 }
 
-impl From<&Hit> for Place {
-    fn from(hit: &Hit) -> Self {
+impl From<&(usize, Hit)> for Place {
+    fn from(&(storey, ref hit): &(usize, Hit)) -> Self {
         Self {
-            storey: 0,
+            storey,
             polygon: hit.polygon,
         }
     }
@@ -215,13 +215,16 @@ impl Scene {
 
     fn climb(&self, blocks: &[Block], low: i32, cell: IVec2, high: &Storey, over: IVec2) -> bool {
         let along = (over - cell).perp();
-        [over, over + along, over - along]
-            .into_iter()
-            .all(|cell| high.level.walkable(cell))
-            && blocks
-                .iter()
-                .filter(|block| block.covers(cell) && block.top > low)
-                .all(|block| (block.bottom - high.level.top) as f32 >= self.height)
+        [over, over + along, over - along].into_iter().all(|cell| {
+            high.level.walkable(cell)
+                && blocks
+                    .iter()
+                    .filter(|block| block.covers(cell) && block.top > high.level.top)
+                    .all(|block| self.overhead(block, high.level.top))
+        }) && blocks
+            .iter()
+            .filter(|block| block.covers(cell) && block.top > low)
+            .all(|block| (block.bottom - high.level.top) as f32 >= self.height)
     }
 
     fn storeys(
@@ -316,10 +319,9 @@ impl Scene {
             let sheltered = |(index, cell): (usize, IVec2), ahead: IVec2| {
                 let level = &found[index].0.level;
                 !level.walls.get(cell + ahead)
-                    && blocks.iter().any(|block| {
-                        (block.covers(cell) || block.covers(cell + ahead))
-                            && self.overhead(block, level.top)
-                    })
+                    && blocks
+                        .iter()
+                        .any(|block| block.covers(cell + ahead) && self.overhead(block, level.top))
             };
             let shut = [
                 !mount && step.min_element() < 0 && sheltered(from, step),
@@ -363,7 +365,8 @@ impl Scene {
         &self,
         first: Storey,
         reached: Grid<bool>,
-        ends: [Hit; 2],
+        start: Hit,
+        finish: (Vec3, i32),
         body: Body,
     ) -> Attempt {
         let blocks = self.nearby(first.level.floor.window);
@@ -376,7 +379,24 @@ impl Scene {
         {
             return Attempt::Unsupported;
         }
-        let leaps = self.leaps(&blocks, &found);
+        let Some(goal) = found
+            .iter()
+            .position(|(storey, _)| storey.level.top == finish.1)
+        else {
+            return Attempt::Blocked;
+        };
+        let Some(last) = found[goal].0.nearest(finish.0, self.height) else {
+            return Attempt::Unsupported;
+        };
+        if goal == 0 && start.point.distance_squared(last.point) < 1e-8 {
+            return Attempt::Unsupported;
+        }
+        let leaps = if body.jumps {
+            self.leaps(&blocks, &found)
+        } else {
+            Vec::new()
+        };
+        let ends = [(0, start), (goal, last)];
         let storeys: Vec<Storey> = found.into_iter().map(|(storey, _)| storey).collect();
         let network = Network::new(storeys, leaps);
         let Some(route) = network.route(&ends, body) else {
@@ -440,10 +460,10 @@ impl Network {
                 exits.entry(place).or_default().push((index, back));
             }
         }
-        let mut drops = FxHashMap::<Place, Vec<(Place, Link)>>::default();
+        let mut strides = FxHashMap::<Place, Vec<(Place, Link)>>::default();
         for (high, upper) in storeys.iter().enumerate() {
             for (low, lower) in storeys.iter().enumerate() {
-                if upper.level.top - lower.level.top != SEAM_DROP {
+                if (upper.level.top - lower.level.top).abs() != SEAM_STEP {
                     continue;
                 }
                 for from in 0..upper.polygons.len() {
@@ -452,7 +472,7 @@ impl Network {
                             continue;
                         };
                         let place = |storey, polygon| Place { storey, polygon };
-                        drops
+                        strides
                             .entry(place(high, from))
                             .or_default()
                             .push((place(low, to), link));
@@ -464,7 +484,7 @@ impl Network {
             storeys,
             leaps,
             exits,
-            drops,
+            strides,
         }
     }
 
@@ -526,21 +546,23 @@ impl Network {
                 walk(to, *link, Via::Portal(*link));
             }
         }
-        for &(to, link) in self.drops.get(&place).into_iter().flatten() {
+        for &(to, link) in self.strides.get(&place).into_iter().flatten() {
             if self.storeys[to.storey].polygons[to.polygon].admits(body.height) {
-                walk(to, link, Via::Drop(link));
+                walk(to, link, Via::Stride(link));
             }
         }
         steps
     }
 
-    fn route(&self, [start, finish]: &[Hit; 2], body: Body) -> Option<Vec<(Via, Key)>> {
-        let ground = self.storeys.first()?.level.top as f32;
-        let raised = |hit: &Hit| Vec3::new(hit.point.x, ground, hit.point.y);
-        let (first, last) = (Place::from(start), Place::from(finish));
+    fn route(&self, ends: &[(usize, Hit); 2], body: Body) -> Option<Vec<(Via, Key)>> {
+        let [first, last] = ends.each_ref().map(Place::from);
+        let raised = |(storey, hit): &(usize, Hit)| {
+            let top = self.storeys[*storey].level.top as f32;
+            Vec3::new(hit.point.x, top, hit.point.y)
+        };
         corridor::cheapest(
-            (Key::Polygon(first, 0), raised(start)),
-            raised(finish),
+            (Key::Polygon(first, 0), raised(&ends[0])),
+            raised(&ends[1]),
             body.least(),
             |key| match key {
                 Key::Polygon(place, _) if place == last => {
@@ -552,11 +574,16 @@ impl Network {
         )
     }
 
-    fn legs(&self, route: Vec<(Via, Key)>, ends: &[Hit; 2], body: Body) -> Option<Vec<Leg>> {
-        let ends = ends.each_ref().map(|hit| {
-            let at = flat(hit.point);
+    fn legs(
+        &self,
+        route: Vec<(Via, Key)>,
+        ends: &[(usize, Hit); 2],
+        body: Body,
+    ) -> Option<Vec<Leg>> {
+        let ends = ends.each_ref().map(|end| {
+            let at = flat(end.1.point);
             Stop {
-                place: Place::from(hit),
+                place: Place::from(end),
                 at,
                 shown: at,
                 facing: at,
@@ -565,12 +592,12 @@ impl Network {
         let mut legs = Vec::new();
         let mut from = ends[0];
         let mut portals = Vec::new();
-        let mut falls = false;
+        let mut strode = false;
         for (via, key) in route {
             match (via, key) {
                 (Via::Portal(link), _) => portals.push(Portal::from(&link)),
-                (Via::Drop(link), _) => {
-                    falls = true;
+                (Via::Stride(link), _) => {
+                    strode = true;
                     portals.push(Portal::from(&link));
                 }
                 (Via::TakeOff, Key::Leap(index, back)) => {
@@ -583,15 +610,15 @@ impl Network {
                         facing,
                     };
                     let to = stop(leap.end(back), leap.takeoff(back, body.radius));
-                    legs.push(self.leg(from, to, &portals, falls, body)?);
+                    legs.push(self.leg(from, to, &portals, strode, body)?);
                     portals.clear();
-                    falls = false;
+                    strode = false;
                     from = stop(leap.end(!back), leap.landing(back, body.radius));
                 }
                 _ => {}
             }
         }
-        legs.push(self.leg(from, ends[1], &portals, falls, body)?);
+        legs.push(self.leg(from, ends[1], &portals, strode, body)?);
         Some(legs)
     }
 
@@ -600,7 +627,7 @@ impl Network {
         from: Stop,
         to: Stop,
         portals: &[Portal],
-        falls: bool,
+        strode: bool,
         body: Body,
     ) -> Option<Leg> {
         let storey = &self.storeys[from.place.storey];
@@ -609,7 +636,7 @@ impl Network {
             polygon: stop.place.polygon,
         });
         let shown = [from.shown, to.shown];
-        let corners = if falls {
+        let corners = if strode {
             let straight = corridor::corners(start, finish, portals);
             (straight.len() == 2).then(|| shown.map(DVec2::as_vec2).to_vec())?
         } else {

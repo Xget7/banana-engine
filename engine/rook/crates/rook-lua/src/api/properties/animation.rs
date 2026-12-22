@@ -13,9 +13,10 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     Some(match name {
         "Animation" => Value::Ref(Some(track.animation.to_ref())),
         "IsPlaying" => Value::Bool(track.playing),
-        // Inference: 0 until the clip has loaded, as scripts that wait
-        // for a nonzero Length expect.
-        "Length" => Value::Float32(clip.map_or(0.0, |c| c.length) as f32),
+        "Length" => {
+            let ready = clip.filter(|_| track.stepped || w.is_client);
+            Value::Float32(ready.map_or(0.0, |c| c.length) as f32)
+        }
         "Looped" => Value::Bool(track.looped(clip)),
         "Priority" => Value::Enum(track.priority(clip)),
         "Speed" => Value::Float32(track.speed as f32),

@@ -8,6 +8,7 @@ mod motor6d;
 mod movers;
 mod part_operation;
 mod sensors;
+mod transforms;
 
 /// Writing a NaN or infinite number into a part's pose, size or velocity
 /// (a 2017-era disaster script does) leaves the part where Studio 0.744
@@ -732,5 +733,53 @@ fn part_pairs_resolve_the_nearest_world_root_before_group_filtering() {
             "false",
             "true",
         ],
+    );
+}
+
+#[test]
+fn parts_of_one_assembly_and_universal_joints_cannot_collide() {
+    expect(
+        r#"
+        local function pair(class)
+            local a = Instance.new("Part")
+            local b = Instance.new("Part")
+            a.Parent, b.Parent = workspace, workspace
+            local joint = Instance.new(class)
+            if joint:IsA("Constraint") then
+                local a0, a1 = Instance.new("Attachment", a), Instance.new("Attachment", b)
+                joint.Attachment0, joint.Attachment1 = a0, a1
+            else
+                joint.Part0, joint.Part1 = a, b
+            end
+            joint.Parent = a
+            print(class, a:CanCollideWith(b), b:CanCollideWith(a))
+        end
+        for _, class in {"WeldConstraint", "RigidConstraint", "UniversalConstraint", "RodConstraint"} do
+            pair(class)
+        end
+        "#,
+        1,
+        &[
+            "WeldConstraint false false",
+            "RigidConstraint false false",
+            "UniversalConstraint false false",
+            "RodConstraint true true",
+        ],
+    );
+}
+
+#[test]
+fn a_joint_frame_with_an_infinite_position_is_stored_as_identity() {
+    expect(
+        r#"
+        for _, class in {"Weld", "Motor6D"} do
+            local joint = Instance.new(class)
+            joint.C0 = CFrame.new(0, math.huge, 0)
+            joint.C1 = CFrame.new(math.huge, 0, 0)
+            print(joint.C0.Position, joint.C1.Position)
+        end
+        "#,
+        1,
+        &["0, 0, 0 0, 0, 0", "0, 0, 0 0, 0, 0"],
     );
 }

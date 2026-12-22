@@ -4,6 +4,8 @@
 //! events, then children named `Key`. Unknown keys raise
 //! `Key is not a valid member of Class "Full.Name"`.
 
+use std::sync::LazyLock;
+
 use crate::runtime::signal::SignalKind;
 use mlua::{AnyUserData, Function, Lua, MultiValue, UserData, UserDataFields, Value as LuaValue};
 use rook_dom::InstanceId;
@@ -34,8 +36,8 @@ use lookup::*;
 pub(crate) use access::{describe_property, read_property, reset_target, write_property};
 pub(crate) use key::key_of;
 pub(crate) use lookup::{
-    Identity, Member, MemberTable, find_member, get_member, readable_property,
-    set_runtime_property, settle_joints, settle_joints_within, style_property,
+    Identity, Member, MemberTable, check_property_capability, find_member, get_member,
+    readable_property, set_runtime_property, settle_joints, settle_joints_within, style_property,
 };
 
 /// A script's handle to an instance. There is one userdata per instance,
@@ -45,17 +47,47 @@ pub(crate) struct LuaInstance(pub InstanceId);
 
 impl UserData for LuaInstance {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
-        f.add_meta_field("__type", "Instance");
-        f.add_meta_field_with("__index", |lua| {
-            lua.named_registry_value::<Function>("rook.instance.index")
-        });
-        f.add_meta_field_with("__newindex", |lua| {
-            lua.named_registry_value::<Function>("rook.instance.newindex")
-        });
-        f.add_meta_field_with("__tostring", |lua| {
-            lua.named_registry_value::<Function>("rook.instance.tostring")
-        });
+        add_member_access(f, "Instance");
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LuaObject(InstanceId);
+
+impl UserData for LuaObject {
+    fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
+        add_member_access(f, "Object");
+    }
+}
+
+fn add_member_access<T, F: UserDataFields<T>>(f: &mut F, type_name: &'static str) {
+    f.add_meta_field("__type", type_name);
+    f.add_meta_field_with("__index", |lua| {
+        lua.named_registry_value::<Function>("rook.instance.index")
+    });
+    f.add_meta_field_with("__newindex", |lua| {
+        lua.named_registry_value::<Function>("rook.instance.newindex")
+    });
+    f.add_meta_field_with("__tostring", |lua| {
+        lua.named_registry_value::<Function>("rook.instance.tostring")
+    });
+}
+
+pub(crate) fn instance_id(ud: &AnyUserData) -> Option<InstanceId> {
+    if let Ok(instance) = ud.borrow::<LuaInstance>() {
+        return Some(instance.0);
+    }
+    ud.borrow::<LuaObject>().ok().map(|object| object.0)
+}
+
+pub(crate) fn borrowed_id(ud: &AnyUserData) -> mlua::Result<InstanceId> {
+    instance_id(ud).ok_or(mlua::Error::UserDataTypeMismatch)
+}
+
+fn is_instance(class: ClassId) -> bool {
+    static INSTANCE: LazyLock<Option<ClassId>> =
+        LazyLock::new(|| database().class_by_name("Instance").map(|class| class.id));
+    INSTANCE.is_none_or(|instance| database().is_a(class, instance))
 }
 
 /// The userdata for `id`, created on first use.
@@ -65,12 +97,16 @@ pub(crate) fn push_instance(lua: &Lua, id: InstanceId) -> mlua::Result<AnyUserDa
     if let LuaValue::UserData(u) = c.instances.raw_get::<LuaValue>(key)? {
         return Ok(u);
     }
-    let ud = lua.create_userdata(LuaInstance(id))?;
-    c.instances.raw_set(key, ud.clone())?;
-    c.instance_keys.raw_set(ud.clone(), key)?;
     let class = with_world(lua, |w| {
         w.dom.get(id).map(|i| (i.class, i.unknown_class.is_none()))
     });
+    let ud = if class.is_none_or(|(class, _)| is_instance(class)) {
+        lua.create_userdata(LuaInstance(id))?
+    } else {
+        lua.create_userdata(LuaObject(id))?
+    };
+    c.instances.raw_set(key, ud.clone())?;
+    c.instance_keys.raw_set(ud.clone(), key)?;
     if let Some(class) = class {
         let cache = c.class_method_caches.borrow().get(&class).cloned();
         let cache = match cache {
@@ -164,7 +200,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_named_registry_value("rook.instance.newindex", set)?;
 
     let tostring = lua.create_function(|lua, ud: AnyUserData| {
-        let id = ud.borrow::<LuaInstance>()?.0;
+        let id = borrowed_id(&ud)?;
         Ok(with_world(lua, |w| w.dom.name(id).to_owned()))
     })?;
     lua.set_named_registry_value("rook.instance.tostring", tostring)?;
@@ -231,7 +267,7 @@ fn builtins_env(lua: &Lua, names: &[&str]) -> mlua::Result<mlua::Table> {
 /// The instance and key of an `__index`/`__newindex` call.
 fn this_and_key(lua: &Lua, args: &MultiValue) -> ApiResult<(InstanceId, String)> {
     let id = match args.front() {
-        Some(LuaValue::UserData(u)) => u.borrow::<LuaInstance>().map(|i| i.0).ok(),
+        Some(LuaValue::UserData(u)) => instance_id(u),
         _ => None,
     }
     .ok_or_else(|| ScriptError("invalid instance".into()))?;

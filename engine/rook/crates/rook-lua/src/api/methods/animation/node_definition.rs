@@ -91,21 +91,37 @@ fn write_pins(dom: &mut Dom, id: InstanceId, pins: &[String]) -> Result<(), DomE
 
 pub(crate) fn set_node_type(dom: &mut Dom, id: InstanceId, node_type: u32) -> Result<(), DomError> {
     let before = dom.enum_property(id, "NodeType");
+    let kept = dom.enum_item_property(id, "NodeType") == Some("InvalidNode")
+        && !read_pins(dom, id).is_empty();
     dom.set_property_by_name(id, "NodeType", Value::Enum(node_type))?;
-    if before == Some(node_type) || keeps_pins(dom, id) {
+    if before == Some(node_type) || kept {
         return Ok(());
     }
-    write_pins(dom, id, &[])
+    write_pins(dom, id, &default_pins(dom, id))
 }
 
-fn keeps_pins(dom: &Dom, id: InstanceId) -> bool {
-    dom.enum_item_property(id, "NodeType") == Some("ClipNode")
+fn default_pins(dom: &Dom, id: InstanceId) -> Vec<String> {
+    let names: &[&str] = match dom.enum_item_property(id, "NodeType") {
+        Some("AddNode") => &["Base", "Additive"],
+        Some("OverNode") => &["Base", "Over"],
+        Some("GraphOutput" | "MaskNode" | "SpeedNode") => &["Pose"],
+        Some("SubtractNode") => &["A", "B"],
+        Some("OneShotNode") => &["Base", "OneShot"],
+        Some("CompositeNode") => &["Base"],
+        _ => &[],
+    };
+    names.iter().map(|&name| name.to_owned()).collect()
 }
 
 pub(crate) fn resets_pins(dom: &Dom, id: InstanceId, property: PropertyId) -> bool {
     dom.class_name(id) == "AnimationNodeDefinition"
         && dom.database().property(property).name == "NodeType"
-        && !keeps_pins(dom, id)
+        && read_pins(dom, id) == default_pins(dom, id)
+}
+
+pub(crate) fn holds_pins(dom: &Dom, id: InstanceId, property: PropertyId) -> bool {
+    dom.class_name(id) == "AnimationNodeDefinition"
+        && dom.database().property(property).name == PINS_PROPERTY
 }
 
 fn pin_arg(a: &Args, i: usize) -> ApiResult<String> {
@@ -334,9 +350,40 @@ mod tests {
             [
                 "ClipNode NodeType:ClipNode:1 signal:ClipNode:1",
                 "ClipNode ",
-                "SequenceNode NodeType:SequenceNode:0 signal:SequenceNode:0 pins:SequenceNode:0",
+                "SequenceNode pins:SequenceNode:0 NodeType:SequenceNode:0 signal:SequenceNode:0",
                 "SequenceNode ",
-                "SelectNode NodeType:SelectNode:0 signal:SelectNode:0 pins:SelectNode:0",
+                "SelectNode pins:SelectNode:0 NodeType:SelectNode:0 signal:SelectNode:0",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_node_type_brings_its_own_pins_except_over_pins_set_before_any_type() {
+        let out = run(r#"
+            local function pins(node)
+                return "[" .. table.concat(node:GetOrderedInputPinNames(), " ") .. "]"
+            end
+            for _, name in { "AddNode", "SubtractNode", "SpeedNode", "ClipNode" } do
+                local node = Instance.new("AnimationNodeDefinition")
+                node:SetOrderedInputPinNames({ "One", "Two" })
+                node.NodeType = Enum.AnimationNodeType[name]
+                local kept = pins(node)
+                node.NodeType = Enum.AnimationNodeType.OverNode
+                node:SetOrderedInputPinNames({ "One", "Two" })
+                node.NodeType = Enum.AnimationNodeType[name]
+                local after = pins(node)
+                local fresh = Instance.new("AnimationNodeDefinition")
+                fresh.NodeType = Enum.AnimationNodeType[name]
+                print(name, kept, after, pins(fresh))
+            end
+            "#);
+        assert_eq!(
+            out,
+            [
+                "AddNode [One Two] [Base Additive] [Base Additive]",
+                "SubtractNode [One Two] [A B] [A B]",
+                "SpeedNode [One Two] [Pose] [Pose]",
+                "ClipNode [One Two] [] []",
             ]
         );
     }

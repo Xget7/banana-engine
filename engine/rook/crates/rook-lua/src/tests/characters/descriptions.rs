@@ -340,16 +340,8 @@ fn makeup_description_get_applied_instance_returns_one_shared_head_decal() {
             drawn.Instance[name] = "rbxasset://textures/face.png"
             drawn.Parent = textured
             humanoid:ApplyDescription(textured)
-            local worn = humanoid:FindFirstChildOfClass("HumanoidDescription"):GetChildren()
-            print(name, #worn, worn[1] and worn[1]:GetAppliedInstance()[name])
+            print(name, #humanoid:FindFirstChildOfClass("HumanoidDescription"):GetChildren(), #head:GetChildren())
         end
-        local editable = Instance.new("HumanoidDescription")
-        local pixels = layer(1, 0, "")
-        pixels.Instance.TextureContent = Content.fromObject(game:GetService("AssetService"):CreateEditableImage({Size = Vector2.new(4, 4)}))
-        pixels.Parent = editable
-        humanoid:ApplyDescription(editable)
-        local worn = humanoid:FindFirstChildOfClass("HumanoidDescription"):GetChildren()
-        print("editable", #worn, worn[1] and worn[1]:GetAppliedInstance().TextureContent.SourceType)
         print("orphan", pcall(function() return Instance.new("MakeupDescription"):GetAppliedInstance() end))
         "#,
         0,
@@ -361,9 +353,8 @@ fn makeup_description_get_applied_instance_returns_one_shared_head_decal() {
             "assetOnly Decal true Makeup",
             "empty 0 1",
             "imageless 0 0",
-            "Texture 1 rbxasset://textures/face.png",
-            "ColorMap 1 rbxasset://textures/face.png",
-            "editable 1 Enum.ContentSourceType.Object",
+            "Texture 0 0",
+            "ColorMap 0 0",
             "orphan false MakeupDescription is not parented to a HumanoidDescription. Did you call ApplyDescription()?",
         ],
     );

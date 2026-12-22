@@ -246,9 +246,6 @@ pub struct Physics {
     movers: BTreeMap<InstanceId, Mover>,
     /// Bodies the movers pushed last step.
     forced: Vec<RigidBodyHandle>,
-    /// The world-space force each legacy BodyPosition or BodyVelocity
-    /// applied on its last 240 Hz step.
-    mover_forces: FxHashMap<InstanceId, glam::Vec3>,
     /// Fired rockets, and whether each is within its target's radius.
     rockets: FxHashMap<InstanceId, bool>,
     arrived: FxHashMap<InstanceId, glam::Vec3>,
@@ -361,7 +358,6 @@ impl Physics {
             mover_ids: FxHashSet::default(),
             movers: BTreeMap::new(),
             forced: Vec::new(),
-            mover_forces: FxHashMap::default(),
             rockets: FxHashMap::default(),
             arrived: FxHashMap::default(),
             reached: Vec::new(),
@@ -538,16 +534,6 @@ impl Physics {
     /// what this reports.
     pub fn real_physics_fps(&self) -> f64 {
         self.real_physics_fps
-    }
-
-    /// The force the BodyPosition or BodyVelocity `id` applied on its last
-    /// 240 Hz step, in world coordinates; zero when it was inactive or
-    /// anchored.
-    pub fn mover_last_force(&self, id: InstanceId) -> glam::Vec3 {
-        self.mover_forces
-            .get(&id)
-            .copied()
-            .unwrap_or(glam::Vec3::ZERO)
     }
 
     /// The parts that move with `part` (its assembly's, `part` included):

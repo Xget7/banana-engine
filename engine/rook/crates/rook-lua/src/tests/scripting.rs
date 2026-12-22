@@ -30,6 +30,7 @@ mod object_arguments;
 mod platform_services;
 mod procedural_model;
 mod properties;
+mod property_rules;
 mod reflection;
 mod replicated_first;
 mod run_service;

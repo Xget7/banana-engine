@@ -382,8 +382,8 @@ pub(super) fn get_gain_at(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     )
 }
 
-/// `AudioDeviceInput:GetUserIdAccessList()`: the stored user IDs, in list
-/// order (`docs/behavior/audio/audio-api.md`).
+/// `AudioDeviceInput:GetUserIdAccessList()`: the stored user IDs
+/// (`docs/behavior/audio/audio-api.md`).
 pub(super) fn get_user_id_access_list(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let ids = with_world(lua, |w| audio_api::read_access_list(&w.dom, this));
     Outcome::ret(lua, lua.create_sequence_from(ids)?)
@@ -391,18 +391,18 @@ pub(super) fn get_user_id_access_list(lua: &Lua, this: InstanceId, _: &Args) -> 
 
 /// `AudioDeviceInput:SetUserIdAccessList(userIds)`: stores a list of user
 /// IDs. A missing or non-table argument raises an argument error. Measured:
-/// every entry is accepted, and 1.5 is kept as 2. An entry that isn't a
-/// number is left out (Inference).
+/// 1.5 is kept as 2, and an entry that isn't a number, numeric text
+/// included, is left out.
 pub(super) fn set_user_id_access_list(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let ids = match a.get(0) {
         LuaValue::Nil => return Err(a.missing(0)),
         LuaValue::Table(t) => {
             let mut ids = Vec::new();
             for item in t.clone().sequence_values::<LuaValue>() {
-                if let Some(n) = crate::runtime::ctx::args::number_of(&item?)
-                    && n.is_finite()
-                {
-                    ids.push(n.round() as i64);
+                match item? {
+                    LuaValue::Integer(n) => ids.push(n),
+                    LuaValue::Number(n) if n.is_finite() => ids.push(n.round() as i64),
+                    _ => {}
                 }
             }
             ids

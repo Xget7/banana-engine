@@ -126,7 +126,7 @@ fn collision_rule_trees_apply_every_documented_property() {
             "false",
             "3, 4, 2",
             "nil true false true",
-            "false Invalid or unsupported AvatarCollisionRules.HitboxSize",
+            "true",
             "true",
         ],
     );
@@ -167,7 +167,7 @@ fn a_humanoid_reports_whether_a_collider_does_its_colliding() {
         print(h.UsesAvatarCollider, changes)
         "#,
         &[
-            "false false Unable to assign property UsesAvatarCollider. Property is read only",
+            "false false The current thread cannot write 'UsesAvatarCollider' (lacking capability NotAccessible)",
             "true false",
             "false 2",
         ],
@@ -292,7 +292,7 @@ fn shrinking_an_accessory_whose_weld_has_no_position_keeps_the_handle_in_the_wor
         local at = big.Handle.Position
         print(at == at, big.Handle.Size.X < 8)
         "#,
-        &["true", "true nil", "true true"],
+        &["false", "true nil", "true true"],
     );
 }
 
@@ -401,6 +401,41 @@ fn invalid_rules_report_every_problem_and_change_nothing() {
             "false Invalid or unsupported AvatarClothingRules.ClothingMode",
             "false AvatarRules category AvatarAccessoryRules cannot have children",
             "true",
+        ],
+    );
+}
+
+#[test]
+fn a_single_collider_silences_the_body_parts_and_a_reset_gives_each_its_own_flags() {
+    expect_rules(
+        r#"
+        local m, h, torso = body()
+        for i, name in {"Head", "LowerTorso", "LeftUpperArm", "RightFoot", "Extra"} do
+            part(m, name, Vector3.one, Vector3.new(0, 10 + i, 0))
+        end
+        m.LeftUpperArm.CanQuery = false
+        local function show(label)
+            local seen = {}
+            for i, name in {"HumanoidRootPart", "Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "RightFoot", "Extra"} do
+                local p = m[name]
+                seen[i] = (p.CanCollide and "1" or "0") .. (p.CanTouch and "1" or "0") .. (p.CanQuery and "1" or "0")
+            end
+            print(label, table.concat(seen, " "))
+        end
+        apply(h, {AvatarCollisionRules = {CollisionMode = "SingleCollider", TouchAndQueryDetectionMode = "UseCollider"}})
+        show("collider")
+        h:ApplyAvatarRulesAsync()
+        show("reset")
+        apply(h, {AvatarCollisionRules = {CollisionMode = "SingleCollider", TouchAndQueryDetectionMode = "UseParts"}})
+        show("parts")
+        h:ApplyAvatarRulesAsync()
+        show("reset again")
+        "#,
+        &[
+            "collider 000 000 000 000 000 000 111",
+            "reset 111 011 111 111 011 011 111",
+            "parts 011 011 011 011 011 011 111",
+            "reset again 111 011 111 111 011 011 111",
         ],
     );
 }

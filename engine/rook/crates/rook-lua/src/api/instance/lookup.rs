@@ -116,6 +116,9 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
             let Some(p) = db.find_property(class, name) else {
                 continue;
             };
+            if !rook_reflection::is_member(db.class(p.owner).name, p.name) {
+                continue;
+            }
             let security = property_security(db.class(p.owner).name, p.name);
             // What only the engine reaches isn't a member at all, so a child
             // of that name is found (conformance case
@@ -131,10 +134,14 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
             // rbx-dom's database calls the properties only Roblox's own
             // code reaches (`UserGameSettings.MasterVolume`) not
             // scriptable; the API dump's security says who reaches them.
-            let [required_capability, write_capability] =
+            let [required_capability, mut write_capability] =
                 property_capabilities(db.class(p.owner).name, p.name);
+            write_capability = rook_reflection::write_capability(db.class(p.owner).name, p.name)
+                .or(write_capability);
             let scriptability = match p.scriptability {
-                Scriptability::None if required_capability.is_some() => Scriptability::ReadWrite,
+                Scriptability::None if required_capability.or(write_capability).is_some() => {
+                    Scriptability::ReadWrite
+                }
                 Scriptability::None
                     if !p.flags.not_scriptable
                         && (security != [Security::None; 2] || !p.flags.hidden) =>
@@ -450,7 +457,7 @@ pub(crate) fn get_member(
 ) -> ApiResult<(LuaValue, bool, Option<u32>)> {
     let c = ctx(lua);
     if let Some(v) = runtime_property(&c, id, key)? {
-        return Ok((v, false, None));
+        return Ok((crate::types::tween_info::own_copy(lua, v)?, false, None));
     }
     // `className` is the deprecated lowercase name.
     if matches!(key, "ClassName" | "className") {
@@ -532,6 +539,13 @@ pub(crate) fn get_member(
             "The current thread cannot read '{key}' (lacking capability {})",
             security.capability()
         ))),
+        Some(Member::Untyped {
+            value_type: "TweenInfo",
+            ..
+        }) => Ok(mlua::IntoLua::into_lua(
+            crate::types::tween_info::LTweenInfo::default(),
+            lua,
+        )?),
         Some(Member::Locked(_) | Member::Untyped { .. }) => {
             let class = with_world(lua, |w| {
                 let class = w.dom.class_name(id).to_owned();
@@ -597,7 +611,7 @@ pub(crate) fn readable_property(
     Ok(Some((p.id, p.name)))
 }
 
-pub(super) fn check_property_capability(
+pub(crate) fn check_property_capability(
     lua: &Lua,
     key: &str,
     p: PropInfo,

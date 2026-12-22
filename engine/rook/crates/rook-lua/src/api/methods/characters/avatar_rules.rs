@@ -15,10 +15,28 @@ use crate::runtime::world::World;
 
 const FLAGS: [&str; 3] = ["CanCollide", "CanTouch", "CanQuery"];
 
+const BODY_PARTS: [&str; 15] = [
+    "Head",
+    "UpperTorso",
+    "LowerTorso",
+    "LeftUpperArm",
+    "LeftLowerArm",
+    "LeftHand",
+    "RightUpperArm",
+    "RightLowerArm",
+    "RightHand",
+    "LeftUpperLeg",
+    "LeftLowerLeg",
+    "LeftFoot",
+    "RightUpperLeg",
+    "RightLowerLeg",
+    "RightFoot",
+];
+
 #[derive(Debug)]
 pub(super) struct Applied {
     rules: Collision,
-    parts: Vec<(InstanceId, [bool; 3])>,
+    parts: Vec<InstanceId>,
     collider: Option<InstanceId>,
     hitbox: Option<InstanceId>,
 }
@@ -71,7 +89,7 @@ impl Category for Collision {
             }
             "BodyPartsCollidableOnDeath" => self.collide_on_death = setting.bool()?,
             "SingleColliderSize" => self.size = setting.dimensions()?,
-            "HitboxSize" => self.hitbox = setting.dimensions()?,
+            "HitboxSize" => self.hitbox = setting.finite()?,
             "TouchAndQueryDetectionMode" | "HitAndTouchDetectionMode" => {
                 self.detection = match setting.item()? {
                     "UseParts" => Detection::Parts,
@@ -220,9 +238,7 @@ pub(super) fn can_collide_on_death(lua: &Lua, h: InstanceId, a: &Args) -> ApiRes
                 }) if single || !collide_on_death => false,
                 _ => fallback,
             }),
-            "Head" | "UpperTorso" | "LowerTorso" | "LeftUpperArm" | "LeftLowerArm" | "LeftHand"
-            | "RightUpperArm" | "RightLowerArm" | "RightHand" | "LeftUpperLeg" | "LeftLowerLeg"
-            | "LeftFoot" | "RightUpperLeg" | "RightLowerLeg" | "RightFoot" => Ok(match rules {
+            name if BODY_PARTS.contains(&name) => Ok(match rules {
                 Some(DeathRules {
                     single: true,
                     collide_on_death,
@@ -316,9 +332,13 @@ impl Applied {
     }
 
     pub(super) fn release(&mut self, dom: &mut Dom) -> Result<(), DomError> {
-        for (part, values) in std::mem::take(&mut self.parts) {
+        for part in std::mem::take(&mut self.parts) {
             if !dom.is_destroyed(part) {
-                flags(dom, part, values)?;
+                let collides = matches!(
+                    dom.name(part),
+                    "HumanoidRootPart" | "UpperTorso" | "LowerTorso"
+                );
+                flags(dom, part, [collides, true, true])?;
             }
         }
         Ok(())
@@ -363,38 +383,36 @@ impl Reach {
     }
 }
 
-type Flags = Vec<(InstanceId, [bool; 3])>;
-
 fn cover(
     dom: &mut Dom,
     model: InstanceId,
     root: InstanceId,
     rules: &Collision,
     own: [Option<InstanceId>; 2],
-) -> Result<(Flags, Reach), DomError> {
+) -> Result<(Vec<InstanceId>, Reach), DomError> {
     let mut parts = Vec::new();
     let mut reach = Reach::default();
     let relative = dom
         .cframe_property(root, "CFrame")
         .unwrap_or(CFrame::IDENTITY)
         .inverse();
-    for part in dom.descendants(model) {
+    for part in dom.children(model).to_vec() {
         if !dom.is_a(part, "BasePart") || own.contains(&Some(part)) {
             continue;
         }
-        if dom.parent(part) == Some(model)
-            && let (Some(cf), Some(size)) = (
-                dom.cframe_property(part, "CFrame"),
-                dom.vector3_property(part, "Size"),
-            )
-        {
+        if let (Some(cf), Some(size)) = (
+            dom.cframe_property(part, "CFrame"),
+            dom.vector3_property(part, "Size"),
+        ) {
             let cf = relative * cf;
             let half = cf.box_reach(size).y;
             reach.top = reach.top.max(cf.position.y + half);
             reach.bottom = reach.bottom.min(cf.position.y - half);
         }
-        let previous = FLAGS.map(|key| dom.bool_property(part, key).unwrap_or(true));
-        parts.push((part, previous));
+        if part != root && !BODY_PARTS.contains(&dom.name(part)) {
+            continue;
+        }
+        parts.push(part);
         let detect = rules.detection == Detection::Parts;
         flags(dom, part, [false, detect, detect])?;
     }

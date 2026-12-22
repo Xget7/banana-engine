@@ -19,8 +19,9 @@ use rook_types::Value;
 use rustc_hash::FxHashMap;
 
 use crate::api::instance::push_instance;
+use crate::api::methods::instances::bindables::dictionary_key;
 use crate::api::methods::{RawMethod, ret_instances};
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, format_number};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message, with_world};
 use crate::runtime::scheduler::Queue;
 use crate::runtime::signal::SignalKey;
@@ -30,6 +31,8 @@ use crate::runtime::world::{Job, MessageType};
 const DEFAULT_TIMEOUT: f64 = 30.0;
 const MAX_TIMEOUT: f64 = 86_400.0;
 const MAX_FAILURES: usize = 1000;
+const NO_MESSAGE: &str = "Test callback raised a non-string error value; no message could be \
+                          extracted. Throw a string to report a failure message.";
 pub(super) const END_TEST: &str = "\u{1}rook.test_service.EndTest";
 const RUNNER: &str = include_str!("test_service/runner.luau");
 
@@ -64,6 +67,7 @@ struct Current {
     passed: i32,
     failed: i32,
     require_stopped: bool,
+    context: InstanceId,
 }
 
 struct Run {
@@ -85,6 +89,7 @@ struct TestState {
     result_failures: FxHashMap<InstanceId, Vec<InstanceId>>,
     run_tests: FxHashMap<InstanceId, Vec<InstanceId>>,
     tags: FxHashMap<InstanceId, Vec<String>>,
+    skips: FxHashMap<InstanceId, String>,
     event_scheduled: bool,
 }
 
@@ -206,6 +211,7 @@ fn parse_options(a: &Args, i: usize) -> ApiResult<Options> {
                 LuaValue::Nil => Vec::new(),
                 value => tags_of(
                     &value,
+                    "Tags must be an array of strings",
                     "TestService registration: every entry in 'Tags' must be a string.",
                 )?,
             };
@@ -226,9 +232,9 @@ fn parse_options(a: &Args, i: usize) -> ApiResult<Options> {
     }
 }
 
-fn tags_of(value: &LuaValue, not_a_string: &str) -> ApiResult<Vec<String>> {
+fn tags_of(value: &LuaValue, not_an_array: &str, not_a_string: &str) -> ApiResult<Vec<String>> {
     let LuaValue::Table(t) = value else {
-        return Err(ScriptError("Tags must be an array of strings".to_owned()));
+        return Err(ScriptError(not_an_array.to_owned()));
     };
     let len = t.raw_len();
     let mut tags = Vec::with_capacity(len);
@@ -242,7 +248,7 @@ fn tags_of(value: &LuaValue, not_a_string: &str) -> ApiResult<Vec<String>> {
         let (key, _) = pair.map_err(|e| lua_err(&e))?;
         match key {
             LuaValue::Integer(i) if i >= 1 && i as usize <= len => {}
-            _ => return Err(ScriptError("Tags must be an array of strings".to_owned())),
+            _ => return Err(ScriptError(not_an_array.to_owned())),
         }
     }
     Ok(tags)
@@ -506,7 +512,8 @@ fn reset_registry(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let handle = state(lua)?;
     if handle.0.borrow().running {
         return Err(ScriptError(
-            "Cannot reset the test registry while a test run is in progress".to_owned(),
+            "TestService:ResetTestRegistry cannot be called while a test run is in progress."
+                .to_owned(),
         ));
     }
     {
@@ -539,6 +546,12 @@ fn source_instance(lua: &Lua, source: &str) -> Option<InstanceId> {
 }
 
 fn check_common(lua: &Lua, this: InstanceId, a: &Args, require: bool) -> ApiResult<Outcome> {
+    let method = if require { "Require" } else { "Check" };
+    if a.len() < 2 {
+        return Err(ScriptError(format!(
+            "TestCase:{method} requires an actualValue and an expectedValue."
+        )));
+    }
     let actual = a.get(0).clone();
     let expected = a.get(1).clone();
     if !matches!(
@@ -546,8 +559,7 @@ fn check_common(lua: &Lua, this: InstanceId, a: &Args, require: bool) -> ApiResu
         LuaValue::Nil | LuaValue::String(_) | LuaValue::Integer(_) | LuaValue::Number(_)
     ) {
         return Err(ScriptError(format!(
-            "invalid argument #3 to '{}' (string expected, got {})",
-            if require { "Require" } else { "Check" },
+            "invalid argument #3 to '{method}' (string expected, got {})",
             crate::runtime::ctx::args::type_name(a.get(2))
         )));
     }
@@ -662,11 +674,12 @@ fn failure_value(lua: &Lua, this: InstanceId, actual: bool) -> ApiResult<Outcome
         }
     };
     let value = match value {
-        Some(value) => Some(display_value(
-            lua,
-            &value,
-            &mut rustc_hash::FxHashSet::default(),
-        )?),
+        Some(value) => Some(
+            match display_value(lua, &value, &mut rustc_hash::FxHashSet::default())? {
+                Some(shown) => shown,
+                None => LuaValue::String(lua.create_string("<table>")?),
+            },
+        ),
         None => None,
     };
     Outcome::ret(lua, value)
@@ -676,41 +689,42 @@ fn display_value(
     lua: &Lua,
     value: &LuaValue,
     seen: &mut rustc_hash::FxHashSet<usize>,
-) -> ApiResult<LuaValue> {
+) -> ApiResult<Option<LuaValue>> {
     let LuaValue::Table(t) = value else {
-        return Ok(match value {
+        return Ok(Some(match value {
             LuaValue::Thread(_) => LuaValue::Nil,
             other => other.clone(),
-        });
+        }));
     };
     let pointer = LuaValue::Table(t.clone()).to_pointer() as usize;
     if !seen.insert(pointer) {
-        return Ok(LuaValue::String(lua.create_string("<table>")?));
+        return Ok(None);
     }
     let out = lua.create_table()?;
     let len = t.raw_len();
     if len > 0 {
         for i in 1..=len {
             let item = t.raw_get::<LuaValue>(i).map_err(|e| lua_err(&e))?;
-            out.raw_set(i, display_value(lua, &item, seen)?)
-                .map_err(|e| lua_err(&e))?;
+            let Some(item) = display_value(lua, &item, seen)? else {
+                return Ok(None);
+            };
+            out.raw_set(i, item).map_err(|e| lua_err(&e))?;
         }
     } else {
         for entry in t.pairs::<LuaValue, LuaValue>() {
             let (key, item) = entry.map_err(|e| lua_err(&e))?;
             let key = match key {
-                LuaValue::String(s) => LuaValue::String(s),
-                other => {
-                    let text = other.to_string().map_err(|e| lua_err(&e))?;
-                    LuaValue::String(lua.create_string(text)?)
-                }
+                LuaValue::Boolean(b) => lua.create_string(b.to_string())?,
+                key => dictionary_key(lua, &key)?,
             };
-            out.raw_set(key, display_value(lua, &item, seen)?)
-                .map_err(|e| lua_err(&e))?;
+            let Some(item) = display_value(lua, &item, seen)? else {
+                return Ok(None);
+            };
+            out.raw_set(key, item).map_err(|e| lua_err(&e))?;
         }
     }
     seen.remove(&pointer);
-    Ok(LuaValue::Table(out))
+    Ok(Some(LuaValue::Table(out)))
 }
 
 fn failure_actual(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -757,9 +771,11 @@ fn parse_filter(a: &Args) -> ApiResult<Filter> {
                 match key.to_string_lossy().as_str() {
                     "TestId" => filter.test_id = Some(required_string(&value, "TestId")?),
                     "Suite" => filter.suite = Some(required_string(&value, "Suite")?),
-                    "NamePattern" => filter.name_pattern = Some(string_of(&value)?),
+                    "NamePattern" => filter.name_pattern = Some(string_of(&value, "NamePattern")?),
                     "IncludeTags" => {
-                        filter.include_tags = tags_of(&value, "Tags must be an array of strings")?;
+                        const WRONG: &str = "TestService:RunTestsAsync: filter field 'IncludeTags' \
+                                             must be an array of strings.";
+                        filter.include_tags = tags_of(&value, WRONG, WRONG)?;
                         if filter.include_tags.is_empty() {
                             return Err(empty_filter_field("IncludeTags"));
                         }
@@ -784,15 +800,17 @@ fn empty_filter_field(name: &str) -> ScriptError {
     ))
 }
 
-fn string_of(value: &LuaValue) -> ApiResult<String> {
+fn string_of(value: &LuaValue, name: &str) -> ApiResult<String> {
     match value {
         LuaValue::String(s) => Ok(s.to_string_lossy()),
-        _ => Err(ScriptError("Expected a string".to_owned())),
+        _ => Err(ScriptError(format!(
+            "TestService:RunTestsAsync: filter field '{name}' must be a string."
+        ))),
     }
 }
 
 fn required_string(value: &LuaValue, name: &str) -> ApiResult<String> {
-    let text = string_of(value)?;
+    let text = string_of(value, name)?;
     if text.is_empty() {
         return Err(empty_filter_field(name));
     }
@@ -818,7 +836,10 @@ fn run_tests(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let filter = parse_filter(a)?;
     let handle = state(lua)?;
     if handle.0.borrow().running {
-        return Err(ScriptError("A test run is already in progress".to_owned()));
+        return Err(ScriptError(
+            "TestService:RunTestsAsync request dropped: a test run is already in progress."
+                .to_owned(),
+        ));
     }
     let selected: Vec<usize> = handle
         .0
@@ -882,15 +903,18 @@ fn runner_helpers(lua: &Lua, handle: &StateHandle) -> ApiResult<Table> {
         "begin_case",
         lua.create_function({
             let h = h.clone();
-            move |lua, i: usize| lua_result(begin_case(lua, &h, i))
+            move |lua, i: usize| {
+                let context = lua_result(begin_case(lua, &h, i))?;
+                push_instance(lua, context)
+            }
         })?,
     )?;
     helpers.set(
         "finish_case",
         lua.create_function({
             let h = h.clone();
-            move |lua, (i, ok, text, skip): (usize, bool, String, Option<String>)| {
-                lua_result(finish_case(lua, &h, i, ok, &text, skip))
+            move |lua, (i, ok, error): (usize, bool, LuaValue)| {
+                lua_result(finish_case(lua, &h, i, ok, &error))
             }
         })?,
     )?;
@@ -931,9 +955,10 @@ fn case_info(lua: &Lua, handle: &StateHandle, i: usize) -> ApiResult<Table> {
     Ok(info)
 }
 
-fn begin_case(lua: &Lua, handle: &StateHandle, i: usize) -> ApiResult<()> {
+fn begin_case(lua: &Lua, handle: &StateHandle, i: usize) -> ApiResult<InstanceId> {
     let started = now(lua);
     let index = case_index(handle, i)?;
+    let context = create_instance(lua, "TestExecutionContext", "TestExecutionContext")?;
     let mut state = handle.0.borrow_mut();
     let instance = state.cases[index].instance;
     state.current = Some(Current {
@@ -944,8 +969,29 @@ fn begin_case(lua: &Lua, handle: &StateHandle, i: usize) -> ApiResult<()> {
         passed: 0,
         failed: 0,
         require_stopped: false,
+        context,
     });
-    Ok(())
+    Ok(context)
+}
+
+fn skip_text(reason: &str) -> String {
+    format!("Test skipped: {reason}")
+}
+
+fn skip(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let reason = a.opt_string(0)?.unwrap_or_default();
+    let error = ScriptError(skip_text(&reason));
+    state(lua)?.0.borrow_mut().skips.insert(this, reason);
+    Err(error)
+}
+
+fn error_text(error: &LuaValue) -> String {
+    match error {
+        LuaValue::String(s) if !s.as_bytes().is_empty() => s.to_string_lossy(),
+        LuaValue::Integer(n) => n.to_string(),
+        LuaValue::Number(n) => format_number(*n),
+        _ => NO_MESSAGE.to_owned(),
+    }
 }
 
 fn result_parent(handle: &StateHandle, i: usize) -> ApiResult<(InstanceId, bool)> {
@@ -963,15 +1009,12 @@ fn finish_case(
     handle: &StateHandle,
     i: usize,
     ok: bool,
-    text: &str,
-    skip: Option<String>,
+    error: &LuaValue,
 ) -> ApiResult<()> {
     let (parent, done) = result_parent(handle, i)?;
     if done {
         return Ok(());
     }
-    let ended = text == END_TEST;
-    let ok = ok || ended;
     let current = handle.0.borrow_mut().current.take();
     let Some(current) = current else {
         return Ok(());
@@ -986,6 +1029,11 @@ fn finish_case(
             case.tags.clone(),
         )
     };
+    let text = if ok { String::new() } else { error_text(error) };
+    let ok = ok || text == END_TEST;
+    let skip = (handle.0.borrow_mut().skips)
+        .remove(&current.context)
+        .filter(|reason| ok || text == skip_text(reason));
     let status = if current.failed > 0 || current.require_stopped {
         "Fail"
     } else if skip.is_some() {
@@ -1005,7 +1053,7 @@ fn finish_case(
         &name,
         &id,
         if !ok && !current.require_stopped && skip.is_none() {
-            text
+            &text
         } else {
             ""
         },
@@ -1028,7 +1076,7 @@ fn timeout_case(lua: &Lua, handle: &StateHandle, i: usize) -> ApiResult<()> {
     let Some(current) = current else {
         return Ok(());
     };
-    let (suite, name, id, tags, timeout) = {
+    let (suite, name, id, tags) = {
         let state = handle.0.borrow();
         let case = &state.cases[current.index];
         (
@@ -1036,14 +1084,10 @@ fn timeout_case(lua: &Lua, handle: &StateHandle, i: usize) -> ApiResult<()> {
             case.name.clone(),
             case.id.clone(),
             case.tags.clone(),
-            case.timeout,
         )
     };
     let duration = now(lua) - current.started;
-    let message = format!("Test timed out after {timeout} seconds");
-    let result = create_result(
-        lua, "TimedOut", duration, &current, &suite, &name, &id, &message,
-    )?;
+    let result = create_result(lua, "TimedOut", duration, &current, &suite, &name, &id, "")?;
     store_result(handle, i, parent, result, &current, tags);
     Ok(())
 }
@@ -1135,7 +1179,9 @@ fn finish(lua: &Lua, handle: &StateHandle) -> ApiResult<mlua::AnyUserData> {
             failed += 1;
             let test_id = str_prop(lua, id, "TestId");
             let uncaught = str_prop(lua, id, "UncaughtError");
-            let reason = if status == timed_out || !uncaught.is_empty() {
+            let reason = if status == timed_out {
+                timeout_text(handle, &test_id)
+            } else if !uncaught.is_empty() {
                 uncaught
             } else {
                 first_failure_message(lua, id)
@@ -1181,8 +1227,17 @@ fn finish(lua: &Lua, handle: &StateHandle) -> ApiResult<mlua::AnyUserData> {
         let mut state = handle.0.borrow_mut();
         state.running = false;
         state.run = None;
+        state.skips.clear();
     }
     Ok(push_instance(lua, result)?)
+}
+
+fn timeout_text(handle: &StateHandle, test_id: &str) -> String {
+    let state = handle.0.borrow();
+    let case = state.cases.iter().find(|case| case.id == test_id);
+    case.map_or_else(String::new, |case| {
+        format!("Test timed out after {} seconds", case.timeout)
+    })
 }
 
 fn first_failure_message(lua: &Lua, result: InstanceId) -> String {
@@ -1213,6 +1268,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("TestService", "RunTestsAsync") => Some(run_tests),
         ("TestSuite", "RegisterTest") => Some(register_suite_test),
         ("TestSuite" | "TestCase" | "TestResult", "GetTestTags") => Some(get_tags),
+        ("TestExecutionContext", "Skip") => Some(skip),
         ("TestCase", "Check") => Some(check),
         ("TestCase", "Require") => Some(require),
         ("TestRunResult", "GetTests") => Some(get_tests),

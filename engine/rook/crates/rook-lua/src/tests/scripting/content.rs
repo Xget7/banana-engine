@@ -201,7 +201,7 @@ fn a_server_preload_loads_its_sounds_and_leaves_the_rest_pending() {
     )
     .unwrap();
     let requests = rt.take_content_requests();
-    assert_eq!(requests.len(), 2);
+    assert_eq!(requests.len(), 3);
     let results: Vec<_> = requests.iter().map(|r| (r.0, true)).collect();
     rt.deliver_content(&results);
     assert_eq!(
@@ -210,6 +210,96 @@ fn a_server_preload_loads_its_sounds_and_leaves_the_rest_pending() {
             "mixed rbxasset://sounds/hit.wav Success None Loading",
             "sound rbxasset://sounds/hit.wav Success None Success",
             "sound returned",
+        ]
+    );
+}
+
+fn answer(rt: &Runtime, loads: impl Fn(&str, rook_content::Want) -> bool) {
+    let results: Vec<_> = rt
+        .take_content_requests()
+        .into_iter()
+        .map(|(id, content, want)| (id, loads(&content.to_string(), want)))
+        .collect();
+    rt.deliver_content(&results);
+}
+
+const PRELOAD_KINDS: &str = r#"
+    local cp = game:GetService("ContentProvider")
+    local FACE = "rbxasset://textures/face.png"
+    local SOUND = "rbxasset://sounds/impact_explosion_03.mp3"
+    local LOST = "rbxasset://sounds/relay-probe-missing.mp3"
+    local MESH = "rbxasset://fonts/head.mesh"
+    local function make(class, property, content)
+        local object = Instance.new(class)
+        object[property] = content
+        return object
+    end
+    local function preload(label, list, content)
+        local calls, finished = {}, false
+        task.spawn(function()
+            cp:PreloadAsync(list, function(id, fetched)
+                table.insert(calls, id:match("[^/]+$") .. " " .. fetched.Name)
+            end)
+            finished = true
+        end)
+        for _ = 1, 3 do task.wait() end
+        table.sort(calls)
+        print(label, if finished then "returned" else "pending", table.concat(calls, " | "), cp:GetAssetFetchStatus(content).Name)
+    end
+    preload("sound", { make("Sound", "SoundId", SOUND) }, SOUND)
+    preload("sound as a string", { SOUND }, SOUND)
+    preload("missing sound", { make("Sound", "SoundId", LOST) }, LOST)
+    preload("sound holding an image", { make("Sound", "SoundId", FACE) }, FACE)
+    preload("audio player", { make("AudioPlayer", "Asset", SOUND) }, SOUND)
+    preload("mesh", { make("SpecialMesh", "MeshId", MESH) }, MESH)
+    preload("image and sound", { make("Decal", "Texture", FACE), make("Sound", "SoundId", SOUND) }, FACE)
+"#;
+
+fn preload_kinds(is_client: bool) -> Vec<String> {
+    use rook_content::Want;
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = is_client;
+    rt.run_source("Workspace.Test", PRELOAD_KINDS, None)
+        .unwrap();
+    for _ in 0..60 {
+        answer(&rt, |content, want| match want {
+            Want::Audio => content.ends_with("impact_explosion_03.mp3"),
+            Want::Mesh => content.ends_with(".mesh"),
+            _ => content.ends_with(".png"),
+        });
+        step(&rt);
+    }
+    finish(&rt, 0)
+}
+
+#[test]
+fn each_kind_of_content_preloads_on_a_client_as_in_studio() {
+    assert_eq!(
+        preload_kinds(true),
+        [
+            "sound returned impact_explosion_03.mp3 Success Success",
+            "sound as a string returned impact_explosion_03.mp3 Failure Failure",
+            "missing sound returned relay-probe-missing.mp3 Success Success",
+            "sound holding an image returned face.png Success Success",
+            "audio player returned  Failure",
+            "mesh returned head.mesh Success Success",
+            "image and sound returned face.png Success | impact_explosion_03.mp3 Failure Success",
+        ]
+    );
+}
+
+#[test]
+fn each_kind_of_content_preloads_on_a_server_as_in_studio() {
+    assert_eq!(
+        preload_kinds(false),
+        [
+            "sound returned impact_explosion_03.mp3 Success Success",
+            "sound as a string pending  Success",
+            "missing sound returned relay-probe-missing.mp3 Success Success",
+            "sound holding an image returned face.png Success Success",
+            "audio player returned  Success",
+            "mesh returned head.mesh Success Success",
+            "image and sound pending impact_explosion_03.mp3 Failure Success",
         ]
     );
 }

@@ -95,7 +95,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     std.set(
         "get_callback",
         lua.create_function(|lua, (inst, name): (mlua::AnyUserData, String)| {
-            let id = inst.borrow::<super::instance::LuaInstance>()?.0;
+            let id = super::instance::borrowed_id(&inst)?;
             super::methods::instances::bindables::get_callback(lua, id, &name)
         })?,
     )?;
@@ -330,7 +330,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         "set_internal",
         lua.create_function(
             |lua, (inst, name, value): (AnyUserData, String, LuaValue)| {
-                let id = inst.borrow::<super::instance::LuaInstance>()?.0;
+                let id = super::instance::borrowed_id(&inst)?;
                 let known = with_world(lua, |w| w.dom.property_id(id, &name).is_some());
                 // Not a stored property, or a value Rook can't store (a
                 // DateTime): keep it as a runtime value, which reads first.
@@ -350,7 +350,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         "fire",
         lua.create_function(
             |lua, (inst, name, args): (AnyUserData, String, mlua::Variadic<LuaValue>)| {
-                let id = inst.borrow::<super::instance::LuaInstance>()?.0;
+                let id = super::instance::borrowed_id(&inst)?;
                 // Only engine events raised from Luau are listed here.
                 let event: &'static str = match name.as_str() {
                     "Completed" => "Completed",
@@ -386,14 +386,14 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
     std.set(
         "describe_property",
         lua.create_function(|lua, (inst, name): (AnyUserData, String)| {
-            let id = inst.borrow::<super::instance::LuaInstance>()?.0;
+            let id = super::instance::borrowed_id(&inst)?;
             Ok(super::instance::describe_property(lua, id, &name).unzip())
         })?,
     )?;
     std.set(
         "pages",
         lua.create_function(|lua, inst: AnyUserData| {
-            let id = inst.borrow::<super::instance::LuaInstance>()?.0;
+            let id = super::instance::borrowed_id(&inst)?;
             super::methods::gui::layouts::refresh(lua, None, false);
             let pages = with_world(lua, |w| w.gui.pages(&mut w.dom, id));
             (pages.into_iter())
@@ -404,7 +404,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
     std.set(
         "turn_pages",
         lua.create_function(|lua, (inst, at): (AnyUserData, Option<f32>)| {
-            let id = inst.borrow::<super::instance::LuaInstance>()?.0;
+            let id = super::instance::borrowed_id(&inst)?;
             with_world(lua, |w| w.gui.turn_pages(id, at));
             Ok(())
         })?,

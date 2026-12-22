@@ -32,7 +32,7 @@ fn shared_table_registry_creates_registers_replaces_and_unregisters() {
         &[
             "SharedTableRegistry true",
             "SharedTable 0 false",
-            "true true true",
+            "true false true",
             "false 0",
             "0 true 7",
             "0",
@@ -468,11 +468,20 @@ fn a_shared_table_prints_its_name_and_sixteen_hex_digits() {
         local st = registry:GetSharedTable("printed")
         local text = tostring(st)
         print(#text, text:match("^SharedTable: 0x[0-9a-f]+$") == text)
-        print(text == tostring(registry:GetSharedTable("printed")))
+        print(text == tostring(st), text == tostring(registry:GetSharedTable("printed")))
+        st.value = 1
+        print(text == tostring(st))
         local outer = SharedTable.new({ inner = st })
+        print(outer.inner == st, rawequal(outer.inner, st), tostring(outer.inner) == tostring(outer.inner))
         print(text == tostring(outer.inner), text == tostring(outer), text == tostring(SharedTable.clone(st)))
         "#,
         0,
-        &["31 true", "true", "true false false"],
+        &[
+            "31 true",
+            "true false",
+            "true",
+            "true false false",
+            "false false false",
+        ],
     );
 }

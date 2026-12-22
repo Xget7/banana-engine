@@ -1,10 +1,10 @@
 use mlua::{Lua, Value as LuaValue};
 use rbx_types::VariantType;
 use rook_dom::InstanceId;
-use rook_reflection::{EnumId, PropertyType};
+use rook_reflection::{EnumId, PropertyType, database};
 use rook_types::{Color3, Value};
 
-use crate::api::instance::{LuaInstance, push_instance};
+use crate::api::instance::{instance_id, push_instance};
 use crate::runtime::ctx::args::{borrow_clone, number_of, type_name};
 use crate::types::{
     LAxes, LBrickColor, LCFrame, LCapabilities, LColor3, LColorSequence, LContent, LFaces, LFont,
@@ -76,6 +76,27 @@ fn expected(ty: &str, got: &LuaValue) -> String {
     format!("{ty} expected, got {}", type_name(got))
 }
 
+fn enum_value(lua: &Lua, v: &LuaValue, e: EnumId) -> Result<u32, String> {
+    let wanted = database().enum_info(e).name;
+    match v {
+        LuaValue::String(_) | LuaValue::Integer(_) | LuaValue::Number(_) => {
+            enums::coerce(lua, v, e)
+        }
+        LuaValue::UserData(u) if u.is::<enums::LEnumItem>() => {
+            let item = u.borrow::<enums::LEnumItem>().map_err(|e| e.to_string())?;
+            if item.enum_id == e {
+                Ok(item.value)
+            } else {
+                Err(format!(
+                    "EnumItem of type {wanted} expected, got an EnumItem of type {}",
+                    item.enum_name()
+                ))
+            }
+        }
+        _ => Err(expected("EnumItem, number, or string", v)),
+    }
+}
+
 /// Convert a script value for a property of type `ty`. The error is the
 /// part after "Unable to assign property X. ".
 pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Value, String> {
@@ -84,7 +105,7 @@ pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Valu
         _ => None,
     };
     match ty {
-        PropertyType::Enum(e) => enums::coerce(lua, v, e).map(Value::Enum),
+        PropertyType::Enum(e) => enum_value(lua, v, e).map(Value::Enum),
         PropertyType::Value(vt) => {
             let fail = || expected(variant_name(vt), v);
             let loose_number = |v: &LuaValue| {
@@ -117,10 +138,9 @@ pub(crate) fn from_lua(lua: &Lua, v: &LuaValue, ty: PropertyType) -> Result<Valu
                 },
                 VariantType::Ref => match v {
                     LuaValue::Nil => Value::Ref(None),
-                    LuaValue::UserData(u) => match u.borrow::<LuaInstance>() {
-                        Ok(i) => Value::Ref(Some(i.0.to_ref())),
-                        Err(_) => return Err(fail()),
-                    },
+                    LuaValue::UserData(u) => {
+                        Value::Ref(Some(instance_id(u).ok_or_else(fail)?.to_ref()))
+                    }
                     _ => return Err(fail()),
                 },
                 // nil clears custom physical properties (creator-docs
@@ -172,7 +192,7 @@ fn nil_number(lua: &Lua) {
 /// Numbers for number properties. Confirmed (conformance
 /// instance/property_coercion): unparsable strings and booleans become 0.
 /// Whether other types also do is Inference; they raise for now.
-fn loose_number(v: &LuaValue) -> Option<f64> {
+pub(crate) fn loose_number(v: &LuaValue) -> Option<f64> {
     match v {
         LuaValue::String(_) => Some(number_of(v).unwrap_or(0.0)),
         LuaValue::Boolean(_) => Some(0.0),

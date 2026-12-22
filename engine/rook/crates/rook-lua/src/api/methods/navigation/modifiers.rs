@@ -61,9 +61,10 @@ pub(super) fn capture(dom: &Dom, region: Option<NavigationRegion>) -> Vec<Modifi
             if !dom.is_a(part, "BasePart") || !in_workspace_world(dom, workspace, part) {
                 return None;
             }
+            let collides = dom.bool_property(part, "CanCollide") != Some(false);
             let label = dom
                 .string_property(id, "Label")
-                .filter(|label| !label.is_empty());
+                .filter(|label| !label.is_empty() || !collides);
             let passes = lets_through(dom, id);
             if label.is_none() && !passes {
                 return None;
@@ -75,8 +76,7 @@ pub(super) fn capture(dom: &Dom, region: Option<NavigationRegion>) -> Vec<Modifi
                 },
                 label: label.map(Arc::from),
                 passes,
-                solid: dom.bool_property(part, "CanCollide") != Some(false)
-                    && !passes_through(dom, part),
+                solid: collides && !passes_through(dom, part),
             };
             Some((id, modifier))
         })

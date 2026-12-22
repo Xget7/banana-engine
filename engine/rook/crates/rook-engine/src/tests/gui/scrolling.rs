@@ -62,10 +62,10 @@ fn scrolling_session() -> (Session, usize, usize) {
         task.wait()
         local rolling = frame:GetScrollVelocity()
         local pos1 = frame.CanvasPosition
-        print("rolling", rolling.X == 0, rolling.Y > 0, rolling.Y <= 2500, pos1.Y >= 0, pos1.Y < 100)
+        print("rolling", rolling == zero, pos1.Y >= 0, pos1.Y < 100)
         task.wait(0.05)
         local slower = frame:GetScrollVelocity()
-        print("slower", slower.Y > 0, slower.Y < rolling.Y, frame.CanvasPosition.Y > pos1.Y)
+        print("slower", slower == zero, frame.CanvasPosition.Y > pos1.Y)
         frame:ResetScrollVelocity()
         local stopped = frame.CanvasPosition
         print("reset", frame:GetScrollVelocity() == zero, stopped.Y > pos1.Y)
@@ -92,11 +92,8 @@ fn scrolling_session() -> (Session, usize, usize) {
     (session, small, large)
 }
 
-/// Wheel scrolling reports its current inertial velocity in pixels per
-/// second, decays as it coasts, stops when reset, and leaves the frame
-/// bounds, viewport and TextBox focus alone on two viewport sizes.
 #[test]
-fn scroll_velocity_tracks_the_wheel_and_resets_on_two_viewports() {
+fn wheel_scrolling_has_no_velocity_and_stops_when_reset_on_two_viewports() {
     let (session, small, large) = scrolling_session();
     let small_lines = lines(session.client(small).unwrap());
     let large_lines = lines(session.client(large).unwrap());
@@ -117,8 +114,8 @@ fn scroll_velocity_tracks_the_wheel_and_resets_on_two_viewports() {
             out[4],
             "bad reset false ResetScrollVelocity is not a valid member of Frame \"Frame\""
         );
-        assert_eq!(out[5], "rolling true true true true true");
-        assert_eq!(out[6], "slower true true true");
+        assert_eq!(out[5], "rolling true true true");
+        assert_eq!(out[6], "slower true true");
         assert_eq!(out[7], "reset true true");
         assert_eq!(out[8], "stays true true");
         assert_eq!(out[9], "layout true");

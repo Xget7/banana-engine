@@ -92,7 +92,7 @@ fn two_collections_retrieve_members_and_remove_them() {
             "foreach Brick 1",
             "reverse 2 true true",
             "outside 0",
-            "removed at once 1 1",
+            "removed at once 0 1",
             "removed 0 1",
             "events2 add1:Brick,add2:Brick,remove2:Brick",
             "destroyed 0 0",
@@ -653,7 +653,7 @@ fn membership_and_callbacks_settle_after_the_running_script() {
         &[
             "created 1 1 1 ",
             "settled 2 1 1 add:First1,add:Second1,change:First",
-            "untagged 2 1 0 ",
+            "untagged 1 1 0 ",
             "left 1 1 0 remove:Second",
             "destroyed remove:First CollectionHandle false Collection does not exist",
         ],
@@ -679,5 +679,172 @@ fn a_member_that_leaves_unannounced_is_not_removed() {
         "#,
         3,
         &["removed 0 0"],
+    );
+}
+
+const COLLECTION_STEPS: &str = r#"
+    local run = game:GetService("RunService")
+    local cs = game:GetService("CollectionService")
+    local events = {}
+    local function take()
+        local out = #events == 0 and "none" or table.concat(events, " ")
+        table.clear(events)
+        return out
+    end
+    local root = Instance.new("Folder")
+    root.Parent = workspace
+    local function part(name, tagged)
+        local made = Instance.new("Part")
+        made.Name = name
+        made.Anchored = true
+        if tagged ~= false then
+            made:AddTag("Lit")
+        end
+        return made
+    end
+"#;
+
+#[test]
+fn counts_drop_at_once_and_callbacks_follow_in_tree_order() {
+    expect(
+        &format!(
+            "{COLLECTION_STEPS}{}",
+            r#"
+        local first, second = part("A"), part("B")
+        first.Parent, second.Parent = root, root
+        local relay = cs:CreateCollection("Part.Lit", root)
+        local function count()
+            local worked, value = pcall(function() return relay:GetCount() end)
+            return worked and value or "gone"
+        end
+        local function step(label, fn)
+            fn()
+            local now, total = take(), count()
+            run.Heartbeat:Wait()
+            print(label, now, total, "|", take(), count())
+        end
+        function relay.OnAdded(object) table.insert(events, "+" .. object.Name) end
+        function relay.OnRemoved(object)
+            table.insert(events, "-" .. object.Name .. (object.Parent and "" or "(out)"))
+        end
+        local third = part("C", false)
+        third.Parent = root
+        step("tag", function() third:AddTag("Lit") end)
+        step("untag", function() third:RemoveTag("Lit") end)
+        step("leave", function() second.Parent = workspace end)
+        step("return", function() second.Parent = root end)
+        step("destroy-member", function() second:Destroy() end)
+        step("three-at-once", function()
+            for _, name in { "Z", "Y", "X" } do
+                part(name).Parent = root
+            end
+        end)
+        step("disable", function() relay.Enabled = false end)
+        step("tag-while-disabled", function() third:AddTag("Lit") end)
+        step("enable", function() relay.Enabled = true end)
+        step("disable-and-enable", function()
+            relay.Enabled = false
+            relay.Enabled = true
+        end)
+        step("destroy-collection", function() relay:Destroy() end)
+        "#
+        ),
+        14,
+        &[
+            "tag none 2 | +A +B +C 3",
+            "untag none 2 | -C 2",
+            "leave none 1 | -B 1",
+            "return none 1 | +B 2",
+            "destroy-member none 1 | -B(out) 1",
+            "three-at-once none 1 | +Z +Y +X 4",
+            "disable none 0 | -A -Z -Y -X 0",
+            "tag-while-disabled none 0 | none 0",
+            "enable none 5 | +A +C +Z +Y +X 5",
+            "disable-and-enable none 5 | none 5",
+            "destroy-collection none gone | -A -C -Z -Y -X gone",
+        ],
+    );
+}
+
+#[test]
+fn changes_and_events_of_a_joining_member_wait_for_the_settled_collection() {
+    expect(
+        &format!(
+            "{COLLECTION_STEPS}{}",
+            r#"
+        local member, plain = part("Member"), part("Plain")
+        member.Parent, plain.Parent = root, root
+        local handle = cs:CreateCollection("Part.Lit", root)
+        local function step(label, fn)
+            fn()
+            local now = take()
+            run.Heartbeat:Wait()
+            print(label, now, "|", take())
+        end
+        function handle.OnPropertyChanged.Transparency(object)
+            table.insert(events, object.Name .. string.format(".Transparency=%g", math.round(object.Transparency * 100) / 100))
+        end
+        function handle.OnChildAdded(object, child)
+            table.insert(events, object.Name .. ">" .. child.Name)
+        end
+        function handle.OnRemoved(object) table.insert(events, "-" .. object.Name) end
+        local function child(parent)
+            local folder = Instance.new("Folder")
+            folder.Name = "Child"
+            folder.Parent = parent
+        end
+        step("child", function() child(member) end)
+        step("other-child", function() child(plain) end)
+        step("change-then-leave", function()
+            member.Transparency = 0.1
+            child(member)
+            member:RemoveTag("Lit")
+        end)
+        step("change-after-leaving", function()
+            member.Transparency = 0.2
+            child(member)
+        end)
+        step("join-and-change", function()
+            member:AddTag("Lit")
+            member.Transparency = 0.3
+        end)
+        step("disabled", function()
+            handle.Enabled = false
+            member.Transparency = 0.4
+        end)
+        step("enabled", function() handle.Enabled = true end)
+        "#
+        ),
+        10,
+        &[
+            "child none | Member>Child",
+            "other-child none | Plain>Child",
+            "change-then-leave none | -Member",
+            "change-after-leaving none | none",
+            "join-and-change none | Member.Transparency=0.3",
+            "disabled none | -Member -Plain",
+            "enabled none | none",
+        ],
+    );
+}
+
+#[test]
+fn run_service_callbacks_run_before_the_event_they_stand_for() {
+    expect(
+        &format!(
+            "{COLLECTION_STEPS}{}",
+            r#"
+        part("Member").Parent = root
+        local handle = cs:CreateCollection("Part.Lit", root)
+        run.Heartbeat:Connect(function() table.insert(events, "event") end)
+        function handle.OnHeartbeat(object) table.insert(events, object.Name) end
+        run.Heartbeat:Wait()
+        task.defer(take)
+        run.Heartbeat:Wait()
+        task.defer(function() print(take()) end)
+        "#
+        ),
+        3,
+        &["Member event"],
     );
 }

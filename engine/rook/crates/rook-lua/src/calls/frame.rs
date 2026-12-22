@@ -36,7 +36,9 @@ impl Runtime {
         if let Err(e) = styled {
             tracing::warn!("styling failed: {e}");
         }
+        crate::styles::settle_queries(&mut self.world_mut());
         self.dispatch_since(start);
+        self.guarded(|| crate::styles::tell_observers(&self.lua));
     }
 
     /// Lay GUI out again if it changed, as Roblox does each frame after

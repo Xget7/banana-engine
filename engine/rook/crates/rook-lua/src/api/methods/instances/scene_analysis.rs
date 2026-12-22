@@ -308,13 +308,20 @@ fn get_animation_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome
         let root = w.dom.root();
         let mut reports = Vec::new();
         for (key, state) in &w.animation.clips {
-            let (ClipKey::Asset(asset), ClipState::Ready(clip)) = (key, state) else {
+            let ClipState::Ready(clip) = state else {
                 continue;
             };
+            let mut registered = None;
             let mut owners: BTreeMap<InstanceId, (String, &'static str, bool)> = BTreeMap::new();
-            for track in w.animation.tracks.values() {
+            for (&track_id, track) in &w.animation.tracks {
                 if track.clip != Some(*key) {
                     continue;
+                }
+                if let ClipKey::Registered(_) = key {
+                    if !track.running() || w.dom.is_destroyed(track_id) {
+                        continue;
+                    }
+                    registered = Some(track.animation_id.clone());
                 }
                 let animator = track.animator;
                 let in_model = w.dom.is_ancestor_of(root, animator);
@@ -327,9 +334,16 @@ fn get_animation_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome
                     .entry(animator)
                     .or_insert((name, "Animator", in_model));
             }
+            let name = match key {
+                ClipKey::Asset(asset) => format!("rbxassetid://{asset}"),
+                ClipKey::Registered(_) => match registered {
+                    Some(id) => id,
+                    None => continue,
+                },
+            };
             let in_model = owners.is_empty() || owners.values().any(|(_, _, in_model)| *in_model);
             reports.push(ClipReport {
-                name: format!("rbxassetid://{asset}"),
+                name,
                 size: clip_bytes(clip),
                 owners: owners
                     .into_values()

@@ -2,7 +2,7 @@
 
 use crate::api::methods::{RawMethod, first, mutate};
 
-mod assemblies;
+pub(super) mod assemblies;
 mod attachments;
 mod collision_groups;
 mod constraints;

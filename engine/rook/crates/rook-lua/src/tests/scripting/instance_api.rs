@@ -106,7 +106,6 @@ fn query_descendants_matches_filters_combinators_and_pseudos() {
         print(
             "invalid",
             invalid(""),
-            invalid("[$"),
             invalid("Part >"),
             invalid("Part:bogus"),
             invalid(":not("),
@@ -115,7 +114,7 @@ fn query_descendants_matches_filters_combinators_and_pseudos() {
             invalid("Part[CanCollide = ]")
         )
 
-        for _, selector in { "Part[", "[", "Part[]", "Part[ = 1]" } do
+        for _, selector in { "Part[", "[", "Part[]", "Part[ = 1]", "Part[Name", "Part[Name =", "Part[$", "Part[$]" } do
             print("bracket", selector, pcall(root.QueryDescendants, root, selector))
         end
 
@@ -171,11 +170,15 @@ fn query_descendants_matches_filters_combinators_and_pseudos() {
             "has-child true M",
             "has-not true Hud",
             "radius true P1,P2",
-            "invalid true true true true true true true true",
+            "invalid true true true true true true true",
             "bracket Part[ false Expected identifier for a property name",
             "bracket [ false Expected identifier for a property name",
             "bracket Part[] false Expected identifier for a property name",
             "bracket Part[ = 1] false Expected identifier for a property name",
+            "bracket Part[Name false comparison operator expected after property name",
+            "bracket Part[Name = false Expected a property value",
+            "bracket Part[$ false Expected identifier for an attribute name",
+            "bracket Part[$] false Expected identifier for an attribute name",
             "restricted 0 0",
             "repeat 3 3 true true true",
             "changed true Dup",
@@ -405,11 +408,11 @@ fn styled_signals_fire_in_order_disconnect_and_clean_up() {
         7,
         &[
             "identity true false",
-            "style rot2:0,rot1:0,all:0",
-            "explicit rot2:0,rot1:0,all:0",
+            "style rot2:0,rot1:0,bg:0,all:0",
+            "explicit ",
             "disconnected false true",
-            "masked-removal  45",
-            "reset rot2:0,all:0 0",
+            "masked-removal rot2:0,all:0 45",
+            "reset  0",
             "reapplied rot2:0,all:0 75",
             "unmasked-removal rot2:0,all:0 0",
             "no-repeat 0",
@@ -454,8 +457,6 @@ fn styled_callbacks_observe_the_final_value_and_modified_state() {
         "#,
         6,
         &[
-            "changed 0 30 false",
-            "changed 45 45 true",
             "changed 0 30 false",
             "equal 30 true",
             "changed 0 0 false",
@@ -540,7 +541,8 @@ fn deferred_styled_properties_respect_permissions_and_disconnection() {
         assert(not pcall(panel.ResetPropertyToDefault, panel, "AbsoluteSize"))
         -- Deferred events already queued survive Destroy, while Disconnect
         -- above explicitly drops pending invocations (Creator Hub).
-        local final = signal:Connect(function() print("queued") end)
+        local plain = panel:GetPropertyChangedSignal("Rotation")
+        local final = plain:Connect(function() print("queued") end)
         panel.Rotation = 50
         screen:Destroy()
         assert(not final.Connected)
@@ -557,7 +559,6 @@ fn deferred_styled_properties_respect_permissions_and_disconnection() {
             "event 0 15",
             "styled 15 0",
             "event 0 25",
-            "event 0 35",
             "reset 35 false",
             "queued",
             "done"
@@ -579,7 +580,7 @@ fn styled_properties_honor_core_identity() {
 }
 
 #[test]
-fn linked_rule_writes_report_each_value_change_once() {
+fn linked_rule_writes_report_the_value_each_frame_ends_with() {
     expect(
         r#"
         local gui = Instance.new("ScreenGui", workspace)
@@ -595,12 +596,16 @@ fn linked_rule_writes_report_each_value_change_once() {
         rule:SetProperty("Rotation", 30)
         rule:SetProperties({Rotation = 45})
         rule:SetProperty("Rotation", 45)
+        task.wait()
+        rule:SetProperty("Rotation", 60)
+        rule:SetProperty("Rotation", 45)
+        task.wait()
         rule:SetProperty("Rotation", nil)
         task.wait()
         print("done")
         "#,
-        2,
-        &["30", "45", "0", "done"],
+        4,
+        &["45", "0", "done"],
     );
 }
 
@@ -620,6 +625,7 @@ fn modified_state_follows_stored_properties_and_tree_resets() {
         assert(signal == f:GetStyledPropertyChangedSignal("BackgroundTransparency"))
         signal:Connect(function() print(f:GetStyled("Transparency")) end)
         rule:SetProperties({BackgroundTransparency = 0.25, Name = "Denied", Parent = workspace})
+        task.wait()
         assert(f.Name == "Panel" and f.Parent == gui)
         assert(f:IsPropertyModified("Name") and f:IsPropertyModified("Parent"))
         assert(f.Transparency == 0 and not f:IsPropertyModified("Transparency"))
@@ -632,7 +638,7 @@ fn modified_state_follows_stored_properties_and_tree_resets() {
         print(f.Name, f.Parent, f:IsPropertyModified("Name"), f:IsPropertyModified("Parent"))
         task.wait()
         "#,
-        2,
-        &["0.25", "0.5", "0.25", "Frame nil false false", "0"],
+        3,
+        &["0.25", "Frame nil false false", "0"],
     );
 }

@@ -106,21 +106,6 @@ fn apply_children(
 
 fn draws(dom: &Dom, layer: InstanceId) -> bool {
     super::worn::id_property(dom, layer, "AssetId") > 0
-        || dom
-            .ref_property(layer, "Instance")
-            .and_then(|source| find_decal(dom, source))
-            .is_some_and(|decal| {
-                ["TextureContent", "ColorMapContent"]
-                    .iter()
-                    .any(|name| has_image(dom, decal, name))
-            })
-}
-
-fn has_image(dom: &Dom, decal: InstanceId, name: &str) -> bool {
-    dom.content_object_property(decal, name).is_some()
-        || dom
-            .content_property(decal, name)
-            .is_some_and(|url| !url.trim().is_empty())
 }
 
 fn apply_accessory(

@@ -1,7 +1,5 @@
-//! ScrollingFrame's inertial scroll velocity: the current speed of a
-//! wheel's eased scroll (`rook-gui`'s `input/scrolling.rs`), and clearing
-//! it, as creator-docs ScrollingFrame:GetScrollVelocity and
-//! ResetScrollVelocity describe.
+//! ScrollingFrame's inertial scroll velocity
+//! (docs/behavior/gui/scrolling.md#scroll-velocity).
 
 use mlua::Lua;
 use rook_dom::InstanceId;
@@ -20,12 +18,11 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     })
 }
 
-fn get_scroll_velocity(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let velocity = with_world(lua, |w| w.gui.scroll_velocity(&w.dom, this));
-    Outcome::ret(lua, LVector2(Vector2::new(velocity.x, velocity.y)))
+fn get_scroll_velocity(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Outcome::ret(lua, LVector2(Vector2::new(0.0, 0.0)))
 }
 
 fn reset_scroll_velocity(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    with_world(lua, |w| w.gui.reset_scroll_velocity(this));
+    with_world(lua, |w| w.gui.stop_scroll(this));
     Outcome::ret(lua, ())
 }

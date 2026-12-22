@@ -101,11 +101,11 @@ fn a_control_blends_from_the_animated_pose_and_not_from_the_one_it_solved() {
         out,
         [
             "animated 0.0,-2.0,-2.5",
-            "1 0.0,-2.0,-1.7 0.0,-2.0,-1.7",
-            "0.5 0.0,-2.0,-2.1 0.0,-2.0,-2.1",
-            "0 0.0,-2.0,-2.5 0.0,-2.0,-2.5",
-            "1 0.0,-2.0,-1.7 0.0,-2.0,-1.7",
-            "0 0.0,-2.0,-2.5 0.0,-2.0,-2.5",
+            "1 0.0,-2.0,-1.7 0.0,-2.0,-1.2",
+            "0.5 0.0,-2.0,-2.1 0.0,-2.0,-1.6",
+            "0 0.0,-2.0,-2.5 0.0,-2.0,-2.0",
+            "1 0.0,-2.0,-1.7 0.0,-2.0,-1.2",
+            "0 0.0,-2.0,-2.5 0.0,-2.0,-2.0",
             "disabled 0.0,-2.0,-2.5",
             "done",
         ]
@@ -120,7 +120,7 @@ fn a_control_with_no_weight_leaves_what_a_lower_priority_one_solved() {
         frames(20)
         print(at(parts.Hand.CFrame), at(low:GetRawFinalTarget()), at(high:GetRawFinalTarget()))
         "#);
-    assert_eq!(out, ["0.0,-2.0,-1.7 0.0,-2.0,-1.7 0.0,-2.0,-1.7", "done"]);
+    assert_eq!(out, ["0.0,-2.0,-1.7 0.0,-2.0,-1.2 0.0,-2.0,-1.2", "done"]);
 }
 
 #[test]
@@ -148,4 +148,159 @@ fn a_control_with_no_weight_and_no_track_rests() {
         print(at(parts.Hand.CFrame))
         "#);
     assert_eq!(out, ["0.0,-4.5,0.0", "done"]);
+}
+
+fn solving(body: &str) -> Vec<String> {
+    arm(&format!(
+        r#"
+        local function round(x)
+            local r = math.round(x * 10) / 10
+            return tostring(r == 0 and 0 or r)
+        end
+        local function vec(v) return round(v.X) .. "," .. round(v.Y) .. "," .. round(v.Z) end
+        local function here(cf)
+            return if cf == CFrame.identity then "identity" else vec(cf.Position - V(0, 100, 0))
+        end
+        local function put(x, y, z, turn)
+            target.CFrame = CFrame.new(x, 100 + y, z) * CFrame.Angles(0, math.rad(turn or 0), 0)
+        end
+        local ik
+        local function show(label)
+            local raw, smooth = ik:GetRawFinalTarget(), ik:GetSmoothedFinalTarget()
+            print(label, here(raw), vec(raw.LookVector), raw == smooth)
+            print("hand", here(parts.Hand.CFrame), vec(parts.Hand.CFrame.LookVector),
+                here(parts.Lower.CFrame * CFrame.new(0, 1, 0)))
+        end
+        {body}
+        "#
+    ))
+}
+
+#[test]
+fn a_control_aims_the_wrist_and_counts_the_joint_that_holds_its_root() {
+    let out = solving(
+        r#"
+        bend(0)
+        frames(5)
+        put(0, -2, -2, 90)
+        ik = control(0, 1)
+        print("same frame", here(ik:GetRawFinalTarget()), ik:GetChainCount())
+        frames(8)
+        show("position")
+        print("chain", ik:GetChainCount(), round(ik:GetChainLength()))
+        for i = 1, 4 do
+            print("node", here(ik:GetNodeWorldCFrame(i)), vec(ik:GetNodeLocalCFrame(i).Position))
+        end
+        ik.Type = Enum.IKControlType.Transform
+        frames(8)
+        show("transform")
+        ik.Type = Enum.IKControlType.Rotation
+        frames(8)
+        show("rotation")
+        ik.Type = Enum.IKControlType.LookAt
+        frames(8)
+        print("look at", here(ik:GetRawFinalTarget()), vec(ik:GetRawFinalTarget().LookVector))
+        ik.Type = Enum.IKControlType.Transform
+        put(0, -8, 0)
+        frames(8)
+        show("too far")
+        put(0, -2, -2)
+        ik.Offset = CFrame.new(0, 0, -0.5)
+        frames(8)
+        show("offset")
+        ik.Offset = CFrame.identity
+        ik.EndEffectorOffset = CFrame.new(0, 0.5, 0)
+        frames(8)
+        show("effector offset")
+        ik.EndEffectorOffset = CFrame.identity
+        local pole = Instance.new("Attachment")
+        pole.CFrame = CFrame.new(10, -1, -1)
+        pole.Parent = parts.Root
+        ik.Pole = pole
+        frames(8)
+        show("pole")
+        ik.Pole = nil
+        ik.Weight = 0.5
+        frames(8)
+        show("half")
+        ik.Weight = 0
+        frames(8)
+        show("none")
+        ik.Weight = 1
+        ik.Enabled = false
+        frames(8)
+        show("disabled")
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "same frame identity 2",
+            "position 0,-1.5,-2 0,0,-1 true",
+            "hand 0,-1.4,-2.5 0,1,0.2 0,-2,-0.1",
+            "chain 2 4",
+            "node 0,0,0 0,100,0",
+            "node 0,-2,-0.1 0,-2,0",
+            "node 0,-1.5,-2 0,-2,0",
+            "node identity 0,0,0",
+            "transform 0,-1.5,-2 -1,0,0 true",
+            "hand 0,-2,-2 -1,0,0 0,-2,-0.1",
+            "rotation 0,-4,0 -1,0,0 true",
+            "hand 0,-4.5,0 -1,0,0 0,-2,0",
+            "look at 0,-2,-2 0,0,-1",
+            "too far 0,-7.5,0 0,0,-1 true",
+            "hand 0,-4.5,0 0,0,-1 0,-2,0",
+            "offset 0,-1.5,-2.5 0,0,-1 true",
+            "hand 0,-2,-2.5 0,0,-1 0,-1.9,-0.5",
+            "effector offset 0,-2,-2 0,0,-1 true",
+            "hand 0,-2.5,-2 0,0,-1 0,-2,0",
+            "pole 0,-1.5,-2 0,0,-1 true",
+            "hand 0,-2,-2 0,0,-1 1.6,-0.8,-1",
+            "half 0,-2.8,-1 0,0,-1 true",
+            "hand 0,-3.3,-1 0,0,-1 0,-1.8,0.8",
+            "none 0,-4,0 0,0,-1 true",
+            "hand 0,-4.5,0 0,0,-1 0,-2,0",
+            "disabled 0,-4,0 0,0,-1 true",
+            "hand 0,-4.5,0 0,0,-1 0,-2,0",
+            "done",
+        ]
+    );
+}
+
+#[test]
+fn a_control_with_no_track_keeps_solving_from_its_last_pose() {
+    let out = solving(
+        r#"
+        put(0, -2, -2, 90)
+        ik = control(0, 1)
+        frames(8)
+        show("position")
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "position 0,-2,-1.5 0,1,0 true",
+            "hand 0,-2,-2 0,1,0 0,-1.9,0.5",
+            "done",
+        ]
+    );
+}
+
+#[test]
+fn a_smoothed_target_settles_where_the_end_effector_goes() {
+    let out = solving(
+        r#"
+        bend(0)
+        put(0, -2, -2)
+        ik = control(0, 1)
+        ik.SmoothTime = 0.1
+        frames(60)
+        print(here(ik:GetRawFinalTarget()), here(ik:GetSmoothedFinalTarget()))
+        ik.SmoothTime = 0
+        frames(3)
+        print(here(ik:GetRawFinalTarget()), here(ik:GetSmoothedFinalTarget()))
+        "#,
+    );
+    assert_eq!(out, ["0,-1.5,-2 0,-2,-2", "0,-1.5,-2 0,-1.5,-2", "done"]);
 }

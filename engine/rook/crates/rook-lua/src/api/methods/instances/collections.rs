@@ -5,10 +5,10 @@
 //!
 //! Collections live on the DataModel's world, so each game session owns its
 //! own set. The matches are re-evaluated against the selector whenever the
-//! tree changes, and `GetCollections` answers from them at once. What
-//! `GetCount` and `ForEach` see settles later, on the deferred queue:
-//! additions call `OnAdded` before becoming visible and removals call
-//! `OnRemoved` after leaving.
+//! tree changes, and `GetCollections` answers from them at once. `GetCount`
+//! and `ForEach` lose a member at once and gain it on the deferred queue,
+//! where every callback runs: `OnRemoved`, `OnAdded`, then the changes and
+//! events of members (docs/behavior/scripting/tags.md#collections).
 
 use mlua::{
     AnyUserData, Function, Lua, MetaMethod, MultiValue, Table, UserData, UserDataFields,
@@ -46,7 +46,6 @@ const RUN_CALLBACKS: [&str; 5] = [
 pub(crate) struct Collections {
     next_id: u64,
     pub(crate) states: FxHashMap<u64, CollectionState>,
-    removals: Vec<(Function, InstanceId)>,
     changes: Vec<MemberChange>,
     settling: bool,
 }
@@ -56,6 +55,36 @@ struct MemberChange {
     collection: u64,
     callback: String,
     member: InstanceId,
+    args: Vec<LuaValue>,
+}
+
+impl Collections {
+    pub(crate) fn listens(&self, instance: InstanceId, event: &str) -> bool {
+        self.states.values().any(|state| {
+            state
+                .callbacks
+                .keys()
+                .any(|key| key.strip_prefix("On") == Some(event))
+                && state.members.contains(&instance)
+        })
+    }
+
+    fn queue(&mut self, key: &str, member: InstanceId, args: &[LuaValue]) -> bool {
+        let mut listening: Vec<u64> = (self.states.iter())
+            .filter(|(_, s)| s.callbacks.contains_key(key) && s.members.contains(&member))
+            .map(|(&id, _)| id)
+            .collect();
+        listening.sort_unstable();
+        let queued = !listening.is_empty();
+        self.changes
+            .extend(listening.into_iter().map(|collection| MemberChange {
+                collection,
+                callback: key.to_owned(),
+                member,
+                args: args.to_vec(),
+            }));
+        queued
+    }
 }
 
 #[derive(Debug)]
@@ -76,10 +105,14 @@ pub(crate) struct CollectionState {
 
 impl CollectionState {
     fn start(&mut self) {
+        let left: Vec<InstanceId> = (self.visible.iter().copied())
+            .filter(|m| !self.members.contains(m))
+            .collect();
         self.visible.clone_from(&self.members);
+        self.visible.extend(left);
     }
 
-    fn stop(&mut self) -> Vec<(Function, InstanceId)> {
+    fn stop(&mut self) {
         self.enabled = false;
         self.members.clear();
         self.stale.clear();
@@ -87,10 +120,17 @@ impl CollectionState {
         for set in &mut self.selector_members {
             set.clear();
         }
-        let left = std::mem::take(&mut self.visible);
-        let removals = self.removals(left);
-        self.announced.clear();
-        removals
+    }
+
+    fn counted(&self) -> Vec<InstanceId> {
+        let members: FxHashSet<InstanceId> = self.members.iter().copied().collect();
+        (self.visible.iter().copied())
+            .filter(|m| members.contains(m))
+            .collect()
+    }
+
+    fn finished(&self) -> bool {
+        self.destroyed || self.root.is_none()
     }
 
     fn removals(&self, left: Vec<InstanceId>) -> Vec<(Function, InstanceId)> {
@@ -334,10 +374,8 @@ pub(crate) fn reconcile(lua: &Lua) -> ApiResult<()> {
             let state = w.collections.states.get_mut(&id)?;
             let root = state.root?;
             if w.dom.is_destroyed(root) {
-                let removals = state.stop();
+                state.stop();
                 state.root = None;
-                state.callbacks.clear();
-                w.collections.removals.extend(removals);
                 return None;
             }
             state.enabled.then(|| (root, state.query.clone()))
@@ -347,11 +385,10 @@ pub(crate) fn reconcile(lua: &Lua) -> ApiResult<()> {
         }
     }
     let unsettled = with_world(lua, |w| {
-        !w.collections.removals.is_empty()
-            || w.collections
-                .states
-                .values()
-                .any(CollectionState::unsettled)
+        w.collections
+            .states
+            .values()
+            .any(CollectionState::unsettled)
     });
     if unsettled {
         schedule_settle(lua)?;
@@ -360,8 +397,10 @@ pub(crate) fn reconcile(lua: &Lua) -> ApiResult<()> {
 }
 
 fn reconcile_matches(lua: &Lua, id: u64, root: InstanceId, query: &Query) {
-    let descendants: FxHashSet<InstanceId> = with_world(lua, |w| w.dom.descendants(root))
+    let descendants: FxHashMap<InstanceId, usize> = with_world(lua, |w| w.dom.descendants(root))
         .into_iter()
+        .enumerate()
+        .map(|(place, id)| (id, place))
         .collect();
     let matched = query.matching_descendants(lua, root);
     let matched_set: FxHashSet<InstanceId> = matched.iter().copied().collect();
@@ -371,8 +410,8 @@ fn reconcile_matches(lua: &Lua, id: u64, root: InstanceId, query: &Query) {
             return;
         };
         state.selector_members = selector_members;
-        state.stale.retain(|m| descendants.contains(m));
-        state.blocked.retain(|m| descendants.contains(m));
+        state.stale.retain(|m| descendants.contains_key(m));
+        state.blocked.retain(|m| descendants.contains_key(m));
         let stale = &state.stale;
         state
             .members
@@ -384,6 +423,7 @@ fn reconcile_matches(lua: &Lua, id: u64, root: InstanceId, query: &Query) {
                 state.stale.remove(&member);
             }
         }
+        state.members.sort_by_key(|m| descendants.get(m).copied());
     });
 }
 
@@ -422,16 +462,10 @@ fn schedule_settle(lua: &Lua) -> ApiResult<()> {
 }
 
 fn settle(lua: &Lua) -> ApiResult<()> {
-    let (removals, changes) = with_world(lua, |w| {
+    let changes = with_world(lua, |w| {
         w.collections.settling = false;
-        (
-            std::mem::take(&mut w.collections.removals),
-            std::mem::take(&mut w.collections.changes),
-        )
+        std::mem::take(&mut w.collections.changes)
     });
-    for (callback, member) in removals {
-        fire_callback(lua, callback, member, &[])?;
-    }
     for id in collection_ids(lua) {
         settle_members(lua, id)?;
     }
@@ -445,7 +479,7 @@ fn settle(lua: &Lua) -> ApiResult<()> {
                 .flatten()
         });
         if let Some(callback) = callback {
-            fire_callback(lua, callback, change.member, &[])?;
+            fire_callback(lua, callback, change.member, &change.args)?;
         }
     }
     Ok(())
@@ -504,6 +538,9 @@ fn settle_members(lua: &Lua, id: u64) -> ApiResult<()> {
     with_world(lua, |w| {
         if let Some(state) = w.collections.states.get_mut(&id) {
             state.order_visible();
+            if state.finished() {
+                state.callbacks.clear();
+            }
         }
     });
     Ok(())
@@ -660,11 +697,10 @@ fn start(lua: &Lua, id: u64) -> ApiResult<()> {
 
 fn stop(lua: &Lua, id: u64) -> ApiResult<()> {
     let announce = with_world(lua, |w| {
-        if let Some(state) = w.collections.states.get_mut(&id) {
-            let removals = state.stop();
-            w.collections.removals.extend(removals);
-        }
-        !w.collections.removals.is_empty()
+        w.collections.states.get_mut(&id).is_some_and(|state| {
+            state.stop();
+            state.unsettled()
+        })
     });
     if announce {
         schedule_settle(lua)?;
@@ -679,7 +715,6 @@ fn collection_destroy(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     with_world(lua, |w| {
         if let Some(state) = w.collections.states.get_mut(&id) {
             state.destroyed = true;
-            state.callbacks.clear();
         }
     });
     Outcome::ret(lua, ())
@@ -692,7 +727,7 @@ fn settled_members(lua: &Lua, id: u64) -> ApiResult<Vec<InstanceId>> {
             .states
             .get(&id)
             .filter(|state| !state.destroyed)
-            .map(|state| state.visible.clone())
+            .map(CollectionState::counted)
     })
     .ok_or_else(|| ScriptError("Collection does not exist".into()))
 }
@@ -963,31 +998,17 @@ pub(crate) fn on_change(lua: &Lua, change: &Change) {
     if with_world(lua, |w| w.collections.states.is_empty()) {
         return;
     }
-    let queued = with_world(lua, |w| {
-        let collections = &mut w.collections;
-        for (&collection, state) in &collections.states {
-            if state.callbacks.contains_key(&key) && state.visible.contains(&instance) {
-                collections.changes.push(MemberChange {
-                    collection,
-                    callback: key.clone(),
-                    member: instance,
-                });
-            }
-        }
-        !collections.changes.is_empty()
-    });
+    queue_change(lua, &key, instance, &[]);
+}
+
+fn queue_change(lua: &Lua, key: &str, member: InstanceId, args: &[LuaValue]) {
+    let queued = with_world(lua, |w| w.collections.queue(key, member, args));
     if queued && let Err(e) = schedule_settle(lua) {
         with_world(lua, |w| w.push_log(MessageType::Error, e.0));
     }
 }
 
-/// Event callbacks (`OnTouched`) for a signal firing on a member instance.
-pub(crate) fn fire_event_callbacks(
-    lua: &Lua,
-    instance: InstanceId,
-    event: &str,
-    args: &[LuaValue],
-) {
+pub(crate) fn note_event(lua: &Lua, instance: InstanceId, event: &str, args: &[LuaValue]) {
     if with_world(lua, |w| w.collections.states.is_empty()) {
         return;
     }
@@ -995,25 +1016,23 @@ pub(crate) fn fire_event_callbacks(
     let run_event = with_world(lua, |w| {
         w.dom.is_a(instance, "RunService") && RUN_CALLBACKS.contains(&key.as_str())
     });
-    let calls = with_world(lua, |w| {
-        let mut out = Vec::new();
-        for state in w.collections.states.values() {
-            let Some(f) = state.callbacks.get(&key) else {
-                continue;
-            };
-            if run_event {
-                for &member in &state.visible {
-                    out.push((f.clone(), member));
-                }
-            } else if state.visible.contains(&instance) {
-                out.push((f.clone(), instance));
+    if !run_event {
+        queue_change(lua, &key, instance, args);
+        return;
+    }
+    for id in collection_ids(lua) {
+        let (func, members) = with_world(lua, |w| {
+            (w.collections.states.get(&id))
+                .and_then(|state| Some((state.callbacks.get(&key)?.clone(), state.counted())))
+        })
+        .unzip();
+        let (Some(func), Some(members)) = (func, members) else {
+            continue;
+        };
+        for member in members {
+            if let Err(e) = fire_callback(lua, func.clone(), member, args) {
+                with_world(lua, |w| w.push_log(MessageType::Error, e.0));
             }
-        }
-        out
-    });
-    for (func, member) in calls {
-        if let Err(e) = fire_callback(lua, func, member, args) {
-            with_world(lua, |w| w.push_log(MessageType::Error, e.0));
         }
     }
 }

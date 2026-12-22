@@ -15,7 +15,7 @@ fn a_tween_keeps_the_tween_info_it_was_made_with() {
         &[
             "TweenInfo true 3",
             "false Unable to assign property TweenInfo. Property is read only",
-            "false Unable to assign property TweenInfo. Property is read only",
+            "false Unable to assign property TweenInfo. TweenInfo expected, got nil",
             "2",
         ],
     );
@@ -98,25 +98,18 @@ fn an_animation_player_without_an_animation_plays_nothing() {
 }
 
 #[test]
-fn animation_player_parameters_are_overrides_of_one_player() {
+fn animation_player_parameters_are_refused() {
     expect(
         r#"
-        local p, other = Instance.new("AnimationPlayer"), Instance.new("AnimationPlayer")
-        print(p:GetParameter("Clip"))
-        p:SetParameter("Clip", "Walk")
-        p:SetParameter("Weight", 0.5)
-        print(p:GetParameter("Clip"), p:GetParameter("Weight"), other:GetParameter("Clip"))
-        p:SetParameter("Clip", nil)
-        print(p:GetParameter("Clip"), p:GetParameter("Weight"))
+        local p = Instance.new("AnimationPlayer")
+        print(pcall(function() return p:GetParameter("Clip") end))
+        print(pcall(function() p:SetParameter("Clip", "Walk") end))
         print(pcall(function() p:GetParameter() end))
-        print(pcall(function() p:SetParameter() end))
         "#,
         0,
         &[
-            "nil",
-            "Walk 0.5 nil",
-            "nil 0.5",
-            "false Argument 1 missing or nil",
+            "false AnimationPlayer:GetParameter is not available yet!",
+            "false AnimationPlayer:SetParameter is not available yet!",
             "false Argument 1 missing or nil",
         ],
     );

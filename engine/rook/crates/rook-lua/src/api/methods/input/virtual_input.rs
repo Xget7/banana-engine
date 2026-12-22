@@ -197,7 +197,8 @@ fn target_of(lua: &Lua, this: InstanceId) -> ApiResult<Option<InstanceId>> {
     with_world(lua, |w| {
         if !w.is_client {
             return Err(ScriptError(
-                "VirtualInput is not supported in this context".into(),
+                "VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel."
+                    .into(),
             ));
         }
         let Some(target) = w.input.virtual_inputs.get(&this).copied() else {
@@ -276,7 +277,7 @@ fn queue(lua: &Lua, event: VirtualInputEvent) {
 
 const MAX_FINGERS: usize = 32;
 
-const CORE_KEYS: [&str; 5] = ["Escape", "F9", "F11", "F12", "PrintScreen"];
+const CORE_KEYS: [&str; 6] = ["Escape", "F9", "F11", "F12", "PrintScreen", "ButtonB"];
 const TEXT_KEYS: [&str; 6] = ["Backspace", "Delete", "Left", "Right", "Up", "Down"];
 
 pub(super) fn send_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -293,7 +294,7 @@ pub(super) fn send_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     let target = target_of(lua, this)?;
     if repeated && (!pressed || !TEXT_KEYS.contains(&name.as_str())) {
         return Err(ScriptError(
-            "isRepeatedKey can only be true for a text-manipulation key press".into(),
+            "VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.".into(),
         ));
     }
     if target.is_none() && CORE_KEYS.contains(&name.as_str()) {
@@ -433,10 +434,10 @@ pub(super) fn send_pointer_action(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
     let pinch = pointer_number(action, "Pinch")?;
     let pan_value: LuaValue = action.raw_get("Pan")?;
     let pan = vector2_value(&pan_value, "pointerAction.Pan")?;
-    check_position_target(lua, this)?;
     if wheel == 0.0 && pan.x() == 0.0 && pan.y() == 0.0 && pinch == 0.0 {
         return Outcome::ret(lua, ());
     }
+    check_position_target(lua, this)?;
     queue(
         lua,
         VirtualInputEvent::PointerAction {

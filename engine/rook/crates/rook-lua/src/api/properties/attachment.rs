@@ -24,6 +24,7 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     match view {
         "Position" => v(c.position),
         "Orientation" => Some(Value::Vector3(orientation(&c))),
+        "Rotation" => Some(Value::Vector3(rotation(&c))),
         "Axis" => v(c.rotation.x_axis),
         "SecondaryAxis" => v(c.rotation.y_axis),
         "CFrame" if name == "WorldCFrame" => Some(Value::CFrame(c)),
@@ -40,7 +41,7 @@ pub(crate) fn set(
     let part = part_frame(w, id);
     let local = cframe(w, id);
     let world = part * local;
-    let r = |d: f32| d.to_radians();
+    let r = radians;
     let local = match (name, value) {
         ("Position", Value::Vector3(p)) => CFrame {
             position: p.0,
@@ -50,6 +51,14 @@ pub(crate) fn set(
             rotation: CFrame::from_orientation(r(o.x()), r(o.y()), r(o.z())).rotation,
             ..local
         },
+        ("Rotation", Value::Vector3(o)) => CFrame {
+            rotation: angles(o.0),
+            ..local
+        },
+        ("WorldRotation", Value::Vector3(o)) => {
+            let rotation = angles(o.0);
+            part.inverse() * CFrame { rotation, ..world }
+        }
         ("WorldPosition", Value::Vector3(p)) => {
             part.inverse()
                 * CFrame {
@@ -70,7 +79,7 @@ pub(crate) fn set(
             let direction = if name == "Axis" {
                 v.0
             } else {
-                part.rotation.transpose() * v.0
+                part.rotation.transpose() * unit(v.0).unwrap_or(v.0)
             };
             let Some(rotation) = axis_rotation(local.rotation, direction) else {
                 return Some(Ok(()));
@@ -90,32 +99,45 @@ pub(crate) fn set(
         }
         _ => return None,
     };
-    Some(set_named(
-        w,
-        id,
-        "CFrame",
-        Value::CFrame(local.from_right_and_up()),
-    ))
+    let kept = if local.rotation.is_nan() {
+        local
+    } else {
+        local.from_right_and_up()
+    };
+    Some(set_named(w, id, "CFrame", Value::CFrame(kept)))
+}
+
+fn angles(degrees: glam::Vec3) -> glam::Mat3 {
+    if degrees.is_nan() {
+        return glam::Mat3::NAN;
+    }
+    let r = radians(degrees.x);
+    CFrame::angles(r, radians(degrees.y), radians(degrees.z)).rotation
 }
 
 /// A unit vector, or `None` for a zero, NaN or infinite direction.
-fn unit(v: glam::Vec3) -> Option<glam::Vec3> {
+pub(super) fn unit(v: glam::Vec3) -> Option<glam::Vec3> {
     let len = v.length();
     (len.is_finite() && len > 1e-6).then(|| v / len)
 }
 
 /// `v` projected onto the plane perpendicular to unit `normal` and
 /// normalized, if it has a component there.
-fn project(v: glam::Vec3, normal: glam::Vec3) -> Option<glam::Vec3> {
+pub(super) fn project(v: glam::Vec3, normal: glam::Vec3) -> Option<glam::Vec3> {
     unit(v - normal * v.dot(normal))
 }
 
 /// Rotation with X along `axis`, Y re-projected from the old Y (as the
 /// Creator Hub documents for Attachment.Axis). When the old Y is parallel,
 /// the old Z is kept and Y becomes Z cross X (Studio: Axis +Y gives
-/// SecondaryAxis -X). Inference: a zero or non-finite axis keeps the old
+/// SecondaryAxis -X). A NaN axis is stored as given and leaves Y and Z NaN
+/// (Observed in Studio). Inference: a zero or infinite axis keeps the old
 /// orientation.
 fn axis_rotation(old: glam::Mat3, axis: glam::Vec3) -> Option<glam::Mat3> {
+    if axis.is_nan() || old.y_axis.is_nan() {
+        let x = if axis.is_nan() { axis } else { unit(axis)? };
+        return Some(glam::Mat3::from_cols(x, glam::Vec3::NAN, glam::Vec3::NAN));
+    }
     let x = unit(axis)?;
     let y = project(old.y_axis, x).or_else(|| unit(old.z_axis.cross(x)))?;
     let z = x.cross(y).normalize();
@@ -126,6 +148,13 @@ fn axis_rotation(old: glam::Mat3, axis: glam::Vec3) -> Option<glam::Mat3> {
 /// (Attachment.SecondaryAxis). Inference: a direction parallel to X keeps
 /// the old Y.
 fn secondary_rotation(old: glam::Mat3, axis: glam::Vec3) -> Option<glam::Mat3> {
+    if axis.is_nan() {
+        return Some(glam::Mat3::from_cols(
+            old.x_axis,
+            glam::Vec3::NAN,
+            glam::Vec3::NAN,
+        ));
+    }
     let x = unit(old.x_axis)?;
     let y = project(axis, x).or_else(|| project(old.y_axis, x))?;
     let z = x.cross(y).normalize();

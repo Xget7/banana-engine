@@ -231,7 +231,14 @@ pub fn offset(dom: &Dom, j: &Joint) -> CFrame {
         let [f0, f1] = held_by(dom, j.id).map(|h| h.map_or(CFrame::IDENTITY, |(_, f)| f));
         return f0 * f1.inverse();
     }
-    held_frame(dom, j.id, "C0") * middle(dom, j) * held_frame(dom, j.id, "C1").inverse()
+    placing_frame(dom, j.id, "C0") * middle(dom, j) * placing_frame(dom, j.id, "C1").inverse()
+}
+
+fn placing_frame(dom: &Dom, joint: InstanceId, name: &str) -> CFrame {
+    match dom.cframe_property(joint, name) {
+        Some(frame) if frame.rotation.is_nan() => frame,
+        _ => held_frame(dom, joint, name),
+    }
 }
 
 /// `b`'s pose in `a`'s frame, from their CFrames now.

@@ -126,34 +126,39 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
     crate::api::methods::ret_instances(lua, &ids)
 }
 
-/// `SerializationFormat` is an optional argument defaulting to `Binary`.
-/// Only Binary is supported by the documented value methods.
-fn check_binary_format(lua: &Lua, a: &Args, index: usize) -> ApiResult<()> {
+fn check_binary_format(
+    lua: &Lua,
+    a: &Args,
+    index: usize,
+    direction: value::Direction,
+) -> ApiResult<()> {
+    const FORMAT: &str = "SerializationFormat";
     let format = a.get(index);
     if format.is_nil() {
         return Ok(());
     }
-    let value = crate::types::enums::item_value(lua, format, "SerializationFormat")
-        .ok_or_else(|| a.cast_error(index, "SerializationFormat"))?;
-    if value == 0 {
-        Ok(())
-    } else {
-        Err(ScriptError(
-            "SerializationService: only the Binary serialization format is supported".into(),
-        ))
+    match crate::types::enums::item_name(lua, format, FORMAT) {
+        None => Err(a.cast_error(index, FORMAT)),
+        Some("Binary") => Ok(()),
+        Some(name) => Err(direction.error(format!("{FORMAT}.{name} is not yet implemented"))),
     }
 }
 
 fn serialize_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    check_binary_format(lua, a, 1)?;
-    let data = value::encode(a.get(0))?;
+    if a.get(0).is_nil() {
+        return Err(a.missing(0));
+    }
+    check_binary_format(lua, a, 1, value::Direction::Serialize)?;
+    let data = value::encode(lua, a.get(0))?;
     Outcome::ret(lua, LuaValue::Buffer(lua.create_buffer(&data)?))
 }
 
 fn deserialize_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let bytes = a.buffer(0)?;
-    check_binary_format(lua, a, 1)?;
-    let value = value::decode(lua, &bytes)?;
+    let LuaValue::Buffer(buffer) = a.get(0) else {
+        return Err(a.cast_error(0, "buffer"));
+    };
+    check_binary_format(lua, a, 1, value::Direction::Deserialize)?;
+    let value = value::decode(lua, &buffer.to_vec())?;
     Outcome::ret(lua, value)
 }
 

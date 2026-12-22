@@ -1,7 +1,7 @@
 //! Instance styling queries: GetStyled, GetStyledPropertyChangedSignal and
 //! IsPropertyModified.
 
-use crate::api::instance::readable_property;
+use crate::api::instance::{Member, find_member, readable_property};
 use crate::api::methods::RawMethod;
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::Args;
@@ -72,6 +72,7 @@ fn styled_property_changed_signal(
     let name = a.string(0)?;
     let pid = stored_property(lua, this, &name)?
         .ok_or_else(|| ScriptError(format!("{name} is not a valid property name.")))?;
+    with_world(lua, |w| w.styles.watch(&w.dom, this, pid));
     Outcome::ret(
         lua,
         LSignal {
@@ -87,12 +88,26 @@ fn is_property_modified(lua: &mlua::Lua, this: InstanceId, a: &Args) -> ApiResul
     let name = a.string(0)?;
     let pid = stored_property(lua, this, &name)?.ok_or_else(|| {
         let class = with_world(lua, |w| w.dom.class_name(this).to_owned());
-        ScriptError(format!(
-            "Invalid argument to IsPropertyModified(): Class {class} has no property named `{name}`"
-        ))
+        ScriptError(if fixed_property(lua, this, &name) {
+            format!("Invalid argument to IsPropertyModified(): {class}.{name} is read-only")
+        } else {
+            format!(
+                "Invalid argument to IsPropertyModified(): Class {class} has no property named `{name}`"
+            )
+        })
     })?;
     let modified = with_world(lua, |w| w.styles.is_modified(&w.dom, this, pid));
     Outcome::ret(lua, modified)
+}
+
+fn fixed_property(lua: &mlua::Lua, this: InstanceId, name: &str) -> bool {
+    matches!(
+        find_member(lua, this, name, false).0,
+        Some(Member::Untyped {
+            read_only: true,
+            ..
+        })
+    )
 }
 
 fn stored_property(

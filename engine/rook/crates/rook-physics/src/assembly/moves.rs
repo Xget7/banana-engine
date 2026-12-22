@@ -51,12 +51,14 @@ pub enum Impulse {
     Linear(glam::Vec3),
     Angular(glam::Vec3),
     AtPosition(glam::Vec3, glam::Vec3),
+    Speed(glam::Vec3),
 }
 
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Kick {
     pub(crate) linear: glam::Vec3,
     pub(crate) angular: glam::Vec3,
+    pub(crate) speed: glam::Vec3,
 }
 
 impl crate::Physics {
@@ -75,20 +77,24 @@ impl crate::Physics {
         if !body.is_dynamic() || home.remote {
             return;
         }
-        let (linear, angular) = match impulse {
-            Impulse::Linear(v) => (v, glam::Vec3::ZERO),
-            Impulse::Angular(v) => (glam::Vec3::ZERO, v),
+        let mut added = Kick::default();
+        match impulse {
+            Impulse::Linear(v) => added.linear = v,
+            Impulse::Angular(v) => added.angular = v,
             Impulse::AtPosition(v, at) => {
                 body.recompute_mass_properties_from_colliders(&self.world.colliders);
-                (v, (at - body.center_of_mass()).cross(v))
+                added.linear = v;
+                added.angular = (at - body.center_of_mass()).cross(v);
             }
-        };
-        if !linear.is_finite() || !angular.is_finite() {
+            Impulse::Speed(v) => added.speed = v,
+        }
+        if !added.linear.is_finite() || !added.angular.is_finite() || !added.speed.is_finite() {
             return;
         }
         let kick = self.kicks.entry(home.asm.root()).or_default();
-        kick.linear += linear;
-        kick.angular += angular;
+        kick.linear += added.linear;
+        kick.angular += added.angular;
+        kick.speed += added.speed;
     }
 
     pub(crate) fn apply_kicks(&mut self) {
@@ -102,6 +108,7 @@ impl crate::Physics {
                 continue;
             }
             body.recompute_mass_properties_from_colliders(&self.world.colliders);
+            body.set_linvel(body.linvel() + kick.speed, true);
             body.apply_impulse(kick.linear, true);
             body.apply_torque_impulse(kick.angular, true);
             self.steady.remove(&h);

@@ -1,28 +1,18 @@
-//! Aerodynamic fluid forces for FluidForceSensor (BE-181, BE-249).
-//!
-//! Creator Hub documents the sensor outputs and Workspace air properties
-//! but not the exact force model (Experimental; "the behavior of the
-//! aerodynamic force model may change"). Rook approximates a part as its
-//! `Size` box, using area-weighted translation and a rotational correction:
-//! `F = -n * 0.5 * rho * Cd * A * (v_rel . n)^2` for the change on each face moving into
-//! the air, at the face center in world coordinates. Tangential skin drag,
-//! wake effects, shape-specific geometry and turbulence are not modelled.
-
 use glam::Vec3;
 use rook_dom::{Dom, InstanceId};
-use rook_types::CFrame;
+use rook_types::{CFrame, PartShape};
 
-/// Sea-level air density in Roblox units (creator-docs physics/units:
-/// 0.00129 RMU/stud³).
+use crate::assembly::Assembly;
+
 pub const SEA_LEVEL_AIR_DENSITY: f32 = 0.00129;
 
-/// Flat-plate normal drag coefficient (Approximation; Creator Hub doesn't
-/// publish the beta model's coefficients).
 const DRAG_COEFFICIENT: f32 = 1.2;
 
-/// Altitude where air density falls to 5% of its ground-level value
-/// (Workspace.AirDensity docs).
 const DENSITY_SCALE_HEIGHT: f32 = 100_000.0;
+
+const CYLINDER_SIDES: u32 = 23;
+
+const BALL_DRAG: f32 = 2.060_54;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct FluidForce {
@@ -31,8 +21,6 @@ pub struct FluidForce {
     pub center_of_pressure: Vec3,
 }
 
-/// Ground-level air density from Workspace.AirDensity, decaying with
-/// altitude to 5% at 100,000 studs and fixed below zero.
 pub fn air_density(dom: &Dom, altitude: f32) -> f32 {
     let base = dom
         .find_service("Workspace")
@@ -48,16 +36,12 @@ pub fn air_density(dom: &Dom, altitude: f32) -> f32 {
     }
 }
 
-/// Workspace.GlobalWind, the ambient air velocity in studs/s.
 pub fn wind(dom: &Dom) -> Vec3 {
     dom.find_service("Workspace")
         .and_then(|ws| dom.vector3_property(ws, "GlobalWind"))
         .unwrap_or(Vec3::ZERO)
 }
 
-/// Evaluate the fluid force, torque about `cframe.position`, and center of
-/// pressure in world space for `part` at `cframe` moving with world-space
-/// `linear` and `angular` velocities.
 pub fn evaluate_part(
     dom: &Dom,
     part: InstanceId,
@@ -65,38 +49,155 @@ pub fn evaluate_part(
     angular: Vec3,
     cframe: CFrame,
 ) -> FluidForce {
-    let Some(size) = dom.vector3_property(part, "Size") else {
-        return FluidForce::default();
-    };
-    if !size.is_finite()
-        || size.min_element() <= 0.0
-        || !linear.is_finite()
-        || !angular.is_finite()
-        || !cframe.position.is_finite()
-        || !cframe.rotation.is_finite()
-    {
+    if !cframe.position.is_finite() || !cframe.rotation.is_finite() {
         return FluidForce::default();
     }
+    let assembly = Assembly::of(dom, part);
+    let members = match &assembly {
+        Some(assembly) => assembly
+            .members
+            .iter()
+            .map(|member| (member.part, member.offset))
+            .collect(),
+        None => vec![(part, CFrame::IDENTITY)],
+    };
+    let own = assembly
+        .and_then(|assembly| assembly.offset_of(part))
+        .unwrap_or(CFrame::IDENTITY);
+    let root = cframe * own.inverse();
+    let mut bodies = Vec::new();
+    let (mut weighted, mut volume) = (Vec3::ZERO, 0.0);
+    for (member, offset) in members {
+        let Some(size) = dom.vector3_property(member, "Size") else {
+            continue;
+        };
+        if !size.is_finite() || size.min_element() <= 0.0 {
+            continue;
+        }
+        let pose = if member == part {
+            cframe
+        } else {
+            root * offset
+        };
+        let shape = crate::part_shape(dom, member);
+        let center = pose.position + pose.rotation * (size * centroid(shape));
+        weighted += center * shape.volume(size);
+        volume += shape.volume(size);
+        if dom
+            .bool_property(member, "EnableFluidForces")
+            .unwrap_or(true)
+        {
+            let velocity = linear + angular.cross(pose.position - cframe.position);
+            let (force, torque) = drag(dom, shape, size, velocity, angular, pose);
+            bodies.push((force, torque, center));
+        }
+    }
+    if bodies.is_empty() {
+        return FluidForce::default();
+    }
+    let center = weighted / volume;
+    let (mut force, mut torque) = (Vec3::ZERO, Vec3::ZERO);
+    for (part_force, part_torque, part_center) in bodies {
+        force += part_force;
+        torque += part_torque + (part_center - center).cross(part_force);
+    }
+    let across = force.cross(torque);
+    let (turning, spread) = (torque.length_squared(), across.length_squared());
+    let center_of_pressure = if !force.is_finite() {
+        Vec3::NAN
+    } else if force.length_squared() > 1e-12
+        && turning > 1e-10
+        && spread > 1e-6 * turning * force.length_squared()
+    {
+        cframe.position + across * (turning / spread)
+    } else {
+        cframe.position
+    };
+    FluidForce {
+        force,
+        torque,
+        center_of_pressure,
+    }
+}
+
+fn centroid(shape: PartShape) -> Vec3 {
+    match shape {
+        PartShape::Wedge => Vec3::new(0.0, -1.0 / 6.0, 1.0 / 6.0),
+        PartShape::CornerWedge => Vec3::new(0.125, -0.25, -0.125),
+        PartShape::Block | PartShape::Cylinder | PartShape::Ball => Vec3::ZERO,
+    }
+}
+
+fn surfaces(shape: PartShape, size: Vec3) -> Vec<(Vec3, Vec3)> {
+    if let Some(faces) = shape.faces() {
+        return faces
+            .iter()
+            .map(|face| {
+                let corners: Vec<Vec3> = face.iter().map(|&corner| corner * size).collect();
+                let area = corners
+                    .iter()
+                    .zip(corners.iter().cycle().skip(1))
+                    .map(|(a, b)| a.cross(*b) * 0.5)
+                    .sum();
+                (area, corners.iter().sum::<Vec3>() / corners.len() as f32)
+            })
+            .collect();
+    }
+    let extent = shape.extent(size);
+    let (half, radius) = (extent.x * 0.5, extent.y * 0.5);
+    let step = std::f32::consts::TAU / CYLINDER_SIDES as f32;
+    let width = 2.0 * radius * (step * 0.5).sin();
+    let cap = 0.5 * CYLINDER_SIDES as f32 * radius * radius * step.sin();
+    let mut surfaces = vec![
+        (Vec3::X * cap, Vec3::X * half),
+        (Vec3::NEG_X * cap, Vec3::NEG_X * half),
+    ];
+    surfaces.extend((0..CYLINDER_SIDES).map(|side| {
+        let angle = (side as f32 + 0.5) * step;
+        let normal = Vec3::new(0.0, angle.cos(), angle.sin());
+        (
+            normal * width * extent.x,
+            normal * radius * (step * 0.5).cos(),
+        )
+    }));
+    surfaces
+}
+
+fn drag(
+    dom: &Dom,
+    shape: PartShape,
+    size: Vec3,
+    velocity: Vec3,
+    angular: Vec3,
+    cframe: CFrame,
+) -> (Vec3, Vec3) {
     let density = air_density(dom, cframe.position.y);
     if density == 0.0 {
-        return FluidForce::default();
+        return (Vec3::ZERO, Vec3::ZERO);
     }
-    let wind = wind(dom);
-    let velocity = linear - wind;
-    let local_velocity = cframe.rotation.transpose() * velocity;
-    let areas = Vec3::new(size.y * size.z, size.z * size.x, size.x * size.y);
-    let mut force = cframe.rotation * (areas * local_velocity) * (-density * velocity.length());
-    if angular == Vec3::ZERO {
-        return FluidForce {
-            force,
-            torque: Vec3::ZERO,
-            center_of_pressure: cframe.position,
-        };
+    let local = cframe.rotation.transpose() * velocity;
+    let pressure = -density * velocity.length();
+    let (mut force, mut torque) = (Vec3::ZERO, Vec3::ZERO);
+    if shape == PartShape::Ball {
+        let radius = shape.extent(size).x * 0.5;
+        force = local * (BALL_DRAG * radius * radius);
+    } else {
+        let center = size * centroid(shape);
+        for (area, at) in surfaces(shape, size) {
+            let Some(normal) = area.try_normalize() else {
+                continue;
+            };
+            let push = area * (0.5 * normal.dot(local));
+            force += push;
+            torque += (at - center).cross(push);
+        }
+    }
+    let mut force = cframe.rotation * (force * pressure);
+    let mut torque = cframe.rotation * (torque * pressure);
+    if angular == Vec3::ZERO || shape == PartShape::Ball {
+        return (force, torque);
     }
     let half = size * 0.5;
-    let mut torque = Vec3::ZERO;
-    // Nine sample cells per face capture the pressure distribution from
-    // linear and angular motion; face centers alone miss spin torque.
     const SAMPLES: [f32; 3] = [-2.0 / 3.0, 0.0, 2.0 / 3.0];
     for axis in 0..3 {
         for sign in [1.0f32, -1.0] {
@@ -110,10 +211,10 @@ pub fn evaluate_part(
             let world_normal = cframe.rotation * local_normal;
             for sa in SAMPLES {
                 for sb in SAMPLES {
-                    let mut local = local_center;
-                    local[ta] = half[ta] * sa;
-                    local[tb] = half[tb] * sb;
-                    let offset = cframe.rotation * local;
+                    let mut point = local_center;
+                    point[ta] = half[ta] * sa;
+                    point[tb] = half[tb] * sb;
+                    let offset = cframe.rotation * point;
                     let relative = velocity + angular.cross(offset);
                     let normal_speed = relative.dot(world_normal).max(0.0);
                     let translation = velocity.dot(world_normal).max(0.0);
@@ -125,40 +226,22 @@ pub fn evaluate_part(
             }
         }
     }
-    let f2 = force.length_squared();
-    let center_of_pressure = if f2 > 1e-12 {
-        force.cross(torque) / f2
-    } else {
-        Vec3::ZERO
-    };
-    FluidForce {
-        force,
-        torque,
-        center_of_pressure: cframe.position + center_of_pressure,
-    }
+    (force, torque)
 }
 
-fn fluid_forces_enabled(dom: &Dom, part: InstanceId) -> bool {
+fn fluid_forces_enabled(dom: &Dom) -> bool {
     let Some(ws) = dom.find_service("Workspace") else {
         return false;
     };
-    if !dom
-        .bool_property(part, "EnableFluidForces")
-        .unwrap_or(false)
-    {
-        return false;
-    }
     matches!(
         dom.enum_item_property(ws, "FluidForces"),
         Some("Experimental" | "Enabled")
     )
 }
 
-/// Evaluate for a FluidForceSensor's parent BasePart at its current pose
-/// and assembly velocities. `None` when the parent isn't a BasePart.
 pub fn evaluate_parent(dom: &Dom, sensor: InstanceId) -> Option<FluidForce> {
     let part = dom.parent(sensor).filter(|&p| dom.is_a(p, "BasePart"))?;
-    if !fluid_forces_enabled(dom, part) {
+    if !fluid_forces_enabled(dom) {
         return Some(FluidForce::default());
     }
     let cframe = dom
@@ -170,7 +253,13 @@ pub fn evaluate_parent(dom: &Dom, sensor: InstanceId) -> Option<FluidForce> {
     let angular = dom
         .vector3_property(part, "AssemblyAngularVelocity")
         .unwrap_or(Vec3::ZERO);
-    Some(evaluate_part(dom, part, linear, angular, cframe))
+    Some(evaluate_part(
+        dom,
+        part,
+        linear - wind(dom),
+        angular,
+        cframe,
+    ))
 }
 
 #[cfg(test)]
@@ -288,13 +377,17 @@ mod tests {
     fn wind_moves_stationary_part_and_spin_produces_restoring_torque() {
         let (mut dom, part) = setup();
         let ws = dom.get_service("Workspace").unwrap();
+        let sensor = dom.create_by_name("FluidForceSensor").unwrap();
+        dom.set_parent(sensor, Some(part)).unwrap();
+        dom.set_property_by_name(ws, "FluidForces", Value::Enum(1))
+            .unwrap();
         dom.set_property_by_name(
             ws,
             "GlobalWind",
             Value::Vector3(Vector3(Vec3::new(10.0, 0.0, 0.0))),
         )
         .unwrap();
-        let still = evaluate_part(&dom, part, Vec3::ZERO, Vec3::ZERO, CFrame::IDENTITY);
+        let still = evaluate_parent(&dom, sensor).unwrap();
         assert!(still.force.x > 0.0, "{still:?}");
         dom.set_property_by_name(ws, "GlobalWind", Value::Vector3(Vector3(Vec3::ZERO)))
             .unwrap();
@@ -402,6 +495,199 @@ mod tests {
             Vec3::new(2.0, -3.0, 6.0),
             unrotated,
             Vec3::new(-0.588, 0.5292, -0.756),
+        );
+    }
+
+    fn shaped(shape: u32, class: &str, size: Vec3) -> (Dom, InstanceId) {
+        let mut dom = Dom::new();
+        let ws = dom.get_service("Workspace").unwrap();
+        let part = dom.create_by_name(class).unwrap();
+        if class == "Part" {
+            dom.set_property_by_name(part, "Shape", Value::Enum(shape))
+                .unwrap();
+        }
+        dom.set_property_by_name(part, "Size", Value::Vector3(Vector3(size)))
+            .unwrap();
+        dom.set_parent(part, Some(ws)).unwrap();
+        (dom, part)
+    }
+
+    fn rounded(v: Vec3) -> [f32; 3] {
+        v.to_array().map(|x| (x * 100.0).round() / 100.0)
+    }
+
+    #[test]
+    fn translation_drag_follows_the_shape_as_in_studio() {
+        let size = Vec3::new(4.0, 6.0, 2.0);
+        type Row = (u32, &'static str, Vec3, Vec3, [f32; 3], [f32; 3]);
+        let rows: [Row; 11] = [
+            (
+                0,
+                "Part",
+                Vec3::splat(4.0),
+                Vec3::X * 20.0,
+                [-3.96, 0.0, 0.0],
+                [0.0; 3],
+            ),
+            (
+                0,
+                "Part",
+                Vec3::splat(4.0),
+                Vec3::new(12.0, 16.0, 0.0),
+                [-2.37, -3.16, 0.0],
+                [0.0; 3],
+            ),
+            (
+                2,
+                "Part",
+                Vec3::new(6.0, 4.0, 4.0),
+                Vec3::X * 20.0,
+                [-5.96, 0.0, 0.0],
+                [0.0; 3],
+            ),
+            (
+                2,
+                "Part",
+                Vec3::new(6.0, 4.0, 4.0),
+                Vec3::Y * 20.0,
+                [0.0, -9.02, 0.0],
+                [0.0; 3],
+            ),
+            (
+                2,
+                "Part",
+                Vec3::new(6.0, 4.0, 4.0),
+                Vec3::new(12.0, 16.0, 0.0),
+                [-3.57, -7.22, 0.0],
+                [0.0; 3],
+            ),
+            (
+                1,
+                "WedgePart",
+                size,
+                Vec3::X * 20.0,
+                [-2.88, 0.0, 0.0],
+                [0.0; 3],
+            ),
+            (
+                1,
+                "WedgePart",
+                size,
+                Vec3::Y * 20.0,
+                [0.0, -2.53, 1.82],
+                [0.98, 0.0, 0.0],
+            ),
+            (
+                1,
+                "WedgePart",
+                size,
+                Vec3::Z * 20.0,
+                [0.0, 1.82, -11.22],
+                [-10.62, 0.0, 0.0],
+            ),
+            (
+                1,
+                "CornerWedgePart",
+                size,
+                Vec3::X * 20.0,
+                [-2.64, 0.8, 0.0],
+                [0.07, 0.22, 0.39],
+            ),
+            (
+                1,
+                "CornerWedgePart",
+                size,
+                Vec3::Y * 20.0,
+                [0.8, -2.76, -0.91],
+                [0.16, 0.09, 1.13],
+            ),
+            (
+                1,
+                "CornerWedgePart",
+                size,
+                Vec3::Z * 20.0,
+                [0.0, -0.91, -5.61],
+                [-2.27, 0.94, -0.15],
+            ),
+        ];
+        for (shape, class, size, velocity, force, torque) in rows {
+            let (dom, part) = shaped(shape, class, size);
+            let got = evaluate_part(&dom, part, velocity, Vec3::ZERO, CFrame::IDENTITY);
+            assert_eq!(
+                (rounded(got.force), rounded(got.torque)),
+                (force, torque),
+                "{class} {shape} {velocity}"
+            );
+        }
+        let (dom, part) = shaped(1, "WedgePart", size);
+        let got = evaluate_part(&dom, part, Vec3::Y * 20.0, Vec3::ZERO, CFrame::IDENTITY);
+        let center = got
+            .center_of_pressure
+            .to_array()
+            .map(|x| (x * 10.0).round() / 10.0);
+        assert_eq!(center, [0.0, 0.2, 0.3]);
+        for (class, velocity, expected) in [
+            ("WedgePart", Vec3::new(12.0, 16.0, 0.0), [0.0, 0.2, 0.3]),
+            (
+                "CornerWedgePart",
+                Vec3::new(12.0, 16.0, 0.0),
+                [-0.6, 0.3, 0.0],
+            ),
+        ] {
+            let (dom, part) = shaped(1, class, size);
+            let got = evaluate_part(&dom, part, velocity, Vec3::ZERO, CFrame::IDENTITY);
+            let center = got
+                .center_of_pressure
+                .to_array()
+                .map(|x| (x * 10.0).round() / 10.0);
+            assert_eq!(center, expected, "{class}");
+        }
+    }
+
+    #[test]
+    fn evaluation_takes_the_given_velocity_and_reports_what_studio_reports() {
+        let (mut dom, part) = shaped(1, "Part", Vec3::splat(2.0));
+        let ws = dom.get_service("Workspace").unwrap();
+        dom.set_property_by_name(ws, "GlobalWind", Value::Vector3(Vector3(Vec3::X * 10.0)))
+            .unwrap();
+        let force = |dom: &Dom, v: Vec3| evaluate_part(dom, part, v, Vec3::ZERO, CFrame::IDENTITY);
+        assert_eq!(force(&dom, Vec3::ZERO).force, Vec3::ZERO);
+        assert_eq!(
+            rounded(force(&dom, Vec3::X * 10.0).force),
+            [-0.48, 0.0, 0.0]
+        );
+        let nan = force(&dom, Vec3::new(f32::NAN, 0.0, 0.0));
+        assert!(nan.force.is_nan() && nan.torque.is_nan() && nan.center_of_pressure.is_nan());
+        dom.set_property_by_name(part, "EnableFluidForces", Value::Bool(false))
+            .unwrap();
+        assert_eq!(force(&dom, Vec3::X * 10.0), FluidForce::default());
+    }
+
+    #[test]
+    fn evaluation_covers_the_whole_assembly() {
+        let (mut dom, part) = shaped(1, "Part", Vec3::splat(2.0));
+        let ws = dom.get_service("Workspace").unwrap();
+        let other = dom.create_by_name("Part").unwrap();
+        dom.set_property_by_name(other, "Size", Value::Vector3(Vector3(Vec3::splat(2.0))))
+            .unwrap();
+        let mut beside = CFrame::IDENTITY;
+        beside.position = Vec3::X * 2.0;
+        dom.set_property_by_name(other, "CFrame", Value::CFrame(beside))
+            .unwrap();
+        dom.set_parent(other, Some(ws)).unwrap();
+        let weld = dom.create_by_name("Weld").unwrap();
+        for (name, value) in [
+            ("Part0", Value::Ref(Some(part.to_ref()))),
+            ("Part1", Value::Ref(Some(other.to_ref()))),
+            ("C0", Value::CFrame(beside)),
+        ] {
+            dom.set_property_by_name(weld, name, value).unwrap();
+        }
+        dom.set_parent(weld, Some(part)).unwrap();
+        let got = evaluate_part(&dom, part, Vec3::Y * 10.0, Vec3::ZERO, CFrame::IDENTITY);
+        assert_eq!(
+            (rounded(got.force), rounded(got.torque)),
+            ([0.0, -0.96, 0.0], [0.0; 3])
         );
     }
 }

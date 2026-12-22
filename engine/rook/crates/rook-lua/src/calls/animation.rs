@@ -13,9 +13,6 @@ impl Runtime {
     pub fn step_animations(&self, dt: f64) {
         let events = {
             let mut w = self.world_mut();
-            if w.animation.is_idle() {
-                return;
-            }
             let w = &mut *w;
             crate::animation::step(&mut w.dom, &mut w.animation, dt)
         };

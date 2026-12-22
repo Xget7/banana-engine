@@ -170,6 +170,70 @@ fn scene_analysis_animation_memory_dedupes_clips_and_lists_owners() {
 }
 
 #[test]
+fn scene_analysis_lists_a_registered_clip_only_while_a_track_of_it_runs() {
+    let source = format!(
+        r#"
+        {FIND}
+        local service = game:GetService("SceneAnalysisService")
+        local model = Instance.new("Model")
+        model.Name = "Animated"
+        local humanoid = Instance.new("Humanoid")
+        humanoid.Parent = model
+        local animator = Instance.new("Animator")
+        animator.Parent = humanoid
+        model.Parent = workspace
+        local sequence = Instance.new("KeyframeSequence")
+        for _, time in {{ 0, 1 }} do
+            local key = Instance.new("Keyframe")
+            key.Time = time
+            local pose = Instance.new("Pose")
+            pose.Name = "UpperTorso"
+            pose.Parent = key
+            key.Parent = sequence
+        end
+        local id = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(sequence)
+        local function show(label)
+            local entry = find(service:GetAnimationMemoryAsync(), id)
+            print(label, entry and #entry.Owners, entry and entry.Owners[1].Name)
+        end
+        local function frames(count)
+            for _ = 1, count do
+                game:GetService("RunService").Heartbeat:Wait()
+            end
+        end
+        show("registered")
+        local animation = Instance.new("Animation")
+        animation.AnimationId = id
+        local track = animator:LoadAnimation(animation)
+        show("loaded")
+        frames(5)
+        show("ready")
+        track:Play()
+        show("playing")
+        frames(5)
+        show("later")
+        track:Stop(0)
+        show("stopped")
+        frames(5)
+        show("rested")
+        "#
+    );
+    expect(
+        &source,
+        30,
+        &[
+            "registered nil nil",
+            "loaded nil nil",
+            "ready nil nil",
+            "playing 1 Workspace.Animated.Humanoid.Animator",
+            "later 1 Workspace.Animated.Humanoid.Animator",
+            "stopped 1 Workspace.Animated.Humanoid.Animator",
+            "rested nil nil",
+        ],
+    );
+}
+
+#[test]
 fn scene_analysis_audio_memory_groups_loaded_assets() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(

@@ -97,34 +97,34 @@ impl DataModel {
         down: bool,
         pos: (f32, f32),
     ) -> Option<InstanceId> {
-        let held = self.input.mouse_buttons[index]
-            .take()
-            .filter(|&id| !down && !self.runtime.world().dom.is_destroyed(id));
-        if let Some(id) = held {
-            self.set_property(id, "UserInputState", UserInputState::End.into());
-            self.set_property(
-                id,
-                "Position",
-                Value::Vector3(Vector3::new(pos.0, pos.1, 0.0)),
-            );
-            return Some(id);
-        }
         let state = if down {
             UserInputState::Begin
         } else {
             UserInputState::End
         };
-        let id = self.new_input_object(
-            0,
-            UserInputType::MOUSE_BUTTONS[index],
-            state,
-            pos,
-            (0.0, 0.0),
-        );
-        if down {
-            self.input.mouse_buttons[index] = id;
-        }
-        id
+        let existing = self.input.mouse_buttons[index]
+            .filter(|&id| !self.runtime.world().dom.is_destroyed(id));
+        let id = match existing {
+            Some(id) => {
+                self.set_property(id, "UserInputState", state.into());
+                self.set_property(
+                    id,
+                    "Position",
+                    Value::Vector3(Vector3::new(pos.0, pos.1, 0.0)),
+                );
+                id
+            }
+            None => self.new_input_object(
+                0,
+                UserInputType::MOUSE_BUTTONS[index],
+                state,
+                pos,
+                (0.0, 0.0),
+            )?,
+        };
+        self.input.mouse_buttons[index] = Some(id);
+        self.runtime.world_mut().input.note_modifiers(id);
+        Some(id)
     }
 
     fn press_key_object(&mut self, key: u32, pos: (f32, f32)) -> Option<InstanceId> {
@@ -152,9 +152,27 @@ impl DataModel {
         Some(id)
     }
 
+    pub(super) fn typed_key(&mut self, code: &str, down: bool) -> bool {
+        let processed = self.key(code, down);
+        if down && code == "Escape" {
+            self.drag_cancel();
+        }
+        processed
+    }
+
+    pub(super) fn hardware_key(&mut self, code: &str, down: bool) -> bool {
+        let turned = key_code_value(code)
+            .is_some_and(|key| self.runtime.world().input.keys.contains(&key) != down);
+        let processed = self.typed_key(code, down);
+        if turned {
+            self.runtime.controller_key(code, down);
+        }
+        processed
+    }
+
     /// A key going down or up. A focused TextBox takes it first, and then
     /// it reaches scripts as processed, but not the legacy Mouse.
-    pub(super) fn key(&mut self, code: &str, down: bool) -> bool {
+    fn key(&mut self, code: &str, down: bool) -> bool {
         let Some(value) = key_code_value(code) else {
             return false;
         };
@@ -189,7 +207,6 @@ impl DataModel {
             self.note_input_type(UserInputType::Keyboard, Some(Preferred::KeyboardAndMouse));
             mouse_hears = !processed;
             processed = self.deliver("InputBegan", obj, processed);
-            self.runtime.controller_key(code, true);
         } else {
             if !self.runtime.world_mut().input.keys.remove(&value) {
                 return processed;
@@ -214,7 +231,6 @@ impl DataModel {
             self.note_input_type(UserInputType::Keyboard, Some(Preferred::KeyboardAndMouse));
             mouse_hears = !processed;
             processed = self.deliver("InputEnded", obj, processed);
-            self.runtime.controller_key(code, false);
         }
         if mouse_hears && let Some(s) = legacy_key_string(code) {
             for m in self.mice() {

@@ -20,9 +20,8 @@ mod velocities;
 
 pub(crate) use animator::{step, step_animator};
 pub(crate) use loading::{
-    active_id, animation_id, clip_key, is_animation_clip_id, loaded, register,
-    register_animation_clip, registered_id, request, retrieve, retrieve_animation_clip,
-    retrieve_keyframe_sequence,
+    animation_id, clip_key, is_animation_clip_id, is_temporary_id, loaded, register_animation_clip,
+    request, retrieve_animation_clip, retrieve_keyframe_sequence,
 };
 pub(crate) use velocities::{apply as apply_joint_velocities, same_assembly};
 
@@ -37,15 +36,6 @@ use track::Track;
 /// `Enum.AnimationPriority.Core`: a new KeyframeSequence's priority, and
 /// the lowest (creator-docs AnimationPriority).
 pub(crate) const CORE: u32 = 1000;
-
-/// The prefix of the ids
-/// `KeyframeSequenceProvider:RegisterActiveKeyframeSequence` hands out (Inference: Roblox's temporary ids read `rbxtemp://`).
-pub(crate) const REGISTERED: &str = "rbxtemp://";
-
-/// The prefix of the ids
-/// `AnimationClipProvider:RegisterActiveAnimationClip` hands out
-/// (Confirmed: creator-docs names the `active://` URL form).
-pub(crate) const ACTIVE: &str = "active://";
 
 /// Where a track's clip comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -70,14 +60,12 @@ pub(crate) struct Animations {
     /// Each Animator's tracks, in the order they were loaded.
     pub(crate) animators: FxHashMap<InstanceId, Vec<InstanceId>>,
     pub(crate) clips: FxHashMap<ClipKey, ClipState>,
-    pub(crate) next_registered: u64,
     /// The AnimationClip each registered id names, as a private copy
     /// taken when it was registered.
-    pub(crate) registered: FxHashMap<u64, InstanceId>,
     pub(crate) registered_clips: FxHashMap<String, InstanceId>,
     /// The joints each Animator posed at its last step, which go back to
     /// rest when no track poses them any more.
-    pub(crate) posed: FxHashMap<InstanceId, Vec<InstanceId>>,
+    pub(crate) posed: FxHashMap<InstanceId, animator::Posed>,
     pub(crate) ik: FxHashMap<InstanceId, crate::api::methods::characters::ik::Control>,
 }
 
@@ -101,11 +89,6 @@ impl Animations {
             .collect()
     }
 
-    /// Whether no Animator has a track: the step has nothing to do.
-    pub(crate) fn is_idle(&self) -> bool {
-        self.animators.is_empty()
-    }
-
     /// Drop what is kept about `id`, which is being freed.
     pub(crate) fn forget(&mut self, id: InstanceId) {
         if let Some(track) = self.tracks.remove(&id)
@@ -118,7 +101,6 @@ impl Animations {
                 self.tracks.remove(&t);
             }
         }
-        self.registered.retain(|_, &mut sequence| sequence != id);
         self.registered_clips.retain(|_, &mut clip| clip != id);
         self.posed.remove(&id);
         self.ik.remove(&id);

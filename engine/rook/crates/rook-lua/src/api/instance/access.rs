@@ -118,15 +118,15 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
             read_only,
             ..
         }) => {
-            if read_only {
-                return Err(ScriptError(format!(
-                    "Unable to assign property {key}. Property is read only"
-                )));
-            }
             let given = crate::runtime::ctx::args::type_name(&value);
             if given != value_type {
                 return Err(ScriptError(format!(
                     "Unable to assign property {key}. {value_type} expected, got {given}"
+                )));
+            }
+            if read_only {
+                return Err(ScriptError(format!(
+                    "Unable to assign property {key}. Property is read only"
                 )));
             }
             set_runtime_property(lua, id, key, value)?;
@@ -143,8 +143,19 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
         }
         _ => return Err(not_a_member(lua, id, key)),
     };
-    check_write(lua, key, p, identity)?;
-    write(lua, id, p.name, &value, true)
+    check_access(lua, key, p, identity)?;
+    if p.read_only() {
+        if let Err(refused) = convert(lua, id, p.name, key, &value) {
+            return Err(refused.under(key));
+        }
+        if p.name == "MaxExtents" && with_world(lua, |w| w.dom.is_a(id, "Terrain")) {
+            return Err(ScriptError(format!(
+                "Unable to set property {key}, type Region3int16"
+            )));
+        }
+        return Err(read_only(key));
+    }
+    write(lua, id, p.name, key, &value, true)
         .map_err(|e| ScriptError(format!("Unable to assign property {key}. {e}")))
         .and_then(|r| r)?;
     Ok(())
@@ -159,7 +170,10 @@ pub(crate) fn reset_target(
     let Some(Member::Property(p)) = member else {
         return Err(ScriptError(format!("{key} is not a valid property name.")));
     };
-    check_write(lua, key, p, identity)?;
+    check_access(lua, key, p, identity)?;
+    if p.read_only() {
+        return Err(read_only(key));
+    }
     let stored = with_world(lua, |w| {
         properties::stored_property(w, id, p.name).unwrap_or(p.id)
     });
@@ -178,7 +192,7 @@ pub(crate) fn describe_property(lua: &Lua, id: InstanceId, key: &str) -> Option<
     ))
 }
 
-fn check_write(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
+fn check_access(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
     // What can't be read names the read's capability, whatever writing takes
     // (conformance case `instance/locked_member_children`).
     if let Some(denied) = p.security.into_iter().find(|&s| !allowed(s, identity)) {
@@ -187,13 +201,63 @@ fn check_write(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResu
             denied.capability()
         )));
     }
-    check_property_capability(lua, key, p, true)?;
-    if p.read_only() {
-        return Err(ScriptError(format!(
-            "Unable to assign property {key}. Property is read only"
-        )));
+    check_property_capability(lua, key, p, true)
+}
+
+fn read_only(key: &str) -> ScriptError {
+    ScriptError(format!(
+        "Unable to assign property {key}. Property is read only"
+    ))
+}
+
+enum Refused {
+    Type(String),
+    Value(String),
+}
+
+impl Refused {
+    fn under(self, key: &str) -> ScriptError {
+        ScriptError(match self {
+            Self::Type(e) => format!("Unable to assign property {key}. {e}"),
+            Self::Value(e) => e,
+        })
     }
-    Ok(())
+}
+
+fn convert(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+    written: &str,
+    value: &LuaValue,
+) -> Result<rook_types::Value, Refused> {
+    let Some(ty) = with_world(lua, |w| {
+        let class = w.dom.get(id)?.class;
+        Some(database().find_canonical_property(class, name)?.ty)
+    }) else {
+        return Err(Refused::Type(format!("{name} is not a property")));
+    };
+    let referent = with_world(lua, |w| properties::referent_class(w, id, name));
+    let lenient = name == "StartDistance" && with_world(lua, |w| w.dom.is_a(id, "Atmosphere"));
+    let converted = from_lua(lua, value, ty).or_else(|e| {
+        if lenient {
+            Ok(rook_types::Value::Float32(0.0))
+        } else {
+            Err(e)
+        }
+    });
+    let converted = converted.map_err(|e| {
+        Refused::Type(match referent {
+            Some(class) => e.replacen("Instance expected", &format!("{class} expected"), 1),
+            None => e,
+        })
+    })?;
+    match with_world(lua, |w| {
+        properties::rejected(w, id, name, written, &converted)
+    }) {
+        Some(e) => Err(Refused::Value(e)),
+        None => Ok(converted),
+    }
 }
 
 /// Convert and store a property, then fire its signals. The outer error is
@@ -205,13 +269,14 @@ pub(crate) fn write_property(
     name: &str,
     value: &LuaValue,
 ) -> Result<ApiResult<()>, String> {
-    write(lua, id, name, value, false)
+    write(lua, id, name, name, value, false)
 }
 
 fn write(
     lua: &Lua,
     id: InstanceId,
     name: &str,
+    written: &str,
     value: &LuaValue,
     script: bool,
 ) -> Result<ApiResult<()>, String> {
@@ -225,12 +290,24 @@ fn write(
     let prop = db
         .find_canonical_property(class, name)
         .ok_or_else(|| format!("{name} is not a property"))?;
-    let converted = from_lua(lua, value, prop.ty)?;
+    let converted = match convert(lua, id, name, written, value) {
+        Ok(converted) => converted,
+        Err(Refused::Type(e)) => return Err(e),
+        Err(Refused::Value(e)) => return Ok(Err(ScriptError(e))),
+    };
     let loadstring_setting =
         name == "LoadStringEnabled" && with_world(lua, |w| w.dom.is_a(id, "ServerScriptService"));
-    if let Some(e) = with_world(lua, |w| properties::rejected(w, id, name, &converted)) {
-        return Ok(Err(ScriptError(e)));
-    }
+    let converted = if script {
+        match with_world(lua, |w| {
+            properties::bounds::kept(w, id, name, value, converted)
+        }) {
+            Ok(Some(kept)) => kept,
+            Ok(None) => return Ok(Ok(())),
+            Err(e) => return Ok(Err(ScriptError(e))),
+        }
+    } else {
+        converted
+    };
     if name == "Parent" {
         let rook_types::Value::Ref(r) = converted else {
             return Ok(Ok(()));
@@ -301,15 +378,20 @@ fn write(
         });
         crate::api::globals::set_loadstring(lua, enabled).map_err(|e| e.to_string())?;
     }
+    let mut unrecorded = None;
     if script && result.is_ok() {
         // Immediate handlers must see the new override, even when the
         // assigned value is identical to the current styled value.
-        with_world(lua, |w| {
+        unrecorded = with_world(lua, |w| {
             let pid = properties::stored_property(w, id, name).unwrap_or(prop.id);
-            w.styles.script_wrote(id, pid);
+            let styled = w.styles.script_wrote(id, pid);
+            (styled && w.dom.journal().end() == start).then_some(pid)
         });
     }
     dispatch(lua, start);
+    if let Some(property) = unrecorded {
+        crate::runtime::threads::fire_change(lua, id, property);
+    }
     if script && let Some(before) = sensor_before {
         crate::api::methods::physics::sensors::on_write(lua, id, name, &before);
     }

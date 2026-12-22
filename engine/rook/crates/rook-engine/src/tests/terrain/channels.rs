@@ -145,7 +145,7 @@ fn terrain_reports_the_largest_editable_region() {
         assert(extents.Min == Vector3int16.new(-32000, -32000, -32000), tostring(extents.Min))
         assert(extents.Max == Vector3int16.new(32000, 32000, 32000), tostring(extents.Max))
         local ok, err = pcall(function() workspace.Terrain.MaxExtents = extents end)
-        assert(not ok and err == "Unable to assign property MaxExtents. Property is read only", err)
+        assert(not ok and err == "Unable to set property MaxExtents, type Region3int16", err)
         print("done")
         "#,
     )

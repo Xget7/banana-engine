@@ -267,8 +267,8 @@ fn ik_targets_are_taken_and_smoothed_at_each_animation_step() {
             "none 0.000,0.000,0.000",
             "clamped 10.000,0.000,0.000",
             "offset 10.000,1.000,0.000",
-            "effectorOffset 10.000,1.000,2.000",
-            "lookAt 10.000,0.000,0.000 1.000,0.000,0.000",
+            "effectorOffset 10.000,1.000,-2.000",
+            "lookAt 10.000,0.000,0.000 -0.000,-0.000,-1.000",
             "smoothOneFrame 100.000,0.000,0.000 4.462,0.000,0.000",
             "smoothSettled 100.000,0.000,0.000",
         ],
@@ -298,20 +298,25 @@ end
 local model = Instance.new("Model")
 model.Parent = workspace
 local upper = part(model, "UpperArm", 0, 0, 0)
+upper.Anchored = false
 local lower = part(model, "LowerArm", 1, 0, 0)
+lower.Anchored = false
 local hand = part(model, "Hand", 2, 0, 0)
+hand.Anchored = false
+local base = part(model, "Base", 0, 0, 0)
+local shoulder = motor("Shoulder", upper, base, upper)
 local elbow = motor("Elbow", lower, upper, lower, CFrame.new(1, 0, 0))
 local wrist = motor("Wrist", hand, lower, hand, CFrame.new(1, 0, 0))
 local tip = Instance.new("Attachment")
 tip.Parent = hand
-tip.CFrame = CFrame.new(1, 0, 0)
+tip.CFrame = CFrame.new(0.25, 0, 0)
 local humanoid = Instance.new("Humanoid")
 humanoid.Parent = model
 local animator = Instance.new("Animator")
 animator.Parent = humanoid
 animator:LoadAnimation(Instance.new("Animation"))
 local target = Instance.new("Attachment")
-target.Parent = upper
+target.Parent = base
 local ik = Instance.new("IKControl")
 ik.Parent = humanoid
 ik.Type = Enum.IKControlType.Position
@@ -320,7 +325,7 @@ ik.EndEffector = tip
 ik.Target = target
 ik.SmoothTime = 0
 local function solved()
-    local mid = upper.CFrame * elbow.C0 * elbow.Transform * elbow.C1:Inverse()
+    local mid = base.CFrame * shoulder.C0 * shoulder.Transform * shoulder.C1:Inverse() * elbow.C0 * elbow.Transform * elbow.C1:Inverse()
     local endPart = mid * wrist.C0 * wrist.Transform * wrist.C1:Inverse()
     return endPart * tip.CFrame
 end
@@ -333,8 +338,7 @@ fn ik_control_solves_two_joint_chain_toward_target() {
             r#"
         {SOLVED_RIG}
         target.CFrame = CFrame.new(1, 1, 0)
-        task.wait()
-        task.wait()
+        for _ = 1, 30 do task.wait() end
         print("reach", cf(solved()), cf(elbow.Transform), cf(wrist.Transform))
         ik.Enabled = false
         task.wait()
@@ -347,8 +351,7 @@ fn ik_control_solves_two_joint_chain_toward_target() {
         print("zero", cf(elbow.Transform), cf(wrist.Transform), cf(solved()))
         ik.Weight = 1
         target.CFrame = CFrame.new(1, 5, 0)
-        task.wait()
-        task.wait()
+        for _ = 1, 30 do task.wait() end
         print("far", cf(solved()))
         tip.CFrame = CFrame.identity
         task.wait()
@@ -356,12 +359,12 @@ fn ik_control_solves_two_joint_chain_toward_target() {
         print("degenerate", cf(elbow.Transform), cf(wrist.Transform))
         "#
         ),
-        20,
+        80,
         &[
-            "reach 1.000,1.000,0.000 0.000,0.000,0.000 0.000,0.000,0.000",
-            "disabled 0.000,0.000,0.000 0.000,0.000,0.000 3.000,0.000,0.000",
-            "zero 0.000,0.000,0.000 0.000,0.000,0.000 3.000,0.000,0.000",
-            "far 1.000,2.000,0.000",
+            "reach 1.000,1.001,0.000 0.000,0.000,0.000 0.000,-0.000,0.000",
+            "disabled 0.000,0.000,0.000 0.000,0.000,0.000 2.250,0.000,0.000",
+            "zero 0.000,0.000,0.000 0.000,0.000,0.000 2.250,0.000,0.000",
+            "far 0.441,2.206,0.000",
             "degenerate 0.000,0.000,0.000 0.000,0.000,0.000",
         ],
     );

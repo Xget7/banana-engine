@@ -39,18 +39,21 @@ impl LayoutSorts {
     }
 }
 
-/// Install the Luau helper that runs a sort function with table.sort and
-/// reports failure (an erroring or inconsistent comparator) as nil.
+/// Install the Luau helper that runs a sort function with table.sort. It
+/// reports failure (an erroring or inconsistent comparator) as nil, with
+/// the text of an error the comparator raised.
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let table: Table = lua.globals().get("table")?;
     let sort: Function = table.get("sort")?;
     let pcall: Function = lua.globals().get("pcall")?;
+    let error: Function = lua.globals().get("error")?;
+    let tostring: Function = lua.globals().get("tostring")?;
     let helper: Function = lua
         .load(
             r#"
-            local sort, pcall = ...
+            local sort, pcall, error, tostring = ...
             return function(children, compare)
-                local cache = {}
+                local cache, failure = {}, nil
                 local function cmp(a, b)
                     local row = cache[a]
                     if not row then
@@ -59,13 +62,18 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
                     end
                     local value = row[b]
                     if value == nil then
-                        value = compare(a, b) and true or false
+                        local ok, result = pcall(compare, a, b)
+                        if not ok then
+                            failure = tostring(result)
+                            error(failure, 0)
+                        end
+                        value = result and true or false
                         row[b] = value
                     end
                     return value
                 end
                 local sorted = pcall(sort, children, cmp)
-                if not sorted then return nil end
+                if not sorted then return nil, failure end
                 local ok, ordered = pcall(function()
                     local n = #children
                     for i = 1, n do
@@ -87,13 +95,13 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
                     end
                     return true
                 end)
-                if not ok or not ordered then return nil end
+                if not ok or not ordered then return nil, failure end
                 return children
             end
             "#,
         )
         .set_name("=[rook] custom sort")
-        .call((sort, pcall))?;
+        .call((sort, pcall, error, tostring))?;
     lua.set_named_registry_value("rook.custom_sort", helper)
 }
 
@@ -119,31 +127,35 @@ fn set_custom_sort_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
         LuaValue::Function(f) => Some(f.clone()),
         _ => return Err(a.wrong(0, "function")),
     };
-    with_world(lua, |w| match function {
-        Some(function) => {
-            let state = w.layout_sorts.layouts.entry(this).or_insert(LayoutSort {
-                function: None,
-                applied: None,
-                force: false,
-            });
-            state.function = Some(function);
-            state.force = true;
-            Ok(())
-        }
-        None if sorts_custom(w, this) => {
-            let state = w.layout_sorts.layouts.get_mut(&this);
-            match state.and_then(|state| state.function.take()) {
-                Some(_) => Err(empty_sort_function()),
-                None => Ok(()),
-            }
-        }
-        None => {
-            w.layout_sorts.layouts.remove(&this);
-            w.gui.set_custom_order(this, None);
-            Ok(())
-        }
-    })?;
+    let clears = function.is_none();
+    let (cleared, custom) = with_world(lua, |w| {
+        let custom = sorts_custom(w, this);
+        let state = w.layout_sorts.layouts.entry(this).or_insert(LayoutSort {
+            function: None,
+            applied: None,
+            force: false,
+        });
+        state.force = !clears;
+        let before = std::mem::replace(&mut state.function, function);
+        (clears && before.is_some(), custom)
+    });
+    if !custom {
+        return Outcome::ret(lua, ());
+    }
+    if cleared {
+        return Err(empty_sort_function());
+    }
+    sort_now(lua, this)?;
     Outcome::ret(lua, ())
+}
+
+fn sort_now(lua: &Lua, layout: InstanceId) -> ApiResult<()> {
+    match refresh(lua, Some(layout), true) {
+        Some(failure) => Err(ScriptError(format!(
+            "Custom sort callback generated an error: {failure}"
+        ))),
+        None => Ok(()),
+    }
 }
 
 fn apply_layout(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -157,7 +169,7 @@ fn apply_layout(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     if empty {
         return Err(empty_sort_function());
     }
-    refresh(lua, Some(this), true);
+    let sorted = sort_now(lua, this);
     let start = with_world(lua, |w| {
         let start = w.dom.journal().end();
         w.gui.relayout(this);
@@ -165,16 +177,18 @@ fn apply_layout(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
         start
     });
     dispatch(lua, start);
+    sorted?;
     Outcome::ret(lua, ())
 }
 
 /// Recompute custom orders that changed since last sorted, calling each
 /// script's sort function with its visible GUI children; `Some(layout)`
 /// with `force` sorts just that layout even if its input is unchanged
-/// (`ApplyLayout` after the function's captured state changed).
-pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) {
+/// (`ApplyLayout` after the function's captured state changed). Returns
+/// the text of an error a sort function raised.
+pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Option<String> {
     if with_world(lua, |w| w.layout_sorts.busy) {
-        return;
+        return None;
     }
     let ids: Vec<InstanceId> = with_world(lua, |w| match only {
         Some(id) => (w.layout_sorts.layouts.contains_key(&id))
@@ -183,8 +197,9 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) {
         None => w.layout_sorts.layouts.keys().copied().collect(),
     });
     if ids.is_empty() {
-        return;
+        return None;
     }
+    let mut failure = None;
     with_world(lua, |w| w.layout_sorts.busy = true);
     for id in ids {
         let Some((input, function, needs)) = with_world(lua, |w| {
@@ -192,19 +207,30 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) {
                 return None;
             }
             let state = w.layout_sorts.layouts.get(&id)?;
+            let function = state.function.clone()?;
             let input = w.gui.custom_sort_input(&w.dom, id);
+            if input.order != Some("Custom") {
+                return None;
+            }
             let forced = state.force || (force && only == Some(id));
             let needs = forced || state.applied.as_ref() != Some(&input);
-            Some((input, state.function.clone(), needs))
+            Some((input, function, needs))
         }) else {
             continue;
         };
-        if !needs || (function.is_none() && input.order == Some("Custom")) {
+        if !needs {
             continue;
         }
-        let order = compute_order(lua, &input, function.as_ref());
+        let order = match try_sort(lua, &input, &function) {
+            Ok(Sorted::Order(ids)) => ids,
+            Ok(Sorted::Raised(message)) => {
+                failure = Some(message);
+                name_order(&input)
+            }
+            Ok(Sorted::Inconsistent) | Err(_) => name_order(&input),
+        };
         with_world(lua, |w| {
-            w.gui.set_custom_order(id, order);
+            w.gui.set_custom_order(id, Some(order));
             if let Some(state) = w.layout_sorts.layouts.get_mut(&id) {
                 state.applied = Some(input);
                 state.force = false;
@@ -212,38 +238,25 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) {
         });
     }
     with_world(lua, |w| w.layout_sorts.busy = false);
+    failure
 }
 
-fn compute_order(
-    lua: &Lua,
-    input: &CustomSortInput,
-    function: Option<&Function>,
-) -> Option<Vec<InstanceId>> {
-    if input.order != Some("Custom") {
-        return None;
-    }
-    let function = function?;
-    match try_sort(lua, input, function) {
-        Ok(Some(ids)) => Some(ids),
-        // A deterministic sort failure (erroring or inconsistent function)
-        // falls back to Name order.
-        _ => Some(name_order(input)),
-    }
+enum Sorted {
+    Order(Vec<InstanceId>),
+    Inconsistent,
+    Raised(String),
 }
 
-fn try_sort(
-    lua: &Lua,
-    input: &CustomSortInput,
-    function: &Function,
-) -> mlua::Result<Option<Vec<InstanceId>>> {
+fn try_sort(lua: &Lua, input: &CustomSortInput, function: &Function) -> mlua::Result<Sorted> {
     let children = lua.create_table_with_capacity(input.children.len(), 0)?;
     for (index, child) in input.children.iter().enumerate() {
         children.raw_set(index + 1, push_instance(lua, child.id)?)?;
     }
     let helper: Function = lua.named_registry_value("rook.custom_sort")?;
-    let sorted: Option<Table> = helper.call((children, function.clone()))?;
+    let (sorted, failure): (Option<Table>, Option<String>) =
+        helper.call((children, function.clone()))?;
     let Some(sorted) = sorted else {
-        return Ok(None);
+        return Ok(failure.map_or(Sorted::Inconsistent, Sorted::Raised));
     };
     let expected: rustc_hash::FxHashSet<InstanceId> =
         input.children.iter().map(|child| child.id).collect();
@@ -251,14 +264,14 @@ fn try_sort(
     for value in sorted.sequence_values::<mlua::AnyUserData>() {
         let id = value?.borrow::<LuaInstance>()?.0;
         if !expected.contains(&id) || ids.contains(&id) {
-            return Ok(None);
+            return Ok(Sorted::Inconsistent);
         }
         ids.push(id);
     }
     if ids.len() != expected.len() {
-        return Ok(None);
+        return Ok(Sorted::Inconsistent);
     }
-    Ok(Some(ids))
+    Ok(Sorted::Order(ids))
 }
 
 fn name_order(input: &CustomSortInput) -> Vec<InstanceId> {

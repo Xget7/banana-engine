@@ -155,6 +155,14 @@ pub(crate) fn gui_property(w: &World, name: &str) -> Option<Value> {
     }
 }
 
+fn host_size(w: &World, host: InstanceId) -> Vector2 {
+    let zero = Vector2::new(0.0, 0.0);
+    if !w.is_client {
+        return zero;
+    }
+    (w.dom.vector2_property(host, "AbsoluteSize")).unwrap_or(zero)
+}
+
 fn evaluate(w: &World, host: InstanceId, condition: Condition) -> bool {
     match condition {
         Condition::PreferredInput(value) => preferred_input(&w.dom) == value,
@@ -162,25 +170,16 @@ fn evaluate(w: &World, host: InstanceId, condition: Condition) -> bool {
         Condition::ReducedMotionEnabled(value) => reduced_motion(w) == value,
         Condition::ViewportDisplaySize(value) => viewport_display_size(&w.dom) == value,
         Condition::AspectRatioRange { min, max } => {
-            let size = w
-                .dom
-                .vector2_property(host, "AbsoluteSize")
-                .unwrap_or(Vector2::new(0.0, 0.0));
+            let size = host_size(w, host);
             let ratio = size.0.x / size.0.y;
-            ratio >= min && ratio < max
+            ratio.is_nan() || (ratio >= min && ratio < max)
         }
         Condition::MaxSize(max) => {
-            let size = w
-                .dom
-                .vector2_property(host, "AbsoluteSize")
-                .unwrap_or(Vector2::new(0.0, 0.0));
+            let size = host_size(w, host);
             size.0.x < max.0.x && size.0.y < max.0.y
         }
         Condition::MinSize(min) => {
-            let size = w
-                .dom
-                .vector2_property(host, "AbsoluteSize")
-                .unwrap_or(Vector2::new(0.0, 0.0));
+            let size = host_size(w, host);
             size.0.x >= min.0.x && size.0.y >= min.0.y
         }
     }

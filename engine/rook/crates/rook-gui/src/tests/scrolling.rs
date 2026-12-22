@@ -101,74 +101,32 @@ fn borders_part_the_bars_from_the_window() {
 }
 
 #[test]
-fn scroll_velocity_follows_the_wheel_ease_and_resets() {
+fn a_reset_or_a_written_position_stops_the_wheel_ease() {
     let (mut dom, f, _) = scroller(&[canvas(300, 400)]);
     let mut gui = laid_out(&mut dom);
-    assert_eq!(gui.scroll_velocity(&dom, f), Vec2::ZERO);
-    let hits = gui.objects_at(&dom, Vec2::new(50.0, 50.0));
-    assert_eq!(gui.wheel(&dom, &hits, -1.0), Some(f));
-    // One notch down: CanvasPosition heads for +100 on Y at 25/s.
-    assert_eq!(gui.scroll_velocity(&dom, f), Vec2::new(0.0, 2500.0));
-    let moves = gui.ease_scrolls(&dom);
-    assert_eq!(moves.len(), 1);
-    assert_eq!(moves[0].0, f);
-    set(
-        &mut dom,
-        f,
-        "CanvasPosition",
-        v2(moves[0].1.x, moves[0].1.y),
-    );
-    gui.sync(&mut dom);
-    let first = gui.scroll_velocity(&dom, f);
-    assert!(
-        first.x == 0.0 && first.y > 0.0 && first.y < 2500.0,
-        "{first}"
-    );
-    // A script moving the canvas cancels the ease's velocity now, and
-    // the next frame drops the ease.
+    let turn = |gui: &mut Gui, dom: &mut Dom| {
+        let hits = gui.objects_at(dom, Vec2::new(50.0, 50.0));
+        assert_eq!(gui.wheel(dom, &hits, -1.0), Some(f));
+        let moves = gui.ease_scrolls(dom);
+        assert_eq!(moves.len(), 1);
+        assert_eq!(moves[0].0, f);
+        let at = moves[0].1;
+        assert!(at.x == 0.0 && at.y > 0.0, "{at}");
+        set(dom, f, "CanvasPosition", v2(at.x, at.y));
+        gui.sync(dom);
+    };
+    turn(&mut gui, &mut dom);
     set(&mut dom, f, "CanvasPosition", v2(0.0, 5.0));
     gui.sync(&mut dom);
-    assert_eq!(gui.scroll_velocity(&dom, f), Vec2::ZERO);
     assert!(gui.ease_scrolls(&dom).is_empty());
 
-    // Reset stops mid-coast where it is.
-    let hits = gui.objects_at(&dom, Vec2::new(50.0, 50.0));
-    assert_eq!(gui.wheel(&dom, &hits, -1.0), Some(f));
-    let moves = gui.ease_scrolls(&dom);
-    set(
-        &mut dom,
-        f,
-        "CanvasPosition",
-        v2(moves[0].1.x, moves[0].1.y),
-    );
-    gui.sync(&mut dom);
+    turn(&mut gui, &mut dom);
     let at = vec2_of(&dom, f, "CanvasPosition");
-    assert!(gui.scroll_velocity(&dom, f).y > 0.0);
-    gui.reset_scroll_velocity(f);
-    assert_eq!(gui.scroll_velocity(&dom, f), Vec2::ZERO);
+    gui.stop_scroll(f);
     assert!(gui.ease_scrolls(&dom).is_empty());
     assert_eq!(vec2_of(&dom, f, "CanvasPosition"), at);
-    // Resetting a frame that isn't coasting is harmless.
-    gui.reset_scroll_velocity(f);
-    assert_eq!(gui.scroll_velocity(&dom, f), Vec2::ZERO);
-}
-
-#[test]
-fn scroll_velocity_points_along_the_axis_the_wheel_moves() {
-    let (mut dom, f, _) = scroller(&[canvas(1000, 0)]);
-    let mut gui = laid_out(&mut dom);
-    let hits = gui.objects_at(&dom, Vec2::new(50.0, 50.0));
-    assert_eq!(gui.wheel(&dom, &hits, -1.0), Some(f));
-    assert_eq!(gui.scroll_velocity(&dom, f), Vec2::new(2500.0, 0.0));
-    gui.reset_scroll_velocity(f);
-    assert_eq!(gui.scroll_velocity(&dom, f), Vec2::ZERO);
-
-    // Nothing to scroll or already at the end: no velocity.
-    let (mut dom, f, _) = scroller(&[canvas(50, 50)]);
-    let mut gui = laid_out(&mut dom);
-    let hits = gui.objects_at(&dom, Vec2::new(50.0, 50.0));
-    assert_eq!(gui.wheel(&dom, &hits, -1.0), None);
-    assert_eq!(gui.scroll_velocity(&dom, f), Vec2::ZERO);
+    gui.stop_scroll(f);
+    assert!(gui.ease_scrolls(&dom).is_empty());
 }
 
 #[test]

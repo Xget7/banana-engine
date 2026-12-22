@@ -156,7 +156,7 @@ impl Assembly {
     /// Write every member's CFrame from the root's.
     pub fn place(&self, dom: &mut Dom, root: CFrame) -> Result<(), DomError> {
         for m in &self.members {
-            let cf = (root * m.offset).rigid();
+            let cf = held_at(root, m.offset);
             write_cframe(dom, m.part, cf)?;
         }
         Ok(())
@@ -175,12 +175,16 @@ impl Assembly {
         part: InstanceId,
         cf: CFrame,
     ) -> Result<(), DomError> {
-        let root = cf * self.offset_of(part).unwrap_or(CFrame::IDENTITY).inverse();
+        let offset = self.offset_of(part).unwrap_or(CFrame::IDENTITY);
+        if offset.rotation.is_nan() {
+            return write_cframe(dom, part, cf);
+        }
+        let root = cf * offset.inverse();
         for m in &self.members {
             let at = if m.part == part {
                 cf
             } else {
-                (root * m.offset).rigid()
+                held_at(root, m.offset)
             };
             write_cframe(dom, m.part, at)?;
         }
@@ -221,6 +225,15 @@ impl Assembly {
         } else {
             physics.part_center(dom, self.root(), root)
         }
+    }
+}
+
+fn held_at(root: CFrame, offset: CFrame) -> CFrame {
+    let cf = root * offset;
+    if offset.rotation.is_nan() {
+        cf
+    } else {
+        cf.rigid()
     }
 }
 

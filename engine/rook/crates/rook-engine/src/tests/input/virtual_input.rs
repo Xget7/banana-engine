@@ -193,8 +193,8 @@ fn virtual_input_rejects_invalid_arguments_and_states() {
             "key-missing false Argument 2 missing or nil",
             "key-type false Unable to cast bool to KeyCode",
             "key-core false VirtualInput::SendKey: key is permanently bound to a CoreGUI core action. VirtualInput cannot process this key.",
-            "key-repeat false isRepeatedKey can only be true for a text-manipulation key press",
-            "key-repeat-release false isRepeatedKey can only be true for a text-manipulation key press",
+            "key-repeat false VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.",
+            "key-repeat-release false VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.",
             "mouse-type false SendMouseButton only supports MouseButton1, MouseButton2, or MouseButton3",
             "mouse-pos false VirtualInput position must be finite and within 1,000,000 pixels",
             "mouse-down false Mouse button is already pressed",
@@ -287,7 +287,7 @@ fn virtual_input_measures_positions_from_its_screen_insets() {
             "activated",
             "wheel 7, 66",
             "limit false VirtualInput position must be finite and within 1,000,000 pixels",
-            "wrong type false Unable to assign property ScreenInsets. EnumItem expected, got boolean",
+            "wrong type false Unable to assign property ScreenInsets. EnumItem, number, or string expected, got boolean",
             "read only false Unable to assign property ClassName. Property is read only",
             "unknown false Nope is not a valid member of VirtualInput \"VirtualInput\"",
             "window false",
@@ -459,4 +459,85 @@ fn a_tap_clicks_the_detector_under_the_finger() {
         "#,
     );
     assert_eq!(out, ["clicked Touch"]);
+}
+
+#[test]
+fn a_mouse_button_keeps_its_input_object_and_the_modifiers_of_its_last_step() {
+    let out = touch_session(
+        r#"
+        local uis = game:GetService("UserInputService")
+        local vi = uis:CreateVirtualInput()
+        local held
+        uis.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton3 then
+                held = input
+            end
+        end)
+        local function step(label, send)
+            send()
+            task.wait(0.05)
+            local down = {}
+            for i, name in { "Shift", "Ctrl", "Alt" } do
+                down[i] = held:IsModifierKeyDown(Enum.ModifierKey[name]) and "1" or "0"
+            end
+            print(label, table.concat(down), held.UserInputState.Name)
+        end
+        local function button(down)
+            vi:SendMouseButton(Vector2.new(400, 300), Enum.UserInputType.MouseButton3, down)
+        end
+        step("pressed", function() button(true) end)
+        step("with-shift", function() vi:SendKey(true, Enum.KeyCode.LeftShift) end)
+        step("with-shift-and-ctrl", function() vi:SendKey(true, Enum.KeyCode.RightControl) end)
+        step("with-ctrl", function() vi:SendKey(false, Enum.KeyCode.LeftShift) end)
+        step("with-none", function() vi:SendKey(false, Enum.KeyCode.RightControl) end)
+        local first = held
+        step("released", function() button(false) end)
+        vi:SendKey(true, Enum.KeyCode.LeftShift)
+        step("pressed-with-shift", function() button(true) end)
+        print("same-object", first == held)
+        step("shift-gone", function() vi:SendKey(false, Enum.KeyCode.LeftShift) end)
+        step("released-again", function() button(false) end)
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "pressed 000 Begin",
+            "with-shift 000 Begin",
+            "with-shift-and-ctrl 000 Begin",
+            "with-ctrl 000 Begin",
+            "with-none 000 Begin",
+            "released 000 End",
+            "pressed-with-shift 100 Begin",
+            "same-object true",
+            "shift-gone 100 Begin",
+            "released-again 000 End",
+        ]
+    );
+}
+
+#[test]
+fn an_empty_pointer_action_needs_no_input_pipeline() {
+    let server = Server::new(&Options::default()).unwrap();
+    server
+        .run_extra_script(
+            r#"
+            local vi = game:GetService("UserInputService"):CreateVirtualInput()
+            local function wheel(amount)
+                return pcall(function()
+                    vi:SendPointerAction(Vector2.new(200, 200), { Wheel = amount })
+                end)
+            end
+            print("wheel", wheel(-1))
+            print("zero-wheel", wheel(0))
+            "#,
+        )
+        .unwrap();
+    assert_eq!(
+        lines(&server),
+        [
+            "wheel false VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.",
+            "zero-wheel true",
+        ]
+    );
 }

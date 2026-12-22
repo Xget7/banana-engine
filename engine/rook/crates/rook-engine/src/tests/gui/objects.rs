@@ -190,7 +190,7 @@ fn resizing_the_window_lays_gui_out_again() {
     session.client_mut(index).unwrap().set_viewport(800, 600);
     session.run_for(0.2);
     let client = session.client_mut(index).unwrap();
-    assert_eq!(lines(client), ["ready 800, 542"]);
+    assert_eq!(lines(client), ["hud 800, 542", "ready 800, 542"]);
 
     client.set_viewport(1000, 700);
     session.step();

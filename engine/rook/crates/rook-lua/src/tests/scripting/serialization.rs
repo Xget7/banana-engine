@@ -10,6 +10,8 @@ use crate::runtime::scheduler::Clock;
 use crate::tests::*;
 use crate::types::LCFrame;
 
+mod values;
+
 fn command_bar() -> Runtime {
     Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap()
 }
@@ -502,7 +504,7 @@ fn serialization_value_table_rules_and_metatables() {
 }
 
 #[test]
-fn serialization_value_rejects_cycles_and_unsupported_values() {
+fn serialization_value_rejects_cycles() {
     let rt = command_bar();
     let self_cycle = rt.lua().create_table().unwrap();
     self_cycle.raw_set("self", self_cycle.clone()).unwrap();
@@ -515,27 +517,6 @@ fn serialization_value_rejects_cycles_and_unsupported_values() {
     second.raw_set("first", first.clone()).unwrap();
     let error = encode_value(&rt, LuaValue::Table(first)).unwrap_err();
     assert!(error.contains("cyclic"), "{error}");
-
-    let error = encode_value(&rt, LuaValue::Nil).unwrap_err();
-    assert!(error.contains("nil"), "{error}");
-    for expression in [
-        "return function() end",
-        "return Instance.new('Part')",
-        "return DateTime.fromUnixTimestamp(0)",
-        "return NumberSequence.new(0, 1)",
-        "return ColorSequence.new(Color3.new(1, 0, 0))",
-        "return Region3.new(Vector3.zero, Vector3.one)",
-    ] {
-        let value = eval_value(&rt, expression);
-        let error = encode_value(&rt, value).unwrap_err();
-        assert!(error.contains("unsupported"), "{expression}: {error}");
-    }
-
-    let table_key = rt.lua().create_table().unwrap();
-    let key = rt.lua().create_table().unwrap();
-    table_key.raw_set(key, true).unwrap();
-    let error = encode_value(&rt, LuaValue::Table(table_key)).unwrap_err();
-    assert!(error.contains("table key"), "{error}");
 }
 
 #[test]
@@ -555,10 +536,15 @@ fn serialization_value_format_defaults_and_binary_only() {
         panic!("expected buffer");
     };
     assert_eq!(explicit.to_vec(), default);
-    for format in [json.clone(), luau] {
+    for (format, name) in [(json.clone(), "Json"), (luau, "Luau")] {
         let error = call_value_method(&rt, "SerializeValue", vec![LuaValue::Boolean(true), format])
             .unwrap_err();
-        assert!(error.contains("Binary"), "{error}");
+        assert_eq!(
+            error,
+            format!(
+                "SerializationService:SerializeValue: SerializationFormat.{name} is not yet implemented"
+            )
+        );
     }
     let buffer = rt.lua().create_buffer(&default).unwrap();
     let decoded = call_value_method(
@@ -574,7 +560,10 @@ fn serialization_value_format_defaults_and_binary_only() {
         vec![LuaValue::Buffer(buffer), json],
     )
     .unwrap_err();
-    assert!(error.contains("Binary"), "{error}");
+    assert_eq!(
+        error,
+        "SerializationService:DeserializeValue: SerializationFormat.Json is not yet implemented"
+    );
 
     let error = call_value_method(
         &rt,
@@ -589,7 +578,7 @@ fn serialization_value_format_defaults_and_binary_only() {
     );
     assert_eq!(
         call_value_method(&rt, "DeserializeValue", vec![LuaValue::Number(1.0)]).unwrap_err(),
-        "Argument 1 missing or nil"
+        "Unable to cast double to buffer"
     );
 }
 
@@ -617,7 +606,7 @@ fn serialization_value_decoder_rejects_malformed_and_truncated_buffers() {
         assert!(result.is_err(), "{label} was accepted");
     }
     let error = decode_bytes(&rt, &[]).unwrap_err();
-    assert!(error.contains("empty"), "{error}");
+    assert_eq!(error, "Unexpected end of file while reading bytes");
 
     let mut nested = from_hex("0301");
     for _ in 0..100 {
@@ -663,11 +652,17 @@ fn serialization_value_enforces_variable_and_entry_limits() {
         .create_string(vec![b'x'; 4 * 1024 * 1024 + 1])
         .unwrap();
     let error = encode_value(&rt, LuaValue::String(too_long)).unwrap_err();
-    assert!(error.contains("variable-length"), "{error}");
+    assert!(
+        error.contains("bytes of strings, buffers and keys"),
+        "{error}"
+    );
     let mut crafted = vec![0x02];
     crafted.extend_from_slice(&(4 * 1024 * 1024u32 + 1).to_le_bytes());
     let error = decode_bytes(&rt, &crafted).unwrap_err();
-    assert!(error.contains("variable-length"), "{error}");
+    assert!(
+        error.contains("bytes of strings, buffers and keys"),
+        "{error}"
+    );
 
     let table = rt.lua().create_table().unwrap();
     for index in 1..=250_000usize {
@@ -764,17 +759,26 @@ fn serialization_value_buffer_enforces_variable_limit_before_allocating() {
         .create_buffer(vec![0u8; 4 * 1024 * 1024 + 1])
         .unwrap();
     let error = encode_value(&rt, LuaValue::Buffer(too_long)).unwrap_err();
-    assert!(error.contains("variable-length"), "{error}");
+    assert!(
+        error.contains("bytes of strings, buffers and keys"),
+        "{error}"
+    );
 
     let mut over_limit = vec![0x28];
     over_limit.extend_from_slice(&(4 * 1024 * 1024u32 + 1).to_le_bytes());
     let error = decode_bytes(&rt, &over_limit).unwrap_err();
-    assert!(error.contains("variable-length"), "{error}");
+    assert!(
+        error.contains("bytes of strings, buffers and keys"),
+        "{error}"
+    );
 
     let mut huge = vec![0x28];
     huge.extend_from_slice(&u32::MAX.to_le_bytes());
     let error = decode_bytes(&rt, &huge).unwrap_err();
-    assert!(error.contains("variable-length"), "{error}");
+    assert!(
+        error.contains("bytes of strings, buffers and keys"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -793,7 +797,7 @@ fn serialization_value_buffer_decoder_rejects_malformed_buffers() {
         assert!(result.is_err(), "{label} was accepted");
     }
     let error = decode_bytes(&rt, &from_hex("280300000041")).unwrap_err();
-    assert!(error.contains("truncated"), "{error}");
+    assert_eq!(error, "Unexpected end of file while reading bytes");
 }
 
 #[test]
@@ -1020,7 +1024,10 @@ fn serialization_value_datatype_decoder_rejects_malformed_buffers() {
         assert!(result.is_err(), "{label} was accepted");
     }
     let error = decode_bytes(&rt, &from_hex("1501000040")).unwrap_err();
-    assert!(error.contains("variable-length"), "{error}");
+    assert!(
+        error.contains("bytes of strings, buffers and keys"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -1032,5 +1039,8 @@ fn serialization_value_enum_name_shares_variable_limit() {
     table.raw_set(1, LuaValue::String(max)).unwrap();
     table.raw_set(2, item).unwrap();
     let error = encode_value(&rt, LuaValue::Table(table)).unwrap_err();
-    assert!(error.contains("variable-length"), "{error}");
+    assert!(
+        error.contains("bytes of strings, buffers and keys"),
+        "{error}"
+    );
 }

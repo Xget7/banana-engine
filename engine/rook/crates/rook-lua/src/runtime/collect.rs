@@ -87,9 +87,6 @@ impl Runtime {
             {
                 tracing::warn!("dropping a freed instance's callbacks failed: {e}");
             }
-            if let Err(e) = crate::api::methods::animation::player::forget(&self.lua, id) {
-                tracing::warn!("dropping a freed instance's animation parameters failed: {e}");
-            }
             if let Err(e) = crate::api::methods::teleport::forget(&self.lua, id) {
                 tracing::warn!("dropping a freed instance's teleport data failed: {e}");
             }

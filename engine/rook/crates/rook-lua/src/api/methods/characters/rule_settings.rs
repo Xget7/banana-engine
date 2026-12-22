@@ -76,6 +76,13 @@ impl Setting {
         }
     }
 
+    pub(super) fn finite(self) -> Option<Vec3> {
+        match self {
+            Self::Vector(v) if v.is_finite() => Some(v),
+            _ => None,
+        }
+    }
+
     pub(super) fn percentages(self) -> Option<Vec3> {
         match self {
             Self::Vector(v) if v.is_finite() && v.min_element() >= 0.0 => Some(v),

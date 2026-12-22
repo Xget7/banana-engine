@@ -376,14 +376,9 @@ impl Scene {
         } else {
             Attempt::Blocked
         };
-        if to.1 != top {
+        let strides = self.strides(&reached, &storey.level);
+        if to.1 != top && !(strides && (to.1 - top).abs() == leaps::SEAM_STEP) {
             return no_route;
-        }
-        let Some(last) = storey.nearest(finish, self.height) else {
-            return no_route;
-        };
-        if first.point.distance_squared(last.point) < 1e-8 {
-            return Attempt::Unsupported;
         }
         let radius = if agent.radius_explicit {
             agent.radius
@@ -397,11 +392,17 @@ impl Scene {
             leap: agent.rate(JUMP),
             rates: &self.rates,
         };
-        if jumps {
-            return match self.vault(storey, reached, [first, last], body) {
+        if jumps || strides {
+            return match self.vault(storey, reached, first, (finish, to.1), body) {
                 Attempt::Blocked if clipped => Attempt::Clipped,
                 attempt => attempt,
             };
+        }
+        let Some(last) = storey.nearest(finish, self.height) else {
+            return no_route;
+        };
+        if first.point.distance_squared(last.point) < 1e-8 {
+            return Attempt::Unsupported;
         }
         let Some(crossed) = storey.walk(body, &first, &last) else {
             return no_route;
@@ -518,6 +519,25 @@ impl Scene {
                 && ((block.bottom - top) as f32) < self.height
                 && self.touching(reached, block)
         }) || gapped(reached, &level.floor, &level.walls)
+    }
+
+    fn strides(&self, reached: &Grid<bool>, level: &Level) -> bool {
+        let tile = |cell: IVec2| cell.div_euclid(IVec2::splat(TILE));
+        let steps: Vec<&Block> = self
+            .blocks
+            .iter()
+            .filter(|block| (block.top - level.top).abs() == leaps::SEAM_STEP)
+            .collect();
+        !steps.is_empty()
+            && reached.window.iter().any(|cell| {
+                reached.get(cell)
+                    && NEIGHBORS.into_iter().any(|step| {
+                        let next = cell + step;
+                        tile(next) != tile(cell)
+                            && !level.floor.get(next)
+                            && steps.iter().any(|block| block.covers(next))
+                    })
+            })
     }
 
     fn surface(&self, point: Vec3, top: i32) -> Option<Support> {

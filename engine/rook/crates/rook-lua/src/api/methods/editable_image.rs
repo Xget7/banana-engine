@@ -9,7 +9,7 @@ use rook_dom::{
 use rook_types::Color3;
 
 use super::RawMethod;
-use crate::api::instance::LuaInstance;
+use crate::api::instance::instance_id;
 use crate::runtime::ctx::args::{Args, borrow_clone, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::{LColor3, LVector2};
@@ -367,7 +367,7 @@ fn dict_enum(lua: &Lua, t: &Table, dictionary: &str, key: &str, enum_name: &str)
 
 fn dict_image(lua: &Lua, t: &Table, dictionary: &str, key: &str) -> ApiResult<InstanceId> {
     let id = match raw_key(t, key)? {
-        LuaValue::UserData(ud) => borrow_clone::<LuaInstance>(&ud).map(|instance| instance.0),
+        LuaValue::UserData(ud) => instance_id(&ud),
         _ => None,
     }
     .ok_or_else(|| ScriptError(format!("{dictionary}.{key} must be an EditableImage")))?;

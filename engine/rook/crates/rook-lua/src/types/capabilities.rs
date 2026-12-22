@@ -24,6 +24,8 @@ const NOT_HELD_BY_SCRIPTS: [&str; 9] = [
     "RemoteCommand",
 ];
 
+const SERIALIZED_BITS: [(&str, u32); 2] = [("Basic", 20), ("Audio", 21)];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LCapabilities(pub SecurityCapabilities);
 
@@ -32,6 +34,31 @@ fn items() -> impl Iterator<Item = (&'static str, u64)> {
     info.into_iter()
         .flat_map(|e| e.items.iter())
         .map(|(name, value)| (*name, 1 << value))
+}
+
+impl LCapabilities {
+    pub(crate) fn to_serialized_bits(self) -> Option<u64> {
+        translate(self.0.bits(), |held, serialized| (held, serialized))
+    }
+
+    pub(crate) fn from_serialized_bits(bits: u64) -> Option<Self> {
+        translate(bits, |held, serialized| (serialized, held)).map(capabilities)
+    }
+}
+
+fn translate(bits: u64, order: impl Fn(u64, u64) -> (u64, u64)) -> Option<u64> {
+    let (mut left, mut out) = (bits, 0);
+    for (name, held) in items() {
+        let Some((_, position)) = SERIALIZED_BITS.iter().find(|(item, _)| *item == name) else {
+            continue;
+        };
+        let (from, to) = order(held, 1 << position);
+        if left & from != 0 {
+            left &= !from;
+            out |= to;
+        }
+    }
+    (left == 0).then_some(out)
 }
 
 fn from_items(lua: &Lua, a: &Args) -> mlua::Result<u64> {
@@ -81,7 +108,7 @@ impl UserData for LCapabilities {
                 .filter(|(_, bit)| t.0.bits() & bit != 0)
                 .map(|(name, _)| name)
                 .collect::<Vec<_>>()
-                .join(", "))
+                .join(" | "))
         });
         add_unknown(m, "SecurityCapabilities", Wording::Quoted);
     }

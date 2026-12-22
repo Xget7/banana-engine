@@ -70,15 +70,7 @@ impl Physics {
             }
             self.keep_seated_vehicle_seats_awake();
             if !self.movers.is_empty() || !self.forced.is_empty() {
-                movers::apply(
-                    &mut self.world,
-                    self.movers.values(),
-                    h,
-                    &mut self.forced,
-                    &mut self.mover_forces,
-                );
-            } else {
-                self.mover_forces.clear();
+                movers::apply(&mut self.world, self.movers.values(), h, &mut self.forced);
             }
             self.steer_managed(h);
             if !self.stepped.is_empty() {

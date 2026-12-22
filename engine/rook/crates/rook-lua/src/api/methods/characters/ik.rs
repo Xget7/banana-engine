@@ -2,12 +2,12 @@
 //! (docs/behavior/characters/ik-control.md).
 //!
 //! An IKControl names a ChainRoot and an EndEffector; the chain between them
-//! is the joints of the rig that connect them, and the queries report those
-//! joints. The final target is computed from the Target, Offset,
-//! EndEffectorOffset and Weight properties at each animation step, and
-//! SmoothTime eases it with the documented critically damped spring. The
-//! animation step also solves enabled two-joint chains, writing their
-//! Motor6D Transforms.
+//! is the joint that holds the ChainRoot and the joints of the rig that
+//! connect them, and the queries report those joints. The final target is
+//! computed from the Target, Offset, EndEffectorOffset and Weight properties
+//! at each animation step, and SmoothTime eases it with the documented
+//! critically damped spring. The animation step also solves enabled chains
+//! of two or three joints, writing their Motor6D Transforms.
 
 use glam::{Mat3, Quat, Vec3};
 use mlua::Lua;
@@ -22,6 +22,9 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::world::World;
 use crate::types::LCFrame;
+
+const TRANSFORM: u32 = 0;
+const POSITION: u32 = 1;
 
 /// `Enum.IKControlType.Rotation`, which turns the end effector without
 /// moving it (creator-docs IKControlType).
@@ -54,7 +57,7 @@ fn chain_count(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 fn chain_length(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let length = with_world(lua, |w| {
         (nodes(w, this).windows(2))
-            .map(|pair| pair[0].position.distance(pair[1].position))
+            .map(|pair| pair[0].at.position.distance(pair[1].at.position))
             .fold(0.0, |sum, segment| sum + segment)
     });
     Outcome::ret(lua, f64::from(length))
@@ -62,7 +65,7 @@ fn chain_length(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 
 fn node_world_cframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = a.number(0)? as i64;
-    let found = with_world(lua, |w| node_at(&nodes(w, this), index));
+    let found = with_world(lua, |w| Some(nodes(w, this).get(slot(index)?)?.at));
     Outcome::ret(lua, LCFrame(found.unwrap_or(CFrame::IDENTITY)))
 }
 
@@ -70,16 +73,15 @@ fn node_local_cframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
     let index = a.number(0)? as i64;
     let found = with_world(lua, |w| {
         let nodes = nodes(w, this);
-        let node = node_at(&nodes, index)?;
-        let parent = node_at(&nodes, index - 1).unwrap_or(CFrame::IDENTITY);
-        Some(parent.inverse() * node)
+        let node = nodes.get(slot(index)?)?;
+        let before = slot(index - 1).and_then(|i| nodes.get(i));
+        Some(before.map_or(CFrame::IDENTITY, |n| n.turned).inverse() * node.at)
     });
     Outcome::ret(lua, LCFrame(found.unwrap_or(CFrame::IDENTITY)))
 }
 
-fn node_at(nodes: &[CFrame], index: i64) -> Option<CFrame> {
-    let index = usize::try_from(index.checked_sub(1)?).ok()?;
-    nodes.get(index).copied()
+fn slot(index: i64) -> Option<usize> {
+    usize::try_from(index.checked_sub(1)?).ok()
 }
 
 fn raw_final_target(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -115,9 +117,33 @@ struct Chain {
 enum Links {
     Ends,
     Joints {
-        root_part: InstanceId,
+        start: InstanceId,
         joints: Vec<InstanceId>,
     },
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Node {
+    at: CFrame,
+    turned: CFrame,
+}
+
+impl From<CFrame> for Node {
+    fn from(at: CFrame) -> Self {
+        Self { at, turned: at }
+    }
+}
+
+pub(crate) fn animators(dom: &mut Dom) -> Vec<InstanceId> {
+    let Some(class) = rook_reflection::database().class_by_name("IKControl") else {
+        return Vec::new();
+    };
+    dom.track_class(class.id);
+    (dom.each_of(class.id))
+        .filter(|&control| !dom.is_destroyed(control))
+        .filter_map(|control| dom.find_first_child_of_class(dom.parent(control)?, "Animator"))
+        .filter(|&animator| dom.ancestors(animator).any(|a| dom.is_a(a, "WorldRoot")))
+        .collect()
 }
 
 pub(crate) fn resolve_chain(w: &mut World, control: InstanceId) {
@@ -144,10 +170,8 @@ fn live_chain(dom: &Dom, control: InstanceId) -> Option<Chain> {
     let links = if root_part == end_part {
         Links::Ends
     } else {
-        Links::Joints {
-            root_part,
-            joints: joint_path(dom, root_part, end_part)?,
-        }
+        let (start, joints) = chain_joints(dom, root_part, end_part)?;
+        Links::Joints { start, joints }
     };
     Some(Chain { root, end, links })
 }
@@ -155,7 +179,7 @@ fn live_chain(dom: &Dom, control: InstanceId) -> Option<Chain> {
 /// The world CFrames of `control`'s chain nodes, from the ChainRoot, or
 /// empty when it doesn't resolve to a chain. Measured: a node is a joint,
 /// posed from the root part through the joints, wherever the parts are.
-fn nodes(w: &World, control: InstanceId) -> Vec<CFrame> {
+fn nodes(w: &World, control: InstanceId) -> Vec<Node> {
     let dom = &w.dom;
     let Some((root, end)) = ends(dom, control) else {
         return Vec::new();
@@ -169,33 +193,52 @@ fn nodes(w: &World, control: InstanceId) -> Vec<CFrame> {
     };
     match chain.map(|chain| chain.links) {
         None => Vec::new(),
-        Some(Links::Ends) if root == end => vec![node_cframe(dom, root)],
-        Some(Links::Ends) => vec![node_cframe(dom, root), node_cframe(dom, end)],
-        Some(Links::Joints { root_part, joints }) => joint_nodes(dom, root_part, &joints),
+        Some(Links::Ends) if root == end => vec![node_cframe(dom, root).into()],
+        Some(Links::Ends) => [root, end].map(|id| node_cframe(dom, id).into()).to_vec(),
+        Some(Links::Joints { start, joints }) => joint_nodes(dom, start, &joints),
     }
 }
 
-fn joint_nodes(dom: &Dom, root_part: InstanceId, joints: &[InstanceId]) -> Vec<CFrame> {
-    let mut part = root_part;
+fn joint_nodes(dom: &Dom, start: InstanceId, joints: &[InstanceId]) -> Vec<Node> {
+    let mut part = start;
     let mut at = part_cframe(dom, part);
     let mut nodes = Vec::with_capacity(joints.len());
     for &joint in joints {
         let Some(next) = other_part(dom, joint, part) else {
             break;
         };
-        if dom.is_a(joint, "JointInstance") {
-            let (near, far) = joint_frames(dom, joint, part);
-            let motion = outward(dom, joint, part, held_frame(dom, joint, "Transform"));
-            let pivot = at * near;
-            nodes.push(pivot);
-            at = pivot * motion * far.inverse();
-        } else {
-            nodes.push(at);
-            at = at * part_cframe(dom, part).inverse() * part_cframe(dom, next);
-        }
+        let transform = held_frame(dom, joint, "Transform");
+        let pivot = pivot(dom, joint, part, at);
+        nodes.push(Node {
+            at: pivot,
+            turned: if dom.is_a(joint, "JointInstance") {
+                pivot * outward(dom, joint, part, transform)
+            } else {
+                pivot
+            },
+        });
+        at = across(dom, joint, part, at, transform);
         part = next;
     }
     nodes
+}
+
+fn pivot(dom: &Dom, joint: InstanceId, near: InstanceId, at: CFrame) -> CFrame {
+    if dom.is_a(joint, "JointInstance") {
+        at * joint_frames(dom, joint, near).0
+    } else {
+        at
+    }
+}
+
+fn across(dom: &Dom, joint: InstanceId, near: InstanceId, at: CFrame, transform: CFrame) -> CFrame {
+    if dom.is_a(joint, "JointInstance") {
+        let (near_frame, far_frame) = joint_frames(dom, joint, near);
+        return at * near_frame * outward(dom, joint, near, transform) * far_frame.inverse();
+    }
+    other_part(dom, joint, near).map_or(at, |far| {
+        at * part_cframe(dom, near).inverse() * part_cframe(dom, far)
+    })
 }
 
 fn other_part(dom: &Dom, joint: InstanceId, part: InstanceId) -> Option<InstanceId> {
@@ -219,6 +262,33 @@ fn anchor_part(dom: &Dom, id: InstanceId) -> Option<InstanceId> {
     dom.ref_property(id, "Part1")
         .or_else(|| dom.ref_property(id, "Part0"))
         .filter(|&p| dom.is_a(p, "BasePart"))
+}
+
+fn chain_joints(
+    dom: &Dom,
+    root: InstanceId,
+    end: InstanceId,
+) -> Option<(InstanceId, Vec<InstanceId>)> {
+    let mut joints = joint_path(dom, root, end)?;
+    let top = topmost(dom, root);
+    let holding = dom.referrers(root).iter().find_map(|&(joint, _)| {
+        let parent = dom.ref_property(joint, "Part0")?;
+        (dom.is_a(joint, "JointInstance")
+            && !dom.is_destroyed(joint)
+            && !joints.contains(&joint)
+            && dom.ref_property(joint, "Part1") == Some(root)
+            && parent != root
+            && dom.is_a(parent, "BasePart")
+            && topmost(dom, joint) == top)
+            .then_some((parent, joint))
+    });
+    Some(match holding {
+        Some((parent, joint)) => {
+            joints.insert(0, joint);
+            (parent, joints)
+        }
+        None => (root, joints),
+    })
 }
 
 /// The joints of the shortest path from `from` to `to`, in order, or None
@@ -317,42 +387,56 @@ fn part_cframe(dom: &Dom, part: InstanceId) -> CFrame {
         .unwrap_or(CFrame::IDENTITY)
 }
 
-/// The CFrame the solver aims at, before smoothing: the Target's world
-/// CFrame with Offset and EndEffectorOffset applied, blended from the end
-/// effector by Weight (clamped to 0..1). A LookAt control is oriented from
-/// the end effector at the target. Identity without a Target.
-fn raw_target(dom: &Dom, control: InstanceId, limb: Option<&Limb>) -> CFrame {
-    let Some(target) = dom
+#[derive(Debug, Clone, Copy)]
+struct Goal {
+    raw: CFrame,
+    effector: CFrame,
+}
+
+fn goal(dom: &Dom, control: InstanceId, limb: Option<&Limb>, weight: f32) -> Option<Goal> {
+    let target = dom
         .ref_property(control, "Target")
         .filter(|&t| !dom.is_destroyed(t))
-    else {
-        return CFrame::IDENTITY;
+        .map(|t| node_cframe(dom, t))?;
+    let frame = |name| {
+        dom.cframe_property(control, name)
+            .unwrap_or(CFrame::IDENTITY)
     };
-    let offset = dom
-        .cframe_property(control, "Offset")
-        .unwrap_or(CFrame::IDENTITY);
-    let effector_offset = dom
-        .cframe_property(control, "EndEffectorOffset")
-        .unwrap_or(CFrame::IDENTITY);
-    let mut aim = node_cframe(dom, target) * offset * effector_offset;
-    let weight = dom
-        .number_property(control, "Weight")
-        .unwrap_or(1.0)
-        .clamp(0.0, 1.0) as f32;
-    let effector = limb.map(|limb| limb.effector).or_else(|| {
+    let mut aim = target * frame("Offset");
+    let live = || {
         dom.ref_property(control, "EndEffector")
             .filter(|&e| !dom.is_destroyed(e))
             .map(|e| node_cframe(dom, e))
-    });
-    if dom.enum_property(control, "Type").unwrap_or(0) == LOOK_AT
-        && let Some(effector) = effector
-    {
-        aim = CFrame {
-            position: aim.position,
-            rotation: CFrame::look_at(effector.position, aim.position, Vec3::Y).rotation,
-        };
+    };
+    let (effector, wrist, to_wrist) = match limb {
+        Some(limb) => (
+            limb.base * limb.effector,
+            limb.base * limb.wrist,
+            limb.effector.inverse() * limb.wrist,
+        ),
+        None => {
+            let effector = live().unwrap_or(aim);
+            (effector, effector, CFrame::IDENTITY)
+        }
+    };
+    let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
+    if kind == LOOK_AT {
+        aim.rotation = effector.rotation;
+        let raw = wrist.lerp(aim, weight);
+        return Some(Goal { raw, effector: raw });
     }
-    effector.map_or(aim, |effector| effector.lerp(aim, weight))
+    if kind == POSITION {
+        aim.rotation = effector.rotation;
+    }
+    let mut raw = aim * frame("EndEffectorOffset").inverse() * to_wrist;
+    if kind == ROTATION {
+        raw.position = wrist.position;
+    }
+    let raw = wrist.lerp(raw, weight);
+    Some(Goal {
+        raw,
+        effector: raw * to_wrist.inverse(),
+    })
 }
 
 /// The CFrames a control's last animation step aimed at.
@@ -365,20 +449,21 @@ struct Target {
 }
 
 impl Target {
-    fn at(raw: CFrame) -> Self {
+    fn at(raw: CFrame, smoothed: CFrame) -> Self {
         Self {
             raw,
-            smoothed: raw,
+            smoothed,
             velocity: Vec3::ZERO,
             angular: Vec3::ZERO,
         }
     }
 
-    /// Ease toward `raw` for `dt` seconds with a critically damped spring.
-    /// A zero SmoothTime goes straight to it.
-    fn ease(self, raw: CFrame, smooth_time: f64, dt: f64) -> Self {
+    /// Ease toward the end effector's goal for `dt` seconds with a
+    /// critically damped spring. A zero SmoothTime goes straight to the raw
+    /// target.
+    fn ease(self, Goal { raw, effector }: Goal, smooth_time: f64, dt: f64) -> Self {
         if smooth_time <= 0.0 {
-            return Self::at(raw);
+            return Self::at(raw, raw);
         }
         if dt <= 0.0 {
             return Self { raw, ..self };
@@ -389,14 +474,14 @@ impl Target {
         let decay = (-omega * dt).exp();
         let position = spring_axis(
             self.smoothed.position,
-            raw.position,
+            effector.position,
             &mut next.velocity,
             omega,
             dt,
             decay,
         );
         let mut error = (Quat::from_mat3(&self.smoothed.rotation)
-            * Quat::from_mat3(&raw.rotation).inverse())
+            * Quat::from_mat3(&effector.rotation).inverse())
         .normalize();
         if error.w < 0.0 {
             error = Quat::from_xyzw(-error.x, -error.y, -error.z, -error.w);
@@ -410,7 +495,7 @@ impl Target {
             dt,
             decay,
         );
-        let rotation = Quat::from_scaled_axis(turned) * Quat::from_mat3(&raw.rotation);
+        let rotation = Quat::from_scaled_axis(turned) * Quat::from_mat3(&effector.rotation);
         next.smoothed = CFrame {
             position,
             rotation: Mat3::from_quat(rotation.normalize()),
@@ -435,7 +520,7 @@ fn spring_axis(
     target + (change + push * dt) * decay
 }
 
-/// Solve the two-joint IKControls under `animator`'s Humanoid or
+/// Solve the IKControls under `animator`'s Humanoid or
 /// AnimationController over the pose `animated` gives, highest Priority
 /// last, and return the Motor6Ds to write with their new Transform.
 pub(crate) fn solve(
@@ -470,27 +555,33 @@ pub(crate) fn solve(
     let mut transforms = animated();
     let mut writes = Vec::new();
     for (_, control) in controls {
-        if !dom.bool_property(control, "Enabled").unwrap_or(true) {
-            continue;
-        }
+        let enabled = dom.bool_property(control, "Enabled").unwrap_or(true);
+        let weight = if enabled {
+            (dom.number_property(control, "Weight").unwrap_or(1.0)).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        };
         let limb = Limb::of(dom, control, &transforms);
-        aim(dom, a, control, limb.as_ref(), dt);
-        let solved = limb.map_or_else(Vec::new, |limb| solve_control(dom, control, &limb));
+        let goal = goal(dom, control, limb.as_ref(), weight);
+        aim(dom, a, control, goal, dt);
+        let (true, Some(limb), Some(goal)) = (enabled, limb, goal) else {
+            continue;
+        };
+        let solved = solve_control(dom, control, &limb, goal.raw, weight);
         transforms.extend(solved.iter().copied());
         writes.extend(solved);
     }
     writes
 }
 
+#[derive(Clone)]
 struct Limb {
-    first: InstanceId,
-    second: InstanceId,
-    root_part: InstanceId,
-    mid_part: InstanceId,
-    root: CFrame,
-    mid: CFrame,
-    end: CFrame,
+    base: CFrame,
+    joints: Vec<InstanceId>,
+    parts: Vec<InstanceId>,
+    held: Vec<CFrame>,
     effector: CFrame,
+    wrist: CFrame,
 }
 
 impl Limb {
@@ -505,138 +596,170 @@ impl Limb {
         };
         let (chain_root, effector) = (live("ChainRoot")?, live("EndEffector")?);
         let (root_part, end_part) = (anchor_part(dom, chain_root)?, anchor_part(dom, effector)?);
-        let &[first, second] = joint_path(dom, root_part, end_part)?.as_slice() else {
-            return None;
-        };
-        if !dom.is_a(first, "Motor6D") || !dom.is_a(second, "Motor6D") {
+        if root_part == end_part {
             return None;
         }
-        let mid_part = other_part(dom, first, root_part)?;
-        let held = |joint, near: InstanceId, at: CFrame, far: InstanceId| {
-            if !same_assembly(dom, near, far) {
-                return part_cframe(dom, far);
-            }
-            let transform = transforms
-                .get(&joint)
-                .copied()
-                .unwrap_or_else(|| held_frame(dom, joint, "Transform"));
-            let (near_frame, far_frame) = joint_frames(dom, joint, near);
-            at * near_frame * outward(dom, joint, near, transform) * far_frame.inverse()
-        };
-        let root = part_cframe(dom, root_part);
-        let mid = held(first, root_part, root, mid_part);
-        let end = held(second, mid_part, mid, end_part);
+        let (start, joints) = chain_joints(dom, root_part, end_part)?;
+        let mut parts = vec![start];
+        let base = part_cframe(dom, start);
+        let mut held = vec![CFrame::IDENTITY];
+        for &joint in &joints {
+            let (near, at) = (*parts.last()?, *held.last()?);
+            let far = other_part(dom, joint, near)?;
+            held.push(if same_assembly(dom, near, far) {
+                let transform = transforms
+                    .get(&joint)
+                    .copied()
+                    .unwrap_or_else(|| held_frame(dom, joint, "Transform"));
+                across(dom, joint, near, at, transform)
+            } else {
+                base.inverse() * part_cframe(dom, far)
+            });
+            parts.push(far);
+        }
+        let end = *held.last()?;
         let on_end = part_cframe(dom, end_part).inverse() * node_cframe(dom, effector);
+        let wrist = end * far_frame(dom, *joints.last()?, end_part);
         Some(Self {
-            first,
-            second,
-            root_part,
-            mid_part,
-            root,
-            mid,
-            end,
+            base,
+            joints,
+            parts,
+            held,
             effector: end * on_end,
+            wrist,
         })
+    }
+
+    fn turn(&mut self, dom: &Dom, joint: usize, turn: Quat) {
+        let at = pivot(dom, self.joints[joint], self.parts[joint], self.held[joint]).position;
+        for held in &mut self.held[joint + 1..] {
+            *held = turned_about(*held, at, turn);
+        }
+        self.wrist = turned_about(self.wrist, at, turn);
+        self.effector = turned_about(self.effector, at, turn);
+    }
+
+    fn turn_wrist(&mut self, rotation: Mat3) {
+        let turned = CFrame {
+            position: self.wrist.position,
+            rotation,
+        };
+        let moved = turned * self.wrist.inverse();
+        if let Some(end) = self.held.last_mut() {
+            *end = moved * *end;
+        }
+        self.effector = moved * self.effector;
+        self.wrist = turned;
     }
 }
 
-fn aim(dom: &Dom, a: &mut Animations, control: InstanceId, limb: Option<&Limb>, dt: f64) {
-    let raw = raw_target(dom, control, limb);
-    let smooth_time = dom.number_property(control, "SmoothTime").unwrap_or(0.05);
-    let kept = &mut a.ik.entry(control).or_default().target;
-    *kept = Some(kept.map_or_else(|| Target::at(raw), |t| t.ease(raw, smooth_time, dt)));
+fn far_frame(dom: &Dom, joint: InstanceId, far: InstanceId) -> CFrame {
+    if dom.is_a(joint, "JointInstance") {
+        joint_frames(dom, joint, far).0
+    } else {
+        CFrame::IDENTITY
+    }
 }
 
-fn solve_control(dom: &Dom, control: InstanceId, limb: &Limb) -> Vec<(InstanceId, CFrame)> {
-    let weight = (dom.number_property(control, "Weight").unwrap_or(1.0)).clamp(0.0, 1.0) as f32;
-    let Some(target) = dom
-        .ref_property(control, "Target")
-        .filter(|&t| !dom.is_destroyed(t))
-    else {
+fn aim(dom: &Dom, a: &mut Animations, control: InstanceId, goal: Option<Goal>, dt: f64) {
+    let goal = goal.unwrap_or(Goal {
+        raw: CFrame::IDENTITY,
+        effector: CFrame::IDENTITY,
+    });
+    let smooth_time = dom.number_property(control, "SmoothTime").unwrap_or(0.05);
+    let kept = &mut a.ik.entry(control).or_default().target;
+    *kept = Some(match *kept {
+        Some(target) => target.ease(goal, smooth_time, dt),
+        None if smooth_time <= 0.0 => Target::at(goal.raw, goal.raw),
+        None => Target::at(goal.raw, goal.effector),
+    });
+}
+
+fn solve_control(
+    dom: &Dom,
+    control: InstanceId,
+    limb: &Limb,
+    goal: CFrame,
+    weight: f32,
+) -> Vec<(InstanceId, CFrame)> {
+    let count = limb.joints.len();
+    if !(2..=3).contains(&count) || !limb.joints.iter().all(|&j| dom.is_a(j, "Motor6D")) {
         return Vec::new();
+    }
+    let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
+    let mut solved = limb.clone();
+    let goal = limb.base.inverse() * goal;
+    if matches!(kind, TRANSFORM | POSITION) && !reach(dom, control, &mut solved, goal.position) {
+        return Vec::new();
+    }
+    match kind {
+        TRANSFORM | ROTATION => solved.turn_wrist(goal.rotation),
+        LOOK_AT => {
+            let Some(target) = dom
+                .ref_property(control, "Target")
+                .map(|t| node_cframe(dom, t))
+            else {
+                return Vec::new();
+            };
+            look(&mut solved, (limb.base.inverse() * target).position, weight);
+        }
+        _ => {}
+    }
+    let first = if matches!(kind, ROTATION | LOOK_AT) {
+        count - 1
+    } else {
+        0
     };
-    let &Limb {
-        first,
-        second,
-        root_part,
-        mid_part,
-        root: root_cf,
-        mid: mid_cf,
-        end: end_cf,
-        effector,
-    } = limb;
-    let offset = dom
-        .cframe_property(control, "Offset")
-        .unwrap_or(CFrame::IDENTITY);
-    let effector_offset = dom
-        .cframe_property(control, "EndEffectorOffset")
-        .unwrap_or(CFrame::IDENTITY);
-    let aim = node_cframe(dom, target) * offset * effector_offset;
-    let goal = effector.lerp(aim, weight);
+    (first..count)
+        .map(|i| {
+            let (joint, near) = (limb.joints[i], limb.parts[i]);
+            let motion = pivot(dom, joint, near, solved.held[i]).inverse()
+                * solved.held[i + 1]
+                * joint_frames(dom, joint, near).1;
+            (joint, outward(dom, joint, near, motion))
+        })
+        .filter(|(_, transform)| transform.position.is_finite() && transform.rotation.is_finite())
+        .collect()
+}
+
+fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3) -> bool {
+    let at =
+        |limb: &Limb, i: usize| pivot(dom, limb.joints[i], limb.parts[i], limb.held[i]).position;
+    let root = at(limb, 0);
+    if limb.joints.len() == 2 {
+        let arm = limb.wrist.position - root;
+        if !(arm.length() > EPSILON && goal.is_finite()) {
+            return false;
+        }
+        limb.turn(dom, 0, arc(arm, goal - root));
+        return true;
+    }
     let pole = dom
         .ref_property(control, "Pole")
         .filter(|&p| !dom.is_destroyed(p))
-        .map(|p| node_cframe(dom, p).position);
-    let kind = dom.enum_property(control, "Type").unwrap_or(0);
-    let (near_first, far_first) = joint_frames(dom, first, root_part);
-    let (near_second, far_second) = joint_frames(dom, second, mid_part);
-    let pivot_first = root_cf * near_first;
-    let pivot_second = mid_cf * near_second;
-    let mut mid_new = mid_cf;
-    let mut end_new = end_cf;
-    if kind != ROTATION {
-        let Some((joint_at, end_at)) = two_bone(
-            pivot_first.position,
-            pivot_second.position,
-            effector.position,
-            goal.position,
-            pole,
-        ) else {
-            return Vec::new();
-        };
-        let turn_first = arc(
-            pivot_second.position - pivot_first.position,
-            joint_at - pivot_first.position,
+        .map(|p| (limb.base.inverse() * node_cframe(dom, p)).position);
+    let middle = at(limb, 1);
+    let Some((joint_at, end_at)) = two_bone(root, middle, limb.wrist.position, goal, pole) else {
+        return false;
+    };
+    limb.turn(dom, 0, arc(middle - root, joint_at - root));
+    let middle = at(limb, 1);
+    limb.turn(dom, 1, arc(limb.wrist.position - middle, end_at - middle));
+    true
+}
+
+fn look(limb: &mut Limb, target: Vec3, weight: f32) {
+    const PASSES: usize = 8;
+    let animated = Quat::from_mat3(&limb.wrist.rotation);
+    for _ in 0..PASSES {
+        let turn = arc(
+            limb.effector.look_vector().0,
+            target - limb.effector.position,
         );
-        mid_new = turned_about(mid_cf, pivot_first.position, turn_first);
-        let pivot_second_new = mid_new * near_second;
-        let reached =
-            pivot_first.position + turn_first * (effector.position - pivot_first.position);
-        let turn_second = arc(
-            reached - pivot_second_new.position,
-            end_at - pivot_second_new.position,
-        );
-        end_new = turned_about(
-            turned_about(end_cf, pivot_first.position, turn_first),
-            pivot_second_new.position,
-            turn_second,
-        );
+        limb.turn_wrist(Mat3::from_quat(turn) * limb.wrist.rotation);
     }
-    match kind {
-        ROTATION => {
-            mid_new = mid_cf;
-            end_new = CFrame {
-                position: end_cf.position,
-                rotation: goal.rotation,
-            };
-        }
-        LOOK_AT => {
-            end_new.rotation = CFrame::look_at(end_new.position, goal.position, Vec3::Y).rotation;
-        }
-        0 => end_new.rotation = goal.rotation,
-        _ => {}
-    }
-    let mut writes = Vec::new();
-    if kind != ROTATION {
-        let motion = (root_cf * near_first).inverse() * mid_new * far_first;
-        writes.push((first, outward(dom, first, root_part, motion)));
-    }
-    let motion = (mid_new * near_second).inverse() * end_new * far_second;
-    writes.push((second, outward(dom, second, mid_part, motion)));
-    writes
-        .into_iter()
-        .filter(|(_, transform)| transform.position.is_finite() && transform.rotation.is_finite())
-        .collect()
+    let looking = Quat::from_mat3(&limb.wrist.rotation);
+    limb.turn_wrist(Mat3::from_quat(animated.slerp(looking, weight)));
 }
 
 fn joint_frames(dom: &Dom, joint: InstanceId, near: InstanceId) -> (CFrame, CFrame) {
@@ -672,8 +795,9 @@ fn turned_about(cf: CFrame, pivot: Vec3, turn: Quat) -> CFrame {
     }
 }
 
+const EPSILON: f32 = 1e-5;
+
 fn two_bone(a: Vec3, b: Vec3, c: Vec3, target: Vec3, pole: Option<Vec3>) -> Option<(Vec3, Vec3)> {
-    const EPSILON: f32 = 1e-5;
     let (first, second) = ((b - a).length(), (c - b).length());
     if !(first > EPSILON && second > EPSILON) {
         return None;
@@ -742,13 +866,17 @@ mod solve_tests {
             position: Vec3::ZERO,
             rotation: Mat3::from_rotation_y(angle),
         };
+        let goal = Goal {
+            raw: turned(1.0),
+            effector: turned(1.0),
+        };
         let angle = |t: &Target| t.smoothed.rotation.x_axis.angle_between(Vec3::X);
-        let mut target = Target::at(turned(0.0)).ease(turned(1.0), 0.5, 1.0 / 60.0);
+        let mut target = Target::at(turned(0.0), turned(0.0)).ease(goal, 0.5, 1.0 / 60.0);
         let first = angle(&target);
         assert!(first > 0.0 && first < 0.05, "{first}");
         let mut before = first;
         for _ in 0..240 {
-            target = target.ease(turned(1.0), 0.5, 1.0 / 60.0);
+            target = target.ease(goal, 0.5, 1.0 / 60.0);
             let now = angle(&target);
             assert!(now >= before - 1e-3 && now <= 1.001, "{before} then {now}");
             before = now;

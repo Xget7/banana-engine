@@ -11,11 +11,13 @@
 
 mod cascade;
 pub(crate) mod conditions;
+mod observers;
 pub(crate) mod query;
 mod selector;
 pub(crate) mod transition;
 
 pub(crate) use cascade::restyle;
+pub(crate) use observers::tell_observers;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::rc::Rc;
@@ -24,8 +26,10 @@ use std::sync::LazyLock;
 use mlua::{Lua, RegistryKey, Table, Value as LuaValue};
 use rook_dom::{Change, Dom, InstanceId};
 use rook_reflection::{ClassId, PropertyId};
+use rook_types::Value;
 
 use crate::runtime::ctx::with_world;
+use crate::runtime::world::World;
 use selector::Chain;
 
 /// The classes whose changes restyle every linked tree, resolved once:
@@ -43,13 +47,6 @@ fn style_classes() -> &'static [ClassId; 5] {
         .map(|name| db.class_by_name(name).expect(name).id)
     });
     &CLASSES
-}
-
-/// Whether `query`'s conditions are all satisfied by its parent and the
-/// client environment (creator-docs StyleQuery.IsActive). No condition
-/// means active (Inference).
-pub(crate) fn query_active(w: &crate::runtime::world::World, query: InstanceId) -> bool {
-    conditions::query_active(w, query)
 }
 
 /// Whether the `@name` query filter matches `host`: a built-in environment
@@ -70,14 +67,47 @@ pub(crate) fn query_matches(
     })
 }
 
-/// Apply pending StyleSheet changes now, dispatching their signals once.
-/// Public styling methods read the result immediately, before the next
-/// frame's restyle.
 pub(crate) fn restyle_now(lua: &Lua) -> mlua::Result<()> {
     let start = with_world(lua, |w| w.dom.journal().end());
     restyle(lua)?;
     crate::runtime::threads::dispatch(lua, start);
     Ok(())
+}
+
+pub(crate) fn reset_now(lua: &Lua, id: InstanceId, property: PropertyId) -> mlua::Result<()> {
+    let start = with_world(lua, |w| {
+        if w.styles.is_modified(&w.dom, id, property) {
+            w.styles.loud = Some((id, property));
+        }
+        w.styles.reset_property(id, property);
+        w.dom.journal().end()
+    });
+    let styled = restyle(lua);
+    let unrecorded = with_world(lua, |w| {
+        w.styles.loud.take().is_some()
+            && w.styles.given_value(id, property).is_some()
+            && !w.dom.journal().since(start).iter().any(|change| {
+                matches!(change, Change::Property { id: i, property: p } if (*i, *p) == (id, property))
+            })
+    });
+    crate::runtime::threads::dispatch(lua, start);
+    if unrecorded {
+        crate::runtime::threads::fire_change(lua, id, property);
+    }
+    styled
+}
+
+pub(crate) fn settle_queries(w: &mut World) {
+    let turned: Vec<(InstanceId, bool)> = (w.styles.queries.iter().copied())
+        .filter(|&query| w.dom.parent(query).is_some() && !w.dom.is_destroyed(query))
+        .map(|query| (query, conditions::query_active(w, query)))
+        .filter(|&(query, active)| {
+            w.dom.bool_property(query, "IsActive").unwrap_or(false) != active
+        })
+        .collect();
+    for (query, active) in turned {
+        let _ = (w.dom).set_property_by_name(query, "IsActive", Value::Bool(active));
+    }
 }
 
 #[derive(Debug, Default)]
@@ -108,19 +138,87 @@ pub(crate) struct Styles {
     pub(crate) transitions: FxHashMap<InstanceId, RegistryKey>,
     /// Interpolations in progress, by styled instance and property.
     pub(crate) running: FxHashMap<(InstanceId, PropertyId), transition::Running>,
+    given: FxHashMap<InstanceId, Vec<(PropertyId, Value)>>,
+    watched: FxHashMap<(InstanceId, PropertyId), Option<Value>>,
+    reached: FxHashSet<InstanceId>,
+    restyled: FxHashSet<InstanceId>,
+    moved: FxHashSet<InstanceId>,
+    quiet: FxHashSet<u64>,
+    loud: Option<(InstanceId, PropertyId)>,
+    unlisted: FxHashSet<InstanceId>,
+    queries: FxHashSet<InstanceId>,
 }
 
 impl Styles {
     /// A script set property `property` on `id`: the property is its own
     /// from now on, so a rule that stops matching leaves it be rather than
     /// resetting it (the player list sets its own colors when hovered and
-    /// left).
-    pub(crate) fn script_wrote(&mut self, id: InstanceId, property: PropertyId) {
-        if let Some(names) = self.styled.get_mut(&id) {
-            names.remove(&property);
-        }
+    /// left). Whether a style had set it.
+    pub(crate) fn script_wrote(&mut self, id: InstanceId, property: PropertyId) -> bool {
+        let styled = (self.styled.get_mut(&id)).is_some_and(|names| names.remove(&property));
         self.running.remove(&(id, property));
         self.explicit.entry(id).or_default().insert(property);
+        styled
+    }
+
+    fn given_value(&self, id: InstanceId, property: PropertyId) -> Option<&Value> {
+        let given = self.given.get(&id)?;
+        (given.iter()).find_map(|(name, value)| (*name == property).then_some(value))
+    }
+
+    pub(crate) fn is_quiet(&self, position: u64) -> bool {
+        self.quiet.contains(&position)
+    }
+
+    pub(crate) fn forget_quiet(&mut self, before: u64) {
+        if !self.quiet.is_empty() {
+            self.quiet.retain(|&position| position >= before);
+        }
+    }
+
+    pub(crate) fn rule_list(&self, dom: &Dom, base: InstanceId) -> Vec<InstanceId> {
+        let rule = style_classes()[0];
+        let mut rules: Vec<InstanceId> = (dom.children(base).iter().copied())
+            .filter(|&child| dom.is_a_class(child, rule) && !self.unlisted.contains(&child))
+            .collect();
+        rules.sort_by_key(|&child| dom.number_property(child, "Priority").unwrap_or(0.0) as i64);
+        rules
+    }
+
+    pub(crate) fn unlist(&mut self, rule: InstanceId) {
+        self.unlisted.insert(rule);
+    }
+
+    pub(crate) fn edited_rule_lists(&mut self, dom: &Dom, from: u64, to: u64) -> Vec<InstanceId> {
+        let rule = style_classes()[0];
+        let mut bases: Vec<InstanceId> = Vec::new();
+        for change in (from..to).filter_map(|position| dom.journal().get(position)) {
+            let edited = match change {
+                Change::Reparented {
+                    id,
+                    old_parent,
+                    new_parent,
+                    ..
+                } if dom.is_a_class(*id, rule) => {
+                    let listed = !self.unlisted.remove(id);
+                    [old_parent.filter(|_| listed), *new_parent]
+                }
+                Change::Property { id, property }
+                    if dom.is_a_class(*id, rule)
+                        && dom.database().property(*property).name == "Priority"
+                        && !self.unlisted.contains(id) =>
+                {
+                    [dom.parent(*id), None]
+                }
+                _ => continue,
+            };
+            for base in edited.into_iter().flatten() {
+                if dom.is_a(base, "StyleBase") && !bases.contains(&base) {
+                    bases.push(base);
+                }
+            }
+        }
+        bases
     }
 
     /// `ResetPropertyToDefault`: the property is explicit no more, so
@@ -203,6 +301,13 @@ impl Styles {
         self.given_conditions.remove(&id);
         self.transitions.remove(&id);
         self.running.retain(|&(instance, _), _| instance != id);
+        self.given.remove(&id);
+        self.watched.retain(|&(instance, _), _| instance != id);
+        self.reached.remove(&id);
+        self.restyled.remove(&id);
+        self.moved.remove(&id);
+        self.unlisted.remove(&id);
+        self.queries.remove(&id);
     }
 
     /// Rules changed: style every linked tree again.
@@ -219,7 +324,11 @@ impl Styles {
         rook_types::count!(JournalReadStyles, changes.len());
         for change in changes {
             match change {
+                Change::Created(id) if dom.class_name(*id) == "StyleQuery" => {
+                    self.queries.insert(*id);
+                }
                 Change::Reparented { id, subtree, .. } => {
+                    self.moved.insert(*id);
                     for &d in subtree {
                         if dom.class_name(d) == "StyleLink" {
                             self.links.insert(d);
@@ -231,6 +340,8 @@ impl Styles {
                         self.pending.insert(*id);
                     }
                 }
+                Change::Property { property, .. }
+                    if dom.database().property(*property).name == "IsActive" => {}
                 Change::Property { id, .. } | Change::Attribute { id, .. } if is_style(*id) => {
                     self.all = true;
                 }

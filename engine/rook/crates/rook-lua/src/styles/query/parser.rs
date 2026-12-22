@@ -127,7 +127,7 @@ impl Parser<'_> {
         Ok(word)
     }
 
-    fn take_bracket(&mut self) -> Result<&str, String> {
+    fn take_bracket(&mut self) -> (&str, bool) {
         let start = self.pos;
         let mut quote = None;
         let mut escaped = false;
@@ -148,10 +148,10 @@ impl Parser<'_> {
                 quote = Some(c);
             } else if c == ']' {
                 let end = self.pos - 1;
-                return Ok(&self.text[start..end]);
+                return (&self.text[start..end], true);
             }
         }
-        Err("unclosed '['".into())
+        (&self.text[start..], false)
     }
 
     fn parse_compound(&mut self) -> Result<Compound, SelectorError> {
@@ -183,10 +183,13 @@ impl Parser<'_> {
                         .peek()
                         .is_some_and(|c| c == '$' || is_filter_name_char(c))
                     {
-                        return Err(SelectorError::MissingPropertyName);
+                        return Err(SelectorError::Measured(
+                            "Expected identifier for a property name",
+                        ));
                     }
-                    let content = self.take_bracket()?.to_owned();
-                    c.filters.push(parse_filter(&content)?);
+                    let (content, closed) = self.take_bracket();
+                    let content = content.to_owned();
+                    c.filters.push(parse_filter(&content, closed)?);
                     any = true;
                 }
                 Some(':') => {
@@ -239,7 +242,7 @@ fn is_filter_name_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/')
 }
 
-fn parse_filter(content: &str) -> Result<Filter, String> {
+fn parse_filter(content: &str, closed: bool) -> Result<Filter, SelectorError> {
     let text = content.trim();
     let (attribute, rest) = match text.strip_prefix('$') {
         Some(rest) => (true, rest),
@@ -251,16 +254,28 @@ fn parse_filter(content: &str) -> Result<Filter, String> {
             break;
         }
         if !is_filter_name_char(c) {
-            return Err(format!("invalid filter name '{c}'"));
+            return Err(format!("invalid filter name '{c}'").into());
         }
         name_end = i + c.len_utf8();
     }
     let name = &rest[..name_end];
     if name.is_empty() {
-        return Err("expected attribute name".into());
+        return Err(if attribute {
+            SelectorError::Measured("Expected identifier for an attribute name")
+        } else {
+            "expected attribute name".into()
+        });
     }
     let rest = rest[name_end..].trim_start();
     if rest.is_empty() {
+        if !closed && !attribute {
+            return Err(SelectorError::Measured(
+                "comparison operator expected after property name",
+            ));
+        }
+        if !closed {
+            return Err("unclosed '['".into());
+        }
         if attribute {
             return Ok(Filter::AttributeExists(name.to_owned()));
         }
@@ -289,9 +304,16 @@ fn parse_filter(content: &str) -> Result<Filter, String> {
         return Err(format!(
             "unexpected '{}' in filter",
             rest.chars().next().unwrap_or(' ')
-        ));
+        )
+        .into());
     };
+    if after.trim().is_empty() && !closed {
+        return Err(SelectorError::Measured("Expected a property value"));
+    }
     let value = parse_literal(after.trim())?;
+    if !closed {
+        return Err("unclosed '['".into());
+    }
     Ok(if attribute {
         Filter::Attribute {
             name: name.to_owned(),

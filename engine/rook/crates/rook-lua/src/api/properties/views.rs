@@ -156,10 +156,22 @@ pub(crate) fn changed_name(w: &World, id: InstanceId, stored: &'static str) -> &
 /// property, by the class the API dump declares for it (observed for
 /// `Sound.SoundGroup`: "Expected SoundGroup got Part for
 /// Sound.SoundGroup."; Inference for the others).
+pub(crate) fn referent_class(w: &World, id: InstanceId, name: &str) -> Option<&'static str> {
+    let db = w.dom.database();
+    let property = db.find_canonical_property(w.dom.get(id)?.class, name)?;
+    rook_reflection::members()
+        .classes
+        .get(db.class(property.owner).name)?
+        .property_classes
+        .get(property.name)
+        .map(|class| &**class)
+}
+
 pub(crate) fn wrong_ref_class(
     w: &World,
     id: InstanceId,
     name: &str,
+    written: &str,
     value: &Value,
 ) -> Option<String> {
     let Value::Ref(Some(r)) = value else {
@@ -167,19 +179,13 @@ pub(crate) fn wrong_ref_class(
     };
     let target = w.dom.get(InstanceId::from_ref(*r))?;
     let db = w.dom.database();
-    let property = db.find_canonical_property(w.dom.get(id)?.class, name)?;
-    let owner = db.class(property.owner).name;
-    let class = rook_reflection::members()
-        .classes
-        .get(owner)?
-        .property_classes
-        .get(property.name)?;
+    let class = referent_class(w, id, name)?;
     let expected = db.class_by_name(class)?.id;
     (target.unknown_class.is_none() && !db.is_a(target.class, expected)).then(|| {
         format!(
-            "Expected {class} got {} for {owner}.{}.",
+            "Expected {class} got {} for {}.{written}.",
             db.class(target.class).name,
-            property.name
+            w.dom.class_name(id)
         )
     })
 }

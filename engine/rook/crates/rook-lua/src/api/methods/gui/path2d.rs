@@ -220,55 +220,63 @@ fn container_size(w: &mut crate::runtime::world::World, path: InstanceId) -> Vec
     container(w, path).map_or(Vec2::ONE, |(_, size)| size)
 }
 
-fn container_origin(w: &mut crate::runtime::world::World, path: InstanceId) -> Vec2 {
-    let Some((id, _)) = container(w, path) else {
-        return Vec2::ZERO;
+#[derive(Debug, Clone, Copy)]
+struct Placement {
+    origin: Vec2,
+    rotation: f32,
+}
+
+impl Placement {
+    fn point(self, p: Vec2, size: Vec2) -> Vec2 {
+        let center = size * 0.5;
+        self.origin + center + Vec2::from_angle(self.rotation).rotate(p - center)
+    }
+
+    fn cubic(self, c: Cubic, size: Vec2) -> Cubic {
+        Cubic {
+            p0: self.point(c.p0, size),
+            p1: self.point(c.p1, size),
+            p2: self.point(c.p2, size),
+            p3: self.point(c.p3, size),
+            control: c.control.map(|p| self.point(p, size)),
+        }
+    }
+}
+
+fn last_placement(w: &crate::runtime::world::World, path: InstanceId) -> Placement {
+    let Some(id) = container_node(w, path) else {
+        return Placement {
+            origin: Vec2::ZERO,
+            rotation: 0.0,
+        };
     };
-    let position = (w.dom.vector2_property(id, "AbsolutePosition")).map_or(Vec2::ZERO, |p| p.0);
+    let mut origin = (w.dom.vector2_property(id, "AbsolutePosition")).map_or(Vec2::ZERO, |p| p.0);
+    let rotation = (w.dom.float_property(id, "AbsoluteRotation")).unwrap_or(0.0);
     let on_screen = std::iter::successors(Some(id), |&node| w.dom.parent(node))
         .any(|node| w.dom.is_a(node, "ScreenGui"));
-    if on_screen {
-        position + Vec2::new(0.0, rook_gui::GUI_INSET)
-    } else {
-        position
+    if on_screen && w.is_client {
+        origin.y += rook_gui::GUI_INSET;
     }
+    Placement {
+        origin,
+        rotation: rotation.to_radians(),
+    }
+}
+
+fn container_node(w: &crate::runtime::world::World, path: InstanceId) -> Option<InstanceId> {
+    std::iter::successors(w.dom.parent(path), |&node| w.dom.parent(node))
+        .take_while(|&node| w.dom.get(node).is_some())
+        .find(|&node| w.dom.is_a(node, "GuiBase2d") || w.dom.is_a(node, "LayerCollector"))
 }
 
 fn container(w: &mut crate::runtime::world::World, path: InstanceId) -> Option<(InstanceId, Vec2)> {
-    let mut node = w.dom.parent(path);
-    while let Some(id) = node {
-        if w.dom.get(id).is_none() {
-            break;
-        }
-        let has_size = w.dom.get(id).is_some_and(|inst| {
-            w.dom
-                .database()
-                .find_canonical_property(inst.class, "AbsoluteSize")
-                .is_some()
-        });
-        if has_size || w.dom.is_a(id, "GuiBase2d") || w.dom.is_a(id, "LayerCollector") {
-            w.gui.sync_for(&mut w.dom, id);
-            if let Some(size) = w.dom.vector2_property(id, "AbsoluteSize") {
-                return Some((id, size.0));
-            }
-        }
-        node = w.dom.parent(id);
-    }
-    None
+    let id = container_node(w, path)?;
+    w.gui.sync_for(&mut w.dom, id);
+    Some((id, w.dom.vector2_property(id, "AbsoluteSize")?.0))
 }
 
 fn has_valid_parent(w: &crate::runtime::world::World, path: InstanceId) -> bool {
-    let mut node = w.dom.parent(path);
-    while let Some(id) = node {
-        if w.dom.get(id).is_none() {
-            break;
-        }
-        if w.dom.is_a(id, "GuiBase2d") || w.dom.is_a(id, "LayerCollector") {
-            return true;
-        }
-        node = w.dom.parent(id);
-    }
-    false
+    container_node(w, path).is_some()
 }
 
 fn require_parent(lua: &Lua, this: InstanceId) -> ApiResult<()> {
@@ -314,6 +322,7 @@ struct Cubic {
     p1: Vec2,
     p2: Vec2,
     p3: Vec2,
+    control: Option<Vec2>,
 }
 
 impl Cubic {
@@ -401,6 +410,7 @@ fn line_cubic(p0: Vec2, p3: Vec2) -> Cubic {
         p1: p0 + step,
         p2: p0 + step * 2.0,
         p3,
+        control: None,
     }
 }
 
@@ -414,6 +424,7 @@ fn elevate_quadratic(p0: Vec2, control: Vec2, p3: Vec2) -> Cubic {
         p1: p0 + (control - p0) * k,
         p2: p3 + (control - p3) * k,
         p3,
+        control: Some(control),
     }
 }
 
@@ -432,7 +443,13 @@ fn pixel_cubics(points: &[LPath2DControlPoint], closed: bool, size: Vec2) -> Vec
                 let control = if zero(b.left) { p1 } else { p2 };
                 return elevate_quadratic(p0, control, p3);
             }
-            Cubic { p0, p1, p2, p3 }
+            Cubic {
+                p0,
+                p1,
+                p2,
+                p3,
+                control: None,
+            }
         })
         .collect()
 }
@@ -634,29 +651,18 @@ fn gauss_length(c: Cubic) -> f64 {
     integrate(c, 0.0, 1.0, whole, LENGTH_DEPTH)
 }
 
-fn partial_length(c: Cubic, u: f64) -> f64 {
-    let u = u.clamp(0.0, 1.0);
-    if u <= 0.0 {
-        return 0.0;
+fn section_length(c: Cubic) -> f64 {
+    let collinear = |control: Vec2| (control - c.p0).perp_dot(c.p3 - control) == 0.0;
+    if c.control.is_some_and(collinear) {
+        let middle = c.at(0.5);
+        return f64::from(c.p0.distance(middle)) + f64::from(middle.distance(c.p3));
     }
-    let whole = gauss_interval(c, 0.0, u);
-    integrate(c, 0.0, u, whole, LENGTH_DEPTH)
+    gauss_length(c)
 }
 
-const ARC_STEPS: u32 = 32;
-
-fn arc_steps(c: Cubic, distance: f64) -> Option<f64> {
-    let h = distance / f64::from(ARC_STEPS);
-    let rate = |u: f64| 1.0 / speed(c, u);
-    let mut u = 0.0;
-    for _ in 0..ARC_STEPS {
-        let k1 = rate(u);
-        let k2 = rate(u + h / 2.0 * k1);
-        let k3 = rate(u + h / 2.0 * k2);
-        let k4 = rate(u + h * k3);
-        u += h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
-    }
-    (u <= 1.0).then_some(u)
+fn partial_length(c: Cubic, u: f64) -> f64 {
+    let whole = gauss_interval(c, 0.0, u);
+    integrate(c, 0.0, u, whole, LENGTH_DEPTH)
 }
 
 fn arc_bisect(c: Cubic, distance: f64) -> f64 {
@@ -677,9 +683,25 @@ fn arc_bisect(c: Cubic, distance: f64) -> f64 {
     (lo + hi) * 0.5
 }
 
+const ARC_STEPS: u32 = 32;
+
+fn arc_steps(c: Cubic, distance: f64) -> Option<f64> {
+    let h = distance / f64::from(ARC_STEPS);
+    let rate = |u: f64| 1.0 / speed(c, u);
+    let mut u = 0.0;
+    for _ in 0..ARC_STEPS {
+        let k1 = rate(u);
+        let k2 = rate(u + h / 2.0 * k1);
+        let k3 = rate(u + h / 2.0 * k2);
+        let k4 = rate(u + h * k3);
+        u += h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
+    }
+    u.is_finite().then_some(u)
+}
+
 fn arc_parameter(cubics: &[Cubic], t: f32) -> (usize, f32) {
     let t = t.clamp(0.0, 1.0);
-    let lengths: Vec<f64> = cubics.iter().map(|&c| gauss_length(c)).collect();
+    let lengths: Vec<f64> = cubics.iter().map(|&c| section_length(c)).collect();
     let total: f64 = lengths.iter().sum();
     if t <= 0.0 || !total.is_finite() || total <= 0.0 {
         return parameter_at(t, cubics.len());
@@ -691,9 +713,7 @@ fn arc_parameter(cubics: &[Cubic], t: f32) -> (usize, f32) {
             if c == line_cubic(c.p0, c.p3) {
                 return (index, (distance / length) as f32);
             }
-            let u = arc_steps(c, length)
-                .and_then(|_| arc_steps(c, distance))
-                .unwrap_or_else(|| arc_bisect(c, distance));
+            let u = arc_steps(c, distance).unwrap_or_else(|| arc_bisect(c, distance));
             return (index, u as f32);
         }
         left -= length;
@@ -713,7 +733,7 @@ fn get_length(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
         0.0
     } else {
         require_parent(lua, this)?;
-        cubics.into_iter().map(gauss_length).sum()
+        cubics.into_iter().map(section_length).sum()
     };
     Outcome::ret(lua, length)
 }
@@ -721,10 +741,10 @@ fn get_length(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 fn get_bounding_rect(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let closed = closed_property(lua, this);
     let thickness = thickness_property(lua, this);
-    let (points, size, origin) = with_world(lua, |w| {
+    let (points, size, placement) = with_world(lua, |w| {
         let points = w.paths.get(this).to_vec();
-        let size = container_size(w, this);
-        (points, size, container_origin(w, this))
+        let placement = last_placement(w, this);
+        (points, container_size(w, this), placement)
     });
     let cubics = pixel_cubics(&points, closed, size);
     if !cubics.is_empty() {
@@ -732,18 +752,22 @@ fn get_bounding_rect(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
     }
     let bounds = if cubics.is_empty() {
         points.first().map(|point| {
-            let p = resolve_point(point.position, size);
+            let p = placement.point(resolve_point(point.position, size), size);
             (p, p)
         })
     } else {
         cubics
             .iter()
-            .map(|cubic| cubic.loose_bounds())
+            .map(|&cubic| placement.cubic(cubic, size).loose_bounds())
             .reduce(|(min, max), (lo, hi)| (min.min(lo), max.max(hi)))
     };
     let (min, max) = bounds.map_or((Vec2::MIN, Vec2::MAX), |(min, max)| {
-        let around = Vec2::splat(thickness);
-        (origin + min - around, origin + max + around)
+        let around = if thickness > 0.0 {
+            Vec2::splat(thickness / 2.0 + 0.5)
+        } else {
+            Vec2::ZERO
+        };
+        (min - around, max + around)
     });
     Outcome::ret(
         lua,
@@ -793,7 +817,7 @@ fn get_position_on_curve_arc_length(lua: &Lua, this: InstanceId, a: &Args) -> Ap
 }
 
 fn tangent_at(cubics: &[Cubic], (index, local): (usize, f32)) -> Vec2 {
-    cubics[index].derivative(local) * cubics.len() as f32
+    cubics[index].derivative(local)
 }
 
 fn get_tangent_on_curve(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {

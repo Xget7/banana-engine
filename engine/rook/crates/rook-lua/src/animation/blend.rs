@@ -7,10 +7,11 @@
 //! weights, normalized when those pass 1. What the weights leave goes to
 //! the joint's rest pose, the identity (Inference).
 
-use glam::{Quat, Vec3};
-use rook_types::CFrame;
+use glam::{Mat3, Quat, Vec3};
+use rook_types::{CFrame, unit_turn};
 
 use super::CORE;
+use super::clip::Turned;
 
 /// Where a priority ranks, higher first: Core is the lowest
 /// (creator-docs AnimationPriority), the rest rank by value.
@@ -27,7 +28,7 @@ fn rank(priority: u32) -> i64 {
 pub(crate) struct Contribution {
     pub(crate) priority: u32,
     pub(crate) weight: f64,
-    pub(crate) pose: CFrame,
+    pub(crate) pose: Turned,
 }
 
 /// The joint's `Transform`. Approximation: rotations are averaged by
@@ -37,7 +38,7 @@ pub(crate) fn blend(mut contributions: Vec<Contribution>) -> CFrame {
     contributions.retain(|c| c.weight > 0.0);
     contributions.sort_by_key(|c| std::cmp::Reverse(rank(c.priority)));
     let mut left = 1.0f64;
-    let mut parts: Vec<(f64, CFrame)> = Vec::new();
+    let mut parts: Vec<(f64, Turned)> = Vec::new();
     let mut i = 0;
     while i < contributions.len() && left > 0.0 {
         let level = rank(contributions[i].priority);
@@ -56,32 +57,32 @@ pub(crate) fn blend(mut contributions: Vec<Contribution>) -> CFrame {
         return CFrame::IDENTITY;
     }
     if left > 0.0 {
-        parts.push((left, CFrame::IDENTITY));
+        parts.push((left, Turned::REST));
     }
     average(&parts)
 }
 
-fn average(parts: &[(f64, CFrame)]) -> CFrame {
-    let first = Quat::from_mat3(&parts[0].1.rotation).normalize();
-    let mut rotation = glam::Vec4::ZERO;
+fn average(parts: &[(f64, Turned)]) -> CFrame {
+    let first = parts[0].1.rotation;
+    let mut rotation = Quat::from_xyzw(0.0, 0.0, 0.0, 0.0);
     let mut position = Vec3::ZERO;
     for &(weight, pose) in parts {
         let w = weight as f32;
-        let mut q = Quat::from_mat3(&pose.rotation).normalize();
-        if q.dot(first) < 0.0 {
-            q = -q;
-        }
-        rotation += glam::Vec4::from(q) * w;
+        let side = if pose.rotation.dot(first) < 0.0 {
+            -w
+        } else {
+            w
+        };
+        rotation += pose.rotation * side;
         position += pose.position * w;
     }
-    let q = Quat::from_vec4(rotation);
-    let q = if q.length_squared() > 0.0 {
-        q.normalize()
+    let turn = if rotation.length_squared() > 0.0 {
+        unit_turn(rotation)
     } else {
         Quat::IDENTITY
     };
     CFrame {
         position,
-        rotation: glam::Mat3::from_quat(q),
+        rotation: Mat3::from_quat(turn),
     }
 }

@@ -825,6 +825,10 @@ impl NavSnapshot {
         found
     }
 
+    pub(super) fn remove(&mut self, id: InstanceId) {
+        self.parts.retain(|part| part.id != id);
+    }
+
     pub(super) fn settle(&mut self, previous: &Self, threshold: f32) {
         for part in &mut self.parts {
             let Ok(index) = previous.parts.binary_search_by_key(&part.id, |old| old.id) else {

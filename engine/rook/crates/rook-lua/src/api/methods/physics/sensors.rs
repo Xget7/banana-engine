@@ -54,7 +54,12 @@ fn computed(w: &mut World, id: InstanceId) -> Vec<Value> {
             Value::Enum(sensed.map_or(AIR, |s| s.material)),
         ];
     }
-    let fluid = rook_physics::fluid::evaluate_parent(&w.dom, id).unwrap_or_default();
+    let Some(fluid) = rook_physics::fluid::evaluate_parent(&w.dom, id) else {
+        return FLUID_OUTPUTS
+            .iter()
+            .filter_map(|name| stored(w, id, name))
+            .collect();
+    };
     [fluid.force, fluid.torque, fluid.center_of_pressure]
         .map(|v| Value::Vector3(Vector3(v)))
         .to_vec()
@@ -98,7 +103,8 @@ pub(crate) fn on_read(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<Option
         return Ok(None);
     }
     if with_world(lua, |w| {
-        w.dom.enum_item_property(id, "UpdateType") != Some("Manual")
+        let idle = w.dom.class_name(id) == "ControllerPartSensor" && w.dom.parent(id).is_none();
+        !idle && w.dom.enum_item_property(id, "UpdateType") != Some("Manual")
     }) {
         recompute(lua, id)?;
     }

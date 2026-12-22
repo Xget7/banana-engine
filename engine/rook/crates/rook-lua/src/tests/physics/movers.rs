@@ -1,7 +1,6 @@
 use crate::tests::*;
 
-/// BodyPosition's deprecated force readers return the force applied last
-/// step as a Vector3; a part that isn't a BodyPosition can't call them.
+/// BodyPosition's deprecated force readers return a zero Vector3; a part that isn't a BodyPosition can't call them.
 #[test]
 fn body_position_last_force_readers() {
     expect(
@@ -21,9 +20,7 @@ fn body_position_last_force_readers() {
     );
 }
 
-/// BodyVelocity:GetLastForce is documented to always return the zero
-/// vector; lastForce reads the last applied force; non-BodyVelocity
-/// receivers are denied.
+/// BodyVelocity's readers do too; non-BodyVelocity receivers are denied.
 #[test]
 fn body_velocity_last_force_readers() {
     expect(

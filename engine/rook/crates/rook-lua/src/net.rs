@@ -12,7 +12,7 @@ use rook_dom::InstanceId;
 use rook_reflection::EnumId;
 use rook_types::Value;
 
-use crate::api::instance::{LuaInstance, push_instance};
+use crate::api::instance::{instance_id, push_instance};
 use crate::runtime::ctx::convert::{datatype_value, to_lua};
 use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
 use crate::types::enums::{LEnumItem, push_item};
@@ -155,8 +155,8 @@ fn plain(v: &LuaValue) -> NetValue {
         LuaValue::Vector(v) => NetValue::Vector3([v.x(), v.y(), v.z()]),
         LuaValue::Buffer(b) => NetValue::Buffer(b.to_vec()),
         LuaValue::UserData(u) => {
-            if let Ok(i) = u.borrow::<LuaInstance>() {
-                return NetValue::Instance(i.0);
+            if let Some(id) = instance_id(u) {
+                return NetValue::Instance(id);
             }
             if let Ok(e) = u.borrow::<LEnumItem>() {
                 return NetValue::EnumItem(e.enum_id, e.value);

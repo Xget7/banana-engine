@@ -31,7 +31,10 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     Some(match name {
         // The deprecated name for the same method (Observed: Studio 0.747
         // lists its binding as BindAction does).
-        "BindAction" | "BindActionToInputTypes" => {
+        "BindAction" => {
+            "local std = ... local c, run = std.context_action, std.game:GetService('RunService') return function(_, name, fn, touch, ...) if not run:IsClient() then std.error('ContextActionService:BindAction can only be called from a local script', 0) end c.bind('game', name, fn, touch, nil, ...) end"
+        }
+        "BindActionToInputTypes" => {
             "local c = (...).context_action return function(_, name, fn, touch, ...) c.bind('game', name, fn, touch, nil, ...) end"
         }
         "BindActionAtPriority" => {
@@ -131,7 +134,6 @@ fn get_current_local_tool_icon(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<
     });
     match texture {
         Some(texture) => Outcome::ret(lua, texture),
-        None if with_world(lua, |w| w.is_client) => Outcome::ret(lua, ""),
-        None => Outcome::ret(lua, LuaValue::Nil),
+        None => Outcome::ret(lua, ""),
     }
 }

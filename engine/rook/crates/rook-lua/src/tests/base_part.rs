@@ -1309,7 +1309,7 @@ fn base_part_boolean_async_rejects_bad_input_without_scene_changes() {
     );
     assert_eq!(
         dom.color3_property(main, "Color"),
-        Some(rook_types::Color3::new(0.4, 0.5, 0.6))
+        Some(rook_types::Color3::new(0.4, 127.0 / 255.0, 0.6))
     );
     assert_eq!(dom.parent(main), Some(workspace));
 }

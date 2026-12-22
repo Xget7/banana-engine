@@ -108,25 +108,25 @@ fn input_action_get_state_and_fire() {
             "Released",
             "Changed false",
             "state2 false",
-            "bad-type false invalid argument #1 to 'Fire' (boolean expected, got number)",
+            "bad-type false Action:Fire() on InputActionType.Bool should be called with a bool state",
             "missing false Argument 1 missing or nil",
             "denied false BoolState is not a valid member of InputAction \"InputContext.InputAction\"",
             "d1 0",
             "d1 changed 0.5",
             "d1 state 0.5",
-            "d1 bad false invalid argument #1 to 'Fire' (number expected, got boolean)",
+            "d1 bad false Action:Fire() on InputActionType.Direction1D should be called with a number state",
             "d2 0, 0",
             "d2 changed 0.5, -0.25",
             "d2 state 0.5, -0.25",
-            "d2 bad false invalid argument #1 to 'Fire' (Vector2 expected, got number)",
+            "d2 bad false Action:Fire() on InputActionType.Direction2D should be called with a Vector2 state",
             "d3 0, 0, 0",
             "d3 changed 1, 2, 3",
             "d3 state 1, 2, 3",
-            "d3 bad false invalid argument #1 to 'Fire' (Vector3 expected, got Vector2)",
+            "d3 bad false Action:Fire() on InputActionType.Direction3D should be called with a Vector3 state",
             "vp -1, -1",
             "vp changed 10, 20",
             "vp state 10, 20",
-            "vp bad false invalid argument #1 to 'Fire' (Vector2 expected, got number)",
+            "vp bad false Action:Fire() on InputActionType.ViewportPosition should be called with a Vector2 state",
             "Pressed",
             "Changed true",
             "Released",
@@ -439,5 +439,94 @@ fn input_action_handlers_may_change_the_action_again() {
         1,
         "{}",
         got[2]
+    );
+}
+
+#[test]
+fn input_binding_fire_names_the_state_its_action_expects() {
+    let source = format!(
+        "{WATCH}{}",
+        r#"
+        local function case(kind, bad)
+            local action = Instance.new("InputAction", Instance.new("InputContext"))
+            action.Type = Enum.InputActionType[kind]
+            local binding = scriptable(action)
+            print(pcall(binding.Fire, binding, bad))
+            print(pcall(binding.Fire, binding))
+        end
+        case("Bool", 1)
+        case("Direction1D", true)
+        case("Direction2D", 1)
+        case("Direction3D", Vector2.new(1, 0))
+        case("ViewportPosition", 1)
+        "#
+    );
+    let mut expected = Vec::new();
+    for (kind, state) in [
+        ("Bool", "bool"),
+        ("Direction1D", "number"),
+        ("Direction2D", "Vector2"),
+        ("Direction3D", "Vector3"),
+        ("ViewportPosition", "Vector2"),
+    ] {
+        expected.extend([
+            format!(
+                "false InputBinding:Fire() on InputActionType.{kind} should be called with a {state} state"
+            ),
+            "false Argument 1 missing or nil".into(),
+        ]);
+    }
+    assert_eq!(server_lines(&source), expected);
+}
+
+#[test]
+fn input_action_resets_when_its_bindings_or_context_change() {
+    let source = format!(
+        "{WATCH}{}",
+        r#"
+        local function case(label, change)
+            local context = Instance.new("InputContext")
+            local action = Instance.new("InputAction", context)
+            action.Changed:Connect(function(name) table.insert(events, "Changed=" .. name) end)
+            watch(action, "a")
+            local binding = scriptable(action)
+            binding:Fire(true)
+            take()
+            change(action, context, binding)
+            print(label, action:GetState(), take())
+        end
+        case("add scriptable", function(action)
+            local other = Instance.new("InputBinding")
+            other.Type = Enum.InputBindingType.Scriptable
+            other.Parent = action
+        end)
+        case("add automatic", function(action) Instance.new("InputBinding", action) end)
+        case("binding type", function(_, _, binding)
+            binding.Type = Enum.InputBindingType.Automatic
+        end)
+        case("remove binding", function(_, _, binding) binding.Parent = nil end)
+        case("destroy binding", function(_, _, binding) binding:Destroy() end)
+        case("leave context", function(action) action.Parent = nil end)
+        case("destroy context", function(_, context) context:Destroy() end)
+        case("move within context", function(action, context)
+            action.Parent = Instance.new("Folder", context)
+        end)
+        case("move context", function(_, context) context.Parent = Instance.new("Folder") end)
+        "#
+    );
+    let lost = "false a:released a:changed:false";
+    assert_eq!(
+        server_lines(&source),
+        [
+            format!("add scriptable {lost}"),
+            format!("add automatic {lost}"),
+            format!("binding type {lost}"),
+            "remove binding true none".into(),
+            "destroy binding true none".into(),
+            format!("leave context {lost} Changed=Parent"),
+            format!("destroy context {lost} Changed=Parent"),
+            "move within context true Changed=Parent".into(),
+            "move context true none".into(),
+        ]
     );
 }

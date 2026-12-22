@@ -243,6 +243,7 @@ mod hosting;
 mod input;
 mod lighting;
 mod meshes;
+mod physics;
 mod rendering;
 mod replication;
 mod scripting;

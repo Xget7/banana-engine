@@ -57,16 +57,12 @@ impl Moved {
         self.turning(err, across(self.is.w, up), balance)
     }
 
-    fn face(&self, m: &Manager, speed: f32, torque: f32, keeps: bool) -> Vec3 {
+    fn face(&self, m: &Manager, speed: f32, torque: f32) -> Vec3 {
         let flat = |v: Vec3| {
             let v = across(v, m.up);
             (v.length() > LEAST_FACING).then(|| v.normalize())
         };
-        let facing = flat(m.facing);
-        if facing.is_none() && keeps {
-            return Vec3::ZERO;
-        }
-        let err = match (flat(-self.rotation.z_axis), facing) {
+        let err = match (flat(-self.rotation.z_axis), flat(m.facing)) {
             (Some(look), Some(way)) => m.up * look.cross(way).dot(m.up).atan2(look.dot(way)),
             _ => Vec3::ZERO,
         };
@@ -104,7 +100,7 @@ impl Physics {
                 Some(floor),
             ) => (
                 self.stand(m, &moved, floor),
-                moved.upright(m.up, balance) + moved.face(m, *turn_speed, f32::INFINITY, false),
+                moved.upright(m.up, balance) + moved.face(m, *turn_speed, f32::INFINITY),
             ),
             (
                 &Kind::Air {
@@ -124,8 +120,12 @@ impl Physics {
                     (moved.is.mass * (wanted - across(moved.is.v, m.up)) / h)
                         .clamp_length_max(force)
                 };
-                let turn = moved.upright(m.up, balance)
-                    + moved.face(m, turn_speed, turn_torque, keeps_turning);
+                let yaw = if keeps_turning {
+                    Vec3::ZERO
+                } else {
+                    moved.face(m, turn_speed, turn_torque)
+                };
+                let turn = moved.upright(m.up, balance) + yaw;
                 (push, turn)
             }
             (
@@ -138,13 +138,16 @@ impl Physics {
             ) => {
                 let speeding = ((m.velocity - moved.is.v) / h).clamp_length_max(SWIM_ACCELERATION);
                 (
-                    moved.is.mass * (speeding - moved.gravity),
+                    moved.is.mass * (speeding - self.besides(&moved)),
                     moved.swim(m, speeds, torques, rigid),
                 )
             }
             (Kind::Climb { balance, force }, Some(wall)) => {
-                let wanted = across(m.velocity, wall.normal) + wall.velocity;
-                let push = moved.is.mass * ((wanted - moved.is.v) / h - moved.gravity);
+                let walk = across(m.velocity, m.up);
+                let rising = across(m.up, wall.normal).normalize_or_zero();
+                let wanted =
+                    across(walk, wall.normal) - rising * walk.dot(wall.normal) + wall.velocity;
+                let push = moved.is.mass * ((wanted - moved.is.v) / h - self.besides(&moved));
                 let look = across(-wall.normal, m.up).try_normalize();
                 let turning = match look.and_then(|look| looking(look, m.up)) {
                     Some(to) => moved.turning(turn(moved.rotation, to), moved.is.w, balance),
@@ -155,6 +158,11 @@ impl Physics {
             _ => return,
         };
         self.push_managed(&moved, force, torque, felt.as_ref());
+    }
+
+    fn besides(&self, moved: &Moved) -> Vec3 {
+        let carried = (self.world.bodies.get(moved.body)).map_or(Vec3::ZERO, RigidBody::user_force);
+        moved.gravity + carried / moved.is.mass
     }
 
     fn stand(&self, m: &Manager, moved: &Moved, floor: &Surface) -> Vec3 {

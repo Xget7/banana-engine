@@ -15,9 +15,6 @@ const NOTCH: f32 = 100.0;
 /// seconds (97.7 of a 100-pixel notch after 0.15 s): this much per 60 Hz
 /// frame. Inference: it lands once less than a pixel is left.
 const EASE_LEFT: f32 = 0.659;
-/// The easing's rate per second: `e^(-DECAY t)` (`EASE_LEFT` is its
-/// 60 Hz frame step).
-const DECAY: f32 = 25.0;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Eased {
@@ -122,27 +119,9 @@ impl Gui {
         out
     }
 
-    /// The inertial scroll velocity in pixels per second on each axis of
-    /// `id`, in the direction its `CanvasPosition` is moving: while a
-    /// wheel scroll eases to its target and the script hasn't moved the
-    /// canvas since (`ScrollingFrame:GetScrollVelocity`); else `(0, 0)`.
-    pub fn scroll_velocity(&self, dom: &Dom, id: InstanceId) -> Vec2 {
-        let Some(eased) = self.scrolling.get(&id) else {
-            return Vec2::ZERO;
-        };
-        let Some(now) = dom.vector2_property(id, "CanvasPosition").map(|v| v.0) else {
-            return Vec2::ZERO;
-        };
-        // A script or drag moved the canvas: the ease stops next frame.
-        if now != eased.written {
-            return Vec2::ZERO;
-        }
-        (eased.target - now) * DECAY
-    }
-
     /// `ScrollingFrame:ResetScrollVelocity`: stop coasting to the eased
     /// target on both axes, keeping the canvas where it is now.
-    pub fn reset_scroll_velocity(&mut self, id: InstanceId) {
+    pub fn stop_scroll(&mut self, id: InstanceId) {
         self.scrolling.remove(&id);
     }
 

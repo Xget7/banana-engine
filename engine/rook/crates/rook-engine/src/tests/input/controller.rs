@@ -304,3 +304,48 @@ fn button_changed_reaches_controllers_in_the_order_they_bound_the_button() {
         ["12 11 10 9 8 6 4 3 2 1 5"]
     );
 }
+
+#[test]
+fn virtual_keys_reach_input_events_but_not_controllers() {
+    let (mut session, index) = client_with(
+        r#"
+        local uis = game:GetService("UserInputService")
+        local Button, Key = Enum.Button, Enum.KeyCode
+        local controller = Instance.new("VehicleController", workspace)
+        controller:BindButton(Button.Jump, "jump")
+        controller:BindButton(Button.Dismount, "leave")
+        local events = {}
+        controller.ButtonChanged:Connect(function(button)
+            table.insert(events, "button:" .. button.Name)
+        end)
+        uis.InputBegan:Connect(function(input) table.insert(events, "began:" .. input.KeyCode.Name) end)
+        uis.InputEnded:Connect(function(input) table.insert(events, "ended:" .. input.KeyCode.Name) end)
+        local vi = uis:CreateVirtualInput()
+        local function report(label, ok, err)
+            task.wait(0.05)
+            print(label, ok, err, controller:GetButton(Button.Jump), controller:GetButton(Button.Dismount), table.concat(events, ","))
+            table.clear(events)
+        end
+        for _, key in { Key.Space, Key.Backspace, Key.ButtonA, Key.ButtonB } do
+            report("press " .. key.Name, pcall(function() vi:SendKey(true, key) end))
+            report("release " .. key.Name, pcall(function() vi:SendKey(false, key) end))
+        end
+        report("repeated", pcall(function() vi:SendKey(true, Key.Space, true) end))
+        "#,
+    );
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "press Space true nil false false began:Space",
+            "release Space true nil false false ended:Space",
+            "press Backspace true nil false false began:Backspace",
+            "release Backspace true nil false false ended:Backspace",
+            "press ButtonA true nil false false began:ButtonA",
+            "release ButtonA true nil false false ended:ButtonA",
+            "press ButtonB false VirtualInput::SendKey: key is permanently bound to a CoreGUI core action. VirtualInput cannot process this key. false false ",
+            "release ButtonB false VirtualInput::SendKey: key is permanently bound to a CoreGUI core action. VirtualInput cannot process this key. false false ",
+            "repeated false VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys. false false ",
+        ]
+    );
+}

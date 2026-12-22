@@ -82,7 +82,7 @@ fn wrap_layer_hidden_and_scale_content_properties() {
 }
 
 #[test]
-fn scripts_write_the_wrap_properties_the_creator_hub_opens() {
+fn wrap_mesh_writes_take_a_capability_game_scripts_lack() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
@@ -117,25 +117,25 @@ fn scripts_write_the_wrap_properties_the_creator_hub_opens() {
     assert_eq!(
         finish(&rt, 0),
         [
-            "WrapLayer CageMeshId true true",
-            "content rbxassetid://1",
-            "WrapLayer CageMeshContent true true",
-            "id rbxassetid://2",
-            "WrapLayer CageOrigin true true",
-            "WrapLayer ImportOrigin true true",
-            "WrapTarget CageMeshId true true",
-            "content rbxassetid://1",
-            "WrapTarget CageMeshContent true true",
-            "id rbxassetid://2",
-            "WrapTarget CageOrigin true true",
-            "WrapTarget ImportOrigin true true",
-            "WrapLayer ReferenceMeshId true true",
-            "WrapLayer ReferenceMeshContent true true",
-            "reference rbxassetid://4",
-            "WrapLayer ReferenceOrigin true true",
-            "WrapLayer BindOffset true true",
+            "WrapLayer CageMeshId false The current thread cannot write 'CageMeshId' (lacking capability PluginOrOpenCloud)",
+            "content nil",
+            "WrapLayer CageMeshContent false The current thread cannot write 'CageMeshContent' (lacking capability PluginOrOpenCloud)",
+            "id ",
+            "WrapLayer CageOrigin false The current thread cannot write 'CageOrigin' (lacking capability PluginOrOpenCloud)",
+            "WrapLayer ImportOrigin false The current thread cannot write 'ImportOrigin' (lacking capability PluginOrOpenCloud)",
+            "WrapTarget CageMeshId false The current thread cannot write 'CageMeshId' (lacking capability PluginOrOpenCloud)",
+            "content nil",
+            "WrapTarget CageMeshContent false The current thread cannot write 'CageMeshContent' (lacking capability PluginOrOpenCloud)",
+            "id ",
+            "WrapTarget CageOrigin false The current thread cannot write 'CageOrigin' (lacking capability PluginOrOpenCloud)",
+            "WrapTarget ImportOrigin false The current thread cannot write 'ImportOrigin' (lacking capability PluginOrOpenCloud)",
+            "WrapLayer ReferenceMeshId false The current thread cannot write 'ReferenceMeshId' (lacking capability PluginOrOpenCloud)",
+            "WrapLayer ReferenceMeshContent false The current thread cannot write 'ReferenceMeshContent' (lacking capability PluginOrOpenCloud)",
+            "reference ",
+            "WrapLayer ReferenceOrigin false The current thread cannot write 'ReferenceOrigin' (lacking capability PluginOrOpenCloud)",
+            "WrapLayer BindOffset false The current thread cannot write 'BindOffset' (lacking capability PluginOrOpenCloud)",
             "WrapLayer TargetShaping true true",
-            "WrapTarget Stiffness true true",
+            "WrapTarget Stiffness false The current thread cannot write 'Stiffness' (lacking capability PluginOrOpenCloud)",
             "WrapLayer ShrinkFactor false The current thread cannot write 'ShrinkFactor' (lacking capability Plugin)",
             "WrapLayer CageOriginWorld false Unable to assign property CageOriginWorld. Property is read only",
         ]

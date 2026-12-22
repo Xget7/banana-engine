@@ -5,7 +5,6 @@
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 
-use crate::animation::ClipKey;
 use crate::api::methods::script_context::require_capability;
 use crate::api::methods::{RawMethod, ret_instance};
 use crate::runtime::ctx::args::{Args, format_number};
@@ -23,9 +22,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     })
 }
 
-/// `GetTrackByAnimationId(animationId)`: the first loaded, undestroyed
-/// track on this Animator whose Animation had that id when loaded, or nil
-/// (creator-docs Animator). Stopped tracks remain loaded until destroyed.
+/// `GetTrackByAnimationId(animationId)`: the first running track on this
+/// Animator whose Animation had that id when loaded, or nil (Observed:
+/// Studio 0.751; docs/behavior/characters/animation.md).
 fn get_track_by_animation_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let id = match a.get(0) {
         LuaValue::String(s) => s.to_string_lossy().trim().to_owned(),
@@ -39,9 +38,7 @@ fn get_track_by_animation_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult
         }
         let tracks = &w.animation;
         (tracks.tracks_of(&w.dom, this).into_iter()).find(|&t| {
-            tracks.tracks.get(&t).is_some_and(|track| {
-                track.animation_id == id && !matches!(track.clip, Some(ClipKey::Registered(_)))
-            })
+            (tracks.tracks.get(&t)).is_some_and(|track| track.animation_id == id && track.running())
         })
     });
     ret_instance(lua, found)

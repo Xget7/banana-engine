@@ -7,7 +7,7 @@ use std::ffi::c_void;
 
 use mlua::Table;
 
-use mlua::{Function, Lua, MultiValue, Value as LuaValue};
+use mlua::{Function, Lua, LuaString, MultiValue, Value as LuaValue};
 use rook_dom::InstanceId;
 
 use crate::api::methods::RawMethod;
@@ -173,16 +173,15 @@ fn copy_table(
 }
 
 /// A dictionary's keys all arrive as strings.
-fn dictionary_key(lua: &Lua, key: &LuaValue) -> Result<LuaValue, ScriptError> {
+pub(crate) fn dictionary_key(lua: &Lua, key: &LuaValue) -> Result<LuaString, ScriptError> {
     let text = match key {
-        LuaValue::String(_) => return Ok(key.clone()),
+        LuaValue::String(s) => return Ok(s.clone()),
         LuaValue::Boolean(_) => return Err(ScriptError("Invalid table key type used".into())),
         LuaValue::Integer(i) => i.to_string(),
         LuaValue::Number(n) => whole(*n).to_string(),
         other => format!("<{}> ({})", key_type(other), display_value(lua, other)),
     };
     lua.create_string(text)
-        .map(LuaValue::String)
         .map_err(|e| ScriptError(crate::runtime::ctx::lua_error_message(&e)))
 }
 

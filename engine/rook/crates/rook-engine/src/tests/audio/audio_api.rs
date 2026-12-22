@@ -1030,6 +1030,12 @@ fn audio_device_input_api() {
         print("access empty", #d:GetUserIdAccessList())
         print("access set", d:SetUserIdAccessList({ 111, 222, 333 }),
             table.concat(d:GetUserIdAccessList(), ","))
+        local function kept(ids)
+            d:SetUserIdAccessList(ids)
+            return table.concat(d:GetUserIdAccessList(), ",")
+        end
+        print("access orders", kept({ 30, 20, 40, 10, 50 }), kept({ 0, -1, 5, -7 }), kept({ 4, 4, 4 }))
+        print("access numbers only", kept({ "12", 13 }), kept({ 1, "x", 3 }), #d:Clone():GetUserIdAccessList())
         d:SetUserIdAccessList({})
         print("access cleared", #d:GetUserIdAccessList())
         print("bad list type", try(function() return d:SetUserIdAccessList("x") end))
@@ -1115,7 +1121,9 @@ fn audio_device_input_api() {
         "denied AccessList read false AccessList is not a valid member of AudioDeviceInput \"AudioDeviceInput\"",
         "denied AccessList write false AccessList is not a valid member of AudioDeviceInput \"AudioDeviceInput\"",
         "access empty 0",
-        "access set nil 111,222,333",
+        "access set nil 333,111,222",
+        "access orders 40,10,50,20,30 0,5,-1,-7 4",
+        "access numbers only 13 1,3 0",
         "access cleared 0",
         "bad list type false Unable to cast string to Array",
         "missing list false Argument 1 missing or nil",
@@ -1134,8 +1142,8 @@ fn audio_device_input_api() {
         "client defaults Enum.AccessModifierType.Deny true false 1",
         "client pins 0 Output",
         "client player true",
-        "client access 7,8",
-        "replicated access 111,222,333",
+        "client access 8,7",
+        "replicated access 333,111,222",
         "client wired true 1 c:true:Output:ClientAnalyzer",
     ] {
         assert!(

@@ -1039,9 +1039,10 @@ fn players_web_members_ask_their_endpoints() {
     );
 }
 
-/// SkateboardPlatform:ApplySpecificImpulse adds to Velocity on the server
-/// and on each client; a client's local call stays on that client, and the
-/// server's replicated value survives with two clients connected.
+/// SkateboardPlatform:ApplySpecificImpulse moves the board from the next
+/// physics step on the server and on each client; a client's local call
+/// stays on that client, and the server's replicated value survives with
+/// two clients connected.
 #[test]
 fn skateboard_impulse_is_isolated_across_two_clients() {
     let mut server = Server::new(&Options::default()).unwrap();
@@ -1052,6 +1053,7 @@ fn skateboard_impulse_is_isolated_across_two_clients() {
         "Setup",
         r#"
         local board = Instance.new("SkateboardPlatform")
+        workspace.Gravity = 0
         board.Name = "Board"
         board.Anchored = true
         board.Position = Vector3.new(0, 50, 0)
@@ -1059,8 +1061,10 @@ fn skateboard_impulse_is_isolated_across_two_clients() {
         task.wait(0.1)
         board.Anchored = false
         board:ApplySpecificImpulse(Vector3.new(4, 0, 0))
-        board.Anchored = true
         print("server impulse", board.Velocity)
+        game:GetService("RunService").Heartbeat:Wait()
+        game:GetService("RunService").Heartbeat:Wait()
+        board.Anchored = true
         local ok, err = pcall(function() board:ApplySpecificImpulse(nil) end)
         print("server bad", ok, string.find(tostring(err), "missing or nil", 1, true) ~= nil)
         task.wait(0.4)
@@ -1074,19 +1078,19 @@ fn skateboard_impulse_is_isolated_across_two_clients() {
         local board = workspace:WaitForChild("Board")
         local me = game.Players.LocalPlayer
         task.wait(0.2)
-        print(me.Name, "sees", board.Velocity)
+        print(me.Name, "sees", board.Position.X > 0, board.Position.Y)
         if me.Name == "A" then
             local ok, err = pcall(function() board:ApplySpecificImpulse("x") end)
-            print("A bad", ok, string.find(tostring(err), "to Vector3", 1, true) ~= nil, board.Velocity)
+            print("A bad", ok, string.find(tostring(err), "to Vector3", 1, true) ~= nil)
             board.Anchored = false
             board:ApplySpecificImpulse(Vector3.new(0, 5, 0))
+            print("A at once", board.Velocity)
+            game:GetService("RunService").Heartbeat:Wait()
+            game:GetService("RunService").Heartbeat:Wait()
             board.Anchored = true
-            print("A local", board.Velocity)
-            task.wait(0.2)
-            print("A later", board.Velocity)
         elseif me.Name == "B" then
             task.wait(0.4)
-            print("B after", board.Velocity)
+            print("B after", board.Position.X > 0, board.Position.Y)
         end
         "#,
     );
@@ -1098,7 +1102,7 @@ fn skateboard_impulse_is_isolated_across_two_clients() {
 
     let server_log = lines(session.server());
     assert!(
-        server_log.contains(&"server impulse 4, 0, 0".to_owned()),
+        server_log.contains(&"server impulse 0, 0, 0".to_owned()),
         "{server_log:?}"
     );
     assert!(
@@ -1111,16 +1115,11 @@ fn skateboard_impulse_is_isolated_across_two_clients() {
     );
     assert_eq!(
         lines(session.client(0).unwrap()),
-        [
-            "A sees 4, 0, 0",
-            "A bad false true 4, 0, 0",
-            "A local 4, 5, 0",
-            "A later 4, 5, 0",
-        ]
+        ["A sees true 50", "A bad false true", "A at once 0, 0, 0",]
     );
     assert_eq!(
         lines(session.client(1).unwrap()),
-        ["B sees 4, 0, 0", "B after 4, 0, 0"]
+        ["B sees true 50", "B after true 50"]
     );
 }
 
@@ -2079,7 +2078,7 @@ fn a_player_is_loading_until_their_client_has_loaded() {
         lines(session.server()),
         [
             "added Enum.PlayerPresence.Loading Enum.PlayerDeviceTrustLevel.Pending",
-            "write Unable to assign property Presence. Property is read only",
+            "write The current thread cannot write 'Presence' (lacking capability RobloxEngine)",
             "trust Unable to assign property DeviceTrustLevel. Property is read only",
             "changed Enum.PlayerPresence.Connected",
         ]

@@ -390,7 +390,7 @@ fn a_motor_transform_reads_back_through_a_quaternion() {
 }
 
 #[test]
-fn a_joint_with_a_nan_rotation_keeps_its_parts_finite() {
+fn a_joint_with_a_nan_rotation_leaves_its_part_nowhere() {
     expect(
         r#"
         local a, b = Instance.new("Part"), Instance.new("Part")
@@ -410,8 +410,8 @@ fn a_joint_with_a_nan_rotation_keeps_its_parts_finite() {
         "#,
         4,
         &[
-            "1, 14, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
-            "2, 14, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
+            "NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN",
+            "NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN",
         ],
     );
 }

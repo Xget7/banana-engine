@@ -44,8 +44,6 @@ struct DraggerDrag {
     grab_local: Vec3,
     down_point: Vec3,
     base: Vec<(InstanceId, CFrame)>,
-    last_hit: Vec3,
-    normal: Vec3,
     active: bool,
     held: Vec<(InstanceId, bool)>,
 }
@@ -72,6 +70,7 @@ pub(crate) struct WorldDrag {
     constraints: FxHashMap<InstanceId, Vec<Constraint>>,
     active: FxHashMap<InstanceId, ActiveDrag>,
     draggers: FxHashMap<InstanceId, DraggerDrag>,
+    released: FxHashSet<InstanceId>,
 }
 
 impl WorldDrag {
@@ -79,6 +78,7 @@ impl WorldDrag {
         self.style_fns.remove(&id);
         self.permission_fns.remove(&id);
         self.constraints.remove(&id);
+        self.released.remove(&id);
         let mut forgotten = Forgotten::default();
         self.active.retain(|_, active| {
             if active.detector == id || active.target == id {
@@ -1299,29 +1299,50 @@ fn dragger_collides(
     false
 }
 
-/// The cursor point: the first part along the ray outside the drag, or the
-/// Y = 0 ground plane.
-fn dragger_hit(w: &mut World, ray: Ray, dragged: &FxHashSet<InstanceId>) -> (Vec3, Vec3) {
-    let origin = rbx_vector(ray.origin);
-    let direction = rbx_vector(ray.direction);
+const DRAG_REACH: f32 = 15_000.0;
+const DRAG_LIFTS: u32 = 64;
+
+fn dragger_hit(w: &mut World, ray: Ray, dragged: &FxHashSet<InstanceId>) -> Option<(Vec3, Vec3)> {
+    let direction = unit_axis(rbx_vector(ray.direction))?;
     let filter = rook_physics::Filter {
         instances: dragged.clone(),
         ..Default::default()
     };
-    if let Some(hit) = w.physics.raycast(&mut w.dom, origin, direction, &filter) {
-        return (hit.position, hit.normal);
+    w.physics
+        .raycast(
+            &mut w.dom,
+            rbx_vector(ray.origin),
+            direction * DRAG_REACH,
+            &filter,
+        )
+        .map(|hit| (hit.position, hit.normal))
+}
+
+fn rest_height(w: &World, parts: &[(InstanceId, CFrame)], grab: Vec3, normal: Vec3) -> f32 {
+    parts
+        .iter()
+        .filter_map(|(part, c)| {
+            let half = w.dom.vector3_property(*part, "Size")? * 0.5;
+            let along = (c.rotation.transpose() * normal).abs();
+            Some(along.dot(half) - (c.position - grab).dot(normal))
+        })
+        .fold(f32::NEG_INFINITY, f32::max)
+}
+
+fn shifted(parts: &[(InstanceId, CFrame)], by: Vec3) -> Vec<(InstanceId, CFrame)> {
+    parts
+        .iter()
+        .map(|&(part, c)| {
+            let position = c.position + by;
+            (part, CFrame { position, ..c })
+        })
+        .collect()
+}
+
+fn place(w: &mut World, frames: &[(InstanceId, CFrame)]) {
+    for &(part, c) in frames {
+        let _ = w.dom.set_property_by_name(part, "CFrame", Value::CFrame(c));
     }
-    let Some(dir) = unit_axis(direction) else {
-        return (origin, Vec3::Y);
-    };
-    if dir.y.abs() <= 1e-6 {
-        return (origin, Vec3::Y);
-    }
-    let t = -origin.y / dir.y;
-    if t < 0.0 {
-        return (origin, Vec3::Y);
-    }
-    (origin + dir * t, Vec3::Y)
 }
 
 fn ray_point_distance(origin: Vec3, direction: Vec3, point: Vec3) -> f32 {
@@ -1419,8 +1440,6 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 grab_local: point,
                 down_point: grab,
                 base: Vec::new(),
-                last_hit: grab,
-                normal: Vec3::Y,
                 active: false,
                 held: Vec::new(),
             },
@@ -1434,9 +1453,12 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
     let ray = a.userdata::<LRay>(0, "Ray")?.0;
     with_world(lua, |w| -> Result<(), ScriptError> {
         let Some(mut drag) = w.world_drags.draggers.get(&this).cloned() else {
-            return Err(ScriptError(
-                "Call to LuaDragger::mouseMove without mouseDown".into(),
-            ));
+            let when = if w.world_drags.released.contains(&this) {
+                "after mouseUp"
+            } else {
+                "without mouseDown"
+            };
+            return Err(ScriptError(format!("Call to LuaDragger::mouseMove {when}")));
         };
         drag.parts.retain(|&part| live_instance(&w.dom, part));
         drag.base.retain(|(part, _)| live_instance(&w.dom, *part));
@@ -1448,13 +1470,10 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             ));
         }
         let dragged: FxHashSet<InstanceId> = drag.parts.iter().copied().collect();
-        let (hit, normal) = dragger_hit(w, ray, &dragged);
-        drag.last_hit = hit;
-        drag.normal = normal;
+        let origin = rbx_vector(ray.origin);
+        let direction = rbx_vector(ray.direction);
         let (grid, snap_to_grid) = dragger_grid(w);
         if !drag.active {
-            let origin = rbx_vector(ray.origin);
-            let direction = rbx_vector(ray.direction);
             if ray_point_distance(origin, direction, drag.down_point) <= grid * 0.5 {
                 w.world_drags.draggers.insert(this, drag);
                 return Ok(());
@@ -1476,62 +1495,33 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             w.world_drags.draggers.insert(this, drag);
             return Ok(());
         };
-        let target = hit - base_mouse.rotation * drag.grab_local;
-        let target = if snap_to_grid {
-            snap(target, grid)
-        } else {
-            target
+        let Some((hit, normal)) = dragger_hit(w, ray, &dragged) else {
+            place(w, &drag.base);
+            w.world_drags.draggers.insert(this, drag);
+            return Ok(());
         };
+        let held_at = base_mouse.rotation * drag.grab_local;
+        let height = rest_height(w, &drag.base, base_mouse.position + held_at, normal);
+        let grabbed = unit_axis(direction)
+            .and_then(|along| ray_plane(origin, along, hit + normal * height, normal))
+            .unwrap_or(hit);
+        let mut target = grabbed - held_at;
+        if snap_to_grid {
+            let snapped = snap(target, grid);
+            target = snapped + normal * (target - snapped).dot(normal);
+        }
         let delta = target - base_mouse.position;
-        let mut frames: Vec<(InstanceId, CFrame)> = drag
-            .base
-            .iter()
-            .map(|(part, c)| {
-                (
-                    *part,
-                    CFrame {
-                        position: c.position + delta,
-                        rotation: c.rotation,
-                    },
-                )
-            })
-            .collect();
-        let single = frames.len() == 1;
-        if single {
-            let (part, c) = frames[0];
-            if let Some(size) = w.dom.vector3_property(part, "Size") {
-                let reach = c.box_reach(size);
-                let support = reach.dot(normal.abs());
-                let distance = (c.position - hit).dot(normal);
-                if distance < support {
-                    frames[0].1.position += normal * (support - distance);
-                }
-            }
-        }
-        if dragger_collisions(w) && dragger_collides(w, &frames, &dragged) {
-            let mut clear = false;
-            for _ in 0..64 {
-                if single {
-                    frames[0].1.position += normal * 0.1;
-                } else {
-                    for frame in &mut frames {
-                        frame.1.position.y += grid;
-                    }
-                }
-                if !dragger_collides(w, &frames, &dragged) {
-                    clear = true;
-                    break;
-                }
-            }
-            if !clear {
-                w.world_drags.draggers.insert(this, drag);
-                return Ok(());
-            }
-        }
-        for (part, c) in &frames {
-            let _ = w
-                .dom
-                .set_property_by_name(*part, "CFrame", Value::CFrame(*c));
+        let lift = if drag.base.len() == 1 {
+            normal * 0.1
+        } else {
+            Vec3::Y * grid
+        };
+        let collides = dragger_collisions(w);
+        let clear = (0..=DRAG_LIFTS)
+            .map(|step| shifted(&drag.base, delta + lift * step as f32))
+            .find(|frames| !collides || !dragger_collides(w, frames, &dragged));
+        if let Some(frames) = clear {
+            place(w, &frames);
         }
         w.world_drags.draggers.insert(this, drag);
         Ok(())
@@ -1562,53 +1552,44 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
             ));
         }
         let dragged: FxHashSet<InstanceId> = drag.parts.iter().copied().collect();
-        let axis = match axis {
-            "Y" => Vec3::Y,
-            "Z" => Vec3::Z,
-            _ => Vec3::X,
-        };
-        let pivot = if drag.base.len() == 1 {
-            let (_, c) = drag.base[0];
-            c.position + c.rotation * drag.grab_local
-        } else {
-            let mut min = Vec3::splat(f32::INFINITY);
-            let mut max = Vec3::splat(f32::NEG_INFINITY);
-            for (part, _) in &drag.base {
-                if let Some((lo, hi)) = part_bounds(&w.dom, *part) {
-                    min = min.min(lo);
-                    max = max.max(hi);
-                }
-            }
-            if min.x > max.x {
-                drag.last_hit
-            } else {
-                (min + max) * 0.5
-            }
-        };
-        let turn = Mat3::from_axis_angle(axis, std::f32::consts::FRAC_PI_2);
-        let frames: Vec<(InstanceId, CFrame)> = drag
+        let current: Vec<(InstanceId, CFrame)> = drag
             .base
             .iter()
-            .map(|(part, c)| {
-                (
-                    *part,
-                    CFrame {
-                        position: pivot + turn * (c.position - pivot),
-                        rotation: turn * c.rotation,
-                    },
-                )
+            .filter_map(|&(part, _)| Some((part, w.dom.cframe_property(part, "CFrame")?)))
+            .collect();
+        let (axis, pivot) = if let [(_, c)] = current[..] {
+            let axis = match axis {
+                "Y" => Vec3::Z,
+                "Z" => Vec3::Y,
+                _ => Vec3::NEG_X,
+            };
+            (axis, c.position + c.rotation * drag.grab_local)
+        } else {
+            let axis = match axis {
+                "Y" => Vec3::Y,
+                "Z" => Vec3::Z,
+                _ => Vec3::X,
+            };
+            let (min, max) = current
+                .iter()
+                .filter_map(|&(part, _)| part_bounds(&w.dom, part))
+                .reduce(|(min, max), (lo, hi)| (min.min(lo), max.max(hi)))
+                .unwrap_or_default();
+            (axis, (min + max) * 0.5)
+        };
+        let turn = Mat3::from_axis_angle(axis, std::f32::consts::FRAC_PI_2);
+        let frames: Vec<(InstanceId, CFrame)> = current
+            .iter()
+            .map(|&(part, c)| {
+                let position = pivot + turn * (c.position - pivot);
+                let rotation = turn * c.rotation;
+                (part, CFrame { position, rotation })
             })
             .collect();
-        if dragger_collisions(w) && dragger_collides(w, &frames, &dragged) {
-            w.world_drags.draggers.insert(this, drag);
-            return Ok(());
+        if !(dragger_collisions(w) && dragger_collides(w, &frames, &dragged)) {
+            place(w, &frames);
+            drag.base = frames;
         }
-        for (part, c) in &frames {
-            let _ = w
-                .dom
-                .set_property_by_name(*part, "CFrame", Value::CFrame(*c));
-        }
-        drag.base = frames;
         w.world_drags.draggers.insert(this, drag);
         Ok(())
     })?;
@@ -1623,6 +1604,7 @@ fn dragger_mouse_up(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome>
             ));
         };
         release_dragger(w, &drag);
+        w.world_drags.released.insert(this);
         Ok(())
     })?;
     Outcome::ret(lua, ())

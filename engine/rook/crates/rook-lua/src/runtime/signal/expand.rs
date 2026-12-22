@@ -3,7 +3,8 @@ use rook_reflection::PropertyId;
 
 use super::connections::team_of;
 use super::{SignalKey, SignalKind, Signals};
-use crate::api::methods::animation::node_definition::resets_pins;
+use crate::api::methods::animation::node_definition::{holds_pins, resets_pins};
+use crate::api::methods::instances::collections::Collections;
 
 /// Arguments of a firing, before conversion to Lua values.
 #[derive(Debug, Clone, PartialEq)]
@@ -43,15 +44,22 @@ pub(crate) enum Step {
 
 struct Steps<'a, H> {
     signals: &'a Signals<H>,
+    collections: &'a Collections,
     out: Vec<Step>,
 }
 
 impl<H: Clone> Steps<'_, H> {
     fn fire(&mut self, instance: InstanceId, kind: SignalKind, args: FireArgs) {
         let key = SignalKey { instance, kind };
-        if self.signals.has_connections(&key) {
+        if self.heard(&key) {
             self.out.push(Step::Fire(Firing { key, args }));
         }
+    }
+
+    fn heard(&self, key: &SignalKey) -> bool {
+        self.signals.has_connections(key)
+            || matches!(key.kind, SignalKind::Event(event)
+                if self.collections.listens(key.instance, event))
     }
 
     fn start(&mut self, scripts: &[InstanceId]) {
@@ -162,12 +170,14 @@ pub(crate) fn expand<H: Clone>(
     change: &Change,
     starts: &[InstanceId],
     signals: &Signals<H>,
+    collections: &Collections,
     dom: &Dom,
 ) -> Vec<Step> {
     let mut lighting = Vec::new();
     lighting_changed(change, signals, dom, &mut lighting);
     let mut steps = Steps {
         signals,
+        collections,
         out: lighting.into_iter().map(Step::Fire).collect(),
     };
     match change {
@@ -194,30 +204,9 @@ pub(crate) fn expand<H: Clone>(
         // instead of one per signal.
         Change::Property { id, .. } | Change::Attribute { id, .. }
             if starts.is_empty() && !signals.instance_has_connections(*id) => {}
+        Change::Property { id, property } if holds_pins(dom, *id, *property) => {}
         Change::Property { id, property } => {
             steps.start(starts);
-            // A view that changes with the property reports first
-            // (Inference: Studio's order not isolated).
-            let view = crate::api::properties::changes_with(dom, *id, *property);
-            for p in view.into_iter().chain([*property]) {
-                steps.fire(*id, SignalKind::Event("Changed"), FireArgs::Property(p));
-                steps.fire(*id, SignalKind::Property(p), FireArgs::None);
-                if !dom.is_destroyed(*id) {
-                    steps.fire(*id, SignalKind::StyledProperty(p), FireArgs::None);
-                }
-            }
-            if !dom.is_destroyed(*id) {
-                steps.fire(
-                    *id,
-                    SignalKind::Event("StyledPropertiesChanged"),
-                    FireArgs::None,
-                );
-            }
-            steps.fire(
-                *id,
-                SignalKind::Event("HealthChanged"),
-                FireArgs::Health(*property),
-            );
             if resets_pins(dom, *id, *property) {
                 steps.fire(
                     *id,
@@ -225,6 +214,18 @@ pub(crate) fn expand<H: Clone>(
                     FireArgs::None,
                 );
             }
+            // A view that changes with the property reports first
+            // (Inference: Studio's order not isolated).
+            let view = crate::api::properties::changes_with(dom, *id, *property);
+            for p in view.into_iter().chain([*property]) {
+                steps.fire(*id, SignalKind::Event("Changed"), FireArgs::Property(p));
+                steps.fire(*id, SignalKind::Property(p), FireArgs::None);
+            }
+            steps.fire(
+                *id,
+                SignalKind::Event("HealthChanged"),
+                FireArgs::Health(*property),
+            );
         }
         Change::Attribute { id, name } => {
             steps.fire(
@@ -264,13 +265,18 @@ pub(crate) fn expand<H: Clone>(
             let held = |parent: &Option<InstanceId>| {
                 parent.is_some_and(|p| crate::api::methods::tools::holder_at(dom, *id, p).is_some())
             };
+            let workspace = dom.find_service("Workspace");
+            let in_world = |ancestors: &[InstanceId]| {
+                workspace.is_some_and(|workspace| ancestors.contains(&workspace))
+            };
+            let (left_world, joined_world) = (in_world(old_ancestors), in_world(new_ancestors));
             let (was_held, now_held) = (held(old_parent), held(new_parent));
             if was_held && !now_held {
                 steps.fire(*id, SignalKind::Event("Unequipped"), FireArgs::None);
             }
             for &ancestor in new_ancestors.iter().filter(|a| !old_ancestors.contains(a)) {
                 // One look per ancestor, not one per instance moved.
-                if !signals.has_connections(&SignalKey::event(ancestor, "DescendantAdded")) {
+                if !steps.heard(&SignalKey::event(ancestor, "DescendantAdded")) {
                     continue;
                 }
                 for &d in subtree {
@@ -296,8 +302,15 @@ pub(crate) fn expand<H: Clone>(
                 if starts.contains(&d) {
                     steps.start(&[d]);
                 }
+                if d != *id
+                    && joined_world
+                    && !left_world
+                    && crate::api::methods::tools::holder(dom, d).is_some()
+                {
+                    steps.fire(d, SignalKind::Event("Equipped"), FireArgs::Mouse);
+                }
             }
-            if now_held && !was_held {
+            if now_held && joined_world && !(was_held && left_world) {
                 steps.fire(*id, SignalKind::Event("Equipped"), FireArgs::Mouse);
             }
         }
@@ -330,7 +343,7 @@ mod tests {
             .journal()
             .since(start)
             .iter()
-            .flat_map(|c| expand(c, &[], &s, &dom))
+            .flat_map(|c| expand(c, &[], &s, &Collections::default(), &dom))
             .collect();
         assert_eq!(
             steps

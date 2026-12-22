@@ -61,6 +61,7 @@ fn styles_session() -> (Session, usize, usize) {
         task.wait()
         print("hidden", panel.Visible, v(panel.AbsoluteSize), field:IsFocused(), uis:GetFocusedTextBox() == field)
         theme:SetDerives({})
+        task.wait()
         print("cleared", #theme:GetDerives(), v(panel.AbsoluteSize), field:IsFocused(), uis:GetFocusedTextBox() == field)
         field:ReleaseFocus()
         "#,
@@ -342,7 +343,7 @@ fn style_query_conditions_reflow_and_keep_focus_on_two_viewports() {
         small_lines,
         [
             "initial true false Small 80,135.5 160,135.5 80,135.5 160,135.5 0.25 3 true true true",
-            "invalid true true true",
+            "invalid true true false",
             "narrow false false Small 80,135.5 160,135.5 80,135.5 80,33.88 0 3 true true true",
             "restored true false Small 80,135.5 160,135.5 80,135.5 160,135.5 0.25 3 true true true",
             "hidden false 160,135.5 true true",
@@ -353,7 +354,7 @@ fn style_query_conditions_reflow_and_keep_focus_on_two_viewports() {
         large_lines,
         [
             "initial false true Large 480,255.5 960,255.5 480,255.5 240,255.5 0.75 5 true true true",
-            "invalid true true true",
+            "invalid true true false",
             "narrow false true Large 480,255.5 960,255.5 480,255.5 240,255.5 0.75 5 true true true",
             "restored false true Large 480,255.5 960,255.5 480,255.5 240,255.5 0.75 5 true true true",
             "hidden false 240,255.5 true true",
@@ -470,6 +471,78 @@ fn style_rule_transitions_reflow_and_keep_focus_on_two_viewports() {
             "default true true true",
             "bad false true",
             "hidden false true true true",
+        ]
+    );
+}
+
+#[test]
+fn styling_a_property_changes_only_what_layout_reads_from_it() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    let starter = service(&server, "StarterPlayer");
+    let scripts = add_under(
+        &server,
+        starter,
+        "StarterPlayerScripts",
+        "StarterPlayerScripts",
+        "",
+    );
+    add_under(
+        &server,
+        scripts,
+        "LocalScript",
+        "StyleChanged",
+        r#"
+        local screen = Instance.new("ScreenGui")
+        screen.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+        local panel = Instance.new("Frame")
+        panel.Size = UDim2.fromOffset(100, 50)
+        panel.Parent = screen
+        local sheet = Instance.new("StyleSheet")
+        sheet.Parent = screen
+        local link = Instance.new("StyleLink")
+        link.StyleSheet = sheet
+        link.Parent = screen
+        local rule = Instance.new("StyleRule")
+        rule.Selector = "Frame"
+        rule.Parent = sheet
+        task.wait(0.1)
+        local names = {}
+        panel.Changed:Connect(function(name) table.insert(names, name) end)
+        panel:GetStyledPropertyChangedSignal("Rotation"):Connect(function() table.insert(names, "styled") end)
+        local function step(label, fn)
+            table.clear(names)
+            fn()
+            local now = table.concat(names, " ")
+            table.clear(names)
+            task.wait(0.1)
+            print(label, now, "|", table.concat(names, " "))
+        end
+        step("rule", function() rule:SetProperty("Rotation", 15) end)
+        step("other", function() rule:SetProperty("BackgroundTransparency", 0.5) end)
+        step("write", function() panel.Rotation = 25 end)
+        step("under", function() rule:SetProperty("Rotation", 35) end)
+        step("reset", function() panel:ResetPropertyToDefault("Rotation") end)
+        step("detach", function() panel.Parent = nil end)
+        step("attach", function() panel.Parent = screen end)
+        step("removed", function() rule:SetProperty("Rotation", nil) end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let client = session.join("Solo", 1).unwrap();
+    session.run_for(1.5);
+    assert_eq!(
+        lines(session.client(client).unwrap()),
+        [
+            "rule  | styled AbsoluteRotation",
+            "other  | ",
+            "write Rotation | AbsoluteRotation",
+            "under  | styled",
+            "reset Rotation | AbsoluteRotation",
+            "detach Parent | styled",
+            "attach Parent | styled",
+            "removed  | styled AbsoluteRotation",
         ]
     );
 }

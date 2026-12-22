@@ -45,12 +45,41 @@ impl UserData for LTweenInfo {
                 t.time,
                 t.delay_time,
                 t.repeat_count,
-                t.reverses,
-                t.easing_direction,
-                t.easing_style
+                if t.reverses { "True" } else { "False" },
+                item_name("EasingDirection", t.easing_direction),
+                item_name("EasingStyle", t.easing_style)
             ))
         });
     }
+}
+
+impl Default for LTweenInfo {
+    fn default() -> Self {
+        Self {
+            time: 1.0,
+            easing_style: default_item("EasingStyle", "Quad"),
+            easing_direction: default_item("EasingDirection", "Out"),
+            repeat_count: 0,
+            reverses: false,
+            delay_time: 0.0,
+        }
+    }
+}
+
+pub(crate) fn own_copy(lua: &Lua, value: LuaValue) -> mlua::Result<LuaValue> {
+    if let LuaValue::UserData(data) = &value
+        && let Ok(info) = data.borrow::<LTweenInfo>()
+    {
+        return mlua::IntoLua::into_lua(info.clone(), lua);
+    }
+    Ok(value)
+}
+
+fn item_name(enum_name: &str, value: u32) -> &'static str {
+    rook_reflection::database()
+        .enum_by_name(enum_name)
+        .and_then(|e| e.item_name(value))
+        .expect("enum item")
 }
 
 /// The value of `Enum.<enum_name>.<item>`, an item the database has.

@@ -3,13 +3,11 @@
 use mlua::{Lua, RegistryKey, Table, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use super::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::signal::SignalKey;
-use crate::runtime::threads::fire;
 use crate::styles::Styles;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -43,35 +41,8 @@ fn live_style_rule(lua: &Lua, rule: InstanceId) -> bool {
     })
 }
 
-fn direct_style_rules(lua: &Lua, this: InstanceId) -> Vec<InstanceId> {
-    with_world(lua, |w| {
-        w.dom
-            .children(this)
-            .iter()
-            .copied()
-            .filter(|&child| {
-                w.dom.class_name(child) == "StyleRule"
-                    && w.dom.get(child).is_some()
-                    && !w.dom.is_destroyed(child)
-            })
-            .collect()
-    })
-}
-
-fn validate_rule_place(lua: &Lua, this: InstanceId, rule: InstanceId) -> ApiResult<()> {
-    if rule == this {
-        return Err(ScriptError("A StyleRule cannot contain itself".into()));
-    }
-    if with_world(lua, |w| w.dom.is_ancestor_of(rule, this)) {
-        return Err(ScriptError(
-            "A StyleRule cannot be moved into its descendant".into(),
-        ));
-    }
-    Ok(())
-}
-
 fn get_style_rules(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let rules = direct_style_rules(lua, this);
+    let rules = with_world(lua, |w| w.styles.rule_list(&w.dom, this));
     crate::api::methods::ret_instances(lua, &rules)
 }
 
@@ -82,7 +53,6 @@ fn insert_style_rule(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
             "InsertStyleRule(): Expected StyleRule, got nil".into(),
         ));
     }
-    validate_rule_place(lua, this, rule)?;
     let priority = match a.get(1) {
         LuaValue::Nil => 0,
         _ => rook_types::int32(a.number(1)?),
@@ -96,9 +66,6 @@ fn insert_style_rule(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
             .set_property_by_name(rule, "Priority", Value::Int32(priority))?;
         Ok(())
     })?;
-    with_world(lua, |w| w.styles.invalidate());
-    crate::styles::restyle_now(lua)?;
-    fire(lua, &SignalKey::event(this, "StyleRulesChanged"), &[]);
     Outcome::ret(lua, ())
 }
 
@@ -109,16 +76,9 @@ fn unexpected_member(lua: &Lua, expected: &str, index: usize, id: InstanceId) ->
 
 fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let rules = a.instances(0)?;
-    let mut seen = FxHashSet::default();
     for (index, &rule) in rules.iter().enumerate() {
         if !live_style_rule(lua, rule) {
             return Err(unexpected_member(lua, "StyleRule", index, rule));
-        }
-        validate_rule_place(lua, this, rule)?;
-        if !seen.insert(rule) {
-            return Err(ScriptError(
-                "SetStyleRules expects an array of unique StyleRule instances".into(),
-            ));
         }
     }
     super::mutate(lua, |w| {
@@ -130,12 +90,17 @@ fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
             .filter(|&child| w.dom.class_name(child) == "StyleRule")
             .collect();
         for &child in &old {
-            w.dom.set_parent(child, None)?;
+            if rules.contains(&child) {
+                w.styles.unlist(child);
+            } else {
+                w.dom.set_parent(child, None)?;
+            }
         }
         for (index, &rule) in rules.iter().enumerate() {
             if old.contains(&rule) {
                 continue;
             }
+            w.dom.set_parent(rule, None)?;
             w.dom.set_parent(rule, Some(this))?;
             w.dom.set_property_by_name(
                 rule,
@@ -146,8 +111,6 @@ fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
         Ok(())
     })?;
     with_world(lua, |w| w.styles.invalidate());
-    crate::styles::restyle_now(lua)?;
-    fire(lua, &SignalKey::event(this, "StyleRulesChanged"), &[]);
     Outcome::ret(lua, ())
 }
 
@@ -169,19 +132,17 @@ fn get_conditions(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 
 fn set_condition(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
-    if let Some((key, condition)) = crate::styles::conditions::parse(&name, a.get(1)) {
-        kept_table(lua, this, |styles| &mut styles.given_conditions)?
-            .raw_set(key, a.get(1).clone())?;
-        with_world(lua, |w| {
-            w.styles
-                .conditions
-                .entry(this)
-                .or_default()
-                .insert(key, condition);
-        });
-        with_world(lua, |w| w.styles.invalidate());
-        crate::styles::restyle_now(lua)?;
-    }
+    kept_table(lua, this, |styles| &mut styles.given_conditions)?
+        .raw_set(name.as_str(), a.get(1).clone())?;
+    let parsed = crate::styles::conditions::parse(&name, a.get(1));
+    with_world(lua, |w| {
+        let conditions = w.styles.conditions.entry(this).or_default();
+        match parsed {
+            Some((key, condition)) => conditions.insert(key, condition),
+            None => conditions.remove(name.as_str()),
+        };
+        w.styles.invalidate();
+    });
     Outcome::ret(lua, ())
 }
 
@@ -208,7 +169,6 @@ fn set_conditions(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         w.styles.conditions.insert(this, conditions);
         w.styles.invalidate();
     });
-    crate::styles::restyle_now(lua)?;
     Outcome::ret(lua, ())
 }
 
@@ -258,14 +218,12 @@ fn set_property(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     rule_changed(lua, this)
 }
 
-/// A linked rule can change several times before the next frame. Apply
-/// each write so observers see every new value, including removal. An
-/// unparented rule cannot affect a tree until it joins a sheet.
 fn rule_changed(lua: &Lua, rule: InstanceId) -> ApiResult<Outcome> {
-    if with_world(lua, |w| w.dom.parent(rule).is_some()) {
-        with_world(lua, |w| w.styles.invalidate());
-        crate::styles::restyle_now(lua)?;
-    }
+    with_world(lua, |w| {
+        if w.dom.parent(rule).is_some() {
+            w.styles.invalidate();
+        }
+    });
     Outcome::ret(lua, ())
 }
 
@@ -315,14 +273,6 @@ fn parse_transition_value(method: &str, value: &LuaValue) -> ApiResult<Option<Lu
     }
 }
 
-fn rule_transitions_changed(lua: &Lua, rule: InstanceId) -> ApiResult<Outcome> {
-    if with_world(lua, |w| w.dom.parent(rule).is_some()) {
-        with_world(lua, |w| w.styles.invalidate());
-        crate::styles::restyle_now(lua)?;
-    }
-    Outcome::ret(lua, ())
-}
-
 fn get_default_property_transition(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let table = transition_table_of(lua, this)?;
     Outcome::ret(lua, table.raw_get::<LuaValue>("*")?)
@@ -349,7 +299,7 @@ fn set_property_transition(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         Some(value) => table.raw_set(property, value)?,
         None => table.raw_set(property, LuaValue::Nil)?,
     }
-    rule_transitions_changed(lua, this)
+    rule_changed(lua, this)
 }
 
 fn set_default_property_transition(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -365,7 +315,7 @@ fn set_default_property_transition(lua: &Lua, this: InstanceId, a: &Args) -> Api
         Some(value) => table.raw_set("*", value)?,
         None => table.raw_set("*", LuaValue::Nil)?,
     }
-    rule_transitions_changed(lua, this)
+    rule_changed(lua, this)
 }
 
 fn set_property_transitions(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -394,7 +344,7 @@ fn set_property_transitions(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     }
     let key = lua.create_registry_value(table)?;
     with_world(lua, |w| w.styles.transitions.insert(this, key));
-    rule_transitions_changed(lua, this)
+    rule_changed(lua, this)
 }
 
 /// The live StyleSheets this sheet's StyleDerive children point at, in
@@ -451,6 +401,8 @@ fn set_derives(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         let count = derives.len();
         for (index, &sheet) in derives.iter().enumerate() {
             let child = w.dom.create_by_name("StyleDerive")?;
+            let name = format!("Derive from {}", w.dom.name(sheet));
+            w.dom.set_name(child, name)?;
             w.dom
                 .set_property_by_name(child, "StyleSheet", Value::Ref(Some(sheet.to_ref())))?;
             w.dom.set_property_by_name(
@@ -462,8 +414,6 @@ fn set_derives(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         }
         Ok(())
     })?;
-    with_world(lua, |w| w.styles.invalidate());
-    crate::styles::restyle_now(lua)?;
     Outcome::ret(lua, ())
 }
 
@@ -485,8 +435,7 @@ fn reset_property(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             if loadstring_reset {
                 crate::api::globals::set_loadstring(lua, false)?;
             }
-            with_world(lua, |w| w.styles.reset_property(this, stored));
-            crate::styles::restyle_now(lua)?;
+            crate::styles::reset_now(lua, this, stored)?;
             if loadstring_reset {
                 let enabled = with_world(lua, |w| {
                     !w.is_client

@@ -77,16 +77,14 @@ pub(crate) struct Query {
 
 pub(crate) fn parse_query(text: &str) -> Result<Query, ScriptError> {
     Query::parse(text).map_err(|e| match e {
-        SelectorError::MissingPropertyName => {
-            ScriptError("Expected identifier for a property name".into())
-        }
+        SelectorError::Measured(message) => ScriptError(message.into()),
         SelectorError::Other(e) => ScriptError(format!("Invalid selector: {e}")),
     })
 }
 
 #[derive(Debug)]
 enum SelectorError {
-    MissingPropertyName,
+    Measured(&'static str),
     Other(String),
 }
 

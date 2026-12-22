@@ -13,6 +13,8 @@ use crate::types::color::closest_brick_color;
 
 mod animation;
 pub(crate) mod attachment;
+mod axes;
+pub(crate) mod bounds;
 mod clock;
 mod float_curve;
 mod grip;
@@ -30,9 +32,10 @@ use crate::runtime::world::World;
 pub(crate) use clock::set_clock;
 pub(crate) use mouse::copy_icon;
 pub(crate) use part::{cframe, part_cframe, part_ids, set_cframe};
-use part::{orientation, rotation, saved_fidelity, set_cframe_alone};
+use part::{orientation, radians, rotation, saved_fidelity, set_cframe_alone};
 use sound::set_sound;
 pub(crate) use text::{text_bounds_font, text_bounds_size};
+pub(crate) use views::referent_class;
 use views::{BRICK_COLOR_OF, SAME_AS, is_text_object, view};
 pub(crate) use views::{
     changed_name, content_target, content_value, content_view, stored_property,
@@ -51,7 +54,13 @@ pub(super) fn set_named(
 
 /// Studio's error for a value the property refuses, which leaves it as it
 /// was.
-pub(crate) fn rejected(w: &World, id: InstanceId, name: &str, value: &Value) -> Option<String> {
+pub(crate) fn rejected(
+    w: &World,
+    id: InstanceId,
+    name: &str,
+    written: &str,
+    value: &Value,
+) -> Option<String> {
     if let Some(e) = crate::api::methods::custom_logs::parent_rejection(w, id, name, value) {
         return Some(e);
     }
@@ -63,7 +72,7 @@ pub(crate) fn rejected(w: &World, id: InstanceId, name: &str, value: &Value) -> 
     {
         return Some(e);
     }
-    views::wrong_ref_class(w, id, name, value)
+    views::wrong_ref_class(w, id, name, written, value)
 }
 
 fn humanoid_bound(
@@ -107,6 +116,16 @@ fn humanoid_bound(
 )]
 pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     let dom = &w.dom;
+    if let Some(origin) = name.strip_suffix("World")
+        && matches!(origin, "CageOrigin" | "ImportOrigin" | "ReferenceOrigin")
+        && dom.is_a(id, "BaseWrap")
+        && let Some(parent) = dom.parent(id).filter(|p| dom.is_a(*p, "BasePart"))
+    {
+        let local = dom
+            .cframe_property(id, origin)
+            .unwrap_or(rook_types::CFrame::IDENTITY);
+        return Some(Value::CFrame(part::cframe(w, parent) * local));
+    }
     if dom.class_name(id) == "AnimationTrack"
         && let Some(v) = animation::get(w, id, name)
     {
@@ -203,9 +222,6 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
             if dom.class_name(id) == "GuiService" =>
         {
             crate::styles::conditions::gui_property(w, name)
-        }
-        "IsActive" if dom.is_a(id, "StyleQuery") => {
-            Some(Value::Bool(crate::styles::query_active(w, id)))
         }
         "TopbarInset" if dom.class_name(id) == "GuiService" => {
             let height = if w.is_client {
@@ -377,18 +393,6 @@ pub(crate) fn set(
             id,
             name,
             Value::Float32((number as f32).max(0.0)),
-        ));
-    }
-    if let "Temperature" | "TopP" = name
-        && w.dom.is_a(id, "TextGenerator")
-        && let Some(number) = value.as_number()
-    {
-        let lowest = if name == "Temperature" { 0.4 } else { 0.5 };
-        return Some(set_named(
-            w,
-            id,
-            name,
-            Value::Float32((number as f32).clamp(lowest, 1.0)),
         ));
     }
     if w.dom.is_a(id, "Path2D")
@@ -564,30 +568,10 @@ pub(crate) fn set(
         }
         // A truss keeps at most one axis other than 2 (observed; conformance
         // case `content/truss`).
-        // Observed: a Size with a NaN or infinite number in it is ignored.
-        ("Size", Value::Vector3(v)) if w.dom.is_a(id, "BasePart") && !v.0.is_finite() => {
-            Some(Ok(()))
-        }
         ("Size", Value::Vector3(v)) if w.dom.class_name(id) == "TrussPart" => {
             let pid = w.dom.property_id(id, "Size")?;
             let size = rook_types::truss_size(v.0);
             Some(w.dom.set_property(id, pid, Value::Vector3(Vector3(size))))
-        }
-        ("FacingDirection", Value::Vector3(v)) if w.dom.class_name(id) == "ControllerManager" => {
-            let unit = Vector3(v.0.normalize_or_zero());
-            Some(set_named(w, id, name, Value::Vector3(unit)))
-        }
-        ("UpDirection", Value::Vector3(v)) if w.dom.class_name(id) == "ControllerManager" => {
-            let Some(unit) = v.0.try_normalize() else {
-                return Some(Ok(()));
-            };
-            Some(set_named(w, id, name, Value::Vector3(Vector3(unit))))
-        }
-        ("LadderSearchHeight" | "LadderSearchOffset", v)
-            if w.dom.class_name(id) == "ControllerPartSensor" =>
-        {
-            let length = v.as_number()? as f32;
-            Some(set_named(w, id, name, Value::Float32(length.max(0.0))))
         }
         // Assembly velocities belong to the whole assembly; the deprecated
         // Velocity and RotVelocity set them too (observed). Files save
@@ -611,16 +595,20 @@ pub(crate) fn set(
         }
         ("Orientation", Value::Vector3(v)) if w.dom.is_a(id, "BasePart") => {
             let mut c = cframe(w, id);
-            let r = |d: f32| d.to_radians();
+            let r = radians;
             c.rotation = CFrame::from_orientation(r(v.x()), r(v.y()), r(v.z())).rotation;
             Some(set_cframe_alone(w, id, c))
         }
         ("Rotation", Value::Vector3(v)) if w.dom.is_a(id, "BasePart") => {
             let mut c = cframe(w, id);
-            let r = |d: f32| d.to_radians();
+            let r = radians;
             c.rotation = CFrame::angles(r(v.x()), r(v.y()), r(v.z())).rotation;
             Some(set_cframe_alone(w, id, c))
         }
+        (
+            "PrimaryAxis" | "SecondaryAxis" | "PrimaryTangentAxis" | "SecondaryTangentAxis",
+            Value::Vector3(v),
+        ) if axes::pairs(&w.dom, id, name) => Some(axes::set(w, id, name, v.0)),
         ("Enabled", Value::Bool(b)) if w.dom.is_a(id, "BaseScript") => {
             let pid = w.dom.property_id(id, "Disabled")?;
             Some(w.dom.set_property(id, pid, Value::Bool(!b)))
@@ -649,6 +637,9 @@ pub(crate) fn set(
             name,
             Value::CFrame(c.through_quaternion()),
         )),
+        ("Transform", Value::CFrame(c)) if w.dom.is_a(id, "AnimationConstraint") => Some(
+            set_named(w, id, name, Value::CFrame(c.through_rotation_vector())),
+        ),
         ("WorldPivot", Value::CFrame(c)) if w.dom.is_a(id, "Model") => {
             let pid = w.dom.property_id(id, "WorldPivotData")?;
             Some(w.dom.set_property(id, pid, Value::OptionalCFrame(Some(*c))))

@@ -424,7 +424,13 @@ fn context_action_reports_the_local_tools_icon() {
         &server,
         "ServerScriptService",
         "Icons",
-        r#"print("server", game:GetService("ContextActionService"):GetCurrentLocalToolIcon())"#,
+        r#"
+        local cas = game:GetService("ContextActionService")
+        print("server", cas:GetCurrentLocalToolIcon() == "")
+        print("bind", pcall(function()
+            cas:BindAction("Parity", function() end, false, Enum.KeyCode.Q)
+        end))
+        "#,
     );
     let starter = service(&server, "StarterPlayer");
     let scripts = add_under(
@@ -459,7 +465,13 @@ fn context_action_reports_the_local_tools_icon() {
     let mut session = Session::new(server, Options::default());
     let index = session.join("Holder", 1).unwrap();
     session.run_for(0.5);
-    assert_eq!(lines(session.server()), ["server nil"]);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "server true",
+            "bind false ContextActionService:BindAction can only be called from a local script",
+        ]
+    );
     assert_eq!(
         lines(session.client(index).unwrap()),
         ["initial ", "held rbxassetid://456", "unequipped "]

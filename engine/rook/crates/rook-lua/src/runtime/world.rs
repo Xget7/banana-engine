@@ -148,9 +148,9 @@ pub struct InputState {
     /// LayerCollector (None: the main viewport).
     pub virtual_inputs: FxHashMap<InstanceId, Option<InstanceId>>,
     pub virtual_touches: FxHashMap<InstanceId, BTreeMap<i64, (f32, f32)>>,
-    /// VR touchpad modes for the left and right pads, as
-    /// `Enum.VRTouchpadMode` values (default Touch).
-    pub vr_touchpad_modes: [u32; 2],
+    /// VR touchpad modes a script set for the left and right pads, as
+    /// `Enum.VRTouchpadMode` values.
+    pub vr_touchpad_modes: [Option<u32>; 2],
     /// Input queued by VirtualInput objects for the engine's next frame.
     pub virtual_events: Vec<crate::virtual_input::VirtualInputEvent>,
     /// The values a script last set each HapticService motor to, by

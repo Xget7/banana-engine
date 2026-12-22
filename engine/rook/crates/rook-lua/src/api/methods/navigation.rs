@@ -257,6 +257,12 @@ struct WorldCache {
 }
 
 impl WorldCache {
+    fn forget(&mut self, id: InstanceId) {
+        if let Some(cached) = &mut self.cached {
+            cached.snapshot.remove(id);
+        }
+    }
+
     fn snapshot(
         &mut self,
         dom: &Dom,
@@ -320,6 +326,7 @@ pub(crate) struct Navigation {
     contact_at: Option<f64>,
     world: WorldCache,
     moved: FxHashSet<InstanceId>,
+    joined: FxHashSet<InstanceId>,
     tallest: f32,
 }
 
@@ -351,6 +358,13 @@ impl Navigation {
         self.paths.remove(&path);
     }
 
+    fn admit_joined(&mut self) {
+        for id in self.joined.drain() {
+            self.moved.remove(&id);
+            self.world.forget(id);
+        }
+    }
+
     // Also called at trim so changes after the last task step survive it.
     pub(crate) fn note_changes(&mut self, dom: &Dom) {
         let end = dom.journal().end();
@@ -362,6 +376,7 @@ impl Navigation {
                 Change::Reparented { subtree, .. } => {
                     for id in subtree {
                         self.moved.remove(id);
+                        self.joined.insert(*id);
                     }
                 }
                 _ => {}
@@ -398,6 +413,7 @@ pub(crate) fn step(lua: &Lua) {
     let mut events = Vec::new();
     with_world(lua, |w| {
         w.navigation.note_changes(&w.dom);
+        w.navigation.admit_joined();
         let now = w.scheduler.now();
         let changed = std::mem::take(&mut w.navigation.dirty);
         if changed {
@@ -580,6 +596,7 @@ fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<()
     super::mutate(lua, |w| {
         settle_contacts(w);
         w.navigation.note_changes(&w.dom);
+        w.navigation.admit_joined();
         let mut region = None;
         let mut succeeded = false;
         let Navigation {

@@ -83,6 +83,11 @@ fn dragger_moves_single_parts_by_the_grid_onto_surfaces() {
         local function near(a, b)
             return (a - b).Magnitude <= 1e-3
         end
+        local floor = Instance.new("Part")
+        floor.Size = Vector3.new(200, 2, 200)
+        floor.Anchored = true
+        floor.CFrame = CFrame.new(0, -1, 0)
+        floor.Parent = workspace
         local d = Instance.new("Dragger")
         local part = Instance.new("Part")
         part.Size = Vector3.new(2, 2, 2)
@@ -151,6 +156,11 @@ fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
         local function near(a, b)
             return (a - b).Magnitude <= 1e-3
         end
+        local floor = Instance.new("Part")
+        floor.Size = Vector3.new(200, 2, 200)
+        floor.Anchored = true
+        floor.CFrame = CFrame.new(0, -1, 0)
+        floor.Parent = workspace
         local d = Instance.new("Dragger")
         local part = Instance.new("Part")
         part.Size = Vector3.new(4, 1, 1)
@@ -164,7 +174,7 @@ fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
             math.abs(x) < 1e-3 and math.abs(y) < 1e-3 and math.abs(z) < 1e-3)
         d:AxisRotate(Enum.Axis.X)
         x, y, z = part.CFrame:ToOrientation()
-        print("rotated x", math.abs(x - math.pi / 2) < 1e-3, math.abs(y) < 1e-3, math.abs(z) < 1e-3)
+        print("rotated x", math.abs(x + math.pi / 2) < 1e-3, math.abs(y) < 1e-3, math.abs(z) < 1e-3)
         d:AxisRotate()
         x, y, z = part.CFrame:ToOrientation()
         print("rotated again", math.abs(math.abs(x) - math.pi) < 1e-3 or math.abs(x) < 1e-3)
@@ -174,7 +184,7 @@ fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
         wall.CFrame = CFrame.new(0, 5, 2.5)
         wall.Parent = workspace
         local before = part.CFrame
-        d:AxisRotate(Enum.Axis.Y)
+        d:AxisRotate(Enum.Axis.Z)
         print("blocked", near(part.CFrame.Position, before.Position),
             part.CFrame.RightVector:Dot(before.RightVector) > 0.999)
         d:MouseUp()
@@ -193,6 +203,11 @@ fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
 fn dragger_restores_joints_on_release() {
     expect(
         r#"
+        local floor = Instance.new("Part")
+        floor.Size = Vector3.new(200, 2, 200)
+        floor.Anchored = true
+        floor.CFrame = CFrame.new(0, -1, 0)
+        floor.Parent = workspace
         local d = Instance.new("Dragger")
         local a = Instance.new("Part")
         a.Size = Vector3.new(2, 2, 2)
@@ -225,6 +240,122 @@ fn dragger_restores_joints_on_release() {
             "released true",
             "held again false",
             "released again true",
+        ],
+    );
+}
+
+const DRAG: &str = r#"
+    local V = Vector3.new
+    local function block(size, position)
+        local part = Instance.new("Part")
+        part.Anchored = true
+        part.Size = size
+        part.CFrame = CFrame.new(position)
+        part.Parent = workspace
+        return part
+    end
+    block(V(80, 2, 80), V(0, 999, 0))
+    local part = block(V(2, 2, 2), V(0, 1001, 0))
+    local dragger = Instance.new("Dragger")
+    local function pose(object)
+        local x, y, z = (object or part).CFrame:ToOrientation()
+        local p, r = (object or part).Position, V(x, y, z) * 180 / math.pi
+        local function show(v, places)
+            local scale = 10 ^ places
+            local out = {}
+            for i, n in { v.X, v.Y, v.Z } do
+                out[i] = tostring(math.round(n * scale) / scale + 0)
+            end
+            return table.concat(out, ",")
+        end
+        return show(p, 2) .. " " .. show(r, 0)
+    end
+    local function down(x, z)
+        return Ray.new(V(x, 1030, z), V(0, -100, 0))
+    end
+    local function move(label, ray)
+        dragger:MouseMove(ray)
+        print(label, pose())
+    end
+"#;
+
+#[test]
+fn dragged_parts_follow_the_ray_at_the_height_they_rest() {
+    let source = format!(
+        "{DRAG}{}",
+        r#"
+        dragger:MouseDown(part, V(0, 0, 0), { part })
+        move("threshold", Ray.new(V(0.2, 1030, 0), V(0, -100, 0)))
+        move("fraction", down(12.3, 6.7))
+        move("unit direction", Ray.new(V(5, 1030, 5), V(0, -1, 0)))
+        move("slanted", Ray.new(V(-20, 1020, 0), V(100, -100, 0)))
+        block(V(4, 6, 4), V(20, 1003, 0))
+        move("onto wall", down(20, 0))
+        move("beside wall", down(17.5, 0))
+        move("off floor", down(60, 0))
+        dragger:MouseUp()
+        print("after up", select(2, pcall(function() dragger:MouseMove(down(0, 0)) end)))
+        "#
+    );
+    expect(
+        &source,
+        1,
+        &[
+            "threshold 0,1001,0 0,0,0",
+            "fraction 12,1001,7 0,0,0",
+            "unit direction 5,1001,5 0,0,0",
+            "slanted -1,1001,0 0,0,0",
+            "onto wall 20,1007,0 0,0,0",
+            "beside wall 18,1007,0 0,0,0",
+            "off floor 0,1001,0 0,0,0",
+            "after up Call to LuaDragger::mouseMove after mouseUp",
+        ],
+    );
+}
+
+#[test]
+fn single_parts_turn_in_the_surface_frame_and_groups_about_their_center() {
+    let source = format!(
+        "{DRAG}{}",
+        r#"
+        local function turn(label, axis)
+            dragger:AxisRotate(axis)
+            print(label, pose())
+        end
+        dragger:MouseDown(part, V(0, 0, 0), { part })
+        move("moved", down(-1, 0))
+        turn("default")
+        turn("y", Enum.Axis.Y)
+        turn("z", Enum.Axis.Z)
+        move("turned", down(8, -8))
+        dragger:MouseUp()
+        part.CFrame = CFrame.new(0, 1001, 0)
+        block(V(4, 6, 4), V(20, 1003, 0))
+        local second = block(V(2, 2, 2), V(4, 1001, 0))
+        dragger:MouseDown(part, V(0, 0, 0), { part, second })
+        move("group", down(-10, 10))
+        print("second", pose(second))
+        turn("group turn", Enum.Axis.Y)
+        print("second", pose(second))
+        move("group wall", down(20, 0))
+        print("second", pose(second))
+        "#
+    );
+    expect(
+        &source,
+        1,
+        &[
+            "moved -1,1001,0 0,0,0",
+            "default -1,1001,0 -90,0,0",
+            "y -1,1001,0 0,-90,90",
+            "z -1,1001,0 0,0,90",
+            "turned 8,1001,-8 0,0,90",
+            "group -10,1001,10 0,0,0",
+            "second -6,1001,10 0,0,0",
+            "group turn -8,1001,12 0,90,0",
+            "second -8,1001,8 0,90,0",
+            "group wall 20,1007,0 0,90,0",
+            "second 20,1007,-4 0,90,0",
         ],
     );
 }

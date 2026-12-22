@@ -1,7 +1,7 @@
 use mlua::Lua;
 use rook_dom::{DomError, InstanceId};
 
-use crate::api::instance::{Member, find_member};
+use crate::api::instance::{Member, check_property_capability, find_member};
 use crate::api::methods::{RawMethod, mutate, ret_instance, ret_instances};
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::Args;
@@ -61,9 +61,25 @@ pub(super) fn is_a(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
 pub(super) fn property_changed_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let (member, _) = find_member(lua, this, &name, false);
-    if !matches!(member, Some(Member::Property(_))) {
-        return Err(ScriptError(format!("{name} is not a valid property name.")));
+    if let Some(Member::Untyped {
+        read_only: true, ..
+    }) = member
+        && let Some(fixed) = rook_reflection::UNTYPED_PROPERTIES
+            .iter()
+            .find(|p| p.read_only && p.name == name)
+    {
+        return Outcome::ret(
+            lua,
+            LSignal {
+                instance: this,
+                kind: SignalKind::Event(fixed.name),
+            },
+        );
     }
+    let Some(Member::Property(property)) = member else {
+        return Err(ScriptError(format!("{name} is not a valid property name.")));
+    };
+    check_property_capability(lua, &name, property, false)?;
     let pid = with_world(lua, |w| {
         crate::api::properties::stored_property(w, this, &name)
     })

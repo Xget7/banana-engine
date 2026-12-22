@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use mlua::{Function, Lua, Thread, Value as LuaValue};
 use rbx_types::VariantType;
@@ -49,6 +49,14 @@ impl FetchStatus {
 struct Pending {
     preload: Option<u64>,
     text: String,
+    load: Load,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Load {
+    Checked,
+    Sound,
+    Unreported,
 }
 
 #[derive(Debug, Default)]
@@ -65,6 +73,7 @@ pub struct ContentRequests {
     statuses: FxHashMap<String, FetchStatus>,
     /// Requests for each content string that haven't been delivered yet.
     fetching: FxHashMap<String, usize>,
+    failed: FxHashSet<String>,
     /// Encryption keys by asset id (`RegisterEncryptedAsset`).
     pub(crate) encrypted: BTreeMap<String, String>,
     /// The fallback key (`RegisterDefaultEncryptionKey`).
@@ -115,9 +124,7 @@ impl ContentRequests {
                 self.fetching.remove(text);
             }
         }
-        if self.fetching.contains_key(text)
-            || self.statuses.get(text) != Some(&FetchStatus::Loading)
-        {
+        if self.fetching.contains_key(text) {
             return None;
         }
         let status = if ok {
@@ -125,8 +132,19 @@ impl ContentRequests {
         } else {
             FetchStatus::Failure
         };
-        self.statuses.insert(text.to_owned(), status);
-        Some(status)
+        (self.statuses.insert(text.to_owned(), status) != Some(status)).then_some(status)
+    }
+
+    fn outcome(&mut self, text: &str, load: Load, loaded: bool) -> bool {
+        if load == Load::Sound {
+            return !self.failed.contains(text);
+        }
+        if loaded {
+            self.failed.remove(text);
+        } else {
+            self.failed.insert(text.to_owned());
+        }
+        loaded
     }
 
     pub(crate) fn preload(&mut self, text: String) -> Option<FetchStatus> {
@@ -140,6 +158,7 @@ impl ContentRequests {
                     Pending {
                         preload: None,
                         text,
+                        load: Load::Checked,
                     },
                 );
             }
@@ -182,14 +201,15 @@ fn wants(w: &World, id: InstanceId, property: &str) -> Want {
     Want::for_property(property, mesh_owner)
 }
 
-/// The non-empty content strings of an instance and its descendants, with
-/// what each must load as.
 fn instance_content(w: &World, root: InstanceId, out: &mut Vec<(String, Want)>) {
     let db = database();
     for id in std::iter::once(root).chain(w.dom.descendants(root)) {
         let Some(class) = w.dom.get(id).map(|i| i.class) else {
             continue;
         };
+        if w.dom.is_a(id, "AudioPlayer") {
+            continue;
+        }
         for &pid in &db.class(class).all_properties {
             let p = db.property(pid);
             let is_content = matches!(
@@ -239,10 +259,7 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
                 }
             }
             LuaValue::UserData(ud) => {
-                let Ok(id) = ud
-                    .borrow::<crate::api::instance::LuaInstance>()
-                    .map(|i| i.0)
-                else {
+                let Some(id) = crate::api::instance::instance_id(&ud) else {
                     return Err(ScriptError(format!(
                         "Unable to cast {} to ContentId",
                         type_name(&LuaValue::UserData(ud))
@@ -266,34 +283,38 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let thread = lua.current_thread();
     let mut changes: Vec<(String, FetchStatus)> = Vec::new();
     with_world(lua, |w| {
-        // A server loads sounds only (observed): any other entry stays
-        // unstarted, and the thread suspended.
         let is_client = w.is_client;
-        let loads = |want: Want| is_client || matches!(want, Want::Audio);
-        if !entries.iter().any(|&(_, _, want)| loads(want)) {
-            return;
-        }
+        let answers = |want: Want| is_client || matches!(want, Want::Audio | Want::Mesh);
         let c = &mut w.content;
-        let preload = c.id();
-        c.preloads.insert(
-            preload,
-            Preload {
-                thread,
-                callback,
-                remaining: entries.len(),
-            },
-        );
+        let preload = entries.iter().any(|&(_, _, want)| answers(want)).then(|| {
+            let preload = c.id();
+            c.preloads.insert(
+                preload,
+                Preload {
+                    thread,
+                    callback,
+                    remaining: entries.len(),
+                },
+            );
+            preload
+        });
         for (text, as_string, want) in entries {
-            if !loads(want) {
+            let answers = answers(want);
+            if !answers && !as_string {
                 continue;
             }
-            if let Some(status) = c.started(&text) {
+            if answers && let Some(status) = c.started(&text) {
                 changes.push((text.clone(), status));
             }
             let request = c.id();
             // Strings load only `rbxasset://` files (as images).
             let target =
                 ContentRef::parse(&text).filter(|r| !as_string || matches!(r, ContentRef::File(_)));
+            let load = match (&target, want) {
+                _ if !answers => Load::Unreported,
+                (Some(ContentRef::File(_)), Want::Audio) => Load::Sound,
+                _ => Load::Checked,
+            };
             match target {
                 Some(r) => c.outbox.push((request, r, want)),
                 None => c.answered.push((request, false)),
@@ -301,8 +322,9 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             c.pending.insert(
                 request,
                 Pending {
-                    preload: Some(preload),
+                    preload,
                     text,
+                    load,
                 },
             );
         }
@@ -323,7 +345,15 @@ pub(crate) fn deliver(lua: &Lua, results: &[(u64, bool)]) {
     for &(request, ok) in results {
         let found = with_world(lua, |w| {
             let c = &mut w.content;
-            let Pending { preload, text } = c.pending.remove(&request)?;
+            let Pending {
+                preload,
+                text,
+                load,
+            } = c.pending.remove(&request)?;
+            let ok = c.outcome(&text, load, ok);
+            if load == Load::Unreported {
+                return None;
+            }
             let changed = c.finished(&text, ok);
             let (callback, done) = match preload {
                 Some(preload) => {
@@ -338,9 +368,9 @@ pub(crate) fn deliver(lua: &Lua, results: &[(u64, bool)]) {
                 }
                 None => (None, None),
             };
-            Some((callback, text, done, changed))
+            Some((callback, text, done, changed, ok))
         });
-        let Some((callback, text, done, changed)) = found else {
+        let Some((callback, text, done, changed, ok)) = found else {
             continue;
         };
         if let Some(status) = changed {

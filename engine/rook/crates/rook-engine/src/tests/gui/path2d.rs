@@ -203,3 +203,100 @@ fn path2d_samples_and_bounds_match_studio() {
         ]
     );
 }
+
+const PATH_BOUNDS: &str = r#"
+    local function host()
+        if game:GetService("RunService"):IsServer() then
+            return game:GetService("StarterGui")
+        end
+        return game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+    end
+    local Point, at = Path2DControlPoint.new, UDim2.fromOffset
+    local screen = Instance.new("ScreenGui")
+    screen.Parent = host()
+    local frame = Instance.new("Frame")
+    frame.Position = at(100, 50)
+    frame.Size = at(400, 200)
+    frame.Parent = screen
+    local path = Instance.new("Path2D")
+    path.Parent = frame
+    task.wait(0.1)
+    local function report(label)
+        local r = path:GetBoundingRect()
+        local function n(v)
+            return tostring(math.round(v * 1000) / 1000)
+        end
+        print(label, n(r.Min.X) .. "," .. n(r.Min.Y), n(r.Max.X) .. "," .. n(r.Max.Y))
+    end
+    path:SetControlPoints({ Point(at(20, 30)), Point(at(320, 130)) })
+    for _, thickness in { 1, 4, 10, 0 } do
+        path.Thickness = thickness
+        report("line " .. thickness)
+    end
+    path.Thickness = 4
+    path:SetControlPoints({
+        Point(at(20, 30), at(0, 0), at(100, 120)),
+        Point(at(320, 130), at(-100, -160), at(0, 0)),
+    })
+    report("curve")
+    frame.Position = at(0, 0)
+    report("moved")
+    task.wait(0.1)
+    report("laid out")
+    frame.Position = at(100, 50)
+    frame.Rotation = 90
+    task.wait(0.1)
+    report("turned")
+    frame.Rotation = 0
+    task.wait(0.1)
+    path.Visible = false
+    report("hidden")
+"#;
+
+#[test]
+fn path2d_bounds_use_the_last_layout_and_only_clients_add_the_top_bar() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(&server, "ServerScriptService", "Bounds", PATH_BOUNDS);
+    let starter = service(&server, "StarterPlayer");
+    let scripts = add_under(
+        &server,
+        starter,
+        "StarterPlayerScripts",
+        "StarterPlayerScripts",
+        "",
+    );
+    add_under(&server, scripts, "LocalScript", "Bounds", PATH_BOUNDS);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Curve", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "line 1 119,137 421,239",
+            "line 4 117.5,135.5 422.5,240.5",
+            "line 10 114.5,132.5 425.5,243.5",
+            "line 0 120,138 420,238",
+            "curve 117.5,135.5 422.5,240.5",
+            "moved 117.5,135.5 422.5,240.5",
+            "laid out 17.5,85.5 322.5,190.5",
+            "turned 267.5,25.5 372.5,330.5",
+            "hidden 117.5,135.5 422.5,240.5",
+        ]
+    );
+    assert_eq!(
+        lines(session.server()),
+        [
+            "line 1 119,79 421,181",
+            "line 4 117.5,77.5 422.5,182.5",
+            "line 10 114.5,74.5 425.5,185.5",
+            "line 0 120,80 420,180",
+            "curve 117.5,77.5 422.5,182.5",
+            "moved 117.5,77.5 422.5,182.5",
+            "laid out 17.5,27.5 322.5,132.5",
+            "turned 267.5,-32.5 372.5,272.5",
+            "hidden 117.5,77.5 422.5,182.5",
+        ]
+    );
+}

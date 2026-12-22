@@ -243,13 +243,13 @@ fn path2d_curve_queries_scale_with_parent_and_close() {
             "linear length 200 200,0",
             "linear arc 0.5,0,0,0 200,0",
             "linear rect -1,-1,201,1",
-            "thick rect 220 20",
-            "clamped high 100 400 200",
+            "thick rect 211 11",
+            "clamped high 100 301 101",
             "clamped low 0 200 0",
             "closed two 200 2",
             "resized 400 0.5,0,0,0 0,0,400,0",
             "hidden false 400 0.5,0,0,0",
-            "open 400 0.75,0,0,0 0.75,0,0.5,0 0,200",
+            "open 400 0.75,0,0,0 0.75,0,0.5,0 0,100",
             "closed 716.23 -1,-1,301,101",
             "arch 0,300 150,0 0,-300",
             "arch arc 0.13,0,0.75,0 0.13,0,0.75,0 150,0",
@@ -362,8 +362,8 @@ fn path2d_length_matches_dense_polyline() {
         check("closed")
         p.Closed = false
         p:SetControlPoints({
-            point(offset(50, 30), UDim2.new(), UDim2.new(-0.2, 0, -0.2, 0)),
-            point(offset(380, 220)),
+            point(offset(0, 0), offset(0, 0), offset(100, 100)),
+            point(offset(200, 0), offset(-100, 100), offset(0, 0)),
         })
         local pts, cum, total = {}, {}, 0
         for i = 0, samples do
@@ -453,6 +453,109 @@ fn one_handle_sections_use_quadratic_curves() {
             "in pos 50,-25 100,-100 100,100",
             "cubic pos 50,45 90,180 90,-180",
             "line pos 50,0 100,0",
+        ],
+    );
+}
+
+#[test]
+fn arc_length_steps_run_through_folds_and_cusps_like_studio() {
+    expect(
+        r#"
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.fromOffset(400, 200)
+        local path = Instance.new("Path2D")
+        path.Parent = frame
+        local Point, at = Path2DControlPoint.new, UDim2.fromOffset
+        local function xy(value, x, y)
+            return string.format("%.1f,%.1f", value.X.Scale * x, value.Y.Scale * y)
+        end
+        local function samples(label, points)
+            path:SetControlPoints(points)
+            print(label, string.format("%.2f", path:GetLength()))
+            for _, t in { 0.1, 0.25, 0.5, 0.75, 0.9, 1 } do
+                local tangent = path:GetTangentOnCurveArcLength(t)
+                print(t, xy(path:GetPositionOnCurveArcLength(t), 400, 200),
+                    string.format("%.0f,%.0f", tangent.X, tangent.Y))
+            end
+        end
+        samples("near-cusp", { Point(at(50, 100), at(0, 0), at(300, 1)), Point(at(150, 100)) })
+        samples("cusp", {
+            Point(at(50, 100), at(0, 0), at(200, 100)),
+            Point(at(250, 100), at(-200, 100), at(0, 0)),
+        })
+        samples("fold", { Point(at(50, 100), at(0, 0), at(300, 0)), Point(at(150, 100)) })
+        "#,
+        0,
+        &[
+            "near-cusp 260.00",
+            "0.1 76.0,100.1 555,2",
+            "0.25 115.0,100.2 480,2",
+            "0.5 180.0,100.4 316,1",
+            "0.75 203.0,100.3 -233,-1",
+            "0.9 177.2,100.1 -325,-2",
+            "1 149.5,100.0 -401,-2",
+            "cusp 254.51",
+            "0.1 72.6,111.8 506,275",
+            "0.25 105.4,131.2 350,229",
+            "0.5 150.0,175.0 0,8",
+            "0.75 200.5,127.5 380,-239",
+            "0.9 228.1,111.4 509,-276",
+            "1 599.8,-29.4 1635,-495",
+            "fold 250.00",
+            "0.1 75.0,100.0 557,0",
+            "0.25 112.5,100.0 485,0",
+            "0.5 175.0,100.0 332,0",
+            "0.75 219.9,100.0 -142,0",
+            "0.9 185.8,100.0 -297,0",
+            "1 29.9,100.0 -633,0",
+        ],
+    );
+}
+
+#[test]
+fn tangents_belong_to_their_own_section() {
+    expect(
+        r#"
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.fromOffset(400, 200)
+        local path = Instance.new("Path2D")
+        path.Parent = frame
+        local Point, at = Path2DControlPoint.new, UDim2.fromOffset
+        local function samples(label, points)
+            path:SetControlPoints(points)
+            for _, t in { 0.1, 0.25, 0.5, 0.75, 0.9, 1 } do
+                local u, v = path:GetTangentOnCurve(t), path:GetTangentOnCurveArcLength(t)
+                print(label, t, string.format("%.0f,%.0f %.0f,%.0f", u.X, u.Y, v.X, v.Y))
+            end
+        end
+        samples("three", {
+            Point(at(20, 20), at(0, 0), at(60, 120)),
+            Point(at(200, 60), at(-80, -40), at(80, 40)),
+            Point(at(380, 180), at(-20, -140), at(0, 0)),
+        })
+        samples("corner", { Point(at(20, 20)), Point(at(120, 20)), Point(at(120, 170)) })
+        samples("repeated", { Point(at(20, 20)), Point(at(20, 20)), Point(at(120, 20)) })
+        "#,
+        0,
+        &[
+            "three 0.1 163,120 167,179",
+            "three 0.25 165,-60 167,-65",
+            "three 0.5 240,120 239,87",
+            "three 0.75 195,45 181,71",
+            "three 0.9 125,216 103,283",
+            "three 1 60,420 60,420",
+            "corner 0.1 100,0 100,0",
+            "corner 0.25 100,0 100,0",
+            "corner 0.5 0,150 0,150",
+            "corner 0.75 0,150 0,150",
+            "corner 0.9 0,150 0,150",
+            "corner 1 0,150 0,150",
+            "repeated 0.1 0,0 100,0",
+            "repeated 0.25 0,0 100,0",
+            "repeated 0.5 100,0 100,0",
+            "repeated 0.75 100,0 100,0",
+            "repeated 0.9 100,0 100,0",
+            "repeated 1 100,0 100,0",
         ],
     );
 }

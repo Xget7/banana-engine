@@ -7,6 +7,7 @@ const JUMPS: &str = include_str!("jumps.luau");
 const GAPS: &str = include_str!("gaps.luau");
 const TAKEOFFS: &str = include_str!("takeoffs.luau");
 const STRIPS: &str = include_str!("strips.luau");
+const ROUTES: &str = include_str!("routes.luau");
 
 const FRAMES: usize = 30;
 
@@ -411,4 +412,149 @@ fn equal_routes_leave_a_binary_heap_in_link_order() {
         TAKEOFFS,
         &["gap-roof50", "gap-roof56", "post1", "post2", "post4"],
     );
+}
+
+#[test]
+fn covers_shut_hops_only_from_the_first_cell_of_the_gap() {
+    replay_from(
+        ROUTES,
+        &[
+            "shelter-platform-h8",
+            "shelter-platform-h12",
+            "shelter-platform-h16",
+            "shelter-first-h12",
+            "shelter-first-h16",
+            "shelter-second-h12",
+            "shelter-second-h16",
+            "shelter-middle-h8",
+            "shelter-middle-h12",
+            "shelter-middle-h16",
+            "shelter-far-h8",
+            "shelter-far-h12",
+            "shelter-far-h16",
+        ],
+    );
+}
+
+const REFRESH: &str = r#"
+local service = game:GetService("PathfindingService")
+local function island(x)
+    local part = Instance.new("Part")
+    part.Anchored = true
+    part.Size = Vector3.new(20, 1, 30)
+    part.CFrame = CFrame.new(x, 99.5, 32)
+    part.Parent = workspace
+    return part
+end
+local function edge(part, x)
+    part.CFrame = CFrame.new(x - 10, 99.5, 32)
+end
+local function landing(name)
+    local path = service:CreatePath({ AgentRadius = 2, AgentHeight = 5, WaypointSpacing = math.huge })
+    path:ComputeAsync(Vector3.new(-150, 100, 32), Vector3.new(-175, 100, 32))
+    print(name, path:GetWaypoints()[3].Position.X)
+end
+island(-152.5)
+local late = Instance.new("Part")
+late.Anchored = true
+late.Size = Vector3.new(20, 1, 30)
+late.Parent = workspace
+edge(late, -168.875)
+landing("late-start")
+edge(late, -169)
+landing("late-nudge")
+late:Destroy()
+local back = island(-178.875)
+landing("reenter-start")
+edge(back, -168.9)
+landing("reenter-moved")
+back.Parent = nil
+task.wait()
+back.Parent = workspace
+task.wait()
+landing("reenter-back")
+edge(back, -169)
+landing("reenter-nudge")
+"#;
+
+#[test]
+fn a_part_that_joins_the_workspace_has_its_first_move_ahead() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source("Workspace.Script", REFRESH, None).unwrap();
+    for _ in 0..FRAMES {
+        rt.world_mut().scheduler.begin_frame();
+        rt.resume_due(Queue::Legacy);
+        rt.resume_due(Queue::Task);
+    }
+    let log: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(
+        log,
+        [
+            "late-start -169",
+            "late-nudge -170",
+            "reenter-start -169",
+            "reenter-moved -169",
+            "reenter-back -169",
+            "reenter-nudge -170",
+        ],
+    );
+}
+
+#[test]
+fn mounts_need_open_headroom_over_the_landing() {
+    replay_from(
+        ROUTES,
+        &[
+            "slab3", "slab4", "slab5", "slab6", "channel3", "channel4", "channel5", "channel6",
+        ],
+    );
+}
+
+#[test]
+fn a_two_stud_step_on_a_tile_seam_is_walked_both_ways() {
+    replay_from(
+        ROUTES,
+        &[
+            "seam-plateau",
+            "seam-step2-low",
+            "seam-step4-low",
+            "seam-step8-low",
+            "seam-step2-high",
+            "seam-step4-high",
+            "seam-step8-high",
+        ],
+    );
+}
+
+const BLANK: &str = r#"
+local function box(y, sx, sy, sz, collides)
+    local part = Instance.new("Part")
+    part.Anchored = true
+    part.CanCollide = collides
+    part.Size = Vector3.new(sx, sy, sz)
+    part.CFrame = CFrame.new(400, y, 400)
+    part.Parent = workspace
+    return part
+end
+box(299, 80, 2, 60, true)
+local modifier = Instance.new("PathfindingModifier")
+modifier.Parent = box(303, 10, 8, 30, false)
+local service = game:GetService("PathfindingService")
+local path = service:CreatePath({ AgentCanJump = false, WaypointSpacing = 8 })
+path:ComputeAsync(Vector3.new(375, 300, 400.5), Vector3.new(425, 300, 400.5))
+local waypoints = path:GetWaypoints()
+print(waypoints[1].Label, waypoints[4].Position.X, "'" .. waypoints[4].Label .. "'")
+"#;
+
+#[test]
+fn a_region_without_a_label_marks_its_waypoints_blank() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source("Workspace.Script", BLANK, None).unwrap();
+    for _ in 0..FRAMES {
+        rt.world_mut().scheduler.begin_frame();
+        rt.resume_due(Queue::Legacy);
+        rt.resume_due(Queue::Task);
+    }
+    let log: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(log, ["Plastic 399 ''"]);
 }

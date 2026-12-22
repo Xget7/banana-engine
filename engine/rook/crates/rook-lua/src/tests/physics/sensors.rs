@@ -243,3 +243,22 @@ fn fluid_force_sensor_evaluate_async_scales_with_workspace_air_density() {
         &["density true true"],
     );
 }
+
+#[test]
+fn a_fluid_sensor_moved_off_its_part_keeps_its_outputs() {
+    expect_with_fluid_forces(
+        r#"
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.Parent = workspace
+        local sensor = Instance.new("FluidForceSensor", p)
+        p.AssemblyLinearVelocity = Vector3.new(10, 0, 0)
+        local force = sensor.Force
+        sensor.Parent = workspace
+        print(force.X < 0, sensor.Force == force)
+        sensor:Sense()
+        print(sensor.Force == force)
+        "#,
+        &["true true", "true"],
+    );
+}

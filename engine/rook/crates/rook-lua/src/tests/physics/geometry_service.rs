@@ -1779,7 +1779,7 @@ fn sweep_part_async_rejects_bad_input_and_unsupported_geometry() {
             "ball false GeometryService:SweepPartAsync does not support curved Ball geometry offline yet",
             "cylinder false GeometryService:SweepPartAsync does not support curved Cylinder geometry offline yet",
             "destroyed-part false Parameter 1 is not an available BasePart in SweepPartAsync.",
-            "zero-size false GeometryService:SweepPartAsync requires finite positive part sizes",
+            "zero-size false GeometryService:SweepPartAsync produced no measurable convex hull volume",
             "unchanged true true true",
         ],
     );

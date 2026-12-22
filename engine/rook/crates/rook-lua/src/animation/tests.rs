@@ -2,7 +2,7 @@ use rook_dom::{Dom, InstanceId};
 use rook_types::{CFrame, Value};
 
 use super::blend::{Contribution, blend};
-use super::clip::Clip;
+use super::clip::{Clip, Turned};
 use super::easing::{Direction, Style, ease};
 use super::track::{Event, ParameterKey, Track};
 use super::*;
@@ -97,7 +97,7 @@ fn keyframes_out_of_order_are_ordered_by_time() {
     keyframe(&mut dom, s, "Keyframe", 0.0, 0.0, "Linear");
     let clip = Clip::read(&dom, s);
     assert_eq!(clip.length, 2.0);
-    assert_eq!(x(clip.curves[0].sample(1.0)), 10.0);
+    assert_eq!(clip.curves[0].sample(1.0).position.x, 10.0);
 }
 
 #[test]
@@ -107,9 +107,9 @@ fn a_curve_holds_its_first_and_last_poses_outside_them() {
     keyframe(&mut dom, s, "Keyframe", 0.5, 4.0, "Linear");
     keyframe(&mut dom, s, "Keyframe", 1.0, 8.0, "Linear");
     let curve = &Clip::read(&dom, s).curves[0];
-    assert_eq!(x(curve.sample(0.0)), 4.0);
-    assert_eq!(x(curve.sample(5.0)), 8.0);
-    assert_eq!(x(curve.sample(0.75)), 6.0);
+    assert_eq!(curve.sample(0.0).position.x, 4.0);
+    assert_eq!(curve.sample(5.0).position.x, 8.0);
+    assert_eq!(curve.sample(0.75).position.x, 6.0);
 }
 
 #[test]
@@ -119,8 +119,8 @@ fn constant_easing_holds_the_pose_until_the_next() {
     keyframe(&mut dom, s, "Keyframe", 0.0, 0.0, "Constant");
     keyframe(&mut dom, s, "Keyframe", 1.0, 10.0, "Linear");
     let curve = &Clip::read(&dom, s).curves[0];
-    assert_eq!(x(curve.sample(0.99)), 0.0);
-    assert_eq!(x(curve.sample(1.0)), 10.0);
+    assert_eq!(curve.sample(0.99).position.x, 0.0);
+    assert_eq!(curve.sample(1.0).position.x, 10.0);
 }
 
 #[test]
@@ -290,7 +290,7 @@ fn c(priority: u32, weight: f64, x: f32) -> Contribution {
     Contribution {
         priority,
         weight,
-        pose: at(x),
+        pose: Turned::packed(at(x)),
     }
 }
 
@@ -333,16 +333,16 @@ fn rotations_blend_halfway() {
         Contribution {
             priority: IDLE,
             weight: 0.5,
-            pose: quarter,
+            pose: Turned::packed(quarter),
         },
         Contribution {
             priority: IDLE,
             weight: 0.5,
-            pose: CFrame::IDENTITY,
+            pose: Turned::REST,
         },
     ]);
     let eighth = CFrame::angles(0.0, std::f32::consts::FRAC_PI_4, 0.0);
-    assert!(out.fuzzy_eq(&eighth, 1e-5), "{out:?}");
+    assert!(out.fuzzy_eq(&eighth, 1e-4), "{out:?}");
 }
 
 /// A model with a HumanoidRootPart and a LowerTorso joined by a Motor6D,

@@ -106,14 +106,24 @@ pub(super) fn degrees(v: (f32, f32, f32)) -> Vector3 {
     Vector3::new(d(v.0), d(v.1), d(v.2))
 }
 
+pub(super) fn radians(degrees: f32) -> f32 {
+    degrees * std::f32::consts::PI / 180.0
+}
+
 /// `Orientation`: degrees, applied in Y, X, Z order (Confirmed: creator-docs
 /// BasePart.Orientation).
 pub(super) fn orientation(c: &CFrame) -> Vector3 {
+    if c.components()[8].is_nan() {
+        return Vector3::new(-90.0, f32::NAN, 0.0);
+    }
     degrees(c.to_orientation())
 }
 
 /// `Rotation`: degrees, the XYZ Euler angles (Confirmed: creator-docs
 /// BasePart.Rotation).
 pub(super) fn rotation(c: &CFrame) -> Vector3 {
+    if c.components()[5].is_nan() {
+        return Vector3::new(f32::NAN, 90.0, 0.0);
+    }
     degrees(c.to_euler_angles_xyz())
 }

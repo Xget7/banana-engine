@@ -477,7 +477,7 @@ fn workspace_authority_mode_automatic_reads_on_server_and_client(is_client: bool
         [
             "read EnumItem Enum.AuthorityMode.Automatic true",
             "index true",
-            "write false The current thread cannot write 'AuthorityMode' (lacking capability RobloxScript)",
+            "write false The current thread cannot write 'AuthorityMode' (lacking capability PluginOrOpenCloud)",
             "kept true",
             "control write false The current thread cannot write 'PlayerScriptsUseInputActionSystem' (lacking capability RobloxScript)",
             "control read false The current thread cannot read 'PlayerScriptsUseInputActionSystem' (lacking capability RobloxScript)",
@@ -524,7 +524,7 @@ fn workspace_authority_mode_reads_stored_value_and_keeps_it_after_denied_write()
         lines(&rt),
         [
             "stored Enum.AuthorityMode.Server true true",
-            "write false The current thread cannot write 'AuthorityMode' (lacking capability RobloxScript)",
+            "write false The current thread cannot write 'AuthorityMode' (lacking capability PluginOrOpenCloud)",
             "still true",
         ]
     );

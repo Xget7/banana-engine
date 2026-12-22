@@ -200,7 +200,7 @@ impl Physics {
         profiling::scope!("Physics::add");
         let root = asm.root();
         let root_cf = match dom.property(root, props.cframe) {
-            Some(Value::CFrame(cf)) => cf,
+            Some(Value::CFrame(cf)) => cf.written(),
             _ => CFrame::IDENTITY,
         };
         if Self::is_static(dom, props, &asm) {
@@ -346,6 +346,11 @@ impl Physics {
         self.read_can_touch(dom, props, part);
         let material = materials::of_part(dom, part);
         let (solver, collision) = self.interaction_groups(dom, part);
+        let held = if offset.is_finite() {
+            offset
+        } else {
+            CFrame::IDENTITY
+        };
         let collider = ColliderBuilder::new(shape);
         let collider = match self.collider_mass(dom, part, is_root) {
             ColliderMassProps::MassProperties(m) => collider.mass_properties(*m),
@@ -361,7 +366,8 @@ impl Physics {
             .collision_groups(collision)
             // Non-colliding parts still fall; they just don't push anything.
             .sensor(!can_collide)
-            .position(pose_of(&offset) * shape_pose);
+            .position(pose_of(&held) * shape_pose)
+            .enabled(offset.is_finite());
         // A server's Touched fires for a client's character against
         // anchored parts and other characters (observed in Studio 0.744).
         let collider = if kinematic && self.serves() {
@@ -539,7 +545,10 @@ impl Physics {
             if let Some((collider, shape_pose)) = c
                 && let Some(col) = self.world.colliders.get_mut(*collider)
             {
-                col.set_position_wrt_parent(pose_of(&m.offset) * *shape_pose);
+                col.set_enabled(m.offset.is_finite());
+                if m.offset.is_finite() {
+                    col.set_position_wrt_parent(pose_of(&m.offset) * *shape_pose);
+                }
             }
         }
         let root = cframe_of(self.world.bodies[h].position());

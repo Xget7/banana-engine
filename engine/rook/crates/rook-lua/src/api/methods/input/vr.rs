@@ -30,10 +30,18 @@ fn touchpad_arg(lua: &Lua, a: &Args, i: usize) -> ApiResult<u32> {
     a.enum_value(lua, i, "VRTouchpad")
 }
 
+fn thumbstick() -> u32 {
+    rook_reflection::database()
+        .enum_by_name("VRTouchpadMode")
+        .and_then(|e| rook_reflection::enum_item_value(e.id, "VirtualThumbstick"))
+        .unwrap_or_default()
+}
+
 pub(super) fn get_touchpad_mode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let pad = touchpad_arg(lua, a, 0)?;
+    let unset = thumbstick();
     let mode = with_world(lua, |w| {
-        w.input.vr_touchpad_modes[pad as usize % w.input.vr_touchpad_modes.len()]
+        w.input.vr_touchpad_modes[pad as usize % w.input.vr_touchpad_modes.len()].unwrap_or(unset)
     });
     Outcome::ret(lua, enum_item(lua, "VRTouchpadMode", mode)?)
 }
@@ -41,10 +49,11 @@ pub(super) fn get_touchpad_mode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult
 pub(super) fn set_touchpad_mode(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let pad = touchpad_arg(lua, a, 0)?;
     let mode = a.enum_value(lua, 1, "VRTouchpadMode")?;
+    let unset = thumbstick();
     let changed = with_world(lua, |w| {
         let slot = &mut w.input.vr_touchpad_modes[pad as usize % w.input.vr_touchpad_modes.len()];
-        let changed = *slot != mode;
-        *slot = mode;
+        let changed = slot.unwrap_or(unset) != mode;
+        *slot = Some(mode);
         changed
     });
     if changed {
