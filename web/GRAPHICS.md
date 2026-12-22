@@ -46,7 +46,8 @@ Check its working directory before reporting a live update.
 ## Live
 
 - The installed renderer uses `draw_bg.wasm` at `c34aae31397a10f1` and `draw.js` at `ce7855545acb15d3`.
-- The installed simulation uses `browser.wasm` at `624c8facb173f35c`.
+- The installed simulation uses `browser.wasm` at `89c4ab012d189e43`, built from b9730fe.
+- `browser-before-parity/` holds the simulation it replaced, `browser.wasm` at `624c8facb173f35c`.
 - `graphics-before-blueprint/` holds the renderer it replaced, `draw_bg.wasm` at `d2b0173dc6be163b`.
 - The shared suite log for this pair is `../out/banana/recovery-suite.log`.
 - Restore all seven generated files together from `graphics-before-recovery/` for rollback.
@@ -370,3 +371,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The renderer draws work that waits for approval as a blueprint, in its own pass after the particles.
   `check.mjs` on the new renderer: walk, jump and fall fail on the BlockingUtility error in CorePackages, and `load` misses its speed on a busy machine.
   Three alternating `load` runs gave 88 to 90 percent for both renderers with the same simulation and cache.
+- Engine parity, 2026-12-22: simulation `89c4ab012d189e43` installed.
+  All 23 correct-tier checks pass with `ROBLOX_PACKAGES` set; without it the player has no controls and 11 fail on either build.
+  The timed tier was not run, because the machine was busy.
+  `checks/loading/partial.mjs` still fails on "placement during streaming", as it did on 6f0dc6a.
