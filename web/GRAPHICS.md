@@ -45,8 +45,9 @@ Check its working directory before reporting a live update.
 
 ## Live
 
-- The installed renderer uses `draw_bg.wasm` at `baa9647b4a773a80` and `draw.js` at `fb7cb0b721ab0de2`.
-- The installed simulation uses `browser.wasm` at `ec8598fde45d37c5`.
+- The installed renderer uses `draw_bg.wasm` at `c34aae31397a10f1` and `draw.js` at `ce7855545acb15d3`.
+- The installed simulation uses `browser.wasm` at `624c8facb173f35c`.
+- `draw-before-blueprint/` holds the renderer it replaced, `draw_bg.wasm` at `d2b0173dc6be163b`.
 - The shared suite log for this pair is `../out/banana/recovery-suite.log`.
 - Restore all seven generated files together from `graphics-before-recovery/` for rollback.
   That backup contains simulation `ec8598fde45d37c5` and renderer `0e8c6aa1d3ba2844`.
@@ -365,3 +366,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
 - 2026-12-21 Codex / BE-009.
   The paced walk check now retains errors from every frame in `web/play.js`.
   Two browser runs caught a mid-walk server error despite clean final frames.
+- 2026-12-22 Fable / BA-122.
+  The renderer draws work that waits for approval as a blueprint, in its own pass after the particles.
+  `check.mjs` on the new renderer: walk, jump and fall fail on the BlockingUtility error in CorePackages, and `load` misses its speed on a busy machine.
+  Three alternating `load` runs gave 88 to 90 percent for both renderers with the same simulation and cache.
