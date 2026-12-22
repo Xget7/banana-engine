@@ -400,7 +400,7 @@ pub(super) fn set_user_id_access_list(lua: &Lua, this: InstanceId, a: &Args) -> 
             let mut ids = Vec::new();
             for item in t.clone().sequence_values::<LuaValue>() {
                 match item? {
-                    LuaValue::Integer(n) => ids.push(n),
+                    LuaValue::Integer(n) => ids.push(crate::runtime::ctx::convert::whole(n)),
                     LuaValue::Number(n) if n.is_finite() => ids.push(n.round() as i64),
                     _ => {}
                 }

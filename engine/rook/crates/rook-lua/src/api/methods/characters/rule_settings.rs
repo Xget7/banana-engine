@@ -35,7 +35,7 @@ impl Setting {
         Some(match value {
             LuaValue::Boolean(b) => Self::Bool(*b),
             LuaValue::Vector(v) => Self::Vector(from_lua_vector(*v).0),
-            LuaValue::Integer(n) => Self::Id(*n),
+            LuaValue::Integer(n) => Self::Id(crate::runtime::ctx::convert::whole(*n)),
             LuaValue::Number(n) if n.fract() == 0.0 && n.abs() <= LARGEST_WHOLE_NUMBER => {
                 Self::Id(*n as i64)
             }

@@ -290,3 +290,7 @@ pub(crate) fn variant_name(vt: VariantType) -> &'static str {
         _ => "value",
     }
 }
+
+pub(crate) fn whole(n: impl Into<i64>) -> i64 {
+    n.into()
+}
