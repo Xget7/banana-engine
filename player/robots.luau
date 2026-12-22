@@ -113,7 +113,7 @@ function handlers.place(role, state, x, y, z, yaw)
     model.Parent = crew
   end
 end
-function handlers.step(role, step, attempt, x, y, z)
+function handlers.step(role, step, attempt)
   if not steps[step] then
     return
   end
@@ -134,11 +134,20 @@ function handlers.step(role, step, attempt, x, y, z)
     model.HumanoidRootPart.CFrame = crew:GetAttribute("Site") * CFrame.new(0, -40, 0)
   end
   model:SetAttribute("Attempt", attempt or 1)
-  model:SetAttribute("Center", x and Vector3.new(x, y, z))
+  model:SetAttribute("Size", nil)
+  model:SetAttribute("Center", nil)
   model:SetAttribute("Step", step)
   if fresh then
     model.Parent = crew
   end
+end
+function handlers.post(role, x, y, z, width, depth)
+  local model = crew:FindFirstChild(role)
+  if not model then
+    return
+  end
+  model:SetAttribute("Size", width and Vector3.new(width, 0, depth))
+  model:SetAttribute("Center", Vector3.new(x, y, z))
 end
 function handlers.leave(role, finish)
   local model = crew:FindFirstChild(role)

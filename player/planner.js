@@ -405,7 +405,11 @@ function planner(
     pins = 0,
     request = 0,
     picking = false,
-    selecting = false;
+    selecting = false,
+    many = false,
+    ground = false,
+    marks = '';
+  const asked = new Set();
   let previewing = false;
   function aim(...args) {
     worker.postMessage({
@@ -413,6 +417,14 @@ function planner(
       script: `game:GetService("ReplicatedStorage").CityPoint:Fire(${args.join(',')})`,
     });
   }
+  root.addEventListener('banana-marks', ({ detail }) => {
+    if (detail.join() === marks) return;
+    marks = detail.join();
+    worker.postMessage({
+      server: false,
+      script: `game:GetService("ReplicatedStorage").CityMarks:Fire(${marks})`,
+    });
+  });
   function preview() {
     const active =
       (selecting || mode > pins) &&
@@ -423,7 +435,7 @@ function planner(
       canvas.matches(':hover');
     if (active === previewing) return;
     previewing = active;
-    if (active) aim(0, selecting);
+    if (active) aim(0, selecting, ground);
     else aim(false);
   }
   for (const event of ['pointerenter', 'pointerleave']) canvas.addEventListener(event, preview);
@@ -452,8 +464,10 @@ function planner(
           ? 'Point selected'
           : 'Choose a point';
   }
-  function setSelecting(on) {
-    if (on === selecting) return;
+  function setSelecting(next) {
+    const on = !!next;
+    const several = next === 'many';
+    if (on === selecting && several === many && ground === (next === 'ground')) return;
     if (on && (!connected || !ready()))
       return interview.report('Waiting for the local game to start.');
     if (on) {
@@ -462,10 +476,13 @@ function planner(
       if (narrow.matches) opened(false);
     }
     selecting = on;
+    many = several;
+    ground = next === 'ground';
+    asked.clear();
     request++;
     picking = false;
     showSites();
-    interview.selecting(on);
+    interview.selecting(next);
   }
   root.addEventListener('banana-select', ({ detail }) => setSelecting(detail));
   function setMode(next) {
@@ -550,6 +567,8 @@ function planner(
       e.stopImmediatePropagation();
       if (interview.targeting) {
         if (next === 1) setSelecting(!selecting);
+        else if (many) setSelecting(false);
+        else interview.gather();
         return;
       }
       setMode(mode === next ? 0 : next);
@@ -573,15 +592,25 @@ function planner(
       captured = e.pointerId;
       canvas.setPointerCapture(captured);
       if (picking) return;
-      picking = true;
-      output.textContent = '';
-      showSites();
+      if (!many) {
+        picking = true;
+        output.textContent = '';
+        showSites();
+      }
       const box = canvas.getBoundingClientRect();
       const [width, height] = viewport();
       const x = ((e.clientX - box.left) * width) / box.width;
       const y = ((e.clientY - box.top) * height) / box.height;
       const id = ++request;
       aim(id, x, y);
+      if (many) {
+        asked.add(id);
+        aim(0, true);
+        setTimeout(() => {
+          if (asked.delete(id)) interview.report('Try another object.');
+        }, 5000);
+        return;
+      }
       setTimeout(() => {
         if (request === id && picking) {
           request++;
@@ -677,17 +706,35 @@ function planner(
       }
       const object = line.match(/^client Output CITY_OBJECT (\d+) (.+)$/);
       if (object) {
-        if (selecting && picking && +object[1] === request) {
+        const id = +object[1];
+        if (asked.delete(id)) interview.pick(object[2], id);
+        else if (selecting && picking && id === request) {
           setSelecting(false);
-          interview.pick(object[2]);
+          interview.pick(object[2], id);
         }
         continue;
       }
       const hit = line.match(/^client Output CITY_POINT (\d+) (.+)$/);
+      if (hit && asked.delete(+hit[1])) {
+        interview.report('Banana didn’t build this.');
+        continue;
+      }
       if (hit && selecting && picking && +hit[1] === request) {
+        const spot = hit[2].split(' ').map(Number);
+        if (ground && spot.length === 3 && spot.every(Number.isFinite)) {
+          setSelecting(false);
+          interview.place(spot, +hit[1]);
+          continue;
+        }
         picking = false;
         showSites();
-        interview.report('Banana didn’t build this.');
+        interview.report(
+          !ground
+            ? 'Banana didn’t build this.'
+            : hit[2] === 'steep'
+              ? 'This surface is too steep.'
+              : 'No surface in reach.',
+        );
         continue;
       }
       if (hit && picking && +hit[1] === request) {

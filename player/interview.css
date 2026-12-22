@@ -282,6 +282,36 @@
   width: 12px;
   height: 12px;
 }
+#planner .prompt-objects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+#planner .prompt-objects button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 200px;
+  height: 28px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-ink);
+  font: var(--type-meta);
+}
+#planner .prompt-objects span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planner .prompt-objects svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
 #planner .chat-drag:not([hidden]) {
   display: flex;
   align-items: center;
@@ -1028,7 +1058,7 @@
 }
 #planner .review-photos {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
   gap: 6px;
 }
 #planner .review-photos button {

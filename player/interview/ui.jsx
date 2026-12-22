@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
 import { carrier, crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
 import { imageTypes, pastedImages, readImage } from './runtime/images.js';
-import { aimAtObjects, moving, prompt, targetName } from './runtime/omnibox.js';
+import { aimAtObjects, markObjects, moving, prompt, targetName } from './runtime/omnibox.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, signIn, takeDraft, validCard } from './runtime.js';
@@ -651,6 +651,7 @@ function useLiveWork() {
       const review = reviews?.find((item) => item.job === job);
       return {
         center: review?.center,
+        size: review?.size,
         ...(step === 'review' && review && { goal: review.title ?? review.label }),
       };
     };
@@ -1805,7 +1806,12 @@ function Design({ card, close, change, undo, chat }) {
 const pollMs = 2000;
 function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   const [chip, setChip] = useState(null);
-  const [picked, setPicked] = useState(null);
+  const [picked, showPicked] = useState([]);
+  const held = useRef(picked);
+  function setPicked(objects) {
+    held.current = objects;
+    showPicked(objects);
+  }
   const [asking, setAsking] = useState(0);
   const [queued, setQueued] = useState([]);
   const latestTurn = useRef(null);
@@ -1830,9 +1836,10 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
 
   function clear() {
     setChip(null);
-    setPicked(null);
+    setPicked([]);
     aimAtObjects(false);
   }
+  useEffect(() => markObjects(picked.flatMap(({ mark }) => mark ?? [])), [picked]);
 
   function dismiss() {
     setQueued([]);
@@ -1845,15 +1852,23 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       if (!after.reviews.some((item) => item.job === job)) project.decide(job, 'Removed');
   }
 
-  async function send({ id = crypto.randomUUID(), message, target, using = null, images, typed }) {
+  async function send({
+    id = crypto.randomUUID(),
+    message,
+    targets = [],
+    using = null,
+    images,
+    typed,
+  }) {
     const turn = crypto.randomUUID();
     const before = project.current();
+    const at = targets.map(({ label }) => label).join(', ');
     latestTurn.current = turn;
     log({
       id: turn,
       message,
       sentAt: Date.now(),
-      target: target?.label === message ? undefined : target?.label,
+      target: at === message ? undefined : at,
       images,
       pending: true,
     });
@@ -1868,7 +1883,8 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
         id,
         message,
         chip: using,
-        target: target?.path,
+        targets: targets.flatMap(({ path }) => path ?? []),
+        spot: targets.find(({ spot }) => spot)?.spot,
         images: images?.map(({ url }) => url),
       });
       settle(result.kind, before, await project.refresh());
@@ -1878,8 +1894,9 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
         restore(message, true);
         return;
       }
-      const gone = target && error.message === 'Out of date';
-      result = { failure: gone ? 'This object changed' : error.message, gone };
+      const gone = targets.length > 0 && error.message === 'Out of date';
+      const changed = targets.length > 1 ? 'One of these objects changed' : 'This object changed';
+      result = { failure: gone ? changed : error.message, gone };
       await project.refresh();
     }
     setAsking((count) => count - 1);
@@ -1912,11 +1929,11 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     if (typed && restore(message, false, images)) {
       // Without its screen, a revision is an ordinary request again.
       setChip(gone && using === 'game-ui' ? null : using);
-      if (!gone) setPicked(target ?? null);
+      if (!gone) setPicked(targets);
     }
   }
 
-  const free = !chip && !picked;
+  const free = !chip && !picked.length;
   const pending = free ? hud?.omnibox.pendingClarification : undefined;
   const question = pending && {
     ...pending,
@@ -1927,12 +1944,28 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   };
   function answer(path) {
     const label = targetName(path);
-    return send({ id: question.id, message: label, target: { path, label } });
+    return send({ id: question.id, message: label, targets: [{ path, label }] });
   }
-  function pick(path) {
-    if (!question?.candidates) return setPicked({ path, label: targetName(path) });
-    if (question.candidates.some((item) => item.path === path)) return answer(path);
-    setIssue('Not one of these');
+  const most = hud?.omnibox.targets ?? 0;
+  function pick(path, mark, several) {
+    if (question?.candidates) {
+      if (question.candidates.some((item) => item.path === path)) return answer(path);
+      return setIssue('Not one of these');
+    }
+    const object = { path, label: targetName(path), mark };
+    if (!several) return setPicked([object]);
+    const others = held.current.filter((item) => item.path !== path);
+    if (others.length < held.current.length) return setPicked(others);
+    if (others.length === most) return setIssue(`${most} objects at most`);
+    setPicked([...others, object]);
+  }
+  function point() {
+    aimAtObjects(hud?.omnibox.spots && !question?.candidates ? 'ground' : true);
+  }
+  function gather() {
+    if (chip === 'game-ui') clear();
+    setPicked(held.current.filter(({ path }) => path));
+    aimAtObjects('many');
   }
   async function stop() {
     try {
@@ -1956,21 +1989,24 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     dismiss,
     answer,
     pick,
+    place: (spot, mark) => setPicked([{ spot, label: 'Ground', mark }]),
+    point,
+    gather: most < 2 || question?.candidates ? undefined : gather,
     stop,
     submit: (message, images) =>
-      send({ message, target: picked, using: chip, images, typed: true }),
+      send({ message, targets: picked, using: chip, images, typed: true }),
     choose: (message) => send({ message }),
   };
 }
 
-function AddMenu({ point, suggest, attach }) {
+function AddMenu({ point, gather, suggest, attach }) {
   const menu = useRef(null);
   useLayoutEffect(() => {
     menu.current.querySelector('button:enabled')?.focus({ preventScroll: true });
   }, []);
   const rows = [
     ['point', 'Point and Prompt', 'Click a spot and prompt there', point],
-    ['layers', 'Many', 'One note on several spots'],
+    ['layers', 'Many', 'One note on several spots', gather],
     ['bulb', 'Suggestions', 'Ideas for what to add next', suggest],
     ['image', 'Attach images', 'Or paste them into your message', attach],
   ];
@@ -2060,8 +2096,10 @@ function Composer({
     : omni
       ? question
         ? 'Your answer'
-        : omnibox.picked
-          ? 'What should change?'
+        : omnibox.picked.length
+          ? omnibox.picked[0].spot
+            ? 'What goes here?'
+            : 'What should change?'
           : omnibox.hud.omnibox.placeholder
       : asking
         ? 'Your answer'
@@ -2069,6 +2107,8 @@ function Composer({
           ? 'Ask the Interviewer'
           : 'Game idea';
   const tag = activeTag();
+  const several = omni && !screen && (aiming === 'many' || omnibox.picked.length > 1);
+  const objects = several ? omnibox.picked : [];
   const model = omni && omnibox.hud.model;
   const adding = popup === 'menu' || popup === 'ideas';
   const canSuggest = (omni || !card) && !screen && !hasInput;
@@ -2245,8 +2285,9 @@ function Composer({
     if (screen)
       return { icon: 'layers', label: 'Revise ' + screen.label, clear: () => target(null) };
     if (!omni) return null;
-    const { picked, chip } = omnibox;
-    if (picked) {
+    const { chip } = omnibox;
+    const [picked, ...others] = omnibox.picked;
+    if (picked && !others.length && aiming !== 'many') {
       const revising = chip === 'game-ui';
       return {
         icon: revising ? 'layers' : 'pin',
@@ -2254,13 +2295,17 @@ function Composer({
         title: picked.path,
         clear() {
           setIssue('');
-          omnibox.setPicked(null);
+          omnibox.setPicked([]);
           if (revising) omnibox.setChip(null);
           focusAnswer();
         },
       };
     }
-    return aiming ? { icon: 'pin', label: 'Point', clear: () => aimAtObjects(false) } : null;
+    if (!aiming) return null;
+    const clear = () => aimAtObjects(false);
+    return aiming === 'many'
+      ? { icon: 'layers', label: 'Many', clear }
+      : { icon: 'pin', label: 'Point', clear };
   }
   function target(next) {
     omnibox.clear();
@@ -2419,15 +2464,25 @@ function Composer({
     active,
     starting: !card,
     targeting: omni,
-    idle: omni && !omnibox.chip && !omnibox.picked && !screen && !issue && !feedback,
+    idle: omni && !omnibox.chip && !omnibox.picked.length && !screen && !issue && !feedback,
     selecting(on) {
       setAiming(on);
       if (on) setPopup(null);
     },
-    pick(path) {
+    gather() {
+      if (screen) return;
       setIssue('');
-      const answered = omnibox.pick(path);
+      omnibox.gather?.();
+    },
+    pick(path, mark) {
+      setIssue('');
+      const answered = omnibox.pick(path, mark, aiming === 'many');
       if (answered) setPopup('history');
+      focusAnswer();
+    },
+    place(spot, mark) {
+      setIssue('');
+      omnibox.place(spot, mark);
       focusAnswer();
     },
     report: setIssue,
@@ -2447,7 +2502,7 @@ function Composer({
       if (!omni || item.approval) return target(item);
       clearTarget();
       omnibox.setChip('game-ui');
-      omnibox.setPicked({ path: item.path, label: item.label });
+      omnibox.setPicked([{ path: item.path, label: item.label }]);
       focusAnswer();
     },
     submit,
@@ -2663,6 +2718,26 @@ function Composer({
               <Action name="close" className="idea-close" label="Cancel" onClick={() => leave()} />
             )}
           </div>
+          {objects.length > 0 && (
+            <ul className="prompt-objects" aria-label="Objects">
+              {objects.map(({ path, label }) => (
+                <li key={path}>
+                  <button
+                    type="button"
+                    aria-label={'Remove ' + label}
+                    title={path}
+                    onClick={() => {
+                      omnibox.setPicked(objects.filter((item) => item.path !== path));
+                      focusAnswer();
+                    }}
+                  >
+                    <span>{label}</span>
+                    <Icon name="close" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {attached.length > 0 && (
             <ul className="prompt-images" aria-label="Images">
               {attached.map(({ id, name, url }) => (
@@ -2750,7 +2825,16 @@ function Composer({
                     ? () => {
                         setPopup(null);
                         setIssue('');
-                        aimAtObjects(true);
+                        omnibox.point();
+                      }
+                    : undefined
+                }
+                gather={
+                  omni && !screen && omnibox.gather
+                    ? () => {
+                        setPopup(null);
+                        setIssue('');
+                        omnibox.gather();
                       }
                     : undefined
                 }
@@ -2899,7 +2983,9 @@ function mount(units, root, beforeOpen, freeze, localWorld) {
       return ref.current.idle;
     },
     selecting: (on) => ref.current.selecting(on),
-    pick: (path) => ref.current.pick(path),
+    gather: () => ref.current.gather(),
+    pick: (path, mark) => ref.current.pick(path, mark),
+    place: (spot, mark) => ref.current.place(spot, mark),
     report: (message) => ref.current.report(message),
     draft: (text) => ref.current.draft(text),
   };

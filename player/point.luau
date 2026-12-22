@@ -5,6 +5,35 @@ local aim = Instance.new("BindableEvent")
 aim.Name = "CityPoint"
 aim.Parent = game:GetService("ReplicatedStorage")
 
+local mark = Instance.new("BindableEvent")
+mark.Name = "CityMarks"
+mark.Parent = aim.Parent
+local found, marks = {}, {}
+local disk
+mark.Event:Connect(function(...)
+  for _, outline in marks do
+    outline:Destroy()
+  end
+  marks = {}
+  for _, id in { ... } do
+    local object = found[id]
+    if typeof(object) == "CFrame" then
+      local spot = disk("PointSpot", Color3.fromRGB(255, 255, 255))
+      spot.Size = Vector3.new(0.05, 3, 3)
+      spot.CFrame = object
+      spot.Parent = workspace
+      table.insert(marks, spot)
+    elseif object and object.Parent then
+      local outline = Instance.new("Highlight")
+      outline.Adornee = object
+      outline.FillColor = Color3.fromRGB(255, 255, 255)
+      outline.FillTransparency = 0.8
+      outline.Parent = workspace
+      table.insert(marks, outline)
+    end
+  end
+end)
+
 local params = RaycastParams.new()
 local function excludeCharacters()
   local ignore = {}
@@ -25,32 +54,15 @@ local function cast(x, y)
   return workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
 end
 
-local function segment(object)
-  local twins = 0
-  for _, sibling in object.Parent:GetChildren() do
-    if sibling.Name == object.Name then
-      twins += 1
-    end
-    if sibling == object then
-      break
-    end
-  end
-  return twins > 1 and object.Name .. "#" .. twins or object.Name
-end
-local function unitPath(part)
-  local names = {}
+local function builtObject(part)
   local object = part
   while object.Parent and object.Parent ~= workspace do
-    table.insert(names, 1, segment(object))
     object = object.Parent
   end
-  table.insert(names, 1, object.Name)
-  if object:GetAttribute("BananaUnit") then
-    return "Workspace/" .. table.concat(names, "/")
-  end
+  return object:GetAttribute("BananaUnit") and object or nil
 end
 
-local function disk(name, color)
+function disk(name, color)
   local part = Instance.new("Part")
   part.Name = name
   part.Shape = Enum.PartType.Cylinder
@@ -110,7 +122,10 @@ local function hide()
   end
 end
 
-local selecting = false
+local selecting, grounding = false, false
+local function flat(normal)
+  return normal.Y >= (grounding and 0.5 or 0.85)
+end
 local function preview()
   local mouse = input:GetMouseLocation()
   local hit = cast(mouse.X, mouse.Y)
@@ -126,9 +141,9 @@ local function preview()
   center.Size = Vector3.new(0.025, diameter * 0.75, diameter * 0.75)
   rim.CFrame = frame * CFrame.new(0.02, 0, 0)
   center.CFrame = frame * CFrame.new(0.04, 0, 0)
-  local allowed = normal.Y >= 0.85
+  local allowed = flat(normal)
   if selecting then
-    allowed = unitPath(hit.Instance) ~= nil
+    allowed = builtObject(hit.Instance) ~= nil or grounding and allowed
   end
   local color = allowed and white or red
   if not rim.Parent or rim.Color ~= color then
@@ -158,19 +173,23 @@ aim.Event:Connect(function(id, x, y)
   end
   excludeCharacters()
   if id == 0 then
-    selecting = x == true
+    selecting, grounding = x == true, y == true
     connection = frames.RenderStepped:Connect(preview)
     return
   end
   local hit = cast(x, y)
   local result = "miss"
   if hit then
-    local path = unitPath(hit.Instance)
-    if path then
-      print("CITY_OBJECT " .. id .. " " .. path)
+    local object = builtObject(hit.Instance)
+    if object then
+      found[id] = object
+      print("CITY_OBJECT " .. id .. " Workspace/" .. object.Name)
     end
     local p = hit.Position
-    result = hit.Normal.Y >= 0.85 and string.format("%.4f %.4f %.4f", p.X, p.Y, p.Z) or "steep"
+    if not object and grounding and flat(hit.Normal) then
+      found[id] = CFrame.fromMatrix(p, hit.Normal, Vector3.zAxis:Cross(hit.Normal).Unit)
+    end
+    result = flat(hit.Normal) and string.format("%.4f %.4f %.4f", p.X, p.Y, p.Z) or "steep"
   end
   print("CITY_POINT " .. id .. " " .. result)
 end)

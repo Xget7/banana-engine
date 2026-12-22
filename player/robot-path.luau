@@ -1,4 +1,5 @@
 local frames = game:GetService("RunService")
+local players = game:GetService("Players")
 local rgb, V, CF = Color3.fromRGB, Vector3.new, CFrame.new
 local tube, ball = Enum.PartType.Cylinder, Enum.PartType.Ball
 local ink, steel, white = rgb(48, 52, 66), rgb(120, 126, 142), rgb(244, 245, 250)
@@ -313,6 +314,17 @@ local function badge(model)
   return gui, text
 end
 
+local function beside(center, size)
+  local character = players.LocalPlayer.Character
+  local toward = character and (character:GetPivot().Position - center) * V(1, 0, 1)
+  if not size or not toward or toward.Magnitude < 0.1 then
+    return center
+  end
+  local half = size / 2 + V(2.5, 0, 2.5)
+  local edge = math.min(half.X / math.abs(toward.X), half.Z / math.abs(toward.Z))
+  return edge < 1 and center + toward * edge or center, toward
+end
+
 local busy = {
   hammer = true,
   type = true,
@@ -403,8 +415,16 @@ local function travel(model)
     elseif step == "review" then
       local center = model:GetAttribute("Center")
       local rest = station.short and V(stops.work, 0, -2.6) or V(stops.review, 0, 0)
-      goal = center and set.base:PointToObjectSpace(center) or rest
+      goal = rest
       hold = { yaw = 0, pose = "idle", walk = "carry" }
+      if center then
+        local place, toward = beside(center, model:GetAttribute("Size"))
+        goal = set.base:PointToObjectSpace(place)
+        if toward then
+          local ahead = set.base:VectorToObjectSpace(toward)
+          hold.yaw = math.deg(math.atan2(-ahead.X, -ahead.Z))
+        end
+      end
     elseif step == "asks" then
       goal, hold = V(stops.work, 0, -2.6), { yaw = 0, pose = "wave" }
     elseif step == "stuck" then
@@ -436,11 +456,13 @@ local function travel(model)
   end
   model:GetAttributeChangedSignal("Step"):Connect(change)
   model:GetAttributeChangedSignal("Attempt"):Connect(change)
-  model:GetAttributeChangedSignal("Center"):Connect(function()
-    if step == "review" then
-      aim()
-    end
-  end)
+  for _, name in { "Center", "Size" } do
+    model:GetAttributeChangedSignal(name):Connect(function()
+      if step == "review" then
+        aim()
+      end
+    end)
+  end
   change()
   stand()
 

@@ -85,9 +85,19 @@ test('a sent message brings the interviewer until a specialist works', () => {
 
 test('a robot waits by its work until the creator decides', () => {
   const present = new Map();
-  const review = { role: 'models', step: 'review', attempt: 1, job: 'a', center: [4, 0, -9] };
+  const review = {
+    role: 'models',
+    step: 'review',
+    attempt: 1,
+    job: 'a',
+    center: [4, 0, -9],
+    size: [6, 2],
+  };
   assert.equal(crew([job('a', 'review', ['models', 'verified'])])[0].job, 'a');
-  assert.deepEqual(crewOrders(present, [review]), [['step', 'models', 'review', 1, 4, 0, -9]]);
+  assert.deepEqual(crewOrders(present, [review]), [
+    ['step', 'models', 'review', 1],
+    ['post', 'models', 4, 0, -9, 6, 2],
+  ]);
   assert.deepEqual(crewOrders(present, [review]), []);
   assert.deepEqual(crewOrders(present, [{ role: 'models', step: 'done', attempt: 1 }]), [
     ['leave', 'models', 'accepted'],

@@ -11,19 +11,19 @@ writeFileSync(
   'export const version="banana-control-v1"; export function handle(req, res) { res.writeHead(503).end(); }',
 );
 
-const part = (name, x, ref) => `
+const part = (name, x, ref, y = 3, height = 6) => `
   <Item class="Part" referent="${ref}"><Properties>
     <string name="Name">${name}</string>
     <bool name="Anchored">true</bool>
-    <CoordinateFrame name="CFrame"><X>${x}</X><Y>3</Y><Z>-10</Z>
+    <CoordinateFrame name="CFrame"><X>${x}</X><Y>${y}</Y><Z>-10</Z>
       <R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22>
     </CoordinateFrame>
-    <Vector3 name="size"><X>3</X><Y>6</Y><Z>1</Z></Vector3>
+    <Vector3 name="size"><X>3</X><Y>${height}</Y><Z>1</Z></Vector3>
   </Properties></Item>`;
 const model = `<roblox version="4"><Item class="Model" referent="gate">
   <Properties><string name="Name">B1a2b3c_Gate</string></Properties>
-  ${part('Post', 5, 'left')}${part('Post', 9, 'right')}
-</Item></roblox>`;
+  ${part('Leg', 5, 'leg', 1.5, 3)}${part('Top', 5, 'top', 4.5, 3)}
+</Item>${part('B1a2b3c_Post', 9, 'post')}</roblox>`;
 
 const host = `
   const nativeFetch=window.fetch;
@@ -45,7 +45,7 @@ const host = `
     robots:order.map(([role,label])=>({role,label,
       status:host.active[role]?'working':stubs.includes(role)?'stub':'ready',
       ...(host.active[role]&&{activeTaskGoal:host.active[role]})})),
-    omnibox:{images:host.images,placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
+    omnibox:{images:host.images,targets:host.targets,spots:host.spots,placeholder:'Ask Banana anything',activeChip:null,selectedTarget:null,activeTopology:null,
       ...(host.pending&&{pendingClarification:host.pending})},
     todo:host.todo,
   });
@@ -75,10 +75,12 @@ const host = `
     },
     'Faster lava':request=>{ host.pending=undefined; return preview(request,['gameplay']); },
     'Paint the post red':request=>{
-      host.pending={id:request.id,candidates:['Post','Post#2'].map((name,i)=>({id:String(i),path:'Workspace/B1a2b3c_Gate/'+name}))};
+      host.pending={id:request.id,candidates:['Gate','Post'].map((name,i)=>({id:String(i),path:'Workspace/B1a2b3c_'+name}))};
       return {kind:'point',...host.pending};
     },
+    'Put trees here':request=>preview(request,['models']),
     'Paint this blue':request=>preview(request,['models']),
+    'Make these older':request=>host.refuse?{kind:'failed',id:request.id,reason:'Accept or reject the waiting change first'}:preview(request,['models']),
     'Invent a game':request=>({kind:'brief',id:request.id,brief:{kind:'game',summary:'Collect gems before the lava rises.',capabilities:[],decisions:[]}}),
     undo:()=>{ host.revision++; host.undo=undefined; return {kind:'undone',revision:host.revision}; },
     stop:()=>{ host.active={}; window.finish?.(); return {kind:'stop'}; },
@@ -357,23 +359,38 @@ try {
       server: false,
       script: `
       local gate=workspace:WaitForChild("B1a2b3c_Gate")
+      local single=workspace:WaitForChild("B1a2b3c_Post")
+      local roots={gate,single}
       local previous
       game:GetService("RunService").Heartbeat:Connect(function()
         if not gate.Parent then return end
         local at={}
-        for i,post in gate:GetChildren() do
+        for i,post in {gate:WaitForChild("Leg"),single,single,gate:WaitForChild("Top")} do
           local v=workspace.CurrentCamera:WorldToViewportPoint(post.Position)
           at[i]={v.X,v.Y}
         end
-        local ground=workspace.CurrentCamera:WorldToViewportPoint(Vector3.new(0,0,-14))
+        local ground=workspace.CurrentCamera:WorldToViewportPoint(Vector3.new(-7,0,-10))
         at[3]={ground.X,ground.Y}
+        local hill=RaycastParams.new()
+        hill.FilterType=Enum.RaycastFilterType.Include
+        hill.FilterDescendantsInstances={workspace.Terrain}
+        local slope=workspace:Raycast(Vector3.new(-9,40,-11),Vector3.new(0,-60,0),hill)
+        if slope then
+          local v=workspace.CurrentCamera:WorldToViewportPoint(slope.Position)
+          at[5]={v.X,v.Y}
+        end
         local rim=workspace:FindFirstChild("PointRim")
-        local data=game.HttpService:JSONEncode({at=at,rim=rim and (rim.Color.G<0.5 and "red" or "white")})
+        local marked={}
+        for _,item in workspace:GetChildren() do
+          if item:IsA("Highlight") then table.insert(marked,table.find(roots,item.Adornee) or 0) end
+        end
+        table.sort(marked)
+        local data=game.HttpService:JSONEncode({at=at,marked=table.concat(marked,","),spot=workspace:FindFirstChild("PointSpot")~=nil,slope=slope and slope.Normal.Y,rim=rim and (rim.Color.G<0.5 and "red" or "white")})
         if previous~=data then print("AIM "..data) previous=data end
       end)`,
     })})`,
   );
-  await until('window.aim?.at?.length===3', 'project the gate', 5000);
+  await until('window.aim?.at?.length===4', 'project the gate', 5000);
   const bounds = await read('document.querySelector("canvas").getBoundingClientRect().toJSON()');
   async function pick(index, rim) {
     const [x, y] = await read(`aim.at[${index}]`);
@@ -392,8 +409,53 @@ try {
     "el('.idea-copy [role=alert]')?.innerText.includes('Banana didn’t build this')",
     'refused',
   );
+  await read("host.spots=true;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await click('.chat-tag');
+  await until("!el('.chat-tag')", 'pointing ends');
+  await wait(300);
+  await click('.idea-picker');
+  await click('.add-menu button');
+  await pick(2, 'white');
+  await until("el('.chat-tag')?.innerText.trim()==='Ground'", 'the ground is picked');
+  await until('aim.spot', 'the place stays marked', 5000);
+  assert.equal(await read("el('.prompt textarea').placeholder"), 'What goes here?');
+  await tab.keep('omnibox-ground');
+  const terrain = (script) =>
+    read(`scene.postMessage(${JSON.stringify({ server: true, script })})`);
+  await terrain(
+    'workspace.Terrain:FillBlock(CFrame.new(-9,0,-16)*CFrame.Angles(math.rad(42),0,0),Vector3.new(12,12,12),Enum.Material.Grass)',
+  );
+  await until('aim.slope>0.55&&aim.slope<0.83', 'a hillside', 10000);
+  await click('.chat-tag');
+  await click('.idea-picker');
+  await click('.add-menu button');
+  await pick(4, 'white');
+  await until("el('.chat-tag')?.innerText.trim()==='Ground'&&aim.spot", 'the hillside is picked');
+  await tab.keep('omnibox-hillside');
+  await terrain('workspace.Terrain:Clear()');
+  await until('aim.slope===undefined', 'the hill is gone', 10000);
+  await click('.chat-tag');
+  await click('.idea-picker');
+  await click('.add-menu button');
+  await pick(2, 'white');
+  await until("el('.chat-tag')?.innerText.trim()==='Ground'", 'the ground is picked again');
+  await say('Put trees here');
+  await until("rows()[0]==='Ready to review Put trees here'", 'built there');
+  const { spot, ...trees } = await last();
+  assert.deepEqual(trees, { action: 'omnibox', message: 'Put trees here', chip: null });
+  assert.ok(Math.hypot(spot[0] + 7, spot[1], spot[2] + 10) < 0.5, spot.join());
+  assert.equal(
+    await read("el('.chat-turn:last-child .chat-target').innerText.trim()"),
+    'At Ground',
+  );
+  await until('!aim.spot', 'the mark goes away', 5000);
+  await decide('Reject');
+  await until("rows()[0].startsWith('Removed')", 'discarded');
+
+  await click('.idea-picker');
+  await click('.add-menu button');
   await pick(1, 'white');
-  await until("el('.chat-tag')?.innerText.trim()==='Post#2'", 'picked');
+  await until("el('.chat-tag')?.innerText.trim()==='Post'", 'picked');
   assert.equal(await read("el('.idea-copy [role=alert]')"), null);
   await tab.keep('omnibox-target');
   await say('Paint this blue');
@@ -402,12 +464,74 @@ try {
     action: 'omnibox',
     message: 'Paint this blue',
     chip: null,
-    target: 'Workspace/B1a2b3c_Gate/Post#2',
+    target: 'Workspace/B1a2b3c_Post',
+  });
+  assert.equal(await read("el('.chat-turn:last-child .chat-target').innerText.trim()"), 'At Post');
+  await decide('Reject');
+  await until("rows()[0].startsWith('Removed')", 'discarded');
+
+  const objects = () => read("els('.prompt-objects button').map(item=>item.innerText.trim())");
+  const marked = (which) => until(`aim.marked===${JSON.stringify(which)}`, 'marked ' + which, 5000);
+  await marked('');
+  await read("host.targets=2;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await click('.idea-picker');
+  await until("el('.add-menu button:nth-child(2)')?.disabled===false", 'many can be picked');
+  await click('.add-menu button:nth-child(2)');
+  await until("el('.chat-tag')?.innerText.trim()==='Many'", 'picking many');
+  await pick(0, 'white');
+  await until("els('.prompt-objects button').length===1", 'first object');
+  await pick(2, 'red');
+  await until("!!el('.idea-copy [role=alert]')", 'refused while picking many');
+  await pick(1, 'white');
+  await until("els('.prompt-objects button').length===2", 'second object');
+  assert.deepEqual(await objects(), ['Gate', 'Post']);
+  await marked('1,2');
+  await wait(300);
+  await tab.keep('omnibox-many');
+  await pick(3, 'white');
+  await until("els('.prompt-objects button').length===1", 'another piece of it lets go');
+  await marked('2');
+  await pick(0, 'white');
+  await until("els('.prompt-objects button').length===2", 'picked again');
+  await click('.prompt-objects button');
+  await until("els('.prompt-objects button').length===1", 'removed from the list');
+  await pick(0, 'white');
+  await until("els('.prompt-objects button').length===0", 'none left');
+  const clicks = [];
+  for (const index of [1, 0]) {
+    const [x, y] = await read(`aim.at[${index}]`);
+    for (const type of ['mousePressed', 'mouseReleased'])
+      clicks.push({ type, x: x + bounds.left, y: y + bounds.top, button: 'left', clickCount: 1 });
+  }
+  await Promise.all(clicks.map((event) => send('Input.dispatchMouseEvent', event)));
+  await until("els('.prompt-objects button').length===2", 'two quick clicks pick both');
+  await click('.chat-tag');
+  await until("!el('.chat-tag')", 'picking ends');
+  assert.deepEqual(await objects(), ['Post', 'Gate'], 'the objects stay');
+  await read('host.refuse=true');
+  await say('Make these older');
+  await until(
+    "el('.idea-copy [role=alert]')?.innerText.includes('Accept or reject the waiting change first')",
+    'refused by the host',
+  );
+  await until("els('.prompt-objects button').length===2", 'the objects come back');
+  assert.equal(await read("el('.prompt textarea').value"), 'Make these older');
+  await marked('1,2');
+  await read("host.refuse=false;el('.prompt textarea').value=''");
+  await say('Make these older');
+  await until("rows()[0]==='Ready to review Make these older'", 'changed together');
+  assert.deepEqual(await last(), {
+    action: 'omnibox',
+    message: 'Make these older',
+    chip: null,
+    targets: ['Workspace/B1a2b3c_Post', 'Workspace/B1a2b3c_Gate'],
   });
   assert.equal(
     await read("el('.chat-turn:last-child .chat-target').innerText.trim()"),
-    'At Post#2',
+    'At Post, Gate',
   );
+  assert.deepEqual(await objects(), []);
+  await marked('');
   await decide('Reject');
   await until("rows()[0].startsWith('Removed')", 'discarded');
 
@@ -421,9 +545,9 @@ try {
   assert.deepEqual(await read('requests.at(-1)'), {
     action: 'omnibox',
     id: asked,
-    message: 'Post',
+    message: 'Gate',
     chip: null,
-    target: 'Workspace/B1a2b3c_Gate/Post',
+    target: 'Workspace/B1a2b3c_Gate',
   });
   await decide('Reject');
   await until("rows()[0].startsWith('Removed')", 'discarded');
@@ -512,6 +636,20 @@ try {
         {id:'gate',role:'models',goal:'Build a gate',state:${JSON.stringify(task)},attempt:${attempt}}]}];
       stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
     }`);
+  const standsBeside = async () => {
+    for (let i = 0; i < 40; i++) {
+      await read(
+        `scene.postMessage({server:false,script:${JSON.stringify(`
+        local at = workspace.CityRobots.planner.HumanoidRootPart.Position
+        print("CREW " .. at.X .. " " .. at.Z)
+      `)}})`,
+      );
+      await wait(250);
+      const [x, z] = (await read('window.crew')).split(' ').map(Number);
+      if (Math.abs(x) < 8 && z > -26.5 && z < -22) return;
+    }
+    assert.fail('the robot stands inside its work: ' + (await read('window.crew')));
+  };
   const scene = async (expected) => {
     for (let i = 0; i < 80; i++) {
       await read(
@@ -578,14 +716,14 @@ try {
     document.addEventListener('banana-work',({detail})=>works.push(detail.reviews.length));
     host.extra={title:'Try the gate',steps:['Walk up to the gate','Press E to open it'],
       photos:[1,2,3].map(n=>({url:'/robots.png?'+n,width:640,height:360})),
-      elapsedMs:612000,costMicroUsd:710000,center:[0,0,-30]};`);
+      elapsedMs:612000,costMicroUsd:710000,center:[0,0,-30],size:[16,6]};`);
   await read('host.active={};delete window.finish');
   await say('Make a gem that chimes');
   await until("typeof window.finish==='function'", 'request in flight');
   await read('finish()');
   await until("el('.standing-pill')?.offsetHeight>0", 'review');
   await scene('planner review 1 true');
-  await wait(2500);
+  await standsBeside();
   await tab.keep('omnibox-jev');
   await click('.standing-pill');
   await until("el('.review-card')?.offsetHeight>0", 'review card');

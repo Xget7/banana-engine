@@ -86,11 +86,12 @@ export function crewOrders(scene, next) {
     orders.push(['leave', role, accepted ? 'accepted' : (finishes[robot?.step] ?? 'home')]);
   }
   for (const robot of next.filter(present)) {
-    const { role, step, attempt, center = [] } = robot;
-    const state = [step, attempt, ...center].join(' ');
+    const { role, step, attempt, center = [], size = [] } = robot;
+    const state = [step, attempt, ...center, ...size].join(' ');
     if (scene.get(role) === state) continue;
     scene.set(role, state);
-    orders.push(['step', role, step, attempt, ...center]);
+    orders.push(['step', role, step, attempt]);
+    if (center.length) orders.push(['post', role, ...center, ...size]);
   }
   return orders;
 }

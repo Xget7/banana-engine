@@ -4,13 +4,23 @@ import { command } from '../service/turn.js';
 export { targetName };
 export const moving = ({ status }) => status === 'working' || status === 'waiting';
 
-export async function prompt({ id, message, chip, target, images }) {
-  const outcome = await command({ action: 'omnibox', id, message, chip, target, images });
+export async function prompt({ id, message, chip, targets = [], spot, images }) {
+  const one = targets.length < 2;
+  const outcome = await command({
+    action: 'omnibox',
+    id,
+    message,
+    chip,
+    target: one ? targets[0] : undefined,
+    targets: one ? undefined : targets,
+    spot,
+    images,
+  });
   return { kind: outcome?.kind, ...describe(outcome) };
 }
 
-export function aimAtObjects(on) {
-  document
-    .getElementById('planner')
-    ?.dispatchEvent(new CustomEvent('banana-select', { detail: on }));
+function tell(type, detail) {
+  document.getElementById('planner')?.dispatchEvent(new CustomEvent(type, { detail }));
 }
+export const aimAtObjects = (on) => tell('banana-select', on);
+export const markObjects = (ids) => tell('banana-marks', ids);

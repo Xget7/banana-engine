@@ -9,18 +9,23 @@ function clarification(item) {
 }
 
 const photo = ({ url, width, height }) => /^\/(?![/\\])/.test(url) && width > 0 && height > 0;
-export const validReview = ({ title, steps, photos, center }) =>
+const numbers = (value, count) =>
+  value === undefined || (value?.length === count && value.every(Number.isFinite));
+export const validReview = ({ title, steps, photos, center, size }) =>
   (title === undefined || text(title)) &&
   (steps === undefined || list(steps, text)) &&
   (photos === undefined || list(photos, photo)) &&
-  (center === undefined || (center?.length === 3 && center.every(Number.isFinite)));
+  numbers(center, 3) &&
+  numbers(size, 2);
 
 export function validHud(hud) {
   const pending = hud?.omnibox?.pendingClarification;
   return (
     text(hud?.omnibox?.placeholder) &&
-    (hud.omnibox.images === undefined ||
-      (Number.isSafeInteger(hud.omnibox.images) && hud.omnibox.images > 0)) &&
+    [hud.omnibox.images, hud.omnibox.targets].every(
+      (most) => most === undefined || (Number.isSafeInteger(most) && most > 0),
+    ) &&
+    (hud.omnibox.spots === undefined || typeof hud.omnibox.spots === 'boolean') &&
     (hud.model === undefined || (text(hud.model.id) && text(hud.model.label))) &&
     list(
       hud.robots,

@@ -50,7 +50,13 @@ The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
 When sending fails, keep the draft editable below the alert.
 The **+** button opens **Point and Prompt**, **Many**, **Suggestions** and **Attach images**, with or without a draft.
-Many stays disabled until the control adapter accepts several objects.
+Many works when the adapter reports `hud.omnibox.targets`, the most objects one message can carry.
+Clicking an object adds it and clicking it again takes it out, until Escape, **M** or Send ends picking.
+Show the picked objects above the toolbar, where each can be removed, and outline them in the scene.
+Return them with the draft when sending fails.
+A click on any piece picks the whole object it belongs to.
+Point and Prompt also takes a place on the ground when the adapter reports `hud.omnibox.spots`, and marks it until the message leaves.
+Many and the answer to **Which one?** take objects only.
 Attach images and pasted images work when the adapter reports `hud.omnibox.images`, the most images one message can carry.
 Scale each image to at most 1536 px, send it as JPEG and show it above the toolbar until the message leaves.
 Return the images with the draft when sending fails.
