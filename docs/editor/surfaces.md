@@ -66,7 +66,7 @@ Ask for a screen in the same prompt, and the router sends it to the UI agent.
 A tag beside **Visuals** shows the screen, object or pointing mode in use and clears it.
 Keep one prompt in the editor.
 The sidebar opens a robot's review and never asks for text about a new one.
-Keep one Accept, Edit and Reject, on the robot's card, and one Undo, in the sidebar.
+Keep one Accept, Edit, Reject and Test it, on the robot's card, and one Undo, in the sidebar.
 Keep all four out of the chat.
 Keep **To-do** and **Import 3D** in the sidebar.
 Reserve chat for prompts, interview questions and the conversation.
@@ -101,8 +101,15 @@ The loop between props shows activity and never claims completion.
 A passed task carries its result through the gate to the podium, and a failed one slumps before it leaves.
 The [task states](../../player/interview/runtime/crew.js) come from the coordinator, so nothing on the route is estimated.
 
-A robot with finished work waits beside it under a small pill with its face and a tick.
-Hovering the robot or its pill opens the review card above its head, at one size from any distance.
+A robot with finished work leaves its station, which disappears, and stands at the edge of the work that faces the creator.
+It waits there under a small pill with its face and a tick.
+Inside work larger than the creator's surroundings, it stands in the middle.
+Hovering the robot or its pill opens the review card above its head, at one size from any distance, and outlines the robot while the card is open.
+The card and the pill are blue see-through glass, so the scene and the blueprint show through.
+Accept, Edit and Reject share one row, and Test it sits below them.
+Edit puts the work in the prompt box, and the next message corrects it instead of starting something new.
+Test it asks the page to play that work before the creator decides.
+Edit and Test it appear only when the host says the work supports them.
 Leaving the card outlines it for 600 ms before it folds.
 When the robot is out of view, its pill waits at the edge of the scene.
 Jev, the orchestrator, holds any review without a specialist and shows how many it holds.
@@ -112,7 +119,7 @@ Robots never collide, block a pick or change the exported place.
 
 ## Color and focus
 
-- Use graphite glass, white text and a white primary action with dark lettering.
+- Use graphite glass, or blue glass over a robot, white text and a white primary action with dark lettering.
   Keep an empty send button dim and reserve color for warnings and work that needs attention.
   Keep the Banana mark and name in the sidebar.
 - Keep the task board on the same dark palette.

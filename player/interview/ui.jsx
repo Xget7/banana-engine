@@ -12,7 +12,14 @@ import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
 import { carrier, crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
 import { imageTypes, pastedImages, readImage } from './runtime/images.js';
-import { aimAtObjects, markObjects, moving, prompt, targetName } from './runtime/omnibox.js';
+import {
+  aimAtObjects,
+  correct,
+  markObjects,
+  moving,
+  prompt,
+  targetName,
+} from './runtime/omnibox.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, signIn, takeDraft, validCard } from './runtime.js';
@@ -1269,7 +1276,7 @@ function Outcome({ state, role, icon, children }) {
   );
 }
 
-function Review({ item, busy, accept, edit, reject }) {
+function Review({ item, busy, accept, edit, test, reject }) {
   const [photo, setPhoto] = useState(null);
   const viewer = useRef(null);
   const { steps = [], photos = [], elapsedMs, costMicroUsd } = item;
@@ -1319,6 +1326,12 @@ function Review({ item, busy, accept, edit, reject }) {
           Reject
         </button>
       </div>
+      {test && (
+        <button type="button" className="review-test" disabled={busy} onClick={test}>
+          <Icon name="play" />
+          Test it
+        </button>
+      )}
       {photo && (
         <dialog
           ref={viewer}
@@ -1352,6 +1365,7 @@ function useStanding({ work, crew: team }) {
   }));
   cards.current = found;
   const visible = found.map(({ item }) => item.job);
+  const lit = found.find(({ item }) => item.job === open)?.role;
 
   function put(role) {
     const node = nodes.current.get(role);
@@ -1381,6 +1395,9 @@ function useStanding({ work, crew: team }) {
     document.addEventListener('banana-spot', locate);
     return () => document.removeEventListener('banana-spot', locate);
   }, []);
+  useEffect(() => {
+    document.dispatchEvent(new CustomEvent('banana-lit', { detail: lit }));
+  }, [lit]);
   useEffect(() => {
     setOpen((job) => (visible.includes(job) ? job : null));
   }, [visible.join()]);
@@ -1483,7 +1500,14 @@ function Standing({ world, project, composer }) {
               item={item}
               busy={busy}
               accept={() => decide(() => project.accept(item))}
-              edit={item.path && (() => composer.current.revise(item))}
+              edit={(item.path || item.editable) && (() => composer.current.revise(item))}
+              test={
+                item.testable &&
+                (() =>
+                  document.dispatchEvent(
+                    new CustomEvent('banana-test', { detail: { job: item.job } }),
+                  ))
+              }
               reject={() => decide(() => project.discard(item.job))}
             />
           </div>
@@ -1879,14 +1903,17 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     project.greet(true);
     let result;
     try {
-      result = await prompt({
-        id,
-        message,
-        chip: using,
-        targets: targets.flatMap(({ path }) => path ?? []),
-        spot: targets.find(({ spot }) => spot)?.spot,
-        images: images?.map(({ url }) => url),
-      });
+      const waiting = targets[0]?.job;
+      result = waiting
+        ? await correct({ id, job: waiting, message })
+        : await prompt({
+            id,
+            message,
+            chip: using,
+            targets: targets.flatMap(({ path }) => path ?? []),
+            spot: targets.find(({ spot }) => spot)?.spot,
+            images: images?.map(({ url }) => url),
+          });
       settle(result.kind, before, await project.refresh());
       if (result.kind === 'point') aimAtObjects(true);
     } catch (error) {
@@ -2084,7 +2111,8 @@ function Composer({
     },
   });
   const { question, queued } = omni && !screen ? omnibox : {};
-  const imageLimit = (omni && !screen && omnibox.hud.omnibox.images) || 0;
+  const correcting = omni && !!omnibox.picked[0]?.job;
+  const imageLimit = (omni && !screen && !correcting && omnibox.hud.omnibox.images) || 0;
   const attached = imageLimit ? images : [];
   const pending = useRef(null),
     history = useRef([]);
@@ -2288,7 +2316,7 @@ function Composer({
     const { chip } = omnibox;
     const [picked, ...others] = omnibox.picked;
     if (picked && !others.length && aiming !== 'many') {
-      const revising = chip === 'game-ui';
+      const revising = chip === 'game-ui' || !!picked.job;
       return {
         icon: revising ? 'layers' : 'pin',
         label: revising ? 'Revise ' + picked.label : picked.label,
@@ -2499,6 +2527,11 @@ function Composer({
     revise(item) {
       const toggle = document.querySelector('#planner [data-do=toggle]');
       if (compact && toggle.ariaExpanded === 'true') toggle.click();
+      if (omni && item.editable && !item.path) {
+        clearTarget();
+        omnibox.setPicked([{ job: item.job, label: item.title ?? item.label }]);
+        return focusAnswer();
+      }
       if (!omni || item.approval) return target(item);
       clearTarget();
       omnibox.setChip('game-ui');

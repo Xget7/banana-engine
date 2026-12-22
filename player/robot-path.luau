@@ -350,6 +350,7 @@ local function travel(model)
     at = V(stops.queue + 7, 24, 16)
   end
   local hold
+  local alone = false
 
   local function pose(name)
     model:SetAttribute("Pose", name)
@@ -416,7 +417,7 @@ local function travel(model)
       local center = model:GetAttribute("Center")
       local rest = station.short and V(stops.work, 0, -2.6) or V(stops.review, 0, 0)
       goal = rest
-      hold = { yaw = 0, pose = "idle", walk = "carry" }
+      hold = { yaw = 0, pose = "idle" }
       if center then
         local place, toward = beside(center, model:GetAttribute("Size"))
         goal = set.base:PointToObjectSpace(place)
@@ -430,8 +431,8 @@ local function travel(model)
     elseif step == "stuck" then
       goal, hold = V(stops.work, 0, -2.6), { yaw = 0, pose = "slump" }
     elseif step == "done" then
-      goal = V(stops.review, 0, 0)
-      hold = { yaw = 0, pose = "dance", walk = "carry" }
+      goal = alone and at or V(stops.review, 0, 0)
+      hold = { yaw = alone and yaw or 0, pose = "dance", walk = "carry" }
     elseif step == "home" then
       local exit = station.short and stops.queue + 7 or stops.review - 14
       goal, hold = V(exit, 0, 0), { yaw = 90, pose = "idle" }
@@ -447,6 +448,8 @@ local function travel(model)
       return
     end
     step, attempt, beat = fresh, tries, 0
+    alone = step == "review" or alone and (step == "done" or step == "home")
+    set.folder.Parent = if alone then nil else scenery
     label.Enabled = step == "work" or labels[step] ~= nil
     local again = step == "work" and attempt > 1
     words.Text = labels[step] or again and "Repairing" or "Working"
@@ -467,7 +470,7 @@ local function travel(model)
   stand()
 
   local head = model.Head
-  local crown = V(0, head.Size.Y / 2 + 0.5, 0)
+  local crown = V(0, head.Size.Y / 2 + 1.1, 0)
   local spot
   local function locate()
     local camera = workspace.CurrentCamera

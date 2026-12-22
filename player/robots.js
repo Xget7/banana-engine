@@ -24,6 +24,11 @@ export function attach({ canvas, fire, ready, viewport, wake }) {
     crew = detail;
     send();
   });
+  document.addEventListener('banana-lit', ({ detail }) => {
+    if (!ready()) return;
+    wake();
+    fire('CityRobots', 'light', detail ?? '');
+  });
   return {
     read(lines) {
       for (const line of lines) {

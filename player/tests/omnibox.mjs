@@ -111,6 +111,10 @@ const host = `
       host.revision++;
       return Response.json({revision:host.revision});
     }
+    if(request.action==='revise'){
+      host.reviews=host.reviews.filter(({job})=>job!==request.job);
+      return Response.json(preview(request,['models']));
+    }
     if(request.action!=='omnibox')return Response.json({}, {status:400});
     if(request.target==='Workspace/B1a2b3c_Gate/Gone')return Response.json({}, {status:409});
     if(host.pending?.candidates&&host.pending.id===request.id){
@@ -650,6 +654,19 @@ try {
     }
     assert.fail('the robot stands inside its work: ' + (await read('window.crew')));
   };
+  const alone = async (expected) => {
+    for (let i = 0; i < 40; i++) {
+      await read(
+        `scene.postMessage({server:false,script:${JSON.stringify(`
+        local robot = workspace.CityRobots.vfx
+        print("CREW " .. #workspace.RobotPaths:GetChildren() .. " " .. tostring(robot:FindFirstChildOfClass("Highlight") ~= nil))
+      `)}})`,
+      );
+      await wait(250);
+      if ((await read('window.crew')) === expected) return;
+    }
+    assert.equal(await read('window.crew'), expected, 'stations and outline');
+  };
   const scene = async (expected) => {
     for (let i = 0; i < 80; i++) {
       await read(
@@ -716,7 +733,8 @@ try {
     document.addEventListener('banana-work',({detail})=>works.push(detail.reviews.length));
     host.extra={title:'Try the gate',steps:['Walk up to the gate','Press E to open it'],
       photos:[1,2,3].map(n=>({url:'/robots.png?'+n,width:640,height:360})),
-      elapsedMs:612000,costMicroUsd:710000,center:[0,0,-30],size:[16,6]};`);
+      elapsedMs:612000,costMicroUsd:710000,center:[0,0,-30],size:[16,6],editable:true,testable:true};
+    window.tested=[];document.addEventListener('banana-test',({detail})=>tested.push(detail.job));`);
   await read('host.active={};delete window.finish');
   await say('Make a gem that chimes');
   await until("typeof window.finish==='function'", 'request in flight');
@@ -736,6 +754,24 @@ try {
   assert.equal(await read('works.at(-1)>0'), true, 'the scene hears about the work');
   await wait(300);
   await tab.keep('omnibox-review-card');
+  assert.deepEqual(
+    await read(
+      "els('.standing .review-card>:not(.review-photos) button, .standing .review-card>button').map(({innerText})=>innerText.trim())",
+    ),
+    ['Accept', 'Edit', 'Reject', 'Test it'],
+  );
+  await click('.review-test');
+  assert.equal(await read('tested.join()===host.reviews.at(-1).job'), true, 'the work to test');
+  const waiting = await read('host.reviews.at(-1).job');
+  await press('Edit');
+  await until("el('.chat-tag')?.innerText.trim()==='Revise Try the gate'", 'the work to correct');
+  await say('Make it taller');
+  await until("rows().includes('Ready to review Make it taller')", 'corrected');
+  const { action, job: corrected, message } = await last();
+  assert.deepEqual([action, corrected, message], ['revise', waiting, 'Make it taller']);
+  await until("!!el('.standing')", 'the corrected work waits');
+  if (await read("!!el('.standing-pill')")) await click('.standing-pill');
+  await until("el('.standing .review-photos button')?.offsetHeight>0", 'its card');
   await click('.review-photos button');
   await until("el('.review-photo')?.open", 'larger photo');
   await click('.review-photo button');
@@ -762,6 +798,7 @@ try {
   const point = ([x, y]) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   await point(await middle('.standing-pill', 1.8));
   await until("el('.standing .review-card')?.offsetHeight>0", 'the robot opens its card');
+  await alone('0 true');
   await wait(300);
   await tab.keep('omnibox-robot-card');
   assert.equal(
@@ -777,6 +814,7 @@ try {
   await point(await read('[innerWidth-20,120]'));
   await until("el('.standing').dataset.leaving==='true'", 'outlined before it folds');
   await until("!!el('.standing-pill')", 'folded');
+  await alone('0 false');
   await click('.team li[data-role=vfx] button');
   await until("el('.standing .review-card')?.offsetHeight>0", 'the robot row opens its review');
   await read('host.jobs=[]');

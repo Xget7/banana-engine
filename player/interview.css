@@ -1059,11 +1059,11 @@
 #planner .review-photos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
-  gap: 6px;
+  gap: 2px;
 }
 #planner .review-photos button {
   padding: 0;
-  border-radius: 6px;
+  border-radius: 3px;
   overflow: hidden;
 }
 #planner .review-photos img {
@@ -1106,16 +1106,16 @@
       clamp(var(--left, 0px) + var(--half), var(--x, 50vw), var(--right, 100vw) - var(--half)) -
       50%
     )
-    max(min(var(--y, 96px), 100dvh - 190px) - 100%, 8px);
+    max(min(var(--y, 96px), 100dvh - 190px) - 100% - 10px, 8px);
 }
 #planner .standing[data-open="false"] {
   --half: 36px;
 }
 #planner .standing-pill,
 #planner .standing-card {
-  border: 1px solid var(--glass-edge);
-  background: var(--glass);
-  backdrop-filter: var(--glass-blur);
+  border: 1px solid #c4d2f05c;
+  background: #424c74a8;
+  backdrop-filter: blur(6px);
   box-shadow: var(--panel-shadow);
 }
 #planner .standing-pill {
@@ -1124,7 +1124,7 @@
   border-radius: 99px;
 }
 #planner .standing-pill:hover {
-  background: var(--graphite);
+  background: #4d5985cc;
 }
 #planner .standing-pill svg {
   color: var(--state-review);
@@ -1159,10 +1159,58 @@
   padding: 2px;
 }
 #planner .standing .idea-choices {
+  gap: 4px;
   padding: 2px 0 0;
 }
-#planner .standing .idea-choices button {
+#planner .standing .idea-choices button,
+#planner .standing .review-test {
+  display: grid;
   flex: 1;
+  place-content: center;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid #ffffff2e;
+  border-radius: 7px;
+  background: #ffffff1f;
+  font: var(--type-tag);
+}
+#planner .standing .idea-choices button:enabled:hover,
+#planner .standing .review-test:enabled:hover {
+  background: #ffffff38;
+}
+#planner .standing .idea-choices .save-goal,
+#planner .standing .idea-choices .save-goal:enabled:hover {
+  background: var(--primary);
+}
+#planner .standing .review-test {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 6px;
+}
+#planner .standing .review-test svg {
+  width: 12px;
+  height: 12px;
+}
+#planner .standing header b {
+  font: var(--type-label);
+}
+#planner .standing .review-card {
+  gap: 6px;
+}
+#planner .standing .review-card ol {
+  gap: 4px;
+  font: var(--type-meta);
+}
+#planner .standing .review-card li {
+  gap: 7px;
+}
+#planner .standing .review-card li::before {
+  width: 16px;
+  height: 16px;
+}
+#planner .standing .review-card p {
+  color: #dfe5f5;
+  font: var(--type-status);
 }
 @keyframes standing-open {
   from {

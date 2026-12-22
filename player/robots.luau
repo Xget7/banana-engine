@@ -169,6 +169,20 @@ function handlers.leave(role, finish)
     end)
   end
 end
+function handlers.light(role)
+  for _, model in crew:GetChildren() do
+    local outline = model:FindFirstChildOfClass("Highlight")
+    if outline and model.Name ~= role then
+      outline:Destroy()
+    elseif not outline and model.Name == role then
+      outline = Instance.new("Highlight")
+      outline.FillTransparency = 1
+      outline.OutlineColor = Color3.fromRGB(196, 210, 240)
+      outline.OutlineTransparency = 0.25
+      outline.Parent = model
+    end
+  end
+end
 function handlers.calm(on)
   crew:SetAttribute("Calm", on)
 end
