@@ -209,9 +209,9 @@ impl EditableMesh {
     }
 
     /// Split each quad into two triangles along its better-shaped (and,
-    /// for a concave quad, interior) diagonal. The original face ID
-    /// stays on the first triangle; the second gets a new face ID. All
-    /// corner attribute IDs are kept as they are.
+    /// for a concave quad, interior) diagonal. Both triangles get new face
+    /// IDs and the quad's stops existing (measured). All corner attribute
+    /// IDs are kept as they are.
     pub fn triangulate(&mut self) -> Result<(), MeshError> {
         let quads: Vec<i64> = self
             .faces
@@ -226,7 +226,9 @@ impl EditableMesh {
             return Err(MeshError::FixedSize);
         }
         for face_id in quads {
-            let old = self.faces[&face_id].clone();
+            let Some(old) = self.faces.remove(&face_id) else {
+                continue;
+            };
             let split = self.choose_quad_split(&old);
             let (first, second) = match split {
                 QuadSplit::Diagonal02 => ([0, 1, 2], [0, 2, 3]),
@@ -242,12 +244,7 @@ impl EditableMesh {
             };
             let (fv, fnv, fu, fc) = pick(first);
             let (sv, sn, su, sc) = pick(second);
-            if let Some(face) = self.faces.get_mut(&face_id) {
-                face.vertices = fv;
-                face.normals = fnv;
-                face.uvs = fu;
-                face.colors = fc;
-            }
+            self.insert_face(&fv, fnv, fu, fc)?;
             self.insert_face(&sv, sn, su, sc)?;
         }
         Ok(())

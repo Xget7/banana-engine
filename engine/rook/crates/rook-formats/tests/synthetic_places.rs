@@ -664,6 +664,73 @@ fn unknown_class_serialized_attributes_and_tags_are_parsed_on_load() {
 }
 
 #[test]
+fn unknown_class_shared_string_tags_parse_on_binary_load() {
+    let tags = Tags::from(vec!["Mystery".to_owned(), "Second".to_owned()]);
+    let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
+    let ws = dom.insert(
+        dom.root_ref(),
+        InstanceBuilder::new("Workspace").with_name("Workspace"),
+    );
+    dom.insert(
+        ws,
+        InstanceBuilder::new("FutureGadget")
+            .with_name("Unknown")
+            .with_property("Tags", SharedString::new(tags.encode())),
+    );
+    let bytes = save(&dom, Format::Binary).unwrap();
+    assert!(bytes.windows(4).any(|window| window == b"SSTR"));
+    let loaded = load(&bytes).unwrap();
+    let unknown = loaded
+        .dom
+        .descendants()
+        .find(|i| i.class == "FutureGadget")
+        .expect("unknown class survives");
+    assert_eq!(
+        unknown.properties.get(&"Tags".into()),
+        Some(&rbx_types::Variant::Tags(tags))
+    );
+    let resaved = save(&loaded.dom, Format::Binary).unwrap();
+    let reloaded = load(&resaved).unwrap();
+    let diffs = compare(&loaded.dom, &reloaded.dom);
+    assert!(diffs.is_empty(), "{diffs:#?}");
+}
+
+#[test]
+fn xml_numeric_pua_and_carriage_return_references_round_trip() {
+    let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
+    let ws = dom.insert(
+        dom.root_ref(),
+        InstanceBuilder::new("Workspace").with_name("Workspace"),
+    );
+    let text = "first\r\u{E000}second\u{E001}\r\nthird";
+    let source = "print('\u{E000}')\r\nreturn 1";
+    dom.insert(
+        ws,
+        InstanceBuilder::new("StringValue")
+            .with_name("Text")
+            .with_property("Value", text.to_owned()),
+    );
+    dom.insert(
+        ws,
+        InstanceBuilder::new("Script")
+            .with_name("Source")
+            .with_property("Source", source.to_owned()),
+    );
+    let saved = save(&dom, Format::Xml).unwrap();
+    let xml = String::from_utf8(saved)
+        .unwrap()
+        .replace('\u{E000}', "&#xE000;")
+        .replace('\u{E001}', "&#57345;");
+    assert!(xml.contains("&#xE000;"));
+    assert!(xml.contains("&#57345;"));
+    assert!(xml.contains("&#13;"));
+    let loaded = load(xml.as_bytes()).unwrap();
+    let diffs = compare(&dom, &loaded.dom);
+    assert!(diffs.is_empty(), "{diffs:#?}");
+    assert_eq!(loaded.script_sources().collect::<Vec<_>>(), [source]);
+}
+
+#[test]
 fn content_object_references_round_trip_in_binary_and_xml_reports_them() {
     let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
     let ws = dom.insert(
@@ -707,6 +774,98 @@ fn content_object_references_round_trip_in_binary_and_xml_reports_them() {
         matches!(error, SaveError::Xml(_)),
         "XML reports unsupported Content object references: {error:?}"
     );
+}
+
+#[test]
+fn content_object_references_map_through_the_runtime_dom() {
+    let mut dom = WeakDom::new(InstanceBuilder::new("DataModel"));
+    let ws = dom.insert(
+        dom.root_ref(),
+        InstanceBuilder::new("Workspace").with_name("Workspace"),
+    );
+    let target = dom.insert(
+        ws,
+        InstanceBuilder::new("Part")
+            .with_name("Target")
+            .with_property("Anchored", true),
+    );
+    dom.insert(
+        ws,
+        InstanceBuilder::new("ImageLabel")
+            .with_name("Label")
+            .with_property("ImageContent", Content::from_referent(target)),
+    );
+    dom.insert(
+        ws,
+        InstanceBuilder::new("FutureGadget")
+            .with_name("Unknown")
+            .with_property("ContentProp", Content::from_referent(target)),
+    );
+    let bytes = save(&dom, Format::Binary).unwrap();
+    let loaded = load(&bytes).unwrap();
+
+    let mut runtime = rook_dom::Dom::new();
+    let root = runtime.root();
+    let converted = copy_into_dom(&loaded.dom, &mut runtime, root);
+    let workspace = runtime.find_service("Workspace").unwrap();
+    let target_id = runtime
+        .find_first_child(workspace, "Target", false)
+        .unwrap();
+    let label = runtime.find_first_child(workspace, "Label", false).unwrap();
+    assert_eq!(
+        runtime.content_object_property(label, "ImageContent"),
+        Some(target_id)
+    );
+    let back = from_dom(&runtime, &converted.top);
+    let diffs = compare(&loaded.dom, &back);
+    assert!(diffs.is_empty(), "{diffs:#?}");
+
+    let mut source = rook_dom::Dom::new();
+    let root = source.root();
+    let target = source.create_by_name("Part").unwrap();
+    source.set_name(target, "Target".to_owned()).unwrap();
+    source.set_parent(target, Some(root)).unwrap();
+    let label = source.create_by_name("ImageLabel").unwrap();
+    source.set_name(label, "Label".to_owned()).unwrap();
+    source.set_parent(label, Some(root)).unwrap();
+    source
+        .set_property_by_name(
+            label,
+            "ImageContent",
+            rook_types::Value::Content(Content::from_referent(rook_dom::object_ref(target))),
+        )
+        .unwrap();
+    let exported = from_dom(&source, &[target, label]);
+    let image = exported
+        .descendants()
+        .find(|i| i.class == "ImageLabel")
+        .unwrap();
+    let exported_target = exported.descendants().find(|i| i.class == "Part").unwrap();
+    let content = match image.properties.get(&"ImageContent".into()) {
+        Some(rbx_types::Variant::Content(content)) => content,
+        other => panic!("ImageContent: {other:?}"),
+    };
+    assert_eq!(content.as_object(), Some(exported_target.referent()));
+
+    let saved = save(&exported, Format::Binary).unwrap();
+    let reloaded = load(&saved).unwrap();
+    let diffs = compare(&exported, &reloaded.dom);
+    assert!(diffs.is_empty(), "{diffs:#?}");
+    let image = reloaded
+        .dom
+        .descendants()
+        .find(|i| i.class == "ImageLabel")
+        .unwrap();
+    let reloaded_target = reloaded
+        .dom
+        .descendants()
+        .find(|i| i.class == "Part")
+        .unwrap();
+    let content = match image.properties.get(&"ImageContent".into()) {
+        Some(rbx_types::Variant::Content(content)) => content,
+        other => panic!("ImageContent: {other:?}"),
+    };
+    assert_eq!(content.as_object(), Some(reloaded_target.referent()));
 }
 
 #[test]

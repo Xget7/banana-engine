@@ -58,6 +58,7 @@ pub enum Update {
     /// The instance left what this client sees (parented to nil or to a
     /// server-only container): it disappears on the client.
     Hide(InstanceId),
+    Leave(InstanceId),
     Destroying(InstanceId),
     Name {
         id: InstanceId,
@@ -103,7 +104,7 @@ pub struct Snapshot {
 
 pub use replicator::Replicator;
 pub use sink::Sink;
-pub use source::Source;
+pub use source::{Audience, Source, audience};
 
 #[cfg(test)]
 mod tests;

@@ -39,6 +39,10 @@ pub struct ClassMembers {
     /// `[read, write]`. Properties not listed are open to scripts.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub property_security: BTreeMap<String, [Security; 2]>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub property_classes: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub property_capabilities: BTreeMap<String, [Option<Capability>; 2]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +54,8 @@ pub struct Function {
     pub returns: Vec<TypeRef>,
     #[serde(default, skip_serializing_if = "Security::is_none")]
     pub security: Security,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability: Option<Capability>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<Tag>,
     /// The replacement Roblox suggests for a deprecated member.
@@ -64,6 +70,8 @@ pub struct Event {
     pub params: Vec<Param>,
     #[serde(default, skip_serializing_if = "Security::is_none")]
     pub security: Security,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability: Option<Capability>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<Tag>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -221,6 +229,25 @@ impl Security {
             // Observed in Studio 0.742, writing AudioPlayer.IsPlaying.
             Self::RobloxSecurity => "RobloxEngine",
             Self::NotAccessibleSecurity => "NotAccessible",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Capability {
+    PluginOrOpenCloud,
+    InternalTest,
+    RemoteCommand,
+    Assistant,
+}
+
+impl Capability {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::PluginOrOpenCloud => "PluginOrOpenCloud",
+            Self::InternalTest => "InternalTest",
+            Self::RemoteCommand => "RemoteCommand",
+            Self::Assistant => "Assistant",
         }
     }
 }

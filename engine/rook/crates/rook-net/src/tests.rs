@@ -255,10 +255,470 @@ fn references_clear_while_the_target_is_out_of_scope_and_rebind_when_it_returns(
         Some(Value::Ref(Some(second.to_ref())))
     );
 
-    // Destroying the target also clears the reference for good.
     server.destroy(target).unwrap();
     r.sync(&server, &mut client);
-    assert_eq!(client.property_by_name(cv, "Value"), Some(Value::Ref(None)));
+    assert!(client.is_destroyed(second));
+    assert_eq!(client.ref_property(cv, "Value"), Some(second));
+}
+
+#[test]
+fn hidden_target_reparent_and_destroy_clear_references_for_good() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    let rs = server.find_service("ReplicatedStorage").unwrap();
+    r.initial(&server, &mut client);
+    let holder = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(holder, Some(ws)).unwrap();
+    let model = server.create_by_name("Model").unwrap();
+    server.set_parent(model, Some(ws)).unwrap();
+    let inner = part(&mut server, "Inner", model);
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(inner.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let ch = r.client_id(holder).unwrap();
+    let first_inner = r.client_id(inner).unwrap();
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(first_inner.to_ref())))
+    );
+
+    // Hide model; inner's reference should clear but be remembered.
+    server.set_parent(model, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+
+    // Reparent hidden model within hidden container, then show in another visible container.
+    let hidden_folder = server.create_by_name("Folder").unwrap();
+    server.set_parent(hidden_folder, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    server.set_parent(model, Some(hidden_folder)).unwrap();
+    r.sync(&server, &mut client);
+    server.set_parent(model, Some(rs)).unwrap();
+    r.sync(&server, &mut client);
+    let second_inner = r.client_id(inner).unwrap();
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(second_inner.to_ref())))
+    );
+
+    // Hide again, then destroy while hidden; reference clears for good.
+    server.set_parent(model, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+    server.destroy(model).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+
+    // A new model later must not bind to the destroyed target's reference.
+    let replacement = server.create_by_name("Model").unwrap();
+    let fresh = part(&mut server, "Fresh", replacement);
+    server.set_parent(replacement, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+    let _ = fresh;
+}
+
+#[test]
+fn local_reference_edits_survive_hidden_target_reparent_and_destroy() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let holder = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(holder, Some(ws)).unwrap();
+    let target = part(&mut server, "Target", ws);
+    let other = part(&mut server, "Other", ws);
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let ch = r.client_id(holder).unwrap();
+    let co = r.client_id(other).unwrap();
+    client
+        .set_property_by_name(ch, "Value", Value::Ref(Some(co.to_ref())))
+        .unwrap();
+    server.set_parent(target, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(co.to_ref()))),
+        "local edit survives target hiding"
+    );
+    server.set_parent(target, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(co.to_ref()))),
+        "local edit survives target returning"
+    );
+    server.set_parent(target, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    server.destroy(target).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(co.to_ref()))),
+        "local edit survives target destroyed while hidden"
+    );
+    // Server changing the holder does overwrite the local edit.
+    let replacement = part(&mut server, "Replacement", ws);
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(replacement.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let cr = r.client_id(replacement).unwrap();
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(cr.to_ref())))
+    );
+    // A local edit made while the target is hidden also survives its return.
+    server.set_parent(replacement, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+    client
+        .set_property_by_name(ch, "Value", Value::Ref(Some(co.to_ref())))
+        .unwrap();
+    server.set_parent(replacement, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(co.to_ref()))),
+        "local edit made while target was hidden survives its return"
+    );
+}
+
+/// A client's local override stays put through repeated target hide/show
+/// cycles while another holder that still follows the server clears and
+/// rebinds to each new client copy.
+#[test]
+fn local_reference_edits_survive_repeated_hide_show_cycles_while_followers_rebind() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let target = part(&mut server, "Target", ws);
+    let other = part(&mut server, "Other", ws);
+    let local = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(local, "Local".into()).unwrap();
+    server.set_parent(local, Some(ws)).unwrap();
+    let follower = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(follower, "Follower".into()).unwrap();
+    server.set_parent(follower, Some(ws)).unwrap();
+    server
+        .set_property_by_name(local, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    server
+        .set_property_by_name(follower, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let cl = r.client_id(local).unwrap();
+    let cf = r.client_id(follower).unwrap();
+    let co = r.client_id(other).unwrap();
+    client
+        .set_property_by_name(cl, "Value", Value::Ref(Some(co.to_ref())))
+        .unwrap();
+    let mut previous = r.client_id(target).unwrap();
+    for _ in 0..2 {
+        server.set_parent(target, Some(ss)).unwrap();
+        r.sync(&server, &mut client);
+        assert_eq!(
+            client.property_by_name(cl, "Value"),
+            Some(Value::Ref(Some(co.to_ref())))
+        );
+        assert_eq!(client.property_by_name(cf, "Value"), Some(Value::Ref(None)));
+        assert!(client.is_destroyed(previous));
+
+        server.set_parent(target, Some(ws)).unwrap();
+        r.sync(&server, &mut client);
+        let current = r.client_id(target).unwrap();
+        assert_ne!(current, previous);
+        assert_eq!(
+            client.property_by_name(cl, "Value"),
+            Some(Value::Ref(Some(co.to_ref())))
+        );
+        assert_eq!(
+            client.property_by_name(cf, "Value"),
+            Some(Value::Ref(Some(current.to_ref())))
+        );
+        previous = current;
+    }
+
+    server.set_parent(target, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    server.destroy(target).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(
+        client.property_by_name(cl, "Value"),
+        Some(Value::Ref(Some(co.to_ref())))
+    );
+    assert_eq!(client.property_by_name(cf, "Value"), Some(Value::Ref(None)));
+}
+
+/// A local override made while the target is hidden survives its return and
+/// later hide/show cycles instead of binding to the returning copy.
+#[test]
+fn local_reference_edit_made_while_target_hidden_survives_repeated_cycles() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let holder = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(holder, "Holder".into()).unwrap();
+    server.set_parent(holder, Some(ws)).unwrap();
+    let target = part(&mut server, "Target", ss);
+    let other = part(&mut server, "Other", ws);
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let ch = r.client_id(holder).unwrap();
+    let co = r.client_id(other).unwrap();
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+    client
+        .set_property_by_name(ch, "Value", Value::Ref(Some(co.to_ref())))
+        .unwrap();
+    for _ in 0..2 {
+        server.set_parent(target, Some(ws)).unwrap();
+        r.sync(&server, &mut client);
+        assert_eq!(
+            client.property_by_name(ch, "Value"),
+            Some(Value::Ref(Some(co.to_ref())))
+        );
+        server.set_parent(target, Some(ss)).unwrap();
+        r.sync(&server, &mut client);
+        assert_eq!(
+            client.property_by_name(ch, "Value"),
+            Some(Value::Ref(Some(co.to_ref())))
+        );
+    }
+}
+
+/// A local override survives a server hide and show of the target in one
+/// sync, while a holder following the server rebinds to the new copy.
+#[test]
+fn local_reference_edit_survives_same_frame_target_hide_and_show() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let target = part(&mut server, "Target", ws);
+    let other = part(&mut server, "Other", ws);
+    let local = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(local, "Local".into()).unwrap();
+    server.set_parent(local, Some(ws)).unwrap();
+    let follower = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(follower, "Follower".into()).unwrap();
+    server.set_parent(follower, Some(ws)).unwrap();
+    server
+        .set_property_by_name(local, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    server
+        .set_property_by_name(follower, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let cl = r.client_id(local).unwrap();
+    let cf = r.client_id(follower).unwrap();
+    let co = r.client_id(other).unwrap();
+    client
+        .set_property_by_name(cl, "Value", Value::Ref(Some(co.to_ref())))
+        .unwrap();
+
+    server.set_parent(target, Some(ss)).unwrap();
+    server.set_parent(target, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    let current = r.client_id(target).unwrap();
+    assert_eq!(
+        client.property_by_name(cl, "Value"),
+        Some(Value::Ref(Some(co.to_ref())))
+    );
+    assert_eq!(
+        client.property_by_name(cf, "Value"),
+        Some(Value::Ref(Some(current.to_ref())))
+    );
+
+    server.set_parent(target, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(
+        client.property_by_name(cl, "Value"),
+        Some(Value::Ref(Some(co.to_ref())))
+    );
+    assert_eq!(client.property_by_name(cf, "Value"), Some(Value::Ref(None)));
+}
+
+/// A server write and a target arrival in the same sync resolve whether the
+/// property change or the arrival is applied first.
+#[test]
+fn same_frame_reference_and_target_updates_resolve_in_either_order() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let holder_before = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(holder_before, "Before".into()).unwrap();
+    server.set_parent(holder_before, Some(ws)).unwrap();
+    let target_after = part(&mut server, "TargetAfter", ss);
+    let target_before = part(&mut server, "TargetBefore", ss);
+    let holder_after = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(holder_after, "After".into()).unwrap();
+    server.set_parent(holder_after, Some(ws)).unwrap();
+
+    server
+        .set_property_by_name(
+            holder_before,
+            "Value",
+            Value::Ref(Some(target_after.to_ref())),
+        )
+        .unwrap();
+    server.set_parent(target_after, Some(ws)).unwrap();
+    server.set_parent(target_before, Some(ws)).unwrap();
+    server
+        .set_property_by_name(
+            holder_after,
+            "Value",
+            Value::Ref(Some(target_before.to_ref())),
+        )
+        .unwrap();
+    r.sync(&server, &mut client);
+
+    let chb = r.client_id(holder_before).unwrap();
+    let cha = r.client_id(holder_after).unwrap();
+    let cta = r.client_id(target_after).unwrap();
+    let ctb = r.client_id(target_before).unwrap();
+    assert_eq!(
+        client.property_by_name(chb, "Value"),
+        Some(Value::Ref(Some(cta.to_ref())))
+    );
+    assert_eq!(
+        client.property_by_name(cha, "Value"),
+        Some(Value::Ref(Some(ctb.to_ref())))
+    );
+}
+
+/// A target that becomes visible and hidden again in one server frame was
+/// never seen by the holder, so the server reference must still be
+/// remembered and bind when the target later arrives.
+#[test]
+fn transient_same_frame_arrival_keeps_reference_for_a_later_return() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let holder = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(holder, "Holder".into()).unwrap();
+    server.set_parent(holder, Some(ws)).unwrap();
+    let target = part(&mut server, "Target", ss);
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let ch = r.client_id(holder).unwrap();
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+
+    server.set_parent(target, Some(ws)).unwrap();
+    server.set_parent(target, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+
+    server.set_parent(target, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    let ct = r.client_id(target).unwrap();
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(ct.to_ref())))
+    );
+}
+
+/// A visible target hidden, shown and hidden again in one server frame keeps
+/// the reference remembered the same way.
+#[test]
+fn same_frame_hide_show_hide_keeps_reference_for_a_later_return() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let holder = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(holder, "Holder".into()).unwrap();
+    server.set_parent(holder, Some(ws)).unwrap();
+    let target = part(&mut server, "Target", ws);
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let ch = r.client_id(holder).unwrap();
+    let first = r.client_id(target).unwrap();
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(first.to_ref())))
+    );
+
+    server.set_parent(target, Some(ss)).unwrap();
+    server.set_parent(target, Some(ws)).unwrap();
+    server.set_parent(target, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+
+    server.set_parent(target, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    let second = r.client_id(target).unwrap();
+    assert_ne!(second, first);
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(second.to_ref())))
+    );
+}
+
+/// Destroying the server's replacement target leaves a following holder on
+/// the destroyed copy and a local override alone.
+#[test]
+fn local_reference_edit_survives_destroying_the_server_replacement() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    r.initial(&server, &mut client);
+    let target = part(&mut server, "Target", ws);
+    let replacement = part(&mut server, "Replacement", ws);
+    let other = part(&mut server, "Other", ws);
+    let local = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(local, "Local".into()).unwrap();
+    server.set_parent(local, Some(ws)).unwrap();
+    let follower = server.create_by_name("ObjectValue").unwrap();
+    server.set_name(follower, "Follower".into()).unwrap();
+    server.set_parent(follower, Some(ws)).unwrap();
+    server
+        .set_property_by_name(local, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    server
+        .set_property_by_name(follower, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    server
+        .set_property_by_name(local, "Value", Value::Ref(Some(replacement.to_ref())))
+        .unwrap();
+    server
+        .set_property_by_name(follower, "Value", Value::Ref(Some(replacement.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let cl = r.client_id(local).unwrap();
+    let cf = r.client_id(follower).unwrap();
+    let co = r.client_id(other).unwrap();
+    let cr = r.client_id(replacement).unwrap();
+    assert_eq!(
+        client.property_by_name(cl, "Value"),
+        Some(Value::Ref(Some(cr.to_ref())))
+    );
+    client
+        .set_property_by_name(cl, "Value", Value::Ref(Some(co.to_ref())))
+        .unwrap();
+
+    server.destroy(replacement).unwrap();
+    r.sync(&server, &mut client);
+    assert!(client.is_destroyed(cr));
+    assert_eq!(
+        client.property_by_name(cl, "Value"),
+        Some(Value::Ref(Some(co.to_ref())))
+    );
+    assert_eq!(client.ref_property(cf, "Value"), Some(cr));
 }
 
 #[test]
@@ -279,4 +739,620 @@ fn chat_service_children_reach_clients() {
             .find_first_child(chat, "ClientChatModules", false)
             .is_some()
     );
+}
+
+#[test]
+fn local_reference_to_replicated_target_clears_when_target_hides() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let target = part(&mut server, "Target", ws);
+    let other = part(&mut server, "Other", ws);
+    let holder = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(holder, Some(ws)).unwrap();
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let ch = r.client_id(holder).unwrap();
+    let co = r.client_id(other).unwrap();
+    client
+        .set_property_by_name(ch, "Value", Value::Ref(Some(co.to_ref())))
+        .unwrap();
+    server.set_parent(other, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    assert!(client.is_destroyed(co));
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(None)),
+        "a local reference must not keep a destroyed client copy"
+    );
+}
+
+#[test]
+fn local_override_cleared_to_nil_while_target_hidden_stays_nil() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    r.initial(&server, &mut client);
+    let target = part(&mut server, "Target", ws);
+    let other = part(&mut server, "Other", ws);
+    let holder = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(holder, Some(ws)).unwrap();
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let ch = r.client_id(holder).unwrap();
+    let co = r.client_id(other).unwrap();
+    server.set_parent(target, Some(ss)).unwrap();
+    r.sync(&server, &mut client);
+    client
+        .set_property_by_name(ch, "Value", Value::Ref(Some(co.to_ref())))
+        .unwrap();
+    client
+        .set_property_by_name(ch, "Value", Value::Ref(None))
+        .unwrap();
+    server.set_parent(target, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+}
+
+#[test]
+fn server_reference_written_to_hidden_target_binds_late_join_and_original() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    let holder = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(holder, Some(ws)).unwrap();
+    let target = part(&mut server, "Target", ss);
+    server
+        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.initial(&server, &mut client);
+    let mut late = Dom::new();
+    let mut late_r = Replicator::new();
+    late_r.initial(&server, &mut late);
+    let ch = r.client_id(holder).unwrap();
+    let lh = late_r.client_id(holder).unwrap();
+    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
+    assert_eq!(late.property_by_name(lh, "Value"), Some(Value::Ref(None)));
+    server.set_parent(target, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    late_r.sync(&server, &mut late);
+    let ct = r.client_id(target).unwrap();
+    let lt = late_r.client_id(target).unwrap();
+    assert_eq!(
+        client.property_by_name(ch, "Value"),
+        Some(Value::Ref(Some(ct.to_ref())))
+    );
+    assert_eq!(
+        late.property_by_name(lh, "Value"),
+        Some(Value::Ref(Some(lt.to_ref())))
+    );
+}
+
+#[test]
+fn camera_subject_and_object_value_retain_a_destroyed_target() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    r.initial(&server, &mut client);
+    let old = server.create_by_name("Humanoid").unwrap();
+    server.set_name(old, "Old".into()).unwrap();
+    server.set_parent(old, Some(ws)).unwrap();
+    let new = server.create_by_name("Humanoid").unwrap();
+    server.set_name(new, "New".into()).unwrap();
+    server.set_parent(new, Some(ws)).unwrap();
+    let link = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(link, Some(ws)).unwrap();
+    server
+        .set_property_by_name(link, "Value", Value::Ref(Some(old.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    let cws = client.find_service("Workspace").unwrap();
+    let camera = client.create_by_name("Camera").unwrap();
+    client.set_parent(camera, Some(cws)).unwrap();
+    let cold = r.client_id(old).unwrap();
+    let cnew = r.client_id(new).unwrap();
+    let clink = r.client_id(link).unwrap();
+    client
+        .set_property_by_name(camera, "CameraSubject", Value::Ref(Some(cold.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    server.destroy(old).unwrap();
+    r.sync(&server, &mut client);
+    assert!(client.is_destroyed(cold));
+    assert!(client.is_a(cold, "Humanoid"));
+    assert_eq!(
+        client.property_by_name(camera, "CameraSubject"),
+        Some(Value::Ref(Some(cold.to_ref())))
+    );
+    assert_eq!(client.ref_property(clink, "Value"), Some(cold));
+    client
+        .set_property_by_name(camera, "CameraSubject", Value::Ref(Some(cnew.to_ref())))
+        .unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(
+        client.property_by_name(camera, "CameraSubject"),
+        Some(Value::Ref(Some(cnew.to_ref())))
+    );
+}
+
+fn copies(client: &Dom, name: &str) -> Vec<InstanceId> {
+    client
+        .descendants(client.root())
+        .into_iter()
+        .filter(|&id| client.name(id) == name)
+        .collect()
+}
+
+#[test]
+fn regrouping_under_a_new_parent_moves_the_client_copy() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let crate_ = part(&mut server, "Crate", ws);
+    let lid = part(&mut server, "Lid", crate_);
+    let still = part(&mut server, "Still", ws);
+    r.initial(&server, &mut client);
+    let before = r.client_id(crate_).unwrap();
+    let lid_before = r.client_id(lid).unwrap();
+    let still_before = r.client_id(still).unwrap();
+
+    let model = server.create_by_name("Model").unwrap();
+    server.set_name(model, "Cargo".into()).unwrap();
+    server.set_parent(crate_, Some(model)).unwrap();
+    let extra = part(&mut server, "Extra", crate_);
+    server
+        .set_property_by_name(model, "PrimaryPart", Value::Ref(Some(crate_.to_ref())))
+        .unwrap();
+    server.set_parent(model, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+
+    let cargo = r.client_id(model).unwrap();
+    assert_eq!(copies(&client, "Crate"), [before]);
+    assert_eq!(copies(&client, "Lid"), [lid_before]);
+    assert_eq!(copies(&client, "Extra"), [r.client_id(extra).unwrap()]);
+    assert_eq!(client.parent(before), Some(cargo));
+    assert_eq!(client.ref_property(cargo, "PrimaryPart"), Some(before));
+    assert_eq!(copies(&client, "Still"), [still_before]);
+
+    server.destroy(crate_).unwrap();
+    r.sync(&server, &mut client);
+    assert!(copies(&client, "Crate").is_empty());
+    assert!(client.is_destroyed(before));
+    assert_eq!(copies(&client, "Still"), [still_before]);
+}
+
+#[test]
+fn filling_a_new_parent_after_placing_it_moves_the_client_copy() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let crate_ = part(&mut server, "Crate", ws);
+    r.initial(&server, &mut client);
+    let before = r.client_id(crate_).unwrap();
+    let model = server.create_by_name("Model").unwrap();
+    server.set_parent(model, Some(ws)).unwrap();
+    server.set_parent(crate_, Some(model)).unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(copies(&client, "Crate"), [before]);
+    assert_eq!(client.parent(before), r.client_id(model));
+}
+
+#[test]
+fn regrouping_out_of_a_destroyed_parent_keeps_the_copy_and_its_references() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let old = server.create_by_name("Folder").unwrap();
+    server.set_parent(old, Some(ws)).unwrap();
+    let kept = part(&mut server, "Kept", old);
+    let lost = part(&mut server, "Lost", old);
+    let mut link = |name: &str, target: InstanceId| {
+        let v = server.create_by_name("ObjectValue").unwrap();
+        server.set_name(v, name.into()).unwrap();
+        server.set_parent(v, Some(ws)).unwrap();
+        server
+            .set_property_by_name(v, "Value", Value::Ref(Some(target.to_ref())))
+            .unwrap();
+        v
+    };
+    let to_kept = link("ToKept", kept);
+    let to_lost = link("ToLost", lost);
+    r.initial(&server, &mut client);
+    let before = r.client_id(kept).unwrap();
+    let lost_before = r.client_id(lost).unwrap();
+
+    let new = server.create_by_name("Folder").unwrap();
+    server.set_parent(kept, Some(new)).unwrap();
+    server.destroy(old).unwrap();
+    server.set_parent(new, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+
+    assert_eq!(copies(&client, "Kept"), [before]);
+    assert_eq!(client.parent(before), r.client_id(new));
+    assert!(copies(&client, "Lost").is_empty());
+    let value = |v| client.ref_property(r.client_id(v).unwrap(), "Value");
+    assert_eq!(value(to_kept), Some(before));
+    assert_eq!(value(to_lost), Some(lost_before));
+}
+
+#[test]
+fn regrouping_does_not_revive_a_copy_the_client_destroyed() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let gone = part(&mut server, "Gone", ws);
+    let kept = part(&mut server, "Kept", ws);
+    r.initial(&server, &mut client);
+    client.destroy(r.client_id(gone).unwrap()).unwrap();
+
+    let model = server.create_by_name("Model").unwrap();
+    server.set_parent(gone, Some(model)).unwrap();
+    server.set_parent(kept, Some(model)).unwrap();
+    server.set_parent(model, Some(ws)).unwrap();
+    r.sync(&server, &mut client);
+    assert!(copies(&client, "Gone").is_empty());
+    assert_eq!(copies(&client, "Kept"), [r.client_id(kept).unwrap()]);
+}
+
+fn crossings(client: &Dom, since: u64, id: InstanceId) -> (usize, Vec<bool>) {
+    let mut moved = 0;
+    let mut tagged = Vec::new();
+    for change in client.journal().since(since) {
+        match change {
+            Change::Reparented { subtree, .. } if subtree.contains(&id) => moved += 1,
+            Change::TagPresence {
+                id: on, present, ..
+            } if *on == id => tagged.push(*present),
+            _ => {}
+        }
+    }
+    (moved, tagged)
+}
+
+struct Cargo {
+    server: Dom,
+    client: Dom,
+    r: Replicator,
+    ws: InstanceId,
+    crate_: InstanceId,
+    lid: InstanceId,
+    start: u64,
+}
+
+fn cargo() -> Cargo {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let crate_ = part(&mut server, "Crate", ws);
+    let lid = part(&mut server, "Lid", crate_);
+    for id in [crate_, lid] {
+        server.add_tag(id, "Cargo").unwrap();
+        server
+            .set_attribute(id, "Weight", Some(Value::Float64(2.0)))
+            .unwrap();
+        server
+            .set_property_by_name(id, "Transparency", Value::Float32(0.25))
+            .unwrap();
+    }
+    r.initial(&server, &mut client);
+    for id in [crate_, lid] {
+        let c = r.client_id(id).unwrap();
+        for (name, value) in [("Kept", 1.0), ("Weight", 9.0)] {
+            client
+                .set_attribute(c, name, Some(Value::Float64(value)))
+                .unwrap();
+        }
+        client
+            .set_property_by_name(c, "Transparency", Value::Float32(0.5))
+            .unwrap();
+        client.remove_tag(c, "Cargo").unwrap();
+        client.add_tag(c, "Mine").unwrap();
+    }
+    let mine = client.create_by_name("BodyPosition").unwrap();
+    let copy = r.client_id(crate_).unwrap();
+    client.set_parent(mine, Some(copy)).unwrap();
+    let start = client.journal().end();
+    Cargo {
+        server,
+        client,
+        r,
+        ws,
+        crate_,
+        lid,
+        start,
+    }
+}
+
+impl Cargo {
+    fn sync(&mut self) {
+        self.r.sync(&self.server, &mut self.client);
+    }
+
+    fn group(&mut self, parent: Option<InstanceId>) -> InstanceId {
+        let model = self.server.create_by_name("Model").unwrap();
+        self.server.set_parent(model, parent).unwrap();
+        model
+    }
+
+    fn local_state(&self, id: InstanceId) -> (Option<Value>, Option<Value>, Option<Value>, bool) {
+        let c = self.r.client_id(id).unwrap();
+        (
+            self.client.attribute(c, "Kept").cloned(),
+            self.client.attribute(c, "Weight").cloned(),
+            self.client.property_by_name(c, "Transparency"),
+            self.client.has_tag(c, "Mine"),
+        )
+    }
+}
+
+const SERVER_STATE: (Option<Value>, Option<Value>, Option<Value>, bool) = (
+    None,
+    Some(Value::Float64(2.0)),
+    Some(Value::Float32(0.25)),
+    false,
+);
+
+const LOCAL_STATE: (Option<Value>, Option<Value>, Option<Value>, bool) = (
+    Some(Value::Float64(1.0)),
+    Some(Value::Float64(9.0)),
+    Some(Value::Float32(0.5)),
+    true,
+);
+
+#[test]
+fn a_copy_that_leaves_and_returns_in_one_frame_is_sent_again() {
+    let mut c = cargo();
+    let copies = [c.crate_, c.lid].map(|id| c.r.client_id(id).unwrap());
+    let model = c.group(None);
+    c.server.set_parent(c.crate_, Some(model)).unwrap();
+    c.server.set_parent(model, Some(c.ws)).unwrap();
+    c.sync();
+    assert_eq!(c.client.parent(copies[0]), c.r.client_id(model));
+    for (id, copy) in [c.crate_, c.lid].into_iter().zip(copies) {
+        assert_eq!(c.r.client_id(id), Some(copy));
+        assert_eq!(c.local_state(id), SERVER_STATE);
+        assert_eq!(crossings(&c.client, c.start, copy), (2, vec![false, true]));
+    }
+    let mine = |d: &InstanceId| c.client.class_name(*d) == "BodyPosition";
+    assert_eq!(
+        c.client
+            .children(copies[0])
+            .iter()
+            .filter(|d| mine(d))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_copy_regrouped_in_sight_keeps_its_local_state() {
+    let mut c = cargo();
+    let copy = c.r.client_id(c.crate_).unwrap();
+    let model = c.group(Some(c.ws));
+    c.server.set_parent(c.crate_, Some(model)).unwrap();
+    c.sync();
+    assert_eq!(c.client.parent(copy), c.r.client_id(model));
+    assert_eq!(c.local_state(c.crate_), LOCAL_STATE);
+    assert_eq!(c.local_state(c.lid), LOCAL_STATE);
+    assert_eq!(crossings(&c.client, c.start, copy), (1, vec![]));
+}
+
+#[test]
+fn a_copy_crosses_once_for_each_time_the_server_moved_it_out_and_back() {
+    let mut c = cargo();
+    let copy = c.r.client_id(c.crate_).unwrap();
+    let storage = c.server.find_service("ServerStorage").unwrap();
+    for out in [None, Some(storage)] {
+        c.server.set_parent(c.crate_, out).unwrap();
+        c.server.set_parent(c.crate_, Some(c.ws)).unwrap();
+    }
+    let extra = part(&mut c.server, "Extra", c.crate_);
+    c.sync();
+    assert_eq!(c.r.client_id(c.crate_), Some(copy));
+    assert_eq!(crossings(&c.client, c.start, copy).0, 4);
+    assert_eq!(c.client.parent(c.r.client_id(extra).unwrap()), Some(copy));
+    assert_eq!(c.local_state(c.lid), SERVER_STATE);
+}
+
+#[test]
+fn what_changes_under_a_copy_while_it_is_out_returns_with_it() {
+    let mut c = cargo();
+    let [copy, lid] = [c.crate_, c.lid].map(|id| c.r.client_id(id).unwrap());
+    let other = part(&mut c.server, "Other", c.ws);
+    let gone = part(&mut c.server, "Gone", c.crate_);
+    c.sync();
+    let other_copy = c.r.client_id(other).unwrap();
+    let gone_copy = c.r.client_id(gone).unwrap();
+    c.server.set_parent(c.crate_, None).unwrap();
+    let new = part(&mut c.server, "New", c.crate_);
+    c.server.set_parent(other, Some(c.crate_)).unwrap();
+    c.server.set_parent(c.lid, Some(new)).unwrap();
+    c.server.destroy(gone).unwrap();
+    c.server.set_parent(c.crate_, Some(c.ws)).unwrap();
+    c.sync();
+    assert_eq!(c.r.client_id(c.crate_), Some(copy));
+    assert_eq!(c.r.client_id(other), Some(other_copy));
+    assert_eq!(c.r.client_id(c.lid), Some(lid));
+    let new = c.r.client_id(new).unwrap();
+    assert_eq!(c.client.parent(new), Some(copy));
+    assert_eq!(c.client.parent(other_copy), Some(copy));
+    assert_eq!(c.client.parent(lid), Some(new));
+    assert_eq!(c.local_state(c.lid), SERVER_STATE);
+    assert!(c.client.is_destroyed(gone_copy));
+}
+
+#[test]
+fn a_copy_taken_out_of_a_model_that_stays_hidden_is_kept() {
+    let mut c = cargo();
+    let model = c.group(Some(c.ws));
+    c.server.set_parent(c.crate_, Some(model)).unwrap();
+    c.sync();
+    let [copy, lid, shell] = [c.crate_, c.lid, model].map(|id| c.r.client_id(id).unwrap());
+    let start = c.client.journal().end();
+    c.server.set_parent(model, None).unwrap();
+    c.server.set_parent(c.crate_, Some(c.ws)).unwrap();
+    c.sync();
+    assert!(c.client.is_destroyed(shell));
+    assert_eq!(c.r.client_id(c.crate_), Some(copy));
+    assert_eq!(c.client.parent(lid), Some(copy));
+    assert_eq!(crossings(&c.client, start, copy).0, 2);
+    assert_eq!(c.local_state(c.crate_), SERVER_STATE);
+}
+
+#[test]
+fn a_destroyed_target_stays_referenced_only_where_it_was_seen() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let target = part(&mut server, "Target", ws);
+    let link = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(link, Some(ws)).unwrap();
+    server
+        .set_property_by_name(link, "Value", Value::Ref(Some(target.to_ref())))
+        .unwrap();
+    r.initial(&server, &mut client);
+    let copy = r.client_id(target).unwrap();
+    let holder = r.client_id(link).unwrap();
+    let start = client.journal().end();
+    server.destroy(target).unwrap();
+    r.sync(&server, &mut client);
+    assert!(client.is_destroyed(copy));
+    assert_eq!(client.ref_property(holder, "Value"), Some(copy));
+    assert!(
+        !(client.journal().since(start).iter())
+            .any(|c| matches!(c, Change::Property { id, .. } if *id == holder))
+    );
+
+    let (mut late, mut late_r) = (Dom::new(), Replicator::new());
+    late_r.initial(&server, &mut late);
+    let late_holder = late_r.client_id(link).unwrap();
+    assert_eq!(late.ref_property(late_holder, "Value"), None);
+
+    server
+        .set_property_by_name(link, "Value", Value::Ref(None))
+        .unwrap();
+    r.sync(&server, &mut client);
+    assert_eq!(client.ref_property(holder, "Value"), None);
+}
+
+fn moves(updates: &[Update], id: InstanceId, property: PropertyId) -> usize {
+    updates
+        .iter()
+        .filter(|u| matches!(u, Update::Property { id: i, property: p, .. } if *i == id && *p == property))
+        .count()
+}
+
+#[test]
+fn an_echo_ends_once_the_server_moves_away_from_it() {
+    let (mut server, _, _) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let ss = server.find_service("ServerStorage").unwrap();
+    let p = part(&mut server, "Crate", ws);
+    let cframe = server.property_id(p, "CFrame").unwrap();
+    let at = |x: f32| Value::CFrame(rook_types::CFrame::from_position([x, 0.0, 0.0].into()));
+    let mut owner = Source::new(None);
+    let mut other = Source::new(None);
+    owner.snapshot(&server);
+    other.snapshot(&server);
+
+    server.set_property(p, cframe, at(5.0)).unwrap();
+    owner.echo(p, cframe, at(5.0));
+    assert_eq!(moves(&owner.updates(&server), p, cframe), 0);
+    assert_eq!(moves(&other.updates(&server), p, cframe), 1);
+
+    server.set_property(p, cframe, at(9.0)).unwrap();
+    assert_eq!(moves(&owner.updates(&server), p, cframe), 1);
+    server.set_property(p, cframe, at(5.0)).unwrap();
+    assert_eq!(moves(&owner.updates(&server), p, cframe), 1);
+
+    owner.echo(p, cframe, at(5.0));
+    server.set_parent(p, Some(ss)).unwrap();
+    server.set_property(p, cframe, at(9.0)).unwrap();
+    owner.updates(&server);
+    server.set_parent(p, Some(ws)).unwrap();
+    owner.updates(&server);
+    server.set_property(p, cframe, at(5.0)).unwrap();
+    assert_eq!(moves(&owner.updates(&server), p, cframe), 1);
+}
+
+#[test]
+fn only_an_offered_instance_that_still_exists_is_adopted() {
+    let (mut server, _, _) = setup();
+    let mut client = Dom::new();
+    let ws = server.find_service("Workspace").unwrap();
+    let theirs = part(&mut server, "Grip", ws);
+    let local = client.get_service("Workspace").unwrap();
+    let adopt = |sink: &mut Sink, client: &mut Dom, grip| {
+        let update = Update::Adopt {
+            server: theirs,
+            client: grip,
+        };
+        sink.apply(&[update], client);
+        sink.client_id(theirs)
+    };
+
+    let mut sink = Sink::default();
+    let grip = part(&mut client, "Grip", local);
+    assert_eq!(adopt(&mut sink, &mut client, grip), None);
+
+    sink.offer(grip);
+    sink.forget(grip);
+    assert_eq!(adopt(&mut sink, &mut client, grip), None);
+
+    sink.offer(grip);
+    client.destroy(grip).unwrap();
+    assert_eq!(adopt(&mut sink, &mut client, grip), None);
+
+    let grip = part(&mut client, "Grip", local);
+    sink.offer(grip);
+    assert_eq!(adopt(&mut sink, &mut client, grip), Some(grip));
+}
+
+#[test]
+fn a_copy_moved_through_a_detached_parent_after_its_model_arrived_stays_in_the_tree() {
+    let mut c = cargo();
+    let model = c.group(None);
+    let old = part(&mut c.server, "Leg", model);
+    let joint = part(&mut c.server, "Joint", old);
+    let bolt = part(&mut c.server, "Bolt", joint);
+    c.server.set_parent(model, Some(c.ws)).unwrap();
+    let new = c.server.create_by_name("Part").unwrap();
+    c.server.set_name(new, "Leg".into()).unwrap();
+    c.server.set_parent(joint, Some(new)).unwrap();
+    c.server.set_parent(new, Some(model)).unwrap();
+    c.server
+        .set_property_by_name(model, "PrimaryPart", Value::Ref(Some(joint.to_ref())))
+        .unwrap();
+    c.server.destroy(old).unwrap();
+    c.sync();
+    let [model, new, joint, bolt] = [model, new, joint, bolt].map(|id| c.r.client_id(id).unwrap());
+    assert_eq!(copies(&c.client, "Leg"), [new]);
+    assert_eq!(copies(&c.client, "Joint"), [joint]);
+    assert_eq!(c.client.parent(new), Some(model));
+    assert_eq!(c.client.parent(joint), Some(new));
+    assert_eq!(c.client.parent(bolt), Some(joint));
+    assert_eq!(c.client.ref_property(model, "PrimaryPart"), Some(joint));
+}
+
+#[test]
+fn a_returning_copy_leaves_its_unmoved_ancestors_local_state_alone() {
+    let mut c = cargo();
+    let model = c.group(None);
+    let bolt = part(&mut c.server, "Bolt", c.lid);
+    let seen = part(&mut c.server, "Seen", c.ws);
+    let gone = part(&mut c.server, "Gone", c.crate_);
+    c.sync();
+    let [copy, lid, bolt_copy, gone_copy] =
+        [c.crate_, c.lid, bolt, gone].map(|id| c.r.client_id(id).unwrap());
+    c.client.destroy(gone_copy).unwrap();
+    let shelf = c.client.find_service("Workspace").unwrap();
+    c.client.set_parent(lid, Some(shelf)).unwrap();
+    c.server.set_parent(bolt, Some(model)).unwrap();
+    c.server.set_parent(c.crate_, Some(seen)).unwrap();
+    c.server.set_parent(bolt, Some(c.lid)).unwrap();
+    c.sync();
+    assert_eq!(c.client.parent(copy), c.r.client_id(seen));
+    assert_eq!(c.client.parent(lid), Some(shelf));
+    assert_eq!(c.client.parent(bolt_copy), Some(lid));
+    assert_eq!(c.local_state(c.crate_), LOCAL_STATE);
+    assert_eq!(c.local_state(c.lid), LOCAL_STATE);
+    assert!(copies(&c.client, "Gone").is_empty());
 }

@@ -70,11 +70,17 @@ impl CFrame {
     /// `CFrame.Angles` / `CFrame.fromEulerAnglesXYZ`. Per Roblox's docs the
     /// rotations apply in Z, Y, X order, so the matrix is `Rx * Ry * Rz`.
     pub fn angles(rx: f32, ry: f32, rz: f32) -> Self {
+        // Written out so that zeros keep Studio's signs.
+        let (sx, cx) = rx.sin_cos();
+        let (sy, cy) = ry.sin_cos();
+        let (sz, cz) = rz.sin_cos();
         Self {
             position: Vec3::ZERO,
-            rotation: Mat3::from_rotation_x(rx)
-                * Mat3::from_rotation_y(ry)
-                * Mat3::from_rotation_z(rz),
+            rotation: Mat3::from_cols(
+                Vec3::new(cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz),
+                Vec3::new(-cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz),
+                Vec3::new(sy, -sx * cy, cx * cy),
+            ),
         }
     }
 
@@ -158,7 +164,13 @@ impl CFrame {
     }
 
     pub fn point_to_object_space(&self, point: Vector3) -> Vector3 {
-        self.inverse().point_to_world_space(point)
+        let offset = point.0 - self.position;
+        let along = |axis: Vec3| {
+            axis.z
+                .mul_add(offset.z, axis.y.mul_add(offset.y, axis.x * offset.x))
+        };
+        let axes = &self.rotation;
+        Vector3::new(along(axes.x_axis), along(axes.y_axis), along(axes.z_axis))
     }
 
     /// `CFrame:VectorToWorldSpace` (rotation only).
@@ -207,19 +219,119 @@ impl CFrame {
         }
     }
 
-    /// `CFrame:Orthonormalize()` via Gram-Schmidt on the right and up
-    /// vectors. Roblox's exact algorithm is unverified. A rotation too
-    /// degenerate to fix (a zero or parallel axis) is kept as it is.
+    /// `CFrame:Orthonormalize()`: Gram-Schmidt over the right, up and back
+    /// vectors in that order, so a mirrored rotation stays mirrored, and a
+    /// zero or parallel axis gives NaN (Observed: Studio 0.751, every
+    /// component bit for bit; the order of the operations matters).
     pub fn orthonormalize(&self) -> CFrame {
-        let right = self.rotation.x_axis.normalize();
-        let up = (self.rotation.y_axis - right * right.dot(self.rotation.y_axis)).normalize();
-        let back = right.cross(up);
-        if !back.is_finite() {
-            return *self;
-        }
+        let dot = |a: Vec3, b: Vec3| a.x * b.x + a.y * b.y + a.z * b.z;
+        let unit = |v: Vec3| v * (1.0 / dot(v, v).sqrt());
+        let Mat3 {
+            x_axis,
+            y_axis,
+            z_axis,
+        } = self.rotation;
+        let right = unit(x_axis);
+        let up = unit(y_axis - right * dot(right, y_axis));
+        let back = unit(z_axis - (right * dot(right, z_axis) + up * dot(up, z_axis)));
         CFrame {
             position: self.position,
             rotation: Mat3::from_cols(right, up, back),
+        }
+    }
+
+    /// The rotation a part or a bone's `Transform` stores: the one given
+    /// while its axes are unit and square to within 1e-5, else
+    /// [`CFrame::orthonormalize`]d (Observed: Studio 0.751 keeps an axis
+    /// 4.8e-6 too long and cleans one 5.2e-6 too long). One that can't be
+    /// cleaned is no rotation at all, as Studio's parts have it.
+    pub fn rigid(self) -> CFrame {
+        self.bone_rigid().or_unturned()
+    }
+
+    pub fn bone_rigid(self) -> CFrame {
+        self.rigid_within(1e-5)
+    }
+
+    /// [`CFrame::rigid`] as a joint's `C0` and `C1` store it, which is
+    /// stricter (Observed: Studio 0.751 keeps a squared length off by 4.8e-7
+    /// and cleans one off by 7.2e-7), with NaN for one that can't be cleaned.
+    pub fn joint_rigid(self) -> CFrame {
+        self.rigid_within(5e-7)
+    }
+
+    fn rigid_within(self, tolerance: f32) -> CFrame {
+        let Mat3 {
+            x_axis: x,
+            y_axis: y,
+            z_axis: z,
+        } = self.rotation;
+        let near = |value: f32, target: f32| (value - target).abs() <= tolerance;
+        let unit = [x, y, z].iter().all(|v| near(v.length_squared(), 1.0));
+        if unit && near(x.dot(y), 0.0) && near(x.dot(z), 0.0) && near(y.dot(z), 0.0) {
+            return self;
+        }
+        self.orthonormalize()
+    }
+
+    pub fn through_quaternion(self) -> CFrame {
+        let [_, _, _, r00, r01, r02, r10, r11, r12, r20, r21, r22] = self.components();
+        let trace = r00 + r11 + r22;
+        let [x, y, z, w] = if trace > 0.0 {
+            let s = (trace + 1.0).sqrt() * 2.0;
+            [(r21 - r12) / s, (r02 - r20) / s, (r10 - r01) / s, 0.25 * s]
+        } else if r00 > r11 && r00 > r22 {
+            let s = (1.0 + r00 - r11 - r22).sqrt() * 2.0;
+            [0.25 * s, (r01 + r10) / s, (r02 + r20) / s, (r21 - r12) / s]
+        } else if r11 > r22 {
+            let s = (1.0 + r11 - r00 - r22).sqrt() * 2.0;
+            [(r01 + r10) / s, 0.25 * s, (r12 + r21) / s, (r02 - r20) / s]
+        } else {
+            let s = (1.0 + r22 - r00 - r11).sqrt() * 2.0;
+            [(r02 + r20) / s, (r12 + r21) / s, 0.25 * s, (r10 - r01) / s]
+        };
+        let over = 1.0 / (x * x + y * y + z * z + w * w).sqrt();
+        let [x, y, z, w] = [x * over, y * over, z * over, w * over];
+        CFrame {
+            position: self.position,
+            rotation: Mat3::from_cols(
+                Vec3::new(
+                    1.0 - 2.0 * (y * y + z * z),
+                    2.0 * (x * y + z * w),
+                    2.0 * (x * z - y * w),
+                ),
+                Vec3::new(
+                    2.0 * (x * y - z * w),
+                    1.0 - 2.0 * (x * x + z * z),
+                    2.0 * (y * z + x * w),
+                ),
+                Vec3::new(
+                    2.0 * (x * z + y * w),
+                    2.0 * (y * z - x * w),
+                    1.0 - 2.0 * (x * x + y * y),
+                ),
+            ),
+        }
+    }
+
+    /// The rotation an attachment stores: its right and up vectors made
+    /// unit and square, and the back vector they give, whatever the one
+    /// given (Observed: Studio 0.751, bit for bit).
+    pub fn from_right_and_up(self) -> CFrame {
+        let right = self.rotation.x_axis.normalize();
+        let up = (self.rotation.y_axis - right * right.dot(self.rotation.y_axis)).normalize();
+        CFrame {
+            position: self.position,
+            rotation: Mat3::from_cols(right, up, right.cross(up)),
+        }
+        .or_unturned()
+    }
+
+    pub fn or_unturned(self) -> CFrame {
+        if self.rotation.is_finite() {
+            self
+        } else {
+            CFrame::from_position(self.position)
         }
     }
 
@@ -383,6 +495,30 @@ mod tests {
             cf.point_to_object_space(world)
                 .fuzzy_eq(Vector3::new(0.0, 0.0, -1.0), EPS)
         );
+    }
+
+    #[test]
+    fn object_space_points_round_as_studio_rounds_them() {
+        let turned = |height: f32| {
+            let half = 0.707_106_77;
+            CFrame {
+                position: Vec3::new(0.0, height, 0.0),
+                rotation: Mat3::from_cols(
+                    Vec3::new(half, 0.0, -half),
+                    Vec3::Y,
+                    Vec3::new(half, 0.0, half),
+                ),
+            }
+        };
+        for (along, local) in [
+            (7.071_068, [10.0, 0.5, 8.684_901e-8]),
+            (2.828_427, [3.999_999_8, 0.5, -5.075_220_6e-8]),
+            (5.656_854_6, [8.0, 0.5, -2.002_606_2e-7]),
+        ] {
+            let world = Vector3::new(along, 100.0, -along);
+            let found = turned(99.5).point_to_object_space(world);
+            assert_eq!(found, Vector3::new(local[0], local[1], local[2]));
+        }
     }
 
     #[test]

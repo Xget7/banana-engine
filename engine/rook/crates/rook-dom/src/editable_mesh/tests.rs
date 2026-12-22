@@ -26,7 +26,7 @@ fn default_mesh_is_empty_and_mutable() {
 }
 
 #[test]
-fn ids_are_stable_unique_and_never_reused() {
+fn ids_are_stable_unique_and_never_reused_by_removal() {
     let mut mesh = EditableMesh::new(false);
     let v1 = mesh.add_vertex(Vec3::ZERO).unwrap();
     let v2 = mesh.add_vertex(Vec3::X).unwrap();
@@ -276,7 +276,7 @@ fn queries_return_closest_points_and_barycentric_hits() {
     assert!(reconstructed.distance(point) < 1e-5);
 
     let (f, point, bary, vids) = mesh
-        .raycast_local(Vec3::new(0.5, 0.5, 2.0), Vec3::new(0.0, 0.0, -1.0))
+        .raycast_local(Vec3::new(0.5, 0.5, 2.0), Vec3::new(0.0, 0.0, -4.0))
         .unwrap();
     assert_eq!(f, face);
     assert!(near(point.x, 0.5) && near(point.y, 0.5) && near(point.z, 0.0));
@@ -285,7 +285,7 @@ fn queries_return_closest_points_and_barycentric_hits() {
     assert!(reconstructed.distance(point) < 1e-5);
     // Two-sided: a ray from behind hits the same face at the same point.
     assert!(
-        mesh.raycast_local(Vec3::new(0.5, 0.5, -2.0), Vec3::new(0.0, 0.0, 1.0))
+        mesh.raycast_local(Vec3::new(0.5, 0.5, -2.0), Vec3::new(0.0, 0.0, 4.0))
             .is_some()
     );
     assert!(
@@ -306,7 +306,7 @@ fn queries_return_closest_points_and_barycentric_hits() {
     let qd = quad.add_vertex(Vec3::new(0.0, 2.0, 0.0)).unwrap();
     let q = quad.add_face(&[qa, qb0, qc, qd]).unwrap();
     let (qf, _qp, qb, qv) = quad
-        .raycast_local(Vec3::new(0.5, 0.25, 2.0), Vec3::new(0.0, 0.0, -1.0))
+        .raycast_local(Vec3::new(0.5, 0.25, 2.0), Vec3::new(0.0, 0.0, -4.0))
         .unwrap();
     assert_eq!(qf, q);
     assert!(near(qb.x + qb.y + qb.z, 1.0));
@@ -327,6 +327,75 @@ fn queries_return_closest_points_and_barycentric_hits() {
     ));
     assert!(empty.raycast_local(Vec3::Z, Vec3::NEG_Z).is_none());
     assert_eq!(empty.find_closest_vertex(Vec3::Z).unwrap(), v);
+}
+
+#[test]
+fn a_ray_reaches_as_far_as_its_direction_is_long() {
+    let (mesh, _, _, _, face) = mesh_with_triangle();
+    let hit = |length: f32| {
+        mesh.raycast_local(Vec3::new(0.5, 0.5, 1.0), Vec3::new(0.0, 0.0, -length))
+            .map(|hit| hit.0)
+    };
+    assert_eq!(hit(0.5), None);
+    assert_eq!(hit(1.0), None);
+    assert_eq!(hit(2.0), Some(face));
+}
+
+#[test]
+fn colors_quantize_to_bytes_on_every_write() {
+    let mut mesh = EditableMesh::new(false);
+    let byte = |b: u8| f32::from(b) / 255.0;
+    let color = mesh.add_color(Color3::new(1.0, 0.5, 0.0), 0.75).unwrap();
+    assert_eq!(
+        mesh.get_color(color).unwrap(),
+        Color3::new(1.0, byte(128), 0.0)
+    );
+    assert_eq!(mesh.get_color_alpha(color).unwrap(), byte(192));
+    mesh.set_color(color, Color3::new(0.25, -1.0, 2.0)).unwrap();
+    mesh.set_color_alpha(color, 0.25).unwrap();
+    assert_eq!(
+        mesh.get_color(color).unwrap(),
+        Color3::new(byte(64), 0.0, 1.0)
+    );
+    assert_eq!(mesh.get_color_alpha(color).unwrap(), byte(64));
+    mesh.batch_set_color_alphas(&[color], &[0.5]).unwrap();
+    assert_eq!(mesh.get_color_alpha(color).unwrap(), byte(128));
+}
+
+#[test]
+fn clear_starts_ids_over() {
+    let (mut mesh, v0, _, _, face) = mesh_with_triangle();
+    let later = mesh.add_vertex(Vec3::ONE).unwrap();
+    mesh.clear().unwrap();
+    assert_eq!(
+        mesh.get_position(later).unwrap_err().to_string(),
+        "Invalid id"
+    );
+    let fresh = mesh.add_vertex(Vec3::ZERO).unwrap();
+    assert_eq!(fresh, v0);
+    assert_ne!(fresh, later);
+    assert!(mesh.get_face_vertices(face).is_err());
+}
+
+#[test]
+fn triangulate_replaces_a_quad_with_two_new_faces() {
+    let (mut mesh, v0, v1, v2, triangle) = mesh_with_triangle();
+    let v3 = mesh.add_vertex(Vec3::new(2.0, 2.0, 0.0)).unwrap();
+    let quad = mesh.add_face(&[v0, v1, v3, v2]).unwrap();
+    mesh.triangulate().unwrap();
+    let faces = mesh.get_faces();
+    assert_eq!(faces.len(), 3);
+    assert!(faces.contains(&triangle));
+    assert!(!faces.contains(&quad));
+    assert_eq!(
+        mesh.get_face_vertices(quad).unwrap_err().to_string(),
+        "Invalid id"
+    );
+    assert!(
+        faces
+            .iter()
+            .all(|&f| mesh.get_face_vertices(f).unwrap().len() == 3)
+    );
 }
 
 #[test]
@@ -432,7 +501,13 @@ fn bones_and_facs_validate_relationships_and_clean_up() {
     );
     assert!(mesh.set_vertex_bone_weights(v, &[1.0]).is_err());
     assert!(mesh.set_vertex_bone_weights(v, &[1.5, -0.5]).is_err());
-    assert!(mesh.set_facs_pose(0, &[(root, CFrame::IDENTITY)]).is_err());
+    assert_eq!(
+        mesh.set_facs_pose(0, &[(root, CFrame::IDENTITY)])
+            .unwrap_err()
+            .to_string(),
+        "Only virtual bones can be used in Facs Poses, unable to use bone \"Root\", id 25769803777"
+    );
+    assert_ne!(mesh.get_bones()[0], root);
     mesh.set_facs_pose(0, &[(jaw, CFrame::from_position(Vec3::Z))])
         .unwrap();
     mesh.set_facs_bone_pose(0, brow, CFrame::from_position(Vec3::X))

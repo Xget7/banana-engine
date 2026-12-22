@@ -156,11 +156,27 @@ fn numeric_reference(xml: &[u8], start: usize) -> Option<(u32, usize)> {
 }
 
 fn unused_placeholder(xml: &[u8]) -> char {
+    let mut referenced = rustc_hash::FxHashSet::default();
+    let mut at = 0;
+    while at + 1 < xml.len() {
+        if xml[at] == b'&'
+            && xml[at + 1] == b'#'
+            && let Some((value, end)) = numeric_reference(xml, at)
+        {
+            referenced.insert(value);
+            at = end;
+            continue;
+        }
+        at += 1;
+    }
     ('\u{E000}'..='\u{F8FF}')
+        .chain('\u{F0000}'..='\u{FFFFD}')
+        .chain('\u{100000}'..='\u{10FFFD}')
         .find(|&candidate| {
             let mut buffer = [0u8; 4];
             let bytes = candidate.encode_utf8(&mut buffer).as_bytes();
-            !xml.windows(bytes.len()).any(|window| window == bytes)
+            !referenced.contains(&(candidate as u32))
+                && !xml.windows(bytes.len()).any(|window| window == bytes)
         })
         .unwrap_or('\u{E000}')
 }

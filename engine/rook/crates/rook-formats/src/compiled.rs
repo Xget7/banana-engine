@@ -20,7 +20,7 @@ pub struct CompiledScript {
 }
 
 /// The property type Roblox saves script bytecode under.
-const BYTECODE: u8 = 0x1D;
+pub(crate) const BYTECODE: u8 = 0x1D;
 
 /// Every compiled script in a binary file. Files without any (all places
 /// and models people make) give an empty list.

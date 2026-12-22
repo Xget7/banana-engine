@@ -13,18 +13,22 @@
 //! Decoders are run behind a panic guard: a corrupt file produces a
 //! [`LoadError`], never a crash.
 
+mod binary_types;
 mod chunks;
 mod compare;
 mod compiled;
 mod convert;
 pub mod legacy;
 mod normalize;
+mod property_types;
 mod retype;
+mod transforms;
 mod xml;
 
 pub use compare::{CompareOptions, Difference, compare, compare_with};
 pub use compiled::{CompiledScript, compiled_scripts};
 pub use convert::{Converted, Placing, Tree, copy_into_dom, from_dom, into_dom};
+pub use property_types::{OmittedProperty, SkippedProperty};
 
 use std::io::Cursor;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -85,6 +89,12 @@ pub enum SaveError {
 }
 
 #[derive(Debug)]
+pub struct Saved {
+    pub bytes: Vec<u8>,
+    pub omitted: Vec<OmittedProperty>,
+}
+
+#[derive(Debug)]
 pub struct Loaded {
     pub format: Format,
     /// The decoded tree. Its root is a placeholder; the file's top-level
@@ -92,6 +102,7 @@ pub struct Loaded {
     pub dom: WeakDom,
     /// Set when the file needed the legacy XML upgrade pass to load.
     pub legacy: Option<legacy::LegacyUpgrade>,
+    pub skipped: Vec<SkippedProperty>,
 }
 
 impl Loaded {
@@ -114,10 +125,11 @@ impl Loaded {
 pub fn load(bytes: &[u8]) -> Result<Loaded, LoadError> {
     let format = Format::detect(bytes).ok_or(LoadError::UnknownFormat)?;
     match decode(bytes, format) {
-        Ok(dom) => Ok(Loaded {
+        Ok((dom, skipped)) => Ok(Loaded {
             format,
             dom,
             legacy: None,
+            skipped,
         }),
         Err(LoadError::Binary(original)) if original.starts_with("Type mismatch") => {
             load_retyped(bytes).map_err(|retry| match retry {
@@ -145,12 +157,13 @@ fn load_legacy_xml(bytes: &[u8]) -> Result<Loaded, Option<String>> {
     if !report.changed_anything() {
         return Err(None);
     }
-    let mut dom = decode(&upgraded, Format::Xml).map_err(|e| Some(e.to_string()))?;
+    let (mut dom, skipped) = decode(&upgraded, Format::Xml).map_err(|e| Some(e.to_string()))?;
     legacy::restore_control_chars(&mut dom, &report);
     Ok(Loaded {
         format: Format::Xml,
         dom,
         legacy: Some(report),
+        skipped,
     })
 }
 
@@ -162,16 +175,23 @@ fn load_retyped(bytes: &[u8]) -> Result<Loaded, Option<String>> {
     let retyped = retype::retype(bytes, rook_reflection::rbx_database())
         .map_err(|e| Some(e.to_string()))?
         .ok_or(None)?;
-    let dom = decode(&retyped, Format::Binary).map_err(|e| Some(e.to_string()))?;
+    let (dom, skipped) = decode(&retyped, Format::Binary).map_err(|e| Some(e.to_string()))?;
     Ok(Loaded {
         format: Format::Binary,
         dom,
         legacy: None,
+        skipped,
     })
 }
 
-fn decode(bytes: &[u8], format: Format) -> Result<WeakDom, LoadError> {
+fn decode(bytes: &[u8], format: Format) -> Result<(WeakDom, Vec<SkippedProperty>), LoadError> {
     let db = rook_reflection::rbx_database();
+    let (retagged, mut skipped) = if format == Format::Xml {
+        property_types::read_content_maps(bytes)
+    } else {
+        (None, Vec::new())
+    };
+    let bytes = retagged.as_deref().unwrap_or(bytes);
     let (prepared, placeholder) = if format == Format::Xml {
         xml::protect_carriage_returns(bytes)
     } else {
@@ -195,15 +215,35 @@ fn decode(bytes: &[u8], format: Format) -> Result<WeakDom, LoadError> {
     if let Some(placeholder) = placeholder {
         xml::restore_carriage_returns(&mut dom, placeholder);
     }
+    if format == Format::Binary {
+        skipped = binary_types::read_skipped(bytes, &mut dom)?;
+    }
     normalize::after_load(&mut dom);
-    Ok(dom)
+    Ok((dom, skipped))
 }
 
 /// Save the root's children of `dom` in the given format.
 pub fn save(dom: &WeakDom, format: Format) -> Result<Vec<u8>, SaveError> {
+    let saved = save_with_report(dom, format)?;
+    if let Some(omitted) = saved.omitted.first() {
+        let reason = format!(
+            "saving would omit {}.{} ({} omissions). Use save_with_report to inspect the conversion",
+            omitted.class,
+            omitted.property,
+            saved.omitted.len()
+        );
+        return Err(match format {
+            Format::Binary => SaveError::Binary(reason),
+            Format::Xml => SaveError::Xml(reason),
+        });
+    }
+    Ok(saved.bytes)
+}
+
+pub fn save_with_report(dom: &WeakDom, format: Format) -> Result<Saved, SaveError> {
     let db = rook_reflection::rbx_database();
     let prepared = normalize::before_save(dom, format)?;
-    let dom = prepared.as_ref().unwrap_or(dom);
+    let dom = prepared.dom.as_ref().unwrap_or(dom);
     let refs = dom.root().children().to_vec();
     let saved = guard(|| {
         let mut out = Vec::new();
@@ -223,9 +263,22 @@ pub fn save(dom: &WeakDom, format: Format) -> Result<Vec<u8>, SaveError> {
         Ok(out)
     })
     .map_err(SaveError::Panicked)??;
-    Ok(match format {
-        Format::Xml => xml::preserve_carriage_returns(saved),
-        Format::Binary => saved,
+    let bytes = match format {
+        Format::Xml => {
+            xml::preserve_carriage_returns(property_types::write_content_maps(dom, saved))
+        }
+        Format::Binary => {
+            let saved = prepared.exact_rotations.restore(saved)?;
+            if prepared.observed_content_map {
+                binary_types::write_observed_content_map(&saved)?
+            } else {
+                saved
+            }
+        }
+    };
+    Ok(Saved {
+        bytes,
+        omitted: prepared.omitted,
     })
 }
 

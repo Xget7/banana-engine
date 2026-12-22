@@ -373,6 +373,75 @@ fn draw_image_transformed_matches_studio_pixel_grid() {
 }
 
 #[test]
+fn draw_image_transformed_matches_studio_bytes_at_rounding_ties() {
+    let mut src = EditableImage::blank(2, 2).unwrap();
+    src.write_pixels(
+        Vec2::ZERO,
+        Vec2::splat(2.0),
+        &[
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
+        ],
+    )
+    .unwrap();
+    for (position, scale, degrees, pivot, y, studio) in [
+        (
+            Vec2::ONE,
+            Vec2::new(1.5, 2.5),
+            0.0,
+            Vec2::ZERO,
+            2,
+            "00000000 e5001aff 80801aff 1aff1aff 00000000 00000000 00000000 00000000",
+        ),
+        (
+            Vec2::ONE,
+            Vec2::new(1.5, 2.5),
+            0.0,
+            Vec2::ZERO,
+            4,
+            "00000000 1900e6ff 8080e6ff e6ffe6ff 00000000 00000000 00000000 00000000",
+        ),
+        (
+            Vec2::splat(4.0),
+            Vec2::splat(2.0),
+            45.0,
+            Vec2::ONE,
+            3,
+            "00000000 00000000 2500daff 7f2580ff 808025ff 25da00ff 00000000 00000000",
+        ),
+        (
+            Vec2::splat(4.0),
+            Vec2::splat(2.0),
+            135.0,
+            Vec2::ONE,
+            3,
+            "00000000 00000000 dadaffff 8080daff 7f2580ff da0025ff 00000000 00000000",
+        ),
+        (
+            Vec2::splat(4.0),
+            Vec2::splat(2.0),
+            135.0,
+            Vec2::ONE,
+            4,
+            "00000000 00000000 daffdaff 80da80ff 7f8025ff da2500ff 00000000 00000000",
+        ),
+    ] {
+        let mut target = EditableImage::blank(8, 8).unwrap();
+        target
+            .draw_image_transformed(position, scale, degrees, &src, 2, false, pivot, 1)
+            .unwrap();
+        let row: Vec<String> = (0..8)
+            .map(|x| {
+                pixel(&target, x, y)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect()
+            })
+            .collect();
+        assert_eq!(row.join(" "), studio, "scale {scale} at {degrees} degrees");
+    }
+}
+
+#[test]
 fn draw_image_transformed_clips_and_mirrors_negative_axes() {
     let mut src = EditableImage::blank(2, 2).unwrap();
     src.write_pixels(

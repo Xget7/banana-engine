@@ -89,7 +89,6 @@ counters! {
     JournalReadPhysics: Info, "journal read: physics";
     JournalReadGui: Info, "journal read: gui";
     JournalReadSignals: Info, "journal read: signals";
-    JournalReadScripts: Info, "journal read: scripts";
     JournalReadReplication: Info, "journal read: replication";
     JournalReadAudio: Info, "journal read: audio graph";
     JournalReadStyles: Info, "journal read: styles";

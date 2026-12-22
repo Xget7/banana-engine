@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use super::UpdateError;
-use crate::members::{Param, Security, Tag, TypeKind, TypeRef};
+use crate::members::{Capability, Param, Security, Tag, TypeKind, TypeRef};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -50,6 +50,8 @@ pub(super) struct Member {
     return_type: Option<serde_json::Value>,
     #[serde(default)]
     pub security: serde_json::Value,
+    #[serde(default)]
+    capabilities: serde_json::Value,
     #[serde(default)]
     pub tags: Vec<serde_json::Value>,
     /// Properties only.
@@ -106,6 +108,13 @@ fn security(v: &str) -> Result<Security, UpdateError> {
         .map_err(|_| UpdateError::Shape(format!("security level {v}")))
 }
 
+fn held_by_no_script(capabilities: &serde_json::Value) -> Option<Capability> {
+    capabilities
+        .as_array()?
+        .iter()
+        .find_map(|c| serde_json::from_value(c.clone()).ok())
+}
+
 pub(super) fn string_tags(tags: &[serde_json::Value]) -> impl Iterator<Item = &str> {
     tags.iter().filter_map(|t| t.as_str())
 }
@@ -155,6 +164,22 @@ impl Member {
     pub(super) fn property_security(&self) -> Result<Option<[Security; 2]>, UpdateError> {
         let pair = self.property_security_pair()?;
         Ok((pair != [Security::None; 2]).then_some(pair))
+    }
+
+    pub(super) fn member_capability(&self) -> Option<Capability> {
+        held_by_no_script(&self.capabilities)
+    }
+
+    pub(super) fn property_capabilities(&self) -> Option<[Option<Capability>; 2]> {
+        let pair =
+            ["Read", "Write"].map(|key| self.capabilities.get(key).and_then(held_by_no_script));
+        (pair != [None; 2]).then_some(pair)
+    }
+
+    pub(super) fn property_class(&self) -> Option<String> {
+        let ty = self.value_type.as_ref()?;
+        let name = ty.name.strip_suffix('?').unwrap_or(&ty.name);
+        (ty.category == "Class" && name != "Instance").then(|| name.to_owned())
     }
 
     /// String tags Rook cares about; others (replication, threading) are dropped.

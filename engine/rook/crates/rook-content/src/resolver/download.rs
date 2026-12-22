@@ -114,7 +114,9 @@ impl Resolver {
                 format!("{} {url}", path.display()),
             ));
         }
-        match self.cache.as_ref().map(|c| c.get(&key)) {
+        let cached = self.cache.as_ref().map(|c| c.get(&key));
+        let damaged = matches!(cached, Some(Cached::Damaged));
+        match cached {
             Some(Cached::Hit {
                 bytes, path, url, ..
             }) => {
@@ -134,13 +136,16 @@ impl Resolver {
                 if f.kind == FailureKind::Forbidden
                     && self.delivery.as_ref().is_some_and(|d| d.key().is_some()) => {}
             Some(Cached::Failed(f)) => return Err(f),
-            Some(Cached::Miss) | None => {}
+            Some(Cached::Expired(f)) if self.delivery.is_none() => return Err(f),
+            Some(Cached::Expired(_) | Cached::Damaged | Cached::Miss) | None => {}
         }
         let Some(delivery) = &self.delivery else {
-            return Err(Failure::new(
-                FailureKind::Offline,
-                "not cached, and asset delivery is off",
-            ));
+            let why = if damaged {
+                "the cached copy was damaged, and asset delivery is off"
+            } else {
+                "not cached, and asset delivery is off"
+            };
+            return Err(Failure::new(FailureKind::Offline, why));
         };
         let fetched = match r {
             ContentRef::Asset { id, version } => delivery.fetch(*id, *version),
@@ -295,7 +300,7 @@ impl Resolver {
                 None
             }
             Cached::Failed(_) => Some(Err(())),
-            Cached::Miss => None,
+            Cached::Expired(_) | Cached::Damaged | Cached::Miss => None,
         }
     }
 
@@ -333,7 +338,8 @@ impl Resolver {
                 Some(fetched)
             }
             Some(Cached::Failed(f)) => return Err(f),
-            Some(Cached::Miss) | None => None,
+            Some(Cached::Expired(f)) if self.thumbnails.is_none() => return Err(f),
+            Some(Cached::Expired(_) | Cached::Damaged | Cached::Miss) | None => None,
         };
         let Some(service) = &self.thumbnails else {
             return stale.ok_or_else(|| {

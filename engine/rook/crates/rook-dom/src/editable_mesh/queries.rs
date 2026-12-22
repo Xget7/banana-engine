@@ -148,7 +148,9 @@ impl EditableMesh {
             .ok_or(MeshError::NoFaces)
     }
 
-    /// Cast a local-space ray (two-sided) against every face triangle.
+    /// Cast a local-space ray (two-sided) against every face triangle. It
+    /// reaches as far as `direction` is long, and a surface exactly at its
+    /// end is not hit (measured).
     /// Returns (face ID, hit point, barycentric weights, the 3 vertex IDs);
     /// the nearest non-negative hit wins, ties keep the earlier face.
     pub fn raycast_local(
@@ -165,6 +167,9 @@ impl EditableMesh {
                 let Some((t, bary)) = ray_triangle(origin, direction, tri) else {
                     continue;
                 };
+                if t >= 1.0 {
+                    continue;
+                }
                 if best.is_none_or(|(bt, ..)| t < bt) {
                     let point = origin + direction * t;
                     best = Some((t, face_id, point, bary, vids));

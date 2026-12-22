@@ -7,8 +7,8 @@
 //! holds one [`EditableMesh`] in the DOM, copied by `Clone` and dropped
 //! when the instance is destroyed and collected. IDs are opaque 64-bit
 //! values that encode their attribute type above their serial number, so
-//! removed elements stay invalid and an ID never names a different
-//! element later.
+//! a removed element's ID stays invalid until `Clear` starts the serials
+//! over.
 
 use std::collections::BTreeMap;
 
@@ -161,8 +161,8 @@ impl EditableMesh {
     }
 
     /// `EditableMesh:Clear()`: remove every vertex, face, attribute, bone
-    /// and FACS pose. Allocated IDs are never reused, so old IDs stay
-    /// invalid. Refused on fixed-size meshes.
+    /// and FACS pose, and start every ID serial over (measured). Refused
+    /// on fixed-size meshes.
     pub fn clear(&mut self) -> Result<(), MeshError> {
         if self.fixed_size {
             return Err(MeshError::FixedSize);
@@ -176,6 +176,7 @@ impl EditableMesh {
         self.skinning.clear();
         self.facs_poses.clear();
         self.facs_correctives.clear();
+        self.next = NextIds::default();
         Ok(())
     }
 
@@ -391,6 +392,10 @@ impl EditableMesh {
         } else {
             Err(Self::invalid_id(IdKind::Bone, id))
         }
+    }
+
+    fn quantize(value: f32) -> f32 {
+        (value.max(0.0) * 256.0).floor().min(255.0) / 255.0
     }
 
     pub(crate) fn triangle_count(&self) -> u32 {

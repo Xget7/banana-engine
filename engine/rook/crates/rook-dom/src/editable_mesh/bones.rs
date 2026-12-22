@@ -101,7 +101,7 @@ impl EditableMesh {
     }
 
     pub fn get_bones(&self) -> Vec<i64> {
-        self.bones.keys().copied().collect()
+        self.bones.keys().rev().copied().collect()
     }
 
     pub fn get_bone_name(&self, bone_id: i64) -> Result<String, MeshError> {
@@ -247,7 +247,7 @@ impl EditableMesh {
         if let Some(skinning) = self.skinning.get_mut(&vertex_id) {
             skinning.weights = weights
                 .iter()
-                .map(|&weight| quantize_bone_weight(weight))
+                .map(|&weight| Self::quantize(weight))
                 .collect();
         } else if !weights.is_empty() {
             return Err(MeshError::invalid(
@@ -261,11 +261,10 @@ impl EditableMesh {
         for &(bone_id, _) in pairs {
             self.check_bone(bone_id)?;
             if !self.bones[&bone_id].is_virtual {
-                return Err(MeshError::invalid(format!(
-                    "Bone {} is not virtual; FACS poses only accept virtual bones",
-                    self.id_debug_string(bone_id)
-                        .unwrap_or_else(|_| bone_id.to_string())
-                )));
+                return Err(MeshError::NotVirtual {
+                    name: self.bones[&bone_id].name.clone(),
+                    id: bone_id,
+                });
             }
         }
         for i in 0..pairs.len() {
@@ -367,8 +366,4 @@ impl EditableMesh {
         }
         Ok(())
     }
-}
-
-fn quantize_bone_weight(weight: f32) -> f32 {
-    (weight * 256.0).floor().min(255.0) / 255.0
 }

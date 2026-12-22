@@ -24,12 +24,20 @@ impl Members {
                         if let Some(sec) = member.property_security()? {
                             out.property_security.insert(member.name.clone(), sec);
                         }
+                        if let Some(capabilities) = member.property_capabilities() {
+                            out.property_capabilities
+                                .insert(member.name.clone(), capabilities);
+                        }
+                        if let Some(class) = member.property_class() {
+                            out.property_classes.insert(member.name.clone(), class);
+                        }
                     }
                     "Function" | "Callback" => {
                         let f = Function {
                             params: member.params()?,
                             returns: member.returns()?,
                             security: member.member_security()?,
+                            capability: member.member_capability(),
                             name: member.name.clone(),
                             tags,
                             preferred,
@@ -43,6 +51,7 @@ impl Members {
                     "Event" => out.events.push(Event {
                         params: member.params()?,
                         security: member.member_security()?,
+                        capability: member.member_capability(),
                         name: member.name.clone(),
                         tags,
                         preferred,

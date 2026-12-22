@@ -116,6 +116,9 @@ impl Packages {
     pub fn find(&self, path: &str, download: bool) -> Option<PathBuf> {
         let first = path.split('/').find(|p| !p.is_empty() && *p != ".")?;
         let live = if download && self.downloads() {
+            if self.live.get().is_none() && !super::web::may_ask() {
+                return None;
+            }
             self.live.get_or_init(|| self.ask_live()).as_ref()
         } else {
             None
@@ -134,6 +137,9 @@ impl Packages {
             let target = self.dir.join(folder);
             if !target.is_dir() {
                 let Some(live) = live else { continue };
+                if !super::web::may_ask() {
+                    return None;
+                }
                 if let Err(e) = self.fetch(live, package, &target) {
                     tracing::warn!(target: "content", "Roblox's {package}: {e}");
                     self.failed.lock().expect("failed packages").insert(package);

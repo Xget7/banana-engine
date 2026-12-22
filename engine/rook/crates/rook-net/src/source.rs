@@ -56,19 +56,29 @@ impl Source {
             if inst.is_destroyed() {
                 return false;
             }
-            let flags = server.database().class(inst.class).flags;
-            // The API dump marks Chat NotReplicated, but Roblox's chat
-            // window waits for what it holds on clients.
-            if flags.not_replicated && server.class_name(c) != "Chat" {
+            let parent = server.parent(c);
+            if !self.admits(server, c, parent) {
                 return false;
             }
-            if flags.player_replicated && server.parent(c) != self.player {
-                return false;
-            }
-            cur = server.parent(c);
+            cur = parent;
         }
         // Detached from the DataModel.
         false
+    }
+
+    fn reaches(&self, server: &Dom, ancestors: &[InstanceId]) -> bool {
+        ancestors.last() == Some(&server.root())
+            && ancestors
+                .windows(2)
+                .all(|pair| self.admits(server, pair[0], Some(pair[1])))
+    }
+
+    fn admits(&self, server: &Dom, id: InstanceId, parent: Option<InstanceId>) -> bool {
+        match shown_to(server, id, parent) {
+            Audience::Nobody => false,
+            Audience::Player(player) => Some(player) == self.player,
+            Audience::Everyone => true,
+        }
     }
 
     /// Everything a new client starts with. Later [`Source::updates`]
@@ -92,26 +102,44 @@ impl Source {
         let mut out = Vec::new();
         let mut destroyed = rustc_hash::FxHashSet::default();
         let mut adopted = Vec::new();
+        let mut hidden = false;
+        let mut outdated = Vec::new();
         let visible = |id| self.visible(server, id);
         let changes = server.journal().since(self.cursor);
         rook_types::count!(JournalReadReplication, changes.len());
         for change in changes {
             match change {
-                Change::Reparented { id, .. } => {
+                Change::Reparented {
+                    id,
+                    old_ancestors,
+                    new_ancestors,
+                    subtree,
+                    ..
+                } => {
+                    let seen = visible(*id);
+                    let arrives = self.reaches(server, new_ancestors);
                     if let Some(&client) = self.adopted.get(id) {
                         adopted.push(*id);
                         out.push(Update::Adopt {
                             server: *id,
                             client,
                         });
+                    } else if !arrives && self.reaches(server, old_ancestors) {
+                        let back = |&&i: &&InstanceId| if i == *id { seen } else { visible(i) };
+                        let returning = subtree.iter().filter(back).copied();
+                        out.extend(returning.map(Update::Leave));
                     }
-                    out.push(match server.parent(*id) {
-                        Some(parent) if visible(*id) => Update::Place {
+                    match server.parent(*id) {
+                        Some(_) if seen && !arrives => {}
+                        Some(parent) if seen => out.push(Update::Place {
                             parent,
                             tree: self.node(server, *id),
-                        },
-                        _ => Update::Hide(*id),
-                    });
+                        }),
+                        _ => {
+                            hidden = true;
+                            out.push(Update::Hide(*id));
+                        }
+                    }
                 }
                 Change::Destroying(id) => {
                     destroyed.insert(*id);
@@ -133,6 +161,7 @@ impl Source {
                         && let Some(value) = replicated_value(server, *id, *property)
                         && !self.echoed(*id, *property, &value)
                     {
+                        outdated.push((*id, *property));
                         out.push(Update::Property {
                             id: *id,
                             property: *property,
@@ -185,6 +214,14 @@ impl Source {
         for id in adopted {
             self.adopted.remove(&id);
         }
+        for key in outdated {
+            self.echoes.remove(&key);
+        }
+        if hidden {
+            let mut echoes = std::mem::take(&mut self.echoes);
+            echoes.retain(|(id, _), _| self.visible(server, *id));
+            self.echoes = echoes;
+        }
         if !destroyed.is_empty() {
             self.echoes.retain(|(id, _), _| !destroyed.contains(id));
             self.adopted.retain(|id, _| !destroyed.contains(id));
@@ -231,6 +268,55 @@ impl Source {
             tags: inst.tags().to_vec(),
             children: Vec::new(),
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    Nobody,
+    Player(InstanceId),
+    Everyone,
+}
+
+impl Audience {
+    pub fn includes(self, player: InstanceId) -> bool {
+        match self {
+            Self::Nobody => false,
+            Self::Player(only) => only == player,
+            Self::Everyone => true,
+        }
+    }
+}
+
+pub fn audience(server: &Dom, ancestors: &[InstanceId]) -> Audience {
+    if ancestors.last() != Some(&server.root()) {
+        return Audience::Nobody;
+    }
+    let mut seen = Audience::Everyone;
+    for pair in ancestors.windows(2) {
+        match shown_to(server, pair[0], Some(pair[1])) {
+            Audience::Everyone => {}
+            Audience::Player(player) if seen.includes(player) => seen = Audience::Player(player),
+            _ => return Audience::Nobody,
+        }
+    }
+    seen
+}
+
+fn shown_to(server: &Dom, id: InstanceId, parent: Option<InstanceId>) -> Audience {
+    let Some(inst) = server.get(id) else {
+        return Audience::Nobody;
+    };
+    let flags = server.database().class(inst.class).flags;
+    // The API dump marks Chat NotReplicated, but Roblox's chat
+    // window waits for what it holds on clients.
+    if flags.not_replicated && server.class_name(id) != "Chat" {
+        return Audience::Nobody;
+    }
+    match parent {
+        _ if !flags.player_replicated => Audience::Everyone,
+        Some(player) => Audience::Player(player),
+        None => Audience::Nobody,
     }
 }
 

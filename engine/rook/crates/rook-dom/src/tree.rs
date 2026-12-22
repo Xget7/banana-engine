@@ -387,6 +387,8 @@ impl Dom {
         let mut copy = Instance::new(src.class, src.name.clone());
         copy.unknown_class = src.unknown_class.clone();
         copy.properties = src.properties.clone();
+        copy.properties
+            .retain(|p| !self.db.property(p).flags.not_cloned);
         copy.unknown_properties = src.unknown_properties.clone();
         copy.attributes = src.attributes.clone();
         let tags = src.tags.clone();

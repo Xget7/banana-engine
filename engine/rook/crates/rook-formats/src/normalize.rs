@@ -19,9 +19,22 @@
 use rbx_dom_weak::{Instance, InstanceBuilder, Ustr, UstrMap, WeakDom};
 use rbx_types::{Attributes, BinaryString, ContentType, Ref, Tags, Variant, VariantType};
 
+use crate::binary_types::{has_observed_grid, is_observed_content_map, only_terrain};
+use crate::property_types::{
+    OBSERVED_CONTENT_MAP_TEXT, OmittedProperty, is_content_map, is_empty_content_map,
+};
+use crate::transforms::ExactRotations;
 use crate::{Format, SaveError};
 
 type PropertyEdits = (Vec<Ustr>, Vec<(Ustr, Variant)>);
+
+#[derive(Default)]
+pub(crate) struct Prepared {
+    pub(crate) dom: Option<WeakDom>,
+    pub(crate) omitted: Vec<OmittedProperty>,
+    pub(crate) observed_content_map: bool,
+    pub(crate) exact_rotations: ExactRotations,
+}
 
 /// Canonicalize a tree produced by either decoder.
 pub(crate) fn after_load(dom: &mut WeakDom) {
@@ -66,6 +79,7 @@ pub(crate) fn after_load(dom: &mut WeakDom) {
                     let bytes: &[u8] = bytes.as_ref();
                     Tags::decode(bytes).ok()
                 }
+                Some(Variant::SharedString(bytes)) => Tags::decode(bytes.as_ref()).ok(),
                 _ => None,
             }
         } else {
@@ -99,9 +113,13 @@ pub(crate) fn after_load(dom: &mut WeakDom) {
 
 /// A copy of `dom` ready for an encoder, when its properties need adaptation:
 /// out-of-tree references become nil, and `Attributes` values the binary
-/// encoder cannot stand in for become their serialized string. Returns `None`
-/// when the tree can be encoded as is.
-pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Option<WeakDom>, SaveError> {
+/// encoder cannot stand in for become their serialized string. Its `dom` is
+/// `None` when the tree can be encoded as is.
+pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, SaveError> {
+    let mut prepared = Prepared::default();
+    if format == Format::Binary {
+        prepared.exact_rotations = ExactRotations::unused_in(dom);
+    }
     let reachable: rustc_hash::FxHashSet<Ref> = dom.descendants().map(Instance::referent).collect();
     let db = rook_reflection::database();
     let mut edits: rustc_hash::FxHashMap<Ref, PropertyEdits> = rustc_hash::FxHashMap::default();
@@ -138,6 +156,60 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Option<WeakDo
                 )));
             }
             match value {
+                Variant::String(text)
+                    if format == Format::Binary
+                        && is_content_map(instance.class.as_str(), name.as_str()) =>
+                {
+                    if !is_empty_content_map(text) {
+                        return Err(SaveError::Binary(format!(
+                            "the populated content map on {}.{} has no known binary encoding, \
+                             only XML can store it",
+                            instance.class, name
+                        )));
+                    }
+                    removed.push(*name);
+                    if text == OBSERVED_CONTENT_MAP_TEXT
+                        && has_observed_grid(instance)
+                        && only_terrain(dom).is_some()
+                    {
+                        prepared.observed_content_map = true;
+                    } else {
+                        prepared.omitted.push(omitted(instance, *name, value));
+                    }
+                }
+                Variant::BinaryString(values)
+                    if is_content_map(instance.class.as_str(), name.as_str()) =>
+                {
+                    if !is_observed_content_map(values.as_ref()) {
+                        let message = format!(
+                            "the binary content map on {}.{} has an unverified layout",
+                            instance.class, name
+                        );
+                        return Err(match format {
+                            Format::Binary => SaveError::Binary(message),
+                            Format::Xml => SaveError::Xml(message),
+                        });
+                    }
+                    removed.push(*name);
+                    if format == Format::Binary && only_terrain(dom).is_some() {
+                        prepared.observed_content_map = true;
+                    } else if format == Format::Xml && has_observed_grid(instance) {
+                        let text = OBSERVED_CONTENT_MAP_TEXT.to_owned();
+                        changed.push((*name, Variant::String(text)));
+                    } else {
+                        prepared.omitted.push(omitted(instance, *name, value));
+                    }
+                }
+                Variant::CFrame(value) if format == Format::Binary => {
+                    if let Some(marked) = prepared.exact_rotations.mark(value) {
+                        changed.push((*name, Variant::CFrame(marked)));
+                    }
+                }
+                Variant::OptionalCFrame(Some(value)) if format == Format::Binary => {
+                    if let Some(marked) = prepared.exact_rotations.mark(value) {
+                        changed.push((*name, Variant::OptionalCFrame(Some(marked))));
+                    }
+                }
                 Variant::Ref(target) if target.is_some() && !reachable.contains(target) => {
                     changed.push((*name, Variant::Ref(Ref::none())));
                 }
@@ -171,7 +243,7 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Option<WeakDo
         }
     }
     if edits.is_empty() {
-        return Ok(None);
+        return Ok(prepared);
     }
 
     let mut copy = WeakDom::new(clone_builder(dom, dom.root_ref()));
@@ -189,7 +261,17 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Option<WeakDo
             .expect("cloned instance exists")
             .properties = properties;
     }
-    Ok(Some(copy))
+    prepared.dom = Some(copy);
+    Ok(prepared)
+}
+
+fn omitted(instance: &Instance, property: Ustr, value: &Variant) -> OmittedProperty {
+    OmittedProperty {
+        referent: instance.referent(),
+        class: instance.class.to_string(),
+        property: property.to_string(),
+        value: value.clone(),
+    }
 }
 
 fn clone_builder(dom: &WeakDom, referent: Ref) -> InstanceBuilder {

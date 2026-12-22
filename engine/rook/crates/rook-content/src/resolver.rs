@@ -44,6 +44,7 @@ use packages::Packages;
 use thumbnails::Thumbnails;
 #[cfg(target_os = "emscripten")]
 pub(crate) use web::without_blocking;
+pub(crate) use web::without_network;
 
 pub use config::{ApiKey, Config, ProviderKind, parse_switch};
 
@@ -103,6 +104,28 @@ impl Resolver {
             .filter(|_| config.order.contains(&ProviderKind::Overrides))
             .map(|dir| overrides::read(&dir))
             .unwrap_or_default();
+        let delivery = config
+            .network
+            .then(|| Delivery::new(config.api_key, &config.endpoints))
+            .flatten();
+        let cache = config.cache_dir.and_then(|dir| open_store(&dir));
+        if let (Some(cache), Some(max), Some(_)) = (&cache, config.cache_max, &delivery) {
+            // Off the caller's thread: walking a big cache takes a
+            // while, and nothing waits on it. Blobs a resolution is
+            // reading can't be deleted on Windows, and a deleted one
+            // is fetched again.
+            let trimmed = cache.clone();
+            #[expect(
+                clippy::disallowed_types,
+                reason = "the content cache, install lookup and decode workers are rook-platform's known exception (docs/design/architecture.md#crate-layout)"
+            )]
+            let trim = std::thread::Builder::new()
+                .name("rook-cache-trim".into())
+                .spawn(move || trimmed.trim(max));
+            if let Err(e) = trim {
+                tracing::warn!(target: "content", "couldn't start trimming the cache: {e}");
+            }
+        }
         Self {
             order: config.order,
             install: config.install,
@@ -110,32 +133,12 @@ impl Resolver {
             download_packages: config.network,
             folders: config.folders,
             overrides,
-            delivery: config
-                .network
-                .then(|| Delivery::new(config.api_key, &config.endpoints))
-                .flatten(),
+            delivery,
             thumbnails: config
                 .network
                 .then(|| Thumbnails::new(&config.endpoints))
                 .flatten(),
-            cache: config.cache_dir.and_then(|dir| {
-                let cache = open_store(&dir)?;
-                if let Some(max) = config.cache_max {
-                    // Off the caller's thread: walking a big cache takes a
-                    // while, and nothing waits on it. Blobs a resolution is
-                    // reading can't be deleted on Windows, and a deleted one
-                    // is fetched again.
-                    let trimmed = cache.clone();
-                    #[expect(clippy::disallowed_types, reason = "the content cache, install lookup and decode workers are rook-platform's known exception (docs/design/architecture.md#crate-layout)")]
-                    let trim = std::thread::Builder::new()
-                        .name("rook-cache-trim".into())
-                        .spawn(move || trimmed.trim(max));
-                    if let Err(e) = trim {
-                        tracing::warn!(target: "content", "couldn't start trimming the cache: {e}");
-                    }
-                }
-                Some(cache)
-            }),
+            cache,
             kept: config.kept_dir.as_deref().and_then(open_store),
             failed: Mutex::new(FxHashMap::default()),
             generating: Mutex::new(FxHashSet::default()),

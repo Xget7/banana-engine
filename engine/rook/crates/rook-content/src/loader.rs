@@ -31,7 +31,9 @@ use crate::{ContentRef, Failure, FailureKind, Fetched, Resolver};
 /// Fetch threads per loader. Asset delivery answers in a few hundred
 /// milliseconds per request, so a few in flight keep a place with hundreds
 /// of assets moving without hammering the service; they wait rather than
-/// compute, so they don't come out of the thread budget.
+/// compute, so they don't come out of the thread budget. As many again
+/// start with the first file that needs the network, so files at hand
+/// never wait behind it.
 const FETCHERS: usize = 4;
 
 /// Jobs queued or running on every loader in the process.
@@ -262,7 +264,7 @@ impl Loader {
         #[cfg(target_os = "emscripten")]
         self.local.set_priority(&(r.clone(), want), priority);
         if let Some(workers) = &self.workers {
-            workers.jobs.set_priority(&(r, want), priority);
+            workers.set_priority(&(r, want), priority);
         }
     }
 

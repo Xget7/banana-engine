@@ -301,7 +301,7 @@ fn msvc_float(s: &str) -> Option<&'static str> {
     }
 }
 
-fn attribute(start: &BytesStart<'_>, local: &str) -> Option<String> {
+pub(crate) fn attribute(start: &BytesStart<'_>, local: &str) -> Option<String> {
     start
         .attributes()
         .flatten()

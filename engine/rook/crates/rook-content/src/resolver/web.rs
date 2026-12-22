@@ -13,6 +13,7 @@ use crate::{Failure, FailureKind};
 const TRIES: u32 = 4;
 
 thread_local! {
+    static LOCAL_ONLY: Cell<bool> = const { Cell::new(false) };
     /// Whether requests on this thread may come back unanswered
     /// ([`without_blocking`]).
     static MAY_WAIT: Cell<bool> = const { Cell::new(false) };
@@ -41,13 +42,33 @@ pub(crate) fn without_blocking<T>(resolve: impl FnOnce() -> T) -> (T, bool) {
     (out, WAITING.replace(false))
 }
 
+#[cfg_attr(
+    target_os = "emscripten",
+    expect(dead_code, reason = "a host with one thread has no fetch threads")
+)]
+pub(crate) fn without_network<T>(resolve: impl FnOnce() -> T) -> Option<T> {
+    LOCAL_ONLY.set(true);
+    WAITING.set(false);
+    let out = resolve();
+    LOCAL_ONLY.set(false);
+    (!WAITING.replace(false)).then_some(out)
+}
+
+pub(super) fn may_ask() -> bool {
+    if LOCAL_ONLY.get() {
+        WAITING.set(true);
+    }
+    !LOCAL_ONLY.get()
+}
+
 #[cfg(target_os = "emscripten")]
 pub(super) fn asynchronous() -> bool {
     MAY_WAIT.get()
 }
 
 /// Whether a request on this thread is still waiting for its answer:
-/// what was resolved since [`without_blocking`] began isn't final.
+/// what was resolved since [`without_blocking`] or [`without_network`]
+/// began isn't final.
 pub(crate) fn waiting() -> bool {
     WAITING.get()
 }
@@ -55,6 +76,9 @@ pub(crate) fn waiting() -> bool {
 /// The answer, whatever its status; `Err` when none came, or Roblox still
 /// said to slow down after [`TRIES`].
 pub(super) fn send(request: &Request<'_>) -> Result<Response, Failure> {
+    if !may_ask() {
+        return Err(Failure::new(FailureKind::Network, WAITING_MESSAGE));
+    }
     if MAY_WAIT.get() {
         // After the first unanswered request nothing else is started:
         // what comes next may depend on its answer.
@@ -110,9 +134,14 @@ pub(super) fn download(url: &str, max_bytes: u64) -> Result<Vec<u8>, Failure> {
         url,
         headers: &[],
         body: &[],
-        max_bytes,
+        max_bytes: max_bytes + 1,
     })?;
-    if response.status == 200 {
+    if response.body.len() as u64 > max_bytes {
+        Err(Failure::new(
+            FailureKind::Invalid,
+            format!("larger than {} MB", max_bytes >> 20),
+        ))
+    } else if response.status == 200 {
         Ok(response.body)
     } else {
         Err(Failure::new(

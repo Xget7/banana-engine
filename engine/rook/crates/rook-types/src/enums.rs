@@ -64,6 +64,7 @@ roblox_enum! {
         MouseButton3 = 2,
         MouseWheel = 3,
         MouseMovement = 4,
+        Touch = 7,
         Keyboard = 8,
         Focus = 9,
         Accelerometer = 10,

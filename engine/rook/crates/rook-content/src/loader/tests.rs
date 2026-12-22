@@ -125,3 +125,42 @@ fn compiles_models_scripts_on_the_workers() {
         "{seen:?}"
     );
 }
+
+#[test]
+fn cached_files_do_not_wait_for_a_host_that_never_answers() {
+    use rook_platform::endpoints::Endpoints;
+    use std::time::Duration;
+
+    let host = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", host.local_addr().unwrap());
+    let dir = crate::tests::temp_dir("loader-silent-host");
+    let mut config = Config::empty();
+    config.cache_dir = Some(dir.join("cache"));
+    config.network = true;
+    config.endpoints = Endpoints::new(Some("off"), [("assetdelivery", base.as_str())]);
+    let resolver = Arc::new(Resolver::new(config));
+    let cache = resolver.cache().unwrap();
+    let asset = |id| ContentRef::Asset { id, version: None };
+    for id in 100..120 {
+        cache.put(&format!("asset-{id}"), b"warm", "u").unwrap();
+    }
+    let mut loader = Loader::new(resolver);
+    for id in 1..=FETCHERS as u64 * 2 {
+        loader.request_at(asset(id), Want::Bytes, 0.0);
+    }
+    let warm: Vec<Ticket> = (100..120)
+        .map(|id| loader.request_at(asset(id), Want::Bytes, 1.0))
+        .collect();
+    let started = Instant::now();
+    let mut arrived = Vec::new();
+    while arrived.len() < warm.len() && started.elapsed() < Duration::from_secs(3) {
+        arrived.extend(loader.poll());
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let tickets: Vec<Ticket> = arrived.iter().map(|(t, _)| *t).collect();
+    assert_eq!(tickets.len(), warm.len(), "{tickets:?}");
+    assert!(warm.iter().all(|t| tickets.contains(t)));
+    assert!(arrived.iter().all(|(_, outcome)| outcome.is_ok()));
+    assert_eq!(loader.queue_size(), FETCHERS * 2);
+    drop(host);
+}

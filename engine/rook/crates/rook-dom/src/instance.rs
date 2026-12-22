@@ -197,6 +197,11 @@ impl Properties {
             .chain(self.defaulted.iter().copied())
     }
 
+    pub(crate) fn retain(&mut self, keep: impl Fn(PropertyId) -> bool) {
+        self.values.retain(|(p, _)| keep(*p));
+        self.defaulted.retain(|p| keep(*p));
+    }
+
     pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut Value> {
         self.values.iter_mut().map(|(_, v)| v)
     }

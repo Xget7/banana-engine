@@ -305,3 +305,94 @@ fn decal_resolution_never_interprets_nested_models_or_local_paths_as_image_asset
         );
     }
 }
+
+fn asset(id: u64) -> ContentRef {
+    ContentRef::Asset { id, version: None }
+}
+
+fn cached_only(dir: &Path, network: bool, max: Option<u64>) -> Resolver {
+    let mut config = Config::empty();
+    config.cache_dir = Some(dir.join("cache"));
+    config.cache_max = max;
+    config.network = network;
+    config.endpoints = Endpoints::new(Some("off"), [("assetdelivery", "http://127.0.0.1:1")]);
+    Resolver::new(config)
+}
+
+fn age_reference(cache: &Cache, key: &str, field: usize, days: u64) {
+    let path = cache.dir().join("refs").join(key);
+    let line = std::fs::read_to_string(&path).unwrap();
+    let mut parts: Vec<String> = line.trim_end().split(' ').map(str::to_owned).collect();
+    let stored: u64 = parts[field].parse().unwrap();
+    parts[field] = (stored - days * 86_400).to_string();
+    std::fs::write(&path, format!("{}\n", parts.join(" "))).unwrap();
+}
+
+#[test]
+fn a_refusal_is_still_known_without_a_network_days_later() {
+    let dir = crate::tests::temp_dir("old-refusals");
+    let cache = Cache::open(dir.join("cache")).unwrap();
+    for (id, kind, message) in [
+        (1, FailureKind::Forbidden, "not yours"),
+        (2, FailureKind::NotFound, "no such asset"),
+    ] {
+        let key = format!("asset-{id}");
+        cache
+            .put_failure(&key, &Failure::new(kind, message))
+            .unwrap();
+        age_reference(&cache, &key, 2, 3);
+    }
+    cache.trim(u64::MAX);
+    let offline = cached_only(&dir, false, None);
+    let refused = offline.resolve(&asset(1)).unwrap_err();
+    assert_eq!(refused, Failure::new(FailureKind::Forbidden, "not yours"));
+    let missing = offline.resolve(&asset(2)).unwrap_err();
+    assert_eq!(missing.kind, FailureKind::NotFound);
+    assert_eq!(
+        offline.resolve(&asset(3)).unwrap_err().kind,
+        FailureKind::Offline
+    );
+    let online = cached_only(&dir, true, None);
+    assert_eq!(
+        online.resolve(&asset(1)).unwrap_err().kind,
+        FailureKind::Network
+    );
+}
+
+#[test]
+fn a_cache_is_not_trimmed_while_nothing_can_be_fetched_again() {
+    let dir = crate::tests::temp_dir("offline-trim");
+    let cache = Cache::open(dir.join("cache")).unwrap();
+    for id in 1..=3u8 {
+        cache.put(&format!("asset-{id}"), &[id; 100], "u").unwrap();
+    }
+    let offline = cached_only(&dir, false, Some(150));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    for id in 1..=3 {
+        assert!(offline.resolve(&asset(id)).is_ok(), "asset {id}");
+    }
+    let _online = cached_only(&dir, true, Some(150));
+    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while cache.stats().1 > 150 && std::time::Instant::now() < give_up {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(cache.stats().1, 100);
+}
+
+#[test]
+fn a_damaged_file_is_told_from_one_never_cached() {
+    let dir = crate::tests::temp_dir("damaged");
+    let cache = Cache::open(dir.join("cache")).unwrap();
+    let cut = cache.put("asset-1", b"a whole file", "u").unwrap();
+    std::fs::write(&cut, b"a whole").unwrap();
+    let changed = cache.put("asset-2", b"another file", "u").unwrap();
+    std::fs::write(&changed, b"another FILE").unwrap();
+    let offline = cached_only(&dir, false, None);
+    for id in [1, 2] {
+        let failure = offline.resolve(&asset(id)).unwrap_err();
+        assert_eq!(failure.kind, FailureKind::Offline);
+        assert!(failure.message.contains("damaged"), "{failure}");
+    }
+    let never = offline.resolve(&asset(3)).unwrap_err();
+    assert!(!never.message.contains("damaged"), "{never}");
+}

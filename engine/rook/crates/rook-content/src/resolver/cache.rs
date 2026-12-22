@@ -26,6 +26,7 @@ const TOUCH_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 /// How long a "not found" or "forbidden" answer is trusted.
 pub const NEGATIVE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const FAILURE_KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 #[derive(Debug, Clone)]
 pub enum Cached {
@@ -40,6 +41,8 @@ pub enum Cached {
     },
     /// A remembered failure, still within [`NEGATIVE_TTL`].
     Failed(Failure),
+    Expired(Failure),
+    Damaged,
     Miss,
 }
 
@@ -176,7 +179,7 @@ impl Cache {
     }
 
     /// Delete references whose blob is gone, failures past
-    /// [`NEGATIVE_TTL`], and temporary files a crash left over a day ago.
+    /// [`FAILURE_KEPT`], and temporary files a crash left over a day ago.
     fn prune_refs(&self) {
         let now = SystemTime::now();
         for path in files_under(&self.dir.join("refs")) {
@@ -186,16 +189,15 @@ impl Cache {
                 && std::fs::metadata(&path)
                     .and_then(|m| m.modified())
                     .is_ok_and(|t| now.duration_since(t).is_ok_and(|a| a > NEGATIVE_TTL));
-            let key = path.file_name().map(|n| n.to_string_lossy().into_owned());
-            let gone = key.is_some_and(|key| {
-                let Ok(text) = std::fs::read_to_string(&path) else {
-                    return false;
-                };
+            let gone = std::fs::read_to_string(&path).is_ok_and(|text| {
                 match text.split(' ').collect::<Vec<_>>().as_slice() {
                     ["ok", hash, ..] => {
                         blake3::Hash::from_hex(hash).is_ok_and(|h| !self.blob_path(&h).exists())
                     }
-                    ["fail", ..] => matches!(self.get_at(&key, now), Cached::Miss),
+                    ["fail", _, time, ..] => {
+                        !(now.duration_since(stored_at(time))).is_ok_and(|age| age < FAILURE_KEPT)
+                    }
+                    ["fail", ..] => true,
                     _ => false,
                 }
             });
@@ -255,13 +257,13 @@ impl Cache {
                             hash,
                             path,
                             url,
-                            stored: UNIX_EPOCH + Duration::from_secs(time.parse().unwrap_or(0)),
+                            stored: stored_at(time),
                         }
                     }
                     Ok(_) => {
                         // Damaged or partial: forget it so it's fetched again.
                         let _ = std::fs::remove_file(&path);
-                        Cached::Miss
+                        Cached::Damaged
                     }
                     Err(_) => Cached::Miss,
                 }
@@ -274,12 +276,12 @@ impl Cache {
                 let Some(kind) = FailureKind::from_name(kind) else {
                     return Cached::Miss;
                 };
-                let when = UNIX_EPOCH + Duration::from_secs(time.parse().unwrap_or(0));
-                let fresh = now.duration_since(when).is_ok_and(|age| age < NEGATIVE_TTL);
-                if fresh {
-                    Cached::Failed(Failure::new(kind, rest.join(" ")))
+                let failure = Failure::new(kind, rest.join(" "));
+                let age = now.duration_since(stored_at(time));
+                if age.is_ok_and(|age| age < NEGATIVE_TTL) {
+                    Cached::Failed(failure)
                 } else {
-                    Cached::Miss
+                    Cached::Expired(failure)
                 }
             }
             _ => Cached::Miss,
@@ -381,6 +383,11 @@ pub fn parse_size(text: &str) -> Option<u64> {
     (n >= 0.0).then_some((n * scale as f64) as u64)
 }
 
+fn stored_at(seconds: &str) -> SystemTime {
+    let since = Duration::from_secs(seconds.trim_end().parse().unwrap_or(0));
+    UNIX_EPOCH.checked_add(since).unwrap_or(UNIX_EPOCH)
+}
+
 fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -423,12 +430,13 @@ mod tests {
 
         // A damaged blob is dropped and refetched.
         std::fs::write(&path, b"mesh bytez").unwrap();
-        assert!(matches!(cache.get("asset-1"), Cached::Miss));
+        assert!(matches!(cache.get("asset-1"), Cached::Damaged));
         assert!(!path.exists());
+        assert!(matches!(cache.get("asset-1"), Cached::Miss));
         // A partial one too.
         cache.put("asset-1", b"mesh bytes", "u").unwrap();
         std::fs::write(&path, b"mesh").unwrap();
-        assert!(matches!(cache.get("asset-1"), Cached::Miss));
+        assert!(matches!(cache.get("asset-1"), Cached::Damaged));
     }
 
     /// Reading marks a blob used; trimming drops the least recently used
@@ -507,7 +515,10 @@ mod tests {
         };
         assert_eq!(f, missing);
         let later = SystemTime::now() + NEGATIVE_TTL + Duration::from_secs(1);
-        assert!(matches!(cache.get_at("asset-1", later), Cached::Miss));
+        assert!(matches!(
+            cache.get_at("asset-1", later),
+            Cached::Expired(f) if f == missing
+        ));
         // Network errors aren't remembered.
         cache
             .put_failure("asset-2", &Failure::new(FailureKind::Network, "timed out"))

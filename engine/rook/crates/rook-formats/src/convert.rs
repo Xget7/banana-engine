@@ -4,8 +4,8 @@ use std::sync::{Arc, LazyLock};
 use crate::Loaded;
 
 use rbx_dom_weak::{InstanceBuilder, UstrMap, WeakDom};
-use rbx_types::{Ref, Variant};
-use rook_dom::{Dom, InstanceId};
+use rbx_types::{Content, Ref, Variant};
+use rook_dom::{Dom, InstanceId, content_object_id, object_ref};
 use rook_reflection::{ClassId, PropertyId};
 use rook_types::Value;
 
@@ -227,6 +227,17 @@ impl<T: Tree> Placing<T> {
                     if let Variant::UniqueId(u) = &variant {
                         self.duplicate_unique_ids |= !u.is_nil() && !self.unique_ids.insert(*u);
                     }
+                    let variant = match variant {
+                        Variant::Content(content) => {
+                            match content.as_object().and_then(|r| map.get(&r).copied()) {
+                                Some(id) => {
+                                    Variant::Content(Content::from_referent(object_ref(id)))
+                                }
+                                None => Variant::Content(content),
+                            }
+                        }
+                        other => other,
+                    };
                     let Ok(value) = Value::from_variant(variant, map_ref) else {
                         continue;
                     };
@@ -356,10 +367,14 @@ pub fn from_dom(dom: &Dom, roots: &[InstanceId]) -> WeakDom {
         let stored = inst.properties().iter();
         let others = defaulted.iter().chain(&voxels).map(|(p, v)| (*p, v));
         for (pid, value) in stored.chain(others) {
-            props.push((db.property(pid).name.to_owned(), value.to_variant(to_ref)));
+            let variant = map_content_to_file(value.to_variant(to_ref), &map);
+            props.push((db.property(pid).name.to_owned(), variant));
         }
         for (name, value) in &inst.unknown_properties {
-            props.push((name.clone(), value.to_variant(to_ref)));
+            props.push((
+                name.clone(),
+                map_content_to_file(value.to_variant(to_ref), &map),
+            ));
         }
         if !inst.attributes.is_empty() {
             let mut attrs = rbx_types::Attributes::new();
@@ -381,6 +396,17 @@ pub fn from_dom(dom: &Dom, roots: &[InstanceId]) -> WeakDom {
         }
     }
     weak
+}
+
+fn map_content_to_file(variant: Variant, map: &FxHashMap<InstanceId, Ref>) -> Variant {
+    if let Variant::Content(content) = &variant
+        && let Some(reference) = content.as_object()
+        && let Some(id) = content_object_id(&reference)
+    {
+        let mapped = map.get(&id).copied().unwrap_or_else(Ref::none);
+        return Variant::Content(Content::from_referent(mapped));
+    }
+    variant
 }
 
 fn build_rec(

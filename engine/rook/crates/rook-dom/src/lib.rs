@@ -206,6 +206,10 @@ impl Dom {
         &mut self.journal
     }
 
+    pub fn contains(&self, id: InstanceId) -> bool {
+        self.instances.contains_key(id)
+    }
+
     pub fn get(&self, id: InstanceId) -> Option<&Instance> {
         self.slot(id)
     }
@@ -326,7 +330,7 @@ impl Dom {
     }
 
     /// `Instance:GetFullName()`: dot-separated names up to, but not
-    /// including, the DataModel.
+    /// including, the DataModel or another service provider at the root.
     pub fn full_name(&self, id: InstanceId) -> String {
         let mut parts = Vec::new();
         let mut cur = Some(id);
@@ -334,8 +338,12 @@ impl Dom {
             if c == self.root && c != id {
                 break;
             }
+            let parent = self.parent(c);
+            if parent.is_none() && c != id && self.is_a(c, "ServiceProvider") {
+                break;
+            }
             parts.push(self.name(c));
-            cur = self.parent(c);
+            cur = parent;
         }
         parts.reverse();
         parts.join(".")

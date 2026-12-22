@@ -5,7 +5,7 @@
 //!
 //!     git clone --depth 1 https://github.com/rojo-rbx/rbx-test-files fixtures/rbx-test-files
 //!
-//! Without the fixtures these tests pass trivially and say so.
+//! The fixture tests report as ignored unless opted in; present fixtures are also checked by default.
 
 #![expect(
     clippy::disallowed_methods,
@@ -17,17 +17,35 @@ use std::path::{Path, PathBuf};
 
 use rook_formats::{CompareOptions, Format, compare, compare_with, load, save};
 
-fn fixtures_dir() -> Option<PathBuf> {
-    let dir = std::env::var_os("ROOK_RBX_TEST_FILES").map_or_else(
-        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/rbx-test-files"),
-        PathBuf::from,
-    );
+fn default_fixtures_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/rbx-test-files")
+}
+
+fn fixtures_missing(dir: &Path) -> String {
+    format!(
+        "rbx-test-files not found at {}; clone https://github.com/rojo-rbx/rbx-test-files into fixtures/rbx-test-files or point ROOK_RBX_TEST_FILES at a checkout",
+        dir.display()
+    )
+}
+
+fn fixtures_dir() -> Result<Option<PathBuf>, String> {
+    let (dir, explicit) = match std::env::var_os("ROOK_RBX_TEST_FILES") {
+        Some(value) => (PathBuf::from(value), true),
+        None => (default_fixtures_dir(), false),
+    };
     if dir.is_dir() {
-        Some(dir)
+        Ok(Some(dir))
+    } else if explicit {
+        Err(fixtures_missing(&dir))
     } else {
-        eprintln!("rbx-test-files not found at {}; skipping", dir.display());
-        None
+        Ok(None)
     }
+}
+
+fn required_fixtures_dir() -> PathBuf {
+    fixtures_dir()
+        .unwrap_or_else(|message| panic!("{message}"))
+        .unwrap_or_else(|| panic!("{}", fixtures_missing(&default_fixtures_dir())))
 }
 
 fn fixture_files(dir: &Path) -> Vec<PathBuf> {
@@ -50,15 +68,13 @@ fn fixture_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-#[test]
-fn every_fixture_round_trips() {
-    let Some(dir) = fixtures_dir() else { return };
-    let files = fixture_files(&dir);
+fn check_round_trips(dir: &Path) {
+    let files = fixture_files(dir);
     assert!(!files.is_empty(), "no fixtures found in {}", dir.display());
 
     let mut failures = Vec::new();
     for path in &files {
-        let rel = path.strip_prefix(&dir).unwrap().display().to_string();
+        let rel = path.strip_prefix(dir).unwrap().display().to_string();
         let bytes = fs::read(path).unwrap();
         let first = match load(&bytes) {
             Ok(l) => l,
@@ -114,12 +130,10 @@ const NOT_EQUIVALENT_PAIRS: &[(&str, &str)] = &[
 
 /// The binary and XML copies of each case decode to the same tree, allowing
 /// for XML's shorter float formatting.
-#[test]
-fn binary_and_xml_agree() {
-    let Some(dir) = fixtures_dir() else { return };
+fn check_binary_and_xml_agree(dir: &Path) {
     let mut compared = 0;
     let mut failures = Vec::new();
-    for path in fixture_files(&dir) {
+    for path in fixture_files(dir) {
         let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
             continue;
         };
@@ -135,7 +149,7 @@ fn binary_and_xml_agree() {
         let rel = path
             .parent()
             .unwrap()
-            .strip_prefix(&dir)
+            .strip_prefix(dir)
             .unwrap()
             .display()
             .to_string()
@@ -180,12 +194,10 @@ fn binary_and_xml_agree() {
     );
 }
 
-#[test]
-fn every_fixture_survives_the_runtime_dom() {
-    let Some(dir) = fixtures_dir() else { return };
+fn check_runtime_dom(dir: &Path) {
     let mut failures = Vec::new();
-    for path in fixture_files(&dir) {
-        let rel = path.strip_prefix(&dir).unwrap().display().to_string();
+    for path in fixture_files(dir) {
+        let rel = path.strip_prefix(dir).unwrap().display().to_string();
         let Ok(loaded) = load(&fs::read(&path).unwrap()) else {
             continue;
         };
@@ -215,4 +227,35 @@ fn every_fixture_survives_the_runtime_dom() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+#[ignore = "requires rojo-rbx/rbx-test-files at fixtures/rbx-test-files or ROOK_RBX_TEST_FILES"]
+fn every_fixture_round_trips() {
+    check_round_trips(&required_fixtures_dir());
+}
+
+#[test]
+#[ignore = "requires rojo-rbx/rbx-test-files at fixtures/rbx-test-files or ROOK_RBX_TEST_FILES"]
+fn binary_and_xml_agree() {
+    check_binary_and_xml_agree(&required_fixtures_dir());
+}
+
+#[test]
+#[ignore = "requires rojo-rbx/rbx-test-files at fixtures/rbx-test-files or ROOK_RBX_TEST_FILES"]
+fn every_fixture_survives_the_runtime_dom() {
+    check_runtime_dom(&required_fixtures_dir());
+}
+
+#[test]
+fn present_fixtures_are_checked() {
+    match fixtures_dir() {
+        Ok(Some(dir)) => {
+            check_round_trips(&dir);
+            check_binary_and_xml_agree(&dir);
+            check_runtime_dom(&dir);
+        }
+        Ok(None) => {}
+        Err(message) => panic!("{message}"),
+    }
 }

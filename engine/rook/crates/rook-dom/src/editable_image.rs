@@ -420,16 +420,13 @@ impl EditableImage {
         let x1 = ((max_x + 1.0).ceil() as i64).min(i64::from(self.width) - 1);
         let y0 = ((min_y - 1.0).floor() as i64).max(0);
         let y1 = ((max_y + 1.0).ceil() as i64).min(i64::from(self.height) - 1);
+        let [to_x, to_y] = source_rows(position, scale, (sin, cos), pivot);
         let mut changed = false;
         for y in y0..=y1 {
             for x in x0..=x1 {
-                let dx = x as f32 + 0.5 - position.x;
-                let dy = y as f32 + 0.5 - position.y;
-                // Inverse rotation and scale to source pixel coordinates.
-                let rx = dx * cos + dy * sin;
-                let ry = -dx * sin + dy * cos;
-                let sx = rx / scale.x + pivot.x;
-                let sy = ry / scale.y + pivot.y;
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                let sx = to_x[0] * px + to_x[1] * py + to_x[2];
+                let sy = to_y[0] * px + to_y[1] * py + to_y[2];
                 if !(0.0..source.width as f32).contains(&sx)
                     || !(0.0..source.height as f32).contains(&sy)
                 {
@@ -535,6 +532,18 @@ fn distance_to_segment(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     }
     let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
     p.distance(a + ab * t)
+}
+
+fn source_rows(position: Vec2, scale: Vec2, (sin, cos): (f32, f32), pivot: Vec2) -> [[f32; 3]; 2] {
+    let (a, b) = (cos * scale.x, -sin * scale.y);
+    let (c, d) = (sin * scale.x, cos * scale.y);
+    let x = position.x - (a * pivot.x + b * pivot.y);
+    let y = position.y - (c * pivot.x + d * pivot.y);
+    let over = 1.0 / (a * d - b * c);
+    [
+        [d * over, -b * over, (b * y - d * x) * over],
+        [-c * over, a * over, (c * x - a * y) * over],
+    ]
 }
 
 /// Sample `image` at continuous pixel coordinates `(sx, sy)`; `None`

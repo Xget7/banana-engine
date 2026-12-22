@@ -13,6 +13,7 @@
 mod database;
 pub mod members;
 mod overlay;
+mod supplement;
 pub mod update;
 
 pub use database::{
@@ -21,7 +22,9 @@ pub use database::{
 };
 pub use members::Members;
 pub use overlay::{Overlay, OverlayError};
+pub use supplement::{UNTYPED_PROPERTIES, Untyped};
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// An API data file, compressed by `build.rs`. The data parsed from it
@@ -59,9 +62,48 @@ static MEMBERS: LazyLock<Members> = LazyLock::new(|| {
         env!("OUT_DIR"),
         "/members.json.zst"
     )));
-    serde_json::from_slice(bytes)
-        .expect("data/members.json is valid; regenerate with `cargo xtask gen-api`")
+    let mut members: Members = serde_json::from_slice(bytes)
+        .expect("data/members.json is valid; regenerate with `cargo xtask gen-api`");
+    for (class, opened) in supplement::OPEN_TO_SCRIPTS {
+        if let Some(class) = members.classes.get_mut(class) {
+            for &property in opened {
+                class.property_security.remove(property);
+            }
+            for function in &mut class.functions {
+                if opened.contains(&function.name.as_str()) {
+                    function.security = members::Security::None;
+                }
+            }
+        }
+    }
+    for (class, properties) in supplement::PLUGIN_PROPERTIES {
+        if let Some(class) = members.classes.get_mut(class) {
+            for &property in properties {
+                class.property_capabilities.insert(
+                    property.to_owned(),
+                    [Some(members::Capability::PluginOrOpenCloud); 2],
+                );
+            }
+        }
+    }
+    let added: BTreeMap<String, members::ClassMembers> =
+        serde_json::from_str(supplement::MEMBERS).expect("the added members are valid");
+    for (class, added) in added {
+        let class = members.classes.entry(class).or_default();
+        add_missing(&mut class.functions, added.functions, |f| &f.name);
+        add_missing(&mut class.events, added.events, |e| &e.name);
+        add_missing(&mut class.callbacks, added.callbacks, |c| &c.name);
+    }
+    members
 });
+
+fn add_missing<T>(known: &mut Vec<T>, added: Vec<T>, name: fn(&T) -> &str) {
+    for member in added {
+        if !known.iter().any(|k| name(k) == name(&member)) {
+            known.push(member);
+        }
+    }
+}
 
 pub fn members() -> &'static Members {
     &MEMBERS

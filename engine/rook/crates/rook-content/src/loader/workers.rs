@@ -8,12 +8,21 @@ use std::time::Duration;
 #[derive(Debug)]
 pub(super) struct Workers {
     pub(super) jobs: Arc<Queue<Job, ()>>,
+    network: Arc<Queue<Job, ()>>,
     pub(super) done: Receiver<(Job, Outcome)>,
 }
 
 impl Drop for Workers {
     fn drop(&mut self) {
         self.jobs.close();
+        self.network.close();
+    }
+}
+
+impl Workers {
+    pub(super) fn set_priority(&self, job: &Job, priority: f32) {
+        self.jobs.set_priority(job, priority);
+        self.network.set_priority(job, priority);
     }
 }
 
@@ -250,34 +259,55 @@ fn retry_later(jobs: &Arc<Queue<Job, ()>>, job: Job, priority: f32) {
 
 pub(super) fn spawn_fetchers(resolver: &Arc<Resolver>) -> Workers {
     let jobs = Arc::new(Queue::new());
+    let network = Arc::new(Queue::new());
     let (done_tx, done) = channel();
-    let resolver = resolver.clone();
-    let requeue = jobs.clone();
-    spawn_threads(
-        "rook-content",
-        FETCHERS,
-        &jobs,
+    let settle = {
+        let requeue = jobs.clone();
+        move |job: Job, priority: f32, fetched: Outcome| match fetched {
+            Err(f) if crate::resolver::being_generated(&f) => {
+                retry_later(&requeue, job, priority);
+                true
+            }
+            Ok(fetched) if needs_decoding(job.1, &fetched) => {
+                let done = done_tx.clone();
+                queue_decode(
+                    Box::new(move || {
+                        let outcome = decode(job.1, fetched);
+                        finish(&done, job, outcome);
+                    }),
+                    priority,
+                );
+                true
+            }
+            outcome => finish(&done_tx, job, outcome),
+        }
+    };
+    let ask = {
+        let (resolver, settle) = (resolver.clone(), settle.clone());
         move |job: Job, (), priority| {
             let fetched = resolver.resolve_as(&job.0, job.1);
-            match fetched {
-                Err(f) if crate::resolver::being_generated(&f) => {
-                    retry_later(&requeue, job, priority);
-                    true
-                }
-                Ok(fetched) if needs_decoding(job.1, &fetched) => {
-                    let done = done_tx.clone();
-                    queue_decode(
-                        Box::new(move || {
-                            let outcome = decode(job.1, fetched);
-                            finish(&done, job, outcome);
-                        }),
-                        priority,
-                    );
-                    true
-                }
-                outcome => finish(&done_tx, job, outcome),
+            settle(job, priority, fetched)
+        }
+    };
+    let asking = Arc::new(OnceLock::new());
+    let look = {
+        let (resolver, network) = (resolver.clone(), network.clone());
+        move |job: Job, (), priority| {
+            let at_hand = crate::resolver::without_network(|| resolver.resolve_as(&job.0, job.1));
+            if let Some(fetched) = at_hand {
+                return settle(job, priority, fetched);
             }
-        },
-    );
-    Workers { jobs, done }
+            network.push(job, (), priority);
+            asking.get_or_init(|| {
+                spawn_threads("rook-download", FETCHERS, &network, ask.clone());
+            });
+            true
+        }
+    };
+    spawn_threads("rook-content", FETCHERS, &jobs, look);
+    Workers {
+        jobs,
+        network,
+        done,
+    }
 }

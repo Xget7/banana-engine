@@ -12,6 +12,8 @@ pub struct Entry {
     pub len: u64,
 }
 
+pub trait Lock: Send + Debug {}
+
 /// A file system. Errors carry no path: callers add the one they asked
 /// about.
 pub trait Files: Send + Sync + Debug {
@@ -28,6 +30,9 @@ pub trait Files: Send + Sync + Debug {
     /// Move a file or folder, on the same volume.
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
     fn exists(&self, path: &Path) -> bool;
+    fn lock(&self, _path: &Path) -> io::Result<Option<Box<dyn Lock>>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 impl dyn Files {
@@ -40,6 +45,15 @@ impl dyn Files {
 #[cfg(feature = "native")]
 #[derive(Debug)]
 pub struct NativeFiles;
+
+#[cfg(feature = "native")]
+#[derive(Debug)]
+struct NativeLock {
+    _file: std::fs::File,
+}
+
+#[cfg(feature = "native")]
+impl Lock for NativeLock {}
 
 #[cfg(feature = "native")]
 impl Files for NativeFiles {
@@ -84,5 +98,14 @@ impl Files for NativeFiles {
 
     fn exists(&self, path: &Path) -> bool {
         path.exists()
+    }
+
+    fn lock(&self, path: &Path) -> io::Result<Option<Box<dyn Lock>>> {
+        let file = std::fs::File::create(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Box::new(NativeLock { _file: file }))),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(e)) => Err(e),
+        }
     }
 }

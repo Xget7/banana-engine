@@ -48,7 +48,8 @@ impl EditableMesh {
             limit: u32::MAX,
             element: "colors",
         })?;
-        self.colors.insert(id, (color, clamp_alpha(alpha)));
+        self.colors
+            .insert(id, (quantize_color(color), Self::quantize(alpha)));
         Ok(id)
     }
 
@@ -146,7 +147,7 @@ impl EditableMesh {
     pub fn set_color(&mut self, color_id: i64, color: Color3) -> Result<(), MeshError> {
         self.check_color(color_id)?;
         if let Some(slot) = self.colors.get_mut(&color_id) {
-            slot.0 = color;
+            slot.0 = quantize_color(color);
         }
         Ok(())
     }
@@ -154,7 +155,7 @@ impl EditableMesh {
     pub fn set_color_alpha(&mut self, color_id: i64, alpha: f32) -> Result<(), MeshError> {
         self.check_color(color_id)?;
         if let Some(slot) = self.colors.get_mut(&color_id) {
-            slot.1 = clamp_alpha(alpha);
+            slot.1 = Self::quantize(alpha);
         }
         Ok(())
     }
@@ -495,6 +496,10 @@ impl EditableMesh {
     }
 }
 
-fn clamp_alpha(alpha: f32) -> f32 {
-    alpha.clamp(0.0, 1.0)
+fn quantize_color(color: Color3) -> Color3 {
+    Color3::new(
+        EditableMesh::quantize(color.r),
+        EditableMesh::quantize(color.g),
+        EditableMesh::quantize(color.b),
+    )
 }

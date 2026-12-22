@@ -6,6 +6,8 @@ use rbx_reflection::{
 };
 use rbx_types::{Variant, VariantType};
 
+use crate::supplement::{self, Shape};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ClassId(pub u16);
 
@@ -36,6 +38,7 @@ pub struct PropertyFlags {
     pub not_scriptable: bool,
     pub read_only: bool,
     pub write_only: bool,
+    pub not_cloned: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,14 +155,47 @@ impl Database {
                 .iter()
                 .map(|(k, v)| (*k, *v))
                 .collect();
+            if *name == "DomainType" {
+                items = vec![("Experience", 1), ("Group", 2), ("OAuth", 3), ("Global", 4)];
+            }
             items.sort_unstable_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(b.0)));
             enum_by_name.insert(*name, id);
             enums.push(EnumInfo { id, name, items });
+        }
+        if !enum_by_name.contains_key("SerializationFormat") {
+            let id = EnumId(u16::try_from(enums.len()).expect("too many enums"));
+            let name = "SerializationFormat";
+            enum_by_name.insert(name, id);
+            enums.push(EnumInfo {
+                id,
+                name,
+                items: vec![("Binary", 0), ("Json", 1), ("Luau", 2)],
+            });
+        }
+
+        for (name, items) in supplement::ENUMS {
+            if enum_by_name.contains_key(name) {
+                continue;
+            }
+            let id = EnumId(u16::try_from(enums.len()).expect("too many enums"));
+            enum_by_name.insert(name, id);
+            enums.push(EnumInfo {
+                id,
+                name,
+                items: items.to_vec(),
+            });
         }
 
         // Classes sorted by name for stable IDs.
         let mut class_names: Vec<&'static str> = source.classes.keys().copied().collect();
         class_names.sort_unstable();
+        let pinned = class_names.len();
+        class_names.extend(
+            supplement::CLASSES
+                .iter()
+                .map(|(name, _)| *name)
+                .filter(|name| !source.classes.contains_key(name)),
+        );
         let class_by_name: FxHashMap<&'static str, ClassId> = class_names
             .iter()
             .enumerate()
@@ -168,7 +204,7 @@ impl Database {
 
         let mut classes = Vec::with_capacity(class_names.len());
         let mut properties = Vec::new();
-        for name in &class_names {
+        for name in &class_names[..pinned] {
             let desc = &source.classes[name];
             let id = class_by_name[name];
             let mut prop_names: Vec<&'static str> = desc.properties.keys().copied().collect();
@@ -211,6 +247,81 @@ impl Database {
             });
         }
 
+        for (name, flags) in supplement::CLASSES {
+            if source.classes.contains_key(name) {
+                continue;
+            }
+            classes.push(Class {
+                id: class_by_name[name],
+                name,
+                superclass: Some(class_by_name["Instance"]),
+                flags,
+                order: 0,
+                subclasses_end: 0,
+                own_properties: Vec::new(),
+                all_properties: Vec::new(),
+                lookup: FxHashMap::default(),
+                defaults: FxHashMap::default(),
+            });
+        }
+
+        let mut supplement_defaults = FxHashMap::default();
+        for entry in supplement::PROPERTIES.iter() {
+            let Some(&owner) = class_by_name.get(entry.class) else {
+                continue;
+            };
+            let own = &classes[usize::from(owner.0)].own_properties;
+            let find = |name: &str| {
+                own.iter()
+                    .map(|id: &PropertyId| &properties[id.0 as usize])
+                    .find(|p: &&Property| p.name == name)
+            };
+            if find(entry.name).is_some() {
+                continue;
+            }
+            let (ty, kind) = match entry.shape {
+                Shape::Value(ty) => (
+                    PropertyType::Value(ty),
+                    PropertyKind::Canonical(Serialization::Serializes),
+                ),
+                Shape::Enum(name) => (
+                    PropertyType::Enum(enum_by_name[name]),
+                    PropertyKind::Canonical(Serialization::Serializes),
+                ),
+                Shape::State(ty) => (
+                    PropertyType::Value(ty),
+                    PropertyKind::Canonical(Serialization::DoesNotSerialize),
+                ),
+                Shape::EnumState(name) => (
+                    PropertyType::Enum(enum_by_name[name]),
+                    PropertyKind::Canonical(Serialization::DoesNotSerialize),
+                ),
+                Shape::Alias(canonical) => match find(canonical) {
+                    Some(target) => (target.ty, PropertyKind::Alias { canonical }),
+                    None => continue,
+                },
+            };
+            let state = matches!(entry.shape, Shape::State(_) | Shape::EnumState(_));
+            let id = PropertyId(u32::try_from(properties.len()).expect("too many properties"));
+            properties.push(Property {
+                id,
+                name: entry.name,
+                owner,
+                ty,
+                scriptability: Scriptability::ReadWrite,
+                flags: PropertyFlags {
+                    read_only: state,
+                    not_cloned: state,
+                    ..PropertyFlags::default()
+                },
+                kind,
+            });
+            classes[usize::from(owner.0)].own_properties.push(id);
+            if let Some(default) = &entry.default {
+                supplement_defaults.insert(id, default);
+            }
+        }
+
         for i in 0..classes.len() {
             let mut chain = Vec::new();
             let mut cur = Some(classes[i].id);
@@ -229,10 +340,24 @@ impl Database {
             // Defaults: the most derived class that states one wins.
             let mut defaults = FxHashMap::default();
             for &pid in &all {
-                let pname = properties[pid.0 as usize].name;
+                if let Some(&default) = supplement_defaults.get(&pid) {
+                    defaults.insert(pid, default);
+                    continue;
+                }
+                let property = &properties[pid.0 as usize];
+                let pname = property.name;
+                let owner = classes[usize::from(property.owner.0)].name;
+                if let Some(default) = supplement::pinned_default(owner, pname) {
+                    defaults.insert(pid, default);
+                    continue;
+                }
                 for c in &chain {
                     let cname = classes[usize::from(c.0)].name;
-                    if let Some(v) = source.classes[cname].default_properties.get(pname) {
+                    let described = source
+                        .classes
+                        .get(cname)
+                        .unwrap_or_else(|| &source.classes["Folder"]);
+                    if let Some(v) = described.default_properties.get(pname) {
                         defaults.insert(pid, v);
                         break;
                     }
@@ -421,6 +546,7 @@ fn property_flags(tags: &std::collections::HashSet<PropertyTag>) -> PropertyFlag
         not_scriptable: tags.contains(&PropertyTag::NotScriptable),
         read_only: tags.contains(&PropertyTag::ReadOnly),
         write_only: tags.contains(&PropertyTag::WriteOnly),
+        not_cloned: false,
     }
 }
 
@@ -501,6 +627,16 @@ mod tests {
         assert_eq!(
             *default,
             rbx_types::Variant::Vector3(rbx_types::Vector3::new(4.0, 1.2, 2.0))
+        );
+    }
+
+    #[test]
+    fn serialization_formats_resolve_by_name_and_id() {
+        let db = database();
+        let format = db.enum_by_name("SerializationFormat").unwrap();
+        assert_eq!(
+            db.enum_info(format.id).items,
+            [("Binary", 0), ("Json", 1), ("Luau", 2)]
         );
     }
 
