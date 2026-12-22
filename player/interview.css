@@ -1273,3 +1273,8 @@
     grid-area: 1 / 1;
   }
 }
+@container (max-width: 320px) {
+  #planner .chat-model > span {
+    display: none;
+  }
+}
