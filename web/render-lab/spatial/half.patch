@@ -8,4 +8,4 @@
 +        self.renderer.set_render_scale(0.5);
          self.renderer.set_time(time);
          let (width, height) = self.size;
-         self.renderer.render(&view, width, height, &packet.camera);
+         self.renderer.render(&view, width, height, &camera);

@@ -10,6 +10,7 @@ mod eligible;
 mod welded;
 #[cfg(any(feature = "baked-lod", feature = "welded-mesh"))]
 use rook_content::decode::mesh::Mesh;
+mod blueprint;
 #[cfg(feature = "rest-lab")]
 mod rest;
 #[path = "../../wire.rs"]
@@ -125,6 +126,8 @@ pub async fn init(
         scene: Default::default(),
         camera: None,
         install: String::new(),
+        time: 0.0,
+        sketches: Default::default(),
         #[cfg(feature = "distance-proxy-lab")]
         cpu_samples: Default::default(),
     })
@@ -157,6 +160,8 @@ pub struct View {
     camera: Option<Camera>,
     /// What the first packet brought from Roblox's packages, for the checks.
     install: String,
+    time: f32,
+    sketches: blueprint::Sketches,
     #[cfg(feature = "distance-proxy-lab")]
     cpu_samples: std::collections::VecDeque<[f64; 3]>,
 }
@@ -264,6 +269,11 @@ impl View {
             self.camera = Some(packet.camera);
             return Ok(changed);
         };
+        self.present(packet.camera, time)?;
+        Ok(changed)
+    }
+
+    fn present(&mut self, camera: Camera, time: f32) -> Result<(), JsValue> {
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t)
             | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
@@ -291,7 +301,7 @@ impl View {
             .adapt_render_scale(std::time::Duration::from_secs(1));
         #[cfg(feature = "rest-lab")]
         if self.interactive {
-            let c = &packet.camera;
+            let c = &camera;
             let settled = self.rest.settled(
                 time,
                 c.position.to_array(),
@@ -309,7 +319,7 @@ impl View {
         }
         self.renderer.set_time(time);
         let (width, height) = self.size;
-        self.renderer.render(&view, width, height, &packet.camera);
+        self.renderer.render(&view, width, height, &camera);
         #[cfg(feature = "distance-proxy-lab")]
         {
             if self.cpu_samples.len() == 120 {
@@ -330,8 +340,9 @@ impl View {
                 pending.fetch_sub(1, Ordering::Release);
             });
         }
-        self.camera = Some(packet.camera);
-        Ok(changed)
+        self.camera = Some(camera);
+        self.time = time;
+        Ok(())
     }
     /// The canvas is `width` by `height` pixels now, and the game's GUI
     /// is laid out at `gui_width` by `gui_height` (the page's CSS pixels;
