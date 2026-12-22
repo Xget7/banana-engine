@@ -74,6 +74,7 @@ pub struct ContentRequests {
     /// Requests for each content string that haven't been delivered yet.
     fetching: FxHashMap<String, usize>,
     failed: FxHashSet<String>,
+    sounds: FxHashSet<String>,
     /// Encryption keys by asset id (`RegisterEncryptedAsset`).
     pub(crate) encrypted: BTreeMap<String, String>,
     /// The fallback key (`RegisterDefaultEncryptionKey`).
@@ -137,6 +138,9 @@ impl ContentRequests {
 
     fn outcome(&mut self, text: &str, load: Load, loaded: bool) -> bool {
         if load == Load::Sound {
+            if self.sounds.insert(text.to_owned()) {
+                self.failed.remove(text);
+            }
             return !self.failed.contains(text);
         }
         if loaded {
@@ -312,7 +316,7 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
                 ContentRef::parse(&text).filter(|r| !as_string || matches!(r, ContentRef::File(_)));
             let load = match (&target, want) {
                 _ if !answers => Load::Unreported,
-                (Some(ContentRef::File(_)), Want::Audio) => Load::Sound,
+                (Some(_), Want::Audio) => Load::Sound,
                 _ => Load::Checked,
             };
             match target {

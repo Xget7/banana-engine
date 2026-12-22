@@ -199,7 +199,8 @@ A server does answer for sounds and meshes: a call holding only a Sound or a Spe
 In runs that must repeat exactly, Rook holds the step until a preloaded sound has arrived, so the callback always comes in the same frame.
 
 A Sound's `rbxasset://` file reports `Success` whether it is a sound, an image or missing, on both sides.
-The exception is content that was last loaded as something else and failed: after the sound file was preloaded as a string, a Sound holding it reported `Failure`.
+The first Sound to load a content string reports `Success`, whatever loading it as something else gave before, and so does an asset id that is no sound.
+The exception is content a Sound already loaded that then failed as something else: after that sound file was preloaded as a string, a Sound holding it reported `Failure`.
 On a server that string never reported and left the status alone, yet the later Sound failed as on a client.
 A later result replaces an earlier final status.
 An `AudioPlayer` has no callback, and its `Asset` is not fetched.

@@ -103,10 +103,13 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     t.set(
         "fromEnum",
         lua.create_function(|lua, item: LuaValue| {
-            item_name(lua, &item, "Font")
-                .and_then(font_from_enum)
-                .map(LFont)
-                .ok_or_else(|| err("Font.fromEnum: invalid font"))
+            let name = item_name(lua, &item, "Font");
+            name.and_then(font_from_enum).map(LFont).ok_or_else(|| {
+                err(match name {
+                    Some(name) => format!("Enum.Font.{name} can't be passed to Font.fromEnum"),
+                    None => "Font.fromEnum: invalid font".to_owned(),
+                })
+            })
         })?,
     )?;
     lua.globals().set("Font", t)

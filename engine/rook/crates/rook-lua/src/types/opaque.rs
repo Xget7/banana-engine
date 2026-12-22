@@ -22,7 +22,7 @@ pub(crate) struct Opaque<const KIND: u8>(pub Value);
 
 const FACES: u8 = 0;
 const AXES: u8 = 1;
-const PHYSICAL_PROPERTIES: u8 = 2;
+pub(crate) const PHYSICAL_PROPERTIES: u8 = 2;
 /// A value scripts have no datatype for.
 const OTHER: u8 = 3;
 
@@ -73,6 +73,9 @@ impl<const KIND: u8> UserData for Opaque<KIND> {
                 ]
                 .map(crate::types::fmt_f32)
                 .join(", "),
+                Value::PhysicalProperties(rbx_types::PhysicalProperties::Default) => {
+                    "default".to_owned()
+                }
                 // Observed: the members set, in this order.
                 Value::Faces(f) => {
                     use rbx_types::Faces as F;

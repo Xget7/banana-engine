@@ -90,7 +90,7 @@ struct TestState {
     result_failures: FxHashMap<InstanceId, Vec<InstanceId>>,
     run_tests: FxHashMap<InstanceId, Vec<InstanceId>>,
     tags: FxHashMap<InstanceId, Vec<String>>,
-    skips: FxHashMap<InstanceId, String>,
+    skips: FxHashMap<InstanceId, Option<String>>,
     event_scheduled: bool,
 }
 
@@ -705,10 +705,10 @@ fn display_value(
     } else {
         for entry in t.pairs::<LuaValue, LuaValue>() {
             let (key, item) = entry.map_err(|e| lua_err(&e))?;
-            let key = match key {
-                LuaValue::Boolean(b) => lua.create_string(b.to_string())?,
-                key => dictionary_key(lua, &key)?,
-            };
+            if matches!(key, LuaValue::Boolean(_)) {
+                return Ok(None);
+            }
+            let key = dictionary_key(lua, &key)?;
             let Some(item) = display_value(lua, &item, seen)? else {
                 return Ok(None);
             };
@@ -767,7 +767,9 @@ fn parse_filter(a: &Args) -> ApiResult<Filter> {
                     "IncludeTags" => {
                         const WRONG: &str = "TestService:RunTestsAsync: filter field 'IncludeTags' \
                                              must be an array of strings.";
-                        filter.include_tags = tags_of(&value, WRONG, WRONG)?;
+                        const ENTRY: &str = "TestService:RunTestsAsync: every entry in filter \
+                                             'IncludeTags' must be a string.";
+                        filter.include_tags = tags_of(&value, WRONG, ENTRY)?;
                         if filter.include_tags.is_empty() {
                             return Err(empty_filter_field("IncludeTags"));
                         }
@@ -966,13 +968,16 @@ fn begin_case(lua: &Lua, handle: &StateHandle, i: usize) -> ApiResult<InstanceId
     Ok(context)
 }
 
-fn skip_text(reason: &str) -> String {
-    format!("Test skipped: {reason}")
+fn skip_text(reason: Option<&str>) -> String {
+    match reason {
+        Some(reason) => format!("Test skipped: {reason}"),
+        None => "Test skipped".to_owned(),
+    }
 }
 
 fn skip(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let reason = a.opt_string(0)?.unwrap_or_default();
-    let error = ScriptError(skip_text(&reason));
+    let reason = a.opt_string(0)?;
+    let error = ScriptError(skip_text(reason.as_deref()));
     state(lua)?.0.borrow_mut().skips.insert(this, reason);
     Err(error)
 }
@@ -1025,7 +1030,7 @@ fn finish_case(
     let ok = ok || text == END_TEST;
     let skip = (handle.0.borrow_mut().skips)
         .remove(&current.context)
-        .filter(|reason| ok || text == skip_text(reason));
+        .filter(|reason| ok || text == skip_text(reason.as_deref()));
     let status = if current.failed > 0 || current.require_stopped {
         "Fail"
     } else if skip.is_some() {
@@ -1053,7 +1058,12 @@ fn finish_case(
     if status == "Skipped"
         && let Some(reason) = skip
     {
-        set_prop(lua, result, "SkipReason", Value::String(reason))?;
+        set_prop(
+            lua,
+            result,
+            "SkipReason",
+            Value::String(reason.unwrap_or_default()),
+        )?;
     }
     store_result(handle, i, parent, result, &current, tags);
     Ok(())

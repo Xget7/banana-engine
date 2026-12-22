@@ -4,66 +4,289 @@
 use rbx_types::{Font, FontStyle, FontWeight};
 
 pub const FAMILY_FOLDER: &str = "rbxasset://fonts/families/";
+const FACE_FOLDER: &str = "rbxasset://fonts/";
 
 /// Each `Enum.Font` item's family file, weight and style, as
 /// `Font.fromEnum` gives them (measured in Studio 0.743, every item).
 /// `Unknown` has none.
-pub const LEGACY_FONTS: &[(&str, &str, FontWeight, FontStyle)] = {
+pub const LEGACY_FONTS: &[(&str, &str, FontWeight, FontStyle, &str)] = {
     use FontStyle::{Italic, Normal};
     use FontWeight::{Bold, ExtraBold, Heavy, Light, Medium, Regular, SemiBold};
     &[
-        ("Legacy", "LegacyArial", Regular, Normal),
-        ("Arial", "Arial", Regular, Normal),
-        ("ArialBold", "Arial", Bold, Normal),
-        ("SourceSans", "SourceSansPro", Regular, Normal),
-        ("SourceSansBold", "SourceSansPro", Bold, Normal),
-        ("SourceSansLight", "SourceSansPro", Light, Normal),
-        ("SourceSansItalic", "SourceSansPro", Regular, Italic),
-        ("Bodoni", "AccanthisADFStd", Regular, Normal),
-        ("Garamond", "Guru", Regular, Normal),
-        ("Cartoon", "ComicNeueAngular", Regular, Normal),
-        ("Code", "Inconsolata", Regular, Normal),
-        ("Highway", "HighwayGothic", Regular, Normal),
-        ("SciFi", "Zekton", Regular, Normal),
-        ("Arcade", "PressStart2P", Regular, Normal),
-        ("Fantasy", "Balthazar", Regular, Normal),
-        ("Antique", "RomanAntique", Regular, Normal),
-        ("SourceSansSemibold", "SourceSansPro", SemiBold, Normal),
-        ("Gotham", "GothamSSm", Regular, Normal),
-        ("GothamMedium", "GothamSSm", Medium, Normal),
-        ("GothamBold", "GothamSSm", Bold, Normal),
-        ("GothamBlack", "GothamSSm", Heavy, Normal),
-        ("AmaticSC", "AmaticSC", Regular, Normal),
-        ("Bangers", "Bangers", Regular, Normal),
-        ("Creepster", "Creepster", Regular, Normal),
-        ("DenkOne", "DenkOne", Regular, Normal),
-        ("Fondamento", "Fondamento", Regular, Normal),
-        ("FredokaOne", "FredokaOne", Regular, Normal),
-        ("GrenzeGotisch", "GrenzeGotisch", Regular, Normal),
-        ("IndieFlower", "IndieFlower", Regular, Normal),
-        ("JosefinSans", "JosefinSans", Regular, Normal),
-        ("Jura", "Jura", Regular, Normal),
-        ("Kalam", "Kalam", Regular, Normal),
-        ("LuckiestGuy", "LuckiestGuy", Regular, Normal),
-        ("Merriweather", "Merriweather", Regular, Normal),
-        ("Michroma", "Michroma", Regular, Normal),
-        ("Nunito", "Nunito", Regular, Normal),
-        ("Oswald", "Oswald", Regular, Normal),
-        ("PatrickHand", "PatrickHand", Regular, Normal),
-        ("PermanentMarker", "PermanentMarker", Regular, Normal),
-        ("Roboto", "Roboto", Regular, Normal),
-        ("RobotoCondensed", "RobotoCondensed", Regular, Normal),
-        ("RobotoMono", "RobotoMono", Regular, Normal),
-        ("Sarpanch", "Sarpanch", Regular, Normal),
-        ("SpecialElite", "SpecialElite", Regular, Normal),
-        ("TitilliumWeb", "TitilliumWeb", Regular, Normal),
-        ("Ubuntu", "Ubuntu", Regular, Normal),
-        ("BuilderSans", "BuilderSans", Regular, Normal),
-        ("BuilderSansMedium", "BuilderSans", Medium, Normal),
-        ("BuilderSansBold", "BuilderSans", Bold, Normal),
-        ("BuilderSansExtraBold", "BuilderSans", ExtraBold, Normal),
-        ("Arimo", "Arimo", Regular, Normal),
-        ("ArimoBold", "Arimo", Bold, Normal),
+        (
+            "Legacy",
+            "LegacyArial",
+            Regular,
+            Normal,
+            "Arimo-Regular.ttf",
+        ),
+        ("Arial", "Arial", Regular, Normal, "Arimo-Regular.ttf"),
+        ("ArialBold", "Arial", Bold, Normal, "Arimo-Bold.ttf"),
+        (
+            "SourceSans",
+            "SourceSansPro",
+            Regular,
+            Normal,
+            "SourceSansPro-Regular.ttf",
+        ),
+        (
+            "SourceSansBold",
+            "SourceSansPro",
+            Bold,
+            Normal,
+            "SourceSansPro-Bold.ttf",
+        ),
+        (
+            "SourceSansLight",
+            "SourceSansPro",
+            Light,
+            Normal,
+            "SourceSansPro-Light.ttf",
+        ),
+        (
+            "SourceSansItalic",
+            "SourceSansPro",
+            Regular,
+            Italic,
+            "SourceSansPro-It.ttf",
+        ),
+        (
+            "Bodoni",
+            "AccanthisADFStd",
+            Regular,
+            Normal,
+            "AccanthisADFStd-Regular.otf",
+        ),
+        ("Garamond", "Guru", Regular, Normal, "Guru-Regular.otf"),
+        (
+            "Cartoon",
+            "ComicNeueAngular",
+            Regular,
+            Normal,
+            "ComicNeue-Angular-Bold.ttf",
+        ),
+        (
+            "Code",
+            "Inconsolata",
+            Regular,
+            Normal,
+            "Inconsolata-Regular.ttf",
+        ),
+        ("Highway", "HighwayGothic", Regular, Normal, "HWYGOTH.ttf"),
+        ("SciFi", "Zekton", Regular, Normal, "zekton_rg.ttf"),
+        (
+            "Arcade",
+            "PressStart2P",
+            Regular,
+            Normal,
+            "PressStart2P-Regular.ttf",
+        ),
+        (
+            "Fantasy",
+            "Balthazar",
+            Regular,
+            Normal,
+            "Balthazar-Regular.ttf",
+        ),
+        (
+            "Antique",
+            "RomanAntique",
+            Regular,
+            Normal,
+            "RomanAntique.otf",
+        ),
+        (
+            "SourceSansSemibold",
+            "SourceSansPro",
+            SemiBold,
+            Normal,
+            "SourceSansPro-Semibold.ttf",
+        ),
+        (
+            "Gotham",
+            "GothamSSm",
+            Regular,
+            Normal,
+            "Montserrat-Regular.ttf",
+        ),
+        (
+            "GothamMedium",
+            "GothamSSm",
+            Medium,
+            Normal,
+            "Montserrat-Medium.ttf",
+        ),
+        (
+            "GothamBold",
+            "GothamSSm",
+            Bold,
+            Normal,
+            "Montserrat-Bold.ttf",
+        ),
+        (
+            "GothamBlack",
+            "GothamSSm",
+            Heavy,
+            Normal,
+            "Montserrat-Black.ttf",
+        ),
+        (
+            "AmaticSC",
+            "AmaticSC",
+            Regular,
+            Normal,
+            "AmaticSC-Regular.ttf",
+        ),
+        ("Bangers", "Bangers", Regular, Normal, "Bangers-Regular.ttf"),
+        (
+            "Creepster",
+            "Creepster",
+            Regular,
+            Normal,
+            "Creepster-Regular.ttf",
+        ),
+        ("DenkOne", "DenkOne", Regular, Normal, "DenkOne-Regular.ttf"),
+        (
+            "Fondamento",
+            "Fondamento",
+            Regular,
+            Normal,
+            "Fondamento-Regular.ttf",
+        ),
+        (
+            "FredokaOne",
+            "FredokaOne",
+            Regular,
+            Normal,
+            "FredokaOne-Regular.ttf",
+        ),
+        (
+            "GrenzeGotisch",
+            "GrenzeGotisch",
+            Regular,
+            Normal,
+            "GrenzeGotisch-Regular.ttf",
+        ),
+        (
+            "IndieFlower",
+            "IndieFlower",
+            Regular,
+            Normal,
+            "IndieFlower-Regular.ttf",
+        ),
+        (
+            "JosefinSans",
+            "JosefinSans",
+            Regular,
+            Normal,
+            "JosefinSans-Regular.ttf",
+        ),
+        ("Jura", "Jura", Regular, Normal, "Jura-Regular.ttf"),
+        ("Kalam", "Kalam", Regular, Normal, "Kalam-Regular.ttf"),
+        (
+            "LuckiestGuy",
+            "LuckiestGuy",
+            Regular,
+            Normal,
+            "LuckiestGuy-Regular.ttf",
+        ),
+        (
+            "Merriweather",
+            "Merriweather",
+            Regular,
+            Normal,
+            "Merriweather-Regular.ttf",
+        ),
+        (
+            "Michroma",
+            "Michroma",
+            Regular,
+            Normal,
+            "Michroma-Regular.ttf",
+        ),
+        ("Nunito", "Nunito", Regular, Normal, "Nunito-Regular.ttf"),
+        ("Oswald", "Oswald", Regular, Normal, "Oswald-Regular.ttf"),
+        (
+            "PatrickHand",
+            "PatrickHand",
+            Regular,
+            Normal,
+            "PatrickHand-Regular.ttf",
+        ),
+        (
+            "PermanentMarker",
+            "PermanentMarker",
+            Regular,
+            Normal,
+            "PermanentMarker-Regular.ttf",
+        ),
+        ("Roboto", "Roboto", Regular, Normal, "Roboto-Regular.ttf"),
+        (
+            "RobotoCondensed",
+            "RobotoCondensed",
+            Regular,
+            Normal,
+            "RobotoCondensed-Regular.ttf",
+        ),
+        (
+            "RobotoMono",
+            "RobotoMono",
+            Regular,
+            Normal,
+            "RobotoMono-Regular.ttf",
+        ),
+        (
+            "Sarpanch",
+            "Sarpanch",
+            Regular,
+            Normal,
+            "Sarpanch-Regular.ttf",
+        ),
+        (
+            "SpecialElite",
+            "SpecialElite",
+            Regular,
+            Normal,
+            "SpecialElite-Regular.ttf",
+        ),
+        (
+            "TitilliumWeb",
+            "TitilliumWeb",
+            Regular,
+            Normal,
+            "TitilliumWeb-Regular.ttf",
+        ),
+        ("Ubuntu", "Ubuntu", Regular, Normal, "Ubuntu-Regular.ttf"),
+        (
+            "BuilderSans",
+            "BuilderSans",
+            Regular,
+            Normal,
+            "BuilderSans-Regular.otf",
+        ),
+        (
+            "BuilderSansMedium",
+            "BuilderSans",
+            Medium,
+            Normal,
+            "BuilderSans-Medium.otf",
+        ),
+        (
+            "BuilderSansBold",
+            "BuilderSans",
+            Bold,
+            Normal,
+            "BuilderSans-Bold.otf",
+        ),
+        (
+            "BuilderSansExtraBold",
+            "BuilderSans",
+            ExtraBold,
+            Normal,
+            "BuilderSans-ExtraBold.otf",
+        ),
+        ("Arimo", "Arimo", Regular, Normal, "Arimo-Regular.ttf"),
+        ("ArimoBold", "Arimo", Bold, Normal, "Arimo-Bold.ttf"),
     ]
 };
 
@@ -71,8 +294,10 @@ pub fn font_from_enum(item: &str) -> Option<Font> {
     LEGACY_FONTS
         .iter()
         .find(|(name, ..)| *name == item)
-        .map(|&(_, family, weight, style)| {
-            Font::new(&format!("{FAMILY_FOLDER}{family}.json"), weight, style)
+        .map(|&(_, family, weight, style, face)| {
+            let mut font = Font::new(&format!("{FAMILY_FOLDER}{family}.json"), weight, style);
+            font.cached_face_id = Some(format!("{FACE_FOLDER}{face}"));
+            font
         })
 }
 
@@ -81,7 +306,7 @@ pub fn font_from_enum(item: &str) -> Option<Font> {
 pub fn enum_of_font(font: &Font) -> &'static str {
     LEGACY_FONTS
         .iter()
-        .find(|&&(_, family, weight, style)| {
+        .find(|&&(_, family, weight, style, _)| {
             font.weight == weight
                 && font.style == style
                 && font.family.strip_prefix(FAMILY_FOLDER) == Some(&format!("{family}.json"))

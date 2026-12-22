@@ -7,6 +7,7 @@
 use std::sync::LazyLock;
 
 use crate::runtime::signal::SignalKind;
+use crate::runtime::world::World;
 use mlua::{AnyUserData, Function, Lua, MultiValue, UserData, UserDataFields, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_reflection::members::{Capability, Security};
@@ -201,7 +202,13 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
 
     let tostring = lua.create_function(|lua, ud: AnyUserData| {
         let id = borrowed_id(&ud)?;
-        Ok(with_world(lua, |w| w.dom.name(id).to_owned()))
+        Ok(with_world(lua, |w| {
+            if is_object_only(w, id) {
+                w.dom.class_name(id).to_owned()
+            } else {
+                w.dom.name(id).to_owned()
+            }
+        }))
     })?;
     lua.set_named_registry_value("rook.instance.tostring", tostring)?;
 
@@ -281,10 +288,20 @@ fn this_and_key(lua: &Lua, args: &MultiValue) -> ApiResult<(InstanceId, String)>
 
 fn not_a_member(lua: &Lua, id: InstanceId, key: &str) -> ScriptError {
     with_world(lua, |w| {
-        ScriptError(format!(
-            "{key} is not a valid member of {} \"{}\"",
-            w.dom.class_name(id),
-            w.dom.full_name(id)
-        ))
+        let class = w.dom.class_name(id);
+        ScriptError(if is_object_only(w, id) {
+            format!("{key} is not a valid member of {class}")
+        } else {
+            format!(
+                "{key} is not a valid member of {class} \"{}\"",
+                w.dom.full_name(id)
+            )
+        })
     })
+}
+
+fn is_object_only(w: &World, id: InstanceId) -> bool {
+    w.dom
+        .get(id)
+        .is_some_and(|i| i.unknown_class.is_none() && !is_instance(i.class))
 }

@@ -171,7 +171,7 @@ fn test_service_validates_registration_and_filters() {
             "unknown filter false TestService:RunTestsAsync: unknown filter field 'Nope'. Valid fields: Suite, TestId, NamePattern, IncludeTags.",
             "empty suite filter false TestService:RunTestsAsync: filter field 'Suite' must not be empty.",
             "empty tags filter false TestService:RunTestsAsync: filter field 'IncludeTags' must not be empty.",
-            "bad tags filter false TestService:RunTestsAsync: filter field 'IncludeTags' must be an array of strings.",
+            "bad tags filter false TestService:RunTestsAsync: every entry in filter 'IncludeTags' must be a string.",
             "bad test id filter false TestService:RunTestsAsync: filter field 'TestId' must be a string.",
             "filter not a table false Unable to cast string to Dictionary",
         ],
@@ -844,7 +844,7 @@ fn test_objects_are_objects_and_not_instances() {
             "Object userdata TestRunResult true false",
             "Object userdata TestResult true false",
             "Object userdata TestFailure true false",
-            "Instance Instance true kind",
+            "Instance Instance true TestCase",
             "false Unable to create an Instance of type \"TestExecutionContext\"",
         ],
     );
@@ -928,6 +928,64 @@ fn test_failure_values_name_the_type_of_an_instance_key() {
             "0 passed, 1 failed, 0 skipped (1 total) in Xms",
             "Default/key: Values are not equal",
             "string <Instance> (Value) 1",
+        ],
+    );
+}
+
+#[test]
+fn test_objects_name_only_their_class() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        local function name(object)
+            local ok, message = pcall(function() return object.Name end)
+            print(tostring(object), ok, (string.gsub(message, "^[^%s]+:%d+: ", "")))
+        end
+        ts:RegisterTest("values", function(test, context)
+            name(test)
+            name(context)
+        end)
+        local result = ts:RunTestsAsync()
+        name(result)
+        name(result:GetTests()[1])
+        name(game:GetService("AssetService"):CreateEditableMesh())
+        "#,
+        60,
+        &[
+            "TestCase false Name is not a valid member of TestCase",
+            "TestExecutionContext false Name is not a valid member of TestExecutionContext",
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "TestRunResult false Name is not a valid member of TestRunResult",
+            "TestResult false Name is not a valid member of TestResult",
+            "EditableMesh false Name is not a valid member of EditableMesh",
+        ],
+    );
+}
+
+#[test]
+fn test_skip_text_tags_and_boolean_keys_read_as_in_studio() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("skip", function(_, context)
+            local _, plain = pcall(function() context:Skip() end)
+            print((string.gsub(plain, "^[^%s]+:%d+: ", "")))
+        end)
+        ts:RegisterTest("key", function(test) test:Check({ [true] = 1 }, 0) end)
+        for _, entry in ts:RunTestsAsync():GetTests() do
+            for _, failure in entry:GetFailures() do
+                print(typeof(failure:GetActual()), failure:GetActual())
+            end
+        end
+        print(pcall(ts.RunTestsAsync, ts, { IncludeTags = { 5 } }))
+        "#,
+        60,
+        &[
+            "Test skipped",
+            "0 passed, 1 failed, 1 skipped (2 total) in Xms",
+            "Default/key: Values are not equal",
+            "string <table>",
+            "false TestService:RunTestsAsync: every entry in filter 'IncludeTags' must be a string.",
         ],
     );
 }

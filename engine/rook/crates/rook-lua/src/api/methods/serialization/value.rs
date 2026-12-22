@@ -20,7 +20,7 @@ use crate::api::methods::instances::bindables::dictionary_key;
 use crate::runtime::ctx::ScriptError;
 use crate::types::enums::{LEnum, LEnumItem, LEnums, item_name, push_item};
 use crate::types::gui::udim::LPath2DControlPoint;
-use crate::types::opaque::opaque;
+use crate::types::opaque::{Opaque, PHYSICAL_PROPERTIES, opaque};
 use crate::types::rotation_curve::LRotationCurveKey;
 use crate::types::sequences::{LColorSequenceKeypoint, LNumberSequenceKeypoint};
 use crate::types::tween_info::LTweenInfo;
@@ -63,6 +63,9 @@ const TAG_SECURITY_CAPABILITIES: u8 = 0x22;
 const TAG_PATH2D_CONTROL_POINT: u8 = 0x23;
 const TAG_TWEEN_INFO: u8 = 0x24;
 const TAG_BUFFER: u8 = 0x28;
+const TAG_INSTANCE: u8 = 0x16;
+const TAG_INSTANCE_REF: u8 = 0x25;
+const UNREAD_TAGS: [u8; 6] = [0x04, 0x05, 0x1e, 0x26, 0x27, 0x2a];
 
 pub(super) const MAX_DEPTH: usize = 100;
 pub(super) const MAX_TABLE_ENTRIES: usize = 250_000;
@@ -92,7 +95,9 @@ impl Direction {
     }
 
     fn too_deep(self) -> ScriptError {
-        self.over_limit(MAX_DEPTH, "nested tables")
+        self.error(format!(
+            "value has tables nested deeper than the maximum of {MAX_DEPTH}"
+        ))
     }
 
     fn too_many_entries(self) -> ScriptError {
@@ -113,6 +118,14 @@ const READING: Direction = Direction::Deserialize;
 
 fn end_of_buffer() -> ScriptError {
     ScriptError("Unexpected end of file while reading bytes".into())
+}
+
+fn length_past_end() -> ScriptError {
+    ScriptError("VariantSerializer length exceeds remaining data".into())
+}
+
+fn nested_too_deep() -> ScriptError {
+    ScriptError("VariantSerializer nesting exceeds the maximum depth".into())
 }
 
 fn compact_rotation(rotation: rbx_types::Matrix3) -> Option<u8> {
@@ -279,6 +292,10 @@ impl Encoder<'_> {
             self.out.push(TAG_AXES);
             self.write_u32(axes.bits().into());
         } else if let Ok(value) = userdata.borrow::<LPhysicalProperties>()
+            && let Value::PhysicalProperties(PhysicalProperties::Default) = &value.0
+        {
+            self.out.extend([TAG_PHYSICAL_PROPERTIES, 0]);
+        } else if let Ok(value) = userdata.borrow::<LPhysicalProperties>()
             && let Value::PhysicalProperties(PhysicalProperties::Custom(properties)) = &value.0
         {
             self.out.extend([TAG_PHYSICAL_PROPERTIES, 1]);
@@ -298,11 +315,8 @@ impl Encoder<'_> {
             let face = value.0.cached_face_id.as_deref().unwrap_or_default();
             self.write_bytes(face.as_bytes())?;
         } else if let Ok(value) = userdata.borrow::<LCapabilities>() {
-            let bits = value.to_serialized_bits().ok_or_else(|| {
-                WRITING.error("the bytes of these SecurityCapabilities are not known yet")
-            })?;
             self.out.push(TAG_SECURITY_CAPABILITIES);
-            self.out.extend(bits.to_le_bytes());
+            self.out.extend(value.0.bits().to_le_bytes());
         } else if let Ok(value) = userdata.borrow::<LPath2DControlPoint>() {
             self.out.push(TAG_PATH2D_CONTROL_POINT);
             self.write_udim2(value.position);
@@ -519,12 +533,21 @@ impl<'a> Decoder<'a> {
         match self.u8()? {
             0 => Ok(false),
             1 => Ok(true),
-            other => Err(error(format!("invalid boolean byte {other}"))),
+            _ => Err(ScriptError("VariantSerializer bool is not 0 or 1".into())),
         }
     }
 
     fn bytes(&mut self) -> Result<&'a [u8], ScriptError> {
         let length = self.u32()? as usize;
+        READING.charge_variable(&mut self.variable_bytes, length)?;
+        self.take(length)
+    }
+
+    fn string_bytes(&mut self) -> Result<&'a [u8], ScriptError> {
+        let length = self.u32()? as usize;
+        if length > self.remaining() {
+            return Err(length_past_end());
+        }
         READING.charge_variable(&mut self.variable_bytes, length)?;
         self.take(length)
     }
@@ -566,13 +589,22 @@ impl<'a> Decoder<'a> {
         read: impl Fn(&mut Self) -> Result<T, ScriptError>,
     ) -> Result<Vec<T>, ScriptError> {
         let count = self.u32()? as usize;
-        if count < 2 {
-            return Err(error("a sequence needs at least two keypoints"));
-        }
         if count > self.remaining() / size {
             return Err(end_of_buffer());
         }
         (0..count).map(|_| read(self)).collect()
+    }
+
+    fn number_keypoints(&mut self) -> Result<Vec<NumberSequenceKeypoint>, ScriptError> {
+        let keypoints = self.keypoints(12, Self::number_keypoint)?;
+        Ok(if keypoints.len() < 2 {
+            vec![
+                NumberSequenceKeypoint::new(0.0, 0.0, 0.0),
+                NumberSequenceKeypoint::new(1.0, 0.0, 0.0),
+            ]
+        } else {
+            keypoints
+        })
     }
 
     fn easing(&mut self, lua: &Lua, enum_name: &str) -> Result<u32, ScriptError> {
@@ -614,7 +646,7 @@ impl<'a> Decoder<'a> {
             TAG_NIL => Ok(LuaValue::Nil),
             TAG_BOOL => Ok(LuaValue::Boolean(self.bool()?)),
             TAG_NUMBER => Ok(LuaValue::Number(f64::from_le_bytes(self.array_of()?))),
-            TAG_STRING => Ok(LuaValue::String(lua.create_string(self.bytes()?)?)),
+            TAG_STRING => Ok(LuaValue::String(lua.create_string(self.string_bytes()?)?)),
             TAG_VECTOR3 => {
                 let vector = self.vector3()?;
                 Ok(LuaValue::Vector(mlua::Vector::new(
@@ -633,7 +665,7 @@ impl<'a> Decoder<'a> {
                 let color = u16::try_from(number)
                     .ok()
                     .and_then(rbx_types::BrickColor::from_number)
-                    .ok_or_else(|| error(format!("invalid BrickColor number {number}")))?;
+                    .unwrap_or(rbx_types::BrickColor::MediumStoneGrey);
                 Ok(LBrickColor(color).into_lua(lua)?)
             }
             TAG_COLOR3 => {
@@ -657,7 +689,7 @@ impl<'a> Decoder<'a> {
                     rbx_types::Matrix3::new(x, y, z)
                 } else {
                     rbx_types::Matrix3::from_basic_rotation_id(rotation_id).map_err(|_| {
-                        error(format!("invalid CFrame rotation id 0x{rotation_id:02x}"))
+                        ScriptError("VariantSerializer CFrame orientation is invalid".into())
                     })?
                 };
                 let frame = rook_types::CFrame::from(rbx_types::CFrame::new(position, orientation));
@@ -666,17 +698,13 @@ impl<'a> Decoder<'a> {
             TAG_ENUM_ITEM => {
                 let name = self.text()?;
                 let value = self.u32()?;
-                let info = rook_reflection::database()
+                let known = rook_reflection::database()
                     .enum_by_name(name)
-                    .ok_or_else(|| error(format!("unknown Enum type \"{name}\"")))?;
-                if !info
-                    .items
-                    .iter()
-                    .any(|(_, item_value)| *item_value == value)
-                {
-                    return Err(error(format!("invalid EnumItem {name} value {value}")));
-                }
-                Ok(push_item(lua, info.id, value)?)
+                    .filter(|info| info.items.iter().any(|(_, held)| *held == value));
+                Ok(match known {
+                    Some(info) => push_item(lua, info.id, value)?,
+                    None => LuaValue::Nil,
+                })
             }
             TAG_NUMBER_RANGE => {
                 let min = self.f32()?;
@@ -691,18 +719,14 @@ impl<'a> Decoder<'a> {
             TAG_BUFFER => Ok(LuaValue::Buffer(lua.create_buffer(self.bytes()?)?)),
             TAG_FACES => {
                 let bits = self.u32()?;
-                let faces = u8::try_from(bits)
-                    .ok()
-                    .and_then(rbx_types::Faces::from_bits)
-                    .ok_or_else(|| error(format!("invalid Faces {bits}")))?;
+                let faces = rbx_types::Faces::from_bits(bits as u8 & 0x3f)
+                    .ok_or_else(|| error("invalid Faces"))?;
                 Ok(opaque(lua, Value::Faces(faces))?)
             }
             TAG_AXES => {
                 let bits = self.u32()?;
-                let axes = u8::try_from(bits)
-                    .ok()
-                    .and_then(rbx_types::Axes::from_bits)
-                    .ok_or_else(|| error(format!("invalid Axes {bits}")))?;
+                let axes = rbx_types::Axes::from_bits(bits as u8 & 0x07)
+                    .ok_or_else(|| error("invalid Axes"))?;
                 Ok(opaque(lua, Value::Axes(axes))?)
             }
             TAG_VECTOR2INT16 => {
@@ -711,7 +735,7 @@ impl<'a> Decoder<'a> {
             }
             TAG_VECTOR3INT16 => Ok(LVector3int16(self.vector3int16()?).into_lua(lua)?),
             TAG_NUMBER_SEQUENCE => {
-                let keypoints = self.keypoints(12, Self::number_keypoint)?;
+                let keypoints = self.number_keypoints()?;
                 Ok(LNumberSequence(NumberSequence { keypoints }).into_lua(lua)?)
             }
             TAG_NUMBER_SEQUENCE_KEYPOINT => {
@@ -719,6 +743,9 @@ impl<'a> Decoder<'a> {
             }
             TAG_COLOR_SEQUENCE => {
                 let keypoints = self.keypoints(20, Self::color_keypoint)?;
+                if keypoints.len() < 2 {
+                    return Err(error("a sequence needs at least two keypoints"));
+                }
                 Ok(LColorSequence(ColorSequence { keypoints }).into_lua(lua)?)
             }
             TAG_COLOR_SEQUENCE_KEYPOINT => {
@@ -726,7 +753,8 @@ impl<'a> Decoder<'a> {
             }
             TAG_PHYSICAL_PROPERTIES => {
                 if !self.bool()? {
-                    return Err(error("PhysicalProperties without values"));
+                    let value = Value::PhysicalProperties(PhysicalProperties::Default);
+                    return Ok(Opaque::<PHYSICAL_PROPERTIES>(value).into_lua(lua)?);
                 }
                 let properties = rbx_types::CustomPhysicalProperties::new(
                     self.f32()?,
@@ -750,11 +778,15 @@ impl<'a> Decoder<'a> {
             }
             TAG_FONT => {
                 let weight = self.array_of().map(u16::from_le_bytes)?;
-                let weight = rook_types::FontWeight::from_u16(weight)
-                    .ok_or_else(|| error(format!("invalid Font weight {weight}")))?;
                 let style = self.u8()?;
-                let style = rook_types::FontStyle::from_u8(style)
-                    .ok_or_else(|| error(format!("invalid Font style {style}")))?;
+                let (Some(weight), Some(style)) = (
+                    rook_types::FontWeight::from_u16(weight),
+                    rook_types::FontStyle::from_u8(style),
+                ) else {
+                    return Err(ScriptError(
+                        "VariantSerializer Font has an invalid weight or style".into(),
+                    ));
+                };
                 let mut font = rook_types::Font::new(self.text()?, weight, style);
                 let face = self.text()?;
                 font.cached_face_id = (!face.is_empty()).then(|| face.to_owned());
@@ -762,10 +794,8 @@ impl<'a> Decoder<'a> {
             }
             TAG_SECURITY_CAPABILITIES => {
                 let bits = self.array_of().map(u64::from_le_bytes)?;
-                let value = LCapabilities::from_serialized_bits(bits).ok_or_else(|| {
-                    READING.error("the buffer holds SecurityCapabilities not known yet")
-                })?;
-                Ok(value.into_lua(lua)?)
+                let value = rbx_types::SecurityCapabilities::from_bits(bits);
+                Ok(LCapabilities(value).into_lua(lua)?)
             }
             TAG_PATH2D_CONTROL_POINT => Ok(LPath2DControlPoint {
                 position: self.udim2()?,
@@ -784,6 +814,17 @@ impl<'a> Decoder<'a> {
             .into_lua(lua)?),
             TAG_ARRAY => self.array(lua, depth),
             TAG_DICTIONARY => self.dictionary(lua, depth),
+            TAG_INSTANCE => Err(ScriptError(
+                "VariantSerializer Instance values cannot be deserialized".into(),
+            )),
+            TAG_INSTANCE_REF => Err(ScriptError(
+                "InstanceRef deserialization requires an ExpandedSerializer".into(),
+            )),
+            tag if UNREAD_TAGS.contains(&tag) => Err(if self.remaining() == 0 {
+                end_of_buffer()
+            } else {
+                READING.error("buffer has data after the serialized value")
+            }),
             _ => Err(ScriptError("Unknown serialization type".into())),
         }
     }
@@ -791,13 +832,13 @@ impl<'a> Decoder<'a> {
     fn array(&mut self, lua: &Lua, depth: usize) -> Result<LuaValue, ScriptError> {
         let next = depth + 1;
         if next > MAX_DEPTH {
-            return Err(READING.too_deep());
+            return Err(nested_too_deep());
         }
         let count = self.u32()? as usize;
-        self.charge_entries(count)?;
         if count > self.remaining() {
-            return Err(end_of_buffer());
+            return Err(length_past_end());
         }
+        self.charge_entries(count)?;
         let table = lua.create_table()?;
         for index in 1..=count {
             self.entries += 1;
@@ -810,7 +851,7 @@ impl<'a> Decoder<'a> {
     fn dictionary(&mut self, lua: &Lua, depth: usize) -> Result<LuaValue, ScriptError> {
         let next = depth + 1;
         if next > MAX_DEPTH {
-            return Err(READING.too_deep());
+            return Err(nested_too_deep());
         }
         let count = self.u32()? as usize;
         self.charge_entries(count)?;

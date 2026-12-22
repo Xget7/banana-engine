@@ -1,7 +1,5 @@
 use super::*;
 
-const FACE_FROM_STUDIO_FAMILY_FILE: &str = "Font.fromEnum(Enum.Font.GothamBold)";
-
 const PINS: &[(&str, &str)] = &[
     ("Vector2int16.new(-1, 300)", "12ffff2c01"),
     ("Vector3int16.new(1, -2, 300)", "130100feff2c01"),
@@ -103,9 +101,6 @@ const PINS: &[(&str, &str)] = &[
 fn values_encode_to_the_bytes_studio_wrote() {
     let rt = command_bar();
     for (expression, pin) in PINS {
-        if *expression == FACE_FROM_STUDIO_FAMILY_FILE {
-            continue;
-        }
         let value = eval_value(&rt, &format!("return {expression}"));
         let encoded = encode_value(&rt, value).unwrap();
         assert_eq!(hex(&encoded), *pin, "{expression}");
@@ -137,17 +132,18 @@ fn cut_or_invalid_payloads_are_refused() {
     for (expression, pin) in PINS {
         let bytes = from_hex(pin);
         for length in 0..bytes.len() {
-            assert_eq!(
-                decode_bytes(&rt, &bytes[..length]).unwrap_err(),
-                "Unexpected end of file while reading bytes",
-                "{expression} cut to {length} bytes"
+            let refused = decode_bytes(&rt, &bytes[..length]).unwrap_err();
+            assert!(
+                [
+                    "Unexpected end of file while reading bytes",
+                    "VariantSerializer length exceeds remaining data",
+                ]
+                .contains(&refused.as_str()),
+                "{expression} cut to {length} bytes: {refused}"
             );
         }
     }
     for (label, encoded) in [
-        ("face bit past the six", "0c40000000"),
-        ("axis bit past the three", "0d08000000"),
-        ("empty number sequence", "1700000000"),
         ("empty color sequence", "1900000000"),
         ("unknown font weight", "210100000000000000000000"),
         ("unknown font style", "21900102000000000000000000"),
@@ -420,19 +416,283 @@ fn only_exact_axis_rotations_are_compact() {
     );
 }
 
+const CAPABILITY_BYTES: &[(&str, &str)] = &[
+    ("RunClientScript", "220001000000000000"),
+    ("RunServerScript", "220002000000000000"),
+    ("AccessOutsideWrite", "220008000000000000"),
+    ("AssetRequire", "220000010000000000"),
+    ("LoadString", "220000020000000000"),
+    ("ScriptGlobals", "220000040000000000"),
+    ("CreateInstances", "220000080000000000"),
+    ("Basic", "220000100000000000"),
+    ("Audio", "220000200000000000"),
+    ("DataStore", "220000400000000000"),
+    ("Network", "220000800000000000"),
+    ("Physics", "220000000100000000"),
+    ("UI", "220000000200000000"),
+    ("CSG", "220000000400000000"),
+    ("Chat", "220000000800000000"),
+    ("Animation", "220000001000000000"),
+    ("Avatar", "220000002000000000"),
+    ("Input", "220000004000000000"),
+    ("Environment", "220000008000000000"),
+    ("RemoteEvent", "220000000001000000"),
+    ("LegacySound", "220000000002000000"),
+    ("Players", "220000000004000000"),
+    ("CapabilityControl", "220000000008000000"),
+    ("Plugin", "220100000000000000"),
+    ("LocalUser", "220200000000000000"),
+    ("WritePlayer", "220400000000000000"),
+    ("RobloxScript", "220800000000000000"),
+    ("RobloxEngine", "221000000000000000"),
+    ("Unassigned", "220080000000000000"),
+    ("InternalTest", "220000000000000010"),
+    ("PluginOrOpenCloud", "220000000000000020"),
+    ("Assistant", "220000000000000040"),
+    ("RemoteCommand", "220000000000000008"),
+    ("AssetRead", "220000000010000000"),
+    ("AssetManagement", "220000000020000000"),
+    ("DynamicGeneration", "220000000040000000"),
+    ("PlatformAvatarEditing", "220000000080000000"),
+    ("AssetCreateUpdate", "220000000000010000"),
+    ("Capture", "220000000000020000"),
+    ("SensitiveInput", "220000000000040000"),
+    ("Monetization", "220000000000080000"),
+    ("LoadOwnedAsset", "220000000000100000"),
+    ("Social", "220000000000200000"),
+    ("ServerCommunication", "220000000000400000"),
+    ("Logging", "220000000000800000"),
+    ("PromptExternalPurchase", "220000000000000100"),
+    ("Groups", "220000000000000200"),
+    ("Teleport", "220000000000000400"),
+    ("Consequences", "220000000000000800"),
+    ("Material", "220000000000001000"),
+    ("AvatarBehavior", "220000000000002000"),
+    ("AvatarAppearance", "220000002000000000"),
+    ("LoadUnownedAsset", "220000010000000000"),
+];
+
+const CAPABILITY_BIT_NAMES: [&str; 64] = [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "RunClientScript",
+    "RunServerScript",
+    "Unknown",
+    "AccessOutsideWrite",
+    "Unknown",
+    "Unknown",
+    "Unknown",
+    "",
+    "LoadUnownedAsset",
+    "LoadString",
+    "ScriptGlobals",
+    "CreateInstances",
+    "Basic",
+    "Audio",
+    "DataStore",
+    "Network",
+    "Physics",
+    "UI",
+    "CSG",
+    "Chat",
+    "Animation",
+    "AvatarAppearance",
+    "Input",
+    "Environment",
+    "RemoteEvent",
+    "LegacySound",
+    "Players",
+    "CapabilityControl",
+    "AssetRead",
+    "AssetManagement",
+    "DynamicGeneration",
+    "PlatformAvatarEditing",
+    "AssetCreateUpdate",
+    "Capture",
+    "SensitiveInput",
+    "Monetization",
+    "LoadOwnedAsset",
+    "Social",
+    "ServerCommunication",
+    "Logging",
+    "PromptExternalPurchase",
+    "Groups",
+    "Teleport",
+    "Consequences",
+    "Material",
+    "AvatarBehavior",
+    "Unknown",
+    "Unknown",
+    "Unknown",
+    "Unknown",
+    "Unknown",
+    "",
+    "",
+    "",
+    "",
+    "",
+];
+
+const ALL_CAPABILITY_NAMES: &str = "RunClientScript | RunServerScript | Unknown | AccessOutsideWrite | Unknown | Unknown | Unknown | LoadUnownedAsset | LoadString | ScriptGlobals | CreateInstances | Basic | Audio | DataStore | Network | Physics | UI | CSG | Chat | Animation | AvatarAppearance | Input | Environment | RemoteEvent | LegacySound | Players | CapabilityControl | AssetRead | AssetManagement | DynamicGeneration | PlatformAvatarEditing | AssetCreateUpdate | Capture | SensitiveInput | Monetization | LoadOwnedAsset | Social | ServerCommunication | Logging | PromptExternalPurchase | Groups | Teleport | Consequences | Material | AvatarBehavior | Unknown | Unknown | Unknown | Unknown | Unknown";
+
 #[test]
-fn capabilities_without_a_measured_position_are_refused() {
+fn every_capability_has_the_bit_studio_wrote() {
     let rt = command_bar();
-    let value = eval_value(
-        &rt,
-        "return SecurityCapabilities.new(Enum.SecurityCapability.Basic, Enum.SecurityCapability.UI)",
+    for (name, pin) in CAPABILITY_BYTES {
+        let value = eval_value(
+            &rt,
+            &format!("return SecurityCapabilities.new(Enum.SecurityCapability.{name})"),
+        );
+        assert_eq!(hex(&encode_value(&rt, value).unwrap()), *pin, "{name}");
+    }
+}
+
+#[test]
+fn every_capability_bit_reads_back_as_studio_printed_it() {
+    let rt = command_bar();
+    let text = |bytes: &[u8]| {
+        let decoded = decode_bytes(&rt, bytes).unwrap();
+        let printed = rt
+            .lua()
+            .load("return tostring((...))")
+            .call::<String>(decoded.clone())
+            .unwrap();
+        assert_eq!(encode_value(&rt, decoded).unwrap(), bytes);
+        printed
+    };
+    for (bit, name) in CAPABILITY_BIT_NAMES.iter().enumerate() {
+        let mut bytes = vec![0x22];
+        bytes.extend((1u64 << bit).to_le_bytes());
+        assert_eq!(text(&bytes), *name, "bit {bit}");
+    }
+    assert_eq!(text(&from_hex("22ffffffffffffffff")), ALL_CAPABILITY_NAMES);
+}
+
+fn read_report(rt: &Runtime, payload: &str) -> String {
+    let buffer = rt.lua().create_buffer(from_hex(payload)).unwrap();
+    rt.lua()
+        .load(
+            r#"
+            local ok, value = pcall(function(data)
+                return game:GetService("SerializationService"):DeserializeValue(data)
+            end, ...)
+            if not ok then
+                return "err " .. (string.gsub(tostring(value), "^[^%s]+:%d+: ", ""))
+            end
+            return typeof(value) .. " " .. tostring(value)
+            "#,
+        )
+        .call::<String>(buffer)
+        .unwrap()
+}
+
+const END: &str = "err Unexpected end of file while reading bytes";
+const TRAILING: &str =
+    "err SerializationService:DeserializeValue: buffer has data after the serialized value";
+const TOO_LONG: &str = "err VariantSerializer length exceeds remaining data";
+const BAD_BOOL: &str = "err VariantSerializer bool is not 0 or 1";
+const BAD_ROTATION: &str = "err VariantSerializer CFrame orientation is invalid";
+
+#[test]
+fn edge_payloads_read_as_in_studio() {
+    let rt = command_bar();
+    for (payload, expected) in [
+        (
+            "219001090000000000000000",
+            "err VariantSerializer Font has an invalid weight or style",
+        ),
+        ("1d00", "PhysicalProperties default"),
+        ("1d02", BAD_BOOL),
+        ("0302", BAD_BOOL),
+        (
+            "16",
+            "err VariantSerializer Instance values cannot be deserialized",
+        ),
+        (
+            "25",
+            "err InstanceRef deserialization requires an ExpandedSerializer",
+        ),
+        ("150500000052656c617900000000", "nil nil"),
+        ("15080000004d6174657269616cffff0000", "nil nil"),
+        ("0effff0000", "BrickColor Medium stone grey"),
+        ("14000000000000000000000000ff", BAD_ROTATION),
+        ("1400000000000000000000000001", BAD_ROTATION),
+        ("0dff000000", "Axes X, Y, Z"),
+        ("0cff000000", "Faces Right, Top, Back, Left, Bottom, Front"),
+        (
+            "1701000000000000000000000000000000",
+            "NumberSequence 0 0 0 1 0 0 ",
+        ),
+        ("1700000000", "NumberSequence 0 0 0 1 0 0 "),
+        ("0705000000", TOO_LONG),
+        ("07ffffffff", TOO_LONG),
+        ("02ffffffff", TOO_LONG),
+        (
+            "0701000000070100000007",
+            "err Unexpected end of file while reading bytes",
+        ),
+    ] {
+        assert_eq!(read_report(&rt, payload), expected, "{payload}");
+    }
+    for tag in ["04", "05", "1e", "26", "27", "2a"] {
+        assert_eq!(read_report(&rt, tag), END, "{tag}");
+        let zeros = format!("{tag}{}", "00".repeat(64));
+        assert_eq!(read_report(&rt, &zeros), TRAILING, "{tag}");
+    }
+    for tag in ["16", "25"] {
+        let zeros = format!("{tag}{}", "00".repeat(64));
+        assert_eq!(read_report(&rt, &zeros), read_report(&rt, tag), "{tag}");
+    }
+    let deep = format!("{}0301", "0701000000".repeat(101));
+    assert_eq!(
+        read_report(&rt, &deep),
+        "err VariantSerializer nesting exceeds the maximum depth"
     );
     assert_eq!(
-        encode_value(&rt, value).unwrap_err(),
-        "SerializationService:SerializeValue: the bytes of these SecurityCapabilities are not known yet"
+        hex(&encode_value(&rt, decode_bytes(&rt, &from_hex("1d00")).unwrap()).unwrap()),
+        "1d00"
     );
-    assert_eq!(
-        decode_bytes(&rt, &from_hex("220000100001000000")).unwrap_err(),
-        "SerializationService:DeserializeValue: the buffer holds SecurityCapabilities not known yet"
+}
+
+#[test]
+fn fonts_of_enum_items_carry_the_face_studio_wrote() {
+    let rt = command_bar();
+    for (item, family, face) in [
+        ("Arial", "Arial", "Arimo-Regular.ttf"),
+        ("GothamBold", "GothamSSm", "Montserrat-Bold.ttf"),
+        ("SourceSans", "SourceSansPro", "SourceSansPro-Regular.ttf"),
+        ("SourceSansItalic", "SourceSansPro", "SourceSansPro-It.ttf"),
+        ("BuilderSans", "BuilderSans", "BuilderSans-Regular.otf"),
+        ("RobotoMono", "RobotoMono", "RobotoMono-Regular.ttf"),
+    ] {
+        let value = eval_value(&rt, &format!("return Font.fromEnum(Enum.Font.{item})"));
+        let bytes = encode_value(&rt, value).unwrap();
+        let family = format!("rbxasset://fonts/families/{family}.json");
+        let face = format!("rbxasset://fonts/{face}");
+        let mut expected = bytes[1..4].to_vec();
+        for text in [&family, &face] {
+            expected.extend((text.len() as u32).to_le_bytes());
+            expected.extend(text.as_bytes());
+        }
+        assert_eq!(bytes[1..], expected, "{item}");
+    }
+    let label = eval_value(&rt, r#"return Instance.new("TextLabel").FontFace"#);
+    assert_eq!(encode_value(&rt, label).unwrap().len(), 88);
+    let unknown = rt
+        .lua()
+        .load("return select(2, pcall(Font.fromEnum, Enum.Font.Unknown))")
+        .eval::<mlua::Value>()
+        .unwrap();
+    assert!(
+        unknown
+            .to_string()
+            .unwrap()
+            .contains("Enum.Font.Unknown can't be passed to Font.fromEnum")
     );
 }

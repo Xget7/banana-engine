@@ -58,7 +58,7 @@ It is cloned and saved with the instance, and setting an equal value fires no ch
 
 Inference:
 
-- `tostring` lists the item names by value, separated by a comma and a space.
+- `tostring` lists the item names by bit, joined by ` | ` (measured, see [SerializationService](serialization-service.md)).
 - `SecurityCapabilities.fromCurrent()` returns every capability except `Plugin`, `LocalUser`, `WritePlayer`, `RobloxScript`, `RobloxEngine`, `InternalTest`, `PluginOrOpenCloud`, `Assistant` and `RemoteCommand`.
 - A value of another type is refused with `Unable to assign property Capabilities. SecurityCapabilities expected, got <type>`.
 

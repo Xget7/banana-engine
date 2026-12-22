@@ -50,7 +50,7 @@ Inference: `Require` names itself in the same text.
 - A table is a new table on every call, nested tables included.
 - A table with a value at `[1]` keeps only its array part, so `{1, 2, a = 3}` shows as `{1, 2}`.
 - Other keys become text, as `SerializationService` writes them.
-- A table that holds itself is the string `<table>`.
+- A table that holds itself, or holds a boolean key, is the string `<table>`.
 - An Instance is the Instance itself, a function is a function, and a thread is nil.
 
 ### Assert and AssertLegacy
@@ -95,7 +95,7 @@ A test with a failed check stays `Fail` with an empty `SkipReason`.
 A callback that catches the skip is still skipped, but one that then raises another error is `Fail` with that error.
 Any value is accepted as text, so `Skip(5)` gives `5`.
 All of this is measured.
-The error that stops the callback reads `Test skipped: <reason>`.
+The error that stops the callback reads `Test skipped: <reason>`, or `Test skipped` without one.
 
 The pinned reflection lacks `SkipReason` and `Skip`, so `rook_reflection::supplement` declares them.
 Rook never skips a test by itself, though creator-docs says Studio does when the script that registered it no longer exists.

@@ -105,7 +105,7 @@ Integers are little-endian, `f32` and `f64` are IEEE-754, and "bytes" is a `u32`
 | `0x1a` | ColorSequenceKeypoint | `f32` zero, time, R, G, B |
 | `0x1b` | NumberRange | `f32` minimum and maximum |
 | `0x1c` | Rect | minimum and maximum, two `f32` each |
-| `0x1d` | PhysicalProperties | byte `1`, then `f32` density, friction, elasticity, friction weight, elasticity weight, acoustic absorption |
+| `0x1d` | PhysicalProperties | byte `0` for the default, or byte `1`, then `f32` density, friction, elasticity, friction weight, elasticity weight, acoustic absorption |
 | `0x1f` | Region3 | minimum and maximum corners, three `f32` each |
 | `0x20` | Region3int16 | minimum and maximum, three `i16` each |
 | `0x21` | Font | `u16` weight, `u8` style, family bytes, cached face id bytes |
@@ -142,14 +142,32 @@ The ID is `6 * x + y + 1`, where `x` and `y` number the images of the X and Y ax
 The comparison is exact in `f32`: a component that is off by any amount makes the whole matrix be written.
 The sign of the Z axis is not looked at, so a mirrored matrix gets an ID and reads back unmirrored.
 
-### What is not known?
+### Which bit is each SecurityCapability?
 
-Only two SecurityCapabilities positions are measured: a set of `Basic` and `Audio` writes bits 20 and 21, which are not the `Enum.SecurityCapability` values.
-Inference: `Basic` is 20 and `Audio` is 21, the lower enum value first.
-Rook refuses to write or read any other item, so that no guessed byte is stored.
+The `u64` is the set as Roblox holds it, the same bits a place file keeps, and the bit of an item is not its `Enum.SecurityCapability` value (measured on 2026-12-22, every item and every bit).
 
-Studio wrote the cached face `rbxasset://fonts/Montserrat-Bold.ttf` for `Font.fromEnum(Enum.Font.GothamBold)` and nothing for Arial.
-Rook keeps a face it reads but does not look one up, so it writes an empty one for the first.
+| Bits | Items |
+| --- | --- |
+| 0 to 4 | Plugin, LocalUser, WritePlayer, RobloxScript, RobloxEngine |
+| 8, 9, 11 | RunClientScript, RunServerScript, AccessOutsideWrite |
+| 15 | Unassigned |
+| 16 to 23 | AssetRequire and LoadUnownedAsset, LoadString, ScriptGlobals, CreateInstances, Basic, Audio, DataStore, Network |
+| 24 to 31 | Physics, UI, CSG, Chat, Animation, Avatar and AvatarAppearance, Input, Environment |
+| 32 to 35 | RemoteEvent, LegacySound, Players, CapabilityControl |
+| 36 to 47 | AssetRead, AssetManagement, DynamicGeneration, PlatformAvatarEditing, AssetCreateUpdate, Capture, SensitiveInput, Monetization, LoadOwnedAsset, Social, ServerCommunication, Logging |
+| 48 to 53 | PromptExternalPurchase, Groups, Teleport, Consequences, Material, AvatarBehavior |
+| 59 to 62 | RemoteCommand, InternalTest, PluginOrOpenCloud, Assistant |
+
+`tostring` lists the set bits from the lowest, joined by ` | `.
+It prints nothing for bits 0 to 7, 15 and 59 to 63, and `Unknown` for any other bit without an item.
+Where two items share a bit it prints the newer one, `LoadUnownedAsset` or `AvatarAppearance`.
+
+### Which faces do fonts carry?
+
+A Font made by `Font.fromEnum`, and the default `FontFace` of a text object, carry the cached face of their family, weight and style.
+`Font.new` and `Font.fromName` carry none.
+Studio wrote the faces of `Arial`, `GothamBold`, `SourceSans`, `SourceSansItalic`, `BuilderSans` and `RobotoMono`.
+Inference: the other items take the face their family file names for that weight and style.
 
 ### What limits and malformed inputs apply?
 
@@ -161,7 +179,9 @@ Creator Hub documents three limits, and Rook enforces them on encode and decode:
   Inference: `Font` and enum type names count as well.
 
 Decoding rejects empty, truncated, malformed, extra-byte and oversized buffers without trusting declared lengths for allocation.
-Studio measured rejection of an empty buffer, truncated number, unknown tag `0x00`, invalid boolean byte and trailing bytes, and native tests cover those plus truncated strings/vectors/arrays/dictionaries, oversized counts and depth 101.
+Studio also read these payloads without raising: an unknown Enum type or value gives nil, an unknown BrickColor number gives Medium stone grey, extra Faces and Axes bits are ignored, and a NumberSequence of fewer than two keypoints reads as zero at both ends.
+Studio reads a Font of an unknown weight as a Font with an empty weight, which Rook cannot hold, so Rook refuses it.
+Tags `0x04`, `0x05`, `0x1e`, `0x26`, `0x27` and `0x2a` are known to Studio but their payloads are not measured; Rook answers as Studio did to the tag alone and to the tag followed by 64 zeros.
 
 | Case | Text |
 | --- | --- |
@@ -170,10 +190,15 @@ Studio measured rejection of an empty buffer, truncated number, unknown tag `0x0
 | empty or cut buffer | `Unexpected end of file while reading bytes` |
 | bytes after the value | `SerializationService:DeserializeValue: buffer has data after the serialized value` |
 | unknown tag | `Unknown serialization type` |
+| a string or array longer than the buffer | `VariantSerializer length exceeds remaining data` |
+| a boolean byte above 1 | `VariantSerializer bool is not 0 or 1` |
+| an unknown rotation ID | `VariantSerializer CFrame orientation is invalid` |
+| an unknown Font style | `VariantSerializer Font has an invalid weight or style` |
+| tables nested too deep, reading | `VariantSerializer nesting exceeds the maximum depth` |
+| tables nested too deep, writing | `SerializationService:SerializeValue: value has tables nested deeper than the maximum of 100` |
+| tag `0x16` | `VariantSerializer Instance values cannot be deserialized` |
+| tag `0x25` | `InstanceRef deserialization requires an ExpandedSerializer` |
 | a string instead of a buffer | `Unable to cast string to buffer` |
-
-Inference: the depth limit uses the wording of the other two limits, and `DeserializeValue` names itself in all three.
-Rook words the remaining refusals itself, such as an invalid boolean byte, enum value or palette number.
 
 ## Native tests
 
@@ -189,6 +214,5 @@ Rook words the remaining refusals itself, such as an invalid boolean byte, enum 
 - Studio measured the instance methods only through game-script capability denials; privileged `PluginOrOpenCloud` calls remain covered by native tests, not Studio.
 - Exact Studio error wording for the instance methods is Inference except the measured capability denial.
 - Binary `.rbxm` byte-for-byte compatibility with Roblox, wider property and attribute coverage beyond Part/Model/Folder, and Async yielding timing are unmeasured; Rook runs both Async methods synchronously.
-- Not measured: the wording at the depth limit, `PhysicalProperties` without values, tags `0x16`, `0x1e` and `0x25` to `0x27`, and every SecurityCapabilities item but two.
-  The harness probes in `out/relay-coverage/studio-queue-5/values` ask for them.
+- Not measured: the payloads of tags `0x04`, `0x05`, `0x1e`, `0x26`, `0x27` and `0x2a`, and a ColorSequence of fewer than two keypoints.
 - A 2026-12-19 WASM fixture verified game-script denial for both instance methods; WASM coverage of the new value methods and `SerializationFormat` is not yet recorded.

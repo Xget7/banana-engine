@@ -303,3 +303,58 @@ fn each_kind_of_content_preloads_on_a_server_as_in_studio() {
         ]
     );
 }
+
+#[test]
+fn a_sound_holding_content_that_no_sound_loaded_before_succeeds() {
+    use rook_content::Want;
+    for is_client in [false, true] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = is_client;
+        rt.run_source(
+            "Workspace.Test",
+            r#"
+            local cp = game:GetService("ContentProvider")
+            local function make(class, property, content)
+                local object = Instance.new(class)
+                object[property] = content
+                return object
+            end
+            local function preload(label, list, content)
+                task.spawn(function()
+                    cp:PreloadAsync(list, function(_, fetched)
+                        print(label, fetched.Name, cp:GetAssetFetchStatus(content).Name)
+                    end)
+                end)
+                for _ = 1, 3 do task.wait() end
+            end
+            local SWIM, LAND = "rbxasset://sounds/action_swim.mp3", "rbxasset://sounds/action_jump_land.mp3"
+            preload("string", { SWIM }, SWIM)
+            preload("sound after its string", { make("Sound", "SoundId", SWIM) }, SWIM)
+            preload("again", { make("Sound", "SoundId", SWIM) }, SWIM)
+            preload("decal", { make("Decal", "Texture", LAND) }, LAND)
+            preload("sound after its decal", { make("Sound", "SoundId", LAND) }, LAND)
+            preload("bad id", { make("Sound", "SoundId", "rbxassetid://1") }, "rbxassetid://1")
+            "#,
+            None,
+        )
+        .unwrap();
+        for _ in 0..30 {
+            answer(&rt, |_, want| !matches!(want, Want::Audio | Want::Image));
+            step(&rt);
+        }
+        let lines = finish(&rt, 0);
+        let sounds: Vec<_> = lines
+            .iter()
+            .filter(|l| !l.starts_with("string") && !l.starts_with("decal"))
+            .collect();
+        assert_eq!(
+            sounds,
+            [
+                "sound after its string Success Success",
+                "again Success Success",
+                "sound after its decal Success Success",
+                "bad id Success Success",
+            ]
+        );
+    }
+}
