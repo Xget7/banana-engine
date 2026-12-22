@@ -21,10 +21,10 @@ let tab;
 try {
   const root = new URL('../', import.meta.url);
   for (const name of readdirSync(root)) {
-    if (/\.(luau|css|js|html|svg|png)$/.test(name))
+    if (/\.(luau|css|js|html|svg|png|webp)$/.test(name))
       symlinkSync(new URL(name, root), join(dir, name));
   }
-  symlinkSync(new URL('quests', root), join(dir, 'quests'));
+  for (const name of ['interview', 'quests']) symlinkSync(new URL(name, root), join(dir, name));
   symlinkSync(new URL('test-addon.mjs', import.meta.url), join(dir, 'addon.mjs'));
   writeFileSync(
     join(dir, 'driver.js'),
