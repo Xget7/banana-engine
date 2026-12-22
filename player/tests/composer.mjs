@@ -104,6 +104,49 @@ try {
   assert.equal((await box('#planner .prompt textarea')).height, 40);
   assert.equal((await box('#planner .go')).height, 30);
   assert.equal((await box('#planner .chat-drag .visuals')).height, 28);
+  await until("document.querySelector('#planner form').style.clipPath", 'hotbar bounds');
+  const slotTop = await read(`{
+    const form=document.querySelector('#planner form');
+    const tops=[...form.style.clipPath.matchAll(/--hotbar-y\\) \\+ (-?[\\d.]+)px/g)]
+      .map(([,offset])=>+offset);
+    document.querySelector('canvas').getBoundingClientRect().bottom+Math.min(...tops)
+  }`);
+  assert(
+    slotTop - opening.bottom >= 14,
+    `the composer clears the hotbar, got ${slotTop - opening.bottom}px`,
+  );
+  const idle = await read(`{
+    const go=document.querySelector('#planner .go');
+    const {backgroundColor,color}=getComputedStyle(go);
+    const paint=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
+    const rgba=value=>{
+      paint.clearRect(0,0,1,1);
+      paint.fillStyle=value;
+      paint.fillRect(0,0,1,1);
+      return [...paint.getImageData(0,0,1,1).data];
+    };
+    [go.disabled,rgba(backgroundColor)[3]/255,rgba(color).slice(0,3)]
+  }`);
+  assert(idle[0], 'nothing to send yet');
+  assert(idle[1] > 0.5, `an idle send button keeps the primary color, got ${idle[1]} of it`);
+  assert(Math.max(...idle[2]) < 40, 'an idle send button keeps its dark arrow');
+  await read("document.querySelector('#planner .prompt textarea').focus()");
+  for (const letter of ['a', ' ', 'b']) {
+    const code = letter === ' ' ? 'Space' : 'Key' + letter.toUpperCase();
+    const press = { code, key: letter, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt() };
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', text: letter, ...press });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...press });
+  }
+  assert.equal(await read("document.querySelector('#planner .prompt textarea').value"), 'a b');
+  await send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    code: 'KeyA',
+    key: 'a',
+    modifiers: 4,
+    commands: ['selectAll'],
+  });
+  await key('Backspace', 'Backspace', 8);
+  await read('document.activeElement.blur()');
   for (const folded of [true, false]) {
     const toggle = await box('#planner [data-do=toggle]');
     const x = toggle.left + toggle.width / 2;

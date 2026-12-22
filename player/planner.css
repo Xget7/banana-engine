@@ -831,7 +831,7 @@
   background: #ffffff27;
 }
 #planner form {
-  --dock: 60px;
+  --dock: 80px;
   --hotbar-x: 50%;
   --hotbar-y: calc(100% + var(--dock));
   cursor: grab;
@@ -1377,8 +1377,7 @@ canvas.pointing {
 }
 #planner .go:disabled {
   box-shadow: none;
-  background: #ffffff15;
-  color: #ffffff70;
+  background: color-mix(in srgb, var(--primary) 60%, transparent);
   cursor: default;
 }
 #planner form[data-interview="thinking"] .go:disabled {
