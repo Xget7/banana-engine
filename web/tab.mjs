@@ -2,6 +2,7 @@
 // debugging port: what the tests that play the page as a person does (manual.mjs, sync.tab.mjs) share.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { chromeFlags, chromePath } from './chrome.mjs';
@@ -68,6 +69,8 @@ export async function openTab({
   focused = false,
   deviceScaleFactor,
   pagePath = '',
+  flags = [],
+  profiles = '.',
 } = {}) {
   const server = spawn(process.execPath, [...node, 'run.mjs', 'play', '--serve'], {
     env: { ...process.env, ...env, PORT: '0' },
@@ -81,7 +84,7 @@ export async function openTab({
   const origin = await new Promise((done) =>
     server.stdout.once('data', (line) => done(String(line).trim().split('\n')[0])),
   );
-  const profile = mkdtempSync('./chrome-');
+  const profile = mkdtempSync(resolve(profiles, 'chrome-'));
   // The browser has no use for a key: it is started without one, the server's own or a test's.
   const {
     ROBLOX_OPEN_CLOUD_API_KEY: _,
@@ -101,7 +104,8 @@ export async function openTab({
       '--no-default-browser-check',
       '--disable-background-networking',
       '--disable-sync',
-      '--user-data-dir=' + process.cwd() + '/' + profile,
+      '--user-data-dir=' + profile,
+      ...flags,
       'about:blank',
     ],
     { stdio: 'ignore', env: keyless },
