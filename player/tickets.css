@@ -537,8 +537,7 @@ form p,
 .end .primary {
   order: 1;
 }
-#delete,
-#build-error {
+#delete {
   color: var(--warning);
   margin-right: auto;
 }

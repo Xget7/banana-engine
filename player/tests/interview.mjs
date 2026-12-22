@@ -3,18 +3,15 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openTab, wait } from '../../web/tab.mjs';
-import { confirmBuild, reviewBuild, watchWorkerCard } from './build-plan.mjs';
 
 const tab = await openTab({
   env: {
-    WORKER_CARD_TEST: '1',
     ADDON: '../player',
     CITY_CONTROL: '',
     WORLD: resolve('baseplate.rbxlx'),
     RELAY_REPLAY: '1',
   },
   early: [
-    watchWorkerCard,
     `
  const nativeFetch=window.fetch;
  window.requests=[];
@@ -55,7 +52,6 @@ const click = (s) => read('el(' + JSON.stringify(s) + ').click()');
 async function checkIntro(open = false) {
   assert.doesNotMatch(await read("el('form').innerText"), /\bbrief\b|Your game\b/i);
   assert.equal(await read("!!el('aside .first-game')"), open);
-  assert.equal(await read("el('.roster').childElementCount"), 0);
   assert(await read("requests.every(r=>r.action==='open'||r.action==='reply')"));
 }
 const boardOpen = "document.querySelector('#design-board')?.matches(':modal')";
@@ -86,7 +82,7 @@ async function checkSketch() {
   );
   assert.ok(
     await read(
-      "!el('.idea-card')?.offsetHeight && !el('form :is(.idea-brief,.idea-edit,.idea-undo,.build-tools,.decisions)')",
+      "!el('.idea-card')?.offsetHeight && !el('form :is(.idea-brief,.idea-edit,.idea-undo,.decisions)')",
     ),
   );
   assert.doesNotMatch(await read("el('form').innerText"), /Your game/i);
@@ -262,13 +258,10 @@ async function previews() {
   const effects = await labels();
   await checkMotion('Effects');
   assert.notDeepEqual(effects, animations);
-  await choose('.visual-category', 'Props');
-  if (process.env.CHECK_VISUALS === '1')
-    await until(
-      "Array.from(document.querySelectorAll('.scene-pick img')).filter(el=>el.naturalWidth===320).length===4",
-      'rendered prop images',
-    );
-  assert.equal((await labels()).length, 4);
+  assert.deepEqual(
+    await read("Array.from(document.querySelectorAll('.visual-category'), b=>b.textContent)"),
+    ['Animations', 'Effects'],
+  );
   await choose('.visual-category', 'Animations');
   assert.deepEqual(await labels(), animations);
   await click('.scene-pick');
@@ -347,7 +340,6 @@ async function resumeInterview() {
     'Race through a garden to the pond.',
   );
   await closeDesign();
-  assert.equal(await read("el('.roster').childElementCount"), 0);
 }
 try {
   await tab.playable();
@@ -375,12 +367,12 @@ try {
   await canSend();
   await click('.visuals');
   await until("document.activeElement===el('.visual-options input')", 'focus gallery search');
-  await send('Input.insertText', { text: 'tree' });
-  await until("document.querySelectorAll('.scene-pick').length===1", 'filter props');
+  await send('Input.insertText', { text: 'fire' });
+  await until("document.querySelectorAll('.scene-pick').length===1", 'filter effects');
   await press('Enter', 13);
   await until(
-    "!el('.visual-options') && el('textarea').value==='An island with potted tree'",
-    'insert a prop without sending',
+    "!el('.visual-options') && el('textarea').value==='An island with fireflies'",
+    'insert an effect without sending',
   );
   assert.equal(await read('requests.length'), 0);
   await send('Emulation.setDeviceMetricsOverride', {
@@ -413,7 +405,7 @@ try {
     "!el('.visual-options') && document.activeElement===el('textarea')",
     'dismiss gallery',
   );
-  assert.equal(await read("el('textarea').value"), 'An island with potted tree');
+  assert.equal(await read("el('textarea').value"), 'An island with fireflies');
   await click('.visuals');
   await until("!!el('.visual-options [data-do=models]')", 'open gallery');
   await click('.visual-options [data-do=models]');
@@ -424,12 +416,12 @@ try {
   );
   await press('Escape', 27);
   await until("!document.querySelector('#models').open", 'close gallery import', 3000);
-  assert.equal(await read("el('textarea').value"), 'An island with potted tree');
+  assert.equal(await read("el('textarea').value"), 'An island with fireflies');
   await sidebar('[data-do=models]');
   await until("document.querySelector('#models').open", 'open Import 3D from sidebar', 3000);
   await press('Escape', 27);
   await until("!document.querySelector('#models').open", 'close sidebar import', 3000);
-  assert.equal(await read("el('textarea').value"), 'An island with potted tree');
+  assert.equal(await read("el('textarea').value"), 'An island with fireflies');
   await sidebar('.tickets');
   const board = "document.querySelector('#ticket-board iframe')?.contentDocument";
   await until(
@@ -438,7 +430,7 @@ try {
   );
   await read(board + ".querySelector('#editor').click()");
   await until("!document.querySelector('#ticket-board')", 'return from To-do');
-  assert.equal(await read("el('textarea').value"), 'An island with potted tree');
+  assert.equal(await read("el('textarea').value"), 'An island with fireflies');
   await send('Emulation.clearDeviceMetricsOverride', {});
   await until(
     "!document.querySelector('#planner').classList.contains('folded')",
@@ -510,7 +502,7 @@ try {
   await checkIntro();
   await openDesign();
   assert.equal(await read("design('.design-summary').innerText"), 'Build a bench');
-  assert.equal(await read("design('textarea, .decisions button, .build-tools')"), null);
+  assert.equal(await read("design('textarea, .decisions button')"), null);
   await closeDesign();
   assert.equal(await read("el('form').dataset.interview"), 'question');
   assert.equal(await read("el('.lift').ariaExpanded"), 'false');
@@ -684,7 +676,6 @@ try {
   await checkSketch();
   await draft('Keep my unsent question');
   await openDesign();
-  assert.equal(await read("design('.build-tools')"), null);
   await editDecision('Build a bench', 'A shared park');
   await closeDesign();
   assert.equal(await read("el('.prompt textarea').value"), 'Keep my unsent question');
@@ -773,32 +764,21 @@ try {
     ),
   );
   await openDesign();
-  assert.equal(await read("design('.build-tools')"), null);
   await closeDesign();
   await read("el('.prompt textarea').select()");
   await press('Backspace', 8);
-  await openDesign();
-  await until("!!design('.build-tools')", 'build tools available with no unsent edits');
-  const requestsBeforeBuild = await read('requests.length');
-  await read("design('.build-tools').click()");
-  await until("document.activeElement===el('input')", 'focus build command');
-  assert.equal(await read('requests.length'), requestsBeforeBuild);
+  const requestsBeforeLeaving = await read('requests.length');
+  await sidebar('.design-link');
+  await until(boardOpen, 'open Design');
+  await closeDesign();
+  await read("el('.prompt textarea').focus()");
+  await press('Escape', 27);
+  await until("document.activeElement===el('input')", 'focus the closed composer', 3000);
+  assert.equal(await read('requests.length'), requestsBeforeLeaving);
   assert.equal(await read("sessionStorage.getItem('banana.game-brief.v1')"), 'A shared park');
   assert.equal(await read("el('input').hidden"), false);
   await checkIntro();
   await emptyDraft();
-  await click('[data-do=menu]');
-  await click('[data-do=pick][data-kind=tree]');
-  await click('.lift');
-  await fits('.chat-history');
-  await press('Escape', 27);
-  await until(
-    "!el('.chat-history') && document.activeElement===el('input')",
-    'focus build draft',
-    3000,
-  );
-  assert.equal(await read("el('input').value"), 'Potted tree');
-  await canSend();
   await draft('A mall obby');
   await canSend();
   await click('.go');
@@ -811,10 +791,7 @@ try {
   await closeDesign();
   assert.equal(await read("el('.prompt textarea').value"), 'A mall obby');
   await send('Page.reload', {});
-  await until(
-    "window.el && el('form')?.getAttribute('aria-label')==='Build'",
-    'saved idea after reload',
-  );
+  await until("window.el && el('form input')?.hidden===false", 'saved idea after reload');
   await tab.playable();
   await checkIntro();
   assert(await read("!el('.lift') || el('.lift').disabled"));
@@ -855,27 +832,24 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await until("document.querySelector('#planner').classList.contains('folded')", 'narrow build');
-  await reviewBuild(tab, 'Plant a tree', ['tree'], true);
-  await confirmBuild(tab);
-  await until("!!el('.roster .building')", 'the confirmed build starts');
+  await until(
+    "document.querySelector('#planner').classList.contains('folded')",
+    'narrow workspace with a point',
+  );
   assert.equal(await read("el('.lift').ariaExpanded"), 'false');
   await click('.lift');
-  await until("!!el('.build-message')", 'show the confirmed build');
   await chatLayout();
   assert.deepEqual(
-    await read(`Array.from(el('.chat-history').querySelectorAll('.creator-message'), row =>
-      [row.querySelector('p').innerText, row.querySelector('.chat-target')?.innerText ?? null])`),
-    [
-      ['Build a bench', null],
-      ['Plant a tree', 'At Baseplate'],
-    ],
+    await read(
+      "Array.from(el('.chat-history').querySelectorAll('.creator-message p'), p=>p.innerText)",
+    ),
+    ['Build a bench'],
   );
   assert.deepEqual(await read('requests'), [{ action: 'open' }]);
   await resumeInterview();
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS send states, sidebar tools, Visuals, animation and effect previews, reduced motion, conversation history, Design edits, draft preservation, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths, auto-save, pinned build review and interview resume',
+    'PASS send states, sidebar tools, Visuals, animation and effect previews, reduced motion, conversation history, Design edits, draft preservation, offline fallback, heading order, top-right actions, long reply, safe text, undo, retry, cancellation, widths, auto-save, marked point and interview resume',
   );
 } finally {
   await tab.close();

@@ -1,24 +1,21 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { openTab, wait } from '../../web/tab.mjs';
-import { confirmBuild, reviewBuild, watchWorkerCard } from './build-plan.mjs';
 
 const tab = await openTab({
   env: {
-    WORKER_CARD_TEST: '1',
     ADDON: '../player',
     WORLD: resolve('baseplate.rbxlx'),
     RELAY_REPLAY: '1',
   },
   early: [
-    watchWorkerCard,
     `
     sessionStorage.setItem('banana.game-brief.v1', 'A shared park');
     window.el = selector => document.querySelector('#planner ' + selector);
     const fetchOriginal = window.fetch;
     window.fetch = (url, opts) => {
       if (url !== '/api/turn') return fetchOriginal(url, opts);
-      const task = {id:'tree', role:'models', state:'running', goal:'Plant a tree', attempt:1, location:[2,3,4]};
+      const task = {id:'gate', role:'models', state:'running', goal:'Raise the gate', attempt:1, location:[2,3,4]};
       return Response.json({jobs:[{id:'Park',state:'running',tasks:[task]}]});
     };
     window.inputs = [];
@@ -56,31 +53,6 @@ const pressEscape = async () => {
   await key('Escape', 'keyUp');
 };
 const state = () => read("[el('.chat-avatar').ariaPressed, el('.freeze').ariaPressed]");
-async function followWorker() {
-  const anchors = await read('workerProposal.anchors');
-  assert.equal(anchors.length, 1);
-  assert.equal(anchors[0].length, 3);
-  assert(anchors[0].every(Number.isFinite));
-  const start = await read('workerCard.rect');
-  const eye = await read('position');
-  const point = await read(`{
-    const canvas=document.querySelector('canvas'), box=canvas.getBoundingClientRect();
-    const x=box.left+box.width*0.75, y=box.top+box.height*0.6;
-    document.elementFromPoint(x,y)===canvas && {x,y}
-  }`);
-  assert(point, 'the scene is reachable beside the worker');
-  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY: 300 });
-  await until(
-    `position.some((v,i)=>v!==${JSON.stringify(eye)}[i])`,
-    'zoom the player camera',
-    5000,
-  );
-  await until(
-    `Math.hypot(workerCard.rect[0]-${start[0]},workerCard.rect[1]-${start[1]})>2`,
-    'the plan follows the worker as the camera zooms',
-    5000,
-  );
-}
 async function toggleCamera() {
   const box = await read("el('.chat-avatar').getBoundingClientRect().toJSON()");
   for (const type of ['mousePressed', 'mouseReleased'])
@@ -94,24 +66,11 @@ async function toggleCamera() {
 }
 try {
   await tab.playable();
-  await reviewBuild(tab, 'tree', ['tree']);
-  await followWorker();
-  await confirmBuild(tab);
-  await until("!!el('[data-do=select]') && !!workerJobs[1]?.site", 'local build site');
-  await pressEscape();
-  await until("!el('.chat-history')", 'close build conversation');
-  await click('[data-do=select]');
-  await click('[data-do=teleport]');
-  await until(
-    'position.every((v, i) => Math.abs(v - workerJobs[1].site[i] - [8, 7, 12][i]) < 0.001)',
-    'build location',
-  );
-  assert.deepEqual(await state(), ['true', 'true']);
   const stopped = await read('advances');
   await read("el('.worker-toggle[aria-expanded=false]')?.click()");
-  await until("!!el('[data-task=tree] .teleport')", 'worker teleport');
-  await click('[data-task=tree] summary');
-  await click('[data-task=tree] .teleport');
+  await until("!!el('[data-task=gate] .teleport')", 'worker teleport');
+  await click('[data-task=gate] summary');
+  await click('[data-task=gate] .teleport');
   await until("position.join(',')==='10,10,16'", 'worker location');
   await read(
     "el('form').dispatchEvent(new CustomEvent('banana-teleport',{bubbles:true,detail:[2,NaN,4]}))",
@@ -185,7 +144,7 @@ try {
   await until('advances>' + before.advances, 'manual resume');
   assert.deepEqual(tab.complaints, []);
   console.log(
-    'PASS worker plan follows camera zoom, local and worker teleport, detached camera movement, input isolation, draft and freeze restoration',
+    'PASS worker teleport, detached camera movement, input isolation, draft and freeze restoration',
   );
 } finally {
   await tab.close();

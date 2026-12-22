@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { openTab, wait } from '../../web/tab.mjs';
+import { openTab } from '../../web/tab.mjs';
 import { world } from '../server/world.mjs';
-import { confirmBuild, reviewBuild, watchWorkerCard } from './build-plan.mjs';
 
 const tab = await openTab({
-  early: [watchWorkerCard, "sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
-  env: { WORKER_CARD_TEST: '1', ADDON: '../player', WORLD: world },
+  early: ["sessionStorage.setItem('banana.game-brief.v1','A shared park')"],
+  env: { ADDON: '../player', WORLD: world },
 });
 const { read, keep, send, until } = tab;
 const click = (op) => read('document.querySelector("#planner [data-do=' + op + ']").click()');
@@ -46,36 +45,25 @@ try {
   await until('!document.querySelector("#joining").hidden && ' + animated + '===0', 'quiet loader');
   await send('Emulation.setEmulatedMedia', { features: [] });
   console.log('first frame', await tab.firstFrame());
-  assert.equal(await read('document.querySelectorAll(".roster button").length'), 0);
   await tab.playable();
   assert(await read('document.querySelector("#joining").hidden'));
   assert.equal(await read(animated), 0);
   await key('KeyQ');
   await pin(0.71, 0.54, '1 point');
-  await reviewBuild(tab, 'tree', ['tree'], true);
   await click('clear');
-  await until('!workerCard.rect', 'clearing the pin retires its plan', 3000);
+  await until('document.querySelector(".sites").hidden', 'clear the point', 3000);
   await key('KeyM');
   await pin(0.35, 0.54, '1/2');
   await pin(0.71, 0.54, '2/2');
   await keep('city-points');
-  await reviewBuild(tab, 'bench and tree', ['bench', 'tree'], true);
-  await confirmBuild(tab);
-  await until(
-    'document.querySelector(".sites").hidden&&document.querySelectorAll(".roster .building").length===2',
-    'two jobs',
-  );
+  await click('clear');
+  await until('document.querySelector(".sites").hidden', 'clear both points', 3000);
   assert(await read('document.querySelector(".sites").offsetHeight===0'));
   assert(
     await read('!performance.getEntriesByType("resource").some(r=>r.name.endsWith("/opening"))'),
   );
-  await click('all');
-  await until('document.querySelector(".count").textContent.includes("paused")', 'pause');
-  await click('toggle');
-  await wait(500);
-  await keep('city-blueprints');
   assert.deepEqual(tab.complaints, []);
-  console.log('PASS loading, Q, clear, M, 2 pins, batch assignment, blueprints');
+  console.log('PASS loading, Q, clear, M and 2 points');
 } finally {
   console.log(
     await read(

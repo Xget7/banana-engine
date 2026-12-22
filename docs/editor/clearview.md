@@ -2,17 +2,17 @@
 
 [Start the player](../../player/README.md) and open [Banana](http://127.0.0.1:4173/?play).
 A tab without a saved brief opens the game interview above the hotbar.
-A tab with a saved brief opens the local build controls.
+A tab with a saved brief opens the workspace.
 
 ## Game idea
 
-The first message goes to the Game Interviewer, even if it matches a local command such as “Build a bench”.
+Without a live composer, the first message goes to the Game Interviewer.
 With no interview provider, Banana saves the idea as a local brief.
 Cancelling a pending first reply keeps the draft.
 The interview never starts construction or releases a job.
 
-**Visuals** shows [local engine captures](../../player/README.md#visual-previews) of four animations, four effects and four props.
-Search covers all three groups.
+**Visuals** shows [local engine captures](../../player/README.md#visual-previews) of four animations and four effects.
+Search covers both groups.
 A selection inserts its name at the cursor and leaves the draft unsent.
 The sidebar offers **To-do** for the task board and **Import 3D** for the [Studio model importer](studio-models.md).
 The arrow above the conversation shows or hides earlier messages without changing the draft.
@@ -29,7 +29,6 @@ Reloading the tab keeps the latest brief and clears the conversation, unsent tex
 ## Design
 
 Once the brief has content, **Design** in the sidebar opens a dialog inside the editor.
-It stays available during builds.
 Early interview answers are read-only.
 In a settled sketch, selecting a decision opens it for editing in place.
 
@@ -53,9 +52,7 @@ Typing an original idea closes the suggestions.
 The plus button opens the same ideas beside **Visuals** while the draft is empty.
 
 Dismissing the tutorial hides it for the rest of the tab.
-Opening the build tools focuses the build command without sending it.
-The Active list shows actual construction.
-Expanding Robots or displaying builds makes room for the work by hiding the tutorial.
+Expanding Robots hides the tutorial.
 The Game Interviewer’s own status stays beside its portrait.
 Each job released by an [attached coordinator](../../player/README.md#optional-ai-control-adapter) groups the robots working on its tasks.
 **Open card** shows a robot’s goal and questions.
@@ -83,51 +80,25 @@ The original file excludes edits made during play.
 F8 resumes a frozen game and hides the editor.
 Press Escape or F8 to restore the editor.
 
-## Local builds
+## Builds
 
-The local parser handles street lights, benches, trees and paths.
-Outside placement mode, an unrecognized command opens an unsent interview draft.
+Each build starts from a request in the composer when a [control adapter](../../player/README.md#optional-ai-control-adapter) is connected, or from [Import 3D](studio-models.md).
+Without an adapter, the composer opens the interview and nothing is built.
 Point (Q) selects one flat surface.
 Many (M) selects two sites at least eight studs apart.
-Click them in build order, then enter one build type to repeat or two joined by “and”.
 Clear or Escape discards the selection.
-Before construction, each builder presents the plan in the scene.
-The four [stage captures](../../player/README.md#plan-captures) open individually.
-Each shows the recipe in an isolated scene.
-The estimate is zero credits because these four commands run locally without inference.
-**Edit** restores the command for changes.
-**Cancel** removes the proposal and keeps the draft.
-With two builders, **Next plan** and **Back** switch between them.
-Only **Build** or **Build both** starts the reviewed work.
-The server checks both sites again before placing the first part.
-A blueprint shows each layer as the solid pieces settle into place.
-Up to two builds can be active, including builds awaiting review.
-
-Open **Active** and select a build to pause, resume or cancel it.
-The builder reports the actual part check and elapsed simulation time, including pauses.
-**Test parts** repeats the check for names, sizes, positions and extra or missing parts.
-This check leaves player movement and gameplay untested.
-**Edit** previews a replacement at the same location and **Replace** starts it.
-**Accept** keeps the result for this session.
-**Later** closes the card and leaves the review in **Active**.
-**Reject build** removes the result.
-Select a kept build in **Accepted** to remove it.
 
 ## To-do
 
 Open the [To-do board](http://127.0.0.1:4173/tickets) to plan without loading the game.
-Choose **To-do** in the editor to include live construction.
-The **Settings** menu hides sample tasks.
+It starts empty and holds the tasks a creator adds.
+Choose **To-do** in the editor to include queued specialist work and open decisions from a connected adapter.
 Press / to search.
 
-Give a task a name and choose a build under **Build in the world**.
-**Open in editor** carries the task into the game.
-**Build now** starts construction.
-Open the task in **Active** to see its notes and progress.
-In the board’s **Try it** column, test, accept or reject the same build.
-Acceptance moves the task to **Done!** and rejection returns it to **Ideas**.
-[Task outcomes](quests.md) stay in this browser for the current origin.
-Live progress and world changes last for the session.
+Give a task a name, an owner and a stage.
+Notes and steps are optional.
+**Approve** moves a task in **Try it** to **Done!** and **Try again** returns it to **Building**.
+[Saved tasks](quests.md) stay in this browser for the current origin.
 
 ## In-world controls
 
@@ -140,8 +111,7 @@ Open **Import 3D** for the gear-as-light importer.
 The [original demo](../tickets/CITY-001.md) added three simulated players in the editor and started a streetlight build on arrival.
 The [startup regression](../../player/tests/planner.mjs) first failed because a build followed the ready event without a command.
 We removed character creation, automatic work, overhead reviews and the inference controls from the [editor add-on](../../player/addon.mjs).
-The [server](../../player/planner.luau) advances explicit builds directly.
-The [editor](../../player/planner.js) reviews them by job ID.
+The [server](../../player/planner.luau) and [editor](../../player/planner.js) then advanced and reviewed only explicit builds.
 The optional control module stays available to the host.
 
 Loading the same place in Banana with and without the add-on produced the same 365 startup error entries in the first 120 steps of the local headless run.
@@ -155,6 +125,17 @@ The browser placement check initially missed the ground at every sampled point.
 The default package directory contained fonts and no camera CoreScripts.
 With the [complete local packages](../contributing/testing.md#web-test-inputs) and cached relay responses, the same test passed single and paired placement.
 Verify the package source before changing camera or ray calculations.
+
+## 22 December 2026 | Should the editor build from fixed recipes?
+
+The creator asked for no fixed recipes.
+The editor matched four words, street lights, bench, tree and path, and placed the same authored parts every time.
+We removed the parser, the parts, their captures and the sample tasks that led to them.
+The [planner test](../../player/tests/planner.mjs) sends the retired build events and checks that the scene stays unchanged.
+The [board test](../../player/tests/tickets.mjs) starts with zero tasks and the [composer test](../../player/tests/omnibox.mjs) lists only queued work from a simulated host.
+These checks use local or simulated replies and do not measure the quality of a generated build.
+Point and Many still mark surfaces, but no offline action uses the marks.
+Decide next whether they should send a location with a request or be removed.
 
 ## 21 December 2026 | Why move design decisions out of chat?
 
@@ -175,7 +156,7 @@ The [workspace test](../../player/tests/workspace.mjs) selected an idea, tried a
 At 320 pixels wide all three choices fit above the input.
 The first visual review found a repeated start action and a clipped preview.
 The invitation now hides its action while choices are visible, and longer previews scroll.
-The [interview test](../../player/tests/interview.mjs) used simulated replies and the [build test](../../player/tests/builds.mjs) used local jobs.
+The [interview test](../../player/tests/interview.mjs) used simulated replies and a build test, since retired, used local jobs.
 In a creator trial, watch whether people edit a suggestion before sending and recognize when the brief is ready.
 
 ## 20 December 2026 | Can the creator tell when building starts?
@@ -184,7 +165,7 @@ BE-549 uses the [current interview card](../../player/interview/ui.jsx) to mark 
 A count of answers would treat a one-message idea and several corrections as different amounts of progress.
 The [interview test](../../player/tests/interview.mjs) stepped through cancellation, a follow-up, review, undo and opening the build controls.
 The roster stayed empty and opening the tools issued no request.
-The [local build test](../../player/tests/builds.mjs) then verified the Build stage with two real local jobs.
+A local build test, since retired, then verified the Build stage with two real local jobs.
 These checks used a simulated interview and a local scene.
 The editor still restores only the brief text on reload, so the stage cannot certify that a creator approved it.
 In the next creator trial, check whether a first-time creator can distinguish reviewing a brief from starting a job.

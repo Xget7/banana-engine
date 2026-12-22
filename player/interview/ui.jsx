@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { paths, recipes, attach as start } from '../planner.js';
+import { paths, attach as start } from '../planner.js';
 import { aimAtObjects, moving, prompt, targetName } from './runtime/omnibox.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
@@ -733,7 +733,6 @@ function FirstGame({ composer }) {
   );
 }
 
-// The build controller owns live rows, job details, sound and placement.
 function ProjectRail({
   player,
   brief,
@@ -801,22 +800,6 @@ function ProjectRail({
               <Icon name="models" />
               <span>Import 3D</span>
             </button>
-          </section>
-          <section className="builds" hidden>
-            <nav>
-              <button type="button" data-do="active">
-                Active <span>0</span>
-              </button>
-              <button type="button" data-do="builds">
-                Accepted <span>0</span>
-              </button>
-            </nav>
-            <div className="roster" />
-            <section className="task" aria-label="Selected build" hidden />
-            <div className="controls">
-              <small className="count" />
-              <button type="button" data-do="all" aria-label="Pause or resume all" />
-            </div>
           </section>
         </div>
         <footer>
@@ -938,7 +921,6 @@ function Placement() {
 const visualGroups = {
   Animations: { wave: 'Wave', run: 'Run', jump: 'Jump', dance: 'Dance' },
   Effects: { sparks: 'Sparks', portal: 'Portal', rain: 'Rain', fireflies: 'Fireflies' },
-  Props: Object.fromEntries(Object.entries(recipes).map(([key, [name]]) => [key, name])),
 };
 const visualNames = Object.assign({}, ...Object.values(visualGroups));
 
@@ -1122,9 +1104,7 @@ function elapsed(sentAt, now) {
 }
 
 function CreatorMessage({ turn, player, now }) {
-  const { message, sentAt, jobs } = turn;
-  const target =
-    turn.target || (jobs && [...new Set(jobs.map((job) => job.target).filter(Boolean))].join(', '));
+  const { message, sentAt, target } = turn;
   const date = new Date(sentAt);
   return (
     <article className="creator-message" aria-label={player?.name || 'Creator'}>
@@ -1170,9 +1150,7 @@ function Activity({ job, robots = [] }) {
       {working ? (
         <span className="chat-dots" aria-hidden="true" />
       ) : (
-        <Icon
-          name={job.state === 'Paused' ? 'pause' : job.state === 'Removed' ? 'close' : 'check'}
-        />
+        <Icon name={job.state === 'Removed' ? 'close' : 'check'} />
       )}
     </div>
   );
@@ -1339,7 +1317,7 @@ function Conversation({
   );
 }
 
-function Design({ card, close, change, undo, chat, build }) {
+function Design({ card, close, change, undo, chat }) {
   const dialog = useRef(null);
   const field = useRef(null);
   const [row, select] = useState(null);
@@ -1476,11 +1454,6 @@ function Design({ card, close, change, undo, chat, build }) {
           {chat && (
             <button type="button" onClick={() => done(chat)}>
               Ask Interviewer
-            </button>
-          )}
-          {build && (
-            <button type="button" className="build-tools" onClick={() => done(build)}>
-              Open build tools
             </button>
           )}
         </div>
@@ -1661,8 +1634,7 @@ function Composer({
   const input = useRef(null),
     answer = useRef(null),
     panel = useRef(null);
-  const [review, setReview] = useState(null);
-  const [panelMode, setPopup] = useState(null);
+  const [popup, setPopup] = useState(null);
   const [compact, setCompact] = useState(() => matchMedia('(max-width: 920px)').matches);
   useEffect(() => {
     const query = matchMedia('(max-width: 920px)');
@@ -1670,7 +1642,6 @@ function Composer({
     query.addEventListener('change', resize);
     return () => query.removeEventListener('change', resize);
   }, []);
-  const popup = panelMode === 'activity' ? (compact ? null : 'history') : panelMode;
   const [design, setDesign] = useState(false);
   const [turns, setTurns] = useState([]);
   const [outgoing, setOutgoing] = useState(null);
@@ -1687,11 +1658,7 @@ function Composer({
   const omnibox = useOmnibox({
     project,
     log: logTurn,
-    patch(id, change) {
-      setTurns((previous) =>
-        previous.map((turn) => (turn.id === id ? { ...turn, ...change } : turn)),
-      );
-    },
+    patch: patchTurn,
     restore(message, leaving) {
       if (leaving) return signIn(message);
       if (answer.current.value.trim()) return false;
@@ -1763,7 +1730,7 @@ function Composer({
         (active ? answer : input).current.focus({ preventScroll: true });
       } else if (
         event.target.closest('.chat-popover,.visuals,.chat-stack,.idea-picker') ||
-        (popup === 'history' && event.target.closest('#planner .prompt, #planner .builds'))
+        (popup === 'history' && event.target.closest('#planner .prompt'))
       )
         return;
       setPopup(null);
@@ -1781,19 +1748,9 @@ function Composer({
   function logTurn(turn) {
     setTurns((previous) => [...previous.slice(-39), turn]);
   }
-  function build(id, command, job) {
-    if (command) {
-      logTurn({ ...command, id, jobs: [job] });
-      if (!active) setPopup('activity');
-      return;
-    }
+  function patchTurn(id, change) {
     setTurns((previous) =>
-      previous.map((turn) => {
-        if (turn.id !== id) return turn;
-        const jobs = [...turn.jobs];
-        jobs[job.slot - 1] = job;
-        return { ...turn, jobs };
-      }),
+      previous.map((turn) => (turn.id === id ? { ...turn, ...change } : turn)),
     );
   }
   const phase = busy
@@ -1905,7 +1862,7 @@ function Composer({
     const id = crypto.randomUUID();
     const title = screen.label || 'Game UI';
     const job = { slot: 1, kind: 'layers', title, state: 'Building' };
-    build(id, { message, sentAt: Date.now() }, job);
+    logTurn({ id, message, sentAt: Date.now(), jobs: [job] });
     answer.current.value = '';
     syncSend();
     setIssue('');
@@ -1920,7 +1877,7 @@ function Composer({
       if (error.message === 'signed out') return signIn(message);
       failure = error.message;
     }
-    build(id, null, { ...job, state: failure ? 'Removed' : 'Ready' });
+    patchTurn(id, { jobs: [{ ...job, state: failure ? 'Removed' : 'Ready' }] });
     if (failure) {
       if (!answer.current.value.trim()) answer.current.value = message;
       setIssue(failure);
@@ -2067,11 +2024,6 @@ function Composer({
       setExpanded(true);
       send({ action: 'resume', token });
     },
-    review(plan) {
-      if (plan && (!plan.job || compact)) setPopup(null);
-      setReview(plan ? (plan.job ? 'result' : 'plan') : null);
-    },
-    build,
     revise(item) {
       const toggle = document.querySelector('#planner [data-do=toggle]');
       if (compact && toggle.ariaExpanded === 'true') toggle.click();
@@ -2116,11 +2068,6 @@ function Composer({
   function focusChat() {
     document.querySelector('#planner .interviewer').click();
   }
-  function focusBuild() {
-    const toggle = document.querySelector('#planner [data-do=toggle]');
-    if (compact && toggle.ariaExpanded === 'true') toggle.click();
-    leave();
-  }
   function onKeyDown(event) {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -2132,9 +2079,8 @@ function Composer({
     <>
       <form
         data-slot="prompt-composer-surface"
-        data-worker-card={review}
         data-interview={phase}
-        aria-label={active ? 'Game interview' : 'Build'}
+        aria-label="Game interview"
         className={active ? 'interviewing' : ''}
       >
         <CameraBadge />
@@ -2279,8 +2225,8 @@ function Composer({
               ref={input}
               onInput={syncSend}
               hidden={active}
-              aria-label="Build command"
-              placeholder="Build command"
+              aria-label="Ask the Interviewer"
+              placeholder="Ask the Interviewer"
               maxLength={6000}
               autoComplete="off"
             />
@@ -2312,10 +2258,8 @@ function Composer({
               type="submit"
               className="go"
               hidden={!!showingActivity || stopping}
-              disabled={!hasInput || busy || (drawing && (!!screen || !omni)) || review === 'plan'}
-              aria-label={
-                !active ? 'Review build plan' : omni ? 'Send' : card ? 'Send answer' : 'Send idea'
-              }
+              disabled={!hasInput || busy || (drawing && (!!screen || !omni))}
+              aria-label={!active || omni ? 'Send' : card ? 'Send answer' : 'Send idea'}
             >
               <Icon name="send" />
             </button>
@@ -2357,7 +2301,7 @@ function Composer({
             >
               {files.has('visuals/wave.webp') && (
                 <span aria-hidden="true">
-                  {['tree', 'portal', 'wave'].map((kind) => (
+                  {['sparks', 'portal', 'wave'].map((kind) => (
                     <Preview key={kind} kind={kind} files={files} still />
                   ))}
                 </span>
@@ -2422,19 +2366,9 @@ function Composer({
           </div>
           <div className="tools">
             <Placement />
-            <button
-              type="button"
-              data-do="menu"
-              aria-label="Builds"
-              title="Builds"
-              aria-expanded="false"
-            >
-              <Icon name="plus" />
-            </button>
             <Action className="immerse" name="expand" label="Hide editor (F8)" />
           </div>
         </div>
-        <div className="options" hidden />
       </form>
       {design && card?.brief && (
         <Design
@@ -2443,7 +2377,6 @@ function Composer({
           change={(text) => update(asSketch(text), true)}
           undo={history.current.at(-1) ? undo : null}
           chat={live === false && !omni ? null : focusChat}
-          build={!omni && settled && active && !hasInput ? focusBuild : null}
         />
       )}
     </>
@@ -2525,8 +2458,6 @@ function mount(units, root, beforeOpen, freeze, localWorld) {
   if (resume) ref.current.resume(resume[1]);
   return {
     showPlayer: (identity) => player.current(identity),
-    review: (plan) => ref.current.review(plan),
-    build: (...args) => ref.current.build(...args),
     get starting() {
       return ref.current.starting;
     },

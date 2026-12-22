@@ -265,7 +265,7 @@ try {
   await observe('1 job');
   assert.equal(await read("document.querySelectorAll('.worker').length"), 3);
   assert(await read("el('.job-robots').scrollHeight>el('.job-robots').clientHeight"));
-  assert(await read("el('.builds').hidden"));
+  assert.equal(await read("el('.builds, .roster')"), null);
   assert(await read("!el('.job > .cancel-work') && !el('.job-menu').open"));
   await keyboardActions();
   await quickAction('train', 'Check logs');

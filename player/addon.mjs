@@ -22,12 +22,7 @@ export default async function bananaEngine({ manual, world }) {
     styles: ['design.css', 'city.css', 'planner.css', 'interview.css'],
     page: ['city.js', 'models.js', 'items.js', 'planner.js'],
     server: ['spawn.luau', 'items.luau', 'models.luau', 'planner.luau'],
-    client: [
-      'arrival.luau',
-      'point.luau',
-      'worker-card.luau',
-      ...(process.env.WORKER_CARD_TEST === '1' ? ['tests/worker-card-probe.luau'] : []),
-    ],
+    client: ['arrival.luau', 'point.luau'],
     events: ['CityPlanner', 'CityModels', 'CityItems'],
     files: [
       'banana.svg',

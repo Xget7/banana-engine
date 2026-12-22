@@ -10,18 +10,14 @@
 | Job | Job name and state | Robots grouped by task | Job menu |
 | Robot | Role portrait and task state | Goal and open questions | Open card, Check logs and Teleport |
 | Game toolbar | Freeze Game and Export | Place or brief download | Drag grip |
-| Build plan | Object and numbered steps above its builder | Player outcome, stage captures and credit estimate | Edit, Cancel and Build |
-| Build row | Task title or build type | Task ID and status | Progress and pause state |
-| Build in progress | Task name or build type | Description and construction steps | Pause and cancel |
-| Finished build | Object and part check | Elapsed time and credits | Accept, Edit, Reject or Test parts |
-| To-do board | One page heading and add action | Stage names and counts | Filters, view switch and examples |
-| Task card | Title | Owner and progress | Live state and action menu |
-| Task details | Editable name or live build title | Plan or review controls | Notes and comments |
+| To-do board | One page heading and add action | Stage names and counts | Filters and view switch |
+| Task card | Title | Owner and steps | Queued state and action menu |
+| Task details | Editable name | Owner and stage | Notes and comments |
 
 Size the game canvas to the space beside the sidebar and center the loading indicator and command bar on that canvas.
 The compact desktop sidebar uses 56 px.
 Use the full window in immersive mode and below the desktop breakpoint.
-Give the build grip and submit button equal space so the build field stays centered.
+Give the grip and submit button equal space so the field stays centered.
 Keep visible Backpack slots in front of the composer, including after a drag or resize.
 Keep the upper-right game toolbar and command bar independently movable.
 Preserve the command bar position through immersive mode and reset it on reload.
@@ -38,7 +34,7 @@ Keep long titles readable in details and let secondary controls collapse before 
 ## Editor surfaces
 
 Treat the **prompt card** as the reference for every floating editor panel.
-Use its shared surface in [planner.css](../../player/planner.css) for the composer, build picker and model menu.
+Use its shared surface in [planner.css](../../player/planner.css) for the composer, visual picker and model menu.
 Use the graphite background at 90% opacity, a 20 px radius and a 6 px translucent ring around the chat.
 Keep the send button muted while the input is empty.
 Use one composer for the opening idea, questions, errors and follow-ups.
@@ -77,23 +73,6 @@ Update **Progression** as the creator types, before **Save** or **Cancel**.
 Show the sales needed for the first purchase only when the sketch establishes the starting balance, reward per sale and price.
 Offer a return to chat and a way to open the selected decision as an unsaved **To-do** task.
 
-Opening the build tools leaves the world unchanged.
-A marked build includes the surface name confirmed by the scene.
-Keep one activity row per local build and update it in place through review, replacement and removal.
-The [native card](../../player/worker-card.luau) shows each local prop plan above the builder’s helmet using a BillboardGui.
-It stays in the game as the camera moves.
-The title uses 15 units, the steps 13 and the estimate 12.
-The translucent background has a graphite gradient and a fine edge.
-Keep the chat folded by default on narrow screens during a build.
-Show repeated items separately and pair each marked item with its point number.
-Changing the draft or the selected sites clears the plan.
-Opening a capture leaves the plan unchanged.
-Only **Build** or **Build both** starts construction.
-Keep the build list hidden until the scene confirms a job.
-Open one selected build in the sidebar and keep its review controls available as the camera moves.
-Restore focus to the selected row when closing its details.
-Show batch controls only while work can be paused or resumed.
-
 ## Color and focus
 
 - Use graphite glass, white text and a white primary action with dark lettering.
@@ -105,8 +84,6 @@ Show batch controls only while work can be paused or resumed.
 - Highlight worker rows on hover and show a visible focus outline for keyboard navigation.
   Keep the status text visible when the row is collapsed.
   Support arrow keys and Home on both drag grips.
-- Keep the scene visible while a plan is open.
-  Keep the selected build accessible by keyboard.
 
 ## 21 December 2026 | Where does a creator ask for game UI?
 
@@ -174,7 +151,7 @@ The [composer test](../../player/tests/composer.mjs) checks the visible indicato
 
 BE-552 followed creator feedback that the HUD used too much color.
 The [composer](../../player/planner.css) and [task board](../../player/tickets.css) share graphite glass and white actions.
-The [worker plan](../../player/worker-card.luau) uses a translucent graphite gradient in the scene.
+The worker plan, since retired, used a translucent graphite gradient in the scene.
 The [interview test](../../player/tests/interview.mjs) checks the dim empty send button and dark lettering on white once a message is ready.
 
 During offline playback at 390 by 844, a missing content warning covered part of the active item.
@@ -195,9 +172,8 @@ At 1512 px the canvas and chat centers measured 900 px with the sidebar open and
 The supplied HTML and dark styles gave the opening prompt a 512 by 92 px box with a 40 px input.
 Banana retains its shared system font.
 
-The [worker test](../../player/tests/build-plan.mjs) checks projected bounds inside the canvas and translates clicks to page coordinates.
+A worker card test, since retired, checked projected bounds inside the canvas and translated clicks to page coordinates.
 At 320 by 568 the missing content warning intercepted the close button on the worker’s result.
-The warning now waits until the card closes on narrow screens.
 
 ## 20 December 2026 | Can a creator still select a tool after a failed send?
 
@@ -222,7 +198,7 @@ BE-511 replaced the animated drawings with [local captures](../../player/README.
 The [avatar stage](../../player/tests/preview-motion/stage.luau) loads the installed R15 wave, run, jump and dance tracks through the avatar’s Animator.
 Jump includes a vertical arc to show the pose in flight.
 The [effects stage](../../player/tests/preview-effects.mjs) uses particle emitters and packaged textures.
-The [prop stage](../../player/tests/preview-props.mjs) draws the four local recipes from the build controller.
+A prop stage, since retired, drew four local recipes from the build controller.
 All eight clips showed motion at 320 by 240 and 30 frames per second.
 The browser test checked playback, pause under reduced motion and insertion without sending.
 A CoreGui wait warning during capture left the previews free of game controls.

@@ -40,7 +40,7 @@ The two `.wasm` files contain compiled Rust code that runs in the browser.
 The [server configuration](../../web/server/runtime-files.mjs) can point `SIM` and `DRAW` at different private builds.
 An experiment can be in the source tree while the installed player still serves earlier binaries.
 
-The [editor](../../player/planner.js) can send an event to [Luau in the session](../../player/planner.luau) to build something.
+The [editor](../../player/planner.js) can send an event to [Luau in the session](../../player/planner.luau) to mark a building point.
 That edit reaches the screen through the same scene updates as movement.
 The [optional AI service and offline spatial kernel](https://github.com/Xget7/banana-harness/blob/d619fccdae17eea7aa22c708dce49c99b46c7387/docs/banana-harness.md) have separate jobs outside the normal frame loop.
 

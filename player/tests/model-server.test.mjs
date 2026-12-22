@@ -52,7 +52,7 @@ test('served files match the installed build', async () => {
 });
 test('visuals serve only rendered media with seekable clips', async () => {
   const paths = await (await fetch(origin + 'visuals')).json();
-  if (process.env.CHECK_VISUALS === '1') assert.equal(paths.length, 20);
+  if (process.env.CHECK_VISUALS === '1') assert.equal(paths.length, 16);
   assert.equal((await fetch(origin + 'visuals/not-a-preview.webm')).status, 404);
   for (const path of paths) {
     assert.match(path, /^visuals\/[a-z]+\.web[mp]$/);

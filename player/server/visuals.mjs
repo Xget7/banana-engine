@@ -1,9 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 const clips = ['wave', 'run', 'jump', 'dance', 'sparks', 'portal', 'rain', 'fireflies'];
-const posters = [...clips, 'tree', 'bench', 'lights', 'path'];
 const media = new Map();
-for (const name of [...clips.map((k) => k + '.webm'), ...posters.map((k) => k + '.webp')])
+for (const name of [...clips.map((k) => k + '.webm'), ...clips.map((k) => k + '.webp')])
   media.set('visuals/' + name, new URL('../../out/visuals/' + name, import.meta.url));
 
 export function visuals(req, res, path, json) {

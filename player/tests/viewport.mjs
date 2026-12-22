@@ -19,7 +19,7 @@ try {
     // Start with a same-origin document that has no renderer or game running.
     await send('Page.navigate', { url: tab.origin + '/tickets?legacy=' + legacy });
     await until(
-      'document.querySelector("#results article") && location.search==="?legacy=' + legacy + '"',
+      'document.querySelector("#results .empty") && location.search==="?legacy=' + legacy + '"',
       'test document',
     );
     const { exceptionDetails } = await send('Runtime.evaluate', {
@@ -45,7 +45,7 @@ try {
    api.read(['client Output CITY_PLAYER 789 AnotherPlayer','client Output CITY_PLAYER 123 <b>bad</b>'], []);
    if (document.querySelector('#planner .profile')) throw Error('Unrelated profile accepted');
    api.read(['client Output CITY_PLAYER 123 Test_Player'], []);
-   api.read(['server Output CITY_PLAN {"ready":true,"paused":false}','server Output CITY_PLAN {"id":1,"kind":"bench","status":"review","step":4}'], []);
+   api.read(['server Output CITY_PLAN {"ready":true}'], []);
   })()`,
     });
     assert(!exceptionDetails, exceptionDetails?.exception?.description);
@@ -70,8 +70,6 @@ try {
    }`);
       const x = width / 2,
         y = height / 2;
-      await read("document.querySelector('[data-do=select]').click()");
-      assert(await read('!!document.querySelector(".task:not([hidden]) [data-do=accept]")'));
       await read("document.querySelector('[data-do=point]').click();scripts.length=0");
       for (const type of ['mousePressed', 'mouseReleased'])
         await send('Input.dispatchMouseEvent', {

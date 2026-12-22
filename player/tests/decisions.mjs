@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { openTab } from '../../web/tab.mjs';
 import { key as ticketKey } from '../quests/config.js';
-import { watchWorkerCard } from './build-plan.mjs';
 
 const idea =
   'Players play solo. They start with zero coins, sell each carrot for five coins and spend twenty coins on their first sprinkler.';
@@ -14,12 +13,10 @@ async function exercise(width, height, sketch) {
     env: {
       ADDON: '../player',
       CITY_CONTROL: '',
-      WORKER_CARD_TEST: '1',
       WORLD: resolve('baseplate.rbxlx'),
       RELAY_REPLAY: '1',
     },
     early: [
-      watchWorkerCard,
       `
       const nativeFetch=window.fetch;
       window.requests=[];
@@ -192,7 +189,7 @@ async function exercise(width, height, sketch) {
       'sell each carrot for five coins',
     );
     assert.equal(await read(`${frame}.querySelector('[name=description]').value`), '');
-    assert.equal(await read(`${frame}.querySelector('[name=kind]').value`), '');
+    assert.equal(await read(`${frame}.querySelector('[name=kind], #start')`), null);
     assert.equal(await read(`${frame}.querySelector('#save').innerText`), 'Add task');
     assert.equal(await read(store), null);
     assert.equal(await read(saved), idea);
@@ -225,7 +222,6 @@ async function exercise(width, height, sketch) {
     const requests = [{ action: 'open' }];
     if (sketch) requests.push({ action: 'reply', previous: null, message: idea });
     assert.deepEqual(await read('requests'), requests);
-    assert.deepEqual(await read('[window.proposed,buildCommands,workerJobs]'), [null, [], {}]);
     if (!sketch) assert.equal(await read('openStatus'), 503);
     assert.deepEqual(
       tab.complaints.filter(

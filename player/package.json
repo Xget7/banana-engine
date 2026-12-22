@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "sh start-city.sh",
-    "previews": "node tests/preview-motion.mjs && node tests/preview-effects.mjs && node tests/preview-props.mjs",
+    "previews": "node tests/preview-motion.mjs && node tests/preview-effects.mjs",
     "test:unit": "node --test tests/quests.test.mjs tests/omnibox.test.mjs tests/feedback.test.mjs tests/control.test.mjs tests/profile.test.mjs tests/sections.test.mjs",
     "test": "npm run test:unit && node tests/planner.mjs"
   }

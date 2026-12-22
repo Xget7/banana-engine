@@ -103,9 +103,6 @@
   padding: 7px 0;
   border-top: 1px solid var(--glass-edge);
 }
-#planner .options[hidden] {
-  display: none;
-}
 body:has(#planner) #load-warning {
   z-index: 3;
   font: var(--type-meta);
@@ -118,9 +115,6 @@ body:has(#planner) #load-warning {
   body:has(#planner) #load-warning {
     inset: 64px 8px auto auto;
     max-width: calc(100vw - 64px);
-  }
-  body:has(#planner form[data-worker-card]) #load-warning {
-    visibility: hidden;
   }
 }
 body:has(#planner) #joining.city:not([hidden]) {

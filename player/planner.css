@@ -316,7 +316,7 @@
 }
 #planner:has(.starters) .intro-body > svg,
 #planner:has(.starters) .intro-body button,
-#planner .rail-scroll:has(.worker-toggle[aria-expanded="true"], .builds:not([hidden])) .first-game {
+#planner .rail-scroll:has(.worker-toggle[aria-expanded="true"]) .first-game {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -678,91 +678,7 @@
 #planner .work-actions .save-goal:hover {
   background: #fff;
 }
-#planner .builds {
-  display: flex;
-  flex-direction: column;
-  margin-top: 12px;
-  gap: 4px;
-}
-#planner nav,
-#planner .controls {
-  background: #0002;
-  display: flex;
-  gap: 3px;
-  padding: 4px;
-  border-radius: 11px;
-  align-items: center;
-}
-#planner nav button {
-  font: var(--type-tag);
-  flex: 1;
-  color: var(--dim);
-}
-#planner nav button[aria-pressed="true"] {
-  background: #ffffff26;
-  color: white;
-  box-shadow: 0 1px 3px #0002;
-}
-#planner nav span {
-  opacity: 0.7;
-}
-#planner .roster {
-  flex: auto;
-  overflow: auto;
-  scrollbar-width: thin;
-  padding-top: 5px;
-}
-#planner .roster p {
-  padding: 14px 9px;
-  color: var(--dim);
-}
-#planner .roster button {
-  width: 100%;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 9px;
-  padding: 9px 7px;
-  margin-bottom: 4px;
-  border-radius: 10px;
-}
-#planner .roster button[aria-pressed="true"] {
-  background: #ffffff12;
-}
-#planner .roster small {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-}
-#planner .roster .review {
-  color: var(--accent);
-}
-#planner .roster .building {
-  color: var(--accent);
-}
-#planner .kept {
-  color: var(--complete);
-}
 
-#planner .controls {
-  justify-content: space-between;
-  font: var(--type-meta);
-  padding: 7px 4px;
-  gap: 6px;
-}
-#planner .controls b,
-#planner .controls button {
-  font: var(--type-tag);
-}
-#planner .controls button {
-  flex: none;
-  background: #ffffff13;
-  white-space: nowrap;
-  padding: 7px 5px;
-}
-#planner .controls button:hover {
-  background: #ffffff28;
-}
 #planner .emblem {
   width: 34px;
   height: 34px;
@@ -893,100 +809,16 @@
     padding-top: 0;
   }
 }
-#planner .builds:has(.task:not([hidden])) .roster {
-  display: none;
-}
-#planner .builds .task {
-  flex: 1;
-  min-height: 0;
-  margin-top: 5px;
-  padding: 9px;
-  background: #ffffff09;
-  border-radius: 10px;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-#planner .by,
-#planner .task h2,
-#planner .task li,
-#planner .progress,
 #planner .tools {
   display: flex;
   align-items: center;
   gap: 7px;
-}
-#planner .by {
-  font: var(--type-meta);
-  color: white;
-}
-#planner .by button {
-  padding: 4px;
-  margin-left: auto;
-}
-#planner .task h2 {
-  font: var(--type-item);
-  margin: 12px 0 8px;
-}
-#planner .task h2 svg {
-  color: var(--accent);
-  width: 18px;
-  height: 18px;
 }
 #planner ol {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-#planner .task li {
-  font: var(--type-meta);
-  min-height: 23px;
-  color: white;
-}
-#planner .task li span {
-  font: var(--type-tag);
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  color: var(--dim);
-}
-#planner .task li svg {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.6;
-}
-#planner .task .done span {
-  color: var(--complete);
-}
-#planner .task .current {
-  font: var(--type-tag);
-  color: white;
-}
-#planner .task .current span {
-  color: var(--accent);
-}
-#planner .bar {
-  height: 4px;
-  background: #0003;
-  border-radius: 6px;
-  overflow: hidden;
-  margin: 11px 0 5px;
-}
-#planner .bar div {
-  height: 100%;
-  background: var(--complete);
-}
-#planner .progress {
-  font: var(--type-meta);
-  justify-content: space-between;
-  color: white;
-  margin-bottom: 10px;
-}
-#planner .actions {
-  display: flex;
-  gap: 5px;
-}
-#planner .task button:not(.by button),
 #planner .tools button {
   font: var(--type-tag);
   flex: 1;
@@ -995,18 +827,8 @@
   padding: 6px;
   border-radius: 7px;
 }
-#planner .task button:not(.by button):hover,
 #planner .tools button:hover {
   background: #ffffff27;
-}
-#planner .task > button {
-  width: 100%;
-}
-#planner .options:not([hidden]) {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-  margin-bottom: 6px;
 }
 #planner form {
   --dock: 60px;
@@ -1084,7 +906,7 @@
     margin: 0;
   }
 }
-#planner :is(form, .options, output:not(:empty)),
+#planner :is(form, output:not(:empty)),
 #world-progress,
 body:has(#planner) #models {
   border-radius: 16px;
@@ -1094,7 +916,7 @@ body:has(#planner) #models {
   box-shadow: 0 6px 24px #0002;
 }
 @supports (backdrop-filter: blur(1px)) {
-  #planner :is(form, .options, output:not(:empty)),
+  #planner :is(form, output:not(:empty)),
   #world-progress,
   body:has(#planner) #models {
     background-color: var(--glass);
@@ -1181,8 +1003,7 @@ body:has(#planner) #models {
     0 12px 32px -14px #000000ad,
     0 34px 74px -28px #000000f0;
 }
-#planner .go,
-#planner .task button[data-do="accept"] {
+#planner .go {
   background: var(--primary);
   color: var(--primary-ink);
   height: 32px;
@@ -1197,9 +1018,6 @@ body:has(#planner) #models {
 #planner .go:enabled:hover {
   background: var(--primary-hover);
 }
-#planner .task button[data-do="accept"]:hover {
-  background: var(--primary-hover);
-}
 #planner .tools button {
   flex: none;
   border-color: #ffffff13;
@@ -1207,6 +1025,7 @@ body:has(#planner) #models {
   background: #ffffff10;
 }
 #planner .tools .immerse {
+  margin-left: auto;
   background: none;
   border-color: transparent;
   color: white;
@@ -1214,21 +1033,11 @@ body:has(#planner) #models {
 #planner .tools .immerse:hover {
   background: #ffffff1f;
 }
-#planner .options,
 #planner output:not(:empty) {
   position: absolute;
   bottom: calc(100% + 16px);
   right: 0;
   padding: 10px;
-}
-#planner .options {
-  width: 100%;
-}
-#planner .options button {
-  justify-content: flex-start;
-}
-#planner .options svg {
-  color: var(--accent);
 }
 #planner output:not(:empty) {
   max-width: 94%;
@@ -1300,7 +1109,7 @@ body:has(#planner) #hint {
 #planner form.moving {
   border-color: var(--accent);
 }
-#planner form.below :is(.options, output:not(:empty)) {
+#planner form.below output:not(:empty) {
   top: calc(100% + 9px);
   bottom: auto;
 }
@@ -1372,9 +1181,6 @@ canvas.pointing {
   padding: 0 4px;
   border-radius: 4px;
 }
-#planner .tools [data-do="menu"] {
-  margin-left: auto;
-}
 #planner .sites:not([hidden]) {
   font: var(--type-tag);
   font-variant-numeric: tabular-nums;
@@ -1414,39 +1220,6 @@ canvas.pointing {
   height: 100%;
   border: 0;
 }
-#planner .roster button > div {
-  min-width: 0;
-}
-#planner .roster [data-quest] {
-  align-items: flex-start;
-  background: #ffffff0a;
-}
-#planner .roster [data-quest]:is(:hover, [aria-pressed="true"]) {
-  background: #ffffff18;
-}
-#planner .roster .reference {
-  font: var(--type-tag);
-  margin: 0 0 2px;
-}
-#planner .roster [data-quest] b {
-  font: var(--type-item);
-}
-#planner .roster b {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-#planner .task h2,
-#planner .quest-note {
-  overflow-wrap: anywhere;
-}
-#planner .quest-note {
-  font: var(--type-meta);
-  color: var(--dim);
-  margin-bottom: 10px;
-}
 #return-editor {
   font: var(--type-label);
 }
@@ -1466,9 +1239,6 @@ canvas.pointing {
     animation: banana-exit var(--motion-fast) ease-in;
     pointer-events: none;
   }
-  #planner .task:not([hidden]) {
-    animation: banana-enter var(--motion-fast) var(--ease-out);
-  }
 }
 #planner .sound {
   padding: 6px;
@@ -1487,8 +1257,7 @@ canvas.pointing {
   #planner button:not([data-do="toggle"], .emblem, .idea-heading button):active {
     transform: scale(0.96);
   }
-  #planner .go:enabled:hover,
-  #planner .task button[data-do="accept"]:hover {
+  #planner .go:enabled:hover {
     transform: translateY(-1px);
   }
   #planner .go svg {
@@ -1500,22 +1269,12 @@ canvas.pointing {
   #planner form:not(.moving) {
     transition: box-shadow 150ms cubic-bezier(0.2, 0, 0, 1);
   }
-  #planner .options:not([hidden]),
   #planner output:not(:empty),
   #models[open] section {
     animation: banana-pop var(--motion-panel) var(--ease-out);
   }
 }
 
-#planner .replacements {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-}
-#planner .task [role="status"] {
-  margin-top: 8px;
-  font: var(--type-tag);
-}
 #planner form.interviewing {
   max-height: calc(100dvh - var(--dock) - 36px);
   display: flex;

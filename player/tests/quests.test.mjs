@@ -3,27 +3,22 @@ import test from 'node:test';
 import { initialBoard, key } from '../quests/config.js';
 import { mergeTickets } from '../quests/service.js';
 import { board } from '../quests/types.js';
-import { buildTicket, connectBoard, filterTickets, saveOutcome } from '../ticket-model.js';
+import { connectBoard, filterTickets, queuedTicket } from '../ticket-model.js';
 
-test('invalid persisted records cannot reach the search, details or live job paths', () => {
-  for (const invalid of [
-    null,
-    { checks: [null] },
-    { comments: [1] },
-    { title: null },
-    { priority: 4 },
-    { status: -1 },
-    { jobId: 1 },
-  ]) {
-    const value = initialBoard();
-    value.tickets[0] = invalid === null ? null : { ...value.tickets[0], ...invalid };
-    assert.throws(() => board(value), /Invalid quest board/);
-  }
-  const value = initialBoard();
-  value.tickets.push(value.tickets[0]);
-  assert.throws(() => board(value), /Invalid quest board/);
+const task = (id, fields) => ({
+  id,
+  title: 'Check the bridge',
+  description: '',
+  owner: 'Unassigned',
+  tag: 'World',
+  status: 0,
+  priority: 1,
+  comments: [],
+  checks: [],
+  ...fields,
 });
-test('the last usable board survives a broken storage update and a planner outcome round-trips', (t) => {
+
+function storage(t) {
   const data = new Map();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {
@@ -37,49 +32,76 @@ test('the last usable board survives a broken storage update and a planner outco
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else Reflect.deleteProperty(globalThis, 'localStorage');
   });
+  return data;
+}
+
+test('a new board has no tasks until the creator adds one or a robot queues work', () => {
+  assert.deepEqual(initialBoard(), { tickets: [], next: 1 });
+  assert.deepEqual(mergeTickets(initialBoard(), []), []);
+  const queued = queuedTicket(
+    { role: 'sfx', label: 'SFX Specialist', goal: 'Chime', reason: 'specialist_unavailable' },
+    0,
+  );
+  const mine = task('CV-1');
+  assert.deepEqual(
+    mergeTickets({ tickets: [mine], next: 2 }, [queued]).map(({ id }) => id),
+    ['NEXT-sfx-1', 'CV-1'],
+  );
+});
+
+test('invalid persisted records cannot reach the search or details', () => {
+  for (const invalid of [
+    null,
+    { checks: [null] },
+    { comments: [1] },
+    { title: null },
+    { priority: 4 },
+    { status: -1 },
+    { jobId: 1 },
+  ]) {
+    const row = invalid === null ? null : task('CV-1', invalid);
+    assert.throws(() => board({ tickets: [row], next: 2 }), /Invalid quest board/);
+  }
+  assert.throws(
+    () => board({ tickets: [task('CV-1'), task('CV-1')], next: 2 }),
+    /Invalid quest board/,
+  );
+});
+
+test('a creator task round-trips and the last usable board survives a broken storage update', (t) => {
+  const data = storage(t);
   const warnings = [];
   const model = connectBoard((message) => warnings.push(message));
   const value = model.load();
-  assert.equal(value.tickets.length, 6);
+  value.tickets.push(task('CV-1', { owner: 'You', comments: ['Review at dusk'] }));
+  value.next = 2;
   assert(model.save());
-  saveOutcome({ quest: 'CV-24', kind: 'tree', status: 'kept' });
   const saved = model.load();
-  assert.equal(saved.tickets[0].status, 3);
-  assert.equal(filterTickets(model.tickets(), { query: 'wishing tree' })[0].owner, 'You');
-  data.set(key, '{"tickets":[null],"next":25,"showExamples":true}');
+  assert.deepEqual(saved, value);
+  assert.equal(filterTickets(model.tickets(), { query: 'dusk' })[0].owner, 'You');
+  data.set(key, '{"tickets":[null],"next":2}');
   assert.equal(model.load(), saved);
   assert.equal(warnings.length, 1);
-  assert.throws(() => saveOutcome({ quest: 'CV-24', kind: 'tree', status: 'removed' }));
   assert.match(data.get(key), /null/);
 });
 
-test('a linked job keeps its quest title and follows real pause and review state', () => {
-  const store = initialBoard();
-  const job = { id: 7, quest: 'CV-23', kind: 'bench', status: 'building', step: 1 };
-  const recipe = ['Park bench', 'Frame', 'Seat'];
-  const live = (paused) => buildTicket(job, recipe, paused);
-  const merged = mergeTickets(store, [live(true)]);
-  assert.equal(merged.length, store.tickets.length);
-  const [ticket] = merged;
-  assert.equal(ticket.title, 'Make a picnic stop');
-  assert.equal(ticket.jobId, 7);
-  assert.equal(ticket.paused, true);
-  assert.equal(live(false).paused, false);
-  job.paused = true;
-  assert.equal(live(false).paused, true);
-  job.status = 'review';
-  assert.equal(live(true).paused, false);
-  assert.equal(live(true).status, 2);
-  assert.equal(store.tickets.find((t) => t.id === job.quest).status, 0);
-});
-
-test('legacy assignments clear without losing a saved quest or the creator assignment', () => {
-  const store = initialBoard();
-  store.tickets[0].owner = 'Retired';
-  store.tickets[0].comments.push('Keep the path');
-  store.tickets[1].owner = 'You';
-  const [first, second] = board(store).tickets;
-  assert.equal(first.owner, 'Unassigned');
-  assert.deepEqual(first.comments, ['Keep the path']);
-  assert.equal(second.owner, 'You');
+test('a board saved with samples keeps only what the creator wrote or worked on', () => {
+  const saved = {
+    next: 26,
+    showExamples: true,
+    tickets: [
+      task('CV-25', { kind: '', title: 'Dig a canal', owner: 'Retired' }),
+      task('CV-24', { kind: 'tree', example: true }),
+      task('CV-23', { kind: 'bench', example: true, comments: ['Near the path'] }),
+      task('CV-19', { kind: 'lights', example: true, owner: 'You', status: 3 }),
+    ],
+  };
+  assert.deepEqual(board(saved), {
+    next: 26,
+    tickets: [
+      task('CV-25', { title: 'Dig a canal' }),
+      task('CV-23', { comments: ['Near the path'] }),
+      task('CV-19', { owner: 'You', status: 3 }),
+    ],
+  });
 });

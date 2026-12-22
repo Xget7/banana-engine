@@ -4,8 +4,9 @@ import { key } from '../quests/config.js';
 
 const tab = await openTab({ pagePath: 'tickets', env: { ADDON: '../player' } });
 try {
-  await tab.until('document.querySelectorAll("article").length === 6', 'clean board', 5000);
-  const corrupt = JSON.stringify({ next: 25, tickets: [null], showExamples: true });
+  await tab.until('document.querySelectorAll("section .empty").length === 4', 'empty board', 5000);
+  assert.equal(await tab.read('document.querySelectorAll("article").length'), 0);
+  const corrupt = JSON.stringify({ next: 25, tickets: [null] });
   const storageKey = JSON.stringify(key);
   await wait(700);
   await tab.read('localStorage.setItem(' + storageKey + ',' + JSON.stringify(corrupt) + ')');
@@ -22,7 +23,7 @@ try {
     /Could not read local tickets/,
   );
   assert.equal(await tab.read('localStorage.getItem(' + storageKey + ')'), corrupt);
-  assert.equal(await tab.read('document.querySelectorAll("article").length'), 6);
+  assert.equal(await tab.read('document.querySelectorAll("article").length'), 0);
   await tab.read("document.querySelector('#new').click()");
   await tab.until('document.querySelector("dialog[open] input.name")', 'working editor', 2500);
   await wait(800);

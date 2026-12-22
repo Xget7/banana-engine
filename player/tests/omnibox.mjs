@@ -164,6 +164,7 @@ try {
   assert.equal(await read("el('.worker-toggle span').innerText"), '7');
   assert.deepEqual(await team(), []);
   assert.equal(await read("el('aside .tickets').innerText.trim()"), 'To-do');
+  assert.equal(await read("el('.builds, .roster, [data-do=builds], [data-kind]')"), null);
 
   await click('.visuals');
   assert.equal(await read("el('.visuals').ariaPressed"), 'true');
@@ -314,6 +315,8 @@ try {
     "window.board=selector=>[...document.querySelector('#ticket-board iframe').contentDocument.querySelectorAll(selector)]",
   );
   await until("board('article .live').length===4", 'queued tickets');
+  assert.equal(await read("board('article').length"), 4);
+  assert.equal(await read("board('#start, [name=kind], #examples').length"), 0);
   assert.deepEqual(
     await read(
       "board('article:has(.live)').map(row=>[row.querySelector('.title').innerText,row.querySelector('.live').innerText,row.draggable])",

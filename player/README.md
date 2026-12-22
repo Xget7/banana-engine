@@ -34,22 +34,11 @@ See [test inputs](../docs/contributing/testing.md#web-test-inputs) for Chrome pa
 The relay looks in the local Rook content packages directory or ROBLOX_PACKAGES.
 Asset availability affects appearance and the idle test.
 
-See [editor controls and the To-do board](../docs/editor/clearview.md) for placement, builds and review.
-
-## Plan captures
-
-The [worker card](worker-card.luau) shows four engine captures for each local recipe.
-The [capture script](tests/plan-shots.mjs) renders the same part definitions as the [server](planner.luau) in a separate scene.
-Each PNG under `player/plan-shots/` contains four 192 by 120 views in build order.
-The local relay reserves IDs 8900000000000001 through 8900000000000004 for these images.
-No upload or account is involved.
-
-After a recipe change, run `node player/tests/plan-shots.mjs` from the Engine root.
-Run `node player/tests/builds.mjs` to verify the native controls, cost and expanded images.
+See [editor controls and the To-do board](../docs/editor/clearview.md) for placement and saved tasks.
 
 ## Visual previews
 
-From the Engine root, `npm --prefix player run previews` writes eight silent WebM clips and twelve WebP stills under `out/visuals/`.
+From the Engine root, `npm --prefix player run previews` writes eight silent WebM clips and eight WebP stills under `out/visuals/`.
 The [motion capture](tests/preview-motion.mjs) uses the local WebGPU test browser, FFmpeg with libvpx-vp9 and cwebp.
 It starts from the public baseplate and uses offline replay.
 The [client packages and relay cache](../docs/web/content.md) must include the avatar rig, motion tracks and particle textures.
@@ -85,8 +74,9 @@ It never stores those answers.
 Without a saved brief, the editor opens the game idea prompt.
 The chat arrow shows the conversation in this tab until reload.
 The [editor](interview/ui.jsx) saves only the latest brief in `sessionStorage`.
-Reloading a saved brief opens local build controls, or the live composer when the adapter reports a `hud`.
-The quest board and local builds work without an AI service.
+Reloading a saved brief opens the workspace, with the live composer when the adapter reports a `hud`.
+The To-do board starts empty and works without an AI service.
+Building requires a connected adapter.
 
 ## Optional AI control adapter
 
@@ -98,7 +88,7 @@ The editor uses two independent handlers on `POST /api/turn`.
 | `X-Banana-Workflow: 1` | The sidebar requests `status` for released jobs. The editor can send `correct` for a task goal or `cancel` for a task or job. |
 
 When `status` includes a valid `hud`, one composer sends every request as `omnibox`.
-Without it, the editor keeps the interview and the separate build prompts.
+Without it, the editor keeps the interview.
 
 | Workflow action | Sent when |
 | --- | --- |
@@ -158,7 +148,7 @@ The cache key includes the world, simulation, worker, renderer and startup scrip
 ## Tests
 
 Run `npm run test:unit` for local quest, feedback, profile and control adapter checks with no renderer, simulation build, private world or AI service.
-Run `npm test` to additionally test the single-player planner and quest actions against `web/browser.js` and `web/browser.wasm.gz` using a synthetic world.
+Run `npm test` to additionally test single-player startup and point selection against `web/browser.js` and `web/browser.wasm.gz` using a synthetic world.
 Run `cargo test --locked --manifest-path model-inspect/Cargo.toml` for the inspector.
 With the server running, use `node --test tests/model-server.test.mjs` to check the installed scripts and import endpoints.
 
@@ -169,19 +159,18 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | --- | --- |
 | `node tests/idle.mjs` | Maximum limb movement during the sparse idle clip |
 | `node tests/board-recovery.mjs` | Invalid saved data, recovery warning and usable editor |
-| `node tests/tickets.mjs` | Live review, local persistence, ticket actions and responsive layouts |
-| `node tests/builds.mjs` | Empty startup, manual builds, pause, review, edit, rejection and undo |
+| `node tests/tickets.mjs` | Empty board, created tasks, local persistence, ticket actions and responsive layouts |
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
 | `node tests/sign-in.mjs` | Start screen, refused sign-in, identity, kept draft, hidden session and sign-out. `CITY_CONTROL` selects a real adapter with synthetic Roblox replies |
 | `node tests/interview.mjs` | First send, conversation, Visuals, reduced motion, local save, retry, cancellation and reload |
 | `node tests/omnibox.mjs` | Mocked host: chips, picked object, live robots, queue, questions, approval, undo, failure, stop and widths |
-| `node tests/camera.mjs` | Free camera, freeze state, input isolation, build sites and simulated task locations |
+| `node tests/camera.mjs` | Free camera, freeze state, input isolation and simulated task locations |
 | `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |
-| `node tests/placement.mjs` | Full-screen loader, picking and batch construction with Point and Many |
+| `node tests/placement.mjs` | Full-screen loader and picking with Point and Many |
 | `node tests/point.mjs` | Live beam, wall rejection, misses and picking an elevated surface |
 | `node tests/city.mjs respawn` | Native Respawn confirmation, cancellation, camera and movement |
-| `node tests/planner.mjs --clearview` | Headless comparison with the original map, player count, manual build and cancellation |
-| `node tests/viewport.mjs` | Profile matching and fallback, build review and placement rays at double canvas resolution before and after resize |
+| `node tests/planner.mjs --clearview` | Headless comparison with the original map, startup errors and player count |
+| `node tests/viewport.mjs` | Profile matching and fallback and placement rays at double canvas resolution before and after resize |
 | `sh life-test.sh` | Death sound and respawn |
 | `sh items-test.sh` | Pickup, activation and asset import |
 | `bash models-test.sh` | XML, binary and simulated ID import |
