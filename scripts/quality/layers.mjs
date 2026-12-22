@@ -16,7 +16,7 @@ export const imports = {
 const modules = {
   engine: { runtime: ['probe.mjs'] },
   web: {
-    app: ['run.mjs', 'index.html'],
+    app: ['run.mjs', 'index.html', 'photos/photograph.mjs', 'photos/booth.mjs'],
     providers: [
       'chrome.mjs',
       'server/addon.mjs',
@@ -25,6 +25,7 @@ const modules = {
       'server/responses.mjs',
       'host.js',
       'decode-worker.js',
+      'photos/addon.mjs',
     ],
     runtime: [
       'roblox.mjs',
@@ -37,12 +38,13 @@ const modules = {
       'draw.js',
     ],
     service: ['oracle.mjs', 'server/opencloud.mjs', 'pack-client.js', 'decode-pool.js'],
-    ui: ['play.js', 'sound.js'],
+    ui: ['play.js', 'sound.js', 'photos/page.js'],
     tests: [
       'tests/',
       'checks/',
       'addon-check/',
       'render-lab/',
+      'photos/tests/',
       'tab.mjs',
       'manual.mjs',
       'sync.tab.mjs',
@@ -77,6 +79,8 @@ export function layer(file) {
 const bridges = {
   // The packer and classic worker share the index decoder and key rules.
   'web/server/world-packs.mjs': ['web/pack-client.js'],
+  // A photo is taken by the browser the tests drive.
+  'web/photos/booth.mjs': ['web/tab.mjs'],
   'web/render-lab/addon.mjs': ['player/addon.mjs'],
   // The React shell mounts the existing build and placement controller.
   'player/interview/ui.jsx': ['player/planner.js'],

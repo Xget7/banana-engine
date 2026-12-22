@@ -195,6 +195,13 @@ test('only the packer shares the worker pack contract across runtimes', () => {
   assert(!allowed('web/server/world-packs.mjs', 'web/decode-pool.js'));
 });
 
+test('only the photo booth drives the test browser outside the tests', () => {
+  assert(allowed('web/photos/photograph.mjs', 'web/photos/addon.mjs'));
+  assert(allowed('web/photos/booth.mjs', 'web/tab.mjs'));
+  assert(!allowed('web/photos/photograph.mjs', 'web/tab.mjs'));
+  assert(!allowed('web/run.mjs', 'web/tab.mjs'));
+});
+
 test('only the bundled editor view imports the React browser modules', () => {
   const view = 'player/interview/ui.jsx';
   const react = "import 'react'; import 'react-dom'; import 'react-dom/client'";

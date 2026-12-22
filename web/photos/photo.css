@@ -1,0 +1,8 @@
+#joining:not([hidden]),
+#out,
+#hint,
+#sync,
+#perf,
+#load-warning {
+  display: none;
+}
