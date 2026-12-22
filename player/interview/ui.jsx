@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, recipes, attach as start } from '../planner.js';
 import { revise, sections } from './runtime/sections.js';
-import { roles, workflow } from './runtime/workflow.js';
+import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, validCard } from './runtime.js';
 
 function Icon({ name }) {
@@ -277,7 +277,7 @@ function Robot({ role = 'interviewer' }) {
   );
 }
 
-function Workers() {
+function Workers({ activity }) {
   const [open, setOpen] = useState(false);
   const [jobs, setJobs] = useState([]);
   const [error, setError] = useState('');
@@ -320,6 +320,9 @@ function Workers() {
     }, 3000);
     return () => clearInterval(timer);
   }, [open, error]);
+  useEffect(() => {
+    if (open && activity) send(undefined, true);
+  }, [open, activity]);
 
   return (
     <div className="workers">
@@ -368,6 +371,244 @@ function Workers() {
         </fieldset>
       </div>
     </div>
+  );
+}
+
+function stage({ build, jobs }) {
+  const job = jobs.find(({ state }) => state === 'running' || state === 'ready');
+  if (job) {
+    const done = job.tasks.filter(({ state }) => state === 'verified').length;
+    if (done === job.tasks.length) return 'Checking';
+    const retry = job.tasks.some(({ state, attempt }) => state === 'running' && attempt > 1);
+    return (retry ? 'Repairing ' : 'Building ') + done + '/' + job.tasks.length;
+  }
+  if (build === 'active') return 'Planning';
+  return jobs.some(({ state }) => state === 'blocked') ? 'Blocked' : '';
+}
+
+const itemStates = {
+  ready: 'Ready',
+  review: 'Review',
+  adding: 'Adding',
+  live: 'Live',
+  failed: 'Failed',
+};
+function LiveItem({ label, state, children }) {
+  return (
+    <article className="job">
+      <h3>
+        <Icon name="layers" />
+        <b>{label.length > 90 ? label.slice(0, 89) + '…' : label}</b>
+        <span data-state={state} style={{ flex: 'none' }}>
+          {itemStates[state]}
+        </span>
+      </h3>
+      <div className="work-actions">{children}</div>
+    </article>
+  );
+}
+
+const failures = {
+  clarify: ({ questions }) => questions.join('\n'),
+  failed: ({ reason }) => reason,
+  cancelled: () => 'Cancelled',
+};
+function LiveWork({ work, refresh, activity, units }) {
+  const [mounted, setMounted] = useState(new Map());
+  const [draft, setDraft] = useState('');
+  const [base, setBase] = useState(null);
+  const [drawing, setDrawing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const field = useRef(null);
+  useEffect(() => {
+    units.listen(setMounted);
+    units.show(work.units);
+  }, [units, work]);
+  async function act(run) {
+    setBusy(true);
+    setNotice('');
+    try {
+      await run();
+    } catch (error) {
+      setNotice(error.message);
+    }
+    await refresh();
+    setBusy(false);
+  }
+  async function submit() {
+    const message = draft.trim();
+    if (!message || drawing) return;
+    setDrawing(true);
+    setNotice('');
+    try {
+      const result = await draw(
+        crypto.randomUUID(),
+        message,
+        base ? { job: base.job, path: base.path } : undefined,
+      );
+      if (result.kind === 'preview') {
+        setDraft('');
+        setBase(null);
+      } else setNotice(failures[result.kind](result));
+    } catch (error) {
+      setNotice(error.message);
+    }
+    await refresh();
+    setDrawing(false);
+  }
+  function edit(item) {
+    setBase(item);
+    field.current.focus();
+  }
+  const proposal = activity?.proposal;
+  const decide = (approve) =>
+    act(() =>
+      request({
+        action: 'decide',
+        id: (approve ? 'build-' : 'decline-') + proposal.id,
+        proposal: proposal.id,
+        approve,
+      }),
+    );
+  const stalled = proposal?.state === 'approved' && activity.build === 'failed';
+  const status = activity && stage(activity);
+  return (
+    <div className="live-work">
+      <div className="worker-detail" style={{ margin: 0, border: 0, padding: 4 }}>
+        <div className="worker-status" style={{ padding: 0 }}>
+          <label htmlFor="ui-request">{base ? 'Revise ' + base.label : 'New interface'}</label>
+          <span role="status">{status || (drawing && 'Drawing')}</span>
+        </div>
+        <textarea
+          id="ui-request"
+          ref={field}
+          rows={3}
+          maxLength={2000}
+          value={draft}
+          disabled={drawing}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              submit();
+            }
+            if (event.key === 'Escape') setBase(null);
+          }}
+        />
+        {notice && (
+          <p className="worker-requests" role="alert">
+            {notice}
+          </p>
+        )}
+        <div className="work-actions">
+          {base && (
+            <button type="button" disabled={drawing} onClick={() => setBase(null)}>
+              Cancel
+            </button>
+          )}
+          <button
+            type="button"
+            className="save-goal"
+            disabled={drawing || !draft.trim()}
+            onClick={submit}
+          >
+            {base ? 'Revise' : 'Draw'}
+          </button>
+        </div>
+      </div>
+      {(proposal?.state === 'pending' || stalled) && (
+        <LiveItem
+          label={(stalled && work.problem) || 'Game build'}
+          state={stalled ? 'failed' : 'ready'}
+        >
+          {!stalled && (
+            <button type="button" disabled={busy} onClick={() => decide(false)}>
+              Decline
+            </button>
+          )}
+          <button type="button" className="save-goal" disabled={busy} onClick={() => decide(true)}>
+            {stalled ? 'Retry' : 'Build'}
+          </button>
+        </LiveItem>
+      )}
+      {work.reviews.map((item) => (
+        <LiveItem key={item.job} label={item.label} state="review">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => act(() => workflow({ action: 'cancel', job: item.job }))}
+          >
+            Discard
+          </button>
+          {item.path && (
+            <button type="button" disabled={busy || drawing} onClick={() => edit(item)}>
+              Revise
+            </button>
+          )}
+          <button
+            type="button"
+            className="save-goal"
+            disabled={busy}
+            onClick={() => act(() => approve(item))}
+          >
+            Approve
+          </button>
+        </LiveItem>
+      ))}
+      {work.units.toReversed().map((unit) => (
+        <LiveItem key={unit.id} label={unit.label} state={mounted.get(unit.id) || 'adding'}>
+          {mounted.get(unit.id) === 'failed' && (
+            <button type="button" onClick={() => units.retry(unit.id)}>
+              Retry
+            </button>
+          )}
+          {unit.path && (
+            <button type="button" disabled={busy || drawing} onClick={() => edit(unit)}>
+              Revise
+            </button>
+          )}
+          {work.undo === unit.job && (
+            <button type="button" disabled={busy} onClick={() => act(() => undo(work.revision))}>
+              Undo
+            </button>
+          )}
+        </LiveItem>
+      ))}
+    </div>
+  );
+}
+
+function Workflow({ units }) {
+  const [work, setWork] = useState(null);
+  const [activity, setActivity] = useState(null);
+  const latest = useRef(0);
+  async function refresh() {
+    const asked = ++latest.current;
+    const current = await live().catch(() => null);
+    if (current && asked === latest.current) setWork(current);
+    return !!current;
+  }
+  useEffect(() => {
+    let close;
+    let left = false;
+    refresh().then((available) => {
+      if (!available || left) return;
+      close = hud((state) => {
+        setActivity(state);
+        refresh();
+      });
+    });
+    return () => {
+      left = true;
+      close?.();
+    };
+  }, []);
+  return (
+    <section className="workflow" aria-label="Workflow">
+      <Workers activity={activity} />
+      {work && <LiveWork work={work} refresh={refresh} activity={activity} units={units} />}
+    </section>
   );
 }
 
@@ -457,7 +698,7 @@ function FirstGame({ composer }) {
 }
 
 // The build controller owns live rows, job details, sound and placement.
-function ProjectRail({ player, brief, children, freeze, localWorld, design, busy }) {
+function ProjectRail({ player, brief, children, freeze, localWorld, units, design, busy }) {
   const [frozen, setFrozen] = useState(false);
   const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
   const menu = useRef(null);
@@ -482,9 +723,7 @@ function ProjectRail({ player, brief, children, freeze, localWorld, design, busy
         </header>
         <div className="rail-scroll">
           {children}
-          <section className="workflow" aria-label="Workflow">
-            <Workers />
-          </section>
+          <Workflow units={units} />
           <section className="project">
             {brief && (
               <button
@@ -1640,7 +1879,7 @@ function Composer({
   );
 }
 
-function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
+function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) {
   const [identity, setIdentity] = useState(null);
   useImperativeHandle(player, () => setIdentity, []);
   const [card, setCard] = useState(saved);
@@ -1653,6 +1892,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
         brief={card?.brief}
         freeze={freeze}
         localWorld={localWorld}
+        units={units}
         busy={busy}
         design={() => composer.current.design()}
       >
@@ -1673,7 +1913,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld }) {
   );
 }
 
-function mount(root, beforeOpen, freeze, localWorld) {
+function mount(units, root, beforeOpen, freeze, localWorld) {
   const resume = location.hash.match(/^#interview=([a-f0-9]{32})$/);
   if (resume) history.replaceState(history.state, '', location.pathname + location.search);
   const editor = createRoot(root);
@@ -1687,6 +1927,7 @@ function mount(root, beforeOpen, freeze, localWorld) {
         beforeOpen={beforeOpen}
         freeze={freeze}
         localWorld={localWorld}
+        units={units}
       />,
     ),
   );
@@ -1708,5 +1949,13 @@ function mount(root, beforeOpen, freeze, localWorld) {
 }
 
 export function attach(api) {
-  return start(api, mount);
+  const units = mountUnits(api);
+  const editor = start(api, (...args) => mount(units, ...args));
+  return {
+    ...editor,
+    read(lines, host) {
+      units.read([...lines, ...host]);
+      return editor.read(lines, host);
+    },
+  };
 }
