@@ -117,18 +117,25 @@ A template image some GUI loaded before any character wore it isn't kept, and th
   What the new description no longer lists comes off; a body part stays until another replaces it (Approximation: Roblox puts the default part back).
 - `Humanoid:ApplyDescriptionReset(description)` takes off every Accessory, Shirt, Pants and ShirtGraphic first, whatever put it on (Confirmed: creator-docs).
 - `Humanoid:GetAppliedDescription()` returns a copy of the description last applied.
-- `HumanoidDescription:GetAccessories(includeRigidAccessories)` returns layered accessories from `AccessoryBlob` first (`IsLayered` true, with `AssetId`, `AccessoryType`, `Order` and `Puffiness`), then with a true boolean the rigid accessories listed in the eight accessory properties in slot order (`IsLayered` false, `Order` 0, `Puffiness` 0).
-  Implemented 2026-12-18 from creator-docs snapshot 2026-12-18T01:11:29Z; the field defaults and ordering are Inference.
+- `HumanoidDescription:GetAccessories(includeRigidAccessories)` returns, with a true boolean, the rigid accessories listed in the eight accessory properties in slot order (`IsLayered` false, no `Order` or `Puffiness`), then the layered accessories from `AccessoryBlob` (`IsLayered` true, with `AssetId`, `AccessoryType`, `Order` and `Puffiness`).
+  The order, the missing `Order` and a `Puffiness` of 1 for an entry set without one are measured; the missing `Puffiness` on rigid entries is Inference (Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/motion-play`, probe `description_accessories`).
+  The boolean is required in both methods: leaving it out raises `Argument 1 missing or nil` in `GetAccessories` and `Argument 2 missing or nil` in `SetAccessories` (Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/motion-play`, probe `description_accessories`).
 - `HumanoidDescription:SetAccessories(accessories, includeRigidAccessories)` replaces the layered blob with the entries that have an `Order`, and with a true boolean also replaces the rigid properties from entries without one, grouped by `AccessoryType` and deduplicated in input order; with false, rigid entries are ignored and existing rigid properties stay.
   A non-array or dictionary errors like `SetEquippedEmotes`, and a non-boolean second argument is `Unable to cast ... to bool`; malformed entries (missing or non-positive `AssetId`, unknown `AccessoryType`, non-table) are skipped (Inference). `AccessoryBlob` stores a JSON array of `AssetId`, `AccessoryType` (enum item name), `IsLayered`, `Order` and `Puffiness`, reading numeric or string types tolerantly; its exact Studio casing is unverified.
 - `AccessoryBlob` is not scriptable in the 0.744 reflection database, so game scripts reading or writing `description.AccessoryBlob` get `AccessoryBlob is not a valid member of HumanoidDescription "HumanoidDescription"`; the methods read and write the property internally.
 - An `AccessoryDescription` child of a `HumanoidDescription` is applied by `ApplyDescription` when its `Instance` references an `Accessory` (or an instance containing one): Rook clones it, sets its `AccessoryType` from the child description, corrects the child's `IsLayered` from whether the accessory holds a `WrapLayer`, and attaches it with `Humanoid:AddAccessory`'s weld.
-  Applying another description destroys what the previous applied description's children put on (Approximation: Roblox only changes what differs).
-- `AccessoryDescription:GetAppliedInstance()` returns that `Accessory` when called on the `AccessoryDescription` under the applied `HumanoidDescription` child of the `Humanoid`, and errors with `AccessoryDescription is not a child of an applied HumanoidDescription` otherwise or `No applied instance was found for this AccessoryDescription` when its instance is gone or was not created from `Instance` (messages are Inference).
+  Applying another description keeps an accessory whose child has the same `Instance` and `AccessoryType` and destroys the others; `ApplyDescriptionReset` puts them all on again.
+  The previous applied description leaves the Humanoid without being destroyed (measured, harness `out/relay-coverage/world-batches/motion-play`, probe `appearance_applied`).
+- `AccessoryDescription:GetAppliedInstance()` returns that `Accessory` when called on the `AccessoryDescription` under the applied `HumanoidDescription` child of the `Humanoid`, and errors otherwise.
+  Without a `HumanoidDescription` parent it raises `AccessoryDescription is not parented to a HumanoidDescription. Did you call ApplyDescription()?`, and when that description is not under a Humanoid `HumanoidDescription is not parented to a Humanoid. Did you call ApplyDescription()?` (measured, probe `appearance_applied`).
+  It raises `No applied instance was found for this AccessoryDescription` when its instance is gone or was not created from `Instance` (Inference).
   Implemented 2026-12-18; only the side that applied the description has the association, so a client that received a replicated applied description reports no applied instance. `AssetId` loading, `Position`/`Rotation`/`Scale` adjustment and `IsLayered`'s layered behavior are not implemented.
 - A `MakeupDescription` child of an applied `HumanoidDescription` is composed into one `Decal` under the character's `Head`, shared by all its `MakeupDescription` children.
   Rook creates that Decal by cloning the highest-`Order` layer's `Instance` Decal (ties by `AssetId`): a lower `Order` applies first and a higher one is on top, as documented, but Rook draws no pixel composition across layers.
-  With no `Instance` Decal and a positive `AssetId`, it makes a blank Decal named `Makeup`; with neither it creates nothing. `MakeupDescription:GetAppliedInstance()` returns that shared Decal through the same applied-description checks and error wording as `AccessoryDescription` (Implementation 2026-12-18; composition and `MakeupType` are Approximations, not compared with Studio; only R15 MeshPart heads are supported by Roblox while Rook accepts any `BasePart` Head, and only the applying side has the association).
+  With no `Instance` Decal and a positive `AssetId`, it makes a blank Decal named `Makeup`.
+  A layer with neither an `AssetId` nor a Decal with an image is left out of the applied description: Studio dropped layers whose Decals had no image (measured, probe `appearance_applied`; Inference for the missing image being the cause).
+  An image set through `Texture`, `TextureContent`, `ColorMap` or `ColorMapContent` counts, as a URL or as an object such as an `EditableImage` (Inference from Creator Hub's Decal page, which lists both forms).
+  A probe with a textured Decal and an `AssetId` on a MeshPart head would settle the cause. `MakeupDescription:GetAppliedInstance()` returns that shared Decal, and raises `MakeupDescription is not parented to a HumanoidDescription. Did you call ApplyDescription()?` or `MakeupDescription is not parented to a Humanoid. Did you call ApplyDescription()?` (measured; Implementation 2026-12-18; composition and `MakeupType` are Approximations, not compared with Studio; only R15 MeshPart heads are supported by Roblox while Rook accepts any `BasePart` Head, and only the applying side has the association).
 - The reflection database marks the eight rigid accessory properties and `AccessoryBlob` NotReplicated, so a server script's `SetAccessories` change is not sent to clients and a client's change stays on that client; existing `ApplyDescription` still replicates the Accessory instances it puts on.
   This matches the current propagation rules and is not compared with Studio.
 
@@ -142,11 +149,9 @@ and the 0.744.0.7441077 reflection database. `WrapLayer.Color`
 reflection class internally but unavailable to game scripts: reading or
 writing either raises `<name> is not a valid member of WrapLayer
 "<full name>"`. The fitting-map properties `NonUniformScaleContent`,
-`RotateUniformScaleContent` and `UniformScaleContent` documented by
-Creator Hub are absent from the 0.744 reflection class and raise the
-same `... is not a valid member of WrapLayer` error.
-No bindings were
-added; the denials hold on server and both clients.
+`RotateUniformScaleContent` and `UniformScaleContent` are newer than the 0.744 reflection class, so Rook adds them.
+A game script reads and writes them as Content, empty by default, and another type raises `Unable to assign property UniformScaleContent. Content expected, got string`.
+All five match Studio 0.751.0.7511598 Play on server and client, 2026-12-22 (harness `out/relay-coverage/member-rows`, probe `wrap_layer`).
 Layer deformation
 and the WrapLayer fitting-map pipeline remain unimplemented.
 
@@ -189,8 +194,8 @@ Implemented 2026-12-20 for BE-106 against Creator Hub snapshot 2026-12-18T21:25:
 - Description loads do not use or change the player's cached avatar.
   They make no `avatar` domain request even when no look is cached, and a later `LoadCharacter` or `LoadCharacterAsync` still uses the cached player avatar or refetches it after `ClearCachedAvatarAppearance`. `CanLoadCharacterAppearance` is not consulted for an explicit description.
 - Duplicate positive asset ids in the description's costume or body-part properties log a warning before spawning (Inference: Creator Hub only says duplicate costume assets or duplicate body parts log a warning; the wording and duplicate definition are local).
-- `UseAvatarSettings` and an `AvatarRules` child of the description are not applied, and `Player:LoadCharacterWithAvatarRulesAsync` remains unimplemented.
-  Creator Hub and the pinned reflection declare it (Security None, Yields, parameter type Variant), but Rook's existing avatar rules code covers only the `AvatarCollisionRules` subset and has no full experience Avatar Settings model; applying all documented rule categories is not grounded in current Rook behavior.
+- `UseAvatarSettings` and an `AvatarRules` child of the description are not applied.
+  `Player:LoadCharacterWithAvatarRulesAsync` is implemented separately, with the categories and limits in [players](players.md#avatar-rules-loading).
 - Regression tests are in `crates/rook-engine/src/tests/characters/looks.rs`: `load_character_with_humanoid_description_applies_look_and_repeats`, `load_character_with_humanoid_description_denies_clients_and_invalid_inputs`, `load_character_with_humanoid_description_preserves_avatar_cache` and `load_character_with_humanoid_description_matches_studio_fixture`.
   They cover server and two-client appearance changes (body colors, scales in the applied description, hat, shirt, pants and face assets, missing asset warning), retained cached avatar with one avatar request per player, repeated Async and deprecated loads with `CharacterRemoving`/`CharacterAdded`/`CharacterAppearanceLoaded` order on the server and target client, isolation of a second player's character and look, client denial and invalid arguments, denial of wrong receivers, and the Studio 0.751 trace fixture.
 
@@ -211,7 +216,7 @@ Rook's earlier wrong-`Part` message and client denial text differed from these c
 Limits: Studio 0.751 comparison covers only the `load.luau` fixture: missing argument, wrong `Part`, successful Async and deprecated server calls with a synthetic description carrying no worn assets, and client calls with missing, wrong and valid descriptions.
 Studio has not measured explicit `nil`, non-instance values, invalid `assetTypeVerification` enums, wrong receivers, description asset success or failure and warning wording, client replication of description-load events, or multi-client and hosted-asset behavior; those paths remain Rook local behavior or Inference.
 Asset results come only from the local content cache or configured offline content providers; no hosted services are used and a missing asset is never treated as loaded. `assetTypeVerification` is validated only.
-The description's `UseAvatarSettings`/`AvatarRules` child is ignored and `LoadCharacterWithAvatarRulesAsync` stays unimplemented.
+The description's `UseAvatarSettings`/`AvatarRules` child is ignored; `Player:LoadCharacterWithAvatarRulesAsync` takes the rules described in [players](players.md#avatar-rules-loading).
 The duplicate warning's exact wording and duplicate definition are Inference.
 Interaction with a `StarterCharacter` and auto-respawn after a description load are unmeasured; auto-respawn uses the player's cached avatar because description looks are not stored in the avatar cache.
 Multiple description loads in one server frame may coalesce client replication as existing `LoadCharacter` does; `CharacterRemoving`/`CharacterAdded` still fire on the server in order.

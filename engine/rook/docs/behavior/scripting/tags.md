@@ -26,13 +26,33 @@ Code: the `TagPresence` journal entry in `rook-dom`, `SignalKind::Tag` in
 Two reads of one signal compare equal, for these and for `ChildAdded`,
 `GetPropertyChangedSignal` and `GetAttributeChangedSignal`.
 
+## Collections
+
+Two Studio 0.751.0.7511598 Play sessions measured `CollectionService:CreateCollection` handles (harness `out/relay-coverage/world-batches`, probes `collection_lifecycle` in `paired` and `collection` in the `detail` set).
+
+- `typeof` reads `CollectionHandle`.
+- `GetCollections` answers at once after a tag or tree change.
+- `GetCount`, `ForEach`, `OnAdded` and `OnRemoved` follow later, on the deferred queue.
+- `OnAdded` runs before the instance counts, and `OnRemoved` after it stops counting.
+- `GetCount` and `ForEach` on a destroyed collection raise `Collection does not exist`.
+
+Rook counts 0 for a collection whose root was destroyed, which is unmeasured.
+
+`Instance:QueryDescendants("Part[")` raises `Expected identifier for a property name` (measured in the same `paired` set, probe `query_tags`).
+Rook gives that text for any `[` without a property name after it, and from `CreateCollection` too (Inference).
+Other selector errors read `Invalid selector: <reason>`, which is Rook's own text.
+
 ## Locked members
 
-What only the engine reaches (RobloxSecurity or NotAccessibleSecurity to
-read) isn't a member to a script, so a child of that name is found, and
+A property only the engine reaches (RobloxSecurity or NotAccessibleSecurity to
+read) that is also tagged Hidden or NotScriptable isn't a member to a script, so a child of that name is found, and
 with no child the error is `X is not a valid member of Folder "Holder"`.
 That covers `Tags`, `Attributes`, `HistoryId` and others a place's child
 might be named. A write fails the same way.
+
+Without either tag it is a member that nobody may use.
+Reading raises `The current thread cannot read 'X' (lacking capability RobloxEngine)` and writing raises `cannot write`, before the value's type is looked at.
+Measured for `AudioEmitter` and `AudioListener` `AngleAttenuation` and `DistanceAttenuation`, and `Decal` and `Texture` `TexturePackContent`, in Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/member-rows`, probes `audio_attenuation` and `decal_content`).
 
 RobloxScriptSecurity members are still members, and beat a child:
 
@@ -41,6 +61,4 @@ RobloxScriptSecurity members are still members, and beat a child:
 - Writing errors `cannot write`, naming the capability reading takes when
   it can't be read, whatever writing takes (`UniqueId`).
 
-`Instance.Capabilities` is a real property in Studio, of a datatype Rook
-doesn't have yet, so a child of that name is found in Rook and isn't in
-Studio.
+`Instance.Capabilities` is a property, so a child of that name is not found by indexing (see [Member access](member-access.md)).

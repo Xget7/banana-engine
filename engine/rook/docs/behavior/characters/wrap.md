@@ -11,6 +11,18 @@ Rook stores their inherited properties from the reflection database
 (`CageMeshContent`, `CageMeshId`, `CageOrigin`, `CageOriginWorld`,
 `ImportOrigin`, `ImportOriginWorld`, `HSRContent` and `HSRAssetId`;
 the HSR members stay inaccessible to scripts).
+Scripts can write `CageMeshContent`, `CageMeshId`, `CageOrigin` and `ImportOrigin`,
+`WrapTarget.Stiffness`, and WrapLayer's `BindOffset`, `ReferenceMeshContent`,
+`ReferenceMeshId`, `ReferenceOrigin` and `TargetShaping`.
+The Creator Hub gives these no write security, and its WrapLayer sample
+script sets `TargetShaping`; the pinned database still asks for Plugin.
+`crates/rook-reflection/src/supplement.rs` lists them until the pinned API
+data is updated.
+`ShrinkFactor` stays Plugin in both.
+`CageOriginWorld`, `ImportOriginWorld` and `ReferenceOriginWorld` stay
+read-only, because the database tags them ReadOnly and the Creator Hub's
+access field leaves that tag out for other properties too.
+No Studio capture covers any of these writes.
 `WrapTarget.Color` and `WrapTarget.DebugMode` are not in the 0.744
 database, so scripts see them as invalid members, as the Creator Hub
 documents them.

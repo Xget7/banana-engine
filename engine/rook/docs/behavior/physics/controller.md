@@ -37,6 +37,7 @@ Documented members implemented:
 - `Controller.ButtonChanged(button)` fires on a Controller that has bound
   `button` whenever its held state changes, passing the `Enum.Button`
   item.
+  Controllers that share a button hear it in the order they bound it, and binding it again with another caption keeps the place (Inference).
 
 Input mapping (Inference from the documented defaults and example):
 `Space` and gamepad `ButtonA` hold `Jump`; `Backspace` and gamepad

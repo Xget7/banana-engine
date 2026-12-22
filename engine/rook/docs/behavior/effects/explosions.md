@@ -1,6 +1,7 @@
 # Explosions
 
 Checked against Studio 0.742 on 2026-10-19.
+Spin decay measured in Studio 0.751 on 2026-12-21.
 
 [M7](../../roadmap/m7-lights-and-effects.md) step 5. Measured in a play
 session on a baseplate, by the Method below. The corpus summary counts
@@ -57,6 +58,17 @@ modern R15 character's AnimationConstraints don't break either.
 - It also spins the part about that line by `impulse × |Size| / 4`
   (1-stud cube: ω 3.04 rad/s at pressure 5,000; 1 × 1 × 10 lengthwise and
   across: angular momentum 70.4 both ways).
+  Angular speed decays to 95%
+  per second while linear velocity does not (Measured in Studio 0.751 on
+  2026-12-21: free boxes across X, Y and Z, sizes 2, 3 and 4 and speeds
+  0.5, 3 and 8 rad/s retained 0.94876 to 0.95001 per second on server and
+  client in both repeats; horizontal linear velocity stayed 5, anchored
+  parts stayed put).
+  For the 1-stud cube at pressure 5,000, impulse 0.8224
+  gives angular impulse 0.3561 and inertia 0.7 × (1² + 1²) / 12 = 0.1167,
+  so initial ω is 3.052 rad/s; `0.95^(1/12)` over the Method's 5 Heartbeats
+  gives 3.039, rounding to the 3.04 measured in Studio 0.742, and
+  `0.95^0.1` over 0.1 s gives 3.0367 (3.037 at three decimals).
 - Anchored parts don't move; the push comes after the joints break, so a
   welded pair inside the joint radius flies apart.
 
@@ -104,7 +116,14 @@ The server's blast is `rook_physics::Physics::blast` and `push`
 (`crates/rook-physics/src/explosion.rs`); the engine notices new
 Explosions at the end of a frame and sets them off in the next step
 (`crates/rook-engine/src/bridges/explosions.rs`), firing `Hit` before
-breaking the joints and pushing. The look is five bursts on the particle emitters
+breaking the joints and pushing.
+Dynamic local bodies get Rapier angular
+damping `-ln(0.95)` (`crates/rook-physics/src/assembly/bodies.rs`), so the
+1-stud cube's spin after the test's 0.1 s wait is 3.037 rad/s.
+The blast
+test asserts that three-decimal value and the other measured lines.
+The
+look is five bursts on the particle emitters
 (`crates/rook-scene/src/effects/explosion.rs`, Approximations fitted
 to the stages above):
 
@@ -134,6 +153,10 @@ redder than Studio's brown, and Studio's 1 s cloud is redder underneath.
    the client's velocities a few frames late), separate explosions 200
    studs apart, velocities read 5 Heartbeats later. Joints: pairs on a
    3-stud circle, each kind once.
+   The 3.04 spin in that run is from Studio
+   0.742; the 95% decay was measured separately in Studio 0.751, so the
+   3.037 expectation combines the 0.742 blast and the 0.751 decay law
+   without a fresh Studio run of the explosion scene.
 2. Terrain: `FillBlock` Grass, an explosion at its surface, `ReadVoxels`
    across the crater.
 3. Look: an Explosion made by the client with `TimeScale` 0, stepped by

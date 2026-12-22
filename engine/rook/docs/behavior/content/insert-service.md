@@ -26,7 +26,8 @@ A non-instance argument is `Unable to cast value to Object`, and a missing one `
 `CreateMeshPartAsync(meshId, collisionFidelity, renderFidelity)` creates a parentless `MeshPart` and sets its `MeshContent`,
 `CollisionFidelity` and `RenderFidelity`.
 `meshId` may be `Content` (from `Content.fromObject`, `Content.fromAssetId`, `Content.fromUri`) or a content string.
-Content naming a live `EditableMesh`, directly or as a DataModel opaque snapshot, is copied in.
+Content naming a live `EditableMesh`, directly or as a DataModel opaque snapshot, is copied in, and the part takes its size and collision as
+[AssetService's method](asset-service.md) does.
 Content naming an `EditableImage`, an opaque id this DataModel doesn't hold, or empty content raises an error, as does a string that
 is not a content id.
 An asset id is stored as given; Rook does not fetch the mesh during the call, so a missing asset is not detected here and draws

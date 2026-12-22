@@ -130,9 +130,8 @@ triangle's geometric normal.
   depth, checks the projection box, rejects points occluded by a closer
   front-facing triangle along the projector ray, samples `BrushConfig.Decal`
   bilinearly and composites it.
-  `BrushConfig` requires `Decal` as a live `EditableImage`; `ColorBlendType`
-  defaults to `ImageCombineType.AlphaBlend`, `AlphaBlendType` to
-  `ImageAlphaType.Default`, `FadeAngle` to `90` and `BlendIntensity` to `1`.
+  `BrushConfig` requires `Decal` as a live `EditableImage`, `FadeAngle`,
+  `AlphaBlendType`, `ColorBlendType` and `BlendIntensity`.
   `BlendIntensity` must be finite in `0..=1` and scales the source alpha;
   `0` leaves the image unchanged.
   Each destination texel is composited at most once per call so a quad's
@@ -144,10 +143,23 @@ triangle's geometric normal.
   `sourceTexture` bilinearly.
   When several front-facing surfaces project
   to one pixel, the closest to the projector plane wins.
-  `brushConfig` accepts `ColorBlendType` (default `AlphaBlend`),
-  `AlphaBlendType` (default `Default`) and `FadeAngle` (default `180`);
+  `brushConfig` requires `AlphaBlendType`, `ColorBlendType` and `FadeAngle`;
   a missing, non-table or invalid value raises an error before any pixel
   changes.
+- A missing brush field raises
+  `EditableImage::DrawImageProjected Param BrushConfig, is missing <field>`
+  or, for `SampleImageProjected`,
+  `EditableImage::DrawImageProjected Param SampleImageProjectedBrushConfig, is missing <field>`,
+  and draws nothing.
+  Two Studio 0.751.0.7511598 Play sessions raised the first for a config
+  holding only `Decal`, naming `FadeAngle`, and the second for an empty
+  config, naming `AlphaBlendType` (harness
+  `out/relay-coverage/world-batches/render-play`, probe
+  `editable_image_projected`).
+  That measures only that `FadeAngle` comes before the three other drawing
+  fields and that `AlphaBlendType` comes first when sampling.
+  The rest of the order, and that every listed field is required, is
+  Inference.
 - `FadeAngle` in degrees starts fading where the normal angle exceeds
   `FadeAngle` and reaches zero at `90` degrees linearly; values of `90` or
   more keep facing surfaces opaque (a hard edge), and `180` disables the
@@ -417,5 +429,12 @@ A positive 90-degree rotation at (4, 0) put red at
 The harness stores the traces in
 `out/relay-coverage/world-batches/image-recheck`.
 These observations cover pixel buffer readback.
-Fractional pivots,
-non-right-angle rotations and browser rendering need separate tests.
+Browser rendering needs a separate test.
+
+## Transformed image rounding, 2026-12-22
+
+Two server and client Play runs on Studio 0.751.0.7511598 drew the same source with fractional pivots, positions and scales and at angles of 30, 45, 135 and -17.5 degrees, in both sampling modes.
+All 183 rows match, byte for byte, with the traces in `out/relay-coverage/image-fractional`.
+The bytes at rounding ties fix the order of the arithmetic, all in 32-bit floats: the scale, rotation and pivot make one 2 by 3 matrix, its inverse is the adjugate times the reciprocal of the determinant, and each pixel center is multiplied by that inverse.
+Undoing the position, rotation, scale and pivot one after the other gives the same picture but rounds five rows differently.
+Inference: that the same order holds for sizes, angles and scales outside those cases.

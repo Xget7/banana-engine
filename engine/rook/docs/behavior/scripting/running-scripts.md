@@ -1,11 +1,11 @@
 # Running scripts
 
-Checked against Studio 0.747 on 2026-11-11.
+Checked against Studio 0.747 on 2026-11-11 and 0.751.0.7511598 on 2026-12-22.
 
 A Script or LocalScript runs while it's enabled and somewhere it runs
 (`rook_lua::api::scripts::runs_here`).
 
-- It starts at the end of the frame it gets there enabled.
+- It starts inside the assignment that puts it there or enables it, see [When a script starts](#when-a-script-starts).
 - It stops the moment it, or an ancestor, is destroyed, parented to nil
   or moved somewhere scripts don't run, such as ServerStorage, and the
   moment it's disabled. Its threads, delayed calls and connections never
@@ -14,8 +14,8 @@ A Script or LocalScript runs while it's enabled and somewhere it runs
   carries on until it yields.
 - Moving between two places it runs, such as ServerScriptService to
   Workspace, keeps it running as it was.
-- Put back where it runs, even in the same frame, it starts afresh at the
-  end of the frame, like a script disabled and enabled again.
+- Put back where it runs, even in the same frame, it starts afresh, like a
+  script disabled and enabled again.
 
 Loading screens rely on this: their spinners connect to `RenderStepped`
 and index `script.Parent`, then the screen destroys itself, sometimes from
@@ -25,3 +25,27 @@ Measured with Scripts on the server, each counting a BindableEvent,
 `Heartbeat` and a loop, and a LocalScript in a ScreenGui in `PlayerGui`
 counting `RenderStepped`; every count stopped at the removal, and an event
 fired just before it was never heard.
+
+## When a script starts
+
+Two Play sessions per side on Studio 0.751.0.7511598 (2026-12-22, Join13, immediate signals) gave the same order on server and client.
+The harness holds them in `out/relay-coverage/script-start`.
+
+- The script runs up to its first yield before the assignment returns, whichever frame signal, `task` thread or deferred call makes the assignment.
+- A move fires `DescendantAdded` from the nearest ancestor up, then `ChildAdded`, then each `AncestryChanged` from the deepest instance up.
+  A script starts right after its own `AncestryChanged`, and `Changed` for `Parent` follows.
+- Enabling a script starts it before `Changed` fires.
+  `Changed` fires twice for the one assignment.
+- A script the move chose starts once, even if a `ChildAdded` handler moves or destroys it first.
+- Work a stopped script deferred never runs, even when the function belongs to another script.
+
+Inferences without a capture:
+
+- The two `Changed` are for `Enabled` and then `Disabled`.
+- With deferred signals the start waits its turn in the deferred queue.
+- Scripts start at most 10 deep inside one another.
+  A deeper one starts with the frame's `task` threads, so a script that clones itself without end takes frames instead of the stack.
+- A Tool's script that runs in the Backpack stops when `EquipTool` moves the Tool into a character that is not in `Workspace` yet, as in a `CharacterAdded` handler, and starts afresh when the character enters.
+  It hears no `Equipped` for that move.
+
+The engine tests `scripts_start_among_the_signals` and `a_new_script_reads_its_first_message_when_studio_does` replay the probes.

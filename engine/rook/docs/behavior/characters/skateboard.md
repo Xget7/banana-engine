@@ -1,7 +1,10 @@
 # Skateboard platform
 
 Implemented 2026-12-19 from Creator Hub snapshot
-2026-12-18T21:25:37Z; not compared in Studio (untested).
+2026-12-18T21:25:37Z.
+An anchored platform was compared with Studio 0.751.0.7511598 Play
+(harness `out/relay-coverage/world-batches/motion-play`, probe
+`skateboard_impulse`); an unanchored one was not.
 The class is
 deprecated in Creator Hub; Rook inherits `Part` and keeps its other
 registered members (`Controller`, `ControllingHumanoid`, `Steer`,
@@ -18,6 +21,10 @@ signals; `MoveState` is unavailable in the 0.744 reflection database).
   It is a direct velocity addition,
   not mass scaled like `BasePart:ApplyImpulse` (Inference from the
   documented sentence and observed Velocity setter).
+- An anchored platform keeps its velocity: the call returns without
+  changing it (measured on the server and the client).
+  A probe that calls it on an unanchored platform would settle the added
+  amount.
 - It works from server and client scripts (Security None, Capabilities
   Basic).
   A client's write stays on that client; a server's change

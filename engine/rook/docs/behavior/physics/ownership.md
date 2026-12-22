@@ -89,6 +89,7 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
   every question about ownership, so a script sees the reset at once. A
   player that leaves loses what it owned (Inference: nothing is left to
   simulate it).
+  A destroyed part drops out of its setting, and the rest of the mechanism keeps it, as after a destroyed constraint (Inference).
 - Automatic ownership is the character rule alone: a player's client owns
   its character's assembly, and the server everything else. Roblox's
   handing of loose parts to nearby players is still to come (M10 step 3),

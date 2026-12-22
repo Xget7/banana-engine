@@ -251,15 +251,13 @@ no Position property of its own). `UIDragDetector:GetReferenceRotation()` return
 that same reference element's `Rotation` as a number (0 when absent).
 `UIDragDetector:SetDragStyleFunction(function)` stores the scriptable drag
 function, rejecting a missing or non-function argument with the standard
-`Argument 1 missing or nil` or `invalid argument #1 to 'SetDragStyleFunction'
-(function expected, got <type>)` errors. `UIDragDetector:AddConstraintFunction(priority, function)`
+`Argument 1 missing or nil` or `Unable to cast <kind> to Function` errors.
+A thread counts as nil and removes the function (measured only as accepted). `UIDragDetector:AddConstraintFunction(priority, function)`
 stores the function with the integer priority and returns an
 `RBXScriptConnection` whose `Connected` and `Disconnect()` work like other
 signal connections (disconnecting removes the constraint, and destroying the
 detector disconnects it); a missing or wrong priority/function reports
-`Argument 1 missing or nil`, `invalid argument #1 to 'AddConstraintFunction'
-(number expected, got <type>)`, `Argument 2 missing or nil` or `invalid
-argument #2 to 'AddConstraintFunction' (function expected, got <type>)`.
+`Argument 1 missing or nil`, `Unable to cast <kind> to int`, `Argument 2 missing or nil` or `Unable to cast <kind> to Function`.
 Calling any of them on another class is `<name> is not a valid member of Frame
 "Frame"` and a dotted call is `Expected ':' not '.' calling member function
 <name>`.

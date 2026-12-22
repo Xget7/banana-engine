@@ -31,6 +31,7 @@ TextChatService and TextChannel members that read the world in
   TextChatService), a `TextChannels` folder holds `RBXGeneral` and
   `RBXSystem`, and each joining player gets a TextSource in both, named
   after them, with their `UserId` and `CanSend`.
+  A player who leaves takes their TextSources with them (Inference).
 - Translating needs Roblox's servers, so each client's
   `ChatTranslationEnabled` is off and the chat window's translation tip
   counts as seen.
@@ -114,6 +115,35 @@ Code: `rook-engine`'s `chat/legacy.rs`.
 - Messages aren't filtered: a local server has no one to filter for.
 - The speaker's name reaches Roblox's chat window only through
   `PrefixText` (Inference: the window draws it before the text, colored).
+
+- `TextChatMessage.Timestamp` is the UTC time the message was sent, a DateTime a script may read and write (Creator Hub).
+  Writing it fires no `Changed` in Rook, and any other type raises `Unable to assign property Timestamp. DateTime expected, got <type>` (Inference).
+  The harness probe `studio-queue-3/newer-members/chat_timestamp` asks Studio.
+
+## Commands
+
+Written from the Creator Hub page of `TextChatCommand`, without a Studio check.
+
+- An enabled TextChatCommand anywhere under TextChatService is tried on each message sent with `SendAsync`.
+  Under a TextChannel it answers only that channel.
+- `MatchMode` says how the message must hold `PrimaryAlias` or `SecondaryAlias`, ignoring case.
+  `StartsWith` needs the alias first, with a space or nothing after it.
+  `Exact` needs the message to be the alias.
+  `WholeWord` needs the alias as a word of its own, with a space or nothing before it and a space, punctuation or nothing after it.
+  `Exact` and `WholeWord` ignore an alias shorter than two characters.
+- `Triggered` fires on the sender's client and on the server.
+- With `DeliverMessage` false, its default, `Triggered` gets the whole message, and no client receives it.
+  With `DeliverMessage` true, it gets the alias that matched, and the message is delivered.
+- When one message matches commands of both kinds, only those that keep the message fire.
+
+Inference:
+
+- The returned TextChatMessage of a kept message stays `Sending`, and `SendingMessage` and `OnIncomingMessage` do not run for it.
+- The server fires `Player.Chatted` before it looks for commands, kept messages included.
+- Each side looks for its own commands, so a message kept only by a command the client made still reaches the server and is delivered.
+- A sender whose TextSource cannot send triggers nothing.
+
+In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the defaults and the modes, and `chat_send` sends eight messages past commands the client made.
 
 ## TextChatService methods
 

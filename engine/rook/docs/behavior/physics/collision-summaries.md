@@ -54,5 +54,5 @@ Delivery runs on a task loop after the physics step and invokes each active call
 - `RelativeVelocity` uses pre-substep velocities at the post-substep contact point, not a second narrow-phase pass before the solver.
 - Area is the projected convex hull of contact points, an estimate rather than Studio's exact patch area; points fewer than three report 0.
 - Terrain water is a sensor and produces no summaries.
-- Callback delivery happens at task resumption after `Heartbeat` in the frame order, not inside the simulation stage.
+- Callback delivery happens at task resumption, after `PostSimulation` and before `Heartbeat` in the frame order, not inside the simulation stage.
 - Contact recording is local to the DataModel's physics world; no replication of summaries exists or is emulated.

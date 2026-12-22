@@ -20,37 +20,32 @@ Control points are runtime state per DataModel in
 
 `GetMaxControlPoints()` returns 100. `GetControlPoints()` returns an
 array of `Path2DControlPoint` copies in order; `GetControlPoint(index)`
-returns the 1-based point and raises `Control point index out of range`
-when `index` is below 1 or past the end.
+returns the 1-based point and raises `Path2D:GetControlPoint() at index 9
+access out of bounds` when `index` is below 1 or past the end (measured).
 A fractional index rounds to the nearest integer before the bounds check
 (`GetControlPoint(0.5)` returns point 1), measured in Studio on
 2026-12-20; Rook applies the same conversion to Insert, Update and Remove
 (Inference). `SetControlPoints(array)`
 replaces all points (an empty array clears them); a non-table argument
-is `invalid argument #1 to 'SetControlPoints' (table expected, got
-<type>)`, and an entry that is not a `Path2DControlPoint` raises
-`Unable to cast <type> to Path2DControlPoint` without changing the
+is `Unable to cast <kind> to Array`, and an entry that is not a `Path2DControlPoint` raises
+`Variant cast failed` (measured on 2026-12-22) without changing the
 existing points. `InsertControlPoint(index, point)` inserts at 1-based
 `index` (1 through count + 1), `UpdateControlPoint(index, point)`
 replaces an existing point, and `RemoveControlPoint(index)` removes one;
 a non-`Path2DControlPoint` point is the standard
-`invalid argument #2 to '<name>' (Path2DControlPoint expected, got
-<type>)`.
+`Unable to cast <kind> to Path2DControlPoint`.
 
 Each successful mutation fires `ControlPointChanged()` once.
 A warning
 (non-fatal, logged to output as a warning and leaving the points and
-event count unchanged) is emitted for an out-of-bounds Insert/Update/
-Remove index, for inserting or setting beyond 100 points:
+event count unchanged) is emitted for an out-of-bounds Insert index, and for
+inserting or setting beyond 100 points (Inference):
 `Path2D:<method> index out of bounds` / `... index out of range` /
 `Path2D:SetControlPoints cannot have more than 100 control points`.
 Creator-docs conflict between 50 in the mutator prose and the explicit
 100 hard limit in `GetMaxControlPoints`; Rook follows the 100 limit
-(Inference). `SelectedControlPointData` is absent from the pinned
-0.744 reflection database (its `Path2DControlPoint` value type has no
-stored property entry) and creator-docs mark it RobloxScriptSecurity;
-game scripts keep `SelectedControlPointData is not a valid member of
-Path2D "Path2D"`.
+(Inference).
+Reading or writing `SelectedControlPointData` raises `The current thread cannot read 'SelectedControlPointData' (lacking capability RobloxScript)` or `cannot write`, from the security the API dump and creator-docs declare (Inference, see [Member access](../scripting/member-access.md)).
 Calling methods on another class gives
 `<name> is not a valid member of Frame "Frame"`, and a dotted call gives
 `Expected ':' not '.' calling member function <name>`.
@@ -75,8 +70,9 @@ guide describes: `P1 = P0 + first.RightTangent`,
 `Closed` adds a final section from the last
 point back to the first only when there are at least 3 points; with 2
 points it changes nothing. `GetPositionOnCurve`, `GetPositionOnCurveArcLength`,
-`GetTangentOnCurve` and `GetTangentOnCurveArcLength` raise `Path2D must
-have at least 2 control points` when fewer exist.
+`GetTangentOnCurve` and `GetTangentOnCurveArcLength` raise
+`Path2D:GetPositionOnCurve() attempting to query with zero segments`, each with
+its own name, when fewer than 2 points exist (measured for the first three).
 Once a section exists, every curve query also requires an ancestor
 `GuiObject` or collector and raises `Attempting to use Path2D with
 invalid parent` otherwise (measured for position queries; applied to
@@ -104,15 +100,13 @@ integration in double precision: a section's speed is integrated until
 the 8-point rule on an interval agrees with the sum of its two halves
 (relative 1e-9, absolute near zero), splitting at most 12 times deep.
 A straight section has constant speed, so it stays exact.
-Arc-length queries map the target distance by bisecting the partial
-length of the section.
+Arc-length queries follow the [stepped rule below](#arc-length-steps-and-bounds-on-2026-12-22).
 Tangents return the derivative with respect to
 the whole path parameter `t` in pixel space (multiplied by the section
 count), not a unit vector (Inference); arc-length tangents evaluate
 that derivative at the mapped parameter. `GetBoundingRect()` returns
-the exact cubic extrema (endpoints plus derivative roots) expanded by
-half of `Thickness` on each side, or a zero Rect with no control points;
-one point gives its point expanded.
+the exact cubic extrema (endpoints plus derivative roots) in the window's
+pixels, as [measured below](#arc-length-steps-and-bounds-on-2026-12-22).
 
 Code: `rook-lua`'s `api/methods/gui/path2d.rs` (`Paths`, methods and
 curve math), wired in `api/methods/gui.rs`, `runtime/world.rs`
@@ -361,3 +355,33 @@ on the depth cap rather than a formal error bound.
 Stroke rendering,
 serialized control points, play contexts and tangent or bounds conventions
 outside the captures remain unverified.
+
+## Arc length steps and bounds on 2026-12-22
+
+The `path2d_curve` probe (harness
+`out/relay-coverage/world-batches/ui-runtime-play`, Studio 0.751.0.7511598
+Play) sampled a two-handle cubic in a 400x200 Frame at the screen's corner.
+
+- `RemoveControlPoint` and `UpdateControlPoint` with an index out of bounds
+  raise `Path2D:<name>() at index 99 access out of bounds` (measured).
+- Studio's arc-length samples fit 32 classic Runge-Kutta steps of du/ds =
+  1/speed from the section's start.
+  They fall short of the end where the speed drops: at t = 1 the parameter is
+  0.9952, so the tangent is (-50.036, 5.407) rather than (-60, 0) (measured).
+- Rook's tangents are within 0.002 of Studio's there, which shows in the
+  third decimal of the samples at 0.75 and 1.
+- A straight section maps distance exactly, as the cycle 10 captures need.
+- With several sections, the steps start at the one that holds the distance
+  (Inference).
+- Where the steps overrun the section or hit a standstill, as near a cusp,
+  Rook inverts the exact length instead (Inference).
+  To settle both, sample arc lengths on a near-cusp quadratic and on a
+  three-point path with handles.
+- `GetBoundingRect` is in the window's pixels, 58 below the Frame's own
+  coordinates under a ScreenGui, and 1 larger on every side at Thickness 1
+  (measured).
+  Adding the container's `AbsolutePosition`, and growing by the whole
+  Thickness at other values, are Inference.
+  To settle them, read the bounds at Thickness 4 in a Frame at (100, 50).
+- With no points `GetBoundingRect` runs from the lowest to the highest
+  single-precision number (measured).

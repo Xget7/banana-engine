@@ -89,18 +89,17 @@ them to Luau.
 ## Player view
 
 `PlayerViewService:GetDeviceCameraCFrame(player?)` is implemented
-2026-12-19 from Creator Hub snapshot 2026-12-18T21:25:37Z and has not
-been compared in Studio (untested).
+2026-12-19 from Creator Hub snapshot 2026-12-18T21:25:37Z and compared
+with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/member-rows-2`,
+probe `player_view`).
 Roblox documents a world-space
 CFrame from the mobile device camera looking at the player's character,
 or `CFrame.identity` when no camera information is available or the
 camera is off.
-Rook has no mobile device camera feed, so every valid
-call (no argument, `nil`, a Player or a destroyed Player) returns
-`CFrame.identity` on server and client.
-A non-`Player` Instance is
-refused with `invalid argument #1 ... (Player expected, got Instance)`;
-a non-Instance value raises `Unable to cast value to Object`.
+Rook has no mobile device camera feed, so a client asking about any Player
+gets `CFrame.identity`.
+A value that is not an Instance raises `Unable to cast value to Object` on both sides.
+After that a server raises `GetDeviceCameraCFrame must be called from the client`, and a client given nothing, nil or an Instance that is not a Player raises `No player specified` (all measured).
 
 ## Player lifecycle
 
@@ -155,14 +154,12 @@ earlier foci.
 On a client DataModel both methods validate their argument
 and then have no effect, matching Creator Hub's server-only note; no
 player's client receives the server's focus list.
-With streaming
-disabled both methods are valid no-ops on the server.
+With `Workspace.StreamingEnabled` false both methods raise, on the server and on a client, `Workspace.StreamingEnabled is false, cannot AddReplicationFocus` or the same text ending in `RemoveReplicationFocus` (measured in Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/paired`, probe `focus`).
 
-Arguments are checked before the client no-op: a missing or `nil` part
-raises `Argument 1 missing or nil`, a non-Instance value raises
-`Unable to cast value to Object`, and an Instance that is not a
-`BasePart` raises `Argument 1 is invalid: expected 'BasePart' instance
-type` (Inference, matching the measured typed-Instance error wording).
+Arguments are checked before the streaming setting and the client no-op.
+A `nil` part or an Instance that is not a `BasePart` raises `Invalid replication focus` (measured with streaming off, same probe).
+A missing part raises `Argument 1 missing or nil` and a non-Instance value raises `Unable to cast value to Object`.
+Inference: the argument texts are the same with streaming on.
 A destroyed receiver or part is ignored rather than stored; an unparented
 live `BasePart` is accepted because only destruction is checked
 (Inference).
@@ -176,6 +173,128 @@ list is offline bookkeeping only. `RequestStreamAroundAsync`,
 `Player.ReplicationFocus` semantics and streaming radii are outside this
 slice and still have no streaming behavior in Rook.
 
+## Camera state
+
+Implemented 2026-12-21 for BE-106 against Creator Hub snapshot
+2026-12-18T21:25:37Z (`Player.md` SHA-256
+`96dbb5e6a2ec1974ed3402497f37743dcea2f931d24c7dbd5a72eedace40296e`,
+lines 1951-1998) and pinned reflection 0.744.0.7441077, where
+`Player:GetCameraState()` returns a Dictionary, has Security None,
+Capabilities Players, Thread Safety Safe and Simulation Access true.
+Creator Hub documents `CFrame`, `FieldOfView` and `ViewportSize` fields,
+requires Server Authority, limits client calls to `Players.LocalPlayer`
+and says the server reads a Player's replicated camera state.
+
+Rook checks the internal `Workspace.AuthorityMode` property for `Server`
+before doing anything else; otherwise it raises
+`GetCameraState requires Server Authority to be enabled` (Inference: the
+exact Studio error for an Automatic-mode place is unmeasured).
+The pinned
+0.744 reflection marks `Workspace.AuthorityMode` RobloxScriptSecurity and
+not scriptable, while the Creator Hub snapshot documents it ReadWrite
+Security None; Rook's default is `Automatic` (`Enum.AuthorityMode` 1).
+Rook does not implement Server Authority prediction or camera state
+replication.
+
+On a client, the method only accepts the local Player; another Player
+raises `GetCameraState can only be called on the local player from the
+client` (Inference).
+A valid call returns a fresh table with the current
+camera's `CFrame`, clamped `FieldOfView` and `ViewportSize` (using the
+same property views as `Camera`; a missing or destroyed
+`Workspace.CurrentCamera` raises `Workspace.CurrentCamera is not
+available`).
+Changing the result does not affect later calls, and later
+camera changes are read on the next call.
+
+On a server the method raises `Player:GetCameraState() is not available
+on the server because Rook does not replicate client camera state`; it
+never invents an identity CFrame or zero fields.
+The method has no
+stored per-player state to clean up on leave or rejoin; a reconnected
+client reads its own current camera.
+Client camera state, LocalPlayer
+restriction, two-client isolation, leave and rejoin are covered by
+`rook-engine` test `get_camera_state_returns_local_camera_on_clients_and_denies_server_and_other_players`
+and `rook-lua` tests `player_get_camera_state_returns_local_camera_state_and_denies_other_players`
+and `player_get_camera_state_requires_server_authority_and_reports_server_and_camera_gaps`.
+
+Limits: server-side replicated camera state, Server Authority mode
+behavior, exact Studio LocalPlayer error wording and real client
+input-stream synchronization remain unimplemented or unmeasured.
+The
+Automatic-mode denial text `GetCameraState requires Server Authority to
+be enabled` matches the coordinator's Studio 0.751.0.7511598 captures in
+the harness `world-batches/night1/authority` and `camera-rebuilt`
+batches (both sides returned `Enum.AuthorityMode.Automatic` and the same
+denial).
+A safe paired probe for remaining cases is prepared at
+`out/relay-coverage/world-batches/night1/player/cases/{server,client}/probes/check.luau`
+in the harness repository.
+
+## Avatar rules loading
+
+`Player:LoadCharacterWithAvatarRulesAsync(avatarRules)` is implemented
+2026-12-21 for BE-106 against Creator Hub snapshot 2026-12-18T21:25:37Z
+(`Player.md` SHA-256
+`96dbb5e6a2ec1974ed3402497f37743dcea2f931d24c7dbd5a72eedace40296e`,
+lines 2629-2664; `AvatarRules.md` and category pages) and pinned reflection
+0.744.0.7441077, where the function takes one Variant parameter, returns
+null, has Yields, Security None and Capabilities AvatarAppearance/Players.
+
+The method validates its argument before client authorization.
+Missing
+or nil raises `Argument 1 missing or nil`; a non-table non-Instance value
+raises `Invalid AvatarRules tree`; an Instance that is not an
+`AvatarRules` raises `Argument 1 is invalid: expected 'AvatarRules'
+instance type`. Tables and `AvatarRules` instances must contain at least
+one category object and at most one of each category, no unknown
+children, no children inside category objects, and valid property names
+and enum values.
+A client call with a valid tree raises
+`LoadCharacter can only be called by the backend server` (Inference,
+matching the measured `LoadCharacter` prefix).
+Validation leaves the
+current character and avatar cache untouched.
+
+Rook applies `AvatarBodyRules.AvatarType` (`R6`, `R15`, `PlayerChoice`), `AvatarCollisionRules`, `AvatarAccessoryRules` and `AvatarClothingRules`.
+An omitted `AvatarBodyRules` uses the experience's `StarterPlayer.GameSettingsAvatar`; an empty one, or one without `AvatarType`, uses the documented default `R15`.
+The rules apply only to that one spawn: `LoadCharacterAsync` and automatic respawn use the experience avatar type and no rules.
+Rules are not applied when `StarterPlayer.LoadCharacterAppearance` or `Player.CanLoadCharacterAppearance` is false, or when the place has a `StarterCharacter`; the spawn still follows the normal load lifecycle and avatar cache.
+With an `avatar` web endpoint and no cached look, the load waits for the avatar answer and then applies the rules; the cached avatar is reused as for `LoadCharacterAsync`.
+
+`Humanoid:ApplyAvatarRulesAsync(avatarRules?)` takes the same tree and applies it to the character as it is.
+It ignores `AvatarType`, and calling it with nil applies the default rules.
+It yields only when an override names an asset that has to be loaded.
+
+### Asset overrides
+
+An override of `-1` keeps the player's item, `0` removes it and a positive id replaces it.
+The class reference gives `-1` as the default of all 26 override properties, while the pinned 0.744 database holds `0` for them.
+Neither loading nor saving keeps these properties, so Rook reads the pinned value as a missing one and returns `-1` (`rook-reflection/src/supplement.rs`).
+An R6 character takes only the classic shirt, pants and T-shirt overrides.
+`ClassicPantsOverride`, `ClassicShirtOverride`, `ClassicTShirtOverride`, `LeftShoeAccessoryOverride` and `RightShoeAccessoryOverride` are aliases of the names in the pinned database.
+An error about one of them uses the current name, whichever name the script gave.
+
+### Accessory rules
+
+`EnableSound`, `EnableVFX` and `EnableEmissives` act on what the character wears when the rules are applied, so an accessory added later keeps its effects.
+`AccessoryMode.CustomLimit` measures each rigid accessory against a box around the body, and `LimitMethod` removes it or shrinks its Handle.
+Layered accessories are outside this limit.
+`EnableSpawnEffects` can be read, set and applied, but Rook has no spawn effects for it to turn off.
+
+### Rejected settings
+
+`AvatarAnimationRules`, `ClothingMode.CustomLimit`, the `PreviewScale` and `PreviewRemove` limit methods, the deprecated `Custom*` settings and every `AvatarBodyRules` property other than `AvatarType` raise an error that names each one.
+A rejected tree changes nothing on the character.
+These rejections are local limits, not Studio behavior.
+
+Inference: the limit box is the union of the body parts without `HumanoidRootPart`, aligned to the root; limits compare with a tolerance of 0.001 studs; an overridden item is removed before its replacement arrives; ids below `-1` and negative or non-finite percentages are invalid.
+Studio has not measured any accessory or clothing rule, repeated application, override timing or failure, or the error wording.
+A tool equipped after the rules are applied is not covered by the single collider.
+
+Regression tests are in `crates/rook-lua/src/tests/characters/avatar_rules.rs`, `crates/rook-engine/src/tests/characters/avatar_rules.rs` and `crates/rook-formats/tests/avatar_rules.rs`.
+
 ## StarterPlayer scriptability
 
 Verified 2026-12-19 against Creator Hub snapshot 2026-12-18T21:25:37Z
@@ -184,21 +303,27 @@ and the 0.744.0.7441077 reflection database. `StarterPlayer.EnableDynamicHeads`
 (type `LoadCharacterLayeredClothing`) exist internally with the enum
 item `Default`, but are unavailable to game scripts: reading or writing
 either raises `<name> is not a valid member of StarterPlayer "StarterPlayer"`.
-The ephemeral documented methods `GetLoadCharacterLayeredClothing` and
-`SetLoadCharacterLayeredClothing` are not in the 0.744 class members and
-raise `... is not a valid member of StarterPlayer "StarterPlayer"` too.
-No bindings were added; the denials hold on server and both clients.
+The methods `GetLoadCharacterLayeredClothing` and
+`SetLoadCharacterLayeredClothing` read and write that second property for a caller with the PluginOrOpenCloud capability.
+A game script calling either raises `The current thread cannot call '<name>' (lacking capability PluginOrOpenCloud)` before its arguments are checked.
+Both methods and the denied properties match Studio 0.751.0.7511598 Play on server and client, 2026-12-22 (harness `out/relay-coverage/member-rows`, probe `starter_player`).
 
 ## Verification
 
 - `rook-lua` tests `tests/characters/players_api.rs`: valid and invalid
   calls for every member, offline answers, server-only denials, the
-  disabled ban flag, and the unavailable properties.
+  disabled ban flag, the unavailable properties, `GetCameraState`
+  authority/LocalPlayer/copy behavior, and `LoadCharacterWithAvatarRulesAsync`
+  table/instance validation and client denial.
 - `rook-engine` tests `tests/characters/players.rs`: spawn, kick and
   removal signals, late and rejoined clients, two-client isolation,
   respawn cancellation, option limits, `GetJoinData` on server and two
   clients (empty direct-join state, copy isolation, invalid callers,
-  rejoin cleanup) and the web endpoint shapes.
+  rejoin cleanup), `GetCameraState` on server and two clients with leave
+  and rejoin, `LoadCharacterWithAvatarRulesAsync` rig/collision rules,
+  one-spawn-only behavior, automatic respawn, invalid-tree isolation,
+  appearance-off and StarterCharacter skips, avatar fetch wait, client
+  denial and two-client replication, and the web endpoint shapes.
 - `rook-engine` tests `tests/replication/player_focus.rs`:
   server argument validation and repeated add/remove, disabled-streaming
   no-ops, destroyed-part cleanup, two-client authorization where client
@@ -214,3 +339,10 @@ No bindings were added; the denials hold on server and both clients.
   replication-focus error text, server/client authorization and focus
   cleanup; the existing spawning and character observations remain in
   [spawning](spawning.md), [rigs](rigs.md) and [looks](looks.md).
+
+## Presence and DeviceTrustLevel
+
+`Player.Presence` is `Loading` until the player's client has loaded and `Connected` after (creator-docs).
+`Player.DeviceTrustLevel` stays `Pending`, because Rook has no device to check.
+A script cannot write either one.
+Creator-docs describe both as read only while their metadata says otherwise, so the refusal is Inference; the queued harness probe `player/player_properties` covers it.

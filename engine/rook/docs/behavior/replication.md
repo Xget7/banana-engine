@@ -170,6 +170,10 @@ Remote events and ClickDetector clicks also reach the server.
   Approximation: a Rook session's server
   and clients share one process, and messages cross within a step (Studio's
   Play Solo read 0.124 s on 2026-11-22).
+- Payloads, rates and queues are limited as listed in [hosting](hosting.md#limits).
+- Events sent before a handler connects wait for it, on both sides, in their order (Creator Hub).
+- An event naming an instance made in the same frame arrives with nil in its place on a client, because a frame's remote messages are applied before its instance changes.
+  Open: Studio has not been asked which comes first.
 
 ## Multiple clients and out-of-scope references
 
@@ -185,7 +189,11 @@ reference tests.
   applied on return, and a client joining during or after the move sees
   only the current tree.
 - A `Model` moved out of and straight back into Workspace in one server
-  frame appears once, with its final properties.
+  frame keeps its client copies, with the server's final state.
+  The copies leave and return on the client too: `AncestryChanged` fires for both crossings, tags are removed and added again, and attributes only the client set are gone (measured in two Studio runs, 2026-12-21, with crates parented to a new Model before that Model entered Workspace).
+  A local change to a property the server sends is replaced as well, and children only the client added stay (Inference).
+  A local change to a property the server never set is kept (Approximation, not measured).
+- Instances that move between parents a client sees never leave, so their local changes stay (Inference).
 - A reference property (`ObjectValue.Value` and the like) points at nil
   while its server target is out of what the client sees or hasn't
   arrived yet (creator-docs `ObjectValue.Value`: nil until the referenced
@@ -194,11 +202,23 @@ reference tests.
   Its target server id
   is kept in the client sink while the target is out of scope, instead of
   the stale client id (`rook_net::Sink`).
-  Destroying the target clears the
-  reference for good.
+  Destroying a target changes no property that points at it, so a client that saw the target keeps its destroyed copy there and `Changed` stays silent, while a client that joins later reads nil (measured in two Studio runs, 2026-12-21).
+  A target destroyed while it was out of sight leaves nil for good (Inference).
+- Instances regrouped under a new parent keep their client copies, whether the parent enters Workspace before or after they move into it, and also when their old parent is destroyed in the same frame.
+  Before, the client built second copies and left the first ones orphaned, so held references and tags pointed at parts the server no longer updated.
+- A client that simulated a part is sent the server's return to a pose that client once sent, after the server has moved the part elsewhere or hidden it.
+- `FireAllClients` reaches the players connected when it was called, not one that joins before the next frame goes out (Inference).
+- An `InvokeClient` is answered only by the client it was sent to.
+- Offline co-op coverage added 2026-12-21: `tests/replication/coop_world.rs` plays one map with two clients through ownership, isolation, regrouping, destruction, a leave while an invoke waits, and a third player's late join.
+- Clients tell the server the time of the newest updates they applied (`ToServer::Heard`).
+  Until a client has heard of a move the server made to a part that client simulates, the server ignores its poses for that part (Inference, not compared with Studio).
+  Before, a pose already on its way undid the move, for good when a remote call that made the server move the part arrived together with it.
+- A client message naming an instance the server collected while it was on its way is dropped; in a remote's arguments that instance arrives as nil, and an `InvokeServer` on a collected remote fails (Inference).
+- `tests/replication/delayed.rs` holds each message for a fixed number of 60 Hz frames per link and direction, in order, with spikes.
+  It loses and reorders nothing, and `Session` itself still delivers without delay.
 - Instance streaming (`Workspace.StreamingEnabled`, `ModelStreamingMode`,
   `Player:RequestStreamAroundAsync`, `Player:AddReplicationFocus`,
   `Player:RemoveReplicationFocus`, and streaming radii) is not
   implemented yet; the out-of-scope cases above are replication
   visibility through containers and removal, not streaming by distance.
-  The Studio comparison for these cases remains open.
+  The Studio comparison for the cases not marked measured remains open.

@@ -1,7 +1,7 @@
 # SceneAnalysisService
 
-Last checked against Studio: not yet.
-This page records what Rook measures offline, so a value here is Rook's own count, not a Studio observation.
+Checked against Studio 0.751 on 2026-12-22, in two Play sessions, for each result's outer shape and for which scripts and clips are listed.
+A value on this page is still Rook's own count, not a Studio observation.
 
 ## Access
 
@@ -31,13 +31,16 @@ Anything matching no row is counted under `Unclassified`.
 
 `ScriptMemory`, with `Size` the total bytes of script code in the DataModel.
 Every `LuaSourceContainer` descendant of the DataModel is grouped by the first segment of its dotted full name, then into `ModuleScripts` (anything that is a `ModuleScript`) or `Scripts`.
+A script with no code is left out: Studio did not list a ModuleScript and a Script made by `Instance.new`, never given a Source and never run (measured).
+Whether Studio lists a script that has a Source but never ran is not measured, so Rook lists it.
 A leaf's `Size` is the length of the bytecode Rook runs when the script came compiled, otherwise the byte length of its `Source`.
 This is the code memory Rook keeps per script, not a Luau VM heap attribution: one Lua state serves every script, so per-script heap use cannot be separated offline.
 
 ### GetAnimationMemoryAsync
 
 `AnimationMemory`, with `Size` the sum over loaded clips of the memory Rook keeps for each clip, counted once per clip.
-A clip entry is named by its asset id (`rbxassetid://<id>`) or, for a clip registered by `KeyframeSequenceProvider` or `AnimationClipProvider`, by `rbxtemp://<n>`; `AssetId` repeats the name.
+A clip entry is named by its asset id (`rbxassetid://<id>`), which `AssetId` repeats.
+A clip registered by `KeyframeSequenceProvider` or `AnimationClipProvider` is not listed: Studio left one out right after `Animator:LoadAnimation` (measured), and Rook leaves it out in every state (Inference).
 `Owners` lists every Animator with a track on that clip once, by full path and class `Animator`.
 A clip whose owners are all outside the DataModel goes into the single `Not In DataModel` group, whose owners are named by class as the page's example shows; a clip with no owners, or with any owner in the DataModel, stays at the root.
 The size is the Rust structure of the clip: its vectors' capacity, each curve's two part names and keys, and the named keyframes and markers with their strings.
@@ -88,7 +91,15 @@ Hidden properties stay hidden from scripts: the measurement reads local DOM cont
 
 ## Limits
 
-No Studio comparison was recorded, so the exact dictionary shape, the owner paths and the grouping choices above are Inference from the Creator Hub page except where a test pins Rook's own behavior.
+A game script cannot write the `Source` of a Script or a ModuleScript: it raises `The current thread cannot write 'Source' (lacking capability PluginOrOpenCloud)` (measured in Studio 0.751 on the server and a client).
+Inference: a LocalScript, which inherits the property, refuses it the same way.
+
+One measured difference remains.
+Studio's `GetScriptMemoryAsync` total grew between two calls although neither new script was listed, so it counts more than the listed code; Rook's total is the sum of its entries and stayed the same.
+
+Whether Studio lists a registered clip after a wait, after `Play` or after `Stop` is not measured; the harness's `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `animation_clip_memory`, asks it.
+
+Apart from the outer shape and the names at the root, the exact dictionary shape, the owner paths and the grouping choices above are Inference from the Creator Hub page except where a test pins Rook's own behavior.
 Rook reports the memory it actually keeps, which is smaller than Roblox's asset and VM figures; the numbers are not comparable across engines.
 Sounds are absent from the audio query, a clip's true asset memory is not known, and the unparented query cannot name a host script.
 Triangle composition is likewise not a renderer frame trace: unsupported geometry is absent, draw calls are per local instance, and the values are not comparable with Studio's StatsService figures.

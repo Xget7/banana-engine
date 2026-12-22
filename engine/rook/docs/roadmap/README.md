@@ -133,15 +133,15 @@ to start. M0 to M2 are done, so they aren't listed.
 | 🟨 | [**M9** Characters](m9-characters.md) | Spawn, walk, jump, sit and use tools in an archived place as in Studio | M3, M4 step 1, M6 step 3; steps 5 and 7 (health bar, backpack): M8 step 9 |
 | ⬜ | [**M10** Networking](m10-networking.md) | Two players on two machines play an archived place together | Steps 2 and 3: M9 step 2 |
 | ⬜ | [**M11** Avatars and animation](m11-avatars-and-animation.md) | Players pick an avatar (no Roblox account) and see each other's, dressed and animated | M9 step 1; steps 1 and 4 (avatars sent, tracks replicated): M10 step 1 |
-| ⬜ | [**M12** Server hosting](m12-server-hosting.md) | Host a place for friends over the internet; its saved data survives a restart | M10 step 1 |
+| 🟨 | [**M12** Server hosting](m12-server-hosting.md) | Host a place for friends over the internet; its saved data survives a restart | M10 step 1 |
 | 🟨 | [**M13** Lighting and post-processing](m13-lighting-and-post-processing.md) | Screenshots of reference places match Studio's lighting, sky and effects at Automatic and at Level21 | M7 step 3, M4 step 5 |
 | ⬜ | [**M14** Scripting completeness](m14-scripting-completeness.md) | 90% of archive places with server scripts run without an error Rook causes | Step 7 (client scripts): M8 and M9 |
 | ⬜ | [**M15** Physics completeness](m15-physics-completeness.md) | Second physics conformance batch passes; MeshParts and unions collide with their real shapes | Step 3 (buoyancy): M6 step 3 |
 | ⬜ | [**M16** Every class the archive uses](m16-every-class.md) | No class in 5 or more archive files is still inert | Nothing |
 | ⬜ | [**M17** Modern places](m17-modern-places.md) | A conformance set of places built in today's Studio plays as it does in Studio | Nothing; what it turns up goes to the milestone owning that area |
-| ⬜ | [**M18** Offline content](m18-offline-content.md) | An archived place plays on a machine with no network, from a content pack | Step 4 (own PlayerModule and CoreScripts): M8 step 9, M9 step 4 |
+| 🟨 | [**M18** Offline content](m18-offline-content.md) | An archived place plays on a machine with no network, from a content pack | Step 4 (own PlayerModule and CoreScripts): M8 step 9, M9 step 4 |
 | ⬜ | [**M19** Input and platforms](m19-input-and-platforms.md) | Play with a gamepad and on a touchscreen; Rook builds and runs on Windows, Linux and macOS | Step 3: step 1; step 4: steps 1 to 3 |
-| ⬜ | [**M20** Hosting safety](m20-hosting-safety.md) | A public server survives runaway scripts and a hostile client test suite | Step 2 (hostile clients): M10 step 1 |
+| 🟨 | [**M20** Hosting safety](m20-hosting-safety.md) | A public server survives runaway scripts and a hostile client test suite | Step 2 (hostile clients): M10 step 1 |
 | ⬜ | [**M21** Performance and scale](m21-performance-and-scale.md) | The archive's largest places hold 60 FPS on a mid-range PC | Step 3 (streaming): M10 step 1 |
 | ⬜ | [**M22** Release](m22-release.md) | Download Rook, pick a place from a library and play, without a terminal | Joining servers: M10, M12 step 2; packages for Linux and macOS: M19's builds |
 

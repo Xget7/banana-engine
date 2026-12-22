@@ -70,3 +70,15 @@ Numeric strings remain outside the captured inputs.
 - Deltas large enough to leave the exact integer range, and the exact conversion of NaN or infinity, are unmeasured; non-finite input is refused.
 - Collision blocking, `CanCollide` bypass, weld reseating, and destroyed parts are unchanged and covered by the existing tests.
 - The truss axis tie order and the 512 cap come from the existing `truss_size` model.
+
+## Read-only part properties
+
+Rook works these out when a script reads them (creator-docs; not measured).
+
+- `ExtentsCFrame` is the part's `CFrame` and `ExtentsSize` its `Size`.
+- `Mass`, `CenterOfMass` and `CurrentPhysicalProperties` come from the part's shape, material and `CustomPhysicalProperties`.
+- `SpecificGravity` is the density of the part's material relative to water.
+- `ResizeIncrement` is 2 for a TrussPart and 1 for the others, and `ResizeableFaces` holds the faces `Resize` can move.
+
+`CurrentPhysicalProperties` does not consider a MaterialVariant.
+The queued harness probe `part-properties/part_derived` measures all of them.

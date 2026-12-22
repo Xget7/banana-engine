@@ -60,6 +60,8 @@ Measured in a Baseplate playtest by respawning one player with
     the next of their color, and a destroyed one leaves them on none.
     Rook moves them once a frame, before scripts resume (Inference: the
     cases read it a frame later).
+- `Team.PlayerAdded` fires when a player's `Team` becomes that team with `Neutral` false, and `Team.PlayerRemoved` when the player turns neutral, joins another team or leaves the game (creator-docs, not measured).
+  Every way of changing teams above fires them, `Teams:RebalanceTeams()` included, the old team's `PlayerRemoved` before the new team's `PlayerAdded` (Inference).
 - `Team:GetPlayers()` lists the players on it, and errors for a team not
   in Teams. The order of the Changed signals these fire isn't followed
   (Studio fires `TeamColor` twice on joining a team).
@@ -84,4 +86,37 @@ When a player's Humanoid's health reaches 0, `Died` fires on the server
 and, with `Players.CharacterAutoLoads`, the player respawns
 `Players.RespawnTime` later (measured: the new character came 5.3 s
 after Died with the default 5; Rook takes exactly `RespawnTime`). The
-body falling apart, regeneration and `Died` on the client are step 5's.
+client fires `Died` when a replicated update takes a Humanoid in Workspace
+from positive health to zero.
+A second zero does not fire it again.
+
+On 2026-12-21, two Studio 0.751.0.7511598 Play sessions each ran two
+server-driven deaths.
+Both sides observed one `Died`, `CharacterRemoving`
+and `CharacterAdded` in that order for each cycle.
+Each new character
+had 100 health and the client camera followed its new Humanoid.
+Rook repeated those observations in the WASM client and server.
+This check does not cover joint breakage on death, regeneration or a
+client changing health locally.
+
+### Joint release on death
+
+On 2026-12-21, two runs per case in Studio 0.751.0.7511598 showed that
+a free classic rig lost its Motor6Ds and Weld by the Died callback.
+The WeldConstraint stayed parented with Enabled false.
+The head became
+collidable.
+With BreakJointsOnDeath false, the assembly remained intact.
+An anchored root also kept the joints, even though Died fired.
+Rook tests these cases with a synthetic NPC and a respawning player.
+
+The Studio player rig used 15 AnimationConstraints.
+All 15 were present
+inside Died and gone one second later.
+Its 14 BallSocketConstraints and
+three RigidConstraints remained.
+With breaking disabled all 15 survived.
+Rook uses classic motors for its generated rigs.
+Their release does not
+reproduce modern constraint timing or the exact trajectory of each limb.

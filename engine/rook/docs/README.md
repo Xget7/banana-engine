@@ -28,6 +28,7 @@
     - [3D sound](behavior/audio/3d-sound.md): roll-off, left and right, the listener
     - [SoundService, SoundGroups and effects](behavior/audio/soundgroups-and-effects.md)
     - [The audio API](behavior/audio/audio-api.md): AudioPlayer, wires, emitters and listeners, effects
+    - [Audio streams](behavior/audio/audio-streams.md): AudioStreamReader and AudioStreamWriter
   - Animation
     - [FloatCurve and FloatCurveKey](behavior/animation/float-curve.md): keys, insertion and removal, index bracketing and Constant, Linear and Cubic sampling
     - [Vector3Curve](behavior/animation/vector3-curve.md): X, Y and Z channel curves, and sampling all three at a time
@@ -92,6 +93,7 @@
     - [The clock](behavior/lighting/clock.md): ClockTime, TimeOfDay and SetMinutesAfterMidnight, the sun's and moon's directions
     - [The sun](behavior/lighting/sun.md)
     - [The sky over the day](behavior/lighting/sky.md): its tint at dawn and dusk, and what it reaches
+    - [Atmosphere](behavior/lighting/atmosphere.md): StartDistance
     - [LightingChanged](behavior/lighting/changed.md): the event's sources and its skyChanged flag
     - [Tone mapping](behavior/lighting/tone-mapping.md): Studio's HDR blending, Neon's glow, ColorGrading's curves and fog
     - [Post-processing](behavior/lighting/post-processing.md): Bloom, ColorCorrection, SunRays, Blur and DepthOfField, by quality level
@@ -103,9 +105,10 @@
     - [Double-sided meshes](behavior/meshes/double-sided.md): which classes have it, what it draws
     - [Trusses](behavior/meshes/trusses.md)
     - [Unions](behavior/meshes/unions.md): how they draw
-    - [Solid modeling](behavior/meshes/solid-modeling.md): GeometryService's fragment sites, and why the CSG operations stay unimplemented
+    - [Solid modeling](behavior/meshes/solid-modeling.md): GeometryService's fragment sites, booleans and splitting
   - Physics
     - [Controller](behavior/physics/controller.md): button binds, presses and `ButtonChanged` on controller subclasses
+    - [Character controllers](behavior/physics/character-controllers.md): `ControllerManager`, its controllers and `ControllerPartSensor`
     - [Joints](behavior/physics/joints.md): when they take effect, `MakeJoints`
     - [Attachments, constraints and sensors](behavior/physics/attachments.md): attachment axes, Constraint references, mover forces and sensors
     - [Workspace status and outsider joints](behavior/physics/workspace-status.md): awake parts, physics FPS and throttling, `JoinToOutsiders` and `UnjoinFromOutsiders`
@@ -120,22 +123,30 @@
     - [Timestepping](behavior/physics/timestepping.md): which assemblies Roblox steps at 240, 120 or 60 Hz
     - [NaN and infinite values](behavior/physics/nan-and-infinite-values.md): what parts make of them
   - Scripting
+    - [Argument casts](behavior/scripting/argument-casts.md): what Instance methods accept for each parameter type, and their errors
     - [Bindables](behavior/scripting/bindables.md): the copies arguments arrive as
     - [Content](behavior/scripting/content.md): the `Content` datatype and its constructors
     - [Custom events](behavior/scripting/custom-events.md): CustomEvent and CustomEventReceiver attachments and values
     - [Custom logs](behavior/scripting/custom-log.md): CustomLog files, InternalTest access and lifetime
+    - [Data store option objects](behavior/scripting/data-store-options.md): metadata and experimental features on both sides, and when the limits apply
     - [Datatype errors](behavior/scripting/datatype-errors.md): their messages in `pcall`
     - [Encoding](behavior/scripting/encoding.md): EncodingService's Base64 and zstd, and their errors
     - [Faces, Axes and PhysicalProperties](behavior/scripting/faces-and-axes.md): their `typeof` and printing
     - [FunctionalTest](behavior/scripting/functional-test.md): result methods' output, counters and collection events
     - [JSON](behavior/scripting/json.md): which tables `JSONEncode` writes as arrays
     - [LogService](behavior/scripting/log-service.md): the 512-entry history, clearing, structured entries and the one participant `GetLogHistoryAsync` can read
+    - [Member access](behavior/scripting/member-access.md): which members a script may use, and `Instance.Capabilities`
+    - [Services Rook cannot reach](behavior/scripting/offline-services.md): avatar creation, text generation, voice chat, video and Studio tests
     - [Member lookup](behavior/scripting/member-lookup.md): lowercase first letters, and what a child of that name beats
+    - [Method refusals](behavior/scripting/method-refusals.md): error texts of Actor binding, styled properties and TestService registration
     - [NetworkReplicator](behavior/scripting/network-replicator.md): connection replicators, their Player, join/leave lifecycle and denials
     - [NetworkServer](behavior/scripting/network-server.md): encrypted strings per player session key, argument errors and key lifecycle
     - [Nil Instance arguments](behavior/scripting/nil-arguments.md): what each method does with the null object
+    - [Platform services](behavior/scripting/platform-services.md): ads, analytics, badges, captures, commerce, groups, purchases and social features without Roblox's servers
+    - [Property writes](behavior/scripting/property-writes.md): references of the wrong class, text on numbers and frames that are not finite
     - [Random](behavior/scripting/random.md): Luau's generator and each method's draws
     - [ProceduralModel](behavior/scripting/procedural-model.md): generator modules, scheduled and forced generation, GeneratedFolder output
+    - [ReflectionService](behavior/scripting/reflection-service.md): argument errors, filters and how types are reported
     - [Require by string](behavior/scripting/require-by-string.md): `./`, `../` and `@self` paths, and their errors
     - [Running scripts](behavior/scripting/running-scripts.md): scripts stop the moment they're removed from where they run or disabled
     - [ReplicatedFirst](behavior/scripting/replicated-first.md): loading-screen removal state, per-DataModel isolation and restricted members
@@ -147,6 +158,7 @@
     - [Teleport settings and the teleport GUI](behavior/scripting/teleport.md): TeleportService settings, the loading GUI, and why nothing teleports.
     - [Tweens](behavior/scripting/tweens.md): easing endpoints, playback, pause, cancel, reverse and completion order, with observed Rook traces
     - [UniqueIdLookupService](behavior/scripting/unique-id-lookup-service.md): RFC-4122 UniqueId lookup and generation for instances
+    - [User](behavior/scripting/user.md): `User.fromId`, `Player.User`, and what a local User cannot do
     - [Waiting](behavior/scripting/waiting.md): durations too long for a float last one step, deferred order, and cancellation
   - Rendering
     - [Materials](behavior/rendering/materials.md): PBR shading, the built-in materials, MaterialVariant and SurfaceAppearance
@@ -170,4 +182,5 @@
   - [Pivots](behavior/pivots.md): where models and parts pivot from
   - [Property defaults](behavior/property-defaults.md): what unsaved properties read before anything sets them
   - [Replication](behavior/replication.md): what a client receives from the server
+  - [Hosting](behavior/hosting.md): closing a server, saved data, limits on scripts and messages, and what a client that left leaves behind
   - [User settings](behavior/user-settings.md): the player's settings, where they are saved and what Rook follows

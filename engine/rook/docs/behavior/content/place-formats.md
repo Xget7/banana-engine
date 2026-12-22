@@ -5,7 +5,8 @@ Studio reopening is open and is being recorded separately from these findings.
 
 `rook-formats` loads and saves binary (`.rbxl`, `.rbxm`) and XML (`.rbxlx`, `.rbxmx`) files through `rbx_binary` and `rbx_xml`.
 The synthetic regression suite is `crates/rook-formats/tests/synthetic_places.rs`, which builds a place in code with no private input and round-trips it through both formats and through the runtime DOM.
-`cargo test --offline -p rook-formats` covers the 23 unit tests, the `rbx-test-files` integration tests when those fixtures are present, and the 7 synthetic tests.
+`cargo test --offline -p rook-formats` covers the 25 unit tests, the 10 synthetic tests, the 6 content map tests and the ignored Studio fixture writer without external data.
+The three `rbx-test-files` integration tests are ignored by default when `fixtures/rbx-test-files` is absent, present default-checkout fixtures are checked by `present_fixtures_are_checked`, and explicit opt-in with `-- --ignored` or `ROOK_RBX_TEST_FILES` fails when fixtures are unavailable.
 `cargo clippy --offline -p rook-formats --all-targets -- -D warnings`, `cargo fmt -p rook-formats -- --check` and the root `npm run check` pass on 2026-12-18.
 `cargo xtask roundtrip` reports no differences for the generated `out/be011/synthetic.rbxl`, `synthetic.rbxlx`, `unknown.rbxl` and `unknown.rbxlx` files.
 
@@ -28,8 +29,28 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   On save, a canonical `Attributes` property on an unknown class is written as `AttributesSerialize` in both formats, and attributes on other unknown property names are written as `BinaryString` instead of failing the binary encoder.
   Saving a tree that contains a `Variant::Ref` to an instance outside the saved roots writes nil instead of assigning that reference a new dangling XML referent.
 
-- **Content object references** (`compare.rs`, `normalize.rs`): binary files round-trip `Content::from_referent` values and `compare` matches them by target instance.
+- **Content object references** (`compare.rs`, `normalize.rs`, `convert.rs`): binary files round-trip `Content::from_referent` values and `compare` matches them by target instance.
   XML has no representation for Content object references; saving one returns `SaveError::Xml` instead of reaching the encoder panic.
+  Runtime DOM conversion maps Content object references between file referents and Rook instance handles in both directions, including unknown-class properties.
+
+- **Terrain content maps** (`property_types.rs`): Studio 0.751.0.7511598 saves `Terrain.VoxelGridAssetContentMap` in XML as an `AssetContentMap` element, a type `rbx_xml` 3.0.1 skips.
+  Loading XML now keeps its text as a `String` value, the runtime DOM carries it as an unknown property, and saving XML writes the `AssetContentMap` element again.
+  Rook does not interpret the text.
+  Both captured Studio files hold the empty list `[]`; the non-empty values in `tests/content_map.rs` are synthetic.
+
+- **Terrain content maps in binary** (`binary_types.rs`): one installed file stores the property, the Roblox player's `ExtraContent/places/Mobile.rbxl` (SHA-256 `f5e8cd9d4f9b317c135785af2c477311a21dea4823618cb535b00ff40ac44f79`).
+  Its `PROP` chunk has type id `0x23`, one `Terrain` and the value bytes `02 00 00 00 00 00 00 00 00`.
+  Its `SmoothGrid` is `01 05`, a header with no voxels.
+  The other 238 binary files in the Studio 0.751.0.7511598 and player installations do not have the property.
+  `rbx_binary` 3.0.1 skips type `0x23`.
+  Loading now keeps the value bytes as a `BinaryString`, the runtime DOM carries them, and saving binary writes the observed bytes back under type `0x23`.
+  Inference from the installed binary and two Studio XML saves on 2026-12-21: Rook converts the observed bytes and the exact XML text `[]` in either direction only beside `SmoothGrid` bytes `01 05`.
+  Binary output also requires a single Terrain.
+  A paired Studio save of the same place in both formats is still pending.
+
+- **Binary transforms** (`transforms.rs`): Rook keeps the full matrix when a compact rotation id would change any bit in a CFrame or optional CFrame property.
+  On 2026-12-21, an independent decoder found that all 1,146 transforms in the binary round trip of `Mobile.rbxl` matched.
+  This check excludes transforms embedded in attributes.
 
 - **Comparison rules** (`compare.rs`): `Difference` is re-exported alongside `compare`.
   `MaterialColors` is compared by its 69-byte canonical encoding, since a file always stores all 21 materials and an implicit default equals the stored default.
@@ -42,6 +63,22 @@ The synthetic suite reports these differences instead of hiding them.
 
 - `Color3` to `Color3uint8` quantization on `BasePart.Color` saves is reported as a changed `Color`.
 - Out-of-tree `Ref` properties and external `Content` objects cannot be preserved in the saved tree and are reported as changed or nil references.
+- `save_with_report` returns the bytes and each content map it left out, with its referent, class, property and value.
+  `save` returns an error naming the first omitted property if the report contains any omissions.
+  The table below describes `save_with_report`.
+  The report covers content maps only; `compare` finds the other losses listed here.
+- The layout of a populated binary content map has not been observed.
+  | Value in the tree | Saved as XML | Saved as binary |
+  | --- | --- | --- |
+  | Empty XML map | Kept | Converted under the conditions above, otherwise omitted and reported |
+  | Populated XML text | Kept | `SaveError::Binary` |
+  | The observed binary bytes | Converted beside the observed empty grid, otherwise omitted and reported | Kept, or left out and reported when the tree has several `Terrain` instances |
+  | Any other binary bytes | `SaveError::Xml` | `SaveError::Binary` |
+- A property whose stored type the decoder cannot read is left out of the tree and listed in `Loaded::skipped` with its class, property, type and stored bytes.
+  XML entries also have the item referent.
+  A binary entry holds the values of every instance of the class, and its type is the id, such as `0x24`.
+  A binary content map is listed there too when the file has several `Terrain` instances or repeats the property.
+  Script bytecode, type `0x1D`, is not listed because `compiled_scripts` reads it.
 - Unknown classes and unknown property names cannot carry all variant types through both formats.
   Binary files read an unknown string property as `BinaryString`; XML reads an unknown `BrickColor` property as `Int32`; attributes and tags on arbitrary unknown property names become `BinaryString`.
   Instance property names that Roblox defines (`Attributes`, `AttributesSerialize`, `Tags`) are preserved as attributes and tags.

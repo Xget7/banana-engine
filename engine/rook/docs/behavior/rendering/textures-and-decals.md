@@ -186,7 +186,7 @@ FPS), no frame over 16.7 ms in any.
 
 *Decal's API surface* (2026-12-20, against Creator Hub's Decal page and the pinned 0.744 reflection database; not checked in Studio):
 
-- Every own property Creator Hub lists is a member of a game script's Decal except `TexturePackContent`, which is engine-only (RobloxEngineSecurity in the docs, RobloxSecurity in the pinned database): reading or writing it says it is not a valid member, and BE-171 keeps it unavailable.
+- Every own property Creator Hub lists is a member of a game script's Decal except `TexturePackContent`, which is engine-only (RobloxEngineSecurity in the docs, RobloxSecurity in the pinned database): reading or writing it raises `The current thread cannot read 'TexturePackContent' (lacking capability RobloxEngine)` or `cannot write`, on a Texture too (measured in Studio 0.751.0.7511598 Play on 2026-12-22, harness `out/relay-coverage/member-rows`, probe `decal_content`).
 - `EmissiveMaskContent`, `NormalMapContent`, `RoughnessMapContent` and `MetalnessMapContent` read empty but need Plugin capability to write, and `NormalMap`, `RoughnessMap` and `MetalnessMap` need it to read too, though Creator Hub lists all of them ReadWrite with no security; `LocalizedTextureContent` needs RobloxScript.
 - A Texture is a Decal (`Texture:IsA("Decal")` is true), and its own properties start at `StudsPerTile` 2 × 2 and offsets 0.
 - `ColorMap`/`ColorMapContent` and `Texture`/`TextureContent` are separate properties: setting one leaves the other.

@@ -68,10 +68,15 @@ AudioDistortion at `Level` 1 (about 0.967 rms).
   clock, which in Rook is the DataModel's own (Inference).
 - `Volume` is a plain linear gain (0.5 halved a peak exactly).
 
-*`GetWaveformAsync`* (creator-docs; Rook implementation and tests 2026-12-18,
-Studio unmeasured): `GetWaveformAsync(timeRange, samples)` returns
+*`GetWaveformAsync`* (creator-docs; compared 2026-12-22 with Studio
+0.751.0.7511598 Play outside the DataModel only): `GetWaveformAsync(timeRange, samples)` returns
 `samples` numbers in -1 to 1 from the loaded asset, or an empty table
 when the asset isn't loaded or the range misses the clip.
+Outside the DataModel it raises `GetWaveformAsync cannot be called on
+AudioPlayers that are not in a DataModel` once the arguments are cast, and
+AudioTextToSpeech raises the same text with its own class name (measured,
+harness `out/relay-coverage/world-batches/sound-net-play`, probes `audio_waveform` and `audio_text_speech`).
+A string given as the range raises that text too, not a cast error (measured).
 Rook reads the
 decoded audio (WAV kept as PCM; Ogg and MP3 decoded synchronously for the
 call) and gives each equal bucket over the clamped range the signed sample
@@ -82,7 +87,7 @@ A call returns at once from
 the engine's loaded audio rather than yielding, and caps the table at
 1,000,000 samples.
 A player leaving the DataModel now turns `IsReady`
-false (and stops answering waveforms) until it re-enters and loads again.
+false until it re-enters and loads again.
 
 *Wires* (Confirmed). `Connected` is true when both ends are set, the
 pins exist (names are case-sensitive), both ends and the wire are in the
@@ -121,11 +126,15 @@ Wires
 already in the place or built before a script starts are the baseline and
 don't fire when a script first connects. `DistanceAttenuation` and
 `AngleAttenuation` themselves stay internal: game scripts reading or
-writing them get `... is not a valid member of AudioEmitter` (or
-`AudioListener`), while the `Get`/`Set` methods keep the curves.
+writing them get `The current thread cannot read 'AngleAttenuation'
+(lacking capability RobloxEngine)` or `cannot write`, while the `Get`/`Set`
+methods keep the curves (measured in Studio 0.751.0.7511598 Play on 2026-12-22,
+harness `out/relay-coverage/member-rows`, probe `audio_attenuation`).
 
 *AudioDeviceInput* (creator-docs; Rook implementation and tests
-2026-12-19, Studio unmeasured): its one pin is `Output` and it has no input
+2026-12-19; compared with Studio 0.751.0.7511598 Play in
+harness `out/relay-coverage/world-batches/sound-net-play`, probe
+`audio_device_input`): its one pin is `Output` and it has no input
 pin; `GetInputPins`/`GetOutputPins`/`GetConnectedWires` and
 `WiringChanged` work as for the other graph classes. `GetUserIdAccessList`
 returns the stored user IDs in order (initially empty) and
@@ -134,9 +143,14 @@ internal `AccessList` BinaryString property as little-endian `i64`s, which
 replicates from a server to clients (Approximation: Studio's encoding
 isn't documented).
 A missing or non-table argument raises `Argument 1
-missing or nil` or `invalid argument #1 to 'SetUserIdAccessList' (table
-expected, got string)`; an entry that isn't a non-negative whole number
-raises `SetUserIdAccessList expects an array of user IDs` (Inference).
+missing or nil` or `Unable to cast string to Array`; every entry is accepted, a string and a negative number included, and 1.5 is
+kept as 2 (measured).
+Rook leaves out an entry that isn't a number and keeps a negative one
+(Inference).
+Studio returned `{111, 222, 333}` as 333, 111, 222 and `{7, 42}` as 42, 7;
+Rook keeps the order given, because two lists do not show the rule.
+A probe that reads back longer lists, a string and a negative ID would
+settle both.
 `AccessType` defaults to `Deny`, `Muted` false, `Volume` 1 and keeps to 0
 to 3 (clamped when set), `Player` nil and `Active` reads true by
 reflection default; scripts can read `Active` but writing it raises
@@ -184,10 +198,9 @@ Defaults are
 No speech is synthesized and no remote service is asked, so
 `LoadAsync` returns `Enum.AssetFetchStatus.Failure` (creator-docs: Failure
 when generation could not be completed) and `GetWaveformAsync` returns an
-empty table, with AudioPlayer's argument errors. `Play` sets `IsPlaying`
-only when `IsLoaded` is true, `Pause` clears it and `Unload` clears both;
-since the pinned access makes `IsLoaded` read-only, a script can't reach
-the playing state.
+empty table, with AudioPlayer's argument and DataModel errors. `Play` sets
+`IsPlaying` with nothing loaded (measured, probe `audio_text_speech`),
+`Pause` clears it and `Unload` clears `IsLoaded` and `IsPlaying`.
 Access exceptions, each from the pinned 0.744 data:
 `IsLoaded` is ReadWrite in the local Creator Hub declaration but writes
 raise `Unable to assign property IsLoaded. Property is read only`;
@@ -211,21 +224,18 @@ pin; `GetInputPins` returns `Input`, `GetOutputPins` is empty, and
 `IsRecording` (default false) is read only and writes raise
 `lacking capability RobloxEngine`; `TimeLength` reads 0 and writes raise
 `Unable to assign property TimeLength. Property is read only`.
-Access exceptions: the local Creator Hub declares `Layout` ReadWrite
-(default Stereo) and `TimeLength` ReadWrite, while Rook's pinned 0.744
-reflection has no `Layout` member and marks `TimeLength` read-only;
-`Layout` reads as not a valid member and `TimeLength` stays read-only.
+`Layout` reads and writes an `Enum.AudioChannelLayout` and starts as `Stereo` (creator-docs; the pinned 0.744 reflection predates it).
+Creator-docs also declare `TimeLength` ReadWrite, while the pinned reflection marks it read only, which Rook keeps.
 `CanRecordAsync` returns false, `RecordAsync` raises
 `AudioRecorder:RecordAsync cannot record audio in Rook` and leaves
 `IsRecording` false, `Stop` and `Clear` return nil without changing state,
 and `GetTemporaryContent` returns `Content.none` (SourceType None).
 No
 device is opened, no audio is captured and no temporary content exists.
-`GetUnrecordableInstancesAsync` walks the connected Wires upstream from the
-recorder's inputs and lists reachable `AudioDeviceInput` instances in
-instance order, once each; disconnected Wires and other recorders' graphs
-are not followed (Inference: Creator Hub names AudioDeviceInput as the only
-current unrecordable instance and gives no order).
+`GetUnrecordableInstancesAsync` raises `AudioRecorder is not enabled yet`
+whatever is wired to the recorder (measured in Studio 0.751.0.7511598 Play,
+harness `out/relay-coverage/world-batches/sound-net-play`, probe
+`audio_recorder_state`).
 
 *Emitters and listeners* (Confirmed unless marked):
 
@@ -444,14 +454,19 @@ A response that is exactly zero reports -80 dB, the audio API's silence
 negative infinity: Studio's measured notch centers read -80.000 where
 its single-precision evaluation cancels to zero, and other centers keep
 their finite residuals (measured across cycle13 and its validation).
-`Gain` doesn't apply outside Peak and the shelves; negative frequencies
-mirror positive ones, and because of the clamp a zero frequency is the low
+The decibels are `20 * log10` of the single-precision square root of the
+power: `GetGainAt(true)` reads 0.00009940154996002093 (measured in Play,
+harness `out/relay-coverage/world-batches/sound-net-play`, probe
+`audio_filter_gain`).
+`Gain` doesn't apply outside Peak and the shelves; a negative frequency does
+not mirror its positive one (measured) and reads the low edge (Inference),
+and because of the clamp a zero frequency is the low
 edge rather than the DC limit, while everything at or above Nyquist,
 infinity included, is the high edge rather than the Nyquist limit or the
 asymptote.
 A missing or non-number frequency
 raises the usual argument error (`Argument 1 missing or nil`, or
-`invalid argument #1 to 'GetGainAt' (number expected, got string)`);
+`Unable to cast string to float`);
 NaN returns NaN.
 All 318 archived rows match Studio to the millibel (315 rounded rows) or
 to 0.001 dB (3 direct rows): 60 cycle11 curve rows at 1 kHz, `Gain` 6 and
@@ -522,6 +537,8 @@ The engine test `tests/audio/audio_api.rs` checks
 playback, the default listener, scheduled calls and analyzers on a
 client.
 
+`AudioStreamReader` and `AudioStreamWriter` are on [Audio streams](audio-streams.md).
+
 *Not done:*
 
 - Every audio API effect class is wired; the legacy ChorusSoundEffect,
@@ -533,8 +550,8 @@ client.
   with no Studio measurement yet.
 - AudioDeviceInput's graph pins and access list work, but it produces no
   audio stream from a physical device; AudioRecorder's Input pin, wiring
-  and upstream device traversal work, but it captures no audio, refuses
-  `RecordAsync` and returns `Content.none`; AudioSpeechToText's Input pin
+  work, but it captures no audio, refuses `RecordAsync` and returns
+  `Content.none`; AudioSpeechToText's Input pin
   connects, but it performs no speech recognition; VideoDisplay's Input
   pin connects, but no video is decoded or drawn.
 - AudioPlayer `PlaybackRegion` and `LoopRegion` keep their values but

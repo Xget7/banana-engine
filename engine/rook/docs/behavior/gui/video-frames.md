@@ -46,11 +46,11 @@ Rook does the same.
   nothing and raises no error (measured above).
 - `Played` fires when `Play()` changes `Playing` from false to true, and
   `Paused` when `Pause()` changes it from true to false.
-  Each carries the
-  `Video` content id, empty when no video is set.
+  Each carries the `Video` content id (Inference).
   The event is fired before
   the property changes, as for Sound (Inference: Studio's event order was
   not captured).
+- A frame with no video fires neither event, though `Playing` still changes (measured in Studio 0.751 Play, harness `out/relay-coverage/world-batches/sound-net-play`, probe `video_outputs`, row `vf-events`).
 - Extra arguments are ignored, as for any no-argument method in Luau.
   Calling `Play` or `Pause` on another class, or with `.` instead of `:`,
   raises the usual member error.
@@ -83,8 +83,7 @@ This was measured in Studio 0.751.0.7511598 against native Rook twice, in the ha
   fires no `Played` or `Paused` for it, because that would hook the generic
   property write path outside this module.
   The method calls are covered.
-- Studio's event delivery for repeated `Play`/`Pause` was not captured; the
-  once-per-change rule is Inference from the Sound API.
+- Studio's events for a frame that has a video were not captured; that they fire, and once per change, is Inference from the Sound API.
 - `Changed` fires for `Volume` only when the stored value differs after the range applies, so 11 followed by 100 fires once, at 10.
   Studio's `Changed` delivery was not captured.
 - No fixed media clip exists offline, so seeking, finishing, looping and

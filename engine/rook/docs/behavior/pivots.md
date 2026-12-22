@@ -18,6 +18,38 @@ Where `GetPivot` and `PivotTo` measure from: `rook_lua`'s
   `PrimaryPart` is cleared (measured: a cleared model's pivot was where
   its PrimaryPart had been moved to); Rook keeps the stored one.
 
+## Stored rotations
+
+Measured in Studio 0.751 on 2026-12-22, with every component bit for bit.
+
+- `CFrame:Orthonormalize()` makes the right vector unit, then the up vector
+  square to it, then the back vector square to both, so a mirrored rotation
+  stays mirrored.
+  A zero or parallel axis gives NaN.
+- A part's `CFrame`, `PivotTo`, `BulkMoveTo` and a Bone's `Transform` keep a
+  rotation whose axes are unit and square to within 1e-5, and
+  orthonormalize any other.
+  A part given one that can't be cleaned isn't
+  turned.
+- A joint's `C0` and `C1` do the same more strictly: a squared length off by
+  4.8e-7 is kept and one off by 7.2e-7 cleaned; Rook takes 5e-7.
+- A joint's `C0` and `C1` and a Bone's `Transform` hold NaN after a rotation that can't be cleaned, and keep the position.
+  Inference: Rook's physics holds the parts of such a joint as if the frame weren't turned; what Studio does to them wasn't measured.
+- An Attachment's or Bone's `CFrame` takes the back vector from its right and
+  up ones, whatever was given.
+- `PivotOffset`, `WorldPivot`, a Camera's `CFrame` and a CFrameValue keep what
+  they're given.
+- A Motor6D's `Transform` reads back as if stored as a unit quaternion, whatever was given: a shear of 2e-7 reads as a turn of half that, and a zero rotation as a half turn about Z.
+  Inference: the rounding for a general rotation, which the measured rows (stretched and sheared identities, a flat and a zero rotation) don't fix.
+- Not yet: the `Transform` the Animator writes doesn't pass through a quaternion.
+- Studio on Apple silicon multiplies rotations with fused multiply-add, so
+  the last bit of `CFrame * CFrame` can differ from Rook's.
+  That follows the
+  processor, and Rook doesn't copy it.
+- `PointToObjectSpace` does copy it, because the rounding shows in saved Studio rows: on a part turned 45 degrees, a point on its long axis reads 8.684901e-8 across it, not 0.
+  Rook subtracts the position first, then takes each axis with fused multiply-add, X first and Z last.
+  Inference: other orders of the axes fit the saved rows equally.
+
 ## Model scale
 
 Measured in Studio 0.748 on 2026-11-22, with the rest from creator-docs

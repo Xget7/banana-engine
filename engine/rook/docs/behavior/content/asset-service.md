@@ -51,11 +51,22 @@ A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws 
   `MeshContent` may be an `EditableMesh` object, an opaque mesh snapshot
   or non-empty URI content; an image, empty content or non-`Content`
   argument fails.
-  Object-backed meshes read the stored collision option.
+  Object-backed and opaque meshes read the stored collision option.
   Other meshes
   retain the saved-geometry rule.
-  The MeshPart does not draw an `EditableMesh` or take its collision shape
-  yet.
+  A part made from an `EditableMesh` or its snapshot has `Size` and
+  `MeshSize` equal to the mesh's bounds, as Studio 0.742 showed for file
+  meshes, and collides with the mesh as it was at the call.
+  Editing the mesh later changes neither until the part is built again and
+  passed to [`ApplyMesh`](../meshes/file-meshes.md#applymesh), as the
+  Creator Hub documents.
+  `Hull` is the convex hull, `Box` the bounding box, and `Default` and
+  `PreciseConvexDecomposition` a convex decomposition.
+  The exact pieces, counting vertices no face uses in the bounds, and
+  placing the box at the bounds' center are Inference.
+  A mesh without faces leaves the size of a new MeshPart, which is
+  unmeasured.
+  URI meshes are not loaded during the call, so they keep that size too.
 - `CreateDecalAsync(content)` accepts the dictionary keys
   `TextureContent`, `NormalMapContent`, `MetalnessMapContent` and
   `RoughnessMapContent`, each a `Content` wrapping an `EditableImage`.

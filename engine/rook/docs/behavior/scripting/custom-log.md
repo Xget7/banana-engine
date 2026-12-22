@@ -46,9 +46,9 @@ not share handles.
 - `WriteAppend(text)` appends `text` verbatim without a newline and returns
   no values.
   It raises `CustomLog is not open` before `Open()` or after
-  `Close()`/`Destroy()`, raises the standard argument error for a missing or
-  non-string argument, and raises if reading or writing the file fails.
-  Numbers are accepted as strings by the shared argument conversion
+  `Close()`/`Destroy()`, raises the standard argument error for a missing
+  argument, and raises if reading or writing the file fails.
+  Any other kind of value is appended [as its text](argument-casts.md#conversions)
   (Inference).
 - `Close()` marks the log closed and returns no values.
   Closing an already

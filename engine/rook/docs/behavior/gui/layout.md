@@ -150,17 +150,22 @@ Nested automatic sizes add up from the inside.
 
 ### Custom sort and ApplyLayout
 
-Not yet checked against Studio: written on 2026-12-18 from creator-docs
-UIGridStyleLayout and Rook's tests.
+Written on 2026-12-18 from creator-docs UIGridStyleLayout and Rook's tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `uilayout_custom`).
 
 `UIGridStyleLayout:SortOrder = Enum.SortOrder.Custom` orders every
 concrete grid-style layout (UIListLayout, UIGridLayout, UITableLayout and
 UIPageLayout) by the deprecated `SetCustomSortFunction(function?)`
 callback.
 The callback receives two visible GUI child instances (Folders
-flattened) and returns true when the first comes before the second; a
-missing argument, explicit nil or `SetCustomSortFunction(nil)` clears it
-and restores child order.
+flattened) and returns true when the first comes before the second.
+`SetCustomSortFunction(nil)` with a function set and `SortOrder` Custom raises
+`Empty sort function`, though the function goes and the children keep their
+last order (measured).
+With no function set, a call without arguments succeeds, and `ApplyLayout`
+raises `Empty sort function` under Custom (measured).
+A left-out argument with a function set does what nil does (Inference).
+To settle it, call `SetCustomSortFunction()` while a function is set.
 The input is the visible children in child
 order with their Name and LayoutOrder plus the layout's SortOrder, so
 adding or removing a child or changing a child's Name, LayoutOrder or
@@ -185,8 +190,7 @@ without raising an error to the caller, matching creator-docs' statement
 that sorting should be deterministic or fall back to name order.
 Calling
 `SetCustomSortFunction` with a non-function, non-nil value raises
-`invalid argument #1 to 'SetCustomSortFunction' (function expected, got
-<type>)`; calling either method as a dotted function raises
+`Unable to cast <kind> to Function`; calling either method as a dotted function raises
 `Expected ':' not '.' calling member function <name>`; calling
 `ApplyLayout` on a non-layout raises `ApplyLayout is not a valid member
 of Frame "Frame"`.
@@ -264,10 +268,14 @@ ApplyLayout signal timing against Studio before claiming parity.
 
 ## Layout node tree
 
-Not yet checked against Studio: written on 2026-12-18 from creator-docs
-LayerCollector:GetLayoutNodeTree and Rook's tests.
+Written on 2026-12-18 from creator-docs LayerCollector:GetLayoutNodeTree and
+Rook's tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `layout_tree`).
 
-`LayerCollector:GetLayoutNodeTree()` (deprecated) returns a Dictionary.
+Game scripts are denied it with `Internal Permission is required for this
+feature.` (measured on a client; the server is Inference).
+For Roblox's own scripts (Inference), `LayerCollector:GetLayoutNodeTree()`
+(deprecated) returns a Dictionary.
 Creator-docs declare no shape for it, so Rook returns its laid-out tree
 rooted at the collector with its own keys (Inference):
 `Instance`, `ClassName`, `Name`, `AbsolutePosition`, `AbsoluteSize`,
@@ -282,7 +290,6 @@ Calling the method on another class is
 `GetLayoutNodeTree is not a valid member of Frame "Frame"`, and a dotted
 call is `Expected ':' not '.' calling member function
 GetLayoutNodeTree`.
-It also works on a server's own LayerCollector.
 
 Code: `rook-gui`'s `layout/nodes.rs` (`LayoutNode`) and `rook-lua`'s
 `api/methods/gui/layout_nodes.rs`.

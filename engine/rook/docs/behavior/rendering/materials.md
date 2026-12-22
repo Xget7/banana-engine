@@ -177,6 +177,7 @@ Studio 0.742 recording):
   one outside MaterialService isn't, names are case-sensitive, and a
   variant with no texture maps is found (missing assets affect drawing
   only).
+- **Overrides replicate**: a client reads the override a server script set, one set before it joined included.
 - **Overrides are plain strings**, independent of the variants:
   `SetBaseMaterialOverride` keeps a name no variant has, renaming or
   removing the variant doesn't change it, and setting it fires `Changed`

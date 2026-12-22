@@ -1,7 +1,8 @@
 # FunctionalTest
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-20 (reflection 0.744.0.7441077); automated tests are offline.
+Checked against Studio 0.751 on 2026-12-22, in two Play sessions, server and client.
+Only the rule in [Finding TestService](#finding-testservice) is measured.
+The rest was written from the local Creator Hub snapshot on 2026-12-20 (reflection 0.744.0.7441077).
 
 ## Identity and access
 
@@ -11,8 +12,15 @@ Every member has security None and thread safety Unsafe, so server and
 client scripts reach them alike.
 `Description` is an ordinary read-write string property from the
 reflection database, and the class inherits the rest of `Instance`.
-`Instance.new("FunctionalTest")` creates one, and the result methods work
-whether or not it is parented (tested before, during and after parenting).
+`Instance.new("FunctionalTest")` creates one.
+
+## Finding TestService
+
+On a FunctionalTest that was never in the DataModel, `Pass`, `Passed`, `Failed`, `Error` and `Warn` all raise `Can't find TestService`, with or without a message.
+A refused call fires no event and leaves `ErrorCount` and `WarnCount` alone.
+Once the instance has been in the DataModel the methods work, and `Passed` still works after `Parent` goes back to nil.
+All of this is measured on both sides, with `Passed` standing in for the other methods after parenting.
+Rook also refuses a FunctionalTest whose parent is itself outside the DataModel, which is Inference.
 
 ## Result methods
 
@@ -31,11 +39,10 @@ dump gives it the default `""`) and returning nothing:
 The implementation is in `rook_lua::api::methods::core::functional_test`,
 with its tests inline.
 
-- `message` is read as Roblox reads a string: a string or a number; missing
-  or nil is `""`; anything else raises
-  `invalid argument #1 to 'Passed' (string expected, got table)`.
+- `message` is read as Roblox reads a string, so every kind of value [prints as text](argument-casts.md#conversions).
+  Missing or nil is `""`.
 - `Failed` and `Error` write an Error-level line `TestService: <message>` to
-  the output and fire `LogService.MessageOut` with
+  the output and fire `LogService.MessageOut` at the next delivery ([log-service.md](log-service.md#messageout-timing)) with
   `Enum.MessageType.MessageError` and no context, like `print` and `warn`.
 - `Warn` writes a Warning-level line `Warning: <message>` and fires
   `MessageOut` with `MessageWarning`.
@@ -55,16 +62,19 @@ with its tests inline.
 - `script` is the calling script instance when the chunk name resolves
   through the DataModel (for example `Workspace.Script`), otherwise nil;
   `line` is the line that made the call.
-- Repeated calls accumulate counters and events, and each call is
-  independent of the instance's place in the tree.
+- Repeated calls accumulate counters and events.
 - `Enum.FunctionalTestResult` (`Passed`, `Warning`, `Error`) is not exposed
   by any member, so Rook does not use it.
 
 ## Limits and inference
 
-- No Studio comparison was run: the exact output text of `Passed`/`Pass`
+- In the Studio sessions no `ServerCollectResult` handler had run right after two accepted `Passed` calls, and the probe did not wait.
+  Rook gives the same count with deferred signals.
+  `Passed` firing nothing would fit too, so Rook keeps firing the event.
+  A probe that parents the test, calls `Passed`, `Error` and `Warn`, waits, then logs the events and both counters would settle it.
+- Not measured: the exact output text of `Passed`/`Pass`
   and `Warn`, whether Studio increments the counters, and the collection
-  event payloads are unmeasured.
+  event payloads.
   The `Failed`/`Error` text is the documented prefix; the `Warning: `
   prefix comes from the Creator Hub example for `TestService:Warn(false,
   ...)`, which the class description says is the same reporter.
@@ -72,6 +82,4 @@ with its tests inline.
   two-argument `Warn(condition, description)`.
   `FunctionalTest:Warn` declares a single `message` argument, which Rook
   follows; the condition form is not implemented on FunctionalTest.
-- Whether Studio raises for an invalid argument is unmeasured; Rook follows
-  the reflection cast message.
 - WASM builds were not tested for this slice.

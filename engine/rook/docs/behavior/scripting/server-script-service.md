@@ -42,11 +42,14 @@ not been measured in Studio.
 
 Creator-docs say `loadstring` is disabled by default, toggled by
 `ServerScriptService.LoadStringEnabled`, and available only on the server.
-Rook keeps the original Luau function in the Lua registry and installs or
-removes the global from that setting:
+Rook keeps the original Luau function in the Lua registry and picks the
+global from that setting:
 
-- A fresh DataModel has no `loadstring` global (it reads as nil), and a
-  client DataModel never enables it.
+- While it is disabled the global is a function whose call raises
+  `loadstring() is not available`, on server and client (measured in
+  Studio 0.751.0.7511598 Play on 2026-12-22, harness `out/relay-coverage/member-rows`, probe
+  `load_string`).
+  A client DataModel never enables it.
 - Engine host writes and DataModel startup synchronize the server global.
   Game scripts cannot enable it by assigning the property.
 - `loadstring(source, chunkname?)` returns the compiled function on success.

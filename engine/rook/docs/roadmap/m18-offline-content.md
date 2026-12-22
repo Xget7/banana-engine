@@ -9,6 +9,11 @@ stop being downloadable.
 2. A pack format that's documented and checked (hashes, versions), so
    archives can share packs.
 3. Reports of what a place still can't find, offline.
+   - *So far*: a place whose files are in the cache loads with no
+     network, and the content report names each missing, refused or
+     damaged file with its reason
+     ([without a network](../behavior/content/asset-fetching.md#without-a-network)).
+     Left: a report over a folder of places.
 4. Rook's own PlayerModule and the rest of Rook's own CoreScripts (M8
    step 9 starts them), matching modern Roblox's behavior by behavior,
    checked against Roblox's running in Rook, so a place plays with

@@ -31,9 +31,12 @@ Everything Rook keeps for itself lives in one folder: `%LOCALAPPDATA%\Rook` on W
 
 On macOS the data is in `~/Library/Application Support/Rook` and the logs in `~/Library/Logs/Rook`. On Linux the data is in `$XDG_DATA_HOME/rook`, and logs and state in `$XDG_STATE_HOME/rook`. The `directories` crate finds those folders. `ROOK_DATA_DIR` moves all of it under one folder, in builds with [developer overrides](#developer-overrides).
 
-The cache (`rook_content::resolver::cache::Cache`) is the part Rook trims itself: under the `cacheMaxSize` setting, dropping what was used least recently. `rook cache` shows it and prunes, trims or clears it, and anything dropped is fetched again. `content\` is never trimmed: `packages\` follows Roblox's live version ([client packages](../behavior/content/client-packages.md)), and `assets\` holds a fixed list ([kept content](#kept-content)).
+The cache (`rook_content::resolver::cache::Cache`) is the part Rook trims itself: under the `cacheMaxSize` setting, dropping what was used least recently, and only while asset delivery is on, since nothing could be fetched again otherwise. `rook cache` shows it and prunes, trims or clears it, and anything dropped is fetched again. `content\` is never trimmed: `packages\` follows Roblox's live version ([client packages](../behavior/content/client-packages.md)), and `assets\` holds a fixed list ([kept content](#kept-content)).
 
-Two things are deliberately elsewhere. The Open Cloud API key is kept in the OS credential store ([the Open Cloud key](#the-open-cloud-key)). A Roblox install's files are read where they are, never copied in.
+Three things are deliberately elsewhere.
+A server's saved data is in the folder `rook-server --data` names ([hosting](../behavior/hosting.md#saved-data)).
+The Open Cloud API key is kept in the OS credential store ([the Open Cloud key](#the-open-cloud-key)).
+A Roblox install's files are read where they are, never copied in.
 
 `state\recent.json` (recent places, the window's size and place) has its path reserved (`DataDir::recent`). Nothing writes it yet.
 
@@ -129,7 +132,8 @@ What Roblox does, measured in Studio 0.744 (Baseplate, play mode, 2026-10-26):
 - **No throttling or collapsing.** 5,000 identical `print`s each cost as much as 5,000 different ones (about 50 µs a call on the server, 110 µs on the client), and every one reached the Output window and the log file. Rook doesn't collapse repeats either.
 - **Studio pays on its main thread.** At 2,000 prints a frame the server's median Heartbeat step was 1.6 s instead of 3 ms; the log file had written those lines within 150 ms, so the Output window, not the file, is the cost. Frames stayed slow (0.44 s) for seconds after the printing stopped while the window caught up, and the client drew almost no frames meanwhile.
 - **The log file** (`%LOCALAPPDATA%\Roblox\logs\*_Studio_*_last.log`) gets every line as `<UTC time>,<seconds>,<thread id hex>,6,Info [FLog::CreatorOutput] <message>` (`Warning [FLog::CreatorWarning] Warning: ...`, `Error [FLog::CreatorError] Error: ...`). The thread id is the printing script's, and the time advances call by call, so each line is stamped when printed; whether the disk write happens later can't be seen. An error is three lines: the message, `Info: Stack Begin` and `Info: Stack End` (with the stack between when there is one).
-- **`LogService.MessageOut` is deferred:** none of 5,000 prints fired it during the loop that printed them; all fired after the script yielded. `GetLogHistory` keeps the last 512 messages. Rook has neither yet.
+- **`LogService.MessageOut` is deferred:** none of 5,000 prints fired it during the loop that printed them; all fired after the script yielded. `GetLogHistory` keeps the last 512 messages.
+  What Rook does is in [log-service.md](../behavior/scripting/log-service.md).
 
 What a live client does can't be measured here; nothing public says it writes output differently.
 

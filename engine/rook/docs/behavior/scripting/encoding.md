@@ -97,9 +97,8 @@ Rook-side checks, not new Studio observations:
   a string for `ComputeBufferHash` is the same, a missing or unknown
   algorithm is `Argument 2 missing or nil`, `Unable to cast string to
   HashAlgorithm`, `Unable to cast double to HashAlgorithm` or `Unable to
-  cast CompressionAlgorithm to HashAlgorithm`, and a buffer for
-  `ComputeStringHash` is `invalid argument #1 to 'ComputeStringHash'
-  (string expected, got buffer)`.
+  cast CompressionAlgorithm to HashAlgorithm`, and `ComputeStringHash`
+  hashes [the text of any other kind](argument-casts.md#conversions), a buffer included (Inference).
 - Checks in the shared checkout: `cargo test -p rook-lua encoding --lib`
   passed 8 tests (the six earlier Base64/Zstd ones and the two hash ones),
   the full `cargo test -p rook-lua --lib` passed 476, `rustfmt --check`

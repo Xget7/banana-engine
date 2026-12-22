@@ -1,9 +1,9 @@
 # Dragger
 
-Not yet checked against Studio.
+Error texts and call order were compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `dragger_controls`).
 Implemented from the Creator Hub snapshot
 of 2026-12-18T21:25:37Z (`Dragger`, `AdvancedDragger` and `DraggerService`)
-and verified by Rook tests only.
+and otherwise verified by Rook tests only.
 
 ## The object and its state
 
@@ -25,8 +25,14 @@ and verified by Rook tests only.
 - The grabbed world point is `mousePart.CFrame * pointOnMousePart`.
   Nothing moves yet: the part starts moving on a later `MouseMove` once
   the cursor passes the break-free threshold.
+- A `mousePart` missing from `parts` raises `Mouse part needs to be in the
+  list of drag parts when you call Dragger::MouseDown` (measured).
+- A `mousePart` outside Workspace raises `Only Part objects in the Workspace
+  should be passed to a Dragger:MouseDown function` (measured).
+  Any other listed part outside Workspace, or that isn't a BasePart, raises
+  the same (Inference).
 - A second `MouseDown` on the same Dragger before `MouseUp` raises
-  `Dragger:MouseDown() failed: a drag is already in progress`.
+  `Call to LuaDragger::mouseDown when already dragging` (measured).
 - While a drag is open, camera mouse-pan is meant to be disabled.
   Headless
   Rook has no viewport camera pan driven by the Dragger, so there is
@@ -35,7 +41,7 @@ and verified by Rook tests only.
 ## MouseMove
 
 - `MouseMove(mouseRay)` must follow `MouseDown`, else it raises
-  `Dragger:MouseMove() must be called after MouseDown()`.
+  `Call to LuaDragger::mouseMove without mouseDown` (measured).
 - The ray is cast against Workspace parts outside the drag, or against
   the Y = 0 ground plane when it hits nothing.
 - Break-free: the distance from the grabbed point to the ray, measured at
@@ -63,9 +69,8 @@ and verified by Rook tests only.
 
 ## AxisRotate
 
-- `AxisRotate(axis)` needs an active drag (after a moving `MouseMove`),
-  else it raises `Dragger:AxisRotate() must be called after MouseDown()`
-  or `... must be called after MouseMove() starts the drag`.
+- `AxisRotate(axis)` does nothing without an active drag, before
+  `MouseDown` and before a moving `MouseMove` alike (measured).
 - The optional `Axis` argument is `X` (default), `Y` or `Z`, in world
   space, and turns the parts 90 degrees.
 - A single part turns about the grabbed point on it.
@@ -80,7 +85,7 @@ and verified by Rook tests only.
 - `MouseUp()` re-enables the joints and reseats their offsets to the pose
   the parts were dropped in, then clears the drag.
   Without a prior
-  `MouseDown` it raises `Dragger:MouseUp() must be called after MouseDown()`.
+  `MouseDown` it raises `Call to LuaDragger::mouseUp without mouseDown` (measured).
 - Destroying the Dragger, or any dragged part, cancels the drag when the
   runtime collects the destroyed instance; the cleanup in `World::forget`
   reseats the surviving parts and re-enables the held joints.
@@ -91,10 +96,9 @@ and verified by Rook tests only.
 ## Error texts
 
 Roblox documents only that these calls throw.
-The texts above are Rook's
+The texts marked measured are Studio's, the others are Rook's
 own wording, and type errors use the shared argument messages
-(`Argument 1 missing or nil`, `invalid argument #2 to 'MouseDown'
-(Vector3 expected, got number)`).
+(`Argument 1 missing or nil`, `Unable to cast double to Vector3`).
 
 ## Code
 

@@ -8,6 +8,8 @@
    RopeConstraint 17, RodConstraint 12, SpringConstraint 11, Prismatic 5,
    AlignPosition and AlignOrientation 4, BallSocket 2, LinearVelocity,
    AngularVelocity, Plane, Cylindrical, LineForce, NoCollisionConstraint.
+   Simulated from the documentation, not yet compared in Studio; AnimationConstraint is left.
+   ControllerManager, its controllers and ControllerPartSensor are in the same state ([character controllers](../behavior/physics/character-controllers.md)).
 3. Buoyancy in terrain water, and `Workspace.FluidForces` (aerodynamics).
 4. Sleeping and adaptive timestepping as Roblox does them.
 5. A second physics conformance batch, recorded in Studio.

@@ -1,8 +1,17 @@
 # NetworkServer
 
-Not yet checked against Studio: written from the local Creator Hub
-snapshot on 2026-12-19 (reflection 0.744.0.7441077); automated tests are
-offline.
+Checked against Studio 0.751 on 2026-12-22.
+Only argument errors on a server and the client refusal below were compared, in Play on build 0.751.0.7511598, captured twice in harness `out/relay-coverage/network-server-play`.
+The rest is written from the local Creator Hub snapshot on 2026-12-19 (reflection 0.744.0.7441077).
+
+## Getting the service
+
+A client has no NetworkServer.
+`game:GetService("NetworkServer")` there raises `The current thread cannot create 'NetworkServer' (lacking capability RobloxEngine)` (measured).
+A server returns the service.
+
+The API dump gives NetworkServer the same tags as services a client may create, so the refusal is recorded for this class alone.
+Whether Studio refuses other services on one side, such as `NetworkClient` on a server, is not measured.
 
 ## EncryptStringForPlayerId
 
@@ -39,9 +48,8 @@ Approximation stands in for the session cryptographic context:
   ciphertext for it.
 
 Argument errors follow the usual method texts: missing text is
-`Argument 1 missing or nil`, a non-string first argument is
-`invalid argument #1 to 'EncryptStringForPlayerId' (string expected, got
-table)`, missing `playerId` is `Argument 2 missing or nil`, a non-number
+`Argument 1 missing or nil`, a first argument of any other kind is
+[encrypted as its text](argument-casts.md#conversions), missing `playerId` is `Argument 2 missing or nil`, a non-number
 is `Unable to cast string to int64` / `Unable to cast Array to int64`,
 and calling the method function with another class as `self` raises
 `Expected ':' not '.' calling member function EncryptStringForPlayerId`.

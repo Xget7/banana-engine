@@ -221,6 +221,10 @@ Format tests use [rojo-rbx/rbx-test-files](https://github.com/rojo-rbx/rbx-test-
 git clone --depth 1 https://github.com/rojo-rbx/rbx-test-files fixtures/rbx-test-files
 ```
 
+Without the fixtures the three `rbx_test_files` tests report as ignored in a plain `cargo test`.
+When fixtures exist at `fixtures/rbx-test-files`, or `ROOK_RBX_TEST_FILES` names an existing checkout, the default run checks them.
+Running the ignored tests explicitly, or pointing `ROOK_RBX_TEST_FILES` at a missing directory, fails instead of skipping.
+
 ### Build profiles
 
 Each profile has one job:

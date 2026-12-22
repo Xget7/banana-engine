@@ -31,6 +31,10 @@ Observed in Studio 0.742 unless noted:
   shape's own bounds don't reach. `GetPartsInPart` and
   `GetTouchingParts` test real shapes and need the parts to overlap
   ([overlaps](#overlaps)).
+- A ray's `Position` is rounded as the hit part places it.
+  Saved Studio rows on a part turned 45 degrees read (2.8284268, 100, -2.8284268) for a ray straight down at (2.828427, -2.828427).
+  Inference: the origin and direction are turned into the part's frame, the hit is found there and turned back, which gives all 48 saved ray positions.
+  Rook uses the same arithmetic for a WorldModel's rays, which no saved row covers.
 - Terrain: rays and shape casts hit its surface, water's too unless they
   ignore water, and report Terrain with the material hit; a ray starting
   inside it hits nothing until it leaves.
@@ -181,6 +185,72 @@ Measured in Studio 0.749 on 2026-12-02.
   is 1024.`, and anything but a BasePart `Shapecast argument #1 expects a
   BasePart`.
 
+Banana's sweep, checked against its own geometry and not against Studio:
+
+- A cast whose size changes along its way stops where the resized shape first comes within `margin` of the target.
+  Saved hulls and terrain are swept piece by piece, in Workspace and in a WorldModel alike.
+- `Position` is on the target's surface, with or without a margin.
+- Over 9,000 generated casts (blocks, balls, cylinders, wedges and corner wedges, turned or not, size gradients -1 to 0.5, margins 0 and 0.25) `Position` is within 0.003 studs of the target's surface and 0.005 studs of the cast shape on all but 42 of 4,686 hits, and no overlap deeper than 0.005 studs is missed.
+  The 42 are casts whose walk, described below, ends before its corners surround the contact.
+  A plane through the hit along `Normal` separates the two shapes to within 0.001 studs.
+- A ball's margin scales with its radius under `SizeGradient`, for a ball Part in `Shapecast` as for `Spherecast`.
+  Roblox documents this for `Spherecast` only, and the missed sweep below is the evidence for the Part (Inference).
+  Every other shape keeps its margin.
+- A ball's `Normal` points from the hit to its center, except on those casts.
+- These bounds hold near the origin.
+  At 10,000 studs a coordinate's own resolution is about 0.001 studs.
+
+Regressions: `rook-physics` tests `sweeps::casts_meet_every_shape_where_the_grown_shape_touches_it`, `sweeps::a_ball_parts_margin_grows_with_it_as_a_spheres_does`, `sweeps::a_shrinking_balls_margin_shrinks_past_a_target`, `sweeps::a_rim_crossing_an_edge_is_reported_square_to_both`, `sweeps::crossing_edges_are_reported_where_they_cross`, `sweeps::aligned_block_contacts_are_weighted_by_face_width`, `sweeps::aligned_contacts_keep_their_weight_far_from_a_large_blocks_center`, `sweeps::a_face_met_along_an_edge_is_weighted_by_both_lengths`, `sweeps::a_tilted_block_is_met_at_its_lowest_edge`, `sweeps::width_weights_hold_through_quarter_turns_and_stop_at_a_visible_yaw`, `sweeps::flat_faces_of_every_shape_are_weighted_by_width`, `sweeps::an_edge_resting_askew_on_a_face_meets_it_where_studio_reports`, `sweeps::a_yawed_face_meets_a_face_where_studio_reports`, `sweeps::crossing_edges_meet_where_studio_reports`, `sweeps::a_rim_crossing_an_edge_meets_it_where_studio_reports`, `sweeps::growing_casts_meet_scaled_saved_hulls_in_both_worlds` and `sweeps::growing_casts_meet_terrain`.
+
+### Where a shape cast reports its contact, 2026-12-22
+
+Checked against Studio 0.751.0.7511598, two Play sessions per side.
+
+Rook finds the contact with a GJK ray cast (van den Bergen, 2004) in the target's own frame, in 32-bit floats.
+It keeps up to four corner pairs, one corner from each shape, and moves the cast forward each time the newest pair shows a gap.
+`Position` is the kept corners of the target weighted by their share of the nearest point, and `Normal` is the direction of the last move.
+Where many points touch at once, the corners the walk happens to keep decide which one is reported.
+That Studio walks this way is an Inference from the positions it reports.
+
+- The walk starts from the cast's corner furthest along its direction and the target's corner furthest against it, and does not keep that pair.
+- It ends when the fourth pair lies within 0.001 studs of the plane of three others, or when the four surround the contact.
+  The first three then give `Position`.
+- If the cast has just moved and those three do not reach the contact, the walk goes on with the nearest face.
+  Of the 24 captured casts where going on and stopping give different contacts, 21 match going on, none match stopping and 3 match neither.
+- A cast without a size gradient takes its distance from an exact sweep first, and keeps that result if the walk disagrees by more than 0.05 studs.
+
+For flat faces and edges that share a direction this gives a simple weight.
+With target width `W`, cast width `w` at the hit and center offset `d`, `Position` sits `d * W / (W + w)` from the target's center.
+A margin does not widen `w`.
+
+Rows equal to Studio in every printed digit:
+
+| Set | Rows per side | Server | Client |
+| --- | --- | --- | --- |
+| Flat faces with size gradients | 30 | 30 | 30 |
+| Flat faces with offsets | 24 | 24 | 24 |
+| Paired shapes | 31 | 30 | 31 |
+| Edges | 72 | 59 | 60 |
+| World positions, resting edges, yaw, wedges, margins and rims | 55 | 42 | 50 |
+| Upright blocks, wedges, corner wedges, cylinders and balls | 39 | 26 | 26 |
+
+The rest differ for these reasons:
+
+- Two crossing edges end the walk on the sign of a rounding residue.
+  Studio reports either the crossing or a point up to 0.6 studs along the target's edge, and changes between them for the same local geometry at another world position.
+  Rook makes the same two choices but not always on the same row.
+- Thirteen of the 39 upright casts differ for the same reason: the walk meets an exact tie between two corners or two faces, and the order of the operations decides it.
+  One of them, `open-5720`, misses in Studio and hits in Rook.
+- The order of those operations is not known.
+  Orders fitted to two thirds of the rows match nearly all of them, and match the rounding-sensitive rows held out at 33 of 40 at best, where a random order gets 27.
+  Orders with and without fused multiply-add fit equally well, so the saved rows do not decide between them.
+- On the client, `target-parallel-4x4x4` and `turn-x.7-y.3-z.2` end the walk early in Rook and land 0.09 and 0.02 studs below the edge Studio reports.
+- On the client, a block turned 45 degrees on a face, `yaw-0.7854`, differs by 0.02 studs in X and Z.
+  The cause is not known.
+- Cylinder rims on edges and sweeps 1599, 1677 and 2239 differ by up to 0.002 studs, most by 0.0001.
+
+The harness stores the Studio runs under `out/relay-coverage/qual20-physics/probes/cast-shapes` and `out/relay-coverage/qual21-casts`, with the Rook replays and the model under `out/relay-coverage/qual21-casts/edge-rule`.
+
 ## The mouse
 
 `conformance/cases/input/mouse_rules.luau`, on a Studio client.
@@ -280,11 +350,7 @@ route bent.
 
 Rook retains whether the caller supplied AgentRadius for this calculation.
 The physical clearance radius is unchanged.
-The crossing rule approximates
-one interior grid crossing on a clear axis-aligned segment.
-These captures
-do not establish clearance through narrow gaps, behavior across several
-crossings, or the general Studio navigation mesh algorithm.
+The shared mesh routes below reproduce every recorded waypoint in this fixture.
 
 ## Selecting a flat support, 2026-12-20
 
@@ -309,3 +375,245 @@ This does not establish jump reach, sloped-surface behavior or the ability
 to pass through an overhead obstacle.
 The raised slab controls in
 `path-stacked-selection` require separate jump and clearance comparisons.
+
+## Path grid crossings and floor extent, 2026-12-21
+
+Two Studio 0.751.0.7511598 Play runs on each side in Banana Harness under
+`out/relay-coverage/release-1-20261221/nav` and
+`out/relay-coverage/release-1-20261221-r2` measured flat-floor routes from
+X -15 to X 15 at Z 0 with explicit radius 1 and jumping disabled.
+On an 80 by 80 floor with infinite waypoint spacing, an integral query Y
+returned three waypoints with the middle at Z 1.5, while query Y 100.5 or
+200.5 returned two.
+An 80 by 12 through 80 by 80 width sweep all returned three waypoints.
+On a 50 by 16 floor at integral query Y, infinite spacing returned two
+waypoints and spacing 4 returned nine.
+The X length sweep from 38 through 80 on 16-wide floors varied between two
+and three waypoints without a monotonic boundary.
+The shared mesh routes below attribute the bend to 64-stud tile edges and the simplified floor outline.
+They reproduce the recorded width and length sweeps, including the narrow floor.
+
+### Coplanar tile gaps, 2026-12-21
+
+Studio 0.751.0.7511598 returned the same route statuses in two server and
+two client runs across 60 no-jump cases on level, axis-aligned supports.
+The cases varied the gap, its alignment with the world grid, the axis and
+the direction of travel.
+
+Rook infers that two eligible floors with equal transverse bounds have
+continuous support when no whole one-stud cell fits between them.
+For ordered edges `a` and `b`, this means `floor(b) <= ceil(a)`.
+Obstruction checks use this rule, and mesh routes use the same one-stud grid.
+Neither changes collision geometry.
+
+With a 0.1-stud gap starting at X = 0, Studio retained a clear path
+through opening, closing and reopening the gap.
+No events fired.
+At one and two studs, the no-jump recomputation returned `NoPath`.
+The first blocked sample varied between client runs.
+Event timing and
+blocked indices remain unverified in Rook, as do material choices within
+a gap and behavior on rotated or uneven tiles.
+
+### Shared mesh routes, 2026-12-21
+
+The `navigation/mesh` module plans flat walking routes on a one-stud grid split into 64-stud tiles.
+It traces and simplifies each region, merges it into polygons of up to six corners, searches across polygon edges and pulls the route tight.
+These rules are inferred from Studio waypoints, because Studio does not expose its mesh.
+
+Predictions were written before each Studio run, with two runs on the server and two on the client.
+Repeats were identical.
+
+| Unseen set | Paths | Matching before | Matching with the module |
+| --- | --- | --- | --- |
+| Blocks, turned blocks, floors and gates | 180 | 50 | 168 |
+| Doorways with at least 5 studs of clearance | 140 | 112 | 140 |
+| Tables, beams and doorways under 5 studs | 90 | 43 | 79 |
+
+A match means the same status and the same waypoints to four decimals.
+The regression tests in `mesh/capture_tests.rs` replay recorded Studio routes.
+
+The mesh replaced four stages of the earlier search: the single grid crossing, the bridged floor search, the straight route between projected endpoints and the route along a shared block face.
+A replay of 95 recorded sets matched 14,555 Studio rows both with those stages and without them.
+
+These cases still differ:
+
+- Some routes beside turned blocks take another corridor.
+- Six of the 90 low-ceiling paths still differ: `doorway2` 3, `doorway14` 6, `table3` 6, `table9` 3 and 4 and `table12` 3.
+- Exact ties on 45-degree floors can resolve to the mirrored route.
+- Slopes still use the earlier grid search.
+- A place without modifiers and links tries the earlier grid search first when `Costs` is set without a `Jump` entry, and the mesh when that finds nothing.
+- Jumps to a goal on another level or over irregular floors still use the earlier planner.
+- Stairs of 1-stud steps have no route.
+- The mesh is rebuilt for each path, which took 11 to 28 milliseconds in a scene with 1,500 parts.
+- The moment a blocked waypoint is first reported varies in Studio.
+  Rook uses one fixed delay, described below.
+- When a gap opens at a waypoint, Studio reports that waypoint and Rook reports the next one.
+
+### Modifiers and links, 2026-12-22
+
+No Studio session has recorded a path with a PathfindingModifier or a PathfindingLink.
+These rules come from the Creator Hub.
+The uncaptured probes are in `out/relay-coverage/be002-links/probes` in Banana Harness.
+
+- The area a modifier labels costs the label's entry in `Costs` per stud, whatever material lies under it.
+- An entry of `math.huge` closes the area.
+- `PassThrough` lets a path through the modifier's part and through the parts that part encloses.
+- A link joins its two attachments, one way when `IsBidirectional` is off.
+- A link costs its label's entry in `Costs`, and `math.huge` closes it.
+- A path over a link has a waypoint with the `Custom` action and the link's label.
+- A path with a waypoint more than 65,536 studs above or below the origin has no route.
+
+The Creator Hub leaves these open, so each is an Inference:
+
+| Question | Rook |
+| --- | --- |
+| Cost of a label without an entry | 1 |
+| Overlapping areas | The smallest part's label wins |
+| A labelled part that collides | The label covers its top, and replaces its material |
+| A labelled part that does not collide | The label covers every floor inside its bounds |
+| Label of a waypoint inside an area | The area's label instead of the material |
+| Modifier under anything but a part | No effect |
+| Modifier without a label or `PassThrough` | No effect |
+| `PassThrough` without a label | The part opens and leaves no label |
+| Enclosed | The whole part lies within 1 stud of the modifier's bounds, and its top is more than 1 stud above their bottom |
+| Start or goal inside a closed area | The path uses the nearest open floor |
+| Which waypoint carries `Custom` | The one at the far end of the link |
+| Cost of a link | Its length times the label's entry, plus 0.01 |
+| How far a link's end may be from the floor | `AgentRadius` across and `AgentHeight` up or down |
+| Cost of the `Jump` label | It multiplies the cost of a jump, and `math.huge` forbids jumps |
+| Obstacle across a link | Never reported by `Blocked` or `CheckOcclusionAsync` |
+| Change to a modifier or link | The next computed path uses it |
+
+A link's far end carries `Custom` because the recorded jumps carry `Jump` where they land, and the Creator Hub describes both actions alike.
+Switching `PassThrough` or moving a modifier's part in or out of the world also rechecks paths with listeners.
+
+A route over links is a cheapest search across their ends, with each walk between them planned like any other path.
+Floors too far apart to walk or jump between are never tried.
+A search plans at most 256 walks.
+On an Apple silicon Mac, a chain of 20 links took 33 milliseconds without jumps and 49 with them.
+
+Costs are measured between the midpoints of mesh edges, as Detour does.
+A path therefore leaves a costly area only when the price is clearly above the length of the way round.
+In the tested floors the switch came at entries between 3 and 6.5 where the shortest way round is worth about 2.3.
+
+Over irregular floors, a floor whose material costs `math.huge` stays closed even under a labelled part that does not collide.
+A door that a `PassThrough` part encloses only partly stays solid.
+Terrain, water and `AgentCanClimb` have no effect on paths.
+
+### Jump links, 2026-12-22
+
+A jumping agent searches the same polygons with jumps added as links between them.
+Walking and jumping compete on cost in one search.
+These rules are inferred from saved Studio waypoints.
+
+| Link | Reach | Cost per stud |
+| --- | --- | --- |
+| Hop over a wall | 4 studs | 4 |
+| Hop over a gap | 6 studs | 4 |
+| Climb onto a top | 2 to 6 studs up | 2.75 |
+| Come down from a top | 2 to 6 studs down | 4 |
+
+- A climb needs the top to continue on both sides of its lane.
+- An agent can walk off a top 2 studs high where it meets a 64-stud tile seam.
+- A part at least 7 studs above the agent's head closes hops over a gap toward lower X or Z when it covers the takeoff cell or the first cell of the gap.
+  It never closes a hop over a wall.
+- The agent takes off its radius plus half a stud before the link and lands half a stud after it.
+  Where the floor ends sooner, the waypoint moves to half the free distance.
+- The corner before a jump and the corner after it are both shifted as if the route bent at the takeoff.
+- Equal routes are settled by a binary heap like Detour's, with hops linked before climbs.
+
+The saved rows accept a hop cost above 3.75 and below 4.5, a climb cost of 2.75 to 3 and a descent cost above 3.75.
+One provisional row, `post-inside-back`, rejects 4.05, but only through a tie between mirrored lanes.
+
+| Saved Studio set | Paths per side | Matching before | Matching with links |
+| --- | --- | --- | --- |
+| `jump13` | 196 | 176 | 196 |
+| `jump14` | 198 | 171 | 198 |
+| `learn4` | 392 | 384 | 392 |
+
+The cover, half distance, corner and tie rules come from one Studio Play session on 2026-12-22 and stay provisional until a second one repeats it.
+
+| `be560-routes/studio1` | Paths | Matching before | Matching with these rules |
+| --- | --- | --- | --- |
+| Server | 304 | 271 | 304 |
+| Client, without `ledge` | 266 | 242 | 266 |
+
+The rules were fitted to these sets, so the matches are not predictions.
+`learn4` did not record waypoint actions.
+`mesh/jumps.luau`, `mesh/gaps.luau` and `mesh/takeoffs.luau` hold recorded routes for the regression tests.
+
+These choices fit every saved row equally:
+
+- Whether a high part over the takeoff cell alone closes a hop.
+  Rook closes it.
+- Whether links that end in a polygon are tried before links that start there, as in Detour.
+  Rook does not separate them.
+
+The first `CFrame` change of a part always refreshes the mesh around it.
+Later changes refresh it once the part has moved at least 0.2 studs since its own last refresh.
+The mesh outlives the paths that used it.
+In two Studio sessions on both sides, a 0.03125-stud move stayed unseen 1.6 seconds after every path had been destroyed.
+Rook keeps the mesh for the session, so the moment Luau collects a path never changes a later route.
+That Studio keeps it longer than 1.6 seconds is an Inference.
+
+### Strips beside a tile seam, 2026-12-22
+
+A block 60 studs wide stood 2 studs inside a tile seam on each side, with the start and goal inside it.
+In two Studio sessions on both sides, an agent of radius 2 walked the 2-stud strip in 4-stud steps from (130, 160) to (128.232, 191.768) and turned there.
+The portals along the strip are narrower than the agent, and one end of each lies on the seam.
+
+Rook therefore lets a seam close a narrow portal only for an agent that cannot jump, or where either polygon is a low area.
+A wall at both ends still closes it for every agent.
+That the jump setting decides is an Inference.
+Exempting the start and goal polygons instead fits the same saved rows.
+
+| Saved Studio set | Differing rows per side before | After |
+| --- | --- | --- |
+| `pass33/top` | 105 | 0 |
+| `pass33/depth` | 105 | 0 |
+
+The rule was fitted to these sets, so the matches are not predictions.
+`turned8`, a path for an agent that cannot jump, still differs: Studio crosses a narrow portal there that Rook closes.
+`mesh/strips.luau` holds the recorded route for the regression test.
+
+### Low ceilings and agent history, 2026-12-21
+
+Does an earlier path change a later one?
+In two Studio Play sessions on both sides, a lintel with 4 studs of clearance and a 3-stud opening admitted agents of height 2, 3 and 4 when it was the first scene.
+Heights 4.5, 5 and 6 returned `NoPath`.
+After other scenes had computed paths for the default 5-stud agent, all six heights returned `NoPath` at the same lintel.
+
+Rook infers that the mesh remembers the tallest `AgentHeight` that has computed a path.
+Floor whose whole-stud clearance is below that height becomes a separate area for each clearance.
+Areas split polygons, so an opening on a tile seam can become two portals too narrow for the agent.
+Rook keeps the memory for the session, separately for the server and the client; Studio's scope is unmeasured.
+
+These rules are also inferred:
+
+- A portal on a tile seam between areas needs the smaller of 2 studs and twice the radius.
+- A seam link between two low polygons that touches no wall needs twice the radius.
+- A portal out of the starting polygon stays open when both ends touch the same wall, because it crosses a pocket and not a gap.
+- An `AgentHeight` below 1 counts as 1.
+
+The area split and the portal rules were fitted to recorded sets, so those matches are not predictions.
+After fitting, the low-ceiling set matches 84 of 90 paths and the blocks set matches 170 of 180.
+Two low-ceiling paths that matched before the area split, `doorway2` 3 and `doorway14` 6, no longer match.
+`mesh/captures.luau` holds the isolated lintel, two `doors` scenes, six low-ceiling scenes and the pocket scene `turned3`.
+
+The following are unmeasured: whether `CreatePath` alone raises the height, whether a failed, distant or destroyed path does, and how a 1-stud clearance behaves.
+
+### First report of a new obstacle, 2026-12-21
+
+Studio did not report a new wall 0.1 or 0.18 seconds after insertion.
+At 0.3 seconds, results varied between scenes and between runs of the same scene.
+From 0.45 seconds, most walls were reported, while some on a tile corner stayed unreported until another path was computed.
+
+Rook checks routes with listeners 0.25 seconds after the first change, or when another path is computed after a step has seen the change.
+That first check sets the blocked waypoint without firing an event.
+The delay is a fixed approximation of a varying one.
+
+The first check skips a wall where a route along X crosses a tile line within 1 stud of a tile corner in Z.
+Studio left such walls unreported at 1 stud below, 0.25 studs above and 1 stud above the corner, and reported one 4 studs away.
+On the corner itself, two sessions disagreed.
+Distances between 1 and 4 studs are unmeasured.

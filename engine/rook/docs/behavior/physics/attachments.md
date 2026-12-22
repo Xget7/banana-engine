@@ -29,7 +29,7 @@ follow every write.
 - A zero, NaN or infinite direction is ignored; this edge case is
   Inference, not measured in Studio.
   Wrong argument types raise the usual
-  `invalid argument #1 to 'SetAxis' (Vector3 expected, got ...)` error and
+  `Unable to cast <kind> to Vector3` error and
   a missing argument raises `Argument 1 missing or nil`.
 - `Attachment:GetConstraints()` returns every Constraint whose
   `Attachment0` or `Attachment1` is the attachment, sorted by instance id
@@ -137,8 +137,8 @@ Rook implements the aerodynamic approximation in
   without journaling, so automatic and `Sense()` values still land.
   A
   Studio permission check remains open.
-- `Sense()` on a non-FluidForceSensor SensorBase does nothing; calling it
-  on an instance that isn't a SensorBase raises the usual not-a-valid
+- `Sense()` on a ControllerPartSensor is in [character controllers](character-controllers.md#controllerpartsensor).
+- Calling `Sense()` on an instance that isn't a SensorBase raises the usual not-a-valid
   member error.
 
 Automated coverage: `rook-physics` unit tests in `fluid.rs` (density
@@ -168,6 +168,20 @@ At near-zero force the offset is ill-conditioned and Rook
 returns the origin.
 Studio returned a large offset for the pure-spin
 case.
+The model leaves 9 rows of `fluid-matrix`
+`drag`, 5 of `fluid-holdout` `drag` and 1 of `fluid_sensor` different.
+Some differ only by 0.0001 to 0.0003.
+Offline analysis of those rows (harness
+`out/relay-coverage/world-batches/fluid-triangle-analysis`) found that
+twelve triangles, each pushed at its centroid by
+`-0.5 * density * area * length(u) * dot(u, n) * n` with
+`u = v + ω × c`, explain every cube row, and that
+`(F × T) * |T|² / |F × T|²` fits the captured pressure centers when the
+part also moves.
+No triangle layout tried explains the 6 by 2 by 2 and 2 by 4 by 3 boxes, so
+Rook's model was not changed.
+The pure-spin center stays unresolved: the captured offset is a quotient of
+residual forces near 1e-6.
 An orphan returned three zero vectors.
 The native call remains
 synchronous despite the yielding declaration.

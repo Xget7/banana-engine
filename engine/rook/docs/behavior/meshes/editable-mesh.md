@@ -1,9 +1,30 @@
 # EditableMesh
 
-Not yet checked against Studio: behavior follows the Creator Hub's
+Behavior follows the Creator Hub's
 [EditableMesh reference](https://create.roblox.com/docs/en-us/reference/engine/classes/EditableMesh)
-retrieved 2026-12-18 and offline Rook tests run 2026-12-19.
-No Studio comparison was run.
+retrieved 2026-12-18.
+The rules under [Measured in Studio](#measured-in-studio) come from saved captures.
+The rest is unmeasured unless it names a capture.
+
+## Measured in Studio
+
+Two Studio 0.751.0.7511598 Play sessions agree on these rules.
+The captures are in the harness under `out/relay-coverage/world-batches/render-play` and `render-detail`, probes `editable_mesh_bones`, `editable_mesh_topology`, `editable_mesh_queries`, `editable_mesh_attributes` and `editable_mesh_batch`.
+
+- An ID that names nothing raises `Invalid id`, whatever its type.
+- `GetBones` lists the newest bone first.
+- `AddBone` needs `Name`, `CFrame` and `Virtual`; a missing one raises `Missing bone <field> value`.
+- A FACS pose that names an ordinary bone raises `Only virtual bones can be used in Facs Poses, unable to use bone "<name>", id <id>`.
+- Colors and alphas are kept in 8 bits: `min(255, floor(256 * x)) / 255`, the rule bone weights follow.
+- `Triangulate` gives both triangles new face IDs, and the quad's ID stops existing.
+- `RaycastLocal` reaches as far as its direction is long, and a surface exactly at its end is not hit.
+- `BatchGetValues({})` returns two empty tables.
+- `Clear` starts the IDs over, so the first vertex added afterwards has the first ID again.
+- After `Destroy`, reads answer as an empty mesh does.
+
+`MergeVertices` is open.
+In `render-detail` Studio merged nothing for two coincident vertices at tolerances 0.01 and 0, which contradicts the Creator Hub.
+Rook follows the Creator Hub and merges them.
 
 ## What Rook keeps
 
@@ -17,10 +38,8 @@ allows it and dropped when the instance is destroyed or collected.
 Every one of the 95 methods listed for `EditableMesh` in the pinned API
 database is implemented as offline geometry behavior.
 
-This is **geometry data only**:
-nothing draws an `EditableMesh` yet, edits do not change any `MeshPart`
-collision or appearance, and no render changes or physics changes are
-journalled.
+Edits change no `MeshPart` collision or size.
+A MeshPart takes both when [`CreateMeshPartAsync`](../content/asset-service.md) builds it and when [`ApplyMesh`](file-meshes.md#applymesh) copies such a part.
 The integration tests assert that edits leave `RenderChanges` empty
 while a server or client script can still query and edit geometry.
 Serialization, replication and opaque `Content` conversion are not
@@ -30,13 +49,12 @@ implemented yet.
 
 IDs are positive 64-bit integers made by `rook-dom` with the attribute type
 in the high bits and a per-type serial in the low bits.
-They are never reused, including after `Clear` and `RemoveFace`.
+Removing an element never frees its ID; only `Clear` starts them over.
 Removing an element makes its ID invalid for every typed getter, while
 `IdDebugString` still describes the removed ID by type and serial (`v12`,
 `f3`, `n1`, `u1`, `c1` in Rook's numbering; Studio's exact ID encoding is
 not measured).
-The following rules are observed from the Creator Hub reference and
-Rook's offline tests:
+The following rules come from the Creator Hub reference:
 
 - Vertices carry one position; normals, UVs and colors are separate
   attribute IDs assigned per face corner.
@@ -54,7 +72,7 @@ Rook's offline tests:
   removes only vertices, normals, UVs and colors no remaining face uses and
   returns the removed IDs in ascending order.
 - `Clear` removes every vertex, face, attribute, bone, skinning binding and
-  FACS pose but never reuses IDs.
+  FACS pose.
 
 ## Limits and fixed size
 
@@ -104,10 +122,8 @@ summing to 1.
 returns `nil` on a miss, a parallel ray or a zero direction.
 `Triangulate` chooses the diagonal with the larger minimum interior angle
 for convex quads (shorter diagonal on ties, interior diagonal for concave
-quads), keeps the original face ID on the first triangle and gives the
-second triangle a new face ID.
-The Creator Hub's exact quad diagonal heuristic and which face keeps the ID
-are unverified.
+quads).
+The exact quad diagonal heuristic is unverified.
 
 `MergeVertices(tolerance)` unions vertices in connected groups within the
 tolerance and keeps the smallest ID in each group.
@@ -154,13 +170,14 @@ and right action unit cannot be expressed.
 array as its third argument) and faces; checks and additions are
 all-or-nothing for limits and invalid inputs.
 `BatchGetValues` returns values in ID order and returns `(values, nil)`
-except for colors, which return `(colors, alphas)`; mixing attribute types,
+except for colors, which return `(colors, alphas)`, and an empty list; mixing attribute types,
 or passing face, bone or invalid IDs, is an error.
 `BatchSetValues` writes in order and, as the Creator Hub specifies for
 batching, keeps updates before the first invalid ID before stopping.
 Its `values` argument may be `nil` only for normal IDs, resetting each
 normal to automatic.
-`BatchRemove` validates every face ID first, so an invalid or already
+`BatchRemove` raises `BatchRemove: faceIds must be an array` for anything that is not a table (Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/repair-editables`, probe `editable_mesh_batch`).
+It validates every face ID first, so an invalid or already
 removed ID removes nothing; duplicates collapse to one removal.
 `BatchGetFaceAttributes`, `BatchGetVertexAttributes`,
 `BatchGetVertexFaceAttributes`, `BatchSetFaceAttributes` and
@@ -171,11 +188,12 @@ supports, array lengths and same-type IDs.
 
 `Destroy` releases the mesh geometry and destroys the instance as
 `Instance:Destroy` does for other classes; later calls on the retained
-userdata raise `EditableMesh has been destroyed`.
+userdata read an empty mesh.
 `Destroy` is repeated safely.
 Exact Roblox error wording is not in the Creator Hub, so Rook's messages
-(`Invalid vertex ID 9999`, `Invalid face ID ...`, `Cannot mix normal and
-UV IDs in one batch` and so on) are Inference until compared with Studio.
+(`Cannot mix normal and
+UV IDs in one batch` and so on) are Inference unless listed as measured.
+A vertex ID that can't be one raises the [measured text](../scripting/argument-casts.md#members-with-their-own-text).
 Several methods return arrays or tuples whose `nil`-return paths in the
 API reference are not documented; Rook raises on invalid IDs and returns
 empty arrays or `nil` where the reference expects a miss (for example
@@ -197,11 +215,10 @@ Offline tests on 2026-12-19:
   scripts on a server and a client, with render changes verified empty and
   destroyed geometry removed from the DOM.
 
-Still to check against Studio: exact error messages, automatic normal
-smoothing weights, `Triangulate` diagonal and ID choices, bone limit,
+Still to check against Studio: the other error messages, automatic normal
+smoothing weights, the `Triangulate` diagonal, `MergeVertices`, bone limit,
 `FacsCorrectivePose` restrictions, `GetNormal`/`GetUV`/`GetColor` return
 values for invalid IDs and all rendered or collision behavior.
 `AssetService:CreateEditableMesh` and `CreateEditableMeshAsync` are
 implemented locally in [AssetService](../content/asset-service.md);
-linking an editable mesh to a rendered or colliding MeshPart is still
-not implemented.
+a MeshPart built from one takes its size and collision from it.

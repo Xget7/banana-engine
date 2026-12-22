@@ -27,8 +27,9 @@ Errors a script raises itself pass as they are, tables and Instances too.
 | `v.X = 1` | `X cannot be assigned to` |
 
 The `invalid argument` messages begin with the script and line in Studio.
-Rook's don't: by the time the error reaches a protected call the place it was
-raised has gone. Nor do Vector3's own functions called without a Vector3 say
+Rook's do only for `Random:NextInteger`; for the others the place it was
+raised has gone by the time the error reaches a protected call.
+Nor do Vector3's own functions called without a Vector3 say
 `to 'Lerp'` in Rook: they're plain functions, which an argument error doesn't
 name, and naming them would cost every call.
 

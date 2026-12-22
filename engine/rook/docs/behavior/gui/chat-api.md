@@ -1,7 +1,8 @@
 # Chat service API
 
-Creator Hub reference checked 2026-12-18 (snapshot `2026-12-18T21:25:37Z`).
-Studio comparison is pending.
+Checked against Studio 0.751 on 2026-12-22.
+The comparison is Play on build 0.751.0.7511598, server and client: the 27 rows a side of harness `out/relay-coverage/member-rows`, probe `chat_members`.
+The Creator Hub reference was read on 2026-12-18 (snapshot `2026-12-18T21:25:37Z`).
 
 [Chat](https://create.roblox.com/docs/en-us/reference/engine/classes/Chat) is a
 `NotCreatable`, `Service`, `NotReplicated` class under `Instance` that houses the
@@ -45,8 +46,7 @@ It returns nothing.
 `InvokeChatCallback(callbackType: ChatCallbackType, ...)` calls the registered
 function with the remaining arguments and returns its results.
 With nothing
-registered it raises
-`Chat:InvokeChatCallback: no callback is registered for <name>`.
+registered it returns no values (measured).
 
 The callback types have a documented side:
 
@@ -57,9 +57,12 @@ The callback types have a documented side:
 | `OnClientFormattingMessage` | client |
 | `OnServerReceivingMessage` | server |
 
-Registering a client callback on a server, or the server callback on a client,
+Registering a client callback on a server raises
+`Chat client callbacks can only be set from a local script.` (measured).
+Registering the server callback on a client
 raises `Chat:RegisterChatCallback: <name> can only be registered on the
-<side>`. Rook does not invoke callbacks on its own; the legacy chat system or a
+server` (Inference).
+Rook does not invoke callbacks on its own; the legacy chat system or a
 script calls `InvokeChatCallback`.
 
 Callbacks are kept in the Lua state's registry, so a server and a client, or
@@ -68,12 +71,11 @@ two runtimes, never share them.
 ## Chat:SetBubbleChatSettings
 
 `SetBubbleChatSettings(settings: Variant)` is client-only.
-On a server it raises
-`Chat:SetBubbleChatSettings can only be called on the client`.
-The settings
-must be a table; anything else raises the usual argument error.
+A missing argument is `Argument 1 missing or nil` on both sides; otherwise a server raises
+`SetBubbleChatSettings can only be called from the client` (measured).
+A client accepts any value, a string or a table with an unknown key included (measured).
 Rook keeps a
-copy of the table per Lua state.
+copy of a table per Lua state and ignores other values.
 
 No bubble renderer reads the stored settings yet, so the call has no visible
 effect.
@@ -86,7 +88,8 @@ call can still change the stored value.
 deprecated in favour of `FilterStringAsync` and `FilterStringForBroadcast`.
 It
 works only on the server; on a client it raises
-`Chat:FilterStringForPlayerAsync can only be called on the server`.
+`Chat:FilterStringForPlayerAsync can only be called on the server` (Inference).
+An Instance that is not a Player raises `Argument 2 is invalid: expected 'Player' instance type` first, on both sides (measured).
 
 Text filtering is a Roblox service with no public API.
 When no `textfilter`
@@ -124,8 +127,7 @@ Result: 9 passed, 0 failed.
 
 ## Limits
 
-No Studio comparison was made, so the exact error wording for the callback,
-bubble and filter paths is Inference except where Creator Hub states it.
+A valid `FilterStringForPlayerAsync` call and the server callback registered on a client were not measured in Studio.
 Bubble chat drawing, callback invocation by the chat system, and server to
 client replication of `Chatted` are not implemented.
 The shared checkout had other sessions' in-flight compile errors, so the tests

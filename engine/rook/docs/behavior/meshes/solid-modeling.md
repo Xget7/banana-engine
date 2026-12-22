@@ -146,6 +146,19 @@ The slice also does not simplify results above 20,000 triangles or populate
 There is no separate part-count cap; the collision cell count grows with
 the cutter face planes processed for an intersection or subtraction.
 
+## SplitApartAsync
+
+`GeometryService:SplitApartAsync(parts, options)` makes one part of each separate solid in the given parts (creator-docs; the pinned dump predates it).
+It returns a list of tables with `Instance`, the new `UnionOperation`, and `Index`, the position in `parts` of the part it came from.
+`UseOffCenterCoordinates` defaults to true and keeps the original part's frame.
+When it is false, each new part's frame is at the center of its solid.
+
+Rook accepts a PartOperation or a MeshPart that carries local `MeshData`, and refuses one whose geometry is only an asset.
+`CollisionFidelity` accepts only `Default`.
+Inference: the error texts, the class and name of the new parts, and copying no other property from the original.
+The queued harness probe `geometry/split_apart_async` covers them.
+`FragmentAsync` is not implemented.
+
 Automated coverage: unit tests in `csg.rs` and `geometry_service.rs`, plus
 `rook-lua` tests `physics::geometry_service::union_async_and_substitute_geometry_match_studio_fixture`,
 `union_async_builds_real_nonconvex_geometry` (decoded mesh bounds, volume

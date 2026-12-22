@@ -21,7 +21,11 @@ Message(text: string, source: Instance? = nil, line: int = 0)
 EndTest(message: string = "", source: Instance? = nil, line: int = 0)
 ```
 
-None of the declarations carries a security level, a tag or a deprecated replacement, so all are `Security::None` and game scripts reach them.
+The refusals of `RegisterSuite`, `RegisterTest` and `RunTestsAsync` are on [Method refusals](method-refusals.md#testservice).
+
+None of the declarations carries a security level, a tag or a deprecated replacement.
+The dump puts all five behind the `InternalTest` capability, which game scripts do not hold, so calling one raises `The current thread cannot call 'Assert' (lacking capability InternalTest)` with its own name.
+Only Roblox's own scripts reach the behavior described below (see [Member access](member-access.md)).
 The compiled game inventory resolved each as `unimplemented` (a reachable method with no handler), never as `restricted` or `unavailable`, before this change.
 
 ## What Rook does
@@ -31,6 +35,11 @@ The implementation is in `rook_lua::api::methods::core::test_service::test_case`
 Every method takes effect only while the `TestCase` that owns it is the test currently running, the same rule Creator Hub gives `Check`.
 A call from a later thread, from another test, or from a held handle after the run or a reset returns nothing and changes nothing.
 Argument errors are still raised from an inactive handle, because the declarations are checked before the current test is consulted.
+
+### Check and Require
+
+Values of other Roblox data types compare with Luau's `==`, also inside tables, so two equal CFrames match and values of two different types never do (creator-docs).
+Tables with an `__eq` metamethod compare with `==` too, which is false when only one of the two has it.
 
 ### Assert and AssertLegacy
 
@@ -66,11 +75,18 @@ A non-empty `message` is written as an Output-level log line at the resolved ori
 The case then finishes with what it already recorded: `Pass` when there is no failed check and no require stop, `Fail` otherwise.
 `EndTest` is not an uncaught error, so `TestResult.UncaughtError` stays empty.
 
+### Skipped tests
+
+`TestResult.SkipReason` holds the reason given to `TestExecutionContext:Skip`, and is empty when none was given or the test wasn't skipped (creator-docs).
+The pinned reflection lacks the property, so `rook_reflection::supplement` declares it.
+The harness probe `studio-queue-3/newer-members/test_skip` asks Studio what a skipped test reports.
+Rook never skips a test by itself, though creator-docs says Studio does when the script that registered it no longer exists.
+
 ## Arguments
 
 Arguments follow the reflection:
 `condition` is required and casts as a bool;
-`message` and `text` accept a string or a number, and `message` defaults to `""`;
+`message` and `text` accept every kind of value [as text](argument-casts.md#conversions), but `Check` and `Require` accept only a string or a number, and `message` defaults to `""`;
 `source` is an optional `Instance`;
 `line` is an optional integer, and an explicit source with no line reports line `0`.
 

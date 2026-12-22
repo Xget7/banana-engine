@@ -54,6 +54,10 @@ VideoPlayer follows the audio graph's general Wire rules (`audio-api.md`): both 
 - Each instance keeps its own state: a second VideoPlayer reports no Wires for the first one's connections.
 - Destroying the Wire fires the disconnection; destroying the VideoPlayer leaves other instances and their wiring untouched.
 
+## VideoService
+
+`VideoService:CreateVideoSamplerAsync` and `VideoSampler` are on [services Rook cannot reach](../scripting/offline-services.md#videoservice-and-videosampler).
+
 ## Property ranges
 
 `PlaybackSpeed` clamps to 0 to 1 and `Volume` to 0 to 3, as the other audio classes' ranges do (creator-docs give the ranges; Inference for the clamping, Studio unmeasured).

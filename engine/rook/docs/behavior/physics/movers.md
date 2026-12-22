@@ -29,12 +29,41 @@ Observed in Studio unless marked otherwise:
   MaxTorque) toward a direction between the target's (CartoonFactor 1)
   and its thrust's (0). Within TargetRadius it fires ReachedTarget and
   holds still until Abort.
+- A BodyPosition fires ReachedTarget when its Parent comes within 0.1 studs of Position, and not again until Position changes (creator-docs, not measured).
+  An anchored Parent never fires it, writing the same Position again doesn't rearm it, and a Parent already at its target counts as arriving on the next step (Inference).
 - An assembly a mover only holds in place (a BodyGyro or BodyPosition
   at its target, a zero BodyVelocity, a force friction balances) falls
   asleep like any resting one, hinged vehicles included. Changing the
   mover wakes it. A mover asking for motion keeps it awake: BodyVelocity
   at 0.03 studs/s and BodyAngularVelocity at 0.05 rad/s did, at 0.01
   neither did (Approximation: any nonzero target keeps it awake).
+
+## Impulses
+
+- `ApplyImpulse`, `ApplyImpulseAtPosition` and `ApplyAngularImpulse` take world-space impulses in mass units times studs per second, angular ones times studs again.
+  The velocity they give reads back after the next simulation step (observed in Studio 0.751).
+- Two Play sessions on 2026-12-21 in Studio 0.751.0.7511598 agreed on
+  server and client.
+  After a linear impulse of eight times the original mass,
+  resizing a 2 by 2 by 2 block to depth 2.5 gave speed 6.4.
+  Changing plastic
+  to metal instead gave 0.71.
+  Moving it or changing CanCollide or Massless
+  kept speed 8.
+  Explicit velocity writes combined with pending impulses.
+- Welding a unit cube three studs away kept the original root and gave
+  speed 7.11 and spin 0.59.
+  Welding a larger cube six studs away changed
+  the root and gave zero.
+  Anchoring also gave zero.
+- Rook queues momentum on the root until the next simulation step and
+  uses the updated mass and inertia.
+  The point impulse lever arm is taken
+  at call time.
+  Changing that arm before the step remains unverified.
+  Captures live under `out/relay-coverage/qual20-physics` in the harness.
+
+Regressions: `rook-physics` tests `sweeps::an_impulse_outlasts_changes_made_before_the_next_step`, `sweeps::an_off_center_impulse_turns_a_welded_assembly` and `forces::impulses_reach_the_simulated_assembly`.
 
 ## AlignPosition, AlignOrientation and LinearVelocity
 
@@ -73,6 +102,9 @@ Approximation, Rook's reading where the documentation is silent:
 - How `Responsiveness` closes the gap.
   Each step an aligner asks for the velocity `gap × R / (1 + R h)`, R being `Responsiveness` and h the step, no faster than `MaxVelocity`: the gap falls by 1/e every 1/R seconds, and no value of R overshoots.
   Its force is the one that gives that velocity within the step, gravity counted, up to `MaxForce`.
+  It asks for no more speed than that force can stop within the gap left, so a high `Responsiveness` with a weak force neither overshoots nor arrives after a low one.
+  AlignOrientation does the same with `MaxTorque`.
+  The queued probes `align_position` and `align_orientation` (harness `out/relay-coverage/studio-queue-2/constraint-motion`) will measure Studio's curve.
 - A rigid aligner gives the whole velocity at once, as an impulse, and arrives in one step.
   Nothing in Rook moves faster than 400 studs a second or turns more than an eighth of a turn in a step (the physics library's limits), so a farther goal takes more steps, and the assembly stops dead on arriving.
 - Relative to another assembly, an aligner follows that assembly's velocity as well as its place, so it doesn't trail behind a moving goal.
@@ -82,8 +114,34 @@ Approximation, Rook's reading where the documentation is silent:
 - An aligner farther than 0.01 studs or radians from its goal keeps its assembly awake, so one something blocks never sleeps; at its goal the assembly sleeps like any resting one.
   A LinearVelocity keeps its assembly awake with any nonzero target, like BodyVelocity.
 
-Not simulated yet: UniversalConstraint, PlaneConstraint, RigidConstraint, LineForce, TorsionSpringConstraint and AnimationConstraint.
-A model that has one loads, and the constraint does nothing.
+## AngularVelocity, LineForce and TorsionSpringConstraint
+
+Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
+
+As documented:
+
+- AngularVelocity turns `Attachment0`'s assembly at `AngularVelocity`, read on the axes of `RelativeTo`, with at most `MaxTorque`.
+  `ReactionTorqueEnabled` turns `Attachment1`'s assembly the other way.
+- LineForce pushes `Attachment0` along the line to `Attachment1` with `Magnitude`.
+  With `InverseSquareLaw` the force is `Magnitude` over the distance squared, up to `MaxForce`.
+  `ApplyAtCenterOfMass` and `ReactionForceEnabled` are as AlignPosition's.
+- TorsionSpringConstraint brings the secondary axes of its attachments into line and leaves the turn about them free.
+  Its torque is `Stiffness` times the angle less `Damping` times the speed, at most `MaxTorque`, on both assemblies.
+  With `LimitsEnabled` the axes stay within `MaxAngle`, bouncing by `Restitution`.
+
+Inference:
+
+- A positive `Magnitude` pulls toward `Attachment1`, a negative one pushes away.
+- The angle in a torsion spring's torque is in radians.
+- Relative to `Attachment1`, AngularVelocity's spin is on top of that assembly's own.
+- A torsion spring's torque is taken at the end of the step, so no stiffness blows up.
+
+The queued probes `angular_velocity`, `forces` and `springs` cover the pull and the spin.
+The torsion rows of `springs` tilt the arm across the axis the spring leaves free, so they measure its torque.
+
+AnimationConstraint is not simulated: a model that has one loads, and the constraint does nothing.
+
+Automated coverage: `rook-physics` tests `powered`, `aligners` and `places`.
 
 ## Last applied force (`GetLastForce`, `lastForce`)
 

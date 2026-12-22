@@ -38,8 +38,7 @@ properties are stored and read like any other instance's.
 `ParticleEmitter` does (`crates/rook-lua/src/api/methods/effects.rs`):
 `Emit(u32)` with 16 by default, fractions rounded down and a negative count
 emitting nothing (Inference, from ParticleEmitter's behavior), and `Clear`.
-A count that isn't a number is refused with
-`invalid argument #1 to 'Emit' (number expected, got boolean)`.
+A boolean counts as 0 or 1 and any other kind is refused with `Unable to cast string to int`.
 A server
 script's calls reach each client the way other effect calls do.
 

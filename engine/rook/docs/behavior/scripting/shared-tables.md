@@ -1,7 +1,7 @@
 # Shared tables
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-19 (reflection 0.744.0.7441077); automated tests are offline.
+Written from the local Creator Hub snapshot on 2026-12-19 (reflection 0.744.0.7441077); automated tests are offline.
+Only what Printing calls measured was checked against Studio.
 
 `SharedTableRegistry` and the `SharedTable` datatype are implemented in
 `rook_lua::api::methods::shared_tables` and `rook_lua::types::shared_table`.
@@ -30,9 +30,8 @@ isolated.
 Creator-docs describe sharing across scripts in the same data model;
 Rook never shares a table between its server and client runtimes.
 Missing
-names raise `Argument 1 missing or nil`, non-string names raise the standard
-`invalid argument #1` error, and a non-SharedTable value in `SetSharedTable`
-raises `invalid argument #2 ... (SharedTable expected, got ...)`.
+names raise `Argument 1 missing or nil`, names of another kind are [read as text](argument-casts.md#conversions), and a non-SharedTable value in `SetSharedTable`
+raises `Unable to cast double to SharedTable`.
 
 ## Keys and values
 
@@ -82,11 +81,17 @@ read-only flag.
   sorted order (number keys ascending, then string keys by byte order) and
   does not observe writes made during that loop.
 
+## Printing
+
+`tostring(st)` gives `SharedTable: 0x` and 16 lowercase hex digits.
+Measured in Studio 0.751 on 2026-12-22: that form, with other digits in each session, and that two reads of one registered table compare equal.
+Inference: two handles of one table print the same digits, and a clone or a nested table prints its own.
+Rook's digits come from the table's identity and a key drawn once per process, so they hold no address and differ from run to run.
+
 ## Limits and inference
 
 These details are not fixed by the local Creator Hub text and remain
-`Inference` until measured in Studio: error wording, `tostring(SharedTable)`
-returning `SharedTable`, `update` accepting a missing key and treating a
+`Inference` until measured in Studio: error wording, `update` accepting a missing key and treating a
 returned `nil` as removal, and the sorted snapshot iteration order.
 Rook runs
 one Luau VM per DataModel and has no parallel Actor execution yet, so atomic

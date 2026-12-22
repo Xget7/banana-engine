@@ -14,7 +14,10 @@ Roblox (`rook_lua::types::random`; `conformance/cases/scripting/random.luau`).
 - *`NextNumber`.* Two words a and b: `(b + a / 2^32) / 2^32`, from 0 up to 1.
   `NextNumber(min, max)` is `low + u * (high - low)`, whichever way round the
   bounds come.
-- *`NextInteger`.* Both arguments lose their fractions, and the larger is the
+- *`NextInteger`.*
+  An argument that isn't a number raises Luau's own error, with the script and line first:
+  `invalid argument #2 (number expected, got string)`, measured on 2026-12-22.
+  Both arguments lose their fractions, and the larger is the
   top. A range under 2^32 takes one word, `(word * range >> 32) + min`, even
   when it holds one value. A wider one is `floor(NextNumber() * scale) + min`,
   where the scale is the range's size, or one less unless that's a power of

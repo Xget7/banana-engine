@@ -26,19 +26,26 @@ Without them characters don't animate, and the log says so once.
 - The track is named after the Animation and has no parent (Inference).
 - An asset id's KeyframeSequence loads through the same queue as `InsertService:LoadAsset`, so `LoadAnimation` and `Play` never wait.
   Until it arrives the track plays at its start, moves no joint, and reads a `Length` of 0 (Inference: scripts that wait for `Length > 0` rely on this).
-- `KeyframeSequenceProvider:RegisterKeyframeSequence` and `RegisterActiveKeyframeSequence` return an id under `rbxtemp://` that plays the given sequence as it is when the id is handed out (Inference: Roblox's temporary ids read `rbxtemp://`).
+- `KeyframeSequenceProvider:RegisterKeyframeSequence` returns an id that does not start with `rbxtemp://` (measured in Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/motion-play`, probe `animator_tracks`).
+  Rook returns the 32 hexadecimal digits `RegisterAnimationClip` returns, so equal content gives an equal id, and `GetKeyframeSequenceAsync` takes that id (Inference: Creator Hub says the method generates a hash).
+- `RegisterActiveKeyframeSequence` returns an id under `rbxtemp://` that plays the given sequence as it is when the id is handed out (Inference: Roblox's temporary ids read `rbxtemp://`).
 - `AnimationClipProvider:RegisterAnimationClip` and `RegisterActiveAnimationClip` read the given AnimationClip once and keep a private copy: the first returns a `rbxtemp://` id and the second an `active://` id, both in one number sequence, and either plays on a track that names it. `GetAnimationClipAsync` hands out a fresh copy per call (a KeyframeSequence or another AnimationClip), so changing one changes no other (Inference: the docs say a hash and an `active://` URL, without their exact spelling).
 - `AnimationClipProvider:GetAnimationClipAsync` loads an animation asset through the same queue as `GetKeyframeSequenceAsync`, and `GetAnimations`/`GetAnimationsAsync` return an empty, finished InventoryPages (Confirmed: creator-docs AnimationClipProvider; Inference for the error wording).
+  `KeyframeSequenceProvider` has the same two methods, and on either service a user id of 0 or less raises `<Class>:GetAnimations userId is not a positive number!`, the Async one naming `GetAnimations` too (Studio 0.751.0.7511598 Play, harness `out/relay-coverage/provider-play`).
 - `GetPlayingAnimationTracks` on an Animator, Humanoid or AnimationController lists the active tracks, in load order, including ones fading out after `Stop` and not depending on `IsPlaying`; a track leaves the list once its weight reaches zero (Confirmed: creator-docs Animator).
 - `GetTrackByAnimationId(animationId)` returns the first loaded, undestroyed track on this Animator whose Animation had that id when loaded, or nil; it never creates a track (Confirmed: creator-docs Animator).
   The id is kept at load, so loading state, later AnimationId changes and destroying the Animation do not relabel the track (Inference).
   A stopped track remains loaded and findable until destroyed; destroying it removes it from later lookups, revealing a later duplicate with the same id (Inference).
+  A track of a registered clip is not found by its id before `Play`, nor in the frame `Stop` was called (measured, probe `animator_tracks`).
+  Rook never finds one, playing included (Inference: a registered clip has no animation asset id).
 - `StepAnimations(deltaTime)` advances only this Animator's tracks with the same evaluator as the frame step, poses its rig and fires the keyframes, markers, loops and ended events they reach (Confirmed: creator-docs Animator for advancing and posing; event firing follows the evaluator).
-  It requires plugin or command bar permission; ordinary game scripts are denied with `lacking capability Plugin` (Confirmed: creator-docs Animator.StepAnimations access).
+  It requires plugin or command bar permission; ordinary game scripts are denied with `The current thread cannot call 'StepAnimations' (lacking capability PluginOrOpenCloud)` (measured in Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/motion-play`, probe `animator_tracks`).
   Rook recognizes the command bar environment and compiled Roblox code as permitted, and has no separate Plugin host yet.
-- `ApplyJointVelocities(motors)` applies the playing tracks' relative linear and angular velocities to each Motor6D's Part1, in the order given, skipping a joint whose Part0 and Part1 are still in one assembly (Confirmed: creator-docs Animator).
+- `ApplyJointVelocities(motors)` raises `motors must be an array.` for anything but an array and `Value at index 1 was not a Motor6D.` for a wrong entry (measured in Play); it applies the playing tracks' relative linear and angular velocities to each Motor6D's Part1, in the order given, skipping a joint whose Part0 and Part1 are still in one assembly (Confirmed: creator-docs Animator).
   It supports detached motors outside the DataModel and includes Part0's velocity and rotation, converting the result to Part1's assembly center of mass (Inference).
   The pose derivative is sampled over 1/240 s of track time scaled by each track's speed; blending uses the current weights and priorities, and the result is an Approximation.
+  Called in the frame `Play` began the track, it gives Part1 only Part0's motion (measured, probe `animator_tracks`); Rook leaves a track out until an animation step has moved it (Inference for the cause).
+  A probe that repeats the call after a Heartbeat, with the joint inside and outside the rig, would settle the cause.
   Only Motor6D joints are supported; AnimationConstraint and animation graphs are not.
 
 ## Tracks
@@ -124,6 +131,20 @@ Tracks are taken from the highest priority down while their weights add up to le
 
 Animators pose their rigs after `RunService.PreAnimation` and before `PreSimulation` (Confirmed: creator-docs RunService.PreAnimation), so physics places the parts with this frame's pose.
 Writing `Transform` doesn't fire `Changed` (Inference: as physics' own writes).
+
+## AnimationPlayer
+
+Written from the Creator Hub page and the pinned dump, without a Studio check.
+The dump keeps the class behind `RobloxScript`, while Creator Hub now documents it for every script, so `rook_reflection::supplement` opens the documented members.
+`CurrentFrame` and `Track` are documented with `RobloxScriptSecurity` and stay refused.
+
+- The properties keep their values, and `AutoPlay` starts true (Creator Hub).
+- `SetParameter(name, value)` overrides an animation graph's parameter for one player, and nil removes the override.
+  `GetParameter(name)` returns the override, or nil (Inference: Rook reads no graph, so it knows no defaults).
+- `Play`, `Pause` and `Stop` do nothing, `IsPlaying` stays false, and `Ended` and `Stopped` never fire.
+  Creator Hub does not say which joints a player moves or how it ranks against an Animator's tracks.
+
+The harness probe `studio-queue-3/newer-members/animation_player` asks which members Studio lets a script use and what an empty player does.
 
 ## Not done yet
 

@@ -193,8 +193,11 @@ failed, even an image that loaded as a Decal's texture.
 Empty strings are
 skipped; a repeated entry gets a callback each time.
 On a server it never
-returned (over 30 s) once anything was to be fetched, even `"abc"`, and
+returned (over 30 s) once an image or a string was to be fetched, even `"abc"`, and
 returned at once for `{}`, `{""}` or a Folder.
+A server does load sounds: a Folder holding a Decal and a Sound called back `Success` for the sound and stayed pending on the image (measured in Studio 0.751 on 2026-12-22).
+In runs that must repeat exactly, Rook holds the step until a preloaded sound has arrived, so the callback always comes in the same frame.
+Inference: a server's call that holds only sounds returns, one whose file is missing calls back `Failure`, and meshes stay pending as images do.
 Argument errors: `Unable to
 cast string to Array`, `Unable to cast double to ContentId`, `Unable to
 cast double to Function`. `RequestQueueSize` read 0 on an idle server and
@@ -454,6 +457,32 @@ Thumbnails, `rbxthumb://` and the old `thumbs/`, `ThumbnailAsset.ashx` and `*-th
 *Not done yet:* the old paths outside
 Rook's table, Decal's URL rewrite, and assets that need an account.
 
+## Without a network
+
+Engine behaviour, tested on 2026-12-22 with synthetic files and a server on localhost; none of it was compared with Studio.
+
+- A place whose files are cached loads as it did with the network, and asks no host for anything.
+- A cached file never waits for one that needs the network, even when the host accepts and never answers.
+- What cannot be had fails alone, with its reason: never cached, refused, not found, damaged in the cache, or larger than the limit.
+- A refusal stands for a day and is remembered for 30 days (Inference), so its reason is still known offline.
+- A damaged file is dropped from the cache and fetched again once there is a network.
+- A download over the size limit is refused whole.
+  It used to be cut short and kept as good.
+- The cache is not trimmed while asset delivery is off.
+- A part whose mesh can't be had draws nothing and still collides as its box.
+  A character's head keeps the classic head.
+- Budget: 500 cached files of 100 kB within 1 s, measured at about 20 ms on an Apple silicon Mac.
+
+Exceptions:
+
+- A network failure is remembered for the whole run, so a network that comes back needs a restart.
+- A host that accepts and never answers costs up to 60 s for each file that is not cached, and once a run for the check of Roblox's client packages.
+- A login page that answers 200 for an asset over plain `http` would be cached as that asset.
+- To a script, every failure of `LoadAsset` other than a refusal reads `Request asset was not found`.
+
+Tests: `rook-content` `resolver/tests.rs` and `loader/tests.rs`, `rook-engine` `tests/content/offline.rs`, `rook-scene` `look/offline_tests.rs`.
+The failing control is `a_cold_cache_fails_every_asset_and_asks_nobody`.
+
 ## ContentProvider members
 
 Checked against the Creator Hub snapshot of 2026-12-18 (pinned reflection
@@ -464,7 +493,7 @@ Nothing here was measured in Studio.
 Each DataModel keeps one `Enum.AssetFetchStatus` per content
 string that `ContentProvider` asked for, and
 `ContentProvider:GetAssetFetchStatus(contentId)` returns it (`None` when the
-string was never requested). `ContentProvider:GetAssetFetchStatusChangedSignal(contentId)`
+string was never requested, `Failure` for an empty string on both sides, measured in Studio 0.751 on 2026-12-22). `ContentProvider:GetAssetFetchStatusChangedSignal(contentId)`
 returns that string's `RBXScriptSignal`; two reads of the same string give
 equal signals, a different string gives a different one, and it fires with the
 new status.
@@ -474,8 +503,7 @@ string from `None` to `Loading`, and delivering the last result for it moves
 Terminal statuses stay: a later request
 for the same string does not reset them. `TimedOut` never occurs (the local
 loader has no timeout).
-On a server `PreloadAsync` entries never start, as
-above, so their status stays `None`; the rest still resolves.
+On a server only a `PreloadAsync` entry that is a sound starts, as above; the status of any other stays `None`.
 Content fetched
 by the renderer, sounds or other engine systems does not update these
 statuses, unlike Studio, where any fetch does (see

@@ -215,14 +215,15 @@ M11's local avatar; until then characters have none.
 
 ## Rig descriptions
 
-Implemented 2026-12-18 from creator-docs snapshot 2026-12-18T01:11:29Z; not yet compared with Studio.
+Implemented 2026-12-18 from creator-docs snapshot 2026-12-18T01:11:29Z.
+The finger defaults and the `SetJoint` denial were compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-batches/motion-play`, probes `digits_rig_controls` and `humanoid_rig_names`); the rest was not.
 
 - `HumanoidRigDescription:GetJointNames()` returns a fresh array of the 22 standard joint names in hierarchy order: Root, Waist, Spine, Chest, Neck, HeadBase, LeftClavicle, LeftShoulder, LeftElbow, LeftWrist, RightClavicle, RightShoulder, RightElbow, RightWrist, LeftHip, LeftKnee, LeftAnkle, LeftToeBase, RightHip, RightKnee, RightAnkle, RightToeBase.
 - `GetR15JointNames()` returns the 15 names Root, Waist, Neck, LeftShoulder, LeftElbow, LeftWrist, RightShoulder, RightElbow, RightWrist, LeftHip, LeftKnee, LeftAnkle, RightHip, RightKnee, RightAnkle; `GetR6JointNames()` returns the 6 names Root, Neck, LeftShoulder, RightShoulder, LeftHip, RightHip.
 - `GetJointFromName(name)` matches standard joint names and R15 body part names case-insensitively and returns the mapped joint reference, or nil when unmapped, cleared or destroyed; a missing or non-string argument raises the usual argument errors.
   The docs name `LeftLowerLeg` as a body part example; the full body-part mapping (LowerTorso to Root, UpperTorso to Waist, Head to Neck, each limb part to the joint that moves it) is Inference.
 - `DigitsRigDescription:GetFingerControl(fingerIndex)` returns the stored control vector for finger 1 to 5 (Thumb, Index, Middle, Ring, Pinky): X extension in `[0, 1]`, Y lateral in `[-1, 1]`, Z axial in `[-1, 1]`.
-  A new description starts at `(1, 0, 0)`, fully extended and untwisted (Inference: the default is not documented); controls are runtime state on the instance and are not serialized or replicated.
+  A new description starts every finger at `(0, 0, 0)` (measured); controls are runtime state on the instance and are not serialized or replicated.
 - `SetFingerControl(fingerIndex, control)` clamps each component to its documented range, stores it and drives the finger's mapped `Motor6D`, `AnimationConstraint` or `Bone` joints through their `Transform`: extension curls each of the three phalanges by `90 * (1 - X)` degrees around X, and lateral/axial rotate the proximal joint by up to 50 degrees each.
   The docs describe joint angles via Ptolemy's theorem on chain lengths; Rook's equal curl distribution is an Approximation, not a measured match.
 - `GetFingerTip(fingerIndex)` returns `Vector3.zero` for a valid finger as documented. `SetFingerTip(fingerIndex, point)` computes a control from the vector between the parent part's position and the target and a chain length of three times the finger's `Size` (default 1 when unset or non-positive), then stores and applies it like `SetFingerControl`; it is an Approximation of the documented inverse kinematics and does not reproduce Roblox's Ptolemy solver.
@@ -238,7 +239,8 @@ Reached by game scripts (Security None), implemented:
 
 - `HumanoidRigDescription:GetJoint(label)` returns the joint property the `Enum.RigLabel` names (`Root`, `Chest`, `HeadBase`, ...), or nil when unset or cleared.
   A destroyed joint is still returned, as the property itself still reads it (measured twice in Studio 0.751.0.7511598: the same destroyed `Motor6D` from `GetJoint` and `Chest`).
-- `HumanoidRigDescription:SetJoint(label, joint)` sets that property.
+- `HumanoidRigDescription:SetJoint(label, joint)` sets that property from the command bar and Roblox's own scripts.
+  A game script is denied with `The current thread cannot call 'SetJoint' (lacking capability PluginOrOpenCloud)` (measured on both classes) and assigns the property itself instead.
   Any Instance is accepted, as assigning the property does; an explicit nil clears it; a label with no property on the class (a finger label, `Invalid`) does nothing.
 - `HumanoidRigDescription:GetR15JointLabels()` returns a fresh array of the 15 `Enum.RigLabel` items of an R15 rig, in `GetR15JointNames` order.
 - `HumanoidRigDescription:SetTposeAdjustment(label, transform)` writes the label's `<Label>TposeAdjustment` CFrame; a label without that property does nothing.
@@ -259,6 +261,7 @@ The corresponding joint, range, size and TposeAdjustment properties are scriptab
 Measured in Studio 0.751.0.7511598 Edit on 2026-12-20 against detached R6 and R15 rigs in harness `out/relay-coverage/cycle17` and its validation captures; replay evidence is in `out/relay-coverage/be107-be220`.
 
 `Humanoid:GetLimb(part)` and `Humanoid:GetBodyPartR15(part)` require `part` and the Humanoid to share a parent.
+A nil part raises `GetLimb must be passed a non-nil part.` or `GetBodyPartR15 must be passed a non-nil part.` (measured in Play, harness `out/relay-coverage/world-batches/motion-play`, probe `humanoid_limb_queries`).
 The cycle 17 capture checked an unparented part with a parented Humanoid, which errors for both methods; the regression suite also checks parts under another parent, parts detached after parenting and destroyed parts, expecting errors (those cases were not in the cycle 17 capture).
 The checked-in regression also accepts a rig whose Model itself is detached from Workspace (Inference: from the 2026-12-17 fixture, not part of the 2026-12-20 capture).
 Non-BasePart siblings and parts that are not limbs read `Enum.Limb.Unknown`; for `GetBodyPartR15` non-BasePart siblings read `Enum.BodyPartR15.Unknown` (existing regression; not re-measured in the cycle captures).
@@ -268,3 +271,62 @@ Non-BasePart siblings and parts that are not limbs read `Enum.Limb.Unknown`; for
 - `RigType` does not change either mapping: the cycle 17 capture ran the names under both R6 and R15 and got identical answers.
 
 Automated coverage: `rook-lua` tests `characters::humanoid` (`get_limb...`, `limb_queries...`, `get_body_part_r15...`).
+
+## Building and replacing rig parts
+
+Compared with Studio 0.751.0.7511598 Play (harness `out/relay-coverage/world-batches/motion-play`, probe `humanoid_rig_build`).
+
+- `Humanoid:BuildRigFromAttachments()` joins each pair of parts whose attachments share a `RigAttachment` name.
+  Studio makes an `AnimationConstraint` for each pair (measured); Rook makes a Motor6D, because its physics does not hold parts together through an AnimationConstraint.
+  What the change needs and what is still unmeasured is in the [design](../../roadmap/m11-animation-constraint-joints.md).
+- `Humanoid:ReplaceBodyPartR15(bodyPart, part)` destroys the old part and puts `part` in the character under its own name, with its own size and place and the old part's `CanCollide` (measured with a part that has no attachments).
+  It returns true when `part` has another name than the limb (measured).
+  A nil or non-BasePart replacement raises `ReplaceBodyPartR15 must be passed a non-nil BasePart.` (measured).
+- Rook scales and joins a replacement that has a `RigAttachment` as `BuildRigFromAttachments` does (Inference).
+  A probe that swaps in a part with rig attachments would settle it.
+
+## Humanoid statuses
+
+The deprecated status methods do nothing in Studio 0.751.0.7511598 Play (measured, harness `out/relay-coverage/world-batches/motion-play`, probe `humanoid_status`).
+
+- `AddStatus`, `HasStatus`, `RemoveStatus` and their `Custom` forms return false, and `GetStatuses` returns an empty table.
+- No `Status` child is created and no status event fires.
+- A string that names no `Enum.Status` item is accepted.
+
+## Humanoid death collision query
+
+Implemented on 2026-12-21 against the local Creator Hub snapshot 2026-12-18T21:25:37Z (`Humanoid.md` lines 2322-2367) and the pinned 0.744.0.7441077 reflection database.
+Creator Hub declares `Humanoid:GetCanCollideOnDeath(part: BasePart, fallback: boolean): boolean` with Security None, but pinned reflection does not list it. `rook-lua` registers it as a runtime Humanoid member in `api/instance/lookup.rs` and dispatches it to `api/methods/characters/avatar_rules.rs`; reflection still omits it.
+
+For an R15 character, the method recognizes the 15 R15 body-part names only as direct `BasePart` children of the Humanoid's parent `Model`.
+With `CollisionMode.SingleCollider`, body parts return `BodyPartsCollidableOnDeath` for either fallback value and `HumanoidRootPart` returns false.
+With `CollisionMode.Default` and `BodyPartsCollidableOnDeath` false, body parts and `HumanoidRootPart` return false.
+With default rules, or no supported rule decision, those parts and the root return the fallback value.
+R6 characters, accessory and tool handles, custom and non-direct-child parts, and parts outside the character return fallback.
+The query reads applied-rule state rather than the current Humanoid state, keeps the same answer across a server Dead transition, and does not change part collision flags.
+A nil or non-BasePart part argument raises an error.
+Missing and string fallbacks also raise errors.
+Studio accepted numeric fallbacks on Head and HumanoidRootPart, returning false for 0 and true for 1 and 2.
+
+Rule state is stored beside the applied collider state in `Looks` and retained when the server Dead transition removes the collider, then dropped when the character is forgotten.
+On 2026-12-21, Studio 0.751.0.7511598 ran the paired server and client probes twice in the local Glasswake-API world.
+The harness captures are under `out/relay-coverage/world-batches/night1/`.
+
+- In `death-reasons-fixed-r2`, calling `ApplyAvatarRulesAsync` on a detached R15 rig with table, instance or nil input raised `AvatarSettings service not found`.
+  The same inputs succeeded in Workspace in `avatar-context-r2`.
+- In harness `out/relay-coverage/world-batches/motion-play`, probe `humanoid_avatar_rules`, a number, a string or a Part raised `Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one`.
+  A table without a filled `AvatarRules` table raised `Humanoid::ApplyAvatarRulesAsync(): avatarRules table 'AvatarRules' must be a table naming at least one rules category`, and an R15 character without its root raised `Humanoid::ApplyAvatarRulesAsync() Humanoid has no HumanoidRootPart`.
+- In `avatar-transition-r2`, the same rig accepted rules in ReplicatedStorage and Workspace.
+  Removing the rig from the DataModel made the next call fail.
+  The existing collider and death collision decisions persisted immediately and after 0.1 seconds.
+
+`CollisionMode.Legacy` is accepted in a rules table and on the instance, because Creator Hub lists it as a mode.
+It leaves the collision shapes as they are: Creator Hub gives no size for the inner boxes of that mode.
+`TouchAndQueryDetectionMode.UseHitbox` works only with `CollisionMode.SingleCollider`, as Creator Hub states.
+`Humanoid.UsesAvatarCollider` is read only and true while the character has an avatar collider.
+The queued harness probes `avatar-rules/death_rules` and `avatar-rules/collider_rules` cover these.
+
+Limits and uncertainty: `AvatarCollisionRules` instances carry `BodyPartsCollidableOnDeath`, `HitboxSize` and `TouchAndQueryDetectionMode` through the reflection supplement, because the pinned database predates them.
+The documented case where an avatar collider's Dead override keeps body-part collisions off despite the rules requesting them has no supported rule path here and remains unmeasured.
+Rule state is kept per runtime and is not reconstructed for a character replicated to a separate client runtime; the client regression covers local client rules and the same-world client context, not cross-runtime replication.
+Error precedence for a detached rig that also lacks a character model or root part remains unmeasured.

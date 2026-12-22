@@ -24,6 +24,10 @@ lets either reach a part.
 - `Orientation` and `Rotation` read no negative zeros: a new part's are
   `0, 0, 0`, though `CFrame.new():ToOrientation()` returns `-0` for X.
 
+A joint's `C0` and `C1` keep a NaN rotation that cannot be cleaned (measured; [pivots](../pivots.md)).
+Rook poses such a joint as unturned, and takes a NaN or infinite joint position as zero, so neither reaches a part (Inference: `rook_physics::joints::held_frame`, used by joints, animation, IK and the character fitting).
+Where Studio puts the parts is not captured.
+
 Physics also leaves out any part whose box has a NaN or infinite number
 in it, whatever wrote it (a file, or a body thrown far enough), so one
 can't stop the world: `rook_physics::shape::size_box` returns `None` for

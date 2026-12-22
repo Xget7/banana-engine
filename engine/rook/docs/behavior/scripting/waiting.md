@@ -13,6 +13,34 @@ Checked against Studio 0.747 on 2026-11-11.
 - Games park loops on it: `repeat wait(math.huge) until on` checks `on`
   every step.
 
+## Where in the frame
+
+Two Play sessions on Studio 0.751.0.7511598 (2026-12-22, Join13, immediate signals) recorded which frame signals had fired when each kind of wait resumed, on server and client.
+All four captures fit one order, and `Runtime::step_heartbeat` holds the part around `Heartbeat`.
+
+1. `wait` threads resume before `PreAnimation`.
+2. `task.wait` and `task.delay` threads resume after the `PostSimulation` handlers and before the `Heartbeat` handlers.
+3. The `Heartbeat` handlers and the threads in `Heartbeat:Wait()` run.
+4. Work the resumed `task` threads deferred runs after the `Heartbeat` handlers.
+5. `LogService.MessageOut` handlers hear the messages logged so far, see [MessageOut timing](log-service.md#messageout-timing).
+
+A `Heartbeat:Wait()` called right after `task.wait()` therefore returns in the same frame.
+Threads due in the same frame all resume before any work they defer, for `task.wait`, `task.delay`, `wait`, `delay` and `spawn` alike.
+A `task.wait()` called in `PreAnimation`, `Stepped`, `PreSimulation` or `PostSimulation` returns in the same frame, and one called in `Heartbeat` returns in the next.
+The engine tests `server_threads_resume_where_studio_resumes_them` and `client_threads_resume_where_studio_resumes_them` replay the probe against those rows.
+The harness holds the captures in `out/relay-coverage/scheduler-phase` and `out/relay-coverage/message-phase`.
+
+`PostSimulation` gives its step in single precision, `0.01666666753590107` at 60 Hz (measured on both sides in the harness's `out/relay-coverage/world-batches/night1/spin-scale` and `spin-scale-fixed`).
+Rook does the same for `PreAnimation` and `PreSimulation`, which are parts of the same simulated step (Inference), and gives `Heartbeat` and the render signals in double precision.
+
+`Connect`, `Once` and `Wait` on `RunService.RenderStepped` raise `RenderStepped event can only be used from local scripts` on the server, while `BindToRenderStep` succeeds there (`BindToRenderStep` measured in the harness's `out/relay-coverage/qual20-tweens/clock-extra`, the rest in `message-phase`).
+`Connect` and `Once` on `PreRender` succeed on the server, where it never fires.
+`ConnectParallel` on either signal, on both sides, raises `Event.ConnectParallel: The calling script must be rooted under an Actor.` for a script outside an Actor.
+
+Studio does not resume `wait`, `delay` and `spawn` threads at one fixed point.
+In `message-phase` some of the six samples of each came between other frame signals, in both sessions and on both sides.
+Rook always resumes them before `PreAnimation`, a point every capture has.
+
 ## Deferred work
 
 `task.defer(f, ...)` queues a function or thread to run at the end of the

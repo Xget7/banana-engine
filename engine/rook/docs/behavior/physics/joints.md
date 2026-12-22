@@ -150,7 +150,86 @@ Approximation, Rook's reading where the documentation is silent:
 - `InclinationAngle` is taken to the nearest quarter turn (0, 90, 180, -90): one joint frees only axes of its own frame.
   A wheel given a few degrees of camber by its inclination turns upright.
 - Motors and servos are as HingeConstraint's: a motor is at its velocity within a step or two unless its force is too small, and a servo slows over its last stretch.
-- `MotorMaxAcceleration`, `MotorMaxAngularAcceleration`, `LinearResponsiveness`, `AngularResponsiveness`, `Restitution` and `AngularRestitution` are not read.
+- Acceleration, responsiveness and restitution are as under [limits, motors and winches](#limits-motors-and-winches).
+
+## Rigid, plane, universal and no-collision constraints
+
+Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
+
+As documented:
+
+- A RigidConstraint keeps its two Attachments or Bones in the same place and turned the same way.
+  Rook makes its parts one assembly, like a WeldConstraint's.
+- A PlaneConstraint keeps `Attachment1` on the plane through `Attachment0` across its X axis, free to slide on it and to turn.
+- A UniversalConstraint keeps its attachments together and their secondary axes at a right angle, so both parts turn as one about the shaft.
+  With `LimitsEnabled` the two primary axes stay within `MaxAngle` of each other.
+- A NoCollisionConstraint lets `Part0` and `Part1` pass through each other, and nothing else.
+- The two parts a HingeConstraint, a BallSocketConstraint or a NoCollisionConstraint connects do not collide with each other, and `BasePart:CanCollideWith` answers false for them (release note 392).
+- A Humanoid does not stand on or climb a part that a NoCollisionConstraint pairs with it (release note 403).
+- Bones may hold a RigidConstraint, and their `Transform` moves the part they hold (the constraint guide and the Bone class).
+
+Inference, since the documentation is silent:
+
+- A bone holds a RigidConstraint at its `CFrame` times its `Transform`, read again each time `Transform` changes (`rigid`).
+- A constraint on any part of a character counts for what the character feels (`no_collision`).
+- Two parts stop colliding only while the constraint is enabled and in the world (`no_collision`).
+- Parts under a NoCollisionConstraint still fire `Touched`.
+- A UniversalConstraint made with parallel secondary axes snaps them to a right angle.
+  The queued probe `ball_universal` will show what Studio does.
+
+Rook takes a Bone for a RigidConstraint only.
+The constraint guide allows Bones on every mechanical constraint, and the others here still need an Attachment.
+
+The queued probes `plane`, `rigid`, `no_collision` and `ball_universal` ask these.
+
+## Limits, motors and winches
+
+Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
+`rook_physics::joints::constraints` turns every class into the same few pieces, and `rook_physics::joints::power` runs their limits and motors.
+
+As documented:
+
+- `Restitution` runs from 0 to 1 and gives back that share of the speed at a limit, for hinges, sliders, ball sockets, universal joints, torsion springs and ropes.
+- `MotorMaxAcceleration` and `MotorMaxAngularAcceleration` are the most speed a motor gains in a second.
+- `LinearResponsiveness`, `AngularResponsiveness` and `WinchResponsiveness` set how sharply a servo or winch reaches its target.
+- A rope with `WinchEnabled` reels to `WinchTarget` at `WinchSpeed` with at most `WinchForce`.
+- A rod keeps `Length` both ways.
+  With `LimitsEnabled`, `LimitAngle0` and `LimitAngle1` hold the rod within a cone about each attachment's X axis.
+- A BallSocketConstraint with `LimitsEnabled` tilts at most `UpperAngle`, and with `TwistLimitsEnabled` twists between `TwistLowerAngle` and `TwistUpperAngle`.
+- A SpringConstraint with `LimitsEnabled` stays between `MinLength` and `MaxLength`, without bouncing.
+
+Inference, each to be measured by the queued probe named (harness `out/relay-coverage/studio-queue-2/constraint-motion`):
+
+- A servo slows over its last stretch at 20 times the error a second at responsiveness 45, and in proportion at others (`hinge`, `sliders`, `rope_rod`).
+- Only an arrival faster than 1 stud or radian a second bounces, so a part comes to rest on its limit (`hinge`, `sliders`, `rope_rod`).
+- A motor acceleration high enough to reach twice the speed, or 1000, in one 240 Hz step counts as unlimited.
+  The hinge's default of 500000 does (`hinge`, `sliders`).
+- A winch only pulls, and does nothing without a positive speed and force.
+  While it is on, the rope is as long as the larger of `Length` and `WinchTarget` (`rope_rod`).
+- `LimitAngle1` is measured from `Attachment1`'s X axis to the direction back to `Attachment0`.
+  `rope_rod` measures it.
+- Twist limits need `LimitsEnabled` as well (`ball_universal` sets both).
+- A hinge servo takes the shortest way to its target, through half a turn when that is nearer, unless limits are on (`hinge`).
+  A target of 270 therefore settles at -90.
+- `MaxFrictionTorque` holds a ball socket against at most that torque about each axis of the joint (`ball_friction`).
+- A joint is as stiff as a contact at 250 radians a second, which leaves a hinged part 0.05 studs inside an anchored one, as Studio 0.742 recorded.
+
+## Constraint outputs
+
+Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
+`rook_physics::joints::readings` writes them after each frame, in the server's world and in an owner's alike.
+
+- `CurrentDistance` of ropes and rods and `CurrentLength` of springs are the distance between the attachments.
+- `CurrentAngle` of a TorsionSpringConstraint is the angle in degrees between the two secondary axes.
+- `WorldRotationAxis` of a CylindricalConstraint is `Attachment0`'s X axis turned by the exact `InclinationAngle`, in world space, though the joint itself turns about the nearest quarter turn (Inference; `sliders`).
+- `Active` is true while the constraint is enabled and it and both of its parts are in Workspace.
+  A constraint that acts through one attachment needs only that one (Inference).
+- A disabled constraint keeps its last readings (Inference).
+- `WeldConstraint.Active` is worked out when it is read: true while the constraint holds its parts together.
+  It fires no Changed signal, and two WeldConstraints between the same parts both read true (Inference).
+
+Automated coverage: `rook-physics` tests `holding`, `limits`, `readings` and `places`.
+`places` runs one scene of each kind as a server, as a client that owns the part and through a change of owner.
 
 ## JointsService join after move
 

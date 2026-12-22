@@ -193,8 +193,9 @@ applies them each frame before GUI lays out:
 
 ### StyleSheet derives
 
-Not yet checked against Studio: written on 2026-12-18 from creator-docs
-StyleSheet, StyleDerive and Rook's tests.
+Written on 2026-12-18 from creator-docs StyleSheet, StyleDerive and Rook's
+tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `style_rules`).
 
 `StyleSheet:GetDerives()` returns a table of the live `StyleSheet`
 instances referenced by the sheet's child `StyleDerive` instances in
@@ -209,9 +210,9 @@ An empty array clears all derives.
 Creating a derive invalidates
 styling immediately (`styles::restyle_now`), so linked trees restyle
 before returning. `SetDerives` rejects a non-table with
-`invalid argument #1 to 'SetDerives' (table expected, got <type>)`, a
-non-`StyleSheet` or destroyed entry with `SetDerives expects an array of
-live StyleSheet instances`, and itself with `A StyleSheet cannot derive
+`Expected table argument, got <type>`, a
+non-`StyleSheet` entry with `Expected StyleSheet at index 0, got ScreenGui`,
+counting from 0 and naming the entry's class (measured), and itself with `A StyleSheet cannot derive
 from itself`, leaving existing derives untouched.
 Calling either method
 on another class is `<name> is not a valid member of Frame "Frame"`; a
@@ -259,28 +260,31 @@ StyleRulesChanged timing with Studio 0.749+.
 
 ### StyleBase rules
 
-Not yet checked against Studio: written on 2026-12-19 from creator-docs
-StyleBase and Rook's tests.
+Written on 2026-12-19 from creator-docs StyleBase and Rook's tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `style_rules`).
 
 `StyleBase:GetStyleRules()` returns the live `StyleRule` direct children of a
 `StyleSheet` or `StyleRule` in child order, ignoring destroyed rules.
 `StyleBase:InsertStyleRule(rule, priority)` validates a live `StyleRule` that
 is neither the base itself nor one of its ancestors, moves it to the end of
-the base's child order, and sets its `Priority` to the given integer, or to
-one more than the highest current child priority (0 when there are none).
+the base's child order, and sets its `Priority` to the given integer, or to 0
+when it is left out, whatever the other rules have (measured).
 `StyleBase:SetStyleRules(rules)` replaces the base's direct `StyleRule`
 children atomically: existing rules are detached (left alive, unparented) and
-each entry is attached in array order with `Priority` 0, 1, and so on, so
-later entries win ties.
+each new entry is attached in array order with its index as `Priority`.
+Given rules that the base already holds are detached too: setting two rules
+already inside leaves none (measured).
+That rules from elsewhere stay in such a call is Inference.
+To settle it, set one rule from inside and one from outside together, then list the rules at once and a frame later.
 Non-`StyleRule` children such as `StyleDerive` stay.
 Both mutations invalidate styling, restyle linked trees immediately, and fire
 `StyleRulesChanged` once; failed validation leaves existing rules untouched.
 Errors are `Argument 1 missing or nil`,
 `Unable to cast value to Object`,
-`InsertStyleRule expects a live StyleRule`,
-`SetStyleRules expects an array of live StyleRule instances`,
+`InsertStyleRule(): Expected StyleRule, got nil` for an Instance of another class (measured on 2026-12-22),
+`Expected StyleRule at index 0, got ScreenGui` for a `SetStyleRules` entry of another class, counting from 0 (measured),
 `SetStyleRules expects an array of unique StyleRule instances`,
-`invalid argument #2 to 'InsertStyleRule' (number expected, got <type>)`,
+`Unable to cast <kind> to int`,
 `A StyleRule cannot contain itself`, and
 `A StyleRule cannot be moved into its descendant`.
 `StyleSheet:SetDerives()` still does not fire `StyleRulesChanged`
@@ -309,31 +313,34 @@ After the change:
 - `rustfmt --edition 2024 --check` passed on the changed source and test
   files.
 
-Limits: behavior and error text come from creator-docs and Rook's tests,
-not Studio measurements; `SetStyleRules` array priority order, detaching old
+Limits: `SetStyleRules` array priority order, detaching old
 rules instead of destroying them, and `StyleRulesChanged` timing are
-Inference; nested rules are not applied by the cascade yet; Studio
-comparison is pending.
-Next tests: compare `GetStyleRules` ordering, auto-priority, replacement
-ownership, error text and `StyleRulesChanged` timing in Studio 0.749+.
+Inference; nested rules are not applied by the cascade yet.
+Next tests: compare replacement ownership and `StyleRulesChanged` timing in
+Studio.
 
 ### StyleQuery conditions and @ selectors
 
-Not yet checked against Studio: written on 2026-12-19 from creator-docs
-StyleQuery, the UI styling overview and CSS comparisons, and Rook's tests.
+Written on 2026-12-19 from creator-docs StyleQuery, the UI styling overview
+and CSS comparisons, and Rook's tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `style_query`).
 
 `StyleQuery:SetCondition(name, value)` accepts the seven documented condition
 names and their value types: `AspectRatioRange` (`NumberRange`), `MaxSize`
 and `MinSize` (`Vector2`), `PreferredInput` (`PreferredInput` enum item),
 `PreferredTextSize` (`PreferredTextSize` enum item), `ReducedMotionEnabled`
 (boolean) and `ViewportDisplaySize` (`DisplaySize` enum item).
-Unknown names
-and values of another type fail silently, as creator-docs say, leaving any
-existing condition unchanged. `SetConditions(dictionary)` updates the valid
-entries in one dictionary and ignores invalid entries and non-string keys;
-a non-table argument raises `invalid argument #1 to 'SetConditions' (table
-expected, got <type>)`. `GetCondition(name)` returns the stored value or
-`nil` for unset or unknown names. `GetConditions()` returns a fresh copy of
+`SetCondition` with an unknown name or a value of another type raises nothing
+(measured) and leaves any existing condition unchanged (Inference).
+`SetConditions(dictionary)` replaces every condition with the dictionary's
+entries, and keeps unknown names and values of another type as given
+(measured).
+Those entries don't count for `IsActive` (Inference).
+To settle it, read `IsActive` after `SetConditions({ Bogus = "bad" })`.
+A non-table argument raises `Unable to cast double to Dictionary` (measured).
+`GetCondition(name)` returns the stored value, an unknown name's included
+(measured), or `nil` when unset.
+`GetConditions()` returns a fresh copy of
 the dictionary; changing that copy does not change the query.
 Conditions
 live per DataModel in Rook's style state, are not serialized or cloned, and
@@ -426,8 +433,8 @@ serialization/clone behavior in Studio 0.749+.
 
 ### StyleRule property transitions
 
-Not yet checked against Studio: written on 2026-12-19 from creator-docs
-StyleRule and Rook's tests.
+Written on 2026-12-19 from creator-docs StyleRule and Rook's tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `style_rules`).
 
 `StyleRule:SetPropertyTransition(property, transitionParams)` accepts a
 `TweenInfo`, a `$Token` string, or `nil` to remove the property's
@@ -436,15 +443,15 @@ non-token string is `Transition token must start with $`, an empty token is
 `Transition token cannot be empty`, and another value type is
 `SetPropertyTransition expects a TweenInfo, $token string, or nil`.
 `SetDefaultPropertyTransition(transitionParams)` is the same entry under the
-`"*"` default key (`SetDefaultPropertyTransition expects ...` on a wrong
-type), and `GetDefaultPropertyTransition()` returns that entry or `nil`.
+`"*"` default key.
+A number raises nothing there (measured), and changes nothing (Inference).
+`GetDefaultPropertyTransition()` returns that entry or `nil`.
 `GetPropertyTransitions()` returns a copy of the rule's table (keys are
 property names plus `"*"` when a default is set) holding the original
 `TweenInfo` or token strings; editing the copy does not change the rule.
 `SetPropertyTransitions(dictionary)` atomically replaces the whole table:
 `nil` values exclude their keys and `{}` clears everything including the
-default; a non-table raises `invalid argument #1 to 'SetPropertyTransitions'
-(table expected, got <type>)`, a non-string or empty key raises
+default; a non-table or an array raises `Unable to cast <kind> to Dictionary`, a non-string or empty key raises
 `SetPropertyTransitions expects property names to be strings` or
 `Property name cannot be empty`, and an invalid value raises
 `SetPropertyTransitions expects a TweenInfo, $token string, or nil` while
@@ -651,7 +658,11 @@ group. `RemoveSelectionGroup(name)` removes a group and does nothing for
 an absent name.
 Names are required strings, every instance must be live
 (`selectionParent has been destroyed` otherwise), and non-instances are
-`Unable to cast value to Object`.
+`Unable to cast value to Object` for `AddSelectionParent`.
+`AddSelectionTuple` skips values that aren't instances, and needs only the
+name (measured in Studio 0.751.0.7511598 Play on 2026-12-22, harness
+`out/relay-coverage/world-batches/ui-runtime-play`, probe `guiselection`).
+That it still records the instances among them is Inference.
 The runtime keeps live unparented
 tuple members alive until the group is removed; after a destroyed parent
 or member is collected and the journal trimmed, `World::forget` drops

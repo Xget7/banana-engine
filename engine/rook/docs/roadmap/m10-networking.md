@@ -72,6 +72,11 @@ character it owns. This milestone puts all of them on the wire.
      can't see arriving as nil; size limits and throttling;
      UnreliableRemoteEvent drops and its size limit; `InvokeClient`
      erroring when the client leaves.
+   - *So far*: in one process, payload, rate and queue limits, events
+     that wait for a handler, and nil for instances the receiver can't see
+     ([hosting](../behavior/hosting.md#limits)).
+     Left: everything that needs a wire, and the order of an event and an
+     instance change made in the same frame.
    - *Studio questions*: each of the above as a conformance case:
      the queue's length and warning, what is dropped, the size limits'
      numbers and errors.

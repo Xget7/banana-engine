@@ -18,7 +18,7 @@ Signals, the scheduler and the Luau bridge. Part of the [architecture](../archit
 
   ```
   input processing      → UserInputService events
-  PreRender             → BindToRenderStep, camera  (client)
+  PreRender             → BindToRenderStep, camera, LogService.MessageOut  (client)
   [snapshot to renderer]
   replication receive
   legacy resumption     → wait(), spawn(), delay()
@@ -27,7 +27,10 @@ Signals, the scheduler and the Luau bridge. Part of the [architecture](../archit
   PreSimulation (Stepped)
   physics               → whole 240 Hz steps, the rest carried (Measured)
   PostSimulation
-  Heartbeat; task.wait / task.delay resumption
+  task resumption       → task.wait(), task.delay()
+  Heartbeat
+  LogService.MessageOut → the messages logged since the last delivery
+  tweens
   replication send
   ```
 

@@ -1,15 +1,16 @@
 # GUI text
 
-Checked against Studio 0.743 on 2026-10-21 and 0.751.0.7511598 on 2026-12-20.
+Checked against Studio 0.751.0.7511598 on 2026-12-20 and 2026-12-21; rules not listed in the 0.751 comparison were last checked in 0.743 on 2026-10-21.
 
 [M8](../../roadmap/m8-gui.md) step 2.
 TextLabel is in 550 archive files, TextButton in 456;
 Hint in 145 and Message in 26.
-Measured in Studio 0.743 on 2026-10-21,
+First measured in Studio 0.743 on 2026-10-21,
 mostly in edit mode on Baseplate, by reading `TextBounds` and `TextFits`
 of TextLabels in a ScreenGui under StarterGui.
-The historical conformance case
-`gui/text` retains the 0.743 values.
+The conformance case `gui/text` holds two matching Studio 0.751.0.7511598
+client captures from 2026-12-21, in a 797 by 661 viewport on a display
+measured at 2 pixels to each GUI pixel.
 
 Code: `rook-gui`'s `text` module (fonts, shaping, lines, rich text,
 glyph masks and distance fields) and `draw/objects/text.rs`; the glyph atlas in
@@ -54,72 +55,73 @@ glyph masks and distance fields) and `draw/objects/text.rs`; the glyph atlas in
   scaled so its hhea ascent to descent is that height.
   Source Sans at
   100 is 79.55 pixels to the em, Arimo 89.5.
-- Rook shapes each run once with HarfRust.
-  At each size, skrifa's automatic
-  hinter supplies a pixel advance.
-  Rook rounds the hinted advance to whole pixels
-  instead of adding a scaled shaped-advance difference.
-  The cache stores advances by face, glyph and
-  scale.
-  If hinting fails, Rook rounds the scaled shaped advance.
-- Studio 0.751 distinguishes Legacy A and B at size 24.
-  They share the
-  same Arimo design advance.
-  The hinted advances explain the observed
-  21 pixels for A followed by a newline and 22 for A followed by a newline
-  and B. Whole-pixel advances cannot explain the measured 524 pixels for
-  ten identical H glyphs.
+- Rook shapes each run once with HarfRust and sets it on a display with
+  `d` pixels to each GUI pixel, for labels and `TextService` alike.
+  Inference: the steps below are fitted to widths of the regular faces of
+  Legacy, Arial and Source Sans in Studio 0.751.0.7511598.
+  - `Size` floors to a whole number, except that `GetTextSize` rounds it.
+  - The line is `L = floor(Size x scale x d)` display pixels tall,
+    `scale` being 1.5 for Legacy.
+    The height reported is `ceil(L / d)`.
+  - The em is `(L + 1) x unitsPerEm / hhea line`, rounded to 1/64 pixel.
+  - Each advance, and each kerning adjustment, rounds to 1/64 pixel.
+  - The pen runs on through the whole text, across line ends.
+    A line is `ceil((round(end) - round(start)) / d)` wide.
+- The running pen is why `A\nB` at Legacy 24 is 22 wide although a line of
+  either letter is 21, and why `A\n` is 21.
+- Saved server traces fit `d` = 1 best.
+  The `gui/text` client capture was on a display measured at 2 and fits
+  `d` = 2.
+  The BE-512 client capture of 2026-12-20 fits `d` = 1, and gave 106
+  against 104 for `Hello, world!` at Source Sans 24.
+  Inference: its display had one pixel to each GUI pixel; it was not recorded.
+- Rook sets a server's text at 1, whatever display it is given.
+  A client's text is set at the density its host gives `Gui::set_density`,
+  and at 2 until a host gives one.
+  A new density lays out every label again, and the next `TextService` call
+  or property read measures at it.
+  `TextBounds` and `AbsoluteSize` fire their changed signals when they move.
+  Inference: densities other than 1 and 2 follow the same steps, and Studio
+  measures again when its display changes; neither was captured.
+- Text over heads, Hints and Messages still use whole-pixel advances from
+  skrifa's automatic hinter.
 
 - `TextBounds` counts spaces at the end of a line (`"a   "` is 45 wide
   at Legacy 24, 18 for the `a`).
 
-### December client measurements
+### Studio 0.751 comparison
 
-BE-512 recorded the same 25 immediate client observations on two fresh
-Studio launches.
-Rook matched 15 before hinting and 19 afterward.
-The Rust unit tests pin local Rook widths.
-The strict differential retains
-the original Studio values.
-Compared with the historical 0.743 fixture,
-six rows now differ.
-All six moved closer to the BE-512 capture.
+The column at 2 is the `gui/text` conformance case.
+The column at 1 is the BE-512 client capture, its density inferred, and the
+0.743 widths are the ones the case held before.
 
-| Text | Studio 0.751 | Rook before | Rook after |
+| Text | Studio 0.743 | 0.751 at 1 | 0.751 at 2 |
 | --- | ---: | ---: | ---: |
-| Source Sans 24 Hello, world! and automatic width | 106 | 107 | 107 |
-| Legacy 48 Hello, world! | 349 | 359 | 354 |
-| Legacy 13 Hello | 40 | 41 | 40 |
-| Source Sans 100 ten H glyphs | 524 | 520 | 520 |
-| Legacy 24 A with trailing newline | 21 | 22 | 21 |
-| Legacy Hi scaled to 50 | 42 | 43 | 43 |
-| Legacy Hi scaled to 100 | 83 | 85 | 84 |
-| Mixed rich sizes | 57 | 58 | 57 |
-| Rich escapes | 103 | 104 | 103 |
+| Source Sans 24 Hello, world! | 107 | 106 | 104 |
+| Legacy 48 Hello, world! | 359 | 349 | 347 |
+| Legacy 13 Hello | 41 x 19 | 40 x 19 | 40 x 20 |
+| Source Sans 100 ten H glyphs | 520 | 524 | 522 |
+| Legacy 24 a with three spaces | 45 | 45 | 44 |
+| Legacy 24 A with trailing newline | 22 | 21 | 21 |
+| Legacy 24 A, newline, B | 22 | 22 | 22 |
+| Legacy Hi scaled to 50 and 100 | 43, 85 | 42, 83 | 42, 83 |
+| Mixed rich sizes | 58 | 57 | 57 |
+| Rich escapes | 104 | 103 | 102 |
 
-A separate client run on the same Studio build reused a visible label and
-waited for RenderStepped.
-Source Sans 24, Legacy 48 and ten H glyphs gave
-104, 347 and 522 respectively.
-Raw markup gave 293 and the wrapped fox
-sentence gave 138 by 180.
-Rook returned 294 and 139 by 180 respectively.
-The shared widths also agreed with GetTextSize
-in edit mode.
-A repeat with the BE-512 label inputs returned the same
-104, 347 and 522 before and after a frame.
-Legacy 13 gave 40 by 20,
-trailing spaces 44 by 36 and rich escapes 102 by 36.
-The source of the
-difference between these sessions remains unverified.
-The next comparison
-should hold viewport and Studio settings constant across both scenes.
+Seventeen more client sets of 2026-12-21 (harness `out/relay-coverage/text-display-20261222`) were replayed at densities from 1 to 3.
+Inference: they were captured at 2, where 0 to 5 rows of a set differ against 2 to 200 at 1.
+Their traces print the 797 by 661 viewport or nothing, and none records a density.
 
-Cycle 19 recorded `TextService:GetTextSize` in Studio 0.751.0.7511598:
-`GLASSWAKE` in GothamBold at 20 was 113 by 20 and `G` was 13 by 20.
-The hinted advances sum to 113 and 13.
-Adding the shaped-advance difference had reduced W to 18.377 pixels
-and the rounded line to 112.
+Remaining differences are one pixel, on rows whose sum lands near a half
+pixel or carries kerning: 16 of 848 distinct single-line widths.
+Inference: Studio rounds kerning down to 1/64 pixel and uses an em up to 0.007 pixel below the exact one.
+With both, some em fits every width of each font, density and line height, but no rule found gives that em, so Rook keeps the steps above.
+Glasswake in Gotham Bold 20 is one: Studio's client gave 93 and its server 95, and Rook gives 94 at a density of 2 and 96 at 1 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `text_bounds`).
+`GetFamilyInfoAsync` with an unknown family raises `Temp read failed.` (measured in the same probe).
+Studio's server gave both 58 and 70 for eight H glyphs at Arial 13.25 in
+repeated runs; Rook gives 70, the width `GetTextBoundsAsync` returned.
+Bold, italic and other families were not compared in 0.751, apart from
+Gotham Bold.
 
 ## Lines
 
@@ -128,8 +130,18 @@ and the rounded line to 112.
 - **`LineHeight`**: n lines of height h are h + (n − 1) × h ×
   `LineHeight` tall (`A\nB` at Legacy 24 and 1.5: 90).
 - **`TextWrapped`** breaks lines before a word that would pass the
-  width; a word wider than the whole width is split between letters, and
-  then `TextFits` is false.
+  width.
+  A word wider than the label splits between letters.
+  Does that split alone make `TextFits` false?
+  In two Studio 0.751.0.7511598
+  Play runs on 2026-12-21, eight H characters at SourceSans 24 in a
+  101-pixel-wide label fit at height 48 and clipped at 47 on both sides.
+  The client reported 89 by 48 and the server 91 by 48 at the boundary.
+  The Creator Hub TextLabel.TextFits declaration and the paired
+  `night1/fits-live` probes informed this check.
+  The probes used
+  `TextScaled = false`.
+  Check scaled text separately.
   Only the lines that fit the object's height
   count: a word split over seven lines in a label five lines tall reports
   five lines' bounds.
@@ -146,8 +158,8 @@ wrapped to the object's width, fits without splitting a word: "Hi" in a
 200 × 50 Legacy label is 50 tall, in 600 × 400 it stops at 100 (Legacy's
 `TextSize` would then be 66.7).
 It wraps whether or not `TextWrapped` is
-on ("Hello, world!" in 100 × 200 is two 41-pixel lines; Rook's rounding
-makes "world!" two pixels too wide there and picks 40).
+on ("Hello, world!" in a 100 × 200 Legacy label is two 42-pixel lines in
+0.751).
 
 A UITextSizeConstraint child holds the scaled `TextSize` between its
 `MinTextSize` and `MaxTextSize` (Confirmed: creator-docs
@@ -158,7 +170,7 @@ Roblox's top bar menu caps its scaled labels this way.
 
 A text object grows to its `TextBounds` inside its padding, along with
 its children: "Hello, world!" at Source Sans 24 with `AutomaticSize` XY
-and no size is 107 × 24.
+and no size is 104 × 24 in the 2026-12-21 client capture.
 Wrapped text growing on Y wraps at the object's
 width (150 wide, five Legacy lines: 150 × 180).
 Inference: growing on X
@@ -173,7 +185,7 @@ The tags of creator-docs' rich text page: `b`, `i`, `u`, `s`, `font`
 `&apos;` `&amp;`.
 Measured: `<b>` widens the run, `<font size>` makes
 its line as tall as its biggest text (`A<font size="40">B</font>` at
-Legacy 24: 58 × 60), escapes measure as their character, and with
+Legacy 24: 57 × 60 in 0.751), escapes measure as their character, and with
 `RichText` off the tags measure as text. `ContentText` is the text
 without its markup.
 Inference: markup that doesn't parse shows as it is;

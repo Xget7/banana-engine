@@ -126,6 +126,15 @@ Evidence, recorded 2026-12-19 and 2026-12-20 for BE-207:
 - A Studio comparison recorded 2026-12-20 on build `0.751.0.7511598` with Immediate signals ran the cycle-15 `locale` and `lookup` probes; the rerun in the Harness `out/relay-coverage/be207-cycle15-repair` reports 2 passed, 0 failed.
   Before the repair the same traces showed Rook returning `[]` or a language/source fallback where Studio errored, `[Hello]` for `FR-FR` where Studio returned `[Bonjour]`, and `[Item]` for `EN-US` and `pt_br` where Studio returned `[Thing]` and `[Teste]`.
 
+`SetEntryValue` errors, from Studio 0.751.0.7511598 Play on server and client (harness `out/relay-coverage/locale-play`, probe `localization_table`):
+
+- an empty `key` and `source` with no entry is `Cannot create entry with empty source text and no key.`
+- `bad {` is `Incomplete parameter or unescaped '{' at end of string.`
+- `bad }` is `Unescaped '}' at end of string, not part of a parameter token.`
+- `bad {}` is `Empty parameter token at [5]`, the 1-based position of its `{`.
+
+The same faults before the end of a longer text, and doubled braces, were not measured.
+
 Limits: behavior and the format-string rule come from creator-docs; the conflict checks are Inference.
 `GetString` locale matching was checked against Studio on 2026-12-20 (build `0.751.0.7511598`, Immediate signals): `fr-fr`, `FR-FR` and `fr_FR` find a `fr-fr` value while `fr` and `fr-ca` error, `pt_br` and `pt-BR` find `pt-br`, `EN-US` finds `en-us`, `pt` and `en` error, and keys are case-sensitive.
 The Studio traces record only `error` or the returned value, so the exact error text is measured only for `de` and `missing`; the wording for other locales, whether the message echoes the argument or its canonical form, and lookup of an entry with an empty key are Inference.

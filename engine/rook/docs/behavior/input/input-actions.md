@@ -6,9 +6,9 @@ declarations and Rook's engine tests.
 ## InputObject modifiers
 
 [M19](../../roadmap/m19-input-and-platforms.md) step 4.
-`InputObject:IsModifierKeyDown(modifierKey)` returns true while either key
-mapped to `Enum.ModifierKey` is held (creator-docs InputObject and
-ModifierKey):
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/paired`, probe `input_modifier_state`).
+`InputObject:IsModifierKeyDown(modifierKey)` tells whether either key mapped to
+`Enum.ModifierKey` was held at the input's own last event:
 
 - `Shift`: `LeftShift` or `RightShift`.
 - `Ctrl`: `LeftControl` or `RightControl`.
@@ -17,8 +17,14 @@ ModifierKey):
   keys are the Windows and Command keys; Inference for treating them as
   Meta).
 
-The key must be held when the call runs: releasing it makes the next call
-false.
+A key's InputObject keeps the modifiers held when that key was last pressed, itself included, or last released, itself excluded (measured).
+Later changes to other keys don't alter it (measured).
+Each key has one InputObject, which every later press and release updates and passes again (measured).
+A script that destroys it gets a new one at the next press (Inference).
+A mouse button's InputObject lasts from its press to its release, which sets `UserInputState` to `End` and updates `Position` (creator-docs InputObject, not measured).
+The next press makes a new one (Inference).
+Mouse, touch and gamepad InputObjects answer with the modifiers held when the call runs (Inference).
+To settle those, hold a mouse button's InputObject from `InputBegan`, then press and release Shift and read it after each step.
 Missing, non-ModifierKey and non-enum arguments fail with the usual
 argument errors (`Argument 1 missing or nil`, `Unable to cast ... to
 ModifierKey`).
@@ -29,8 +35,8 @@ Code: `rook-lua/src/api/methods/input/input_object.rs`.
 
 ## UserInputService devices, VR and virtual input
 
-Dated 2026-12-18, from creator-docs UserInputService and Rook tests; not
-measured in Studio.
+Dated 2026-12-18, from creator-docs UserInputService and Rook tests.
+The server rows were compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/member-rows-2`, probe `user_input`).
 
 - Rook runs on desktops with no accelerometer, gyroscope or headset, so
   `AccelerometerEnabled`, `GyroscopeEnabled` and `VREnabled` are false.
@@ -41,6 +47,9 @@ measured in Studio.
   Calling a getter again
   returns the same object (Inference: one sensor object per device, as
   gamepads keep theirs).
+  On a server each raises `<Method> data can only be used from local
+  scripts`, such as `GetDeviceGravity data can only be used from local
+  scripts` (measured).
 - `RecenterUserHeadCFrame` does nothing without a headset.
   `UserInputService:GetUserCFrame(type)` validates `Enum.UserCFrame` and
   returns the identity CFrame, matching `VRService:GetUserCFrame`;
@@ -56,46 +65,56 @@ Code: `rook-lua/src/api/methods/input/devices.rs`, `virtual_input.rs` and
 
 ## InputAction state and Fire
 
-Dated 2026-12-18, from creator-docs InputAction and Rook tests; not measured
-in Studio.
+Dated 2026-12-18, from creator-docs InputAction and Rook tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/paired`, probe `input_action_state`).
 
 - A new `InputAction` has `Type` Bool and `Enabled` true. `GetState()`
   returns the value for its current `Enum.InputActionType`: false for Bool,
-  0 for Direction1D, `Vector2.zero` for Direction2D and ViewportPosition,
-  `Vector3.zero` for Direction3D.
+  0 for Direction1D, `Vector2.zero` for Direction2D, `Vector2.new(-1, -1)` for
+  ViewportPosition and `Vector3.zero` for Direction3D (measured).
 - `InputAction:Fire(state)` (deprecated but callable) accepts a state
   matching the action's Type and raises the usual argument error for a
   missing or mismatched value.
   It updates the state and fires
   `StateChanged(value)`; a Bool false-to-true transition also fires
-  `Pressed()` and true-to-false fires `Released()` (StateChanged first,
-  Inference: creator-docs do not give an order).
+  `Pressed()` and true-to-false fires `Released()`, each before
+  `StateChanged` (measured).
   Consecutive calls with the
   same state change nothing and fire nothing.
-- Changing `Type` resets all five state slots; setting `Enabled` to false
-  resets the action's state, and fires nothing while disabled or while its
-  first ancestor `InputContext` has `Enabled` false (Inference from the
-  property descriptions; reset signals on disabling aren't sent yet).
+- An action with no `InputContext` above it ignores `Fire`, whatever the
+  value's type, though a missing argument still raises (measured).
+- Changing `Type` resets the state and fires `StateChanged` with the new
+  Type's default, even when nothing was pressed (measured).
+  No `Released` comes with it (Inference).
+- Setting `Enabled` to false on a pressed action or on its context resets
+  the state and fires `Released` and then `StateChanged` (measured).
+  So does adding an Automatic `InputBinding` to a pressed action (measured).
+  Adding a Scriptable one doesn't (Inference).
+- These signals fire before the property's own `Changed` (Inference).
+  To settle it, log `Changed` and `StateChanged` in one list while disabling a pressed action.
+- `Fire` with a mismatched value inside an enabled context raises (Inference).
+  To settle it, call `Fire(5)` on a Bool action inside an enabled `InputContext`.
 - The RobloxScriptSecurity state properties (`BoolState`,
   `Direction1DState`, `Direction2DState`, `Direction3DState`,
   `ViewportPositionState`) stay hidden from game scripts: reading one
   raises the usual unknown-member error.
 
-Code: `rook-lua/src/api/methods/input_actions.rs`, with the property side
-effects called from `api/properties.rs`.
+Code: `rook-lua/src/api/methods/input_actions.rs`, with the resets decided and
+fired from `dispatch` in `runtime/threads/firing.rs`.
 
 ## InputBinding Fire
 
-Dated 2026-12-18, from creator-docs InputBinding and Rook tests; not
-measured in Studio.
+Dated 2026-12-18, from creator-docs InputBinding and Rook tests.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/paired`, probe `input_action_state`).
 
 - A new `InputBinding` has `Type` Automatic. `InputBinding:Fire(state)`
-  raises a runtime error on an Automatic binding, and requires its parent
-  to be an `InputAction` (an unparented binding or one under another class
-  also raises).
+  raises `InputBinding:Fire() can only be called when Type is Scriptable` on an
+  Automatic binding, and does nothing when its parent isn't an `InputAction`
+  (measured).
   A Scriptable binding applies its state to the parent
-  action using the same Type matching, argument errors, deduplication and
-  `StateChanged` / `Pressed` / `Released` signals as `InputAction:Fire`.
+  action with the same deduplication and signals as `InputAction:Fire`.
+  A mismatched value raises `InputBinding:Fire() on InputActionType.Bool should
+  be called with a bool state` (measured for Bool).
 - `Fire` is silently ignored while the parent action's `Enabled` is false
   or its first ancestor `InputContext` has `Enabled` false.
   Disabling a
@@ -103,7 +122,7 @@ measured in Studio.
 
 Code: `InputBinding:Fire` in
 `rook-lua/src/api/methods/input_actions.rs`; InputContext resets live in
-the same file's property hook.
+the same file.
 
 ## VRService touchpads, navigation and recentering
 
@@ -138,10 +157,13 @@ The harness evidence is in
 `out/relay-coverage/world-batches/levels-play/pass8/argument-play`.
 Valid sends and target restrictions below have only offline coverage.
 
-- Rook has six send methods from the reflection snapshot
-  implemented (creator-docs also lists a `ScreenInsets` property and
-  `SendTouch`, which the older reflection member table does not declare
-  and so game scripts cannot reach yet).
+- Rook has the seven send methods creator-docs list; `SendTouch` is newer than the pinned reflection.
+- `ScreenInsets` sets where the positions of `SendMousePosition`, `SendMouseButton`, `SendPointerAction` and `SendTouch` are measured from, and defaults to `None`, the full screen (creator-docs, not measured).
+  `CoreUISafeInsets` starts below the top bar, so an `AbsolutePosition` can be passed directly.
+  `DeviceSafeInsets` equals the full screen, because Rook has no device cutouts.
+  `TopbarSafeInsets` does too, because Rook's `GuiService.TopbarInset` is the whole top bar (Approximation).
+  The limit of 1,000,000 pixels applies after the conversion.
+  With a target, the three methods fail unless it is `None`; the wording of that error is Inference.
 - Every send method checks the VirtualInput is still available on a client
   DataModel and a target (when one was given) still exists and is
   parented.
@@ -167,27 +189,38 @@ Valid sends and target restrictions below have only offline coverage.
   A target LayerCollector is validated and kept, but injection
   still goes through the main viewport pipeline (Approximation: Rook has
   no plugin windows; positions are not offset for a target window).
+- `SendTouch(touchId, state, position)` puts a finger down, moves it or lifts it (creator-docs).
+  One VirtualInput holds at most 32 fingers, and freeing it lifts them.
+  The finger keeps one InputObject from `Begin` to `End`.
+  The elements under it when it goes down get `InputBegan`, `InputChanged` and `InputEnded`, then UserInputService fires its own event followed by `TouchStarted`, `TouchMoved` or `TouchEnded`.
+  Lifting it over the button it went down on activates the button, a TextBox takes focus, and a ClickDetector is clicked when the finger lifts over it.
+  The last input type and the preferred input become Touch.
+  Inference: the error texts, the event order, `Delta` and the processed flags; the queued harness probe `interface-chat/send_touch` covers them.
+  Not simulated: the touch gestures (`TouchTap`, `TouchLongPress`, `TouchPan`, `TouchPinch`, `TouchRotate`, `TouchSwipe`, `TouchTapInWorld`), scrolling and dragging by touch, and `TouchEnabled`, which does not change.
 - `SendTextInput` only reaches the focused TextBox because Rook has no
   experience text-input handler yet.
 
 Code: `rook-lua/src/api/methods/input/virtual_input.rs` and
 `rook-lua/src/virtual_input.rs` (queued events); the engine drains them in
-`rook-engine/src/bridges/input/events.rs` and delivers ClickDetectors in
+`rook-engine/src/bridges/input/events.rs`, handles fingers in
+`bridges/input/touch.rs` and delivers ClickDetectors in
 `session/host/client.rs`.
 
 ## HapticService
 
 Dated 2026-12-18, from creator-docs HapticService and Rook tests; Rook has
 no vibration output hardware.
+Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/member-rows-2`, probe `haptics`).
 
 - `IsVibrationSupported(inputType)` and
   `IsMotorSupported(inputType, vibrationMotor)` validate their enum
   arguments and return false on Rook's desktop hosts (Inference: no haptic
   device backend exists).
-- `SetMotor(inputType, vibrationMotor, values...)` takes the first value
-  as a finite number and stores the intensity by `(UserInputType,
-  VibrationMotor)` in `InputState.haptic_motors`; `GetMotor` reads it back
-  or returns nil before SetMotor was called.
+- `SetMotor(inputType, vibrationMotor, values...)` keeps whatever values it
+  is given, without checking them, and `GetMotor` returns them again.
+  A string is accepted, and so is no value at all (measured).
+  Before any SetMotor, `GetMotor` returns no values (measured).
+  Several values coming back in order is Inference from the documented tuple.
   Server and client DataModels
   store it separately.
 
@@ -196,7 +229,8 @@ Code: `rook-lua/src/api/methods/input/haptic.rs`.
 ## HapticEffect
 
 Dated 2026-12-20, from creator-docs HapticEffect and FloatCurveKey and Rook
-tests; no haptic hardware and no Studio comparison.
+tests; no haptic hardware.
+Errors on a non-Custom effect were compared with Studio 0.751.0.7511598 Play on 2026-12-22 (the `haptics` probe above).
 
 - Rook has no haptic output backend: `Play` and `Stop` never vibrate and
   never touch a device. `Position` and `Radius` are stored properties only.
@@ -208,7 +242,9 @@ tests; no haptic hardware and no Studio comparison.
 - `SetWaveformKeys(keys)` takes an array of FloatCurveKey values, keeps a
   copy sorted by `Time` (stable, duplicate times kept) and replaces the
   earlier array.
-  A non-table argument is an argument error, and any other
+  A non-table argument is an argument error, then an effect whose `Type` is
+  not Custom raises `Cannot modify non-custom haptic effect!` whatever the
+  array holds (measured), and any other
   element fails with `Unable to cast value to FloatCurveKey`.
 - `GetWaveformKeys()` returns a new array of new FloatCurveKey copies on
   each call, sorted by time; editing it changes nothing until it is passed
@@ -237,11 +273,19 @@ cursor is drawn yet (GUI gamepad navigation is separate M19 work).
 
 - `GamepadCursorEnabled` starts false and stays read-only to scripts
   (writing raises the lacking-capability error). `EnableGamepadCursor()`
-  sets it true and `DisableGamepadCursor()` sets it false, firing
+  sets it true while a gamepad is connected and `DisableGamepadCursor()` sets it false, firing
   `GetPropertyChangedSignal` only on a change.
-- `EnableGamepadCursor(guiObject?)` accepts nil or a GuiObject parented
-  under a BasePlayerGui/LayerCollector; non-instances, non-GuiObjects and
-  unparented GuiObjects raise runtime errors.
+- `EnableGamepadCursor(guiObject?)` takes any Instance or nil without an
+  error; a value that is not an Instance is `Unable to cast value to Object`
+  (measured in Studio 0.751.0.7511598 Play on 2026-12-22, harness `out/relay-coverage/member-rows-2`,
+  probe `gamepad_cursor`).
+- With no gamepad connected `GamepadCursorEnabled` stays false after every
+  Enable call, on the client and the server, also for a Frame on screen
+  (measured in Studio 0.751.0.7511598 Play on 2026-12-22, harness
+  `out/relay-coverage/gamepad-play`).
+- With a gamepad connected Rook turns the cursor on, except for an Instance
+  that is not a GuiObject under a BasePlayerGui/LayerCollector (Inference:
+  no capture had a gamepad connected).
   Visibility, ScreenGui
   Enabled, scrolling clipping and on-screen checks are recorded as not
   implemented until the cursor has a renderer (Inference from the

@@ -119,14 +119,16 @@ its members in `api/methods/user_settings.rs`; loading and saving in
 
 ## Onboarding and Studio mode
 
-- `UserGameSettings:InStudioMode()` returns false.
-  Rook runs a game session, not Roblox Studio, the same answer as
-  `RunService:IsStudio()`.
+Measured in Studio 0.751.0.7511598 Play on server and client, 2026-12-22 (harness `out/relay-coverage/member-rows`, probe `user_game_settings`), except where marked.
+
+- `UserGameSettings:InStudioMode()` returns true, as in a Studio playtest.
+  `RunService:IsStudio()` still answers false in Rook, which runs a game session.
   `StudioModeChanged` exists in the API but nothing changes the mode.
-- `UserGameSettings:GetOnboardingCompleted(onboardingId)` and
-  `SetOnboardingCompleted(onboardingId)` accept `DynamicThumbstick`, the
-  one ID the Creator Hub documents, and raise an error for any other
-  string.
+- The settings object is named `GameSettings`, so an invalid member reads `StartMaximized is not a valid member of UserGameSettings "GameSettings"`.
+- `UserGameSettings:GetOnboardingCompleted(onboardingId)` returns false for an ID nobody completed, any string or number included.
+- `SetOnboardingCompleted(onboardingId)` accepts `DynamicThumbstick`, the
+  one ID the Creator Hub documents, and raises an error for any other
+  string (Inference: a valid or unknown ID was not set in Studio).
   Completion is kept as the comma-separated `OnboardingsCompleted`
   property: the getter reads it, and the setter appends an ID once.
   Setting is one-way, so a repeated call changes nothing;

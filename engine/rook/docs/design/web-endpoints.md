@@ -39,10 +39,10 @@ Members with an endpoint path send the request shown and return what Roblox woul
 | `UserService:GetUserInfosByUserIdsAsync(ids)` | `users` | `POST /v1/users` `{"userIds": ids, "excludeBannedUsers": false}`, reading `data[]` (`id`, `name`, `displayName`, `hasVerifiedBadge`) | The session's players among `ids` |
 | `Player:IsFriendsWith(id)` | `friends` | `GET /v1/users/{player}/friends/statuses?userIds={id}`, true when a status is `Friends` | `false` |
 | `Player:GetRankInGroup`, `GetRoleInGroup`, `IsInGroup` | `groups` | `GET /v2/users/{player}/groups/roles`, reading the entry whose `group.id` matches (`role.rank`, `role.name`) | `0`, `"Guest"`, `false` |
-| `BadgeService:UserHasBadgeAsync(user, badge)` | `badges` | `GET /v1/users/{user}/badges/awarded-dates?badgeIds={badge}`, true when `data` isn't empty | `false` |
+| `BadgeService:UserHasBadgeAsync(user, badge)` and `UserHasBadge` | `badges` | `GET /v1/users/{user}/badges/awarded-dates?badgeIds={badge}`, true when `data` isn't empty | `false` |
 | `MarketplaceService:UserOwnsGamePassAsync(user, pass)` | `inventory` | `GET /v1/users/{user}/items/GamePass/{pass}`, true when `data` isn't empty | `false` |
 | `Players:GetUserThumbnailAsync(id, type, size)` | `thumbnails` | The batch request above for the `rbxthumb://` it returns, ready when the state is `Completed` ([thumbnails](../behavior/content/thumbnails.md#playersgetuserthumbnailasync)) | The `rbxthumb://` URL, not ready |
-| `MarketplaceService:PlayerOwnsAsset(player, asset)` | `inventory` | `GET /v1/users/{player}/items/Asset/{asset}`, true when `data` isn't empty | `false` |
+| `MarketplaceService:PlayerOwnsAsset(player, asset)` and `PlayerOwnsAssetAsync` | `inventory` | `GET /v1/users/{player}/items/Asset/{asset}`, true when `data` isn't empty | `false` |
 | A player's look, for its characters; `Players:GetHumanoidDescriptionFromUserId(id)`; `Players:CreateHumanoidModelFromUserIdAsync(id)` | `avatar` | `GET /v1/users/{id}/avatar`, reading `playerAvatarType`, `bodyColors` (`headColorId`, `torsoColorId`, `leftArmColorId`, `rightArmColorId`, `leftLegColorId`, `rightLegColorId`, BrickColor numbers), `scales` (or `scale`) (`height`, `width`, `depth`, `head`, `bodyType`, `proportion`) and `assets` (worn ids and `assetType` names); a player's first character waits for it ([rigs and looks](../behavior/characters/rigs.md), [Players service](../behavior/characters/players.md)) | Roblox's classic default look |
 | `Players:GetHumanoidDescriptionFromOutfitIdAsync(id)` | `avatar` | `GET /v1/outfits/{id}/details`, read like the avatar answer | Raise `HttpError: ConnectFail` |
 | `Players:GetCharacterAppearanceInfoAsync(id)` | `avatar` | `GET /v1/users/{id}/avatar`, the whole answer as a Luau table | Raise `HttpError: ConnectFail` |
@@ -60,13 +60,14 @@ These answer locally only, with no endpoint path yet:
 |---|---|---|
 | `PolicyService:GetPolicyInfoForPlayerAsync` | Roblox's own policy service | No restrictions |
 | `MemoryStoreService` | Roblox's game servers | Hash maps, sorted maps and queues are isolated per server DataModel. Expiration follows the simulation clock. Clients receive an access error. |
-| DataStores (`DataStoreService`, `GlobalDataStore`, ordered stores) | Roblox's game servers | Kept in memory for the run |
+| DataStores (`DataStoreService`, `GlobalDataStore`, ordered stores) | Roblox's game servers | Kept in memory for the run, or in the server's `--data` folder ([hosting](../behavior/hosting.md#saved-data)) |
 | `LocalizationService:GetTranslatorForPlayerAsync` and cloud tables | `localizationtables` | The place's own LocalizationTables |
 | TextChatService messages | `textfilter` | Delivered unfiltered |
 | `Players:BanAsync`, `Players:UnbanAsync`, `Players:GetBanHistoryAsync` | Roblox's ban backend | Validate the config and `Players.BanningEnabled`, then raise `HttpError: ConnectFail` |
 
-These aren't implemented yet and raise "not implemented in Rook yet" (Roblox's CoreScripts get nil): AvatarEditorService (`avatar`), GroupService (`groups`), `BadgeService:GetBadgeInfoAsync` and `AwardBadge` (`badges`), `MarketplaceService:GetProductInfo` (`economy`), AssetService (`games`, `develop`), and MessagingService (Roblox's game servers).
-Each gets a local answer and an endpoint path when it's implemented, listed here.
+Members of GroupService (`groups`), `BadgeService:GetBadgeInfoAsync` and `AwardBadgeAsync` (`badges`), `MarketplaceService:GetProductInfoAsync` (`economy`) and the other platform services have no local answer and no endpoint path.
+Each raises the offline error or gives the answer listed in [platform services](../behavior/scripting/platform-services.md).
+AvatarEditorService (`avatar`) members that Rook lacks raise "not implemented in Rook yet" (Roblox's CoreScripts get nil).
 
 ## What a server of your own needs
 

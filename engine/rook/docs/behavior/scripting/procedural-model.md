@@ -1,7 +1,8 @@
 # ProceduralModel
 
-Not yet checked against Studio: written from the local Creator Hub snapshot
-on 2026-12-19 (reflection 0.744.0.7441077); automated tests are offline.
+Checked against Studio 0.751 on 2026-12-22, in two Play sessions.
+Only the arguments of `SetPrimaryPart` and the refusal of `WaitForGenerationAsync` outside the DataModel are measured.
+The rest was written from the local Creator Hub snapshot on 2026-12-19 (reflection 0.744.0.7441077).
 
 ## Class and properties
 
@@ -15,8 +16,7 @@ Property is read only`.
 Creator-docs mark it ReadWrite, but the pinned API
 data is authoritative until a Studio recording proves otherwise, and none
 exists.
-Engine generation updates it internally without journaling, and the
-next successful generation clears it. `GeneratedFolder` is creatable and is
+Engine generation updates it, which fires its changed signal and replicates, and the next successful generation clears it. `GeneratedFolder` is creatable and is
 the container for generation output.
 
 ## Generator modules and scheduling
@@ -29,9 +29,15 @@ ProceduralModel in the DataModel:
 - Assigning `Generator`, changing `Size`, changing any attribute on the
   model, changing `Generator.Source`/`Sandboxed`/`Capabilities`, or moving
   a model into the DataModel marks it dirty.
-  Clearing `Generator` cancels
-  pending work and preserves existing content; non-DataModel instances don't
-  generate.
+  Clearing `Generator` cancels pending and running work and preserves existing content and `GenerationError`.
+  Instances outside the DataModel don't generate.
+- A generator module and its `OnGenerate` may yield, and generation is complete when `OnGenerate` returns (Creator Hub).
+  A parameter change while a generation is yielded cancels it and starts again with the new values on the next frame (Creator Hub).
+  Threads that wait for the model stay waiting for the restarted generation (Inference).
+  Leaving the DataModel, being destroyed or losing its `Generator` cancels a yielded generation, and its waiters get `false`.
+  Only the first of those is documented.
+- A client does not generate for a change that arrived by replication, because it receives the server's generated instances (Inference).
+  A change made on the client generates there.
 - Scheduled generation runs once per frame before simulation bindings in
   `run_service::step` (the same place tests and the engine frame loop call).
   Missing generator default attributes are added to the model; Then
@@ -43,17 +49,16 @@ ProceduralModel in the DataModel:
   are destroyed first. `GeneratedFolder:SetPrimaryPart(part)` records a
   BasePart that is a descendant of the folder it is called on, and repeated
   calls replace the record (the last one wins).
+  Every step of a migration is an ordinary tree change: it fires signals, replicates and reaches physics and rendering.
   Migration sets the model's
   `PrimaryPart` to the recorded part only when that part still exists and is
   still inside the migrated folder, and clears a previous primary that
   pointed into the folder first.
   A later generation that records no part
   leaves `PrimaryPart` empty, and a failed generation clears it too.
-  An
-  argument that is not an instance raises `Argument 1 missing or nil` or the
-  instance cast error; a non-BasePart raises
-  `Parameter 1 must be BasePart in SetPrimaryPart.`; a BasePart outside the
-  folder raises `Parameter 1 must be a BasePart inside this GeneratedFolder.`.
+  Only a left out argument raises, with `Argument 1 missing or nil`.
+  An explicit nil, an instance that is not a BasePart, a part outside the folder, a part in another GeneratedFolder and a destroyed part are all accepted and return nothing (measured on a folder a script made).
+  Rook records none of those, so an earlier record stays (Inference).
   A record made on a GeneratedFolder that is not a generation target is
   never applied.
 - A module that fails to load, returns no table or no `OnGenerate` function,
@@ -69,25 +74,21 @@ ProceduralModel in the DataModel:
 - `ProceduralModel:ForceGeneration()` returns a boolean.
   With nothing pending
   it returns `true` without regenerating.
-  Otherwise it runs the generator
-  synchronously and returns whether it succeeded; failure or timeout returns
-  `false`, records `GenerationError`, and re-queues normal scheduled
-  generation.
+  That includes a call right after a scheduled generation failed, since a failure clears the pending state (Creator Hub).
+  Otherwise it runs the generator synchronously and returns whether it succeeded.
+  A failure returns `false`, records `GenerationError` and re-queues normal scheduled generation.
+  A generator that yields can't finish inside the call, so Rook returns `false` and leaves it to the schedule, as the documentation says of a timeout (Inference).
   Calling it while any `OnGenerate` callback is on the stack
   raises `ForceGeneration cannot be called from inside OnGenerate`.
 - `ProceduralModel:WaitForGenerationAsync()` returns a boolean and raises
-  `ProceduralModel is not in the DataModel` when the model is not a
-  DataModel descendant.
-  It runs pending generation synchronously (Rook's
-  non-yielding approximation), returns `false` on failure and when the model
-  left the DataModel during generation, and otherwise returns whether
-  `GenerationError` is empty.
+  `ProceduralModel outside the DataModel will not generate, can't wait for generation.` when the model is not a DataModel descendant (measured).
+  It starts pending generation at once and yields only while the generator is yielded.
+  It returns `false` on failure and when the model left the DataModel during generation, and otherwise returns whether `GenerationError` is empty.
 
 ## Limits and inference
 
-Rook does not yield during generator execution; `Pause` is a no-op, a
-generator that yields is outside the tested path, and generation does not
-implement Studio's per-frame timeout or undo grouping.
+`Pause` is a no-op, and generation does not implement Studio's per-frame timeout or undo grouping.
+Rook does not place results with `PivotTo` and `ScaleTo`, does not stop threads a generator leaves behind, and passes every model attribute to `OnGenerate`, where the Creator Hub guide passes only the ones the module defines.
 Generated output is
 always under a `GeneratedFolder` child named after its class, and cleaning
 stale generator-default attributes removed from the module is not
@@ -96,9 +97,5 @@ The error placeholder's exact Studio contents, `OnGenerate`
 property/attribute edge cases, sandbox capability enforcement and Studio
 pixel/edit-time behavior were not measured; WASM builds were not tested for
 this slice.
-For `SetPrimaryPart`, Studio was not recorded either: the exact
-argument error wording, whether it accepts a part before the part is
-parented into the folder, what it does on a GeneratedFolder that is not a
-generation target, and whether it clears a model primary after a failed
-regeneration are Inference from the Creator Hub description and Rook's own
-tests.
+For `SetPrimaryPart`, whether nil or a part outside clears an earlier record, whether a part set before it is parented into the folder counts, and whether a failed regeneration clears the model's primary are Inference from the Creator Hub description and Rook's own tests.
+A probe whose `OnGenerate` sets a valid part, then each of nil, an outside part and a part parented afterwards, and logs the model's `PrimaryPart` once generation ends would settle them.

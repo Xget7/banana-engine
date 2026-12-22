@@ -32,6 +32,7 @@ the client reads its own.
   client tears down its replicator and crashes Studio 0.744 (an unhandled
   "Internal Permission is required" error). Finding them also leaves the
   place unchanged.
+  Studio 0.751 refuses the call instead: see [NetworkServer](scripting/network-server.md).
 - **Kept:** values that differ from Rook's zero value. Where Edit and the
   client differ, the client's wins, since that is what a running game
   sees; services only Edit has keep Edit's value.

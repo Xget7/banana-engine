@@ -56,8 +56,11 @@ ContextActionService and verified by Rook tests only).
   Unbinding destroys its button and frees a slot; `GetButton` returns the
   ImageButton or nil.
 - `GetCurrentLocalToolIcon` returns the `TextureId` of the first Tool the
-  local player's character holds, or nil when the server calls it, there
-  is no character, or no Tool is held (Inference from creator-docs).
+  local player's character holds.
+  A client with no Tool held gets an empty string (measured in Studio
+  0.751.0.7511598 Play on 2026-12-22, harness
+  `out/relay-coverage/world-batches/ui-runtime-play`, probe `cas_controls`).
+  The server gets nil (Inference).
 
 ## How Rook does it
 

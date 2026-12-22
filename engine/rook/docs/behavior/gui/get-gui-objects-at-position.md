@@ -15,7 +15,7 @@ Checked against Studio 0.743 on 2026-10-22 for `PlayerGui` (see [GUI input](inpu
   Within a root it follows `ZIndexBehavior`: `Sibling` sorts siblings by `ZIndex`, each over what it holds; `Global` sorts everything by `ZIndex`, later in the tree on a tie.
 - **Hit**: a point inside the object's turned rectangle and inside what its ancestors' `ClipsDescendants` leave.
   A hidden object or ancestor, or a point outside, is not listed.
-- **Errors**: a missing argument is `Argument 1 missing or nil`; a wrong type is `invalid argument #1 to 'GetGuiObjectsAtPosition' (number expected, got string)`.
+- **Errors**: a missing argument is `Argument 1 missing or nil`; a wrong type is `Unable to cast string to int`.
   A GuiObject that is no LayerCollector has no such member.
 
 Code: `rook-lua/src/api/methods/gui/screen.rs` (the method), `rook-gui/src/input/hits.rs` (`objects_at_in`), `rook-gui/src/order.rs` (root order and stacks).
