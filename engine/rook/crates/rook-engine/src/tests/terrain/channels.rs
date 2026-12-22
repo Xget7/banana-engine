@@ -18,10 +18,10 @@ fn voxel_channels_merge_partial_writes_and_preserve_mixed_water() {
             })
             local c = t:ReadVoxelChannels(r,4,{"SolidMaterial","SolidOccupancy","LiquidOccupancy"})
             assert(c.Size == Vector3.new(2,1,2))
-            assert(c.SolidMaterial[1][1][2] == sand and c.SolidOccupancy[1][1][2] == 0.5)
+            assert(c.SolidMaterial[1][1][2] == sand and math.abs(c.SolidOccupancy[1][1][2] - 127/255) < 1e-6)
             assert(c.SolidMaterial[2][1][1] == air and c.SolidOccupancy[2][1][1] == 0)
-            assert(c.LiquidOccupancy[1][1][1] == 0 and c.LiquidOccupancy[1][1][2] == 0.25)
-            assert(c.LiquidOccupancy[2][1][1] == 0.75)
+            assert(c.LiquidOccupancy[1][1][1] == 0 and math.abs(c.LiquidOccupancy[1][1][2] - 63/255) < 1e-6)
+            assert(math.abs(c.LiquidOccupancy[2][1][1] - 191/255) < 1e-6)
             local m,o = t:ReadVoxels(r,4)
             assert(m[2][1][1] == Enum.Material.Water and o[2][1][1] == 0.75)
             c.SolidMaterial[1][1][1] = air
@@ -31,10 +31,11 @@ fn voxel_channels_merge_partial_writes_and_preserve_mixed_water() {
             t:WriteVoxelChannels(r,4,{SolidMaterialIndex=only.SolidMaterialIndex})
             c = t:ReadVoxelChannels(r,4,{"SolidMaterial","LiquidOccupancy"})
             assert(c.SolidMaterial[1][1][2] == sand and c.LiquidOccupancy[1][1][2] == 0)
-            assert(c.SolidMaterial[1][1][1] == rock and c.LiquidOccupancy[2][1][1] == 0.75)
+            assert(c.SolidMaterial[1][1][1] == rock and math.abs(c.LiquidOccupancy[2][1][1] - 191/255) < 1e-6)
             t:WriteVoxelChannels(r,4,{LiquidOccupancy={{{0,0}},{{0,0.5}}}})
             c = t:ReadVoxelChannels(r,4,{"SolidOccupancy","LiquidOccupancy"})
-            assert(c.SolidOccupancy[2][1][2] == 0.5 and c.LiquidOccupancy[2][1][2] == 0.5)
+            assert(math.abs(c.SolidOccupancy[2][1][2] - 127/255) < 1e-6)
+            assert(math.abs(c.LiquidOccupancy[2][1][2] - 127/255) < 1e-6)
             assert(c.LiquidOccupancy[2][1][1] == 0)
             print("roundtrip")
         "#,
@@ -57,9 +58,8 @@ fn voxel_channels_reject_invalid_regions_and_arrays_before_writing() {
             local m,o = t:ReadVoxels(r,4)
             assert(m[1][1][1] == rock and m[1][2][1] == rock and o[1][1][1] == 0.5 and o[1][2][1] == 1)
         end
-        denied({SolidOccupancy={{{0},{0/0}}}})
-        denied({SolidOccupancy={{{0},{1.1}}}})
-        denied({SolidMaterial={{{rock},{Enum.Material.Water}}}})
+        denied({SolidOccupancy={{{0},{"x"}}}})
+        denied({SolidMaterial={{{rock},{"Rock"}}}})
         denied({SolidMaterial={{{rock},{rock}}},SolidMaterialIndex={{{2},{3}}}})
         denied({SolidMaterialIndex={{{2},{63}}}})
         denied({SolidMaterialIndex={{{0},{4.2}}}})
@@ -112,27 +112,99 @@ fn reading_channels_reports_studio_errors() {
 }
 
 #[test]
-fn voxel_channels_are_written_back_as_they_were_read() {
+fn writing_channels_answers_as_studio_does() {
     let dm = Server::new(&Options::default()).unwrap();
     dm.run_extra_script(
         r#"
-        local terrain = workspace.Terrain
-        local region = Region3.new(Vector3.zero, Vector3.new(8, 4, 8))
-        terrain:FillRegion(region, 4, Enum.Material.Grass)
-        local names = { "SolidMaterial", "SolidOccupancy", "LiquidOccupancy" }
-        local cells = terrain:ReadVoxelChannels(region, 4, names)
-        terrain:FillRegion(region, 4, Enum.Material.Air)
-        terrain:WriteVoxelChannels(region, 4, cells)
-        assert(terrain:ReadVoxelChannels(region, 4, names).SolidMaterial[2][1][2] == Enum.Material.Grass)
-        local ok, err = pcall(terrain.WriteVoxelChannels, terrain, region, 4, { Size = cells.Size })
-        assert(not ok and err == "Expected one or more voxel channels", err)
-        ok, err = pcall(terrain.WriteVoxelChannels, terrain, region, 4, { Nope = {} })
-        assert(not ok and err == "Unknown voxel channel 'Nope'", err)
-        print("done")
+        local t = workspace.Terrain
+        local low, high = Vector3.new(2800, 400, 2800), Vector3.new(2808, 404, 2808)
+        local region = Region3.new(low, high)
+        local M = Enum.Material
+        local function grid(a, b, c, d)
+            return { { { a, b } }, { { c, d } } }
+        end
+        local function cells()
+            local data = t:ReadVoxelChannels(region, 4, { "SolidMaterial", "SolidOccupancy", "LiquidOccupancy" })
+            for _, name in { "SolidMaterial", "SolidOccupancy", "LiquidOccupancy" } do
+                local out = {}
+                for x = 1, 2 do
+                    for z = 1, 2 do
+                        local v = data[name][x][1][z]
+                        table.insert(out, typeof(v) == "EnumItem" and v.Name or tostring(math.round(v * 1000) / 1000))
+                    end
+                end
+                print(name, table.concat(out, " "))
+            end
+        end
+        local function write(channels, where)
+            local ok, err = pcall(t.WriteVoxelChannels, t, where or region, 4, channels)
+            if not ok then
+                print(err)
+            end
+        end
+        local function clear()
+            t:FillRegion(region, 4, M.Air)
+        end
+        write({ SolidMaterial = grid(M.Grass, M.Rock, M.Sand, M.Air), SolidOccupancy = grid(1, 0.5, 0.25, 1) })
+        write({ LiquidOccupancy = grid(0, 0.5, 1, 1) })
+        cells()
+        clear()
+        write({ SolidMaterial = grid(M.Water, M.Water, M.Grass, M.Air), SolidOccupancy = grid(1, 0.5, 1, 0) })
+        cells()
+        clear()
+        write({ SolidMaterialIndex = grid(1, 2, 3, 0), SolidOccupancy = grid(1, 1, 1, 1) })
+        cells()
+        clear()
+        write({ SolidMaterial = grid(M.Plastic, M.Grass, M.Grass, M.Grass), SolidOccupancy = grid(-1, 2, 0 / 0, 1) })
+        cells()
+        write({ SolidMaterial = grid(M.Grass, M.Grass, M.Grass, M.Grass), SolidMaterialIndex = grid(1, 1, 1, 1) })
+        write({})
+        write({ Nope = grid(1, 1, 1, 1), LiquidOccupancy = grid(1, 1, 1, 1) })
+        write({ LiquidOccupancy = { { { 1 } } } })
+        write({ LiquidOccupancy = grid("a", 1, 1, 1) })
+        write({ SolidMaterial = grid("Grass", M.Grass, M.Grass, M.Grass) })
+        write({ LiquidOccupancy = 5 })
+        write({ LiquidOccupancy = grid(1, 1, 1, 1) }, "abc")
+        write(nil)
+        write("SolidOccupancy")
+        write(t:ReadVoxelChannels(region, 4, { "SolidOccupancy" }))
+        clear()
+        write({ SolidMaterial = grid(M.Grass, M.Grass, M.Grass, M.Grass), SolidOccupancy = grid(1, 1, 1, 1) }, Region3.new(low + Vector3.xAxis, high + Vector3.xAxis))
+        cells()
         "#,
     )
     .unwrap();
-    assert_eq!(lines(&dm), ["done"]);
+    assert_eq!(
+        lines(&dm),
+        [
+            "SolidMaterial Grass Rock Sand Air",
+            "SolidOccupancy 1 0.498 0.247 0",
+            "LiquidOccupancy 0 0.498 1 1",
+            "SolidMaterial Air Air Grass Air",
+            "SolidOccupancy 0 0 1 0",
+            "LiquidOccupancy 1 0.498 0 0",
+            "SolidMaterial Air Grass Slate Air",
+            "SolidOccupancy 0 1 1 0",
+            "LiquidOccupancy 1 0 0 0",
+            "SolidMaterial Grass Grass Air Grass",
+            "SolidOccupancy 0.004 0.996 0 1",
+            "LiquidOccupancy 0 0 0 0",
+            "Cannot specify both SolidMaterial and SolidMaterialIndex in the same write",
+            "No valid channel data provided",
+            "Unknown channel id 'Nope'",
+            "Array of size 3 expected for X dimension",
+            "invalid argument #-1 (number expected, got string)",
+            "Enum.Material expected, got string",
+            "Value of channel 'LiquidOccupancy' is not a table",
+            "Argument 1 must be a Region3",
+            "Argument 3 must be a dictionary in channel ids",
+            "Argument 3 must be a dictionary in channel ids",
+            "Unknown channel id 'Size'",
+            "SolidMaterial Grass Grass Grass Grass",
+            "SolidOccupancy 1 1 1 1",
+            "LiquidOccupancy 0 0 0 0",
+        ],
+    );
 }
 
 #[test]

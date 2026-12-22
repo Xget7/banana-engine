@@ -382,8 +382,12 @@ impl DataModel {
             self.runtime.fire_event(rocket, "ReachedTarget", ());
         }
         self.runtime.drain_deferred();
-        if server {
-            for id in fallen {
+        for id in fallen {
+            let local = || {
+                let w = self.runtime.world();
+                w.dom.get(id).is_some_and(|part| !part.is_replicated())
+            };
+            if server || local() {
                 let humanoid = self.humanoid_needing(id);
                 self.runtime.destroy(id);
                 if let Some(humanoid) = humanoid {

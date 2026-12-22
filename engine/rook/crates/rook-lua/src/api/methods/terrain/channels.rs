@@ -1,8 +1,9 @@
 //! Separate solid and liquid occupancy over the shared SmoothGrid.
 //! The grid encodes pure water as a material, mixed water as a second byte.
 
-use super::{edit, enum_id, read, voxels::voxel_array};
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, args::Args, convert::vector3_to_lua};
+use super::{edit, enum_id, read};
+use crate::runtime::ctx::args::{Args, type_name};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, convert::vector3_to_lua};
 use crate::types::{LRegion3, enums};
 use glam::IVec3;
 use mlua::{Lua, Table, Value};
@@ -18,13 +19,17 @@ const INDEX: &str = "SolidMaterialIndex";
 const SOLID: &str = "SolidOccupancy";
 const WATER: &str = "LiquidOccupancy";
 
-fn region(a: &Args) -> ApiResult<(IVec3, IVec3)> {
-    let r = a.userdata::<LRegion3>(0, "Region3")?.0;
+fn region(a: &Args, aligned: bool) -> ApiResult<(IVec3, IVec3)> {
+    let r = a
+        .userdata::<LRegion3>(0, "Region3")
+        .map_err(|_| ScriptError("Argument 1 must be a Region3".into()))?
+        .0;
     if a.number(1)? != 4.0 {
         return Err(ScriptError("Resolution has to be 4".into()));
     }
     let corner = |v: rbx_types::Vector3| {
         let p = glam::Vec3::new(v.x, v.y, v.z) / 4.0;
+        let p = if aligned { p } else { p.floor() };
         if !p.is_finite() || p.trunc() != p || p.abs().max_element() >= i32::MAX as f32 {
             return Err(ScriptError(
                 "Region must be aligned to the voxel grid".into(),
@@ -75,44 +80,85 @@ fn channel(name: &mlua::LuaString, what: &str) -> ApiResult<String> {
 
 fn written(a: &Args) -> ApiResult<Vec<(String, Value)>> {
     let Value::Table(t) = a.get(2) else {
-        return Err(a.wrong(2, "table"));
+        return Err(ScriptError(
+            "Argument 3 must be a dictionary in channel ids".into(),
+        ));
     };
     let mut result = Vec::new();
     for entry in t.clone().pairs::<Value, Value>() {
         let (Value::String(name), data) = entry? else {
             return Err(ScriptError("Expected a channel name".into()));
         };
-        if name != "Size" {
-            result.push((channel(&name, "voxel channel")?, data));
-        }
+        result.push((channel(&name, "channel id")?, data));
     }
     if result.is_empty() {
-        return Err(ScriptError("Expected one or more voxel channels".into()));
+        return Err(ScriptError("No valid channel data provided".into()));
     }
     if result.iter().any(|(k, _)| k == MATERIAL) && result.iter().any(|(k, _)| k == INDEX) {
         return Err(ScriptError(
-            "Cannot combine SolidMaterial and SolidMaterialIndex".into(),
+            "Cannot specify both SolidMaterial and SolidMaterialIndex in the same write".into(),
         ));
     }
     Ok(result)
+}
+
+fn grid_of<T>(
+    data: &Value,
+    name: &str,
+    size: IVec3,
+    mut each: impl FnMut(&Value) -> ApiResult<T>,
+) -> ApiResult<Vec<T>> {
+    let Value::Table(outer) = data else {
+        return Err(ScriptError(format!(
+            "Value of channel '{name}' is not a table"
+        )));
+    };
+    let sized = |value: Value, count: i32, axis: char| match value {
+        Value::Table(t) if t.raw_len() == count as usize => Ok(t),
+        _ => Err(ScriptError(format!(
+            "Array of size {} expected for {axis} dimension",
+            count + 1
+        ))),
+    };
+    let outer = sized(Value::Table(outer.clone()), size.x, 'X')?;
+    let mut rows = Vec::with_capacity((size.x * size.y) as usize);
+    for x in 0..size.x {
+        let plane = sized(outer.raw_get(x + 1)?, size.y, 'Y')?;
+        for y in 0..size.y {
+            rows.push(sized(plane.raw_get(y + 1)?, size.z, 'Z')?);
+        }
+    }
+    let mut out = Vec::with_capacity((size.x * size.y * size.z) as usize);
+    for z in 0..size.z {
+        for y in 0..size.y {
+            for x in 0..size.x {
+                out.push(each(&rows[(x * size.y + y) as usize].raw_get(z + 1)?)?);
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn material(v: Voxel) -> Mat {
     if v.is_solid() { v.material } else { Mat::Air }
 }
 
-fn solid(v: Voxel) -> f32 {
-    if v.is_solid() { v.fill() } else { 0.0 }
+fn solid(v: Voxel) -> u8 {
+    if v.is_solid() { v.occupancy } else { 0 }
 }
 
-fn liquid(v: Voxel) -> f32 {
+fn liquid(v: Voxel) -> u8 {
     if v.material == Mat::Water {
-        v.fill()
+        v.occupancy
     } else if v.occupancy == u8::MAX {
-        0.0
+        0
     } else {
-        v.water_fill()
+        v.water
     }
+}
+
+fn fraction(byte: u8) -> f32 {
+    f32::from(byte) / 255.0
 }
 
 fn snapshot(lua: &Lua, this: InstanceId, min: IVec3, size: IVec3) -> Vec<Voxel> {
@@ -125,7 +171,7 @@ pub(super) fn read_channels(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     if a.get(0).is_nil() {
         return Err(ScriptError("Argument 1 must be a Region3".into()));
     }
-    let (min, size) = region(a)?;
+    let (min, size) = region(a, true)?;
     let names = read_names(a)?;
     let cells = snapshot(lua, this, min, size);
     let out = lua.create_table()?;
@@ -151,8 +197,8 @@ pub(super) fn read_channels(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
                             enums::push_item(lua, materials, material(v).material().value())?,
                         )?,
                         INDEX => row.raw_set(z + 1, material(v) as u8)?,
-                        SOLID => row.raw_set(z + 1, solid(v))?,
-                        WATER => row.raw_set(z + 1, liquid(v))?,
+                        SOLID => row.raw_set(z + 1, fraction(solid(v)))?,
+                        WATER => row.raw_set(z + 1, fraction(liquid(v)))?,
                         _ => unreachable!(),
                     }
                 }
@@ -165,87 +211,87 @@ pub(super) fn read_channels(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     Outcome::ret(lua, out)
 }
 
-fn number(value: &Value) -> Option<f64> {
+fn number(value: &Value) -> ApiResult<f64> {
     match value {
-        Value::Integer(n) => Some(*n as f64),
-        Value::Number(n) => Some(*n),
-        _ => None,
+        Value::Integer(n) => Ok(*n as f64),
+        Value::Number(n) => Ok(*n),
+        other => Err(ScriptError(format!(
+            "invalid argument #-1 (number expected, got {})",
+            type_name(other)
+        ))),
     }
 }
 
-fn byte(fill: f32) -> Option<u8> {
-    let units = (fill * 256.0).round();
-    (units >= 1.0).then_some((units - 1.0) as u8)
+fn quantized(value: &Value) -> ApiResult<u8> {
+    let units = number(value)? * 255.0;
+    let near = units.round();
+    let units = if (units - near).abs() < 1e-4 {
+        near
+    } else {
+        units.trunc()
+    };
+    Ok((units as i64).rem_euclid(256) as u8)
 }
 
-fn compose(mat: Mat, solid: f32, water: f32) -> Voxel {
-    let water = byte(water);
-    if let Some(fill) = byte(solid).filter(|_| mat != Mat::Air) {
-        let mut v = Voxel::new(mat, fill);
-        if fill != u8::MAX {
-            v.water = water.unwrap_or(0);
+fn material_of(value: &Value, material_enum: rook_reflection::EnumId) -> ApiResult<Mat> {
+    if let Value::UserData(u) = value
+        && let Ok(item) = u.borrow::<enums::LEnumItem>()
+        && item.enum_id == material_enum
+    {
+        return Ok(Mat::from_material(Material::of_part(Some(item.value))).unwrap_or(Mat::Grass));
+    }
+    Err(ScriptError(format!(
+        "Enum.Material expected, got {}",
+        type_name(value)
+    )))
+}
+
+fn indexed(value: &Value) -> ApiResult<Mat> {
+    let n = number(value)?;
+    (n.fract() == 0.0 && (0.0..=63.0).contains(&n))
+        .then(|| Mat::from_index(n as u8))
+        .flatten()
+        .ok_or_else(|| ScriptError(format!("Unknown SolidMaterialIndex {n}")))
+}
+
+fn compose(mat: Mat, solid: u8, water: u8) -> Voxel {
+    let (solid, water) = match mat {
+        Mat::Water => (0, water.max(solid)),
+        Mat::Air => (0, water),
+        _ => (solid, water),
+    };
+    if solid > 0 {
+        let mut v = Voxel::new(mat, solid);
+        if solid != u8::MAX {
+            v.water = water;
         }
         v
+    } else if water > 0 {
+        Voxel::new(Mat::Water, water)
     } else {
-        water.map_or(Voxel::AIR, |fill| Voxel::new(Mat::Water, fill))
+        Voxel::AIR
     }
 }
 
 pub(super) fn write_channels(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let (min, size) = region(a)?;
+    let (min, size) = region(a, false)?;
     let fields = written(a)?;
     let mut materials = None;
     let mut solids = None;
     let mut liquids = None;
     let material_enum = enum_id("Material");
     for (name, data) in fields {
-        let method = "WriteVoxelChannels";
-        if name == MATERIAL || name == INDEX {
-            materials = Some(voxel_array(
-                &data,
-                method,
-                &name,
-                size,
-                |v| {
-                    let mat = if name == INDEX {
-                        let n = number(v)?;
-                        if !(0.0..=63.0).contains(&n) || n.fract() != 0.0 {
-                            return None;
-                        }
-                        Mat::from_index(n as u8)?
-                    } else {
-                        let Value::UserData(u) = v else { return None };
-                        let e = u.borrow::<enums::LEnumItem>().ok()?;
-                        if e.enum_id != material_enum {
-                            return None;
-                        }
-                        Mat::from_material(Material::of_part(Some(e.value)))?
-                    };
-                    (mat != Mat::Water).then_some(mat)
-                },
-                "solid terrain material or configured index",
-            )?);
-        } else {
-            let values = voxel_array(
-                &data,
-                method,
-                &name,
-                size,
-                |v| {
-                    number(v)
-                        .filter(|n| (0.0..=1.0).contains(n))
-                        .map(|n| n as f32)
-                },
-                "occupancy in [0,1]",
-            )?;
-            if name == SOLID {
-                solids = Some(values);
-            } else {
-                liquids = Some(values);
+        match name.as_str() {
+            MATERIAL => {
+                materials = Some(grid_of(&data, &name, size, |v| {
+                    material_of(v, material_enum)
+                })?);
             }
+            INDEX => materials = Some(grid_of(&data, &name, size, indexed)?),
+            SOLID => solids = Some(grid_of(&data, &name, size, quantized)?),
+            _ => liquids = Some(grid_of(&data, &name, size, quantized)?),
         }
     }
-    // Validate every array first. A later invalid layer cannot leave an earlier one applied.
     let mut cells = snapshot(lua, this, min, size);
     for (i, v) in cells.iter_mut().enumerate() {
         *v = compose(

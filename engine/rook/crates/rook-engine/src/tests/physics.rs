@@ -180,3 +180,34 @@ fn a_skateboard_impulse_moves_the_board_at_the_next_step() {
     let out = step_until(&mut server, |out| out.iter().any(|l| l == "done"));
     assert_eq!(out, ["0, 0, 0", "0, 0, 0", "true 3", "true 3", "done"]);
 }
+
+#[test]
+fn a_client_removes_its_own_fallen_parts() {
+    let server = Server::new(&Options::default()).unwrap();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Faller", 10).unwrap();
+    session
+        .client(index)
+        .unwrap()
+        .run_extra_script(
+            r#"
+            local function drop(name, anchored)
+                local part = Instance.new("Part")
+                part.Name, part.Anchored, part.CanCollide = name, anchored, false
+                part.Position = Vector3.new(3000, workspace.FallenPartsDestroyHeight - 100, 3000)
+                part.Parent = workspace
+            end
+            drop("Loose", false)
+            drop("Held", true)
+            "#,
+        )
+        .unwrap();
+    session.run_for(0.5);
+    let client = session.client(index).unwrap();
+    client
+        .run_extra_script(
+            r#"print(workspace:FindFirstChild("Loose"), workspace:FindFirstChild("Held"))"#,
+        )
+        .unwrap();
+    assert_eq!(lines(client), ["nil Held"]);
+}
