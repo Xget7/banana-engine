@@ -24,7 +24,7 @@ try {
       const nativeFetch=window.fetch;
       window.EventSource=class { addEventListener() {} close() {} };
       window.requests=[];
-      window.work={revision:0,reviews:[],units:[]};
+      window.work={revision:0,reviews:[{job:'coins',label:'Coin counter',approval:'a',path:'ui/coins'}],units:[]};
       window.fetch=async (url,opts)=>{
         if(url!=='/api/turn')return nativeFetch(url,opts);
         const request=JSON.parse(opts.body);
@@ -55,69 +55,42 @@ try {
     await click('.go');
     await until("typeof window.finish==='function'", 'drawing request');
   };
-  const pressed = () => read("el('.game-ui').ariaPressed");
+  const tag = () => read("el('.chat-tag')?.innerText.trim() ?? null");
   await tab.playable();
-  await until("!!el('.game-ui')", 'Game UI in the chat');
+  await until("el('.live-work b')?.innerText==='Coin counter'", 'screen in the sidebar');
   assert.equal(await read("document.querySelectorAll('#planner aside textarea').length"), 0);
-  assert.equal(await pressed(), 'false');
+  assert.equal(await tag(), null);
 
   await draft('A garden race');
   await click('.go');
   await until("el('form').dataset.interview==='question'", 'interview still answers');
   assert.equal(await read('requests.at(-1).action'), 'reply');
 
-  await click('.game-ui');
-  assert.equal(await pressed(), 'true');
-  assert.equal(await read("el('.idea-card').offsetHeight"), 0);
-  assert.equal(
-    await read("document.activeElement===el('.prompt textarea')"),
-    true,
-    'the field keeps focus',
-  );
-  await wait(400);
-  assert.deepEqual(
-    await read(
-      "(({ color, backgroundColor, opacity }) => [color, backgroundColor, opacity])(getComputedStyle(el('.game-ui')))",
-    ),
-    await read(
-      "(({ color, backgroundColor }) => [color, backgroundColor, '1'])((()=>{const probe=document.createElement('i');probe.style='color:var(--primary-ink);background:var(--primary)';el('form').append(probe);const style=getComputedStyle(probe);const found={color:style.color,backgroundColor:style.backgroundColor};probe.remove();return found})())",
-    ),
-  );
-  await tab.keep('game-ui-on');
-  await draw('Coin counter');
-  assert.equal(await read("el('.build-message').dataset.state"), 'Building');
-  assert.equal(await read("el('.go').disabled"), true);
-  await read('finish()');
-  await until("el('.build-message')?.dataset.state==='Ready'", 'drawn');
-  await until("el('.live-work b')?.innerText==='Coin counter'", 'result in the sidebar');
-  assert.equal(await pressed(), 'false');
-  assert.equal(await read('requests.at(-1).base'), undefined);
-  await wait(400);
-  await tab.keep('game-ui-ready');
-
-  const job = await read('work.reviews[0].job');
   const revise = `Array.from(document.querySelectorAll('#planner .live-work button')).find(button=>button.innerText==='Revise').click()`;
   await read(revise);
-  assert.equal(await read("el('.game-ui').innerText"), 'Revise Coin counter');
+  assert.equal(await tag(), 'Revise Coin counter');
   assert.equal(await read("document.activeElement===el('.prompt textarea')"), true);
   await wait(400);
   await tab.keep('game-ui-revise');
   await draw('Make it larger');
-  assert.deepEqual(await read('requests.at(-1).base'), { job, path: 'ui/' + job });
+  assert.equal(await read("el('.build-message').dataset.state"), 'Building');
+  assert.equal(await read("el('.go').disabled"), true);
+  assert.deepEqual(await read('requests.at(-1).base'), { job: 'coins', path: 'ui/coins' });
   await read('finish()');
-  await until("el('.game-ui').innerText==='Game UI'", 'revision sent');
+  await until("!el('.chat-tag')", 'revision sent');
+  assert.equal(await read("el('.build-message').dataset.state"), 'Ready');
 
-  await click('.game-ui');
+  await read(revise);
   await draw('unclear');
   await read('finish()');
   await until("el('.idea-copy [role=alert]')?.innerText==='Which value does it show?'", 'question');
   assert.equal(await read("el('.prompt textarea').value"), 'unclear');
-  assert.equal(await pressed(), 'true');
+  assert.equal(await tag(), 'Revise Make it larger');
   await draw('offline');
   await read('finish()');
   await until("el('.idea-copy [role=alert]')?.innerText==='Workflow unavailable'", 'failure');
   assert.equal(await read("el('.prompt textarea').value"), 'offline');
-  await click('.game-ui');
+  await click('.chat-tag');
   assert.equal(await read("el('.idea-copy [role=alert]')"), null);
   assert.equal(await read("el('.idea-heading').innerText"), 'Where is the finish line?');
 
@@ -133,19 +106,19 @@ try {
     await wait(200);
     assert(
       await read(`{
-        const form=el('form'), box=form.getBoundingClientRect(), chip=el('.game-ui').getBoundingClientRect();
+        const form=el('form'), box=form.getBoundingClientRect(), chip=el('.chat-tag').getBoundingClientRect();
         const grip=el('.chat-grip').getBoundingClientRect();
         box.left>=0 && box.right<=innerWidth && form.scrollWidth<=form.clientWidth && chip.right<=grip.left
       }`),
       'revision fits at ' + width,
     );
-    await click('.game-ui');
+    await click('.chat-tag');
   }
   assert.deepEqual(
     tab.complaints.filter((text) => !text.includes('502')),
     [],
   );
-  console.log('PASS one prompt, game UI request, revision, question, failure and widths');
+  console.log('PASS one prompt, revision, question, failure and widths');
 } finally {
   await tab?.close();
   rmSync(folder, { recursive: true, force: true });

@@ -276,6 +276,7 @@
   color: white;
 }
 #planner .chat-drag .visuals {
+  position: relative;
   color: #ffffffda;
   gap: 6px;
 }
@@ -303,23 +304,19 @@
 #planner .idea-card:has(.idea-heading[hidden]) {
   padding-top: 8px;
 }
-#planner .chat-drag .game-ui {
+#planner .chat-drag .chat-tag {
   min-width: 0;
 }
-#planner .game-ui span {
+#planner .chat-tag span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 200px;
 }
-#planner .game-ui svg {
+#planner .chat-tag svg {
+  flex: none;
   width: 14px;
   height: 14px;
-}
-#planner .chat-drag .game-ui[aria-pressed="true"],
-#planner .chat-drag .game-ui[aria-pressed="true"]:enabled:hover {
-  background: var(--primary);
-  color: var(--primary-ink);
 }
 #planner .chat-drag :is(.visuals, .chat-grip) {
   flex: none;
@@ -348,7 +345,7 @@
   font: var(--type-body);
   color: var(--dim);
 }
-#planner .chat-drag :is(.visuals, .game-ui):disabled {
+#planner .chat-drag :is(.visuals, .chat-tag):disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -744,6 +741,27 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  #planner .visuals:enabled:not([aria-pressed="true"])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 40%, #ffffff59 50%, transparent 60%) no-repeat;
+    background-size: 250% 100%;
+    background-position: 130% 0;
+    animation: visuals-shine 5s ease-in-out infinite;
+  }
+  @keyframes visuals-shine {
+    0%,
+    70% {
+      background-position: 130% 0;
+    }
+    100% {
+      background-position: -30% 0;
+    }
+  }
   #planner .visuals:hover img:first-child {
     transform: translate(-3px, -1px) rotate(-14deg);
   }
@@ -845,28 +863,10 @@
     display: none;
   }
 }
-#planner .chat-drag .point-target {
-  min-width: 28px;
-  padding: 0 7px;
-}
-#planner .point-target svg {
-  width: 14px;
-  height: 14px;
-}
-#planner .point-target span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 140px;
-}
-#planner .chat-drag :is(.visuals, .point-target)[aria-pressed="true"],
-#planner .chat-drag :is(.visuals, .point-target)[aria-pressed="true"]:enabled:hover {
+#planner .chat-drag :is(.chat-tag, .visuals[aria-pressed="true"]),
+#planner .chat-drag :is(.chat-tag, .visuals[aria-pressed="true"]):enabled:hover {
   background: var(--primary);
   color: var(--primary-ink);
-}
-#planner .chat-drag .point-target:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 #planner :is(.idea-choices, .idea-queue) {
   grid-column: 1 / -1;

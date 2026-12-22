@@ -1558,7 +1558,8 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     if (!failure) return;
     setIssue(failure);
     if (typed && restore(message)) {
-      setChip(using);
+      // Without its screen, a revision is an ordinary request again.
+      setChip(gone && using === 'game-ui' ? null : using);
       if (!gone) setPicked(target ?? null);
     }
   }
@@ -1680,18 +1681,15 @@ function Composer({
   const active = omni || expanded || !card;
   const asking = card?.move === 'ask' && !busy;
   const settled = card?.move === 'sketch';
+  const tag = activeTag();
   const placeholder = screen
-    ? screen.path
-      ? 'What should change?'
-      : 'HUD, shop or menu'
+    ? 'What should change?'
     : omni
       ? question
         ? 'Your answer'
         : omnibox.picked
           ? 'What should change?'
-          : omnibox.chip === 'game-ui'
-            ? 'HUD, shop or menu'
-            : omnibox.hud.omnibox.placeholder
+          : omnibox.hud.omnibox.placeholder
       : asking
         ? 'Your answer'
         : card
@@ -1850,6 +1848,27 @@ function Composer({
     return show(next, local);
   }
 
+  function activeTag() {
+    if (screen)
+      return { icon: 'layers', label: 'Revise ' + screen.label, clear: () => target(null) };
+    if (!omni) return null;
+    const { picked, chip } = omnibox;
+    if (picked) {
+      const revising = chip === 'game-ui';
+      return {
+        icon: revising ? 'layers' : 'pin',
+        label: revising ? 'Revise ' + picked.label : picked.label,
+        title: picked.path,
+        clear() {
+          setIssue('');
+          omnibox.setPicked(null);
+          if (revising) omnibox.setChip(null);
+          focusAnswer();
+        },
+      };
+    }
+    return aiming ? { icon: 'pin', label: 'Point', clear: () => aimAtObjects(false) } : null;
+  }
   function target(next) {
     omnibox.clear();
     setPopup(null);
@@ -1860,7 +1879,7 @@ function Composer({
   }
   async function drawScreen(message) {
     const id = crypto.randomUUID();
-    const title = screen.label || 'Game UI';
+    const title = screen.label;
     const job = { slot: 1, kind: 'layers', title, state: 'Building' };
     logTurn({ id, message, sentAt: Date.now(), jobs: [job] });
     answer.current.value = '';
@@ -1870,8 +1889,7 @@ function Composer({
     setPopup('history');
     let failure;
     try {
-      const base = screen.path && { job: screen.job, path: screen.path };
-      const result = await draw(id, message, base || undefined);
+      const result = await draw(id, message, { job: screen.job, path: screen.path });
       if (result.kind !== 'preview') failure = failures[result.kind](result);
     } catch (error) {
       if (error.message === 'signed out') return signIn(message);
@@ -2308,45 +2326,18 @@ function Composer({
               )}
               Visuals
             </button>
-            {project.work && (
+            {tag && (
               <button
                 type="button"
-                className="game-ui"
-                disabled={busy || drawing}
-                aria-pressed={!!screen || (omni && omnibox.chip === 'game-ui')}
-                onClick={() => {
-                  if (!omni || screen) return target(screen ? null : {});
-                  setPopup(null);
-                  omnibox.setChip(omnibox.chip === 'game-ui' ? null : 'game-ui');
-                  focusAnswer();
-                }}
+                className="chat-tag"
+                aria-label={'Clear ' + tag.label}
+                title={tag.title}
+                disabled={drawing && !!screen}
+                onClick={tag.clear}
               >
-                <Icon name="layers" />
-                <span>{screen?.path ? 'Revise ' + screen.label : 'Game UI'}</span>
-                {(screen || (omni && omnibox.chip === 'game-ui')) && <Icon name="close" />}
-              </button>
-            )}
-            {omni && (
-              <button
-                type="button"
-                className="point-target"
-                disabled={!!screen}
-                aria-pressed={aiming || !!omnibox.picked}
-                aria-label={omnibox.picked ? 'Clear ' + omnibox.picked.label : 'Point'}
-                title={omnibox.picked?.path ?? 'Point (Q)'}
-                onClick={() => {
-                  setIssue('');
-                  if (omnibox.picked) omnibox.setPicked(null);
-                  else aimAtObjects(!aiming);
-                }}
-              >
-                <Icon name="pin" />
-                {omnibox.picked && (
-                  <>
-                    <span>{omnibox.picked.label}</span>
-                    <Icon name="close" />
-                  </>
-                )}
+                <Icon name={tag.icon} />
+                <span>{tag.label}</span>
+                <Icon name="close" />
               </button>
             )}
             {popup === 'ideas' && (

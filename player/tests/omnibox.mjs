@@ -159,7 +159,15 @@ try {
   const team = () =>
     read("els('.team li').map(row=>[row.dataset.role,row.dataset.state,row.innerText])");
   await tab.playable();
-  await until("!!el('.point-target')", 'one composer for every request');
+  await until("!!el('.visuals')", 'one composer for every request');
+  assert.deepEqual(
+    await read("els('.chat-drag > button').map(button=>button.ariaLabel??button.innerText.trim())"),
+    ['Starter ideas', 'Visuals', 'Move interview'],
+  );
+  const shine = await read(
+    "(({ animationName, pointerEvents }) => [animationName, pointerEvents])(getComputedStyle(el('.visuals'), '::after'))",
+  );
+  assert.deepEqual(shine, ['visuals-shine', 'none']);
   assert.equal(await read("el('.prompt textarea').placeholder"), 'Ask Banana anything');
   assert.equal(await read("el('.worker-toggle span').innerText"), '7');
   assert.deepEqual(await team(), []);
@@ -206,11 +214,9 @@ try {
   await until("rows()[0].startsWith('Removed')", 'undone');
   assert.deepEqual(await last(), { action: 'undo', revision: 4 });
 
-  await click('.game-ui');
-  assert.equal(await read("el('.game-ui').ariaPressed"), 'true');
   await say('Coin counter');
   await until("rows()[0]==='Ready to review Coin counter'", 'interface');
-  assert.equal((await last()).chip, 'game-ui');
+  assert.equal((await last()).chip, null, 'the router finds the UI agent');
   await press('Discard');
   await until("rows()[0]==='Removed Coin counter'", 'discarded');
   assert.equal((await last()).action, 'cancel');
@@ -259,7 +265,9 @@ try {
       await send('Input.dispatchMouseEvent', { type, ...target, button: 'left', clickCount: 1 });
   }
   assert.equal(await read("els('.chat-turn').some(row=>row.offsetHeight>0)"), true);
-  await click('.point-target');
+  await read('document.activeElement.blur()');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'q', code: 'KeyQ' });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'q', code: 'KeyQ' });
   await until("!els('.chat-turn').some(row=>row.offsetHeight>0)", 'the chat uncovers the scene');
   await pick(2, 'red');
   await until(
@@ -267,7 +275,7 @@ try {
     'refused',
   );
   await pick(1, 'white');
-  await until("el('.point-target').innerText.trim()==='Post#2'", 'picked');
+  await until("el('.chat-tag')?.innerText.trim()==='Post#2'", 'picked');
   assert.equal(await read("el('.idea-copy [role=alert]')"), null);
   await tab.keep('omnibox-target');
   await say('Paint this blue');
@@ -289,7 +297,7 @@ try {
   await until("els('.idea-choices button').length===2", 'candidates');
   assert.equal(await heading(), 'Which one?');
   const asked = await read('requests.at(-1).id');
-  await until("el('.point-target').ariaPressed==='true'", 'pointing starts by itself');
+  await until("el('.chat-tag')?.innerText.trim()==='Point'", 'pointing starts by itself');
   await pick(0, 'white');
   await until("rows()[0]?.startsWith('Ready to review')", 'pointed');
   assert.deepEqual(await read('requests.at(-1)'), {
@@ -340,17 +348,17 @@ try {
   assert.equal(await read("!!el('.design-link')"), true);
   assert.equal(await read("el('.prompt textarea').offsetHeight>0"), true, 'the composer stays');
 
-  await click('.game-ui');
+  await click('.visuals');
   await say('Break it');
   await until(
     "el('.idea-copy [role=alert]')?.innerText.includes('ran out of attempts')",
     'failure',
   );
   assert.equal(await read("el('.prompt textarea').value"), 'Break it');
-  assert.equal(await read("el('.game-ui').ariaPressed"), 'true');
+  assert.equal(await read("el('.visuals').ariaPressed"), 'true');
   assert.equal(await read("el('form').dataset.interview"), 'error');
   await read("document.querySelector('#planner .idea-close').click()");
-  await until("el('.game-ui').ariaPressed==='false'", 'cleared');
+  await until("el('.visuals').ariaPressed==='false'", 'cleared');
 
   await say('Make a gem that chimes');
   await until("typeof window.finish==='function' && host.active.vfx", 'running');
@@ -389,7 +397,7 @@ try {
     assert(
       await read(`{
         const form=el('form'), box=form.getBoundingClientRect();
-        const grip=el('.chat-grip').getBoundingClientRect(), chip=el('.point-target').getBoundingClientRect();
+        const grip=el('.chat-grip').getBoundingClientRect(), chip=el('.visuals').getBoundingClientRect();
         box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<=innerHeight &&
           form.scrollWidth<=form.clientWidth && chip.right<=grip.left && grip.right<=box.right &&
           el('.idea-heading').getBoundingClientRect().bottom<=el('.idea-choices').getBoundingClientRect().top

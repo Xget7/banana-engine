@@ -47,8 +47,9 @@ The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
 When sending fails, keep the draft editable below the alert.
 Use **Visuals** to insert a reference into the prompt.
-Use **Game UI** beside it to send a message to the UI agent.
+Ask for a screen in the same prompt, and the router sends it to the UI agent.
 **Revise** in the sidebar opens the same prompt for the selected screen.
+A tag beside **Visuals** shows the screen, object or pointing mode in use and clears it.
 Keep one prompt in the editor.
 The sidebar lists screens and builds for review and never asks for text about a new one.
 Keep **To-do** and **Import 3D** in the sidebar.
@@ -89,9 +90,9 @@ Offer a return to chat and a way to open the selected decision as an unsaved **T
 
 BE-562 followed creator feedback on an unlabeled sidebar box with a Draw button.
 It was a second prompt for the UI agent and nothing said so.
-The request now starts from **Game UI** in the [chat](../../player/interview/ui.jsx).
-The [test](../../player/tests/game-ui.mjs) covers a request, a revision, a question and a failed send with synthetic replies.
-The creator still chooses when a message goes to the UI agent.
+The request then moved to a **Game UI** button in the [chat](../../player/interview/ui.jsx).
+On 22 December that button was removed, because the router recognizes a request for a screen.
+The [test](../../player/tests/game-ui.mjs) covers a revision, a question and a failed send with synthetic replies.
 
 ## 21 December 2026 | Why did the chat change shape after the first answer?
 
