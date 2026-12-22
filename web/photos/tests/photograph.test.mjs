@@ -85,6 +85,15 @@ test('four photos show the work, its HUD and what a script adds later', async ()
   clean();
 });
 
+test('the starter place casts sharp sun shadows', async () => {
+  const camera = { position: [9, 9, 12], lookAt: [0, 3, 0], fov: 60 };
+  const photos = await photograph({ place: base, shots: [{ t: 4, camera }] });
+  keep('shadow', photos);
+  const shaded = (r, g, b) => Math.max(r, g, b) < 60;
+  assert(count(photos[0].png, shaded, [372, 215, 410, 245]) > 150, 'shadow beside the avatar');
+  clean();
+});
+
 test('broken scripts and a place with no spawn still give photos', async () => {
   const empty = file(
     'empty.rbxlx',

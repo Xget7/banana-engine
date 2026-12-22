@@ -20,6 +20,6 @@
       </Properties>
     </Item>
   </Item>
-  <Item class="Lighting" referent="L"><Properties><string name="Name">Lighting</string></Properties></Item>
+  <Item class="Lighting" referent="L"><Properties><string name="Name">Lighting</string><bool name="GlobalShadows">true</bool><bool name="PrioritizeLightingQuality">true</bool></Properties></Item>
   <Item class="Players" referent="P"><Properties><string name="Name">Players</string></Properties></Item>
 </roblox>
