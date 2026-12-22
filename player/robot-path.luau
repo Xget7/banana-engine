@@ -1,5 +1,6 @@
 local frames = game:GetService("RunService")
 local players = game:GetService("Players")
+local debris = game:GetService("Debris")
 local rgb, V, CF = Color3.fromRGB, Vector3.new, CFrame.new
 local tube, ball = Enum.PartType.Cylinder, Enum.PartType.Ball
 local ink, steel, white = rgb(48, 52, 66), rgb(120, 126, 142), rgb(244, 245, 250)
@@ -13,22 +14,23 @@ end
 
 local stops = { queue = 14, work = 3, check = -8, review = -15 }
 local order = { "queue", "work", "check", "review" }
-local now = rgb(64, 150, 255)
+local now = rgb(214, 218, 228)
 local reached = { greet = 1, work = 2, asks = 2, stuck = 2, check = 3, review = 4, done = 4 }
 local labels = { greet = "Got it", asks = "Needs you" }
 local tones = { greet = white, work = rgb(122, 182, 232), asks = rgb(255, 159, 67) }
 local repair = rgb(225, 188, 41)
 local spacing = 9
 local speed = 8
+local depth = 7
 
 local stations = {
   interviewer = {
     short = true,
-    color = rgb(28, 104, 240),
+    color = white,
     build = function(add)
       add(V(3.4, 2.2, 0.2), CF(0, 3.2, 3), white)
       for i, width in { 2.4, 1.8, 2.2 } do
-        add(V(width, 0.18, 0.06), CF((2.4 - width) / 2, 4.2 - i * 0.5, 2.86), rgb(28, 104, 240))
+        add(V(width, 0.18, 0.06), CF((2.4 - width) / 2, 4.2 - i * 0.5, 2.86), ink)
       end
       add(V(0.2, 2.2, 0.2), CF(0, 1.1, 3.05), steel)
     end,
@@ -58,10 +60,10 @@ local stations = {
   },
   planner = {
     short = true,
-    color = rgb(92, 160, 255),
+    color = white,
     build = function(add)
       add(V(4, 0.2, 1.8), CF(1.6, 2.1, 2.6), wood)
-      add(V(3.2, 0.06, 1.3), CF(1.6, 2.24, 2.6), rgb(46, 92, 190))
+      add(V(3.2, 0.06, 1.3), CF(1.6, 2.24, 2.6), white)
       for _, x in { 0, 3.2 } do
         add(V(0.2, 2, 1.4), CF(x, 1, 2.6), ink)
       end
@@ -292,6 +294,21 @@ local function scene(model, station)
   }
 end
 
+local function opening()
+  local hatch = piece(scenery, V(0.1, 4.4, 4.4), CF(0, -40, 0), dark, tube)
+  local dust = Instance.new("ParticleEmitter")
+  dust.Color = ColorSequence.new(rgb(196, 200, 208))
+  dust.Size = NumberSequence.new(0.5, 0)
+  dust.Lifetime = NumberRange.new(0.3, 0.7)
+  dust.Speed = NumberRange.new(4, 8)
+  dust.SpreadAngle = Vector2.new(70, 70)
+  dust.EmissionDirection = Enum.NormalId.Right
+  dust.Rate = 40
+  dust.Enabled = not crew:GetAttribute("Calm")
+  dust.Parent = hatch
+  return hatch, dust
+end
+
 local function badge(model)
   local gui = Instance.new("BillboardGui")
   gui.Name = "RobotLabel"
@@ -356,11 +373,8 @@ local function travel(model)
   local height = model:WaitForChild("Humanoid").HipHeight + root.Size.Y / 2
   local set = scene(model, station)
   local label, words = badge(model)
-  local at, yaw = V(stops.queue + 7, 0, 0), 90
+  local at, yaw, sunk = V(stops.work, 0, 0), 0, depth
   local beat, clock, goal, step, attempt = 0, 0, nil, nil, 1
-  if model:GetAttribute("Step") == "greet" then
-    at = V(stops.queue + 7, 24, 16)
-  end
   local hold
   local alone = false
 
@@ -382,7 +396,7 @@ local function travel(model)
     end
   end
   local function stand()
-    root.CFrame = set.base * CF(at + V(0, height, 0)) * face(yaw)
+    root.CFrame = set.base * CF(at + V(0, height - sunk, 0)) * face(yaw)
   end
   local function light()
     if step == "home" then
@@ -480,7 +494,9 @@ local function travel(model)
     end)
   end
   change()
+  at, yaw = goal, hold.yaw
   stand()
+  local hatch, dust = opening()
 
   local head = model.Head
   local crown = V(0, head.Size.Y / 2 + 1.1, 0)
@@ -514,13 +530,26 @@ local function travel(model)
         print("CITY_ROBOT " .. model.Name .. " away")
       end
       set.folder:Destroy()
+      hatch:Destroy()
       return
     end
     dt = math.min(dt, 0.1)
-    local way = goal - at
     local calm = crew:GetAttribute("Calm")
-    if way.Magnitude > 0.05 then
-      local pace = math.max(at.Y > 0.05 and 20 or speed, way.Magnitude / 2)
+    if sunk > depth - 0.5 and step ~= "home" then
+      at, yaw = goal, hold.yaw
+      hatch.CFrame = set.base * CF(at + V(0, 0.1, 0)) * flat
+    end
+    local way = goal - at
+    if sunk > 0 then
+      sunk = calm and 0 or math.max(sunk - math.max(3, sunk * 3) * dt, 0)
+      pose("wave")
+      if sunk == 0 then
+        dust.Enabled = false
+        hatch.Transparency = 1
+        debris:AddItem(hatch, 1)
+      end
+    elseif way.Magnitude > 0.05 then
+      local pace = math.max(speed, way.Magnitude / 2)
       local move = calm and way.Magnitude or math.min(way.Magnitude, pace * dt)
       at += way.Unit * move
       yaw = math.deg(math.atan2(-way.X, -way.Z))

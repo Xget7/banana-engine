@@ -92,10 +92,10 @@ Offer a return to chat and a way to open the selected decision as an unsaved **T
 
 ## Robots in the world
 
-A robot arrives when its task starts, acts out its trade around its own station and leaves once the creator decides on its work.
+A robot rises out of the ground at its own spot when its task starts, acts out its trade around its own station and leaves once the creator decides on its work.
 The interviewer arrives as soon as a message is sent and leaves when a specialist starts.
 A queued or idle robot stays out of the scene.
-The first pad turns green on arrival and the work pad stays blue until the task's own check passes.
+The first pad turns green on arrival and the work pad stays white until the task's own check passes.
 Each repair adds an orange light above the station.
 The loop between props shows activity and never claims completion.
 A passed task carries its result through the gate to the podium, and a failed one slumps before it leaves.

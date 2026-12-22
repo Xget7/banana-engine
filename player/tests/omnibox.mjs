@@ -33,6 +33,7 @@ const host = `
     close() {}
   };
   window.requests=[];
+  window.rises={};
   window.lives=0;
   const order=[['interviewer','Game Interviewer'],['designer','Game Designer'],['planner','Build Planner'],
     ['models','3D Models Specialist'],['map','Map & Environment Specialist'],['gameplay','Gameplay Engineer'],
@@ -134,6 +135,8 @@ const host = `
           if(match) window.aim=JSON.parse(match[1]);
           const crew=line.match(/^client Output CREW (.*)$/);
           if(crew) window.crew=crew[1];
+          const rise=line.match(/^client Output RISE (\\w+) (.*)$/);
+          if(rise) rises[rise[1]]=rise[2].split(' ').map(Number);
         }
       });
     }
@@ -216,6 +219,13 @@ try {
   const heading = () => read("el('.idea-card').offsetHeight ? el('.idea-heading').innerText : ''");
   const team = () =>
     read("els('.team li').map(row=>[row.dataset.role,row.dataset.state,row.innerText])");
+  const arrives = async (role) => {
+    await until(`rises.${role}`, role + ' arrives');
+    const [low, high, drift, end] = await read(`rises.${role}`);
+    assert.ok(low < -4, `${role} starts under the ground: ${low}`);
+    assert.ok(high < 0.1 && Math.abs(end) < 0.1, `${role} only rises to it: ${high} ${end}`);
+    assert.ok(drift < 0.1, `${role} rises in place: ${drift}`);
+  };
   await tab.playable();
   await until("!!el('.visuals')", 'one composer for every request');
   assert.deepEqual(
@@ -283,6 +293,34 @@ try {
   await until("els('.prompt-images img').length===2", 'removed');
   await wait(300);
   await tab.keep('omnibox-images');
+  await read(
+    `scene.postMessage({server:false,script:${JSON.stringify(`
+      local crew = workspace:WaitForChild("CityRobots")
+      local frames = game:GetService("RunService")
+      crew.ChildAdded:Connect(function(model)
+        local root = model:WaitForChild("HumanoidRootPart")
+        local height = model:WaitForChild("Humanoid").HipHeight + root.Size.Y / 2
+        local low, high, drift, start, began = math.huge, -math.huge, 0, nil, nil
+        local watch
+        watch = frames.PreRender:Connect(function()
+          if not model:GetAttribute("Pose") then
+            return
+          end
+          local at = crew:GetAttribute("Site"):PointToObjectSpace(root.Position)
+          local lift = at.Y - height
+          start, began = start or at, began or os.clock()
+          low, high = math.min(low, lift), math.max(high, lift)
+          if lift < -0.1 then
+            drift = math.max(drift, ((at - start) * Vector3.new(1, 0, 1)).Magnitude)
+          end
+          if os.clock() - began > 1.6 or not model.Parent then
+            watch:Disconnect()
+            print(string.format("RISE %s %.2f %.2f %.2f %.2f", model.Name, low, high, drift, lift))
+          end
+        end)
+      end)
+    `)}})`,
+  );
   await say('Copy this look');
   await until("rows()[0]==='Ready to review Copy this look'", 'sent with images');
   assert.deepEqual(await thumbs(), []);
@@ -297,6 +335,7 @@ try {
     ['data:image/jpeg;base64', 64, 64],
   ]);
   await tab.keep('omnibox-images-sent');
+  await arrives('interviewer');
   await decide('Reject');
   await until("rows()[0]==='Removed Copy this look'", 'discarded');
   await choose(5);
@@ -330,6 +369,7 @@ try {
   assert.equal(await read("el('form').dataset.interview"), 'thinking');
   assert.match((await read('rows()'))[0], /VFX Specialist working/);
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
+  await arrives('vfx');
   await tab.keep('omnibox-working');
   await read('finish()');
   await until("el('.standing-pill')?.offsetHeight>0", 'review');
