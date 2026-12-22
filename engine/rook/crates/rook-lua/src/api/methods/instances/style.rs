@@ -40,7 +40,9 @@ fn read_styled_property(lua: &mlua::Lua, id: InstanceId, name: &str) -> ApiResul
         return Outcome::ret(lua, class);
     }
     let Some((_, property)) = readable_property(lua, id, name)? else {
-        return Err(ScriptError(format!("{name} is not a valid property name.")));
+        return Err(ScriptError(format!(
+            "GetStyled(): No such property named `{name}`"
+        )));
     };
     let value = crate::api::instance::read_property(lua, id, property)?;
     Outcome::ret(lua, value)
@@ -67,7 +69,9 @@ fn styled_property_changed_signal(
     this: InstanceId,
     a: &Args,
 ) -> ApiResult<Outcome> {
-    let pid = stored_property(lua, this, &a.string(0)?)?;
+    let name = a.string(0)?;
+    let pid = stored_property(lua, this, &name)?
+        .ok_or_else(|| ScriptError(format!("{name} is not a valid property name.")))?;
     Outcome::ret(
         lua,
         LSignal {
@@ -80,7 +84,13 @@ fn styled_property_changed_signal(
 /// Confirmed: creator-docs Instance:IsPropertyModified. Loaded values and
 /// explicit script writes count; a value only styling applied does not.
 fn is_property_modified(lua: &mlua::Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let pid = stored_property(lua, this, &a.string(0)?)?;
+    let name = a.string(0)?;
+    let pid = stored_property(lua, this, &name)?.ok_or_else(|| {
+        let class = with_world(lua, |w| w.dom.class_name(this).to_owned());
+        ScriptError(format!(
+            "Invalid argument to IsPropertyModified(): Class {class} has no property named `{name}`"
+        ))
+    })?;
     let modified = with_world(lua, |w| w.styles.is_modified(&w.dom, this, pid));
     Outcome::ret(lua, modified)
 }
@@ -89,13 +99,11 @@ fn stored_property(
     lua: &mlua::Lua,
     this: InstanceId,
     property: &str,
-) -> ApiResult<rook_reflection::PropertyId> {
+) -> ApiResult<Option<rook_reflection::PropertyId>> {
     let Some((pid, canonical)) = readable_property(lua, this, property)? else {
-        return Err(ScriptError(format!(
-            "{property} is not a valid property name."
-        )));
+        return Ok(None);
     };
-    Ok(with_world(lua, |w| {
+    Ok(Some(with_world(lua, |w| {
         crate::api::properties::stored_property(w, this, canonical).unwrap_or(pid)
-    }))
+    })))
 }

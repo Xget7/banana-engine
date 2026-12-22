@@ -39,6 +39,8 @@ fn dragger_methods_lifecycle_and_invalid_inputs() {
             other.Parent = workspace
             d:MouseDown(part, Vector3.new(0, 0, 0), { other })
         end)
+        attempt("down unlisted folder", function() d:MouseDown(folder, Vector3.new(0, 0, 0), { part }) end)
+        print("unmoved", part.Position == Vector3.new(0, 10, 0), part.Rotation == Vector3.zero)
         attempt("down part not base part", function() d:MouseDown(part, Vector3.new(0, 0, 0), { part, folder }) end)
         attempt("down bad point", function() d:MouseDown(part, 5, { part }) end)
         attempt("down bad parts", function() d:MouseDown(part, Vector3.new(0, 0, 0), 5) end)
@@ -48,24 +50,26 @@ fn dragger_methods_lifecycle_and_invalid_inputs() {
         1,
         &[
             "class Dragger true",
-            "move before down Dragger:MouseMove() must be called after MouseDown()",
-            "up before down Dragger:MouseUp() must be called after MouseDown()",
-            "rotate before down Dragger:AxisRotate() must be called after MouseDown()",
+            "move before down Call to LuaDragger::mouseMove without mouseDown",
+            "up before down Call to LuaDragger::mouseUp without mouseDown",
+            "rotate before down ok",
             "down ok",
-            "down twice Dragger:MouseDown() failed: a drag is already in progress",
-            "rotate pending Dragger:AxisRotate() must be called after MouseMove() starts the drag",
-            "move bad ray invalid argument #1 to 'MouseMove' (Ray expected, got number)",
+            "down twice Call to LuaDragger::mouseDown when already dragging",
+            "rotate pending ok",
+            "move bad ray Unable to cast double to Ray",
             "up ok",
-            "up twice Dragger:MouseUp() must be called after MouseDown()",
+            "up twice Call to LuaDragger::mouseUp without mouseDown",
             "down missing mouse Argument 1 missing or nil",
             "down nil mouse Argument 1 missing or nil",
-            "down folder mouse Dragger:MouseDown() mousePart must be a BasePart",
-            "down outside workspace Dragger:MouseDown() mousePart must be a descendant of Workspace",
-            "down empty parts Dragger:MouseDown() parts must contain at least one part",
-            "down mouse not in parts Dragger:MouseDown() mousePart must be one of parts",
-            "down part not base part Dragger:MouseDown() parts must all be BaseParts",
-            "down bad point invalid argument #2 to 'MouseDown' (Vector3 expected, got number)",
-            "down bad parts invalid argument #3 to 'MouseDown' (table expected, got number)",
+            "down folder mouse Only Part objects in the Workspace should be passed to a Dragger:MouseDown function",
+            "down outside workspace Only Part objects in the Workspace should be passed to a Dragger:MouseDown function",
+            "down empty parts Mouse part needs to be in the list of drag parts when you call Dragger::MouseDown",
+            "down mouse not in parts Mouse part needs to be in the list of drag parts when you call Dragger::MouseDown",
+            "down unlisted folder Mouse part needs to be in the list of drag parts when you call Dragger::MouseDown",
+            "unmoved true true",
+            "down part not base part Only Part objects in the Workspace should be passed to a Dragger:MouseDown function",
+            "down bad point Unable to cast double to Vector3",
+            "down bad parts Expected table argument, got number",
             "dot Expected ':' not '.' calling member function MouseDown",
             "wrong owner MouseDown is not a valid member of Part \"Workspace.Part\"",
         ],

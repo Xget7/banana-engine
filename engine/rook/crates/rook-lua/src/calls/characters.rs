@@ -9,6 +9,29 @@ use crate::runtime::world::KickRequest;
 use crate::{MessageType, Runtime};
 
 impl Runtime {
+    pub fn died(&self, h: InstanceId) -> bool {
+        self.world().movement.died.contains(&h)
+    }
+
+    pub fn process_deaths(&self) {
+        use crate::api::methods::characters::movement;
+        let deaths = movement::deaths(&mut self.world_mut());
+        for h in deaths {
+            {
+                let mut w = self.world_mut();
+                if w.dom.is_destroyed(h) || !w.movement.died.insert(h) {
+                    continue;
+                }
+            }
+            if let Err(e) = self.guarded(|| movement::break_rig(&self.lua, h)) {
+                self.world_mut()
+                    .push_log(MessageType::Error, format!("BreakJointsOnDeath: {e}"));
+            }
+            self.fire_event(h, "Died", ());
+            self.drain_deferred();
+        }
+    }
+
     /// Queue a `Player:Kick` for the session host: one pending request per
     /// player, so repeated calls before the next frame are one removal.
     pub fn request_kick(&self, player: InstanceId, message: Option<String>) {
@@ -140,6 +163,20 @@ impl Runtime {
         crate::api::methods::characters::request_avatar(&self.lua, player)
     }
 
+    pub fn player_loaded(&self, player: InstanceId) {
+        let loading = Some(0) == self.world().dom.enum_property(player, "Presence");
+        if loading {
+            let start = self.world().dom.journal().end();
+            let connected = Value::Enum(1);
+            let done = (self.world_mut().dom).set_property_by_name(player, "Presence", connected);
+            if let Err(e) = done {
+                self.world_mut()
+                    .push_log(MessageType::Error, format!("Player.Presence: {e}"));
+            }
+            self.dispatch_since(start);
+        }
+    }
+
     /// Whether a character is still waiting for assets its look wears:
     /// a run that must repeat exactly waits for them as for sounds.
     pub fn looks_loading(&self) -> bool {
@@ -167,6 +204,18 @@ impl Runtime {
             crate::api::methods::characters::look_replicated(&self.lua, dressed);
             crate::runtime::threads::drain_deferred(&self.lua);
         });
+    }
+
+    pub fn take_material_slot_changes(&self) -> Vec<crate::MaterialSlotChange> {
+        self.world_mut().material_slots.take_changes()
+    }
+
+    pub fn material_slots(&self) -> Vec<crate::MaterialSlotChange> {
+        self.world().material_slots.all()
+    }
+
+    pub fn material_slot_replicated(&self, change: crate::MaterialSlotChange) {
+        self.world_mut().material_slots.apply(change);
     }
 
     /// A part touched a SpawnLocation (team changes on touch).

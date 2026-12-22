@@ -1,7 +1,25 @@
 //! SkateboardPlatform:ApplySpecificImpulse adds to Velocity on server
-//! and client (creator-docs).
+//! and client (creator-docs), and leaves an anchored platform alone.
 
 use crate::tests::*;
+
+#[test]
+fn skateboard_impulse_leaves_an_anchored_platform_alone() {
+    expect(
+        r#"
+        local board = Instance.new("SkateboardPlatform")
+        board.Anchored = true
+        board.Parent = workspace
+        board:ApplySpecificImpulse(Vector3.new(3, -2, 5))
+        print("once", board.Velocity)
+        board.Velocity = Vector3.new(1, 0, 0)
+        board:ApplySpecificImpulse(Vector3.new(0.5, 2, -1))
+        print("again", board.Velocity)
+        "#,
+        0,
+        &["once 0, 0, 0", "again 1, 0, 0"],
+    );
+}
 
 #[test]
 fn skateboard_impulse_adds_to_velocity_and_validates_its_argument() {
@@ -9,7 +27,6 @@ fn skateboard_impulse_adds_to_velocity_and_validates_its_argument() {
         r#"
         local board = Instance.new("SkateboardPlatform")
         board.Name = "Board"
-        board.Anchored = true
         board.Parent = workspace
         local welded = Instance.new("Part")
         welded.Name = "Welded"
@@ -37,7 +54,7 @@ fn skateboard_impulse_adds_to_velocity_and_validates_its_argument() {
             "once 3, -2, 5 3, -2, 5",
             "again 1.5, 2, -1 1.5, 2, -1",
             "missing false Argument 1 missing or nil",
-            "wrong false invalid argument #1 to 'ApplySpecificImpulse' (Vector3 expected, got string)",
+            "wrong false Unable to cast string to Vector3",
             "nan true 0, 0, 0",
             "part false ApplySpecificImpulse is not a valid member of Part \"Part\"",
         ],
@@ -52,7 +69,6 @@ fn skateboard_impulse_works_on_a_client() {
         "Workspace.ClientScript",
         r#"
         local board = Instance.new("SkateboardPlatform")
-        board.Anchored = true
         board.Parent = workspace
         board:ApplySpecificImpulse(Vector3.new(2, 4, 6))
         print("client", board.Velocity)
@@ -65,7 +81,7 @@ fn skateboard_impulse_works_on_a_client() {
         finish(&rt, 0),
         [
             "client 2, 4, 6",
-            "bad false invalid argument #1 to 'ApplySpecificImpulse' (Vector3 expected, got table)",
+            "bad false Unable to cast Array to Vector3",
         ]
     );
 }

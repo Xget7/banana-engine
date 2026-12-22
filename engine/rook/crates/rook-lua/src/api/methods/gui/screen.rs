@@ -264,8 +264,8 @@ mod tests {
             [
                 "false Argument 1 missing or nil",
                 "false Argument 2 missing or nil",
-                "false invalid argument #1 to 'GetGuiObjectsAtPosition' (number expected, got string)",
-                "false invalid argument #2 to 'GetGuiObjectsAtPosition' (number expected, got table)",
+                "false Unable to cast string to int",
+                "false Unable to cast Array to int",
                 "true 0",
                 "false GetGuiObjectsAtPosition is not a valid member of Frame \"Frame\"",
             ]

@@ -11,8 +11,9 @@ use rustc_hash::FxHashMap;
 use super::RawMethod;
 use crate::api::instance::{LuaInstance, push_instance};
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::threads::dispatch;
+use crate::runtime::world::World;
 
 #[derive(Debug)]
 struct LayoutSort {
@@ -104,6 +105,14 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     })
 }
 
+fn sorts_custom(w: &World, layout: InstanceId) -> bool {
+    w.dom.enum_item_property(layout, "SortOrder") == Some("Custom")
+}
+
+fn empty_sort_function() -> ScriptError {
+    ScriptError("Empty sort function".into())
+}
+
 fn set_custom_sort_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let function = match a.get(0) {
         LuaValue::Nil => None,
@@ -119,18 +128,34 @@ fn set_custom_sort_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
             });
             state.function = Some(function);
             state.force = true;
+            Ok(())
+        }
+        None if sorts_custom(w, this) => {
+            let state = w.layout_sorts.layouts.get_mut(&this);
+            match state.and_then(|state| state.function.take()) {
+                Some(_) => Err(empty_sort_function()),
+                None => Ok(()),
+            }
         }
         None => {
             w.layout_sorts.layouts.remove(&this);
             w.gui.set_custom_order(this, None);
+            Ok(())
         }
-    });
+    })?;
     Outcome::ret(lua, ())
 }
 
 fn apply_layout(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     if with_world(lua, |w| w.layout_sorts.busy) {
         return Outcome::ret(lua, ());
+    }
+    let empty = with_world(lua, |w| {
+        let function = (w.layout_sorts.layouts.get(&this)).and_then(|s| s.function.as_ref());
+        function.is_none() && sorts_custom(w, this)
+    });
+    if empty {
+        return Err(empty_sort_function());
     }
     refresh(lua, Some(this), true);
     let start = with_world(lua, |w| {
@@ -174,7 +199,7 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) {
         }) else {
             continue;
         };
-        if !needs {
+        if !needs || (function.is_none() && input.order == Some("Custom")) {
             continue;
         }
         let order = compute_order(lua, &input, function.as_ref());

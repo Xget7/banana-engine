@@ -78,6 +78,12 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
             "Unable to assign property ServerRegion. Property is read only".into(),
         ));
     }
+    if key == "User" && with_world(lua, |w| w.dom.is_a(id, "Player")) {
+        return Err(ScriptError(format!(
+            "The current thread cannot write 'User' (lacking capability {})",
+            property_security("Player", "User")[1].capability()
+        )));
+    }
     let (member, identity) = find_member(lua, id, key, true);
     let p = match member {
         Some(Member::Property(p)) => p,
@@ -93,6 +99,37 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
                 }
             };
             methods::instances::bindables::set_callback(lua, id, name, f)?;
+            return Ok(());
+        }
+        Some(
+            Member::Locked([_, security])
+            | Member::Untyped {
+                security: [_, security],
+                ..
+            },
+        ) if !allowed(security, identity) => {
+            return Err(ScriptError(format!(
+                "The current thread cannot write '{key}' (lacking capability {})",
+                security.capability()
+            )));
+        }
+        Some(Member::Untyped {
+            value_type,
+            read_only,
+            ..
+        }) => {
+            if read_only {
+                return Err(ScriptError(format!(
+                    "Unable to assign property {key}. Property is read only"
+                )));
+            }
+            let given = crate::runtime::ctx::args::type_name(&value);
+            if given != value_type {
+                return Err(ScriptError(format!(
+                    "Unable to assign property {key}. {value_type} expected, got {given}"
+                )));
+            }
+            set_runtime_property(lua, id, key, value)?;
             return Ok(());
         }
         // Roblox's CoreScripts set members newer than Rook's API snapshot
@@ -129,6 +166,18 @@ pub(crate) fn reset_target(
     Ok((p.name, stored))
 }
 
+pub(crate) fn describe_property(lua: &Lua, id: InstanceId, key: &str) -> Option<(String, bool)> {
+    let (Some(Member::Property(p)), _) = find_member(lua, id, key, true) else {
+        return None;
+    };
+    let class = with_world(lua, |w| w.dom.get(id).map(|i| i.class))?;
+    let declared = database().find_property(class, key)?;
+    Some((
+        methods::reflection::property_type_name(declared),
+        p.read_only(),
+    ))
+}
+
 fn check_write(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
     // What can't be read names the read's capability, whatever writing takes
     // (conformance case `instance/locked_member_children`).
@@ -139,7 +188,7 @@ fn check_write(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResu
         )));
     }
     check_property_capability(lua, key, p, true)?;
-    if p.flags.read_only || p.scriptability == Scriptability::Read {
+    if p.read_only() {
         return Err(ScriptError(format!(
             "Unable to assign property {key}. Property is read only"
         )));
@@ -191,11 +240,7 @@ fn write(
         return Ok(result.map_err(ScriptError::from));
     }
     let selection = properties::selection::before(lua, id, name, &converted);
-    let sensor_before = with_world(lua, |w| {
-        (w.dom.is_a(id, "FluidForceSensor")
-            && matches!(name, "Force" | "Torque" | "CenterOfPressure"))
-        .then(|| w.dom.vector3_property(id, name))
-    });
+    let sensor_before = crate::api::methods::physics::sensors::before_write(lua, id, name);
     let result = with_world(lua, |w| {
         properties::copy_icon(w, id, name, &converted)?;
         // Older names some content properties keep are plain strings
@@ -266,7 +311,7 @@ fn write(
     }
     dispatch(lua, start);
     if script && let Some(before) = sensor_before {
-        crate::api::methods::physics::sensors::on_write(lua, id, name, before);
+        crate::api::methods::physics::sensors::on_write(lua, id, name, &before);
     }
     if let (Some(selection), Ok(())) = (selection, &result) {
         selection.after(lua);

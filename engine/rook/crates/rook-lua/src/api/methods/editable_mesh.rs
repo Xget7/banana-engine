@@ -29,11 +29,11 @@ fn with_mesh<T>(
     f: impl FnOnce(&EditableMesh) -> Result<T, MeshError>,
 ) -> ApiResult<T> {
     with_world(lua, |w| {
-        let mesh = w
-            .dom
-            .editable_mesh(this)
-            .ok_or_else(|| ScriptError("EditableMesh has been destroyed".into()))?;
-        f(mesh).map_err(|e| ScriptError(e.to_string()))
+        let result = match w.dom.editable_mesh(this) {
+            Some(mesh) => f(mesh),
+            None => f(&EditableMesh::default()),
+        };
+        result.map_err(|e| mesh_error(&e))
     })
 }
 
@@ -44,13 +44,24 @@ fn with_mesh_mut<T>(
 ) -> ApiResult<T> {
     with_world(lua, |w| {
         let mesh = w.dom.editable_mesh_mut(this)?;
-        f(mesh).map_err(|e| ScriptError(e.to_string()))
+        f(mesh).map_err(|e| mesh_error(&e))
+    })
+}
+
+fn mesh_error(error: &MeshError) -> ScriptError {
+    ScriptError(match error {
+        MeshError::InvalidId { kind: "vertex", id } if (0..1 << 32).contains(id) => {
+            "Unexpected EditableMesh id type. Expected Vertex id, received value that doesn't appear to be an id"
+                .into()
+        }
+        e => e.to_string(),
     })
 }
 
 fn id_arg(a: &Args, i: usize) -> ApiResult<i64> {
     match a.get(i) {
         LuaValue::Nil => Err(a.missing(i)),
+        LuaValue::Boolean(b) => Ok(i64::from(*b)),
         v => id_value(v),
     }
 }

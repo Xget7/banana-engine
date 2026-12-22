@@ -145,7 +145,7 @@ fn display_bubble_argument_errors() {
         [
             "false Argument 1 missing or nil",
             "false Argument 2 missing or nil",
-            "false invalid argument #2 to 'DisplayBubble' (string expected, got table)",
+            "true nil",
             "false Unable to cast value to Object",
         ]
     );
@@ -188,7 +188,7 @@ fn chat_groups_are_unavailable_offline() {
         [
             "false TextChatService:GetChatGroupsAsync requires Roblox web services and is not available offline",
             "false TextChatService:GetChatGroupsAsync requires Roblox web services and is not available offline",
-            "false invalid argument #1 to 'GetChatGroupsAsync' (table expected, got string)",
+            "false Expected table argument, got string",
             "false Unable to cast value to Object",
         ]
     );
@@ -241,7 +241,7 @@ fn add_user_async_creates_once_and_refuses_absent_users() {
             "true false 1",
             "nil false",
             "true true 1",
-            "false invalid argument #1 to 'GetPlayerByUserId' (number expected, got string)",
+            "false Unable to cast string to User",
             "false Argument 1 missing or nil",
         ]
     );
@@ -430,4 +430,34 @@ fn text_sources_belong_to_their_channel() {
         "##,
     );
     assert_eq!(out, ["true true true 1 1", "1 0"]);
+}
+
+#[test]
+fn a_message_keeps_when_it_was_sent() {
+    let (rt, _) = runtime(true, &[("Alice", 1)]);
+    let out = run_in(
+        &rt,
+        r##"
+        local channel = Instance.new("TextChannel")
+        channel.Parent = game:GetService("TextChatService")
+        local before = DateTime.now().UnixTimestampMillis
+        local m = channel:DisplaySystemMessage("hello")
+        print(typeof(m.Timestamp), m.Timestamp.UnixTimestampMillis >= before)
+        m.Timestamp = DateTime.fromUnixTimestamp(5)
+        print(m.Timestamp.UnixTimestamp)
+        print(pcall(function() m.Timestamp = 5 end))
+        print(pcall(function() m.Timestamp = nil end))
+        print(m.Timestamp.UnixTimestamp)
+        "##,
+    );
+    assert_eq!(
+        out,
+        [
+            "DateTime true",
+            "5",
+            "false Unable to assign property Timestamp. DateTime expected, got number",
+            "false Unable to assign property Timestamp. DateTime expected, got nil",
+            "5",
+        ]
+    );
 }

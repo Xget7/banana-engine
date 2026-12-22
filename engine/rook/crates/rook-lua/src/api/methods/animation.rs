@@ -11,7 +11,8 @@ pub(crate) mod float_curve;
 mod keyframes;
 mod loading;
 pub(crate) mod marker_curve;
-mod node_definition;
+pub(crate) mod node_definition;
+pub(crate) mod player;
 pub(crate) mod rotation_curve;
 mod tracks;
 pub(crate) mod value_curve;
@@ -25,6 +26,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             loading::native,
             animator::native,
             node_definition::native,
+            player::native,
             tracks::native,
             keyframes::native,
             float_curve::native,

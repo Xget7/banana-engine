@@ -133,7 +133,7 @@ fn pv_instance_pivots_move_workspace_and_world_models_with_groups() {
             "workspace isolated nil",
             "wm filtered nil A",
             "invalid false Argument 1 missing or nil",
-            "invalid type false invalid argument #1 to 'PivotTo' (CFrame expected, got Vector3)",
+            "invalid type false Unable to cast Vector3 to CoordinateFrame",
             "unchanged 10 5",
         ],
     );

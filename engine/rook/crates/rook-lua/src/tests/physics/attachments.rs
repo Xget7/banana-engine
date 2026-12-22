@@ -73,7 +73,7 @@ fn attachment_axis_methods_and_constraint_snapshot() {
             "0,1,0 -1,0,0",
             "0,-1,0 1,0,0",
             "0.424,0.566,0.707 -0.291,0.825,-0.485",
-            "false invalid argument #1 to 'SetAxis' (Vector3 expected, got string)",
+            "false Unable to cast string to Vector3",
             "false Argument 1 missing or nil",
             "2 true true",
             "2 3 1",

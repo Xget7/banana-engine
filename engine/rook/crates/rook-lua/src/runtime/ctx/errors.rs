@@ -76,7 +76,51 @@ pub(super) fn cast_message(from: &str, target: &str, pos: usize, method: Option<
     if matches!(target, "Vector3" | "CFrame") {
         return format!("invalid argument #{pos} ({target} expected, got {from})");
     }
-    let from = if from == "number" { "double" } else { from };
+    let from = match from {
+        "number" => "double",
+        "boolean" => "bool",
+        "function" => "Function",
+        "thread" => "null",
+        other => other,
+    };
+    unable_to_cast(from, target)
+}
+
+pub(crate) fn script_line(lua: &mlua::Lua) -> Option<(String, usize)> {
+    for level in 1..10 {
+        let found = lua.inspect_stack(level, |debug| {
+            (
+                debug.source().short_src.map(std::borrow::Cow::into_owned),
+                debug.current_line(),
+            )
+        })?;
+        if let (Some(source), Some(line)) = found
+            && !source.starts_with('[')
+        {
+            return Some((source, line));
+        }
+    }
+    None
+}
+
+pub(crate) fn luau_argument_error(
+    lua: &mlua::Lua,
+    position: usize,
+    expected: &str,
+    got: Option<&mlua::Value>,
+) -> ScriptError {
+    let place =
+        script_line(lua).map_or_else(String::new, |(source, line)| format!("{source}:{line}: "));
+    ScriptError(match got {
+        Some(v) => format!(
+            "{place}invalid argument #{position} ({expected} expected, got {})",
+            super::args::type_name(v)
+        ),
+        None => format!("{place}missing argument #{position} ({expected} expected)"),
+    })
+}
+
+pub(crate) fn unable_to_cast(from: &str, target: &str) -> String {
     format!("Unable to cast {from} to {target}")
 }
 

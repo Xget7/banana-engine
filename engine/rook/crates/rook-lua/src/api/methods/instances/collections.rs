@@ -4,9 +4,11 @@
 //! `GetCollection` returns the five supported classes in the DataModel.
 //!
 //! Collections live on the DataModel's world, so each game session owns its
-//! own set. Membership is re-evaluated against the selector whenever the
-//! tree or a callback changes; additions call `OnAdded` before becoming
-//! visible and removals call `OnRemoved` after leaving.
+//! own set. The matches are re-evaluated against the selector whenever the
+//! tree changes, and `GetCollections` answers from them at once. What
+//! `GetCount` and `ForEach` see settles later, on the deferred queue:
+//! additions call `OnAdded` before becoming visible and removals call
+//! `OnRemoved` after leaving.
 
 use mlua::{
     AnyUserData, Function, Lua, MetaMethod, MultiValue, Table, UserData, UserDataFields,
@@ -19,7 +21,7 @@ use crate::api::instance::push_instance;
 use crate::api::methods::{RawMethod, mutate, ret_instances};
 use crate::runtime::ctx::args::{Args, cast_name, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, lua_error_message, with_world};
-use crate::runtime::world::MessageType;
+use crate::runtime::world::{Job, MessageType};
 use crate::styles::query::{Query, parse_query};
 use crate::types::err;
 use crate::types::members::{Wording, not_a_member};
@@ -44,7 +46,16 @@ const RUN_CALLBACKS: [&str; 5] = [
 pub(crate) struct Collections {
     next_id: u64,
     pub(crate) states: FxHashMap<u64, CollectionState>,
-    reconciling: bool,
+    removals: Vec<(Function, InstanceId)>,
+    changes: Vec<MemberChange>,
+    settling: bool,
+}
+
+#[derive(Debug)]
+struct MemberChange {
+    collection: u64,
+    callback: String,
+    member: InstanceId,
 }
 
 #[derive(Debug)]
@@ -55,7 +66,53 @@ pub(crate) struct CollectionState {
     enabled: bool,
     destroyed: bool,
     members: Vec<InstanceId>,
+    selector_members: Vec<FxHashSet<InstanceId>>,
+    stale: FxHashSet<InstanceId>,
+    blocked: FxHashSet<InstanceId>,
+    visible: Vec<InstanceId>,
+    announced: FxHashSet<InstanceId>,
     callbacks: FxHashMap<String, Function>,
+}
+
+impl CollectionState {
+    fn start(&mut self) {
+        self.visible.clone_from(&self.members);
+    }
+
+    fn stop(&mut self) -> Vec<(Function, InstanceId)> {
+        self.enabled = false;
+        self.members.clear();
+        self.stale.clear();
+        self.blocked.clear();
+        for set in &mut self.selector_members {
+            set.clear();
+        }
+        let left = std::mem::take(&mut self.visible);
+        let removals = self.removals(left);
+        self.announced.clear();
+        removals
+    }
+
+    fn removals(&self, left: Vec<InstanceId>) -> Vec<(Function, InstanceId)> {
+        let Some(callback) = self.callbacks.get("OnRemoved") else {
+            return Vec::new();
+        };
+        let silent = !self.callbacks.contains_key("OnAdded");
+        left.into_iter()
+            .filter(|member| silent || self.announced.contains(member))
+            .map(|member| (callback.clone(), member))
+            .collect()
+    }
+
+    fn unsettled(&self) -> bool {
+        self.visible != self.members
+    }
+
+    fn order_visible(&mut self) {
+        let visible: FxHashSet<InstanceId> = self.visible.drain(..).collect();
+        let members = self.members.iter().copied();
+        self.visible.extend(members.filter(|m| visible.contains(m)));
+    }
 }
 
 /// A `Collection` datatype value. The state it names lives on the World, so
@@ -98,12 +155,14 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     methods.set("ForEach", api_fn(lua, collection_for_each)?)?;
     methods.set("GetCount", api_fn(lua, collection_get_count)?)?;
     methods.set_readonly(true);
-    lua.set_named_registry_value("rook.collection.methods", methods)
+    lua.set_named_registry_value("rook.collection.methods", methods)?;
+    let settle = lua.create_function(|lua, ()| settle(lua).map_err(script_err))?;
+    lua.set_named_registry_value("rook.collection.settle", settle)
 }
 
 impl UserData for LCollection {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
-        f.add_meta_field("__type", "Collection");
+        f.add_meta_field("__type", "CollectionHandle");
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
@@ -266,174 +325,187 @@ fn collection_ids(lua: &Lua) -> Vec<u64> {
     })
 }
 
-/// Re-evaluate every live collection against the DataModel. Runs after
-/// mutations and before reads, so membership and callbacks stay in step
-/// without a separate engine tick. A mutation from a callback leaves the
-/// guard set; the outer pass picks the new state up on its next round.
+/// Re-evaluate the matches of every live collection against the DataModel.
+/// Runs after mutations and before reads. No callback runs here: what
+/// changed is announced when the collections settle.
 pub(crate) fn reconcile(lua: &Lua) -> ApiResult<()> {
-    let run = with_world(lua, |w| {
-        if w.collections.states.is_empty() || w.collections.reconciling {
-            return false;
+    for id in collection_ids(lua) {
+        let live = with_world(lua, |w| {
+            let state = w.collections.states.get_mut(&id)?;
+            let root = state.root?;
+            if w.dom.is_destroyed(root) {
+                let removals = state.stop();
+                state.root = None;
+                state.callbacks.clear();
+                w.collections.removals.extend(removals);
+                return None;
+            }
+            state.enabled.then(|| (root, state.query.clone()))
+        });
+        if let Some((root, query)) = live {
+            reconcile_matches(lua, id, root, &query);
         }
-        w.collections.reconciling = true;
-        true
-    });
-    if !run {
-        return Ok(());
     }
-    let result = reconcile_passes(lua);
-    with_world(lua, |w| {
-        w.collections.reconciling = false;
+    let unsettled = with_world(lua, |w| {
+        !w.collections.removals.is_empty()
+            || w.collections
+                .states
+                .values()
+                .any(CollectionState::unsettled)
     });
-    result
+    if unsettled {
+        schedule_settle(lua)?;
+    }
+    Ok(())
 }
 
-fn reconcile_passes(lua: &Lua) -> ApiResult<()> {
-    for _ in 0..10_000 {
-        let mut changed = false;
-        for id in collection_ids(lua) {
-            let (exists, root) = with_world(lua, |w| match w.collections.states.get(&id) {
-                Some(s) => (true, s.root),
-                None => (false, None),
-            });
-            if !exists {
-                continue;
-            }
-            let dead_root = with_world(lua, |w| root.is_some_and(|root| w.dom.is_destroyed(root)));
-            if dead_root {
-                let (members, callback, was_destroyed) = with_world(lua, |w| {
-                    let Some(state) = w.collections.states.get_mut(&id) else {
-                        return (Vec::new(), None, true);
-                    };
-                    let was_destroyed = state.destroyed;
-                    let members = std::mem::take(&mut state.members);
-                    let callback = state.callbacks.remove("OnRemoved");
-                    if !was_destroyed {
-                        state.destroyed = true;
-                        state.enabled = false;
-                        state.callbacks.clear();
-                    }
-                    state.root = None;
-                    (members, callback, was_destroyed)
-                });
-                let had_members = !members.is_empty();
-                if let Some(callback) = callback {
-                    for member in members {
-                        fire_callback(lua, callback.clone(), member, &[])?;
-                    }
-                }
-                if was_destroyed || had_members {
-                    changed = true;
-                }
-                continue;
-            }
-            let snapshot = with_world(lua, |w| {
-                w.collections.states.get(&id).map(|s| {
-                    (
-                        s.destroyed,
-                        s.enabled,
-                        s.root,
-                        s.query.clone(),
-                        s.members.clone(),
-                    )
-                })
-            });
-            let Some((destroyed, enabled, root, query, stored)) = snapshot else {
-                continue;
-            };
-            if destroyed || !enabled {
-                if !stored.is_empty() {
-                    let callback = with_world(lua, |w| {
-                        let s = w.collections.states.get_mut(&id);
-                        s.map(|s| {
-                            s.members.clear();
-                            s.callbacks.get("OnRemoved").cloned()
-                        })
-                    })
-                    .flatten();
-                    if let Some(callback) = callback {
-                        for member in stored {
-                            fire_callback(lua, callback.clone(), member, &[])?;
-                        }
-                    }
-                    changed = true;
-                }
-                continue;
-            }
-            let Some(root) = root else {
-                continue;
-            };
-            let matched = query.matching_descendants(lua, root);
-            let matched_set: FxHashSet<InstanceId> = matched.iter().copied().collect();
-
-            let stale: Vec<InstanceId> = stored
-                .iter()
-                .copied()
-                .filter(|id| !matched_set.contains(id))
-                .collect();
-            if !stale.is_empty() {
-                let callback = with_world(lua, |w| {
-                    let state = w.collections.states.get_mut(&id)?;
-                    state.members.retain(|m| matched_set.contains(m));
-                    let active = !state.destroyed && state.enabled;
-                    if active {
-                        state.callbacks.get("OnRemoved").cloned()
-                    } else {
-                        None
-                    }
-                });
-                if let Some(callback) = callback {
-                    for member in stale {
-                        fire_callback(lua, callback.clone(), member, &[])?;
-                    }
-                }
-                changed = true;
-            }
-
-            let mut current: FxHashSet<InstanceId> = with_world(lua, |w| {
-                w.collections
-                    .states
-                    .get(&id)
-                    .map(|s| s.members.iter().copied().collect())
-                    .unwrap_or_default()
-            });
-            for member in matched {
-                if current.contains(&member) {
-                    continue;
-                }
-                let callback = with_world(lua, |w| {
-                    let state = w.collections.states.get(&id)?;
-                    if state.destroyed || !state.enabled || state.members.contains(&member) {
-                        return None;
-                    }
-                    Some(state.callbacks.get("OnAdded").cloned())
-                });
-                let Some(callback) = callback else {
-                    continue;
-                };
-                if let Some(f) = callback {
-                    fire_callback(lua, f, member, &[])?;
-                }
-                let inserted = with_world(lua, |w| {
-                    let Some(state) = w.collections.states.get_mut(&id) else {
-                        return false;
-                    };
-                    if state.destroyed || !state.enabled || state.members.contains(&member) {
-                        return false;
-                    }
-                    state.members.push(member);
-                    true
-                });
-                if inserted {
-                    current.insert(member);
-                    changed = true;
-                }
+fn reconcile_matches(lua: &Lua, id: u64, root: InstanceId, query: &Query) {
+    let descendants: FxHashSet<InstanceId> = with_world(lua, |w| w.dom.descendants(root))
+        .into_iter()
+        .collect();
+    let matched = query.matching_descendants(lua, root);
+    let matched_set: FxHashSet<InstanceId> = matched.iter().copied().collect();
+    let selector_members = selector_matches(lua, query, root);
+    with_world(lua, |w| {
+        let Some(state) = w.collections.states.get_mut(&id) else {
+            return;
+        };
+        state.selector_members = selector_members;
+        state.stale.retain(|m| descendants.contains(m));
+        state.blocked.retain(|m| descendants.contains(m));
+        let stale = &state.stale;
+        state
+            .members
+            .retain(|m| matched_set.contains(m) || stale.contains(m));
+        let current: FxHashSet<InstanceId> = state.members.iter().copied().collect();
+        for member in matched {
+            if !current.contains(&member) && !state.blocked.contains(&member) {
+                state.members.push(member);
+                state.stale.remove(&member);
             }
         }
-        if !changed {
-            break;
+    });
+}
+
+fn selector_matches(lua: &Lua, query: &Query, root: InstanceId) -> Vec<FxHashSet<InstanceId>> {
+    query
+        .selectors
+        .iter()
+        .map(|selector| {
+            Query {
+                selectors: vec![selector.clone()],
+            }
+            .matching_descendants(lua, root)
+            .into_iter()
+            .collect()
+        })
+        .collect()
+}
+
+fn schedule_settle(lua: &Lua) -> ApiResult<()> {
+    if with_world(lua, |w| {
+        std::mem::replace(&mut w.collections.settling, true)
+    }) {
+        return Ok(());
+    }
+    let func: Function = lua
+        .named_registry_value("rook.collection.settle")
+        .map_err(ScriptError::from)?;
+    with_world(lua, |w| {
+        w.scheduler.defer(Job::Call {
+            func,
+            args: Vec::new(),
+            legacy_since: None,
+        });
+    });
+    Ok(())
+}
+
+fn settle(lua: &Lua) -> ApiResult<()> {
+    let (removals, changes) = with_world(lua, |w| {
+        w.collections.settling = false;
+        (
+            std::mem::take(&mut w.collections.removals),
+            std::mem::take(&mut w.collections.changes),
+        )
+    });
+    for (callback, member) in removals {
+        fire_callback(lua, callback, member, &[])?;
+    }
+    for id in collection_ids(lua) {
+        settle_members(lua, id)?;
+    }
+    for change in changes {
+        let callback = with_world(lua, |w| {
+            let state = w.collections.states.get(&change.collection)?;
+            let member =
+                state.visible.contains(&change.member) && state.members.contains(&change.member);
+            member
+                .then(|| state.callbacks.get(&change.callback).cloned())
+                .flatten()
+        });
+        if let Some(callback) = callback {
+            fire_callback(lua, callback, change.member, &[])?;
         }
     }
+    Ok(())
+}
+
+fn settle_members(lua: &Lua, id: u64) -> ApiResult<()> {
+    let (removals, waiting, entering) = with_world(lua, |w| {
+        let Some(state) = w.collections.states.get_mut(&id) else {
+            return Default::default();
+        };
+        let members: FxHashSet<InstanceId> = state.members.iter().copied().collect();
+        let (visible, left): (Vec<_>, Vec<_>) = std::mem::take(&mut state.visible)
+            .into_iter()
+            .partition(|m| members.contains(m));
+        state.visible = visible;
+        let removals = state.removals(left);
+        state.announced.retain(|m| members.contains(m));
+        let waiting: Vec<InstanceId> = state
+            .visible
+            .iter()
+            .copied()
+            .filter(|m| !state.announced.contains(m))
+            .collect();
+        let visible: FxHashSet<InstanceId> = state.visible.iter().copied().collect();
+        let entering: Vec<InstanceId> = state
+            .members
+            .iter()
+            .copied()
+            .filter(|m| !visible.contains(m))
+            .collect();
+        (removals, waiting, entering)
+    });
+    for (callback, member) in removals {
+        fire_callback(lua, callback, member, &[])?;
+    }
+    for member in waiting.into_iter().chain(entering) {
+        let callback = with_world(lua, |w| {
+            let state = w.collections.states.get_mut(&id)?;
+            if !state.members.contains(&member) || !state.announced.insert(member) {
+                return None;
+            }
+            state.callbacks.get("OnAdded").cloned()
+        });
+        if let Some(callback) = callback {
+            fire_callback(lua, callback, member, &[])?;
+        }
+        with_world(lua, |w| {
+            if let Some(state) = w.collections.states.get_mut(&id)
+                && state.members.contains(&member)
+                && !state.visible.contains(&member)
+            {
+                state.visible.push(member);
+            }
+        });
+    }
+    with_world(lua, |w| {
+        if let Some(state) = w.collections.states.get_mut(&id) {
+            state.order_visible();
+        }
+    });
     Ok(())
 }
 
@@ -457,13 +529,35 @@ fn fire_callback(
 
 pub(super) fn create_collection(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let query_text = a.string(0)?;
-    let query =
-        parse_query(&query_text).map_err(|e| ScriptError(format!("Invalid selector: {e}")))?;
+    let query = parse_query(&query_text)?;
     let root = match a.opt_instance(1)? {
         Some(root) => root,
         None => mutate(lua, |w| w.dom.get_service("Workspace"))?,
     };
+    let selector_count = query.selectors.len();
     let id = with_world(lua, |w| {
+        let (members, selector_members, stale, blocked) = w
+            .collections
+            .states
+            .iter()
+            .filter(|(_, s)| s.enabled && s.root == Some(root) && s.query_text == query_text)
+            .min_by_key(|(id, _)| **id)
+            .map(|(_, s)| {
+                (
+                    s.members.clone(),
+                    s.selector_members.clone(),
+                    s.stale.clone(),
+                    s.blocked.clone(),
+                )
+            })
+            .unwrap_or_else(|| {
+                (
+                    Vec::new(),
+                    vec![FxHashSet::default(); selector_count],
+                    FxHashSet::default(),
+                    FxHashSet::default(),
+                )
+            });
         let id = w.collections.next_id + 1;
         w.collections.next_id = id;
         w.collections.states.insert(
@@ -474,13 +568,18 @@ pub(super) fn create_collection(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult
                 root: Some(root),
                 enabled: true,
                 destroyed: false,
-                members: Vec::new(),
+                members,
+                selector_members,
+                stale,
+                blocked,
+                visible: Vec::new(),
+                announced: FxHashSet::default(),
                 callbacks: FxHashMap::default(),
             },
         );
         id
     });
-    reconcile(lua)?;
+    start(lua, id)?;
     let ud = push_collection(lua, id).map_err(ScriptError::from)?;
     Outcome::ret(lua, ud)
 }
@@ -495,7 +594,7 @@ pub(super) fn get_collections(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<O
             .collections
             .states
             .iter()
-            .filter(|(_, s)| !s.destroyed && s.enabled && s.members.contains(&instance))
+            .filter(|(_, s)| s.enabled && s.members.contains(&instance))
             .map(|(id, _)| *id)
             .collect();
         ids.sort_unstable();
@@ -545,38 +644,63 @@ fn self_id(args: &mut Vec<LuaValue>, name: &str) -> ApiResult<u64> {
     Ok(id)
 }
 
+fn start(lua: &Lua, id: u64) -> ApiResult<()> {
+    reconcile(lua)?;
+    let unannounced = with_world(lua, |w| {
+        w.collections.states.get_mut(&id).is_some_and(|state| {
+            state.start();
+            !state.visible.is_empty()
+        })
+    });
+    if unannounced {
+        schedule_settle(lua)?;
+    }
+    Ok(())
+}
+
+fn stop(lua: &Lua, id: u64) -> ApiResult<()> {
+    let announce = with_world(lua, |w| {
+        if let Some(state) = w.collections.states.get_mut(&id) {
+            let removals = state.stop();
+            w.collections.removals.extend(removals);
+        }
+        !w.collections.removals.is_empty()
+    });
+    if announce {
+        schedule_settle(lua)?;
+    }
+    Ok(())
+}
+
 fn collection_destroy(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let mut v = args.into_vec();
     let id = self_id(&mut v, "Destroy")?;
-    let (members, callback) = with_world(lua, |w| {
-        let Some(state) = w.collections.states.get_mut(&id) else {
-            return (Vec::new(), None);
-        };
-        if state.destroyed {
-            return (Vec::new(), None);
+    stop(lua, id)?;
+    with_world(lua, |w| {
+        if let Some(state) = w.collections.states.get_mut(&id) {
+            state.destroyed = true;
+            state.callbacks.clear();
         }
-        state.destroyed = true;
-        state.enabled = false;
-        let members = std::mem::take(&mut state.members);
-        let callback = state.callbacks.remove("OnRemoved");
-        state.callbacks.clear();
-        (members, callback)
     });
-    if let Some(callback) = callback {
-        for member in members {
-            fire_callback(lua, callback.clone(), member, &[])?;
-        }
-    }
     Outcome::ret(lua, ())
+}
+
+fn settled_members(lua: &Lua, id: u64) -> ApiResult<Vec<InstanceId>> {
+    reconcile(lua)?;
+    with_world(lua, |w| {
+        w.collections
+            .states
+            .get(&id)
+            .filter(|state| !state.destroyed)
+            .map(|state| state.visible.clone())
+    })
+    .ok_or_else(|| ScriptError("Collection does not exist".into()))
 }
 
 fn collection_get_count(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let mut v = args.into_vec();
     let id = self_id(&mut v, "GetCount")?;
-    reconcile(lua)?;
-    let count = with_world(lua, |w| {
-        w.collections.states.get(&id).map_or(0, |s| s.members.len())
-    });
+    let count = settled_members(lua, id)?.len();
     Outcome::ret(lua, count as i64)
 }
 
@@ -585,18 +709,7 @@ fn collection_for_each(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let id = self_id(&mut v, "ForEach")?;
     let rest = Args::new(MultiValue::from_vec(v), "ForEach");
     let callback = rest.function(0)?;
-    reconcile(lua)?;
-    let (destroyed, members) = with_world(lua, |w| {
-        w.collections
-            .states
-            .get(&id)
-            .map_or((true, Vec::new()), |s| (s.destroyed, s.members.clone()))
-    });
-    if destroyed {
-        return Err(ScriptError(
-            "Cannot call ForEach on a destroyed Collection".into(),
-        ));
-    }
+    let members = settled_members(lua, id)?;
     for member in members {
         let ud = push_instance(lua, member).map_err(ScriptError::from)?;
         callback.call::<()>(ud).map_err(ScriptError::from)?;
@@ -619,29 +732,14 @@ fn set_enabled(lua: &Lua, id: u64, value: &LuaValue) -> ApiResult<()> {
         return Ok(());
     }
     if !*enabled {
-        let (members, callback) = with_world(lua, |w| {
-            let Some(state) = w.collections.states.get_mut(&id) else {
-                return (Vec::new(), None);
-            };
-            state.enabled = false;
-            let members = std::mem::take(&mut state.members);
-            let callback = state.callbacks.get("OnRemoved").cloned();
-            (members, callback)
-        });
-        if let Some(callback) = callback {
-            for member in members {
-                fire_callback(lua, callback.clone(), member, &[])?;
-            }
-        }
-        return Ok(());
+        return stop(lua, id);
     }
     with_world(lua, |w| {
         if let Some(state) = w.collections.states.get_mut(&id) {
-            state.enabled = true;
+            state.enabled = !state.destroyed && state.root.is_some();
         }
     });
-    reconcile(lua)?;
-    Ok(())
+    start(lua, id)
 }
 
 fn property_exists(name: &str) -> bool {
@@ -697,11 +795,6 @@ fn assign_callback(lua: &Lua, id: u64, key: &str, value: LuaValue) -> ApiResult<
         }
     }
 
-    if key == "OnAdded" {
-        // Existing members are already in the collection; make sure that is
-        // current before the first assignment announces them.
-        reconcile(lua)?;
-    }
     let (exists, destroyed, duplicate) = with_world(lua, |w| match w.collections.states.get(&id) {
         Some(state) => (true, state.destroyed, state.callbacks.contains_key(key)),
         None => (false, false, false),
@@ -714,64 +807,177 @@ fn assign_callback(lua: &Lua, id: u64, key: &str, value: LuaValue) -> ApiResult<
     if duplicate {
         return Err(ScriptError(format!("Callback {key} is already assigned")));
     }
-    with_world(lua, |w| {
-        if let Some(state) = w.collections.states.get_mut(&id) {
-            state.callbacks.insert(key.to_owned(), func.clone());
+    let announce = with_world(lua, |w| {
+        let Some(state) = w.collections.states.get_mut(&id) else {
+            return false;
+        };
+        state.callbacks.insert(key.to_owned(), func);
+        if key == "OnAdded" {
+            state.announced.clear();
         }
+        key == "OnAdded" && !state.visible.is_empty()
     });
-    if key == "OnAdded" {
-        let members = with_world(lua, |w| {
-            w.collections
-                .states
-                .get(&id)
-                .map(|s| s.members.clone())
-                .unwrap_or_default()
-        });
-        for member in members {
-            fire_callback(lua, func.clone(), member, &[])?;
-        }
+    if announce {
+        schedule_settle(lua)?;
     }
     Ok(())
 }
 
-/// Callbacks for a property or attribute changed while an instance is a
-/// member, called from the journal dispatcher for each change.
+fn note_reparent(
+    lua: &Lua,
+    old_parent: Option<InstanceId>,
+    new_parent: Option<InstanceId>,
+    old_ancestors: &[InstanceId],
+    new_ancestors: &[InstanceId],
+    subtree: &[InstanceId],
+) {
+    let active = with_world(lua, |w| {
+        if w.collections.states.is_empty() {
+            return Vec::new();
+        }
+        w.collections
+            .states
+            .iter()
+            .filter(|(_, state)| state.enabled && state.root.is_some())
+            .map(|(id, state)| {
+                (
+                    *id,
+                    state.root.unwrap(),
+                    state.query.clone(),
+                    state.selector_members.clone(),
+                )
+            })
+            .collect()
+    });
+    if active.is_empty() {
+        return;
+    }
+    let subtree_set: FxHashSet<InstanceId> = subtree.iter().copied().collect();
+    for (id, root, query, previous_selectors) in active {
+        let was_inside = old_parent == Some(root) || old_ancestors.contains(&root);
+        let now_inside = new_parent == Some(root) || new_ancestors.contains(&root);
+        if was_inside && now_inside {
+            let current_selectors = selector_matches(lua, &query, root);
+            with_world(lua, |w| {
+                let Some(state) = w.collections.states.get_mut(&id) else {
+                    return;
+                };
+                for &instance in subtree {
+                    let member = state.members.contains(&instance);
+                    let stopped =
+                        previous_selectors
+                            .iter()
+                            .zip(&current_selectors)
+                            .any(|(before, after)| {
+                                before.contains(&instance) && !after.contains(&instance)
+                            });
+                    let started =
+                        previous_selectors
+                            .iter()
+                            .zip(&current_selectors)
+                            .any(|(before, after)| {
+                                !before.contains(&instance) && after.contains(&instance)
+                            });
+                    if member {
+                        if stopped {
+                            state.stale.insert(instance);
+                        }
+                        state.blocked.remove(&instance);
+                    } else if started {
+                        state.blocked.insert(instance);
+                        state.stale.remove(&instance);
+                    }
+                }
+            });
+        } else if was_inside || now_inside {
+            with_world(lua, |w| {
+                let Some(state) = w.collections.states.get_mut(&id) else {
+                    return;
+                };
+                state.stale.retain(|m| !subtree_set.contains(m));
+                state.blocked.retain(|m| !subtree_set.contains(m));
+            });
+        }
+    }
+}
+
+fn clear_blocked(lua: &Lua, instance: InstanceId) {
+    with_world(lua, |w| {
+        for state in w.collections.states.values_mut() {
+            state.blocked.remove(&instance);
+        }
+    });
+}
+
+/// Note a property or attribute changed while an instance is a member,
+/// called from the journal dispatcher for each change. The callback runs
+/// when the collections settle, unless the instance stopped matching first.
 pub(crate) fn on_change(lua: &Lua, change: &Change) {
+    match change {
+        Change::Reparented {
+            old_parent,
+            new_parent,
+            old_ancestors,
+            new_ancestors,
+            subtree,
+            ..
+        } => {
+            if !with_world(lua, |w| w.collections.states.is_empty()) {
+                note_reparent(
+                    lua,
+                    *old_parent,
+                    *new_parent,
+                    old_ancestors,
+                    new_ancestors,
+                    subtree,
+                );
+            }
+            return;
+        }
+        Change::TagAdded { id, .. }
+        | Change::TagRemoved { id, .. }
+        | Change::TagPresence { id, .. } => {
+            clear_blocked(lua, *id);
+            return;
+        }
+        _ => {}
+    }
     let (key, instance) = match change {
         Change::Property { id, property } => {
-            let name = with_world(lua, |w| {
+            let (name, parent_property) = with_world(lua, |w| {
                 let stored = w.dom.database().property(*property).name;
-                crate::api::properties::changed_name(w, *id, stored).to_owned()
+                let name = crate::api::properties::changed_name(w, *id, stored).to_owned();
+                (name, stored == "Parent")
             });
+            if !parent_property {
+                clear_blocked(lua, *id);
+            }
             (format!("OnPropertyChanged.{name}"), *id)
         }
-        Change::Attribute { id, name } => (format!("OnAttributeChanged.{name}"), *id),
+        Change::Attribute { id, name } => {
+            clear_blocked(lua, *id);
+            (format!("OnAttributeChanged.{name}"), *id)
+        }
         _ => return,
     };
     if with_world(lua, |w| w.collections.states.is_empty()) {
         return;
     }
-    // Membership after the change decides whether the callback still
-    // applies: an instance that stopped matching is skipped.
-    if let Err(e) = reconcile(lua) {
-        with_world(lua, |w| w.push_log(MessageType::Error, e.0));
-    }
-    let funcs = with_world(lua, |w| {
-        let mut out = Vec::new();
-        for state in w.collections.states.values() {
-            if state.destroyed || !state.enabled || !state.members.contains(&instance) {
-                continue;
-            }
-            if let Some(f) = state.callbacks.get(&key) {
-                out.push(f.clone());
+    let queued = with_world(lua, |w| {
+        let collections = &mut w.collections;
+        for (&collection, state) in &collections.states {
+            if state.callbacks.contains_key(&key) && state.visible.contains(&instance) {
+                collections.changes.push(MemberChange {
+                    collection,
+                    callback: key.clone(),
+                    member: instance,
+                });
             }
         }
-        out
+        !collections.changes.is_empty()
     });
-    for func in funcs {
-        if let Err(e) = fire_callback(lua, func, instance, &[]) {
-            with_world(lua, |w| w.push_log(MessageType::Error, e.0));
-        }
+    if queued && let Err(e) = schedule_settle(lua) {
+        with_world(lua, |w| w.push_log(MessageType::Error, e.0));
     }
 }
 
@@ -792,17 +998,14 @@ pub(crate) fn fire_event_callbacks(
     let calls = with_world(lua, |w| {
         let mut out = Vec::new();
         for state in w.collections.states.values() {
-            if state.destroyed || !state.enabled {
-                continue;
-            }
             let Some(f) = state.callbacks.get(&key) else {
                 continue;
             };
             if run_event {
-                for &member in &state.members {
+                for &member in &state.visible {
                     out.push((f.clone(), member));
                 }
-            } else if state.members.contains(&instance) {
+            } else if state.visible.contains(&instance) {
                 out.push((f.clone(), instance));
             }
         }

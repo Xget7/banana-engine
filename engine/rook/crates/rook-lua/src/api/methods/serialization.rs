@@ -1,12 +1,16 @@
-//! `SerializationService` instance serialization to and from binary
-//! `.rbxm` buffers (creator-docs snapshot 2026-12-18).
+//! `SerializationService`: instance serialization to and from binary
+//! `.rbxm` buffers and value serialization through the measured binary value
+//! codec in [`value`] (creator-docs snapshot 2026-12-18; Studio 0.751 value
+//! bytes captured 2026-12-21 in
+//! `out/relay-coverage/world-batches/night1/value-binary-live`).
 //!
-//! Only Studio plugins and Open Cloud Luau Execution sessions may call
-//! either reflected member; Rook grants `PluginOrOpenCloud` to its command
-//! bar and compiled code, not ordinary game scripts. `SerializeValue` and
-//! `DeserializeValue` are newer than the pinned 0.744 reflection and stay
-//! unbound here. Instances round-trip through `rook-formats`' binary
-//! serializer without journaling the created copies.
+//! Only Studio plugins and Open Cloud Luau Execution sessions may call the
+//! instance methods; Rook grants `PluginOrOpenCloud` to its command bar and
+//! compiled code, not ordinary game scripts. The value methods are open to
+//! any script and do not yield in Rook. Instances round-trip through
+//! `rook-formats`' binary serializer without journaling the created copies.
+
+mod value;
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, InstanceId};
@@ -76,11 +80,7 @@ fn serialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
 
 fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     require_capability(lua, "DeserializeInstancesAsync")?;
-    let bytes = match a.get(0) {
-        LuaValue::Buffer(buffer) => buffer.to_vec(),
-        LuaValue::Nil => return Err(a.missing(0)),
-        _ => return Err(a.wrong(0, "buffer")),
-    };
+    let bytes = a.buffer(0)?;
     if bytes.is_empty() {
         return Err(ScriptError("SerializationService: buffer is empty".into()));
     }
@@ -126,10 +126,43 @@ fn deserialize_instances(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
     crate::api::methods::ret_instances(lua, &ids)
 }
 
+/// `SerializationFormat` is an optional argument defaulting to `Binary`.
+/// Only Binary is supported by the documented value methods.
+fn check_binary_format(lua: &Lua, a: &Args, index: usize) -> ApiResult<()> {
+    let format = a.get(index);
+    if format.is_nil() {
+        return Ok(());
+    }
+    let value = crate::types::enums::item_value(lua, format, "SerializationFormat")
+        .ok_or_else(|| a.cast_error(index, "SerializationFormat"))?;
+    if value == 0 {
+        Ok(())
+    } else {
+        Err(ScriptError(
+            "SerializationService: only the Binary serialization format is supported".into(),
+        ))
+    }
+}
+
+fn serialize_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    check_binary_format(lua, a, 1)?;
+    let data = value::encode(a.get(0))?;
+    Outcome::ret(lua, LuaValue::Buffer(lua.create_buffer(&data)?))
+}
+
+fn deserialize_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let bytes = a.buffer(0)?;
+    check_binary_format(lua, a, 1)?;
+    let value = value::decode(lua, &bytes)?;
+    Outcome::ret(lua, value)
+}
+
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("SerializationService", "SerializeInstancesAsync") => serialize_instances,
         ("SerializationService", "DeserializeInstancesAsync") => deserialize_instances,
+        ("SerializationService", "SerializeValue") => serialize_value,
+        ("SerializationService", "DeserializeValue") => deserialize_value,
         _ => return None,
     })
 }

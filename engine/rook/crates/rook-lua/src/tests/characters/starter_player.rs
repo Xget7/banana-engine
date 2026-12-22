@@ -54,8 +54,30 @@ fn starter_player_unavailable_properties_and_unlisted_methods() {
             "writeHeads false EnableDynamicHeads is not a valid member of StarterPlayer \"StarterPlayer\"",
             "readLayered false LoadCharacterLayeredClothing is not a valid member of StarterPlayer \"StarterPlayer\"",
             "writeLayered false LoadCharacterLayeredClothing is not a valid member of StarterPlayer \"StarterPlayer\"",
-            "getLayered false GetLoadCharacterLayeredClothing is not a valid member of StarterPlayer \"StarterPlayer\"",
-            "setLayered false SetLoadCharacterLayeredClothing is not a valid member of StarterPlayer \"StarterPlayer\"",
+            "getLayered false The current thread cannot call 'GetLoadCharacterLayeredClothing' (lacking capability PluginOrOpenCloud)",
+            "setLayered false The current thread cannot call 'SetLoadCharacterLayeredClothing' (lacking capability PluginOrOpenCloud)",
+        ]
+    );
+}
+
+#[test]
+fn compiled_roblox_code_uses_the_layered_clothing_methods() {
+    let out = run_core(
+        r#"
+        local sp = game:GetService("StarterPlayer")
+        print(sp:GetLoadCharacterLayeredClothing())
+        sp:SetLoadCharacterLayeredClothing(Enum.LoadCharacterLayeredClothing.Disabled)
+        print(sp:GetLoadCharacterLayeredClothing())
+        print(pcall(function() sp:SetLoadCharacterLayeredClothing() end))
+        "#,
+        0,
+    );
+    assert_eq!(
+        out,
+        [
+            "Enum.LoadCharacterLayeredClothing.Default",
+            "Enum.LoadCharacterLayeredClothing.Disabled",
+            "false Argument 1 missing or nil",
         ]
     );
 }

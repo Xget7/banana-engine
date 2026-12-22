@@ -9,7 +9,7 @@ use rook_dom::{
 use rook_types::{CFrame, Content};
 
 use super::RawMethod;
-use crate::runtime::ctx::args::{Args, borrow_clone};
+use crate::runtime::ctx::args::{Args, borrow_clone, cast_error};
 use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
 use crate::types::{LCFrame, LContent, LVector2};
 
@@ -48,7 +48,10 @@ fn opaque_id(uri: &str) -> Option<u64> {
 }
 
 fn content_arg(a: &Args, i: usize) -> ApiResult<LContent> {
-    a.userdata::<LContent>(i, "Content")
+    match a.get(i) {
+        LuaValue::Integer(_) | LuaValue::Number(_) => Ok(LContent(Content::from_uri(a.string(i)?))),
+        _ => a.userdata::<LContent>(i, "Content"),
+    }
 }
 
 fn cframe_arg(a: &Args, i: usize) -> ApiResult<CFrame> {
@@ -71,12 +74,9 @@ fn vector2_value(v: &LuaValue) -> ApiResult<glam::Vec2> {
     match v {
         LuaValue::UserData(u) => borrow_clone::<LVector2>(u)
             .map(|v| v.0.0)
-            .ok_or_else(|| ScriptError(format!("Unable to cast {} to Vector2", v.type_name()))),
+            .ok_or_else(|| cast_error(v, "Vector2")),
         LuaValue::Vector(vec) => Ok(glam::Vec2::new(vec.x(), vec.y())),
-        _ => Err(ScriptError(format!(
-            "Unable to cast {} to Vector2",
-            v.type_name()
-        ))),
+        _ => Err(cast_error(v, "Vector2")),
     }
 }
 

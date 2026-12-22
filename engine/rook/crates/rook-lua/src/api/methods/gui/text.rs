@@ -29,7 +29,10 @@ fn get_text_size(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .and_then(rook_types::font_from_enum)
         .ok_or_else(|| a.wrong(2, "Font"))?;
     let frame = a.userdata::<LVector2>(3, "Vector2")?.0;
-    let bounds = with_world(lua, |w| w.gui.text_size(&text, font, size, frame.0));
+    let bounds = with_world(lua, |w| {
+        let client = w.is_client;
+        w.gui.text_size_on(&text, font, size, frame.0, client)
+    });
     Outcome::ret(lua, LVector2(Vector2::new(bounds.x, bounds.y)))
 }
 
@@ -70,14 +73,14 @@ fn text_bounds(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         if !d.is_a(id, "GetTextBoundsParams") {
             return Err(a.wrong(0, "GetTextBoundsParams"));
         }
-        let size = d.float_property(id, "Size").unwrap_or(14.0);
+        let size = crate::api::properties::text_bounds_size(d, id);
         let width = d.float_property(id, "Width").unwrap_or_default();
         if !size.is_finite() || !width.is_finite() || size < 0.0 || width < 0.0 {
             return Err(ScriptError("Invalid text size or width".into()));
         }
         Ok(Request::Bounds {
             text: d.string_property(id, "Text").unwrap_or_default(),
-            font: d.font_property(id, "Font").unwrap_or_default(),
+            font: crate::api::properties::text_bounds_font(d, id),
             size,
             width,
             rich: d.bool_property(id, "RichText").unwrap_or(false),
@@ -130,7 +133,9 @@ fn resolve(lua: &Lua, request: &Request) -> Result<ApiResult<Value>, FontError> 
             rich,
         } => {
             let v = with_world(lua, |w| {
-                w.gui.text_bounds(text, font.clone(), *size, *width, *rich)
+                let client = w.is_client;
+                w.gui
+                    .text_bounds_on(text, font.clone(), *size, *width, *rich, client)
             })?;
             Ok(LVector2(Vector2::new(v.x, v.y))
                 .into_lua(lua)
@@ -163,10 +168,22 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     lua.set_named_registry_value("rook.wait_for_font", wait)
 }
 
+impl Request {
+    fn unavailable(&self) -> ScriptError {
+        ScriptError(
+            match self {
+                Self::Family(_) => "Temp read failed.",
+                Self::Bounds { .. } => "Unable to load font",
+            }
+            .into(),
+        )
+    }
+}
+
 fn start(lua: &Lua, request: Request) -> ApiResult<Outcome> {
     match resolve(lua, &request) {
         Ok(value) => Outcome::ret(lua, value?),
-        Err(FontError::Unavailable) => Err(ScriptError("Unable to load font".into())),
+        Err(FontError::Unavailable) => Err(request.unavailable()),
         Err(FontError::Pending(url)) => {
             let wait: Function = lua.named_registry_value("rook.wait_for_font")?;
             queue(
@@ -194,7 +211,7 @@ pub(crate) fn deliver(lua: &Lua, url: &str) {
                 queue(lua, next, waiter);
                 continue;
             }
-            Err(FontError::Unavailable) => Err(ScriptError("Unable to load font".into())),
+            Err(FontError::Unavailable) => Err(waiter.request.unavailable()),
         };
         match value {
             Ok(value) => crate::runtime::threads::resume(lua, &waiter.thread, value),

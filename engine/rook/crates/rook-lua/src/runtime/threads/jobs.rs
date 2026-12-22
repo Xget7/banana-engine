@@ -28,6 +28,7 @@ pub(crate) fn job_label(lua: &Lua, job: &Job) -> String {
             ..
         } => function_label(func),
         Job::Destroy(_) => "Debris destroy".into(),
+        Job::Start(_) => "script start".into(),
     }
 }
 
@@ -73,6 +74,10 @@ pub(crate) fn run_job(lua: &Lua, job: Job) {
                 WaitKind::Legacy { since } => resume(lua, &thread, (now - since, now)),
                 WaitKind::Task { since } => resume(lua, &thread, now - since),
                 WaitKind::None => resume(lua, &thread, MultiValue::from_vec(args)),
+                WaitKind::StreamTimeout(player, request) => {
+                    with_world(lua, |w| w.stream_requests.finish(player, request));
+                    resume(lua, &thread, MultiValue::from_vec(args));
+                }
             }
         }
         Job::Call {
@@ -95,8 +100,11 @@ pub(crate) fn run_job(lua: &Lua, job: Job) {
         }
         Job::Destroy(id) => {
             // Debris may outlive what it was given; destroyed is destroyed.
-            let _ = crate::runtime::removal::destroy(lua, id);
+            if with_world(lua, |w| w.take_timed_destroy(id)) {
+                let _ = crate::runtime::removal::destroy(lua, id);
+            }
         }
+        Job::Start(id) => crate::api::scripts::start_chosen(lua, id),
         Job::Fire { handler, args, .. } => run_handler(lua, handler, args),
         Job::ActorMessage {
             connection,
@@ -114,7 +122,8 @@ pub(crate) fn run_job(lua: &Lua, job: Job) {
     }
 }
 
-/// Drain the deferred queue, including jobs deferred while draining.
+/// Drain the deferred queue, including jobs deferred while draining. A job
+/// that ran out of time leaves the rest for the next drain.
 pub(crate) fn drain_deferred(lua: &Lua) {
     // Roblox stops after a bounded number of nested defers; Rook bounds the
     // drain so a self-deferring loop can't hang the frame.
@@ -122,6 +131,10 @@ pub(crate) fn drain_deferred(lua: &Lua) {
         let Some(job) = with_world(lua, |w| w.scheduler.pop_deferred()) else {
             return;
         };
+        let timeouts = watchdog::timeouts();
         run_job(lua, job);
+        if watchdog::timeouts() != timeouts {
+            return;
+        }
     }
 }

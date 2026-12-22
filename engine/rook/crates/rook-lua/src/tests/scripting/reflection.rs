@@ -56,7 +56,7 @@ fn reflection_service_lists_events() {
             if e.Name == "ChildAdded" then childAdded = e end
         end
         print(childAdded.Owner, #childAdded.Parameters, childAdded.Parameters[1].Name)
-        print(childAdded.Parameters[1].Type.Name, typeof(childAdded.Permits))
+        print(childAdded.Parameters[1].Type.Name, childAdded.Parameters[1].Type, typeof(childAdded.Permits))
         local inherited = false
         for _, e in service:GetEventsOfClass("Part", { ExcludeInherited = true }) do
             if e.Name == "ChildAdded" then inherited = true end
@@ -65,7 +65,7 @@ fn reflection_service_lists_events() {
         print(service:GetEventsOfClass("NoSuchClass"))
         "#,
         0,
-        &["Instance 1 child", "Instance table", "false", "nil"],
+        &["Instance 1 child", "nil Instance table", "false", "nil"],
     );
 }
 
@@ -80,6 +80,12 @@ fn reflection_service_lists_methods() {
         end
         print(find.Owner, find.ReturnType.Name, find.ReturnType.Category, find.ReleaseState, find.CanYield)
         print(find.Parameters[1].Name, find.Parameters[1].Type.Name)
+        print(find.ReturnType, find.Parameters[1].Type)
+        local wait
+        for _, m in service:GetMethodsOfClass("Instance") do
+            if m.Name == "WaitForChild" then wait = m end
+        end
+        print(wait.CanYield)
         local inherited = false
         for _, m in service:GetMethodsOfClass("Part", { ExcludeInherited = true }) do
             if m.Name == "FindFirstChild" then inherited = true end
@@ -89,8 +95,10 @@ fn reflection_service_lists_methods() {
         "#,
         0,
         &[
-            "Instance Instance Class Stable false",
-            "name string",
+            "Instance nil nil Stable nil",
+            "name nil",
+            "Instance string",
+            "true",
             "false",
             "nil",
         ],
@@ -106,7 +114,7 @@ fn reflection_service_lists_properties() {
         for _, p in service:GetPropertiesOfClass("Part") do
             if p.Name == "Anchored" then anchored = p end
         end
-        print(anchored.Owner, anchored.Type.Name, anchored.Serialized)
+        print(anchored.Owner, anchored.Type.Name, anchored.Type, anchored.Serialized)
         local inherited = false
         for _, p in service:GetPropertiesOfClass("Part", { ExcludeInherited = true }) do
             if p.Name == "Anchored" then inherited = true end
@@ -120,7 +128,7 @@ fn reflection_service_lists_properties() {
         print(service:GetPropertiesOfClass("NoSuchClass"))
         "#,
         0,
-        &["BasePart bool true", "false", "false", "nil"],
+        &["BasePart nil bool true", "false", "false", "nil"],
     );
 }
 
@@ -170,13 +178,23 @@ fn reflection_service_validates_arguments() {
         r#"
         local service = game:GetService("ReflectionService")
         print(select(2, pcall(function() service:GetClass() end)))
+        print(select(2, pcall(function() service:GetEventsOfClass() end)))
+        print(select(2, pcall(function() service:GetMethodsOfClass(nil) end)))
+        print(select(2, pcall(function() service:GetPropertiesOfClass() end)))
         print(select(2, pcall(function() service:GetClass("Part", 5) end)))
+        print(select(2, pcall(function() service:GetClass("Part", { IsA = 5 }) end)))
+        print(select(2, pcall(function() service:GetClasses({ IsA = true }) end)))
         print(select(2, pcall(function() service:GetPropertiesOfClass("Part", { ExcludeInherited = 5 }) end)))
         "#,
         0,
         &[
-            "Argument 1 missing or nil",
-            "invalid argument #2 to 'GetClass' (table expected, got number)",
+            "Argument 2 missing or nil",
+            "Argument 2 missing or nil",
+            "Argument 2 missing or nil",
+            "Argument 2 missing or nil",
+            "Unable to cast double to Dictionary",
+            "ReflectionClassFilter's IsA field is expected to be type string",
+            "ReflectionClassFilter's IsA field is expected to be type string",
             "Unable to cast double to bool",
         ],
     );

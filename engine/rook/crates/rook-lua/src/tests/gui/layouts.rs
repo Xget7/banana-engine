@@ -46,15 +46,19 @@ fn custom_sort_functions_apply_and_fall_back() {
         list:SetCustomSortFunction(function(x, y) return x.Name > y.Name end)
         list:ApplyLayout()
         print("desc again", order())
-        list:SetCustomSortFunction(nil)
+        print("clear", pcall(function() list:SetCustomSortFunction(nil) end))
         print("cleared nil", order())
+        print("clear again", pcall(function() list:SetCustomSortFunction() end))
+        print("apply none", pcall(function() list:ApplyLayout() end))
         list:SetCustomSortFunction(function(x, y) return x.Name > y.Name end)
         list:ApplyLayout()
         print("desc twice", order())
-        list:SetCustomSortFunction()
-        print("cleared missing", order())
+        list.SortOrder = Enum.SortOrder.Name
+        print("clear by name", pcall(function() list:SetCustomSortFunction(nil) end))
         list:ApplyLayout()
-        print("applied child", order())
+        print("by name", order())
+        list.SortOrder = Enum.SortOrder.Custom
+        print("child again", order())
         local frame = Instance.new("Frame")
         print("wrong class", pcall(function() return frame:ApplyLayout() end))
         print("dot", pcall(function() return list.ApplyLayout() end))
@@ -67,12 +71,16 @@ fn custom_sort_functions_apply_and_fall_back() {
             "asc 0,0 0,20 0,40",
             "nondeterministic 0,0 0,20 0,40",
             "errors 0,0 0,20 0,40",
-            "invalid false invalid argument #1 to 'SetCustomSortFunction' (function expected, got string)",
+            "invalid false Unable to cast string to Function",
             "desc again 0,40 0,20 0,0",
-            "cleared nil 0,20 0,0 0,40",
+            "clear false Empty sort function",
+            "cleared nil 0,40 0,20 0,0",
+            "clear again true",
+            "apply none false Empty sort function",
             "desc twice 0,40 0,20 0,0",
-            "cleared missing 0,20 0,0 0,40",
-            "applied child 0,20 0,0 0,40",
+            "clear by name true",
+            "by name 0,0 0,20 0,40",
+            "child again 0,20 0,0 0,40",
             "wrong class false ApplyLayout is not a valid member of Frame \"Frame\"",
             "dot false Expected ':' not '.' calling member function ApplyLayout",
             "dot set false Expected ':' not '.' calling member function SetCustomSortFunction",

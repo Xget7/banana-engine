@@ -1,7 +1,9 @@
 use rook_dom::{Change, Dom, InstanceId};
 use rook_reflection::PropertyId;
 
+use super::connections::team_of;
 use super::{SignalKey, SignalKind, Signals};
+use crate::api::methods::animation::node_definition::resets_pins;
 
 /// Arguments of a firing, before conversion to Lua values.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,21 +33,57 @@ pub(crate) struct Firing {
     pub args: FireArgs,
 }
 
-/// The firings one journal entry causes, limited to signals with
-/// connections.
-///
-/// Order within a move, observed in Studio 0.741.19 and 0.743 (conformance
-/// cases `signals/reparent_order` and `signals/destroy_order`):
-/// `DescendantRemoving` before the move (its own journal entries, per
-/// descendant in pre-order, nearest ancestor first), then `ChildRemoved`,
-/// `ChildAdded`, `DescendantAdded`, and `AncestryChanged` on the subtree in
-/// post-order (children before their parent); the `Parent` property change
-/// follows as its own journal entry. `DescendantRemoving`/`DescendantAdded`
-/// fire only on ancestors the instance actually leaves or joins; an
-/// ancestor of both the old and new parent sees neither.
-///
-/// A Tool a character comes to hold fires `Equipped` after its
-/// `AncestryChanged`, and one it stops holding `Unequipped` before.
+/// One thing a journal entry causes.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Step {
+    Fire(Firing),
+    /// Run this script.
+    Start(InstanceId),
+}
+
+struct Steps<'a, H> {
+    signals: &'a Signals<H>,
+    out: Vec<Step>,
+}
+
+impl<H: Clone> Steps<'_, H> {
+    fn fire(&mut self, instance: InstanceId, kind: SignalKind, args: FireArgs) {
+        let key = SignalKey { instance, kind };
+        if self.signals.has_connections(&key) {
+            self.out.push(Step::Fire(Firing { key, args }));
+        }
+    }
+
+    fn start(&mut self, scripts: &[InstanceId]) {
+        self.out.extend(scripts.iter().copied().map(Step::Start));
+    }
+}
+
+fn team_changed<H: Clone>(change: &Change, dom: &Dom, steps: &mut Steps<'_, H>) {
+    let player = match change {
+        Change::Property { id, property }
+            if matches!(dom.database().property(*property).name, "Team" | "Neutral") =>
+        {
+            *id
+        }
+        Change::Reparented { id, .. } => *id,
+        _ => return,
+    };
+    if dom.class_name(player) != "Player" {
+        return;
+    }
+    let now = team_of(dom, player);
+    let was = steps.signals.change_team(player, now);
+    if was == now {
+        return;
+    }
+    for (team, event) in [(was, "PlayerRemoved"), (now, "PlayerAdded")] {
+        if let Some(team) = team {
+            steps.fire(team, SignalKind::Event(event), FireArgs::Instance(player));
+        }
+    }
+}
+
 fn lighting_changed<H: Clone>(
     change: &Change,
     signals: &Signals<H>,
@@ -101,14 +139,36 @@ fn lighting_changed<H: Clone>(
     }
 }
 
-pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom) -> Vec<Firing> {
-    let mut out = Vec::new();
-    lighting_changed(change, signals, dom, &mut out);
-    let mut push = |instance: InstanceId, kind: SignalKind, args: FireArgs| {
-        let key = SignalKey { instance, kind };
-        if signals.has_connections(&key) {
-            out.push(Firing { key, args });
-        }
+/// What one journal entry causes, in order: the firings of signals with
+/// connections, and the start of each script in `starts`.
+///
+/// Order within a move, observed in Studio 0.741.19 and 0.743 (conformance
+/// cases `signals/reparent_order` and `signals/destroy_order`):
+/// `DescendantRemoving` before the move (its own journal entries, per
+/// descendant in pre-order, nearest ancestor first), then `ChildRemoved`,
+/// `DescendantAdded`, `ChildAdded`, and `AncestryChanged` on the subtree in
+/// post-order (children before their parent); the `Parent` property change
+/// follows as its own journal entry. `DescendantAdded` before `ChildAdded`
+/// is from Studio 0.751 (engine test `scripts_start_among_the_signals`). `DescendantRemoving`/`DescendantAdded`
+/// fire only on ancestors the instance actually leaves or joins; an
+/// ancestor of both the old and new parent sees neither.
+///
+/// A Tool a character comes to hold fires `Equipped` after its
+/// `AncestryChanged`, and one it stops holding `Unequipped` before.
+///
+/// A script starts right after its own `AncestryChanged`, and before the
+/// `Changed` of the `Disabled` that enabled it (same test).
+pub(crate) fn expand<H: Clone>(
+    change: &Change,
+    starts: &[InstanceId],
+    signals: &Signals<H>,
+    dom: &Dom,
+) -> Vec<Step> {
+    let mut lighting = Vec::new();
+    lighting_changed(change, signals, dom, &mut lighting);
+    let mut steps = Steps {
+        signals,
+        out: lighting.into_iter().map(Step::Fire).collect(),
     };
     match change {
         Change::Created(_)
@@ -123,7 +183,7 @@ pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom)
             descendant,
         } => {
             for &ancestor in ancestors {
-                push(
+                steps.fire(
                     ancestor,
                     SignalKind::Event("DescendantRemoving"),
                     FireArgs::Instance(*descendant),
@@ -133,40 +193,48 @@ pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom)
         // Most changed instances have no connections at all: one lookup
         // instead of one per signal.
         Change::Property { id, .. } | Change::Attribute { id, .. }
-            if !signals.instance_has_connections(*id) => {}
+            if starts.is_empty() && !signals.instance_has_connections(*id) => {}
         Change::Property { id, property } => {
+            steps.start(starts);
             // A view that changes with the property reports first
             // (Inference: Studio's order not isolated).
             let view = crate::api::properties::changes_with(dom, *id, *property);
             for p in view.into_iter().chain([*property]) {
-                push(*id, SignalKind::Event("Changed"), FireArgs::Property(p));
-                push(*id, SignalKind::Property(p), FireArgs::None);
+                steps.fire(*id, SignalKind::Event("Changed"), FireArgs::Property(p));
+                steps.fire(*id, SignalKind::Property(p), FireArgs::None);
                 if !dom.is_destroyed(*id) {
-                    push(*id, SignalKind::StyledProperty(p), FireArgs::None);
+                    steps.fire(*id, SignalKind::StyledProperty(p), FireArgs::None);
                 }
             }
             if !dom.is_destroyed(*id) {
-                push(
+                steps.fire(
                     *id,
                     SignalKind::Event("StyledPropertiesChanged"),
                     FireArgs::None,
                 );
             }
-            push(
+            steps.fire(
                 *id,
                 SignalKind::Event("HealthChanged"),
                 FireArgs::Health(*property),
             );
+            if resets_pins(dom, *id, *property) {
+                steps.fire(
+                    *id,
+                    SignalKind::Event("InputPinsChanged"),
+                    FireArgs::None,
+                );
+            }
         }
         Change::Attribute { id, name } => {
-            push(
+            steps.fire(
                 *id,
                 SignalKind::Event("AttributeChanged"),
                 FireArgs::Attribute(name.clone()),
             );
-            push(*id, SignalKind::Attribute(name.clone()), FireArgs::None);
+            steps.fire(*id, SignalKind::Attribute(name.clone()), FireArgs::None);
         }
-        Change::TagPresence { id, tag, present } => push(
+        Change::TagPresence { id, tag, present } => steps.fire(
             dom.root(),
             SignalKind::Tag {
                 tag: tag.clone(),
@@ -175,7 +243,7 @@ pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom)
             FireArgs::Instance(*id),
         ),
         Change::Destroying(id) => {
-            push(*id, SignalKind::Event("Destroying"), FireArgs::None);
+            steps.fire(*id, SignalKind::Event("Destroying"), FireArgs::None);
         }
         Change::Reparented {
             id,
@@ -187,21 +255,18 @@ pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom)
             subtree_post_order,
         } => {
             if let Some(p) = old_parent {
-                push(
+                steps.fire(
                     *p,
                     SignalKind::Event("ChildRemoved"),
                     FireArgs::Instance(*id),
                 );
-            }
-            if let Some(p) = new_parent {
-                push(*p, SignalKind::Event("ChildAdded"), FireArgs::Instance(*id));
             }
             let held = |parent: &Option<InstanceId>| {
                 parent.is_some_and(|p| crate::api::methods::tools::holder_at(dom, *id, p).is_some())
             };
             let (was_held, now_held) = (held(old_parent), held(new_parent));
             if was_held && !now_held {
-                push(*id, SignalKind::Event("Unequipped"), FireArgs::None);
+                steps.fire(*id, SignalKind::Event("Unequipped"), FireArgs::None);
             }
             for &ancestor in new_ancestors.iter().filter(|a| !old_ancestors.contains(a)) {
                 // One look per ancestor, not one per instance moved.
@@ -209,15 +274,18 @@ pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom)
                     continue;
                 }
                 for &d in subtree {
-                    push(
+                    steps.fire(
                         ancestor,
                         SignalKind::Event("DescendantAdded"),
                         FireArgs::Instance(d),
                     );
                 }
             }
+            if let Some(p) = new_parent {
+                steps.fire(*p, SignalKind::Event("ChildAdded"), FireArgs::Instance(*id));
+            }
             for &d in subtree_post_order {
-                push(
+                steps.fire(
                     d,
                     SignalKind::Event("AncestryChanged"),
                     FireArgs::Ancestry {
@@ -225,13 +293,17 @@ pub(crate) fn expand<H: Clone>(change: &Change, signals: &Signals<H>, dom: &Dom)
                         parent: *new_parent,
                     },
                 );
+                if starts.contains(&d) {
+                    steps.start(&[d]);
+                }
             }
             if now_held && !was_held {
-                push(*id, SignalKind::Event("Equipped"), FireArgs::Mouse);
+                steps.fire(*id, SignalKind::Event("Equipped"), FireArgs::Mouse);
             }
         }
     }
-    out
+    team_changed(change, dom, &mut steps);
+    steps.out
 }
 
 #[cfg(test)]
@@ -254,18 +326,24 @@ mod tests {
 
         let start = dom.journal().end();
         dom.set_parent(model, Some(ws)).unwrap();
-        let firings: Vec<Firing> = dom
+        let steps: Vec<Step> = dom
             .journal()
             .since(start)
             .iter()
-            .flat_map(|c| expand(c, &s, &dom))
+            .flat_map(|c| expand(c, &[], &s, &dom))
             .collect();
         assert_eq!(
-            firings.iter().map(|f| &f.args).collect::<Vec<_>>(),
+            steps
+                .iter()
+                .map(|step| match step {
+                    Step::Fire(firing) => &firing.args,
+                    Step::Start(id) => panic!("{id:?} is no script"),
+                })
+                .collect::<Vec<_>>(),
             [
                 &FireArgs::Instance(model),
-                &FireArgs::Instance(model),
                 &FireArgs::Instance(part),
+                &FireArgs::Instance(model),
                 &FireArgs::Ancestry {
                     child: model,
                     parent: Some(ws)

@@ -76,6 +76,71 @@ local function receive(channel, m)
 	fire(chat, "MessageReceived", m)
 end
 
+local modes = Enum.TextChatCommandMatchMode
+
+local function startsWith(text, alias)
+	local after = string.sub(text, #alias + 1, #alias + 1)
+	return string.sub(text, 1, #alias) == alias and (after == "" or after == " ")
+end
+
+local function hasWord(text, alias)
+	local first, last = string.find(text, alias, 1, true)
+	while first do
+		local before = string.sub(text, first - 1, first - 1)
+		local after = string.sub(text, last + 1, last + 1)
+		if (first == 1 or string.find(before, "%s")) and (after == "" or string.find(after, "[%s%p]")) then
+			return true
+		end
+		first, last = string.find(text, alias, first + 1, true)
+	end
+	return false
+end
+
+local function matches(mode, text, alias)
+	if mode == modes.StartsWith then
+		return alias ~= "" and startsWith(text, alias)
+	end
+	if #alias < 2 then
+		return false
+	end
+	if mode == modes.Exact then
+		return text == alias
+	end
+	return hasWord(text, alias)
+end
+
+local function matchedAlias(command, text)
+	for _, alias in ipairs({ command.PrimaryAlias, command.SecondaryAlias }) do
+		if matches(command.MatchMode, text, string.lower(alias)) then
+			return alias
+		end
+	end
+	return nil
+end
+
+local function runCommands(channel, source, text)
+	local lowered = string.lower(text)
+	local found, sinks = {}, false
+	for _, command in ipairs(chat:GetDescendants()) do
+		if command:IsA("TextChatCommand") and command.Enabled then
+			local scope = command:FindFirstAncestorWhichIsA("TextChannel")
+			local alias = (scope == nil or scope == channel) and matchedAlias(command, lowered)
+			if alias then
+				table.insert(found, { command = command, alias = alias, delivers = command.DeliverMessage })
+				sinks = sinks or not command.DeliverMessage
+			end
+		end
+	end
+	for _, match in ipairs(found) do
+		if not sinks then
+			fire(match.command, "Triggered", source, match.alias)
+		elseif not match.delivers then
+			fire(match.command, "Triggered", source, text)
+		end
+	end
+	return sinks
+end
+
 function api.sendAsync(channel, text, metadata)
 	if not run:IsClient() then
 		error("TextChannel:SendAsync can only be called on the client", 0)
@@ -87,12 +152,17 @@ function api.sendAsync(channel, text, metadata)
 		return message(channel, source, "", "", id, Enum.TextChatMessageStatus.Success)
 	end
 	local m = message(channel, source, text, metadata, id, Enum.TextChatMessageStatus.Sending)
+	local canSend = source and source.CanSend
+	if canSend and runCommands(channel, source, text) then
+		send("server", channel, text, metadata or "", id)
+		return m
+	end
 	-- Observed in Studio 0.747: the sender's own copy is restyled before
 	-- SendAsync returns, so the chat window never shows it unstyled (a
 	-- game's colored name) while the server's copy is on its way.
 	restyle(channel, m)
 	fire(chat, "SendingMessage", m)
-	if source and source.CanSend then
+	if canSend then
 		send("server", channel, text, metadata or "", id)
 	else
 		set(m, "Status", Enum.TextChatMessageStatus.InvalidTextChannelPermissions)
@@ -163,6 +233,9 @@ function api.onServer(player, channel, text, metadata, id)
 		return
 	end
 	fire(player, "Chatted", text)
+	if runCommands(channel, source, text) then
+		return
+	end
 	local millis = DateTime.now().UnixTimestampMillis
 	local deliver = get_callback(channel, "ShouldDeliverCallback")
 	local requester = channel.DirectChatRequester

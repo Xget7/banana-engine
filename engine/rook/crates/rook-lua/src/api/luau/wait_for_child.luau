@@ -1,9 +1,10 @@
 local std = ...
-local task, coroutine, warn, error, type = std.task, std.coroutine, std.warn, std.error, std.type
+local task, coroutine, warn, error = std.task, std.coroutine, std.warn, std.error
 return function(self, name, timeOut)
-    if type(name) ~= "string" then
+    if name == nil then
         error("Argument 1 missing or nil", 2)
     end
+    name = std.string_argument(name)
     local found = self:FindFirstChild(name)
     if found then
         return found
@@ -24,14 +25,14 @@ return function(self, name, timeOut)
             finish(child)
         end
     end)
-    if timeOut then
+    if timeOut and timeOut ~= math.huge then
         timeoutTask = task.delay(timeOut, function(value)
             -- The timer is running: clearing it first keeps finish from
             -- cancelling its own thread, which task.cancel rejects.
             timeoutTask = nil
             finish(value)
         end)
-    else
+    elseif not timeOut then
         warnTask = task.delay(5, function()
             warnTask = nil
             if not done then

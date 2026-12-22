@@ -8,6 +8,7 @@ mod avatar_editor_tests;
 mod config;
 #[cfg(test)]
 mod config_tests;
+mod data_store_files;
 pub(crate) mod data_stores;
 pub(crate) mod filtering;
 pub(crate) mod http;
@@ -22,6 +23,7 @@ mod memory_stores;
 mod memory_stores_tests;
 mod messaging;
 pub(crate) mod pages;
+mod platform;
 pub(crate) mod requests;
 mod storage_connection;
 #[cfg(test)]
@@ -42,6 +44,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             memory_stores::native,
             messaging::native,
             avatar_editor::native,
+            platform::native,
         ],
         owner,
         name,

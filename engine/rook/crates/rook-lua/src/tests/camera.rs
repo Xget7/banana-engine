@@ -272,3 +272,40 @@ fn field_of_view_mode_does_not_change_the_views() {
         ],
     );
 }
+
+#[test]
+fn camera_subject_ignores_nil_and_retains_a_destroyed_humanoid() {
+    expect(
+        r#"
+        local camera = Instance.new("Camera")
+        local original = Instance.new("Humanoid")
+        local replacement = Instance.new("Humanoid")
+        local events = {}
+        camera.CameraSubject = original
+        camera:GetPropertyChangedSignal("CameraSubject"):Connect(function()
+            local s = camera.CameraSubject
+            table.insert(events, if s == nil then "nil" elseif s == original then "old" else "new")
+        end)
+        task.wait(0.1)
+        table.clear(events)
+        camera.CameraSubject = nil
+        task.wait(0.1)
+        print("writeNil", camera.CameraSubject == original, #events)
+        camera.CameraSubject = original
+        task.wait(0.1)
+        table.clear(events)
+        original:Destroy()
+        task.wait(0.1)
+        print("destroy", camera.CameraSubject == original, camera.CameraSubject == nil, #events, camera.CameraSubject.ClassName)
+        camera.CameraSubject = replacement
+        task.wait(0.1)
+        print("replace", camera.CameraSubject == replacement, table.concat(events, ","))
+        "#,
+        40,
+        &[
+            "writeNil true 0",
+            "destroy true false 0 Humanoid",
+            "replace true new",
+        ],
+    );
+}

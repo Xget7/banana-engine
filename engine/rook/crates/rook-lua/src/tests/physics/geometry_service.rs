@@ -104,7 +104,7 @@ fn generate_fragment_sites_rejects_bad_input() {
         &[
             "false Argument 1 missing or nil",
             "false Parameter 1 must be BasePart in GenerateFragmentSites.",
-            "false invalid argument #2 to 'GenerateFragmentSites' (table expected, got string)",
+            "false Unable to cast string to Dictionary",
             "false SiteSpacing must be a positive number",
             "false Unable to cast string to double",
             "false Unable to cast double to Vector3",
@@ -257,7 +257,7 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
             "false Parameter 1 must be BasePart in UnionAsync.",
             "false Argument 2 missing or nil",
             "false GeometryService:UnionAsync requires at least one part to union",
-            "false invalid argument #2 to 'UnionAsync' (table expected, got string)",
+            "false Unable to cast string to Array",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
             "false GeometryService:UnionAsync does not support MeshPart geometry offline yet",
@@ -884,7 +884,7 @@ fn intersect_and_subtract_reject_unsupported_geometry_and_bad_input() {
             "false Parameter 1 must be BasePart in IntersectAsync.",
             "false Argument 2 missing or nil",
             "false GeometryService:IntersectAsync requires at least one part to intersect",
-            "false invalid argument #2 to 'IntersectAsync' (table expected, got string)",
+            "false Unable to cast string to Array",
             "false Parameter 2 must be BasePart in IntersectAsync.",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
@@ -897,7 +897,7 @@ fn intersect_and_subtract_reject_unsupported_geometry_and_bad_input() {
             "false Parameter 1 must be BasePart in SubtractAsync.",
             "false Argument 2 missing or nil",
             "false GeometryService:SubtractAsync requires at least one part to subtract",
-            "false invalid argument #2 to 'SubtractAsync' (table expected, got string)",
+            "false Unable to cast string to Array",
             "false Parameter 2 must be BasePart in SubtractAsync.",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
@@ -1765,10 +1765,10 @@ fn sweep_part_async_rejects_bad_input_and_unsupported_geometry() {
             "string-part false Unable to cast value to Object",
             "folder-part false Parameter 1 must be BasePart in SweepPartAsync.",
             "missing-cframes false Argument 2 missing or nil",
-            "string-cframes false invalid argument #2 to 'SweepPartAsync' (table expected, got string)",
+            "string-cframes false Unable to cast string to Array",
             "empty-cframes false GeometryService:SweepPartAsync requires at least one CFrame",
-            "string-item false Unable to cast string to CFrame",
-            "number-item false Unable to cast double to CFrame",
+            "string-item false Unable to cast string to CoordinateFrame",
+            "number-item false Unable to cast double to CoordinateFrame",
             "nan-cframe false GeometryService:SweepPartAsync requires finite CFrames",
             "string-options false Unable to cast string to Dictionary",
             "box-fidelity false GeometryService:SweepPartAsync supports only CollisionFidelity Default offline",
@@ -1781,6 +1781,71 @@ fn sweep_part_async_rejects_bad_input_and_unsupported_geometry() {
             "destroyed-part false Parameter 1 is not an available BasePart in SweepPartAsync.",
             "zero-size false GeometryService:SweepPartAsync requires finite positive part sizes",
             "unchanged true true true",
+        ],
+    );
+}
+
+#[test]
+fn split_apart_async_makes_a_part_of_each_solid() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local a, b = Instance.new("Part"), Instance.new("Part")
+        a.Size, b.Size = Vector3.new(2, 2, 2), Vector3.new(2, 4, 2)
+        a.Position, b.Position = Vector3.new(0, 5, 0), Vector3.new(10, 5, 0)
+        local pair = gs:UnionAsync(a, {b}, {SplitApart = false})[1]
+        local whole = gs:UnionAsync(a, {a:Clone()}, {SplitApart = false})[1]
+        pair.Parent = workspace
+        local function show(label, ...)
+            local out = gs:SplitApartAsync(...)
+            print(label, #out)
+            for _, entry in out do
+                local part = entry.Instance
+                print(entry.Index, part.ClassName, part.Size, part.Position, part.Parent)
+            end
+        end
+        show("pair", {whole, pair})
+        show("centred", {pair}, {UseOffCenterCoordinates = false})
+        show("one solid", {whole})
+        show("none", {})
+        print("input", pair.Parent, pair.Size)
+        pair.Size *= 2
+        show("scaled", {pair}, {UseOffCenterCoordinates = false})
+        "#,
+        0,
+        &[
+            "pair 2",
+            "2 UnionOperation 2, 2, 2 0, 5, 0 nil",
+            "2 UnionOperation 2, 4, 2 0, 5, 0 nil",
+            "centred 2",
+            "1 UnionOperation 2, 2, 2 0, 5, 0 nil",
+            "1 UnionOperation 2, 4, 2 10, 5, 0 nil",
+            "one solid 0",
+            "none 0",
+            "input Workspace 12, 4, 2",
+            "scaled 2",
+            "1 UnionOperation 4, 4, 4 0, 5, 0 nil",
+            "1 UnionOperation 4, 8, 4 20, 5, 0 nil",
+        ],
+    );
+}
+
+#[test]
+fn split_apart_async_refuses_what_is_no_solid() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        print(pcall(gs.SplitApartAsync, gs))
+        print(pcall(gs.SplitApartAsync, gs, {Instance.new("Part")}))
+        print(pcall(gs.SplitApartAsync, gs, {Instance.new("NegateOperation")}))
+        print(pcall(gs.SplitApartAsync, gs, {Instance.new("MeshPart")}))
+        "#,
+        0,
+        &[
+            "false Argument 1 missing or nil",
+            "false GeometryService:SplitApartAsync requires a PartOperation or MeshPart at index 1",
+            "false GeometryService:SplitApartAsync requires a PartOperation or MeshPart at index 1",
+            "false GeometryService:SplitApartAsync does not support MeshPart geometry without local MeshData offline yet",
         ],
     );
 }

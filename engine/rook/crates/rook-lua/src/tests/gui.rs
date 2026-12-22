@@ -12,3 +12,4 @@ mod path2d;
 mod service;
 mod starter_gui;
 mod styles;
+mod text;

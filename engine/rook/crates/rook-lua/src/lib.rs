@@ -31,10 +31,12 @@ pub use api::methods::characters::{
 };
 pub use api::methods::content::assets::AssetModel;
 pub use api::methods::prompts::{Action as PromptAction, ActionKind as PromptActionKind};
+pub use api::methods::terrain::MaterialSlotChange;
 pub use api::methods::tools::{Activation as ToolActivation, ToolMove};
 pub use api::methods::web::requests::{WebAnswer, WebRequest};
+pub use calls::hosting::Closing;
 pub use calls::input::input_object;
-pub use net::{NetValue, RemoteKind, RemoteMessage};
+pub use net::{MESSAGE_LIMIT, NetValue, RemoteKind, RemoteMessage, UNRELIABLE_LIMIT, size_within};
 pub use runtime::world::{
     Compiled, EffectCall, KickRequest, Listener, LogEntry, MessageType, SignalBehavior,
     SoundControl,
@@ -133,7 +135,9 @@ impl Runtime {
     }
 
     pub fn take_log(&self) -> Vec<LogEntry> {
-        std::mem::take(&mut self.world_mut().log)
+        let mut w = self.world_mut();
+        w.log_bytes = 0;
+        std::mem::take(&mut w.log)
     }
 }
 

@@ -25,10 +25,10 @@ const SLOT_COUNT: usize = 64;
 const RESERVED: usize = 2;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Slot {
-    pub material: Material,
-    pub variant: String,
-    pub color: Color3,
+struct Slot {
+    material: Material,
+    variant: String,
+    color: Color3,
 }
 
 #[derive(Debug, Clone)]
@@ -48,20 +48,57 @@ impl Default for Slots {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterialSlotChange {
+    pub terrain: InstanceId,
+    index: usize,
+    slot: Option<Slot>,
+}
+
 /// Every Terrain's material slots, by instance.
 #[derive(Debug, Default)]
 pub(crate) struct MaterialSlots {
     by_terrain: FxHashMap<InstanceId, Slots>,
+    changes: Vec<MaterialSlotChange>,
 }
 
 impl MaterialSlots {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.by_terrain.remove(&id);
+        self.changes.retain(|c| c.terrain != id);
+    }
+
+    pub(crate) fn take_changes(&mut self) -> Vec<MaterialSlotChange> {
+        std::mem::take(&mut self.changes)
+    }
+
+    pub(crate) fn all(&self) -> Vec<MaterialSlotChange> {
+        let mut all: Vec<_> = (self.by_terrain.iter())
+            .flat_map(|(&terrain, slots)| {
+                let touched =
+                    move |&index: &usize| slots.set[index].is_some() || slots.freed[index];
+                (0..SLOT_COUNT)
+                    .filter(touched)
+                    .map(move |index| MaterialSlotChange {
+                        terrain,
+                        index,
+                        slot: slots.set[index].clone(),
+                    })
+            })
+            .collect();
+        all.sort_by_key(|c| (c.terrain, c.index));
+        all
+    }
+
+    pub(crate) fn apply(&mut self, change: MaterialSlotChange) {
+        let slots = self.by_terrain.entry(change.terrain).or_default();
+        slots.freed[change.index] = change.slot.is_none();
+        slots.set[change.index] = change.slot;
     }
 
     /// What `GetMaterialSlot` reports: a slot a script set, else the grid's
     /// own slot, unless it was freed.
-    pub(crate) fn current(&self, dom: &Dom, terrain: InstanceId, index: usize) -> Option<Slot> {
+    fn current(&self, dom: &Dom, terrain: InstanceId, index: usize) -> Option<Slot> {
         if let Some(slots) = self.by_terrain.get(&terrain) {
             if let Some(slot) = &slots.set[index] {
                 return Some(slot.clone());
@@ -73,16 +110,13 @@ impl MaterialSlots {
         (index < GRID_SLOTS).then(|| grid_slot(dom, terrain, index))
     }
 
-    fn set(&mut self, terrain: InstanceId, index: usize, slot: Slot) {
-        let slots = self.by_terrain.entry(terrain).or_default();
-        slots.set[index] = Some(slot);
-        slots.freed[index] = false;
-    }
-
-    fn reset(&mut self, terrain: InstanceId, index: usize) {
-        let slots = self.by_terrain.entry(terrain).or_default();
-        slots.set[index] = None;
-        slots.freed[index] = true;
+    fn change(&mut self, change: MaterialSlotChange, replicates: bool) {
+        if replicates {
+            self.changes
+                .retain(|c| (c.terrain, c.index) != (change.terrain, change.index));
+            self.changes.push(change.clone());
+        }
+        self.apply(change);
     }
 }
 
@@ -103,8 +137,8 @@ fn grid_slot(dom: &Dom, terrain: InstanceId, index: usize) -> Slot {
 /// A `slotIndex` argument, cast to an integer as Roblox casts `int`: numbers
 /// and numeric strings round to nearest with ties away from zero, and
 /// booleans become 1 and 0 (measured in Studio 0.751.0.7511598). The result
-/// is checked against `lowest` to 63.
-fn slot_index(a: &Args, lowest: usize) -> ApiResult<usize> {
+/// is checked against 0 to 63.
+fn slot_index(a: &Args) -> ApiResult<usize> {
     let out_of_range = || ScriptError("slotIndex is out of range".into());
     let value = match a.get(0) {
         LuaValue::Boolean(b) => f64::from(u8::from(*b)),
@@ -114,14 +148,36 @@ fn slot_index(a: &Args, lowest: usize) -> ApiResult<usize> {
         return Err(out_of_range());
     }
     let n = value.round();
-    if n < lowest as f64 || n >= SLOT_COUNT as f64 {
+    if n < 0.0 || n >= SLOT_COUNT as f64 {
         return Err(out_of_range());
     }
     Ok(n as usize)
 }
 
+fn configurable_slot(a: &Args, verb: &str) -> ApiResult<usize> {
+    let index = slot_index(a)?;
+    if index < RESERVED {
+        return Err(ScriptError(format!("Air and water slots cannot be {verb}")));
+    }
+    Ok(index)
+}
+
+fn change_slot(lua: &Lua, terrain: InstanceId, index: usize, slot: Option<Slot>) {
+    with_world(lua, |w| {
+        let replicates = !w.is_client;
+        w.material_slots.change(
+            MaterialSlotChange {
+                terrain,
+                index,
+                slot,
+            },
+            replicates,
+        );
+    });
+}
+
 pub(super) fn get_material_slot(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let index = slot_index(a, 0)?;
+    let index = slot_index(a)?;
     let Some(slot) = with_world(lua, |w| w.material_slots.current(&w.dom, this, index)) else {
         // An empty slot returns no values at all: one nil would make
         // `select('#', ...)` report 1 (measured).
@@ -132,12 +188,14 @@ pub(super) fn get_material_slot(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
 }
 
 pub(super) fn set_material_slot(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let index = slot_index(a, RESERVED)?;
+    let index = configurable_slot(a, "set")?;
     let material = material_arg(lua, a, 1)?;
     let terrain = TerrainMaterial::from_material(material)
-        .ok_or_else(|| ScriptError("Invalid terrain material".into()))?;
+        .ok_or_else(|| ScriptError("baseMaterial is not a terrain material".into()))?;
     if matches!(terrain, TerrainMaterial::Air | TerrainMaterial::Water) {
-        return Err(ScriptError("Unsupported terrain material".into()));
+        return Err(ScriptError(
+            "Custom air and water slots cannot be set".into(),
+        ));
     }
     let variant = a.string(2)?;
     let color = a.userdata::<LColor3>(3, "Color3")?.0;
@@ -148,27 +206,21 @@ pub(super) fn set_material_slot(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
         });
         if found.is_none() {
             return Err(ScriptError(format!(
-                "MaterialVariant '{variant}' for material '{}' was not found in MaterialService",
-                material.name()
+                "MaterialVariant '{variant}' not found for the specified base material"
             )));
         }
     }
-    with_world(lua, |w| {
-        w.material_slots.set(
-            this,
-            index,
-            Slot {
-                material,
-                variant,
-                color,
-            },
-        );
-    });
+    let slot = Slot {
+        material,
+        variant,
+        color,
+    };
+    change_slot(lua, this, index, Some(slot));
     Outcome::ret(lua, ())
 }
 
 pub(super) fn reset_material_slot(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let index = slot_index(a, RESERVED)?;
-    with_world(lua, |w| w.material_slots.reset(this, index));
+    let index = configurable_slot(a, "reset")?;
+    change_slot(lua, this, index, None);
     Outcome::ret(lua, ())
 }

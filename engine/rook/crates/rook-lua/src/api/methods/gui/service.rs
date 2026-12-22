@@ -9,7 +9,7 @@ use rook_dom::InstanceId;
 use rustc_hash::FxHashMap;
 
 use super::RawMethod;
-use crate::api::instance::push_instance;
+use crate::api::instance::{LuaInstance, push_instance};
 use crate::runtime::ctx::args::{Args, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::scheduler::Queue;
@@ -224,13 +224,6 @@ fn call_callback(lua: &Lua, callback: Function, args: Vec<LuaValue>) -> ApiResul
     Ok(())
 }
 
-fn required_bool(a: &Args, i: usize) -> ApiResult<bool> {
-    if a.get(i).is_nil() {
-        return Err(a.missing(i));
-    }
-    a.bool_or(i, false)
-}
-
 fn live_instance(lua: &Lua, a: &Args, i: usize, what: &str) -> ApiResult<InstanceId> {
     let id = a.instance(i)?;
     let live = with_world(lua, |w| w.dom.get(id).is_some() && !w.dom.is_destroyed(id));
@@ -249,7 +242,7 @@ fn fire_changed(lua: &Lua, this: InstanceId, event: &'static str, value: bool) {
 }
 
 fn set_emotes_menu_open(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let open = required_bool(a, 0)?;
+    let open = a.required_bool(0)?;
     let changed = with_world(lua, |w| {
         if !w.is_client || w.gui_service.emotes_menu_open == open {
             return false;
@@ -273,7 +266,7 @@ fn set_gameplay_paused_notification_enabled(
     this: InstanceId,
     a: &Args,
 ) -> ApiResult<Outcome> {
-    let enabled = required_bool(a, 0)?;
+    let enabled = a.required_bool(0)?;
     let changed = with_world(lua, |w| {
         if !w.is_client || w.gui_service.gameplay_paused_notification_enabled == enabled {
             return false;
@@ -299,7 +292,7 @@ fn get_gameplay_paused_notification_enabled(
 }
 
 fn set_inspect_menu_enabled(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let enabled = required_bool(a, 0)?;
+    let enabled = a.required_bool(0)?;
     let changed = with_world(lua, |w| {
         if !w.is_client || w.gui_service.inspect_menu_enabled == enabled {
             return false;
@@ -471,13 +464,10 @@ fn add_selection_parent(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
 
 fn add_selection_tuple(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
-    if a.len() < 2 {
-        return Err(a.missing(1));
-    }
-    let mut selections = Vec::with_capacity(a.len() - 1);
-    for i in 1..a.len() {
-        selections.push(live_instance(lua, a, i, "selection")?);
-    }
+    let selections = (1..a.len())
+        .filter(|&i| matches!(a.get(i), LuaValue::UserData(ud) if ud.is::<LuaInstance>()))
+        .map(|i| live_instance(lua, a, i, "selection"))
+        .collect::<ApiResult<Vec<_>>>()?;
     with_world(lua, |w| {
         if w.is_client {
             w.gui_service

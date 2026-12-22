@@ -40,6 +40,7 @@ pub(super) use legacy::{
 };
 pub(crate) use regions::region_voxels_of;
 pub(super) use regions::{copy_region, paste_region};
+pub use slots::MaterialSlotChange;
 pub(crate) use slots::MaterialSlots;
 pub(super) use voxels::{count_cells, read_voxels, terrain_clear, write_voxels};
 

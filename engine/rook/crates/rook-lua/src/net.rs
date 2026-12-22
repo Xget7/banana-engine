@@ -14,6 +14,7 @@ use rook_types::Value;
 
 use crate::api::instance::{LuaInstance, push_instance};
 use crate::runtime::ctx::convert::{datatype_value, to_lua};
+use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
 use crate::types::enums::{LEnumItem, push_item};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -54,7 +55,98 @@ impl NetValue {
     }
 }
 
-pub(crate) fn to_net(v: &LuaValue, depth: u32) -> NetValue {
+pub const MESSAGE_LIMIT: usize = 4 << 20;
+pub const UNRELIABLE_LIMIT: usize = 1000;
+const OUTBOX_LIMIT: usize = 64 << 20;
+
+const MAX_DEPTH: u32 = 64;
+const HEADER: usize = 2;
+const NUMBER: usize = 9;
+
+pub fn size_within(values: &[NetValue], limit: usize) -> Option<usize> {
+    let mut left = limit;
+    for value in values {
+        weigh(value, 0, &mut left)?;
+    }
+    Some(limit - left)
+}
+
+fn weigh(value: &NetValue, depth: u32, left: &mut usize) -> Option<()> {
+    *left = left.checked_sub(own_size(value))?;
+    if let NetValue::Table(entries) = value {
+        if depth >= MAX_DEPTH {
+            return None;
+        }
+        for (k, v) in entries {
+            weigh(k, depth + 1, left)?;
+            weigh(v, depth + 1, left)?;
+        }
+    }
+    Some(())
+}
+
+fn own_size(value: &NetValue) -> usize {
+    match value {
+        NetValue::Nil | NetValue::Bool(_) => 1,
+        NetValue::Number(_) | NetValue::Instance(_) | NetValue::EnumItem(..) => NUMBER,
+        NetValue::String(bytes) | NetValue::Buffer(bytes) => HEADER + bytes.len(),
+        NetValue::Vector3(_) => 13,
+        NetValue::Data(Value::NumberSequence(s)) => HEADER + 12 * s.keypoints.len(),
+        NetValue::Data(Value::ColorSequence(s)) => HEADER + 16 * s.keypoints.len(),
+        NetValue::Data(_) => 1 + 48,
+        NetValue::Table(_) => HEADER,
+    }
+}
+
+pub(crate) fn pack(lua: &Lua, values: &[LuaValue]) -> ApiResult<Vec<NetValue>> {
+    let limit = with_world(lua, |w| w.message_limit);
+    let mut left = limit;
+    let packed: Vec<_> = (values.iter())
+        .map(|v| to_net(v, 0, &mut left))
+        .collect::<Option<_>>()
+        .ok_or_else(|| {
+            ScriptError(format!(
+                "Remote payload is too large: the limit is {limit} bytes"
+            ))
+        })?;
+    let waiting = with_world(lua, |w| {
+        w.outbox_bytes += limit - left + std::mem::size_of::<RemoteMessage>();
+        w.outbox_bytes
+    });
+    if waiting > OUTBOX_LIMIT.max(limit) {
+        return Err(ScriptError(format!(
+            "Too much remote data in one frame: the limit is {} bytes",
+            OUTBOX_LIMIT.max(limit)
+        )));
+    }
+    Ok(packed)
+}
+
+fn to_net(v: &LuaValue, depth: u32, left: &mut usize) -> Option<NetValue> {
+    let value = match v {
+        LuaValue::String(s) if s.as_bytes().len() > *left => return None,
+        LuaValue::Buffer(b) if b.len() > *left => return None,
+        LuaValue::Table(t) if depth < MAX_DEPTH => return table(t, depth, left),
+        other => plain(other),
+    };
+    *left = left.checked_sub(own_size(&value))?;
+    Some(value)
+}
+
+fn table(t: &mlua::Table, depth: u32, left: &mut usize) -> Option<NetValue> {
+    *left = left.checked_sub(HEADER)?;
+    let mut entries = Vec::new();
+    for (k, v) in (t.clone().pairs::<LuaValue, LuaValue>()).filter_map(Result::ok) {
+        let k = to_net(&k, depth + 1, left)?;
+        let v = to_net(&v, depth + 1, left)?;
+        if k != NetValue::Nil && v != NetValue::Nil {
+            entries.push((k, v));
+        }
+    }
+    Some(NetValue::Table(entries))
+}
+
+fn plain(v: &LuaValue) -> NetValue {
     match v {
         LuaValue::Boolean(b) => NetValue::Bool(*b),
         LuaValue::Integer(i) => NetValue::Number(*i as f64),
@@ -62,14 +154,6 @@ pub(crate) fn to_net(v: &LuaValue, depth: u32) -> NetValue {
         LuaValue::String(s) => NetValue::String(s.as_bytes().to_vec()),
         LuaValue::Vector(v) => NetValue::Vector3([v.x(), v.y(), v.z()]),
         LuaValue::Buffer(b) => NetValue::Buffer(b.to_vec()),
-        LuaValue::Table(t) if depth < 64 => NetValue::Table(
-            t.clone()
-                .pairs::<LuaValue, LuaValue>()
-                .filter_map(Result::ok)
-                .map(|(k, v)| (to_net(&k, depth + 1), to_net(&v, depth + 1)))
-                .filter(|(k, v)| *k != NetValue::Nil && *v != NetValue::Nil)
-                .collect(),
-        ),
         LuaValue::UserData(u) => {
             if let Ok(i) = u.borrow::<LuaInstance>() {
                 return NetValue::Instance(i.0);

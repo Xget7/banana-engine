@@ -1,11 +1,13 @@
 //! Each signal's connections, in the order a firing reaches them, and
 //! how deep Immediate handlers nest.
 
-use rook_dom::InstanceId;
+use std::cell::RefCell;
+
+use rook_dom::{Dom, InstanceId};
 use rustc_hash::FxHashMap;
 use slotmap::SlotMap;
 
-use super::{ConnectionId, SignalKey};
+use super::{ConnectionId, SignalKey, SignalKind};
 
 #[derive(Debug)]
 struct Connection<H> {
@@ -27,6 +29,7 @@ pub struct Signals<H> {
     /// Signals per instance with live connections, for `Destroy`.
     by_instance: FxHashMap<InstanceId, Vec<SignalKey>>,
     depth: u32,
+    teams: RefCell<FxHashMap<InstanceId, InstanceId>>,
 }
 
 impl<H> Default for Signals<H> {
@@ -36,6 +39,7 @@ impl<H> Default for Signals<H> {
             by_key: FxHashMap::default(),
             by_instance: FxHashMap::default(),
             depth: 0,
+            teams: RefCell::default(),
         }
     }
 }
@@ -53,6 +57,35 @@ impl<H: Clone> Signals<H> {
         }
         list.push(id);
         id
+    }
+
+    pub(crate) fn connect_in(
+        &mut self,
+        dom: &Dom,
+        key: SignalKey,
+        handler: H,
+        once: bool,
+    ) -> ConnectionId {
+        let of_team = |key: &SignalKey| {
+            matches!(key.kind, SignalKind::Event("PlayerAdded" | "PlayerRemoved"))
+                && dom.class_name(key.instance) == "Team"
+        };
+        if of_team(&key) && !self.by_key.keys().any(of_team) {
+            self.teams = RefCell::new(memberships(dom));
+        }
+        self.connect(key, handler, once)
+    }
+
+    pub(crate) fn change_team(
+        &self,
+        player: InstanceId,
+        team: Option<InstanceId>,
+    ) -> Option<InstanceId> {
+        let mut teams = self.teams.borrow_mut();
+        match team {
+            Some(team) => teams.insert(player, team),
+            None => teams.remove(&player),
+        }
     }
 
     pub fn is_connected(&self, id: ConnectionId) -> bool {
@@ -144,6 +177,27 @@ impl<H: Clone> Signals<H> {
     pub fn is_empty(&self) -> bool {
         self.connections.is_empty()
     }
+}
+
+fn memberships(dom: &Dom) -> FxHashMap<InstanceId, InstanceId> {
+    let Some(players) = dom.find_service("Players") else {
+        return FxHashMap::default();
+    };
+    dom.children(players)
+        .iter()
+        .filter_map(|&player| Some((player, team_of(dom, player)?)))
+        .collect()
+}
+
+pub(super) fn team_of(dom: &Dom, player: InstanceId) -> Option<InstanceId> {
+    let players = dom.find_service("Players")?;
+    if dom.class_name(player) != "Player"
+        || dom.parent(player) != Some(players)
+        || dom.bool_property(player, "Neutral") == Some(true)
+    {
+        return None;
+    }
+    dom.ref_property(player, "Team")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

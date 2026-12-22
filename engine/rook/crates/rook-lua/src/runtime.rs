@@ -6,6 +6,7 @@
 pub(crate) mod bytecode;
 pub(crate) mod collect;
 pub(crate) mod ctx;
+pub(crate) mod log_history;
 pub(crate) mod removal;
 pub mod scheduler;
 pub(crate) mod signal;

@@ -6,9 +6,11 @@
 
 use mlua::{Lua, Thread, Value as LuaValue};
 use rook_content::FailureKind;
-use rook_dom::InstanceId;
+use rook_dom::{DomError, InstanceId};
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::accessory_rules::AccessoryRules;
+use super::avatar_rules::Applied;
 use super::wearing::{self, PutOn};
 use super::worn::Slot;
 use crate::MessageType;
@@ -17,6 +19,7 @@ use crate::api::methods::content::assets::AssetModel;
 use crate::runtime::ctx::with_world;
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
+use crate::runtime::world::World;
 
 #[derive(Debug, Default)]
 pub(crate) struct Looks {
@@ -25,7 +28,9 @@ pub(crate) struct Looks {
     /// simulate a server character but may not apply avatar rules to it.
     pub(crate) client_humanoids: FxHashSet<InstanceId>,
     pub(super) colliders: FxHashMap<InstanceId, super::avatar_rules::Applied>,
+    pub(super) death_rules: FxHashMap<InstanceId, super::avatar_rules::DeathRules>,
     next: u64,
+    pub(super) accessory_scales: FxHashMap<InstanceId, f32>,
     /// What each character wears from a description, by the instances put
     /// on: so a new description takes off only what it changes.
     pub(super) put_on: FxHashMap<InstanceId, Vec<(Slot, i64, InstanceId)>>,
@@ -59,6 +64,7 @@ struct Dressing {
     arrived: Vec<(Slot, i64, AssetModel)>,
     /// The thread waiting in `ApplyDescription`.
     thread: Option<Thread>,
+    rules: Option<AccessoryRules>,
 }
 
 impl Looks {
@@ -71,6 +77,7 @@ impl Looks {
     pub(crate) fn forget(&mut self, character: InstanceId) {
         self.client_humanoids.remove(&character);
         self.colliders.remove(&character);
+        self.death_rules.remove(&character);
         self.put_on.remove(&character);
         self.loaded.remove(&character);
         self.finished.retain(|d| d.character != character);
@@ -119,12 +126,24 @@ pub(crate) fn start(
     assets: Vec<(Slot, i64)>,
     thread: Option<Thread>,
 ) -> bool {
+    start_with(lua, character, player, assets, thread, None)
+}
+
+pub(super) fn start_with(
+    lua: &Lua,
+    character: InstanceId,
+    player: Option<InstanceId>,
+    assets: Vec<(Slot, i64)>,
+    thread: Option<Thread>,
+    rules: Option<AccessoryRules>,
+) -> bool {
     let dressing = Dressing {
         character,
         player,
         left: assets.len(),
         arrived: Vec::new(),
         thread,
+        rules,
     };
     if assets.is_empty() {
         finish(
@@ -192,6 +211,39 @@ fn why(kind: FailureKind) -> &'static str {
     }
 }
 
+fn warn(lua: &Lua, name: &str, result: Result<(), DomError>) {
+    if let Err(e) = result {
+        with_world(lua, |w| {
+            w.push_log(
+                MessageType::Warning,
+                format!("{name}'s avatar rules didn't apply: {e}"),
+            );
+        });
+    }
+}
+
+fn settle(
+    lua: &Lua,
+    character: InstanceId,
+    change: impl FnOnce(&mut World, &mut Applied) -> Result<(), DomError>,
+) {
+    let result = with_world(lua, |w| {
+        let Some(humanoid) = w.dom.find_first_child_of_class(character, "Humanoid") else {
+            return Ok(());
+        };
+        let Some(mut applied) = w.looks.colliders.remove(&humanoid) else {
+            return Ok(());
+        };
+        let result = change(w, &mut applied);
+        w.looks.colliders.insert(humanoid, applied);
+        result
+    });
+    if result.is_err() {
+        let name = with_world(lua, |w| w.dom.name(character).to_owned());
+        warn(lua, &name, result);
+    }
+}
+
 /// Put on everything that came, log one line for each asset that didn't,
 /// then tell whoever waits.
 fn finish(lua: &Lua, mut d: Dressing) {
@@ -202,6 +254,9 @@ fn finish(lua: &Lua, mut d: Dressing) {
         !dom.is_destroyed(d.character) && dom.parent(d.character).is_some()
     });
     let name = with_world(lua, |w| w.dom.name(d.character).to_owned());
+    if alive {
+        settle(lua, d.character, |w, applied| applied.release(&mut w.dom));
+    }
     for (slot, id, result) in d.arrived.drain(..) {
         let model = match result {
             Ok(model) => model,
@@ -246,6 +301,15 @@ fn finish(lua: &Lua, mut d: Dressing) {
                 ),
                 Ok(PutOn::Unusable) | Err(_) => {}
             }
+        });
+    }
+    if alive {
+        if let Some(rules) = d.rules {
+            let enforced = with_world(lua, |w| rules.enforce(w, d.character));
+            warn(lua, &name, enforced);
+        }
+        settle(lua, d.character, |w, applied| {
+            applied.cover(&mut w.dom, d.character)
         });
     }
     crate::runtime::threads::dispatch(lua, start);

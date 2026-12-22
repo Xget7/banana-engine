@@ -145,7 +145,7 @@ fn marker_curve_rejects_invalid_markers() {
         print("nul", pcall(function() return c:InsertMarkerAtTime(1, "a\0b") end), c.Length)
         print("table", pcall(function() return c:InsertMarkerAtTime(1, {}) end), c.Length)
         print("time", pcall(function() return c:InsertMarkerAtTime("x", "a") end), c.Length)
-        local ok = c:InsertMarkerAtTime(1, string.rep("y", 64))
+        local ok = c:InsertMarkerAtTime(2, string.rep("y", 64))
         print("exactly 64", ok[1], ok[2], c.Length)
         "#,
         0,
@@ -153,9 +153,9 @@ fn marker_curve_rejects_invalid_markers() {
             "too long false 0",
             "newline false 0",
             "nul false 0",
-            "table false 0",
-            "time false 0",
-            "exactly 64 true 0 1",
+            "table true 1",
+            "time false 1",
+            "exactly 64 true 1 2",
         ],
     );
 }

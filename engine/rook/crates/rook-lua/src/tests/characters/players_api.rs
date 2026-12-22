@@ -2,6 +2,7 @@
 //! friends, profile configuration and the ban API.
 
 use crate::tests::*;
+use rook_types::Value;
 
 #[test]
 fn players_model_and_web_members_validate_and_answer_offline() {
@@ -84,21 +85,21 @@ fn players_model_and_web_members_validate_and_answer_offline() {
             "badAssetVerify false Unable to cast double to AssetTypeVerification",
             "missingDesc false Argument 1 missing or nil",
             "user Model true Model",
-            "badUser false invalid argument #1 to 'CreateHumanoidModelFromUserIdAsync' (number expected, got string)",
+            "badUser false Unable to cast string to User",
             "missingUser false Argument 1 missing or nil",
             "outfit false HttpError: ConnectFail",
             "outfitDep false HttpError: ConnectFail",
-            "badOutfit false invalid argument #1 to 'GetHumanoidDescriptionFromOutfitIdAsync' (number expected, got string)",
+            "badOutfit false Unable to cast string to int64",
             "missingOutfit false Argument 1 missing or nil",
             "appearance Model true",
             "badAppearance false Argument 1 missing or nil",
-            "wrongAppearance false invalid argument #1 to 'GetCharacterAppearanceAsync' (number expected, got table)",
+            "wrongAppearance false Unable to cast Array to User",
             "friends FriendPages true true 0",
             "friends2 0 true",
-            "badFriends false invalid argument #1 to 'GetFriendsAsync' (number expected, got table)",
+            "badFriends false Unable to cast Array to User",
             "missingFriends false Argument 1 missing or nil",
             "profile table true",
-            "badProfile false invalid argument #1 to 'GetProfileConfigurationFromUserIdAsync' (number expected, got string)",
+            "badProfile false Unable to cast string to User",
             "missingProfile false Argument 1 missing or nil",
             "banNil false Argument 1 missing or nil",
             "banMissing false UserIds must be an array of 1 to 50 positive user ids",
@@ -114,10 +115,10 @@ fn players_model_and_web_members_validate_and_answer_offline() {
             "unbanDisabled false HttpError: ConnectFail",
             "unbanBool false ApplyToUniverse must be a boolean",
             "unbanMissing false Argument 1 missing or nil",
-            "historyBad false invalid argument #1 to 'GetBanHistoryAsync' (number expected, got string)",
+            "historyBad false Unable to cast string to User",
             "historyMissing false Argument 1 missing or nil",
             "historyDisabled false HttpError: ConnectFail",
-            "props false false UseStrafingAnimations is not a valid member of Players \"Players\"",
+            "props false false The current thread cannot read 'UseStrafingAnimations' (lacking capability PluginOrOpenCloud)",
         ],
     );
 }
@@ -153,7 +154,7 @@ fn players_server_only_members_error_on_a_client() {
             "history false Players:GetBanHistoryAsync() can only be called by the backend server",
             "profileMissing false Argument 1 missing or nil",
             "profileNil false Argument 1 missing or nil",
-            "profileBad false invalid argument #1 to 'GetProfileConfigurationFromUserIdAsync' (number expected, got string)",
+            "profileBad false Unable to cast string to User",
             "profile false Players:GetProfileConfigurationFromUserIdAsync() can only be called by the backend server",
             "friends FriendPages true 0",
             "model Model",
@@ -185,7 +186,7 @@ fn players_profile_configuration_client_denial_skips_web_requests() {
         [
             "missing false Argument 1 missing or nil",
             "nilArg false Argument 1 missing or nil",
-            "bad false invalid argument #1 to 'GetProfileConfigurationFromUserIdAsync' (number expected, got string)",
+            "bad false Unable to cast string to User",
             "valid false Players:GetProfileConfigurationFromUserIdAsync() can only be called by the backend server",
         ]
     );
@@ -219,4 +220,336 @@ fn players_ban_api_reports_disabled_banning() {
             "history false Banning is not enabled for this experience",
         ]
     );
+}
+
+fn camera_client_runtime(
+    authority_server: bool,
+    viewport: (f32, f32),
+    with_camera: bool,
+) -> Runtime {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        w.is_client = true;
+        let dom = &mut w.dom;
+        let ws = dom.find_service("Workspace").unwrap();
+        dom.set_property_by_name(
+            ws,
+            "AuthorityMode",
+            Value::Enum(if authority_server { 0 } else { 1 }),
+        )
+        .unwrap();
+        if with_camera {
+            let camera = dom.create_by_name("Camera").unwrap();
+            dom.set_parent(camera, Some(ws)).unwrap();
+            dom.set_property_by_name(ws, "CurrentCamera", Value::Ref(Some(camera.to_ref())))
+                .unwrap();
+            dom.set_property_by_name(
+                camera,
+                "ViewportSize",
+                Value::Vector2(rook_types::Vector2::new(viewport.0, viewport.1)),
+            )
+            .unwrap();
+        } else {
+            dom.set_property_by_name(ws, "CurrentCamera", Value::Ref(None))
+                .unwrap();
+        }
+        let players = dom.find_service("Players").unwrap();
+        let player = dom.create_by_name("Player").unwrap();
+        dom.set_name(player, "Me".into()).unwrap();
+        dom.set_parent(player, Some(players)).unwrap();
+        let other = dom.create_by_name("Player").unwrap();
+        dom.set_name(other, "Other".into()).unwrap();
+        dom.set_parent(other, Some(players)).unwrap();
+        dom.set_property_by_name(players, "LocalPlayer", Value::Ref(Some(player.to_ref())))
+            .unwrap();
+    }
+    rt
+}
+
+#[test]
+fn player_get_camera_state_returns_local_camera_state_and_denies_other_players() {
+    let rt = camera_client_runtime(true, (800.0, 600.0), true);
+    rt.run_source(
+        "Workspace.LocalScript",
+        r#"
+        local Players = game:GetService("Players")
+        local me = Players.LocalPlayer
+        local other = Players:FindFirstChild("Other")
+        local cam = workspace.CurrentCamera
+        cam.CFrame = CFrame.new(1, 2, 3) * CFrame.Angles(0, math.rad(90), 0)
+        cam.FieldOfView = 65
+        local state = me:GetCameraState()
+        print("state", typeof(state), state.CFrame == cam.CFrame, state.FieldOfView == 65, state.ViewportSize == Vector2.new(800, 600))
+        print("keys", state.CFrame ~= nil, state.FieldOfView ~= nil, state.ViewportSize ~= nil)
+        state.FieldOfView = 10
+        state.CFrame = CFrame.new(9, 9, 9)
+        print("copy", me:GetCameraState().FieldOfView == 65, me:GetCameraState().CFrame == cam.CFrame)
+        cam.FieldOfView = 80
+        cam.CFrame = CFrame.new(4, 5, 6)
+        print("changed", me:GetCameraState().FieldOfView == 80, me:GetCameraState().CFrame == cam.CFrame)
+        local okOther, errOther = pcall(function() return other:GetCameraState() end)
+        print("other", okOther, errOther)
+        local okPart, errPart = pcall(function() return workspace:GetCameraState() end)
+        print("part", okPart, string.find(tostring(errPart), "GetCameraState", 1, true) ~= nil)
+        local okDot, errDot = pcall(function() return me.GetCameraState(workspace) end)
+        print("dot", okDot, string.find(tostring(errDot), "Expected ':' not '.' calling member function GetCameraState", 1, true) ~= nil)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "state table true true true",
+            "keys true true true",
+            "copy true true",
+            "changed true true",
+            "other false GetCameraState can only be called on the local player from the client",
+            "part false true",
+            "dot false true",
+        ]
+    );
+}
+
+#[test]
+fn player_get_camera_state_requires_server_authority_and_reports_server_and_camera_gaps() {
+    let automatic = camera_client_runtime(false, (800.0, 600.0), true);
+    automatic
+        .run_source(
+            "Workspace.LocalScript",
+            r#"
+            local me = game:GetService("Players").LocalPlayer
+            print("automatic", pcall(function() return me:GetCameraState() end))
+            "#,
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        finish(&automatic, 0),
+        ["automatic false GetCameraState requires Server Authority to be enabled"]
+    );
+
+    let no_camera = camera_client_runtime(true, (800.0, 600.0), false);
+    no_camera
+        .run_source(
+            "Workspace.LocalScript",
+            r#"
+            local me = game:GetService("Players").LocalPlayer
+            print("noCamera", pcall(function() return me:GetCameraState() end))
+            "#,
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        finish(&no_camera, 0),
+        ["noCamera false Workspace.CurrentCamera is not available"]
+    );
+
+    let server = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = server.world_mut();
+        let ws = w.dom.find_service("Workspace").unwrap();
+        w.dom
+            .set_property_by_name(ws, "AuthorityMode", Value::Enum(0))
+            .unwrap();
+        let players = w.dom.find_service("Players").unwrap();
+        let player = w.dom.create_by_name("Player").unwrap();
+        w.dom.set_parent(player, Some(players)).unwrap();
+    }
+    server
+        .run_source(
+            "Workspace.Script",
+            r#"
+            local p = game:GetService("Players"):GetPlayers()[1]
+            print("server", pcall(function() return p:GetCameraState() end))
+            "#,
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        finish(&server, 0),
+        [
+            "server false Player:GetCameraState() is not available on the server because Rook does not replicate client camera state"
+        ]
+    );
+}
+
+#[test]
+fn player_load_character_with_avatar_rules_validates_tables_instances_and_denies_clients() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    {
+        let mut w = rt.world_mut();
+        let players = w.dom.find_service("Players").unwrap();
+        let player = w.dom.create_by_name("Player").unwrap();
+        w.dom.set_parent(player, Some(players)).unwrap();
+        w.dom
+            .set_property_by_name(players, "LocalPlayer", Value::Ref(Some(player.to_ref())))
+            .unwrap();
+    }
+    rt.run_source(
+        "Workspace.LocalScript",
+        r#"
+        local Players = game:GetService("Players")
+        local me = Players.LocalPlayer
+        local function probe(label, fn)
+            local ok, err = pcall(fn)
+            print(label, ok, tostring(err))
+        end
+        probe("missing", function() return me:LoadCharacterWithAvatarRulesAsync() end)
+        probe("nil", function() return me:LoadCharacterWithAvatarRulesAsync(nil) end)
+        probe("number", function() return me:LoadCharacterWithAvatarRulesAsync(5) end)
+        local part = Instance.new("Part")
+        probe("part", function() return me:LoadCharacterWithAvatarRulesAsync(part) end)
+        part:Destroy()
+        probe("rootMissing", function() return me:LoadCharacterWithAvatarRulesAsync({}) end)
+        probe("rootWrong", function() return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = 5}) end)
+        probe("empty", function() return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = {}}) end)
+        probe("unknown", function() return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = {Bogus = {}}}) end)
+        probe("bodyBad", function() return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = "Bogus"}}}) end)
+        probe("bodyProp", function() return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {BuildMode = Enum.AvatarSettingsBuildMode.CustomBuild}}}) end)
+        probe("anim", function() return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarAnimationRules = {}}}) end)
+        probe("validTable", function() return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider}}}) end)
+        local emptyTree = Instance.new("AvatarRules")
+        probe("emptyInstance", function() return me:LoadCharacterWithAvatarRulesAsync(emptyTree) end)
+        emptyTree:Destroy()
+        local tree = Instance.new("AvatarRules")
+        local category = Instance.new("AvatarCollisionRules", tree)
+        category.CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider
+        probe("validInstance", function() return me:LoadCharacterWithAvatarRulesAsync(tree) end)
+        local duplicate = Instance.new("AvatarCollisionRules", tree)
+        probe("duplicate", function() return me:LoadCharacterWithAvatarRulesAsync(tree) end)
+        duplicate:Destroy()
+        local child = Instance.new("Folder", category)
+        probe("categoryChild", function() return me:LoadCharacterWithAvatarRulesAsync(tree) end)
+        child:Destroy()
+        tree:Destroy()
+        local bodyTree = Instance.new("AvatarRules")
+        local body = Instance.new("AvatarBodyRules", bodyTree)
+        body.AvatarType = Enum.GameAvatarType.R6
+        probe("bodyInstance", function() return me:LoadCharacterWithAvatarRulesAsync(bodyTree) end)
+        body.ScaleMode = Enum.AvatarSettingsScaleMode.CustomScale
+        probe("bodyInstanceProp", function() return me:LoadCharacterWithAvatarRulesAsync(bodyTree) end)
+        bodyTree:Destroy()
+        local folder = Instance.new("Folder")
+        probe("folder", function() return me:LoadCharacterWithAvatarRulesAsync(folder) end)
+        folder:Destroy()
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "missing false Argument 1 missing or nil",
+            "nil false Argument 1 missing or nil",
+            "number false Invalid AvatarRules tree",
+            "part false Argument 1 is invalid: expected 'AvatarRules' instance type",
+            "rootMissing false Expected AvatarRules table",
+            "rootWrong false Expected AvatarRules table",
+            "empty false Expected at least one AvatarRules category",
+            "unknown false Invalid or unsupported rule Bogus",
+            "bodyBad false Invalid or unsupported AvatarBodyRules.AvatarType",
+            "bodyProp false Invalid or unsupported AvatarBodyRules.BuildMode",
+            "anim false Unsupported AvatarRules category AvatarAnimationRules",
+            "validTable false LoadCharacter can only be called by the backend server",
+            "emptyInstance false Expected at least one AvatarRules category",
+            "validInstance false LoadCharacter can only be called by the backend server",
+            "duplicate false Duplicate AvatarRules category AvatarCollisionRules",
+            "categoryChild false AvatarRules category AvatarCollisionRules cannot have children",
+            "bodyInstance false LoadCharacter can only be called by the backend server",
+            "bodyInstanceProp false Invalid or unsupported AvatarBodyRules.ScaleMode",
+            "folder false Argument 1 is invalid: expected 'AvatarRules' instance type",
+        ]
+    );
+}
+
+#[test]
+fn player_request_stream_around_validates_arguments_and_disabled_streaming() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        let ws = w.dom.find_service("Workspace").unwrap();
+        w.dom
+            .set_property_by_name(ws, "StreamingEnabled", Value::Bool(false))
+            .unwrap();
+        let players = w.dom.find_service("Players").unwrap();
+        let player = w.dom.create_by_name("Player").unwrap();
+        w.dom.set_parent(player, Some(players)).unwrap();
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local p = game:GetService("Players"):GetPlayers()[1]
+        local function probe(label, fn)
+            local ok, err = pcall(fn)
+            print(label, ok, tostring(err))
+        end
+        probe("missing", function() return p:RequestStreamAroundAsync() end)
+        probe("nil", function() return p:RequestStreamAroundAsync(nil, 0.25) end)
+        probe("string", function() return p:RequestStreamAroundAsync("x", 0.25) end)
+        probe("table", function() return p:RequestStreamAroundAsync({}, 0.25) end)
+        probe("bool", function() return p:RequestStreamAroundAsync(true, 0.25) end)
+        probe("badTimeout", function() return p:RequestStreamAroundAsync(Vector3.zero, "x") end)
+        probe("badTimeoutTable", function() return p:RequestStreamAroundAsync(Vector3.zero, {}) end)
+        probe("boolTimeout", function() return p:RequestStreamAroundAsync(Vector3.new(1, 2, 3), true) end)
+        probe("valid", function() return p:RequestStreamAroundAsync(Vector3.new(1, 2, 3), 0.25) end)
+        probe("wrongReceiver", function() return workspace:RequestStreamAroundAsync(Vector3.new(1, 2, 3), 0.25) end)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "missing false Argument 1 missing or nil",
+            "nil false Argument 1 missing or nil",
+            "string false Unable to cast string to Vector3",
+            "table false Unable to cast Array to Vector3",
+            "bool false Unable to cast bool to Vector3",
+            "badTimeout false Unable to cast string to double",
+            "badTimeoutTable false Unable to cast Array to double",
+            "boolTimeout false Workspace.StreamingEnabled is false, cannot RequestStreamAroundAsync",
+            "valid false Workspace.StreamingEnabled is false, cannot RequestStreamAroundAsync",
+            "wrongReceiver false RequestStreamAroundAsync is not a valid member of Workspace \"Workspace\"",
+        ]
+    );
+}
+
+#[test]
+fn player_request_stream_around_yields_until_timeout_and_clears_pending() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let player;
+    {
+        let mut w = rt.world_mut();
+        let ws = w.dom.find_service("Workspace").unwrap();
+        w.dom
+            .set_property_by_name(ws, "StreamingEnabled", Value::Bool(true))
+            .unwrap();
+        let players = w.dom.find_service("Players").unwrap();
+        player = w.dom.create_by_name("Player").unwrap();
+        w.dom.set_parent(player, Some(players)).unwrap();
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local p = game:GetService("Players"):GetPlayers()[1]
+        print("before")
+        local started = time()
+        local ok, value = pcall(function()
+            return p:RequestStreamAroundAsync(Vector3.new(1, 2, 3), 0.1)
+        end)
+        print("after", ok, value == nil, time() - started >= 0.05)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 3), ["before"]);
+    assert_eq!(
+        rt.world().pending_stream_requests(player),
+        [(rook_types::Vector3::new(1.0, 2.0, 3.0), 0.1)]
+    );
+    assert_eq!(finish(&rt, 4), ["after true true true"]);
+    assert!(rt.world().pending_stream_requests(player).is_empty());
 }

@@ -81,7 +81,7 @@ fn chat_argument_errors_keep_the_event_from_firing() {
 #[test]
 fn chat_callbacks_round_trip_and_replace() {
     expect(
-        r#"
+        r##"
         local chat = game:GetService("Chat")
         chat:RegisterChatCallback(Enum.ChatCallbackType.OnServerReceivingMessage, function(a, b)
             return a + b, "sum"
@@ -92,17 +92,10 @@ fn chat_callbacks_round_trip_and_replace() {
             return "replaced"
         end)
         print(chat:InvokeChatCallback(Enum.ChatCallbackType.OnServerReceivingMessage))
-        local ok, err = pcall(function()
-            chat:InvokeChatCallback(Enum.ChatCallbackType.OnCreatingChatWindow)
-        end)
-        print(ok, err)
-        "#,
+        print(select("#", chat:InvokeChatCallback(Enum.ChatCallbackType.OnCreatingChatWindow, {})))
+        "##,
         0,
-        &[
-            "5 sum",
-            "replaced",
-            "false Chat:InvokeChatCallback: no callback is registered for OnCreatingChatWindow",
-        ],
+        &["5 sum", "replaced", "0"],
     );
 }
 
@@ -120,7 +113,7 @@ fn chat_callback_arguments_are_checked() {
         0,
         &[
             "false Argument 2 missing or nil",
-            "false invalid argument #2 to 'RegisterChatCallback' (function expected, got number)",
+            "false Unable to cast double to Function",
             "false Unable to cast string to ChatCallbackType",
             "false Unable to cast string to ChatCallbackType",
         ],
@@ -142,9 +135,9 @@ fn chat_callbacks_registered_on_a_server_are_server_side() {
         "#,
         0,
         &[
-            "false Chat:RegisterChatCallback: OnCreatingChatWindow can only be registered on the client",
-            "false Chat:RegisterChatCallback: OnClientFormattingMessage can only be registered on the client",
-            "false Chat:RegisterChatCallback: OnClientSendingMessage can only be registered on the client",
+            "false Chat client callbacks can only be set from a local script.",
+            "false Chat client callbacks can only be set from a local script.",
+            "false Chat client callbacks can only be set from a local script.",
             "true nil",
         ],
     );
@@ -193,17 +186,14 @@ fn chat_callbacks_and_settings_are_per_lua_state() {
     second
         .run_source(
             "Workspace.Script",
-            r#"
+            r##"
             local chat = game:GetService("Chat")
-            local ok = pcall(function()
-                chat:InvokeChatCallback(Enum.ChatCallbackType.OnServerReceivingMessage)
-            end)
-            print(ok)
-            "#,
+            print(select("#", chat:InvokeChatCallback(Enum.ChatCallbackType.OnServerReceivingMessage)))
+            "##,
             None,
         )
         .unwrap();
-    assert_eq!(finish(&second, 0), &["false"]);
+    assert_eq!(finish(&second, 0), &["0"]);
 }
 
 #[test]
@@ -211,11 +201,18 @@ fn bubble_chat_settings_are_client_only_and_checked() {
     expect(
         r#"
         local chat = game:GetService("Chat")
-        local ok, err = pcall(function() chat:SetBubbleChatSettings({}) end)
-        print(ok, err)
+        for _, settings in { "big", {}, { BubbleDuration = 10 } } do
+            print(pcall(function() chat:SetBubbleChatSettings(settings) end))
+        end
+        print(pcall(function() chat:SetBubbleChatSettings() end))
         "#,
         0,
-        &["false Chat:SetBubbleChatSettings can only be called on the client"],
+        &[
+            "false SetBubbleChatSettings can only be called from the client",
+            "false SetBubbleChatSettings can only be called from the client",
+            "false SetBubbleChatSettings can only be called from the client",
+            "false Argument 1 missing or nil",
+        ],
     );
     expect_client(
         r##"
@@ -226,17 +223,17 @@ fn bubble_chat_settings_are_client_only_and_checked() {
             print(ok, err)
         end
         check({})
+        check({ Unknown = 1 })
         check(nil)
-        check(5)
-        check(Enum.Material.Wood)
+        check("big")
         "##,
         0,
         &[
             "0",
             "true nil",
+            "true nil",
             "false Argument 1 missing or nil",
-            "false Unable to cast double to Dictionary",
-            "false Unable to cast Material to Dictionary",
+            "true nil",
         ],
     );
 }
@@ -248,20 +245,28 @@ fn filter_for_player_passes_text_through_on_the_server_only() {
         local chat = game:GetService("Chat")
         local player = Instance.new("Player")
         print(chat:FilterStringForPlayerAsync("hello", player))
-        local ok, err = pcall(function() chat:FilterStringForPlayerAsync("hello", nil) end)
-        print(ok, err)
+        for _, player in { false, Instance.new("Part") } do
+            print(pcall(function() chat:FilterStringForPlayerAsync("hello", player or nil) end))
+        end
         "#,
         0,
-        &["hello", "false Argument 2 missing or nil"],
+        &[
+            "hello",
+            "false Argument 2 missing or nil",
+            "false Argument 2 is invalid: expected 'Player' instance type",
+        ],
     );
     expect_client(
         r#"
         local chat = game:GetService("Chat")
         local player = Instance.new("Player")
-        local ok, err = pcall(function() chat:FilterStringForPlayerAsync("hello", player) end)
-        print(ok, err)
+        print(pcall(function() chat:FilterStringForPlayerAsync("hello", player) end))
+        print(pcall(function() chat:FilterStringForPlayerAsync("hello", workspace) end))
         "#,
         0,
-        &["false Chat:FilterStringForPlayerAsync can only be called on the server"],
+        &[
+            "false Chat:FilterStringForPlayerAsync can only be called on the server",
+            "false Argument 2 is invalid: expected 'Player' instance type",
+        ],
     );
 }

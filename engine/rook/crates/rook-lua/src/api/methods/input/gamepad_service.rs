@@ -1,6 +1,6 @@
 //! GamepadService's virtual cursor switch. Rook has no cursor drawing yet;
-//! Enable/Disable validate the optional GuiObject and set
-//! `GamepadCursorEnabled` (creator-docs GamepadService).
+//! Enable/Disable set `GamepadCursorEnabled`
+//! (docs/behavior/input/input-actions.md).
 
 use mlua::Lua;
 use rook_dom::InstanceId;
@@ -8,7 +8,7 @@ use rook_types::Value;
 
 use super::super::mutate;
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 
 fn set_cursor_enabled(lua: &Lua, this: InstanceId, on: bool) -> ApiResult<Outcome> {
     mutate(lua, |w| {
@@ -39,20 +39,14 @@ pub(super) fn disable_gamepad_cursor(lua: &Lua, this: InstanceId, _: &Args) -> A
 }
 
 pub(super) fn enable_gamepad_cursor(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    if let Some(gui) = a.opt_instance(0)? {
-        let valid = with_world(lua, |w| {
-            !w.dom.is_destroyed(gui) && w.dom.is_a(gui, "GuiObject")
+    let target = a.opt_instance(0)?;
+    // Studio leaves the cursor off while no gamepad is connected (measured).
+    let connected = with_world(lua, |w| w.input.gamepads.iter().any(|pad| pad.connected));
+    let on = connected
+        && target.is_none_or(|gui| {
+            with_world(lua, |w| {
+                !w.dom.is_destroyed(gui) && w.dom.is_a(gui, "GuiObject")
+            }) && has_gui_root(lua, gui)
         });
-        if !valid {
-            return Err(ScriptError(
-                "EnableGamepadCursor expects a GuiObject".into(),
-            ));
-        }
-        if !has_gui_root(lua, gui) {
-            return Err(ScriptError(
-                "EnableGamepadCursor expects a GuiObject parented to a BasePlayerGui".into(),
-            ));
-        }
-    }
-    set_cursor_enabled(lua, this, true)
+    set_cursor_enabled(lua, this, on)
 }

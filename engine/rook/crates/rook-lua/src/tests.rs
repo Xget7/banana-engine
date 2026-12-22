@@ -24,6 +24,11 @@ fn run_core(source: &str, frames: u32) -> Vec<String> {
 }
 
 fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
+    // The scripts count as started from a Heartbeat handler, so that frame
+    // still delivers what they logged.
+    if frames > 0 {
+        rt.deliver_messages();
+    }
     for _ in 0..frames {
         step(rt);
     }
@@ -45,12 +50,8 @@ fn step(rt: &Runtime) {
     rt.step_run_service_animation(dt);
     rt.step_animations(dt);
     rt.step_run_service_simulation(dt);
-    let rs = rt.world().dom.find_service("RunService");
-    if let Some(rs) = rs {
-        rt.fire_event(rs, "Heartbeat", dt);
-        rt.drain_deferred();
-    }
-    rt.resume_due(Queue::Task);
+    rt.step_heartbeat(dt);
+    rt.step_tweens();
 }
 
 #[track_caller]
@@ -59,8 +60,14 @@ fn expect(source: &str, frames: u32, lines: &[&str]) {
     assert_eq!(out, lines, "\nsource:\n{source}");
 }
 
+fn expect_core(source: &str, frames: u32, lines: &[&str]) {
+    let out = run_core(source, frames);
+    assert_eq!(out, lines, "\nsource:\n{source}");
+}
+
 mod animation;
 mod audio_api;
+mod audio_streams;
 mod base_part;
 mod camera;
 mod characters;

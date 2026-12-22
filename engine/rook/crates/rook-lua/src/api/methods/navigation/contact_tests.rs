@@ -340,3 +340,47 @@ fn route_crossings_use_the_segment_location() {
         150,
     );
 }
+
+fn wall_across_a_tile_line(z: f32, depth: f32, checked: i32, events: &str) {
+    scene(
+        &format!(
+            r#"
+        box(64, 2000, {z}, 60, 1, 60)
+        task.wait(0.25)
+        local p = service:CreatePath({{WaypointSpacing = 4}})
+        p:ComputeAsync(Vector3.new(54, 2000.5, {z}), Vector3.new(74, 2000.5, {z}))
+        assert(#p:GetWaypoints() == 6)
+        local events = listen(p)
+        local wall = box(64, 2006.5, {z}, 2, 12, {depth})
+        task.wait(0.5)
+        assert(p:CheckOcclusionAsync(1) == {checked})
+        assert(#events == 0)
+        wall.Parent = nil
+        task.wait(0.5)
+        assert(p:CheckOcclusionAsync(1) == -1)
+        assert(table.concat(events, ",") == "{events}")
+    "#
+        ),
+        120,
+    );
+}
+
+#[test]
+fn walls_beside_a_tile_corner_stay_unreported() {
+    for (z, depth) in [
+        (63.0, 2.0),
+        (63.0, 4.0),
+        (63.0, 8.0),
+        (63.0, 26.0),
+        (64.25, 26.0),
+    ] {
+        wall_across_a_tile_line(z, depth, -1, "");
+    }
+}
+
+#[test]
+fn walls_away_from_a_tile_corner_are_reported() {
+    for z in [20.0, 60.0] {
+        wall_across_a_tile_line(z, 26.0, 4, "U4");
+    }
+}

@@ -53,11 +53,18 @@ fn add_text_rejects_bad_arguments() {
         source,
         0,
         &[
-            "false invalid argument #1 to 'AddText' (Vector3 expected, got string)",
-            "false invalid argument #2 to 'AddText' (string expected, got boolean)",
-            "false invalid argument #3 to 'AddText' (number expected, got string)",
+            "false Unable to cast string to Vector3",
+            "true",
+            "false Unable to cast string to int",
             "false Argument 1 missing or nil",
         ],
     );
-    assert_eq!(effect_calls(source), []);
+    assert_eq!(
+        effect_calls(source),
+        [EffectCall::Text {
+            point: glam::Vec3::ZERO,
+            text: "true".into(),
+            size: 12.0
+        }]
+    );
 }

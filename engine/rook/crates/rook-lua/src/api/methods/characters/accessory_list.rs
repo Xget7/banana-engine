@@ -15,6 +15,7 @@ use crate::runtime::ctx::{ApiResult, Outcome};
 use crate::types::enums::enum_item;
 
 const BLOB: &str = "AccessoryBlob";
+const DEFAULT_PUFFINESS: f32 = 1.0;
 
 /// One layered accessory as `AccessoryBlob` holds it.
 #[derive(Debug, Clone, PartialEq)]
@@ -95,7 +96,7 @@ fn read_layered(dom: &Dom, d: InstanceId) -> Vec<Layered> {
             .unwrap_or(0);
         let puffiness = field(object, &["Puffiness", "puffiness"])
             .and_then(json_f32)
-            .unwrap_or(0.0);
+            .unwrap_or(DEFAULT_PUFFINESS);
         out.push(Layered {
             asset_id,
             kind,
@@ -157,48 +158,35 @@ fn write_rigid(
     Ok(())
 }
 
-fn info_table(
-    lua: &Lua,
-    asset_id: i64,
-    kind: u32,
-    layered: bool,
-    order: i64,
-    puffiness: f32,
-) -> mlua::Result<Table> {
+fn info_table(lua: &Lua, asset_id: i64, kind: u32, layered: bool) -> mlua::Result<Table> {
     let t = lua.create_table()?;
     t.raw_set("AssetId", asset_id as f64)?;
     t.raw_set("AccessoryType", enum_item(lua, "AccessoryType", kind)?)?;
     t.raw_set("IsLayered", layered)?;
-    t.raw_set("Order", order as f64)?;
-    t.raw_set("Puffiness", puffiness as f64)?;
     Ok(t)
 }
 
 pub(super) fn get_accessories(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let include_rigid = a.bool_or(0, false)?;
+    let include_rigid = a.required_bool(0)?;
     let (layered, rigid) = crate::runtime::ctx::with_world(lua, |w| {
         (read_layered(&w.dom, this), read_rigid(&w.dom, this))
     });
     let out = lua.create_table()?;
-    for l in &layered {
-        out.raw_push(info_table(
-            lua,
-            l.asset_id,
-            l.kind,
-            true,
-            l.order,
-            l.puffiness,
-        )?)?;
-    }
     if include_rigid {
         for (i, ids) in rigid.iter().enumerate() {
             let Some(kind) = enum_item_value(ACCESSORY_SLOTS[i].2) else {
                 continue;
             };
             for &asset_id in ids {
-                out.raw_push(info_table(lua, asset_id, kind, false, 0, 0.0)?)?;
+                out.raw_push(info_table(lua, asset_id, kind, false)?)?;
             }
         }
+    }
+    for l in &layered {
+        let info = info_table(lua, l.asset_id, l.kind, true)?;
+        info.raw_set("Order", l.order as f64)?;
+        info.raw_set("Puffiness", f64::from(l.puffiness))?;
+        out.raw_push(info)?;
     }
     Outcome::ret(lua, out)
 }
@@ -223,12 +211,7 @@ pub(super) fn set_accessories(lua: &Lua, this: InstanceId, a: &Args) -> ApiResul
             v => cast_error(v, "Array"),
         });
     };
-    if given.raw_get::<LuaValue>(1)?.is_nil() && !given.is_empty() {
-        return Err(crate::runtime::ctx::ScriptError(
-            "Unable to cast Dictionary to Array".into(),
-        ));
-    }
-    let include_rigid = a.bool_or(1, false)?;
+    let include_rigid = a.required_bool(1)?;
     let mut layered = Vec::new();
     let mut rigid: [Vec<i64>; 8] = std::array::from_fn(|_| Vec::new());
     for value in given.sequence_values::<LuaValue>() {
@@ -272,7 +255,7 @@ pub(super) fn set_accessories(lua: &Lua, this: InstanceId, a: &Args) -> ApiResul
             let puffiness = number_field(&field_value(&entry, "Puffiness")?)
                 .filter(|n| n.is_finite())
                 .map(|n| n as f32)
-                .unwrap_or(0.0);
+                .unwrap_or(DEFAULT_PUFFINESS);
             layered.push(Layered {
                 asset_id,
                 kind,
@@ -323,10 +306,10 @@ mod tests {
         assert_eq!(list[1].asset_id, 2);
         assert_eq!(list[1].kind, enum_item_value("Sweater").unwrap());
         assert_eq!(list[1].order, 1);
-        assert_eq!(list[1].puffiness, 0.0);
+        assert_eq!(list[1].puffiness, 1.0);
         assert_eq!(list[2].asset_id, 4);
         assert_eq!(list[2].kind, enum_item_value("Hat").unwrap());
         assert_eq!(list[2].order, 0);
-        assert_eq!(list[2].puffiness, 0.0);
+        assert_eq!(list[2].puffiness, 1.0);
     }
 }

@@ -113,7 +113,7 @@ fn triangle_attributes_topology_and_stable_ids() {
         m:RemoveFace(q)
         print("remove face", #m:GetFaces(), #m:GetVertices(), m:IdDebugString(q))
         local badOk, badErr = pcall(function() return m:GetFaceVertices(q) end)
-        print("removed face invalid", badOk, badErr:match("Invalid face ID") ~= nil)
+        print("removed face invalid", badOk, badErr:match("Invalid id") ~= nil)
         local removed = m:RemoveUnused()
         print("unused", #removed > 0, #m:GetVertices(), #m:GetUVs())
         local v5 = m:AddVertex(Vector3.new(0, 0, 0))
@@ -124,10 +124,11 @@ fn triangle_attributes_topology_and_stable_ids() {
         local f3 = m:AddTriangle(v5, v7, m:AddVertex(Vector3.new(0, 1, 0)))
         print("stable", v5 > v4 and v5 > oldv[1], f2 ~= f, #m:GetFaces(), #m:GetVertexFaces(v5))
 
-        -- Triangulate splits quads, keeping the face ID for the first triangle.
         local f4 = m:AddFace(v5, v6, v7, m:AddVertex(Vector3.new(0, 1, 0)))
         local _, before = #m:GetFaces(), m:GetFaceVertices(f4)
         m:Triangulate()
+        print("quad id gone", pcall(function() return m:GetFaceVertices(f4) end))
+        f4 = m:GetFaces()[#m:GetFaces()]
         local after = m:GetFaceVertices(f4)
         print("triangulated", #before, #m:GetFaces(), #after, #m:GetFaceVertices(m:GetFaces()[#m:GetFaces()]))
         print("attrs kept", m:GetFaceNormals(f4)[1] == m:GetVertexFaceNormal(f4 and m:GetFaceVertices(f4)[1] or v5, f4))
@@ -158,8 +159,8 @@ fn triangle_attributes_topology_and_stable_ids() {
             "uv set 0.25 0.75 0.25",
             "normal set 5",
             "normal reset 0 0 1",
-            "face set true true 0.5",
-            "color set 0 1 0 0.25",
+            "face set true true 0.501960813999176",
+            "color set 0 1 0 0.250980406999588",
             "corner set true true true",
             "moved 1 0 -1 0 1",
             "quad 4 true true true true",
@@ -167,6 +168,7 @@ fn triangle_attributes_topology_and_stable_ids() {
             "removed face invalid false true",
             "unused true 3 2",
             "stable true true 3 2",
+            "quad id gone false Invalid id",
             "triangulated 4 5 3 3",
             "attrs kept true",
             "quadify 4 4 4",
@@ -201,13 +203,14 @@ fn queries_measure_local_geometry() {
         local face2, point2, bary2, a2, b2 = m:FindClosestPointOnSurface(Vector3.new(3, 0.2, 6))
         print("closest outside", face2 == f, point2.X, point2.Y, point2.Z, bary2.Y > 0.99, b2 == v1)
 
-        local hitFace, hitPoint, hitBary, h1, h2, h3 = m:RaycastLocal(Vector3.new(0.2, 0.2, 1), Vector3.new(0, 0, -1))
+        local hitFace, hitPoint, hitBary, h1, h2, h3 = m:RaycastLocal(Vector3.new(0.2, 0.2, 1), Vector3.new(0, 0, -2))
         print("ray hit", hitFace == f, near(hitPoint.X, 0.2), hitPoint.Z, near(hitBary.X + hitBary.Y + hitBary.Z, 1))
         print("ray bary", near(hitPoint.X, m:GetPosition(h1).X * hitBary.X + m:GetPosition(h2).X * hitBary.Y + m:GetPosition(h3).X * hitBary.Z))
-        local backFace, backPoint = m:RaycastLocal(Vector3.new(0.2, 0.2, -1), Vector3.new(0, 0, 1))
+        local backFace, backPoint = m:RaycastLocal(Vector3.new(0.2, 0.2, -1), Vector3.new(0, 0, 2))
         print("ray back", backFace == f, backPoint.Z == 0)
-        print("ray miss", m:RaycastLocal(Vector3.new(3, 3, 1), Vector3.new(0, 0, -1)) == nil)
+        print("ray miss", m:RaycastLocal(Vector3.new(3, 3, 1), Vector3.new(0, 0, -2)) == nil)
         print("ray parallel", m:RaycastLocal(Vector3.new(0, 0, 1), Vector3.new(1, 0, 0)) == nil)
+        print("ray short", m:RaycastLocal(Vector3.new(0.2, 0.2, 1), Vector3.new(0, 0, -0.5)) == nil, m:RaycastLocal(Vector3.new(0.2, 0.2, 1), Vector3.new(0, 0, -1)) == nil)
         print("ray zero", m:RaycastLocal(Vector3.new(0.2, 0.2, 1), Vector3.new(0, 0, 0)) == nil)
 
         -- A quad's query results name 3 of its 4 corners and weights summing to 1.
@@ -217,7 +220,7 @@ fn queries_measure_local_geometry() {
         local p2 = w:AddVertex(Vector3.new(0, 2, 0))
         local p3 = w:AddVertex(Vector3.new(2, 2, 0))
         local q = w:AddFace(p0, p1, p3, p2)
-        local qf, qp, qb, q1, q2, q3 = w:RaycastLocal(Vector3.new(0.5, 0.25, 2), Vector3.new(0, 0, -1))
+        local qf, qp, qb, q1, q2, q3 = w:RaycastLocal(Vector3.new(0.5, 0.25, 2), Vector3.new(0, 0, -4))
         local set = {[q1] = true, [q2] = true, [q3] = true}
         print("quad ray", qf == q, qp.Z, near(qb.X + qb.Y + qb.Z, 1), (set[p0] and 1 or 0) + (set[p1] and 1 or 0) + (set[p3] and 1 or 0) + (set[p2] and 1 or 0))
         local cf, cp, cb, c1, c2, c3 = w:FindClosestPointOnSurface(Vector3.new(0.5, 0.25, 1))
@@ -267,12 +270,13 @@ fn queries_measure_local_geometry() {
             "ray back true true",
             "ray miss true",
             "ray parallel true",
+            "ray short true true",
             "ray zero true",
             "quad ray true 0 true 3",
             "quad closest true true true true true",
             "adjacent faces 1 true true",
             "adjacent vertices 5 2",
-            "adjacent invalid false Invalid vertex ID 9999",
+            "adjacent invalid false Unexpected EditableMesh id type. Expected Vertex id, received value that doesn't appear to be an id",
             "merged 3 true true 4",
             "merged faces true true 1",
             "merge invalid false mergeTolerance must be a finite number of 0 or more",
@@ -370,33 +374,34 @@ fn batch_methods_read_write_create_and_remove() {
         local badOk = pcall(function() m:BatchRemove({f2, 9999}) end)
         print("remove atomic", badOk, #m:GetFaces(), m:GetFaces()[1] == f2)
         print("remove after", pcall(function() return m:BatchRemove({f}) end))
+        print("remove bad type", pcall(function() return m:BatchRemove("bad") end))
         "#,
         &[
-            "batch add 3 1 1 2 0.5 0.75",
+            "batch add 3 1 1 2 0.5 0.7529411911964417",
             "get positions 3 true 1",
-            "get attrs 2 true 0.25 true 0.5 0.75",
-            "get empty 0 true",
+            "get attrs 2 true 0.25 true 0.501960813999176 0.7529411911964417",
+            "get empty 0 false",
             "get mixed false IDs of different attribute types cannot be mixed",
             "get face id false ID 8589934593 is not a vertex, normal, UV or color",
             "get bad id false Invalid mesh ID 9999",
             "add bad normal false Unable to cast double to Vector3",
-            "add bad face false Invalid vertex ID 9999",
+            "add bad face false Unexpected EditableMesh id type. Expected Vertex id, received value that doesn't appear to be an id",
             "add bad color false Argument 3 missing or nil",
             "partial set false 5 1",
             "set normal 1",
             "reset normal 0 0 1",
             "set values true 1",
-            "set alpha 0.25",
+            "set alpha 0.250980406999588",
             "set mismatch false ids and values must have the same length",
             "set nil nonnormal false values can only be nil to reset normal IDs",
             "set face normals true true",
             "face attrs true true",
             "face uv/color 3 3",
             "face attr errors false MeshAttribute.Face is not supported by BatchGetFaceAttributes",
-            "face attr bad face false Invalid face ID 9999",
+            "face attr bad face false Invalid id",
             "set face wrong len false Face 8589934593 has 3 corners, got 2 attribute IDs",
             "set face mixed false Cannot mix normal and UV IDs in one batch",
-            "set face missing false Invalid face ID 9999",
+            "set face missing false Invalid id",
             "set face vertices true true",
             "vertex attrs true true",
             "vertex attr errors false MeshAttribute.Vertex is not supported by BatchGetVertexAttributes",
@@ -408,7 +413,8 @@ fn batch_methods_read_write_create_and_remove() {
             "set vfa not corner false true",
             "remove dup true 1 true",
             "remove atomic false 1 true",
-            "remove after false Invalid face ID 8589934593",
+            "remove after false Invalid id",
+            "remove bad type false BatchRemove: faceIds must be an array",
         ],
     );
 }
@@ -418,10 +424,10 @@ fn bones_skinning_and_facs_poses() {
     expect_mesh(
         r#"
         local m = workspace.Mesh
-        local root = m:AddBone({Name = "Root", CFrame = CFrame.new(1, 2, 3)})
+        local root = m:AddBone({Name = "Root", CFrame = CFrame.new(1, 2, 3), Virtual = false})
         local jaw = m:AddBone({Name = "Jaw", ParentId = root, CFrame = CFrame.new(0, 1, 0), Virtual = true})
-        local brow = m:AddBone({Name = "Brow", Virtual = true})
-        print("bones", #m:GetBones(), m:GetBones()[1] == root, m:GetBoneByName("Jaw") == jaw)
+        local brow = m:AddBone({Name = "Brow", CFrame = CFrame.new(), Virtual = true})
+        print("bones", #m:GetBones(), m:GetBones()[1] ~= root, m:GetBoneByName("Jaw") == jaw)
         local cf = m:GetBoneCFrame(root)
         print("bone props", cf.Position.X, cf.Position.Y, cf.Position.Z, m:GetBoneName(jaw), m:GetBoneIsVirtual(jaw), m:GetBoneIsVirtual(root))
         print("parent", m:GetBoneParent(jaw) == root, m:GetBoneParent(root) == 0, m:GetBoneParent(brow) == 0)
@@ -433,16 +439,18 @@ fn bones_skinning_and_facs_poses() {
         m:SetBoneIsVirtual(brow, true)
         m:SetBoneParent(brow, jaw)
         print("reparent", m:GetBoneParent(brow) == jaw)
-        print("dup name", pcall(function() return m:AddBone({Name = "Root"}) end))
+        print("dup name", pcall(function() return m:AddBone({Name = "Root", CFrame = CFrame.new(), Virtual = false}) end))
         print("missing name", pcall(function() return m:AddBone({}) end))
-        print("long name", pcall(function() return m:AddBone({Name = string.rep("x", 101)}) end))
-        print("bad parent", pcall(function() return m:AddBone({Name = "Orphan", ParentId = 9999}) end))
+        print("missing cframe", pcall(function() return m:AddBone({Name = "Partial"}) end))
+        print("missing virtual", pcall(function() return m:AddBone({Name = "Partial", CFrame = CFrame.new()}) end))
+        print("long name", pcall(function() return m:AddBone({Name = string.rep("x", 101), CFrame = CFrame.new(), Virtual = false}) end))
+        print("bad parent", pcall(function() return m:AddBone({Name = "Orphan", ParentId = 9999, CFrame = CFrame.new(), Virtual = false}) end))
         print("unknown bone", pcall(function() return m:GetBoneName(9999) end))
         print("unknown name", pcall(function() return m:GetBoneByName("Nope") end))
         print("dup rename", pcall(function() return m:SetBoneName(jaw, "Root") end))
         print("self parent", pcall(function() return m:SetBoneParent(jaw, jaw) end))
-        local a = m:AddBone({Name = "A", Virtual = true})
-        local b = m:AddBone({Name = "B", Virtual = true})
+        local a = m:AddBone({Name = "A", CFrame = CFrame.new(), Virtual = true})
+        local b = m:AddBone({Name = "B", CFrame = CFrame.new(), Virtual = true})
         m:SetBoneParent(a, b)
         print("cycle", pcall(function() return m:SetBoneParent(b, a) end))
         m:SetBoneParent(brow, 0)
@@ -509,10 +517,12 @@ fn bones_skinning_and_facs_poses() {
             "bone set 4 Eyebrow false",
             "reparent true",
             "dup name false A bone named \"Root\" already exists",
-            "missing name false Unable to cast nil to string",
+            "missing name false Missing bone Name value",
+            "missing cframe false Missing bone CFrame value",
+            "missing virtual false Missing bone Virtual value",
             "long name false Bone names can be at most 100 characters",
-            "bad parent false Invalid bone ID 9999",
-            "unknown bone false Invalid bone ID 9999",
+            "bad parent false Invalid id",
+            "unknown bone false Invalid id",
             "unknown name false No bone named \"Nope\"",
             "dup rename false A bone named \"Root\" already exists",
             "self parent false A bone cannot be its own parent",
@@ -521,7 +531,7 @@ fn bones_skinning_and_facs_poses() {
             "skin bones 2 true 0",
             "skin weights 0.75294119 0.25098041",
             "skin errors false false false false false",
-            "facs nonvirtual false Bone b1 is not virtual; FACS poses only accept virtual bones",
+            "facs nonvirtual false Only virtual bones can be used in Facs Poses, unable to use bone \"Root\", id 25769803777",
             "facs set 1 true 2",
             "facs poses 1 true JawDrop",
             "facs bone pose 2 true true 1",
@@ -535,7 +545,7 @@ fn bones_skinning_and_facs_poses() {
             "skin cleanup 1 true 0.25098041",
             "pose cleanup 1 true 1",
             "corrective cleanup 1",
-            "remove bad bone false Invalid bone ID 9999",
+            "remove bad bone false Invalid id",
             "removed name lookup false No bone named \"Jaw\"",
         ],
     );
@@ -588,7 +598,7 @@ fn fixed_size_allows_values_and_refuses_topology() {
             (pcall(function() return m:AddNormal() end)),
             (pcall(function() return m:AddUV(Vector2.zero) end)),
             (pcall(function() return m:AddColor(Color3.new(), 1) end)),
-            (pcall(function() return m:AddBone({Name = "Other"}) end)),
+            (pcall(function() return m:AddBone({Name = "Other", CFrame = CFrame.new(), Virtual = false}) end)),
             (pcall(function() return m:BatchAdd(Enum.MeshAttribute.Vertex, {Vector3.new()}) end)))
         print("remove denied",
             (pcall(function() return m:RemoveFace(f) end)),
@@ -606,7 +616,7 @@ fn fixed_size_allows_values_and_refuses_topology() {
         [
             "fixed true",
             "write fixed false The current thread cannot write 'FixedSize' (lacking capability RobloxEngine)",
-            "values ok 5 1 0.10000000149011612 0.5 true",
+            "values ok 5 1 0.10000000149011612 0.501960813999176 true",
             "topology denied false false false false false false false false",
             "remove denied false false false false false false false",
             "still intact 4 2 1",
@@ -786,7 +796,7 @@ fn clear_destroy_isolate_and_clean_up() {
         local oldOk = pcall(function() return m:GetPosition(v) end)
         print("clear", #m:GetVertices(), #m:GetFaces(), #m:GetColors(), oldOk)
         local nv = m:AddVertex(Vector3.new(1, 1, 1))
-        print("ids not reused", nv > v, #s:GetVertices())
+        print("first id repeats", nv == v, #s:GetVertices())
         s:Destroy()
         local deadOk = pcall(function() return s:GetVertices() end)
         print("destroy", workspace:FindFirstChild("Spare") == nil, deadOk)
@@ -803,8 +813,8 @@ fn clear_destroy_isolate_and_clean_up() {
             "isolated 1 3 0 1",
             "separate edits 9 4",
             "clear 0 0 0 false",
-            "ids not reused true 3",
-            "destroy true false",
+            "first id repeats true 3",
+            "destroy true true",
             "mesh alive 1 0",
         ]
     );
@@ -845,7 +855,7 @@ fn clear_releases_every_element_kind_and_keeps_fixed_size() {
     assert!(m.get_vertices().is_empty());
     assert!(m.get_faces().is_empty());
     let fresh = m.add_vertex(glam::Vec3::ZERO).unwrap();
-    assert!(fresh > c, "cleared IDs are never reused");
+    assert!(fresh == a, "serials start over after a clear");
     let mut fixed = m.into_fixed_size();
     assert!(fixed.fixed_size());
     assert!(fixed.clear().is_err());

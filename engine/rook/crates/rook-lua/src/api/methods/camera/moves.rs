@@ -8,7 +8,7 @@ use rook_dom::InstanceId;
 use rook_types::{CFrame, Value};
 
 use super::{RawMethod, mutate};
-use crate::runtime::ctx::args::{Args, type_name};
+use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
@@ -116,7 +116,7 @@ fn int(a: &Args, i: usize) -> ApiResult<i64> {
         mlua::Value::Nil => Err(a.missing(i)),
         v => crate::runtime::ctx::args::number_of(v)
             .map(|n| n.round() as i64)
-            .ok_or_else(|| ScriptError(format!("Unable to cast {} to int", type_name(v)))),
+            .ok_or_else(|| a.cast_error(i, "int")),
     }
 }
 

@@ -81,24 +81,15 @@ fn bind(
         )));
     }
     let priority = int_arg(a, 2, 2000)?;
-    if parallel {
-        let from_actor = crate::api::scripts::calling_script(lua).is_some_and(|script| {
-            with_world(lua, |w| {
-                w.dom
-                    .ancestors(script)
-                    .any(|ancestor| w.dom.class_name(ancestor) == "Actor")
-            })
-        });
-        if !from_actor {
-            let method = if animation {
-                "BindToAnimationParallel"
-            } else {
-                "BindToSimulationParallel"
-            };
-            return Err(ScriptError(format!(
-                "{method} can only be called from a script that is a descendant of an Actor"
-            )));
-        }
+    if parallel && !crate::api::signal::from_actor(lua) {
+        let method = if animation {
+            "BindToAnimationParallel"
+        } else {
+            "BindToSimulationParallel"
+        };
+        return Err(ScriptError(format!(
+            "{method} can only be called from a script that is a descendant of an Actor"
+        )));
     }
     let connection = with_world(lua, |w| {
         let connection = w.signals.connect(

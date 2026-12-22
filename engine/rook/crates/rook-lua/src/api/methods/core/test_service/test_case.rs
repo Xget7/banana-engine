@@ -1,8 +1,9 @@
 //! `TestCase:Assert`, `AssertLegacy`, `RequireLegacy`, `Message` and `EndTest`.
 //!
-//! The pinned reflection declares all five at Security None, so game scripts
-//! reach them. Local Creator Hub documents none of them. Their behavior here
-//! is Inference from the sibling assertions:
+//! The pinned dump puts all five behind the `InternalTest` capability, so game
+//! scripts are refused and only compiled Roblox code reaches them. Local
+//! Creator Hub documents none of them. Their behavior here is Inference from
+//! the sibling assertions:
 //! `Assert` is the bool form of `Check` (it records a `TestFailure` and keeps
 //! going), while `AssertLegacy` and `RequireLegacy` are the older reporting
 //! path: they fire `TestService.ServerCollectConditionalResult`, count an
@@ -72,13 +73,6 @@ fn origin(lua: &Lua, a: &Args, source_index: usize) -> ApiResult<Origin> {
     })
 }
 
-fn bool_arg(a: &Args, i: usize) -> ApiResult<bool> {
-    match a.get(i) {
-        LuaValue::Nil => Err(a.missing(i)),
-        _ => a.bool_or(i, false),
-    }
-}
-
 /// The running test this instance belongs to, if any.
 fn current_test(lua: &Lua, this: InstanceId) -> ApiResult<bool> {
     let handle = state(lua)?;
@@ -92,7 +86,7 @@ fn current_test(lua: &Lua, this: InstanceId) -> ApiResult<bool> {
 }
 
 fn assert_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let condition = bool_arg(a, 0)?;
+    let condition = a.required_bool(0)?;
     let message = a
         .opt_string(1)?
         .filter(|m| !m.is_empty())
@@ -140,7 +134,7 @@ fn assert_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn assert_legacy(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let condition = bool_arg(a, 0)?;
+    let condition = a.required_bool(0)?;
     let message = a.opt_string(1)?.unwrap_or_default();
     let origin = origin(lua, a, 2)?;
     if !current_test(lua, this)? {
@@ -161,7 +155,7 @@ fn assert_legacy(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn require_legacy(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let condition = bool_arg(a, 0)?;
+    let condition = a.required_bool(0)?;
     let message = a.opt_string(1)?.unwrap_or_default();
     let origin = origin(lua, a, 2)?;
     if !current_test(lua, this)? {
@@ -254,11 +248,18 @@ mod tests {
 
     use crate::Runtime;
     use crate::runtime::scheduler::{Clock, Queue};
-    use crate::runtime::world::MessageType;
+    use crate::runtime::world::{Compiled, MessageType};
 
     fn run(source: &str, frames: usize) -> Vec<String> {
         let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-        rt.run_source("Workspace.Script", source, None).unwrap();
+        let script = rt.world_mut().dom.create_by_name("Script").unwrap();
+        let code = mlua::chunk::Compiler::new().compile(source).unwrap();
+        let core = Compiled {
+            code: code.into(),
+            core: true,
+        };
+        rt.world_mut().bytecode.insert(script, core);
+        assert!(rt.run_script(script));
         for _ in 0..frames {
             rt.world_mut().scheduler.begin_frame();
             rt.resume_due(Queue::Task);
@@ -308,14 +309,14 @@ mod tests {
                 "function function",
                 "true true",
                 "Assert false Argument 1 missing or nil",
-                "Assert false Unable to cast double to bool",
-                "Assert false invalid argument #2 to 'Assert' (string expected, got table)",
+                "Assert true nil",
+                "Assert true nil",
                 "Assert false Unable to cast value to Object",
                 "Assert false Unable to cast Array to int",
                 "AssertLegacy false Argument 1 missing or nil",
-                "AssertLegacy false Unable to cast double to bool",
+                "AssertLegacy true nil",
                 "1 passed, 0 failed, 0 skipped (1 total) in Xms",
-                "Pass 1 0 true",
+                "Pass 3 0 true",
             ]
         );
     }

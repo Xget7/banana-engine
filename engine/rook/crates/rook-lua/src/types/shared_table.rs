@@ -11,7 +11,9 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::hash::{BuildHasher, RandomState};
 use std::rc::Rc;
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 
 use mlua::{
@@ -106,6 +108,11 @@ impl LSharedTable {
             version: 0,
             id: next_id(),
         })))
+    }
+
+    fn printed_id(&self) -> u64 {
+        static KEY: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+        KEY.hash_one(self.0.borrow().id)
     }
 
     pub(crate) fn push(&self, lua: &Lua) -> mlua::Result<AnyUserData> {
@@ -391,7 +398,9 @@ impl UserData for LSharedTable {
         m.add_meta_method(MetaMethod::Eq, |_, t, other: UserDataRef<Self>| {
             Ok(Rc::ptr_eq(&t.0, &other.0))
         });
-        m.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("SharedTable"));
+        m.add_meta_method(MetaMethod::ToString, |_, t, ()| {
+            Ok(format!("SharedTable: 0x{:016x}", t.printed_id()))
+        });
         m.add_meta_method(MetaMethod::Index, |lua, t, key: LuaValue| {
             let key = key_of(&key)?;
             let value = t.0.borrow().entries.get(&key).cloned();

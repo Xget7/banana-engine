@@ -5,7 +5,7 @@ use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::Value;
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::{ApiResult, Args, Outcome, ScriptError, appearance, mutate, wearing, with_world};
+use super::{ApiResult, Args, Outcome, ScriptError, appearance, mutate, with_world};
 use crate::types::enums::{item_name, named_item};
 
 /// The same six groups as BodyColors. The first name is R6's, the
@@ -27,8 +27,13 @@ fn same_parent(dom: &Dom, h: InstanceId, part: InstanceId) -> bool {
     dom.parent(h).is_some() && dom.parent(h) == dom.parent(part)
 }
 
+fn queried_part(a: &Args, method: &str) -> ApiResult<InstanceId> {
+    a.object(0)?
+        .ok_or_else(|| ScriptError(format!("{method} must be passed a non-nil part.")))
+}
+
 pub(super) fn limb(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let part = a.instance(0)?;
+    let part = queried_part(a, "GetLimb")?;
     let name = with_world(lua, |w| {
         let dom = &w.dom;
         same_parent(dom, h, part).then(|| limb_name(dom, part))
@@ -42,7 +47,7 @@ pub(super) fn limb(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 pub(super) fn body_part(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let part = a.instance(0)?;
+    let part = queried_part(a, "GetBodyPartR15")?;
     let name = with_world(lua, |w| {
         let dom = &w.dom;
         same_parent(dom, h, part).then(|| {
@@ -82,10 +87,12 @@ pub(super) fn body_part(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome
 pub(super) fn replace(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let item =
         item_name(lua, a.get(0), "BodyPartR15").ok_or_else(|| a.cast_error(0, "BodyPartR15"))?;
-    let replacement = a.instance(1)?;
-    if !with_world(lua, |w| w.dom.is_a(replacement, "BasePart")) {
-        return Err(a.wrong(1, "BasePart"));
-    }
+    let replacement = a
+        .object(1)?
+        .filter(|&part| with_world(lua, |w| w.dom.is_a(part, "BasePart")))
+        .ok_or_else(|| {
+            ScriptError("ReplaceBodyPartR15 must be passed a non-nil BasePart.".into())
+        })?;
     let name = if item == "RootPart" {
         "HumanoidRootPart"
     } else {
@@ -98,7 +105,6 @@ pub(super) fn replace(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> 
         };
         if item == "Unknown"
             || dom.enum_item_property(h, "RigType") != Some("R15")
-            || dom.name(replacement) != name
             || dom.is_destroyed(replacement)
             || !matches!(dom.check_parent(replacement, Some(model)), Ok(true))
         {
@@ -116,69 +122,90 @@ pub(super) fn replace(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> 
             return Ok(false);
         }
         let primary = dom.ref_property(model, "PrimaryPart") == Some(old);
-        wearing::replace_part(dom, model, old, replacement)?;
+        if let Some(collides) = dom.bool_property(old, "CanCollide") {
+            dom.set_property_by_name(replacement, "CanCollide", Value::Bool(collides))?;
+        }
+        dom.set_parent(replacement, Some(model))?;
         if primary {
             dom.set_property_by_name(model, "PrimaryPart", Value::Ref(Some(replacement.to_ref())))?;
         }
-        wearing::rejoin(dom, model)?;
+        dom.destroy(old)?;
+        if has_rig_attachment(dom, replacement)
+            && let Some(root) = super::humanoid_root(dom, h)
+        {
+            appearance::fit_replacement(dom, model, replacement)?;
+            assemble(dom, model, h, root)?;
+        }
         Ok(true)
     })?;
     Outcome::ret(lua, replaced)
 }
 
-/// Visit each connected part once. Duplicate names cannot introduce
-/// cycles, and detached islands don't become part of this rig.
 pub(super) fn build_rig(lua: &Lua, h: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let (model, root) = with_world(lua, |w| {
         w.dom.parent(h).zip(super::humanoid_root(&w.dom, h))
     })
     .ok_or_else(|| ScriptError("Humanoid has no HumanoidRootPart.".into()))?;
-    mutate(lua, |w| {
-        let dom = &mut w.dom;
-        appearance::prepare_rig(dom, model, h)?;
-        let mut pairs: FxHashMap<String, Vec<(InstanceId, InstanceId)>> = FxHashMap::default();
-        for part in dom
-            .descendants(model)
-            .into_iter()
-            .filter(|&p| dom.is_a(p, "BasePart"))
-        {
-            for &a in dom.children(part) {
-                if dom.is_a(a, "Attachment")
-                    && let Some(name) = dom.name(a).strip_suffix("RigAttachment")
-                {
-                    pairs.entry(name.to_owned()).or_default().push((part, a));
-                }
-            }
-        }
-        let mut visited = FxHashSet::default();
-        visited.insert(root);
-        let mut work = vec![root];
-        while let Some(part) = work.pop() {
-            for a in dom.children(part).to_vec() {
-                if !dom.is_a(a, "Attachment") {
-                    continue;
-                }
-                let Some(name) = dom.name(a).strip_suffix("RigAttachment") else {
-                    continue;
-                };
-                let Some((&(other, b), name)) =
-                    pairs.get_key_value(name).and_then(|(name, matches)| {
-                        matches
-                            .iter()
-                            .find(|(p, _)| !visited.contains(p))
-                            .map(|pair| (pair, name))
-                    })
-                else {
-                    continue;
-                };
-                connect(dom, name, part, a, other, b)?;
-                visited.insert(other);
-                work.push(other);
-            }
-        }
-        appearance::refit(dom, model)
-    })?;
+    mutate(lua, |w| assemble(&mut w.dom, model, h, root))?;
     Outcome::ret(lua, ())
+}
+
+fn has_rig_attachment(dom: &Dom, part: InstanceId) -> bool {
+    dom.children(part)
+        .iter()
+        .any(|&a| dom.is_a(a, "Attachment") && dom.name(a).ends_with("RigAttachment"))
+}
+
+/// Visit each connected part once. Duplicate names cannot introduce
+/// cycles, and detached islands don't become part of this rig.
+fn assemble(
+    dom: &mut Dom,
+    model: InstanceId,
+    h: InstanceId,
+    root: InstanceId,
+) -> Result<(), DomError> {
+    appearance::prepare_rig(dom, model, h)?;
+    let mut pairs: FxHashMap<String, Vec<(InstanceId, InstanceId)>> = FxHashMap::default();
+    for part in dom
+        .descendants(model)
+        .into_iter()
+        .filter(|&p| dom.is_a(p, "BasePart"))
+    {
+        for &a in dom.children(part) {
+            if dom.is_a(a, "Attachment")
+                && let Some(name) = dom.name(a).strip_suffix("RigAttachment")
+            {
+                pairs.entry(name.to_owned()).or_default().push((part, a));
+            }
+        }
+    }
+    let mut visited = FxHashSet::default();
+    visited.insert(root);
+    let mut work = vec![root];
+    while let Some(part) = work.pop() {
+        for a in dom.children(part).to_vec() {
+            if !dom.is_a(a, "Attachment") {
+                continue;
+            }
+            let Some(name) = dom.name(a).strip_suffix("RigAttachment") else {
+                continue;
+            };
+            let Some((&(other, b), name)) =
+                pairs.get_key_value(name).and_then(|(name, matches)| {
+                    matches
+                        .iter()
+                        .find(|(p, _)| !visited.contains(p))
+                        .map(|pair| (pair, name))
+                })
+            else {
+                continue;
+            };
+            connect(dom, name, part, a, other, b)?;
+            visited.insert(other);
+            work.push(other);
+        }
+    }
+    appearance::refit(dom, model)
 }
 
 fn connect(

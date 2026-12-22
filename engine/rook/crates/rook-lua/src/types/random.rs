@@ -3,7 +3,8 @@
 
 use mlua::{Lua, MetaMethod, UserData, UserDataFields, UserDataMethods, Value as LuaValue, Vector};
 
-use crate::runtime::ctx::args::type_name;
+use crate::runtime::ctx::args::{number_of, type_name};
+use crate::runtime::ctx::errors::luau_argument_error;
 
 const MULTIPLIER: u64 = 6_364_136_223_846_793_005;
 const INCREMENT: u64 = 105;
@@ -108,8 +109,14 @@ impl UserData for LRandom {
         m.add_method_mut("NextNumber", |_, t, (a, b): (Option<f64>, Option<f64>)| {
             Ok(t.next_between(a.unwrap_or(0.0), b.unwrap_or(1.0)))
         });
-        m.add_method_mut("NextInteger", |_, t, (a, b): (f64, f64)| {
-            Ok(t.next_integer(a, b))
+        m.add_method_mut("NextInteger", |lua, t, args: mlua::MultiValue| {
+            let bound = |i: usize| {
+                args.get(i).and_then(number_of).ok_or_else(|| {
+                    let message = luau_argument_error(lua, i + 2, "number", args.get(i));
+                    crate::types::err(message.0)
+                })
+            };
+            Ok(t.next_integer(bound(0)?, bound(1)?))
         });
         m.add_method_mut("NextUnitVector", |_, t, ()| Ok(t.next_unit_vector()));
         m.add_method_mut("Shuffle", |_, t, table: mlua::Table| t.shuffle(&table));

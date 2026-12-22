@@ -109,11 +109,11 @@ fn model_persistent_players_round_trip_and_client_visibility() {
         print("removed", names())
         m:RemovePersistentPlayer(Bob)
         print("removed again", names())
-        m:AddPersistentPlayer()
-        m:AddPersistentPlayer(workspace)
-        m:RemovePersistentPlayer()
-        m:RemovePersistentPlayer(workspace)
-        print("ignored", names())
+        print("add missing", pcall(function() m:AddPersistentPlayer() end))
+        print("add workspace", pcall(function() m:AddPersistentPlayer(workspace) end))
+        print("remove missing", pcall(function() m:RemovePersistentPlayer() end))
+        print("remove workspace", pcall(function() m:RemovePersistentPlayer(workspace) end))
+        print("unchanged", names())
         local ok, err = pcall(function()
             m:AddPersistentPlayer(5)
         end)
@@ -135,7 +135,11 @@ fn model_persistent_players_round_trip_and_client_visibility() {
             "added 2:Bob,Alice",
             "removed 1:Alice",
             "removed again 1:Alice",
-            "ignored 1:Alice",
+            "add missing false PersistentPerPlayer player not specified.",
+            "add workspace false PersistentPerPlayer player not specified.",
+            "remove missing false PersistentPerPlayer player not specified.",
+            "remove workspace false PersistentPerPlayer player not specified.",
+            "unchanged 1:Alice",
             "bad add false Unable to cast value to Object",
             "bad remove false Unable to cast value to Object",
             "both 2:Alice,Bob",
@@ -157,10 +161,12 @@ fn model_persistent_players_round_trip_and_client_visibility() {
             return #out .. ":" .. table.concat(out, ",")
         end
         print("local", Players.LocalPlayer.Name, names())
-        m:RemovePersistentPlayer(Players.LocalPlayer)
-        print("removed local", names())
-        m:AddPersistentPlayer(Players.LocalPlayer)
-        print("added local", names())
+        print("remove", pcall(function() m:RemovePersistentPlayer(Players.LocalPlayer) end))
+        print("add", pcall(function() m:AddPersistentPlayer(Players.LocalPlayer) end))
+        print("add missing", pcall(function() m:AddPersistentPlayer() end))
+        print("add number", pcall(function() m:AddPersistentPlayer(5) end))
+        print("remove workspace", pcall(function() m:RemovePersistentPlayer(workspace) end))
+        print("unchanged", names())
         "#,
         Some(local_script),
     )
@@ -169,8 +175,12 @@ fn model_persistent_players_round_trip_and_client_visibility() {
         script_lines(&rt),
         [
             "local Alice 1:Alice",
-            "removed local 0:",
-            "added local 1:Alice"
+            "remove false PersistentPerPlayer API can only be called from the Server.",
+            "add false PersistentPerPlayer API can only be called from the Server.",
+            "add missing false PersistentPerPlayer player not specified.",
+            "add number false Unable to cast value to Object",
+            "remove workspace false PersistentPerPlayer player not specified.",
+            "unchanged 1:Alice",
         ]
     );
 
@@ -229,4 +239,37 @@ fn model_persistent_players_are_per_runtime_and_drop_with_player() {
     )
     .unwrap();
     assert_eq!(script_lines(&rt), ["after player gone 0"]);
+}
+
+#[test]
+fn model_outside_the_data_model_keeps_no_persistent_players() {
+    let mut dom = Dom::new();
+    let players = dom.get_service("Players").unwrap();
+    player(&mut dom, players, "Alice");
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local alice = game:GetService("Players"):FindFirstChild("Alice")
+        local m = Instance.new("Model")
+        print("add", pcall(function() m:AddPersistentPlayer(alice) end))
+        print(#m:GetPersistentPlayers())
+        print("remove", pcall(function() m:RemovePersistentPlayer(alice) end))
+        print("missing", pcall(function() m:AddPersistentPlayer() end))
+        m.Parent = workspace
+        print("parented", #m:GetPersistentPlayers())
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        script_lines(&rt),
+        [
+            "add true",
+            "0",
+            "remove true",
+            "missing false PersistentPerPlayer player not specified.",
+            "parented 0",
+        ]
+    );
 }

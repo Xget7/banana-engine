@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::assembly::{self};
-use rook_physics::joints;
+use rook_physics::{geometry, joints};
 use rook_reflection::PropertyId;
 use rook_types::{CFrame, Value, Vector3};
 
@@ -45,12 +45,36 @@ pub(crate) fn part_ids() -> &'static PartIds {
     &IDS
 }
 
+pub(super) fn derived(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    use rook_physics::contacts::materials;
+    let dom = &w.dom;
+    Some(match name {
+        "ExtentsCFrame" => Value::CFrame(cframe(w, id)),
+        "ExtentsSize" => Value::Vector3(Vector3(dom.vector3_property(id, "Size")?)),
+        "Mass" => Value::Float32(w.physics.part_mass(dom, id)),
+        "CenterOfMass" => Value::Vector3(Vector3(w.physics.local_center_of_mass(dom, id))),
+        "CurrentPhysicalProperties" => {
+            Value::PhysicalProperties(materials::of_part(dom, id).into())
+        }
+        "SpecificGravity" => Value::Float32(materials::specific_gravity(
+            dom.enum_property(id, "Material")?,
+        )),
+        "ResizeIncrement" => Value::Int32(geometry::resize_increment(dom, id)),
+        "ResizeableFaces" => Value::Faces(geometry::resizeable_faces(dom, id)),
+        _ => return None,
+    })
+}
+
 /// `CollisionFidelity`: Studio works it out from the saved geometry, and a
 /// value in the file means nothing (observed in Studio 0.746).
 pub(super) fn saved_fidelity(dom: &Dom, id: InstanceId) -> u32 {
     const BOX: u32 = 2;
     if dom.is_a(id, "MeshPart")
-        && matches!(dom.property_id(id, "MeshContent").and_then(|key| dom.property(id, key)), Some(Value::Content(content)) if content.as_object().is_some())
+        && matches!(
+            dom.property_id(id, "MeshContent").and_then(|key| dom.property(id, key)),
+            Some(Value::Content(content)) if content.as_object().is_some()
+                || content.as_uri().is_some_and(|uri| uri.starts_with(rook_dom::OPAQUE_CONTENT_PREFIX))
+        )
         && let Some(fidelity) = dom.enum_property(id, "CollisionFidelity")
     {
         return fidelity;
@@ -70,7 +94,7 @@ pub(crate) fn set_cframe(w: &mut World, id: InstanceId, c: CFrame) -> Result<(),
 pub(super) fn set_cframe_alone(w: &mut World, id: InstanceId, c: CFrame) -> Result<(), DomError> {
     let pid = w.dom.property_id(id, "CFrame").ok_or(DomError::Stale)?;
     w.dom
-        .set_property(id, pid, Value::CFrame(c.written().orthonormalize()))?;
+        .set_property(id, pid, Value::CFrame(c.written().rigid()))?;
     joints::reseat(&mut w.dom, id)
 }
 

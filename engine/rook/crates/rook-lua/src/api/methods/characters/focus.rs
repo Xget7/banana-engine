@@ -44,12 +44,24 @@ impl Focuses {
 }
 
 fn focus_part(lua: &Lua, this: InstanceId, a: &Args, adding: bool) -> ApiResult<Outcome> {
-    let part = a.instance(0)?;
+    let part = a
+        .object_of(lua, 0, "BasePart")?
+        .ok_or_else(|| ScriptError("Invalid replication focus".into()))?;
     with_world(lua, |w| -> Result<(), ScriptError> {
-        if !w.dom.is_a(part, "BasePart") {
-            return Err(ScriptError(
-                "Argument 1 is invalid: expected 'BasePart' instance type".into(),
-            ));
+        let streaming = w
+            .dom
+            .find_service("Workspace")
+            .and_then(|ws| w.dom.bool_property(ws, "StreamingEnabled"))
+            .unwrap_or(false);
+        if !streaming {
+            let method = if adding {
+                "AddReplicationFocus"
+            } else {
+                "RemoveReplicationFocus"
+            };
+            return Err(ScriptError(format!(
+                "Workspace.StreamingEnabled is false, cannot {method}"
+            )));
         }
         if w.is_client {
             return Ok(());
@@ -58,14 +70,6 @@ fn focus_part(lua: &Lua, this: InstanceId, a: &Args, adding: bool) -> ApiResult<
             return Ok(());
         }
         if w.dom.is_destroyed(part) {
-            return Ok(());
-        }
-        let streaming = w
-            .dom
-            .find_service("Workspace")
-            .and_then(|ws| w.dom.bool_property(ws, "StreamingEnabled"))
-            .unwrap_or(false);
-        if !streaming {
             return Ok(());
         }
         if adding {

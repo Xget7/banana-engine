@@ -329,6 +329,17 @@ fn write_pixels_buffer(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     Outcome::ret(lua, ())
 }
 
+fn require_fields(t: &Table, dictionary: &str, fields: &[&str]) -> ApiResult<()> {
+    for field in fields {
+        if raw_key(t, field)?.is_nil() {
+            return Err(ScriptError(format!(
+                "EditableImage::DrawImageProjected Param {dictionary}, is missing {field}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn dict_vec3(t: &Table, dictionary: &str, key: &str) -> ApiResult<glam::Vec3> {
     match raw_key(t, key)? {
         LuaValue::Vector(vec) => Ok(crate::runtime::ctx::convert::from_lua_vector(vec).0),
@@ -336,11 +347,8 @@ fn dict_vec3(t: &Table, dictionary: &str, key: &str) -> ApiResult<glam::Vec3> {
     }
 }
 
-fn dict_number(t: &Table, dictionary: &str, key: &str, default: f32) -> ApiResult<f32> {
+fn dict_number(t: &Table, dictionary: &str, key: &str) -> ApiResult<f32> {
     let value = raw_key(t, key)?;
-    if value.is_nil() {
-        return Ok(default);
-    }
     match number_of(&value) {
         Some(number) if number.is_finite() => Ok(number as f32),
         Some(_) => Err(ScriptError(format!("{dictionary}.{key} must be finite"))),
@@ -348,18 +356,8 @@ fn dict_number(t: &Table, dictionary: &str, key: &str, default: f32) -> ApiResul
     }
 }
 
-fn dict_enum(
-    lua: &Lua,
-    t: &Table,
-    dictionary: &str,
-    key: &str,
-    enum_name: &str,
-    default_item: &str,
-) -> ApiResult<u32> {
+fn dict_enum(lua: &Lua, t: &Table, dictionary: &str, key: &str, enum_name: &str) -> ApiResult<u32> {
     let value = raw_key(t, key)?;
-    if value.is_nil() {
-        return default_enum(enum_name, default_item);
-    }
     let e = rook_reflection::database()
         .enum_by_name(enum_name)
         .ok_or_else(|| ScriptError(format!("Unknown enum {enum_name}")))?;
@@ -444,6 +442,17 @@ fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     let mesh = projection_mesh(lua, projection_mesh_arg(lua, a, 0)?)?;
     let projector = projection_arg(a, 1)?;
     let brush = dict_arg(a, 2)?;
+    require_fields(
+        &brush,
+        "BrushConfig",
+        &[
+            "Decal",
+            "FadeAngle",
+            "AlphaBlendType",
+            "ColorBlendType",
+            "BlendIntensity",
+        ],
+    )?;
     let decal_id = dict_image(lua, &brush, "BrushConfig", "Decal")?;
     let color_combine = dict_enum(
         lua,
@@ -451,7 +460,6 @@ fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
         "BrushConfig",
         "ColorBlendType",
         "ImageCombineType",
-        "AlphaBlend",
     )?;
     let alpha_mode = dict_enum(
         lua,
@@ -459,10 +467,9 @@ fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
         "BrushConfig",
         "AlphaBlendType",
         "ImageAlphaType",
-        "Default",
     )?;
-    let fade_angle_degrees = dict_number(&brush, "BrushConfig", "FadeAngle", 90.0)?;
-    let blend_intensity = dict_number(&brush, "BrushConfig", "BlendIntensity", 1.0)?;
+    let fade_angle_degrees = dict_number(&brush, "BrushConfig", "FadeAngle")?;
+    let blend_intensity = dict_number(&brush, "BrushConfig", "BlendIntensity")?;
     let decal = source_image(lua, decal_id)?;
     let brush = DrawProjectionBrush {
         color_combine,
@@ -481,23 +488,26 @@ fn sample_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     let source_id = image_arg(lua, a, 1)?;
     let projector = projection_arg(a, 2)?;
     let brush = dict_arg(a, 3)?;
+    require_fields(
+        &brush,
+        "SampleImageProjectedBrushConfig",
+        &["AlphaBlendType", "ColorBlendType", "FadeAngle"],
+    )?;
     let color_combine = dict_enum(
         lua,
         &brush,
-        "BrushConfig",
+        "SampleImageProjectedBrushConfig",
         "ColorBlendType",
         "ImageCombineType",
-        "AlphaBlend",
     )?;
     let alpha_mode = dict_enum(
         lua,
         &brush,
-        "BrushConfig",
+        "SampleImageProjectedBrushConfig",
         "AlphaBlendType",
         "ImageAlphaType",
-        "Default",
     )?;
-    let fade_angle_degrees = dict_number(&brush, "BrushConfig", "FadeAngle", 180.0)?;
+    let fade_angle_degrees = dict_number(&brush, "SampleImageProjectedBrushConfig", "FadeAngle")?;
     let source = source_image(lua, source_id)?;
     let brush = SampleProjectionBrush {
         color_combine,

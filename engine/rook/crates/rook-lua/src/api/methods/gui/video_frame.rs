@@ -38,11 +38,13 @@ fn set_playing(
         return Outcome::ret(lua, ());
     }
     let id = with_world(lua, |w| video_id(w, this));
-    fire(
-        lua,
-        &SignalKey::event(this, event),
-        &[LuaValue::String(lua.create_string(&id)?)],
-    );
+    if !id.is_empty() {
+        fire(
+            lua,
+            &SignalKey::event(this, event),
+            &[LuaValue::String(lua.create_string(&id)?)],
+        );
+    }
     mutate(lua, |w| {
         w.dom
             .set_property_by_name(this, "Playing", Value::Bool(value))
@@ -167,6 +169,31 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_with_no_video_toggles_playing_and_fires_nothing() {
+        let rt = runtime();
+        let out = run(
+            &rt,
+            r#"
+            local f = Instance.new("VideoFrame")
+            local played, paused = 0, 0
+            f.Played:Connect(function() played += 1 end)
+            f.Paused:Connect(function() paused += 1 end)
+            f:Play()
+            print(f.Playing, played, paused)
+            f:Pause()
+            print(f.Playing, played, paused)
+            f.Video = "rbxassetid://123"
+            f:Play()
+            print(f.Playing, played, paused)
+            f.Video = ""
+            f:Pause()
+            print(f.Playing, played, paused)
+            "#,
+        );
+        assert_eq!(out, ["true 0 0", "false 0 0", "true 1 0", "false 1 0"]);
+    }
+
+    #[test]
     fn frames_and_their_events_are_isolated() {
         let rt = runtime();
         let out = run(
@@ -174,6 +201,8 @@ mod tests {
             r#"
             local a = Instance.new("VideoFrame")
             local b = Instance.new("VideoFrame")
+            a.Video = "rbxassetid://1"
+            b.Video = "rbxassetid://2"
             local events = {}
             a.Played:Connect(function() table.insert(events, "a") end)
             b.Played:Connect(function() table.insert(events, "b") end)

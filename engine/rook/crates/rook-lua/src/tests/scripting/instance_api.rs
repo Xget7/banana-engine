@@ -67,8 +67,12 @@ fn query_descendants_matches_filters_combinators_and_pseudos() {
         check("descendant", names(root:QueryDescendants("Model#M >> Part")), "Dup,Dup,Deep")
         check("leading-child", names(root:QueryDescendants("> Model")), "M")
         check("leading-desc", names(root:QueryDescendants(">> Frame")), "Hud")
-        check("list-dedup", names(root:QueryDescendants("Part#Dup, #Dup")), "Dup,Dup")
-        check("list-order", names(root:QueryDescendants("TextLabel, Frame")), "Hud,Title")
+        local overlap = root:QueryDescendants("Part#Dup, #Dup")
+        assert(#overlap == 4 and overlap[1] == a and overlap[2] == b)
+        assert(overlap[3] == a and overlap[4] == b)
+        check("list-repeat", names(root:QueryDescendants("#Deep, #Deep")), "Deep,Deep")
+        check("list-nested", names(root:QueryDescendants("Part:not(#Dup, #Dup)")), "Deep")
+        check("list-order", names(root:QueryDescendants("TextLabel, Frame")), "Title,Hud")
         -- The first combinator is an implicit >> below the receiver.
         check("scope", names(root:QueryDescendants("Folder >> Model >> Part")), "")
         check("multi-desc", names(root:QueryDescendants("Model >> Model >> Part")), "Deep")
@@ -102,7 +106,7 @@ fn query_descendants_matches_filters_combinators_and_pseudos() {
         print(
             "invalid",
             invalid(""),
-            invalid("["),
+            invalid("[$"),
             invalid("Part >"),
             invalid("Part:bogus"),
             invalid(":not("),
@@ -110,6 +114,10 @@ fn query_descendants_matches_filters_combinators_and_pseudos() {
             invalid(":in-radius(-1, Part)"),
             invalid("Part[CanCollide = ]")
         )
+
+        for _, selector in { "Part[", "[", "Part[]", "Part[ = 1]" } do
+            print("bracket", selector, pcall(root.QueryDescendants, root, selector))
+        end
 
         local restricted = Instance.new("Folder", workspace)
         Instance.new("Part", restricted).Name = "Probe"
@@ -152,8 +160,9 @@ fn query_descendants_matches_filters_combinators_and_pseudos() {
             "descendant true Dup,Dup,Deep",
             "leading-child true M",
             "leading-desc true Hud",
-            "list-dedup true Dup,Dup",
-            "list-order true Hud,Title",
+            "list-repeat true Deep,Deep",
+            "list-nested true Deep",
+            "list-order true Title,Hud",
             "scope true ",
             "multi-desc true Deep",
             "nested true Deep",
@@ -163,6 +172,10 @@ fn query_descendants_matches_filters_combinators_and_pseudos() {
             "has-not true Hud",
             "radius true P1,P2",
             "invalid true true true true true true true true",
+            "bracket Part[ false Expected identifier for a property name",
+            "bracket [ false Expected identifier for a property name",
+            "bracket Part[] false Expected identifier for a property name",
+            "bracket Part[ = 1] false Expected identifier for a property name",
             "restricted 0 0",
             "repeat 3 3 true true true",
             "changed true Dup",
@@ -234,7 +247,7 @@ fn property_modification_tracks_writes_styles_and_resets() {
             "reset-style-later false 60",
             "inherited false true",
             "inherited-set true false",
-            "invalid false NotAProperty is not a valid property name.",
+            "invalid false Invalid argument to IsPropertyModified(): Class TextLabel has no property named `NotAProperty`",
             "denied false true",
             "collision function",
         ],
@@ -314,7 +327,7 @@ fn get_styled_reads_defaults_overrides_pseudos_and_errors() {
             "pseudo true true",
             "pseudo-removed true",
             "invalid true true true true true",
-            "message false NotAProperty is not a valid property name.",
+            "message false GetStyled(): No such property named `NotAProperty`",
             "denied false true",
             "repeat true",
         ],

@@ -46,6 +46,7 @@ pub(crate) struct Walk {
 /// Script state the controller's drives carry.
 #[derive(Debug, Default)]
 pub(crate) struct Movement {
+    pub(crate) died: rustc_hash::FxHashSet<InstanceId>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
     /// States SetStateEnabled turned off, as `State::bit`s.
     disabled: rustc_hash::FxHashMap<InstanceId, u32>,
@@ -60,6 +61,7 @@ impl Movement {
     }
 
     pub(crate) fn forget(&mut self, id: InstanceId) {
+        self.died.remove(&id);
         self.walks.remove(&id);
         self.disabled.remove(&id);
         self.speeds.remove(&id);
@@ -388,6 +390,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
                 .number_property(humanoid, "Health_XML")
                 .is_some_and(|h| h <= 0.0),
             disabled: w.movement.disabled.get(&humanoid).copied().unwrap_or(0),
+            evaluate: b("EvaluateStateMachine", true) && !w.physics.is_managed(root),
         });
     }
     drives
@@ -604,4 +607,58 @@ pub(super) fn apply_starter_settings(dom: &mut Dom, character: InstanceId) -> Re
         }
     }
     Ok(())
+}
+
+pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
+    w.physics
+        .humanoids(&w.dom)
+        .into_iter()
+        .filter(|&h| {
+            !w.movement.died.contains(&h)
+                && w.dom
+                    .number_property(h, "Health_XML")
+                    .is_some_and(|v| v <= 0.0)
+                && w.movement.disabled.get(&h).copied().unwrap_or(0) & State::Dead.bit() == 0
+                && w.dom.parent(h).is_some_and(|m| w.dom.is_a(m, "Model"))
+        })
+        .collect()
+}
+
+pub(crate) fn break_rig(lua: &Lua, h: InstanceId) -> ApiResult<()> {
+    mutate(lua, |w| {
+        let dom = &mut w.dom;
+        let Some(model) = dom.parent(h) else {
+            return Ok(());
+        };
+        if dom.bool_property(h, "BreakJointsOnDeath") == Some(false)
+            || root_part(dom, model)
+                .is_some_and(|root| dom.bool_property(root, "Anchored") == Some(true))
+        {
+            return Ok(());
+        }
+        if let Some(applied) = w.looks.colliders.remove(&h) {
+            applied.died(dom, h)?;
+        }
+        for part in dom.children(model).to_vec() {
+            if super::body::limb_name(dom, part) == "Unknown"
+                && !(dom.name(part) == "HumanoidRootPart" && dom.is_a(part, "BasePart"))
+            {
+                continue;
+            }
+            if !w.looks.death_rules.contains_key(&h) {
+                set(dom, part, "CanCollide", Value::Bool(true))?;
+            }
+            for j in rook_physics::joints::part_joints(dom, part) {
+                if !dom.is_ancestor_of(model, j.other(part)) {
+                    continue;
+                }
+                if j.kind == rook_physics::joints::JointKind::WeldConstraint {
+                    set(dom, j.id, "Enabled", Value::Bool(false))?;
+                } else {
+                    dom.destroy(j.id)?;
+                }
+            }
+        }
+        Ok(())
+    })
 }

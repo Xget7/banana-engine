@@ -131,7 +131,7 @@ fn session_keys_decrypt_with_this_clients_key_only() {
             "list rbxassetid://7 rbxassetid://8",
             "wrong key false The session key could not be decrypted",
             "bad session false The session key could not be decrypted",
-            "bad type false invalid argument #1 to 'RegisterDefaultSessionKey' (string expected, got table)",
+            "bad type false The session key could not be decrypted",
         ]
     );
     assert_eq!(
@@ -155,5 +155,61 @@ fn session_keys_decrypt_with_this_clients_key_only() {
     assert_eq!(
         finish(&server, 0),
         ["no session false The session key could not be decrypted"]
+    );
+}
+
+#[test]
+fn the_fetch_status_of_an_empty_string_is_failure() {
+    for is_client in [false, true] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = is_client;
+        rt.run_source(
+            "Workspace.Test",
+            r#"print(game:GetService("ContentProvider"):GetAssetFetchStatus("").Name)"#,
+            None,
+        )
+        .unwrap();
+        assert_eq!(finish(&rt, 0), ["Failure"]);
+    }
+}
+
+#[test]
+fn a_server_preload_loads_its_sounds_and_leaves_the_rest_pending() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "ServerScriptService.Test",
+        r#"
+        local cp = game:GetService("ContentProvider")
+        local FACE, HIT = "rbxasset://textures/face.png", "rbxasset://sounds/hit.wav"
+        local folder = Instance.new("Folder")
+        Instance.new("Decal", folder).Texture = FACE
+        local sound = Instance.new("Sound", folder)
+        sound.SoundId = HIT
+        local function preload(label, list)
+            task.spawn(function()
+                cp:PreloadAsync(list, function(id, status)
+                    print(label, id, status.Name, cp:GetAssetFetchStatus(FACE).Name, cp:GetAssetFetchStatus(HIT).Name)
+                end)
+                print(label, "returned")
+            end)
+        end
+        preload("mixed", { folder })
+        preload("sound", { sound })
+        preload("string", { HIT })
+        "#,
+        None,
+    )
+    .unwrap();
+    let requests = rt.take_content_requests();
+    assert_eq!(requests.len(), 2);
+    let results: Vec<_> = requests.iter().map(|r| (r.0, true)).collect();
+    rt.deliver_content(&results);
+    assert_eq!(
+        finish(&rt, 1),
+        [
+            "mixed rbxasset://sounds/hit.wav Success None Loading",
+            "sound rbxasset://sounds/hit.wav Success None Success",
+            "sound returned",
+        ]
     );
 }

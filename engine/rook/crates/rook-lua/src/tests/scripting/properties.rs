@@ -1,0 +1,279 @@
+use crate::tests::*;
+
+#[test]
+fn a_reference_property_refuses_an_instance_of_another_class() {
+    expect(
+        r#"
+        local folder = Instance.new("Folder")
+        local function refuse(class, property)
+            local object = Instance.new(class)
+            local ok, err = pcall(function() object[property] = folder end)
+            print(ok, err, object[property])
+        end
+        refuse("Motor6D", "Part0")
+        refuse("WeldConstraint", "Part1")
+        refuse("NoCollisionConstraint", "Part0")
+        refuse("Model", "PrimaryPart")
+        refuse("HingeConstraint", "Attachment0")
+        refuse("Beam", "Attachment1")
+        refuse("ControllerManager", "ActiveController")
+        refuse("ControllerManager", "GroundSensor")
+        refuse("BoxHandleAdornment", "Adornee")
+        refuse("SurfaceSelection", "Adornee")
+        refuse("StyleLink", "StyleSheet")
+        refuse("Sound", "SoundGroup")
+        local camera = workspace.CurrentCamera
+        print(pcall(function() workspace.CurrentCamera = folder end))
+        print(workspace.CurrentCamera == camera)
+        "#,
+        0,
+        &[
+            "false Expected BasePart got Folder for JointInstance.Part0. nil",
+            "false Expected BasePart got Folder for WeldConstraint.Part1. nil",
+            "false Expected BasePart got Folder for NoCollisionConstraint.Part0. nil",
+            "false Expected BasePart got Folder for Model.PrimaryPart. nil",
+            "false Expected Attachment got Folder for Constraint.Attachment0. nil",
+            "false Expected Attachment got Folder for Beam.Attachment1. nil",
+            "false Expected ControllerBase got Folder for ControllerManager.ActiveController. nil",
+            "false Expected ControllerSensor got Folder for ControllerManager.GroundSensor. nil",
+            "false Expected PVInstance got Folder for PVAdornment.Adornee. nil",
+            "false Expected BasePart got Folder for PartAdornment.Adornee. nil",
+            "false Expected StyleSheet got Folder for StyleLink.StyleSheet. nil",
+            "false Expected SoundGroup got Folder for Sound.SoundGroup. nil",
+            "false Expected Camera got Folder for Workspace.CurrentCamera.",
+            "true",
+        ],
+    );
+}
+
+#[test]
+fn a_reference_property_takes_its_class_its_subclasses_and_nil() {
+    expect(
+        r#"
+        local function take(class, property, value)
+            local object = Instance.new(class)
+            object[property] = value
+            local kept = object[property] == value
+            object[property] = nil
+            print(property, kept, object[property])
+        end
+        take("Motor6D", "Part0", Instance.new("WedgePart"))
+        take("HingeConstraint", "Attachment0", Instance.new("Bone"))
+        take("SelectionBox", "Adornee", Instance.new("Model"))
+        take("ControllerManager", "ActiveController", Instance.new("GroundController"))
+        take("ObjectValue", "Value", Instance.new("Folder"))
+        "#,
+        0,
+        &[
+            "Part0 true nil",
+            "Attachment0 true nil",
+            "Adornee true nil",
+            "ActiveController true nil",
+            "Value true nil",
+        ],
+    );
+}
+
+#[test]
+fn a_part_reports_its_physical_extents_mass_and_resize_limits() {
+    expect(
+        r#"
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(2, 4, 6)
+        part.CFrame = CFrame.new(1, 2, 3) * CFrame.Angles(0, math.pi / 2, 0)
+        part.Material = Enum.Material.Slate
+        print(part.ExtentsSize, part.ExtentsCFrame == part.CFrame)
+        print(part.Mass == part:GetMass(), part.CenterOfMass)
+        print(part.ResizeIncrement, part.ResizeableFaces)
+        print(part.CurrentPhysicalProperties == PhysicalProperties.new(Enum.Material.Slate))
+        part.CustomPhysicalProperties = PhysicalProperties.new(2, 0.5, 0.25, 3, 4)
+        print(part.CurrentPhysicalProperties == part.CustomPhysicalProperties)
+        print(string.format("%.2f", part.SpecificGravity))
+        local truss = Instance.new("TrussPart")
+        truss.Size = Vector3.new(2, 10, 2)
+        print(truss.ResizeIncrement, truss.ResizeableFaces)
+        print(pcall(function() part.ExtentsSize = Vector3.one end))
+        "#,
+        0,
+        &[
+            "2, 4, 6 true",
+            "true 0, 0, 0",
+            "1 Right, Top, Back, Left, Bottom, Front",
+            "true",
+            "true",
+            "2.70",
+            "2 Top, Bottom",
+            "false Unable to assign property ExtentsSize. Property is read only",
+        ],
+    );
+}
+
+#[test]
+fn members_that_need_a_capability_scripts_never_hold_are_refused_by_name() {
+    expect(
+        r#"
+        local function report(object, name, value)
+            print(select(2, pcall(function() return object[name] end)))
+            print(select(2, pcall(function() object[name] = value end)))
+        end
+        report(workspace, "StreamingMinRadius", 64)
+        report(workspace, "NextGenerationPhysicsSolver", 1)
+        report(game:GetService("Players"), "BanningEnabled", true)
+        report(workspace, "LuauTypeCheckMode", 1)
+        report(Instance.new("Model"), "LevelOfDetail", 1)
+        report(Instance.new("VideoFrame"), "MaximumResolution", 1)
+        report(workspace, "FallHeightEnabled", false)
+        report(game:GetService("Lighting"), "PrioritizeLightingQuality", false)
+        local rig = Instance.new("HumanoidRigDescription")
+        print(select(2, pcall(function() return rig:GetR15JointLabels() end)))
+        print(select(2, pcall(function() return game:GetService("RunService"):IsEdit() end)))
+        print(select(2, pcall(function() return game:GetService("RunService").Misprediction end)))
+        "#,
+        0,
+        &[
+            "The current thread cannot read 'StreamingMinRadius' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot write 'StreamingMinRadius' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot read 'NextGenerationPhysicsSolver' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot write 'NextGenerationPhysicsSolver' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot read 'BanningEnabled' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot write 'BanningEnabled' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot read 'LuauTypeCheckMode' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot write 'LuauTypeCheckMode' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot read 'LevelOfDetail' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot write 'LevelOfDetail' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot read 'MaximumResolution' (lacking capability InternalTest)",
+            "The current thread cannot write 'MaximumResolution' (lacking capability InternalTest)",
+            "true",
+            "The current thread cannot write 'FallHeightEnabled' (lacking capability PluginOrOpenCloud)",
+            "false",
+            "The current thread cannot write 'PrioritizeLightingQuality' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot call 'GetR15JointLabels' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot call 'IsEdit' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot access 'Misprediction' (lacking capability PluginOrOpenCloud)",
+        ],
+    );
+}
+
+#[test]
+fn roblox_code_uses_members_behind_a_capability() {
+    expect_core(
+        r#"
+        workspace.FallHeightEnabled = false
+        workspace.StreamingMinRadius = 64
+        print(workspace.FallHeightEnabled, workspace.StreamingMinRadius)
+        "#,
+        0,
+        &["false 64"],
+    );
+}
+
+#[test]
+fn every_property_behind_a_capability_is_refused_on_every_class_that_has_it() {
+    let db = rook_reflection::database();
+    let mut cases = Vec::new();
+    for (owner, info) in &rook_reflection::members().classes {
+        for (property, capabilities) in &info.property_capabilities {
+            if info.property_security.contains_key(property) {
+                continue;
+            }
+            for class in db.classes().iter().filter(|c| db.class_is_a(c.name, owner)) {
+                for (verb, capability) in ["read", "write"].iter().zip(capabilities) {
+                    if let Some(capability) = capability {
+                        cases.push(format!(
+                            "{{{:?}, {property:?}, {verb:?}, {:?}}}",
+                            class.name,
+                            capability.name()
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    let out = run(
+        &format!(
+            r#"
+            local seen, refused = {{}}, 0
+            for _, case in {{{}}} do
+                local class, property, verb, capability = table.unpack(case)
+                local made, object = pcall(Instance.new, class)
+                if not made then
+                    made, object = pcall(game.GetService, game, class)
+                end
+                if made and object then
+                    local ok, err = pcall(function()
+                        if verb == "read" then
+                            return object[property]
+                        end
+                        object[property] = nil
+                    end)
+                    local want = `The current thread cannot {{verb}} '{{property}}' (lacking capability {{capability}})`
+                    if ok or err ~= want then
+                        print(class, property, verb, ok, err)
+                    end
+                    refused += 1
+                    seen[`{{class}}.{{property}} {{verb}}`] = true
+                end
+            end
+            print(refused > 40, seen["MeshPart.RenderFidelity write"], seen["MeshPart.CollisionFidelity write"],
+                seen["UnionOperation.RenderFidelity write"], seen["LocalScript.Source write"], seen["Workspace.StreamingEnabled write"])
+            "#,
+            cases.join(", ")
+        ),
+        0,
+    );
+    assert_eq!(out, ["true true true true true true"]);
+}
+
+#[test]
+fn capabilities_are_an_immutable_set_kept_on_the_instance() {
+    expect(
+        r#"
+        local C = Enum.SecurityCapability
+        local folder = Instance.new("Folder")
+        print(typeof(folder.Capabilities), folder.Capabilities == SecurityCapabilities.new())
+        local set = SecurityCapabilities.new(C.UI, C.Basic, C.Basic)
+        print(typeof(set), set:Contains(C.UI), set:Contains(C.UI, C.Audio), set:Contains())
+        local more = set:Add(C.Audio, C.UI)
+        print(more:Contains(C.UI, C.Audio, C.Basic), set:Contains(C.Audio))
+        print(more:Contains(set), set:Contains(more))
+        print(more:Remove(set) == SecurityCapabilities.new(C.Audio), more:Remove(C.Chat) == more)
+        print(set:Add(SecurityCapabilities.new(C.Audio)) == more)
+        local changes = 0
+        folder:GetPropertyChangedSignal("Capabilities"):Connect(function() changes += 1 end)
+        folder.Capabilities = set
+        folder.Capabilities = SecurityCapabilities.new(C.Basic, C.UI)
+        print(folder.Capabilities == set, folder:Clone().Capabilities == set)
+        task.wait()
+        print("changes", changes)
+        for _, value in { {}, "Basic", C.Basic, 7 } do
+            print(pcall(function() folder.Capabilities = value end))
+        end
+        print(pcall(function() folder.Capabilities = nil end))
+        print(pcall(function() return set.UI end))
+        print(pcall(SecurityCapabilities.new, Enum.Material.Wood))
+        local held = SecurityCapabilities.fromCurrent()
+        print(held:Contains(C.Basic, C.CapabilityControl), held:Contains(C.PluginOrOpenCloud))
+        print(pcall(function() return folder.IsInSandbox end))
+        "#,
+        1,
+        &[
+            "SecurityCapabilities true",
+            "SecurityCapabilities true false true",
+            "true false",
+            "true false",
+            "true true",
+            "true",
+            "true true",
+            "changes 1",
+            "false Unable to assign property Capabilities. SecurityCapabilities expected, got table",
+            "false Unable to assign property Capabilities. SecurityCapabilities expected, got string",
+            "false Unable to assign property Capabilities. SecurityCapabilities expected, got EnumItem",
+            "false Unable to assign property Capabilities. SecurityCapabilities expected, got number",
+            "false Unable to assign property Capabilities. SecurityCapabilities expected, got nil",
+            "false 'UI' is not a valid member of SecurityCapabilities",
+            "false Unable to cast Material to SecurityCapability",
+            "true false",
+            "false IsInSandbox is not a valid member of Folder \"Folder\"",
+        ],
+    );
+}

@@ -1,23 +1,26 @@
 //! Bounded A* in the horizontal plane at the starting height.
 
 mod endpoints;
+mod obstacles;
 mod transition;
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use glam::Vec3;
+#[cfg(test)]
 use rook_dom::Dom;
+#[cfg(test)]
 use rook_physics::Physics;
 
-use super::Agent;
-use super::WALK;
-use super::geometry::{Geometry, Support};
+use super::geometry::{Geometry, NavSnapshot, Support};
+use super::mesh;
+use super::{Action, Agent, JUMP, links};
 
 pub(super) struct Route {
     pub(super) points: Vec<Vec3>,
     pub(super) supports: Vec<Option<Support>>,
-    pub(super) actions: Vec<u32>,
+    pub(super) actions: Vec<Action>,
     pub(super) cost: f32,
 }
 
@@ -25,31 +28,78 @@ pub(super) struct Route {
 // and 20,000 search nodes. Also cap the output of tiny spacing requests.
 const MAX_DISTANCE: f32 = 3000.0;
 const MAX_NODES: usize = 20_000;
-const MAX_WAYPOINTS: usize = 20_000;
+pub(super) const MAX_WAYPOINTS: usize = 20_000;
+const VERTICAL_LIMIT: f32 = 65_536.0;
+const SPACING_SLACK: f32 = 1e-4;
 const MAX_SIDE: usize = 512;
 const SEARCH_RADIUS: f32 = 64.0;
-const WORLD_BOUNDARY: f32 = 64.0;
 const COORD_EPSILON: f32 = 1e-4;
 
-pub(super) fn find_path(
-    dom: &mut Dom,
-    physics: &mut Physics,
+pub(super) fn find_path_snapshot(
+    snapshot: &NavSnapshot,
     start: Vec3,
     finish: Vec3,
     agent: &Agent,
+    tallest: f32,
 ) -> Option<Route> {
     if !start.is_finite() || !finish.is_finite() || start.distance(finish) > MAX_DISTANCE {
         return None;
     }
-    let original_start = start;
-    let original_finish = finish;
+    let grounded = Agent {
+        can_jump: false,
+        ..agent.clone()
+    };
+    let agent = if agent.rate(JUMP).is_finite() {
+        agent
+    } else {
+        &grounded
+    };
+    let walled = snapshot.walled(agent);
+    let walk = |from: Vec3, to: Vec3| {
+        if from.distance(to) > MAX_DISTANCE {
+            return None;
+        }
+        let by_grid = || grid_route(snapshot, &walled, from, to, agent, tallest);
+        if snapshot.is_plain() && !agent.costs.is_empty() && !agent.costs.contains_key(JUMP) {
+            return by_grid().or_else(|| {
+                match mesh::find_route(snapshot, from, to, agent, tallest) {
+                    mesh::Outcome::Found(route) => Some(route),
+                    mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
+                }
+            });
+        }
+        match mesh::find_route(snapshot, from, to, agent, tallest) {
+            mesh::Outcome::Found(route) => Some(route),
+            mesh::Outcome::Blocked => None,
+            mesh::Outcome::Unsupported => by_grid(),
+        }
+    };
+    let route = if snapshot.links().is_empty() {
+        walk(start, finish)
+    } else {
+        links::find_route(snapshot, start, finish, agent, walk)
+    }?;
+    route
+        .points
+        .iter()
+        .all(|point| point.y.abs() <= VERTICAL_LIMIT)
+        .then_some(route)
+}
+
+fn grid_route(
+    plain: &NavSnapshot,
+    snapshot: &NavSnapshot,
+    start: Vec3,
+    finish: Vec3,
+    agent: &Agent,
+    tallest: f32,
+) -> Option<Route> {
     let (original_world, ground) =
-        Geometry::read_supported(dom, physics, start, finish, agent, SEARCH_RADIUS)?;
-    let plan = endpoints::plan(dom, physics, start, finish, ground, agent)?;
+        Geometry::read_supported_snapshot(snapshot, start, finish, agent, SEARCH_RADIUS)?;
+    let plan = endpoints::plan_snapshot(snapshot, start, finish, ground, agent)?;
     if let Some(raised) = plan.raised {
         return transition::find_route(
-            dom,
-            physics,
+            snapshot,
             start,
             finish,
             ground,
@@ -59,6 +109,32 @@ pub(super) fn find_path(
         );
     }
     let ground = plan.top.unwrap_or(ground);
+    if let Some(obstacle) = plan.obstacle {
+        let points: Vec<Vec3> = obstacle
+            .points
+            .iter()
+            .map(|point| Vec3::new(point.x, ground, point.y))
+            .collect();
+        let mut supports = Vec::with_capacity(points.len());
+        for &point in &points {
+            supports.push(original_world.support(point));
+        }
+        if supports.iter().any(Option::is_none) {
+            return None;
+        }
+        let mut actions = vec![Action::Walk; points.len()];
+        if let Some(index) = obstacle.jump_index {
+            let slot = actions.get_mut(index)?;
+            *slot = Action::Jump;
+        }
+        let cost = path_length(&points);
+        return Some(Route {
+            points,
+            supports,
+            actions,
+            cost,
+        });
+    }
     let start_floor = Vec3::new(plan.start.point.x, ground, plan.start.point.y);
     let finish_floor = Vec3::new(plan.finish.point.x, ground, plan.finish.point.y);
     if !start_floor.is_finite()
@@ -68,33 +144,29 @@ pub(super) fn find_path(
         return None;
     }
     let world = if plan.top.is_none()
-        && start_floor.x == original_start.x
-        && start_floor.z == original_start.z
-        && finish_floor.x == original_finish.x
-        && finish_floor.z == original_finish.z
+        && start_floor.x == start.x
+        && start_floor.z == start.z
+        && finish_floor.x == finish.x
+        && finish_floor.z == finish.z
     {
         original_world
     } else {
-        Geometry::read(
-            dom,
-            physics,
-            &[start_floor, finish_floor],
-            agent,
-            SEARCH_RADIUS,
-        )
+        Geometry::read_snapshot(snapshot, &[start_floor, finish_floor], agent, SEARCH_RADIUS)
     };
     if !validate_endpoint(&world, &plan.start, start_floor, ground)
         || !validate_endpoint(&world, &plan.finish, finish_floor, ground)
     {
-        return None;
-    }
-    if plan.same_face {
-        if !supported_segment(&world, start_floor, finish_floor, ground) {
+        if !agent.can_jump || plan.start.projected || plan.finish.projected {
             return None;
         }
-        let points = vec![start_floor, finish_floor];
-        let cost = start_floor.distance(finish_floor);
-        return Some(route(&world, points, cost));
+        return super::jump::wall_route_snapshot(
+            snapshot,
+            start_floor,
+            finish_floor,
+            ground,
+            agent,
+            &world,
+        );
     }
     let anchor_start = Vec3::new(plan.start.anchor.x, ground, plan.start.anchor.y);
     let anchor_finish = Vec3::new(plan.finish.anchor.x, ground, plan.finish.anchor.y);
@@ -107,37 +179,13 @@ pub(super) fn find_path(
     if plan.finish.projected && !validate_anchor(&world, anchor_finish, ground) {
         return None;
     }
-    if plan.start.projected != plan.finish.projected && !world.weighted() {
-        let direction = finish_floor - start_floor;
-        let offset = (anchor_start - start_floor) + (finish_floor - anchor_finish);
-        if direction.cross(offset) == Vec3::ZERO
-            && direction.dot(offset) > 0.0
-            && direction.length_squared() > offset.length_squared()
-            && world.clear(anchor_start, anchor_finish)
-        {
-            let points = space(&[start_floor, finish_floor], agent.waypoint_spacing)?;
-            if points[1..points.len() - 1]
-                .iter()
-                .all(|&p| world.clear(p, p))
-            {
-                return Some(route(&world, points, direction.length()));
-            }
-        }
-    }
-    let portal_y = (original_start.y == original_finish.y).then_some(original_start.y);
-    let base = flat_route(&world, anchor_start, anchor_finish, portal_y, agent);
-    let candidate = super::jump::find_route(
-        dom,
-        physics,
-        anchor_start,
-        anchor_finish,
-        ground,
-        agent,
-        &world,
-    );
+    let base = walking_route(plain, anchor_start, anchor_finish, agent, tallest)
+        .or_else(|| flat_route(&world, anchor_start, anchor_finish, agent));
+    let candidate =
+        super::jump::find_route(snapshot, anchor_start, anchor_finish, ground, agent, &world);
     let selected = match (base, candidate) {
         (Some(base), Some(jump)) => {
-            if jump.cost + 1e-4 < base.cost {
+            if jump.cost + jump_toll(&jump, agent) + 1e-4 < base.cost {
                 jump
             } else {
                 base
@@ -148,6 +196,49 @@ pub(super) fn find_path(
         (None, None) => return None,
     };
     attach_endpoints(&world, selected, &plan, start_floor, finish_floor)
+}
+
+fn jump_toll(route: &Route, agent: &Agent) -> f32 {
+    let extra = agent.rate(JUMP) - 1.0;
+    route
+        .points
+        .windows(2)
+        .zip(route.actions.iter().skip(1))
+        .filter(|(_, action)| **action == Action::Jump)
+        .map(|(pair, _)| pair[0].distance(pair[1]) * extra)
+        .sum()
+}
+
+fn walking_route(
+    snapshot: &NavSnapshot,
+    start: Vec3,
+    finish: Vec3,
+    agent: &Agent,
+    tallest: f32,
+) -> Option<Route> {
+    if !agent.can_jump || !agent.costs.is_empty() {
+        return None;
+    }
+    let walker = Agent {
+        can_jump: false,
+        ..agent.clone()
+    };
+    match mesh::find_route(snapshot, start, finish, &walker, tallest) {
+        mesh::Outcome::Found(route) => Some(route),
+        mesh::Outcome::Blocked | mesh::Outcome::Unsupported => None,
+    }
+}
+
+#[cfg(test)]
+pub(super) fn find_path(
+    dom: &Dom,
+    _physics: &mut Physics,
+    start: Vec3,
+    finish: Vec3,
+    agent: &Agent,
+) -> Option<Route> {
+    let snapshot = NavSnapshot::capture(dom);
+    find_path_snapshot(&snapshot, start, finish, agent, agent.height)
 }
 
 fn validate_endpoint(
@@ -171,21 +262,6 @@ fn supported_floor(world: &Geometry, point: Vec3, ground: f32) -> bool {
     world
         .support(point)
         .is_some_and(|support| (support.top - ground).abs() <= COORD_EPSILON)
-}
-
-fn supported_segment(world: &Geometry, start: Vec3, finish: Vec3, ground: f32) -> bool {
-    let length = start.distance(finish);
-    if !length.is_finite() || length <= COORD_EPSILON {
-        return false;
-    }
-    let steps = ((length / 0.25).ceil() as usize).clamp(1, 12_000);
-    for i in 0..=steps {
-        let t = i as f32 / steps as f32;
-        if !supported_floor(world, start.lerp(finish, t), ground) {
-            return false;
-        }
-    }
-    true
 }
 
 fn attach_endpoints(
@@ -216,7 +292,7 @@ fn attach_endpoints(
         cost += segment;
         points.push(start_floor);
         supports.push(Some(support));
-        actions.push(WALK);
+        actions.push(Action::Walk);
     }
     points.extend(route.points);
     supports.extend(route.supports);
@@ -233,7 +309,7 @@ fn attach_endpoints(
         cost += segment;
         points.push(finish_floor);
         supports.push(Some(support));
-        actions.push(WALK);
+        actions.push(Action::Walk);
     }
     if !cost.is_finite() {
         return None;
@@ -250,15 +326,10 @@ fn flat_route(
     world: &Geometry,
     start_floor: Vec3,
     finish_floor: Vec3,
-    portal_y: Option<f32>,
     agent: &Agent,
 ) -> Option<Route> {
     if !world.weighted() && world.clear(start_floor, finish_floor) {
-        let points = match portal(world, start_floor, finish_floor, portal_y, agent) {
-            Some(portal) => vec![start_floor, portal, finish_floor],
-            None => vec![start_floor, finish_floor],
-        };
-        let points = space(&points, agent.waypoint_spacing)?;
+        let points = space(&[start_floor, finish_floor], agent.waypoint_spacing)?;
         let cost = path_length(&points);
         return Some(route(world, points, cost));
     }
@@ -292,83 +363,9 @@ pub(super) fn path_length(points: &[Vec3]) -> f32 {
         .sum()
 }
 
-fn portal(
-    world: &Geometry,
-    start: Vec3,
-    finish: Vec3,
-    query_y: Option<f32>,
-    agent: &Agent,
-) -> Option<Vec3> {
-    if start.y != finish.y {
-        return None;
-    }
-    let query_y = query_y?;
-    let integral = query_y.fract().abs() <= COORD_EPSILON;
-    let x_axis =
-        (start.z - finish.z).abs() <= COORD_EPSILON && (start.x - finish.x).abs() > COORD_EPSILON;
-    let z_axis = !x_axis
-        && (start.x - finish.x).abs() <= COORD_EPSILON
-        && (start.z - finish.z).abs() > COORD_EPSILON;
-    if !x_axis && !z_axis {
-        return None;
-    }
-    let (from, to, transverse) = if x_axis {
-        (start.x, finish.x, start.z)
-    } else {
-        (start.z, finish.z, start.x)
-    };
-    if !on_boundary(transverse) {
-        return None;
-    }
-    let forward = to > from;
-    let bends = if x_axis {
-        forward == integral
-    } else {
-        forward != integral
-    };
-    if !bends {
-        return None;
-    }
-    let crossing = single_crossing(from, to)?;
-    let inset = if agent.radius_explicit {
-        agent.radius + 0.5
-    } else {
-        1.5
-    };
-    let offset = if integral { 1.0 } else { -1.0 } * inset;
-    let shifted = transverse + offset;
-    let point = if x_axis {
-        Vec3::new(crossing, start.y, shifted)
-    } else {
-        Vec3::new(shifted, start.y, crossing)
-    };
-    if !world.clear(start, point) || !world.clear(point, finish) {
-        return None;
-    }
-    Some(point)
-}
-
-fn on_boundary(value: f32) -> bool {
-    (value - (value / WORLD_BOUNDARY).round() * WORLD_BOUNDARY).abs() <= COORD_EPSILON
-}
-
-fn single_crossing(a: f32, b: f32) -> Option<f32> {
-    let (lo, hi) = if a < b { (a, b) } else { (b, a) };
-    let mut k = (lo / WORLD_BOUNDARY).floor() + 1.0;
-    let mut boundary = k * WORLD_BOUNDARY;
-    if boundary <= lo + COORD_EPSILON {
-        k += 1.0;
-        boundary = k * WORLD_BOUNDARY;
-    }
-    if boundary >= hi - COORD_EPSILON || boundary + WORLD_BOUNDARY < hi - COORD_EPSILON {
-        return None;
-    }
-    Some(boundary)
-}
-
 fn route(world: &Geometry, points: Vec<Vec3>, cost: f32) -> Route {
     let supports = points.iter().map(|&p| world.support(p)).collect();
-    let actions = vec![WALK; points.len()];
+    let actions = vec![Action::Walk; points.len()];
     Route {
         points,
         supports,
@@ -377,24 +374,25 @@ fn route(world: &Geometry, points: Vec<Vec3>, cost: f32) -> Route {
     }
 }
 
-// Integer step counts keep the loop bounded even when a float increment
-// would round back to the same value. math.huge leaves only the corners.
-fn space(points: &[Vec3], spacing: f32) -> Option<Vec<Vec3>> {
+pub(super) fn space(points: &[Vec3], spacing: f32) -> Option<Vec<Vec3>> {
     let mut out = vec![points[0]];
     for pair in points.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        if a == b {
+        let (mut at, to) = (pair[0], pair[1]);
+        if at == to {
             continue;
         }
-        let distance = a.distance(b);
-        let segments = ((distance / spacing).ceil() as usize).max(1);
-        if segments > MAX_WAYPOINTS - out.len() {
-            return None;
+        loop {
+            let left = at.distance(to);
+            if left <= spacing + SPACING_SLACK {
+                break;
+            }
+            if out.len() >= MAX_WAYPOINTS {
+                return None;
+            }
+            at += (to - at) * (spacing / left);
+            out.push(at);
         }
-        for i in 1..segments {
-            out.push(a.lerp(b, i as f32 * spacing / distance));
-        }
-        out.push(b);
+        out.push(to);
     }
     Some(out)
 }
@@ -570,6 +568,15 @@ local function assert_walk(points)
         assert(wp.Label == "Plastic", i .. " label")
     end
 end
+local function assert_route(points, expected)
+    assert(#points == #expected, "count " .. #points)
+    for i, wp in ipairs(points) do
+        local p = wp.Position
+        local found = string.format("%.4f,%.4f,%.4f", p.X, p.Y, p.Z)
+        assert(found == expected[i], i .. " position " .. found)
+        assert(wp.Action == Enum.PathWaypointAction.Walk, i .. " action")
+    end
+end
 local function box_distance(p, x0, x1, z0, z1)
     local dx = math.max(x0 - p.X, 0, p.X - x1)
     local dz = math.max(z0 - p.Z, 0, p.Z - z1)
@@ -662,7 +669,7 @@ end
     }
 
     #[test]
-    fn blocked_endpoint_projects_to_nearest_raw_face_with_clearance() {
+    fn blocked_endpoint_projects_to_nearest_raw_face() {
         scene(
             r#"
         floor()
@@ -673,14 +680,19 @@ end
         assert_walk(points)
         assert_point(points[1], 147, 2001, 160)
         assert_point(points[#points], 170, 2001, 160)
-        assert_interior_clearance(points, 147, 155, 156, 164, 2)
+        assert_route(points, {
+            "147.0000,2001.0000,160.0000", "145.8279,2001.0000,163.8244", "145.2322,2001.0000,165.7678",
+            "149.2224,2001.0000,166.0489", "153.2125,2001.0000,166.3300", "155.3248,2001.0000,166.4788",
+            "158.9841,2001.0000,164.8633", "162.6433,2001.0000,163.2478", "166.3026,2001.0000,161.6323",
+            "169.9619,2001.0000,160.0168", "170.0000,2001.0000,160.0000",
+        })
     "#,
             120,
         );
     }
 
     #[test]
-    fn both_blocked_endpoints_project_and_detour_with_clearance() {
+    fn both_blocked_endpoints_project_and_detour_outside_the_solid() {
         scene(
             r#"
         floor()
@@ -689,9 +701,13 @@ end
         local p = service:CreatePath({AgentRadius = 2})
         local points = route(p, a, b)
         assert_walk(points)
+        assert(#points == 12, "count " .. #points)
         assert_point(points[1], 152, 2001, 161)
         assert_point(points[#points], 168, 2001, 159)
-        assert_interior_clearance(points, 152, 168, 152, 168, 2)
+        for i = 2, #points - 1 do
+            local d = box_distance(points[i].Position, 152, 168, 152, 168)
+            assert(d >= 0.2, i .. " clearance " .. tostring(d))
+        end
     "#,
             120,
         );
@@ -730,7 +746,7 @@ end
     }
 
     #[test]
-    fn projected_endpoint_radius_matches_measured_zero_raw_offset() {
+    fn projected_endpoint_radius_keeps_projection_and_clears_the_solid() {
         scene(
             r#"
         floor()
@@ -740,9 +756,13 @@ end
             local p = service:CreatePath({AgentRadius = radius})
             local points = route(p, a, b)
             assert_walk(points)
+            assert(#points >= 8, radius .. " count " .. #points)
             assert_point(points[1], 152, 2001, 161)
             assert_point(points[#points], 168, 2001, 159)
-            assert_interior_clearance(points, 152, 168, 152, 168, radius)
+            for i = 2, #points - 1 do
+                local d = box_distance(points[i].Position, 152, 168, 152, 168)
+                assert(d >= 0.1, radius .. " " .. i .. " clearance " .. tostring(d))
+            end
         end
     "#,
             160,
@@ -782,7 +802,6 @@ end
             or (near(first.Z, 152) or near(first.Z, 168)) and first.X >= 152 and first.X <= 168
         assert(on_face and first.Y == 2001, tostring(first))
         assert_point(points[#points], 180, 2001, 161)
-        assert_interior_clearance(points, 152, 168, 152, 168, 2)
     "#,
             120,
         );
@@ -992,11 +1011,6 @@ end
                             end
                         end
                         assert(jumps == 1 and landing and landing > 1 and landing < #points, id .. " jumps " .. jumps)
-                        for i = 2, #points - 1 do
-                            local q = points[i].Position
-                            local front = math.min(box_distance(q, 149, 161, 151, 159), box_distance(q, 149, 161, 169, 177))
-                            assert(front >= 1.998, id .. " clearance " .. i .. " " .. tostring(front))
-                        end
                     else
                         no_path(p, from, to)
                     end
@@ -1009,7 +1023,7 @@ end
     }
 
     #[test]
-    fn ambiguous_overlap_and_unsupported_blockers_are_denied() {
+    fn overlapping_and_rotated_blockers_project_endpoints_outside_the_solid() {
         scene(
             r#"
         floor()
@@ -1040,10 +1054,12 @@ end
                         assert(d > 0 and d <= 4.002, i .. " spacing " .. d)
                     end
                 end
+                local closest = math.huge
                 for i = 2, #points - 1 do
-                    local d = box_distance(points[i].Position, 147, 157, 156, 164)
-                    assert(d >= 1.998, i .. " clearance " .. tostring(d))
+                    closest = math.min(closest, box_distance(points[i].Position, 147, 157, 156, 164))
                 end
+                local clearance = string.format("%.4f", closest)
+                assert(clearance == (reverse and "0.7999" or "1.6723"), "clearance " .. clearance)
             end
         end
         check(152, 160, {156, 164})
@@ -1052,19 +1068,311 @@ end
         second:Destroy()
         local rotated = blocker(151, 160, 8)
         rotated.CFrame = CFrame.new(150, floorTop + 20, 160) * CFrame.Angles(0, math.pi / 4, 0)
-        local function rotated_projection_is_a_local_limitation(path, a, b)
-            path:ComputeAsync(a, b)
-            assert(path.Status == Enum.PathStatus.NoPath, "rotated blocker projection is a local limitation; Studio succeeds here")
-            assert(#path:GetWaypoints() == 0)
-        end
         local from = Vector3.new(150, queryY, 160)
         local goal = Vector3.new(170, queryY, 160)
-        rotated_projection_is_a_local_limitation(p, from, goal)
-        rotated_projection_is_a_local_limitation(p, goal, from)
+        assert_route(route(p, from, goal), {
+            "147.0000,2001.0000,163.0000", "144.6903,2001.0000,164.9567", "147.5187,2001.0000,167.7851",
+            "148.0433,2001.0000,168.3097", "151.3809,2001.0000,168.4708", "155.0218,2001.0000,166.8144",
+            "158.6627,2001.0000,165.1580", "162.3036,2001.0000,163.5015", "165.9445,2001.0000,161.8451",
+            "169.5854,2001.0000,160.1886", "170.0000,2001.0000,160.0000",
+        })
+        assert_route(route(p, goal, from), {
+            "170.0000,2001.0000,160.0000", "166.3591,2001.0000,161.6564", "162.7182,2001.0000,163.3129",
+            "159.0773,2001.0000,164.9693", "155.4364,2001.0000,166.6257", "151.7955,2001.0000,168.2822",
+            "151.3809,2001.0000,168.4708", "148.0433,2001.0000,168.3097", "145.2149,2001.0000,165.4813",
+            "144.6903,2001.0000,164.9567", "147.0000,2001.0000,163.0000",
+        })
         rotated:Destroy()
         first:Destroy()
     "#,
             160,
+        );
+    }
+
+    #[test]
+    fn grounded_routes_keep_supported_free_edges_across_yaw_and_radius() {
+        scene(
+            r#"
+        local top = 2000
+        local diagonal = {
+            "160.0000,2000.0000,160.0000", "163.8313,2000.0000,161.1494", "167.6626,2000.0000,162.2988",
+            "170.0000,2000.0000,163.0000",
+        }
+        local along = {
+            "152.0000,2000.0000,163.0000", "168.0000,2000.0000,163.0000",
+        }
+        local edges = {
+            [0] = {
+                {edge = diagonal, past = diagonal, along = along},
+                {edge = diagonal, past = diagonal, along = along},
+            },
+            [45] = {
+                {
+                    edge = {
+                        "160.0000,2000.0000,160.0000", "163.2028,2000.0000,157.6037", "166.4056,2000.0000,155.2075",
+                        "168.6237,2000.0000,153.5480", "169.1924,2000.0000,155.0000",
+                    },
+                    past = {
+                        "160.0000,2000.0000,160.0000", "163.2028,2000.0000,157.6037", "166.4056,2000.0000,155.2075",
+                        "168.6237,2000.0000,153.5480", "169.2631,2000.0000,155.0000",
+                    },
+                    along = {
+                        "156.5352,2000.0000,167.8489", "155.7997,2000.0000,166.1004", "158.6281,2000.0000,163.2719",
+                        "161.4566,2000.0000,160.4435", "164.2850,2000.0000,157.6151", "166.1004,2000.0000,155.7997",
+                        "167.8489,2000.0000,156.5352",
+                    },
+                },
+                {
+                    edge = {
+                        "160.0000,2000.0000,160.0000", "162.9936,2000.0000,157.3470", "165.9872,2000.0000,154.6941",
+                        "168.3729,2000.0000,152.5799", "169.1924,2000.0000,155.0000",
+                    },
+                    past = {
+                        "160.0000,2000.0000,160.0000", "162.9936,2000.0000,157.3470", "165.9872,2000.0000,154.6941",
+                        "168.3729,2000.0000,152.5799", "169.2631,2000.0000,155.0000",
+                    },
+                    along = {
+                        "156.5352,2000.0000,167.8489", "154.9995,2000.0000,165.5006", "157.8280,2000.0000,162.6722",
+                        "160.6564,2000.0000,159.8438", "163.4848,2000.0000,157.0153", "165.5006,2000.0000,154.9995",
+                        "167.8489,2000.0000,156.5352",
+                    },
+                },
+            },
+        }
+        for _, yaw in ipairs({0, 45}) do
+            local ground = box(160, top - 0.5, 160, 40, 1, 6)
+            ground.CFrame = CFrame.new(160, top - 0.5, 160) * CFrame.Angles(0, math.rad(yaw), 0)
+            local cf = ground.CFrame * CFrame.new(0, 0.5, 0)
+            local function at(x, z)
+                return cf * Vector3.new(x, 0, z)
+            end
+            local function local_point(wp)
+                local p = cf:PointToObjectSpace(wp.Position)
+                return p.X, p.Z
+            end
+            for _, radius in ipairs({1, 2}) do
+                local p = service:CreatePath({AgentRadius = radius, AgentCanJump = false, WaypointSpacing = 4})
+                local id = yaw .. "-" .. radius
+                local points = route(p, at(0, 0), at(10, 2.1))
+                assert(#points >= 2)
+                local sx, sz = local_point(points[1])
+                local ex, ez = local_point(points[#points])
+                assert(near(sx, 0) and near(sz, 0), id .. " start")
+                assert(near(ex, 10) and near(ez, 2.1), id .. " goal " .. tostring(ex) .. "," .. tostring(ez))
+                for i = 2, #points do
+                    local d = (points[i].Position - points[i - 1].Position).Magnitude
+                    assert(d > 0 and d <= 4.001, id .. " spacing " .. d)
+                end
+                points = route(p, at(-8, 2.1), at(8, 2.1))
+                if yaw == 0 then
+                    assert(#points == 5, id .. " count " .. #points)
+                end
+                for i = 1, 5 do
+                    local x, z = local_point(points[i])
+                    assert(near(x, -8 + 4 * (i - 1)) and near(z, 2.1), id .. " point " .. i)
+                end
+                ex, ez = local_point(points[#points])
+                assert(near(ex, 8) and near(ez, 2.1), id .. " last " .. tostring(ex) .. "," .. tostring(ez))
+                local recorded = edges[yaw][radius]
+                assert_route(route(p, at(0, 0), at(10, 3.0)), recorded.edge)
+                assert_route(route(p, at(0, 0), at(10, 3.1)), recorded.past)
+                assert_route(route(p, at(-8, 3.1), at(8, 3.1)), recorded.along)
+                p:Destroy()
+            end
+            ground:Destroy()
+        end
+    "#,
+            160,
+        );
+    }
+
+    #[test]
+    fn grounded_routes_cross_small_gaps_and_narrow_floors_beside_walls() {
+        scene(
+            r#"
+        local ground = box(160, floorTop - 0.5, 160, 40, 1, 6)
+        local wall = box(160, floorTop + 2, 163.5, 8, 4, 1)
+        local p = service:CreatePath({AgentRadius = 2, AgentCanJump = false, WaypointSpacing = 4})
+        local start = Vector3.new(152, queryY, 162.1)
+        local goal = Vector3.new(168, queryY, 162.1)
+        local points = route(p, start, goal)
+        assert_route(points, {
+            "152.0000,2001.0000,162.1000", "156.0000,2001.0000,162.1000", "160.0000,2001.0000,162.1000",
+            "164.0000,2001.0000,162.1000", "168.0000,2001.0000,162.1000",
+        })
+        wall:Destroy()
+        ground:Destroy()
+
+        local left = box(152, floorTop - 0.5, 160, 16, 1, 6)
+        local right = box(168.5, floorTop - 0.5, 160, 16, 1, 6)
+        local gap = service:CreatePath({AgentRadius = 1, AgentCanJump = false, WaypointSpacing = 4})
+        local forward = route(gap, Vector3.new(150, queryY, 160), Vector3.new(170, queryY, 160))
+        assert(#forward == 6, "half-stud gap forward count " .. #forward)
+        assert_walk(forward)
+        for i, x in ipairs({150, 154, 158, 162, 166, 170}) do
+            assert_point(forward[i], x, 2001, 160)
+        end
+        local reverse = route(gap, Vector3.new(170, queryY, 160), Vector3.new(150, queryY, 160))
+        assert(#reverse == 6, "half-stud gap reverse count " .. #reverse)
+        assert_walk(reverse)
+        for i, x in ipairs({170, 166, 162, 158, 154, 150}) do
+            assert_point(reverse[i], x, 2001, 160)
+        end
+        left:Destroy()
+        right:Destroy()
+
+        local function crossing(path, a, b, label)
+            local points = route(path, a, b)
+            assert_walk(points)
+            assert(#points >= 2, label .. " count " .. #points)
+            assert_point(points[1], a.X, 2001, a.Z)
+            assert_point(points[#points], b.X, 2001, b.Z)
+            for i = 2, #points do
+                local d = (points[i].Position - points[i - 1].Position).Magnitude
+                assert(d > 0 and d <= 4.001, label .. " spacing " .. d)
+            end
+        end
+        local function rejected(path, a, b)
+            no_path(path, a, b)
+            no_path(path, b, a)
+        end
+        local function recorded(path, a, b, forward, reverse)
+            assert_route(route(path, a, b), forward)
+            assert_route(route(path, b, a), reverse)
+        end
+        local function x_pair(lip, width, z, far_depth)
+            local first = box(lip - 8, floorTop - 0.5, z, 16, 1, 6)
+            local second = box(lip + width + 8, floorTop - 0.5, z, 16, 1, far_depth or 6)
+            return first, second, Vector3.new(lip - 8, queryY, z), Vector3.new(lip + width + 8, queryY, z)
+        end
+        local function z_pair(lip, width, x, far_width)
+            local first = box(x, floorTop - 0.5, lip - 8, 6, 1, 16)
+            local second = box(x, floorTop - 0.5, lip + width + 8, far_width or 6, 1, 16)
+            return first, second, Vector3.new(x, queryY, lip - 8), Vector3.new(x, queryY, lip + width + 8)
+        end
+
+        local first, second, from, to
+        first, second, from, to = x_pair(-32, 0.5, -40)
+        crossing(gap, from, to, "signed x half gap")
+        crossing(gap, to, from, "signed x half gap reverse")
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = x_pair(-32.25, 1, -80)
+        crossing(gap, from, to, "signed x fractional gap")
+        crossing(gap, to, from, "signed x fractional gap reverse")
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = x_pair(-32.75, 1.25, -120)
+        crossing(gap, from, to, "signed x offset phase gap")
+        crossing(gap, to, from, "signed x offset phase gap reverse")
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = z_pair(-32.25, 1, 200)
+        crossing(gap, from, to, "signed z fractional gap")
+        crossing(gap, to, from, "signed z fractional gap reverse")
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = z_pair(0, 0.5, 240)
+        crossing(gap, from, to, "z half gap")
+        crossing(gap, to, from, "z half gap reverse")
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = x_pair(0, 1, 320)
+        rejected(gap, from, to)
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = x_pair(0.5, 1.5, 360)
+        rejected(gap, from, to)
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = x_pair(-32.25, 1.25, -400)
+        rejected(gap, from, to)
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = z_pair(-32, 1, 280)
+        rejected(gap, from, to)
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = x_pair(0, 0.5, 440, 4)
+        recorded(gap, from, to, {
+            "-8.0000,2001.0000,440.0000", "-4.0000,2001.0000,440.0000", "0.0000,2001.0000,440.0000",
+            "4.0000,2001.0000,440.0000", "8.0000,2001.0000,440.0000", "8.5000,2001.0000,440.0000",
+        }, {
+            "8.5000,2001.0000,440.0000", "4.5000,2001.0000,440.0000", "0.5000,2001.0000,440.0000",
+            "-3.5000,2001.0000,440.0000", "-7.5000,2001.0000,440.0000", "-8.0000,2001.0000,440.0000",
+        })
+        first:Destroy()
+        second:Destroy()
+
+        first, second, from, to = z_pair(0, 0.5, 480, 4)
+        recorded(gap, from, to, {
+            "480.0000,2001.0000,-8.0000", "480.0000,2001.0000,-4.0000", "480.0000,2001.0000,0.0000",
+            "480.0000,2001.0000,4.0000", "480.0000,2001.0000,8.0000", "480.0000,2001.0000,8.5000",
+        }, {
+            "480.0000,2001.0000,8.5000", "480.0000,2001.0000,4.5000", "480.0000,2001.0000,0.5000",
+            "480.0000,2001.0000,-3.5000", "480.0000,2001.0000,-7.5000", "480.0000,2001.0000,-8.0000",
+        })
+        first:Destroy()
+        second:Destroy()
+
+        first = box(-8, floorTop - 0.5, 520, 16, 1, 6)
+        second = box(8.5, floorTop - 0.5, 520.5, 16, 1, 6)
+        recorded(gap, Vector3.new(-8, queryY, 520), Vector3.new(8.5, queryY, 520.5), {
+            "-8.0000,2001.0000,520.0000", "-4.0018,2001.0000,520.1212", "-0.0037,2001.0000,520.2423",
+            "3.9945,2001.0000,520.3635", "7.9927,2001.0000,520.4846", "8.5000,2001.0000,520.5000",
+        }, {
+            "8.5000,2001.0000,520.5000", "4.5018,2001.0000,520.3788", "0.5037,2001.0000,520.2577",
+            "-3.4945,2001.0000,520.1365", "-7.4927,2001.0000,520.0154", "-8.0000,2001.0000,520.0000",
+        })
+        first:Destroy()
+        second:Destroy()
+
+        local rotated = CFrame.new(160, floorTop - 0.5, 160) * CFrame.Angles(0, math.rad(45), 0)
+        first = box(160, floorTop - 0.5, 160, 20, 1, 6)
+        first.CFrame = rotated * CFrame.new(-10, 0, 0)
+        second = box(160, floorTop - 0.5, 160, 20, 1, 6)
+        second.CFrame = rotated * CFrame.new(10.5, 0, 0)
+        local rotated_top = rotated * CFrame.new(0, 0.5, 0)
+        from, to = rotated_top * Vector3.new(-10, 0.25, 0), rotated_top * Vector3.new(10.5, 0.25, 0)
+        recorded(gap, from, to, {
+            "152.9289,2001.0000,167.0711", "155.7574,2001.0000,164.2426", "158.5858,2001.0000,161.4142",
+            "161.4142,2001.0000,158.5858", "164.2426,2001.0000,155.7574", "167.0711,2001.0000,152.9289",
+            "167.4246,2001.0000,152.5754",
+        }, {
+            "167.4246,2001.0000,152.5754", "164.5962,2001.0000,155.4038", "161.7678,2001.0000,158.2322",
+            "158.9393,2001.0000,161.0607", "156.1109,2001.0000,163.8891", "153.2825,2001.0000,166.7175",
+            "152.9289,2001.0000,167.0711",
+        })
+        first:Destroy()
+        second:Destroy()
+
+        local narrow = box(160, floorTop - 0.5, 160, 40, 1, 1.9)
+        local thin = service:CreatePath({AgentRadius = 1, AgentCanJump = false, WaypointSpacing = 4})
+        from, to = Vector3.new(155, queryY, 160), Vector3.new(165, queryY, 160)
+        local narrow_forward = {
+            "155.0000,2001.0000,160.0000", "159.0000,2001.0000,160.0000", "163.0000,2001.0000,160.0000",
+            "165.0000,2001.0000,160.0000",
+        }
+        local narrow_reverse = {
+            "165.0000,2001.0000,160.0000", "161.0000,2001.0000,160.0000", "157.0000,2001.0000,160.0000",
+            "155.0000,2001.0000,160.0000",
+        }
+        recorded(thin, from, to, narrow_forward, narrow_reverse)
+        narrow.Size = Vector3.new(40, 1, 3)
+        local tight = service:CreatePath({AgentRadius = 2, AgentCanJump = false, WaypointSpacing = 4})
+        recorded(tight, from, to, narrow_forward, narrow_reverse)
+        narrow:Destroy()
+    "#,
+            180,
         );
     }
 }

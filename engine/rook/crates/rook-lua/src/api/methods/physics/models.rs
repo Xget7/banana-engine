@@ -73,7 +73,12 @@ fn transform_model(w: &mut World, model: InstanceId, delta: CFrame) -> Result<()
 /// left that way, moving a model again and again scales its pivot further
 /// each time until it's infinite. Moves are rigid.
 fn rigid(delta: CFrame) -> CFrame {
-    delta.orthonormalize()
+    let cleaned = delta.orthonormalize();
+    if cleaned.rotation.is_finite() {
+        cleaned
+    } else {
+        delta
+    }
 }
 
 pub(super) fn get_pivot(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -91,14 +96,12 @@ pub(super) fn get_render_cframe(lua: &Lua, this: InstanceId, _: &Args) -> ApiRes
 }
 
 pub(crate) fn set_pivot(w: &mut World, this: InstanceId, target: CFrame) -> Result<(), DomError> {
-    let current = pivot_of(w, this);
-    let delta = target * current.inverse();
     if w.dom.is_a(this, "BasePart") {
-        let c = cframe(w, this);
-        set_cframe(w, this, rigid(delta) * c)
-    } else {
-        transform_model(w, this, delta)
+        let offset = (w.dom.cframe_property(this, "PivotOffset")).unwrap_or(CFrame::IDENTITY);
+        return set_cframe(w, this, target * offset.inverse());
     }
+    let delta = target * pivot_of(w, this).inverse();
+    transform_model(w, this, delta)
 }
 
 pub(super) fn pivot_to(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -458,39 +461,51 @@ pub(super) fn bulk_move_to(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outc
 }
 
 /// A `Player` argument; nil, a missing argument and an Instance of another
-/// class are all `None` (as measured for `BasePart:SetNetworkOwner`).
-fn persistent_player_arg(lua: &Lua, a: &Args) -> ApiResult<Option<InstanceId>> {
-    let player = a.opt_instance(0)?;
-    Ok(player.filter(|&p| with_world(lua, |w| w.dom.is_a(p, "Player"))))
+/// class are all refused with the same text (measured).
+fn persistent_player_arg(lua: &Lua, a: &Args) -> ApiResult<InstanceId> {
+    a.opt_instance(0)?
+        .filter(|&p| with_world(lua, |w| w.dom.is_a(p, "Player")))
+        .ok_or_else(|| ScriptError("PersistentPerPlayer player not specified.".into()))
+}
+
+fn persistent_player_on_server(lua: &Lua, a: &Args) -> ApiResult<InstanceId> {
+    let player = persistent_player_arg(lua, a)?;
+    if with_world(lua, |w| w.is_client) {
+        return Err(ScriptError(
+            "PersistentPerPlayer API can only be called from the Server.".into(),
+        ));
+    }
+    Ok(player)
 }
 
 fn add_persistent_player(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    if let Some(player) = persistent_player_arg(lua, a)? {
-        with_world(lua, |w| {
-            let list = w.persistent_players.entry(this).or_default();
-            if !list.contains(&player) {
-                list.push(player);
-            }
-        });
-    }
+    let player = persistent_player_on_server(lua, a)?;
+    with_world(lua, |w| {
+        if !w.dom.is_ancestor_of(w.dom.root(), this) {
+            return;
+        }
+        let list = w.persistent_players.entry(this).or_default();
+        if !list.contains(&player) {
+            list.push(player);
+        }
+    });
     Outcome::ret(lua, ())
 }
 
 fn remove_persistent_player(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    if let Some(player) = persistent_player_arg(lua, a)? {
-        with_world(lua, |w| {
-            let empty = match w.persistent_players.get_mut(&this) {
-                Some(list) => {
-                    list.retain(|p| *p != player);
-                    list.is_empty()
-                }
-                None => false,
-            };
-            if empty {
-                w.persistent_players.remove(&this);
+    let player = persistent_player_on_server(lua, a)?;
+    with_world(lua, |w| {
+        let empty = match w.persistent_players.get_mut(&this) {
+            Some(list) => {
+                list.retain(|p| *p != player);
+                list.is_empty()
             }
-        });
-    }
+            None => false,
+        };
+        if empty {
+            w.persistent_players.remove(&this);
+        }
+    });
     Outcome::ret(lua, ())
 }
 

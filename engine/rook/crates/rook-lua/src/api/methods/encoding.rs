@@ -9,7 +9,7 @@ use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 
 use super::RawMethod;
-use crate::runtime::ctx::args::{Args, format_number};
+use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -25,20 +25,12 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     })
 }
 
-fn bytes(a: &Args, i: usize) -> ApiResult<Vec<u8>> {
-    match a.get(i) {
-        LuaValue::Buffer(b) => Ok(b.to_vec()),
-        // Measured: a string is "missing or nil" too.
-        _ => Err(a.missing(i)),
-    }
-}
-
 fn ret_buffer(lua: &Lua, data: &[u8]) -> ApiResult<Outcome> {
     Outcome::ret(lua, LuaValue::Buffer(lua.create_buffer(data)?))
 }
 
 fn base64_encode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let text = base64::engine::general_purpose::STANDARD.encode(bytes(a, 0)?);
+    let text = base64::engine::general_purpose::STANDARD.encode(a.buffer(0)?);
     ret_buffer(lua, text.as_bytes())
 }
 
@@ -46,19 +38,9 @@ fn base64_decode(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     // Measured: padding is required, and whitespace and the URL alphabet
     // are refused.
     let data = base64::engine::general_purpose::STANDARD
-        .decode(bytes(a, 0)?)
+        .decode(a.buffer(0)?)
         .map_err(|_| ScriptError("Base64Decode: input is not a base64 string".into()))?;
     ret_buffer(lua, &data)
-}
-
-fn text(a: &Args, i: usize) -> ApiResult<Vec<u8>> {
-    match a.get(i) {
-        LuaValue::Nil => Err(a.missing(i)),
-        LuaValue::String(s) => Ok(s.as_bytes().to_vec()),
-        LuaValue::Integer(n) => Ok(n.to_string().into_bytes()),
-        LuaValue::Number(n) => Ok(format_number(*n).into_bytes()),
-        _ => Err(a.wrong(i, "string")),
-    }
 }
 
 fn hash_algorithm(lua: &Lua, a: &Args) -> ApiResult<&'static str> {
@@ -90,13 +72,13 @@ fn digest(algorithm: &str, input: &[u8]) -> Vec<u8> {
 }
 
 fn compute_buffer_hash(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let input = bytes(a, 0)?;
+    let input = a.buffer(0)?;
     let algorithm = hash_algorithm(lua, a)?;
     ret_buffer(lua, &digest(algorithm, &input))
 }
 
 fn compute_string_hash(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let input = text(a, 0)?;
+    let input = a.string_bytes(0)?;
     let algorithm = hash_algorithm(lua, a)?;
     let hash = digest(algorithm, &input);
     Outcome::ret(lua, LuaValue::String(lua.create_string(&hash)?))
@@ -141,7 +123,7 @@ fn inflate(input: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn compress(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let input = bytes(a, 0)?;
+    let input = a.buffer(0)?;
     algorithm(lua, a)?;
     // The API dump's default is 1. Measured: -7 to 22 compress (a fraction
     // too); -8, 23, NaN and infinity raise.
@@ -157,7 +139,7 @@ fn compress(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn decompress(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let input = bytes(a, 0)?;
+    let input = a.buffer(0)?;
     algorithm(lua, a)?;
     // Measured for input that isn't a zstd frame and an empty buffer;
     // Inference for the rest.
@@ -172,7 +154,7 @@ fn decompress(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 /// creator-docs calls invalid. Inference: a frame that doesn't record its
 /// size is decompressed to measure it, and one that fails to is nil.
 fn decompressed_size(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let input = bytes(a, 0)?;
+    let input = a.buffer(0)?;
     algorithm(lua, a)?;
     let size = match zstd::zstd_safe::get_frame_content_size(&input) {
         Ok(Some(n)) if n <= MAX_BUFFER => Some(n as f64),

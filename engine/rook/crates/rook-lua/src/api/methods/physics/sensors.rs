@@ -18,53 +18,67 @@ use crate::runtime::ctx::convert::{from_lua_vector, vector3_to_lua};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::{dispatch, fire};
+use crate::runtime::world::World;
 use crate::types::LCFrame;
 
-const OUTPUTS: [&str; 3] = ["Force", "Torque", "CenterOfPressure"];
+const AIR: u32 = 1792;
+const FLUID_OUTPUTS: [&str; 3] = ["Force", "Torque", "CenterOfPressure"];
+const PART_OUTPUTS: [&str; 4] = ["SensedPart", "HitFrame", "HitNormal", "SensedMaterial"];
 
-fn is_output(name: &str) -> bool {
-    OUTPUTS.contains(&name)
+fn outputs_of(w: &World, id: InstanceId) -> &'static [&'static str] {
+    match w.dom.class_name(id) {
+        "FluidForceSensor" => &FLUID_OUTPUTS,
+        "ControllerPartSensor" => &PART_OUTPUTS,
+        _ => &[],
+    }
 }
 
-fn outputs(w: &crate::runtime::world::World, id: InstanceId) -> (Vec3, Vec3, Vec3) {
-    (
-        w.dom.vector3_property(id, "Force").unwrap_or(Vec3::ZERO),
-        w.dom.vector3_property(id, "Torque").unwrap_or(Vec3::ZERO),
-        w.dom
-            .vector3_property(id, "CenterOfPressure")
-            .unwrap_or(Vec3::ZERO),
-    )
+fn is_output(w: &World, id: InstanceId, name: &str) -> bool {
+    (FLUID_OUTPUTS.contains(&name) || PART_OUTPUTS.contains(&name))
+        && outputs_of(w, id).contains(&name)
 }
 
-fn computed(w: &crate::runtime::world::World, id: InstanceId) -> (Vec3, Vec3, Vec3) {
-    rook_physics::fluid::evaluate_parent(&w.dom, id)
-        .map_or((Vec3::ZERO, Vec3::ZERO, Vec3::ZERO), |f| {
-            (f.force, f.torque, f.center_of_pressure)
-        })
+fn stored(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    w.dom.property(id, w.dom.property_id(id, name)?)
 }
 
-fn store(
-    w: &mut crate::runtime::world::World,
-    id: InstanceId,
-    values: (Vec3, Vec3, Vec3),
-) -> Result<(), DomError> {
-    w.dom
-        .set_property_by_name(id, "Force", Value::Vector3(Vector3(values.0)))?;
-    w.dom
-        .set_property_by_name(id, "Torque", Value::Vector3(Vector3(values.1)))?;
-    w.dom
-        .set_property_by_name(id, "CenterOfPressure", Value::Vector3(Vector3(values.2)))
+fn computed(w: &mut World, id: InstanceId) -> Vec<Value> {
+    if w.dom.class_name(id) == "ControllerPartSensor" {
+        let sensed = w.physics.sense_part(&mut w.dom, id);
+        return vec![
+            Value::Ref(sensed.map(|s| s.part.to_ref())),
+            Value::CFrame(CFrame::from_position(
+                sensed.map_or(Vec3::ZERO, |s| s.position),
+            )),
+            Value::Vector3(Vector3(sensed.map_or(Vec3::Y, |s| s.normal))),
+            Value::Enum(sensed.map_or(AIR, |s| s.material)),
+        ];
+    }
+    let fluid = rook_physics::fluid::evaluate_parent(&w.dom, id).unwrap_or_default();
+    [fluid.force, fluid.torque, fluid.center_of_pressure]
+        .map(|v| Value::Vector3(Vector3(v)))
+        .to_vec()
 }
 
 /// Recompute the sensor's outputs from its parent part and fire the output
 /// event if any value changed.
 fn recompute(lua: &Lua, id: InstanceId) -> ApiResult<bool> {
-    let (before, after) = with_world(lua, |w| (outputs(w, id), computed(w, id)));
-    if before == after {
+    let (start, changed) = with_world(lua, |w| {
+        let values = computed(w, id);
+        let start = w.dom.journal().end();
+        let mut changed = false;
+        for (name, value) in outputs_of(w, id).iter().zip(values) {
+            if stored(w, id, name).as_ref() != Some(&value) {
+                w.dom.set_property_by_name(id, name, value)?;
+                changed = true;
+            }
+        }
+        Ok::<_, DomError>((start, changed))
+    })
+    .map_err(ScriptError::from)?;
+    if !changed {
         return Ok(false);
     }
-    let start = with_world(lua, |w| w.dom.journal().end());
-    with_world(lua, |w| store(w, id, after)).map_err(ScriptError::from)?;
     dispatch(lua, start);
     fire(lua, &SignalKey::event(id, "OnSensorOutputChanged"), &[]);
     Ok(true)
@@ -74,7 +88,13 @@ fn recompute(lua: &Lua, id: InstanceId) -> ApiResult<bool> {
 /// read would bypass recomputation after switching modes or on another
 /// sensor of the same class.
 pub(crate) fn on_read(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<Option<Value>> {
-    if !is_output(name) || !with_world(lua, |w| w.dom.is_a(id, "FluidForceSensor")) {
+    if name == "Active" {
+        return Ok(with_world(lua, |w| {
+            (w.dom.class_name(id) == "WeldConstraint")
+                .then(|| Value::Bool(rook_physics::joints::active_joint(&w.dom, id).is_some()))
+        }));
+    }
+    if !with_world(lua, |w| is_output(w, id, name)) {
         return Ok(None);
     }
     if with_world(lua, |w| {
@@ -82,28 +102,23 @@ pub(crate) fn on_read(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<Option
     }) {
         recompute(lua, id)?;
     }
-    let stored = with_world(lua, |w| {
-        w.dom.vector3_property(id, name).unwrap_or(Vec3::ZERO)
-    });
-    Ok(Some(Value::Vector3(Vector3(stored))))
+    Ok(with_world(lua, |w| stored(w, id, name)))
 }
 
-/// Fire the output-changed event after a script writes a FluidForceSensor
-/// output property to a different value.
-pub(crate) fn on_write(lua: &Lua, id: InstanceId, name: &str, before: Option<Vec3>) {
-    let relevant = with_world(lua, |w| {
-        w.dom.is_a(id, "FluidForceSensor") && is_output(name)
-    });
-    if relevant {
-        let after = with_world(lua, |w| w.dom.vector3_property(id, name));
-        if after != before {
-            fire(lua, &SignalKey::event(id, "OnSensorOutputChanged"), &[]);
-        }
+pub(crate) fn before_write(lua: &Lua, id: InstanceId, name: &str) -> Option<Value> {
+    with_world(lua, |w| is_output(w, id, name).then(|| stored(w, id, name))).flatten()
+}
+
+/// Fire the output-changed event after a script writes a sensor's output
+/// property to a different value.
+pub(crate) fn on_write(lua: &Lua, id: InstanceId, name: &str, before: &Value) {
+    if with_world(lua, |w| stored(w, id, name)).as_ref() != Some(before) {
+        fire(lua, &SignalKey::event(id, "OnSensorOutputChanged"), &[]);
     }
 }
 
 fn sense(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    if with_world(lua, |w| w.dom.is_a(this, "FluidForceSensor")) {
+    if with_world(lua, |w| !outputs_of(w, this).is_empty()) {
         recompute(lua, this)?;
     }
     Outcome::ret(lua, ())

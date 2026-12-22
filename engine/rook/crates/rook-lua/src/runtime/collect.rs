@@ -61,6 +61,7 @@ impl Runtime {
             }
             world.navigation.note_changes(&world.dom);
             world.note_audio_graph();
+            world.note_functional_tests();
             let kept = w.held();
             let held = |id| kept.contains(&id) || has_handle(id);
             let freed = w.dom.free_collected(held);
@@ -85,6 +86,9 @@ impl Runtime {
                 crate::api::methods::instances::bindables::forget_callbacks(&self.lua, id)
             {
                 tracing::warn!("dropping a freed instance's callbacks failed: {e}");
+            }
+            if let Err(e) = crate::api::methods::animation::player::forget(&self.lua, id) {
+                tracing::warn!("dropping a freed instance's animation parameters failed: {e}");
             }
             if let Err(e) = crate::api::methods::teleport::forget(&self.lua, id) {
                 tracing::warn!("dropping a freed instance's teleport data failed: {e}");

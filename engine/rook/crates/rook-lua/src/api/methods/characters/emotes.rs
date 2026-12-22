@@ -11,7 +11,7 @@ use rook_dom::{Dom, InstanceId};
 use rook_types::Value;
 
 use crate::api::methods::mutate;
-use crate::runtime::ctx::args::{Args, format_number, type_name};
+use crate::runtime::ctx::args::{Args, format_number};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire_with;
@@ -143,16 +143,6 @@ fn store_equipped(lua: &Lua, d: InstanceId, equipped: &Equipped) -> ApiResult<()
     Ok(())
 }
 
-/// Roblox's names for what a table argument couldn't be cast from.
-fn cast_error(v: &LuaValue, to: &str) -> ScriptError {
-    ScriptError(match v {
-        LuaValue::Nil => "Argument 1 missing or nil".into(),
-        LuaValue::Integer(_) | LuaValue::Number(_) => format!("Unable to cast double to {to}"),
-        LuaValue::Boolean(_) => format!("Unable to cast bool to {to}"),
-        v => format!("Unable to cast {} to {to}", type_name(v)),
-    })
-}
-
 fn whole(v: &LuaValue) -> Option<f64> {
     match v {
         LuaValue::Integer(i) => Some(*i as f64),
@@ -204,7 +194,7 @@ pub(super) fn get_equipped_emotes(lua: &Lua, this: InstanceId, _: &Args) -> ApiR
 /// and so are names left with none.
 pub(super) fn set_emotes(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let LuaValue::Table(given) = a.get(0) else {
-        return Err(cast_error(a.get(0), "Dictionary"));
+        return Err(a.cast_error(0, "Dictionary"));
     };
     let mut owned = Owned::new();
     for pair in given.pairs::<LuaValue, LuaValue>() {
@@ -263,11 +253,8 @@ pub(super) fn remove_emote(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
 /// earlier one. A table with no first item but other keys is a Dictionary.
 pub(super) fn set_equipped_emotes(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let LuaValue::Table(given) = a.get(0) else {
-        return Err(cast_error(a.get(0), "Array"));
+        return Err(a.cast_error(0, "Array"));
     };
-    if given.raw_get::<LuaValue>(1)?.is_nil() && !given.is_empty() {
-        return Err(ScriptError("Unable to cast Dictionary to Array".into()));
-    }
     let mut equipped = Equipped::new();
     let mut alone = 0;
     for value in given.sequence_values::<LuaValue>() {

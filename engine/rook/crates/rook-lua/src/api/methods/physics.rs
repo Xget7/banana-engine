@@ -8,7 +8,7 @@ mod collision_groups;
 mod constraints;
 mod geometry_service;
 pub(crate) mod joints_service;
-mod mesh_part;
+pub(crate) mod mesh_part;
 pub(crate) mod models;
 mod movers;
 mod part_operation;

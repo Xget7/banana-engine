@@ -1,5 +1,3 @@
--- Context snapshots contain only primitive keys and values, so shallow
--- copies keep callers, event handlers and history independent.
 local std = ...
 local levels = Enum.MessageType
 local api = {}
@@ -31,40 +29,69 @@ local function logger_name(name)
 	return name
 end
 
+local function live_loggers()
+	local count = 0
+	for _ in std.next, paths do count += 1 end
+	return count
+end
+
 function api.GetLogger(self, name)
 	check(self)
 	name = logger_name(name)
 	local path = if parents[self] then self.FullPath .. "." .. name else name
 	if #path > MAX_PATH_BYTES then fail("Logger path too long") end
 	if paths[path] then return paths[path] end
-	local count = 0
-	for _ in std.next, paths do count += 1 end
-	if count >= MAX_LOGGERS then fail("Too many loggers") end
+	local count = live_loggers()
+	while count >= MAX_LOGGERS do
+		std.collect_loggers()
+		local remaining = live_loggers()
+		if remaining == count then fail("Too many loggers") end
+		count = remaining
+	end
 	local logger = std.new_logger(name, path)
 	paths[path] = logger
 	parents[logger] = self
 	return logger
 end
 
-local function primitive(value)
+local kept = { number = true, string = true, boolean = true, Vector3 = true, EnumItem = true }
+
+local function copy(value, seen)
+	if std.type(value) ~= "table" then return value end
+	seen = seen or {}
+	if seen[value] then return seen[value] end
+	local result = {}
+	seen[value] = result
+	for k, v in std.next, value do result[k] = copy(v, seen) end
+	return result
+end
+
+local function stored(value, seen)
 	local kind = std.typeof(value)
-	if kind == "number" or kind == "string" or kind == "boolean" then return value end
-	if parents[value] then return value.FullPath end
+	if kept[kind] then return value end
+	if kind == "table" then
+		if seen[value] then return seen[value] end
+		local result = {}
+		seen[value] = result
+		for k, v in std.next, value do result[stored(k, seen)] = stored(v, seen) end
+		return result
+	end
+	if parents[value] then return std.tostring(value) end
 	if kind == "Instance" then return value:GetFullName() end
 	if kind == "function" then return "<function>" end
 	return std.tostring(value)
 end
 
 local function snapshot(context)
-	if context == nil then return nil end
-	if std.type(context) ~= "table" then fail("Expected a log context table") end
-	local values = {}
+	if std.type(context) ~= "table" then return nil end
+	local values, seen = {}, {}
 	for k, v in std.next, context do
 		if std.type(k) == "string" then
-			values[k] = primitive(v)
+			values[k] = stored(v, seen)
 		elseif std.type(k) == "number" then
-			local key = std.tostring(k)
-			if values[key] == nil then values[key] = primitive(v) end
+			local whole = std.math.modf(k)
+			local key = std.tostring(whole + 0)
+			if context[key] == nil then values[key] = stored(v, seen) end
 		end
 	end
 	return values
@@ -72,6 +99,7 @@ end
 
 -- Scan once so braces inserted by a replacement are never interpreted.
 local function render(template, context)
+	if std.type(context) ~= "table" then return template end
 	local result = {}
 	local i = 1
 	while i <= #template do
@@ -87,7 +115,7 @@ local function render(template, context)
 			local stop = std.string.find(template, "}", start + 1, true)
 			if not stop then std.table.insert(result, std.string.sub(template, start)) break end
 			local key = std.string.sub(template, start + 1, stop - 1)
-			local value = if context then context[key] else nil
+			local value = context[key]
 			std.table.insert(result, if value == nil then std.string.sub(template, start, stop) else std.tostring(value))
 			i = stop + 1
 		else
@@ -98,6 +126,26 @@ local function render(template, context)
 	return std.table.concat(result)
 end
 
+local function script_stack()
+	local frames = { "Stack Begin" }
+	for frame in std.string.gmatch(std.log_stack(), "[^\n]+") do
+		local chunk, line, rest = std.string.match(frame, "^([^%[].*):(%d+)(.*)$")
+		if chunk then
+			local name = std.string.match(rest, "^ function (.+)$")
+			std.table.insert(frames, `Script '{chunk}', Line {line}{if name then " - function " .. name else ""}`)
+		end
+	end
+	std.table.insert(frames, "Stack End")
+	return std.table.concat(frames, "\n")
+end
+
+local function message_type(level)
+	for _, item in levels:GetEnumItems() do
+		if level == item or level == item.Name or level == item.Value then return item end
+	end
+	return nil
+end
+
 local function cast_name(value)
 	local kind = std.typeof(value)
 	if kind == "number" then return "double" end
@@ -106,38 +154,34 @@ local function cast_name(value)
 		if value[1] ~= nil or std.next(value) == nil then return "Array" end
 		return "Dictionary"
 	end
-	if kind == "EnumItem" then return "EnumItem" end
+	if kind == "EnumItem" then return std.tostring(value.EnumType) end
 	return kind
 end
 
 function api.Log(self, level, template, context)
 	check(self)
-	if level == nil then fail("Argument 1 missing or nil") end
-	if level ~= levels.MessageOutput and level ~= levels.MessageWarning
-		and level ~= levels.MessageError and level ~= levels.MessageInfo then
-		fail("Unable to cast " .. cast_name(level) .. " to MessageType")
-	end
-	if template == nil then fail("Argument 2 missing or nil") end
-	if std.type(template) == "number" then
-		template = std.tostring(template)
-	elseif std.type(template) ~= "string" then
-		fail("Expected a message string")
-	end
+	if level == nil or template == nil then fail("Argument 2 missing or nil") end
+	local item = message_type(level)
+	if not item then fail("Unable to cast " .. cast_name(level) .. " to MessageType") end
+	level = item
+	template = std.tostring(template)
 	local values = snapshot(context)
-	local message = render(template, values)
-	local from_logger = parents[self] ~= nil
-	local origin = if from_logger then self.FullPath else nil
-	local fields = { logger = origin, context = values and std.table.clone(values) }
-	local record = not (level == levels.MessageError and not from_logger)
-	std.emit_log(level.Name, message, fields, values and std.table.clone(values), record)
+	local message = render(template, context)
+	if level == levels.MessageError and not parents[self] then
+		local failure = { message = message, template = template, context = values, stack = script_stack() }
+		std.raised_logs[std.coroutine.running()] = {
+			message = message,
+			fields = { context = copy(values), event = copy(values) },
+		}
+		std.error(std.setmetatable(failure, { __tostring = function(e) return e.message end }), 0)
+	end
+	local origin = if parents[self] then self.FullPath else nil
+	local fields = { logger = origin, context = copy(values) }
+	std.emit_log(level.Name, message, fields, copy(values))
 	local node = self
 	while parents[node] do
-		std.fire(node, "MessageOut", message, level, values and std.table.clone(values))
+		std.fire(node, "MessageOut", message, level, copy(values))
 		node = parents[node]
-	end
-	if level == levels.MessageError and not from_logger then
-		local failure = { message = message, template = template, context = values, stack = std.log_stack() }
-		std.error(std.setmetatable(failure, { __tostring = function(e) return e.message end }), 0)
 	end
 end
 
@@ -152,36 +196,21 @@ function api.GetLogHistory(self)
 	check(self)
 	local entries = std.log_history()
 	for _, entry in std.next, entries do
-		if entry.context then entry.context = std.table.clone(entry.context) end
+		if entry.context then entry.context = copy(entry.context) end
 	end
 	return entries
-end
-
-local function user_id(user)
-	if std.typeof(user) == "Instance" and user:IsA("Player") then
-		return user.UserId
-	end
-	if std.type(user) == "number" and user == user and user >= 0 and user % 1 == 0 then
-		return user
-	end
-	return nil
 end
 
 function api.GetLogHistoryAsync(self, user)
-	check(self)
+	if not parents[self] and (std.typeof(self) ~= "Instance" or not self:IsA("LogService")) then
+		fail("Expected ':' not '.' calling member function GetLogHistoryAsync")
+	end
 	if user == nil then fail("Argument 1 missing or nil") end
-	local id = user_id(user)
-	if id == nil then fail("Expected User") end
-	if not std.game:GetService("RunService"):IsClient() then
-		fail("RemoteLogsUnavailable")
+	local kind = std.typeof(user)
+	if kind ~= "number" and kind ~= "User" then
+		fail("Unable to cast " .. kind .. " to User")
 	end
-	local player = std.game:GetService("Players").LocalPlayer
-	if not player or player.UserId ~= id then
-		fail("RemoteLogsUnavailable")
-	end
-	local entries = api.GetLogHistory(self)
-	std.task.wait()
-	return entries
+	fail("RemoteLogsUnavailable")
 end
 
 function api.ClearOutput(self)

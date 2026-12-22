@@ -159,21 +159,21 @@ fn test_service_validates_registration_and_filters() {
         "#,
         60,
         &[
-            "empty suite false suiteName must not be empty",
-            "bad tags false Tags must be an array of strings",
+            "empty suite false TestService:RegisterSuite: the suite name must not be empty.",
+            "bad tags false TestService registration: every entry in 'Tags' must be a string.",
             "dict tags false Tags must be an array of strings",
-            "bad timeout false TimeoutSec must be a number from 0 to 86400",
+            "bad timeout false TestService registration: 'TimeoutSec' must be from 0 to 86400 seconds (0 means TestService sets no timeout; the place's script timeout still applies).",
             "string timeout false TimeoutSec must be a number from 0 to 86400",
-            "empty test false testName must not be empty",
+            "empty test false RegisterTest: the test name must not be empty.",
             "missing callback false Argument 2 missing or nil",
-            "bad callback false invalid argument #2 to 'RegisterTest' (function expected, got number)",
-            "duplicate false A test named dup is already registered in suite Default",
-            "unknown filter false Unknown field Nope in the run filter",
-            "empty suite filter false Suite must not be empty",
-            "empty tags filter false IncludeTags must not be empty",
+            "bad callback false Unable to cast double to Function",
+            "duplicate false RegisterTest: duplicate TestId 'Default/dup'",
+            "unknown filter false TestService:RunTestsAsync: unknown filter field 'Nope'. Valid fields: Suite, TestId, NamePattern, IncludeTags.",
+            "empty suite filter false TestService:RunTestsAsync: filter field 'Suite' must not be empty.",
+            "empty tags filter false TestService:RunTestsAsync: filter field 'IncludeTags' must not be empty.",
             "bad tags filter false Tags must be an array of strings",
             "bad test id filter false Expected a string",
-            "filter not a table false invalid argument #1 to 'RunTestsAsync' (table expected, got string)",
+            "filter not a table false Unable to cast string to Dictionary",
         ],
     );
 }
@@ -206,7 +206,7 @@ fn test_service_suite_reuse_and_reset() {
         &[
             "true",
             "true",
-            "false A suite named Door is already registered with different options",
+            "false TestService:RegisterSuite('Door') was already registered with different options.",
             "0 0",
             "Door 1",
             "true Door",
@@ -407,7 +407,7 @@ fn test_result_failures_and_tags() {
 }
 
 #[test]
-fn test_uncaught_errors_are_reported_and_skip_reason_is_not_a_member() {
+fn test_uncaught_errors_and_skip_reasons_are_reported() {
     expect_tests(
         r#"
         local ts = game:GetService("TestService")
@@ -415,25 +415,32 @@ fn test_uncaught_errors_are_reported_and_skip_reason_is_not_a_member() {
         ts:RegisterTest("empty", function() error("", 0) end)
         ts:RegisterTest("number", function() error(42, 0) end)
         ts:RegisterTest("skips", function(test, ctx) ctx:Skip("why") end)
-        local result = ts:RunTestsAsync()
-        for _, r in result:GetTests() do
-            print(r.TestName, r.Status.Name, r.UncaughtError)
+        ts:RegisterTest("silent", function(test, ctx) ctx:Skip() end)
+        ts:RegisterTest("caught", function(test, ctx) pcall(ctx.Skip, ctx, "caught why") end)
+        ts:RegisterTest("failed", function(test, ctx)
+            test:Check(1, 2)
+            ctx:Skip("too late")
+        end)
+        ts:RegisterTest("passes", function() end)
+        for _, r in ts:RunTestsAsync():GetTests() do
+            print(r.TestName, r.Status.Name, `[{r.UncaughtError}] [{r.SkipReason}]`)
         end
-        local skipped = result:GetTests()[4]
-        local ok, err = pcall(function() return skipped.SkipReason end)
-        print(ok, err:find("SkipReason") ~= nil)
         "#,
         60,
         &[
-            "0 passed, 3 failed, 1 skipped (4 total) in Xms",
+            "1 passed, 4 failed, 3 skipped (8 total) in Xms",
             "Default/table: An error occurred while running the test",
             "Default/empty: An error occurred while running the test",
             "Default/number: 42",
-            "table Fail An error occurred while running the test",
-            "empty Fail An error occurred while running the test",
-            "number Fail 42",
-            "skips Skipped ",
-            "false true",
+            "Default/failed: Values are not equal",
+            "table Fail [An error occurred while running the test] []",
+            "empty Fail [An error occurred while running the test] []",
+            "number Fail [42] []",
+            "skips Skipped [] [why]",
+            "silent Skipped [] []",
+            "caught Skipped [] [caught why]",
+            "failed Fail [] []",
+            "passes Pass [] []",
         ],
     );
 }
@@ -649,7 +656,7 @@ fn test_suite_tags_timeouts_and_handles() {
         &[
             "x 7",
             "true S S2 7 3",
-            "false A test named same is already registered in suite S",
+            "false RegisterTest: duplicate TestId 'S/same'",
             "S x 0",
             "S 7 1 true",
         ],
@@ -767,6 +774,43 @@ fn test_case_require_inside_pcall_still_records_the_failure() {
             "Fail 2 1 true",
             "nope",
             "42",
+        ],
+    );
+}
+
+#[test]
+fn test_case_compares_roblox_data_types_with_the_equality_operator() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("equal", function(test)
+            test:Check(CFrame.new(1, 2, 3), CFrame.new(1, 2, 3))
+            test:Check(CFrame.Angles(0, 1, 0), CFrame.Angles(0, 1, 0))
+            test:Check(Color3.new(1, 0, 0), Color3.new(1, 0, 0))
+            test:Check(UDim2.new(1, 2, 3, 4), UDim2.new(1, 2, 3, 4))
+            test:Check(Vector2.new(1, 2), Vector2.new(1, 2))
+            test:Check(BrickColor.new("Bright red"), BrickColor.new("Bright red"))
+            test:Check({ at = CFrame.new(1, 2, 3) }, { at = CFrame.new(1, 2, 3) })
+            test:Require(CFrame.new(1, 2, 3), CFrame.new(1, 2, 3))
+        end)
+        ts:RegisterTest("different", function(test)
+            test:Check(CFrame.new(1, 2, 3), CFrame.new(1, 2, 4))
+            test:Check(CFrame.new(), Color3.new())
+            test:Check(CFrame.new(), workspace)
+            test:Check({ at = CFrame.new(1, 2, 3) }, { at = CFrame.new() })
+            local always = { __eq = function() return true end }
+            test:Check(setmetatable({}, always), { 1 })
+        end)
+        for _, r in ts:RunTestsAsync():GetTests() do
+            print(r.TestName, r.Status.Name, r.PassedChecks, r.FailedChecks, r.UncaughtError)
+        end
+        "#,
+        60,
+        &[
+            "1 passed, 1 failed, 0 skipped (2 total) in Xms",
+            "Default/different: Values are not equal",
+            "equal Pass 8 0 ",
+            "different Fail 0 5 ",
         ],
     );
 }

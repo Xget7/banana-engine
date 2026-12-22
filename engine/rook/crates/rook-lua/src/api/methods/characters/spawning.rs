@@ -6,8 +6,7 @@ use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::{Filter, Region};
 use rook_types::{BrickColor, CFrame, Value};
 
-use crate::runtime::scheduler::Queue;
-use crate::runtime::world::{Job, World};
+use crate::runtime::world::World;
 
 /// Feet land this far above the spawn's top (measured in Studio 0.744:
 /// the root part appears 0.01 above where it then stands).
@@ -161,8 +160,7 @@ pub(super) fn protect(
     }
     let field = w.dom.create_by_name("ForceField")?;
     w.dom.set_parent(field, Some(character))?;
-    w.scheduler
-        .schedule(Queue::Task, duration, Job::Destroy(field));
+    w.destroy_after(field, duration);
     Ok(())
 }
 

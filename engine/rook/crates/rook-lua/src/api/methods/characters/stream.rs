@@ -1,0 +1,118 @@
+use mlua::{Lua, Value as LuaValue};
+use rook_dom::InstanceId;
+use rook_types::Vector3;
+use rustc_hash::FxHashMap;
+
+use crate::runtime::ctx::args::{Args, number_of};
+use crate::runtime::ctx::convert::from_lua_vector;
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::scheduler::Queue;
+use crate::runtime::world::{Job, WaitKind, World};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Request {
+    position: Vector3,
+    timeout: f64,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct StreamRequests {
+    next_id: u64,
+    pending: FxHashMap<InstanceId, Vec<(u64, Request)>>,
+}
+
+impl StreamRequests {
+    fn add(&mut self, player: InstanceId, position: Vector3, timeout: f64) -> u64 {
+        let id = self.next_id;
+        self.next_id = self.next_id.wrapping_add(1);
+        self.pending
+            .entry(player)
+            .or_default()
+            .push((id, Request { position, timeout }));
+        id
+    }
+
+    pub(crate) fn finish(&mut self, player: InstanceId, id: u64) {
+        let Some(list) = self.pending.get_mut(&player) else {
+            return;
+        };
+        let before = list.len();
+        list.retain(|(pending, _)| *pending != id);
+        if list.len() != before && list.is_empty() {
+            self.pending.remove(&player);
+        }
+    }
+
+    pub(crate) fn forget(&mut self, player: InstanceId) {
+        self.pending.remove(&player);
+    }
+
+    fn of(&self, player: InstanceId) -> Vec<(Vector3, f64)> {
+        self.pending
+            .get(&player)
+            .map(|list| {
+                list.iter()
+                    .map(|(_, request)| (request.position, request.timeout))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+pub(super) fn request_stream_around_async(
+    lua: &Lua,
+    this: InstanceId,
+    a: &Args,
+) -> ApiResult<Outcome> {
+    let position = match a.get(0) {
+        LuaValue::Vector(v) => from_lua_vector(*v),
+        _ => return Err(a.cast_error(0, "Vector3")),
+    };
+    let timeout = match a.get(1) {
+        LuaValue::Nil => 0.0,
+        LuaValue::Boolean(b) => f64::from(u8::from(*b)),
+        v => number_of(v).ok_or_else(|| a.cast_error(1, "double"))?,
+    };
+    let id = with_world(lua, |w| -> Result<Option<u64>, ScriptError> {
+        if w.dom.is_destroyed(this) || w.dom.parent(this).is_none() {
+            return Ok(None);
+        }
+        let streaming = w
+            .dom
+            .find_service("Workspace")
+            .and_then(|ws| w.dom.bool_property(ws, "StreamingEnabled"))
+            .unwrap_or(false);
+        if !streaming {
+            return Err(ScriptError(
+                "Workspace.StreamingEnabled is false, cannot RequestStreamAroundAsync".into(),
+            ));
+        }
+        Ok(Some(w.stream_requests.add(this, position, timeout)))
+    })?;
+    let Some(id) = id else {
+        return Outcome::ret(lua, ());
+    };
+    if timeout > 0.0 && timeout.is_finite() {
+        let thread = lua.current_thread();
+        let epoch = crate::runtime::threads::next_epoch(lua, &thread);
+        with_world(lua, |w| {
+            w.scheduler.schedule(
+                Queue::Task,
+                timeout,
+                Job::Resume {
+                    thread,
+                    args: Vec::new(),
+                    wait: WaitKind::StreamTimeout(this, id),
+                    epoch,
+                },
+            );
+        });
+    }
+    Ok(Outcome::Yield)
+}
+
+impl World {
+    pub fn pending_stream_requests(&self, player: InstanceId) -> Vec<(Vector3, f64)> {
+        self.stream_requests.of(player)
+    }
+}

@@ -43,15 +43,15 @@ for i = 1, count do
 	local done = false
 	local thread = task.spawn(function()
 		local ok, err = pcall(info.callback, info.instance, ctx)
-		local skip_clean
+		local skipped
 		local text = ""
 		if ok then
-			skip_clean = ctx.skip
+			skipped = ctx.skip
 		else
-			skip_clean = err == SKIP
+			skipped = err == SKIP
 			text = error_text(err)
 		end
-		h.finish_case(i, ok, text, skip_clean)
+		h.finish_case(i, ok, text, if skipped then ctx.reason else nil)
 		done = true
 	end)
 	if info.timeout > 0 then

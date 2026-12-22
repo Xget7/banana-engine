@@ -42,7 +42,7 @@ fn in_full_screen(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 }
 
 fn in_studio_mode(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    Outcome::ret(lua, false)
+    Outcome::ret(lua, true)
 }
 
 fn onboarding(id: &str) -> ApiResult<()> {
@@ -65,7 +65,6 @@ fn completed(dom: &rook_dom::Dom, game: InstanceId) -> Vec<String> {
 
 fn get_onboarding_completed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let id = a.string(0)?;
-    onboarding(&id)?;
     let done = with_world(lua, |w| completed(&w.dom, this).iter().any(|e| e == &id));
     Outcome::ret(lua, done)
 }

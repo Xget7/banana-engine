@@ -9,7 +9,9 @@ fn add_bone(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             .raw_get::<LuaValue>(key)
             .map_err(|e| ScriptError(e.to_string()))
     };
+    let missing = |key: &str| ScriptError(format!("Missing bone {key} value"));
     let name = match get("Name")? {
+        LuaValue::Nil => return Err(missing("Name")),
         LuaValue::String(s) => s.to_string_lossy(),
         v => return Err(cast_error(&v, "string")),
     };
@@ -21,11 +23,11 @@ fn add_bone(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         }
     };
     let cframe = match get("CFrame")? {
-        LuaValue::Nil => rook_types::CFrame::IDENTITY,
+        LuaValue::Nil => return Err(missing("CFrame")),
         v => cframe_value(&v)?,
     };
     let is_virtual = match get("Virtual")? {
-        LuaValue::Nil => false,
+        LuaValue::Nil => return Err(missing("Virtual")),
         LuaValue::Boolean(b) => b,
         v => return Err(cast_error(&v, "bool")),
     };

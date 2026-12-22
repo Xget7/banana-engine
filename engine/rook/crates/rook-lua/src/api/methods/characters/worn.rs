@@ -39,6 +39,18 @@ pub(crate) const SINGLE_SLOTS: [(&str, &[u64]); 10] = [
     ("RightLeg", &[31]),
 ];
 
+pub(crate) const LAYERED_SLOTS: [(&str, &str); 9] = [
+    ("TShirtAccessory", "TShirt"),
+    ("ShirtAccessory", "Shirt"),
+    ("PantsAccessory", "Pants"),
+    ("JacketAccessory", "Jacket"),
+    ("SweaterAccessory", "Sweater"),
+    ("ShortsAccessory", "Shorts"),
+    ("LeftShoeAccessory", "LeftShoe"),
+    ("RightShoeAccessory", "RightShoe"),
+    ("DressSkirtAccessory", "DressSkirt"),
+];
+
 /// Where a worn asset goes on a character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Slot {
@@ -46,6 +58,7 @@ pub(crate) enum Slot {
     Accessory(u8),
     /// A [`SINGLE_SLOTS`] index.
     Single(u8),
+    Layered(u8),
 }
 
 impl Slot {
@@ -60,6 +73,7 @@ impl Slot {
         match self {
             Self::Accessory(i) => ACCESSORY_SLOTS[usize::from(i)].0,
             Self::Single(i) => SINGLE_SLOTS[usize::from(i)].0,
+            Self::Layered(i) => LAYERED_SLOTS[usize::from(i)].0,
         }
     }
 

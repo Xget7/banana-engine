@@ -98,13 +98,18 @@ fn register_callback(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let kind = a.enum_value(lua, 0, "ChatCallbackType")?;
     let function = a.function(1)?;
     let name = callback_name(kind).unwrap_or("this callback");
-    if let Some(side) = callback_side(name) {
-        let here = if is_client(lua) { "client" } else { "server" };
-        if side != here {
+    match (callback_side(name), is_client(lua)) {
+        (Some("client"), false) => {
+            return Err(ScriptError(
+                "Chat client callbacks can only be set from a local script.".into(),
+            ));
+        }
+        (Some("server"), true) => {
             return Err(ScriptError(format!(
-                "Chat:RegisterChatCallback: {name} can only be registered on the {side}"
+                "Chat:RegisterChatCallback: {name} can only be registered on the server"
             )));
         }
+        _ => {}
     }
     let callbacks: Table = state(lua)?.get("callbacks")?;
     callbacks.set(kind, function)?;
@@ -113,33 +118,31 @@ fn register_callback(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 /// `Chat:InvokeChatCallback(callbackType, ...)` calls the registered
 /// function with the remaining arguments and returns its results. With
-/// nothing registered it raises.
+/// nothing registered it returns nothing.
 fn invoke_callback(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let kind = a.enum_value(lua, 0, "ChatCallbackType")?;
     let callbacks: Table = state(lua)?.get("callbacks")?;
     let function = match callbacks.raw_get::<LuaValue>(kind)? {
         LuaValue::Function(function) => function,
-        _ => {
-            let name = callback_name(kind).unwrap_or("this callback");
-            return Err(ScriptError(format!(
-                "Chat:InvokeChatCallback: no callback is registered for {name}"
-            )));
-        }
+        _ => return Outcome::ret(lua, ()),
     };
     Ok(Outcome::Call(function, MultiValue::from_vec(a.rest(1))))
 }
 
 /// `Chat:SetBubbleChatSettings(settings)` is client-only and keeps a copy
-/// of the table. No bubble renderer reads it yet, so it changes nothing a
+/// of a table, ignoring any other value. No bubble renderer reads it yet, so it changes nothing a
 /// script can see.
 fn set_bubble_settings(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if a.get(0).is_nil() {
+        return Err(a.missing(0));
+    }
     if !is_client(lua) {
         return Err(ScriptError(
-            "Chat:SetBubbleChatSettings can only be called on the client".into(),
+            "SetBubbleChatSettings can only be called from the client".into(),
         ));
     }
     let LuaValue::Table(settings) = a.get(0) else {
-        return Err(a.cast_error(0, "Dictionary"));
+        return Outcome::ret(lua, ());
     };
     let copy = lua.create_table()?;
     for pair in settings.pairs::<LuaValue, LuaValue>() {
@@ -157,6 +160,11 @@ fn set_bubble_settings(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
 fn filter_for_player(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let text = a.string(0)?;
     let player = a.instance(1)?;
+    if !with_world(lua, |w| w.dom.is_a(player, "Player")) {
+        return Err(ScriptError(
+            "Argument 2 is invalid: expected 'Player' instance type".into(),
+        ));
+    }
     if is_client(lua) {
         return Err(ScriptError(
             "Chat:FilterStringForPlayerAsync can only be called on the server".into(),

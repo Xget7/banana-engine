@@ -189,7 +189,7 @@ fn composite_value_curve_manual_children_ignore_class_names_and_invalid_times() 
         &[
             "manual 3 0 nil",
             "nil time false Argument 1 missing or nil",
-            "string time false invalid argument #1 to 'GetValueAtTime' (number expected, got string)",
+            "string time false Unable to cast string to float",
             "nan time nil",
             "bad type Enum.CompositeValueCurveType.UDim2 0 nil",
             "manual type ColorRGB 0 nil",

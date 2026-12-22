@@ -89,7 +89,7 @@ fn accessories_list_round_trip_layered_and_rigid_separately() {
         local function show(label, list)
             local out = {}
             for _, a in list do
-                table.insert(out, string.format("%s:%d:%s:%d:%.2f", a.AccessoryType.Name, a.AssetId, a.IsLayered and "L" or "R", a.Order, a.Puffiness))
+                table.insert(out, string.format("%s:%d:%s:%s:%s", a.AccessoryType.Name, a.AssetId, a.IsLayered and "L" or "R", tostring(a.Order), a.Puffiness and string.format("%.2f", a.Puffiness) or "nil"))
             end
             print(label, #list, "[" .. table.concat(out, " ") .. "]")
         end
@@ -121,11 +121,11 @@ fn accessories_list_round_trip_layered_and_rigid_separately() {
             "empty 0 []",
             "emptyAll 0 []",
             "layered 2 [Sweater:456:L:2:0.50 Jacket:789:L:1:0.70]",
-            "all 3 [Sweater:456:L:2:0.50 Jacket:789:L:1:0.70 Hat:123:R:0:0.00]",
+            "all 3 [Hat:123:R:nil:nil Sweater:456:L:2:0.50 Jacket:789:L:1:0.70]",
             "hat 123",
-            "replaced 2 [Pants:654:L:3:0.00 Hair:321:R:0:0.00]",
+            "replaced 2 [Hair:321:R:nil:nil Pants:654:L:3:1.00]",
             "again 1 copy 2",
-            "rigidIgnored 1 [Hair:321:R:0:0.00]",
+            "rigidIgnored 1 [Hair:321:R:nil:nil]",
             "ab false AccessoryBlob is not a valid member of HumanoidDescription \"HumanoidDescription\"",
             "rw false AccessoryBlob is not a valid member of HumanoidDescription \"HumanoidDescription\"",
             "badGet false Unable to cast string to bool",
@@ -142,14 +142,16 @@ fn accessories_reject_bad_inputs_skip_malformed_entries_and_isolate_clones() {
         local function count(list)
             local out = {}
             for _, a in list do
-                table.insert(out, string.format("%s:%d:%s:%d", a.AccessoryType.Name, a.AssetId, a.IsLayered and "L" or "R", a.Order))
+                table.insert(out, string.format("%s:%d:%s:%s", a.AccessoryType.Name, a.AssetId, a.IsLayered and "L" or "R", tostring(a.Order)))
             end
             return "[" .. table.concat(out, " ") .. "]"
         end
         print(pcall(function() d:SetAccessories(nil, true) end))
         print(pcall(function() d:SetAccessories({x = {}}, true) end))
         print(pcall(function() d:SetAccessories({}, "x") end))
-        print(pcall(function() return d:GetAccessories(1) end))
+        print(pcall(function() d:SetAccessories({}) end))
+        print(pcall(function() return d:GetAccessories() end))
+        print(pcall(function() return #d:GetAccessories(1) end))
         d:SetAccessories({
             "skip", {AssetId = 0, AccessoryType = Enum.AccessoryType.Hat},
             {AssetId = 5, AccessoryType = Enum.AccessoryType.Hat},
@@ -166,20 +168,23 @@ fn accessories_reject_bad_inputs_skip_malformed_entries_and_isolate_clones() {
         print("copy", count(copy:GetAccessories(true)))
         d:SetAccessories({}, true)
         print("cleared", d.HatAccessory == "", count(d:GetAccessories(true)), count(copy:GetAccessories(true)))
-        d:SetAccessories({{AssetId = 12, AccessoryType = Enum.AccessoryType.Hat}})
-        print("defaultRigid", d.HatAccessory, count(d:GetAccessories(true)))
+        print("defaultRigid", pcall(function() d:SetAccessories({{AssetId = 12, AccessoryType = Enum.AccessoryType.Hat}}) end))
+        print("defaultRigid state", d.HatAccessory, count(d:GetAccessories(true)))
         "#,
         0,
         &[
             "false Argument 1 missing or nil",
             "false Unable to cast Dictionary to Array",
             "false Unable to cast string to bool",
-            "false Unable to cast double to bool",
-            "set 5 6 [Shirt:8:L:2 Shirt:9:L:3 Hat:5:R:0 Hair:6:R:0]",
-            "orig [Shirt:8:L:2 Shirt:9:L:3 Hat:5:R:0 Hair:6:R:0]",
+            "false Argument 2 missing or nil",
+            "false Argument 1 missing or nil",
+            "true 0",
+            "set 5 6 [Hat:5:R:nil Hair:6:R:nil Shirt:8:L:2 Shirt:9:L:3]",
+            "orig [Hat:5:R:nil Hair:6:R:nil Shirt:8:L:2 Shirt:9:L:3]",
             "copy [Waist:10:L:1]",
             "cleared true [] [Waist:10:L:1]",
-            "defaultRigid  []",
+            "defaultRigid false Argument 2 missing or nil",
+            "defaultRigid state  []",
         ],
     );
 }
@@ -237,7 +242,7 @@ fn accessory_description_get_applied_instance_follows_the_applied_description() 
         local first = got
         humanoid:ApplyDescription(desc)
         local second = humanoid:FindFirstChildOfClass("HumanoidDescription"):FindFirstChildOfClass("AccessoryDescription"):GetAppliedInstance()
-        print("reapply", second ~= first, first.Parent == nil, #humanoid:GetAccessories())
+        print("reapply", second == first, first.Parent == character, #humanoid:GetAccessories())
         print("stale", pcall(function() return child:GetAppliedInstance() end))
 
         local layeredDesc = Instance.new("HumanoidDescription")
@@ -255,15 +260,15 @@ fn accessory_description_get_applied_instance_follows_the_applied_description() 
         "#,
         0,
         &[
-            "unapplied false AccessoryDescription is not a child of an applied HumanoidDescription",
-            "orphan false AccessoryDescription is not a child of an applied HumanoidDescription",
+            "unapplied false HumanoidDescription is not parented to a Humanoid. Did you call ApplyDescription()?",
+            "orphan false AccessoryDescription is not parented to a HumanoidDescription. Did you call ApplyDescription()?",
             "applied Accessory true true Hat true 1 true true",
-            "original false AccessoryDescription is not a child of an applied HumanoidDescription",
+            "original false HumanoidDescription is not parented to a Humanoid. Did you call ApplyDescription()?",
             "attached true",
             "reapply true true 1",
-            "stale false AccessoryDescription is not a child of an applied HumanoidDescription",
+            "stale false HumanoidDescription is not parented to a Humanoid. Did you call ApplyDescription()?",
             "layered true true",
-            "removed 0 false AccessoryDescription is not a child of an applied HumanoidDescription",
+            "removed 0 false HumanoidDescription is not parented to a Humanoid. Did you call ApplyDescription()?",
         ],
     );
 }
@@ -324,18 +329,104 @@ fn makeup_description_get_applied_instance_returns_one_shared_head_decal() {
         local emptyChild = layer(1, 0, nil)
         emptyChild.Parent = empty
         humanoid:ApplyDescription(empty)
-        print("empty", pcall(function()
-            return humanoid:FindFirstChildOfClass("HumanoidDescription"):GetChildren()[1]:GetAppliedInstance()
-        end))
+        print("empty", #humanoid:FindFirstChildOfClass("HumanoidDescription"):GetChildren(), #empty:GetChildren())
+        local imageless = Instance.new("HumanoidDescription")
+        layer(1, 0, "").Parent = imageless
+        humanoid:ApplyDescription(imageless)
+        print("imageless", #humanoid:FindFirstChildOfClass("HumanoidDescription"):GetChildren(), #head:GetChildren())
+        for _, name in {"Texture", "ColorMap"} do
+            local textured = Instance.new("HumanoidDescription")
+            local drawn = layer(1, 0, "")
+            drawn.Instance[name] = "rbxasset://textures/face.png"
+            drawn.Parent = textured
+            humanoid:ApplyDescription(textured)
+            local worn = humanoid:FindFirstChildOfClass("HumanoidDescription"):GetChildren()
+            print(name, #worn, worn[1] and worn[1]:GetAppliedInstance()[name])
+        end
+        local editable = Instance.new("HumanoidDescription")
+        local pixels = layer(1, 0, "")
+        pixels.Instance.TextureContent = Content.fromObject(game:GetService("AssetService"):CreateEditableImage({Size = Vector2.new(4, 4)}))
+        pixels.Parent = editable
+        humanoid:ApplyDescription(editable)
+        local worn = humanoid:FindFirstChildOfClass("HumanoidDescription"):GetChildren()
+        print("editable", #worn, worn[1] and worn[1]:GetAppliedInstance().TextureContent.SourceType)
+        print("orphan", pcall(function() return Instance.new("MakeupDescription"):GetAppliedInstance() end))
         "#,
         0,
         &[
-            "unapplied false MakeupDescription is not a child of an applied HumanoidDescription",
+            "unapplied false MakeupDescription is not parented to a Humanoid. Did you call ApplyDescription()?",
             "shared true Decal true Decal rbxassetid://222",
             "reapply true true true",
-            "stale false MakeupDescription is not a child of an applied HumanoidDescription",
+            "stale false MakeupDescription is not parented to a Humanoid. Did you call ApplyDescription()?",
             "assetOnly Decal true Makeup",
-            "empty false No applied instance was found for this MakeupDescription",
+            "empty 0 1",
+            "imageless 0 0",
+            "Texture 1 rbxasset://textures/face.png",
+            "ColorMap 1 rbxasset://textures/face.png",
+            "editable 1 Enum.ContentSourceType.Object",
+            "orphan false MakeupDescription is not parented to a HumanoidDescription. Did you call ApplyDescription()?",
         ],
+    );
+}
+
+#[test]
+fn a_client_applies_descriptions_only_to_humanoids_it_created() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Setup",
+        r#"
+        local model = Instance.new("Model")
+        model.Name = "Server"
+        Instance.new("Humanoid", model)
+        model.Parent = workspace
+        "#,
+        None,
+    )
+    .unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.Local",
+        r#"
+        local model = Instance.new("Model", workspace)
+        local own = Instance.new("Humanoid", model)
+        local description = Instance.new("HumanoidDescription")
+        print("own", pcall(function() own:ApplyDescription(description) end))
+        print("applied", own:FindFirstChildOfClass("HumanoidDescription") ~= nil)
+        print("server", pcall(function() workspace.Server.Humanoid:ApplyDescription(description) end))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "own true",
+            "applied true",
+            "server false Humanoid::ApplyDescription() can only be called by the backend server",
+        ]
+    );
+}
+
+#[test]
+fn a_reset_puts_a_fresh_accessory_on_and_keeps_it() {
+    expect(
+        r#"
+        local character = Instance.new("Model", workspace)
+        local head = Instance.new("Part", character)
+        head.Name = "Head"
+        local humanoid = Instance.new("Humanoid", character)
+        local source = Instance.new("Accessory")
+        Instance.new("Part", source).Name = "Handle"
+        local description = Instance.new("HumanoidDescription")
+        local child = Instance.new("AccessoryDescription", description)
+        child.Instance = source
+        humanoid:ApplyDescription(description)
+        local first = humanoid:GetAccessories()[1]
+        humanoid:ApplyDescriptionReset(description)
+        local worn = humanoid:GetAccessories()
+        print(#worn, worn[1] ~= first, first.Parent)
+        "#,
+        0,
+        &["1 true nil"],
     );
 }

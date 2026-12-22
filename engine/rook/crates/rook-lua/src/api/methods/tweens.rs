@@ -21,19 +21,19 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
         ("GuiObject", "TweenPosition" | "TweenPositionInternal") => {
             r#"local t = (...).tween
             return function(self, position, direction, style, time, override, callback)
-                return t.gui(self, { Position = position }, direction, style, time, override, callback)
+                return t.gui(self, { Position = t.udim2(1, position) }, direction, style, time, override, callback)
             end"#
         }
         ("GuiObject", "TweenSize" | "TweenSizeInternal") => {
             r#"local t = (...).tween
             return function(self, size, direction, style, time, override, callback)
-                return t.gui(self, { Size = size }, direction, style, time, override, callback)
+                return t.gui(self, { Size = t.udim2(1, size) }, direction, style, time, override, callback)
             end"#
         }
         ("GuiObject", "TweenSizeAndPosition" | "TweenSizeAndPositionInternal") => {
             r#"local t = (...).tween
             return function(self, size, position, direction, style, time, override, callback)
-                return t.gui(self, { Size = size, Position = position }, direction, style, time, override, callback)
+                return t.gui(self, { Size = t.udim2(1, size), Position = t.udim2(2, position) }, direction, style, time, override, callback)
             end"#
         }
         _ => return None,

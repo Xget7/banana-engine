@@ -25,9 +25,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Player", "GetRankInGroup") => rank_in_group,
         ("Player", "GetRoleInGroup") => role_in_group,
         ("Player", "IsInGroup") => is_in_group,
-        ("BadgeService", "UserHasBadgeAsync") => user_has_badge,
+        ("BadgeService", "UserHasBadgeAsync" | "UserHasBadge") => user_has_badge,
         ("MarketplaceService", "UserOwnsGamePassAsync") => owns_game_pass,
-        ("MarketplaceService", "PlayerOwnsAsset") => player_owns_asset,
+        ("MarketplaceService", "PlayerOwnsAsset" | "PlayerOwnsAssetAsync") => player_owns_asset,
         _ => return None,
     })
 }

@@ -8,9 +8,10 @@ use mlua::{Lua, MultiValue, Value as LuaValue};
 use rook_dom::InstanceId;
 
 use super::RawMethod;
-use crate::net::{RemoteKind, RemoteMessage, to_net};
+use crate::net::{NetValue, RemoteKind, RemoteMessage, pack, size_within};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
+use crate::runtime::world::MessageType;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -57,8 +58,21 @@ fn is_client(lua: &Lua) -> bool {
     with_world(lua, |w| w.is_client)
 }
 
-fn push(lua: &Lua, remote: InstanceId, kind: RemoteKind, args: &[LuaValue]) {
-    let args = args.iter().map(|v| to_net(v, 0)).collect();
+fn push(lua: &Lua, remote: InstanceId, kind: RemoteKind, args: &[LuaValue]) -> ApiResult<()> {
+    let args = pack(lua, args)?;
+    if with_world(lua, |w| w.dom.class_name(remote) == "UnreliableRemoteEvent") {
+        let limit = with_world(lua, |w| w.unreliable_limit);
+        if let Some(over) = size_over(&args, limit) {
+            with_world(lua, |w| {
+                let name = w.dom.full_name(remote);
+                w.push_log(
+                    MessageType::Warning,
+                    format!("{name}: the payload is {over} bytes over the limit of {limit} bytes and was dropped"),
+                );
+            });
+            return Ok(());
+        }
+    }
     with_world(lua, |w| {
         w.outbox.push(RemoteMessage {
             remote: Some(remote),
@@ -66,6 +80,13 @@ fn push(lua: &Lua, remote: InstanceId, kind: RemoteKind, args: &[LuaValue]) {
             args,
         });
     });
+    Ok(())
+}
+
+fn size_over(args: &[NetValue], limit: usize) -> Option<usize> {
+    size_within(args, usize::MAX)
+        .and_then(|size| size.checked_sub(limit))
+        .filter(|over| *over > 0)
 }
 
 fn player_arg(lua: &Lua, a: &Args, method: &str) -> ApiResult<InstanceId> {
@@ -82,7 +103,7 @@ fn fire_server(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if !is_client(lua) {
         return Err("FireServer can only be called from the client".into());
     }
-    push(lua, this, RemoteKind::FireServer, &a.rest(0));
+    push(lua, this, RemoteKind::FireServer, &a.rest(0))?;
     Outcome::ret(lua, ())
 }
 
@@ -91,7 +112,7 @@ fn fire_client(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Err("FireClient can only be called from the server".into());
     }
     let player = player_arg(lua, a, "FireClient")?;
-    push(lua, this, RemoteKind::FireClient { player }, &a.rest(1));
+    push(lua, this, RemoteKind::FireClient { player }, &a.rest(1))?;
     Outcome::ret(lua, ())
 }
 
@@ -99,7 +120,7 @@ fn fire_all_clients(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
     if is_client(lua) {
         return Err("FireAllClients can only be called from the server".into());
     }
-    push(lua, this, RemoteKind::FireAllClients, &a.rest(0));
+    push(lua, this, RemoteKind::FireAllClients, &a.rest(0))?;
     Outcome::ret(lua, ())
 }
 
@@ -133,11 +154,11 @@ fn invoke(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         w.next_call
     });
     let kind = kind_for(call)?;
+    push(lua, remote, kind, &a.rest(3))?;
     let thread = lua.current_thread();
     with_world(lua, |w| {
         w.pending_calls.insert(call, thread);
     });
-    push(lua, remote, kind, &a.rest(3));
     Ok(Outcome::Yield)
 }
 
@@ -149,7 +170,10 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         "reply",
         lua.create_function(
             |lua, (call, ok, rest): (u64, bool, mlua::Variadic<LuaValue>)| {
-                let args = rest.iter().map(|v| to_net(v, 0)).collect();
+                let (ok, args) = match pack(lua, &rest) {
+                    Ok(args) => (ok, args),
+                    Err(e) => (false, vec![NetValue::String(e.0.into_bytes())]),
+                };
                 with_world(lua, |w| {
                     w.outbox.push(RemoteMessage {
                         remote: None,

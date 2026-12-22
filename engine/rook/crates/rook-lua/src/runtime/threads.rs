@@ -5,6 +5,7 @@
 mod errors;
 mod firing;
 mod jobs;
+pub(crate) mod raised;
 pub(crate) mod watchdog;
 
 use crate::runtime::signal::{FireArgs, Firing, SignalKey};
@@ -13,7 +14,7 @@ use mlua::{Function, IntoLuaMulti, Lua, MultiValue, Table, Thread, Value as LuaV
 use rook_dom::{Change, InstanceId};
 
 use crate::api::instance::push_instance;
-use crate::runtime::ctx::{lua_error_message, with_world};
+use crate::runtime::ctx::{ApiResult, lua_error_message, with_world};
 use crate::runtime::world::{Handler, Job, MessageType, SignalBehavior, WaitKind};
 
 pub(crate) use errors::report_error;
@@ -39,26 +40,75 @@ pub(crate) fn resume(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti) {
     if thread.status() != ThreadStatus::Resumable || stopped_thread(lua, thread) {
         return;
     }
-    if let Err(e) = thread.resume::<MultiValue>(args) {
+    if let Err(e) = watchdog::turn(|| thread.resume::<MultiValue>(args)) {
         report_error(lua, thread, &e);
     }
+    raised::forget(lua);
+}
+
+pub(crate) fn cancel(lua: &Lua, thread: &Thread) -> ApiResult<()> {
+    let co: Table = lua
+        .named_registry_value::<Table>("rook.std")?
+        .get("coroutine")?;
+    let close: Function = co.get("close")?;
+    // Close before dropping the scheduled job: a thread that can't be
+    // closed stays scheduled, and its error reaches the caller.
+    let (closed, message): (bool, Option<LuaValue>) = close.call(thread.clone())?;
+    if !closed {
+        let message = match message {
+            Some(LuaValue::String(s)) => s.to_string_lossy(),
+            Some(other) => crate::runtime::ctx::args::display_value(lua, &other),
+            None => "Cannot cancel thread".to_owned(),
+        };
+        return Err(message.into());
+    }
+    with_world(lua, |w| {
+        w.scheduler
+            .cancel(|j| matches!(j, Job::Resume { thread: t, .. } if t == thread));
+    });
+    clear_epoch(lua, thread);
+    Ok(())
 }
 
 /// Whether `func` belongs to a stopped script.
-fn stopped_function(lua: &Lua, func: &Function) -> bool {
+pub(crate) fn stopped_function(lua: &Lua, func: &Function) -> bool {
     with_world(lua, |w| w.any_stopped)
         && func
             .environment()
             .is_some_and(|env| crate::api::scripts::is_stopped_env(lua, env))
 }
 
-/// A new thread that will call `func`, remembered so that it can be found
-/// to belong to a stopped script before it has started (`task.delay`).
+/// A new thread that will call `func` for the running thread's script,
+/// whoever made `func`: it stops with that script (measured: a function of
+/// another script that a stopped one deferred never runs; engine test
+/// `scripts_start_inside_the_change_that_makes_them_runnable`).
 pub(crate) fn thread_for(lua: &Lua, func: Function) -> mlua::Result<Thread> {
-    let thread = lua.create_thread(func.clone())?;
-    lua.named_registry_value::<Table>("rook.thread_functions")?
-        .raw_set(thread.clone(), func)?;
+    let owners = lua.named_registry_value::<Table>("rook.thread_owners")?;
+    let owner = match owners.raw_get::<Option<Table>>(lua.current_thread())? {
+        Some(owner) => Some(owner),
+        None => running_script_env(lua).or_else(|| func.environment()),
+    };
+    let thread = lua.create_thread(func)?;
+    owners.raw_set(thread.clone(), owner)?;
     Ok(thread)
+}
+
+/// The environment of the function at the bottom of the running stack.
+fn running_script_env(lua: &Lua) -> Option<Table> {
+    let mut base = None;
+    for level in 0.. {
+        let Some(env) = lua.inspect_stack(level, |d| {
+            let source = d.source();
+            let script = source.what != "C"
+                && !(source.source)
+                    .is_some_and(|s| s.trim_start_matches('=').starts_with("[rook]"));
+            script.then(|| d.function().environment()).flatten()
+        }) else {
+            break;
+        };
+        base = env.or(base);
+    }
+    base
 }
 
 /// Each thread's current wait generation (weak keys, so entries go with
@@ -115,17 +165,17 @@ pub(crate) fn claim_epoch(lua: &Lua, thread: &Thread, epoch: Option<u64>) -> boo
     true
 }
 
-/// Whether `thread` belongs to a stopped script: whether the function it
-/// was made for does, or else the function at the bottom of its stack.
-fn stopped_thread(lua: &Lua, thread: &Thread) -> bool {
+/// Whether `thread` belongs to a stopped script: the one that made it with
+/// `task.*`, or else the one of the function at the bottom of its stack.
+pub(crate) fn stopped_thread(lua: &Lua, thread: &Thread) -> bool {
     if !with_world(lua, |w| w.any_stopped) {
         return false;
     }
-    let made_for = lua
-        .named_registry_value::<Table>("rook.thread_functions")
-        .and_then(|t| t.raw_get::<Option<Function>>(thread.clone()));
-    if let Ok(Some(f)) = made_for {
-        return stopped_function(lua, &f);
+    let owner = lua
+        .named_registry_value::<Table>("rook.thread_owners")
+        .and_then(|t| t.raw_get::<Option<Table>>(thread.clone()));
+    if let Ok(Some(env)) = owner {
+        return crate::api::scripts::is_stopped_env(lua, env);
     }
     let base = luau_helper(
         lua,

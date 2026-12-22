@@ -17,6 +17,13 @@ pub enum RigType {
     R15,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RigChoice {
+    Experience,
+    Fixed(RigType),
+    PlayerChoice,
+}
+
 /// Builds the default body of a rig type, detached in `dom` (the engine's,
 /// from Roblox's `avatar/characterR15DynamicHeadV2.rbxm`), or `None` when its file
 /// can't be had.
@@ -49,14 +56,31 @@ pub(super) fn build(w: &mut World, rig_type: RigType) -> Result<InstanceId, DomE
 /// StarterPlayer), else the rig the game's avatar setting picks (the
 /// player's own with PlayerChoice) dressed in the player's look.
 pub(super) fn body(w: &mut World, player: InstanceId) -> Result<InstanceId, DomError> {
+    body_with_rule(w, player, RigChoice::Experience)
+}
+
+pub(super) fn body_with_rule(
+    w: &mut World,
+    player: InstanceId,
+    choice: RigChoice,
+) -> Result<InstanceId, DomError> {
     let avatar = w.avatars.get(&player).cloned().unwrap_or_default();
-    body_with(w, player, &avatar)
+    body_with_choice(w, player, &avatar, choice)
 }
 
 pub(super) fn body_with(
     w: &mut World,
     player: InstanceId,
     avatar: &Avatar,
+) -> Result<InstanceId, DomError> {
+    body_with_choice(w, player, avatar, RigChoice::Experience)
+}
+
+fn body_with_choice(
+    w: &mut World,
+    player: InstanceId,
+    avatar: &Avatar,
+    choice: RigChoice,
 ) -> Result<InstanceId, DomError> {
     let starter = w
         .dom
@@ -66,7 +90,7 @@ pub(super) fn body_with(
     let model = match starter.and_then(|c| w.dom.clone_instance(c)) {
         Some(model) => model,
         None => {
-            let rig = rig_type(&w.dom, avatar);
+            let rig = rig_type(&w.dom, avatar, choice);
             let built = match (rig, w.rigs.clone()) {
                 (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
                 _ => None,
@@ -91,14 +115,20 @@ pub(super) fn body_with(
 
 /// StarterPlayer's avatar setting (`GameSettingsAvatar`, from the game's
 /// settings on Roblox): R6, R15, or the player's own with PlayerChoice.
-fn rig_type(dom: &Dom, avatar: &Avatar) -> RigType {
-    let setting = dom
-        .find_service("StarterPlayer")
-        .and_then(|sp| dom.enum_item_property(sp, "GameSettingsAvatar"));
-    match setting {
-        Some("R6") => RigType::R6,
-        Some("PlayerChoice") => avatar.rig,
-        _ => RigType::R15,
+fn rig_type(dom: &Dom, avatar: &Avatar, choice: RigChoice) -> RigType {
+    match choice {
+        RigChoice::Fixed(rig) => rig,
+        RigChoice::PlayerChoice => avatar.rig,
+        RigChoice::Experience => {
+            let setting = dom
+                .find_service("StarterPlayer")
+                .and_then(|sp| dom.enum_item_property(sp, "GameSettingsAvatar"));
+            match setting {
+                Some("R6") => RigType::R6,
+                Some("PlayerChoice") => avatar.rig,
+                _ => RigType::R15,
+            }
+        }
     }
 }
 
@@ -118,11 +148,7 @@ pub(super) fn place_at(
         if let Some(cf) = dom.cframe_property(part, "CFrame")
             && dom.is_a(part, "BasePart")
         {
-            dom.set_property_by_name(
-                part,
-                "CFrame",
-                Value::CFrame((to_new * cf).orthonormalize()),
-            )?;
+            dom.set_property_by_name(part, "CFrame", Value::CFrame((to_new * cf).rigid()))?;
         }
     }
     Ok(())

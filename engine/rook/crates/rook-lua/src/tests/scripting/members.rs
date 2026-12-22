@@ -41,13 +41,13 @@ fn legacy_lowercase_members() {
 fn unimplemented_members_are_counted() {
     expect(
         r#"
-        local service = game:GetService("MarketplaceService")
-        local ok, e = pcall(function() return service:GetProductInfo(123) end)
+        local service = game:GetService("AvatarEditorService")
+        local ok, e = pcall(function() return service:GetAvatarRulesAsync() end)
         assert(not ok)
         print(e)
         "#,
         0,
-        &["MarketplaceService:GetProductInfo is not implemented in Rook yet"],
+        &["AvatarEditorService:GetAvatarRulesAsync is not implemented in Rook yet"],
     );
 }
 
@@ -175,6 +175,66 @@ fn a_member_function_needs_self_of_its_own_class() {
             "Expected ':' not '.' calling member function BreakJoints",
             "Expected ':' not '.' calling member function GetServerTimeNow",
             "true nil",
+        ],
+    );
+}
+
+#[test]
+fn engine_only_members_name_the_robloxengine_capability() {
+    let rows = ["AudioEmitter", "AudioListener"].into_iter().flat_map(|class| {
+        ["AngleAttenuation", "DistanceAttenuation"]
+            .into_iter()
+            .flat_map(move |name| {
+                ["read", "write"].map(|verb| {
+                    format!(
+                        "{class} The current thread cannot {verb} '{name}' (lacking capability RobloxEngine)"
+                    )
+                })
+            })
+    });
+    let rows: Vec<String> = rows.collect();
+    expect(
+        r#"
+        for _, class in { "AudioEmitter", "AudioListener" } do
+            local object = Instance.new(class)
+            for _, name in { "AngleAttenuation", "DistanceAttenuation" } do
+                print(class, select(2, pcall(function() return object[name] end)))
+                print(class, select(2, pcall(function() object[name] = 1 end)))
+            end
+        end
+        "#,
+        0,
+        &rows.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn wrap_layer_scale_contents_are_content_properties() {
+    expect(
+        r#"
+        local layer = Instance.new("WrapLayer")
+        for _, name in { "NonUniformScaleContent", "RotateUniformScaleContent", "UniformScaleContent" } do
+            print(name, layer[name], pcall(function() layer[name] = Content.none end))
+            print(select(2, pcall(function() layer[name] = "text" end)))
+            print(select(2, pcall(function() layer[name] = 5 end)))
+            layer[name] = Content.fromUri("rbxassetid://1")
+            print(layer[name].Uri)
+        end
+        "#,
+        0,
+        &[
+            "NonUniformScaleContent Content{SourceType=None} true",
+            "Unable to assign property NonUniformScaleContent. Content expected, got string",
+            "Unable to assign property NonUniformScaleContent. Content expected, got number",
+            "rbxassetid://1",
+            "RotateUniformScaleContent Content{SourceType=None} true",
+            "Unable to assign property RotateUniformScaleContent. Content expected, got string",
+            "Unable to assign property RotateUniformScaleContent. Content expected, got number",
+            "rbxassetid://1",
+            "UniformScaleContent Content{SourceType=None} true",
+            "Unable to assign property UniformScaleContent. Content expected, got string",
+            "Unable to assign property UniformScaleContent. Content expected, got number",
+            "rbxassetid://1",
         ],
     );
 }

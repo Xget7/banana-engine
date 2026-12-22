@@ -1,14 +1,15 @@
 use mlua::{Lua, Value as LuaValue};
-use rook_dom::InstanceId;
+use rook_dom::{Change, Dom, InstanceId};
 use rook_types::Value;
+use rustc_hash::FxHashSet;
 
 use super::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::log_history::EventContext;
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::runtime::world::MessageType;
-use crate::types::enums::named_item;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -18,6 +19,49 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("FunctionalTest", "Warn") => warn,
         _ => return None,
     })
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct FunctionalTests {
+    cursor: u64,
+    entered: FxHashSet<InstanceId>,
+}
+
+impl FunctionalTests {
+    pub(crate) fn note_changes(&mut self, dom: &Dom) {
+        let root = Some(&dom.root());
+        for change in dom.journal().since(self.cursor) {
+            if let Change::Reparented {
+                subtree,
+                old_ancestors,
+                new_ancestors,
+                ..
+            } = change
+                && (old_ancestors.last() == root || new_ancestors.last() == root)
+            {
+                self.entered
+                    .extend((subtree.iter().copied()).filter(|&id| dom.is_a(id, "FunctionalTest")));
+            }
+        }
+        self.cursor = dom.journal().end();
+    }
+
+    pub(crate) fn forget(&mut self, id: InstanceId) {
+        self.entered.remove(&id);
+    }
+}
+
+fn message(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<String> {
+    let message = a.opt_string(0)?.unwrap_or_default();
+    let found = with_world(lua, |w| {
+        w.note_functional_tests();
+        w.functional_tests.entered.contains(&this) || w.dom.is_ancestor_of(w.dom.root(), this)
+    });
+    if found {
+        Ok(message)
+    } else {
+        Err(ScriptError("Can't find TestService".into()))
+    }
 }
 
 struct Origin {
@@ -75,34 +119,13 @@ fn script_value(lua: &Lua, script: Option<InstanceId>) -> LuaValue {
         .map_or(LuaValue::Nil, LuaValue::UserData)
 }
 
-fn emit(lua: &Lua, kind: MessageType, text: &str) {
-    let Some(id) = with_world(lua, |world| world.dom.find_service("LogService")) else {
-        return;
-    };
-    let name = match kind {
-        MessageType::Output => "MessageOutput",
-        MessageType::Info => "MessageInfo",
-        MessageType::Warning => "MessageWarning",
-        MessageType::Error => "MessageError",
-    };
-    let (Ok(message), Ok(level)) = (
-        lua.create_string(text),
-        named_item(lua, "MessageType", name),
-    ) else {
-        return;
-    };
-    fire(
-        lua,
-        &SignalKey::event(id, "MessageOut"),
-        &[LuaValue::String(message), level, LuaValue::Nil],
-    );
-}
-
 fn report(lua: &Lua, origin: &Origin, kind: MessageType, text: &str) {
     with_world(lua, |world| {
         world.push_log_from(kind, text.to_owned(), origin.source.clone());
+        world
+            .history
+            .announce(kind, text.to_owned(), EventContext::Missing);
     });
-    emit(lua, kind, text);
 }
 
 fn count(lua: &Lua, property: &str) -> ApiResult<()> {
@@ -155,15 +178,15 @@ fn conditional(lua: &Lua, origin: &Origin, condition: bool, text: &str) {
     );
 }
 
-fn passed(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let message = a.opt_string(0)?.unwrap_or_default();
+fn passed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let message = message(lua, this, a)?;
     let origin = origin(lua);
     complete(lua, &origin, &message);
     Outcome::ret(lua, ())
 }
 
-fn failed(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let message = a.opt_string(0)?.unwrap_or_default();
+fn failed(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let message = message(lua, this, a)?;
     let origin = origin(lua);
     report(
         lua,
@@ -175,8 +198,8 @@ fn failed(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-fn error(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let message = a.opt_string(0)?.unwrap_or_default();
+fn error(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let message = message(lua, this, a)?;
     let origin = origin(lua);
     report(
         lua,
@@ -189,8 +212,8 @@ fn error(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-fn warn(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let message = a.opt_string(0)?.unwrap_or_default();
+fn warn(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let message = message(lua, this, a)?;
     let origin = origin(lua);
     report(
         lua,
@@ -208,7 +231,7 @@ mod tests {
     use rook_dom::Dom;
 
     use crate::Runtime;
-    use crate::runtime::scheduler::Clock;
+    use crate::runtime::scheduler::{Clock, Queue};
     use crate::runtime::world::MessageType;
 
     fn run(source: &str) -> Vec<String> {
@@ -225,6 +248,9 @@ mod tests {
             .unwrap();
         rt.run_source("Workspace.Script", source, Some(script))
             .unwrap();
+        rt.world_mut().scheduler.begin_frame();
+        rt.deliver_messages();
+        rt.resume_due(Queue::Task);
         rt.take_log()
             .into_iter()
             .map(|entry| match entry.kind {
@@ -239,6 +265,7 @@ mod tests {
     fn each_result_kind_reports_its_observable_effects() {
         let out = run(r#"
             local ft = Instance.new("FunctionalTest")
+            ft.Parent = workspace
             local ts = game:GetService("TestService")
             local log = game:GetService("LogService")
             local events = {}
@@ -259,6 +286,7 @@ mod tests {
             ft:Failed("failed one")
             ft:Error("error one")
             ft:Warn("warn one")
+            task.wait()
             for _, connection in connections do connection:Disconnect() end
             print(returned)
             print(ts.ErrorCount, ts.WarnCount)
@@ -273,14 +301,14 @@ mod tests {
                 "WARN Warning: warn one",
                 "nil",
                 "2 1",
-                "log FunctionalTest 0 0 MessageOutput",
                 "result passed one true true",
                 "result pass two true true",
+                "result error one true true",
+                "conditional false warn one true true",
+                "log FunctionalTest 0 0 MessageOutput",
                 "log TestService: failed one MessageError",
                 "log TestService: error one MessageError",
-                "result error one true true",
                 "log Warning: warn one MessageWarning",
-                "conditional false warn one true true",
             ]
         );
     }
@@ -289,6 +317,7 @@ mod tests {
     fn arguments_default_and_errors_follow_the_declaration() {
         let out = run(r#"
             local ft = Instance.new("FunctionalTest")
+            ft.Parent = workspace
             local ts = game:GetService("TestService")
             local results = {}
             ts.ServerCollectResult:Connect(function(text)
@@ -299,19 +328,26 @@ mod tests {
             ft:Passed(nil)
             print(table.concat(results, ","))
             local ok, err = pcall(ft.Failed, ft, {})
-            print(ok, tostring(err):find("invalid argument #1 to 'Failed'") ~= nil)
+            print(ok, err)
             print(ts.ErrorCount)
             ft:Failed("again")
             print(ts.ErrorCount)
             "#);
         assert_eq!(
             out,
-            [",42,", "false true", "0", "ERR TestService: again", "1"]
+            [
+                ",42,",
+                "ERR TestService: {}",
+                "true nil",
+                "1",
+                "ERR TestService: again",
+                "2"
+            ]
         );
     }
 
     #[test]
-    fn results_are_independent_of_the_instance_lifecycle() {
+    fn results_need_the_test_to_have_been_in_the_data_model() {
         let out = run(r#"
             local ft = Instance.new("FunctionalTest")
             local ts = game:GetService("TestService")
@@ -320,14 +356,33 @@ mod tests {
                 table.insert(results, text)
             end)
             ft.Description = "a functional test"
-            ft:Passed("unparented")
-            ft.Parent = workspace
+            for _, method in { "Passed", "Pass", "Failed", "Error", "Warn" } do
+                print(method, pcall(function() ft[method](ft, "early") end))
+            end
+            print(#results, ts.ErrorCount, ts.WarnCount)
+            local folder = Instance.new("Folder")
+            ft.Parent = folder
+            print("detached parent", pcall(function() ft:Passed("early") end))
+            folder.Parent = workspace
             ft:Passed("parented")
             ft.Parent = nil
             ft:Passed("removed")
             print(ft.Description)
             print(table.concat(results, ","))
             "#);
-        assert_eq!(out, ["a functional test", "unparented,parented,removed"]);
+        assert_eq!(
+            out,
+            [
+                "Passed false Can't find TestService",
+                "Pass false Can't find TestService",
+                "Failed false Can't find TestService",
+                "Error false Can't find TestService",
+                "Warn false Can't find TestService",
+                "0 0 0",
+                "detached parent false Can't find TestService",
+                "a functional test",
+                "parented,removed",
+            ]
+        );
     }
 }

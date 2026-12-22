@@ -9,6 +9,7 @@ pub(crate) mod drag;
 pub(crate) mod layout_nodes;
 pub(crate) mod layouts;
 pub(crate) mod path2d;
+mod plugin_gui;
 pub(crate) mod screen;
 pub(crate) mod scrolling;
 pub(crate) mod service;
@@ -28,6 +29,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             layout_nodes::native,
             layouts::native,
             path2d::native,
+            plugin_gui::native,
             screen::native,
             scrolling::native,
             service::native,

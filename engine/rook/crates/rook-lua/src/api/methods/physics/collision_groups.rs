@@ -253,8 +253,9 @@ fn service_group_name(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> 
     group_name(lua, workspace(lua)?, a)
 }
 
-/// Both parts collide and their groups collide (creator-docs
-/// BasePart:CanCollideWith). The recorded error for detached parts requires
+/// Both parts collide, their groups collide (creator-docs
+/// BasePart:CanCollideWith) and no constraint that stops them colliding
+/// connects them (release note 392). The recorded error for detached parts requires
 /// a shared WorldRoot. Nested models form independent worlds.
 fn can_collide_with(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let other = a
@@ -273,6 +274,7 @@ fn can_collide_with(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
         }
         if dom.bool_property(this, "CanCollide") == Some(false)
             || dom.bool_property(other, "CanCollide") == Some(false)
+            || rook_physics::joined_without_collision(dom, world, this, other)
         {
             return Some(false);
         }

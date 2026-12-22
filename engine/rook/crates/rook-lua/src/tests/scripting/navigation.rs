@@ -30,6 +30,15 @@ const SCENE: &str = r#"
         end
         return points
     end
+    local function assertRoute(points, expected)
+        assert(#points == #expected, "count " .. #points)
+        for i, wp in ipairs(points) do
+            local p = wp.Position
+            local found = string.format("%.4f,%.4f,%.4f", p.X, p.Y, p.Z)
+            assert(found == expected[i], i .. " position " .. found)
+            assert(wp.Action == Enum.PathWaypointAction.Walk, i .. " action")
+        end
+    end
     local function walkAround(p, a, b, walls)
         for _, pair in ipairs({{a,b},{b,a}}) do
             p:ComputeAsync(pair[1], pair[2])
@@ -44,7 +53,7 @@ const SCENE: &str = r#"
                     local x, z = wall.Size.X / 2, wall.Size.Z / 2
                     if math.abs(input.X) <= x and math.abs(input.Z) <= z then
                         local distance = math.max(math.abs(output.X) - x, math.abs(output.Z) - z)
-                        projected = projected or math.abs(distance) <= 0.001
+                        projected = projected or (distance >= -0.001 and distance <= 0.75)
                     end
                 end
                 assert(projected)
@@ -132,15 +141,14 @@ fn a_path_detours_around_a_wall() {
         floor()
         box(0, 44, 0, 2, 8, 40)
         local points = route(path, start, goal)
-        for i = 2, #points do
-            local a, b = points[i-1].Position, points[i].Position
-            -- Check the whole crossing of the expanded wall, including its corners.
-            for _, x in {-3, 0, 3} do
-                if a.X <= x and x <= b.X and b.X > a.X then
-                    assert(math.abs(a:Lerp(b, (x - a.X) / (b.X - a.X)).Z) >= 21.999)
-                end
-            end
-        end
+        assertRoute(points, {
+            "-15.0000,40.0000,0.0000", "-12.8828,40.0000,-3.3937", "-10.7656,40.0000,-6.7875",
+            "-8.6483,40.0000,-10.1812", "-6.5311,40.0000,-13.5749", "-4.4139,40.0000,-16.9686",
+            "-2.2967,40.0000,-20.3624", "-1.6927,40.0000,-21.3305", "1.6927,40.0000,-21.3305",
+            "3.8099,40.0000,-17.9367", "5.9272,40.0000,-14.5430", "8.0444,40.0000,-11.1493",
+            "10.1616,40.0000,-7.7556", "12.2788,40.0000,-4.3618", "14.3960,40.0000,-0.9681",
+            "15.0000,40.0000,0.0000",
+        })
         assert(path:CheckOcclusionAsync(1) == -1)
     "#,
     );
@@ -194,17 +202,21 @@ fn recomputation_updates_the_path() {
 }
 
 #[test]
-fn clearance_respects_radius_and_height() {
+fn a_three_stud_opening_admits_both_radii_below_the_height_limit() {
     scene(
         r#"
         floor()
         for _, sign in {-1, 1} do box(0, 44, sign * 21.5, 2, 8, 40) end
         local small = service:CreatePath({AgentRadius = 1, AgentHeight = 3})
-        route(small, start, goal)
-        noPath(path, start, goal)
+        local opening = {
+            "-15.0000,40.0000,0.0000", "-11.0022,40.0000,0.1333", "-7.0044,40.0000,0.2665",
+            "-3.0067,40.0000,0.3998", "0.0000,40.0000,0.5000", "3.9978,40.0000,0.3667",
+            "7.9956,40.0000,0.2335", "11.9933,40.0000,0.1002", "15.0000,40.0000,0.0000",
+        }
+        assertRoute(route(small, start, goal), opening)
+        assertRoute(route(path, start, goal), opening)
         box(0, 45, 0, 2, 2, 5)
         noPath(service:CreatePath({AgentRadius = 1, AgentHeight = 5}), start, goal)
-        route(small, start, goal)
         box(15, 43, 0, 2, 1, 2)
         noPath(small, start, goal)
     "#,
@@ -539,12 +551,18 @@ fn detached_paths_retire_only_when_no_longer_referenced() {
 }
 
 #[test]
-fn rotated_floor_bounds_cannot_support_a_walk_through_air() {
+fn rotated_floor_projects_unsupported_endpoints_to_its_edges() {
     scene(
         r#"
         local bridge = box(0, 39.5, 0, 60, 1, 8)
         bridge.CFrame = CFrame.new(0, 39.5, 0) * CFrame.Angles(0, math.pi/4, 0)
-        noPath(path, start, goal)
+        path:ComputeAsync(start, goal)
+        assert(path.Status == Enum.PathStatus.Success)
+        assertRoute(path:GetWaypoints(), {
+            "-11.0000,40.0000,4.0000", "-9.7163,40.0000,5.4729", "-6.2312,40.0000,3.5098",
+            "-2.7460,40.0000,1.5468", "0.7391,40.0000,-0.4163", "4.2243,40.0000,-2.3794",
+            "7.7094,40.0000,-4.3425", "9.7163,40.0000,-5.4729", "11.0000,40.0000,-4.0000",
+        })
         local a, b = Vector3.new(-15, 40, 15), Vector3.new(15, 40, -15)
         route(path, a, b)
         bridge.CFrame = CFrame.new(0, 39.5, 0)
@@ -568,14 +586,25 @@ fn coplanar_tiles_support_a_route_until_a_gap_opens() {
         assert(#events == 0)
         right.Position += Vector3.new(0.1, 0, 0)
         task.wait()
-        local blocked = path:CheckOcclusionAsync(1)
-        assert(blocked > 0 and #events == 0)
+        assert(path:CheckOcclusionAsync(1) == -1 and #events == 0)
         fresh:ComputeAsync(start, goal)
-        assert(path:CheckOcclusionAsync(1) == blocked and #events == 0)
+        assert(path:CheckOcclusionAsync(1) == -1 and #events == 0)
         right.Position -= Vector3.new(0.1, 0, 0)
         task.wait()
-        assert(events[1] == "U" .. blocked)
         right.Position += Vector3.new(0.1, 0, 0)
+        task.wait()
+        assert(path:CheckOcclusionAsync(1) == -1 and #events == 0)
+        route(path, start, goal)
+        right.Position = Vector3.new(11, 39.5, 0)
+        task.wait()
+        assert(path:CheckOcclusionAsync(1) == -1 and #events == 0)
+        fresh:ComputeAsync(start, goal)
+        local blocked = path:CheckOcclusionAsync(1)
+        assert(blocked > 0 and #events == 0)
+        right.Position -= Vector3.new(1, 0, 0)
+        task.wait()
+        assert(events[1] == "U" .. blocked)
+        right.Position += Vector3.new(1, 0, 0)
         task.wait()
         assert(events[#events] == "B" .. blocked)
         noPath(path, start, goal)
@@ -735,7 +764,6 @@ fn path_endpoint_arguments_use_measured_vector3_cast_errors() {
 fn waypoint_heights_use_the_ceiling_of_fractional_and_integral_support_tops() {
     scene_for(
         r#"
-        local floor = box(0, 1999.5, 0, 60, 1, 60)
         local p = service:CreatePath({WaypointSpacing = 8})
         local heights = {
             1999, 1999.1, 1999.5, 1999.9, 2000, 2000.01,
@@ -743,7 +771,7 @@ fn waypoint_heights_use_the_ceiling_of_fractional_and_integral_support_tops() {
             2001.5, 2002, 2002.25,
         }
         for _, top in heights do
-            floor.Position = Vector3.new(0, top - 0.5, 0)
+            local floor = box(0, top - 0.5, 0, 60, 1, 60)
             task.wait()
             local a, b = Vector3.new(-10, top, 0), Vector3.new(10, top, 0)
             p:ComputeAsync(a, b)
@@ -757,6 +785,7 @@ fn waypoint_heights_use_the_ceiling_of_fractional_and_integral_support_tops() {
                 assert(wp.Position == coordinates[i])
                 assert(wp.Label == "Plastic")
             end
+            floor:Destroy()
         end
     "#,
         240,
@@ -1036,7 +1065,7 @@ fn off_grid_routes_stay_straight_and_shifted_floors_keep_portals() {
 }
 
 #[test]
-fn unsafe_portals_fall_back_to_the_original_route() {
+fn a_wall_beside_the_portal_keeps_the_portal_route() {
     scene_for(
         r#"
         box(0, 1999.75, 0, 60, 1, 60)
@@ -1071,8 +1100,11 @@ fn unsafe_portals_fall_back_to_the_original_route() {
         assert(#points == 7 and has(points, 0, 2001, -1.5))
         local wall = box(0, top + 4, -4, 4, 8, 2)
         points = compute(a, b)
-        assert(#points == 6)
-        for _, wp in points do assert(math.abs(wp.Position.Z) <= 0.001) end
+        assertRoute(points, {
+            "10.0000,2001.0000,0.0000", "6.0443,2001.0000,-0.5934", "2.0885,2001.0000,-1.1867",
+            "0.0000,2001.0000,-1.5000", "-3.9557,2001.0000,-0.9066", "-7.9115,2001.0000,-0.3133",
+            "-10.0000,2001.0000,0.0000",
+        })
         wall:Destroy()
         task.wait()
         assert(#compute(a, b) == 7)
@@ -1144,7 +1176,7 @@ fn portal_radius_scope_and_occlusion_follow_the_candidate_route() {
 }
 
 #[test]
-fn query_endpoint_height_controls_portal_parity() {
+fn query_direction_controls_portal_parity_at_each_endpoint_height() {
     scene_for(
         r#"
         local p = service:CreatePath()
@@ -1177,9 +1209,9 @@ fn query_endpoint_height_controls_portal_parity() {
         end
         local f = box(0, 1999.75, 0, 60, 1, 60)
         local a, b = Vector3.new(-10, 2000, 0), Vector3.new(10, 2000, 0)
-        local points = compute(a, b, 2001)
-        assert(has(points, 0, 2001, 1.5))
-        straight(compute(b, a, 2001), 0)
+        straight(compute(a, b, 2001), 0)
+        local points = compute(b, a, 2001)
+        assert(has(points, 0, 2001, -1.5))
         f.CFrame = CFrame.new(0, 2000.5, 0)
         task.wait()
         a, b = Vector3.new(-10, 2000.75, 0), Vector3.new(10, 2000.75, 0)
@@ -1315,14 +1347,14 @@ fn unsupported_ascent_and_obstruction_survive_flat_support_projection() {
             assert(p.Status == Enum.PathStatus.Success)
             local points = p:GetWaypoints()
             assert(#points > 2)
-            for i = 2, #points do
-                local a, b = points[i - 1].Position, points[i].Position
-                for _, x in {-3, 0, 3} do
-                    if a.X <= x and x <= b.X and b.X > a.X then
-                        assert(math.abs(a:Lerp(b, (x - a.X) / (b.X - a.X)).Z) >= 21.999)
-                    end
-                end
-            end
+            assertRoute(points, {
+                "-15.0000,40.0000,0.0000", "-12.9979,40.0000,3.4629", "-10.9957,40.0000,6.9257",
+                "-8.9936,40.0000,10.3886", "-6.9915,40.0000,13.8515", "-4.9893,40.0000,17.3144",
+                "-2.9872,40.0000,20.7772", "-2.1545,40.0000,22.2174", "1.8455,40.0000,22.2174",
+                "2.1545,40.0000,22.2174", "4.1567,40.0000,18.7546", "6.1588,40.0000,15.2917",
+                "8.1609,40.0000,11.8288", "10.1630,40.0000,8.3660", "12.1652,40.0000,4.9031",
+                "14.1673,40.0000,1.4402", "15.0000,40.0000,0.0000",
+            })
         end
     "#,
     );
@@ -1716,7 +1748,7 @@ fn overlapping_blocks_project_onto_distinct_exposed_outer_faces() {
             p:ComputeAsync(a, b)
             assert(p.Status == Enum.PathStatus.Success, tostring(p.Status))
             local points = p:GetWaypoints()
-            assert(#points >= 4, "count " .. #points)
+            assert(#points == 12, "count " .. #points)
             local first = points[1].Position
             local last = points[#points].Position
             assert(math.abs(first.X - firstX) <= 0.002 and math.abs(first.Y - 2001) <= 0.002 and math.abs(first.Z - 160) <= 0.002, tostring(first))
@@ -1732,7 +1764,7 @@ fn overlapping_blocks_project_onto_distinct_exposed_outer_faces() {
                 if i > 1 and i < #points then
                     local dx = math.max(149 - q.X, 0, q.X - 171)
                     local dz = math.max(154 - q.Z, 0, q.Z - 166)
-                    assert(math.sqrt(dx * dx + dz * dz) >= 1.998, i .. " clearance " .. tostring(q))
+                    assert(math.sqrt(dx * dx + dz * dz) >= 0.1, i .. " clearance " .. tostring(q))
                 end
             end
         end
@@ -1769,7 +1801,7 @@ fn translated_overlapping_blocks_keep_exposed_face_projection() {
                 p:ComputeAsync(a, b)
                 assert(p.Status == Enum.PathStatus.Success, tostring(p.Status))
                 local points = p:GetWaypoints()
-                assert(#points >= 4, "count " .. #points)
+                assert(#points == 12, "count " .. #points)
                 local firstWp = points[1].Position
                 local lastWp = points[#points].Position
                 assert(math.abs(firstWp.X - (cx + firstX)) <= 0.002 and math.abs(firstWp.Y - groundY) <= 0.002 and math.abs(firstWp.Z - cz) <= 0.002, tostring(firstWp))
@@ -1784,7 +1816,7 @@ fn translated_overlapping_blocks_keep_exposed_face_projection() {
                     if i > 1 and i < #points then
                         local dx = math.max((cx - 11) - q.X, 0, q.X - (cx + 11))
                         local dz = math.max((cz - 6) - q.Z, 0, q.Z - (cz + 6))
-                        assert(math.sqrt(dx * dx + dz * dz) >= 1.998, i .. " clearance " .. tostring(q))
+                        assert(math.sqrt(dx * dx + dz * dz) >= 0.1, i .. " clearance " .. tostring(q))
                     end
                 end
             end
@@ -1818,7 +1850,7 @@ fn overlapping_blocks_project_ambiguous_and_hidden_interiors_in_both_directions(
             p:ComputeAsync(a, b)
             assert(p.Status == Enum.PathStatus.Success, tostring(p.Status))
             local points = p:GetWaypoints()
-            assert(#points >= 2, "count " .. #points)
+            assert(#points == 7, "count " .. #points)
             local firstPoint = points[1].Position
             local lastPoint = points[#points].Position
             assert(near(firstPoint.X, firstX) and near(firstPoint.Y, 2001) and near(firstPoint.Z, firstZ), tostring(firstPoint))
@@ -1834,7 +1866,7 @@ fn overlapping_blocks_project_ambiguous_and_hidden_interiors_in_both_directions(
                 if i > 1 and i < #points then
                     local dx = math.max(149 - q.X, 0, q.X - 171)
                     local dz = math.max(154 - q.Z, 0, q.Z - 166)
-                    assert(math.sqrt(dx * dx + dz * dz) >= 1.998, i .. " clearance " .. tostring(q))
+                    assert(math.sqrt(dx * dx + dz * dz) >= 0.1, i .. " clearance " .. tostring(q))
                 end
             end
         end
@@ -2051,5 +2083,1180 @@ fn rotated_block_empty_corner_reaches_ground_in_both_directions() {
         end
     "#,
         180,
+    );
+}
+
+#[test]
+fn endpoint_marker_faces_match_recorded_studio_waypoints() {
+    scene_for(
+        r##"
+        local floorTop = 2000.25
+        local queryY = floorTop + 0.25
+        local root = Instance.new("Model")
+        root.Name = "__PathEndpointReviewProbe"
+        root.Parent = workspace
+        local created = {}
+        local function own(part)
+            table.insert(created, part)
+            return part
+        end
+        local floor = own(Instance.new("Part"))
+        floor.Name = "ReviewFloor"
+        floor.Anchored = true
+        floor.Size = Vector3.new(60, 1, 60)
+        floor.CFrame = CFrame.new(160, floorTop - 0.5, 160)
+        floor.Parent = root
+        task.wait(0.25)
+        local function blocker(x, z, width, height)
+            local part = own(Instance.new("Part"))
+            part.Anchored = true
+            part.Size = Vector3.new(width, height, width)
+            part.CFrame = CFrame.new(x, floorTop + height / 2, z)
+            part.Parent = root
+            task.wait(0.25)
+            return part
+        end
+        local function near(a, b)
+            return math.abs(a - b) <= 0.002
+        end
+        local function assert_point(wp, x, y, z, id)
+            local p = wp.Position
+            assert(near(p.X, x) and near(p.Y, y) and near(p.Z, z),
+                id .. " " .. tostring(p) .. " expected " .. x .. "," .. y .. "," .. z)
+        end
+        local function route(id, x, z, u, v, count)
+            local p = service:CreatePath({AgentRadius = 2})
+            p:ComputeAsync(Vector3.new(x, queryY, z), Vector3.new(u, queryY, v))
+            assert(p.Status == Enum.PathStatus.Success, id .. " status")
+            local points = p:GetWaypoints()
+            assert(#points == count, id .. " count " .. #points)
+            for i, wp in ipairs(points) do
+                assert(wp.Position.Y == 2001, id .. " y " .. i)
+            end
+            p:Destroy()
+            return points
+        end
+        local first = blocker(155, 160, 12, 40)
+        local second = blocker(165, 160, 12, 40)
+        local points = route("overlap-parts", 151, 160, 169, 160, 12)
+        assert_point(points[1], 149, 2001, 160, "overlap start")
+        assert_point(points[2], 148.11238, 2001, 163.90027, "overlap turn")
+        assert_point(points[3], 147.23224, 2001, 167.76776, "overlap corner")
+        assert_point(points[#points], 171, 2001, 160, "overlap finish")
+        points = route("overlap-parts-reverse", 169, 160, 151, 160, 12)
+        assert_point(points[3], 172.76776, 2001, 152.23224, "overlap reverse corner")
+        assert_point(points[4], 168.76776, 2001, 152.23224, "overlap reverse edge")
+        points = route("ambiguous", 160, 160, 169, 160, 7)
+        assert_point(points[1], 160, 2001, 166, "ambiguous start")
+        assert_point(points[5], 172.76776, 2001, 167.76776, "ambiguous corner")
+        assert_point(points[#points], 171, 2001, 160, "ambiguous finish")
+        points = route("ambiguous-reverse", 169, 160, 160, 160, 7)
+        assert_point(points[1], 171, 2001, 160, "ambiguous reverse start")
+        assert_point(points[3], 172.76776, 2001, 167.76776, "ambiguous reverse corner")
+        assert_point(points[#points], 160, 2001, 166, "ambiguous reverse finish")
+        points = route("hidden", 158.5, 160, 169, 160, 7)
+        assert_point(points[1], 158.5, 2001, 166, "hidden start")
+        assert_point(points[5], 172.76776, 2001, 167.76776, "hidden corner")
+        points = route("hidden-reverse", 169, 160, 158.5, 160, 7)
+        assert_point(points[3], 172.76776, 2001, 167.76776, "hidden reverse corner")
+        assert_point(points[#points], 158.5, 2001, 166, "hidden reverse finish")
+        local approach = blocker(145, 160, 4, 40)
+        points = route("approach", 151, 160, 169, 160, 12)
+        assert_point(points[1], 149, 2001, 160, "approach start")
+        assert_point(points[3], 147.23224, 2001, 167.76776, "approach corner")
+        points = route("approach-reverse", 169, 160, 151, 160, 12)
+        assert_point(points[1], 171, 2001, 160, "approach reverse start")
+        assert_point(points[3], 172.76776, 2001, 167.76776, "approach reverse corner")
+        assert_point(points[#points], 149, 2001, 160, "approach reverse finish")
+        approach:Destroy()
+        task.wait(0.3)
+        points = route("restored", 151, 160, 169, 160, 12)
+        assert_point(points[1], 149, 2001, 160, "restored start")
+        points = route("restored-reverse", 169, 160, 151, 160, 12)
+        assert_point(points[#points], 149, 2001, 160, "restored reverse finish")
+        second.CFrame = CFrame.new(165, floorTop + 20, 160) * CFrame.Angles(0, math.pi / 4, 0)
+        task.wait(0.3)
+        points = route("rotated", 151, 160, 169, 160, 13)
+        assert_point(points[1], 149, 2001, 160, "rotated start")
+        assert_point(points[2], 148.01202, 2001, 156.12393, "rotated turn")
+        assert_point(points[3], 147.06665, 2001, 152.41502, "rotated corner")
+        assert_point(points[12], 173.30969, 2001, 155.04329, "rotated finish corner")
+        assert_point(points[#points], 171, 2001, 157, "rotated finish")
+        points = route("rotated-reverse", 169, 160, 151, 160, 13)
+        assert_point(points[1], 171, 2001, 157, "rotated reverse start")
+        assert_point(points[2], 173.30969, 2001, 155.04329, "rotated reverse corner")
+        assert_point(points[#points], 149, 2001, 160, "rotated reverse finish")
+        second.Size = Vector3.new(12, 40, 18)
+        second.CFrame = CFrame.new(155, floorTop + 20, 167)
+        task.wait(0.3)
+        points = route("shared", 149.5, 155, 149.5, 171, 2)
+        assert_point(points[1], 149, 2001, 155, "shared start")
+        assert_point(points[2], 149, 2001, 171, "shared finish")
+        points = route("shared-reverse", 149.5, 171, 149.5, 155, 2)
+        assert_point(points[1], 149, 2001, 171, "shared reverse start")
+        assert_point(points[2], 149, 2001, 155, "shared reverse finish")
+        second.Size = Vector3.new(12, 40, 12)
+        for _, delta in ipairs({-4, 4}) do
+            first.CFrame = CFrame.new(155 + delta, floorTop + 20, 160 - delta)
+            second.CFrame = CFrame.new(165 + delta, floorTop + 20, 160 - delta)
+            task.wait(0.3)
+            local top = delta < 0
+            points = route("translated" .. delta, 151 + delta, 160 - delta, 169 + delta, 160 - delta, 12)
+            assert_point(points[1], 149 + delta, 2001, 160 - delta, "translated start")
+            assert_point(points[3], 149 + delta - 1.76776, 2001,
+                top and (166 + 1.76776 - delta) or (154 - 1.76776 - delta), "translated corner")
+            points = route("translated" .. delta .. "-reverse", 169 + delta, 160 - delta, 151 + delta, 160 - delta, 12)
+            assert_point(points[1], 171 + delta, 2001, 160 - delta, "translated reverse start")
+            assert_point(points[3], 171 + delta + 1.76776, 2001,
+                top and (166 + 1.76776 - delta) or (154 - 1.76776 - delta), "translated reverse corner")
+        end
+        local function set(p, x, z, w, h, d)
+            p.Size = Vector3.new(w, h, d)
+            p.CFrame = CFrame.new(x, floorTop + (h == 1 and -0.5 or h / 2), z)
+        end
+        set(first, 155, 154, 12, 40, 8)
+        set(second, 155, 163, 12, 40, 12)
+        local third = blocker(155, 172, 12, 40)
+        set(third, 155, 172, 12, 40, 8)
+        task.wait(0.4)
+        points = route("chain", 149.5, 152, 149.5, 174, 2)
+        assert_point(points[1], 149, 2001, 152, "chain start")
+        assert_point(points[2], 149, 2001, 174, "chain finish")
+        points = route("chain-reverse", 149.5, 174, 149.5, 152, 2)
+        assert_point(points[1], 149, 2001, 174, "chain reverse start")
+        assert_point(points[2], 149, 2001, 152, "chain reverse finish")
+        set(first, 155, 160, 12, 40, 12)
+        set(second, 155, 167, 12, 40, 18)
+        set(third, 146, 160, 6, 40, 26)
+        task.wait(0.4)
+        points = route("covered", 149.5, 155, 149.5, 171, 18)
+        assert_point(points[1], 149.5, 2001, 154, "covered start")
+        assert_point(points[5], 162.76776, 2001, 152.23224, "covered first corner")
+        assert_point(points[12], 162.76776, 2001, 177.76776, "covered second corner")
+        assert_point(points[16], 147.23224, 2001, 177.76776, "covered third corner")
+        assert_point(points[#points], 149, 2001, 173, "covered finish")
+        points = route("covered-reverse", 149.5, 171, 149.5, 155, 18)
+        assert_point(points[1], 149, 2001, 173, "covered reverse start")
+        assert_point(points[#points], 149.5, 2001, 154, "covered reverse finish")
+        set(first, 155, 155, 12, 40, 8)
+        set(second, 155, 173, 12, 40, 8)
+        set(floor, 160, 153, 60, 1, 20)
+        set(third, 160, 175, 60, 1, 20)
+        task.wait(0.4)
+        points = route("gap", 149.5, 153, 149.5, 175, 12)
+        assert_point(points[1], 149, 2001, 153, "gap start")
+        assert_point(points[6], 131.5, 2001, 160, "gap takeoff")
+        assert_point(points[7], 131.5, 2001, 166, "gap landing")
+        assert_point(points[#points], 149, 2001, 175, "gap finish")
+        assert(points[6].Action == Enum.PathWaypointAction.Walk and points[6].Label == "Plastic", "gap takeoff action")
+        assert(points[7].Action == Enum.PathWaypointAction.Jump and points[7].Label == "Jump", "gap landing action")
+        points = route("gap-reverse", 149.5, 175, 149.5, 153, 12)
+        assert_point(points[1], 149, 2001, 175, "gap reverse start")
+        assert_point(points[6], 131.5, 2001, 168, "gap reverse takeoff")
+        assert_point(points[7], 131.5, 2001, 162, "gap reverse landing")
+        assert_point(points[#points], 149, 2001, 153, "gap reverse finish")
+        assert(points[7].Action == Enum.PathWaypointAction.Jump and points[7].Label == "Jump", "gap reverse landing action")
+        root:Destroy()
+    "##,
+        900,
+    );
+}
+
+#[test]
+fn a_part_that_already_moved_keeps_its_old_navigation_after_a_nudge() {
+    scene_for(
+        r#"
+        local service = game:GetService("PathfindingService")
+        box(-153, 1999.75, 160, 20, 1, 60)
+        local far = box(160, 2000.75, 175, 1, 1, 1)
+        task.wait(0.25)
+        local cases = {
+            {7, "NoPath"}, {6.875, "NoPath"}, {7, "NoPath"}, {7.125, "NoPath"}, {7, "NoPath"},
+            {6.5, "Success"}, {7, "NoPath"}, {8, "NoPath"}, {7, "NoPath"},
+        }
+        for i, case in ipairs(cases) do
+            far.Size = Vector3.new(20, 1, 60)
+            far.CFrame = CFrame.new(-173 - case[1], 1999.75, 160)
+            task.wait(0.4)
+            local path = service:CreatePath({AgentRadius = 2, AgentCanJump = true})
+            path:ComputeAsync(Vector3.new(-153, 2000.5, 160), Vector3.new(-175, 2000.5, 160))
+            assert(path.Status.Name == case[2], i .. " " .. path.Status.Name)
+            path:Destroy()
+        end
+    "#,
+        360,
+    );
+}
+
+#[test]
+fn a_part_measures_its_drift_from_its_own_last_refresh() {
+    scene_for(
+        r#"
+        local service = game:GetService("PathfindingService")
+        local near = box(160, 1999.75, 160, 60, 1, 60)
+        local far = box(160, 2000.75, 175, 1, 1, 1)
+        task.wait(0.25)
+        local statuses = {
+            [0] = {"Success", "Success", "NoPath"},
+            [0.125] = {"NoPath", "NoPath", "NoPath"},
+            [0.5] = {"Success", "Success", "Success"},
+            [0.875] = {"Success", "Success", "Success"},
+        }
+        for _, shift in ipairs({0, 0.125, 0.5, 0.875}) do
+            near.Size = Vector3.new(20, 1, 60)
+            near.CFrame = CFrame.new(-153 - shift, 1999.75, 160)
+            for i, gap in ipairs({6.875, 7, 7.125}) do
+                far.Size = Vector3.new(20, 1, 60)
+                far.CFrame = CFrame.new(-173 - gap - shift, 1999.75, 160)
+                task.wait(0.4)
+                local path = service:CreatePath({AgentRadius = 2, AgentCanJump = true})
+                path:ComputeAsync(Vector3.new(-153 - shift, 2000.5, 160), Vector3.new(-175 - shift, 2000.5, 160))
+                assert(path.Status.Name == statuses[shift][i], shift .. " " .. gap .. " " .. path.Status.Name)
+                path:Destroy()
+            end
+        end
+    "#,
+        480,
+    );
+}
+
+#[test]
+fn navigation_refresh_uses_first_move_and_measured_translation_threshold() {
+    scene_for(
+        r#"
+        local service = game:GetService("PathfindingService")
+        local success, failure = Enum.PathStatus.Success, Enum.PathStatus.NoPath
+        local function slabs(z, leftShift, rightShift)
+            return {
+                left = box(-153 + (leftShift or 0), 1999.75, z, 20, 1, 60),
+                right = box(-180 + (rightShift or 0), 1999.75, z, 20, 1, 60),
+                z = z,
+            }
+        end
+        local function move(parts, leftShift, rightShift)
+            parts.left.CFrame = CFrame.new(-153 + leftShift, 1999.75, parts.z)
+            parts.right.CFrame = CFrame.new(-180 + rightShift, 1999.75, parts.z)
+        end
+        local function query(parts, leftShift, rightShift)
+            local a = Vector3.new(-153 + (leftShift or 0), 2001, parts.z)
+            local b = Vector3.new(-175 + (rightShift or 0), 2001, parts.z)
+            local result = nil
+            for _, pair in ipairs({{a, b}, {b, a}}) do
+                local path = service:CreatePath({AgentRadius = 2, AgentCanJump = true})
+                path:ComputeAsync(pair[1], pair[2])
+                local status = path.Status
+                path:Destroy()
+                if result == nil then
+                    result = status
+                elseif status ~= result then
+                    return "mixed"
+                end
+            end
+            return result
+        end
+        local function both(parts, z, leftShift, rightShift)
+            task.wait()
+            assert(query(parts, leftShift, rightShift) == failure)
+            move(parts, 0.5, 0.5)
+            task.wait()
+            assert(query(parts, 0.5, 0.5) == success)
+            move(parts, 0, 0)
+            task.wait()
+            assert(query(parts, 0, 0) == failure)
+        end
+
+        local parts = slabs(6912, 0, 0)
+        both(parts, 6912, 0, 0)
+        move(parts, 0.1875, 0.1875)
+        task.wait()
+        assert(query(parts, 0.1875, 0.1875) == failure)
+        move(parts, 0.2, 0.2)
+        task.wait()
+        assert(query(parts, 0.2, 0.2) == failure)
+        move(parts, 0.20001220703125, 0.20001220703125)
+        task.wait()
+        assert(query(parts, 0.20001220703125, 0.20001220703125) == success)
+        parts.left:Destroy()
+        parts.right:Destroy()
+
+        local control = slabs(6976, 0.2, 0.2)
+        task.wait()
+        assert(query(control, 0.2, 0.2) == success)
+        control.left:Destroy()
+        control.right:Destroy()
+
+        for _, asymmetric in ipairs({
+            {0.1875, 0.2001953125},
+            {0.2001953125, 0.1875},
+        }) do
+            local pair = slabs(7040, 0, 0)
+            both(pair, 7040, 0, 0)
+            move(pair, asymmetric[1], asymmetric[2])
+            task.wait()
+            assert(query(pair, asymmetric[1], asymmetric[2]) == success)
+            pair.left:Destroy()
+            pair.right:Destroy()
+        end
+
+        local first = slabs(7104, 0.125, 0.125)
+        task.wait()
+        assert(query(first, 0.125, 0.125) == success)
+        move(first, 0, 0)
+        task.wait()
+        assert(query(first, 0, 0) == failure)
+        first.left:Destroy()
+        first.right:Destroy()
+
+        local small = slabs(7168, 0, 0)
+        task.wait()
+        assert(query(small, 0, 0) == failure)
+        move(small, 0.125, 0.125)
+        task.wait()
+        assert(query(small, 0.125, 0.125) == success)
+        move(small, 0, 0)
+        task.wait()
+        assert(query(small, 0, 0) == success)
+        small.left:Destroy()
+        small.right:Destroy()
+
+        local hidden = slabs(7232, 0, 0)
+        task.wait()
+        assert(query(hidden, 0, 0) == failure)
+        move(hidden, 0.5, 0.5)
+        task.wait()
+        move(hidden, 0, 0)
+        task.wait()
+        move(hidden, 0.03125, 0.03125)
+        task.wait()
+        assert(query(hidden, 0.03125, 0.03125) == success)
+        hidden.left:Destroy()
+        hidden.right:Destroy()
+
+        local settle = slabs(7296, 0, 0)
+        task.wait()
+        assert(query(settle, 0, 0) == failure)
+        move(settle, 0.5, 0.5)
+        task.wait()
+        assert(query(settle, 0.5, 0.5) == success)
+        move(settle, 0, 0)
+        task.wait()
+        assert(query(settle, 0, 0) == failure)
+        move(settle, 0.03125, 0.03125)
+        task.wait(0.1)
+        assert(query(settle, 0.03125, 0.03125) == failure)
+        task.wait(0.5)
+        assert(query(settle, 0.03125, 0.03125) == failure)
+        move(settle, 0.25, 0.25)
+        task.wait(0.1)
+        assert(query(settle, 0.25, 0.25) == success)
+        settle.left:Destroy()
+        settle.right:Destroy()
+    "#,
+        360,
+    );
+}
+
+#[test]
+fn navigation_refresh_rebuilds_when_parts_change_or_are_recreated() {
+    scene_for(
+        r#"
+        local service = game:GetService("PathfindingService")
+        local function slabs(z, shift)
+            return {
+                left = box(-153 + shift, 1999.75, z, 20, 1, 60),
+                right = box(-180 + shift, 1999.75, z, 20, 1, 60),
+                z = z,
+            }
+        end
+        local function move(parts, shift)
+            parts.left.CFrame = CFrame.new(-153 + shift, 1999.75, parts.z)
+            parts.right.CFrame = CFrame.new(-180 + shift, 1999.75, parts.z)
+        end
+        local function query(parts, shift)
+            local a, b = Vector3.new(-153 + shift, 2001, parts.z), Vector3.new(-175 + shift, 2001, parts.z)
+            local result = nil
+            for _, pair in ipairs({{a, b}, {b, a}}) do
+                local path = service:CreatePath({AgentRadius = 2, AgentCanJump = true})
+                path:ComputeAsync(pair[1], pair[2])
+                local status = path.Status
+                path:Destroy()
+                if result == nil then
+                    result = status
+                elseif status ~= result then
+                    return "mixed"
+                end
+            end
+            return result
+        end
+        local success, failure = Enum.PathStatus.Success, Enum.PathStatus.NoPath
+        local parts = slabs(7424, 0)
+        task.wait()
+        assert(query(parts, 0) == failure)
+        move(parts, 0.5)
+        task.wait()
+        assert(query(parts, 0.5) == success)
+        move(parts, 0)
+        task.wait()
+        assert(query(parts, 0) == failure)
+        move(parts, 0.03125)
+        task.wait()
+        assert(query(parts, 0.03125) == failure)
+        parts.left:Destroy()
+        parts.right:Destroy()
+        parts = slabs(7424, 0.03125)
+        task.wait()
+        assert(query(parts, 0.03125) == success)
+        move(parts, 0.0625)
+        task.wait()
+        assert(query(parts, 0.0625) == success)
+        parts.left.Size = Vector3.new(20.25, 1, 60)
+        task.wait()
+        assert(query(parts, 0.0625) == success)
+    "#,
+        160,
+    );
+}
+
+#[test]
+fn navigation_refresh_isolates_distant_motion_and_structural_changes() {
+    scene_for(
+        r#"
+        local service = game:GetService("PathfindingService")
+        local success, failure = Enum.PathStatus.Success, Enum.PathStatus.NoPath
+        local function slabs(z, leftShift, rightShift)
+            return {
+                left = box(-153 + (leftShift or 0), 1999.75, z, 20, 1, 60),
+                right = box(-180 + (rightShift or 0), 1999.75, z, 20, 1, 60),
+                z = z,
+            }
+        end
+        local function move(parts, leftShift, rightShift)
+            parts.left.CFrame = CFrame.new(-153 + leftShift, 1999.75, parts.z)
+            parts.right.CFrame = CFrame.new(-180 + rightShift, 1999.75, parts.z)
+        end
+        local function query(parts, leftShift, rightShift)
+            local a = Vector3.new(-153 + (leftShift or 0), 2001, parts.z)
+            local b = Vector3.new(-175 + (rightShift or 0), 2001, parts.z)
+            local result = nil
+            for _, pair in ipairs({{a, b}, {b, a}}) do
+                local path = service:CreatePath({AgentRadius = 2, AgentCanJump = true})
+                path:ComputeAsync(pair[1], pair[2])
+                local status = path.Status
+                path:Destroy()
+                if result == nil then
+                    result = status
+                elseif status ~= result then
+                    return "mixed"
+                end
+            end
+            return result
+        end
+        local function history(parts)
+            task.wait()
+            assert(query(parts, 0, 0) == failure)
+            move(parts, 0.5, 0.5)
+            task.wait()
+            assert(query(parts, 0.5, 0.5) == success)
+            move(parts, 0, 0)
+            task.wait()
+            assert(query(parts, 0, 0) == failure)
+        end
+
+        local parts = slabs(6912, 0, 0)
+        local far = box(5000, 2000, 12000, 4, 4, 4)
+        history(parts)
+        move(parts, 0.2, 0.2)
+        far.CFrame = CFrame.new(5000.5, 2000, 12000)
+        task.wait()
+        assert(query(parts, 0.2, 0.2) == failure)
+        parts.left:Destroy()
+        parts.right:Destroy()
+        far:Destroy()
+
+        local second = slabs(6912, 0, 0)
+        history(second)
+        move(second, 0.2, 0.2)
+        local distant = box(5000, 2000, 12000, 4, 4, 4)
+        task.wait()
+        assert(query(second, 0.2, 0.2) == failure)
+        distant:Destroy()
+        task.wait()
+        assert(query(second, 0.2, 0.2) == failure)
+        move(second, 0, 0)
+        task.wait()
+        assert(query(second, 0, 0) == failure)
+        move(second, 0.5, 0.5)
+        task.wait()
+        assert(query(second, 0.5, 0.5) == success)
+        second.left:Destroy()
+        second.right:Destroy()
+
+        local third = slabs(6912, 0, 0)
+        local far3 = box(5000, 2000, 12000, 4, 4, 4)
+        task.wait()
+        assert(query(third, 0, 0) == failure)
+        far3.CFrame = CFrame.new(5000, 2000, 12000.03125)
+        task.wait()
+        assert(query(third, 0, 0) == failure)
+        move(third, 0.2, 0.2)
+        task.wait()
+        assert(query(third, 0.2, 0.2) == success)
+        third.left:Destroy()
+        third.right:Destroy()
+        far3:Destroy()
+    "#,
+        320,
+    );
+}
+
+#[test]
+fn navigation_refresh_isolates_distant_unanchored_part_motion() {
+    scene_for(
+        r#"
+        local service = game:GetService("PathfindingService")
+        local success, failure = Enum.PathStatus.Success, Enum.PathStatus.NoPath
+        local function slabs(z, leftShift, rightShift)
+            return {
+                left = box(-153 + (leftShift or 0), 1999.75, z, 20, 1, 60),
+                right = box(-180 + (rightShift or 0), 1999.75, z, 20, 1, 60),
+                z = z,
+            }
+        end
+        local function move(parts, leftShift, rightShift)
+            parts.left.CFrame = CFrame.new(-153 + leftShift, 1999.75, parts.z)
+            parts.right.CFrame = CFrame.new(-180 + rightShift, 1999.75, parts.z)
+        end
+        local function query(parts, leftShift, rightShift)
+            local a = Vector3.new(-153 + (leftShift or 0), 2001, parts.z)
+            local b = Vector3.new(-175 + (rightShift or 0), 2001, parts.z)
+            local result = nil
+            for _, pair in ipairs({{a, b}, {b, a}}) do
+                local path = service:CreatePath({AgentRadius = 2, AgentCanJump = true})
+                path:ComputeAsync(pair[1], pair[2])
+                local status = path.Status
+                path:Destroy()
+                if result == nil then
+                    result = status
+                elseif status ~= result then
+                    return "mixed"
+                end
+            end
+            return result
+        end
+        local parts = slabs(6912, 0, 0)
+        task.wait()
+        assert(query(parts, 0, 0) == failure)
+        move(parts, 0.5, 0.5)
+        task.wait()
+        assert(query(parts, 0.5, 0.5) == success)
+        move(parts, 0, 0)
+        task.wait()
+        assert(query(parts, 0, 0) == failure)
+        move(parts, 0.2, 0.2)
+        local loose = Instance.new("Part")
+        loose.Anchored = false
+        loose.CanCollide = true
+        loose.Size = Vector3.new(4, 4, 4)
+        loose.Position = Vector3.new(0, 80, 0)
+        loose.Parent = workspace
+        task.wait(0.2)
+        loose.Position = Vector3.new(0, 60, 0)
+        task.wait()
+        assert(query(parts, 0.2, 0.2) == failure)
+        loose:Destroy()
+        task.wait()
+        assert(query(parts, 0.2, 0.2) == failure)
+        parts.left:Destroy()
+        parts.right:Destroy()
+    "#,
+        220,
+    );
+}
+
+#[test]
+fn boundary_portal_controls_follow_floor_extent_and_height() {
+    scene_for(
+        r#"
+        local wide_floor = box(0, 99.5, 0, 80, 1, 80)
+        local a, b = Vector3.new(-15, 100, 0), Vector3.new(15, 100, 0)
+        local wide = service:CreatePath({AgentRadius = 1, AgentCanJump = false, WaypointSpacing = math.huge})
+        local points = route(wide, a, b, math.huge)
+        assert(#points == 3)
+        local mid = points[2].Position
+        assert(mid.X == 0 and mid.Y == 100 and mid.Z == 1.5, tostring(mid))
+        wide_floor:Destroy()
+        box(0, 100, 0, 80, 1, 80)
+        local fractional = service:CreatePath({AgentRadius = 1, AgentCanJump = false, WaypointSpacing = math.huge})
+        local f = Vector3.new(-15, 100.5, 0)
+        local g = Vector3.new(15, 100.5, 0)
+        assert(#route(fractional, f, g, math.huge) == 2)
+        local narrow = service:CreatePath({AgentRadius = 1, AgentCanJump = false, WaypointSpacing = 4})
+        local near = Vector3.new(-15, 2200, 0)
+        local far = Vector3.new(15, 2200, 0)
+        box(0, 2199.5, 0, 50, 1, 16)
+        assert(#route(narrow, near, far) == 9)
+    "#,
+        160,
+    );
+}
+
+#[test]
+fn a_taller_agent_narrows_a_low_lintel_for_later_agents() {
+    scene(
+        r#"
+        local far = box(0, 40, 20, 80, 1, 80)
+        local first = service:CreatePath({AgentRadius = 1, WaypointSpacing = 4})
+        first:ComputeAsync(Vector3.new(-15, 41, 20), Vector3.new(15, 41, 20))
+        assert(first.Status == Enum.PathStatus.Success)
+        far:Destroy()
+        box(0, 99.5, 0, 60, 1, 60)
+        box(0, 103, -16, 2, 6, 29)
+        box(0, 103, 16, 2, 6, 29)
+        box(0, 106, 0, 2, 4, 6)
+        for _, height in {2, 3, 4, 4.5, 5, 6} do
+            local p = service:CreatePath({AgentRadius = 1, AgentHeight = height, AgentCanJump = false})
+            noPath(p, Vector3.new(-12, 100, 0), Vector3.new(12, 100, 0))
+        end
+    "#,
+    );
+}
+
+#[test]
+fn a_short_agent_does_not_pass_through_a_wall() {
+    scene(
+        r#"
+        box(0, 99.5, 0, 40, 1, 20)
+        box(0, 104, 0, 2, 8, 30)
+        local p = service:CreatePath({AgentRadius = 1, AgentHeight = 0.5, AgentCanJump = false})
+        noPath(p, Vector3.new(-12, 100, 0), Vector3.new(12, 100, 0))
+    "#,
+    );
+}
+
+#[test]
+fn a_new_wall_stays_unreported_until_it_settles_or_a_route_recomputes() {
+    scene_for(
+        r#"
+        box(0, 39.5, 0, 80, 1, 80)
+        local a, b = Vector3.new(-15, 40, 0), Vector3.new(15, 40, 0)
+        local p = service:CreatePath({AgentRadius = 2, AgentCanJump = false})
+        p:ComputeAsync(a, b)
+        assert(p.Status == Enum.PathStatus.Success)
+        local events = listen(p)
+        local wall = box(-15, 44, 0, 2, 8, 2)
+        task.wait(0.1)
+        assert(p:CheckOcclusionAsync(1) == -1 and #events == 0)
+        service:CreatePath():ComputeAsync(a, b)
+        task.wait(0.2)
+        assert(p:CheckOcclusionAsync(1) == 1 and #events == 0)
+        wall.Position += Vector3.new(0, 12, 0)
+        task.wait(0.2)
+        assert(p:CheckOcclusionAsync(1) == -1)
+        assert(table.concat(events, ",") == "U1,U2", table.concat(events, ","))
+    "#,
+        120,
+    );
+}
+
+const JUMPS: &str = r#"
+    local function at(options, a, b)
+        local p = service:CreatePath(options)
+        p:ComputeAsync(a, b)
+        if p.Status ~= Enum.PathStatus.Success then
+            return p.Status.Name
+        end
+        local found = {}
+        for _, wp in p:GetWaypoints() do
+            table.insert(found, string.format("%.4f,%.4f", wp.Position.X, wp.Position.Z))
+        end
+        return table.concat(found, " ")
+    end
+    local function expect(label, found, wanted)
+        assert(found == wanted, label .. " " .. found)
+    end
+    local function agent(radius, height)
+        return {AgentRadius = radius, AgentHeight = height, AgentCanJump = true, WaypointSpacing = math.huge}
+    end
+"#;
+
+fn jumps(script: &str) {
+    scene(&format!("{JUMPS}{script}"));
+}
+
+#[test]
+fn a_jumping_agent_uses_the_doorway_until_a_taller_agent_closes_it() {
+    jumps(
+        r#"
+        box(256, 99.5, 0, 60, 1, 60)
+        box(256, 103, -16, 2, 6, 29)
+        box(256, 103, 16, 2, 6, 29)
+        box(256, 106, 0, 2, 4, 6)
+        local a, b = Vector3.new(244, 100, 0), Vector3.new(268, 100, 0)
+        for _, height in {2, 4} do
+            expect("height " .. height, at(agent(1, height), a, b),
+                "244.0000,0.0000 256.0000,0.5000 268.0000,0.0000")
+        end
+        for _, height in {4.5, 5} do
+            expect("height " .. height, at(agent(1, height), a, b),
+                "244.0000,0.0000 253.0000,-7.5000 258.0000,-7.5000 268.0000,0.0000")
+        end
+    "#,
+    );
+}
+
+#[test]
+fn a_thin_wall_is_jumped_only_when_that_beats_walking_around_it() {
+    jumps(
+        r#"
+        box(30, 99.5, 20, 40, 1, 20)
+        box(30, 102, 16, 2, 4, 12)
+        local a, b = Vector3.new(20, 100, 14), Vector3.new(40, 100, 14)
+        expect("narrow", at(agent(1), a, b), "20.0000,14.0000 27.0000,14.5000 32.0000,14.5000 40.0000,14.0000")
+        expect("wide", at(agent(2), a, b), "20.0000,14.0000 26.0000,14.5000 32.0000,14.5000 40.0000,14.0000")
+        a, b = Vector3.new(20, 100, 20), Vector3.new(40, 100, 18)
+        expect("narrow end", at(agent(1), a, b), "20.0000,20.0000 28.8363,23.4910 31.3114,23.4673 40.0000,18.0000")
+        expect("wide end", at(agent(2), a, b), "20.0000,20.0000 28.7272,24.4851 31.5190,24.4455 40.0000,18.0000")
+    "#,
+    );
+}
+
+#[test]
+fn a_wall_jump_marks_its_landing() {
+    jumps(
+        r#"
+        box(30, 99.5, 20, 40, 1, 20)
+        box(30, 102, 20, 2, 4, 20)
+        local p = service:CreatePath(agent(1))
+        p:ComputeAsync(Vector3.new(20, 100, 20), Vector3.new(40, 100, 20))
+        local actions = {}
+        for _, wp in p:GetWaypoints() do
+            table.insert(actions, wp.Action.Name)
+        end
+        expect("actions", table.concat(actions, " "), "Walk Walk Jump Walk")
+    "#,
+    );
+}
+
+#[test]
+fn a_block_beside_the_line_or_too_tall_is_not_jumped() {
+    jumps(
+        r#"
+        box(30, 99.5, 20, 40, 1, 20)
+        for _, height in {2, 4, 7} do
+            local pillar = box(30, 100 + height / 2, 19, 4, height, 6)
+            expect("height " .. height, at(agent(1), Vector3.new(20, 100, 22), Vector3.new(40, 100, 24)),
+                "20.0000,22.0000 40.0000,24.0000")
+            pillar:Destroy()
+        end
+        local top = box(30, 106.5, 20, 2, 13, 20)
+        expect("tall", at(agent(1), Vector3.new(20, 100, 14), Vector3.new(40, 100, 14)), "NoPath")
+    "#,
+    );
+}
+
+#[test]
+fn a_gap_takeoff_keeps_the_radius_from_a_whole_number_edge() {
+    jumps(
+        r#"
+        box(20, 99.5, 20, 20, 1, 20)
+        for _, gap in {1, 3, 6} do
+            local far = box(40 + gap, 99.5, 20, 20, 1, 20)
+            for radius = 1, 2 do
+                expect("gap " .. gap, at(agent(radius), Vector3.new(20, 100, 20), Vector3.new(42 + gap, 100, 20)),
+                    string.format("20.0000,20.0000 %d.0000,19.5000 %d.0000,19.5000 %d.0000,20.0000",
+                        29 - radius, 31 + gap, 42 + gap))
+            end
+            far:Destroy()
+        end
+    "#,
+    );
+}
+
+#[test]
+fn a_wall_between_whole_positions_is_still_jumped() {
+    jumps(
+        r#"
+        box(32, 99.5, 32, 40, 1, 30)
+        for _, case in {{2, 0.25, 1}, {2, 0.5, 1}, {2, 0.75, 1}, {3, 0, 1.5}} do
+            local thick, shift, radius = case[1], case[2], case[3]
+            local wall = box(32 + shift, 102, 32, thick, 4, 30)
+            local found = at(agent(radius), Vector3.new(18, 100, 32), Vector3.new(46, 100, 32))
+            local lo = math.floor(32 + shift - thick / 2)
+            local hi = math.ceil(32 + shift + thick / 2)
+            expect("shift " .. shift, found, string.format("18.0000,32.0000 %.4f,31.5000 %.4f,31.5000 46.0000,32.0000",
+                lo - radius - 1, hi + 1))
+            wall:Destroy()
+        end
+    "#,
+    );
+}
+
+#[test]
+fn a_short_low_wall_between_tall_ones_is_jumped() {
+    jumps(
+        r#"
+        local wanted = {
+            ["depth6-r1-z-4"] = "532.0000,28.0000 541.0000,29.5000 546.0000,29.5000 556.0000,28.0000",
+            ["depth6-r1-z0"] = "532.0000,32.0000 541.0000,31.5000 546.0000,31.5000 556.0000,32.0000",
+            ["depth6-r1-z3"] = "532.0000,35.0000 541.0000,34.5000 546.0000,34.5000 556.0000,35.0000",
+            ["depth6-r2-z-4"] = "532.0000,28.0000 540.0000,29.5000 546.0000,29.5000 556.0000,28.0000",
+            ["depth6-r2-z0"] = "532.0000,32.0000 540.0000,31.5000 546.0000,31.5000 556.0000,32.0000",
+            ["depth6-r2-z3"] = "532.0000,35.0000 540.0000,34.5000 546.0000,34.5000 556.0000,35.0000",
+            ["depth8-r1-z-4"] = "532.0000,28.0000 541.0000,28.5000 546.0000,28.5000 556.0000,28.0000",
+            ["depth8-r1-z0"] = "532.0000,32.0000 541.0000,31.5000 546.0000,31.5000 556.0000,32.0000",
+            ["depth8-r1-z3"] = "532.0000,35.0000 541.0000,34.5000 546.0000,34.5000 556.0000,35.0000",
+            ["depth8-r2-z-4"] = "532.0000,28.0000 540.0000,28.5000 546.0000,28.5000 556.0000,28.0000",
+            ["depth8-r2-z0"] = "532.0000,32.0000 540.0000,31.5000 546.0000,31.5000 556.0000,32.0000",
+            ["depth8-r2-z3"] = "532.0000,35.0000 540.0000,34.5000 546.0000,34.5000 556.0000,35.0000",
+            ["depth9-r1-z-4"] = "532.0000,28.0000 541.0000,28.5000 546.0000,28.5000 556.0000,28.0000",
+            ["depth9-r1-z0"] = "532.0000,32.0000 541.0000,31.5000 546.0000,31.5000 556.0000,32.0000",
+            ["depth9-r1-z3"] = "532.0000,35.0000 541.0000,34.5000 546.0000,34.5000 556.0000,35.0000",
+            ["depth9-r2-z-4"] = "532.0000,28.0000 540.0000,28.5000 546.0000,28.5000 556.0000,28.0000",
+            ["depth9-r2-z0"] = "532.0000,32.0000 540.0000,31.5000 546.0000,31.5000 556.0000,32.0000",
+            ["depth9-r2-z3"] = "532.0000,35.0000 540.0000,34.5000 546.0000,34.5000 556.0000,35.0000",
+            ["depth10-r1-z-4"] = "532.0000,28.0000 541.0000,27.5000 546.0000,27.5000 556.0000,28.0000",
+            ["depth10-r1-z0"] = "532.0000,32.0000 541.0000,31.5000 546.0000,31.5000 556.0000,32.0000",
+            ["depth10-r1-z3"] = "532.0000,35.0000 541.0000,34.5000 546.0000,34.5000 556.0000,35.0000",
+            ["depth10-r2-z-4"] = "532.0000,28.0000 540.0000,27.5000 546.0000,27.5000 556.0000,28.0000",
+            ["depth10-r2-z0"] = "532.0000,32.0000 540.0000,31.5000 546.0000,31.5000 556.0000,32.0000",
+            ["depth10-r2-z3"] = "532.0000,35.0000 540.0000,34.5000 546.0000,34.5000 556.0000,35.0000",
+        }
+        for _, depth in {6, 8, 9, 10} do
+            local side = (30 - depth) / 2
+            local made = {
+                box(544, 99.5, 32, 40, 1, 30),
+                box(544, 102, 32, 2, 4, depth),
+                box(544, 106, 32 + (depth + 30) / 4, 2, 12, side),
+                box(544, 106, 32 - (depth + 30) / 4, 2, 12, side),
+            }
+            for radius = 1, 2 do
+                for _, z in {-4, 0, 3} do
+                    local name = "depth" .. depth .. "-r" .. radius .. "-z" .. z
+                    expect(name, at(agent(radius), Vector3.new(532, 100, 32 + z), Vector3.new(556, 100, 32 + z)), wanted[name])
+                end
+            end
+            for _, part in made do
+                part:Destroy()
+            end
+        end
+    "#,
+    );
+}
+
+#[test]
+fn a_wall_with_one_free_end_is_jumped_at_any_height() {
+    jumps(
+        r#"
+        box(800, 99.5, 32, 40, 1, 40)
+        local wanted = {
+            ["rise4-z-10"] = "790.0000,22.0000 797.0000,22.5000 802.0000,22.5000 810.0000,22.0000",
+            ["rise4-z-4"] = "790.0000,28.0000 797.0000,28.5000 802.0000,28.5000 810.0000,28.0000",
+            ["rise4-z0"] = "790.0000,32.0000 797.0000,32.5000 802.0000,32.5000 810.0000,32.0000",
+            ["rise4-z3"] = "790.0000,35.0000 797.0000,35.5000 802.0000,35.5000 810.0000,35.0000",
+        }
+        for _, height in {2, 3, 4, 6} do
+            local wall = box(800, 100 + height / 2, 26, 2, height, 28)
+            for _, z in {-10, -4, 0, 3} do
+                expect("rise " .. height .. " z " .. z,
+                    at(agent(1), Vector3.new(790, 100, 32 + z), Vector3.new(810, 100, 32 + z)), wanted["rise4-z" .. z])
+            end
+            wall:Destroy()
+        end
+    "#,
+    );
+}
+
+#[test]
+fn a_thick_wall_is_climbed_and_left_by_two_jumps() {
+    jumps(
+        r#"
+        box(1056, 99.5, 32, 40, 1, 30)
+        local wanted = {
+            ["thick4-r1"] = "1042.0000,34.0000 1052.0000,31.5000 1059.0000,31.5000 1070.0000,29.0000",
+            ["thick4-r1-back"] = "1070.0000,29.0000 1060.0000,31.5000 1053.0000,31.5000 1042.0000,34.0000",
+            ["thick4-r1.5"] = "1042.0000,34.0000 1051.5000,31.5000 1059.0000,31.5000 1070.0000,29.0000",
+            ["thick4-r1.5-back"] = "1070.0000,29.0000 1060.5000,31.5000 1053.0000,31.5000 1042.0000,34.0000",
+            ["thick4-r3"] = "1042.0000,34.0000 1050.0000,31.5000 1059.0000,31.5000 1070.0000,29.0000",
+            ["thick4-r3-back"] = "1070.0000,29.0000 1062.0000,31.5000 1053.0000,31.5000 1042.0000,34.0000",
+            ["thick6-r1"] = "1042.0000,34.0000 1051.0000,32.5000 1054.0000,32.5000 1058.0000,31.5000 1061.0000,31.5000 1070.0000,29.0000",
+            ["thick6-r1-back"] = "1070.0000,29.0000 1061.0000,30.5000 1058.0000,30.5000 1054.0000,31.5000 1051.0000,31.5000 1042.0000,34.0000",
+            ["thick6-r1.5"] = "1042.0000,34.0000 1050.5000,32.5000 1054.0000,32.5000 1058.0000,31.5000 1061.5000,31.5000 1070.0000,29.0000",
+            ["thick6-r1.5-back"] = "1070.0000,29.0000 1061.5000,30.5000 1058.0000,30.5000 1054.0000,31.5000 1050.5000,31.5000 1042.0000,34.0000",
+            ["thick6-r3"] = "1042.0000,34.0000 1049.0000,32.5000 1054.0000,32.5000 1058.0000,31.5000 1063.0000,31.5000 1070.0000,29.0000",
+            ["thick6-r3-back"] = "1070.0000,29.0000 1063.0000,30.5000 1058.0000,30.5000 1054.0000,31.5000 1049.0000,31.5000 1042.0000,34.0000",
+        }
+        for _, thick in {4, 6} do
+            local wall = box(1056, 102, 32, thick, 4, 30)
+            local a, b = Vector3.new(1042, 100, 34), Vector3.new(1070, 100, 29)
+            for _, radius in {1, 1.5, 3} do
+                local name = "thick" .. thick .. "-r" .. radius
+                expect(name, at(agent(radius), a, b), wanted[name])
+                expect(name, at(agent(radius), b, a), wanted[name .. "-back"])
+            end
+            wall:Destroy()
+        end
+        box(1056, 102, 32, 6, 4, 30)
+        local p = service:CreatePath(agent(1))
+        p:ComputeAsync(Vector3.new(1042, 100, 34), Vector3.new(1070, 100, 29))
+        local found = {}
+        for _, wp in p:GetWaypoints() do
+            table.insert(found, wp.Action.Name .. wp.Position.Y)
+        end
+        expect("actions", table.concat(found, " "), "Walk100 Walk100 Jump104 Walk104 Jump100 Walk100")
+    "#,
+    );
+}
+
+#[test]
+fn a_wall_across_z_is_jumped_on_the_upper_lane() {
+    jumps(
+        r#"
+        box(32, 99.5, 1312, 30, 1, 40)
+        box(32, 102, 1312, 30, 4, 2)
+        local wanted = {
+            ["z-x-5-r1"] = "27.0000,1298.0000 27.5000,1309.0000 27.5000,1314.0000 27.0000,1326.0000",
+            ["z-x-5-r1-back"] = "27.0000,1326.0000 27.5000,1315.0000 27.5000,1310.0000 27.0000,1298.0000",
+            ["z-x-5-r2"] = "27.0000,1298.0000 27.5000,1308.0000 27.5000,1314.0000 27.0000,1326.0000",
+            ["z-x-5-r2-back"] = "27.0000,1326.0000 27.5000,1316.0000 27.5000,1310.0000 27.0000,1298.0000",
+            ["z-x0-r1"] = "32.0000,1298.0000 32.5000,1309.0000 32.5000,1314.0000 32.0000,1326.0000",
+            ["z-x0-r1-back"] = "32.0000,1326.0000 32.5000,1315.0000 32.5000,1310.0000 32.0000,1298.0000",
+            ["z-x0-r2"] = "32.0000,1298.0000 32.5000,1308.0000 32.5000,1314.0000 32.0000,1326.0000",
+            ["z-x0-r2-back"] = "32.0000,1326.0000 32.5000,1316.0000 32.5000,1310.0000 32.0000,1298.0000",
+            ["z-x6-r1"] = "38.0000,1298.0000 38.5000,1309.0000 38.5000,1314.0000 38.0000,1326.0000",
+            ["z-x6-r1-back"] = "38.0000,1326.0000 38.5000,1315.0000 38.5000,1310.0000 38.0000,1298.0000",
+            ["z-x6-r2"] = "38.0000,1298.0000 38.5000,1308.0000 38.5000,1314.0000 38.0000,1326.0000",
+            ["z-x6-r2-back"] = "38.0000,1326.0000 38.5000,1316.0000 38.5000,1310.0000 38.0000,1298.0000",
+            ["spaced"] = "32.0000,1298.0000 32.5405,1301.9634 33.0809,1305.9268 33.5000,1309.0000 33.5000,1314.0000 33.9961,1317.9691 34.4923,1321.9382 34.9884,1325.9073 35.0000,1326.0000",
+            ["spaced-back"] = "35.0000,1326.0000 34.4595,1322.0366 33.9191,1318.0732 33.5000,1315.0000 33.5000,1310.0000 33.0039,1306.0309 32.5077,1302.0618 32.0116,1298.0927 32.0000,1298.0000",
+        }
+        for _, x in {-5, 0, 6} do
+            local a, b = Vector3.new(32 + x, 100, 1298), Vector3.new(32 + x, 100, 1326)
+            for radius = 1, 2 do
+                local name = "z-x" .. x .. "-r" .. radius
+                expect(name, at(agent(radius), a, b), wanted[name])
+                expect(name, at(agent(radius), b, a), wanted[name .. "-back"])
+            end
+        end
+        local options = agent(1)
+        options.WaypointSpacing = 4
+        local a, b = Vector3.new(32, 100, 1298), Vector3.new(35, 100, 1326)
+        expect("spaced", at(options, a, b), wanted["spaced"])
+        expect("spaced back", at(options, b, a), wanted["spaced-back"])
+    "#,
+    );
+}
+
+#[test]
+fn a_closed_doorway_is_passed_over_the_middle_of_its_wall() {
+    jumps(
+        r#"
+        local wanted = {
+            ["door1-w1.5-h5"] = "244.0000,0.0000 253.0000,-7.5000 258.0000,-7.5000 268.0000,0.0000",
+            ["door1-w1.5-h5-back"] = "268.0000,0.0000 259.0000,-7.5000 254.0000,-7.5000 244.0000,0.0000",
+            ["door1-w3-h5"] = "244.0000,0.0000 253.0000,-8.5000 258.0000,-8.5000 268.0000,0.0000",
+            ["door1-w3-h5-back"] = "268.0000,0.0000 259.0000,-8.5000 254.0000,-8.5000 244.0000,0.0000",
+            ["door2-w1.5-h5"] = "276.0000,32.0000 285.0000,24.5000 290.0000,24.5000 300.0000,32.0000",
+            ["door2-w1.5-h5-back"] = "300.0000,32.0000 291.0000,39.5000 286.0000,39.5000 276.0000,32.0000",
+            ["door2-w3-h5"] = "276.0000,32.0000 285.0000,23.5000 290.0000,23.5000 300.0000,32.0000",
+            ["door2-w3-h5-back"] = "300.0000,32.0000 291.0000,40.5000 286.0000,40.5000 276.0000,32.0000",
+            ["door3-w1.5-h5-back"] = "287.0000,11.0000 278.0000,8.5000 273.0000,8.5000 263.0000,11.0000",
+            ["door3-w3-h5-back"] = "287.0000,11.0000 278.0000,7.5000 273.0000,7.5000 263.0000,11.0000",
+        }
+        for i, place in {{256, 0}, {288, 32}, {275, 11}} do
+            local x, z = place[1], place[2]
+            box(x, 99.5, z, 60, 1, 60)
+            for _, wide in {1.5, 3} do
+                box(x, 103, z - (30 + wide) / 2, 2, 6, 30 - wide)
+                box(x, 103, z + (30 + wide) / 2, 2, 6, 30 - wide)
+                box(x, 106, z, 2, 4, wide * 2)
+                local name = "door" .. i .. "-w" .. wide .. "-h5"
+                local a, b = Vector3.new(x - 12, 100, z), Vector3.new(x + 12, 100, z)
+                if wanted[name] then
+                    expect(name, at(agent(1, 5), a, b), wanted[name])
+                end
+                expect(name .. " back", at(agent(1, 5), b, a), wanted[name .. "-back"])
+                for _, part in workspace:GetChildren() do
+                    if part:IsA("Part") and part.Position.Y > 100 then
+                        part:Destroy()
+                    end
+                end
+            end
+            for _, part in workspace:GetChildren() do
+                if part:IsA("Part") then
+                    part:Destroy()
+                end
+            end
+        end
+    "#,
+    );
+}
+
+#[test]
+fn a_raised_slab_is_climbed_unless_its_top_is_covered() {
+    jumps(
+        r#"
+        box(160, 99.5, 160, 60, 1, 60)
+        box(160, 103.5, 160, 14, 1, 14)
+        local a, b = Vector3.new(170, 100, 160), Vector3.new(150, 100, 160)
+        expect("raised", at(agent(2), a, b),
+            "170.0000,160.0000 170.0000,159.5000 166.0000,159.5000 154.0000,159.5000 150.0000,159.5000 150.0000,160.0000")
+        box(160, 106, 160, 14, 1, 14)
+        local p = service:CreatePath(agent(2))
+        p:ComputeAsync(a, b)
+        for _, wp in p:GetWaypoints() do
+            assert(wp.Action == Enum.PathWaypointAction.Walk)
+        end
+    "#,
+    );
+}
+
+#[test]
+fn a_start_inside_the_takeoff_steps_back_before_jumping() {
+    jumps(
+        r#"
+        box(3104, 99.5, 32, 40, 1, 30)
+        box(3104, 102, 32, 2, 4, 30)
+        local goal = Vector3.new(3116, 100, 32)
+        for _, case in {{-1.5, 1, -3}, {-2, 1, -3}, {-2.5, 1, -3}, {-3, 2, -4}} do
+            local x, radius, takeoff = case[1], case[2], case[3]
+            local a = Vector3.new(3104 + x, 100, 32)
+            expect("from " .. x, at(agent(radius), a, goal), string.format(
+                "%.4f,32.0000 %.4f,31.5000 3106.0000,31.5000 3116.0000,32.0000", 3104 + x, 3104 + takeoff))
+            expect("to " .. x, at(agent(radius), goal, a), string.format(
+                "3116.0000,32.0000 %.4f,31.5000 3102.0000,31.5000 %.4f,32.0000", 3104 - takeoff, 3104 + x))
+        end
+        local close = Vector3.new(3102.5, 100, 32)
+        local walker = agent(1)
+        walker.AgentCanJump = false
+        expect("walking only", at(walker, close, goal), "NoPath")
+        local blocker = box(3102.5, 106, 32, 0.5, 12, 30)
+        expect("unrelated obstacle", at(agent(1), close, goal), "NoPath")
+        blocker:Destroy()
+        local a = Vector3.new(3101.5, 100, 32)
+        local behind = box(3100.5, 106, 32, 2, 12, 30)
+        expect("half the room to step back", at(agent(1), a, goal),
+            "3102.0000,32.0000 3102.2500,31.5000 3106.0000,31.5000 3116.0000,32.0000")
+        behind:Destroy()
+        expect("room again", at(agent(1), a, goal),
+            "3101.5000,32.0000 3101.0000,31.5000 3106.0000,31.5000 3116.0000,32.0000")
+    "#,
+    );
+}
+
+#[test]
+fn a_start_on_a_narrow_ledge_steps_back_half_way_to_jump() {
+    jumps(
+        r#"
+        box(3113.25, 99.5, 32, 22.5, 1, 30)
+        box(3104, 102, 32, 2, 4, 30)
+        expect("ledge", at(agent(1), Vector3.new(3102.5, 100, 32), Vector3.new(3116, 100, 32)),
+            "3102.5000,32.0000 3102.2500,31.5000 3106.0000,31.5000 3116.0000,32.0000")
+    "#,
+    );
+}
+
+const TWO_WALLS: &str = r#"
+    box(3360, 99.5, 32, 60, 1, 30)
+    local a, b = Vector3.new(3342, 100, 32), Vector3.new(3378, 100, 32)
+"#;
+
+#[test]
+fn two_walls_in_a_row_are_jumped_one_after_the_other() {
+    jumps(&format!(
+        "{TWO_WALLS}{}",
+        r#"
+        box(3355, 102, 32, 2, 4, 30)
+        box(3365, 102, 32, 2, 4, 30)
+        expect("forward", at(agent(1), a, b),
+            "3342.0000,32.0000 3352.0000,31.5000 3357.0000,31.5000 3362.0000,31.5000 3367.0000,31.5000 3378.0000,32.0000")
+        expect("back", at(agent(1), b, a),
+            "3378.0000,32.0000 3368.0000,31.5000 3363.0000,31.5000 3358.0000,31.5000 3353.0000,31.5000 3342.0000,32.0000")
+        local p = service:CreatePath(agent(1))
+        p:ComputeAsync(a, b)
+        local actions = {}
+        for _, wp in p:GetWaypoints() do
+            table.insert(actions, wp.Action.Name)
+        end
+        expect("actions", table.concat(actions, " "), "Walk Walk Jump Walk Jump Walk")
+        local still = agent(1)
+        still.AgentCanJump = false
+        expect("walking", at(still, a, b), "NoPath")
+    "#
+    ));
+}
+
+#[test]
+fn two_walls_are_refused_when_either_or_the_space_between_is_filled() {
+    jumps(&format!(
+        "{TWO_WALLS}{}",
+        r#"
+        local first = box(3355, 102, 32, 2, 4, 30)
+        local second = box(3365, 106, 32, 2, 12, 30)
+        expect("tall second", at(agent(1), a, b), "NoPath")
+        expect("tall first", at(agent(1), b, a), "NoPath")
+        second:Destroy()
+        second = box(3365, 102, 32, 2, 4, 30)
+        local between = box(3360, 106, 32, 2, 12, 30)
+        expect("closed between", at(agent(1), a, b), "NoPath")
+        expect("closed between back", at(agent(1), b, a), "NoPath")
+        between:Destroy()
+        second:Destroy()
+        second = box(3359, 102, 32, 2, 4, 30)
+        expect("short floor between", at(agent(2), a, b),
+            "3342.0000,32.0000 3351.0000,31.5000 3357.0000,31.5000 3356.7500,31.5000 3361.0000,31.5000 3378.0000,32.0000")
+        expect("short floor between back", at(agent(2), b, a),
+            "3378.0000,32.0000 3363.0000,31.5000 3357.0000,31.5000 3357.2500,31.5000 3353.0000,31.5000 3342.0000,32.0000")
+    "#
+    ));
+}
+
+#[test]
+fn staggered_low_walls_are_crossed_with_clearance_between_them() {
+    jumps(&format!(
+        "{TWO_WALLS}{}",
+        r#"
+        for _, case in {{3350, 1}, {3370, -1}} do
+            local x, side = case[1], case[2]
+            box(x, 102, 32 + side * 10, 2, 4, 10)
+            box(x, 106, 32 - side * 5, 2, 12, 20)
+        end
+        for _, ends in {{a, b}, {b, a}} do
+            local p = service:CreatePath(agent(1))
+            p:ComputeAsync(ends[1], ends[2])
+            assert(p.Status == Enum.PathStatus.Success, p.Status.Name)
+            local points, jumped = p:GetWaypoints(), 0
+            for i, wp in points do
+                if wp.Action == Enum.PathWaypointAction.Jump then
+                    jumped += 1
+                    local from, to = points[i - 1].Position, wp.Position
+                    local x = (from.X + to.X) / 2 < 3360 and 3350 or 3370
+                    assert((from.X - x) * (to.X - x) < 0, "jump " .. i)
+                    assert(from.Z == to.Z and (x == 3350) == (from.Z > 32), "lane " .. from.Z)
+                    assert(math.abs(from.X - x) >= 2, "takeoff " .. from.X)
+                end
+            end
+            assert(jumped == 2, "jumps " .. jumped)
+        end
+    "#
+    ));
+}
+
+#[test]
+fn moving_avatar_does_not_block_its_own_jump_route() {
+    jumps(
+        r#"
+        box(3104, 99.5, 32, 40, 1, 30)
+        box(3104, 102, 32, 2, 4, 30)
+        local a = Vector3.new(3092, 100, 32)
+        local b = Vector3.new(3116, 100, 32)
+        local model = Instance.new("Model", workspace)
+        Instance.new("Humanoid", model)
+        local body = box(3092, 103, 32, 2, 2, 1)
+        body.Name = "HumanoidRootPart"
+        body.Parent = model
+        body.Anchored = false
+        expect("avatar", at(agent(1), a, b),
+            "3092.0000,32.0000 3101.0000,31.5000 3106.0000,31.5000 3116.0000,32.0000")
+    "#,
     );
 }

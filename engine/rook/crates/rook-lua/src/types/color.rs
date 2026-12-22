@@ -8,7 +8,7 @@ use mlua::{
 use rbx_types::BrickColor;
 use rook_types::Color3;
 
-use crate::runtime::ctx::args::{Num, borrow_clone, number_of};
+use crate::runtime::ctx::args::{Num, borrow_clone, cast_error, number_of};
 use crate::types::fmt_f32;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,8 +34,12 @@ impl UserData for LColor3 {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         crate::types::members::add_unknown(m, "Color3", crate::types::members::Wording::Plain);
         for name in ["Lerp", "lerp"] {
-            m.add_method(name, |_, t, (o, a): (UserDataRef<LColor3>, f32)| {
-                Ok(LColor3(t.0.lerp(o.0, a)))
+            m.add_method(name, |_, t, (o, a): (UserDataRef<LColor3>, LuaValue)| {
+                let alpha = match &a {
+                    LuaValue::Boolean(b) => f64::from(*b),
+                    v => number_of(v).ok_or_else(|| err(cast_error(v, "float").0))?,
+                };
+                Ok(LColor3(t.0.lerp(o.0, alpha as f32)))
             });
         }
         m.add_method("ToHSV", |_, t, ()| Ok(t.0.to_hsv()));

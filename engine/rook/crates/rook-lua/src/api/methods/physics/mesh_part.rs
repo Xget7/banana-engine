@@ -5,14 +5,94 @@
 //! source is `ApplyMesh requires an MeshPart object`. GetSurfaceSlotsAsync is
 //! documented in `docs/behavior/meshes/surface-slots.md`.
 
+use glam::Vec3;
 use mlua::Lua;
-use rook_dom::InstanceId;
-use rook_types::Value;
+use rook_content::decode::mesh::union::physics;
+use rook_dom::{Dom, DomError, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
+use rook_physics::{MeshHulls, box_hull, mesh_hulls};
+use rook_types::{Content, Hull, Value, Vector3};
 
 use crate::api::methods::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::World;
+
+const HULL: u32 = 1;
+const BOX: u32 = 2;
+const MIN_SIDE: f32 = 0.001;
+
+pub(crate) struct Fidelities {
+    pub(crate) collision: u32,
+    pub(crate) render: u32,
+    pub(crate) fluid: Option<u32>,
+}
+
+pub(crate) fn runtime_mesh<'a>(dom: &'a Dom, content: &Content) -> Option<&'a EditableMesh> {
+    if let Some(reference) = content.as_object() {
+        return dom.editable_mesh(rook_dom::content_object_id(&reference)?);
+    }
+    let id = content.as_uri()?.strip_prefix(OPAQUE_CONTENT_PREFIX)?;
+    match dom.opaque_content(id.parse().ok()?)? {
+        OpaqueContent::Mesh(mesh) => Some(mesh),
+        OpaqueContent::Image(_) => None,
+    }
+}
+
+fn collision_hulls(mesh: &EditableMesh, fidelity: u32) -> Vec<Hull> {
+    if fidelity == BOX {
+        let (center, half) = (mesh.get_center(), mesh.get_size() * 0.5);
+        return (center != Vec3::ZERO)
+            .then(|| box_hull(center - half, center + half))
+            .flatten()
+            .into_iter()
+            .collect();
+    }
+    let triangles: Vec<[Vec3; 3]> = mesh.triangles().iter().map(|t| t.positions).collect();
+    let detail = if fidelity == HULL {
+        MeshHulls::Whole
+    } else {
+        MeshHulls::Decomposed
+    };
+    mesh_hulls(&triangles, detail)
+}
+
+pub(crate) fn create(
+    w: &mut World,
+    content: Content,
+    fidelities: &Fidelities,
+) -> Result<InstanceId, DomError> {
+    let made = runtime_mesh(&w.dom, &content)
+        .filter(|mesh| mesh.face_ids().next().is_some())
+        .map(|mesh| (mesh.get_size(), collision_hulls(mesh, fidelities.collision)));
+    let id = w.dom.create_by_name("MeshPart")?;
+    w.dom
+        .set_property_by_name(id, "MeshContent", Value::Content(content))?;
+    w.dom
+        .set_property_by_name(id, "CollisionFidelity", Value::Enum(fidelities.collision))?;
+    w.dom
+        .set_property_by_name(id, "RenderFidelity", Value::Enum(fidelities.render))?;
+    if let Some(fluid) = fidelities.fluid {
+        w.dom
+            .set_property_by_name(id, "FluidFidelity", Value::Enum(fluid))?;
+    }
+    if let Some((size, hulls)) = made {
+        w.dom
+            .set_property_by_name(id, "InitialSize", Value::Vector3(Vector3(size)))?;
+        w.dom.set_property_by_name(
+            id,
+            "Size",
+            Value::Vector3(Vector3(size.max(Vec3::splat(MIN_SIDE)))),
+        )?;
+        if !hulls.is_empty() {
+            w.dom.set_property_by_name(
+                id,
+                "PhysicalConfigData",
+                Value::BinaryString(physics::encode(&hulls).into()),
+            )?;
+        }
+    }
+    Ok(id)
+}
 
 #[allow(
     clippy::disallowed_methods,

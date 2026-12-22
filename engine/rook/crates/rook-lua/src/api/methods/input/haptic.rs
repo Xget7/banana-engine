@@ -1,9 +1,9 @@
-//! HapticService's motor queries and stored intensities, and HapticEffect's
+//! HapticService's motor queries and stored values, and HapticEffect's
 //! waveform and playback lifecycle. Rook has no haptic output hardware, so
 //! it reports no vibration or motor support and a playback only delivers
-//! Ended; SetMotor/GetMotor still keep the value a script set.
+//! Ended; SetMotor/GetMotor still keep the values a script set.
 
-use mlua::{Lua, Value as LuaValue};
+use mlua::{Lua, MultiValue, Value as LuaValue};
 use rook_dom::InstanceId;
 
 use crate::runtime::ctx::args::Args;
@@ -16,11 +16,8 @@ use crate::types::float_curve::{FloatKey, LFloatCurveKey};
 pub(super) fn get_motor(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let input = a.enum_value(lua, 0, "UserInputType")?;
     let motor = a.enum_value(lua, 1, "VibrationMotor")?;
-    let value = with_world(lua, |w| w.input.haptic_motors.get(&(input, motor)).copied());
-    match value {
-        Some(value) => Outcome::ret(lua, f64::from(value)),
-        None => Outcome::ret(lua, LuaValue::Nil),
-    }
+    let values = with_world(lua, |w| w.input.haptic_motors.get(&(input, motor)).cloned());
+    Outcome::ret(lua, MultiValue::from_vec(values.unwrap_or_default()))
 }
 
 pub(super) fn is_motor_supported(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -37,14 +34,9 @@ pub(super) fn is_vibration_supported(lua: &Lua, _: InstanceId, a: &Args) -> ApiR
 pub(super) fn set_motor(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let input = a.enum_value(lua, 0, "UserInputType")?;
     let motor = a.enum_value(lua, 1, "VibrationMotor")?;
-    let value = a.number(2)?;
-    if !value.is_finite() {
-        return Err(crate::runtime::ctx::ScriptError(
-            "Vibration value must be finite".into(),
-        ));
-    }
+    let values = a.rest(2);
     with_world(lua, |w| {
-        w.input.haptic_motors.insert((input, motor), value as f32);
+        w.input.haptic_motors.insert((input, motor), values)
     });
     Outcome::ret(lua, ())
 }
@@ -110,11 +102,17 @@ pub(super) fn stop(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> 
 }
 
 /// `HapticEffect:SetWaveformKeys(keys)`: keeps a sorted copy of the array of
-/// FloatCurveKeys for GetWaveformKeys and later playbacks.
+/// FloatCurveKeys for GetWaveformKeys and later playbacks, only on a Custom
+/// effect.
 pub(super) fn set_waveform_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let LuaValue::Table(list) = a.get(0) else {
         return Err(a.wrong(0, "table"));
     };
+    if !with_world(lua, |w| is_custom(w, this)) {
+        return Err(ScriptError(
+            "Cannot modify non-custom haptic effect!".into(),
+        ));
+    }
     let mut keys: Vec<FloatKey> = Vec::new();
     for value in list.sequence_values::<LuaValue>() {
         let LuaValue::UserData(ud) = value? else {

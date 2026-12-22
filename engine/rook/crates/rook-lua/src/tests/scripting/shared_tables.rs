@@ -65,13 +65,13 @@ fn shared_table_registry_argument_errors() {
         &[
             "get missing false Argument 1 missing or nil",
             "get nil false Argument 1 missing or nil",
-            "get table false invalid argument #1 to 'GetSharedTable' (string expected, got table)",
-            "get boolean false invalid argument #1 to 'GetSharedTable' (string expected, got boolean)",
+            "get table true nil",
+            "get boolean true nil",
             "set missing name false Argument 1 missing or nil",
             "set no args false Argument 1 missing or nil",
-            "set string false invalid argument #2 to 'SetSharedTable' (SharedTable expected, got string)",
-            "set function false invalid argument #2 to 'SetSharedTable' (SharedTable expected, got function)",
-            "set instance false invalid argument #2 to 'SetSharedTable' (SharedTable expected, got Instance)",
+            "set string false Unable to cast string to SharedTable",
+            "set function false Unable to cast Function to SharedTable",
+            "set instance false Unable to cast Instance to SharedTable",
         ],
     );
 }
@@ -121,7 +121,7 @@ fn shared_tables_store_supported_values_and_nested_tables() {
     expect(
         r#"
         local st = SharedTable.new()
-        print(typeof(st), SharedTable.size(st), SharedTable.isFrozen(st), tostring(st))
+        print(typeof(st), SharedTable.size(st), SharedTable.isFrozen(st))
         st[1] = "a"
         st["x"] = true
         st.y = 5
@@ -151,7 +151,7 @@ fn shared_tables_store_supported_values_and_nested_tables() {
         "#,
         0,
         &[
-            "SharedTable 0 false SharedTable",
+            "SharedTable 0 false",
             "a true 5 zero max",
             "true true true true",
             "EnumItem true SharedTable 1 nil 11",
@@ -457,5 +457,22 @@ fn shared_tables_can_form_recursive_graphs_and_clone_them() {
         "#,
         0,
         &["true", "true 2", "true true true 2", "true true true true"],
+    );
+}
+
+#[test]
+fn a_shared_table_prints_its_name_and_sixteen_hex_digits() {
+    expect(
+        r#"
+        local registry = game:GetService("SharedTableRegistry")
+        local st = registry:GetSharedTable("printed")
+        local text = tostring(st)
+        print(#text, text:match("^SharedTable: 0x[0-9a-f]+$") == text)
+        print(text == tostring(registry:GetSharedTable("printed")))
+        local outer = SharedTable.new({ inner = st })
+        print(text == tostring(outer.inner), text == tostring(outer), text == tostring(SharedTable.clone(st)))
+        "#,
+        0,
+        &["31 true", "true", "true false false"],
     );
 }

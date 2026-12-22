@@ -1,6 +1,7 @@
 use glam::{DVec3, Vec3};
 use rook_content::decode::mesh::Mesh;
-use rook_types::{CFrame, Hull, PartShape, SavedMass, Vector3 as RVector3};
+use rook_content::decode::mesh::union::physics;
+use rook_types::{CFrame, Hull, PartShape, SavedCollision, SavedMass, Vector3 as RVector3};
 
 const EPS: f64 = 1e-6;
 const AREA_EPS: f64 = 1e-10;
@@ -1706,6 +1707,19 @@ fn boolean(
         let group = groups.into_iter().next().unwrap_or_default();
         return Ok(vec![piece(&group, &hulls, op.method())?]);
     }
+    assign_hulls(groups, hulls, op.method())?
+        .into_iter()
+        .map(|(group, hulls)| piece(&group, &hulls, op.method()))
+        .collect()
+}
+
+type Solid = (Vec<Polygon>, Vec<Hull>);
+
+fn assign_hulls(
+    groups: Vec<Vec<Polygon>>,
+    hulls: Vec<Hull>,
+    method: &str,
+) -> Result<Vec<Solid>, String> {
     let mut assigned: Vec<Vec<Hull>> = vec![Vec::new(); groups.len()];
     for hull in hulls {
         let centroid = hull_centroid(&hull);
@@ -1715,17 +1729,79 @@ fn boolean(
         });
         let Some(index) = found else {
             return Err(format!(
-                "GeometryService:{} could not match a hull to its solid",
-                op.method()
+                "GeometryService:{method} could not match a hull to its solid"
             ));
         };
         assigned[index].push(hull);
     }
-    let mut out = Vec::with_capacity(groups.len());
-    for (group, group_hulls) in groups.into_iter().zip(assigned) {
-        out.push(piece(&group, &group_hulls, op.method())?);
+    Ok(groups.into_iter().zip(assigned).collect())
+}
+
+const SPLIT_APART: &str = "SplitApartAsync";
+
+fn mesh_polygons(mesh: &Mesh, scale: DVec3) -> Vec<Polygon> {
+    (mesh.indices.as_chunks::<3>().0.iter())
+        .filter_map(|triangle| {
+            let first = triangle[0] as usize;
+            let points = triangle.map(|i| {
+                let [x, y, z] = mesh.positions[i as usize].map(f64::from);
+                DVec3::new(x, y, z) * scale
+            });
+            let color = mesh.colors.get(first).copied().unwrap_or([255; 4]);
+            let face = mesh.faces.get(first).map(|&face| face as u32 + 1);
+            let normal = newell_normal(&points).normalize_or_zero();
+            Polygon::new(&points, face.unwrap_or_else(|| face_id(normal)), color)
+        })
+        .collect()
+}
+
+pub(super) fn split_apart(
+    mesh: &[u8],
+    collision: &[u8],
+    scale: Vec3,
+    keep_frame: bool,
+) -> Result<Vec<(Vec3, SolidPiece)>, String> {
+    let undecodable = |error| {
+        format!("GeometryService:{SPLIT_APART} could not decode local solid geometry: {error}")
+    };
+    let mesh = Mesh::decode(mesh).map_err(undecodable)?;
+    let groups = split_bodies(mesh_polygons(&mesh, scale.as_dvec3()))
+        .map_err(|e| format!("GeometryService:{SPLIT_APART} {e}"))?;
+    if groups.len() <= 1 {
+        return Ok(Vec::new());
     }
-    Ok(out)
+    let SavedCollision::Hulls { mut hulls, .. } =
+        physics::decode(collision).map_err(undecodable)?
+    else {
+        return Err(format!(
+            "GeometryService:{SPLIT_APART} requires local collision hulls offline"
+        ));
+    };
+    for position in hulls.iter_mut().flat_map(|hull| &mut hull.positions) {
+        *position = (Vec3::from(*position) * scale).to_array();
+    }
+    assign_hulls(groups, hulls, SPLIT_APART)?
+        .into_iter()
+        .map(|(mut group, mut hulls)| {
+            let (min, max) = bounds(&group);
+            let center = if keep_frame {
+                DVec3::ZERO
+            } else {
+                (min + max) / 2.0
+            };
+            for polygon in &mut group {
+                for vertex in &mut polygon.vertices {
+                    *vertex -= center;
+                }
+                polygon.w -= polygon.normal.dot(center);
+            }
+            let center = center.as_vec3();
+            for position in hulls.iter_mut().flat_map(|hull| &mut hull.positions) {
+                *position = (Vec3::from(*position) - center).to_array();
+            }
+            Ok((center, piece(&group, &hulls, SPLIT_APART)?))
+        })
+        .collect()
 }
 
 #[cfg(test)]

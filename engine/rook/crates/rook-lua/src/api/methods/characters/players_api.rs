@@ -61,19 +61,14 @@ pub(super) fn create_from_description(lua: &Lua, _: InstanceId, a: &Args) -> Api
         let avatar = appearance::read_description(&w.dom, description);
         appearance::dress(&mut w.dom, model, &avatar)?;
         if let Some(humanoid) = w.dom.find_first_child_of_class(model, "Humanoid") {
-            if let Some(old) = w
-                .dom
-                .find_first_child_of_class(humanoid, "HumanoidDescription")
-            {
-                w.dom.destroy(old)?;
-            }
-            if let Some(copy) = w.dom.clone_instance(description) {
-                w.dom.set_parent(copy, Some(humanoid))?;
-                let applied = description_parts::apply_children(&mut w.dom, copy, model)?;
-                for (child, instance) in applied {
-                    w.looks.applied_children.insert(child, instance);
-                }
-            }
+            description_parts::replace_applied(
+                &mut w.dom,
+                &mut w.looks.applied_children,
+                humanoid,
+                model,
+                description,
+                true,
+            )?;
         }
         finish_model(&mut w.dom, model)?;
         Ok(model)

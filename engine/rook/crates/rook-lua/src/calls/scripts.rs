@@ -94,6 +94,17 @@ impl Runtime {
         self.guarded(|| crate::runtime::threads::dispatch(&self.lua, start));
     }
 
+    pub fn dispatch_replicated(&self, start: u64) {
+        let (pending, end) = {
+            let w = self.world();
+            (w.procedural_models.pending(), w.dom.journal().end())
+        };
+        self.dispatch_since(start);
+        let w = &mut *self.world_mut();
+        w.procedural_models
+            .settle_replicated(&w.dom, start..end, &pending);
+    }
+
     /// `Instance:Destroy()` from the engine (fallen parts), firing the
     /// signals it causes.
     pub fn destroy(&self, id: InstanceId) {
@@ -106,22 +117,33 @@ impl Runtime {
     /// Resume due jobs on one queue, then drain the deferred queue.
     pub fn resume_due(&self, queue: Queue) {
         profiling::scope!("resume_due");
+        match queue {
+            Queue::Legacy => self.resume_jobs(queue),
+            Queue::Task => self.resume_tasks(),
+        }
+        self.drain_deferred();
+    }
+
+    pub(crate) fn resume_tasks(&self) {
+        profiling::scope!("resume_tasks");
+        self.guarded(|| crate::api::methods::navigation::step(&self.lua));
+        self.resume_jobs(Queue::Task);
+    }
+
+    /// Resume every thread due before any work they defer.
+    fn resume_jobs(&self, queue: Queue) {
         let jobs = self.world_mut().scheduler.take_due(queue);
         self.guarded(|| {
-            if queue == Queue::Task {
-                crate::api::methods::navigation::step(&self.lua);
-            }
-            // Deferred handlers run when the thread that caused them yields
-            // or finishes, so drain after every resumed job.
             for job in jobs {
-                {
-                    profiling::scope!(&*crate::runtime::threads::job_label(&self.lua, &job));
-                    crate::runtime::threads::run_job(&self.lua, job);
-                }
-                profiling::scope!("drain_deferred");
-                crate::runtime::threads::drain_deferred(&self.lua);
+                profiling::scope!(&*crate::runtime::threads::job_label(&self.lua, &job));
+                crate::runtime::threads::run_job(&self.lua, job);
             }
         });
+    }
+
+    pub fn deliver_messages(&self) {
+        profiling::scope!("deliver_messages");
+        self.guarded(|| crate::api::globals::deliver_messages(&self.lua));
     }
 
     /// Drain the deferred queue (a resumption point).

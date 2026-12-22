@@ -21,7 +21,7 @@ use rook_physics::{CastShape, Filter, Hit, Region, Sweep};
 use rook_types::{CFrame, Vector3};
 
 use super::RawMethod;
-use crate::runtime::ctx::args::{Args, borrow_clone, type_name};
+use crate::runtime::ctx::args::{Args, borrow_clone};
 use crate::runtime::ctx::convert::vector3_to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::enums::enum_item;
@@ -64,21 +64,13 @@ fn datatype<T: UserData + Clone + 'static>(a: &Args, i: usize, name: &str) -> Ap
     {
         return Ok(t);
     }
-    Err(cast_error(a, i, name))
-}
-
-fn cast_error(a: &Args, i: usize, name: &str) -> ScriptError {
-    ScriptError(match a.get(i) {
-        LuaValue::Nil => format!("Argument {} missing or nil", i + 1),
-        LuaValue::Integer(_) | LuaValue::Number(_) => format!("Unable to cast double to {name}"),
-        v => format!("Unable to cast {} to {name}", type_name(v)),
-    })
+    Err(a.cast_error(i, name))
 }
 
 fn vector(a: &Args, i: usize) -> ApiResult<Vec3> {
     match a.get(i) {
         LuaValue::Vector(v) => Ok(crate::runtime::ctx::convert::from_lua_vector(*v).0),
-        _ => Err(cast_error(a, i, "Vector3")),
+        _ => Err(a.cast_error(i, "Vector3")),
     }
 }
 
@@ -89,7 +81,7 @@ fn cframe(a: &Args, i: usize) -> ApiResult<CFrame> {
 /// An instance list argument (`Argument 2 missing or nil` when absent).
 fn instance_list(a: &Args, i: usize) -> ApiResult<Vec<InstanceId>> {
     if matches!(a.get(i), LuaValue::Nil) {
-        return Err(cast_error(a, i, "Array"));
+        return Err(a.missing(i));
     }
     a.instances(i)
 }

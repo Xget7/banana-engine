@@ -25,7 +25,7 @@ impl LEnumItem {
         database().enum_info(self.enum_id).name
     }
 
-    fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         database()
             .enum_info(self.enum_id)
             .items

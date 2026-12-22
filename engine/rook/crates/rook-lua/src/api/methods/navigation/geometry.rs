@@ -1,21 +1,29 @@
 //! Geometry shared by search, simplification and dynamic obstruction checks.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
+use std::sync::Arc;
 
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use rook_dom::{Dom, InstanceId};
-use rook_physics::{Filter, Physics, Region, part_box, part_shape};
+use rook_physics::{Filter, Physics, Region, part_box, part_shape, workspace_parts};
 use rook_types::{CFrame, PartShape};
+use rustc_hash::FxHashSet;
 
-use super::Agent;
+use super::links::Link;
+use super::modifiers::{self, Modifier};
+use super::search::Route;
+use super::{Action, Agent};
 
 pub(super) mod footprint;
 
 pub(super) const STEP: f32 = 0.5;
 const SUPPORT_REACH: f32 = 65.0;
+const LINE_REACH: f32 = 1.0;
 const FLAT_EPSILON: f32 = 1e-4;
+pub(super) const TILE: f32 = 64.0;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Rect {
     lo: Vec2,
     hi: Vec2,
@@ -55,6 +63,17 @@ fn project(axis: Vec2, p: Vec2) -> Vec2 {
     Vec2::new(axis.dot(p), axis.perp_dot(p))
 }
 
+fn coordinate_ulp(value: f32) -> f64 {
+    let magnitude = value.abs();
+    let next = magnitude.next_up();
+    if next.is_finite() {
+        f64::from(next - magnitude)
+    } else {
+        f64::from(magnitude) * f64::from(f32::EPSILON)
+    }
+}
+
+#[cfg(test)]
 pub(super) fn upright_contains(dom: &Dom, part: InstanceId, point: Vec2) -> Option<bool> {
     Some(footprint::Footprint::of(dom, part)?.contains_strict(point))
 }
@@ -91,16 +110,49 @@ impl Wall {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Surface {
     axis: Vec2,
     area: Rect,
     top: f32,
+    anchor: Vec2,
+    local: Rect,
 }
 
 impl Surface {
     fn contains(&self, p: Vec2) -> bool {
-        self.area.contains(project(self.axis, p))
+        if self.local.lo.x > self.local.hi.x || self.local.lo.y > self.local.hi.y {
+            return false;
+        }
+        let ax = self.axis.x as f64;
+        let ay = self.axis.y as f64;
+        let px = p.x as f64 - self.anchor.x as f64;
+        let py = p.y as f64 - self.anchor.y as f64;
+        let q = glam::DVec2::new(ax * px + ay * py, ax * py - ay * px);
+        if !q.x.is_finite() || !q.y.is_finite() {
+            return false;
+        }
+        let ulp_x = coordinate_ulp(p.x.abs().max(self.anchor.x.abs()));
+        let ulp_y = coordinate_ulp(p.y.abs().max(self.anchor.y.abs()));
+        let ax = ax.abs();
+        let ay = ay.abs();
+        let axis_error = ((ax * ax + ay * ay) - 1.0).abs();
+        let scale_x = f64::from(self.local.lo.x.abs().max(self.local.hi.x.abs())).max(q.x.abs());
+        let scale_y = f64::from(self.local.lo.y.abs().max(self.local.hi.y.abs())).max(q.y.abs());
+        let tolerance_x = 0.5 * (ax * ulp_x + ay * ulp_y)
+            + axis_error * scale_x
+            + coordinate_ulp(self.local.lo.x.abs().max(self.local.hi.x.abs()));
+        let tolerance_y = 0.5 * (ax * ulp_y + ay * ulp_x)
+            + axis_error * scale_y
+            + coordinate_ulp(self.local.lo.y.abs().max(self.local.hi.y.abs()));
+        q.x >= self.local.lo.x as f64 - tolerance_x
+            && q.x <= self.local.hi.x as f64 + tolerance_x
+            && q.y >= self.local.lo.y as f64 - tolerance_y
+            && q.y <= self.local.hi.y as f64 + tolerance_y
+    }
+
+    fn contains_clear(&self, p: Vec2) -> bool {
+        self.contains(p)
     }
 
     fn bias(&self, p: Vec2) -> Vec2 {
@@ -184,15 +236,115 @@ fn join_tiles(tiles: &mut Vec<Surface>, radius: f32) {
             {
                 return false;
             }
+            let ax = prev.axis.x as f64;
+            let ay = prev.axis.y as f64;
+            let dx = next.anchor.x as f64 - prev.anchor.x as f64;
+            let dy = next.anchor.y as f64 - prev.anchor.y as f64;
+            let shift = Vec2::new((ax * dx + ay * dy) as f32, (ax * dy - ay * dx) as f32);
             prev.area.hi[axis] = prev.area.hi[axis].max(next.area.hi[axis]);
+            prev.local.lo[axis] = prev.local.lo[axis].min(next.local.lo[axis] + shift[axis]);
+            prev.local.hi[axis] = prev.local.hi[axis].max(next.local.hi[axis] + shift[axis]);
             true
         });
     }
     for tile in tiles {
-        let pad = radius * tile.axis.abs().element_sum();
-        tile.area.lo += pad;
-        tile.area.hi -= pad;
+        tile.area.lo += radius;
+        tile.area.hi -= radius;
+        tile.local.lo += radius;
+        tile.local.hi -= radius;
     }
+}
+
+const COVERAGE_AXIS_EPSILON: f32 = 1e-5;
+
+#[derive(Clone, Copy, Debug)]
+struct CoverageRect {
+    top: f32,
+    lo: Vec2,
+    hi: Vec2,
+    merged: bool,
+}
+
+fn axis_aligned_world_rect(surface: &Surface) -> Option<Rect> {
+    let ax = surface.axis.x;
+    let ay = surface.axis.y;
+    let (forward, sideways) =
+        if ax.abs() <= COVERAGE_AXIS_EPSILON && ay.abs() >= 1.0 - COVERAGE_AXIS_EPSILON {
+            let sign = if ay >= 0.0 { 1.0 } else { -1.0 };
+            (Vec2::new(0.0, sign), Vec2::new(-sign, 0.0))
+        } else if ay.abs() <= COVERAGE_AXIS_EPSILON && ax.abs() >= 1.0 - COVERAGE_AXIS_EPSILON {
+            let sign = if ax >= 0.0 { 1.0 } else { -1.0 };
+            (Vec2::new(sign, 0.0), Vec2::new(0.0, sign))
+        } else {
+            return None;
+        };
+    let point = |x: f32, y: f32| surface.anchor + forward * x + sideways * y;
+    let corners = [
+        point(surface.local.lo.x, surface.local.lo.y),
+        point(surface.local.lo.x, surface.local.hi.y),
+        point(surface.local.hi.x, surface.local.lo.y),
+        point(surface.local.hi.x, surface.local.hi.y),
+    ];
+    let mut lo = corners[0];
+    let mut hi = corners[0];
+    for corner in corners.into_iter().skip(1) {
+        lo = lo.min(corner);
+        hi = hi.max(corner);
+    }
+    (lo.is_finite() && hi.is_finite() && lo.cmple(hi).all()).then_some(Rect { lo, hi })
+}
+
+fn raster_continuous(left_hi: f32, right_lo: f32) -> bool {
+    if !left_hi.is_finite() || !right_lo.is_finite() {
+        return false;
+    }
+    if right_lo <= left_hi {
+        return true;
+    }
+    f64::from(right_lo).floor() <= f64::from(left_hi).ceil()
+}
+
+fn coverage_surface(top: f32, area: Rect) -> Surface {
+    Surface {
+        axis: Vec2::X,
+        area,
+        top,
+        anchor: Vec2::ZERO,
+        local: area,
+    }
+}
+
+fn merge_coverage_axis(rects: &mut Vec<CoverageRect>, axis: usize) -> bool {
+    if rects.len() < 2 {
+        return false;
+    }
+    let cross = 1 - axis;
+    rects.sort_by(|a, b| {
+        a.top
+            .total_cmp(&b.top)
+            .then_with(|| a.lo[cross].total_cmp(&b.lo[cross]))
+            .then_with(|| a.hi[cross].total_cmp(&b.hi[cross]))
+            .then_with(|| a.lo[axis].total_cmp(&b.lo[axis]))
+            .then_with(|| a.hi[axis].total_cmp(&b.hi[axis]))
+    });
+    let mut merged_rects: Vec<CoverageRect> = Vec::with_capacity(rects.len());
+    let mut changed = false;
+    for rect in rects.iter().copied() {
+        if let Some(last) = merged_rects.last_mut() {
+            let aligned = last.top.total_cmp(&rect.top) == Ordering::Equal
+                && last.lo[cross] == rect.lo[cross]
+                && last.hi[cross] == rect.hi[cross];
+            if aligned && raster_continuous(last.hi[axis], rect.lo[axis]) {
+                last.hi[axis] = last.hi[axis].max(rect.hi[axis]);
+                last.merged = true;
+                changed = true;
+                continue;
+            }
+        }
+        merged_rects.push(rect);
+    }
+    *rects = merged_rects;
+    changed
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -201,11 +353,586 @@ pub(super) struct Support {
     pub(super) material: &'static str,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct SnapshotPart {
+    pub(super) id: InstanceId,
+    cframe: CFrame,
+    raw_size: Option<Vec3>,
+    box_size: Option<Vec3>,
+    pub(super) lo: Vec3,
+    pub(super) hi: Vec3,
+    has_box: bool,
+    is_part: bool,
+    shape: PartShape,
+    pub(super) material: &'static str,
+    surface: Option<Surface>,
+    footprint: Option<footprint::Footprint>,
+    moved: bool,
+    settled: Vec3,
+}
+
+impl SnapshotPart {
+    pub(super) fn capture_in(
+        dom: &Dom,
+        id: InstanceId,
+        region: NavigationRegion,
+        moved: bool,
+    ) -> Option<Self> {
+        let cframe = dom
+            .cframe_property(id, "CFrame")
+            .unwrap_or(CFrame::IDENTITY);
+        let raw_size = dom.vector3_property(id, "Size")?;
+        if !raw_size.is_finite() || !cframe.position.is_finite() || !cframe.rotation.is_finite() {
+            return None;
+        }
+        let size = raw_size.max(Vec3::splat(0.001));
+        if !oriented_box_touches(cframe, size, region.min, region.max) {
+            return None;
+        }
+        Some(Self {
+            moved,
+            ..Self::capture(dom, id)
+        })
+    }
+
+    fn touches(&self, region: NavigationRegion) -> bool {
+        self.box_size
+            .is_some_and(|size| oriented_box_touches(self.cframe, size, region.min, region.max))
+    }
+
+    pub(super) fn capture(dom: &Dom, id: InstanceId) -> Self {
+        let cframe = dom
+            .cframe_property(id, "CFrame")
+            .unwrap_or(CFrame::IDENTITY);
+        let raw_size = dom.vector3_property(id, "Size");
+        let box_size = raw_size.filter(|size| {
+            size.is_finite() && cframe.position.is_finite() && cframe.rotation.is_finite()
+        });
+        let has_box = box_size.is_some();
+        let box_size = box_size.map(|size| size.max(Vec3::splat(0.001)));
+        let (lo, hi) = box_size.map_or((Vec3::ZERO, Vec3::ZERO), |size| {
+            let reach = cframe.box_reach(size);
+            (cframe.position - reach, cframe.position + reach)
+        });
+        let is_part = dom.is_a(id, "Part");
+        let shape = part_shape(dom, id);
+        let material = dom.enum_item_property(id, "Material").unwrap_or("Plastic");
+        let surface = has_box.then(|| horizontal_surface(dom, id, hi.y)).flatten();
+        let footprint = footprint::Footprint::of(dom, id);
+        Self {
+            id,
+            cframe,
+            raw_size,
+            box_size,
+            lo,
+            hi,
+            has_box,
+            is_part,
+            shape,
+            material,
+            surface,
+            footprint,
+            moved: false,
+            settled: cframe.position,
+        }
+    }
+
+    pub(super) fn boxed(&self) -> Option<(Vec3, Vec3)> {
+        self.has_box.then_some((self.lo, self.hi))
+    }
+
+    pub(super) fn cframe(&self) -> CFrame {
+        self.cframe
+    }
+
+    pub(super) fn raw_size(&self) -> Option<Vec3> {
+        self.raw_size
+    }
+
+    pub(super) fn is_part(&self) -> bool {
+        self.is_part
+    }
+
+    pub(super) fn shape(&self) -> PartShape {
+        self.shape
+    }
+
+    pub(super) fn upright_contains_point(&self, point: Vec2) -> Option<bool> {
+        Some(self.footprint?.contains_strict(point))
+    }
+
+    pub(super) fn is_level(&self) -> bool {
+        self.surface.is_some()
+    }
+
+    fn walled(&self, height: f32) -> Self {
+        let rise = Vec3::Y * height;
+        let mut cframe = self.cframe;
+        cframe.position += rise * 0.5;
+        Self {
+            cframe,
+            raw_size: self.raw_size.map(|size| size + rise),
+            box_size: self.box_size.map(|size| size + rise),
+            hi: self.hi + rise,
+            surface: None,
+            ..*self
+        }
+    }
+
+    fn drift(&self, old: &Self) -> f32 {
+        (self.cframe.position - old.settled).length()
+    }
+
+    fn same_configuration(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.is_part == other.is_part
+            && self.shape == other.shape
+            && self.material == other.material
+            && self.has_box == other.has_box
+            && same_size(self.raw_size, other.raw_size)
+            && rotation_bits(self.cframe.rotation) == rotation_bits(other.cframe.rotation)
+    }
+}
+
+fn same_size(first: Option<Vec3>, second: Option<Vec3>) -> bool {
+    match (first, second) {
+        (Some(a), Some(b)) => {
+            a.x.to_bits() == b.x.to_bits()
+                && a.y.to_bits() == b.y.to_bits()
+                && a.z.to_bits() == b.z.to_bits()
+        }
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+fn rotation_bits(rotation: glam::Mat3) -> [u32; 9] {
+    let columns = rotation.to_cols_array();
+    let mut bits = [0; 9];
+    for (slot, value) in bits.iter_mut().zip(columns) {
+        *slot = value.to_bits();
+    }
+    bits
+}
+
+fn oriented_box_touches(cframe: CFrame, size: Vec3, min: Vec3, max: Vec3) -> bool {
+    let center = cframe.position;
+    let half = size * 0.5;
+    let region_center = (min + max) * 0.5;
+    let region_half = (max - min) * 0.5;
+    let axes = [
+        cframe.rotation.x_axis,
+        cframe.rotation.y_axis,
+        cframe.rotation.z_axis,
+    ];
+    let delta = center - region_center;
+    let test = |axis: Vec3| {
+        let length = axis.length();
+        if !length.is_finite() || length <= 1e-8 {
+            return true;
+        }
+        let direction = axis / length;
+        let region_radius = region_half.abs().dot(direction.abs());
+        let part_radius = half.x * direction.dot(axes[0]).abs()
+            + half.y * direction.dot(axes[1]).abs()
+            + half.z * direction.dot(axes[2]).abs();
+        delta.dot(direction).abs() <= region_radius + part_radius
+    };
+    for axis in [Vec3::X, Vec3::Y, Vec3::Z, axes[0], axes[1], axes[2]] {
+        if !test(axis) {
+            return false;
+        }
+    }
+    for part_axis in axes {
+        for world_axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+            if !test(part_axis.cross(world_axis)) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+pub(super) fn lies_on(top: f32, floor: f32) -> bool {
+    (0.0..=1.0).contains(&(top.ceil() - floor.ceil()))
+}
+
+pub(super) enum WorldChange {
+    Structural,
+    FirstMove,
+    Translation(f32),
+}
+
+const REGION_HORIZONTAL_MARGIN: f32 = 65.0;
+const REGION_BELOW_MARGIN: f32 = 68.0;
+pub(super) const REGION_ABOVE_MARGIN: f32 = 133.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct NavigationRegion {
+    pub(super) min: Vec3,
+    pub(super) max: Vec3,
+}
+
+impl NavigationRegion {
+    pub(super) fn intersection(self, other: Self) -> Option<Self> {
+        let min = self.min.max(other.min);
+        let max = self.max.min(other.max);
+        min.cmple(max).all().then_some(Self { min, max })
+    }
+
+    fn touches(self, part: &SnapshotPart) -> bool {
+        part.touches(self)
+    }
+
+    fn union(self, other: Self) -> Self {
+        Self {
+            min: self.min.min(other.min),
+            max: self.max.max(other.max),
+        }
+    }
+}
+
+fn navigation_part(dom: &Dom, id: InstanceId) -> bool {
+    dom.bool_property(id, "CanCollide") != Some(false)
+        && !modifiers::passes_through(dom, id)
+        && (dom.bool_property(id, "Anchored") == Some(true)
+            || !dom.parent(id).is_some_and(|parent| {
+                dom.is_a(parent, "Model")
+                    && dom.find_first_child_of_class(parent, "Humanoid").is_some()
+            }))
+}
+
+pub(super) fn query_region(
+    dom: &Dom,
+    start: Vec3,
+    finish: Vec3,
+    agent: &Agent,
+    links: &[Link],
+) -> NavigationRegion {
+    let horizontal = agent.radius + REGION_HORIZONTAL_MARGIN;
+    let low = start.min(finish);
+    let high = start.max(finish);
+    let base = NavigationRegion {
+        min: Vec3::new(
+            low.x - horizontal,
+            low.y - REGION_BELOW_MARGIN,
+            low.z - horizontal,
+        ),
+        max: Vec3::new(
+            high.x + horizontal,
+            high.y + REGION_ABOVE_MARGIN + agent.height,
+            high.z + horizontal,
+        ),
+    };
+    let ends: Vec<NavigationRegion> = links
+        .iter()
+        .flat_map(Link::ends)
+        .map(|end| NavigationRegion {
+            min: end - Vec3::new(horizontal, REGION_BELOW_MARGIN, horizontal),
+            max: end + Vec3::new(horizontal, REGION_ABOVE_MARGIN + agent.height, horizontal),
+        })
+        .collect();
+    let mut region = ends.iter().copied().fold(base, NavigationRegion::union);
+    for id in workspace_parts(dom) {
+        if !navigation_part(dom, id) {
+            continue;
+        }
+        let cframe = dom
+            .cframe_property(id, "CFrame")
+            .unwrap_or(CFrame::IDENTITY);
+        let Some(raw_size) = dom.vector3_property(id, "Size") else {
+            continue;
+        };
+        if !raw_size.is_finite() || !cframe.position.is_finite() || !cframe.rotation.is_finite() {
+            continue;
+        }
+        let size = raw_size.max(Vec3::splat(0.001));
+        let mut near = std::iter::once(&base).chain(&ends);
+        if !near.any(|area| oriented_box_touches(cframe, size, area.min, area.max)) {
+            continue;
+        }
+        let reach = cframe.box_reach(size);
+        let lo = cframe.position - reach;
+        let hi = cframe.position + reach;
+        region = region.union(NavigationRegion {
+            min: Vec3::new(
+                lo.x - horizontal,
+                lo.y - REGION_BELOW_MARGIN,
+                lo.z - horizontal,
+            ),
+            max: Vec3::new(
+                hi.x + horizontal,
+                hi.y + REGION_ABOVE_MARGIN + agent.height,
+                hi.z + horizontal,
+            ),
+        });
+    }
+    region
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct NavSnapshot {
+    parts: Vec<SnapshotPart>,
+    modifiers: Vec<Modifier>,
+    links: Vec<Link>,
+}
+
+impl NavSnapshot {
+    #[cfg(test)]
+    pub(super) fn capture(dom: &Dom) -> Self {
+        let mut ids = workspace_parts(dom);
+        ids.retain(|&id| navigation_part(dom, id));
+        ids.sort_unstable();
+        let parts = ids
+            .into_iter()
+            .map(|id| SnapshotPart::capture(dom, id))
+            .collect();
+        Self::opened(
+            parts,
+            modifiers::capture(dom, None),
+            super::links::capture(dom),
+        )
+    }
+
+    pub(super) fn capture_region(
+        dom: &Dom,
+        region: NavigationRegion,
+        moved: &FxHashSet<InstanceId>,
+        links: Vec<Link>,
+    ) -> Self {
+        let mut ids = workspace_parts(dom);
+        ids.retain(|&id| navigation_part(dom, id));
+        ids.sort_unstable();
+        let parts = ids
+            .into_iter()
+            .filter_map(|id| SnapshotPart::capture_in(dom, id, region, moved.contains(&id)))
+            .collect();
+        Self::opened(parts, modifiers::capture(dom, Some(region)), links)
+    }
+
+    fn opened(mut parts: Vec<SnapshotPart>, modifiers: Vec<Modifier>, links: Vec<Link>) -> Self {
+        if !modifiers.is_empty() {
+            parts.retain(|part| {
+                !modifiers
+                    .iter()
+                    .any(|modifier| modifier.encloses(part.lo, part.hi))
+            });
+        }
+        Self {
+            parts,
+            modifiers,
+            links,
+        }
+    }
+
+    pub(super) fn is_plain(&self) -> bool {
+        self.modifiers.is_empty() && self.links.is_empty()
+    }
+
+    pub(super) fn parts(&self) -> &[SnapshotPart] {
+        &self.parts
+    }
+
+    pub(super) fn modifiers(&self) -> &[Modifier] {
+        &self.modifiers
+    }
+
+    pub(super) fn links(&self) -> &[Link] {
+        &self.links
+    }
+
+    pub(super) fn label_at(&self, point: Vec3) -> Option<&Arc<str>> {
+        self.modifiers
+            .iter()
+            .filter(|modifier| modifier.marks(point))
+            .find_map(Modifier::label)
+    }
+
+    pub(super) fn rate_at(&self, point: Vec3, agent: &Agent) -> f32 {
+        let material = || {
+            self.parts
+                .iter()
+                .filter(|part| lies_on(part.hi.y, point.y))
+                .filter(|part| part.upright_contains_point(point.xz()) == Some(true))
+                .max_by(|a, b| a.hi.y.total_cmp(&b.hi.y))
+                .map(|part| part.material)
+        };
+        let rate = match self.label_at(point) {
+            Some(label) => agent.rate(label),
+            None => material().map_or(1.0, |material| agent.rate(material)),
+        };
+        if rate.is_finite() { rate } else { 1.0 }
+    }
+
+    pub(super) fn standing(&self, point: Vec3, agent: &Agent) -> Option<Route> {
+        let (world, ground) = Geometry::read_supported_snapshot(self, point, point, agent, 0.0)?;
+        let at = Vec3::new(point.x, ground, point.z);
+        Some(Route {
+            supports: vec![world.support(at)],
+            points: vec![at],
+            actions: vec![Action::Walk],
+            cost: 0.0,
+        })
+    }
+
+    fn regions(&self, agent: &Agent) -> Vec<(Modifier, f32)> {
+        if agent.costs.is_empty() {
+            return Vec::new();
+        }
+        self.modifiers
+            .iter()
+            .filter_map(|modifier| Some((modifier.clone(), agent.rate(modifier.label()?))))
+            .collect()
+    }
+
+    pub(super) fn walled(&self, agent: &Agent) -> Cow<'_, Self> {
+        let mut barred = self
+            .modifiers
+            .iter()
+            .filter(|modifier| {
+                modifier
+                    .label()
+                    .is_some_and(|label| !agent.rate(label).is_finite())
+            })
+            .map(Modifier::part)
+            .peekable();
+        if barred.peek().is_none() {
+            return Cow::Borrowed(self);
+        }
+        let mut view = self.clone();
+        for part in barred {
+            view.parts.retain(|known| known.id != part.id);
+            view.parts.push(part.walled(agent.height));
+        }
+        view.parts.sort_unstable_by_key(|part| part.id);
+        Cow::Owned(view)
+    }
+
+    pub(super) fn parts_in_bounds(&self, min: Vec3, max: Vec3, limit: usize) -> Vec<&SnapshotPart> {
+        let mut found = Vec::new();
+        for part in &self.parts {
+            let Some(size) = part.box_size else {
+                continue;
+            };
+            if !oriented_box_touches(part.cframe, size, min, max) {
+                continue;
+            }
+            found.push(part);
+            if limit > 0 && found.len() >= limit {
+                break;
+            }
+        }
+        found
+    }
+
+    pub(super) fn settle(&mut self, previous: &Self, threshold: f32) {
+        for part in &mut self.parts {
+            let Ok(index) = previous.parts.binary_search_by_key(&part.id, |old| old.id) else {
+                continue;
+            };
+            let old = &previous.parts[index];
+            if old.moved && part.same_configuration(old) && part.drift(old) < threshold {
+                part.settled = old.settled;
+            }
+        }
+    }
+
+    pub(super) fn since_region(&self, previous: &Self, region: NavigationRegion) -> WorldChange {
+        let current_count = self
+            .parts
+            .iter()
+            .filter(|part| part.touches(region))
+            .count();
+        let previous_count = previous
+            .parts
+            .iter()
+            .filter(|part| part.touches(region))
+            .count();
+        if current_count != previous_count {
+            return WorldChange::Structural;
+        }
+        let mut new_parts = self.parts.iter().filter(|part| part.touches(region));
+        let mut old_parts = previous.parts.iter().filter(|part| part.touches(region));
+        let mut maximum = 0.0f32;
+        let mut first = false;
+        for (current, old) in (&mut new_parts).zip(&mut old_parts) {
+            if !current.same_configuration(old) {
+                return WorldChange::Structural;
+            }
+            let delta = current.drift(old);
+            if !delta.is_finite() {
+                return WorldChange::Structural;
+            }
+            maximum = maximum.max(delta);
+            first |= delta > 0.0 && !old.moved;
+        }
+        if first {
+            return WorldChange::FirstMove;
+        }
+        WorldChange::Translation(maximum)
+    }
+
+    pub(super) fn merge_region(
+        previous: &Self,
+        current: &Self,
+        region: NavigationRegion,
+        overlap: NavigationRegion,
+    ) -> Self {
+        let mut parts: Vec<SnapshotPart> = previous
+            .parts
+            .iter()
+            .filter(|part| region.touches(part))
+            .copied()
+            .chain(
+                current
+                    .parts
+                    .iter()
+                    .filter(|part| !overlap.touches(part))
+                    .copied(),
+            )
+            .collect();
+        parts.sort_unstable_by_key(|part| part.id);
+        Self {
+            parts,
+            modifiers: current.modifiers.clone(),
+            links: current.links.clone(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn part(&self, id: InstanceId) -> Option<&SnapshotPart> {
+        self.parts.iter().find(|part| part.id == id)
+    }
+
+    pub(super) fn part_material(&self, id: InstanceId) -> &'static str {
+        self.parts
+            .binary_search_by_key(&id, |part| part.id)
+            .map_or("Plastic", |index| self.parts[index].material)
+    }
+
+    pub(super) fn part_rate(&self, id: InstanceId, agent: &Agent) -> f32 {
+        if agent.costs.is_empty() {
+            return 1.0;
+        }
+        let label = self
+            .modifiers
+            .iter()
+            .filter(|modifier| modifier.paves(id))
+            .find_map(Modifier::label);
+        if let Some(label) = label {
+            return agent.rate(label);
+        }
+        agent.rate(self.part_material(id))
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Geometry {
     walls: Vec<Wall>,
     floors: Vec<Surface>,
+    grounded_floors: Vec<Surface>,
     materials: Vec<(Surface, f32)>,
+    regions: Vec<(Modifier, f32)>,
     supports: Vec<(Surface, &'static str)>,
 }
 
@@ -230,6 +957,11 @@ fn horizontal_surface(dom: &Dom, part: InstanceId, top: f32) -> Option<Surface> 
             hi: center + extent,
         },
         top,
+        anchor: cf.position.xz(),
+        local: Rect {
+            lo: -extent,
+            hi: extent,
+        },
     })
 }
 
@@ -366,11 +1098,187 @@ impl Geometry {
             };
             geometry.walls.push(wall);
         }
+        geometry.grounded_floors = geometry.floors.clone();
         join_tiles(&mut geometry.floors, agent.radius);
+        join_tiles(&mut geometry.grounded_floors, 0.0);
         geometry
             .materials
             .sort_by(|(a, _), (b, _)| b.top.total_cmp(&a.top));
         geometry
+    }
+
+    fn build_snapshot(
+        world: &NavSnapshot,
+        parts: &[&SnapshotPart],
+        ground: f32,
+        agent: &Agent,
+    ) -> Self {
+        let mut geometry = Self::default();
+        for &part in parts {
+            let Some((lo, hi)) = part.boxed() else {
+                continue;
+            };
+            if (hi.y - ground).abs() <= STEP {
+                let cost = world.part_rate(part.id, agent);
+                if cost.is_finite() {
+                    let Some(surface) = part.surface else {
+                        continue;
+                    };
+                    geometry.floors.push(surface);
+                    geometry.supports.push((surface, part.material));
+                    if !agent.costs.is_empty() {
+                        geometry.materials.push((surface, cost));
+                    }
+                    continue;
+                }
+            } else if hi.y <= ground + STEP || lo.y >= ground + agent.height {
+                continue;
+            }
+            let world = Rect {
+                lo: lo.xz() - agent.radius,
+                hi: hi.xz() + agent.radius,
+            };
+            let wall = match part.footprint {
+                Some(footprint) if !footprint.axis_aligned() => Wall {
+                    axis: footprint.axis(),
+                    area: footprint.expanded_rect(agent.radius),
+                },
+                _ => Wall::world(world),
+            };
+            geometry.walls.push(wall);
+        }
+        geometry.grounded_floors = geometry.floors.clone();
+        join_tiles(&mut geometry.floors, agent.radius);
+        join_tiles(&mut geometry.grounded_floors, 0.0);
+        geometry
+            .materials
+            .sort_by(|(a, _), (b, _)| b.top.total_cmp(&a.top));
+        geometry
+    }
+
+    fn eligible_floors(&self, radius: f32) -> impl Iterator<Item = Surface> + '_ {
+        let required = 2.0 * radius;
+        self.grounded_floors.iter().copied().filter(move |floor| {
+            let size = floor.local.hi - floor.local.lo;
+            radius > 0.0 && size.is_finite() && size.min_element() >= required
+        })
+    }
+
+    pub(super) fn with_occlusion_coverage(mut self, radius: f32) -> Self {
+        if self.grounded_floors.len() > 1 {
+            let mut rects = Vec::new();
+            for floor in self.eligible_floors(radius) {
+                if let Some(area) = axis_aligned_world_rect(&floor) {
+                    rects.push(CoverageRect {
+                        top: floor.top,
+                        lo: area.lo,
+                        hi: area.hi,
+                        merged: false,
+                    });
+                }
+            }
+            Self::extend_coverage(&mut self.floors, rects);
+        }
+        self
+    }
+
+    fn extend_coverage(floors: &mut Vec<Surface>, mut rects: Vec<CoverageRect>) {
+        let mut changed = true;
+        while changed {
+            changed = merge_coverage_axis(&mut rects, 0);
+            changed |= merge_coverage_axis(&mut rects, 1);
+        }
+        for rect in &rects {
+            if !rect.merged {
+                continue;
+            }
+            floors.push(coverage_surface(
+                rect.top,
+                Rect {
+                    lo: rect.lo,
+                    hi: rect.hi,
+                },
+            ));
+        }
+    }
+
+    pub(super) fn read_snapshot(
+        world: &NavSnapshot,
+        points: &[Vec3],
+        agent: &Agent,
+        margin: f32,
+    ) -> Self {
+        let ground = points[0].y;
+        let mut min = points[0];
+        let mut max = points[0];
+        for &p in points {
+            min = min.min(p);
+            max = max.max(p);
+        }
+        let reach = agent.radius + margin;
+        min -= Vec3::new(reach, STEP + 0.01, reach);
+        max += Vec3::new(reach, agent.height, reach);
+        let size = max - min;
+        let center = min + size * 0.5;
+        if !size.is_finite() || !center.is_finite() || size.min_element() <= 0.0 {
+            return Self::default();
+        }
+        let region_min = center - size * 0.5;
+        let region_max = center + size * 0.5;
+        let parts = world.parts_in_bounds(region_min, region_max, 0);
+        Self {
+            regions: world.regions(agent),
+            ..Self::build_snapshot(world, &parts, ground, agent)
+        }
+    }
+
+    pub(super) fn read_supported_snapshot(
+        world: &NavSnapshot,
+        start: Vec3,
+        finish: Vec3,
+        agent: &Agent,
+        margin: f32,
+    ) -> Option<(Self, f32)> {
+        if !start.is_finite() || !finish.is_finite() {
+            return None;
+        }
+        let reach = agent.radius + margin;
+        let mut min = start.min(finish);
+        let mut max = start.max(finish);
+        min -= Vec3::new(reach, SUPPORT_REACH + 1.0 + STEP, reach);
+        max += Vec3::new(reach, SUPPORT_REACH + 1.0 + agent.height, reach);
+        let size = max - min;
+        let center = min + size * 0.5;
+        if !size.is_finite() || !center.is_finite() || size.min_element() <= 0.0 {
+            return None;
+        }
+        let region_min = center - size * 0.5;
+        let region_max = center + size * 0.5;
+        let parts = world.parts_in_bounds(region_min, region_max, 0);
+        let mut blocks = Vec::new();
+        for part in parts {
+            let Some((lo, _)) = part.boxed() else {
+                continue;
+            };
+            let Some(surface) = part.surface else {
+                continue;
+            };
+            let cost = world.part_rate(part.id, agent);
+            blocks.push(EndpointSurface {
+                surface,
+                bottom: lo.y,
+                supported: cost.is_finite(),
+            });
+        }
+        let ground = endpoint_support(&blocks, start, agent.height)?;
+        let finish_ground = endpoint_support(&blocks, finish, agent.height)?;
+        if (ground - finish_ground).abs() > FLAT_EPSILON {
+            return None;
+        }
+        let start_floor = Vec3::new(start.x, ground, start.z);
+        let finish_floor = Vec3::new(finish.x, ground, finish.z);
+        let geometry = Self::read_snapshot(world, &[start_floor, finish_floor], agent, margin);
+        Some((geometry, ground))
     }
 
     pub(super) fn read(
@@ -379,6 +1287,7 @@ impl Geometry {
         points: &[Vec3],
         agent: &Agent,
         margin: f32,
+        openings: &[Modifier],
     ) -> Self {
         let ground = points[0].y;
         let mut min = points[0];
@@ -403,67 +1312,16 @@ impl Geometry {
             respect_can_collide: true,
             ..Filter::default()
         };
-        let parts = physics.parts_in_bounds(dom, region, &filter, 0);
-        Self::build(dom, &parts, ground, agent)
-    }
-
-    pub(super) fn read_supported(
-        dom: &mut Dom,
-        physics: &mut Physics,
-        start: Vec3,
-        finish: Vec3,
-        agent: &Agent,
-        margin: f32,
-    ) -> Option<(Self, f32)> {
-        if !start.is_finite() || !finish.is_finite() {
-            return None;
-        }
-        let reach = agent.radius + margin;
-        let mut min = start.min(finish);
-        let mut max = start.max(finish);
-        min -= Vec3::new(reach, SUPPORT_REACH + 1.0 + STEP, reach);
-        max += Vec3::new(reach, SUPPORT_REACH + 1.0 + agent.height, reach);
-        let size = max - min;
-        let center = min + size * 0.5;
-        if !size.is_finite() || !center.is_finite() || size.min_element() <= 0.0 {
-            return None;
-        }
-        let region = Region::Box {
-            cframe: CFrame::from_position(center),
-            size,
-        };
-        let filter = Filter {
-            respect_can_collide: true,
-            ..Filter::default()
-        };
-        let parts = physics.parts_in_bounds(dom, region, &filter, 0);
-        let mut blocks = Vec::new();
-        for &part in &parts {
-            let Some((lo, hi)) = part_box(dom, part) else {
-                continue;
-            };
-            let Some(surface) = horizontal_surface(dom, part, hi.y) else {
-                continue;
-            };
-            let material = dom
-                .enum_item_property(part, "Material")
-                .unwrap_or("Plastic");
-            let cost = agent.costs.get(material).copied().unwrap_or(1.0);
-            blocks.push(EndpointSurface {
-                surface,
-                bottom: lo.y,
-                supported: cost.is_finite(),
+        let mut parts = physics.parts_in_bounds(dom, region, &filter, 0);
+        if !openings.is_empty() {
+            parts.retain(|&part| {
+                !modifiers::passes_through(dom, part)
+                    && !part_box(dom, part).is_some_and(|(lo, hi)| {
+                        openings.iter().any(|opening| opening.encloses(lo, hi))
+                    })
             });
         }
-        let ground = endpoint_support(&blocks, start, agent.height)?;
-        let finish_ground = endpoint_support(&blocks, finish, agent.height)?;
-        if (ground - finish_ground).abs() > FLAT_EPSILON {
-            return None;
-        }
-        let start_floor = Vec3::new(start.x, ground, start.z);
-        let finish_floor = Vec3::new(finish.x, ground, finish.z);
-        let geometry = Self::read(dom, physics, &[start_floor, finish_floor], agent, margin);
-        Some((geometry, ground))
+        Self::build(dom, &parts, ground, agent)
     }
 
     pub(super) fn clear(&self, a: Vec3, b: Vec3) -> bool {
@@ -472,22 +1330,43 @@ impl Geometry {
         // tiled ground, but never interpolate across a gap between parts.
         self.floors
             .iter()
-            .any(|floor| floor.contains(a) && floor.contains(b))
+            .any(|floor| floor.contains_clear(a) && floor.contains_clear(b))
             && !self.walls.iter().any(|wall| wall.intersects(a, b))
     }
 
+    pub(super) fn clear_wall_approach(
+        &self,
+        endpoint: Vec3,
+        outside: Vec3,
+        axis: usize,
+        bounds: [f32; 2],
+    ) -> bool {
+        let (a, b) = (endpoint.xz(), outside.xz());
+        self.floors
+            .iter()
+            .any(|floor| floor.contains_clear(a) && floor.contains_clear(b))
+            && self.walls.iter().all(|wall| {
+                !wall.intersects(a, b)
+                    || (wall.axis == Vec2::X
+                        && wall.area.lo[axis] == bounds[0]
+                        && wall.area.hi[axis] == bounds[1]
+                        && wall.contains(a)
+                        && (b[axis] <= bounds[0] || b[axis] >= bounds[1]))
+            })
+    }
+
     pub(super) fn initial_contact(&self, a: Vec3, b: Vec3) -> bool {
-        const TILE: f32 = 64.0;
         let (a, b) = (a.xz(), b.xz());
         if !self
             .floors
             .iter()
-            .any(|floor| floor.contains(a) && floor.contains(b))
+            .any(|floor| floor.contains_clear(a) && floor.contains_clear(b))
         {
             return true;
         }
         let seam = Vec2::new((a.x.min(b.x) / TILE).floor() * TILE + TILE, a.y);
-        let crosses_junction = a.y == b.y && a.y.rem_euclid(TILE) == 0.0 && seam.x < a.x.max(b.x);
+        let beside_line = (a.y - (a.y / TILE).round() * TILE).abs() <= LINE_REACH;
+        let crosses_junction = a.y == b.y && beside_line && seam.x < a.x.max(b.x);
         self.walls.iter().any(|wall| {
             wall.intersects(a, b)
                 && !(crosses_junction
@@ -498,14 +1377,47 @@ impl Geometry {
     }
 
     pub(super) fn cost(&self, p: Vec3) -> f32 {
-        self.materials
+        self.regions
             .iter()
-            .find(|(floor, _)| floor.contains(p.xz()))
-            .map_or(1.0, |(_, cost)| *cost)
+            .find(|(modifier, _)| modifier.marks(p))
+            .map(|(_, cost)| cost)
+            .or_else(|| {
+                self.materials
+                    .iter()
+                    .find(|(floor, _)| floor.contains(p.xz()))
+                    .map(|(_, cost)| cost)
+            })
+            .copied()
+            .unwrap_or(1.0)
     }
 
     pub(super) fn weighted(&self) -> bool {
-        !self.materials.is_empty()
+        !self.materials.is_empty() || !self.regions.is_empty()
+    }
+
+    pub(super) fn support_bounds(&self) -> Option<(Vec2, Vec2)> {
+        let mut lo = Vec2::splat(f32::INFINITY);
+        let mut hi = Vec2::splat(f32::NEG_INFINITY);
+        let mut found = false;
+        for (surface, _) in &self.supports {
+            let perp = Vec2::new(-surface.axis.y, surface.axis.x);
+            let corners = [
+                Vec2::new(surface.area.lo.x, surface.area.lo.y),
+                Vec2::new(surface.area.hi.x, surface.area.lo.y),
+                Vec2::new(surface.area.lo.x, surface.area.hi.y),
+                Vec2::new(surface.area.hi.x, surface.area.hi.y),
+            ];
+            for q in corners {
+                let p = surface.axis * q.x + perp * q.y;
+                if !p.is_finite() {
+                    continue;
+                }
+                lo = lo.min(p);
+                hi = hi.max(p);
+                found = true;
+            }
+        }
+        found.then_some((lo, hi))
     }
 
     pub(super) fn support(&self, p: Vec3) -> Option<Support> {
@@ -593,6 +1505,8 @@ mod tests {
             axis,
             area: Rect { lo, hi },
             top,
+            anchor: Vec2::ZERO,
+            local: Rect { lo, hi },
         }
     }
 
@@ -1432,5 +2346,437 @@ mod tests {
         assert_eq!(world.walls[0].area.hi, hi.xz() + 2.0);
         let corner = at(hi.x + 2.0 - 0.1, hi.z + 2.0 - 0.1);
         assert!(!world.clear(corner, corner));
+    }
+
+    #[test]
+    fn rotated_floor_clearance_tracks_radius_across_yaw() {
+        for degrees in [0.0f32, 15.0, 30.0, 45.0, -45.0, 60.0, 90.0] {
+            let yaw = degrees.to_radians();
+            let mut dom = Dom::new();
+            let floor = rotated_block(
+                &mut dom,
+                Vec3::new(0.0, -0.5, 0.0),
+                Vec3::new(40.0, 1.0, 6.0),
+                yaw,
+            );
+            let world = build_walls(&dom, &[floor], 1.0);
+            let axis = CFrame::angles(0.0, yaw, 0.0)
+                .rotation
+                .x_axis
+                .xz()
+                .normalize();
+            let perp = Vec2::new(-axis.y, axis.x);
+            let local = |x: f32, z: f32| {
+                let p = axis * x + perp * z;
+                at(p.x, p.y)
+            };
+            for (x, z) in [
+                (10.0, 0.0),
+                (10.0, 1.9),
+                (10.0, 2.0),
+                (10.0, -2.0),
+                (19.0, 0.0),
+                (19.0, 2.0),
+                (19.0, -2.0),
+            ] {
+                let p = local(x, z);
+                assert!(world.clear(p, p), "yaw {degrees} local ({x}, {z})");
+            }
+            for (x, z) in [
+                (10.0, 2.001),
+                (10.0, 2.01),
+                (10.0, 2.1),
+                (10.0, 2.9),
+                (10.0, -2.001),
+                (10.0, -2.01),
+                (10.0, -2.9),
+                (19.001, 0.0),
+                (19.01, 0.0),
+                (19.9, 0.0),
+                (20.01, 0.0),
+                (0.0, 3.01),
+            ] {
+                let p = local(x, z);
+                assert!(!world.clear(p, p), "yaw {degrees} local ({x}, {z})");
+            }
+            assert!(world.clear(local(-10.0, 1.9), local(10.0, 1.9)));
+            assert!(!world.clear(local(-10.0, 1.9), local(10.0, 2.01)));
+        }
+    }
+
+    #[test]
+    fn translated_rotated_floor_rejects_under_clearance_and_inverted_insets() {
+        for (center, offsets) in [
+            (Vec2::new(100_000.0, 100_000.0), &[0.04f32, 0.05, -0.04][..]),
+            (
+                Vec2::new(1_000_000.0, 1_000_000.0),
+                &[0.25f32, 0.5, 0.75, -0.25][..],
+            ),
+        ] {
+            for degrees in [15.0f32, 30.0, 45.0, -45.0, 60.0] {
+                let yaw = degrees.to_radians();
+                let axis = CFrame::angles(0.0, yaw, 0.0)
+                    .rotation
+                    .x_axis
+                    .xz()
+                    .normalize();
+                let perp = Vec2::new(-axis.y, axis.x);
+                let local = |x: f32, z: f32| {
+                    let p = center + axis * x + perp * z;
+                    at(p.x, p.y)
+                };
+
+                let mut dom = Dom::new();
+                let floor = rotated_block(
+                    &mut dom,
+                    Vec3::new(center.x, -0.5, center.y),
+                    Vec3::new(40.0, 1.0, 6.0),
+                    yaw,
+                );
+                let world = build_walls(&dom, &[floor], 1.0);
+                assert!(world.clear(local(10.0, 0.0), local(10.0, 0.0)));
+                assert!(world.clear(local(10.0, 2.0), local(10.0, 2.0)));
+                for (index, offset) in offsets.iter().copied().enumerate() {
+                    let z = offset.signum() * (2.0 + offset.abs());
+                    let p = local(10.0, z);
+                    assert!(
+                        !world.clear(p, p),
+                        "center {center:?} yaw {degrees} under clearance offset {offset}"
+                    );
+                    if index == 0 {
+                        assert!(
+                            !world.clear(local(10.0, 2.0), p),
+                            "center {center:?} yaw {degrees} under-clearance sweep"
+                        );
+                    }
+                }
+
+                let mut dom = Dom::new();
+                let narrow = rotated_block(
+                    &mut dom,
+                    Vec3::new(center.x, -0.5, center.y),
+                    Vec3::new(40.0, 1.0, 1.9),
+                    yaw,
+                );
+                let world = build_walls(&dom, &[narrow], 1.0);
+                for x in [0.0, 10.0] {
+                    let p = local(x, 0.0);
+                    assert!(
+                        !world.clear(p, p),
+                        "center {center:?} yaw {degrees} inverted inset x {x}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn translated_rotated_floor_tiles_merge_adjacent_and_keep_gaps() {
+        let center = Vec2::new(1_000_000.0, 1_000_000.0);
+        for degrees in [15.0f32, 30.0, 45.0, -45.0, 60.0] {
+            let yaw = degrees.to_radians();
+            let axis = CFrame::angles(0.0, yaw, 0.0)
+                .rotation
+                .x_axis
+                .xz()
+                .normalize();
+            let perp = Vec2::new(-axis.y, axis.x);
+            let area_center = project(axis, center);
+            let tile = |min_x: f32, max_x: f32| {
+                let mid = (min_x + max_x) * 0.5;
+                let half = (max_x - min_x) * 0.5;
+                Surface {
+                    axis,
+                    area: Rect {
+                        lo: Vec2::new(area_center.x + min_x, area_center.y - 3.0),
+                        hi: Vec2::new(area_center.x + max_x, area_center.y + 3.0),
+                    },
+                    top: 0.0,
+                    anchor: center + axis * mid,
+                    local: Rect {
+                        lo: Vec2::new(-half, -3.0),
+                        hi: Vec2::new(half, 3.0),
+                    },
+                }
+            };
+            let local = |x: f32, z: f32| {
+                let p = center + axis * x + perp * z;
+                at(p.x, p.y)
+            };
+            let mut joined = vec![tile(-20.0, 0.0), tile(0.0, 20.0)];
+            join_tiles(&mut joined, 1.0);
+            assert_eq!(joined.len(), 1, "yaw {degrees}");
+            let world = Geometry {
+                floors: joined,
+                ..Geometry::default()
+            };
+            let left = local(-15.0, 1.5);
+            let right = local(15.0, 1.5);
+            assert!(world.clear(left, right), "yaw {degrees}");
+            let right_outside = local(19.5, 0.0);
+            assert!(!world.clear(right_outside, right_outside), "yaw {degrees}");
+            let left_outside = local(-19.5, 0.0);
+            assert!(!world.clear(left_outside, left_outside), "yaw {degrees}");
+
+            let mut gapped = vec![tile(-20.0, 0.0), tile(0.5, 20.5)];
+            join_tiles(&mut gapped, 0.0);
+            assert_eq!(gapped.len(), 2, "yaw {degrees}");
+            let world = Geometry {
+                floors: gapped,
+                ..Geometry::default()
+            };
+            let first = local(-10.0, 0.0);
+            let second = local(10.0, 0.0);
+            let gap = local(0.25, 0.0);
+            assert!(world.clear(first, first), "yaw {degrees}");
+            assert!(world.clear(second, second), "yaw {degrees}");
+            assert!(!world.clear(gap, gap), "yaw {degrees} gap");
+            assert!(!world.clear(first, second), "yaw {degrees} gap sweep");
+        }
+    }
+
+    #[test]
+    fn joined_rotated_floor_tiles_merge_only_when_adjacent() {
+        for degrees in [0.0f32, 15.0, 30.0, 45.0, -45.0, 60.0, 90.0] {
+            let yaw = degrees.to_radians();
+            let axis = CFrame::angles(0.0, yaw, 0.0)
+                .rotation
+                .x_axis
+                .xz()
+                .normalize();
+            let perp = Vec2::new(-axis.y, axis.x);
+            let to_world = |x: f32, z: f32| {
+                let p = axis * x + perp * z;
+                at(p.x, p.y)
+            };
+            let tile = |lo: f32, hi: f32| Surface {
+                axis,
+                area: Rect {
+                    lo: Vec2::new(lo, -3.0),
+                    hi: Vec2::new(hi, 3.0),
+                },
+                top: 0.0,
+                anchor: Vec2::ZERO,
+                local: Rect {
+                    lo: Vec2::new(lo, -3.0),
+                    hi: Vec2::new(hi, 3.0),
+                },
+            };
+            let mut joined = vec![tile(0.0, 20.0), tile(-20.0, 0.0)];
+            join_tiles(&mut joined, 1.0);
+            assert_eq!(joined.len(), 1, "yaw {degrees}");
+            assert_eq!(joined[0].area.lo, Vec2::new(-19.0, -2.0));
+            assert_eq!(joined[0].area.hi, Vec2::new(19.0, 2.0));
+            let world = Geometry {
+                floors: joined,
+                ..Geometry::default()
+            };
+            assert!(world.clear(to_world(0.0, 1.9), to_world(0.0, 1.9)));
+            assert!(world.clear(to_world(-10.0, 1.9), to_world(10.0, 1.9)));
+            assert!(!world.clear(to_world(0.0, 2.01), to_world(0.0, 2.01)));
+
+            let mut gapped = vec![tile(0.005, 20.0), tile(-20.0, -0.005)];
+            join_tiles(&mut gapped, 1.0);
+            assert_eq!(gapped.len(), 2, "yaw {degrees}");
+            let world = Geometry {
+                floors: gapped,
+                ..Geometry::default()
+            };
+            for (x, z) in [
+                (0.0, 0.0),
+                (0.5, 0.0),
+                (-0.5, 0.0),
+                (0.0, 1.9),
+                (0.5, 1.9),
+                (-0.5, 1.9),
+            ] {
+                let p = to_world(x, z);
+                assert!(!world.clear(p, p), "yaw {degrees} gap ({x}, {z})");
+            }
+            assert!(!world.clear(to_world(-5.0, 0.0), to_world(5.0, 0.0)));
+            assert!(world.clear(to_world(-10.0, 1.9), to_world(-10.0, 1.9)));
+            assert!(world.clear(to_world(10.0, 1.9), to_world(10.0, 1.9)));
+        }
+    }
+
+    #[test]
+    fn occlusion_coverage_bridges_only_coplanar_aligned_matching_subcell_supports() {
+        fn two_floors(
+            left_center: Vec3,
+            left_size: Vec3,
+            right_center: Vec3,
+            right_size: Vec3,
+            reverse: bool,
+            radius: f32,
+        ) -> Geometry {
+            let mut dom = Dom::new();
+            let left = test_part(
+                &mut dom,
+                "Part",
+                left_size,
+                CFrame::from_position(left_center),
+            );
+            let right = test_part(
+                &mut dom,
+                "Part",
+                right_size,
+                CFrame::from_position(right_center),
+            );
+            let parts: [InstanceId; 2] = if reverse {
+                [right, left]
+            } else {
+                [left, right]
+            };
+            build_walls(&dom, &parts, radius).with_occlusion_coverage(radius)
+        }
+
+        for reverse in [false, true] {
+            let world = two_floors(
+                Vec3::new(-8.0, -0.5, 0.0),
+                Vec3::new(16.0, 1.0, 6.0),
+                Vec3::new(8.5, -0.5, 0.0),
+                Vec3::new(16.0, 1.0, 6.0),
+                reverse,
+                1.0,
+            );
+            assert!(world.clear(at(-8.0, 0.0), at(8.5, 0.0)));
+            assert!(world.clear(at(-15.0, 0.0), at(15.0, 0.0)));
+            assert!(world.clear(at(0.25, 0.0), at(0.25, 0.0)));
+
+            let world = two_floors(
+                Vec3::new(0.0, -0.5, -8.0),
+                Vec3::new(6.0, 1.0, 16.0),
+                Vec3::new(0.0, -0.5, 8.5),
+                Vec3::new(6.0, 1.0, 16.0),
+                reverse,
+                1.0,
+            );
+            assert!(world.clear(at(0.0, -8.0), at(0.0, 8.5)));
+            assert!(world.clear(at(0.0, 0.25), at(0.0, 0.25)));
+        }
+
+        let signed = two_floors(
+            Vec3::new(-40.25, -0.5, -80.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            Vec3::new(-23.25, -0.5, -80.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            false,
+            1.0,
+        );
+        assert!(signed.clear(at(-40.25, -80.0), at(-23.25, -80.0)));
+        assert!(signed.clear(at(-31.75, -80.0), at(-31.75, -80.0)));
+
+        let signed_z = two_floors(
+            Vec3::new(200.0, -0.5, -40.25),
+            Vec3::new(6.0, 1.0, 16.0),
+            Vec3::new(200.0, -0.5, -23.25),
+            Vec3::new(6.0, 1.0, 16.0),
+            true,
+            1.0,
+        );
+        assert!(signed_z.clear(at(200.0, -40.25), at(200.0, -23.25)));
+        assert!(signed_z.clear(at(200.0, -31.75), at(200.0, -31.75)));
+
+        let full_cell = two_floors(
+            Vec3::new(-8.0, -0.5, 0.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            Vec3::new(9.0, -0.5, 0.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            false,
+            1.0,
+        );
+        assert!(full_cell.clear(at(-8.0, 0.0), at(-8.0, 0.0)));
+        assert!(full_cell.clear(at(9.0, 0.0), at(9.0, 0.0)));
+        assert!(!full_cell.clear(at(-8.0, 0.0), at(9.0, 0.0)));
+        assert!(!full_cell.clear(at(0.5, 0.0), at(0.5, 0.0)));
+
+        let signed_full_cell = two_floors(
+            Vec3::new(-40.0, -0.5, 0.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            Vec3::new(-23.0, -0.5, 0.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            false,
+            1.0,
+        );
+        assert!(!signed_full_cell.clear(at(-40.0, 0.0), at(-23.0, 0.0)));
+        assert!(!signed_full_cell.clear(at(-31.5, 0.0), at(-31.5, 0.0)));
+
+        let signed_z_full = two_floors(
+            Vec3::new(200.0, -0.5, -40.0),
+            Vec3::new(6.0, 1.0, 16.0),
+            Vec3::new(200.0, -0.5, -23.0),
+            Vec3::new(6.0, 1.0, 16.0),
+            false,
+            1.0,
+        );
+        assert!(!signed_z_full.clear(at(200.0, -40.0), at(200.0, -23.0)));
+        assert!(!signed_z_full.clear(at(200.0, -31.5), at(200.0, -31.5)));
+
+        let uneven_depth = two_floors(
+            Vec3::new(-8.0, -0.5, 0.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            Vec3::new(8.5, -0.5, 0.0),
+            Vec3::new(16.0, 1.0, 4.0),
+            false,
+            1.0,
+        );
+        assert!(uneven_depth.clear(at(-8.0, 0.0), at(-8.0, 0.0)));
+        assert!(uneven_depth.clear(at(8.5, 0.0), at(8.5, 0.0)));
+        assert!(!uneven_depth.clear(at(-8.0, 0.0), at(8.5, 0.0)));
+        assert!(!uneven_depth.clear(at(0.25, 0.0), at(0.25, 0.0)));
+
+        let offset_extent = two_floors(
+            Vec3::new(-8.0, -0.5, 0.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            Vec3::new(8.5, -0.5, 0.5),
+            Vec3::new(16.0, 1.0, 6.0),
+            false,
+            1.0,
+        );
+        assert!(!offset_extent.clear(at(-8.0, 0.0), at(8.5, 0.5)));
+        assert!(!offset_extent.clear(at(0.25, 0.25), at(0.25, 0.25)));
+
+        let not_coplanar = two_floors(
+            Vec3::new(-8.0, -0.5, 0.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            Vec3::new(8.5, -0.25, 0.0),
+            Vec3::new(16.0, 1.0, 6.0),
+            false,
+            1.0,
+        );
+        assert!(!not_coplanar.clear(at(-8.0, 0.0), at(8.5, 0.0)));
+        assert!(!not_coplanar.clear(at(0.25, 0.0), at(0.25, 0.0)));
+
+        let yaw = std::f32::consts::FRAC_PI_4;
+        let axis = CFrame::angles(0.0, yaw, 0.0)
+            .rotation
+            .x_axis
+            .xz()
+            .normalize();
+        let perp = Vec2::new(-axis.y, axis.x);
+        let local = |x: f32, z: f32| {
+            let p = axis * x + perp * z;
+            at(p.x, p.y)
+        };
+        let mut dom = Dom::new();
+        let left_center = axis * -10.0;
+        let right_center = axis * 10.5;
+        let left = rotated_block(
+            &mut dom,
+            Vec3::new(left_center.x, -0.5, left_center.y),
+            Vec3::new(20.0, 1.0, 6.0),
+            yaw,
+        );
+        let right = rotated_block(
+            &mut dom,
+            Vec3::new(right_center.x, -0.5, right_center.y),
+            Vec3::new(20.0, 1.0, 6.0),
+            yaw,
+        );
+        let rotated = build_walls(&dom, &[left, right], 1.0).with_occlusion_coverage(1.0);
+        assert!(rotated.clear(local(-10.0, 0.0), local(-10.0, 0.0)));
+        assert!(rotated.clear(local(10.0, 0.0), local(10.0, 0.0)));
+        assert!(!rotated.clear(local(-10.0, 0.0), local(10.0, 0.0)));
+        assert!(!rotated.clear(local(0.25, 0.0), local(0.25, 0.0)));
     }
 }

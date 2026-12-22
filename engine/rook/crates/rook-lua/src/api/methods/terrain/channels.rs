@@ -46,31 +46,47 @@ fn region(a: &Args) -> ApiResult<(IVec3, IVec3)> {
     Ok((lo, extent.as_ivec3()))
 }
 
-fn fields(a: &Args, write: bool) -> ApiResult<Vec<(String, Value)>> {
+fn read_names(a: &Args) -> ApiResult<Vec<String>> {
+    let not_ids = || ScriptError("Argument 3 must be array of channel ids".into());
+    let Value::Table(t) = a.get(2) else {
+        return Err(not_ids());
+    };
+    let count = t.raw_len();
+    if count == 0 || t.clone().pairs::<Value, Value>().count() != count {
+        return Err(not_ids());
+    }
+    let mut names = Vec::with_capacity(count);
+    for id in t.clone().sequence_values::<Value>() {
+        let Value::String(name) = id? else {
+            return Err(not_ids());
+        };
+        names.push(channel(&name, "channel id")?);
+    }
+    Ok(names)
+}
+
+fn channel(name: &mlua::LuaString, what: &str) -> ApiResult<String> {
+    let name = name.to_str()?.to_owned();
+    if !matches!(name.as_str(), MATERIAL | INDEX | SOLID | WATER) {
+        return Err(ScriptError(format!("Unknown {what} '{name}'")));
+    }
+    Ok(name)
+}
+
+fn written(a: &Args) -> ApiResult<Vec<(String, Value)>> {
     let Value::Table(t) = a.get(2) else {
         return Err(a.wrong(2, "table"));
     };
     let mut result = Vec::new();
     for entry in t.clone().pairs::<Value, Value>() {
-        let (key, value) = entry?;
-        let (id, data) = if write {
-            (key, value)
-        } else {
-            if !matches!(key, Value::Integer(i) if i > 0 && i as usize <= t.raw_len()) {
-                return Err(ScriptError("Expected an array of channel names".into()));
-            }
-            (value, Value::Nil)
-        };
-        let Value::String(name) = id else {
+        let (Value::String(name), data) = entry? else {
             return Err(ScriptError("Expected a channel name".into()));
         };
-        let name = name.to_str()?.to_owned();
-        if !matches!(name.as_str(), MATERIAL | INDEX | SOLID | WATER) {
-            return Err(ScriptError(format!("Unknown voxel channel {name}")));
+        if name != "Size" {
+            result.push((channel(&name, "voxel channel")?, data));
         }
-        result.push((name, data));
     }
-    if result.is_empty() || (!write && result.len() != t.raw_len()) {
+    if result.is_empty() {
         return Err(ScriptError("Expected one or more voxel channels".into()));
     }
     if result.iter().any(|(k, _)| k == MATERIAL) && result.iter().any(|(k, _)| k == INDEX) {
@@ -106,8 +122,11 @@ fn snapshot(lua: &Lua, this: InstanceId, min: IVec3, size: IVec3) -> Vec<Voxel> 
 }
 
 pub(super) fn read_channels(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if a.get(0).is_nil() {
+        return Err(ScriptError("Argument 1 must be a Region3".into()));
+    }
     let (min, size) = region(a)?;
-    let names = fields(a, false)?;
+    let names = read_names(a)?;
     let cells = snapshot(lua, this, min, size);
     let out = lua.create_table()?;
     out.raw_set(
@@ -115,7 +134,7 @@ pub(super) fn read_channels(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
         vector3_to_lua(Vector3::new(size.x as f32, size.y as f32, size.z as f32)),
     )?;
     let materials = enum_id("Material");
-    for (name, _) in names {
+    for name in names {
         if out.raw_get::<Option<Table>>(name.as_str())?.is_some() {
             continue;
         }
@@ -174,7 +193,7 @@ fn compose(mat: Mat, solid: f32, water: f32) -> Voxel {
 
 pub(super) fn write_channels(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (min, size) = region(a)?;
-    let fields = fields(a, true)?;
+    let fields = written(a)?;
     let mut materials = None;
     let mut solids = None;
     let mut liquids = None;

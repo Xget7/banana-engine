@@ -121,7 +121,6 @@ fn data_store_methods_deny_client_calls() {
             function() datastore_guard_store:ListKeysAsync() end,
             function() datastore_guard_store:ListVersionsAsync("k") end,
             function() datastore_guard_store:RemoveVersionAsync("k", "v") end,
-            function() datastore_guard_options:SetMetadata({}) end,
             function() datastore_guard_keyinfo:GetMetadata() end,
             function() datastore_guard_keyinfo:GetUserIds() end,
             function() datastore_guard_pages:GetCurrentPage() end,
@@ -135,7 +134,7 @@ fn data_store_methods_deny_client_calls() {
     )
     .unwrap();
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, vec!["false true"; 23]);
+    assert_eq!(out, vec!["false true"; 22]);
 }
 
 #[test]
@@ -486,7 +485,7 @@ fn invalid_inputs_options_scopes_and_ordered_stores() {
         &[
             "empty_key false true",
             "long_key false true",
-            "bad_key_type false true",
+            "bad_key_type true false",
             "bad_value_instance false true",
             "bad_value_cycle false true",
             "bad_value_utf8 false true",
@@ -503,7 +502,7 @@ fn invalid_inputs_options_scopes_and_ordered_stores() {
             "long_name false true",
             "long_scope false true",
             "bad_data_options false true",
-            "experimental_bad false true",
+            "experimental_bad true false",
             "experimental_not_table false true",
             "all_scopes_scope false true",
             "all_scope_read 5 5",
@@ -512,7 +511,7 @@ fn invalid_inputs_options_scopes_and_ordered_stores() {
             "all_scopes_key_format false true",
             "set_meta_copy b",
             "set_meta_nil false true",
-            "set_meta_big false true",
+            "set_meta_big true false",
             "inc_meta 1",
             "inc_meta_bad false true",
             "batch 1 2 nil",
@@ -630,7 +629,7 @@ fn messaging_publish_subscribe_isolation_and_disconnect() {
             "invalid false",
             "invalid false",
             "invalid false",
-            "invalid false",
+            "invalid true",
         ],
     );
 }
@@ -752,4 +751,100 @@ fn data_store_page_cursors_are_collected() {
     .unwrap();
     assert_eq!(collect(), 2);
     assert!(rt.take_log().is_empty());
+}
+
+const OPTION_OBJECTS: &str = r#"
+    local function show(label, fn)
+        local ok, value = pcall(fn)
+        print(label, ok, value)
+    end
+    for _, class in { "DataStoreSetOptions", "DataStoreIncrementOptions" } do
+        local options = Instance.new(class)
+        print(class, next(options:GetMetadata()))
+        options:SetMetadata({ Stage = "one", Count = 2 })
+        print(options:GetMetadata().Stage, options:GetMetadata().Count)
+        show("missing", function() options:SetMetadata() end)
+        show("nil", function() options:SetMetadata(nil) end)
+        show("string", function() options:SetMetadata("x") end)
+        print("kept", options:GetMetadata().Stage)
+        show("too large", function() options:SetMetadata({ big = string.rep("x", 251) }) end)
+        print("replaced", options:GetMetadata().Stage, #options:GetMetadata().big)
+        show("long key", function() options:SetMetadata({ [string.rep("k", 51)] = "v" }) end)
+    end
+    local options = Instance.new("DataStoreOptions")
+    show("features", function() options:SetExperimentalFeatures({ fast = true }) end)
+    show("not a boolean", function() options:SetExperimentalFeatures({ fast = 1 }) end)
+    show("features missing", function() options:SetExperimentalFeatures() end)
+    show("features string", function() options:SetExperimentalFeatures("x") end)
+"#;
+
+#[test]
+fn option_objects_check_only_the_argument_on_the_server_and_the_client() {
+    let per_class = |class: &str| {
+        [
+            &format!("{class} nil"),
+            "one 2",
+            "missing false Argument 1 missing or nil",
+            "nil false Argument 1 missing or nil",
+            "string false Unable to cast string to Dictionary",
+            "kept one",
+            "too large true nil",
+            "replaced nil 251",
+            "long key true nil",
+        ]
+        .map(str::to_owned)
+    };
+    let mut expected = Vec::new();
+    expected.extend(per_class("DataStoreSetOptions"));
+    expected.extend(per_class("DataStoreIncrementOptions"));
+    expected.extend(
+        [
+            "features true nil",
+            "not a boolean true nil",
+            "features missing false Argument 1 missing or nil",
+            "features string false Unable to cast string to Dictionary",
+        ]
+        .map(str::to_owned),
+    );
+    for is_client in [false, true] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = is_client;
+        rt.run_source("Workspace.Script", OPTION_OBJECTS, None)
+            .unwrap();
+        assert_eq!(finish(&rt, 0), expected, "client: {is_client}");
+    }
+}
+
+#[test]
+fn metadata_limits_apply_when_a_request_uses_the_options() {
+    expect(
+        r#"
+        local store = game:GetService("DataStoreService"):GetDataStore("Limits")
+        store:SetAsync("k", 1)
+        local cases = {
+            { big = string.rep("x", 251) },
+            { [string.rep("k", 51)] = "v" },
+            { a = string.rep("x", 200), b = string.rep("x", 200) },
+        }
+        for _, metadata in cases do
+            local set = Instance.new("DataStoreSetOptions")
+            set:SetMetadata(metadata)
+            print(pcall(function() store:SetAsync("k", 2, {}, set) end))
+            local increment = Instance.new("DataStoreIncrementOptions")
+            increment:SetMetadata(metadata)
+            print(pcall(function() store:IncrementAsync("k", 1, {}, increment) end))
+        end
+        print(store:GetAsync("k"))
+        "#,
+        0,
+        &[
+            "false AttributeSizeTooLarge: Metadata attribute size exceeds limit.",
+            "false AttributeSizeTooLarge: Metadata attribute size exceeds limit.",
+            "false AttributeFormatError: metadata key exceeds the 50 character limit.",
+            "false AttributeFormatError: metadata key exceeds the 50 character limit.",
+            "false AttributeSizeTooLarge: Metadata attribute size exceeds limit.",
+            "false AttributeSizeTooLarge: Metadata attribute size exceeds limit.",
+            "1 DataStoreKeyInfo",
+        ],
+    );
 }

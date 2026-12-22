@@ -18,7 +18,7 @@ use rustc_hash::FxHashMap;
 use serde_json::Value as Json;
 
 use super::memory_stores::create_instance;
-use super::storage_value;
+use super::storage_value::{self, JsonError};
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
 use crate::api::signal::LSignal;
@@ -82,21 +82,30 @@ fn key_arg(a: &Args, index: usize) -> ApiResult<String> {
 }
 
 fn value_from_lua(lua: &Lua, value: &LuaValue) -> ApiResult<Json> {
-    let json = storage_value::to_json(lua, value)
-        .map_err(|_| ScriptError("InvalidRequest: config value must be JSON-compatible.".into()))?;
-    let too_large = match &json {
+    let json = match storage_value::to_json(lua, value) {
+        Ok(json) => json,
+        Err(JsonError::TooLarge) => return Err(too_large()),
+        Err(_) => {
+            return Err(ScriptError(
+                "InvalidRequest: config value must be JSON-compatible.".into(),
+            ));
+        }
+    };
+    let over = match &json {
         Json::String(text) => text.chars().count() > MAX_VALUE_CHARS,
         Json::Array(_) | Json::Object(_) => serde_json::to_string(&json)
             .map(|text| text.chars().count() > MAX_VALUE_CHARS)
             .unwrap_or(true),
         Json::Null | Json::Bool(_) | Json::Number(_) => false,
     };
-    if too_large {
-        return Err(ScriptError(
-            "ValueTooLarge: config value exceeds the 100,000 character limit.".into(),
-        ));
+    if over {
+        return Err(too_large());
     }
     Ok(json)
+}
+
+fn too_large() -> ScriptError {
+    ScriptError("ValueTooLarge: config value exceeds the 100,000 character limit.".into())
 }
 
 fn config_signal(instance: InstanceId, key: &str) -> SignalKey {

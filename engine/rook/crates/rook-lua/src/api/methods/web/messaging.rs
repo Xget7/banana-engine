@@ -13,7 +13,7 @@ use rook_dom::InstanceId;
 use serde_json::Value as Json;
 
 use super::storage_connection::SignalConnection;
-use super::storage_value;
+use super::storage_value::{self, JsonError};
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
@@ -87,6 +87,11 @@ fn topic_arg(a: &Args, index: usize) -> ApiResult<String> {
 fn message_value(lua: &Lua, value: &LuaValue) -> ApiResult<Json> {
     let json = match storage_value::to_json(lua, value) {
         Ok(json) => json,
+        Err(JsonError::TooLarge) => {
+            return Err(ScriptError(
+                "InvalidRequest: message size exceeds limit (1 kB).".into(),
+            ));
+        }
         Err(_) => {
             return Err(ScriptError(
                 "InvalidRequest: Unable to convert value to json.".into(),

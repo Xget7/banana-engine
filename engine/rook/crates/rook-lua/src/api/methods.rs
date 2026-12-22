@@ -43,11 +43,12 @@ pub(crate) mod localization;
 mod materials;
 pub(crate) mod navigation;
 mod network;
+mod offline;
 pub(crate) mod physics;
 mod player_scripts;
 pub(crate) mod procedural_models;
 pub(crate) mod prompts;
-mod reflection;
+pub(crate) mod reflection;
 pub(crate) mod remotes;
 mod replicated_first;
 pub(crate) mod run_service;
@@ -69,6 +70,9 @@ pub(crate) type RawMethod = fn(&Lua, InstanceId, &Args) -> ApiResult<Outcome>;
 /// one is documented in `docs/guide/stubs.md` with what will take it over;
 /// a test enforces that.
 const INERT: &[(&str, &str)] = &[
+    ("AnimationPlayer", "Pause"),
+    ("AnimationPlayer", "Play"),
+    ("AnimationPlayer", "Stop"),
     // Pre-approves an asset for LoadAsset, which doesn't check approvals.
     ("InsertService", "ApproveAssetId"),
     ("InsertService", "ApproveAssetVersionId"),
@@ -113,6 +117,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             encoding::native,
             content::native,
             web::native,
+            offline::native,
             localization::native,
             core::native,
             data_model::native,

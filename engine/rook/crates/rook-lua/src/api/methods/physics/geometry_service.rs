@@ -344,8 +344,13 @@ impl BooleanKind {
     }
 }
 
-fn read_boolean_options(lua: &Lua, a: &Args, method: &str) -> ApiResult<UnionOptions> {
-    let opts = match a.get(2) {
+fn read_boolean_options(
+    lua: &Lua,
+    a: &Args,
+    index: usize,
+    method: &str,
+) -> ApiResult<UnionOptions> {
+    let opts = match a.get(index) {
         LuaValue::Nil => None,
         LuaValue::Table(t) => Some(t.clone()),
         v => return Err(cast_error(v, "Dictionary")),
@@ -487,6 +492,108 @@ pub(super) fn collect_solids_for_parts(
     collect_solids_for(lua, main, others, method, "BasePart", true)
 }
 
+fn create_solid(
+    dom: &mut Dom,
+    (class, name): (&str, &str),
+    frame: CFrame,
+    piece: &SolidPiece,
+    options: &UnionOptions,
+) -> Result<InstanceId, rook_dom::DomError> {
+    let id = dom.create_by_name(class)?;
+    dom.set_name(id, name.to_owned())?;
+    let size = Value::Vector3(rook_types::Vector3((piece.max - piece.min).as_vec3()));
+    let triangles = i32::try_from(piece.triangles).unwrap_or(i32::MAX);
+    for (property, value) in [
+        ("CFrame", Value::CFrame(frame)),
+        ("Size", size.clone()),
+        ("InitialSize", size),
+        ("MeshData", Value::BinaryString(piece.mesh.clone().into())),
+        (
+            "PhysicalConfigData",
+            Value::BinaryString(piece.collision.clone().into()),
+        ),
+        ("TriangleCount", Value::Int32(triangles)),
+        ("RenderFidelity", Value::Enum(options.render)),
+        ("FluidFidelity", Value::Enum(options.fluid)),
+    ] {
+        dom.set_property_by_name(id, property, value)?;
+    }
+    Ok(id)
+}
+
+fn local_mesh_data(dom: &Dom, id: InstanceId) -> Option<Vec<u8>> {
+    ["MeshData", "MeshData2"].iter().find_map(|name| {
+        let bytes = dom.binary_property(id, name)?;
+        (!bytes.is_empty()).then_some(bytes)
+    })
+}
+
+fn split_apart_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let method = "SplitApartAsync";
+    if a.get(0).is_nil() {
+        return Err(a.missing(0));
+    }
+    let parts = a.instances(0)?;
+    let options = read_boolean_options(lua, a, 1, method)?;
+    let keep_frame = match a.get(1) {
+        LuaValue::Table(t) => bool_option(t, "UseOffCenterCoordinates", true)?,
+        _ => true,
+    };
+    let mut pieces = Vec::new();
+    for (index, &id) in parts.iter().enumerate() {
+        let (mesh, collision, scale, frame) = with_world(lua, |w| {
+            let dom = &w.dom;
+            let solid = available_base_part(dom, id)
+                && (dom.is_a(id, "PartOperation") || dom.is_a(id, "MeshPart"))
+                && !dom.is_a(id, "NegateOperation");
+            if !solid {
+                return Err(ScriptError(format!(
+                    "GeometryService:{method} requires a PartOperation or MeshPart at index {}",
+                    index + 1
+                )));
+            }
+            let collision = dom.binary_property(id, "PhysicalConfigData");
+            let (Some(mesh), Some(collision)) = (local_mesh_data(dom, id), collision) else {
+                return Err(ScriptError(format!(
+                    "GeometryService:{method} does not support {} geometry without local MeshData offline yet",
+                    dom.class_name(id)
+                )));
+            };
+            let size = dom.vector3_property(id, "Size").unwrap_or(Vec3::ONE);
+            let initial = dom.vector3_property(id, "InitialSize").unwrap_or(size);
+            let frame = dom
+                .cframe_property(id, "CFrame")
+                .unwrap_or(CFrame::IDENTITY);
+            Ok((mesh, collision, size / initial, frame))
+        })?;
+        let split = csg::split_apart(&mesh, &collision, scale, keep_frame).map_err(ScriptError)?;
+        pieces.extend(split.into_iter().map(|(center, piece)| {
+            let offset = CFrame {
+                position: center,
+                ..CFrame::IDENTITY
+            };
+            (index + 1, frame * offset, piece)
+        }));
+    }
+    let made = mutate(lua, |w| {
+        (pieces.iter())
+            .map(|(index, frame, piece)| {
+                let made = ("UnionOperation", "Union");
+                let id = create_solid(&mut w.dom, made, *frame, piece, &options)?;
+                Ok((*index, id))
+            })
+            .collect::<Result<Vec<_>, _>>()
+    })?;
+    let out = lua.create_table()?;
+    for (index, id) in made {
+        let entry = lua.create_table()?;
+        entry.raw_set("Instance", push_instance(lua, id)?)?;
+        entry.raw_set("Index", index)?;
+        out.raw_push(entry)?;
+    }
+    Outcome::ret(lua, out)
+}
+
 fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiResult<Outcome> {
     let method = kind.method();
     if a.get(0).is_nil() {
@@ -516,7 +623,7 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
             kind.verb()
         )));
     }
-    let options = read_boolean_options(lua, a, method)?;
+    let options = read_boolean_options(lua, a, 2, method)?;
     let (main_cframe, solids) = collect_solids(lua, main, &others, method)?;
     let pieces = kind
         .run(&solids, options.split_apart)
@@ -524,42 +631,14 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
     let ids = mutate(lua, |w| {
         let mut ids = Vec::with_capacity(pieces.len());
         for piece in &pieces {
-            let id = w.dom.create_by_name(kind.class())?;
-            w.dom.set_name(id, kind.name().to_owned())?;
-            let size = Vec3::new(
-                (piece.max.x - piece.min.x) as f32,
-                (piece.max.y - piece.min.y) as f32,
-                (piece.max.z - piece.min.z) as f32,
-            );
-            w.dom
-                .set_property_by_name(id, "CFrame", Value::CFrame(main_cframe))?;
-            w.dom
-                .set_property_by_name(id, "Size", Value::Vector3(rook_types::Vector3(size)))?;
-            w.dom.set_property_by_name(
-                id,
-                "InitialSize",
-                Value::Vector3(rook_types::Vector3(size)),
-            )?;
-            w.dom.set_property_by_name(
-                id,
-                "MeshData",
-                Value::BinaryString(piece.mesh.clone().into()),
-            )?;
-            w.dom.set_property_by_name(
-                id,
-                "PhysicalConfigData",
-                Value::BinaryString(piece.collision.clone().into()),
-            )?;
-            w.dom.set_property_by_name(
-                id,
-                "TriangleCount",
-                Value::Int32(i32::try_from(piece.triangles).unwrap_or(i32::MAX)),
-            )?;
-            w.dom
-                .set_property_by_name(id, "RenderFidelity", Value::Enum(options.render))?;
-            w.dom
-                .set_property_by_name(id, "FluidFidelity", Value::Enum(options.fluid))?;
-            ids.push(id);
+            let (class, name) = (kind.class(), kind.name());
+            ids.push(create_solid(
+                &mut w.dom,
+                (class, name),
+                main_cframe,
+                piece,
+                &options,
+            )?);
         }
         Ok(ids)
     })?;
@@ -812,11 +891,7 @@ fn part_surface(dom: &Dom, id: InstanceId, role: &str) -> Result<Surface, Script
         return Surface::primitive(shape, frame, size, role).map_err(ScriptError);
     }
     if dom.is_a(id, "PartOperation") {
-        let bytes = ["MeshData", "MeshData2"].iter().find_map(|name| {
-            let bytes = dom.binary_property(id, name)?;
-            (!bytes.is_empty()).then_some(bytes)
-        });
-        let Some(bytes) = bytes else {
+        let Some(bytes) = local_mesh_data(dom, id) else {
             return Err(ScriptError(format!(
                 "GeometryService:CalculateConstraintsToPreserve does not support {class} geometry without local MeshData on {role} offline yet"
             )));
@@ -1328,6 +1403,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("GeometryService", "UnionAsync") => union_async,
         ("GeometryService", "IntersectAsync") => intersect_async,
         ("GeometryService", "SubtractAsync") => subtract_async,
+        ("GeometryService", "SplitApartAsync") => split_apart_async,
         ("GeometryService", "SweepPartAsync") => sweep_part_async,
         ("GeometryService", "CalculateConstraintsToPreserve") => calculate_constraints_to_preserve,
         _ => return None,

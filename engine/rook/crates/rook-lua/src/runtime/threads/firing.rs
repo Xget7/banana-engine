@@ -2,7 +2,8 @@
 //! journal entry fires.
 
 use super::*;
-use crate::runtime::signal::SignalKind;
+use crate::runtime::scheduler::Queue;
+use crate::runtime::signal::{SignalKind, Step};
 
 /// Fire a signal with already-converted arguments.
 pub(crate) fn fire(lua: &Lua, key: &SignalKey, args: &[LuaValue]) {
@@ -75,9 +76,11 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
         let mut moved = None;
         let mut stopped = Vec::new();
         let mut custom_action = None;
-        let firings = with_world(lua, |w| {
+        let mut lost_input = None;
+        let steps = with_world(lua, |w| {
             let change = w.dom.journal().get(pos)?;
             custom_action = w.custom_events.note_change(&w.dom, change);
+            lost_input = crate::api::methods::input_actions::note_change(w, change);
             w.procedural_models.note_change(&w.dom, change);
             stopped = crate::api::scripts::stopped_by(w, change);
             match change {
@@ -96,10 +99,14 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
                 }
                 _ => {}
             }
-            if w.signals.is_empty() {
+            let starts = crate::api::scripts::started_by(w, change);
+            w.starting.extend(&starts);
+            if starts.is_empty() && w.signals.is_empty() {
                 return None;
             }
-            Some(crate::runtime::signal::expand(change, &w.signals, &w.dom))
+            Some(crate::runtime::signal::expand(
+                change, &starts, &w.signals, &w.dom,
+            ))
         });
         if let Some(id) = moved {
             with_world(lua, |w| crate::api::methods::tools::retire_mice(w, id));
@@ -113,9 +120,17 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
         if let Some(action) = custom_action {
             crate::api::methods::instances::custom_events::apply(lua, action);
         }
-        for firing in firings.into_iter().flatten() {
-            if let Some(args) = firing_args(lua, &firing) {
-                fire(lua, &firing.key, &args);
+        if let Some(pending) = lost_input {
+            crate::api::methods::input_actions::apply(lua, pending);
+        }
+        for step in steps.into_iter().flatten() {
+            match step {
+                Step::Fire(firing) => {
+                    if let Some(args) = firing_args(lua, &firing) {
+                        fire(lua, &firing.key, &args);
+                    }
+                }
+                Step::Start(script) => start_script(lua, script),
             }
         }
         if has_collections {
@@ -159,6 +174,33 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
     let has_collections = with_world(lua, |w| !w.collections.states.is_empty());
     if has_collections && let Err(e) = crate::api::methods::instances::collections::reconcile(lua) {
         with_world(lua, |w| w.push_log(MessageType::Error, e.0));
+    }
+}
+
+/// How deep scripts may start inside one another. One started deeper waits
+/// for the frame's `task` threads, so a script that clones itself without
+/// end takes frames, not the stack.
+const MAX_NESTED_STARTS: u32 = 10;
+
+/// Run a script a change made runnable: inside the assignment that did it
+/// with Immediate signals (measured), and on the deferred queue, behind the
+/// handlers already there, with Deferred ones.
+fn start_script(lua: &Lua, script: InstanceId) {
+    let now = with_world(lua, |w| {
+        if w.signal_behavior == SignalBehavior::Deferred {
+            w.scheduler.defer(Job::Start(script));
+            false
+        } else if w.nested_starts == MAX_NESTED_STARTS {
+            w.scheduler.schedule(Queue::Task, 0.0, Job::Start(script));
+            false
+        } else {
+            w.nested_starts += 1;
+            true
+        }
+    });
+    if now {
+        crate::api::scripts::start_chosen(lua, script);
+        with_world(lua, |w| w.nested_starts -= 1);
     }
 }
 

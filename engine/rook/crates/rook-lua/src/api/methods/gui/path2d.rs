@@ -11,7 +11,7 @@ use rook_types::{UDim, UDim2, Vector2};
 use rustc_hash::FxHashMap;
 
 use super::RawMethod;
-use crate::runtime::ctx::args::{Args, borrow_clone, type_name};
+use crate::runtime::ctx::args::{Args, borrow_clone};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
@@ -72,6 +72,18 @@ fn get_control_points(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcom
     Outcome::ret(lua, table)
 }
 
+fn out_of_bounds(method: &str, index: i32) -> ScriptError {
+    ScriptError(format!(
+        "Path2D:{method}() at index {index} access out of bounds"
+    ))
+}
+
+fn no_segments(method: &str) -> ScriptError {
+    ScriptError(format!(
+        "Path2D:{method}() attempting to query with zero segments"
+    ))
+}
+
 fn index_arg(a: &Args) -> ApiResult<i32> {
     Ok(rook_types::int32(a.number(0)?.round()))
 }
@@ -86,7 +98,7 @@ fn get_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
         Some(points[index as usize - 1])
     });
     let Some(point) = point else {
-        return Err(ScriptError("Control point index out of range".into()));
+        return Err(out_of_bounds("GetControlPoint", index));
     };
     Outcome::ret(lua, point)
 }
@@ -111,19 +123,11 @@ fn set_control_points(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
     };
     let mut points = Vec::new();
     for value in list.sequence_values::<LuaValue>() {
-        let value = value?;
-        let LuaValue::UserData(ud) = value else {
-            return Err(ScriptError(format!(
-                "Unable to cast {} to Path2DControlPoint",
-                type_name(&value)
-            )));
+        let point = match value? {
+            LuaValue::UserData(ud) => borrow_clone::<LPath2DControlPoint>(&ud),
+            _ => None,
         };
-        let Some(point) = borrow_clone::<LPath2DControlPoint>(&ud) else {
-            return Err(ScriptError(
-                "Unable to cast value to Path2DControlPoint".into(),
-            ));
-        };
-        points.push(point);
+        points.push(point.ok_or_else(|| ScriptError("Variant cast failed".into()))?);
     }
     if points.len() > MAX_CONTROL_POINTS {
         warn(
@@ -179,49 +183,33 @@ fn insert_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
 
 fn remove_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = index_arg(a)?;
-    let mut changed = false;
     with_world(lua, |w| {
-        let len = w.paths.get(this).len();
-        if index < 1 || index as usize > len {
-            w.push_log(
-                MessageType::Warning,
-                "Path2D:RemoveControlPoint index out of bounds".into(),
-            );
-            return;
+        if index < 1 || index as usize > w.paths.get(this).len() {
+            return Err(out_of_bounds("RemoveControlPoint", index));
         }
         let points = w.paths.points.get_mut(&this).expect("checked length");
         points.remove(index as usize - 1);
         if points.is_empty() {
             w.paths.points.remove(&this);
         }
-        changed = true;
-    });
-    if changed {
-        control_points_changed(lua, this);
-    }
+        Ok(())
+    })?;
+    control_points_changed(lua, this);
     Outcome::ret(lua, ())
 }
 
 fn update_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let index = index_arg(a)?;
     let point = point_arg(a, 1)?;
-    let mut changed = false;
     with_world(lua, |w| {
-        let len = w.paths.get(this).len();
-        if index < 1 || index as usize > len {
-            w.push_log(
-                MessageType::Warning,
-                "Path2D:UpdateControlPoint index out of range".into(),
-            );
-            return;
+        if index < 1 || index as usize > w.paths.get(this).len() {
+            return Err(out_of_bounds("UpdateControlPoint", index));
         }
         let points = w.paths.points.get_mut(&this).expect("checked length");
         points[index as usize - 1] = point;
-        changed = true;
-    });
-    if changed {
-        control_points_changed(lua, this);
-    }
+        Ok(())
+    })?;
+    control_points_changed(lua, this);
     Outcome::ret(lua, ())
 }
 
@@ -229,6 +217,24 @@ fn update_control_point(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
 /// The path can sit under any GuiObject or collector, even through
 /// Folders; an unparented path resolves scale against 1.
 fn container_size(w: &mut crate::runtime::world::World, path: InstanceId) -> Vec2 {
+    container(w, path).map_or(Vec2::ONE, |(_, size)| size)
+}
+
+fn container_origin(w: &mut crate::runtime::world::World, path: InstanceId) -> Vec2 {
+    let Some((id, _)) = container(w, path) else {
+        return Vec2::ZERO;
+    };
+    let position = (w.dom.vector2_property(id, "AbsolutePosition")).map_or(Vec2::ZERO, |p| p.0);
+    let on_screen = std::iter::successors(Some(id), |&node| w.dom.parent(node))
+        .any(|node| w.dom.is_a(node, "ScreenGui"));
+    if on_screen {
+        position + Vec2::new(0.0, rook_gui::GUI_INSET)
+    } else {
+        position
+    }
+}
+
+fn container(w: &mut crate::runtime::world::World, path: InstanceId) -> Option<(InstanceId, Vec2)> {
     let mut node = w.dom.parent(path);
     while let Some(id) = node {
         if w.dom.get(id).is_none() {
@@ -243,12 +249,12 @@ fn container_size(w: &mut crate::runtime::world::World, path: InstanceId) -> Vec
         if has_size || w.dom.is_a(id, "GuiBase2d") || w.dom.is_a(id, "LayerCollector") {
             w.gui.sync_for(&mut w.dom, id);
             if let Some(size) = w.dom.vector2_property(id, "AbsoluteSize") {
-                return size.0;
+                return Some((id, size.0));
             }
         }
         node = w.dom.parent(id);
     }
-    Vec2::ONE
+    None
 }
 
 fn has_valid_parent(w: &crate::runtime::world::World, path: InstanceId) -> bool {
@@ -302,7 +308,7 @@ fn segments(
     out
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Cubic {
     p0: Vec2,
     p1: Vec2,
@@ -557,14 +563,14 @@ fn parameter_at(t: f32, segment_count: usize) -> (usize, f32) {
 fn position_udim(
     points: &[LPath2DControlPoint],
     closed: bool,
-    t: f32,
+    at: impl FnOnce(usize) -> (usize, f32),
     size: Vec2,
 ) -> Option<UDim2> {
     let segs = segments(points, closed);
     if segs.is_empty() {
         return None;
     }
-    let (index, local) = parameter_at(t, segs.len());
+    let (index, local) = at(segs.len());
     let (a, b) = segs[index];
     Some(udim2_bezier(a, b, local, size))
 }
@@ -637,47 +643,62 @@ fn partial_length(c: Cubic, u: f64) -> f64 {
     integrate(c, 0.0, u, whole, LENGTH_DEPTH)
 }
 
-fn arc_parameter(cubics: &[Cubic], t: f32) -> f32 {
-    if cubics.is_empty() {
-        return 0.0;
+const ARC_STEPS: u32 = 32;
+
+fn arc_steps(c: Cubic, distance: f64) -> Option<f64> {
+    let h = distance / f64::from(ARC_STEPS);
+    let rate = |u: f64| 1.0 / speed(c, u);
+    let mut u = 0.0;
+    for _ in 0..ARC_STEPS {
+        let k1 = rate(u);
+        let k2 = rate(u + h / 2.0 * k1);
+        let k3 = rate(u + h / 2.0 * k2);
+        let k4 = rate(u + h * k3);
+        u += h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0;
     }
+    (u <= 1.0).then_some(u)
+}
+
+fn arc_bisect(c: Cubic, distance: f64) -> f64 {
+    let mut lo = 0.0f64;
+    let mut hi = 1.0f64;
+    for _ in 0..32 {
+        let mid = (lo + hi) * 0.5;
+        let reached = partial_length(c, mid);
+        if (reached - distance).abs() <= 4.0 * f64::from(f32::EPSILON) * distance {
+            return mid;
+        }
+        if reached < distance {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo + hi) * 0.5
+}
+
+fn arc_parameter(cubics: &[Cubic], t: f32) -> (usize, f32) {
     let t = t.clamp(0.0, 1.0);
-    if t <= 0.0 {
-        return 0.0;
-    }
-    if t >= 1.0 {
-        return 1.0;
-    }
     let lengths: Vec<f64> = cubics.iter().map(|&c| gauss_length(c)).collect();
     let total: f64 = lengths.iter().sum();
-    if !total.is_finite() || total <= 0.0 {
-        return t;
+    if t <= 0.0 || !total.is_finite() || total <= 0.0 {
+        return parameter_at(t, cubics.len());
     }
-    let target = f64::from(t) * total;
-    let mut acc = 0.0;
-    for (index, (&c, &length)) in cubics.iter().zip(lengths.iter()).enumerate() {
-        if acc + length >= target || index + 1 == cubics.len() {
-            let local = (target - acc).clamp(0.0, length);
-            let mut lo = 0.0f64;
-            let mut hi = 1.0f64;
-            for _ in 0..32 {
-                let mid = (lo + hi) * 0.5;
-                let distance = partial_length(c, mid);
-                if (distance - local).abs() <= 4.0 * f64::from(f32::EPSILON) * local {
-                    return (index as f32 + mid as f32) / cubics.len() as f32;
-                }
-                if distance < local {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
+    let mut left = f64::from(t) * total;
+    for (index, (&c, &length)) in cubics.iter().zip(&lengths).enumerate() {
+        if left <= length || index + 1 == cubics.len() {
+            let distance = left.min(length);
+            if c == line_cubic(c.p0, c.p3) {
+                return (index, (distance / length) as f32);
             }
-            let u = (lo + hi) * 0.5;
-            return (index as f32 + u as f32) / cubics.len() as f32;
+            let u = arc_steps(c, length)
+                .and_then(|_| arc_steps(c, distance))
+                .unwrap_or_else(|| arc_bisect(c, distance));
+            return (index, u as f32);
         }
-        acc += length;
+        left -= length;
     }
-    t
+    parameter_at(t, cubics.len())
 }
 
 fn get_length(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -700,37 +721,30 @@ fn get_length(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 fn get_bounding_rect(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let closed = closed_property(lua, this);
     let thickness = thickness_property(lua, this);
-    let (points, size) = with_world(lua, |w| {
+    let (points, size, origin) = with_world(lua, |w| {
         let points = w.paths.get(this).to_vec();
         let size = container_size(w, this);
-        (points, size)
+        (points, size, container_origin(w, this))
     });
-    let mut min = Vec2::ZERO;
-    let mut max = Vec2::ZERO;
-    let has_points = !points.is_empty();
     let cubics = pixel_cubics(&points, closed, size);
     if !cubics.is_empty() {
         require_parent(lua, this)?;
     }
-    if has_points {
-        if let Some(first_cubic) = cubics.first() {
-            let (lo, hi) = first_cubic.loose_bounds();
-            min = lo;
-            max = hi;
-            for cubic in cubics.iter().skip(1) {
-                let (lo, hi) = cubic.loose_bounds();
-                min = min.min(lo);
-                max = max.max(hi);
-            }
-        } else {
-            let p = resolve_point(points[0].position, size);
-            min = p;
-            max = p;
-        }
-        let half = thickness * 0.5;
-        min -= Vec2::splat(half);
-        max += Vec2::splat(half);
-    }
+    let bounds = if cubics.is_empty() {
+        points.first().map(|point| {
+            let p = resolve_point(point.position, size);
+            (p, p)
+        })
+    } else {
+        cubics
+            .iter()
+            .map(|cubic| cubic.loose_bounds())
+            .reduce(|(min, max), (lo, hi)| (min.min(lo), max.max(hi)))
+    };
+    let (min, max) = bounds.map_or((Vec2::MIN, Vec2::MAX), |(min, max)| {
+        let around = Vec2::splat(thickness);
+        (origin + min - around, origin + max + around)
+    });
     Outcome::ret(
         lua,
         crate::types::LRect(rbx_types::Rect::new(
@@ -752,10 +766,9 @@ fn get_position_on_curve(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
         let size = container_size(w, this);
         (points, size)
     });
-    let Some(position) = position_udim(&points, closed, t, size) else {
-        return Err(ScriptError(
-            "Path2D must have at least 2 control points".into(),
-        ));
+    let Some(position) = position_udim(&points, closed, |count| parameter_at(t, count), size)
+    else {
+        return Err(no_segments("GetPositionOnCurve"));
     };
     require_parent(lua, this)?;
     Outcome::ret(lua, LUDim2(position))
@@ -771,18 +784,15 @@ fn get_position_on_curve_arc_length(lua: &Lua, this: InstanceId, a: &Args) -> Ap
     });
     let cubics = pixel_cubics(&points, closed, size);
     if cubics.is_empty() {
-        return Err(ScriptError(
-            "Path2D must have at least 2 control points".into(),
-        ));
+        return Err(no_segments("GetPositionOnCurveArcLength"));
     }
     require_parent(lua, this)?;
     let parameter = arc_parameter(&cubics, t);
-    let position = position_udim(&points, closed, parameter, size).expect("cubics nonempty");
+    let position = position_udim(&points, closed, |_| parameter, size).expect("cubics nonempty");
     Outcome::ret(lua, LUDim2(position))
 }
 
-fn tangent_at(cubics: &[Cubic], t: f32) -> Vec2 {
-    let (index, local) = parameter_at(t, cubics.len());
+fn tangent_at(cubics: &[Cubic], (index, local): (usize, f32)) -> Vec2 {
     cubics[index].derivative(local) * cubics.len() as f32
 }
 
@@ -796,12 +806,10 @@ fn get_tangent_on_curve(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     });
     let cubics = pixel_cubics(&points, closed, size);
     if cubics.is_empty() {
-        return Err(ScriptError(
-            "Path2D must have at least 2 control points".into(),
-        ));
+        return Err(no_segments("GetTangentOnCurve"));
     }
     require_parent(lua, this)?;
-    let tangent = tangent_at(&cubics, t.clamp(0.0, 1.0));
+    let tangent = tangent_at(&cubics, parameter_at(t, cubics.len()));
     Outcome::ret(lua, LVector2(Vector2::new(tangent.x, tangent.y)))
 }
 
@@ -815,9 +823,7 @@ fn get_tangent_on_curve_arc_length(lua: &Lua, this: InstanceId, a: &Args) -> Api
     });
     let cubics = pixel_cubics(&points, closed, size);
     if cubics.is_empty() {
-        return Err(ScriptError(
-            "Path2D must have at least 2 control points".into(),
-        ));
+        return Err(no_segments("GetTangentOnCurveArcLength"));
     }
     require_parent(lua, this)?;
     let parameter = arc_parameter(&cubics, t);

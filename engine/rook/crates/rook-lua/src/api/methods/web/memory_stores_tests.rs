@@ -189,7 +189,7 @@ fn hash_map_invalid_inputs_and_limits() {
         check("get_missing", "Argument 1", function() hash:GetAsync() end)
         check("get_empty", "InvalidRequest", function() hash:GetAsync("") end)
         check("get_long", "128", function() hash:GetAsync(string.rep("k", 129)) end)
-        check("get_type", "string expected", function() hash:GetAsync({}) end)
+        check("get_type", "string", function() hash:GetAsync({}) end)
 
         check("set_nil", "Unable to convert value to json", function() hash:SetAsync("k", nil, 30) end)
         check("set_instance", "Unable to convert value to json", function() hash:SetAsync("k", workspace, 30) end)
@@ -204,7 +204,7 @@ fn hash_map_invalid_inputs_and_limits() {
         check("set_exp_missing", "Argument 3", function() hash:SetAsync("k", 1) end)
 
         check("update_missing", "Argument 2", function() hash:UpdateAsync("k", nil, 30) end)
-        check("update_type", "function expected", function() hash:UpdateAsync("k", {}, 30) end)
+        check("update_type", "Function", function() hash:UpdateAsync("k", {}, 30) end)
         check("update_bad_value", "Unable to convert value to json", function()
             hash:UpdateAsync("k", function() return workspace end, 30)
         end)
@@ -230,7 +230,7 @@ fn hash_map_invalid_inputs_and_limits() {
             "get_missing false true",
             "get_empty false true",
             "get_long false true",
-            "get_type false true",
+            "get_type true false",
             "set_nil false true",
             "set_instance false true",
             "set_cycle false true",
@@ -411,7 +411,7 @@ fn queue_invalid_inputs_and_limits() {
         check("add_exp_missing", "Argument 2", function() queue:AddAsync("v") end)
         check("add_priority_nan", "finite", function() queue:AddAsync("v", 30, 0 / 0) end)
         check("add_priority_inf", "finite", function() queue:AddAsync("v", 30, math.huge) end)
-        check("add_priority_type", "number", function() queue:AddAsync("v", 30, "bad") end)
+        check("add_priority_type", "double", function() queue:AddAsync("v", 30, "bad") end)
 
         check("size_type", "bool", function() queue:GetSizeAsync("bad") end)
         check("read_missing", "Argument 1", function() queue:ReadAsync() end)
@@ -421,10 +421,10 @@ fn queue_invalid_inputs_and_limits() {
         check("read_aon_type", "bool", function() queue:ReadAsync(1, "bad", 0) end)
         check("read_wait_neg", "InvalidRequest", function() queue:ReadAsync(1, false, -2) end)
         check("read_wait_inf", "InvalidRequest", function() queue:ReadAsync(1, false, math.huge) end)
-        check("read_wait_type", "number", function() queue:ReadAsync(1, false, "bad") end)
+        check("read_wait_type", "double", function() queue:ReadAsync(1, false, "bad") end)
 
         check("remove_missing", "Argument 1", function() queue:RemoveAsync() end)
-        check("remove_type", "string expected", function() queue:RemoveAsync({}) end)
+        check("remove_type", "string", function() queue:RemoveAsync({}) end)
 
         queue:AddAsync(string.rep("x", 32760), 3888000)
         print(queue:GetSizeAsync(false), queue:GetSizeAsync(true))
@@ -460,7 +460,7 @@ fn queue_invalid_inputs_and_limits() {
             "read_wait_inf false true",
             "read_wait_type false true",
             "remove_missing false true",
-            "remove_type false true",
+            "remove_type true false",
             "1 1",
             "1 32760 true",
             "0",
@@ -688,7 +688,7 @@ fn sorted_map_invalid_inputs_and_limits() {
         check("get_missing_arg", "Argument 1", function() map:GetAsync() end)
         check("get_empty", "InvalidRequest", function() map:GetAsync("") end)
         check("get_long", "128", function() map:GetAsync(string.rep("k", 129)) end)
-        check("get_type", "string expected", function() map:GetAsync({}) end)
+        check("get_type", "string", function() map:GetAsync({}) end)
 
         check("set_nil", "Unable to convert value to json", function() map:SetAsync("k", nil, 30) end)
         check("set_instance", "Unable to convert value to json", function() map:SetAsync("k", workspace, 30) end)
@@ -701,7 +701,7 @@ fn sorted_map_invalid_inputs_and_limits() {
         check("set_sort_long", "128", function() map:SetAsync("k", 1, 30, string.rep("s", 129)) end)
 
         check("update_missing_arg", "Argument 2", function() map:UpdateAsync("existing", nil, 30) end)
-        check("update_type", "function expected", function() map:UpdateAsync("existing", {}, 30) end)
+        check("update_type", "Function", function() map:UpdateAsync("existing", {}, 30) end)
         check("update_bad_value", "Unable to convert value to json", function()
             map:UpdateAsync("existing", function() return workspace end, 30)
         end)
@@ -753,7 +753,7 @@ fn sorted_map_invalid_inputs_and_limits() {
             "get_missing_arg false true",
             "get_empty false true",
             "get_long false true",
-            "get_type false true",
+            "get_type true false",
             "set_nil false true",
             "set_instance false true",
             "set_large false true",

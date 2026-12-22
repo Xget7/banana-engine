@@ -47,6 +47,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("VirtualInput", "SendMousePosition") => send_mouse_position,
         ("VirtualInput", "SendPointerAction") => send_pointer_action,
         ("VirtualInput", "SendTextInput") => send_text_input,
+        ("VirtualInput", "SendTouch") => send_touch,
         ("UserInputService", "GetDeviceAcceleration") => get_device_acceleration,
         ("UserInputService", "GetDeviceGravity") => get_device_gravity,
         ("UserInputService", "GetDeviceRotation") => get_device_rotation,

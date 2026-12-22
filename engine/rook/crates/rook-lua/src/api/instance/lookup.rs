@@ -2,12 +2,16 @@ use super::*;
 
 /// Read and write security of a property, from the member list.
 pub(super) fn property_security(owner: &str, name: &str) -> [Security; 2] {
-    members()
+    let security = members()
         .classes
         .get(owner)
         .and_then(|c| c.property_security.get(name))
         .copied()
-        .unwrap_or([Security::None; 2])
+        .unwrap_or([Security::None; 2]);
+    match (owner, name) {
+        ("Workspace", "AuthorityMode") => [Security::None, security[1]],
+        _ => security,
+    }
 }
 
 /// Who is running code, which decides the members it reaches.
@@ -36,8 +40,11 @@ pub(super) fn allowed(sec: Security, identity: Identity) -> bool {
 /// denied, or is a property it may not use this way (`write`).
 pub(super) fn needs_core(member: Option<Member>, write: bool) -> bool {
     match member {
-        Some(Member::Denied { .. }) => true,
+        Some(Member::Denied { .. } | Member::Locked(_)) => true,
         Some(Member::Property(p)) => !allowed(p.security[usize::from(write)], Identity::Game),
+        Some(Member::Untyped { security, .. }) => {
+            !allowed(security[usize::from(write)], Identity::Game)
+        }
         _ => false,
     }
 }
@@ -55,6 +62,12 @@ pub(crate) struct PropInfo {
     pub(super) write_capability: Option<&'static str>,
 }
 
+impl PropInfo {
+    pub(super) fn read_only(&self) -> bool {
+        self.flags.read_only || self.scriptability == Scriptability::Read
+    }
+}
+
 /// What a key names on a class.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Member {
@@ -65,9 +78,18 @@ pub(crate) enum Member {
         preferred: Option<&'static str>,
     },
     /// An event, by its canonical name.
-    Event(&'static str),
+    Event {
+        name: &'static str,
+        capability: Option<&'static str>,
+    },
     /// A callback (`OnInvoke`): scripts can set it but not read it.
     Callback(&'static str),
+    Locked([Security; 2]),
+    Untyped {
+        security: [Security; 2],
+        value_type: &'static str,
+        read_only: bool,
+    },
     /// A method or event the game identity can't reach.
     Denied {
         verb: &'static str,
@@ -98,21 +120,24 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
             // What only the engine reaches isn't a member at all, so a child
             // of that name is found (conformance case
             // `instance/locked_member_children`).
-            if matches!(
-                security[0],
-                Security::RobloxSecurity | Security::NotAccessibleSecurity
-            ) {
+            if (p.flags.not_scriptable || p.flags.hidden)
+                && matches!(
+                    security[0],
+                    Security::RobloxSecurity | Security::NotAccessibleSecurity
+                )
+            {
                 continue;
             }
             // rbx-dom's database calls the properties only Roblox's own
             // code reaches (`UserGameSettings.MasterVolume`) not
             // scriptable; the API dump's security says who reaches them.
-            let required_capability = property_capability(db.class(class).name, p.name);
-            let write_capability = property_write_capability(db.class(class).name, p.name);
+            let [required_capability, write_capability] =
+                property_capabilities(db.class(p.owner).name, p.name);
             let scriptability = match p.scriptability {
                 Scriptability::None if required_capability.is_some() => Scriptability::ReadWrite,
                 Scriptability::None
-                    if !p.flags.not_scriptable && security != [Security::None; 2] =>
+                    if !p.flags.not_scriptable
+                        && (security != [Security::None; 2] || !p.flags.hidden) =>
                 {
                     if p.flags.read_only {
                         Scriptability::Read
@@ -150,6 +175,23 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
             .filter_map(|c| Some((c.name, members().classes.get(c.name)?)))
     };
     for (owner, m) in chain() {
+        for p in rook_reflection::UNTYPED_PROPERTIES {
+            if p.class == owner {
+                let security = property_security(p.class, p.name);
+                table.insert(
+                    p.name,
+                    if security.into_iter().any(allowed) {
+                        Member::Untyped {
+                            security,
+                            value_type: p.value_type,
+                            read_only: p.read_only,
+                        }
+                    } else {
+                        Member::Locked(security)
+                    },
+                );
+            }
+        }
         for f in &m.functions {
             table
                 .entry(f.name.as_str())
@@ -175,7 +217,10 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
                     .iter()
                     .find(|o| lowercase && o.name != e.name && o.name.eq_ignore_ascii_case(&e.name))
                     .map_or(e.name.as_str(), |o| o.name.as_str());
-                Member::Event(canonical)
+                Member::Event {
+                    name: canonical,
+                    capability: e.capability.map(Capability::name),
+                }
             } else {
                 Member::Denied {
                     verb: "access",
@@ -186,10 +231,14 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
         }
     }
     for (_, m) in chain() {
-        for cb in m.callbacks.iter().filter(|cb| allowed(cb.security)) {
+        for cb in &m.callbacks {
             table
                 .entry(cb.name.as_str())
-                .or_insert(Member::Callback(cb.name.as_str()));
+                .or_insert(if allowed(cb.security) {
+                    Member::Callback(cb.name.as_str())
+                } else {
+                    Member::Locked([cb.security; 2])
+                });
         }
     }
     // Documented after Rook's 0.744 API snapshot (release notes 743) and
@@ -212,23 +261,64 @@ pub(super) fn member_table(class: ClassId, known: bool, identity: Identity) -> M
             preferred: None,
         });
     }
+    if database().class(class).name == "SerializationService" {
+        for name in ["SerializeValue", "DeserializeValue"] {
+            table.entry(name).or_insert(Member::Method {
+                owner: "SerializationService",
+                name,
+                preferred: None,
+            });
+        }
+    }
+    if database().class(class).name == "Humanoid" {
+        table
+            .entry("GetCanCollideOnDeath")
+            .or_insert(Member::Method {
+                owner: "Humanoid",
+                name: "GetCanCollideOnDeath",
+                preferred: None,
+            });
+    }
+    if database().class(class).name == "StarterPlayer" {
+        for name in [
+            "GetLoadCharacterLayeredClothing",
+            "SetLoadCharacterLayeredClothing",
+        ] {
+            table.entry(name).or_insert(Member::Method {
+                owner: "StarterPlayer",
+                name,
+                preferred: None,
+            });
+        }
+    }
     table
 }
 
-fn property_capability(class: &str, property: &str) -> Option<&'static str> {
-    match (class, property) {
-        ("StarterGui", "VirtualCursorMode") => Some("PluginOrOpenCloud"),
-        _ => None,
+pub(super) fn method_capability(owner: &str, name: &str) -> Option<&'static str> {
+    match (owner, name) {
+        (
+            "StarterPlayer",
+            "GetLoadCharacterLayeredClothing" | "SetLoadCharacterLayeredClothing",
+        ) => Some(Capability::PluginOrOpenCloud),
+        _ => {
+            members()
+                .classes
+                .get(owner)?
+                .functions
+                .iter()
+                .find(|f| f.name == name)?
+                .capability
+        }
     }
+    .map(Capability::name)
 }
 
-fn property_write_capability(class: &str, property: &str) -> Option<&'static str> {
-    match (class, property) {
-        ("MeshPart", "RenderFidelity" | "CollisionFidelity" | "FluidFidelity") => {
-            Some("PluginOrOpenCloud")
-        }
-        _ => None,
-    }
+fn property_capabilities(owner: &str, name: &str) -> [Option<&'static str>; 2] {
+    members()
+        .classes
+        .get(owner)
+        .and_then(|c| c.property_capabilities.get(name))
+        .map_or([None; 2], |pair| pair.map(|c| c.map(Capability::name)))
 }
 
 /// The capitalized property a deprecated lowercase spelling stands for
@@ -304,7 +394,7 @@ pub(super) fn find_member_in(
 
 /// Runtime-only property values set by engine Luau code (for example
 /// `Tween.TweenInfo`, whose type isn't a stored value type).
-pub(crate) fn runtime_properties(lua: &Lua) -> mlua::Result<mlua::Table> {
+fn runtime_properties(lua: &Lua) -> mlua::Result<mlua::Table> {
     let c = ctx(lua);
     if let Some(t) = &*c.runtime_props.borrow() {
         return Ok(t.clone());
@@ -312,6 +402,25 @@ pub(crate) fn runtime_properties(lua: &Lua) -> mlua::Result<mlua::Table> {
     let t = lua.create_table()?;
     *c.runtime_props.borrow_mut() = Some(t.clone());
     Ok(t)
+}
+
+pub(crate) fn set_runtime_property(
+    lua: &Lua,
+    id: InstanceId,
+    name: &str,
+    value: LuaValue,
+) -> mlua::Result<()> {
+    let all = runtime_properties(lua)?;
+    ctx(lua).runtime_prop_ids.borrow_mut().insert(id);
+    let own = match all.raw_get::<Option<mlua::Table>>(key_of(id))? {
+        Some(own) => own,
+        None => {
+            let own = lua.create_table()?;
+            all.raw_set(key_of(id), own.clone())?;
+            own
+        }
+    };
+    own.raw_set(name, value)
 }
 
 pub(super) fn runtime_property(
@@ -354,6 +463,11 @@ pub(crate) fn get_member(
     if key == "ServerRegion" && with_world(lua, |w| w.dom.is_a(id, "DataModel")) {
         return Ok((LuaValue::String(lua.create_string("")?), false, None));
     }
+    if key == "User"
+        && let Some(user) = with_world(lua, |w| crate::types::user::LUser::of_player(w, id))
+    {
+        return Ok((mlua::IntoLua::into_lua(user, lua)?, false, None));
+    }
     let mut found = find_member_in(&c, id, key, Identity::Game);
     // Members CoreScripts reach aren't cached for the class (as a method
     // or a fast read), or game scripts would reach them too.
@@ -395,13 +509,42 @@ pub(crate) fn get_member(
         }) => Ok(LuaValue::Function(method_function(
             lua, owner, name, preferred,
         )?)),
-        Some(Member::Event(name)) => Ok(mlua::IntoLua::into_lua(
+        Some(Member::Event {
+            capability: Some(capability),
+            ..
+        }) if !crate::api::methods::script_context::may_use_capability(lua) => Err(ScriptError(
+            format!("The current thread cannot access '{key}' (lacking capability {capability})"),
+        )),
+        Some(Member::Event { name, .. }) => Ok(mlua::IntoLua::into_lua(
             LSignal {
                 instance: id,
                 kind: SignalKind::Event(name),
             },
             lua,
         )?),
+        Some(
+            Member::Locked([security, _])
+            | Member::Untyped {
+                security: [security, _],
+                ..
+            },
+        ) if !allowed(security, identity) => Err(ScriptError(format!(
+            "The current thread cannot read '{key}' (lacking capability {})",
+            security.capability()
+        ))),
+        Some(Member::Locked(_) | Member::Untyped { .. }) => {
+            let class = with_world(lua, |w| {
+                let class = w.dom.class_name(id).to_owned();
+                w.count_unimplemented(format!("{class}.{key}"));
+                class
+            });
+            if identity == Identity::Core {
+                return Ok((LuaValue::Nil, false, None));
+            }
+            Err(ScriptError(format!(
+                "{class}.{key} is not implemented in Rook yet"
+            )))
+        }
         Some(Member::Denied { verb, security }) => Err(ScriptError(format!(
             "The current thread cannot {verb} '{key}' (lacking capability {})",
             security.capability()
@@ -519,10 +662,9 @@ fn capitalized_member(lua: &Lua, id: InstanceId, key: &str) -> Option<String> {
     let mut chars = key.chars();
     let first = chars.next().filter(char::is_ascii_lowercase)?;
     let capitalized = first.to_ascii_uppercase().to_string() + chars.as_str();
-    find_member(lua, id, &capitalized, false)
-        .0
-        .is_some()
-        .then_some(capitalized)
+    let known = find_member(lua, id, &capitalized, false).0.is_some()
+        || (capitalized == "User" && with_world(lua, |w| w.dom.is_a(id, "Player")));
+    known.then_some(capitalized)
 }
 
 /// Properties saying where a part is: reading one brings it to where its

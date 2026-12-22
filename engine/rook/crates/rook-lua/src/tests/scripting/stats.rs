@@ -148,7 +148,7 @@ fn stats_harmony_arguments_are_checked() {
         "#,
         &[
             "missing target false Argument 1 missing or nil",
-            "table target false invalid argument #1 to 'SetHarmonyMemoryTarget' (number expected, got table)",
+            "table target false Unable to cast Array to int",
             "zero target false targetMB must be a positive whole number of megabytes",
             "negative target false targetMB must be a positive whole number of megabytes",
             "missing tag false Argument 1 missing or nil",

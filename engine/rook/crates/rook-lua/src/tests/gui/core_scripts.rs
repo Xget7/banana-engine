@@ -146,3 +146,49 @@ fn mem_storage_keeps_items_and_calls_bindings() {
         ]
     );
 }
+
+#[test]
+fn layout_node_tree_is_for_core_scripts() {
+    let source = r#"
+        local screen = Instance.new("ScreenGui")
+        screen.Name = "ServerGui"
+        screen.Parent = game:GetService("StarterGui")
+        local frame = Instance.new("Frame")
+        frame.Name = "Panel"
+        frame.Size = UDim2.fromOffset(100, 50)
+        frame.Parent = screen
+        local ok, tree = pcall(function() return screen:GetLayoutNodeTree() end)
+        if not ok then
+            print(tree)
+            return
+        end
+        local child = tree.Children[1]
+        print(tree.Instance == screen, tree.ClassName, tree.Name, #tree.Children,
+            child.Instance == frame, child.Name, child.AbsoluteSize, child.Visible)
+    "#;
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    for core in [true, false] {
+        let script = rt.world_mut().dom.create_by_name("Script").unwrap();
+        let code = mlua::chunk::Compiler::new().compile(source).unwrap();
+        rt.world_mut().bytecode.insert(
+            script,
+            Compiled {
+                code: code.into(),
+                core,
+            },
+        );
+        assert!(rt.run_script(script));
+    }
+    let printed: Vec<String> = rt
+        .take_log()
+        .into_iter()
+        .map(|entry| entry.message)
+        .collect();
+    assert_eq!(
+        printed,
+        [
+            "true ScreenGui ServerGui 1 true Panel 100, 50 true",
+            "Internal Permission is required for this feature."
+        ]
+    );
+}

@@ -2,6 +2,9 @@
 //! frame loop to feed through the same input pipeline as hardware events
 //! (`rook-engine`'s `DataModel::drain_virtual_input`).
 
+use rook_dom::InstanceId;
+use rook_types::UserInputState;
+
 /// One simulated input event, in window pixels.
 #[derive(Debug, Clone, PartialEq)]
 pub enum VirtualInputEvent {
@@ -30,5 +33,11 @@ pub enum VirtualInputEvent {
         wheel: f32,
         pan: (f32, f32),
         pinch: f32,
+    },
+    Touch {
+        finger: (InstanceId, i64),
+        state: UserInputState,
+        x: f32,
+        y: f32,
     },
 }

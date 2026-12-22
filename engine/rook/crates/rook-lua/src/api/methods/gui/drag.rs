@@ -95,9 +95,14 @@ fn add_constraint_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
 }
 
 fn set_drag_style_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let function = a.function(0)?;
-    with_world(lua, |w| {
-        w.drag_detectors.style_fns.insert(this, function);
+    let function = a.nullable_function(0)?;
+    with_world(lua, |w| match function {
+        Some(function) => {
+            w.drag_detectors.style_fns.insert(this, function);
+        }
+        None => {
+            w.drag_detectors.style_fns.remove(&this);
+        }
     });
     Outcome::ret(lua, ())
 }

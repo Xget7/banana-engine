@@ -119,7 +119,7 @@ fn run_service_binding_argument_and_actor_errors() {
         0,
         &[
             "missing fn false Argument 1 missing or nil",
-            "bad fn false invalid argument #1 to 'BindToAnimation' (function expected, got string)",
+            "bad fn false Unable to cast string to Function",
             "bad frequency false Unable to cast Material to StepFrequency",
             "bad priority false Unable to cast string to int",
             "parallel serial script false BindToSimulationParallel can only be called from a script that is a descendant of an Actor",
@@ -249,4 +249,28 @@ fn prediction_members_on_a_client() {
             "auto Enum.PredictionStatus.None",
         ]
     );
+}
+
+#[test]
+fn render_stepped_refuses_a_server_connection() {
+    let source = r#"
+        local rs = game:GetService("RunService")
+        print(pcall(function() return rs.RenderStepped:Connect(function() end) end))
+        print(typeof(rs.RenderStepped))
+    "#;
+    let on = |is_client: bool| {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = is_client;
+        rt.run_source("Workspace.Script", source, None).unwrap();
+        finish(&rt, 0)
+    };
+    assert_eq!(
+        on(false),
+        [
+            "false RenderStepped event can only be used from local scripts",
+            "RBXScriptSignal",
+        ]
+    );
+    let client = on(true);
+    assert!(client[0].starts_with("true "), "{client:?}");
 }

@@ -280,7 +280,8 @@ mod tests {
             print("set_long_value", ok2, err2)
             print("set_max_value", service:SetServerAttribute("k", string.rep("v", 50)))
             check("init_wrong", function() service:InitializeServerAttributesForStudio("x") end)
-            local ok3, err3 = service:InitializeServerAttributesForStudio({ [1] = true })
+            check("init_array", function() service:InitializeServerAttributesForStudio({ [1] = true }) end)
+            local ok3, err3 = service:InitializeServerAttributesForStudio({ [true] = true })
             print("init_bad_key", ok3, err3)
             local ok4, err4 = service:InitializeServerAttributesForStudio({ Level = function() end })
             print("init_bad_value", ok4, err4)
@@ -291,7 +292,7 @@ mod tests {
             "#,
             &[
                 "get_missing false Argument 1 missing or nil",
-                "get_wrong false invalid argument #1 to 'GetServerAttribute' (string expected, got table)",
+                "get_wrong true nil",
                 "set_missing_name false Argument 1 missing or nil",
                 "set_missing_value false Argument 2 missing or nil",
                 "set_unsupported_result false function is not a supported attribute type",
@@ -305,6 +306,7 @@ mod tests {
                 "set_long_value false Server attribute value is limited to 50 characters.",
                 "set_max_value true",
                 "init_wrong false Unable to cast string to Dictionary",
+                "init_array false Unable to cast Array to Dictionary",
                 "init_bad_key false Server attribute names must be strings.",
                 "init_bad_value false function is not a supported attribute type",
                 "init_outside_studio false InitializeServerAttributesForStudio is only available in Studio.",

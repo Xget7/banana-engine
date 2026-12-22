@@ -2,32 +2,38 @@
 -- and the legacy GuiObject:TweenPosition/TweenSize/TweenSizeAndPosition.
 --
 -- Behavior follows creator-docs (TweenService, TweenInfo, EasingStyle,
--- EasingDirection). Easing curves are the standard formulas; their exact
--- constants are Inference until checked against TweenService:GetValue in
--- Studio. Tweens advance on Heartbeat (Inference).
+-- EasingDirection). Easing curves match TweenService:GetValue in Studio.
+-- A server's tweens advance after Heartbeat and the threads `task.wait`
+-- resumes, a client's after PreRender (measured).
 --
--- Every playing tween is stepped from one Heartbeat connection, the newest
--- first (the order a connection each ran them in), and a tween keeps its
--- TweenInfo's values as plain fields: a place plays hundreds at once (a
--- texture scrolling on every water part), and a connection each, read back
--- from the TweenInfo each step, cost more than the stepping.
+-- The engine steps every playing tween in one call a frame, the newest
+-- first, and a tween keeps its TweenInfo's values as plain fields: a place
+-- plays hundreds at once (a texture scrolling on every water part), and
+-- reading them back from the TweenInfo each step cost more than the stepping.
 
 local std = ...
 local set_internal, fire, new_instance = std.set_internal, std.fire, std.new_instance
 local error, typeof, type, pairs, next, setmetatable, math = std.error, std.typeof, std.type, std.pairs, std.next, std.setmetatable, std.math
 local pcall = pcall
-local heartbeat = std.heartbeat
+local describe_property = std.describe_property
 
 local PI = math.pi
 local sin, cos, sqrt = math.sin, math.cos, math.sqrt
+
+local scratch = buffer.create(4)
+local function single(value)
+	buffer.writef32(scratch, 0, value)
+	return buffer.readf32(scratch, 0)
+end
 
 -- Easing "In" curves by Enum.EasingStyle value.
 local IN = {
 	[0] = function(t) return t end, -- Linear
 	[1] = function(t) return 1 - cos(t * PI / 2) end, -- Sine
 	[2] = function(t) -- Back
-		local s = 1.70158
-		return t * t * ((s + 1) * t - s)
+		if t == 0 then return 0 end
+		local s = single(1.70158)
+		return single(t * t) * single(single(single(s + 1) * t) - s)
 	end,
 	[3] = function(t) return t * t end, -- Quad
 	[4] = function(t) return t ^ 4 end, -- Quart
@@ -51,11 +57,11 @@ local IN = {
 	end,
 	[7] = function(t) -- Elastic
 		if t == 0 or t == 1 then return t end
-		return -(2 ^ (10 * (t - 1))) * sin((t - 1.075) * (2 * PI) / 0.3)
+		return (2 ^ (10 * (t - 1))) * sin(6.5 * PI * t)
 	end,
 	[8] = function(t) -- Exponential
 		if t == 0 then return 0 end
-		return 2 ^ (10 * (t - 1))
+		return 2 ^ single(10 * (t - 1))
 	end,
 	[9] = function(t) return 1 - sqrt(1 - t * t) end, -- Circular
 	[10] = function(t) return t * t * t end, -- Cubic
@@ -63,23 +69,22 @@ local IN = {
 
 local function ease(style, direction, t)
 	local f = IN[style] or IN[0]
+	t = single(t)
 	if direction == 0 then
-		return f(t)
+		return single(f(t))
 	elseif direction == 1 then
-		return 1 - f(1 - t)
+		return single(1 - single(f(single(1 - t))))
 	end
 	if t < 0.5 then
-		return f(t * 2) / 2
+		return single(f(t * 2)) / 2
 	end
-	return 1 - f(2 - t * 2) / 2
+	return single(1 - single(f(single(2 - t * 2))) / 2)
 end
 
 local function lerp(a, b, t)
 	local kind = typeof(a)
 	if kind == "number" then
 		return a + (b - a) * t
-	elseif kind == "boolean" then
-		return if t >= 1 then b else a
 	elseif kind == "UDim" then
 		return UDim.new(a.Scale + (b.Scale - a.Scale) * t, math.round(a.Offset + (b.Offset - a.Offset) * t))
 	elseif kind == "Rect" then
@@ -93,7 +98,59 @@ end
 local TWEENABLE = {
 	number = true, boolean = true, Vector3 = true, Vector2 = true, CFrame = true,
 	Color3 = true, UDim = true, UDim2 = true, Rect = true, NumberRange = true,
+	EnumItem = true,
 }
+
+local function kindOf(value)
+	local kind = typeof(value)
+	return if kind == "EnumItem" then tostring(value.EnumType) else kind
+end
+
+local function castName(value)
+	local kind = typeof(value)
+	if kind == "number" then
+		return "double"
+	elseif kind == "boolean" then
+		return "bool"
+	elseif kind == "function" then
+		return "Function"
+	elseif kind == "thread" then
+		return "null"
+	elseif kind == "CFrame" then
+		return "CoordinateFrame"
+	elseif kind == "table" then
+		return if value[1] == nil and next(value) ~= nil then "Dictionary" else "Array"
+	end
+	return kindOf(value)
+end
+
+local function castError(position, value, target)
+	if value == nil then
+		error(("Argument %d missing or nil"):format(position), 0)
+	end
+	error(("Unable to cast %s to %s"):format(castName(value), target), 0)
+end
+
+local function castFloat(position, value)
+	return tonumber(value) or castError(position, value, "float")
+end
+
+local function castEnum(position, value, enum)
+	local kind = typeof(value)
+	local item
+	if kind == "EnumItem" then
+		item = if value.EnumType == enum then value else nil
+	elseif kind == "string" then
+		item = enum:FromName(value)
+	elseif kind == "number" and value >= 0 and value % 1 == 0 then
+		item = enum:FromValue(value)
+	end
+	return item or castError(position, value, tostring(enum))
+end
+
+local function read(instance, name)
+	return instance[name]
+end
 
 local states = setmetatable({}, { __mode = "k" })
 -- target -> property -> state, so a newer tween on a property cancels the older one.
@@ -102,11 +159,13 @@ local owners = setmetatable({}, { __mode = "k" })
 local PlaybackState = Enum.PlaybackState
 local DELAYED = PlaybackState.Delayed
 
+local superseded = {}
+
 -- A tween's state: what it changes, and its TweenInfo's values (a
 -- TweenInfo never changes once made).
-local function newState(target, info, goals)
+local function newState(target, info, goals, whole)
 	return {
-		target = target, goals = goals, state = PlaybackState.Begin,
+		target = target, goals = goals, whole = whole, state = PlaybackState.Begin,
 		time = info.Time, delay = info.DelayTime,
 		style = info.EasingStyle.Value, direction = info.EasingDirection.Value,
 		reverses = info.Reverses, repeatCount = info.RepeatCount,
@@ -125,21 +184,37 @@ end
 -- since the last step closed the gaps. `s.slot` is where `s` is.
 local playing = {}
 local gaps = 0
--- The Heartbeat connection that steps them, held while any plays.
-local stepper
 
-local function stop(s)
+local function leave(s)
 	if s.slot then
 		playing[s.slot] = false
 		s.slot = nil
 		gaps += 1
 	end
-	for name in s.goals do
-		local byProp = owners[s.target]
-		if byProp and byProp[name] == s then
-			byProp[name] = nil
+end
+
+local function release(s)
+	if s.target == nil then return end
+	local byProp = owners[s.target]
+	if byProp then
+		for name in s.goals do
+			if byProp[name] == s then
+				byProp[name] = nil
+			end
 		end
 	end
+end
+
+local function stop(s)
+	leave(s)
+	release(s)
+end
+
+local function supersede(s)
+	if s.pendingCancel then return end
+	s.pendingCancel = true
+	stop(s)
+	superseded[#superseded + 1] = s
 end
 
 local function finish(s, state)
@@ -153,32 +228,56 @@ local function finish(s, state)
 	end
 end
 
+local function progress(elapsed, time)
+	return if time > 0 then single(math.min(elapsed / time, 1)) else 1
+end
+
+local function readStarts(s)
+	local starts = {}
+	for name in s.goals do
+		starts[name] = s.target[name]
+	end
+	s.starts = starts
+end
+
 local function step(s, dt)
 	s.elapsed += dt
 	if s.delayed then
-		if s.elapsed < s.delay then
-			return
+		if s.elapsed >= s.delay then
+			s.elapsed = 0
+			if not s.starts then
+				readStarts(s)
+			end
+			setState(s, PlaybackState.Playing)
 		end
-		s.elapsed -= s.delay
-		setState(s, PlaybackState.Playing)
+		return
 	end
 	local time = s.time
-	local raw = if time > 0 then math.min(s.elapsed / time, 1) else 1
+	local raw = progress(s.elapsed, time)
+	if raw == 1 and s.reverses and not s.reversing then
+		s.reversing = true
+		s.elapsed = if time > 0 then math.max(s.elapsed - time, 0) else 0
+		raw = progress(s.elapsed, time)
+	end
 	local alpha = if s.reversing then 1 - raw else raw
 	local eased = ease(s.style, s.direction, alpha)
 	local target, starts = s.target, s.starts
+	local whole = s.whole
 	for name, goal in s.goals do
-		target[name] = lerp(starts[name], goal, eased)
+		local start = starts[name]
+		local kind = typeof(start)
+		if kind == "boolean" or kind == "EnumItem" then
+			target[name] = if alpha == 1 then goal else start
+		else
+			local value = lerp(start, goal, eased)
+			target[name] = if whole and whole[name] then math.round(value) else value
+		end
 	end
 	if raw < 1 then
 		return
 	end
-	-- One pass finished: reverse, repeat, or complete.
+	-- Every pass finished: repeat or complete.
 	s.elapsed = 0
-	if s.reverses and not s.reversing then
-		s.reversing = true
-		return
-	end
 	s.reversing = false
 	if s.repeatCount < 0 or s.repeats < s.repeatCount then
 		s.repeats += 1
@@ -190,12 +289,24 @@ local function step(s, dt)
 	finish(s, PlaybackState.Completed)
 end
 
--- Step every tween that was playing when the Heartbeat fired, the newest
--- first: one that starts during the step waits for the next, and one that
+-- Step every tween that is playing once the frame's threads have run, the
+-- newest first: one that starts during the step waits for the next, and one that
 -- stops is passed over. A tween whose step fails (a property that refuses
 -- the value) says so and keeps playing, without holding up the others.
-local function stepAll(dt)
-	for i = #playing, 1, -1 do
+local function stepAll()
+	local dt = std.frame_delta()
+	local count = #playing
+	if #superseded > 0 then
+		local cancels = superseded
+		superseded = {}
+		for _, s in cancels do
+			if s.pendingCancel then
+				s.pendingCancel = false
+				finish(s, PlaybackState.Cancelled)
+			end
+		end
+	end
+	for i = count, 1, -1 do
 		local s = playing[i]
 		if s then
 			local ok, problem = pcall(step, s, dt)
@@ -219,21 +330,17 @@ local function stepAll(dt)
 		end
 		gaps = 0
 	end
-	if #playing == 0 and stepper then
-		stepper:Disconnect()
-		stepper = nil
-	end
 end
 
 local function play(s)
+	if s.pendingCancel then return end
 	if s.state == PlaybackState.Playing or s.state == PlaybackState.Delayed then
 		return
 	end
 	if s.state ~= PlaybackState.Paused then
-		-- Start values are read when the tween starts playing.
-		s.starts = {}
-		for name in s.goals do
-			s.starts[name] = s.target[name]
+		s.starts = nil
+		if not (s.delay > 0) then
+			readStarts(s)
 		end
 		s.elapsed, s.repeats, s.reversing = 0, 0, false
 	end
@@ -244,7 +351,7 @@ local function play(s)
 		for name in s.goals do
 			local other = byProp[name]
 			if other and other ~= s then
-				finish(other, PlaybackState.Cancelled)
+				supersede(other)
 			end
 			byProp[name] = s
 		end
@@ -254,12 +361,16 @@ local function play(s)
 		else PlaybackState.Playing)
 	s.slot = #playing + 1
 	playing[s.slot] = s
-	if not stepper then
-		stepper = heartbeat:Connect(stepAll)
-	end
 end
 
 local tween = {}
+
+function tween.step()
+	local ok, problem = pcall(stepAll)
+	if not ok then
+		task.spawn(error, problem, 0)
+	end
+end
 
 -- `count` is how many arguments the script passed: a nil instance is the
 -- null object, whose tween plays and finishes with nothing to change, and
@@ -272,27 +383,58 @@ function tween.create(count, instance, info, goals)
 		error("Unable to cast value to Object", 0)
 	end
 	if typeof(info) ~= "TweenInfo" then
-		error("Argument 2 missing or nil", 0)
+		castError(2, info, "TweenInfo")
 	end
 	if type(goals) ~= "table" then
-		error("Argument 3 missing or nil", 0)
+		castError(3, goals, "Dictionary")
 	end
 	if instance == nil and next(goals) ~= nil then
 		error("TweenService:Create failed because Instance is null", 0)
 	end
-	local copy = {}
+	if goals[1] ~= nil then
+		error("Unable to cast Array to Dictionary", 0)
+	end
+	local copy, whole = {}, {}
 	for name, goal in pairs(goals) do
-		local current = instance[name]
-		if not TWEENABLE[typeof(goal)] or typeof(current) ~= typeof(goal) then
+		local found, current = pcall(read, instance, name)
+		if not found and not string.find(tostring(current), "is not a valid member of", 1, true) then
+			error(current, 0)
+		end
+		local class = instance.ClassName
+		local kind, readOnly
+		if found then
+			kind, readOnly = describe_property(instance, name)
+		end
+		if not kind then
+			error(("TweenService:Create no property named '%s' for object '%s'"):format(tostring(name), class), 0)
+		end
+		if readOnly then
+			error(("TweenService:Create property named '%s' on object '%s' is read only"):format(name, class), 0)
+		end
+		if typeof(current) == "EnumItem" then
+			local enum = current.EnumType
+			if enum == Enum.Material or enum == Enum.PartType then
+				local given = if typeof(goal) == "EnumItem" then "token" else castName(goal)
+				error(("TweenService:Create property named '%s' cannot be tweened due to type mismatch (property is a 'int', but given type is '%s')"):format(name, given), 0)
+			elseif enum == Enum.SizeConstraint or enum == Enum.TextXAlignment then
+				error(("TweenService:Create property named '%s' on object '%s' is not a data type that can be tweened"):format(name, class), 0)
+			end
+		elseif not TWEENABLE[typeof(current)] then
+			error(("TweenService:Create property named '%s' on object '%s' is not a data type that can be tweened"):format(name, class), 0)
+		end
+		if not TWEENABLE[typeof(goal)] or kindOf(current) ~= kindOf(goal) then
 			error(("TweenService:Create property named '%s' cannot be tweened due to type mismatch (property is a '%s', but given type is '%s')"):format(
-				tostring(name), typeof(current), typeof(goal)), 0)
+				name, if typeof(current) == "number" then kind else castName(current), castName(goal)), 0)
+		end
+		if typeof(current) == "number" then
+			whole[name] = kind == "int" or kind == "int64" or nil
 		end
 		copy[name] = goal
 	end
 	local t = new_instance("Tween")
 	set_internal(t, "Instance", instance)
 	set_internal(t, "TweenInfo", info)
-	local s = newState(instance, info, copy)
+	local s = newState(instance, info, copy, whole)
 	s.tween = t
 	states[t] = s
 	return t
@@ -308,29 +450,34 @@ end
 function tween.pause(t)
 	local s = states[t]
 	if s and s.state == PlaybackState.Playing then
-		stop(s)
+		leave(s)
 		setState(s, PlaybackState.Paused)
 	end
 end
 
 function tween.cancel(t)
 	local s = states[t]
-	if s and s.state ~= PlaybackState.Completed and s.state ~= PlaybackState.Cancelled then
-		finish(s, PlaybackState.Cancelled)
-		s.elapsed = 0
+	if not s then return end
+	local state = s.state
+	if state == PlaybackState.Begin or state == PlaybackState.Cancelled then
+		return
 	end
+	s.pendingCancel = false
+	finish(s, PlaybackState.Cancelled)
+	s.elapsed = 0
 end
 
 -- The eased share of the way by Enum values (UIPageLayout's turns).
 tween.ease = ease
 
 function tween.getValue(alpha, style, direction)
-	-- Creator Hub: GetValue raises an error for EasingStyle.Bezier and
-	-- EasingStyle.Spring. The exact Studio wording is not documented.
+	local amount = castFloat(1, alpha)
+	style = castEnum(2, style, Enum.EasingStyle)
+	direction = castEnum(3, direction, Enum.EasingDirection)
 	if not IN[style.Value] then
-		error("TweenService:GetValue does not support " .. style.Name, 0)
+		error("TweenService:GetValue does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier", 0)
 	end
-	return ease(style.Value, direction.Value, math.clamp(alpha, 0, 1))
+	return ease(style.Value, direction.Value, math.clamp(amount, 0, 1))
 end
 
 local function limit(value, bound)
@@ -372,19 +519,32 @@ local function rotationFrame(v)
 	return CFrame.fromAxisAngle(v / angle, angle)
 end
 
+local STILL = {
+	number = 0, Vector2 = Vector2.zero, Vector3 = Vector3.zero,
+	CFrame = CFrame.new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+}
+
 function tween.smoothDamp(current, target, velocity, duration, speed, dt)
+	if current == nil then castError(1) end
+	if target == nil then castError(2) end
+	if velocity == nil then castError(3) end
+	if duration == nil then castError(4) end
 	local kind = typeof(current)
-	if (kind ~= "number" and kind ~= "Vector2" and kind ~= "Vector3" and kind ~= "CFrame")
-		or typeof(target) ~= kind or typeof(velocity) ~= kind then
-		error("SmoothDamp expects three matching numbers, vectors or CFrames", 2)
+	local still = STILL[kind]
+	if not still then
+		error(("Unsupported type (%s) for argument #1 in TweenService.SmoothDamp. SmoothDamp supports number, Vector2, Vector3, and CFrame."):format(kind), 0)
 	end
-	if dt == nil then dt = std.frame_delta() end
-	if speed == nil then speed = math.huge end
-	if type(dt) ~= "number" or not (math.abs(dt) < math.huge)
-		or type(duration) ~= "number" or not (duration >= 0 and duration < math.huge)
-		or type(speed) ~= "number" or not (speed >= 0) then
-		error("Invalid SmoothDamp timing or speed", 2)
+	if kind == "number" then
+		target = castFloat(2, target)
+	elseif typeof(target) ~= kind then
+		castError(2, target, kind)
 	end
+	if typeof(velocity) ~= kind then velocity = still end
+	duration = castFloat(4, duration)
+	speed = if speed == nil then math.huge else castFloat(5, speed)
+	dt = if dt == nil then std.frame_delta() else castFloat(6, dt)
+	if duration < 0 then duration = 0 end
+	if speed < 0 then speed = math.huge end
 	if dt <= 0 and duration ~= 0 then return current, velocity end
 	if kind == "CFrame" then
 		local change, linear = spring(target.Position - current.Position, velocity.Position, duration, speed, dt)
@@ -398,34 +558,47 @@ function tween.smoothDamp(current, target, velocity, duration, speed, dt)
 		return rotation + (current.Position + change), rate
 	end
 	local change, rate = spring(target - current, velocity, duration, speed, dt)
+	if kind == "number" then
+		return single(current + change), single(rate)
+	end
 	return current + change, rate
 end
 
 -- Legacy GUI tweens. Returns whether the tween started; callback gets
 -- Enum.TweenStatus (creator-docs GuiObject:TweenPosition).
-local guiTweens = setmetatable({}, { __mode = "k" })
+function tween.udim2(position, value)
+	if typeof(value) ~= "UDim2" then castError(position, value, "UDim2") end
+	return value
+end
 
 function tween.gui(object, goals, direction, style, time, override, callback)
-	local running = guiTweens[object]
-	if running and running.state == PlaybackState.Playing then
-		if not override then
-			return false
-		end
-		finish(running, PlaybackState.Cancelled)
+	if not object:IsDescendantOf(std.game) then
+		error("Can only tween objects in the workspace", 0)
 	end
-	local info = TweenInfo.new(time or 1, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out)
-	local s = newState(object, info, goals)
-	s.done = function(state)
-		if guiTweens[object] == s then
-			guiTweens[object] = nil
+	style = castEnum(3, style or Enum.EasingStyle.Quad, Enum.EasingStyle)
+	direction = castEnum(2, direction or Enum.EasingDirection.Out, Enum.EasingDirection)
+	if not IN[style.Value] then
+		local method = if not goals.Size then "TweenPosition" elseif not goals.Position then "TweenSize" else "TweenSizeAndPosition"
+		error(("GuiObject:%s does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier"):format(method), 0)
+	end
+	local byProp = owners[object]
+	if byProp and not override then
+		for name in goals do
+			local running = byProp[name]
+			if running and running.legacy and running.state == PlaybackState.Playing then
+				return false
+			end
 		end
+	end
+	local s = newState(object, TweenInfo.new(time or 1, style, direction), goals)
+	s.legacy = true
+	s.done = function(state)
 		if callback then
 			task.spawn(callback, if state == PlaybackState.Completed
 				then Enum.TweenStatus.Completed
 				else Enum.TweenStatus.Canceled)
 		end
 	end
-	guiTweens[object] = s
 	play(s)
 	return true
 end

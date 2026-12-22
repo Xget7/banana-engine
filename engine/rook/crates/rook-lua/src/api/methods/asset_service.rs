@@ -12,6 +12,7 @@ use rook_dom::{
 use rook_reflection::database;
 use rook_types::{Content, Value};
 
+use super::physics::mesh_part;
 use super::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::{Args, borrow_clone, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
@@ -411,19 +412,12 @@ fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
         "FluidFidelity",
         "Automatic",
     )?;
-    let mesh_content = content.0;
-    let id = mutate(lua, |w| {
-        let id = w.dom.create_by_name("MeshPart")?;
-        w.dom
-            .set_property_by_name(id, "MeshContent", Value::Content(mesh_content))?;
-        w.dom
-            .set_property_by_name(id, "CollisionFidelity", Value::Enum(collision))?;
-        w.dom
-            .set_property_by_name(id, "RenderFidelity", Value::Enum(render))?;
-        w.dom
-            .set_property_by_name(id, "FluidFidelity", Value::Enum(fluid))?;
-        Ok(id)
-    })?;
+    let fidelities = mesh_part::Fidelities {
+        collision,
+        render,
+        fluid: Some(fluid),
+    };
+    let id = mutate(lua, |w| mesh_part::create(w, content.0, &fidelities))?;
     ret_instance(lua, Some(id))
 }
 

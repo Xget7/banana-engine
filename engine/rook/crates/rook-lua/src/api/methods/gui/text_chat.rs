@@ -6,7 +6,7 @@
 use mlua::{Lua, MultiValue, Table, Value as LuaValue};
 
 use super::RawMethod;
-use crate::net::{RemoteKind, RemoteMessage, to_net};
+use crate::net::{RemoteKind, RemoteMessage, pack};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, api_fn, with_world};
 
@@ -45,7 +45,7 @@ fn chat_send(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         None if a.string(0)? == "server" => RemoteKind::FireServer,
         None => RemoteKind::FireAllClients,
     };
-    let args = a.rest(1).iter().map(|v| to_net(v, 0)).collect();
+    let args = pack(lua, &a.rest(1))?;
     with_world(lua, |w| {
         let remote = w.dom.find_service("TextChatService");
         w.outbox.push(RemoteMessage { remote, kind, args });

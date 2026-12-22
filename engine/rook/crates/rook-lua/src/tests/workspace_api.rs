@@ -129,6 +129,7 @@ fn workspace_unavailable_and_unlisted_properties_stay_denied() {
             print("read", ok, err)
             local ok2, err2 = pcall(function() workspace.NextGenerationPhysicsSolver = 1 end)
             print("write", ok2, err2)
+            print("unlisted", pcall(function() return workspace.FluidForces end))
             "#
         ),
         None,
@@ -138,8 +139,9 @@ fn workspace_unavailable_and_unlisted_properties_stay_denied() {
         lines(&rt),
         [
             "denied 31 31 0",
-            "read false StreamingMinRadius is not a valid member of Workspace \"Workspace\"",
-            "write false NextGenerationPhysicsSolver is not a valid member of Workspace \"Workspace\"",
+            "read false The current thread cannot read 'StreamingMinRadius' (lacking capability PluginOrOpenCloud)",
+            "write false The current thread cannot write 'NextGenerationPhysicsSolver' (lacking capability PluginOrOpenCloud)",
+            "unlisted false FluidForces is not a valid member of Workspace \"Workspace\"",
         ]
     );
 }
@@ -439,4 +441,125 @@ fn workspace_physics_throttling_units_and_denial_on_server() {
 #[test]
 fn workspace_physics_throttling_units_and_denial_on_client() {
     check_physics_throttling_units_and_denial(true);
+}
+
+fn workspace_authority_mode_automatic_reads_on_server_and_client(is_client: bool) {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    if is_client {
+        rt.world_mut().is_client = true;
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local first = workspace.AuthorityMode
+        local second = workspace.AuthorityMode
+        print("read", typeof(first), tostring(first), first == second)
+        print("index", workspace["AuthorityMode"] == Enum.AuthorityMode.Automatic)
+        local ok, err = pcall(function()
+            workspace.AuthorityMode = Enum.AuthorityMode.Server
+        end)
+        print("write", ok, err)
+        print("kept", workspace.AuthorityMode == Enum.AuthorityMode.Automatic)
+        local blocked, denied = pcall(function()
+            workspace.PlayerScriptsUseInputActionSystem = true
+        end)
+        print("control write", blocked, denied)
+        local readBack, readErr = pcall(function()
+            return workspace.PlayerScriptsUseInputActionSystem
+        end)
+        print("control read", readBack, readErr)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "read EnumItem Enum.AuthorityMode.Automatic true",
+            "index true",
+            "write false The current thread cannot write 'AuthorityMode' (lacking capability RobloxScript)",
+            "kept true",
+            "control write false The current thread cannot write 'PlayerScriptsUseInputActionSystem' (lacking capability RobloxScript)",
+            "control read false The current thread cannot read 'PlayerScriptsUseInputActionSystem' (lacking capability RobloxScript)",
+        ]
+    );
+}
+
+#[test]
+fn workspace_authority_mode_automatic_reads_on_server() {
+    workspace_authority_mode_automatic_reads_on_server_and_client(false);
+}
+
+#[test]
+fn workspace_authority_mode_automatic_reads_on_client() {
+    workspace_authority_mode_automatic_reads_on_server_and_client(true);
+}
+
+#[test]
+fn workspace_authority_mode_reads_stored_value_and_keeps_it_after_denied_write() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    {
+        let mut w = rt.world_mut();
+        let ws = w.dom.find_service("Workspace").unwrap();
+        w.dom
+            .set_property_by_name(ws, "AuthorityMode", rook_types::Value::Enum(0))
+            .unwrap();
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local first = workspace.AuthorityMode
+        local second = workspace.AuthorityMode
+        print("stored", tostring(first), first == second, first == Enum.AuthorityMode.Server)
+        local ok, err = pcall(function()
+            workspace.AuthorityMode = Enum.AuthorityMode.Automatic
+        end)
+        print("write", ok, err)
+        print("still", workspace.AuthorityMode == Enum.AuthorityMode.Server)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&rt),
+        [
+            "stored Enum.AuthorityMode.Server true true",
+            "write false The current thread cannot write 'AuthorityMode' (lacking capability RobloxScript)",
+            "still true",
+        ]
+    );
+    {
+        let mut w = rt.world_mut();
+        let ws = w.dom.find_service("Workspace").unwrap();
+        w.dom
+            .set_property_by_name(ws, "AuthorityMode", rook_types::Value::Enum(1))
+            .unwrap();
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        print("changed", tostring(workspace.AuthorityMode))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(lines(&rt), ["changed Enum.AuthorityMode.Automatic"]);
+}
+
+#[test]
+fn distributed_game_time_runs_and_goes_on_from_a_written_value() {
+    expect(
+        r#"
+        local start = workspace.DistributedGameTime
+        task.wait(0.5)
+        local passed = workspace.DistributedGameTime - start
+        print(passed > 0.49, passed < 0.6, workspace.DistributedGameTime == time())
+        workspace.DistributedGameTime = 100
+        print(workspace.DistributedGameTime)
+        task.wait(0.5)
+        print(workspace.DistributedGameTime > 100.49, workspace.DistributedGameTime < 100.6)
+        "#,
+        90,
+        &["true true true", "100", "true true"],
+    );
 }

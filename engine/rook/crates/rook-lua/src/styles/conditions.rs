@@ -3,15 +3,14 @@
 //! query's parent AbsoluteSize and the client's effective settings, and
 //! drive IsActive and `@Name` selectors.
 
-use mlua::{IntoLua, Lua, Value as LuaValue};
-use rbx_types::NumberRange;
+use mlua::Value as LuaValue;
 use rook_dom::{Dom, InstanceId};
 use rook_reflection::database;
 use rook_types::{Value, Vector2};
 use rustc_hash::FxHashMap;
 
 use crate::runtime::world::World;
-use crate::types::enums::{self, LEnumItem};
+use crate::types::enums::LEnumItem;
 use crate::types::{LNumberRange, LVector2};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -89,19 +88,6 @@ pub(crate) fn parse(name: &str, value: &LuaValue) -> Option<(&'static str, Condi
         _ => return None,
     };
     Some((key, condition))
-}
-
-pub(crate) fn to_lua(lua: &Lua, condition: &Condition) -> mlua::Result<LuaValue> {
-    match condition {
-        Condition::AspectRatioRange { min, max } => {
-            LNumberRange(NumberRange::new(*min, *max)).into_lua(lua)
-        }
-        Condition::MaxSize(v) | Condition::MinSize(v) => LVector2(*v).into_lua(lua),
-        Condition::PreferredInput(v) => enums::enum_item(lua, "PreferredInput", *v),
-        Condition::PreferredTextSize(v) => enums::enum_item(lua, "PreferredTextSize", *v),
-        Condition::ReducedMotionEnabled(b) => Ok(LuaValue::Boolean(*b)),
-        Condition::ViewportDisplaySize(v) => enums::enum_item(lua, "DisplaySize", *v),
-    }
 }
 
 fn viewport_size(dom: &Dom) -> Vector2 {

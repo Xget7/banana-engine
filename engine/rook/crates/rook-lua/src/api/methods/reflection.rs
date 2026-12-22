@@ -1,6 +1,6 @@
 use mlua::{Lua, Table, Value as LuaValue};
 use rook_dom::InstanceId;
-use rook_reflection::members::{Event, Function, Security, Tag, TypeKind, TypeRef};
+use rook_reflection::members::{Event, Function, Security, Tag, TypeRef};
 use rook_reflection::{
     ClassId, Property, PropertyKind, PropertyType, Serialization, database, members,
 };
@@ -40,6 +40,11 @@ impl Filter {
     }
 }
 
+fn class_name(a: &Args) -> ApiResult<String> {
+    a.opt_string(0)?
+        .ok_or_else(|| ScriptError("Argument 2 missing or nil".into()))
+}
+
 fn table_arg(a: &Args, i: usize) -> ApiResult<Option<Table>> {
     match a.get(i) {
         LuaValue::Nil => Ok(None),
@@ -52,9 +57,8 @@ fn string_field(t: &Table, name: &str) -> ApiResult<Option<String>> {
     match t.raw_get::<LuaValue>(name).map_err(|e| cast(&e))? {
         LuaValue::Nil => Ok(None),
         LuaValue::String(s) => Ok(Some(s.to_string_lossy())),
-        v => Err(ScriptError(format!(
-            "Unable to cast {} to string",
-            cast_name(&v)
+        _ => Err(ScriptError(format!(
+            "ReflectionClassFilter's {name} field is expected to be type string"
         ))),
     }
 }
@@ -93,40 +97,11 @@ fn capabilities(lua: &Lua, security: Security) -> ApiResult<Table> {
     Ok(caps)
 }
 
-fn type_entry(lua: &Lua, name: &str, category: &str) -> ApiResult<Table> {
-    let t = lua.create_table()?;
-    t.set("Name", name)?;
-    t.set("Category", category)?;
-    Ok(t)
-}
-
-fn type_value(lua: &Lua, ty: &TypeRef) -> ApiResult<Table> {
-    type_entry(
-        lua,
-        &ty.name,
-        match ty.kind {
-            TypeKind::Primitive => "Primitive",
-            TypeKind::DataType => "DataType",
-            TypeKind::Class => "Class",
-            TypeKind::Enum => "Enum",
-            TypeKind::Group => "Group",
-        },
-    )
-}
-
-fn return_type(lua: &Lua, returns: &[TypeRef]) -> ApiResult<Table> {
+fn return_type(returns: &[TypeRef]) -> &str {
     match returns {
-        [] => type_entry(lua, "void", "Primitive"),
-        [one] => type_value(lua, one),
-        many => {
-            let t = type_entry(lua, "Tuple", "Group")?;
-            let types = lua.create_table()?;
-            for (i, ty) in many.iter().enumerate() {
-                types.raw_set(i + 1, type_value(lua, ty)?)?;
-            }
-            t.set("Types", types)?;
-            Ok(t)
-        }
+        [] => "void",
+        [one] => &one.name,
+        _ => "Tuple",
     }
 }
 
@@ -143,10 +118,10 @@ fn variant_type_name(ty: rbx_types::VariantType) -> String {
     }
 }
 
-fn property_type(lua: &Lua, p: &Property) -> ApiResult<Table> {
+pub(crate) fn property_type_name(p: &Property) -> String {
     match p.ty {
-        PropertyType::Enum(id) => type_entry(lua, database().enum_info(id).name, "Enum"),
-        PropertyType::Value(ty) => type_entry(lua, &variant_type_name(ty), "DataType"),
+        PropertyType::Enum(id) => database().enum_info(id).name.into(),
+        PropertyType::Value(ty) => variant_type_name(ty),
     }
 }
 
@@ -181,7 +156,7 @@ fn parameters(lua: &Lua, params: &[rook_reflection::members::Param]) -> ApiResul
     for (i, p) in params.iter().enumerate() {
         let entry = lua.create_table()?;
         entry.set("Name", p.name.as_str())?;
-        entry.set("Type", type_value(lua, &p.ty)?)?;
+        entry.set("Type", p.ty.name.as_str())?;
         if let Some(value) = default_value(lua, p.default.as_deref())? {
             entry.set("DefaultValue", value)?;
         }
@@ -270,11 +245,10 @@ fn method_entry(lua: &Lua, owner: &str, f: &Function, filter: &Filter) -> ApiRes
     t.set("Name", f.name.as_str())?;
     t.set("Owner", owner)?;
     t.set("Parameters", parameters(lua, &f.params)?)?;
-    t.set("ReturnType", return_type(lua, &f.returns)?)?;
-    t.set(
-        "CanYield",
-        f.tags.contains(&Tag::Yields) || f.tags.contains(&Tag::CanYield),
-    )?;
+    t.set("ReturnType", return_type(&f.returns))?;
+    if f.tags.contains(&Tag::Yields) || f.tags.contains(&Tag::CanYield) {
+        t.set("CanYield", true)?;
+    }
     if !filter.exclude_display && f.tags.contains(&Tag::Deprecated) {
         let display = lua.create_table()?;
         display.set("DeprecationMessage", deprecation(f.preferred.as_deref()))?;
@@ -302,7 +276,7 @@ fn property_entry(
     t.set("Name", p.name)?;
     t.set("Owner", owner)?;
     t.set("Serialized", property_serialized(p))?;
-    t.set("Type", property_type(lua, p)?)?;
+    t.set("Type", property_type_name(p))?;
     if !filter.exclude_display && p.flags.deprecated {
         let display = lua.create_table()?;
         display.set("DeprecationMessage", "This property is deprecated.")?;
@@ -320,7 +294,7 @@ fn property_entry(
 }
 
 fn get_class(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = class_name(a)?;
     let filter = Filter::class(a, 1)?;
     let db = database();
     let Some(class) = db.class_by_name(&name) else {
@@ -355,7 +329,7 @@ fn get_classes(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_events(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = class_name(a)?;
     let filter = Filter::member(a, 1)?;
     let db = database();
     let Some(class) = db.class_by_name(&name) else {
@@ -383,7 +357,7 @@ fn get_events(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_methods(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = class_name(a)?;
     let filter = Filter::member(a, 1)?;
     let db = database();
     let Some(class) = db.class_by_name(&name) else {
@@ -411,7 +385,7 @@ fn get_methods(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_properties(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = class_name(a)?;
     let filter = Filter::member(a, 1)?;
     let db = database();
     let Some(class) = db.class_by_name(&name) else {

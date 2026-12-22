@@ -1,0 +1,404 @@
+use std::cmp::Ordering;
+use std::sync::{Arc, LazyLock};
+
+use glam::{Vec3, Vec3Swizzles};
+use rook_dom::{Dom, InstanceId};
+use rook_physics::in_workspace_world;
+use rook_reflection::{ClassId, database};
+use rook_types::{CFrame, Vector3};
+
+use super::geometry::NavSnapshot;
+use super::islands::Islands;
+use super::search::{MAX_WAYPOINTS, Route};
+use super::{Action, Agent, JUMP};
+
+const CLASS: &str = "PathfindingLink";
+const MAX_LEGS: usize = 256;
+const USE_COST: f32 = 0.01;
+const JUMP_COST: f32 = 4.0;
+const END_SLACK: f32 = 0.01;
+const SNAP_REACH: f32 = 66.0;
+
+#[derive(Clone, Debug)]
+pub(super) struct Link {
+    ends: [Vec3; 2],
+    returns: bool,
+    label: Arc<str>,
+}
+
+fn class() -> ClassId {
+    static ID: LazyLock<ClassId> =
+        LazyLock::new(|| database().class_by_name(CLASS).expect("PathfindingLink").id);
+    *ID
+}
+
+pub(super) fn track(dom: &mut Dom) {
+    dom.track_class(class());
+}
+
+pub(super) fn capture(dom: &Dom) -> Vec<Link> {
+    let Some(workspace) = dom.find_service("Workspace") else {
+        return Vec::new();
+    };
+    let mut found: Vec<Link> = dom
+        .each_of(class())
+        .filter(|&id| in_workspace_world(dom, workspace, id))
+        .filter_map(|id| {
+            let end = |name| position(dom, workspace, dom.ref_property(id, name)?);
+            Some(Link {
+                ends: [end("Attachment0")?, end("Attachment1")?],
+                returns: dom.bool_property(id, "IsBidirectional") != Some(false),
+                label: dom.string_property(id, "Label").unwrap_or_default().into(),
+            })
+        })
+        .collect();
+    found.sort_by(Link::order);
+    found
+}
+
+fn position(dom: &Dom, workspace: InstanceId, attachment: InstanceId) -> Option<Vec3> {
+    let frame = |id| {
+        dom.cframe_property(id, "CFrame")
+            .unwrap_or(CFrame::IDENTITY)
+    };
+    let mut at = Vector3(frame(attachment).position);
+    let mut parent = dom.parent(attachment)?;
+    while !dom.is_a(parent, "BasePart") {
+        if !dom.is_a(parent, "Attachment") {
+            return None;
+        }
+        at = frame(parent).point_to_world_space(at);
+        parent = dom.parent(parent)?;
+    }
+    let at = frame(parent).point_to_world_space(at).0;
+    (at.is_finite() && in_workspace_world(dom, workspace, parent)).then_some(at)
+}
+
+impl Link {
+    fn order(&self, other: &Self) -> Ordering {
+        let places = |link: &Self| link.ends.map(|end| end.to_array());
+        (places(self).into_iter().flatten())
+            .zip(places(other).into_iter().flatten())
+            .map(|(a, b)| a.total_cmp(&b))
+            .find(|order| order.is_ne())
+            .unwrap_or_else(|| self.label.cmp(&other.label))
+            .then_with(|| self.returns.cmp(&other.returns))
+    }
+
+    pub(super) fn ends(&self) -> [Vec3; 2] {
+        self.ends
+    }
+
+    pub(super) fn label(&self) -> &Arc<str> {
+        &self.label
+    }
+}
+
+struct Crossing {
+    link: usize,
+    from: Vec3,
+    to: Vec3,
+    toll: f32,
+    twin: Option<usize>,
+    closed: bool,
+    ahead: Vec<Goal>,
+}
+
+struct Stop {
+    at: Vec3,
+    paid: f32,
+    came: Option<(usize, usize, Route)>,
+}
+
+#[derive(Clone, Copy)]
+enum Goal {
+    Finish,
+    Crossing(usize),
+}
+
+struct Candidate {
+    total: f32,
+    stop: usize,
+    goal: Goal,
+    leg: Option<(Route, f32)>,
+}
+
+struct Router<'a, F> {
+    snapshot: &'a NavSnapshot,
+    agent: &'a Agent,
+    finish: Vec3,
+    least: f32,
+    crossings: Vec<Crossing>,
+    stops: Vec<Stop>,
+    open: Vec<Candidate>,
+    walk: F,
+}
+
+pub(super) fn find_route(
+    snapshot: &NavSnapshot,
+    start: Vec3,
+    finish: Vec3,
+    agent: &Agent,
+    walk: impl Fn(Vec3, Vec3) -> Option<Route>,
+) -> Option<Route> {
+    let mut crossings = Vec::new();
+    for (link, known) in snapshot.links().iter().enumerate() {
+        let [from, to] = known.ends;
+        let toll = from.distance(to) * agent.rate(&known.label) + USE_COST;
+        if !toll.is_finite() {
+            continue;
+        }
+        let ways = if known.returns { 2 } else { 1 };
+        let index = crossings.len();
+        for way in 0..ways {
+            let (from, to) = if way == 0 { (from, to) } else { (to, from) };
+            crossings.push(Crossing {
+                link,
+                from,
+                to,
+                toll,
+                twin: known.returns.then_some(index + 1 - way),
+                closed: false,
+                ahead: Vec::new(),
+            });
+        }
+    }
+    let first = survey(snapshot, start, finish, agent, &mut crossings);
+    Router {
+        snapshot,
+        agent,
+        finish,
+        least: agent.costs.values().copied().fold(1.0, f32::min),
+        crossings,
+        stops: Vec::new(),
+        open: Vec::new(),
+        walk,
+    }
+    .search(start, &first)
+}
+
+fn survey(
+    snapshot: &NavSnapshot,
+    start: Vec3,
+    finish: Vec3,
+    agent: &Agent,
+    crossings: &mut [Crossing],
+) -> Vec<Goal> {
+    let mut islands = Islands::read(snapshot, agent.can_jump);
+    let beside = |end| islands.under(end, agent.radius + 1.0, agent.height + 1.0);
+    let entries: Vec<Vec<usize>> = crossings.iter().map(|each| beside(each.from)).collect();
+    let exits: Vec<Vec<usize>> = crossings.iter().map(|each| beside(each.to)).collect();
+    let first = islands.under(start, SNAP_REACH, SNAP_REACH);
+    let last = islands.under(finish, SNAP_REACH, SNAP_REACH);
+    let mut goals = |from: &[usize]| -> Vec<Goal> {
+        let reached = islands.reach(from);
+        let meets = |patches: &[usize]| patches.iter().any(|&patch| reached[patch]);
+        let onward = (0..entries.len()).filter(|&index| meets(&entries[index]));
+        (meets(&last).then_some(Goal::Finish).into_iter())
+            .chain(onward.map(Goal::Crossing))
+            .collect()
+    };
+    let mut users = vec![Vec::new(); crossings.len()];
+    let mut open = Vec::new();
+    for (index, exit) in exits.iter().enumerate() {
+        let ahead = goals(exit);
+        for goal in &ahead {
+            match goal {
+                Goal::Finish => open.push(index),
+                Goal::Crossing(next) => users[*next].push(index),
+            }
+        }
+        crossings[index].ahead = ahead;
+    }
+    let mut leads = vec![false; crossings.len()];
+    while let Some(index) = open.pop() {
+        if !std::mem::replace(&mut leads[index], true) {
+            open.append(&mut users[index]);
+        }
+    }
+    let is_open = |goal: &Goal| match goal {
+        Goal::Finish => true,
+        Goal::Crossing(index) => leads[*index],
+    };
+    for crossing in crossings {
+        crossing.ahead.retain(is_open);
+    }
+    let onward = goals(&first)
+        .into_iter()
+        .filter(|goal| matches!(goal, Goal::Crossing(_)) && is_open(goal));
+    std::iter::once(Goal::Finish).chain(onward).collect()
+}
+
+fn near(point: Vec3, end: Vec3, agent: &Agent) -> bool {
+    point.xz().distance(end.xz()) <= agent.radius + END_SLACK
+        && (point.y - end.y).abs() <= agent.height + END_SLACK
+}
+
+impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
+    fn search(mut self, start: Vec3, first: &[Goal]) -> Option<Route> {
+        let stop = Stop {
+            at: start,
+            paid: 0.0,
+            came: None,
+        };
+        self.reach(stop, first);
+        let mut legs = 0;
+        while let Some(candidate) = self.cheapest() {
+            let Candidate {
+                stop, goal, leg, ..
+            } = candidate;
+            if let Goal::Crossing(index) = goal
+                && self.crossings[index].closed
+            {
+                continue;
+            }
+            match (leg, goal) {
+                (None, _) if legs == MAX_LEGS => {}
+                (None, _) => {
+                    legs += 1;
+                    self.measure(stop, goal);
+                }
+                (Some((leg, _)), Goal::Finish) => return self.assemble(stop, leg),
+                (Some((leg, price)), Goal::Crossing(index)) => {
+                    let crossing = &mut self.crossings[index];
+                    crossing.closed = true;
+                    let ahead = std::mem::take(&mut crossing.ahead);
+                    let twin = crossing.twin;
+                    let reached = Stop {
+                        at: crossing.to,
+                        paid: self.stops[stop].paid + price + crossing.toll,
+                        came: Some((stop, crossing.link, leg)),
+                    };
+                    if let Some(twin) = twin {
+                        self.crossings[twin].closed = true;
+                    }
+                    self.reach(reached, &ahead);
+                }
+            }
+        }
+        None
+    }
+
+    fn cheapest(&mut self) -> Option<Candidate> {
+        let (at, _) = self
+            .open
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| a.total.total_cmp(&b.total))?;
+        Some(self.open.remove(at))
+    }
+
+    fn ahead(&self, goal: Goal) -> (Vec3, f32) {
+        match goal {
+            Goal::Finish => (self.finish, 0.0),
+            Goal::Crossing(index) => {
+                let crossing = &self.crossings[index];
+                let rest = crossing.to.distance(self.finish) * self.least;
+                (crossing.from, crossing.toll + rest)
+            }
+        }
+    }
+
+    fn reach(&mut self, stop: Stop, goals: &[Goal]) {
+        let index = self.stops.len();
+        for &goal in goals {
+            if matches!(goal, Goal::Crossing(index) if self.crossings[index].closed) {
+                continue;
+            }
+            let (to, rest) = self.ahead(goal);
+            self.open.push(Candidate {
+                total: stop.paid + stop.at.distance(to) * self.least + rest,
+                stop: index,
+                goal,
+                leg: None,
+            });
+        }
+        self.stops.push(stop);
+    }
+
+    fn measure(&mut self, stop: usize, goal: Goal) {
+        let (to, rest) = self.ahead(goal);
+        let from = &self.stops[stop];
+        let Some(leg) = self.leg(from.at, to) else {
+            return;
+        };
+        let (Some(&first), Some(&last)) = (leg.points.first(), leg.points.last()) else {
+            return;
+        };
+        if from.came.is_some() && !near(first, from.at, self.agent) {
+            return;
+        }
+        if let Goal::Crossing(index) = goal
+            && !near(last, to, self.agent)
+        {
+            self.crossings[index].closed = true;
+            return;
+        }
+        let price = self.price(&leg);
+        self.open.push(Candidate {
+            total: from.paid + price + rest,
+            stop,
+            goal,
+            leg: Some((leg, price)),
+        });
+    }
+
+    fn leg(&self, from: Vec3, to: Vec3) -> Option<Route> {
+        if from.xz().distance(to.xz()) <= END_SLACK && near(from, to, self.agent) {
+            return self.snapshot.standing(to, self.agent);
+        }
+        (self.walk)(from, to)
+    }
+
+    fn price(&self, leg: &Route) -> f32 {
+        let jump = JUMP_COST * self.agent.rate(JUMP);
+        leg.points
+            .windows(2)
+            .zip(leg.actions.iter().skip(1))
+            .map(|(pair, action)| {
+                let length = pair[0].distance(pair[1]);
+                if *action == Action::Jump {
+                    return length * jump;
+                }
+                if self.agent.costs.is_empty() {
+                    return length;
+                }
+                let steps = length.ceil().max(1.0);
+                (0..steps as u32)
+                    .map(|step| {
+                        let at = pair[0].lerp(pair[1], (step as f32 + 0.5) / steps);
+                        self.snapshot.rate_at(at, self.agent) * length / steps
+                    })
+                    .sum()
+            })
+            .sum()
+    }
+
+    fn assemble(mut self, last: usize, leg: Route) -> Option<Route> {
+        let mut legs = vec![(None, leg)];
+        let mut stop = last;
+        while let Some((before, link, leg)) = self.stops[stop].came.take() {
+            if let Some((entered, _)) = legs.last_mut() {
+                *entered = Some(link);
+            }
+            legs.push((None, leg));
+            stop = before;
+        }
+        let mut route = Route {
+            points: Vec::new(),
+            supports: Vec::new(),
+            actions: Vec::new(),
+            cost: 0.0,
+        };
+        for (link, mut leg) in legs.into_iter().rev() {
+            if let (Some(link), Some(first)) = (link, leg.actions.first_mut()) {
+                *first = Action::Custom(link);
+            }
+            route.points.append(&mut leg.points);
+            route.supports.append(&mut leg.supports);
+            route.actions.append(&mut leg.actions);
+        }
+        route.cost = super::search::path_length(&route.points);
+        (route.points.len() <= MAX_WAYPOINTS).then_some(route)
+    }
+}

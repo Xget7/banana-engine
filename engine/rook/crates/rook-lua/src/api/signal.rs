@@ -88,15 +88,44 @@ fn this_signal(args: &mut Vec<LuaValue>, name: &str) -> ApiResult<LSignal> {
     Ok(sig)
 }
 
+/// Whether the calling script is under an Actor.
+pub(crate) fn from_actor(lua: &Lua) -> bool {
+    crate::api::scripts::calling_script(lua).is_some_and(|script| {
+        with_world(lua, |w| {
+            w.dom
+                .ancestors(script)
+                .any(|ancestor| w.dom.class_name(ancestor) == "Actor")
+        })
+    })
+}
+
+fn check_side(lua: &Lua, signal: &LSignal) -> ApiResult<()> {
+    if matches!(signal.kind, SignalKind::Event("RenderStepped"))
+        && !with_world(lua, |w| w.is_client)
+    {
+        return Err(ScriptError(
+            "RenderStepped event can only be used from local scripts".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn connect(lua: &Lua, args: MultiValue, name: &'static str, once: bool) -> ApiResult<Outcome> {
     let mut v = args.into_vec();
     let sig = this_signal(&mut v, name)?;
+    if name == "ConnectParallel" && !from_actor(lua) {
+        return Err(ScriptError(
+            "Event.ConnectParallel: The calling script must be rooted under an Actor.".into(),
+        ));
+    }
+    check_side(lua, &sig)?;
     let args = Args::new(MultiValue::from_vec(v), name);
     let func = args.function(0).map_err(|_| {
         ScriptError("Attempt to connect failed: Passed value is not a function".into())
     })?;
     let id = with_world(lua, |w| {
-        w.signals.connect(sig.key(), Handler::Call(func), once)
+        w.signals
+            .connect_in(&w.dom, sig.key(), Handler::Call(func), once)
     });
     Outcome::ret(lua, LConnection(id))
 }
@@ -104,9 +133,11 @@ fn connect(lua: &Lua, args: MultiValue, name: &'static str, once: bool) -> ApiRe
 fn wait(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let mut v = args.into_vec();
     let sig = this_signal(&mut v, "Wait")?;
+    check_side(lua, &sig)?;
     let thread = lua.current_thread();
     with_world(lua, |w| {
-        w.signals.connect(sig.key(), Handler::Resume(thread), true)
+        w.signals
+            .connect_in(&w.dom, sig.key(), Handler::Resume(thread), true)
     });
     Ok(Outcome::Yield)
 }
@@ -144,7 +175,8 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             api_fn(lua, move |lua, a| connect(lua, a, name, once))?,
         )?;
     }
-    // Rook runs everything on one thread, so ConnectParallel is Connect.
+    // Rook runs everything on one thread, so ConnectParallel is Connect
+    // from a script under an Actor.
     methods.set(
         "ConnectParallel",
         api_fn(lua, |lua, a| connect(lua, a, "ConnectParallel", false))?,

@@ -10,6 +10,7 @@
 //! refused for every service, data and option member.
 
 use std::cell::{Cell, RefCell};
+use std::path::Path;
 use std::rc::Rc;
 
 use mlua::{AnyUserData, Function, Lua, MultiValue, Table, UserData, Value as LuaValue};
@@ -18,6 +19,7 @@ use rook_types::Value;
 use rustc_hash::FxHashMap;
 use serde_json::{Map, Number, Value as Json};
 
+use super::data_store_files;
 use super::memory_stores::create_instance;
 use super::pages;
 use super::storage_connection::SignalConnection;
@@ -37,7 +39,7 @@ const MAX_STORE_NAME: usize = 50;
 const MAX_SCOPE: usize = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum StoreKind {
+pub(super) enum StoreKind {
     Data,
     Ordered,
     Global,
@@ -57,20 +59,20 @@ struct ViewKey {
 }
 
 #[derive(Debug, Clone)]
-struct Version {
-    id: String,
-    created_at_ms: i64,
-    value: Json,
-    user_ids: Vec<i64>,
-    metadata: Json,
-    is_deleted: bool,
+pub(super) struct Version {
+    pub(super) id: String,
+    pub(super) created_at_ms: i64,
+    pub(super) value: Json,
+    pub(super) user_ids: Vec<i64>,
+    pub(super) metadata: Json,
+    pub(super) is_deleted: bool,
 }
 
 #[derive(Debug)]
-struct KeyHistory {
-    created_at_ms: i64,
-    versions: Vec<Version>,
-    revision: u64,
+pub(super) struct KeyHistory {
+    pub(super) created_at_ms: i64,
+    pub(super) versions: Vec<Version>,
+    pub(super) revision: u64,
 }
 
 impl KeyHistory {
@@ -80,23 +82,37 @@ impl KeyHistory {
 }
 
 #[derive(Debug)]
-struct DataStoreStore {
-    kind: StoreKind,
-    name: String,
-    created_at_ms: Option<i64>,
-    updated_at_ms: i64,
-    keys: FxHashMap<String, KeyHistory>,
+pub(super) struct DataStoreStore {
+    pub(super) kind: StoreKind,
+    pub(super) name: String,
+    pub(super) created_at_ms: Option<i64>,
+    pub(super) updated_at_ms: i64,
+    pub(super) keys: FxHashMap<String, KeyHistory>,
+    pub(super) file: Option<data_store_files::StoreFile>,
 }
 
 impl DataStoreStore {
-    fn new(kind: StoreKind, name: String) -> Self {
+    pub(super) fn new(kind: StoreKind, name: String) -> Self {
         Self {
             kind,
             name,
             created_at_ms: None,
             updated_at_ms: 0,
             keys: FxHashMap::default(),
+            file: None,
         }
+    }
+
+    fn write(&mut self, record: &Json) -> ApiResult<()> {
+        let Some(mut file) = self.file.take() else {
+            return Ok(());
+        };
+        let written = file.append(self, record);
+        self.file = Some(file);
+        written.map_err(|e| {
+            tracing::error!("data store {:?} not saved: {e}", self.name);
+            ScriptError("InternalError: The data store could not be saved.".into())
+        })
     }
 }
 
@@ -192,6 +208,7 @@ struct DataStores {
     usage: FxHashMap<u32, Usage>,
     base_epoch_ms: i64,
     last_timestamp_ms: i64,
+    folder: Option<Rc<data_store_files::Folder>>,
 }
 
 #[derive(Debug, Clone)]
@@ -227,10 +244,34 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
         usage: FxHashMap::default(),
         base_epoch_ms: epoch,
         last_timestamp_ms: epoch,
+        folder: None,
     })));
     let ud = lua.create_userdata(handle.clone())?;
     lua.set_named_registry_value("rook.datastore_state", ud)?;
     Ok(handle)
+}
+
+pub(crate) fn keep(lua: &Lua, dir: &Path) -> std::io::Result<()> {
+    let (folder, kept) = data_store_files::Folder::open(dir)?;
+    for path in &kept.cut_short {
+        tracing::warn!(
+            "{}: the last record was cut short and is dropped",
+            path.display()
+        );
+    }
+    let handle = state(lua).map_err(|e| std::io::Error::other(e.0))?;
+    let mut stores = handle.0.borrow_mut();
+    stores.next_version = kept.last_version;
+    stores.last_timestamp_ms = stores.last_timestamp_ms.max(kept.last_timestamp_ms);
+    stores.folder = Some(folder);
+    for store in kept.stores {
+        let key = UnderlyingKey {
+            kind: store.kind,
+            name: store.name.clone(),
+        };
+        stores.stores.insert(key, Rc::new(RefCell::new(store)));
+    }
+    Ok(())
 }
 
 fn ensure_server(lua: &Lua) -> ApiResult<()> {
@@ -303,11 +344,16 @@ fn data_store(
     }
     let id = create_instance(lua, class, display_name)?;
     let store = {
-        let mut stores = handle.0.borrow_mut();
+        let stores = &mut *handle.0.borrow_mut();
+        let folder = stores.folder.as_ref();
         stores
             .stores
             .entry(underlying)
-            .or_insert_with(|| Rc::new(RefCell::new(DataStoreStore::new(kind, name.to_owned()))))
+            .or_insert_with(|| {
+                let mut store = DataStoreStore::new(kind, name.to_owned());
+                store.file = folder.map(|folder| folder.file(kind, name));
+                Rc::new(RefCell::new(store))
+            })
             .clone()
     };
     {
@@ -448,6 +494,11 @@ fn data_value(lua: &Lua, value: &LuaValue) -> ApiResult<Json> {
                     .into(),
             ));
         }
+        Err(JsonError::TooLarge) => {
+            return Err(ScriptError(
+                "ValueTooLarge: Serialized value exceeds limit.".into(),
+            ));
+        }
         Err(JsonError::TooDeep) => {
             return Err(ScriptError(
                 "Cannot store table in data store. Data stores can only accept valid UTF-8 characters."
@@ -513,9 +564,23 @@ fn metadata_from_lua(lua: &Lua, value: &LuaValue) -> ApiResult<Json> {
                 .into(),
         ));
     };
-    let json = storage_value::to_json_object(lua, table).map_err(|_| {
+    within_metadata_limits(attribute_json(lua, table)?)
+}
+
+fn attribute_json(lua: &Lua, table: &Table) -> ApiResult<Json> {
+    storage_value::to_json_object(lua, table).map_err(|_| {
         ScriptError("AttributeFormatError: Attribute metadata format is invalid.".into())
-    })?;
+    })
+}
+
+fn options_dictionary(lua: &Lua, a: &Args) -> ApiResult<Json> {
+    match a.get(0) {
+        LuaValue::Table(table) => attribute_json(lua, table),
+        _ => Err(a.cast_error(0, "Dictionary")),
+    }
+}
+
+fn within_metadata_limits(json: Json) -> ApiResult<Json> {
     let mut total = 0usize;
     if let Json::Object(map) = &json {
         for (key, value) in map {
@@ -621,7 +686,7 @@ fn metadata_table(lua: &Lua, metadata: &Json) -> ApiResult<LuaValue> {
     storage_value::json_to_lua(lua, metadata)
 }
 
-fn empty_metadata() -> Json {
+pub(super) fn empty_metadata() -> Json {
     Json::Object(Map::new())
 }
 
@@ -656,7 +721,7 @@ fn prune_versions(history: &mut KeyHistory, now_ms: i64) {
     history.versions = keep;
 }
 
-fn record_version(store: &mut DataStoreStore, full_key: &str, version: Version) -> i64 {
+pub(super) fn record_version(store: &mut DataStoreStore, full_key: &str, version: Version) -> i64 {
     let timestamp = version.created_at_ms;
     let ordered = store.kind == StoreKind::Ordered;
     let (created_at, revision) = {
@@ -680,6 +745,27 @@ fn record_version(store: &mut DataStoreStore, full_key: &str, version: Version) 
     store.created_at_ms.get_or_insert(timestamp);
     store.updated_at_ms = timestamp;
     created_at
+}
+
+fn commit(store: &mut DataStoreStore, full_key: &str, version: Version) -> ApiResult<i64> {
+    if store.file.is_some() {
+        store.write(&data_store_files::version_record(full_key, &version))?;
+    }
+    Ok(record_version(store, full_key, version))
+}
+
+pub(super) fn forget_version(store: &mut DataStoreStore, full_key: &str, version: &str) {
+    let Some(history) = store.keys.get_mut(full_key) else {
+        return;
+    };
+    let before = history.versions.len();
+    history.versions.retain(|entry| entry.id != version);
+    if history.versions.len() != before {
+        history.revision += 1;
+    }
+    if history.versions.is_empty() {
+        store.keys.remove(full_key);
+    }
 }
 
 fn insert_key_info(
@@ -851,13 +937,8 @@ fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         if ordered {
             empty_metadata()
         } else {
-            handle
-                .0
-                .borrow()
-                .set_metadata
-                .get(&options)
-                .cloned()
-                .unwrap_or_else(empty_metadata)
+            let metadata = handle.0.borrow().set_metadata.get(&options).cloned();
+            within_metadata_limits(metadata.unwrap_or_else(empty_metadata))?
         }
     } else {
         empty_metadata()
@@ -873,7 +954,7 @@ fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     };
     {
         let mut store = view.store.borrow_mut();
-        record_version(&mut store, &full_key, version);
+        commit(&mut store, &full_key, version)?;
     }
     fire_updates(lua, &handle, &view, &full_key, &value);
     consume_budget(lua, &handle, if ordered { &[14, 4] } else { &[10, 1] });
@@ -901,13 +982,8 @@ fn increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
         if ordered {
             empty_metadata()
         } else {
-            handle
-                .0
-                .borrow()
-                .increment_metadata
-                .get(&options)
-                .cloned()
-                .unwrap_or_else(empty_metadata)
+            let metadata = handle.0.borrow().increment_metadata.get(&options).cloned();
+            within_metadata_limits(metadata.unwrap_or_else(empty_metadata))?
         }
     } else {
         empty_metadata()
@@ -940,7 +1016,7 @@ fn increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
     };
     {
         let mut store = view.store.borrow_mut();
-        record_version(&mut store, &full_key, version);
+        commit(&mut store, &full_key, version)?;
     }
     fire_updates(lua, &handle, &view, &full_key, &json_value);
     consume_budget(lua, &handle, if ordered { &[14, 4] } else { &[10, 1] });
@@ -976,7 +1052,7 @@ fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     };
     {
         let mut store = view.store.borrow_mut();
-        record_version(&mut store, &full_key, tombstone);
+        commit(&mut store, &full_key, tombstone)?;
     }
     fire_updates(lua, &handle, &view, &full_key, &Json::Null);
     consume_budget(lua, &handle, if ordered { &[16, 4] } else { &[12, 1] });
@@ -1078,7 +1154,7 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         };
         let key_created = {
             let mut store = view.store.borrow_mut();
-            record_version(&mut store, &full_key, version.clone())
+            commit(&mut store, &full_key, version.clone())?
         };
         fire_updates(lua, &handle, &view, &full_key, &value);
         consume_budget(
@@ -1286,17 +1362,11 @@ fn remove_version_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     let full_key = view.full_key(&key)?;
     consume_budget(lua, &handle, &[8]);
     let mut store = view.store.borrow_mut();
-    let mut empty = false;
-    if let Some(history) = store.keys.get_mut(&full_key) {
-        let before = history.versions.len();
-        history.versions.retain(|entry| entry.id != version);
-        if history.versions.len() != before {
-            history.revision += 1;
-        }
-        empty = history.versions.is_empty();
-    }
-    if empty {
-        store.keys.remove(&full_key);
+    let there = (store.keys.get(&full_key))
+        .is_some_and(|history| history.versions.iter().any(|v| v.id == version));
+    if there {
+        store.write(&data_store_files::removal_record(&full_key, &version))?;
+        forget_version(&mut store, &full_key, &version);
     }
     drop(store);
     Outcome::ret(lua, ())
@@ -1567,7 +1637,6 @@ fn set_rate_limit(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn options_metadata_get(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
     let handle = state(lua)?;
     let cls = with_world(lua, |world| world.dom.class_name(this).to_owned());
     let metadata = {
@@ -1583,8 +1652,7 @@ fn options_metadata_get(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outc
 }
 
 fn options_metadata_set(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
-    let metadata = metadata_from_lua(lua, a.get(0))?;
+    let metadata = options_dictionary(lua, a)?;
     let handle = state(lua)?;
     let cls = with_world(lua, |world| world.dom.class_name(this).to_owned());
     let mut state = handle.0.borrow_mut();
@@ -1598,24 +1666,7 @@ fn options_metadata_set(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
 }
 
 fn set_experimental_features(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
-    let LuaValue::Table(table) = a.get(0) else {
-        return Err(ScriptError(
-            "AttributeFormatError: Attribute metadata format is invalid. (metadata isn't a table)"
-                .into(),
-        ));
-    };
-    let json = storage_value::to_json_object(lua, table).map_err(|_| {
-        ScriptError("AttributeFormatError: Attribute metadata format is invalid.".into())
-    })?;
-    if let Json::Object(map) = &json
-        && !map.values().all(Json::is_boolean)
-    {
-        return Err(ScriptError(
-            "AttributeFormatError: Experimental features must map feature names to booleans."
-                .into(),
-        ));
-    }
+    let json = options_dictionary(lua, a)?;
     let handle = state(lua)?;
     handle.0.borrow_mut().experimental.insert(this, json);
     Outcome::ret(lua, ())

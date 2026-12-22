@@ -3,6 +3,7 @@
 //! The rest are userdata. Member lists and constructors follow the
 //! creator-docs datatype pages.
 
+pub(crate) mod capabilities;
 pub(crate) mod color;
 pub(crate) mod content;
 pub(crate) mod datetime;
@@ -19,8 +20,10 @@ pub(crate) mod sequences;
 mod shared_table;
 pub(crate) mod space;
 pub(crate) mod tween_info;
+pub(crate) mod user;
 pub(crate) mod value_curve;
 
+pub(crate) use capabilities::LCapabilities;
 pub(crate) use color::{LBrickColor, LColor3};
 pub(crate) use content::LContent;
 pub(crate) use format::fmt_f32;
@@ -54,6 +57,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     enums::install(lua)?;
     gui::font::install(lua)?;
     content::install(lua)?;
+    capabilities::install(lua)?;
     opaque::install(lua)?;
     tween_info::install(lua)?;
     random::install(lua)?;
@@ -61,6 +65,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     datetime::install(lua)?;
     path::install(lua)?;
     shared_table::install(lua)?;
+    user::install(lua)?;
     Ok(())
 }
 

@@ -75,14 +75,20 @@ const PAINT: &str = r#"
             Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0, 0, 1),
             Size = Vector3.new(1, 1, 1), Up = Vector3.new(0, 1, 0),
         }
-        targetImage:DrawImageProjected(transfer, projection, {Decal = decalImage})
+        targetImage:DrawImageProjected(transfer, projection, {
+            Decal = decalImage, AlphaBlendType = Enum.ImageAlphaType.Default,
+            ColorBlendType = Enum.ImageCombineType.AlphaBlend, FadeAngle = 90, BlendIntensity = 1,
+        })
         local source = image(Vector2.new(2, 2))
         local pixels = buffer.create(16)
         local values = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255}
         for i = 0, 15 do buffer.writeu8(pixels, i, values[i + 1]) end
         source:WritePixelsBuffer(Vector2.zero, Vector2.new(2, 2), pixels)
         local sampled = image(Vector2.new(4, 4))
-        sampled:SampleImageProjected(transfer, source, projection, {})
+        sampled:SampleImageProjected(transfer, source, projection, {
+            AlphaBlendType = Enum.ImageAlphaType.Default,
+            ColorBlendType = Enum.ImageCombineType.AlphaBlend, FadeAngle = 180,
+        })
         local function get(img, x, y)
             local b = img:ReadPixelsBuffer(Vector2.new(x, y), Vector2.new(1, 1))
             return string.format("%d,%d,%d,%d", buffer.readu8(b, 0), buffer.readu8(b, 1),

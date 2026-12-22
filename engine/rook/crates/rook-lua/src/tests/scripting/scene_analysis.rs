@@ -95,7 +95,7 @@ fn scene_analysis_script_memory_groups_scripts_by_service_and_type() {
         print(after.Size == result.Size + 100)
         "#
     );
-    expect(
+    expect_core(
         &source,
         0,
         &[
@@ -110,59 +110,62 @@ fn scene_analysis_script_memory_groups_scripts_by_service_and_type() {
 
 #[test]
 fn scene_analysis_animation_memory_dedupes_clips_and_lists_owners() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Setup",
+        r#"
+        local animator = Instance.new("Animator")
+        local humanoid = Instance.new("Humanoid")
+        humanoid.Parent = workspace
+        animator.Parent = humanoid
+        local animation = Instance.new("Animation")
+        animation.AnimationId = "rbxassetid://42"
+        animator:LoadAnimation(animation)
+        animator:LoadAnimation(animation)
+        animation.AnimationId = game:GetService("KeyframeSequenceProvider")
+            :RegisterKeyframeSequence(Instance.new("KeyframeSequence"))
+        animator:LoadAnimation(animation)
+        "#,
+        None,
+    )
+    .unwrap();
+    let requests = rt.take_asset_requests();
+    assert_eq!(requests.len(), 1);
+    let model = {
+        let mut w = rt.world_mut();
+        let model = w.dom.create_by_name("Model").unwrap();
+        let sequence = w.dom.create_by_name("KeyframeSequence").unwrap();
+        w.dom.set_parent(sequence, Some(model)).unwrap();
+        model
+    };
+    rt.deliver_asset(requests[0].0, Ok(model));
     let source = format!(
         r#"
         local service = game:GetService("SceneAnalysisService")
-        local workspace = game:GetService("Workspace")
-        local provider = game:GetService("KeyframeSequenceProvider")
         {FIND}
-        local function sequence()
-            local s = Instance.new("KeyframeSequence")
-            local k = Instance.new("Keyframe")
-            k.Time = 1
-            k.Parent = s
-            local pose = Instance.new("Pose")
-            pose.Name = "UpperTorso"
-            pose.Parent = k
-            return s
-        end
-        local first = provider:RegisterKeyframeSequence(sequence())
-
-        local humanoid = Instance.new("Humanoid")
-        humanoid.Parent = workspace
-        local animator = Instance.new("Animator")
-        animator.Parent = humanoid
-        local animation = Instance.new("Animation")
-        animation.AnimationId = first
-        animator:LoadAnimation(animation)
-
         local result = service:GetAnimationMemoryAsync()
-        print(result.Name, result.Size > 0)
-        local clip = find(result, first)
-        print(clip.AssetId == clip.Name, #clip.Owners, clip.Owners[1].ClassName)
-        print(clip.Owners[1].Name)
-        print(find(result, "Not In DataModel") == nil)
+        print(result.Name, result.Size > 0, #result.Children)
+        local clip = find(result, "rbxassetid://42")
+        print(clip.AssetId == clip.Name, clip.Size == result.Size, #clip.Owners)
+        print(clip.Owners[1].ClassName, clip.Owners[1].Name)
 
-        humanoid.Parent = nil
+        workspace.Humanoid.Parent = nil
         local after = service:GetAnimationMemoryAsync()
-        print(after.Size == result.Size)
-        print(find(after, first) == nil)
+        print(after.Size == result.Size, #after.Children, find(after, "rbxassetid://42") == nil)
         local group = find(after, "Not In DataModel")
         print(group.Size == after.Size, group.Children[1].Owners[1].Name)
         "#
     );
-    expect(
-        &source,
-        0,
-        &[
-            "AnimationMemory true",
-            "true 1 Animator",
-            "Workspace.Humanoid.Animator",
-            "true",
-            "true",
-            "true",
+    rt.run_source("Workspace.Script", &source, None).unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "AnimationMemory true 1",
+            "true true 1",
+            "Animator Workspace.Humanoid.Animator",
+            "true 1 true",
             "true Animator",
-        ],
+        ]
     );
 }
 
@@ -574,5 +577,48 @@ fn scene_analysis_denies_creation_and_rejects_invalid_triangle_calls() {
             "workspace false true",
             "part false true",
         ],
+    );
+}
+
+#[test]
+fn scene_analysis_script_memory_leaves_out_scripts_without_code() {
+    let source = format!(
+        r#"
+        local service = game:GetService("SceneAnalysisService")
+        {FIND}
+        local util = Instance.new("ModuleScript")
+        util.Name = "Util"
+        util.Parent = game:GetService("ReplicatedStorage")
+        local main = Instance.new("Script")
+        main.Name = "Main"
+        main.Parent = game:GetService("ReplicatedStorage")
+        print(find(service:GetScriptMemoryAsync(), "ReplicatedStorage") == nil)
+        util.Source = "return 1"
+        local entry = find(service:GetScriptMemoryAsync(), "ReplicatedStorage")
+        print(#entry.Children, entry.Children[1].Name, entry.Children[1].Children[1].Name)
+        "#
+    );
+    expect_core(
+        &source,
+        0,
+        &["true", "1 ModuleScripts ReplicatedStorage.Util"],
+    );
+}
+
+#[test]
+fn game_scripts_cannot_write_a_scripts_source() {
+    const REFUSED: &str =
+        "false The current thread cannot write 'Source' (lacking capability PluginOrOpenCloud)";
+    expect(
+        r#"
+        for _, class in { "Script", "ModuleScript", "LocalScript" } do
+            local object = Instance.new(class)
+            print(pcall(function() object.Source = "return 1" end))
+        end
+        local receiver = Instance.new("CustomEventReceiver")
+        print(pcall(function() receiver.Source = Instance.new("CustomEvent") end))
+        "#,
+        0,
+        &[REFUSED, REFUSED, REFUSED, "true"],
     );
 }

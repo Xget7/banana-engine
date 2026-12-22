@@ -1,15 +1,16 @@
 //! StyleRules' properties (see `crate::styles` for how they apply).
 
-use mlua::{Lua, Table, Value as LuaValue};
+use mlua::{Lua, RegistryKey, Table, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
+use crate::styles::Styles;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -57,15 +58,7 @@ fn direct_style_rules(lua: &Lua, this: InstanceId) -> Vec<InstanceId> {
     })
 }
 
-fn validate_rule_target(
-    lua: &Lua,
-    this: InstanceId,
-    rule: InstanceId,
-    message: &str,
-) -> ApiResult<()> {
-    if !live_style_rule(lua, rule) {
-        return Err(ScriptError(message.into()));
-    }
+fn validate_rule_place(lua: &Lua, this: InstanceId, rule: InstanceId) -> ApiResult<()> {
     if rule == this {
         return Err(ScriptError("A StyleRule cannot contain itself".into()));
     }
@@ -84,24 +77,15 @@ fn get_style_rules(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> 
 
 fn insert_style_rule(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let rule = a.object(0)?.ok_or_else(|| a.missing(0))?;
-    validate_rule_target(lua, this, rule, "InsertStyleRule expects a live StyleRule")?;
-    let explicit = match a.get(1) {
-        LuaValue::Nil => None,
-        _ => Some(rook_types::int32(a.number(1)?)),
-    };
-    let priority = match explicit {
-        Some(priority) => priority,
-        None => {
-            let max = direct_style_rules(lua, this)
-                .into_iter()
-                .map(|child| with_world(lua, |w| w.dom.number_property(child, "Priority")))
-                .map(|priority| priority.unwrap_or(0.0) as i64)
-                .max();
-            max.map_or(0, |max| {
-                max.saturating_add(1)
-                    .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
-            })
-        }
+    if !live_style_rule(lua, rule) {
+        return Err(ScriptError(
+            "InsertStyleRule(): Expected StyleRule, got nil".into(),
+        ));
+    }
+    validate_rule_place(lua, this, rule)?;
+    let priority = match a.get(1) {
+        LuaValue::Nil => 0,
+        _ => rook_types::int32(a.number(1)?),
     };
     super::mutate(lua, |w| {
         // Reparent even when it already belongs here so insertion moves it
@@ -118,16 +102,19 @@ fn insert_style_rule(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
     Outcome::ret(lua, ())
 }
 
+fn unexpected_member(lua: &Lua, expected: &str, index: usize, id: InstanceId) -> ScriptError {
+    let class = with_world(lua, |w| w.dom.class_name(id).to_owned());
+    ScriptError(format!("Expected {expected} at index {index}, got {class}"))
+}
+
 fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let rules = a.instances(0)?;
     let mut seen = FxHashSet::default();
-    for &rule in &rules {
-        validate_rule_target(
-            lua,
-            this,
-            rule,
-            "SetStyleRules expects an array of live StyleRule instances",
-        )?;
+    for (index, &rule) in rules.iter().enumerate() {
+        if !live_style_rule(lua, rule) {
+            return Err(unexpected_member(lua, "StyleRule", index, rule));
+        }
+        validate_rule_place(lua, this, rule)?;
         if !seen.insert(rule) {
             return Err(ScriptError(
                 "SetStyleRules expects an array of unique StyleRule instances".into(),
@@ -142,10 +129,13 @@ fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
             .copied()
             .filter(|&child| w.dom.class_name(child) == "StyleRule")
             .collect();
-        for child in old {
+        for &child in &old {
             w.dom.set_parent(child, None)?;
         }
         for (index, &rule) in rules.iter().enumerate() {
+            if old.contains(&rule) {
+                continue;
+            }
             w.dom.set_parent(rule, Some(this))?;
             w.dom.set_property_by_name(
                 rule,
@@ -163,29 +153,16 @@ fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
 
 fn get_condition(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
-    let condition = with_world(lua, |w| {
-        w.styles
-            .conditions
-            .get(&this)
-            .and_then(|conditions| conditions.get(name.as_str()).copied())
-    });
-    match condition {
-        Some(condition) => Outcome::ret(lua, crate::styles::conditions::to_lua(lua, &condition)?),
-        None => Outcome::ret(lua, LuaValue::Nil),
-    }
+    let given = kept_table(lua, this, |styles| &mut styles.given_conditions)?;
+    Outcome::ret(lua, given.raw_get::<LuaValue>(name)?)
 }
 
 fn get_conditions(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let entries: Vec<(&'static str, crate::styles::conditions::Condition)> = with_world(lua, |w| {
-        w.styles
-            .conditions
-            .get(&this)
-            .map(|conditions| conditions.iter().map(|(k, v)| (*k, *v)).collect())
-            .unwrap_or_default()
-    });
+    let given = kept_table(lua, this, |styles| &mut styles.given_conditions)?;
     let copy = lua.create_table()?;
-    for (name, condition) in entries {
-        copy.raw_set(name, crate::styles::conditions::to_lua(lua, &condition)?)?;
+    for pair in given.pairs::<LuaValue, LuaValue>() {
+        let (name, value) = pair?;
+        copy.raw_set(name, value)?;
     }
     Outcome::ret(lua, copy)
 }
@@ -193,6 +170,8 @@ fn get_conditions(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 fn set_condition(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     if let Some((key, condition)) = crate::styles::conditions::parse(&name, a.get(1)) {
+        kept_table(lua, this, |styles| &mut styles.given_conditions)?
+            .raw_set(key, a.get(1).clone())?;
         with_world(lua, |w| {
             w.styles
                 .conditions
@@ -210,35 +189,37 @@ fn set_conditions(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let LuaValue::Table(given) = a.get(0) else {
         return Err(a.wrong(0, "table"));
     };
-    let mut parsed = Vec::new();
+    let kept = lua.create_table()?;
+    let mut conditions = crate::styles::conditions::StyleConditions::default();
     for pair in given.clone().pairs::<LuaValue, LuaValue>() {
         let (key, value) = pair?;
         let LuaValue::String(name) = key else {
             continue;
         };
-        if let Some(entry) = crate::styles::conditions::parse(&name.to_string_lossy(), &value) {
-            parsed.push(entry);
-        }
+        conditions.extend(crate::styles::conditions::parse(
+            &name.to_string_lossy(),
+            &value,
+        ));
+        kept.raw_set(name, value)?;
     }
-    if !parsed.is_empty() {
-        with_world(lua, |w| {
-            let conditions = w.styles.conditions.entry(this).or_default();
-            for (key, condition) in parsed {
-                conditions.insert(key, condition);
-            }
-        });
-        with_world(lua, |w| w.styles.invalidate());
-        crate::styles::restyle_now(lua)?;
-    }
+    let kept = lua.create_registry_value(kept)?;
+    with_world(lua, |w| {
+        w.styles.given_conditions.insert(this, kept);
+        w.styles.conditions.insert(this, conditions);
+        w.styles.invalidate();
+    });
+    crate::styles::restyle_now(lua)?;
     Outcome::ret(lua, ())
 }
 
-/// The rule's own table of properties, made when first set.
-fn table_of(lua: &Lua, rule: InstanceId) -> mlua::Result<Table> {
+fn kept_table(
+    lua: &Lua,
+    id: InstanceId,
+    pick: fn(&mut Styles) -> &mut FxHashMap<InstanceId, RegistryKey>,
+) -> mlua::Result<Table> {
     let found = with_world(lua, |w| {
-        w.styles
-            .properties
-            .get(&rule)
+        pick(&mut w.styles)
+            .get(&id)
             .map(|k| lua.registry_value::<Table>(k))
     });
     if let Some(t) = found {
@@ -246,8 +227,13 @@ fn table_of(lua: &Lua, rule: InstanceId) -> mlua::Result<Table> {
     }
     let t = lua.create_table()?;
     let key = lua.create_registry_value(t.clone())?;
-    with_world(lua, |w| w.styles.properties.insert(rule, key));
+    with_world(lua, |w| pick(&mut w.styles).insert(id, key));
     Ok(t)
+}
+
+/// The rule's own table of properties, made when first set.
+fn table_of(lua: &Lua, rule: InstanceId) -> mlua::Result<Table> {
+    kept_table(lua, rule, |styles| &mut styles.properties)
 }
 
 /// Replaces every property the rule sets (creator-docs
@@ -298,19 +284,7 @@ fn get_property(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn transition_table_of(lua: &Lua, rule: InstanceId) -> mlua::Result<Table> {
-    let found = with_world(lua, |w| {
-        w.styles
-            .transitions
-            .get(&rule)
-            .map(|k| lua.registry_value::<Table>(k))
-    });
-    if let Some(t) = found {
-        return t;
-    }
-    let t = lua.create_table()?;
-    let key = lua.create_registry_value(t.clone())?;
-    with_world(lua, |w| w.styles.transitions.insert(rule, key));
-    Ok(t)
+    kept_table(lua, rule, |styles| &mut styles.transitions)
 }
 
 fn parse_transition_value(method: &str, value: &LuaValue) -> ApiResult<Option<LuaValue>> {
@@ -379,6 +353,12 @@ fn set_property_transition(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
 }
 
 fn set_default_property_transition(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !matches!(
+        a.get(0),
+        LuaValue::Nil | LuaValue::String(_) | LuaValue::UserData(_)
+    ) {
+        return Outcome::ret(lua, ());
+    }
     let value = parse_transition_value("SetDefaultPropertyTransition", a.get(0))?;
     let table = transition_table_of(lua, this)?;
     match value {
@@ -444,7 +424,7 @@ fn get_derives(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 /// StyleSheet:SetDerives).
 fn set_derives(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let derives = a.instances(0)?;
-    for &sheet in &derives {
+    for (index, &sheet) in derives.iter().enumerate() {
         if sheet == this {
             return Err(ScriptError("A StyleSheet cannot derive from itself".into()));
         }
@@ -454,9 +434,7 @@ fn set_derives(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
                 && !w.dom.is_destroyed(sheet)
         });
         if !valid {
-            return Err(ScriptError(
-                "SetDerives expects an array of live StyleSheet instances".into(),
-            ));
+            return Err(unexpected_member(lua, "StyleSheet", index, sheet));
         }
     }
     super::mutate(lua, |w| {

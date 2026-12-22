@@ -10,7 +10,7 @@ use rook_types::Vector2;
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::LVector2;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -21,6 +21,11 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
 }
 
 fn get_layout_node_tree(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    if !crate::api::scripts::caller_is_core(lua) {
+        return Err(ScriptError(
+            "Internal Permission is required for this feature.".into(),
+        ));
+    }
     super::layouts::refresh(lua, None, false);
     let root = with_world(lua, |w| {
         w.gui.sync_for(&mut w.dom, this);

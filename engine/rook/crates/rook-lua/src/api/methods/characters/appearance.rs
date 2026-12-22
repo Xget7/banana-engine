@@ -5,11 +5,13 @@
 
 use mlua::{Lua, MultiValue, Thread};
 use rook_dom::{Dom, DomError, InstanceId};
+use rook_physics::joints::held_frame;
 use rook_types::{CFrame, Color3, Value, Vector3};
 use serde_json::Value as Json;
 
 use super::description_parts;
 use super::dressing;
+use super::player_rules::SpawnRules;
 use super::rigs::RigType;
 use super::worn::{self, Slot, Worn};
 use crate::api::instance::push_instance;
@@ -320,7 +322,11 @@ pub(super) fn clear_cached_avatar_appearance(
 /// sent it returns that call's outcome, and the spawn resumes the calling
 /// thread after the answer; `None` means spawn at once (a cached look,
 /// appearance loading off, or no avatar endpoint).
-pub(super) fn fetch_for_load(lua: &Lua, player: InstanceId) -> ApiResult<Option<Outcome>> {
+pub(super) fn fetch_for_load(
+    lua: &Lua,
+    player: InstanceId,
+    rules: Option<super::player_rules::SpawnRules>,
+) -> ApiResult<Option<Outcome>> {
     let cached = with_world(lua, |w| w.avatars.contains_key(&player));
     if cached {
         return Ok(None);
@@ -365,7 +371,15 @@ pub(super) fn fetch_for_load(lua: &Lua, player: InstanceId) -> ApiResult<Option<
                 true
             });
             if alive {
-                super::spawn_character(lua, player).map_err(|e| e.0)?;
+                match rules {
+                    Some(rules) => {
+                        super::player_rules::spawn_with_rules(lua, player, rules)
+                            .map_err(|e| e.0)?;
+                    }
+                    None => {
+                        super::spawn_character(lua, player).map_err(|e| e.0)?;
+                    }
+                }
             }
             Ok(MultiValue::new())
         }),
@@ -432,18 +446,14 @@ pub(super) fn apply_spawn_description(
         w.dom.set_parent(colors, Some(model))?;
     }
     scale(&mut w.dom, model, from, avatar.scales)?;
-    if let Some(old) = current {
-        description_parts::clear(&mut w.dom, &mut w.looks.applied_children, old)?;
-        w.dom.destroy(old)?;
-    }
-    if let Some(copy) = w.dom.clone_instance(description) {
-        w.dom.set_parent(copy, Some(humanoid))?;
-        let applied = description_parts::apply_children(&mut w.dom, copy, model)?;
-        for (child, instance) in applied {
-            w.looks.applied_children.insert(child, instance);
-        }
-    }
-    Ok(())
+    description_parts::replace_applied(
+        &mut w.dom,
+        &mut w.looks.applied_children,
+        humanoid,
+        model,
+        description,
+        true,
+    )
 }
 
 pub(super) fn warn_duplicate_description_assets(w: &mut World, description: InstanceId) {
@@ -806,8 +816,8 @@ fn snap(dom: &mut Dom, model: InstanceId) -> Result<(), DomError> {
             Some((
                 dom.ref_property(j, "Part0")?,
                 dom.ref_property(j, "Part1")?,
-                dom.cframe_property(j, "C0")?,
-                dom.cframe_property(j, "C1")?,
+                held_frame(dom, j, "C0"),
+                held_frame(dom, j, "C1"),
             ))
         })
         .collect();
@@ -840,7 +850,12 @@ fn snap(dom: &mut Dom, model: InstanceId) -> Result<(), DomError> {
 /// it: not on a StarterCharacter, which is used as it is (Confirmed:
 /// creator-docs Player.CharacterAppearanceLoaded doesn't fire for one).
 /// `CharacterAppearanceLoaded` fires once everything has come.
-pub(super) fn wear(lua: &Lua, player: InstanceId, character: InstanceId) {
+pub(super) fn wear(
+    lua: &Lua,
+    player: InstanceId,
+    character: InstanceId,
+    rules: Option<&SpawnRules>,
+) {
     let assets = with_world(lua, |w| {
         let starter = w
             .dom
@@ -848,14 +863,24 @@ pub(super) fn wear(lua: &Lua, player: InstanceId, character: InstanceId) {
             .and_then(|sp| w.dom.find_first_child(sp, "StarterCharacter", false))
             .is_some_and(|c| w.dom.is_a(c, "Model"));
         (!starter).then(|| {
-            w.avatars
+            let mut assets = w
+                .avatars
                 .get(&player)
                 .map(|a| a.worn.assets())
-                .unwrap_or_default()
+                .unwrap_or_default();
+            if let Some(rules) = rules {
+                let r15 = w
+                    .dom
+                    .find_first_child_of_class(character, "Humanoid")
+                    .is_some_and(|h| w.dom.enum_item_property(h, "RigType") == Some("R15"));
+                rules.dress(&mut assets, r15);
+            }
+            assets
         })
     });
     if let Some(assets) = assets {
-        dressing::start(lua, character, Some(player), assets, None);
+        let rules = rules.map(|r| r.accessories);
+        dressing::start_with(lua, character, Some(player), assets, None, rules);
     }
 }
 
@@ -902,7 +927,9 @@ const TAKEN_OFF: [&str; 4] = ["Accessory", "Shirt", "Pants", "ShirtGraphic"];
 
 fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcome> {
     let description = a.instance(0)?;
-    if with_world(lua, |w| w.is_client) {
+    if with_world(lua, |w| {
+        w.is_client && !w.looks.client_humanoids.contains(&this)
+    }) {
         return Err(ScriptError(
             "Humanoid::ApplyDescription() can only be called by the backend server".into(),
         ));
@@ -926,27 +953,24 @@ fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcom
             }
         }
         scale(dom, model, from, to.scales)?;
-        if let Some(old) = current {
-            description_parts::clear(&mut *dom, &mut w.looks.applied_children, old)?;
-            dom.destroy(old)?;
-        }
-        if let Some(copy) = dom.clone_instance(description) {
-            dom.set_parent(copy, Some(this))?;
-            let applied = description_parts::apply_children(dom, copy, model)?;
-            for (child, instance) in applied {
-                w.looks.applied_children.insert(child, instance);
-            }
-        }
         let wanted = to.worn.assets();
         let mut worn = w.looks.put_on.remove(&model).unwrap_or_default();
         if reset {
-            for c in w.dom.children(model).to_vec() {
-                if TAKEN_OFF.iter().any(|class| w.dom.is_a(c, class)) {
-                    w.dom.destroy(c)?;
+            for c in dom.children(model).to_vec() {
+                if TAKEN_OFF.iter().any(|class| dom.is_a(c, class)) {
+                    dom.destroy(c)?;
                 }
             }
             worn.retain(|&(slot, ..)| slot.is_body());
         }
+        description_parts::replace_applied(
+            dom,
+            &mut w.looks.applied_children,
+            this,
+            model,
+            description,
+            !reset,
+        )?;
         // Off comes what the description no longer lists; body parts stay
         // until another replaces them (Approximation: Roblox puts the
         // default part back).

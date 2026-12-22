@@ -4,9 +4,10 @@ use crate::api::methods::{RawMethod, first, mutate};
 
 mod core_gui;
 pub(crate) mod flags;
-mod functional_test;
+pub(crate) mod functional_test;
 mod mem_storage;
 pub(crate) mod stats;
+mod studio_test;
 mod test_service;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -16,6 +17,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             core_gui::native,
             functional_test::native,
             stats::native,
+            studio_test::native,
             test_service::native,
         ],
         owner,

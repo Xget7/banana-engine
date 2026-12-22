@@ -6,6 +6,7 @@
 use mlua::{Lua, Value as LuaValue};
 use rbx_types::BinaryString;
 use rook_dom::{Dom, DomError, InstanceId};
+use rook_reflection::PropertyId;
 use rook_types::Value;
 
 use super::RawMethod;
@@ -88,6 +89,25 @@ fn write_pins(dom: &mut Dom, id: InstanceId, pins: &[String]) -> Result<(), DomE
     )
 }
 
+pub(crate) fn set_node_type(dom: &mut Dom, id: InstanceId, node_type: u32) -> Result<(), DomError> {
+    let before = dom.enum_property(id, "NodeType");
+    dom.set_property_by_name(id, "NodeType", Value::Enum(node_type))?;
+    if before == Some(node_type) || keeps_pins(dom, id) {
+        return Ok(());
+    }
+    write_pins(dom, id, &[])
+}
+
+fn keeps_pins(dom: &Dom, id: InstanceId) -> bool {
+    dom.enum_item_property(id, "NodeType") == Some("ClipNode")
+}
+
+pub(crate) fn resets_pins(dom: &Dom, id: InstanceId, property: PropertyId) -> bool {
+    dom.class_name(id) == "AnimationNodeDefinition"
+        && dom.database().property(property).name == "NodeType"
+        && !keeps_pins(dom, id)
+}
+
 fn pin_arg(a: &Args, i: usize) -> ApiResult<String> {
     a.string(i)
 }
@@ -118,18 +138,15 @@ fn get_ordered_input_pin_names(lua: &Lua, this: InstanceId, _: &Args) -> ApiResu
 
 fn remove_input_pin(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let pin = pin_arg(a, 0)?;
-    let removed = mutate(lua, |w| {
+    mutate(lua, |w| {
         let mut pins = read_pins(&w.dom, this);
         let Some(index) = pins.iter().position(|name| name == &pin) else {
-            return Ok(false);
+            return Ok(());
         };
         pins.remove(index);
-        write_pins(&mut w.dom, this, &pins)?;
-        Ok(true)
+        write_pins(&mut w.dom, this, &pins)
     })?;
-    if removed {
-        fire_pins_changed(lua, this);
-    }
+    fire_pins_changed(lua, this);
     Outcome::ret(lua, ())
 }
 
@@ -143,6 +160,7 @@ fn set_ordered_input_pin_names(lua: &Lua, this: InstanceId, a: &Args) -> ApiResu
             LuaValue::String(s) => s.to_string_lossy(),
             LuaValue::Integer(n) => n.to_string(),
             LuaValue::Number(n) => format_number(n),
+            LuaValue::Table(t) if t.is_empty() => return Outcome::ret(lua, ()),
             other => {
                 return Err(ScriptError(format!(
                     "invalid argument #1 to 'SetOrderedInputPinNames' (string expected, got {})",
@@ -152,16 +170,8 @@ fn set_ordered_input_pin_names(lua: &Lua, this: InstanceId, a: &Args) -> ApiResu
         };
         pins.push(pin);
     }
-    let changed = mutate(lua, |w| {
-        if read_pins(&w.dom, this) == pins {
-            return Ok(false);
-        }
-        write_pins(&mut w.dom, this, &pins)?;
-        Ok(true)
-    })?;
-    if changed {
-        fire_pins_changed(lua, this);
-    }
+    mutate(lua, |w| write_pins(&mut w.dom, this, &pins))?;
+    fire_pins_changed(lua, this);
     Outcome::ret(lua, ())
 }
 
@@ -235,7 +245,7 @@ mod tests {
     }
 
     #[test]
-    fn pins_changed_fires_only_when_the_list_changes() {
+    fn pins_changed_fires_for_every_pin_call() {
         let out = run(r#"
             local node = Instance.new("AnimationNodeDefinition")
             local events = 0
@@ -254,7 +264,81 @@ mod tests {
             print("events", events)
             print("after disconnect", table.concat(node:GetOrderedInputPinNames(), ","))
             "#);
-        assert_eq!(out, ["events 5", "after disconnect Z"]);
+        assert_eq!(out, ["events 7", "after disconnect Z"]);
+    }
+
+    #[test]
+    fn a_list_holding_a_table_changes_nothing_and_fires_nothing() {
+        let out = run(r#"
+            local node = Instance.new("AnimationNodeDefinition")
+            local events = 0
+            node.InputPinsChanged:Connect(function() events += 1 end)
+            node:SetOrderedInputPinNames({"A", {}})
+            print(events, #node:GetOrderedInputPinNames())
+            "#);
+        assert_eq!(out, ["0 0"]);
+    }
+
+    #[test]
+    fn changing_the_node_type_clears_the_pins() {
+        let out = run(r#"
+            local node = Instance.new("AnimationNodeDefinition")
+            node:SetOrderedInputPinNames({"One"})
+            node.NodeType = Enum.AnimationNodeType.ClipNode
+            print("clip", table.concat(node:GetOrderedInputPinNames(), ","))
+            node.NodeType = node.NodeType
+            print("same", table.concat(node:GetOrderedInputPinNames(), ","))
+            node.NodeType = Enum.AnimationNodeType.SequenceNode
+            print("changed", node.NodeType.Name, #node:GetOrderedInputPinNames())
+            node:AddInputPin("After")
+            print("after", table.concat(node:GetOrderedInputPinNames(), ","))
+            "#);
+        assert_eq!(
+            out,
+            [
+                "clip One",
+                "same One",
+                "changed SequenceNode 0",
+                "after After",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_node_type_that_clears_the_pins_reports_it_once_after_the_property() {
+        let out = run(r#"
+            local node = Instance.new("AnimationNodeDefinition")
+            node:AddInputPin("One")
+            local events = {}
+            local function report(name)
+                table.insert(events, name .. ":" .. node.NodeType.Name .. ":" .. #node:GetOrderedInputPinNames())
+            end
+            node.InputPinsChanged:Connect(function() report("pins") end)
+            node.Changed:Connect(function(name)
+                if name == "NodeType" then report(name) end
+            end)
+            node:GetPropertyChangedSignal("NodeType"):Connect(function() report("signal") end)
+            local function set(name)
+                events = {}
+                node.NodeType = Enum.AnimationNodeType[name]
+                print(name, table.concat(events, " "))
+            end
+            set("ClipNode")
+            set("ClipNode")
+            set("SequenceNode")
+            set("SequenceNode")
+            set("SelectNode")
+            "#);
+        assert_eq!(
+            out,
+            [
+                "ClipNode NodeType:ClipNode:1 signal:ClipNode:1",
+                "ClipNode ",
+                "SequenceNode NodeType:SequenceNode:0 signal:SequenceNode:0 pins:SequenceNode:0",
+                "SequenceNode ",
+                "SelectNode NodeType:SelectNode:0 signal:SelectNode:0 pins:SelectNode:0",
+            ]
+        );
     }
 
     #[test]
@@ -345,7 +429,13 @@ mod tests {
             print("bad add", call(function() node:AddInputPin({}) end))
             print("missing remove", call(function() node:RemoveInputPin() end))
             print("bad set", call(function() node:SetOrderedInputPinNames("x") end))
-            print("bad set element", call(function() node:SetOrderedInputPinNames({"ok", {}}) end))
+            print("bad set nil", call(function() node:SetOrderedInputPinNames(nil) end))
+            print("bad set dictionary", call(function() node:SetOrderedInputPinNames({ A = 1 }) end))
+            node:SetOrderedInputPinNames({"kept"})
+            local events = 0
+            node.InputPinsChanged:Connect(function() events += 1 end)
+            print("table element", call(function() node:SetOrderedInputPinNames({"ok", {}}) end))
+            print("unchanged", events, table.concat(node:GetOrderedInputPinNames(), ","))
             print("numbers", call(function() node:SetOrderedInputPinNames({1, 2.5}) end))
             print("ordered", table.concat(node:GetOrderedInputPinNames(), ","))
             print("wrong caller", call(function() node.AddInputPin(workspace, "x") end))
@@ -354,10 +444,13 @@ mod tests {
             out,
             [
                 "missing add false Argument 1 missing or nil",
-                "bad add false invalid argument #1 to 'AddInputPin' (string expected, got table)",
+                "bad add true nil",
                 "missing remove false Argument 1 missing or nil",
-                "bad set false invalid argument #1 to 'SetOrderedInputPinNames' (Array expected, got string)",
-                "bad set element false invalid argument #1 to 'SetOrderedInputPinNames' (string expected, got table)",
+                "bad set false Unable to cast string to Array",
+                "bad set nil false Argument 1 missing or nil",
+                "bad set dictionary false Unable to cast Dictionary to Array",
+                "table element true nil",
+                "unchanged 0 kept",
                 "numbers true nil",
                 "ordered 1,2.5",
                 "wrong caller false Expected ':' not '.' calling member function AddInputPin",

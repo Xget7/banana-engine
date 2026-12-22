@@ -1,4 +1,4 @@
-use mlua::{Function, Lua, MultiValue, Table, Value as LuaValue};
+use mlua::{Function, Lua, MultiValue, Table, Thread, Value as LuaValue};
 use rook_dom::{Change, Dom, InstanceId};
 use rook_types::RunContext;
 
@@ -175,9 +175,46 @@ pub(crate) fn stopped_by(w: &World, change: &Change) -> Vec<InstanceId> {
     }
 }
 
+/// The scripts `change` makes runnable: ones it enabled, or moved to where
+/// they run, children before their parent. One already chosen stays chosen,
+/// so a handler that moves it doesn't start it twice (measured; engine test
+/// `scripts_start_among_the_signals`).
+pub(crate) fn started_by(w: &World, change: &Change) -> Vec<InstanceId> {
+    if !w.runs_scripts {
+        return Vec::new();
+    }
+    let runs = |id: InstanceId| {
+        runs_here(&w.dom, id, w.is_client)
+            && !w.started.contains_key(&id)
+            && !w.starting.contains(&id)
+    };
+    match change {
+        Change::Reparented {
+            subtree_post_order, ..
+        } => subtree_post_order
+            .iter()
+            .copied()
+            .filter(|&id| runs(id))
+            .collect(),
+        Change::Property { id, property }
+            if w.dom.database().property(*property).name == "Disabled" && runs(*id) =>
+        {
+            vec![*id]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Run a script [`started_by`] chose, which `World::starting` holds.
+pub(crate) fn start_chosen(lua: &Lua, id: InstanceId) {
+    if with_world(lua, |w| w.starting.remove(&id)) {
+        run_script(lua, id);
+    }
+}
+
 /// Whether a Script or LocalScript runs where it is now, enabled. It
-/// starts when it gets somewhere it runs and stops the moment it leaves
-/// ([`stopped_by`]).
+/// starts the moment it gets somewhere it runs ([`started_by`]) and stops
+/// the moment it leaves ([`stopped_by`]).
 ///
 /// Server: legacy-context Scripts under Workspace or
 /// ServerScriptService (Confirmed: creator-docs Script); Server-context
@@ -448,13 +485,7 @@ fn require(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         return Ok(Outcome::Call(wait, MultiValue::new()));
     }
     let func = compile(lua, module, environment(lua, module)?).map_err(|e| {
-        with_world(lua, |w| {
-            w.errors += 1;
-            w.push_log(
-                MessageType::Error,
-                crate::runtime::ctx::lua_error_message(&e),
-            );
-        });
+        report_load_error(lua, module, crate::runtime::ctx::lua_error_message(&e));
         ScriptError("Requested module experienced an error while loading".into())
     })?;
     with_world(lua, |w| w.modules.loading.insert(module, thread));
@@ -468,15 +499,41 @@ fn require(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     ))
 }
 
+fn report_load_error(lua: &Lua, module: InstanceId, message: String) {
+    with_world(lua, |w| {
+        if !w.modules.quiet.contains(&module) {
+            w.errors += 1;
+            w.push_log(MessageType::Error, message);
+        }
+    });
+}
+
+fn release_waiting(w: &mut World, waiting: Vec<Thread>, ok: bool, result: &LuaValue) {
+    for thread in waiting {
+        w.scheduler.defer(Job::Resume {
+            thread,
+            args: vec![LuaValue::Boolean(ok), result.clone()],
+            wait: WaitKind::None,
+            epoch: None,
+        });
+    }
+}
+
+pub(crate) fn abandon_load(lua: &Lua, module: InstanceId, loader: &Thread) {
+    with_world(lua, |w| {
+        if w.modules.loading.get(&module) == Some(loader) {
+            w.modules.loading.remove(&module);
+            let waiting = w.modules.waiting.remove(&module).unwrap_or_default();
+            release_waiting(w, waiting, false, &LuaValue::Nil);
+        }
+    });
+}
+
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
-    // Stopped scripts' environments, and the function each thread `task.*`
-    // made calls (see `threads::thread_for`). Weak, so entries go with
+    // Stopped scripts' environments, and the script environment each thread
+    // `task.*` made belongs to (see `threads::thread_for`). Weak, so entries go with
     // what they describe.
-    for key in [
-        "rook.stopped_envs",
-        "rook.thread_functions",
-        "rook.core_envs",
-    ] {
+    for key in ["rook.stopped_envs", "rook.thread_owners", "rook.core_envs"] {
         let t = lua.create_table()?;
         let mt = lua.create_table()?;
         mt.raw_set("__mode", "k")?;
@@ -498,22 +555,11 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             with_world(lua, |w| w.modules.results.insert(module, key));
         } else {
             let msg = crate::runtime::ctx::args::display_value(lua, &value);
-            with_world(lua, |w| {
-                w.errors += 1;
-                w.push_log(MessageType::Error, msg);
-            });
+            report_load_error(lua, module, msg);
         }
         // Waiters resume after this thread's require returns.
-        for thread in waiting {
-            let result = if ok { value.clone() } else { LuaValue::Nil };
-            let job = Job::Resume {
-                thread,
-                args: vec![LuaValue::Boolean(ok), result],
-                wait: WaitKind::None,
-                epoch: None,
-            };
-            with_world(lua, |w| w.scheduler.defer(job));
-        }
+        let result = if ok { value } else { LuaValue::Nil };
+        with_world(lua, |w| release_waiting(w, waiting, ok, &result));
         Ok(())
     })?;
     // Waits for a module another thread is loading: its value, or the

@@ -133,8 +133,8 @@ fn starter_gui_core_methods_validate_and_deny_game_scripts() {
             "off false false",
             "all off false false",
             "all on true true",
-            "bad get false invalid argument #1 to 'GetCoreGuiEnabled' (CoreGuiType expected, got string)",
-            "bad set false invalid argument #1 to 'SetCoreGuiEnabled' (CoreGuiType expected, got string)",
+            "bad get false Unable to cast string to CoreGuiType",
+            "bad set false Unable to cast string to CoreGuiType",
         ],
     );
 }

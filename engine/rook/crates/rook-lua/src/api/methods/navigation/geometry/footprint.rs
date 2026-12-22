@@ -9,7 +9,7 @@ const CONTAIN_EPS: f32 = 1e-4;
 const AXIS_ALIGNED_EPS: f32 = 1e-5;
 const TILT_EPS: f32 = 1e-12;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(in super::super) struct Footprint {
     axis: Vec2,
     center: Vec2,
@@ -63,11 +63,6 @@ impl Footprint {
     pub(in super::super) fn expanded_contains(self, point: Vec2, radius: f32) -> bool {
         self.expanded_rect(radius)
             .contains(project(self.axis, point))
-    }
-
-    pub(in super::super) fn expanded_intersects(self, a: Vec2, b: Vec2, radius: f32) -> bool {
-        self.expanded_rect(radius)
-            .intersects(project(self.axis, a), project(self.axis, b))
     }
 
     pub(super) fn axis(self) -> Vec2 {
@@ -158,47 +153,6 @@ mod tests {
         assert!(!footprint.expanded_contains(far, 2.0));
         assert!(footprint.expanded_contains(Vec2::new(160.0, 155.0), 2.0));
         assert!(!footprint.expanded_contains(Vec2::new(155.0, 155.0), 2.0));
-    }
-
-    #[test]
-    fn upright_block_footprint_checks_segment_crossings_and_clear_corners() {
-        let mut dom = Dom::new();
-        let id = rotated_block(
-            &mut dom,
-            Vec3::new(160.0, 2020.25, 160.0),
-            std::f32::consts::FRAC_PI_4,
-        );
-        let footprint = Footprint::of(&dom, id).unwrap();
-        assert!(footprint.expanded_intersects(
-            Vec2::new(155.0, 155.0),
-            Vec2::new(170.0, 155.0),
-            2.0
-        ));
-        assert!(!footprint.expanded_intersects(
-            Vec2::new(155.0, 155.0),
-            Vec2::new(155.5, 154.8),
-            2.0
-        ));
-        assert!(footprint.expanded_intersects(
-            Vec2::new(150.0, 160.0),
-            Vec2::new(170.0, 160.0),
-            2.0
-        ));
-        assert!(footprint.expanded_intersects(
-            Vec2::new(160.0, 154.0),
-            Vec2::new(160.0, 166.0),
-            0.0
-        ));
-        assert!(footprint.expanded_intersects(
-            Vec2::new(150.0, 154.0),
-            Vec2::new(170.0, 154.0),
-            2.0
-        ));
-        assert!(!footprint.expanded_intersects(
-            Vec2::new(150.0, 145.0),
-            Vec2::new(170.0, 145.0),
-            2.0
-        ));
     }
 
     #[test]

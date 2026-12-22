@@ -3,9 +3,7 @@ use rook_dom::InstanceId;
 
 use crate::api::methods::{RawMethod, false_, mutate, ret_instance, ret_instances, true_};
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
-use crate::runtime::scheduler::Queue;
-use crate::runtime::world::Job;
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 /// The DataModel's services, or those of `settings()` and
 /// `UserSettings()` (made under them on first use, as the DataModel's
@@ -14,6 +12,15 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     let name = a.string(0)?;
     if name == "ControllerService" && with_world(lua, |w| this == w.dom.root() && !w.is_client) {
         return ret_instance(lua, None);
+    }
+    if let Some(capability) = with_world(lua, |w| {
+        (this == w.dom.root() && w.dom.find_service(&name).is_none())
+            .then(|| creation_capability(&name, w.is_client))
+            .flatten()
+    }) {
+        return Err(ScriptError(format!(
+            "The current thread cannot create '{name}' (lacking capability {capability})"
+        )));
     }
     let id = mutate(lua, |w| {
         if this == w.dom.root() {
@@ -32,6 +39,10 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
         Ok(id)
     })?;
     ret_instance(lua, Some(id))
+}
+
+fn creation_capability(class: &str, is_client: bool) -> Option<&'static str> {
+    (class == "NetworkServer" && is_client).then_some("RobloxEngine")
 }
 
 pub(super) fn find_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -116,10 +127,7 @@ pub(super) fn debris_add_item(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<O
     let Some(item) = item else {
         return Outcome::ret(lua, ());
     };
-    with_world(lua, |w| {
-        w.scheduler
-            .schedule(Queue::Task, lifetime, Job::Destroy(item));
-    });
+    with_world(lua, |w| w.destroy_after(item, lifetime));
     Outcome::ret(lua, ())
 }
 

@@ -61,6 +61,10 @@ pub(crate) fn set(
             let rotation = CFrame::from_orientation(r(o.x()), r(o.y()), r(o.z())).rotation;
             part.inverse() * CFrame { rotation, ..world }
         }
+        ("CFrame", Value::CFrame(c)) => *c,
+        ("Transform", Value::CFrame(c)) if w.dom.is_a(id, "Bone") => {
+            return Some(set_named(w, id, name, Value::CFrame(c.bone_rigid())));
+        }
         ("WorldCFrame", Value::CFrame(c)) => part.inverse() * *c,
         ("Axis" | "WorldAxis", Value::Vector3(v)) => {
             let direction = if name == "Axis" {
@@ -90,7 +94,7 @@ pub(crate) fn set(
         w,
         id,
         "CFrame",
-        Value::CFrame(local.orthonormalize()),
+        Value::CFrame(local.from_right_and_up()),
     ))
 }
 

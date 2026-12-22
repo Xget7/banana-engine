@@ -15,7 +15,7 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::args::{display_value, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 use crate::runtime::signal::SignalKey;
-use crate::runtime::threads::fire_with;
+use crate::runtime::threads::{fire_with, watchdog};
 
 /// Each listener gets its own copy, made now, not when it runs.
 pub(super) fn bindable_fire(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -149,6 +149,7 @@ fn copy_table(
     if within.contains(&address) {
         return Err(ScriptError("tables cannot be cyclic".into()));
     }
+    watchdog::check(lua)?;
     within.push(address);
     let length = table.raw_len();
     let copy = lua.create_table_with_capacity(length, 0).map_err(cast)?;

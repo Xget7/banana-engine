@@ -125,7 +125,7 @@ fn url_encode_keeps_string_bytes() {
             "%00%FF",
             "Az09",
             "false Argument 1 missing or nil",
-            "false invalid argument #1 to 'UrlEncode' (string expected, got boolean)",
+            "true true",
         ],
     );
 }

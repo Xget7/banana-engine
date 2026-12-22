@@ -196,16 +196,8 @@ fn physical_properties_new(lua: &Lua, args: MultiValue) -> mlua::Result<LPhysica
         }
         .clamped()
     };
-    let custom = rbx_types::CustomPhysicalProperties::new(
-        p.density,
-        p.friction,
-        p.elasticity,
-        p.friction_weight,
-        p.elasticity_weight,
-        p.acoustic_absorption,
-    );
     Ok(Opaque::<PHYSICAL_PROPERTIES>(Value::PhysicalProperties(
-        rbx_types::PhysicalProperties::Custom(custom),
+        p.into(),
     )))
 }
 

@@ -158,27 +158,6 @@ pub(super) fn task_cancel(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         return Err("Cannot cancel a running thread".into());
     }
     // Closing a suspended coroutine stops it for good.
-    let co: Table = lua
-        .named_registry_value::<Table>("rook.std")?
-        .get("coroutine")?;
-    let close: Function = co.get("close")?;
-    // Close before dropping the scheduled job: a thread that can't be
-    // closed stays scheduled, and its error reaches the caller.
-    let (closed, message): (bool, Option<LuaValue>) = close.call(thread.clone())?;
-    if !closed {
-        let message = match message {
-            Some(LuaValue::String(s)) => s.to_string_lossy(),
-            Some(other) => crate::runtime::ctx::args::display_value(lua, &other),
-            None => "Cannot cancel thread".to_owned(),
-        };
-        return Err(message.into());
-    }
-    with_world(lua, |w| {
-        w.scheduler.cancel(|j| match j {
-            Job::Resume { thread: t, .. } => *t == thread,
-            _ => false,
-        });
-    });
-    crate::runtime::threads::clear_epoch(lua, &thread);
+    crate::runtime::threads::cancel(lua, &thread)?;
     Outcome::ret(lua, ())
 }

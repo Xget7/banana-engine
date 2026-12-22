@@ -108,7 +108,7 @@ fn material_service_invalid_input_and_denials() {
             "no material false Argument 1 missing or nil",
             "no name false Argument 2 missing or nil",
             "wrong enum false Unable to cast PartType to Material",
-            "wrong name type false invalid argument #2 to 'GetMaterialVariant' (string expected, got table)",
+            "wrong name type true nil",
             "bad item false GetBaseMaterialOverride failed: Material 'Air' is not supported.",
         ],
     );

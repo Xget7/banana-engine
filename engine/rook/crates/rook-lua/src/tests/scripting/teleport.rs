@@ -291,7 +291,7 @@ fn teleport_settings_reject_invalid_data() {
             "false Teleport data cannot contain function",
             "false Teleport data tables cannot mix array and dictionary keys",
             "false Teleport data cannot contain itself",
-            "false invalid argument #1 to 'GetTeleportSetting' (string expected, got table)",
+            "true",
             "false Argument 1 missing or nil",
             "1",
         ],

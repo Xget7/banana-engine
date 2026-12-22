@@ -491,28 +491,31 @@ fn set_entry(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn validate_format(text: &str) -> ApiResult<()> {
-    let bad = || {
-        ScriptError(format!(
-            "LocalizationTable:SetEntryValue: invalid format string '{text}'"
-        ))
-    };
-    let mut rest = text;
-    while let Some(open) = rest.find('{') {
-        if rest[..open].contains('}') {
-            return Err(bad());
+    let incomplete =
+        || ScriptError("Incomplete parameter or unescaped '{' at end of string.".into());
+    let unescaped =
+        || ScriptError("Unescaped '}' at end of string, not part of a parameter token.".into());
+    let mut from = 0;
+    while let Some(open) = text[from..].find('{').map(|i| from + i) {
+        if text[from..open].contains('}') {
+            return Err(unescaped());
         }
-        let after = &rest[open + 1..];
-        let Some(close) = after.find('}') else {
-            return Err(bad());
-        };
+        let after = &text[open + 1..];
+        let close = after.find('}').ok_or_else(incomplete)?;
         let parameter = &after[..close];
-        if parameter.contains('{') || parameter.split(':').next().unwrap_or("").trim().is_empty() {
-            return Err(bad());
+        if parameter.contains('{') {
+            return Err(incomplete());
         }
-        rest = &after[close + 1..];
+        if parameter.split(':').next().unwrap_or("").trim().is_empty() {
+            return Err(ScriptError(format!(
+                "Empty parameter token at [{}]",
+                open + 1
+            )));
+        }
+        from = open + close + 2;
     }
-    if rest.contains('}') {
-        return Err(bad());
+    if text[from..].contains('}') {
+        return Err(unescaped());
     }
     Ok(())
 }
@@ -534,8 +537,7 @@ fn set_entry_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
             None => {
                 if key.is_empty() && source.is_empty() {
                     return Err(ScriptError(
-                        "LocalizationTable:SetEntryValue: cannot create an entry with an empty key and source"
-                            .into(),
+                        "Cannot create entry with empty source text and no key.".into(),
                     ));
                 }
                 list.push(Entry {

@@ -8,7 +8,7 @@ fn path2d_control_points_methods_and_failures() {
         print("defaults", p.ClassName, p:IsA("GuiBase"), p.Closed, p.Thickness, p.Visible, p.ZIndex, p.Color3)
         print("empty", p:GetMaxControlPoints(), #p:GetControlPoints(), p:GetLength() == 0)
         local r = p:GetBoundingRect()
-        print("empty rect", r.Min.X, r.Min.Y, r.Max.X, r.Max.Y)
+        print("empty rect", r.Min.X == -3.4028234663852886e38, r.Min.Y == r.Min.X, r.Max.X == 3.4028234663852886e38, r.Max.Y == r.Max.X)
         print("empty pos", pcall(function() return p:GetPositionOnCurve(0.5) end))
         print("empty tangent", pcall(function() return p:GetTangentOnCurve(0.5) end))
         print("empty arc", pcall(function() return p:GetPositionOnCurveArcLength(0.5) end))
@@ -37,8 +37,8 @@ fn path2d_control_points_methods_and_failures() {
         p:RemoveControlPoint(2)
         print("remove", #p:GetControlPoints(), p:GetControlPoint(2).Position.X.Scale, p:GetControlPoint(2).Position.Y.Offset, hits)
         p:InsertControlPoint(0, c)
-        p:UpdateControlPoint(5, c)
-        p:RemoveControlPoint(5)
+        print("bad update", pcall(function() p:UpdateControlPoint(5, c) end))
+        print("bad remove", pcall(function() p:RemoveControlPoint(5) end))
         print("warned", #p:GetControlPoints(), hits)
         local many = {}
         for i = 1, 101 do many[i] = a end
@@ -56,32 +56,33 @@ fn path2d_control_points_methods_and_failures() {
         print("wrong class", pcall(function() return Instance.new("Frame"):GetControlPoints() end))
         print("dot", pcall(function() return p.GetControlPoints() end))
         print("selected", pcall(function() return p.SelectedControlPointData end))
+        print("select", pcall(function() p.SelectedControlPointData = a end))
         "#,
         0,
         &[
             "defaults Path2D true false 1 true 1 0, 0, 0",
             "empty 100 0 true",
-            "empty rect 0 0 0 0",
-            "empty pos false Path2D must have at least 2 control points",
-            "empty tangent false Path2D must have at least 2 control points",
-            "empty arc false Path2D must have at least 2 control points",
-            "empty arc tangent false Path2D must have at least 2 control points",
-            "missing point false Control point index out of range",
+            "empty rect true true true true",
+            "empty pos false Path2D:GetPositionOnCurve() attempting to query with zero segments",
+            "empty tangent false Path2D:GetTangentOnCurve() attempting to query with zero segments",
+            "empty arc false Path2D:GetPositionOnCurveArcLength() attempting to query with zero segments",
+            "empty arc tangent false Path2D:GetTangentOnCurveArcLength() attempting to query with zero segments",
+            "missing point false Path2D:GetControlPoint() at index 1 access out of bounds",
             "set true 2 1",
             "first {0, 0}, {0, 0} {0, 0}, {0, 0} {0, 0}, {0, 0} true",
             "second 300 0 -100 0",
-            "bad set arg false invalid argument #1 to 'SetControlPoints' (table expected, got string)",
-            "bad set entry false Unable to cast number to Path2DControlPoint",
-            "bad get false Control point index out of range",
-            "bad insert point false invalid argument #2 to 'InsertControlPoint' (Path2DControlPoint expected, got number)",
-            "bad update point false invalid argument #2 to 'UpdateControlPoint' (Path2DControlPoint expected, got string)",
+            "bad set arg false Unable to cast string to Array",
+            "bad set entry false Variant cast failed",
+            "bad get false Path2D:GetControlPoint() at index 0 access out of bounds",
+            "bad insert point false Unable to cast double to Path2DControlPoint",
+            "bad update point false Unable to cast string to Path2DControlPoint",
             "unchanged 2 1",
             "insert 3 0 100 2",
             "update 300 80 3",
             "remove 2 0 80 4",
             "WARN Path2D:InsertControlPoint index out of bounds",
-            "WARN Path2D:UpdateControlPoint index out of range",
-            "WARN Path2D:RemoveControlPoint index out of bounds",
+            "bad update false Path2D:UpdateControlPoint() at index 5 access out of bounds",
+            "bad remove false Path2D:RemoveControlPoint() at index 5 access out of bounds",
             "warned 2 4",
             "WARN Path2D:SetControlPoints cannot have more than 100 control points",
             "limit 2 4",
@@ -91,7 +92,8 @@ fn path2d_control_points_methods_and_failures() {
             "clear 0",
             "wrong class false GetControlPoints is not a valid member of Frame \"Frame\"",
             "dot false Expected ':' not '.' calling member function GetControlPoints",
-            "selected false SelectedControlPointData is not a valid member of Path2D \"Path2D\"",
+            "selected false The current thread cannot read 'SelectedControlPointData' (lacking capability RobloxScript)",
+            "select false The current thread cannot write 'SelectedControlPointData' (lacking capability RobloxScript)",
         ],
     );
 }
@@ -240,22 +242,22 @@ fn path2d_curve_queries_scale_with_parent_and_close() {
             "linear 0.25,0,0,0 0.5,0,0,0 1,0,0,0",
             "linear length 200 200,0",
             "linear arc 0.5,0,0,0 200,0",
-            "linear rect -0.5,-0.5,200.5,0.5",
-            "thick rect 210 10",
-            "clamped high 100 300 100",
+            "linear rect -1,-1,201,1",
+            "thick rect 220 20",
+            "clamped high 100 400 200",
             "clamped low 0 200 0",
             "closed two 200 2",
             "resized 400 0.5,0,0,0 0,0,400,0",
             "hidden false 400 0.5,0,0,0",
             "open 400 0.75,0,0,0 0.75,0,0.5,0 0,200",
-            "closed 716.23 -0.5,-0.5,300.5,100.5",
+            "closed 716.23 -1,-1,301,101",
             "arch 0,300 150,0 0,-300",
             "arch arc 0.13,0,0.75,0 0.13,0,0.75,0 150,0",
             "arch length 200 0,0,100,75",
             "rounded 0 300",
             "detached false Attempting to use Path2D with invalid parent",
             "detached length false Attempting to use Path2D with invalid parent",
-            "bad t false invalid argument #1 to 'GetPositionOnCurve' (number expected, got string)",
+            "bad t false Unable to cast string to float",
         ],
     );
 }
@@ -285,6 +287,25 @@ fn arc_distance_inverts_nonuniform_speed() {
         "#,
         0,
         &["true true"],
+    );
+}
+
+#[test]
+fn arc_distance_on_a_straight_path_is_exact() {
+    expect(
+        r#"
+        local p = Instance.new("Path2D")
+        p.Parent = Instance.new("Frame")
+        p:SetControlPoints({
+            Path2DControlPoint.new(UDim2.fromOffset(0, 0)),
+            Path2DControlPoint.new(UDim2.fromOffset(100, 0)),
+        })
+        for _, t in { -1, 0, 0.25, 0.5, 1, 2 } do
+            print(t, p:GetPositionOnCurveArcLength(t).X.Offset)
+        end
+        "#,
+        0,
+        &["-1 0", "0 0", "0.25 25", "0.5 50", "1 100", "2 100"],
     );
 }
 

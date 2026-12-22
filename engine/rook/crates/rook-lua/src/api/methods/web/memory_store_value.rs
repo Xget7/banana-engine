@@ -88,10 +88,18 @@ fn value_error() -> ScriptError {
     ScriptError(VALUE_NOT_JSON.into())
 }
 
-fn json_from_lua(value: &LuaValue, depth: usize) -> ApiResult<Json> {
+fn take(left: &mut usize, bytes: usize) -> ApiResult<()> {
+    *left = left
+        .checked_sub(bytes)
+        .ok_or_else(|| ScriptError(VALUE_TOO_LARGE.into()))?;
+    Ok(())
+}
+
+fn json_from_lua(value: &LuaValue, depth: usize, left: &mut usize) -> ApiResult<Json> {
     if depth > MAX_VALUE_DEPTH {
         return Err(value_error());
     }
+    take(left, 1)?;
     Ok(match value {
         LuaValue::Nil => Json::Null,
         LuaValue::Boolean(b) => Json::Bool(*b),
@@ -102,22 +110,26 @@ fn json_from_lua(value: &LuaValue, depth: usize) -> ApiResult<Json> {
         LuaValue::String(s) => {
             let bytes = s.as_bytes();
             let text = std::str::from_utf8(&bytes).map_err(|_| value_error())?;
+            take(left, text.len() + 1)?;
             Json::String(text.to_owned())
         }
         LuaValue::Table(t) => {
+            take(left, 1)?;
             let len = t.raw_len();
             if len > 0 || t.is_empty() {
                 let mut items = Vec::with_capacity(len);
                 for i in 1..=len {
                     let item: LuaValue = t.raw_get(i).map_err(|_| value_error())?;
-                    items.push(json_from_lua(&item, depth + 1)?);
+                    items.push(json_from_lua(&item, depth + 1, left)?);
                 }
                 Json::Array(items)
             } else {
                 let mut map = Map::new();
                 for pair in t.clone().pairs::<LuaValue, LuaValue>() {
                     let (key, item) = pair.map_err(|_| value_error())?;
-                    map.insert(object_key(&key)?, json_from_lua(&item, depth + 1)?);
+                    let key = object_key(&key)?;
+                    take(left, key.len() + 3)?;
+                    map.insert(key, json_from_lua(&item, depth + 1, left)?);
                 }
                 Json::Object(map)
             }
@@ -146,7 +158,7 @@ pub(super) fn value_from_lua(value: &LuaValue) -> ApiResult<Json> {
     if value.is_nil() {
         return Err(value_error());
     }
-    json_from_lua(value, 0)
+    json_from_lua(value, 0, &mut { MAX_VALUE_BYTES })
 }
 
 /// Convert and enforce the 32 KB item value limit (Approximation: measured

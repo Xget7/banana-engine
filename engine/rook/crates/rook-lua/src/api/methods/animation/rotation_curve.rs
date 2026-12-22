@@ -197,10 +197,6 @@ fn remove_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     Outcome::ret(lua, removed as i32)
 }
 
-fn is_dictionary(t: &mlua::Table) -> bool {
-    t.raw_get::<LuaValue>(1).is_ok_and(|v| v.is_nil()) && !t.is_empty()
-}
-
 fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let value = a.get(0);
     if value.is_nil() {
@@ -212,9 +208,6 @@ fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             cast_name(value)
         )));
     };
-    if is_dictionary(list) {
-        return Err(ScriptError("Unable to cast Dictionary to Array".into()));
-    }
     if list.sequence_values::<LuaValue>().next().is_some() {
         return Err(ScriptError("Variant cast failed".into()));
     }

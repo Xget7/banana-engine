@@ -113,8 +113,6 @@ fn get_button(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, button)
 }
 
-/// The equipped Tool's `TextureId`, or nil when there is no local player,
-/// character or held Tool.
 fn get_current_local_tool_icon(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let texture = with_world(lua, |w| {
         let player = w.dom.local_player()?;
@@ -133,6 +131,7 @@ fn get_current_local_tool_icon(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<
     });
     match texture {
         Some(texture) => Outcome::ret(lua, texture),
+        None if with_world(lua, |w| w.is_client) => Outcome::ret(lua, ""),
         None => Outcome::ret(lua, LuaValue::Nil),
     }
 }

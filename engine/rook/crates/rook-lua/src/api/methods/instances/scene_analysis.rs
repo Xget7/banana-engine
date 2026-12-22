@@ -215,6 +215,9 @@ fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
             let path = w.dom.full_name(id);
             let service = path.split('.').next().unwrap_or(&path).to_owned();
             let bytes = script_code_bytes(w, id);
+            if bytes == 0 {
+                continue;
+            }
             let groups = services.entry(service).or_default();
             if w.dom.is_a(id, "ModuleScript") {
                 groups.0.push((path, bytes));
@@ -282,13 +285,6 @@ struct ClipReport {
     in_model: bool,
 }
 
-fn clip_name(key: ClipKey) -> String {
-    match key {
-        ClipKey::Asset(id) => format!("rbxassetid://{id}"),
-        ClipKey::Registered(id) => format!("rbxtemp://{id}"),
-    }
-}
-
 fn owner_entry(lua: &Lua, name: &str, class: &str) -> ApiResult<Table> {
     let table = lua.create_table()?;
     table.set("Name", name)?;
@@ -312,7 +308,7 @@ fn get_animation_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome
         let root = w.dom.root();
         let mut reports = Vec::new();
         for (key, state) in &w.animation.clips {
-            let ClipState::Ready(clip) = state else {
+            let (ClipKey::Asset(asset), ClipState::Ready(clip)) = (key, state) else {
                 continue;
             };
             let mut owners: BTreeMap<InstanceId, (String, &'static str, bool)> = BTreeMap::new();
@@ -333,7 +329,7 @@ fn get_animation_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome
             }
             let in_model = owners.is_empty() || owners.values().any(|(_, _, in_model)| *in_model);
             reports.push(ClipReport {
-                name: clip_name(*key),
+                name: format!("rbxassetid://{asset}"),
                 size: clip_bytes(clip),
                 owners: owners
                     .into_values()

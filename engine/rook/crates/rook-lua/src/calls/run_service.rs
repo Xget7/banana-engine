@@ -18,4 +18,13 @@ impl Runtime {
             crate::api::methods::run_service::step_simulation(&self.lua, dt);
         });
     }
+
+    pub fn step_heartbeat(&self, dt: f64) {
+        self.resume_tasks();
+        let service = self.world().dom.find_service("RunService");
+        if let Some(service) = service {
+            self.fire_event(service, "Heartbeat", dt);
+        }
+        self.deliver_messages();
+    }
 }

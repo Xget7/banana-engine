@@ -2,14 +2,13 @@
 //! makes: validation here, input queued for the engine's frame loop in
 //! `InputState.virtual_events`.
 
-use mlua::{
-    AnyUserData, Function, Lua, MultiValue, Table, UserData, UserDataFields, Value as LuaValue,
-};
+use mlua::{AnyUserData, Function, Lua, Table, UserData, UserDataFields, Value as LuaValue};
 use rook_dom::InstanceId;
-use rook_types::Vector2;
+use rook_types::{UserInputState, Vector2};
 
-use crate::api::instance::{Member, find_member, get_member, key_of};
+use crate::api::instance::{Member, find_member, get_member, key_of, write_property};
 use crate::api::methods::RawMethod;
+use crate::api::methods::gui::screen::gui_inset;
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::{Args, display_value, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, ctx, with_world};
@@ -48,7 +47,7 @@ fn object_method(lua: &Lua, name: &'static str, raw: RawMethod) -> mlua::Result<
             )));
         };
         vals.remove(0);
-        raw(lua, this, &Args::new(MultiValue::from_vec(vals), name))
+        raw(lua, this, &Args::declared_by(vals, "VirtualInput", name)?)
     })
 }
 
@@ -91,6 +90,7 @@ fn install_object(lua: &Lua) -> mlua::Result<()> {
         ("SendMousePosition", send_mouse_position),
         ("SendPointerAction", send_pointer_action),
         ("SendTextInput", send_text_input),
+        ("SendTouch", send_touch),
         ("IsA", object_is_a),
         ("isA", object_is_a),
         ("GetPropertyChangedSignal", object_property_changed_signal),
@@ -112,7 +112,7 @@ fn install_object(lua: &Lua) -> mlua::Result<()> {
         },
     )?;
     let newindex = lua.create_function(
-        |lua, (this, key, _value): (AnyUserData, LuaValue, LuaValue)| -> mlua::Result<()> {
+        |lua, (this, key, value): (AnyUserData, LuaValue, LuaValue)| -> mlua::Result<()> {
             let id = this.borrow::<LuaVirtualInput>()?.0;
             let name = match &key {
                 LuaValue::String(s) => s.to_string_lossy(),
@@ -122,6 +122,18 @@ fn install_object(lua: &Lua) -> mlua::Result<()> {
                 return Err(crate::types::err(
                     "Unable to assign property ClassName. Property is read only",
                 ));
+            }
+            if matches!(
+                find_member(lua, id, &name, false).0,
+                Some(Member::Property(_))
+            ) {
+                return match write_property(lua, id, &name, &value) {
+                    Ok(Ok(())) => Ok(()),
+                    Ok(Err(e)) => Err(crate::types::err(e.0)),
+                    Err(e) => Err(crate::types::err(format!(
+                        "Unable to assign property {name}. {e}"
+                    ))),
+                };
             }
             let (class, full) = with_world(lua, |w| {
                 (w.dom.class_name(id).to_owned(), w.dom.full_name(id))
@@ -221,15 +233,33 @@ fn vector2_value(v: &LuaValue, what: &str) -> ApiResult<Vector2> {
     Ok(Vector2::new(v2.0.x(), v2.0.y()))
 }
 
-fn position_arg(a: &Args, i: usize) -> ApiResult<Vector2> {
+fn screen_insets(lua: &Lua, this: InstanceId) -> &'static str {
+    with_world(lua, |w| w.dom.enum_item_property(this, "ScreenInsets")).unwrap_or("None")
+}
+
+fn viewport_position(lua: &Lua, this: InstanceId, a: &Args, i: usize) -> ApiResult<Vector2> {
     let v = a.userdata::<LVector2>(i, "Vector2")?.0;
-    let (x, y) = (v.x(), v.y());
+    let top = if screen_insets(lua, this) == "CoreUISafeInsets" {
+        gui_inset(lua)
+    } else {
+        0.0
+    };
+    let (x, y) = (v.x(), v.y() + top);
     if !x.is_finite() || !y.is_finite() || x.abs() > 1_000_000.0 || y.abs() > 1_000_000.0 {
         return Err(ScriptError(
             "VirtualInput position must be finite and within 1,000,000 pixels".into(),
         ));
     }
     Ok(Vector2::new(x, y))
+}
+
+fn check_position_target(lua: &Lua, this: InstanceId) -> ApiResult<()> {
+    if target_of(lua, this)?.is_some() && screen_insets(lua, this) != "None" {
+        return Err(ScriptError(
+            "VirtualInput.ScreenInsets must be None when targeting a plugin window".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn delta_arg(a: &Args, i: usize) -> ApiResult<Vector2> {
@@ -240,22 +270,17 @@ fn delta_arg(a: &Args, i: usize) -> ApiResult<Vector2> {
     Ok(Vector2::new(v.x(), v.y()))
 }
 
-fn required_bool(a: &Args, i: usize) -> ApiResult<bool> {
-    if a.get(i).is_nil() {
-        return Err(a.missing(i));
-    }
-    a.bool_or(i, false)
-}
-
 fn queue(lua: &Lua, event: VirtualInputEvent) {
     with_world(lua, |w| w.input.virtual_events.push(event));
 }
+
+const MAX_FINGERS: usize = 32;
 
 const CORE_KEYS: [&str; 5] = ["Escape", "F9", "F11", "F12", "PrintScreen"];
 const TEXT_KEYS: [&str; 6] = ["Backspace", "Delete", "Left", "Right", "Up", "Down"];
 
 pub(super) fn send_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let pressed = required_bool(a, 0)?;
+    let pressed = a.required_bool(0)?;
     a.enum_value(lua, 1, "KeyCode")?;
     let name = crate::types::enums::item_name(lua, a.get(1), "KeyCode")
         .ok_or_else(|| ScriptError("Unable to cast value to KeyCode".into()))?
@@ -273,7 +298,8 @@ pub(super) fn send_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     }
     if target.is_none() && CORE_KEYS.contains(&name.as_str()) {
         return Err(ScriptError(
-            "SendKey cannot simulate a key bound to a core action".into(),
+            "VirtualInput::SendKey: key is permanently bound to a CoreGUI core action. VirtualInput cannot process this key."
+                .into(),
         ));
     }
     queue(
@@ -287,8 +313,8 @@ pub(super) fn send_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
 }
 
 pub(super) fn send_mouse_position(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let pos = position_arg(a, 0)?;
-    target_of(lua, this)?;
+    let pos = viewport_position(lua, this, a, 0)?;
+    check_position_target(lua, this)?;
     queue(
         lua,
         VirtualInputEvent::MouseMove {
@@ -329,7 +355,7 @@ pub(super) fn send_mouse_delta(lua: &Lua, this: InstanceId, a: &Args) -> ApiResu
 }
 
 pub(super) fn send_mouse_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let pos = position_arg(a, 0)?;
+    let pos = viewport_position(lua, this, a, 0)?;
     let kind = a.enum_value(lua, 1, "UserInputType")?;
     let button = match kind {
         0 => 1u8,
@@ -341,7 +367,7 @@ pub(super) fn send_mouse_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
             ));
         }
     };
-    let down = required_bool(a, 2)?;
+    let down = a.required_bool(2)?;
     if !a.get(3).is_nil() {
         let repeat = a.number(3)?;
         if repeat < 0.0 || repeat.fract() != 0.0 {
@@ -350,7 +376,7 @@ pub(super) fn send_mouse_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
             ));
         }
     }
-    target_of(lua, this)?;
+    check_position_target(lua, this)?;
     let current = with_world(lua, |w| {
         let mut state = w.input.buttons[usize::from(button - 1)];
         for event in &w.input.virtual_events {
@@ -397,7 +423,7 @@ fn pointer_number(table: &Table, key: &str) -> ApiResult<f64> {
 }
 
 pub(super) fn send_pointer_action(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let pos = position_arg(a, 0)?;
+    let pos = viewport_position(lua, this, a, 0)?;
     let action = match a.get(1) {
         LuaValue::Table(t) => t,
         LuaValue::Nil => return Err(a.missing(1)),
@@ -407,7 +433,7 @@ pub(super) fn send_pointer_action(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
     let pinch = pointer_number(action, "Pinch")?;
     let pan_value: LuaValue = action.raw_get("Pan")?;
     let pan = vector2_value(&pan_value, "pointerAction.Pan")?;
-    target_of(lua, this)?;
+    check_position_target(lua, this)?;
     if wheel == 0.0 && pan.x() == 0.0 && pan.y() == 0.0 && pinch == 0.0 {
         return Outcome::ret(lua, ());
     }
@@ -428,5 +454,60 @@ pub(super) fn send_text_input(lua: &Lua, this: InstanceId, a: &Args) -> ApiResul
     let text = a.string(0)?;
     target_of(lua, this)?;
     queue(lua, VirtualInputEvent::Text { text });
+    Outcome::ret(lua, ())
+}
+
+pub(super) fn send_touch(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let finger = a.number(0)?.round() as i64;
+    let state = match a.enum_value(lua, 1, "UserInputState")? {
+        0 => Some(UserInputState::Begin),
+        1 => Some(UserInputState::Change),
+        2 => Some(UserInputState::End),
+        _ => None,
+    };
+    let pos = viewport_position(lua, this, a, 2)?;
+    if target_of(lua, this)?.is_some() {
+        return Err(ScriptError(
+            "SendTouch cannot target a plugin window".into(),
+        ));
+    }
+    if finger <= 0 {
+        return Err(ScriptError("touchId must be positive".into()));
+    }
+    let Some(state) = state else {
+        return Err(ScriptError(
+            "SendTouch only supports Begin, Change, or End".into(),
+        ));
+    };
+    let at = (pos.x(), pos.y());
+    with_world(lua, |w| -> Result<(), ScriptError> {
+        let down = w.input.virtual_touches.entry(this).or_default();
+        match (state, down.contains_key(&finger)) {
+            (UserInputState::Begin, true) => {
+                return Err(ScriptError("Touch is already down".into()));
+            }
+            (UserInputState::Begin, false) if down.len() >= MAX_FINGERS => {
+                return Err(ScriptError(format!(
+                    "VirtualInput already has {MAX_FINGERS} touches down"
+                )));
+            }
+            (UserInputState::Change | UserInputState::End, false) => {
+                return Err(ScriptError("Touch is not down".into()));
+            }
+            _ => {}
+        }
+        if state == UserInputState::End {
+            down.remove(&finger);
+        } else {
+            down.insert(finger, at);
+        }
+        w.input.virtual_events.push(VirtualInputEvent::Touch {
+            finger: (this, finger),
+            state,
+            x: at.0,
+            y: at.1,
+        });
+        Ok(())
+    })?;
     Outcome::ret(lua, ())
 }

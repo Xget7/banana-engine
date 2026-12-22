@@ -4,7 +4,7 @@
 
 pub(crate) mod args;
 pub(crate) mod convert;
-mod errors;
+pub(crate) mod errors;
 
 pub(crate) use errors::ScriptError;
 pub(crate) use errors::lua_error_message;

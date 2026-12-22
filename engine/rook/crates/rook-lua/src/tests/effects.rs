@@ -57,9 +57,6 @@ fn emit_rejects_a_count_that_is_not_a_number() {
         print(pcall(function() e:Emit({}) end))
         "#,
         0,
-        &[
-            "false invalid argument #1 to 'Emit' (number expected, got boolean)",
-            "false invalid argument #1 to 'Emit' (number expected, got table)",
-        ],
+        &["true", "false Unable to cast Array to int"],
     );
 }

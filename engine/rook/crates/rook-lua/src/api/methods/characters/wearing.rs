@@ -6,7 +6,7 @@ use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Value};
 
 use super::accessories;
-use super::worn::{ACCESSORY_SLOTS, Slot};
+use super::worn::{ACCESSORY_SLOTS, LAYERED_SLOTS, Slot};
 use crate::api::properties::content_value;
 
 /// What putting an asset on came to, for the one log line a miss gets.
@@ -29,6 +29,7 @@ pub(crate) fn put_on(
 ) -> Result<PutOn, DomError> {
     match slot {
         Slot::Accessory(i) => accessory(dom, character, asset, ACCESSORY_SLOTS[usize::from(i)].2),
+        Slot::Layered(i) => accessory(dom, character, asset, LAYERED_SLOTS[usize::from(i)].1),
         Slot::SHIRT => clothing(dom, character, asset, "Shirt"),
         Slot::PANTS => clothing(dom, character, asset, "Pants"),
         Slot::GRAPHIC => clothing(dom, character, asset, "ShirtGraphic"),
@@ -36,6 +37,35 @@ pub(crate) fn put_on(
         Slot::HEAD => head(dom, character, asset),
         Slot::Single(_) => body_parts(dom, character, asset),
     }
+}
+
+pub(super) fn take_off(
+    dom: &mut Dom,
+    character: InstanceId,
+    slot: Slot,
+    keep: Option<InstanceId>,
+) -> Result<(), DomError> {
+    let kind = match slot {
+        Slot::Accessory(i) => Some(ACCESSORY_SLOTS[usize::from(i)].2),
+        Slot::Layered(i) => Some(LAYERED_SLOTS[usize::from(i)].1),
+        Slot::Single(_) => None,
+    };
+    let class = match slot {
+        Slot::SHIRT => "Shirt",
+        Slot::PANTS => "Pants",
+        Slot::GRAPHIC => "ShirtGraphic",
+        Slot::Accessory(_) | Slot::Layered(_) => "Accessory",
+        Slot::Single(_) => return Ok(()),
+    };
+    for worn in dom.children(character).to_vec() {
+        if keep != Some(worn)
+            && dom.is_a(worn, class)
+            && (kind.is_none() || dom.enum_item_property(worn, "AccessoryType") == kind)
+        {
+            dom.destroy(worn)?;
+        }
+    }
+    Ok(())
 }
 
 /// The first instance of `class` among `asset`'s descendants.

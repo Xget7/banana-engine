@@ -103,6 +103,7 @@ pub(crate) struct Styles {
     pseudo: FxHashMap<(InstanceId, String), InstanceId>,
     /// StyleQuery conditions, by query instance.
     pub(crate) conditions: FxHashMap<InstanceId, conditions::StyleConditions>,
+    pub(crate) given_conditions: FxHashMap<InstanceId, RegistryKey>,
     /// Each rule's transitions (`SetPropertyTransition`), a Lua table.
     pub(crate) transitions: FxHashMap<InstanceId, RegistryKey>,
     /// Interpolations in progress, by styled instance and property.
@@ -199,6 +200,7 @@ impl Styles {
         self.pseudo
             .retain(|(under, _), made| *under != id && *made != id);
         self.conditions.remove(&id);
+        self.given_conditions.remove(&id);
         self.transitions.remove(&id);
         self.running.retain(|&(instance, _), _| instance != id);
     }

@@ -13,24 +13,23 @@ use super::*;
 /// ```
 pub(crate) fn report_error(lua: &Lua, thread: &Thread, e: &mlua::Error) {
     let message = lua_error_message(e);
-    let mut text = message;
     let stack = mlua_traceback(e)
         .map(|tb| parse_traceback(&tb))
         .filter(|l| !l.is_empty())
-        .or_else(|| stack_lines(lua, thread));
-    if let Some(stack) = stack {
-        text.push_str("\nStack Begin");
-        for line in stack {
-            text.push('\n');
-            text.push_str(&line);
-        }
-        text.push_str("\nStack End");
-    }
+        .or_else(|| stack_lines(lua, thread))
+        .map(framed)
+        .unwrap_or_default();
+    let text = [std::slice::from_ref(&message), &stack].concat().join("\n");
     let source = error_source(&text);
-    with_world(lua, |w| {
-        w.errors += 1;
-        w.push_log_from(MessageType::Error, text, source);
-    });
+    with_world(lua, |w| w.errors += 1);
+    crate::api::globals::log_uncaught(lua, thread, &message, stack, text, source);
+}
+
+fn framed(lines: Vec<String>) -> Vec<String> {
+    std::iter::once("Stack Begin".to_owned())
+        .chain(lines)
+        .chain(std::iter::once("Stack End".to_owned()))
+        .collect()
 }
 
 /// `Workspace.Script:3: message` → `Script:3`; otherwise the first stack line.

@@ -14,10 +14,13 @@ use crate::runtime::ctx::{ApiResult, Outcome};
 /// assembly's velocity at the platform (creator-docs). It is a direct
 /// velocity write, not a mass-scaled physics impulse, and works on server
 /// and client. Non-finite results follow the Velocity setter (Observed for
-/// the setter).
+/// the setter). Measured: an anchored platform keeps its velocity.
 pub(super) fn apply_specific_impulse(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let impulse = a.vector3(0)?.0;
     mutate(lua, |w| {
+        if w.dom.bool_property(this, "Anchored") == Some(true) {
+            return Ok(());
+        }
         let current = assembly::part_velocity(&w.dom, &w.physics, this);
         let sum = current + impulse;
         let next = if sum.is_finite() {

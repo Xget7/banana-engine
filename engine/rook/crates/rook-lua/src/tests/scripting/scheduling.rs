@@ -148,11 +148,92 @@ fn wait_for_child() {
 }
 
 #[test]
+fn wait_for_child_finite_timeouts_resume_with_child_or_nil() {
+    expect(
+        r#"
+        task.spawn(function()
+            local p = workspace:WaitForChild("FiniteLate", 0.3)
+            print("finite", p and p.Name)
+        end)
+        task.delay(0.2, function()
+            local p = Instance.new("Part")
+            p.Name = "FiniteLate"
+            p.Parent = workspace
+        end)
+        task.spawn(function()
+            local p = workspace:WaitForChild("FiniteNever", 0.1)
+            print("timeout", p)
+        end)
+        "#,
+        25,
+        &["timeout nil", "finite FiniteLate"],
+    );
+}
+
+#[test]
 fn wait_for_child_warns() {
     let out = run(r#"workspace:WaitForChild("Missing")"#, 6 * 60);
     assert_eq!(
         out,
         ["WARN Infinite yield possible on 'Workspace:WaitForChild(\"Missing\")'"]
+    );
+}
+
+#[test]
+fn wait_for_child_infinite_timeout_waits_for_late_child() {
+    expect(
+        r#"
+        task.spawn(function()
+            print("waiting")
+            local p = workspace:WaitForChild("LateInf", math.huge)
+            print("resumed", p and p.Name)
+        end)
+        task.delay(0.2, function()
+            print("adding")
+            local part = Instance.new("Part")
+            part.Name = "LateInf"
+            part.Parent = workspace
+        end)
+        "#,
+        20,
+        &["waiting", "adding", "resumed LateInf"],
+    );
+}
+
+#[test]
+fn wait_for_child_infinite_timeout_does_not_resume_early_or_twice() {
+    expect(
+        r#"
+        local resumes = 0
+        task.spawn(function()
+            local p = workspace:WaitForChild("Match", math.huge)
+            resumes += 1
+            print("resumed", resumes, p and p.Name)
+        end)
+        task.delay(0.1, function()
+            local other = Instance.new("Part")
+            other.Name = "Unrelated"
+            other.Parent = workspace
+            print("unrelated")
+        end)
+        task.delay(0.2, function()
+            local a = Instance.new("Part")
+            a.Name = "Match"
+            a.Parent = workspace
+            local b = Instance.new("Part")
+            b.Name = "Match"
+            b.Parent = workspace
+            print("added")
+        end)
+        task.delay(0.3, function()
+            local c = Instance.new("Part")
+            c.Name = "Match"
+            c.Parent = workspace
+            print("count", resumes)
+        end)
+        "#,
+        30,
+        &["unrelated", "resumed 1 Match", "added", "count 1"],
     );
 }
 

@@ -13,7 +13,7 @@ use crate::api::methods::terrain::region_arg;
 use crate::api::methods::terrain::voxel_material;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
-use crate::types::enums;
+use crate::types::{LRegion3, enums};
 
 /// `ReadVoxels`: materials and occupancies as `[x][y][z]` arrays with a
 /// `Size` field; an air voxel's occupancy is 0, any other's
@@ -23,6 +23,9 @@ pub(in crate::api::methods) fn read_voxels(
     this: InstanceId,
     a: &Args,
 ) -> ApiResult<Outcome> {
+    if !matches!(a.get(0), LuaValue::UserData(region) if region.is::<LRegion3>()) {
+        return Err(a.missing(0));
+    }
     let (min, size) = region_arg(a, 0)?;
     let size = checked_size(size)?;
     let mut voxels = Vec::new();

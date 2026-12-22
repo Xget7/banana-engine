@@ -1,8 +1,11 @@
 //! InputAction and InputBinding (the Input Action System): state queries and
 //! scriptable Fire (creator-docs InputAction and InputBinding).
 
+use std::sync::LazyLock;
+
 use mlua::{Lua, Value as LuaValue};
-use rook_dom::InstanceId;
+use rook_dom::{Change, InstanceId};
+use rook_reflection::{ClassId, PropertyId, database};
 use rook_types::{Value, Vector2, Vector3};
 
 use super::RawMethod;
@@ -11,6 +14,7 @@ use crate::runtime::ctx::convert::{from_lua_vector, to_lua};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
+use crate::runtime::world::{MessageType, World};
 use crate::types::LVector2;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -29,7 +33,7 @@ const DIRECTION_2D: u32 = 2;
 const DIRECTION_3D: u32 = 3;
 const VIEWPORT_POSITION: u32 = 4;
 
-fn action_type(w: &crate::runtime::world::World, action: InstanceId) -> u32 {
+fn action_type(w: &World, action: InstanceId) -> u32 {
     w.dom.enum_property(action, "Type").unwrap_or(BOOL)
 }
 
@@ -47,93 +51,137 @@ fn state_property(action_type: u32) -> Option<&'static str> {
 fn zero_state(action_type: u32) -> Value {
     match action_type {
         DIRECTION_1D => Value::Float32(0.0),
-        DIRECTION_2D | VIEWPORT_POSITION => Value::Vector2(Vector2::new(0.0, 0.0)),
+        DIRECTION_2D => Value::Vector2(Vector2::new(0.0, 0.0)),
+        VIEWPORT_POSITION => Value::Vector2(Vector2::new(-1.0, -1.0)),
         DIRECTION_3D => Value::Vector3(Vector3::new(0.0, 0.0, 0.0)),
         _ => Value::Bool(false),
     }
 }
 
-fn current_state(w: &crate::runtime::world::World, action: InstanceId) -> Value {
+fn current_state(w: &World, action: InstanceId) -> Value {
     let kind = action_type(w, action);
-    let Some(prop) = state_property(kind) else {
-        return Value::Bool(false);
-    };
-    let Some(pid) = w.dom.property_id(action, prop) else {
-        return zero_state(kind);
-    };
-    w.dom
-        .property(action, pid)
-        .unwrap_or_else(|| zero_state(kind))
+    let stored = w
+        .input
+        .active_actions
+        .contains(&action)
+        .then(|| w.dom.property_id(action, state_property(kind)?))
+        .flatten()
+        .and_then(|property| w.dom.property(action, property));
+    stored.unwrap_or_else(|| zero_state(kind))
 }
 
-fn store_state(w: &mut crate::runtime::world::World, action: InstanceId, value: Value) {
+fn store_state(w: &mut World, action: InstanceId, value: Value) {
     let kind = action_type(w, action);
-    let Some(prop) = state_property(kind) else {
+    let Some(property) = state_property(kind).and_then(|name| w.dom.property_id(action, name))
+    else {
         return;
     };
-    if let Some(pid) = w.dom.property_id(action, prop) {
-        w.dom.load_property(action, pid, value);
+    if states_equal(&value, &zero_state(kind)) {
+        w.input.active_actions.remove(&action);
+    } else {
+        w.input.active_actions.insert(action);
     }
+    w.dom.load_property(action, property, value);
 }
 
-/// Reset an action's state without firing signals, as disabling it does.
-pub(crate) fn reset_state(w: &mut crate::runtime::world::World, action: InstanceId) {
-    let zero = zero_state(action_type(w, action));
-    store_state(w, action, zero);
+struct Watched {
+    action_enabled: PropertyId,
+    action_type: PropertyId,
+    context_enabled: PropertyId,
+    binding: ClassId,
 }
 
-fn reset_all_states(w: &mut crate::runtime::world::World, action: InstanceId) {
-    for kind in [
-        BOOL,
-        DIRECTION_1D,
-        DIRECTION_2D,
-        DIRECTION_3D,
-        VIEWPORT_POSITION,
-    ] {
-        let Some(prop) = state_property(kind) else {
-            continue;
-        };
-        if let Some(pid) = w.dom.property_id(action, prop) {
-            w.dom.load_property(action, pid, zero_state(kind));
-        }
+static WATCHED: LazyLock<Watched> = LazyLock::new(|| {
+    let db = database();
+    let class = |name| db.class_by_name(name).expect(name).id;
+    let property = |of, name| db.find_property(class(of), name).expect(name).id;
+    Watched {
+        action_enabled: property("InputAction", "Enabled"),
+        action_type: property("InputAction", "Type"),
+        context_enabled: property("InputContext", "Enabled"),
+        binding: class("InputBinding"),
     }
+});
+
+pub(crate) enum Pending {
+    Retyped(InstanceId),
+    Disabled {
+        source: InstanceId,
+        actions: Vec<InstanceId>,
+    },
+    Bound(InstanceId),
 }
 
-/// Property writes with side effects for InputAction and InputContext:
-/// disabling an action resets its state, and disabling a context resets
-/// the state of every descendant action (creator-docs InputAction.Enabled
-/// and InputContext.Enabled).
-pub(crate) fn property_set(
-    w: &mut crate::runtime::world::World,
-    id: InstanceId,
-    name: &str,
-    value: &Value,
-) -> Option<Result<(), rook_dom::DomError>> {
-    match w.dom.class_name(id) {
-        "InputAction" if name == "Enabled" || name == "Type" => {
-            let result = w.dom.set_property_by_name(id, name, value.clone());
-            if result.is_ok() {
-                if name == "Type" {
-                    reset_all_states(w, id);
-                } else if value.as_bool() == Some(false) {
-                    reset_state(w, id);
-                }
-            }
-            Some(result)
+pub(crate) fn note_change(w: &World, change: &Change) -> Option<Pending> {
+    let active = &w.input.active_actions;
+    match change {
+        Change::Property { id, property } if *property == WATCHED.action_type => {
+            Some(Pending::Retyped(*id))
         }
-        "InputContext" if name == "Enabled" && value.as_bool() == Some(false) => {
-            let result = w.dom.set_property_by_name(id, name, value.clone());
-            if result.is_ok() {
-                for action in w.dom.descendants(id) {
-                    if w.dom.class_name(action) == "InputAction" {
-                        reset_all_states(w, action);
-                    }
-                }
-            }
-            Some(result)
+        _ if active.is_empty() => None,
+        Change::Property { id, property } if *property == WATCHED.action_enabled => {
+            (active.contains(id) && !enabled(w, *id)).then(|| Pending::Disabled {
+                source: *id,
+                actions: vec![*id],
+            })
+        }
+        Change::Property { id, property } if *property == WATCHED.context_enabled => {
+            (!enabled(w, *id)).then(|| Pending::Disabled {
+                source: *id,
+                actions: w
+                    .dom
+                    .descendants(*id)
+                    .into_iter()
+                    .filter(|action| active.contains(action))
+                    .collect(),
+            })
+        }
+        Change::Reparented {
+            id,
+            new_parent: Some(action),
+            ..
+        } if active.contains(action)
+            && w.dom.is_a_class(*id, WATCHED.binding)
+            && w.dom.enum_property(*id, "Type") != Some(SCRIPTABLE) =>
+        {
+            Some(Pending::Bound(*action))
         }
         _ => None,
     }
+}
+
+pub(crate) fn apply(lua: &Lua, pending: Pending) {
+    let result = match pending {
+        Pending::Retyped(action) => retyped(lua, action),
+        Pending::Bound(action) => reset(lua, action),
+        Pending::Disabled { source, actions } => actions.into_iter().try_for_each(|action| {
+            if with_world(lua, |w| enabled(w, source)) {
+                return Ok(());
+            }
+            reset(lua, action)
+        }),
+    };
+    if let Err(e) = result {
+        with_world(lua, |w| w.push_log(MessageType::Error, e.0));
+    }
+}
+
+fn reset(lua: &Lua, action: InstanceId) -> ApiResult<()> {
+    let default = with_world(lua, |w| {
+        (w.input.active_actions.contains(&action) && !w.dom.is_destroyed(action))
+            .then(|| zero_state(action_type(w, action)))
+    });
+    default.map_or(Ok(()), |state| apply_state(lua, action, &state))
+}
+
+fn retyped(lua: &Lua, action: InstanceId) -> ApiResult<()> {
+    let state = with_world(lua, |w| {
+        w.input.active_actions.remove(&action);
+        zero_state(action_type(w, action))
+    });
+    let payload = state_lua(lua, &state)?;
+    fire(lua, &SignalKey::event(action, "StateChanged"), &[payload]);
+    Ok(())
 }
 
 fn state_from_lua(lua: &Lua, a: &Args, action_type: u32) -> ApiResult<Value> {
@@ -179,23 +227,13 @@ fn states_equal(a: &Value, b: &Value) -> bool {
     }
 }
 
-fn action_enabled(w: &crate::runtime::world::World, action: InstanceId) -> bool {
-    w.dom.bool_property(action, "Enabled") == Some(true)
+fn enabled(w: &World, id: InstanceId) -> bool {
+    w.dom.bool_property(id, "Enabled") == Some(true)
 }
 
-fn context_enabled(w: &crate::runtime::world::World, action: InstanceId) -> bool {
-    let Some(mut node) = w.dom.parent(action) else {
-        return true;
-    };
-    loop {
-        if w.dom.class_name(node) == "InputContext" {
-            return w.dom.bool_property(node, "Enabled") == Some(true);
-        }
-        match w.dom.parent(node) {
-            Some(parent) => node = parent,
-            None => return true,
-        }
-    }
+fn context(w: &World, action: InstanceId) -> Option<InstanceId> {
+    std::iter::successors(w.dom.parent(action), |&node| w.dom.parent(node))
+        .find(|&node| w.dom.class_name(node) == "InputContext")
 }
 
 /// Apply `state` to `action` and fire its signals; the caller has checked
@@ -214,7 +252,6 @@ pub(crate) fn apply_state(lua: &Lua, action: InstanceId, state: &Value) -> ApiRe
         return Ok(());
     }
     let payload = state_lua(lua, state)?;
-    fire(lua, &SignalKey::event(action, "StateChanged"), &[payload]);
     if kind == BOOL {
         match (&old, state) {
             (Value::Bool(false), Value::Bool(true)) => {
@@ -226,11 +263,12 @@ pub(crate) fn apply_state(lua: &Lua, action: InstanceId, state: &Value) -> ApiRe
             _ => {}
         }
     }
+    fire(lua, &SignalKey::event(action, "StateChanged"), &[payload]);
     Ok(())
 }
 
-pub(crate) fn check_action_receives(w: &crate::runtime::world::World, action: InstanceId) -> bool {
-    action_enabled(w, action) && context_enabled(w, action)
+pub(crate) fn check_action_receives(w: &World, action: InstanceId) -> bool {
+    enabled(w, action) && context(w, action).is_none_or(|context| enabled(w, context))
 }
 
 fn get_state(lua: &Lua, action: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -242,7 +280,15 @@ fn get_state(lua: &Lua, action: InstanceId, _: &Args) -> ApiResult<Outcome> {
 /// InputAction:Fire(state): deprecated, equivalent to a Scriptable
 /// InputBinding:Fire on the action itself.
 fn fire_action(lua: &Lua, action: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let kind = with_world(lua, |w| action_type(w, action));
+    if a.get(0).is_nil() {
+        return Err(a.missing(0));
+    }
+    let (kind, has_context) = with_world(lua, |w| {
+        (action_type(w, action), context(w, action).is_some())
+    });
+    if !has_context {
+        return Outcome::ret(lua, ());
+    }
     let state = state_from_lua(lua, a, kind)?;
     let allowed = with_world(lua, |w| check_action_receives(w, action));
     if allowed {
@@ -267,14 +313,17 @@ fn fire_binding(lua: &Lua, binding: InstanceId, a: &Args) -> ApiResult<Outcome> 
     });
     if binding_type != SCRIPTABLE {
         return Err(ScriptError(
-            "InputBinding:Fire() can only be called on a Scriptable binding".into(),
+            "InputBinding:Fire() can only be called when Type is Scriptable".into(),
         ));
     }
     let (Some(action), Some(kind)) = (action, kind) else {
-        return Err(ScriptError(
-            "InputBinding:Fire() requires a parent InputAction".into(),
-        ));
+        return Outcome::ret(lua, ());
     };
+    if kind == BOOL && !matches!(a.get(0), LuaValue::Nil | LuaValue::Boolean(_)) {
+        return Err(ScriptError(
+            "InputBinding:Fire() on InputActionType.Bool should be called with a bool state".into(),
+        ));
+    }
     let state = state_from_lua(lua, a, kind)?;
     let allowed = with_world(lua, |w| check_action_receives(w, action));
     if allowed {

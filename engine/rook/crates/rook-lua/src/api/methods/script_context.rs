@@ -73,7 +73,7 @@ pub(crate) fn may_use_capability(lua: &Lua) -> bool {
     false
 }
 
-fn require_capability(lua: &Lua, method: &str) -> ApiResult<()> {
+pub(crate) fn require_capability(lua: &Lua, method: &str) -> ApiResult<()> {
     if may_use_capability(lua) {
         Ok(())
     } else {

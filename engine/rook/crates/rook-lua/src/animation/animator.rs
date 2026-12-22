@@ -6,6 +6,7 @@ use rook_types::{CFrame, Value};
 
 use super::track::Event;
 use super::{Animations, blend};
+use crate::api::methods::characters::ik;
 
 /// Step every Animator `dt` seconds: tracks move on, then each rig's
 /// joints are posed. Returns the events to fire, track by track in load
@@ -51,13 +52,14 @@ pub(crate) fn step_animator(
                 .map(|e| (t, e)),
         );
     }
-    pose(dom, a, animator);
+    pose(dom, a, animator, dt);
     events
 }
 
 /// The blended pose a joint's active tracks put it in, sampled `advance`
-/// seconds of each track's own time ahead (0 for now). `None` when no
-/// active track poses the joint.
+/// seconds of each track's own time ahead (0 for now). A track that has not
+/// moved since it began stays where it is. `None` when no active track poses
+/// the joint.
 pub(crate) fn joint_pose(
     dom: &Dom,
     a: &Animations,
@@ -80,10 +82,15 @@ pub(crate) fn joint_pose(
                     track.matches_part(&c.part0, part0, part0_name)
                         && track.matches_part(&c.part1, part1, part1_name)
                 })?;
+                let ahead = if track.moved {
+                    advance * track.speed
+                } else {
+                    0.0
+                };
                 Some(blend::Contribution {
                     priority: track.priority(Some(clip)),
                     weight: track.weight_current(),
-                    pose: curve.sample(track.time + advance * track.speed),
+                    pose: curve.sample(track.time + ahead),
                 })
             })
             .collect();
@@ -92,7 +99,7 @@ pub(crate) fn joint_pose(
 
 /// Write the `Transform` of each joint of `animator`'s rig that a track
 /// poses; ones posed last step and not now go back to rest.
-fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId) {
+fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
     let Some(model) = dom.parent(animator).and_then(|holder| dom.parent(holder)) else {
         return;
     };
@@ -125,7 +132,11 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId) {
             writes.push((joint, transform));
         }
     }
-    for (joint, transform) in crate::api::methods::characters::ik::solve(dom, animator) {
+    let resting = (posed_before.iter())
+        .filter(|joint| !posed.contains(joint))
+        .map(|&joint| (joint, CFrame::IDENTITY));
+    let animated = || resting.chain(writes.iter().copied()).collect();
+    for (joint, transform) in ik::solve(dom, a, animator, dt, animated) {
         if !posed.contains(&joint) {
             posed.push(joint);
         }

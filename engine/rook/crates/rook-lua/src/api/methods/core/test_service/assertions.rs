@@ -6,10 +6,10 @@ use super::{RawMethod, caller_location, service_id, source_instance};
 use crate::api::instance::push_instance;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::log_history::EventContext;
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::runtime::world::MessageType;
-use crate::types::enums::named_item;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -29,13 +29,6 @@ struct Origin {
     source: Option<String>,
     script: Option<InstanceId>,
     line: i32,
-}
-
-fn bool_arg(a: &Args, i: usize) -> ApiResult<bool> {
-    match a.get(i) {
-        LuaValue::Nil => Err(a.missing(i)),
-        _ => a.bool_or(i, false),
-    }
 }
 
 fn int_arg(a: &Args, i: usize) -> ApiResult<Option<i32>> {
@@ -75,34 +68,13 @@ fn origin(lua: &Lua, a: &Args, source_index: usize) -> ApiResult<Origin> {
     })
 }
 
-fn emit(lua: &Lua, kind: MessageType, text: &str) {
-    let Some(id) = with_world(lua, |world| world.dom.find_service("LogService")) else {
-        return;
-    };
-    let name = match kind {
-        MessageType::Output => "MessageOutput",
-        MessageType::Info => "MessageInfo",
-        MessageType::Warning => "MessageWarning",
-        MessageType::Error => "MessageError",
-    };
-    let (Ok(message), Ok(level)) = (
-        lua.create_string(text),
-        named_item(lua, "MessageType", name),
-    ) else {
-        return;
-    };
-    fire(
-        lua,
-        &SignalKey::event(id, "MessageOut"),
-        &[LuaValue::String(message), level, LuaValue::Nil],
-    );
-}
-
 fn report(lua: &Lua, origin: &Origin, kind: MessageType, text: &str) {
     with_world(lua, |world| {
         world.push_log_from(kind, text.to_owned(), origin.source.clone());
+        world
+            .history
+            .announce(kind, text.to_owned(), EventContext::Missing);
     });
-    emit(lua, kind, text);
 }
 
 fn count(lua: &Lua, property: &str) -> ApiResult<()> {
@@ -162,7 +134,7 @@ fn conditional(lua: &Lua, origin: &Origin, condition: bool, text: &str) {
 }
 
 fn check(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let condition = bool_arg(a, 0)?;
+    let condition = a.required_bool(0)?;
     let description = a.string(1)?;
     let origin = origin(lua, a, 2)?;
     if !condition {
@@ -179,7 +151,7 @@ fn check(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn require(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let condition = bool_arg(a, 0)?;
+    let condition = a.required_bool(0)?;
     let description = a.string(1)?;
     let origin = origin(lua, a, 2)?;
     conditional(lua, &origin, condition, &description);
@@ -197,7 +169,7 @@ fn require(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn warn(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let condition = bool_arg(a, 0)?;
+    let condition = a.required_bool(0)?;
     let description = a.string(1)?;
     let origin = origin(lua, a, 2)?;
     if condition {
@@ -297,6 +269,7 @@ mod tests {
             .unwrap();
         for _ in 0..frames {
             rt.world_mut().scheduler.begin_frame();
+            rt.deliver_messages();
             rt.resume_due(Queue::Task);
         }
         rt.take_log()
@@ -311,7 +284,8 @@ mod tests {
 
     #[test]
     fn legacy_assertions_report_counters_and_collection_events() {
-        let out = run(r#"
+        let out = run_frames(
+            r#"
             local ts = game:GetService("TestService")
             local log = game:GetService("LogService")
             local events = {}
@@ -336,10 +310,13 @@ mod tests {
             ts:Message("message")
             ts:Checkpoint("checkpoint")
             ts:Done()
+            task.wait()
             for _, connection in connections do connection:Disconnect() end
             print(ts.ErrorCount, ts.WarnCount, ts.TestCount)
             for _, event in events do print(event) end
-            "#);
+            "#,
+            1,
+        );
         assert_eq!(
             out,
             [
@@ -352,20 +329,20 @@ mod tests {
                 "message",
                 "checkpoint",
                 "3 1 0",
-                "log 0 0 0 MessageOutput",
                 "conditional true passes true true",
-                "log TestService: fails MessageError",
                 "conditional false fails true true",
-                "log shown MessageOutput",
                 "conditional true shown true true",
-                "log Warning: warned MessageWarning",
                 "conditional false warned true true",
-                "log TestService: errored MessageError",
                 "result [errored] true true",
+                "result [] true true",
+                "log 0 0 0 MessageOutput",
+                "log TestService: fails MessageError",
+                "log shown MessageOutput",
+                "log Warning: warned MessageWarning",
+                "log TestService: errored MessageError",
                 "log TestService: failed MessageError",
                 "log message MessageOutput",
                 "log checkpoint MessageOutput",
-                "result [] true true",
             ]
         );
     }
@@ -418,8 +395,9 @@ mod tests {
             [
                 "Check false Argument 1 missing or nil",
                 "Check false Argument 2 missing or nil",
-                "Check false Unable to cast double to bool",
-                "Warn false invalid argument #2 to 'Warn' (string expected, got table)",
+                "Check true nil",
+                "{}",
+                "Warn true nil",
                 "Error false Argument 1 missing or nil",
                 "Fail false Argument 1 missing or nil",
                 "Message false Argument 1 missing or nil",

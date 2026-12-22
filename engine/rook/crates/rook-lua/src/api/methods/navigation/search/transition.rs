@@ -1,10 +1,8 @@
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use rook_dom::{Dom, InstanceId};
-use rook_physics::{Filter, Physics, Region, part_box};
-use rook_types::CFrame;
+use rook_dom::InstanceId;
 
-use super::super::geometry::{Geometry, STEP, Support};
-use super::super::{Agent, WALK, jump_action};
+use super::super::geometry::{Geometry, NavSnapshot, STEP, Support};
+use super::super::{Action, Agent};
 use super::endpoints::{Raised, Side};
 use super::{Route, SEARCH_RADIUS, flat_route, space};
 
@@ -158,7 +156,7 @@ fn space_segment(
         }
         supports.push(Some(support));
     }
-    let actions = vec![WALK; points.len()];
+    let actions = vec![Action::Walk; points.len()];
     route.points.splice(start..=end, points);
     route.supports.splice(start..=end, supports);
     route.actions.splice(start..=end, actions);
@@ -204,11 +202,11 @@ fn attach_side(
     if append {
         route.points.push(point);
         route.supports.push(Some(support));
-        route.actions.push(WALK);
+        route.actions.push(Action::Walk);
     } else {
         route.points.insert(0, point);
         route.supports.insert(0, Some(support));
-        route.actions.insert(0, WALK);
+        route.actions.insert(0, Action::Walk);
     }
     route.cost += length;
     route.cost.is_finite().then_some(())
@@ -233,10 +231,8 @@ fn segment_hits_rect(a: Vec2, b: Vec2, lo: Vec2, hi: Vec2) -> bool {
     enter <= exit
 }
 
-#[expect(clippy::too_many_arguments)]
 fn segment_clear(
-    dom: &mut Dom,
-    physics: &mut Physics,
+    snapshot: &NavSnapshot,
     own: InstanceId,
     a: Vec2,
     b: Vec2,
@@ -259,20 +255,12 @@ fn segment_clear(
     if !size.is_finite() || !center.is_finite() || size.min_element() <= 0.0 {
         return false;
     }
-    let region = Region::Box {
-        cframe: CFrame::from_position(center),
-        size,
-    };
-    let filter = Filter {
-        respect_can_collide: true,
-        ..Filter::default()
-    };
-    let parts = physics.parts_in_bounds(dom, region, &filter, 0);
+    let parts = snapshot.parts_in_bounds(center - size * 0.5, center + size * 0.5, 0);
     for part in parts {
-        if part == own {
+        if part.id == own {
             continue;
         }
-        let Some((lo, hi)) = part_box(dom, part) else {
+        let Some((lo, hi)) = part.boxed() else {
             continue;
         };
         if hi.y <= ground + STEP || lo.y >= ceiling + agent.height - EPS {
@@ -307,7 +295,7 @@ fn build_candidate(
     if !cost.is_finite() {
         return None;
     }
-    let jump = jump_action();
+    let jump = Action::Jump;
     if start_on_top {
         let mut points = top_route.points;
         let mut supports = top_route.supports;
@@ -316,7 +304,7 @@ fn build_candidate(
         points.extend(ground_route.points);
         supports.extend(ground_route.supports);
         if actions.len() < points.len() {
-            actions.resize(points.len(), WALK);
+            actions.resize(points.len(), Action::Walk);
         }
         let slot = actions.get_mut(jump_index)?;
         *slot = jump;
@@ -334,7 +322,7 @@ fn build_candidate(
         points.extend(top_route.points);
         supports.extend(top_route.supports);
         if actions.len() < points.len() {
-            actions.resize(points.len(), WALK);
+            actions.resize(points.len(), Action::Walk);
         }
         let slot = actions.get_mut(jump_index)?;
         *slot = jump;
@@ -349,8 +337,7 @@ fn build_candidate(
 
 #[expect(clippy::too_many_arguments)]
 fn low_route(
-    dom: &mut Dom,
-    physics: &mut Physics,
+    snapshot: &NavSnapshot,
     start: Vec3,
     finish: Vec3,
     ground: f32,
@@ -371,8 +358,7 @@ fn low_route(
         (other, raised_floor)
     };
     if !segment_clear(
-        dom,
-        physics,
+        snapshot,
         raised.id,
         from.xz(),
         to.xz(),
@@ -402,7 +388,7 @@ fn low_route(
         let steps = ((length / 0.5).ceil() as usize).clamp(1, 256);
         for i in 0..steps {
             let t = (i as f32 + 0.5) / steps as f32;
-            let p = a.lerp(b, t);
+            let p = a.lerp_monotonic(b, t);
             let inside = p.x >= raised.lo.x
                 && p.x <= raised.hi.x
                 && p.z >= raised.lo.z
@@ -421,7 +407,7 @@ fn low_route(
     if !cost.is_finite() {
         return None;
     }
-    let actions = vec![WALK; points.len()];
+    let actions = vec![Action::Walk; points.len()];
     Some(Route {
         points,
         supports,
@@ -430,10 +416,8 @@ fn low_route(
     })
 }
 
-#[expect(clippy::too_many_arguments)]
 pub(super) fn find_route(
-    dom: &mut Dom,
-    physics: &mut Physics,
+    snapshot: &NavSnapshot,
     start: Vec3,
     finish: Vec3,
     ground: f32,
@@ -444,10 +428,8 @@ pub(super) fn find_route(
     if !agent.radius.is_finite() || agent.radius <= 0.0 {
         return None;
     }
-    let material = dom
-        .enum_item_property(raised.id, "Material")
-        .unwrap_or("Plastic");
-    let top_cost = agent.costs.get(material).copied().unwrap_or(1.0);
+    let material = snapshot.part_material(raised.id);
+    let top_cost = snapshot.part_rate(raised.id, agent);
     if !top_cost.is_finite() {
         return None;
     }
@@ -461,7 +443,7 @@ pub(super) fn find_route(
             return None;
         }
         return low_route(
-            dom, physics, start, finish, ground, world, raised, top_cost, agent,
+            snapshot, start, finish, ground, world, raised, top_cost, agent,
         );
     }
     if !agent.can_jump || (!raised.start_on_top && height > JUMP_LIMIT + EPS) {
@@ -511,7 +493,7 @@ pub(super) fn find_route(
             waypoint_spacing: agent.waypoint_spacing,
             costs: agent.costs.clone(),
         };
-        let geometry = Geometry::read(dom, physics, &corners, &top_agent, SEARCH_RADIUS);
+        let geometry = Geometry::read_snapshot(snapshot, &corners, &top_agent, SEARCH_RADIUS);
         if !geometry.clear(raised_top, raised_top) {
             return None;
         }
@@ -558,9 +540,9 @@ pub(super) fn find_route(
             continue;
         }
         let Some(mut ground_route) = (if raised.start_on_top {
-            flat_route(world, landing, ground_floor, None, agent)
+            flat_route(world, landing, ground_floor, agent)
         } else {
-            flat_route(world, ground_floor, landing, None, agent)
+            flat_route(world, ground_floor, landing, agent)
         }) else {
             continue;
         };
@@ -595,7 +577,7 @@ pub(super) fn find_route(
             let top_route = Route {
                 points: vec![raised_top, raised_top],
                 supports: vec![Some(support), Some(support)],
-                actions: vec![WALK, WALK],
+                actions: vec![Action::Walk, Action::Walk],
                 cost: 0.0,
             };
             let Some(gap) = jump_cost(world, ground, face2, landing2) else {
@@ -613,9 +595,9 @@ pub(super) fn find_route(
             let takeoff_top = Vec3::new(takeoff2.x, top, takeoff2.y);
             let geometry = top_world.as_ref()?;
             let top_route = if raised.start_on_top {
-                flat_route(geometry, raised_top, takeoff_top, None, agent)
+                flat_route(geometry, raised_top, takeoff_top, agent)
             } else {
-                flat_route(geometry, takeoff_top, raised_top, None, agent)
+                flat_route(geometry, takeoff_top, raised_top, agent)
             };
             let Some(top_route) = top_route else {
                 continue;
@@ -625,8 +607,7 @@ pub(super) fn find_route(
             }
             if !top_route.points.windows(2).all(|pair| {
                 segment_clear(
-                    dom,
-                    physics,
+                    snapshot,
                     raised.id,
                     pair[0].xz(),
                     pair[1].xz(),
@@ -647,8 +628,7 @@ pub(super) fn find_route(
             (top_route, takeoff2, inside + gap)
         };
         if !segment_clear(
-            dom,
-            physics,
+            snapshot,
             raised.id,
             jump_start2,
             landing2,

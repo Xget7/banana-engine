@@ -11,7 +11,7 @@
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::{Args, display_value, format_number};
@@ -22,35 +22,46 @@ use crate::runtime::world::World;
 const JUMP: u32 = 32;
 const DISMOUNT: u32 = 8;
 
+#[derive(Debug)]
+struct Bind {
+    controller: InstanceId,
+    button: u32,
+    caption: String,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Controllers {
-    /// Each Controller's bound buttons and the captions they were given.
-    binds: FxHashMap<InstanceId, FxHashMap<u32, String>>,
+    /// Every bound button and its caption, in the order they were bound.
+    binds: Vec<Bind>,
     /// Physical buttons currently held (clients only).
     pressed: FxHashSet<u32>,
 }
 
 impl Controllers {
     pub(crate) fn bind(&mut self, controller: InstanceId, button: u32, caption: String) {
-        self.binds
-            .entry(controller)
-            .or_default()
-            .insert(button, caption);
+        match self
+            .binds
+            .iter_mut()
+            .find(|b| b.controller == controller && b.button == button)
+        {
+            Some(bind) => bind.caption = caption,
+            None => self.binds.push(Bind {
+                controller,
+                button,
+                caption,
+            }),
+        }
     }
 
     pub(crate) fn unbind(&mut self, controller: InstanceId, button: u32) {
-        if let Some(binds) = self.binds.get_mut(&controller) {
-            binds.remove(&button);
-            if binds.is_empty() {
-                self.binds.remove(&controller);
-            }
-        }
+        self.binds
+            .retain(|b| b.controller != controller || b.button != button);
     }
 
     pub(crate) fn is_bound(&self, controller: InstanceId, button: u32) -> bool {
         self.binds
-            .get(&controller)
-            .is_some_and(|binds| binds.contains_key(&button))
+            .iter()
+            .any(|b| b.controller == controller && b.button == button)
     }
 
     pub(crate) fn is_pressed(&self, button: u32) -> bool {
@@ -66,17 +77,18 @@ impl Controllers {
         }
     }
 
-    /// Controllers that have `button` bound, for `ButtonChanged`.
+    /// Controllers that have `button` bound, for `ButtonChanged`, in the
+    /// order they bound it (Inference).
     pub(crate) fn bound_to(&self, button: u32) -> Vec<InstanceId> {
         self.binds
             .iter()
-            .filter(|(_, binds)| binds.contains_key(&button))
-            .map(|(&controller, _)| controller)
+            .filter(|b| b.button == button)
+            .map(|b| b.controller)
             .collect()
     }
 
     pub(crate) fn forget(&mut self, id: InstanceId) {
-        self.binds.remove(&id);
+        self.binds.retain(|b| b.controller != id);
     }
 }
 

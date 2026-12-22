@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use mlua::{Lua, Value as LuaValue};
+use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_types::Value;
 use rustc_hash::FxHashMap;
@@ -147,18 +147,9 @@ fn get_log_path(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, path)
 }
 
-fn append_bytes(a: &Args) -> ApiResult<Vec<u8>> {
-    match a.get(0) {
-        LuaValue::String(s) => Ok(s.as_bytes().to_vec()),
-        LuaValue::Integer(_) | LuaValue::Number(_) => Ok(a.string(0)?.into_bytes()),
-        LuaValue::Nil => Err(a.missing(0)),
-        _ => Err(a.wrong(0, "string")),
-    }
-}
-
 fn write_append(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     require_capability(lua, "WriteAppend")?;
-    let append = append_bytes(a)?;
+    let append = a.string_bytes(0)?;
     let path = with_world(lua, |w| {
         w.custom_logs.open_path(this).map(Path::to_path_buf)
     });

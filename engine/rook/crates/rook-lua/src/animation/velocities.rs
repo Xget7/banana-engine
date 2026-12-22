@@ -8,6 +8,7 @@ use glam::{Mat3, Quat, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_physics::Physics;
 use rook_physics::assembly::{Assembly, set_velocity, velocity_at_position};
+use rook_physics::joints::held_frame;
 use rook_types::CFrame;
 
 use super::Animations;
@@ -62,8 +63,8 @@ pub(crate) fn apply(
         let Some(next) = joint_pose(dom, a, animator, part0, part1, SAMPLE) else {
             continue;
         };
-        let c0 = dom.cframe_property(motor, "C0").unwrap_or(CFrame::IDENTITY);
-        let c1 = dom.cframe_property(motor, "C1").unwrap_or(CFrame::IDENTITY);
+        let c0 = held_frame(dom, motor, "C0");
+        let c1 = held_frame(dom, motor, "C1");
         let angle = dom.float_property(motor, "CurrentAngle").unwrap_or(0.0);
         let turn = CFrame::angles(0.0, 0.0, angle);
         let m0 = c0 * current * turn * c1.inverse();
@@ -90,7 +91,7 @@ pub(crate) fn apply(
 
 /// Whether the two parts are joined into one assembly by active rigid
 /// joints (in Workspace; parts outside it are separate).
-fn same_assembly(dom: &Dom, part0: InstanceId, part1: InstanceId) -> bool {
+pub(crate) fn same_assembly(dom: &Dom, part0: InstanceId, part1: InstanceId) -> bool {
     match (Assembly::of(dom, part0), Assembly::of(dom, part1)) {
         (Some(a), Some(b)) => a.root() == b.root(),
         _ => false,

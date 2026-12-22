@@ -274,3 +274,144 @@ fn bulk_move_to_moves_each_part() {
         ],
     );
 }
+
+/// A part and a bone's Transform keep a rotation whose axes are unit and
+/// square to within 1e-5, a joint to within about 5e-7, and clean any other;
+/// an attachment always rebuilds its back axis; pivots keep what they're
+/// given (Observed: Studio 0.751).
+#[test]
+fn rotations_are_cleaned_as_studio_stores_them() {
+    expect(
+        r#"
+        local function rows(c)
+            local parts = {}
+            for i, x in { c:GetComponents() } do parts[i] = string.format("%.9g", x) end
+            return table.concat(parts, ",", 4)
+        end
+        local function long(e) return CFrame.new(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 + e) end
+        local part = Instance.new("Part")
+        part.Anchored = true
+        part.Parent = workspace
+        local weld, bone = Instance.new("Weld"), Instance.new("Bone")
+        local function kept(object, name, e)
+            object[name] = long(e)
+            return rows(object[name]) == rows(long(e))
+        end
+        print(kept(part, "CFrame", 4.8e-6), kept(part, "CFrame", 5.2e-6))
+        print(kept(bone, "Transform", 4.6e-6), kept(bone, "Transform", 5.6e-6))
+        print(kept(weld, "C0", 2e-7), kept(weld, "C0", 3e-7), kept(weld, "C1", 3e-7))
+        print(kept(bone, "CFrame", 2e-7), kept(part, "PivotOffset", 1e-3))
+        part.PivotOffset = CFrame.identity
+        local turn = CFrame.Angles(0.4, 0.3, 0.2)
+        part.CFrame = turn
+        print(rows(part.CFrame) == rows(turn))
+        part:PivotTo(turn)
+        print(rows(part.CFrame) == rows(turn))
+        print(rows(turn:Orthonormalize()))
+        bone.CFrame = turn
+        print(rows(bone.CFrame))
+        part.CFrame = CFrame.new(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, -1.001)
+        print(rows(part.CFrame))
+        part.CFrame = CFrame.new(1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        print(rows(part.CFrame), part.Position)
+        print(rows(CFrame.Angles(0, 0.7854, 0)))
+        "#,
+        0,
+        &[
+            "true false",
+            "true false",
+            "true false false",
+            "false true",
+            "true",
+            "true",
+            "0.936293423,-0.18979606,0.295520186,0.295773596,0.879838109,-0.372025579,-0.189400941,0.435732186,0.879923165",
+            "0.936293423,-0.18979606,0.295520246,0.295773596,0.879838109,-0.372025609,-0.189400941,0.435732186,0.879923284",
+            "1,0,0,0,1,0,0,0,-1",
+            "1,0,0,0,1,0,0,0,1 1, 2, 3",
+            "0.707105517,-0,0.70710808,0,1,-0,-0.70710808,0,0.707105517",
+        ],
+    );
+}
+
+#[test]
+fn joints_and_bones_store_nan_for_a_rotation_that_cannot_be_cleaned() {
+    expect(
+        r#"
+        local function rows(c)
+            local parts = {}
+            for i, x in { c:GetComponents() } do parts[i] = if x ~= x then "nan" else string.format("%.9g", x) end
+            return table.concat(parts, ",", 4)
+        end
+        local flat = CFrame.new(0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1)
+        local zero = CFrame.new(1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        for _, at in { { "Weld", "C0" }, { "Weld", "C1" }, { "Motor6D", "C0" }, { "Bone", "Transform" } } do
+            local object = Instance.new(at[1])
+            object[at[2]] = flat
+            print(rows(object[at[2]]))
+            object[at[2]] = zero
+            print(rows(object[at[2]]), object[at[2]].Position)
+        end
+        "#,
+        0,
+        &[
+            "1,nan,nan,0,nan,nan,0,nan,nan",
+            "nan,nan,nan,nan,nan,nan,nan,nan,nan 1, 2, 3",
+        ]
+        .repeat(4),
+    );
+}
+
+#[test]
+fn a_motor_transform_reads_back_through_a_quaternion() {
+    expect(
+        r#"
+        local motor = Instance.new("Motor6D")
+        local function stored(...)
+            motor.Transform = CFrame.new(1, 2, 3, ...)
+            local parts = {}
+            for i, x in { motor.Transform:GetComponents() } do parts[i] = string.format("%.9g", x) end
+            print(table.concat(parts, ","))
+        end
+        stored(1, 0, 0, 0, 1, 0, 0, 0, 1 + 5.6e-6)
+        stored(1, 2e-7, 0, 0, 1, 0, 0, 0, 1)
+        stored(1, 1.1e-5, 0, 0, 1, 0, 0, 0, 1)
+        stored(1, 1, 0, 0, 0, 0, 0, 0, 1)
+        stored(0, 0, 0, 0, 0, 0, 0, 0, 0)
+        "#,
+        0,
+        &[
+            "1,2,3,1,0,0,0,1,0,0,0,1",
+            "1,2,3,1,1.00000001e-07,0,-1.00000001e-07,1,-0,-0,0,1",
+            "1,2,3,1,5.50000004e-06,0,-5.50000004e-06,1,-0,-0,0,1",
+            "1,2,3,0.800000012,0.600000024,0,-0.600000024,0.800000012,-0,-0,0,1",
+            "1,2,3,-1,0,0,0,-1,0,0,0,1",
+        ],
+    );
+}
+
+#[test]
+fn a_joint_with_a_nan_rotation_keeps_its_parts_finite() {
+    expect(
+        r#"
+        local a, b = Instance.new("Part"), Instance.new("Part")
+        a.Anchored = true
+        a.CFrame, b.CFrame = CFrame.new(0, 10, 0), CFrame.new(0, 14, 0)
+        a.Parent, b.Parent = workspace, workspace
+        for _, class in { "Weld", "Motor6D" } do
+            local joint = Instance.new(class)
+            joint.Part0, joint.Part1 = a, b
+            joint.C0 = CFrame.new(0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+            joint.Parent = a
+            a.CFrame += Vector3.new(1, 0, 0)
+            task.wait()
+            print(b.CFrame)
+            joint:Destroy()
+        end
+        "#,
+        4,
+        &[
+            "1, 14, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
+            "2, 14, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
+        ],
+    );
+}

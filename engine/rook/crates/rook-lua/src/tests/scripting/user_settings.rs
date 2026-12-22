@@ -39,11 +39,11 @@ fn onboarding_completion_round_trips() {
 }
 
 #[test]
-fn onboarding_rejects_unknown_ids_and_bad_arguments() {
+fn onboarding_reads_unknown_ids_as_incomplete_and_checks_arguments() {
     expect(
         r#"
         local s = UserSettings():GetService("UserGameSettings")
-        print(select(2, pcall(function() return s:GetOnboardingCompleted("NotAnOnboarding") end)))
+        print(s:GetOnboardingCompleted("NotAnOnboarding"), s:GetOnboardingCompleted(5))
         print(select(2, pcall(function() return s:SetOnboardingCompleted("NotAnOnboarding") end)))
         print(s:GetOnboardingCompleted("DynamicThumbstick"))
         print(select(2, pcall(function() return s:GetOnboardingCompleted() end)))
@@ -51,24 +51,24 @@ fn onboarding_rejects_unknown_ids_and_bad_arguments() {
         "#,
         0,
         &[
-            "NotAnOnboarding is not a valid onboarding ID",
+            "false false",
             "NotAnOnboarding is not a valid onboarding ID",
             "false",
             "Argument 1 missing or nil",
-            "invalid argument #1 to 'SetOnboardingCompleted' (string expected, got table)",
+            "{} is not a valid onboarding ID",
         ],
     );
 }
 
 #[test]
-fn studio_mode_is_false() {
+fn studio_mode_is_true() {
     expect(
         r#"
         local s = UserSettings():GetService("UserGameSettings")
-        print(s:InStudioMode())
+        print(s:InStudioMode(), s:InStudioMode(1))
         "#,
         0,
-        &["false"],
+        &["true true"],
     );
 }
 
@@ -78,20 +78,18 @@ fn unavailable_properties_stay_unreachable() {
         r#"
         local s = UserSettings():GetService("UserGameSettings")
         for _, name in { "StartMaximized", "StartScreenPosition", "StartScreenSize" } do
-            local ok, err = pcall(function() return s[name] end)
-            print(name, ok, string.find(err, "is not a valid member", 1, true) ~= nil)
-            local wok, werr = pcall(function() s[name] = Vector2.new(1, 1) end)
-            print(name, wok, string.find(werr, "is not a valid member", 1, true) ~= nil)
+            print(pcall(function() return s[name] end))
+            print(pcall(function() s[name] = Vector2.new(1, 1) end))
         end
         "#,
         0,
         &[
-            "StartMaximized false true",
-            "StartMaximized false true",
-            "StartScreenPosition false true",
-            "StartScreenPosition false true",
-            "StartScreenSize false true",
-            "StartScreenSize false true",
+            "false StartMaximized is not a valid member of UserGameSettings \"GameSettings\"",
+            "false StartMaximized is not a valid member of UserGameSettings \"GameSettings\"",
+            "false StartScreenPosition is not a valid member of UserGameSettings \"GameSettings\"",
+            "false StartScreenPosition is not a valid member of UserGameSettings \"GameSettings\"",
+            "false StartScreenSize is not a valid member of UserGameSettings \"GameSettings\"",
+            "false StartScreenSize is not a valid member of UserGameSettings \"GameSettings\"",
         ],
     );
 }
@@ -148,7 +146,7 @@ fn user_features_read_the_flag_registry() {
             "missing false Flag UserMissingFeature does not exist",
             "not user false Flag NotAUserFeature does not exist",
             "no argument false Argument 1 missing or nil",
-            "table false invalid argument #1 to 'IsUserFeatureEnabled' (string expected, got table)",
+            "table false Flag {} does not exist",
         ]
     );
 }

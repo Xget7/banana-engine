@@ -228,7 +228,7 @@ fn encoding_service_hash_refuses_invalid() {
         print(pcall(es.ComputeBufferHash, es, b, "nope"))
         print(pcall(es.ComputeBufferHash, es, b, Enum.CompressionAlgorithm.Zstd))
         print(pcall(es.ComputeStringHash, es))
-        print(pcall(es.ComputeStringHash, es, b, sha))
+        print(es:ComputeStringHash(b, sha) == es:ComputeStringHash("buffer { Size = 3 }", sha))
         print(pcall(es.ComputeStringHash, es, "abc"))
         print(pcall(es.ComputeStringHash, es, "abc", 99))
         "#,
@@ -240,7 +240,7 @@ fn encoding_service_hash_refuses_invalid() {
             "false Unable to cast string to HashAlgorithm",
             "false Unable to cast CompressionAlgorithm to HashAlgorithm",
             "false Argument 1 missing or nil",
-            "false invalid argument #1 to 'ComputeStringHash' (string expected, got buffer)",
+            "true",
             "false Argument 2 missing or nil",
             "false Unable to cast double to HashAlgorithm",
         ],

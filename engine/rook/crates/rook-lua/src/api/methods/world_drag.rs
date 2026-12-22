@@ -1023,17 +1023,27 @@ fn get_reference_frame(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outco
 }
 
 fn set_drag_style_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let function = a.function(0)?;
-    with_world(lua, |w| {
-        w.world_drags.style_fns.insert(this, function);
+    let function = a.nullable_function(0)?;
+    with_world(lua, |w| match function {
+        Some(function) => {
+            w.world_drags.style_fns.insert(this, function);
+        }
+        None => {
+            w.world_drags.style_fns.remove(&this);
+        }
     });
     Outcome::ret(lua, ())
 }
 
 fn set_permission_policy_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let function = a.function(0)?;
-    with_world(lua, |w| {
-        w.world_drags.permission_fns.insert(this, function);
+    let function = a.nullable_function(0)?;
+    with_world(lua, |w| match function {
+        Some(function) => {
+            w.world_drags.permission_fns.insert(this, function);
+        }
+        None => {
+            w.world_drags.permission_fns.remove(&this);
+        }
     });
     Outcome::ret(lua, ())
 }
@@ -1371,42 +1381,30 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
     with_world(lua, |w| -> Result<(), ScriptError> {
         if w.world_drags.draggers.contains_key(&this) {
             return Err(ScriptError(
-                "Dragger:MouseDown() failed: a drag is already in progress".into(),
+                "Call to LuaDragger::mouseDown when already dragging".into(),
             ));
         }
-        let workspace = w.dom.find_service("Workspace").ok_or_else(|| {
-            ScriptError("Dragger:MouseDown() failed: Workspace is missing".into())
-        })?;
-        if !live_instance(&w.dom, mouse_part) || !w.dom.is_a(mouse_part, "BasePart") {
+        if !parts.contains(&mouse_part) {
             return Err(ScriptError(
-                "Dragger:MouseDown() mousePart must be a BasePart".into(),
+                "Mouse part needs to be in the list of drag parts when you call Dragger::MouseDown"
+                    .into(),
             ));
         }
-        if !w.dom.is_ancestor_of(workspace, mouse_part) {
-            return Err(ScriptError(
-                "Dragger:MouseDown() mousePart must be a descendant of Workspace".into(),
-            ));
-        }
-        if parts.is_empty() {
-            return Err(ScriptError(
-                "Dragger:MouseDown() parts must contain at least one part".into(),
-            ));
-        }
+        let workspace = w.dom.find_service("Workspace");
         let mut unique = Vec::new();
         for part in parts {
-            if !live_instance(&w.dom, part) || !w.dom.is_a(part, "BasePart") {
+            let draggable = live_instance(&w.dom, part)
+                && w.dom.is_a(part, "BasePart")
+                && workspace.is_some_and(|workspace| w.dom.is_ancestor_of(workspace, part));
+            if !draggable {
                 return Err(ScriptError(
-                    "Dragger:MouseDown() parts must all be BaseParts".into(),
+                    "Only Part objects in the Workspace should be passed to a Dragger:MouseDown function"
+                        .into(),
                 ));
             }
             if !unique.contains(&part) {
                 unique.push(part);
             }
-        }
-        if !unique.contains(&mouse_part) {
-            return Err(ScriptError(
-                "Dragger:MouseDown() mousePart must be one of parts".into(),
-            ));
         }
         let c = w
             .dom
@@ -1437,7 +1435,7 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
     with_world(lua, |w| -> Result<(), ScriptError> {
         let Some(mut drag) = w.world_drags.draggers.get(&this).cloned() else {
             return Err(ScriptError(
-                "Dragger:MouseMove() must be called after MouseDown()".into(),
+                "Call to LuaDragger::mouseMove without mouseDown".into(),
             ));
         };
         drag.parts.retain(|&part| live_instance(&w.dom, part));
@@ -1550,14 +1548,10 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     };
     with_world(lua, |w| -> Result<(), ScriptError> {
         let Some(mut drag) = w.world_drags.draggers.get(&this).cloned() else {
-            return Err(ScriptError(
-                "Dragger:AxisRotate() must be called after MouseDown()".into(),
-            ));
+            return Ok(());
         };
         if !drag.active {
-            return Err(ScriptError(
-                "Dragger:AxisRotate() must be called after MouseMove() starts the drag".into(),
-            ));
+            return Ok(());
         }
         drag.base.retain(|(part, _)| live_instance(&w.dom, *part));
         if !live_instance(&w.dom, drag.mouse_part) || drag.base.is_empty() {
@@ -1625,7 +1619,7 @@ fn dragger_mouse_up(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome>
     with_world(lua, |w| -> Result<(), ScriptError> {
         let Some(drag) = w.world_drags.draggers.remove(&this) else {
             return Err(ScriptError(
-                "Dragger:MouseUp() must be called after MouseDown()".into(),
+                "Call to LuaDragger::mouseUp without mouseDown".into(),
             ));
         };
         release_dragger(w, &drag);

@@ -18,7 +18,8 @@ use std::time::Instant;
 pub enum Queue {
     /// `wait`, `delay`, `spawn`: resumed by the legacy step, before simulation.
     Legacy,
-    /// `task.wait`, `task.delay`: resumed after Heartbeat.
+    /// `task.wait`, `task.delay`: resumed after PostSimulation, before
+    /// Heartbeat.
     Task,
 }
 

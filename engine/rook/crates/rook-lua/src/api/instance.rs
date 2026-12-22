@@ -7,7 +7,7 @@
 use crate::runtime::signal::SignalKind;
 use mlua::{AnyUserData, Function, Lua, MultiValue, UserData, UserDataFields, Value as LuaValue};
 use rook_dom::InstanceId;
-use rook_reflection::members::Security;
+use rook_reflection::members::{Capability, Security};
 use rook_reflection::{
     ClassId, EnumId, PropertyFlags, PropertyId, PropertyType, Scriptability, database, members,
 };
@@ -31,11 +31,11 @@ use calls::*;
 use key::{Key, id_of};
 use lookup::*;
 
-pub(crate) use access::{read_property, reset_target, write_property};
+pub(crate) use access::{describe_property, read_property, reset_target, write_property};
 pub(crate) use key::key_of;
 pub(crate) use lookup::{
-    Identity, Member, MemberTable, find_member, get_member, readable_property, runtime_properties,
-    settle_joints, settle_joints_within, style_property,
+    Identity, Member, MemberTable, find_member, get_member, readable_property,
+    set_runtime_property, settle_joints, settle_joints_within, style_property,
 };
 
 /// A script's handle to an instance. There is one userdata per instance,

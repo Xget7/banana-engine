@@ -1,0 +1,730 @@
+#[cfg(test)]
+mod capture_tests;
+mod corridor;
+mod leaps;
+mod outline;
+mod polygons;
+mod raster;
+mod regions;
+mod seams;
+mod storey;
+mod tree;
+
+use glam::{DVec2, IVec2, Vec2, Vec3};
+use rustc_hash::FxHashMap;
+
+use super::geometry::{Geometry, NavSnapshot, Support};
+use super::search::Route;
+use super::{Action, Agent, JUMP};
+use corridor::Corner;
+use outline::NEIGHBORS;
+use polygons::{Hit, Polygon};
+use raster::{Area, Block, Grid, Rates, Solid, Window};
+use regions::Regions;
+use storey::{Body, Storey};
+
+const TILE: i32 = 64;
+const TILE_BORDER: i32 = 3;
+const REACH: f32 = 64.0;
+const DEFAULT_RADIUS: f32 = 1.0;
+const CORNER_MARGIN: f64 = 0.5;
+const STEP: i32 = 1;
+const OPEN: u8 = u8::MAX;
+const LEAST_CLEARANCE: f32 = 1.0;
+const LOW_PORTAL: f32 = 2.0;
+const CLEARANCE_SLACK: f32 = 1e-3;
+const SMALL_REGION: usize = 20;
+const JUMP_RISE: i32 = 6;
+const JUMP_GAP: i32 = 10;
+const MAX_CELLS: usize = 1 << 20;
+const MAX_WAYPOINTS: usize = 20_000;
+const MAX_OUTLINE: usize = 512;
+const MAX_LEVELS: usize = 32;
+const WORLD_EXTENT: f32 = 1e6;
+const RINGS: [i32; 3] = [1, 3, 8];
+
+pub(super) enum Outcome {
+    Found(Route),
+    Blocked,
+    Unsupported,
+}
+
+struct Zone {
+    block: Block,
+    solid: bool,
+    zone: u8,
+}
+
+impl Zone {
+    fn marks(&self, top: i32) -> bool {
+        lies_on(&self.block, top)
+            || !self.solid && (self.block.bottom..self.block.top).contains(&top)
+    }
+}
+
+struct Scene {
+    blocks: Vec<Block>,
+    unknown: Vec<Block>,
+    zones: Vec<Zone>,
+    materials: FxHashMap<&'static str, u8>,
+    rates: Rates,
+    height: f32,
+    tallest: f32,
+}
+
+struct Level {
+    top: i32,
+    areas: Grid<Area>,
+    floor: Grid<bool>,
+    walls: Grid<bool>,
+}
+
+impl Level {
+    fn walkable(&self, cell: IVec2) -> bool {
+        self.floor.get(cell) && !self.areas.get(cell).is_barred()
+    }
+}
+
+pub(super) fn find_route(
+    snapshot: &NavSnapshot,
+    start: Vec3,
+    finish: Vec3,
+    agent: &Agent,
+    tallest: f32,
+) -> Outcome {
+    let Some(scene) = Scene::read(snapshot, agent, tallest) else {
+        return Outcome::Unsupported;
+    };
+    for ring in RINGS {
+        let window = around(start, finish, ring);
+        if window.cells() > MAX_CELLS {
+            break;
+        }
+        match scene.search(window, start, finish, agent) {
+            Attempt::Found(legs, storeys) => {
+                return scene
+                    .route(snapshot, &legs, &storeys, agent)
+                    .map_or(Outcome::Unsupported, Outcome::Found);
+            }
+            Attempt::Blocked => return Outcome::Blocked,
+            Attempt::Unsupported => return Outcome::Unsupported,
+            Attempt::Clipped => {}
+        }
+    }
+    Outcome::Unsupported
+}
+
+struct Leg {
+    corners: Vec<Vec2>,
+    storeys: [usize; 2],
+}
+
+enum Attempt {
+    Found(Vec<Leg>, Vec<Storey>),
+    Blocked,
+    Unsupported,
+    Clipped,
+}
+
+fn around(start: Vec3, finish: Vec3, ring: i32) -> Window {
+    let low = start.min(finish);
+    let high = start.max(finish);
+    let tile = |v: f32| (v / TILE as f32).floor() as i32;
+    Window {
+        lo: IVec2::new(tile(low.x) - ring, tile(low.z) - ring) * TILE,
+        hi: IVec2::new(tile(high.x) + ring + 1, tile(high.z) + ring + 1) * TILE,
+    }
+}
+
+fn lies_on(block: &Block, top: i32) -> bool {
+    (0..=STEP).contains(&(block.top - top))
+}
+
+fn cell_of(point: DVec2) -> IVec2 {
+    point.floor().as_ivec2()
+}
+
+fn corner_cells(corner: IVec2) -> impl Iterator<Item = IVec2> {
+    [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE]
+        .into_iter()
+        .map(move |offset| corner - offset)
+}
+
+fn flat(point: Vec2) -> DVec2 {
+    point.as_dvec2()
+}
+
+fn separation(block: &Block, query: Vec3, rise: f32) -> f32 {
+    let p = Vec2::new(query.x, query.z);
+    let near = p.clamp(block.lo.as_vec2(), block.hi.as_vec2());
+    if near == p {
+        return polygons::above(rise);
+    }
+    p.distance_squared(near) + rise * rise
+}
+
+impl Scene {
+    fn read(snapshot: &NavSnapshot, agent: &Agent, tallest: f32) -> Option<Self> {
+        let everywhere = Vec3::splat(WORLD_EXTENT);
+        let mut scene = Self {
+            blocks: Vec::new(),
+            unknown: Vec::new(),
+            zones: Vec::new(),
+            materials: FxHashMap::default(),
+            rates: Rates::default(),
+            height: agent.height.floor().clamp(LEAST_CLEARANCE, OPEN.into()),
+            tallest: agent.height.max(tallest),
+        };
+        for part in snapshot.parts_in_bounds(-everywhere, everywhere, 0) {
+            match raster::solid(part)? {
+                Solid::Block(block) => scene.blocks.push(block),
+                Solid::Unknown(block) => scene.unknown.push(block),
+            }
+        }
+        if !agent.costs.is_empty() {
+            scene.zone(snapshot, agent)?;
+        }
+        Some(scene)
+    }
+
+    fn zone(&mut self, snapshot: &NavSnapshot, agent: &Agent) -> Option<()> {
+        for block in &self.blocks {
+            let rate = agent.rate(block.material);
+            if rate != 1.0 {
+                self.materials
+                    .insert(block.material, self.rates.zone(rate)?);
+            }
+        }
+        for modifier in snapshot.modifiers() {
+            if let Some(label) = modifier.label() {
+                self.zones.push(Zone {
+                    block: raster::solid(modifier.part())?.block(),
+                    solid: modifier.is_solid(),
+                    zone: self.rates.zone(agent.rate(label))?,
+                });
+            }
+        }
+        Some(())
+    }
+
+    fn paint(&self, areas: &mut Grid<Area>, top: i32) {
+        let mut mark = |block: &Block, zone: u8| {
+            for cell in block.cells(areas.window) {
+                let area = areas.get(cell);
+                if area.is_floor() {
+                    areas.set(cell, Area { zone, ..area });
+                }
+            }
+        };
+        if !self.materials.is_empty() {
+            for level in top..=top + STEP {
+                for block in self.blocks.iter().rev().filter(|block| block.top == level) {
+                    let zone = self.materials.get(block.material).copied();
+                    mark(block, zone.unwrap_or_default());
+                }
+            }
+        }
+        for zone in self.zones.iter().rev().filter(|zone| zone.marks(top)) {
+            mark(&zone.block, zone.zone);
+        }
+    }
+
+    fn obstructs(&self, block: &Block, top: i32) -> bool {
+        block.top - top > STEP && ((block.bottom - top) as f32) < self.height
+    }
+
+    fn level(&self, window: Window, top: i32) -> Level {
+        let mut areas = Grid::new(window);
+        let mut floor = Grid::new(window);
+        let mut walls = Grid::new(window);
+        for block in self.blocks.iter().filter(|block| block.top == top) {
+            for cell in block.cells(window) {
+                areas.set(
+                    cell,
+                    Area {
+                        clearance: OPEN,
+                        zone: 0,
+                    },
+                );
+                floor.set(cell, true);
+            }
+        }
+        for block in self.blocks.iter().filter(|block| block.top - top > STEP) {
+            let clearance = (block.bottom - top).max(0);
+            if clearance as f32 >= self.tallest {
+                continue;
+            }
+            let clearance = u8::try_from(clearance).unwrap_or(OPEN);
+            for cell in block.cells(window) {
+                let area = areas.get(cell);
+                areas.set(
+                    cell,
+                    Area {
+                        clearance: area.clearance.min(clearance),
+                        ..area
+                    },
+                );
+            }
+        }
+        for block in self
+            .blocks
+            .iter()
+            .filter(|block| self.obstructs(block, top))
+        {
+            for cell in block.cells(window) {
+                floor.set(cell, false);
+                walls.set(cell, true);
+            }
+        }
+        self.paint(&mut areas, top);
+        Level {
+            top,
+            areas,
+            floor,
+            walls,
+        }
+    }
+
+    fn others(&self, window: Window, top: i32) -> Vec<(i32, Vec<Polygon>)> {
+        let mut tops: Vec<i32> = self
+            .blocks
+            .iter()
+            .filter(|block| block.top != top && block.cells(window).next().is_some())
+            .map(|block| block.top)
+            .collect();
+        tops.sort_unstable();
+        tops.dedup();
+        tops.into_iter()
+            .filter_map(|top| Some((top, build(&self.level(window, top).areas)?.1)))
+            .collect()
+    }
+
+    fn levels(&self, window: Window, query: Vec3) -> Option<Vec<(f32, i32)>> {
+        let mut levels: Vec<(f32, i32)> = Vec::new();
+        for block in &self.blocks {
+            let rise = query.y - block.top as f32;
+            if rise.abs() > REACH || block.cells(window).next().is_none() {
+                continue;
+            }
+            let distance = separation(block, query, rise);
+            match levels.iter_mut().find(|(_, top)| *top == block.top) {
+                Some(known) => known.0 = known.0.min(distance),
+                None => levels.push((distance, block.top)),
+            }
+        }
+        levels.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        (levels.len() <= MAX_LEVELS).then_some(levels)
+    }
+
+    fn level_of(&self, window: Window, query: Vec3) -> Option<(f32, i32)> {
+        let mut best: Option<(f32, i32)> = None;
+        let p = Vec2::new(query.x, query.z);
+        for (bound, top) in self.levels(window, query)? {
+            if best.is_some_and(|(distance, _)| bound >= distance) {
+                break;
+            }
+            let Level { floor, .. } = self.level(window, top);
+            let rise = query.y - top as f32;
+            let distance = if floor.get(p.floor().as_ivec2()) {
+                Some(polygons::above(rise))
+            } else {
+                window
+                    .iter()
+                    .filter(|&cell| floor.get(cell))
+                    .map(|cell| {
+                        let near = p.clamp(cell.as_vec2(), (cell + 1).as_vec2());
+                        p.distance_squared(near) + rise * rise
+                    })
+                    .min_by(f32::total_cmp)
+            };
+            if let Some(distance) = distance
+                && best.is_none_or(|(least, _)| distance < least)
+            {
+                best = Some((distance, top));
+            }
+        }
+        best
+    }
+
+    fn search(&self, window: Window, start: Vec3, finish: Vec3, agent: &Agent) -> Attempt {
+        let (Some(from), Some(to)) = (self.level_of(window, start), self.level_of(window, finish))
+        else {
+            return Attempt::Unsupported;
+        };
+        let top = from.1;
+        let Some(storey) = Storey::new(self.level(window, top), &self.others(window, top)) else {
+            return Attempt::Unsupported;
+        };
+        let Some(first) = storey.nearest(start, self.height) else {
+            return Attempt::Unsupported;
+        };
+        if self.unknown_nearer(start, first.distance) || self.unknown_nearer(finish, to.0) {
+            return Attempt::Unsupported;
+        }
+        let reached = component(&storey, &first);
+        if self.uneven(&storey, &reached) {
+            return Attempt::Unsupported;
+        }
+        let clipped = window
+            .border()
+            .any(|cell| reached.get(cell) && self.extends(cell, window, top));
+        let jumps = agent.can_jump && self.jumpable(&reached, &storey.level);
+        let no_route = if clipped && !jumps {
+            Attempt::Clipped
+        } else if agent.can_jump {
+            Attempt::Unsupported
+        } else {
+            Attempt::Blocked
+        };
+        if to.1 != top {
+            return no_route;
+        }
+        let Some(last) = storey.nearest(finish, self.height) else {
+            return no_route;
+        };
+        if first.point.distance_squared(last.point) < 1e-8 {
+            return Attempt::Unsupported;
+        }
+        let radius = if agent.radius_explicit {
+            agent.radius
+        } else {
+            DEFAULT_RADIUS
+        };
+        let body = Body {
+            height: self.height,
+            radius,
+            jumps: agent.can_jump,
+            leap: agent.rate(JUMP),
+            rates: &self.rates,
+        };
+        if jumps {
+            return match self.vault(storey, reached, [first, last], body) {
+                Attempt::Blocked if clipped => Attempt::Clipped,
+                attempt => attempt,
+            };
+        }
+        let Some(crossed) = storey.walk(body, &first, &last) else {
+            return no_route;
+        };
+        let end = |hit: &Hit| Corner {
+            at: flat(hit.point),
+            polygon: hit.polygon,
+        };
+        let leg = Leg {
+            corners: storey.trace(
+                body,
+                end(&first),
+                end(&last),
+                &crossed,
+                [flat(first.point), flat(last.point)],
+                [flat(first.point), flat(last.point)],
+            ),
+            storeys: [0, 0],
+        };
+        Attempt::Found(vec![leg], vec![storey])
+    }
+
+    fn uneven(&self, storey: &Storey, reached: &Grid<bool>) -> bool {
+        self.irregular(reached, &storey.level)
+            || self.raised(reached, &storey.polygons, storey.level.top)
+    }
+
+    fn walled(&self, cell: IVec2, top: i32) -> bool {
+        self.blocks
+            .iter()
+            .any(|block| self.obstructs(block, top) && block.covers(cell))
+    }
+
+    fn unknown_nearer(&self, query: Vec3, distance: f32) -> bool {
+        self.unknown.iter().any(|block| {
+            let rise = query.y - query.y.clamp(block.bottom as f32, block.top as f32);
+            separation(block, query, rise) <= distance
+        })
+    }
+
+    fn extends(&self, cell: IVec2, window: Window, top: i32) -> bool {
+        NEIGHBORS.into_iter().any(|step| {
+            let next = cell + step;
+            window.index(next).is_none()
+                && !self.walled(next, top)
+                && self
+                    .blocks
+                    .iter()
+                    .any(|block| block.top == top && block.covers(next))
+        })
+    }
+
+    fn touching(&self, reached: &Grid<bool>, block: &Block) -> bool {
+        let around = Window {
+            lo: (block.lo - 1).max(reached.window.lo),
+            hi: (block.hi + 1).min(reached.window.hi),
+        };
+        around.iter().any(|cell| {
+            reached.get(cell)
+                && (block.covers(cell)
+                    || NEIGHBORS.into_iter().any(|step| block.covers(cell + step)))
+        })
+    }
+
+    fn irregular(&self, reached: &Grid<bool>, level: &Level) -> bool {
+        let top = level.top;
+        let beside =
+            |block: &Block| block.top >= top - STEP && ((block.bottom - top) as f32) < self.height;
+        self.unknown
+            .iter()
+            .any(|block| beside(block) && self.touching(reached, block))
+            || self.blocks.iter().any(|block| match block.top - top {
+                -1 => self.touching(reached, block),
+                1 => self.touching(reached, block) && self.climbs(reached, level, block),
+                _ => false,
+            })
+    }
+
+    fn climbs(&self, reached: &Grid<bool>, level: &Level, step: &Block) -> bool {
+        step.cells(reached.window).any(|cell| {
+            !reached.get(cell) && !level.walls.get(cell)
+                || NEIGHBORS.into_iter().any(|side| {
+                    self.blocks.iter().any(|block| {
+                        (block.top - step.top).abs() == STEP
+                            && block.top != level.top
+                            && block.covers(cell + side)
+                    })
+                })
+        })
+    }
+
+    fn raised(&self, reached: &Grid<bool>, polygons: &[Polygon], top: i32) -> bool {
+        let steps: Vec<&Block> = self
+            .blocks
+            .iter()
+            .filter(|block| block.top - top == STEP)
+            .collect();
+        !steps.is_empty()
+            && polygons
+                .iter()
+                .flat_map(|polygon| &polygon.corners)
+                .any(|&corner| {
+                    corner_cells(corner).any(|cell| reached.get(cell))
+                        && corner_cells(corner)
+                            .any(|cell| steps.iter().any(|block| block.covers(cell)))
+                })
+    }
+
+    fn jumpable(&self, reached: &Grid<bool>, level: &Level) -> bool {
+        let top = level.top;
+        self.blocks.iter().any(|block| {
+            block.top != top
+                && (block.top - top).abs() <= JUMP_RISE
+                && ((block.bottom - top) as f32) < self.height
+                && self.touching(reached, block)
+        }) || gapped(reached, &level.floor, &level.walls)
+    }
+
+    fn surface(&self, point: Vec3, top: i32) -> Option<Support> {
+        let cell = cell_of(DVec2::new(point.x.into(), point.z.into()));
+        corner_cells(cell)
+            .find_map(|cell| {
+                self.blocks
+                    .iter()
+                    .find(|block| block.top == top && block.covers(cell))
+            })
+            .or_else(|| {
+                let spot = Vec2::new(point.x, point.z);
+                self.blocks
+                    .iter()
+                    .filter(|block| block.top == top)
+                    .min_by(|a, b| a.distance(spot).total_cmp(&b.distance(spot)))
+            })
+            .map(|block| Support {
+                top: block.surface,
+                material: block.material,
+            })
+    }
+
+    fn route(
+        &self,
+        snapshot: &NavSnapshot,
+        legs: &[Leg],
+        storeys: &[Storey],
+        agent: &Agent,
+    ) -> Option<Route> {
+        let spacing = agent.waypoint_spacing;
+        let mut points = Vec::new();
+        let mut tops = Vec::new();
+        let mut actions = Vec::new();
+        for (index, leg) in legs.iter().enumerate() {
+            let [from, to] = leg.storeys.map(|storey| &storeys[storey]);
+            let limit = MAX_WAYPOINTS.checked_sub(points.len())?;
+            let walked = corridor::subdivide(&leg.corners, spacing, limit, |point| {
+                from.stands(flat(point))
+            })?;
+            if leg.storeys[0] != leg.storeys[1] && walked.len() != leg.corners.len() {
+                return None;
+            }
+            let last = walked.len().checked_sub(1)?;
+            for (step, at) in walked.into_iter().enumerate() {
+                let top = if step == last { to } else { from }.level.top;
+                let surface = self.surface(Vec3::new(at.x, top as f32, at.y), top)?;
+                points.push(Vec3::new(at.x, surface.top, at.y));
+                tops.push(top);
+                actions.push(if index > 0 && step == 0 {
+                    Action::Jump
+                } else {
+                    Action::Walk
+                });
+            }
+        }
+        let world = Geometry::read_snapshot(snapshot, &points, agent, REACH);
+        let supports = points
+            .iter()
+            .zip(tops)
+            .map(|(&point, top)| {
+                world
+                    .support(point)
+                    .filter(|support| support.top.ceil() as i32 == top)
+                    .or_else(|| self.surface(point, top))
+            })
+            .collect();
+        let cost = super::search::path_length(&points);
+        Some(Route {
+            points,
+            supports,
+            actions,
+            cost,
+        })
+    }
+}
+
+fn masses(walls: &Grid<bool>) -> Grid<u32> {
+    let mut masses = Grid::new(walls.window);
+    let mut count = 0;
+    for start in walls.window.iter() {
+        if !walls.get(start) || masses.get(start) != 0 {
+            continue;
+        }
+        count += 1;
+        masses.set(start, count);
+        let mut pending = vec![start];
+        while let Some(cell) = pending.pop() {
+            for next in corner_cells(cell + 1)
+                .chain(corner_cells(cell))
+                .chain([cell + IVec2::new(1, -1), cell + IVec2::new(-1, 1)])
+            {
+                if walls.get(next) && masses.get(next) == 0 {
+                    masses.set(next, count);
+                    pending.push(next);
+                }
+            }
+        }
+    }
+    masses
+}
+
+fn gapped(reached: &Grid<bool>, floor: &Grid<bool>, walls: &Grid<bool>) -> bool {
+    reached.window.iter().any(|cell| {
+        reached.get(cell)
+            && NEIGHBORS.into_iter().any(|step| {
+                let next = cell + step;
+                !floor.get(next)
+                    && !walls.get(next)
+                    && (2..=JUMP_GAP).any(|n| floor.get(cell + step * n))
+            })
+    })
+}
+
+fn build(areas: &Grid<Area>) -> Option<(Grid<u32>, Vec<Polygon>)> {
+    let window = areas.window;
+    let mut regions = Regions {
+        ids: Grid::new(window),
+        areas,
+    };
+    let mut patches: Vec<(IVec2, Vec<IVec2>)> = Vec::new();
+    let tiles = Window {
+        lo: window.lo / TILE,
+        hi: window.hi / TILE,
+    };
+    for tile in tiles.iter() {
+        let bounds = Window {
+            lo: tile * TILE,
+            hi: (tile + 1) * TILE,
+        };
+        let swept = regions::sweep(areas, bounds);
+        for cells in regions::absorb(areas, bounds, swept, SMALL_REGION) {
+            let id = u32::try_from(patches.len() + 1).ok()?;
+            for &cell in &cells {
+                regions.ids.set(cell, id);
+            }
+            patches.push((tile, cells));
+        }
+    }
+    let mut polygons = Vec::new();
+    for patches in patches.chunk_by(|a, b| a.0 == b.0) {
+        let tile = patches.first()?.0;
+        let bounds = Window {
+            lo: tile * TILE,
+            hi: (tile + 1) * TILE,
+        };
+        let mut corners: Vec<IVec2> = Vec::new();
+        let mut pieces = Vec::new();
+        for (_, cells) in patches {
+            let outline = outline::outlines(&regions, cells, bounds, bounds.lo - TILE_BORDER)?;
+            if outline.len() > MAX_OUTLINE {
+                return None;
+            }
+            let first = *cells.first()?;
+            let area = areas.get(first);
+            let merged = polygons::merge(&outline::triangulate(&outline));
+            pieces.extend(merged.into_iter().map(|corners| Polygon {
+                tile,
+                corners,
+                area,
+                born: (first.y, first.x),
+            }));
+            for corner in outline {
+                if !corners.contains(&corner) {
+                    corners.push(corner);
+                }
+            }
+        }
+        seams::dissolve(&regions, bounds, &corners, &mut pieces);
+        polygons.append(&mut pieces);
+    }
+    Some((regions.ids, polygons))
+}
+
+fn component(storey: &Storey, hit: &Hit) -> Grid<bool> {
+    let level = &storey.level;
+    let mut reached = Grid::new(level.floor.window);
+    let inside = storey.polygons.get(hit.polygon).and_then(|polygon| {
+        let count = polygon.corners.len() as f64;
+        let middle = polygon
+            .corners
+            .iter()
+            .map(|corner| corner.as_dvec2())
+            .sum::<DVec2>()
+            / count;
+        let cell = cell_of(middle);
+        corner_cells(cell).find(|&cell| storey.regions.get(cell) != 0)
+    });
+    if let Some(cell) = inside {
+        flood(level, &mut reached, cell);
+    }
+    reached
+}
+
+fn flood(level: &Level, reached: &mut Grid<bool>, start: IVec2) -> Vec<IVec2> {
+    let mut cells = vec![start];
+    reached.set(start, true);
+    let mut next = 0;
+    while let Some(&cell) = cells.get(next) {
+        next += 1;
+        for step in NEIGHBORS {
+            let beside = cell + step;
+            if level.walkable(beside) && !reached.get(beside) {
+                reached.set(beside, true);
+                cells.push(beside);
+            }
+        }
+    }
+    cells
+}

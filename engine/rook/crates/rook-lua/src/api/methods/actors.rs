@@ -53,7 +53,7 @@ fn require_actor_script(lua: &Lua, actor: InstanceId, method: &str) -> ApiResult
         Ok(())
     } else {
         Err(ScriptError(format!(
-            "Actor:{method} can only be called by a script descended from that Actor"
+            "Calling {method} on an Actor is only allowed in scripts that are a descendent of that Actor"
         )))
     }
 }

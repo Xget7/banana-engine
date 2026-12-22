@@ -233,12 +233,26 @@ const MAX_WAVEFORM_SAMPLES: usize = 1_000_000;
 /// an empty table when it isn't loaded or the range misses it
 /// (creator-docs; `docs/behavior/audio/audio-api.md`). The waveform is
 /// read at once from the engine's loaded audio; text-to-speech audio is
-/// never generated in Rook, so its table is always empty.
+/// never generated in Rook, so its table is always empty. Measured: outside
+/// the DataModel it raises, once the arguments are cast; a string passes for
+/// a range until then.
 pub(super) fn get_waveform(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let range = a
-        .userdata::<crate::types::LNumberRange>(0, "NumberRange")?
-        .0;
+    let range = match a.userdata::<crate::types::LNumberRange>(0, "NumberRange") {
+        Err(wrong) if !matches!(a.get(0), LuaValue::String(_)) => return Err(wrong),
+        range => range,
+    };
     let samples = a.number(1)?;
+    with_world(lua, |w| {
+        let dom = &w.dom;
+        if dom.is_ancestor_of(dom.root(), this) {
+            return Ok(());
+        }
+        Err(ScriptError(format!(
+            "GetWaveformAsync cannot be called on {}s that are not in a DataModel",
+            dom.class_name(this)
+        )))
+    })?;
+    let range = range?.0;
     let values = if !samples.is_finite() || samples <= 0.0 {
         Vec::new()
     } else {
@@ -268,15 +282,11 @@ pub(super) fn tts_load(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome>
 }
 
 /// `AudioTextToSpeech:Play`: plays generated speech from `TimePosition`.
-/// Rook generates none, so only an instance whose `IsLoaded` is true
-/// becomes `IsPlaying`; otherwise nothing changes.
+/// Rook generates none. Measured: `IsPlaying` turns true with nothing loaded.
 pub(super) fn tts_play(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     mutate(lua, |w| {
-        if w.dom.bool_property(this, "IsLoaded") == Some(true) {
-            w.dom
-                .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(true))?;
-        }
-        Ok(())
+        w.dom
+            .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(true))
     })?;
     Outcome::ret(lua, ())
 }
@@ -380,27 +390,20 @@ pub(super) fn get_user_id_access_list(lua: &Lua, this: InstanceId, _: &Args) -> 
 }
 
 /// `AudioDeviceInput:SetUserIdAccessList(userIds)`: stores a list of user
-/// IDs. A missing or non-table argument raises an argument error, and an
-/// entry that isn't a non-negative whole number raises the list error
-/// (Inference: Studio's exact messages aren't measured).
+/// IDs. A missing or non-table argument raises an argument error. Measured:
+/// every entry is accepted, and 1.5 is kept as 2. An entry that isn't a
+/// number is left out (Inference).
 pub(super) fn set_user_id_access_list(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let ids = match a.get(0) {
         LuaValue::Nil => return Err(a.missing(0)),
         LuaValue::Table(t) => {
             let mut ids = Vec::new();
             for item in t.clone().sequence_values::<LuaValue>() {
-                let item = item?;
-                let Some(n) = crate::runtime::ctx::args::number_of(&item) else {
-                    return Err(ScriptError(
-                        "SetUserIdAccessList expects an array of user IDs".into(),
-                    ));
-                };
-                if !n.is_finite() || n.fract() != 0.0 || n < 0.0 || n > i64::MAX as f64 {
-                    return Err(ScriptError(
-                        "SetUserIdAccessList expects an array of user IDs".into(),
-                    ));
+                if let Some(n) = crate::runtime::ctx::args::number_of(&item?)
+                    && n.is_finite()
+                {
+                    ids.push(n.round() as i64);
                 }
-                ids.push(n as i64);
             }
             ids
         }
@@ -437,9 +440,8 @@ pub(super) fn recorder_temporary_content(lua: &Lua, _: InstanceId, _: &Args) -> 
     )
 }
 
-pub(super) fn recorder_unrecordable(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let ids = with_world(lua, |w| audio_api::unrecordable_upstream(&w.dom, this));
-    ret_instances(lua, &ids)
+pub(super) fn recorder_unrecordable(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Err(ScriptError("AudioRecorder is not enabled yet".into()))
 }
 
 /// Fire each wirable instance's `WiringChanged(connected, pin, wire,

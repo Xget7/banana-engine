@@ -16,9 +16,13 @@ const WELD: &str = "AccessoryWeld";
 
 /// An accessory's Handle: its child part named so (creator-docs
 /// Accoutrement).
-fn handle(dom: &Dom, accessory: InstanceId) -> Option<InstanceId> {
+pub(super) fn handle(dom: &Dom, accessory: InstanceId) -> Option<InstanceId> {
     dom.find_first_child(accessory, "Handle", false)
         .filter(|&h| dom.is_a(h, "BasePart"))
+}
+
+pub(super) fn weld(dom: &Dom, handle: InstanceId) -> Option<InstanceId> {
+    dom.find_first_child(handle, WELD, false)
 }
 
 /// The character's attachment named `name` on one of its own parts: not
@@ -72,7 +76,7 @@ pub(crate) fn attach(
         .cframe_property(theirs, "CFrame")
         .unwrap_or(CFrame::IDENTITY);
     if let Some(at) = dom.cframe_property(part, "CFrame") {
-        let placed = (at * c1 * c0.inverse()).orthonormalize();
+        let placed = (at * c1 * c0.inverse()).rigid();
         dom.set_property_by_name(handle, "CFrame", Value::CFrame(placed))?;
     }
     if let Some(old) = dom.find_first_child(handle, WELD, false) {

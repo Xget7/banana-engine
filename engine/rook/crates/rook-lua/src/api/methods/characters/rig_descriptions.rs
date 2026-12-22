@@ -7,6 +7,7 @@ use rook_reflection::database;
 use rook_types::{CFrame, Value, Vector3};
 use rustc_hash::FxHashMap;
 
+use crate::api::methods::script_context::require_capability;
 use crate::api::methods::{mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::vector3_to_lua;
@@ -166,8 +167,10 @@ pub(super) fn humanoid_get_joint(lua: &Lua, this: InstanceId, a: &Args) -> ApiRe
 
 /// Set the joint property a label names. A label with no property on this
 /// class does nothing, and the property takes any Instance, as assigning it
-/// from a script does; an explicit nil clears it.
+/// from a script does; an explicit nil clears it. Measured: game scripts are
+/// denied before their arguments are read.
 pub(super) fn set_joint(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    require_capability(lua, "SetJoint")?;
     let label = rig_label(lua, a, 0)?;
     let joint = a.object(1)?;
     mutate(lua, |w| {
@@ -200,9 +203,9 @@ pub(super) fn humanoid_set_tpose_adjustment(
     Outcome::ret(lua, ())
 }
 
-/// DigitsRigDescription's runtime finger controls, by instance. Defaults
-/// to a fully extended, untwisted finger (Inference: not documented).
-pub(crate) const DEFAULT_FINGER_CONTROL: [f32; 3] = [1.0, 0.0, 0.0];
+/// DigitsRigDescription's runtime finger controls, by instance. Measured:
+/// every finger starts at zero.
+const DEFAULT_FINGER_CONTROL: [f32; 3] = [0.0, 0.0, 0.0];
 
 const FINGER_NAMES: [&str; 5] = ["Thumb", "Index", "Middle", "Ring", "Pinky"];
 

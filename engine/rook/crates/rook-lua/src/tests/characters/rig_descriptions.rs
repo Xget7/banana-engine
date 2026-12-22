@@ -3,6 +3,29 @@
 
 use crate::tests::*;
 
+fn expect_in_command_bar(source: &str, expected: &[&str]) {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source_in("CommandBar", "CommandBar", source)
+        .unwrap();
+    assert_eq!(finish(&rt, 0), expected);
+}
+
+#[test]
+fn set_joint_is_denied_to_game_scripts() {
+    expect(
+        r#"
+        for _, class in {"HumanoidRigDescription", "DigitsRigDescription"} do
+            local rig = Instance.new(class)
+            print(pcall(function() rig:SetJoint(Enum.RigLabel.Root, Instance.new("Motor6D")) end))
+            print(pcall(function() rig:SetJoint() end))
+        end
+        "#,
+        0,
+        &["false The current thread cannot call 'SetJoint' (lacking capability PluginOrOpenCloud)";
+            4],
+    );
+}
+
 #[test]
 fn humanoid_rig_description_joint_names_and_lookup() {
     expect(
@@ -47,7 +70,7 @@ fn humanoid_rig_description_joint_names_and_lookup() {
             "example true true",
             "missing nil nil nil",
             "badMissing false Argument 1 missing or nil",
-            "badType false invalid argument #1 to 'GetJointFromName' (string expected, got table)",
+            "badType true nil",
             "fresh Root Root RightHip",
             "cleared nil nil",
             "destroyed nil nil",
@@ -57,7 +80,7 @@ fn humanoid_rig_description_joint_names_and_lookup() {
 
 #[test]
 fn humanoid_rig_description_get_joint_follows_the_joint_through_destruction() {
-    expect(
+    expect_in_command_bar(
         r#"
         local rd = Instance.new("HumanoidRigDescription")
         local joint = Instance.new("Motor6D")
@@ -81,7 +104,6 @@ fn humanoid_rig_description_get_joint_follows_the_joint_through_destruction() {
         rd:Destroy()
         folder:Destroy()
         "#,
-        0,
         &[
             "set true/true",
             "detach true/true",
@@ -94,7 +116,7 @@ fn humanoid_rig_description_get_joint_follows_the_joint_through_destruction() {
 
 #[test]
 fn humanoid_rig_description_supported_joint_members_and_denials() {
-    expect(
+    expect_in_command_bar(
         r#"
         local rd = Instance.new("HumanoidRigDescription")
         local chest = Instance.new("Motor6D")
@@ -132,7 +154,6 @@ fn humanoid_rig_description_supported_joint_members_and_denials() {
             print("denied", name, ok, err)
         end
         "#,
-        0,
         &[
             "get true true",
             "byName true",
@@ -152,7 +173,7 @@ fn humanoid_rig_description_supported_joint_members_and_denials() {
             "setMissing false Argument 2 missing or nil",
             "setBadType false Unable to cast value to Object",
             "tposeMissing false Argument 2 missing or nil",
-            "tposeBad false invalid argument #2 to 'SetTposeAdjustment' (CFrame expected, got number)",
+            "tposeBad false Unable to cast double to CoordinateFrame",
             "denied AutoRig false The current thread cannot call 'AutoRig' (lacking capability RobloxScript)",
             "denied GetContainedJointLabels false The current thread cannot call 'GetContainedJointLabels' (lacking capability RobloxScript)",
             "denied GetJointLabels false The current thread cannot call 'GetJointLabels' (lacking capability RobloxScript)",
@@ -171,7 +192,7 @@ fn humanoid_rig_description_supported_joint_members_and_denials() {
 
 #[test]
 fn digits_rig_description_set_joint_and_denials() {
-    expect(
+    expect_in_command_bar(
         r#"
         local d = Instance.new("DigitsRigDescription")
         local bone = Instance.new("Bone")
@@ -187,7 +208,6 @@ fn digits_rig_description_set_joint_and_denials() {
             print("denied", name, ok, err)
         end
         "#,
-        0,
         &[
             "set true",
             "cleared nil",
@@ -247,7 +267,7 @@ fn digits_rig_description_controls_clamp_and_drive_finger_joints() {
         "#,
         0,
         &[
-            "default 1.00,0.00,0.00 1.00,0.00,0.00",
+            "default 0.00,0.00,0.00 0.00,0.00,0.00",
             "tip 0.00,0.00,0.00 0.00,0.00,0.00",
             "unmapped 0.50,0.00,0.00",
             "curl false false false",
@@ -256,13 +276,13 @@ fn digits_rig_description_controls_clamp_and_drive_finger_joints() {
             "jointDone true true true",
             "tipZero 0.00,0.00,0.00",
             "tipClamped 1.00,0.71,0.71",
-            "badControl false invalid argument #1 to 'GetFingerControl' (number expected, got table)",
+            "badControl false Unable to cast Array to int",
             "badTipIdx false fingerIndex must be an integer from 1 to 5",
             "badIdx false fingerIndex must be an integer from 1 to 5",
             "fraction false fingerIndex must be an integer from 1 to 5",
-            "badVec false invalid argument #2 to 'SetFingerControl' (Vector3 expected, got string)",
+            "badVec false Unable to cast string to Vector3",
             "missingVec false Argument 2 missing or nil",
-            "badPoint false invalid argument #2 to 'SetFingerTip' (Vector3 expected, got string)",
+            "badPoint false Unable to cast string to Vector3",
             "missingPoint false Argument 2 missing or nil",
         ],
     );

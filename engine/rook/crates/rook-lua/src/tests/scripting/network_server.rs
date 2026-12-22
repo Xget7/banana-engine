@@ -94,10 +94,7 @@ fn encrypt_string_for_player_uses_that_players_session_key_and_rejects_bad_input
         "{logs:?}"
     );
     assert!(
-        logs.contains(
-            &"bad text false invalid argument #1 to 'EncryptStringForPlayerId' (string expected, got table)"
-                .to_owned()
-        ),
+        logs.iter().any(|l| l.starts_with("bad text true")),
         "{logs:?}"
     );
     assert!(
@@ -128,5 +125,26 @@ fn encrypt_string_for_player_uses_that_players_session_key_and_rejects_bad_input
         logs.iter().any(|l| l.starts_with("allowlist denied false")
             && l.contains("lacking capability RobloxScript")),
         "{logs:?}"
+    );
+}
+
+#[test]
+fn a_client_cannot_create_the_network_server() {
+    let source = r#"
+        print(pcall(function() return game:GetService("NetworkServer").ClassName end))
+        print(game:FindService("NetworkServer"))
+        "#;
+    let server = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    server.run_source("Workspace.Script", source, None).unwrap();
+    assert_eq!(finish(&server, 0), ["true NetworkServer", "NetworkServer"]);
+    let client = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    client.world_mut().is_client = true;
+    client.run_source("Workspace.Script", source, None).unwrap();
+    assert_eq!(
+        finish(&client, 0),
+        [
+            "false The current thread cannot create 'NetworkServer' (lacking capability RobloxEngine)",
+            "nil",
+        ]
     );
 }

@@ -155,12 +155,12 @@ fn custom_log_open_and_append_validation_and_destroy_cleanup() {
             "escape false CustomLog name resolves outside the logs directory",
             "not open false CustomLog is not open",
             "missing append false Argument 1 missing or nil",
-            "table append false invalid argument #1 to 'WriteAppend' (string expected, got table)",
+            "table append true nil",
             "open twice false CustomLog is already open",
             "destroyed false CustomLog is not open []",
         ]
     );
-    assert_eq!(read(&valid), "keep");
+    assert_eq!(read(&valid), "{}keep");
     let files = &rook_platform::get().files;
     let _ = files.remove_file(&valid);
 }

@@ -156,14 +156,14 @@ fn actor_argument_and_access_errors() {
         out,
         [
             "missing topic false Argument 1 missing or nil",
-            "bad topic false invalid argument #1 to 'BindToMessage' (string expected, got table)",
+            "bad topic true nil",
             "missing fn false Argument 2 missing or nil",
-            "bad fn false invalid argument #2 to 'BindToMessage' (function expected, got number)",
-            "wrong actor false Actor:BindToMessage can only be called by a script descended from that Actor",
+            "bad fn false Unable to cast double to Function",
+            "wrong actor false Calling BindToMessage on an Actor is only allowed in scripts that are a descendent of that Actor",
             "parallel missing topic false Argument 1 missing or nil",
-            "parallel bad fn false invalid argument #2 to 'BindToMessageParallel' (function expected, got string)",
+            "parallel bad fn false Unable to cast string to Function",
             "send missing topic false Argument 1 missing or nil",
-            "send bad topic false invalid argument #1 to 'SendMessage' (string expected, got table)",
+            "send bad topic true nil",
             "send function false Functions cannot be sent in Actor messages",
             "send nested function false Functions cannot be sent in Actor messages",
             "send cyclic false tables cannot be cyclic",
@@ -189,8 +189,8 @@ fn actor_binding_requires_an_actor_script() {
         "#,
         0,
         &[
-            "false Actor:BindToMessage can only be called by a script descended from that Actor",
-            "false Actor:BindToMessageParallel can only be called by a script descended from that Actor",
+            "false Calling BindToMessage on an Actor is only allowed in scripts that are a descendent of that Actor",
+            "false Calling BindToMessageParallel on an Actor is only allowed in scripts that are a descendent of that Actor",
         ],
     );
 }

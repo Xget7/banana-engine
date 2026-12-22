@@ -2,7 +2,7 @@ use crate::tests::*;
 
 #[test]
 fn procedural_model_generates_contents_and_defaults() {
-    expect(
+    expect_core(
         r###"
         local model = Instance.new("ProceduralModel")
         model.Parent = workspace
@@ -52,7 +52,7 @@ fn procedural_model_generates_contents_and_defaults() {
 
 #[test]
 fn procedural_model_schedules_generation_on_frame_and_parameter_changes() {
-    expect(
+    expect_core(
         r###"
         local model = Instance.new("ProceduralModel")
         model.Parent = workspace
@@ -112,7 +112,7 @@ fn procedural_model_schedules_generation_on_frame_and_parameter_changes() {
 
 #[test]
 fn procedural_model_force_generation_errors_and_requeue() {
-    expect(
+    expect_core(
         r###"
         local model = Instance.new("ProceduralModel")
         model.Parent = workspace
@@ -167,7 +167,7 @@ fn procedural_model_force_generation_errors_and_requeue() {
             "cleared 0",
             "recovered true true 1",
             "manual error false 0 string true",
-            "unparented wait false ProceduralModel is not in the DataModel",
+            "unparented wait false ProceduralModel outside the DataModel will not generate, can't wait for generation.",
             "unparented force true",
             "wait after force true 0",
             "cleared generator true true",
@@ -177,7 +177,7 @@ fn procedural_model_force_generation_errors_and_requeue() {
 
 #[test]
 fn procedural_model_force_generation_inside_on_generate_throws() {
-    expect(
+    expect_core(
         r###"
         local model = Instance.new("ProceduralModel")
         model.Parent = workspace
@@ -210,12 +210,11 @@ fn procedural_model_force_generation_inside_on_generate_throws() {
 
 #[test]
 fn procedural_model_generator_failures_and_invalid_generators() {
-    expect(
+    expect_core(
         r###"
         local model = Instance.new("ProceduralModel")
         model.Parent = workspace
-        model.Generator = Instance.new("Part")
-        print("not module", model:WaitForGenerationAsync(), string.find(model.GenerationError, "ModuleScript", 1, true) ~= nil)
+        print("not module", model.Generator, pcall(function() model.Generator = Instance.new("Part") end))
         local empty = Instance.new("ModuleScript")
         empty.Name = "Empty"
         empty.Source = "return {}"
@@ -237,7 +236,7 @@ fn procedural_model_generator_failures_and_invalid_generators() {
         "###,
         0,
         &[
-            "not module false true",
+            "not module nil false Expected ModuleScript got Part for ProceduralModel.Generator.",
             "no callback false true",
             "bad callback false true",
             "syntax false true",
@@ -246,7 +245,7 @@ fn procedural_model_generator_failures_and_invalid_generators() {
 }
 
 #[test]
-fn generated_folder_set_primary_part_validates_arguments() {
+fn generated_folder_set_primary_part_only_refuses_a_missing_argument() {
     expect(
         r###"
         local folder = Instance.new("GeneratedFolder")
@@ -266,9 +265,9 @@ fn generated_folder_set_primary_part_validates_arguments() {
         0,
         &[
             "missing false Argument 1 missing or nil",
-            "nil false Argument 1 missing or nil",
-            "folder false Parameter 1 must be BasePart in SetPrimaryPart.",
-            "outside false Parameter 1 must be a BasePart inside this GeneratedFolder.",
+            "nil true nil",
+            "folder true nil",
+            "outside true nil",
             "valid 0",
         ],
     );
@@ -276,7 +275,7 @@ fn generated_folder_set_primary_part_validates_arguments() {
 
 #[test]
 fn generated_folder_set_primary_part_follows_regeneration() {
-    expect(
+    expect_core(
         r###"
         local model = Instance.new("ProceduralModel")
         model.Parent = workspace
@@ -325,7 +324,7 @@ fn generated_folder_set_primary_part_follows_regeneration() {
 }
 
 #[test]
-fn generated_folder_set_primary_part_requires_ownership() {
+fn generated_folder_set_primary_part_accepts_parts_it_does_not_hold() {
     expect(
         r###"
         local folder = Instance.new("GeneratedFolder")
@@ -343,17 +342,13 @@ fn generated_folder_set_primary_part_requires_ownership() {
         print("destroyed", destroyed, reason)
         "###,
         0,
-        &[
-            "sibling false Parameter 1 must be a BasePart inside this GeneratedFolder.",
-            "nested 0",
-            "destroyed false Parameter 1 must be a BasePart inside this GeneratedFolder.",
-        ],
+        &["sibling true nil", "nested 0", "destroyed true nil"],
     );
 }
 
 #[test]
 fn generated_folder_primary_part_clears_on_generation_failure() {
-    expect(
+    expect_core(
         r###"
         local model = Instance.new("ProceduralModel")
         model.Parent = workspace
@@ -388,5 +383,35 @@ fn generated_folder_primary_part_clears_on_generation_failure() {
             "folder 0",
             "recovered true Made",
         ],
+    );
+}
+
+#[test]
+fn generated_folder_primary_part_keeps_the_last_part_inside_the_target() {
+    expect_core(
+        r###"
+        local model = Instance.new("ProceduralModel")
+        model.Parent = workspace
+        local generator = Instance.new("ModuleScript")
+        generator.Name = "Generator"
+        generator.Source = [[
+            local Generator = {}
+            function Generator.OnGenerate(parameters, targetContainer)
+                local part = Instance.new("Part")
+                part.Name = "Inside"
+                part.Parent = targetContainer
+                targetContainer:SetPrimaryPart(part)
+                targetContainer:SetPrimaryPart(nil)
+                targetContainer:SetPrimaryPart(Instance.new("Part"))
+                targetContainer:SetPrimaryPart(Instance.new("Folder"))
+            end
+            return Generator
+        ]]
+        generator.Parent = workspace
+        model.Generator = generator
+        print(model:WaitForGenerationAsync(), model.PrimaryPart.Name)
+        "###,
+        0,
+        &["true Inside"],
     );
 }

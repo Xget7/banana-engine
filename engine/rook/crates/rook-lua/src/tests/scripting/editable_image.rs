@@ -190,11 +190,29 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
             Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0.5, 0.5, 1),
             Size = Vector3.new(1, 1, 1), Up = Vector3.new(0, 1, 0),
         }
+        local function brush(image, changes)
+            local config = {
+                Decal = image, FadeAngle = 90, BlendIntensity = 1,
+                AlphaBlendType = Enum.ImageAlphaType.Default,
+                ColorBlendType = Enum.ImageCombineType.AlphaBlend,
+            }
+            for field, value in changes or {} do config[field] = value end
+            return config
+        end
+        local function sampling(changes)
+            local config = {
+                FadeAngle = 180,
+                AlphaBlendType = Enum.ImageAlphaType.Default,
+                ColorBlendType = Enum.ImageCombineType.AlphaBlend,
+            }
+            for field, value in changes or {} do config[field] = value end
+            return config
+        end
         local decal = service:CreateEditableImage({Size = Vector2.new(2, 2)})
         decal:DrawRectangle(Vector2.zero, Vector2.new(2, 2), Color3.fromRGB(255, 0, 0))
         local target = service:CreateEditableImage({Size = Vector2.new(4, 4)})
         target:DrawRectangle(Vector2.zero, target.Size, Color3.fromRGB(255, 255, 255))
-        target:DrawImageProjected(mesh, projection, {Decal = decal})
+        target:DrawImageProjected(mesh, projection, brush(decal))
         local tb = target:ReadPixelsBuffer(Vector2.zero, Vector2.new(1, 1))
         local tb2 = target:ReadPixelsBuffer(Vector2.new(3, 3), Vector2.new(1, 1))
         print("draw projected", buffer.readu8(tb, 0), buffer.readu8(tb, 1), buffer.readu8(tb, 3),
@@ -206,7 +224,7 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
         for i = 0, 15 do buffer.writeu8(pixels, i, values[i + 1]) end
         source:WritePixelsBuffer(Vector2.zero, Vector2.new(2, 2), pixels)
         local sampled = service:CreateEditableImage({Size = Vector2.new(4, 4)})
-        sampled:SampleImageProjected(mesh, source, projection, {})
+        sampled:SampleImageProjected(mesh, source, projection, sampling())
         local function get(img, x, y)
             local b = img:ReadPixelsBuffer(Vector2.new(x, y), Vector2.new(1, 1))
             return string.format("%d,%d,%d,%d", buffer.readu8(b, 0), buffer.readu8(b, 1),
@@ -218,38 +236,52 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
         local guard = service:CreateEditableImage({Size = Vector2.new(2, 2)})
         guard:DrawRectangle(Vector2.zero, guard.Size, Color3.fromRGB(1, 2, 3))
         local before = get(guard, 1, 1)
-        guard:DrawImageProjected(mesh, projection, {Decal = decal, BlendIntensity = 0})
+        guard:DrawImageProjected(mesh, projection, brush(decal, {BlendIntensity = 0}))
         print("intensity zero", guard:ReadPixelsBuffer(Vector2.zero, Vector2.new(1, 1)) ~= nil, before, get(guard, 1, 1))
         local unchanged_ok = pcall(function()
-            return guard:DrawImageProjected(mesh, projection, {Decal = decal, BlendIntensity = 2})
+            return guard:DrawImageProjected(mesh, projection, brush(decal, {BlendIntensity = 2}))
         end)
         print("unchanged", unchanged_ok, before, get(guard, 1, 1))
 
+        for _, field in {"Decal", "FadeAngle", "AlphaBlendType", "ColorBlendType", "BlendIntensity"} do
+            local config = brush(decal)
+            config[field] = nil
+            print("draw", pcall(function() return guard:DrawImageProjected(mesh, projection, config) end))
+        end
+        for _, field in {"AlphaBlendType", "ColorBlendType", "FadeAngle"} do
+            local config = sampling()
+            config[field] = nil
+            print("sample", pcall(function() return guard:SampleImageProjected(mesh, source, projection, config) end))
+        end
+        print("decal only", pcall(function() return guard:DrawImageProjected(mesh, projection, {Decal = decal}) end))
+        print("empty sample", pcall(function() return guard:SampleImageProjected(mesh, source, projection, {}) end))
+        print("nothing drawn", before == get(guard, 1, 1))
+
         print("projection errors",
-            (pcall(function() return target:DrawImageProjected(Instance.new("Part"), projection, {Decal = decal}) end)),
-            (pcall(function() return target:DrawImageProjected(mesh, {}, {Decal = decal}) end)),
+            (pcall(function() return target:DrawImageProjected(Instance.new("Part"), projection, brush(decal)) end)),
+            (pcall(function() return target:DrawImageProjected(mesh, {}, brush(decal)) end)),
             (pcall(function() return target:DrawImageProjected(mesh, {
                 Direction = Vector3.new(0, 0, 0), Position = Vector3.new(0, 0, 0),
                 Size = Vector3.new(1, 1, 1), Up = Vector3.new(0, 1, 0),
-            }, {Decal = decal}) end)),
+            }, brush(decal)) end)),
             (pcall(function() return target:DrawImageProjected(mesh, projection, {}) end)),
-            (pcall(function() return target:DrawImageProjected(mesh, projection, {Decal = Instance.new("Part")}) end)),
-            (pcall(function() return target:DrawImageProjected(mesh, projection, {Decal = decal, FadeAngle = 200}) end)),
-            (pcall(function() return target:DrawImageProjected(mesh, projection, {Decal = decal, BlendIntensity = 2}) end)),
-            (pcall(function() return target:SampleImageProjected(mesh, "bad", projection, {}) end)),
-            (pcall(function() return target:SampleImageProjected(mesh, source, projection, {FadeAngle = -1}) end)),
+            (pcall(function() return target:DrawImageProjected(mesh, projection, brush(Instance.new("Part"))) end)),
+            (pcall(function() return target:DrawImageProjected(mesh, projection, brush(decal, {FadeAngle = 200})) end)),
+            (pcall(function() return target:DrawImageProjected(mesh, projection, brush(decal, {BlendIntensity = 2})) end)),
+            (pcall(function() return target:SampleImageProjected(mesh, "bad", projection, sampling()) end)),
+            (pcall(function() return target:SampleImageProjected(mesh, source, projection, sampling({FadeAngle = -1})) end)),
             (pcall(function() return target:SampleImageProjected(mesh, source, projection) end)),
             (pcall(function() return target:DrawImageProjected() end)))
 
         local doomed = service:CreateEditableImage({Size = Vector2.new(2, 2)})
         doomed:Destroy()
         print("destroyed projection",
-            (pcall(function() return target:DrawImageProjected(mesh, projection, {Decal = doomed}) end)),
-            (pcall(function() return target:SampleImageProjected(mesh, doomed, projection, {}) end)))
+            (pcall(function() return target:DrawImageProjected(mesh, projection, brush(doomed)) end)),
+            (pcall(function() return target:SampleImageProjected(mesh, doomed, projection, sampling()) end)))
         local deadMesh = service:CreateEditableMesh()
         deadMesh:Destroy()
         print("mesh destroyed",
-            (pcall(function() return target:DrawImageProjected(deadMesh, projection, {Decal = decal}) end)))
+            (pcall(function() return target:DrawImageProjected(deadMesh, projection, brush(decal)) end)))
         "#,
         0,
         &[
@@ -259,6 +291,17 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
             "sample projected 255,0,0,255 0,255,0,255 0,0,255,255 255,255,255,255",
             "intensity zero true 1,2,3,255 1,2,3,255",
             "unchanged false 1,2,3,255 1,2,3,255",
+            "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing Decal",
+            "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing FadeAngle",
+            "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing AlphaBlendType",
+            "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing ColorBlendType",
+            "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing BlendIntensity",
+            "sample false EditableImage::DrawImageProjected Param SampleImageProjectedBrushConfig, is missing AlphaBlendType",
+            "sample false EditableImage::DrawImageProjected Param SampleImageProjectedBrushConfig, is missing ColorBlendType",
+            "sample false EditableImage::DrawImageProjected Param SampleImageProjectedBrushConfig, is missing FadeAngle",
+            "decal only false EditableImage::DrawImageProjected Param BrushConfig, is missing FadeAngle",
+            "empty sample false EditableImage::DrawImageProjected Param SampleImageProjectedBrushConfig, is missing AlphaBlendType",
+            "nothing drawn true",
             "projection errors false false false false false false false false false false false",
             "destroyed projection false false",
             "mesh destroyed false",

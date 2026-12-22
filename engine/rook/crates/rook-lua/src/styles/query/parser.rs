@@ -3,7 +3,7 @@
 use super::*;
 
 impl Query {
-    pub(super) fn parse(text: &str) -> Result<Self, String> {
+    pub(super) fn parse(text: &str) -> Result<Self, SelectorError> {
         let mut p = Parser {
             text,
             pos: 0,
@@ -12,7 +12,7 @@ impl Query {
         let selectors = p.parse_list()?;
         p.skip_ws();
         if !p.at_end() {
-            return Err(format!("unexpected '{}'", p.peek().unwrap_or(' ')));
+            return Err(format!("unexpected '{}'", p.peek().unwrap_or(' ')).into());
         }
         Ok(Self { selectors })
     }
@@ -53,7 +53,7 @@ impl Parser<'_> {
         }
     }
 
-    fn parse_list(&mut self) -> Result<Vec<Selector>, String> {
+    fn parse_list(&mut self) -> Result<Vec<Selector>, SelectorError> {
         // Nested pseudo-class lists recurse while parsing and matching.
         if self.depth >= 32 {
             return Err("selector nesting is too deep".into());
@@ -70,7 +70,7 @@ impl Parser<'_> {
         Ok(out)
     }
 
-    fn parse_selector(&mut self) -> Result<Selector, String> {
+    fn parse_selector(&mut self) -> Result<Selector, SelectorError> {
         self.skip_ws();
         let first_join = self.parse_combinator();
         self.skip_ws();
@@ -85,7 +85,7 @@ impl Parser<'_> {
             let join = if let Some(join) = self.parse_combinator() {
                 join
             } else {
-                return Err(format!("unexpected '{}'", self.peek().unwrap_or(' ')));
+                return Err(format!("unexpected '{}'", self.peek().unwrap_or(' ')).into());
             };
             self.skip_ws();
             let next = self.parse_compound()?;
@@ -154,7 +154,7 @@ impl Parser<'_> {
         Err("unclosed '['".into())
     }
 
-    fn parse_compound(&mut self) -> Result<Compound, String> {
+    fn parse_compound(&mut self) -> Result<Compound, SelectorError> {
         let mut c = Compound::default();
         let mut any = false;
         if let Some(ch) = self.peek()
@@ -178,6 +178,13 @@ impl Parser<'_> {
                 }
                 Some('[') => {
                     self.bump();
+                    self.skip_ws();
+                    if !self
+                        .peek()
+                        .is_some_and(|c| c == '$' || is_filter_name_char(c))
+                    {
+                        return Err(SelectorError::MissingPropertyName);
+                    }
                     let content = self.take_bracket()?.to_owned();
                     c.filters.push(parse_filter(&content)?);
                     any = true;
@@ -186,7 +193,7 @@ impl Parser<'_> {
                     self.bump();
                     let name = self.take_name("pseudo-class")?;
                     if self.peek() != Some('(') {
-                        return Err(format!("unknown pseudo-class :{name}"));
+                        return Err(format!("unknown pseudo-class :{name}").into());
                     }
                     self.bump();
                     let pseudo = match name.as_str() {
@@ -212,7 +219,7 @@ impl Parser<'_> {
                             let selectors = self.parse_list()?;
                             Pseudo::InRadius { radius, selectors }
                         }
-                        _ => return Err(format!("unknown pseudo-class :{name}")),
+                        _ => return Err(format!("unknown pseudo-class :{name}").into()),
                     };
                     self.expect(')')?;
                     c.pseudos.push(pseudo);
@@ -228,11 +235,12 @@ impl Parser<'_> {
     }
 }
 
+fn is_filter_name_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/')
+}
+
 fn parse_filter(content: &str) -> Result<Filter, String> {
     let text = content.trim();
-    if text.is_empty() {
-        return Err("empty filter".into());
-    }
     let (attribute, rest) = match text.strip_prefix('$') {
         Some(rest) => (true, rest),
         None => (false, text),
@@ -242,14 +250,14 @@ fn parse_filter(content: &str) -> Result<Filter, String> {
         if c.is_whitespace() || matches!(c, '=' | '<' | '>' | '!') {
             break;
         }
-        if !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/')) {
+        if !is_filter_name_char(c) {
             return Err(format!("invalid filter name '{c}'"));
         }
         name_end = i + c.len_utf8();
     }
     let name = &rest[..name_end];
     if name.is_empty() {
-        return Err("expected property or attribute name".into());
+        return Err("expected attribute name".into());
     }
     let rest = rest[name_end..].trim_start();
     if rest.is_empty() {

@@ -9,7 +9,30 @@ use crate::{NetValue, RemoteMessage, Runtime};
 impl Runtime {
     /// Remote calls made since the last call, for the session to deliver.
     pub fn take_outbox(&self) -> Vec<RemoteMessage> {
-        std::mem::take(&mut self.world_mut().outbox)
+        let mut w = self.world_mut();
+        w.outbox_bytes = 0;
+        std::mem::take(&mut w.outbox)
+    }
+
+    pub fn is_heard(&self, remote: InstanceId, invoke: bool) -> bool {
+        let is_client = self.world().is_client;
+        if invoke {
+            let name = if is_client {
+                "OnClientInvoke"
+            } else {
+                "OnServerInvoke"
+            };
+            return crate::api::methods::instances::bindables::get_callback(
+                &self.lua, remote, name,
+            )
+            .is_ok_and(|callback| callback.is_some());
+        }
+        let name = if is_client {
+            "OnClientEvent"
+        } else {
+            "OnServerEvent"
+        };
+        (self.world().signals).has_connections(&SignalKey::event(remote, name))
     }
 
     /// Deliver a RemoteEvent firing: `OnServerEvent(player, ...)` on a

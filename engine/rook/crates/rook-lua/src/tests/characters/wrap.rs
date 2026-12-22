@@ -10,7 +10,7 @@ mod deformer;
 mod target;
 
 #[test]
-fn wrap_layer_unavailable_and_unlisted_properties() {
+fn wrap_layer_hidden_and_scale_content_properties() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
@@ -51,17 +51,17 @@ fn wrap_layer_unavailable_and_unlisted_properties() {
         assert!(
             w.dom
                 .read_by_name(layer, "NonUniformScaleContent", |_| Some(()))
-                .is_none()
+                .is_some()
         );
         assert!(
             w.dom
                 .read_by_name(layer, "RotateUniformScaleContent", |_| Some(()))
-                .is_none()
+                .is_some()
         );
         assert!(
             w.dom
                 .read_by_name(layer, "UniformScaleContent", |_| Some(()))
-                .is_none()
+                .is_some()
         );
     }
     assert_eq!(
@@ -72,11 +72,72 @@ fn wrap_layer_unavailable_and_unlisted_properties() {
             "colorWrite false Color is not a valid member of WrapLayer \"Workspace.Mesh.Layer\"",
             "debugRead false DebugMode is not a valid member of WrapLayer \"Workspace.Mesh.Layer\"",
             "debugWrite false DebugMode is not a valid member of WrapLayer \"Workspace.Mesh.Layer\"",
-            "nonUniform false NonUniformScaleContent is not a valid member of WrapLayer \"Workspace.Mesh.Layer\"",
-            "rotateUniform false RotateUniformScaleContent is not a valid member of WrapLayer \"Workspace.Mesh.Layer\"",
-            "uniform false UniformScaleContent is not a valid member of WrapLayer \"Workspace.Mesh.Layer\"",
-            "nonUniformWrite false NonUniformScaleContent is not a valid member of WrapLayer \"Workspace.Mesh.Layer\"",
+            "nonUniform true Content{SourceType=None}",
+            "rotateUniform true Content{SourceType=None}",
+            "uniform true Content{SourceType=None}",
+            "nonUniformWrite true",
             "kept 1 1 true",
+        ]
+    );
+}
+
+#[test]
+fn scripts_write_the_wrap_properties_the_creator_hub_opens() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local layer, target = Instance.new("WrapLayer"), Instance.new("WrapTarget")
+        local offset = CFrame.new(1, 2, 3)
+        local function write(wrap, name, value)
+            local ok, err = pcall(function() wrap[name] = value end)
+            print(wrap.ClassName, name, ok, ok and wrap[name] == value or err)
+        end
+        for _, wrap in {layer, target} do
+            write(wrap, "CageMeshId", "rbxassetid://1")
+            print("content", wrap.CageMeshContent.Uri)
+            write(wrap, "CageMeshContent", Content.fromUri("rbxassetid://2"))
+            print("id", wrap.CageMeshId)
+            write(wrap, "CageOrigin", offset)
+            write(wrap, "ImportOrigin", offset)
+        end
+        write(layer, "ReferenceMeshId", "rbxassetid://3")
+        write(layer, "ReferenceMeshContent", Content.fromUri("rbxassetid://4"))
+        print("reference", layer.ReferenceMeshId)
+        write(layer, "ReferenceOrigin", offset)
+        write(layer, "BindOffset", offset)
+        write(layer, "TargetShaping", 0.5)
+        write(target, "Stiffness", 0.5)
+        write(layer, "ShrinkFactor", 0.5)
+        write(layer, "CageOriginWorld", offset)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "WrapLayer CageMeshId true true",
+            "content rbxassetid://1",
+            "WrapLayer CageMeshContent true true",
+            "id rbxassetid://2",
+            "WrapLayer CageOrigin true true",
+            "WrapLayer ImportOrigin true true",
+            "WrapTarget CageMeshId true true",
+            "content rbxassetid://1",
+            "WrapTarget CageMeshContent true true",
+            "id rbxassetid://2",
+            "WrapTarget CageOrigin true true",
+            "WrapTarget ImportOrigin true true",
+            "WrapLayer ReferenceMeshId true true",
+            "WrapLayer ReferenceMeshContent true true",
+            "reference rbxassetid://4",
+            "WrapLayer ReferenceOrigin true true",
+            "WrapLayer BindOffset true true",
+            "WrapLayer TargetShaping true true",
+            "WrapTarget Stiffness true true",
+            "WrapLayer ShrinkFactor false The current thread cannot write 'ShrinkFactor' (lacking capability Plugin)",
+            "WrapLayer CageOriginWorld false Unable to assign property CageOriginWorld. Property is read only",
         ]
     );
 }

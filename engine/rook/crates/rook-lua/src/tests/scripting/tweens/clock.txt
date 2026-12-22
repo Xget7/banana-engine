@@ -1,0 +1,36 @@
+-- studio 0.751.0.7511598, server Play, signals immediate
+plain Completed after Heartbeat
+plain PreAnimation from0/drop/drop/lag1 from0/drop/keep/lag1 from0/keep/drop/lag1 from0/keep/keep/lag1
+plain PreSimulation from0/drop/drop/lag1 from0/drop/keep/lag1 from0/keep/drop/lag1 from0/keep/keep/lag1
+plain PostSimulation from0/drop/drop/lag1 from0/drop/keep/lag1 from0/keep/drop/lag1 from0/keep/keep/lag1
+plain Heartbeat from0/drop/drop/lag1 from0/drop/keep/lag1 from0/keep/drop/lag1 from0/keep/keep/lag1
+delay Completed after Heartbeat
+delay PreAnimation from0/drop/drop/lag1 from0/drop/keep/lag1
+delay PreSimulation from0/drop/drop/lag1 from0/drop/keep/lag1
+delay PostSimulation from0/drop/drop/lag1 from0/drop/keep/lag1
+delay Heartbeat from0/drop/drop/lag1 from0/drop/keep/lag1
+repeat Completed after Heartbeat
+repeat PreAnimation from0/drop/drop/lag1 from0/keep/drop/lag1
+repeat PreSimulation from0/drop/drop/lag1 from0/keep/drop/lag1
+repeat PostSimulation from0/drop/drop/lag1 from0/keep/drop/lag1
+repeat Heartbeat from0/drop/drop/lag1 from0/keep/drop/lag1
+reverse Completed after Heartbeat
+reverse PreAnimation from0/drop/keep/lag1 from0/keep/keep/lag1
+reverse PreSimulation from0/drop/keep/lag1 from0/keep/keep/lag1
+reverse PostSimulation from0/drop/keep/lag1 from0/keep/keep/lag1
+reverse Heartbeat from0/drop/keep/lag1 from0/keep/keep/lag1
+repeat reverse Completed after Heartbeat
+repeat reverse PreAnimation no model
+repeat reverse PreSimulation no model
+repeat reverse PostSimulation no model
+repeat reverse Heartbeat no model
+repeat delay Completed after Heartbeat
+repeat delay PreAnimation no model
+repeat delay PreSimulation no model
+repeat delay PostSimulation no model
+repeat delay Heartbeat no model
+repeat reverse delay Completed after Heartbeat
+repeat reverse delay PreAnimation no model
+repeat reverse delay PreSimulation no model
+repeat reverse delay PostSimulation no model
+repeat reverse delay Heartbeat no model

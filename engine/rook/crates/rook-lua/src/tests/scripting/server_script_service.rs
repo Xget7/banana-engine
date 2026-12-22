@@ -50,21 +50,18 @@ fn load_string_enabled_is_hidden_from_scripts_and_keeps_loadstring_off() {
         report("styled", function() return sss:GetStyled("LoadStringEnabled") end)
         report("styled changed", function() return sss:GetStyledPropertyChangedSignal("LoadStringEnabled") end)
         report("reset", function() return sss:ResetPropertyToDefault("LoadStringEnabled") end)
-        print("default", type(loadstring))
-        local callOk, callErr = pcall(function() return loadstring("return 1") end)
-        print("call", callOk, string.find(tostring(callErr), "nil value", 1, true) ~= nil)
+        print("call", pcall(function() return loadstring("return 1") end))
         "##,
         0,
         &[
             "read false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
             "write false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
-            "modified false LoadStringEnabled is not a valid property name.",
+            "modified false Invalid argument to IsPropertyModified(): Class ServerScriptService has no property named `LoadStringEnabled`",
             "changed false LoadStringEnabled is not a valid property name.",
-            "styled false LoadStringEnabled is not a valid property name.",
+            "styled false GetStyled(): No such property named `LoadStringEnabled`",
             "styled changed false LoadStringEnabled is not a valid property name.",
             "reset false LoadStringEnabled is not a valid property name.",
-            "default nil",
-            "call false true",
+            "call false loadstring() is not available",
         ],
     );
 }
@@ -114,9 +111,7 @@ fn load_string_is_never_enabled_on_a_client() {
         end
         report("client read", function() return sss.LoadStringEnabled end)
         report("client write", function() sss.LoadStringEnabled = true end)
-        print("client loadstring", type(loadstring))
-        local ok = pcall(function() return loadstring("return 1") end)
-        print("client call", ok)
+        print("client call", pcall(function() return loadstring("return 1") end))
         "##,
         None,
     )
@@ -127,8 +122,7 @@ fn load_string_is_never_enabled_on_a_client() {
         [
             "client read false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
             "client write false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
-            "client loadstring nil",
-            "client call false",
+            "client call false loadstring() is not available",
         ]
     );
 }

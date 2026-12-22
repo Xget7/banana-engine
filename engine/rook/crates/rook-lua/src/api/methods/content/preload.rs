@@ -93,6 +93,9 @@ impl ContentRequests {
     }
 
     pub(crate) fn status(&self, text: &str) -> FetchStatus {
+        if text.is_empty() {
+            return FetchStatus::Failure;
+        }
         self.statuses.get(text).copied().unwrap_or_default()
     }
 
@@ -263,8 +266,11 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let thread = lua.current_thread();
     let mut changes: Vec<(String, FetchStatus)> = Vec::new();
     with_world(lua, |w| {
-        // A server never finishes (observed): the thread stays suspended.
-        if !w.is_client {
+        // A server loads sounds only (observed): any other entry stays
+        // unstarted, and the thread suspended.
+        let is_client = w.is_client;
+        let loads = |want: Want| is_client || matches!(want, Want::Audio);
+        if !entries.iter().any(|&(_, _, want)| loads(want)) {
             return;
         }
         let c = &mut w.content;
@@ -278,6 +284,9 @@ fn preload_async(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             },
         );
         for (text, as_string, want) in entries {
+            if !loads(want) {
+                continue;
+            }
             if let Some(status) = c.started(&text) {
                 changes.push((text.clone(), status));
             }

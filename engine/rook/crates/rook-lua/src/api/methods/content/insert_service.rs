@@ -1,10 +1,11 @@
 use mlua::{Function, Lua, MultiValue, Value as LuaValue};
 use rook_content::ContentRef;
 use rook_dom::{InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
-use rook_types::{Content, Value};
+use rook_types::Content;
 
+use crate::api::methods::physics::mesh_part;
 use crate::api::methods::{RawMethod, mutate, ret_instance};
-use crate::runtime::ctx::args::{Args, borrow_clone, number_of, type_name};
+use crate::runtime::ctx::args::{Args, borrow_clone, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::types::LContent;
 use crate::types::content::object_id;
@@ -111,17 +112,12 @@ fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
     let collision = a.enum_value(lua, 1, "CollisionFidelity")?;
     let render = a.enum_value(lua, 2, "RenderFidelity")?;
     validate_mesh(lua, &content)?;
-    let mesh = content.0;
-    let id = mutate(lua, |w| {
-        let id = w.dom.create_by_name("MeshPart")?;
-        w.dom
-            .set_property_by_name(id, "MeshContent", Value::Content(mesh))?;
-        w.dom
-            .set_property_by_name(id, "CollisionFidelity", Value::Enum(collision))?;
-        w.dom
-            .set_property_by_name(id, "RenderFidelity", Value::Enum(render))?;
-        Ok(id)
-    })?;
+    let fidelities = mesh_part::Fidelities {
+        collision,
+        render,
+        fluid: None,
+    };
+    let id = mutate(lua, |w| mesh_part::create(w, content.0, &fidelities))?;
     ret_instance(lua, Some(id))
 }
 
@@ -153,7 +149,7 @@ fn load_asset_version(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> 
         LuaValue::Nil => return Err(ScriptError("Argument 1 missing or nil".into())),
         v => number_of(v)
             .map(asset_id)
-            .ok_or_else(|| ScriptError(format!("Unable to cast {} to int64", type_name(v))))?,
+            .ok_or_else(|| a.cast_error(0, "int64"))?,
     };
     if with_world(lua, |w| w.is_client) {
         return Err(ScriptError(
@@ -418,7 +414,7 @@ mod tests {
             [
                 "false Argument 1 missing or nil",
                 "false Unable to cast string to int64",
-                "false Unable to cast table to int64",
+                "false Unable to cast Array to int64",
             ]
         );
 
@@ -476,8 +472,8 @@ mod tests {
                 "false InsertService:GetUserSets requires Roblox web services and is not available offline",
                 "false InsertService:GetLatestAssetVersionAsync requires Roblox web services and is not available offline",
                 "args false Argument 1 missing or nil",
-                "page false invalid argument #2 to 'GetFreeModelsAsync' (number expected, got string)",
-                "collection false invalid argument #1 to 'GetCollection' (number expected, got string)",
+                "page false Unable to cast string to int",
+                "collection false Unable to cast string to int64",
             ]
         );
     }

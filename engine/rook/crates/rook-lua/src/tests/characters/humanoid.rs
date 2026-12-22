@@ -82,7 +82,7 @@ fn get_limb_maps_r6_and_r15_parts_and_rejects_outsiders() {
             "Enum.Limb.LeftLeg Enum.Limb.LeftLeg Enum.Limb.LeftLeg Enum.Limb.RightLeg Enum.Limb.RightLeg Enum.Limb.RightLeg Enum.Limb.Unknown",
             "Enum.Limb.Unknown Enum.Limb.Unknown",
             "false",
-            "false Argument 1 missing or nil",
+            "false GetLimb must be passed a non-nil part.",
             "false Unable to cast value to Object",
             "false",
             "true Enum.Limb.LeftLeg",
@@ -164,7 +164,7 @@ fn get_body_part_r15_maps_r15_names_and_rejects_outsiders() {
             "Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown false",
             "false",
             "false",
-            "false Argument 1 missing or nil",
+            "false GetBodyPartR15 must be passed a non-nil part.",
             "false Unable to cast value to Object",
             "Enum.BodyPartR15.Head Enum.BodyPartR15.Unknown Enum.BodyPartR15.Unknown Enum.BodyPartR15.RootPart",
         ],
@@ -295,65 +295,62 @@ fn get_move_velocity_is_intended_direction_times_walkspeed() {
 }
 
 #[test]
-fn status_members_keep_a_status_model_and_fire_events() {
+fn status_methods_keep_nothing_and_answer_false() {
     expect_rigs(
         r#"
         local m, h = rig(Enum.HumanoidRigType.R6, R6)
-        local log = {}
-        h.StatusAdded:Connect(function(s) table.insert(log, "added " .. s.Name) end)
-        h.StatusRemoved:Connect(function(s) table.insert(log, "removed " .. s.Name) end)
-        h.CustomStatusAdded:Connect(function(s) table.insert(log, "cadded " .. s) end)
-        h.CustomStatusRemoved:Connect(function(s) table.insert(log, "cremoved " .. s) end)
-        local function statuses()
-            local out = {}
-            for _, s in h:GetStatuses() do table.insert(out, s) end
-            return table.concat(out, ",")
+        local events = {}
+        for _, name in {"StatusAdded", "StatusRemoved", "CustomStatusAdded", "CustomStatusRemoved"} do
+            h[name]:Connect(function() table.insert(events, name) end)
         end
-        print(statuses(), h:HasStatus(), h:HasStatus(Enum.Status.Poison),
-            h:HasCustomStatus("Bleed"), h:FindFirstChild("Status"))
-        print(h:AddStatus(), h:AddStatus(Enum.Status.Poison), statuses(),
-            h:HasStatus(Enum.Status.Poison), h:HasStatus())
-        print(h:AddStatus(Enum.Status.Poison), h:AddStatus(Enum.Status.Confusion),
-            h:AddCustomStatus("Bleed"), h:AddCustomStatus("Poison"))
-        print(statuses(), h:HasStatus(Enum.Status.Confusion), h:HasCustomStatus("Bleed"))
-        local status = h:FindFirstChild("Status")
-        print(status.ClassName, status.Name, status.Poison.ClassName, status.Poison.Value)
-        print(pcall(function() return h:AddStatus("Nope") end))
-        print(pcall(function() return h:AddStatus(9) end))
-        print(pcall(function() return h:AddCustomStatus(nil) end))
-        print(h:RemoveCustomStatus("Bleed"), h:RemoveCustomStatus("Bleed"),
-            h:HasCustomStatus("Bleed"), statuses())
-        print(h:RemoveStatus(Enum.Status.Confusion), h:RemoveStatus(Enum.Status.Confusion),
-            h:HasStatus(Enum.Status.Confusion), statuses())
-        print(h:RemoveStatus(), h:HasStatus(Enum.Status.Poison), #h:GetStatuses())
-        print(table.concat(log, "|"))
-        status:Destroy()
-        print(h:GetStatuses()[1], h:AddStatus(Enum.Status.Poison),
-            h:FindFirstChild("Status") ~= status, h:HasStatus(Enum.Status.Poison))
-        h:Destroy()
-        print(pcall(function() return h:HasStatus(Enum.Status.Poison) end))
+        print("initial", #h:GetStatuses(), h:HasStatus(), h:HasStatus(Enum.Status.Poison), h:HasCustomStatus("Bleed"))
+        print("add", h:AddStatus(), h:AddStatus(Enum.Status.Poison), h:AddStatus(Enum.Status.Confusion),
+            h:AddCustomStatus("Bleed"), h:AddCustomStatus(7))
+        print("kept", #h:GetStatuses(), h:HasStatus(Enum.Status.Poison), h:HasCustomStatus("Bleed"), h:FindFirstChild("Status"))
+        print("remove", h:RemoveStatus(), h:RemoveStatus(Enum.Status.Poison), h:RemoveCustomStatus("Bleed"))
+        print("string", h:AddStatus("Nope"), h:HasStatus("Nope"), h:RemoveStatus("Nope"))
+        print("number", pcall(function() return h:AddStatus(9) end))
+        print("table", pcall(function() return h:AddStatus({}) end))
+        print("missing", pcall(function() return h:AddCustomStatus() end))
+        print("nil", pcall(function() return h:AddCustomStatus(nil) end))
+        print("events", #events)
         "#,
         &[
-            " false false false nil",
-            "true false Poison true true",
-            "false true true false",
-            "Poison,Confusion,Bleed true true",
-            "Status Status BoolValue true",
-            "false Unable to cast string to Status",
-            "false Unable to cast double to Status",
-            "false Argument 1 missing or nil",
-            "true false false Poison,Confusion",
-            "true false false Poison",
-            "true false 0",
-            "added Poison|added Confusion|cadded Bleed|cremoved Bleed|removed Confusion|removed Poison",
-            "nil true true true",
-            "true false",
+            "initial 0 false false false",
+            "add false false false false false",
+            "kept 0 false false nil",
+            "remove false false false",
+            "string false false false",
+            "number false Unable to cast double to Status",
+            "table false Unable to cast Array to Status",
+            "missing false Argument 1 missing or nil",
+            "nil false Argument 1 missing or nil",
+            "events 0",
         ],
     );
 }
 
 #[test]
-fn replace_body_part_r15_swaps_rig_part_and_scales_it() {
+fn limb_queries_name_a_nil_part() {
+    expect_rigs(
+        r#"
+        local m, h = rig(Enum.HumanoidRigType.R15, R15)
+        for _, method in {"GetLimb", "GetBodyPartR15"} do
+            print(pcall(function() return h[method](h, nil) end))
+            print(pcall(function() return h[method](h) end))
+        end
+        "#,
+        &[
+            "false GetLimb must be passed a non-nil part.",
+            "false Argument 1 missing or nil",
+            "false GetBodyPartR15 must be passed a non-nil part.",
+            "false Argument 1 missing or nil",
+        ],
+    );
+}
+
+#[test]
+fn replace_body_part_r15_puts_the_part_in_as_it_is() {
     expect_rigs(
         r#"
         local m = Instance.new("Model")
@@ -362,6 +359,7 @@ fn replace_body_part_r15_swaps_rig_part_and_scales_it() {
         h.Parent = m
         local root = part(m, "HumanoidRootPart")
         root.CFrame = CFrame.new(0, 3, 0)
+        m.PrimaryPart = root
         local leg = part(m, "LeftUpperLeg")
         leg.Color = Color3.new(1, 0, 0)
         leg.CanCollide = false
@@ -378,44 +376,102 @@ fn replace_body_part_r15_swaps_rig_part_and_scales_it() {
         m.Parent = workspace
         local replacement = part(workspace, "LeftUpperLeg")
         replacement.Size = Vector3.new(1, 3, 1)
-        print(h:GetBodyPartR15(leg), h:ReplaceBodyPartR15(Enum.BodyPartR15.LeftUpperLeg, replacement))
-        print(leg.Parent, replacement.Parent == m, replacement == leg)
-        print(replacement.Size == Vector3.new(1, 6, 1), replacement.Color == Color3.new(1, 0, 0),
-            replacement.CanCollide, replacement.CFrame.Position == Vector3.new(0.5, 2, 0))
-        print(decal.Parent == replacement, hip.Parent == replacement,
-            hip.Part1 == replacement, hip.Part0 == root, h:GetBodyPartR15(replacement))
+        print("swap", h:ReplaceBodyPartR15(Enum.BodyPartR15.LeftUpperLeg, replacement))
+        print("swapped", leg.Parent == nil, replacement.Parent == m, replacement.Size, replacement.Color == leg.Color,
+            replacement.CanCollide, replacement.Position)
+        print("left", decal.Parent == replacement, hip.Parent == replacement, hip.Part1 == replacement, hip.Part0 == root,
+            h:GetBodyPartR15(replacement).Name)
         local again = part(workspace, "LeftUpperLeg")
-        again.Size = Vector3.new(1, 1, 1)
-        print(h:ReplaceBodyPartR15(Enum.BodyPartR15.LeftUpperLeg, again))
-        local wrong = part(workspace, "Head")
-        print(h:ReplaceBodyPartR15(Enum.BodyPartR15.LeftUpperLeg, wrong),
-            h:ReplaceBodyPartR15(Enum.BodyPartR15.Unknown, wrong),
-            h:ReplaceBodyPartR15(Enum.BodyPartR15.RightHand, part(workspace, "RightHand")))
-        print(pcall(function() return h:ReplaceBodyPartR15(Enum.BodyPartR15.Head, nil) end))
-        print((pcall(h.ReplaceBodyPartR15,h,Enum.BodyPartR15.Head,Instance.new("Folder"))))
-        print(pcall(function() return h:ReplaceBodyPartR15("NotABodyPart", wrong) end))
-        print(h:ReplaceBodyPartR15("LeftUpperLeg", again), h:ReplaceBodyPartR15("LeftUpperLeg", leg), again.Parent == m)
-        local m6 = Instance.new("Model")
-        local h6 = Instance.new("Humanoid")
-        h6.RigType = Enum.HumanoidRigType.R6
-        h6.Parent = m6
-        part(m6, "Head")
-        m6.Parent = workspace
+        print("again", h:ReplaceBodyPartR15(Enum.BodyPartR15.LeftUpperLeg, again))
+        local other = part(workspace, "Head")
+        print("other name", h:ReplaceBodyPartR15(Enum.BodyPartR15.LeftUpperLeg, other), other.Parent == m, again.Parent)
+        print("unknown", h:ReplaceBodyPartR15(Enum.BodyPartR15.Unknown, other))
+        print("absent", h:ReplaceBodyPartR15(Enum.BodyPartR15.RightHand, Instance.new("Part")))
+        print("nil", pcall(function() return h:ReplaceBodyPartR15(Enum.BodyPartR15.Head, nil) end))
+        print("folder", pcall(function() return h:ReplaceBodyPartR15(Enum.BodyPartR15.Head, Instance.new("Folder")) end))
+        print("enum", pcall(function() return h:ReplaceBodyPartR15("NotABodyPart", other) end))
+        print("missing", pcall(function() return h:ReplaceBodyPartR15() end))
+        local r6, h6 = rig(Enum.HumanoidRigType.R6, R6)
         local head = part(workspace, "Head")
-        print(h6:ReplaceBodyPartR15(Enum.BodyPartR15.Head, head), head.Parent == m6)
+        print("r6", h6:ReplaceBodyPartR15(Enum.BodyPartR15.Head, head), head.Parent == r6)
         "#,
         &[
-            "Enum.BodyPartR15.LeftUpperLeg true",
-            "nil true false",
-            "true true false true",
-            "true true true true Enum.BodyPartR15.LeftUpperLeg",
-            "true",
-            "false false false",
-            "false Argument 2 missing or nil",
-            "false",
-            "false Unable to cast string to BodyPartR15",
-            "false false true",
-            "false false",
+            "swap true",
+            "swapped true true 1, 3, 1 false false 0, 0, 0",
+            "left false false false true LeftUpperLeg",
+            "again true",
+            "other name true true nil",
+            "unknown false",
+            "absent false",
+            "nil false ReplaceBodyPartR15 must be passed a non-nil BasePart.",
+            "folder false ReplaceBodyPartR15 must be passed a non-nil BasePart.",
+            "enum false Unable to cast string to BodyPartR15",
+            "missing false Argument 1 missing or nil",
+            "r6 false false",
+        ],
+    );
+}
+
+#[test]
+fn replace_body_part_r15_joins_a_part_with_rig_attachments() {
+    expect_rigs(
+        r#"
+        local m = Instance.new("Model")
+        local h = Instance.new("Humanoid")
+        h.RigType = Enum.HumanoidRigType.R15
+        h.Parent = m
+        local root = part(m, "HumanoidRootPart")
+        root.CFrame = CFrame.new(0, 3, 0)
+        local leg, foot = part(m, "LeftUpperLeg"), part(m, "LeftFoot")
+        local function attachment(owner, name, y)
+            local a = part(owner, name, "Attachment")
+            a.CFrame = CFrame.new(0, y, 0)
+        end
+        attachment(root, "LeftHipRigAttachment", -1)
+        attachment(leg, "LeftHipRigAttachment", 1)
+        attachment(leg, "LeftAnkleRigAttachment", -1)
+        attachment(foot, "LeftAnkleRigAttachment", 0.5)
+        m.Parent = workspace
+        h:BuildRigFromAttachments()
+        local longer = part(workspace, "LeftUpperLeg")
+        attachment(longer, "LeftHipRigAttachment", 2)
+        attachment(longer, "LeftAnkleRigAttachment", -2)
+        print(h:ReplaceBodyPartR15(Enum.BodyPartR15.LeftUpperLeg, longer))
+        local hip, ankle = longer:FindFirstChild("LeftHip"), foot:FindFirstChild("LeftAnkle")
+        print(hip.Part0 == root, hip.Part1 == longer, ankle.Part0 == longer, ankle.Part1 == foot)
+        print(longer.Position, foot.Position)
+        "#,
+        &["true", "true true true true", "0, 0, 0 0, -2.5, 0"],
+    );
+}
+
+#[test]
+fn a_joint_frame_with_nan_never_reaches_a_part_a_body_refit_places() {
+    expect_rigs(
+        r#"
+        local m = Instance.new("Model")
+        local h = Instance.new("Humanoid")
+        h.RigType = Enum.HumanoidRigType.R15
+        h.Parent = m
+        local root, leg, held = part(m, "HumanoidRootPart"), part(m, "LeftUpperLeg"), part(m, "Held")
+        root.CFrame = CFrame.new(0, 3, 0)
+        for _, p in {root, leg} do part(p, "LeftHipRigAttachment", "Attachment") end
+        h:BuildRigFromAttachments()
+        local weld = Instance.new("Weld")
+        weld.Part0, weld.Part1, weld.Parent = root, held, root
+        local flat = CFrame.new(0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+        local lost = CFrame.new(0/0, 1, 0)
+        for _, frames in {{flat, CFrame.identity}, {CFrame.identity, flat}, {lost, CFrame.identity}} do
+            weld.C0, weld.C1 = frames[1], frames[2]
+            local new = part(nil, "LeftUpperLeg")
+            part(new, "LeftHipRigAttachment", "Attachment")
+            print(h:ReplaceBodyPartR15(Enum.BodyPartR15.LeftUpperLeg, new), held.CFrame)
+        end
+        "#,
+        &[
+            "true 0, 4, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
+            "true 0, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
+            "true 0, 3, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
         ],
     );
 }
@@ -563,7 +619,11 @@ fn all_humanoid_calls_reach_their_own_validation() {
             assert(not pcall(h[method], workspace))
         end
         "#,
-        &[],
+        &[
+            "AddCustomStatus true false",
+            "HasCustomStatus true false",
+            "RemoveCustomStatus true false",
+        ],
     );
 }
 
@@ -615,6 +675,272 @@ fn rig_rebuild_recolors_and_scales_without_compounding() {
 }
 
 #[test]
+fn get_can_collide_on_death_is_reachable_while_absent_from_pinned_reflection() {
+    expect_rigs(
+        r#"
+        local m, h, p = rig(Enum.HumanoidRigType.R15, R15)
+        local reflection = game:GetService("ReflectionService")
+        local listed = false
+        for _, method in reflection:GetMethodsOfClass("Humanoid") do
+            if method.Name == "GetCanCollideOnDeath" then listed = true end
+        end
+        local memberOk, member = pcall(function() return h.GetCanCollideOnDeath end)
+        print(listed, memberOk, memberOk and type(member) or "missing")
+        print(h:GetCanCollideOnDeath(p.Head, true), h:GetCanCollideOnDeath(p.Head, false))
+        "#,
+        &["false true function", "true false"],
+    );
+}
+
+#[test]
+fn get_can_collide_on_death_follows_r15_avatar_collision_rules() {
+    expect_rigs(
+        r#"
+        local m, h, p = rig(Enum.HumanoidRigType.R15, R15)
+        local names = {"Head","UpperTorso","LowerTorso","LeftUpperArm","LeftHand","LeftFoot","RightFoot","HumanoidRootPart"}
+        local function all(fallback)
+            local values = {}
+            for _, name in ipairs(names) do
+                values[#values + 1] = tostring(h:GetCanCollideOnDeath(p[name], fallback))
+            end
+            return table.concat(values, "/")
+        end
+        print("baseline", all(true), all(false))
+        h:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+            CollisionMode="Default", BodyPartsCollidableOnDeath=false, TouchAndQueryDetectionMode="UseParts"}}})
+        print("default-off", all(true), all(false))
+        h:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+            CollisionMode="Default", BodyPartsCollidableOnDeath=true}}})
+        print("default-on", all(true), all(false))
+        for _, mode in ipairs({"UseParts","UseCollider","UseHitbox"}) do
+            h:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+                CollisionMode="SingleCollider", BodyPartsCollidableOnDeath=true, TouchAndQueryDetectionMode=mode}}})
+            local before = p.Head.CanCollide
+            print("single-on-" .. mode, all(true), all(false), before == p.Head.CanCollide)
+        end
+        h:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+            CollisionMode="SingleCollider", BodyPartsCollidableOnDeath=false}}})
+        print("single-off", all(true), all(false))
+        h:ApplyAvatarRulesAsync()
+        print("reset", all(true), all(false), m:FindFirstChild("CollisionPart"))
+        local tree = Instance.new("AvatarRules")
+        local category = Instance.new("AvatarCollisionRules", tree)
+        category.CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider
+        h:ApplyAvatarRulesAsync(tree)
+        print("instance-on", all(true), all(false))
+        tree:Destroy()
+        h:ApplyAvatarRulesAsync()
+        local legacyOk = pcall(h.ApplyAvatarRulesAsync, h, {AvatarRules={AvatarCollisionRules={
+            CollisionMode="Legacy"}}})
+        print("legacy", legacyOk, all(true), m:FindFirstChild("CollisionPart"))
+        "#,
+        &[
+            "baseline true/true/true/true/true/true/true/true false/false/false/false/false/false/false/false",
+            "default-off false/false/false/false/false/false/false/false false/false/false/false/false/false/false/false",
+            "default-on true/true/true/true/true/true/true/true false/false/false/false/false/false/false/false",
+            "single-on-UseParts true/true/true/true/true/true/true/false true/true/true/true/true/true/true/false true",
+            "single-on-UseCollider true/true/true/true/true/true/true/false true/true/true/true/true/true/true/false true",
+            "single-on-UseHitbox true/true/true/true/true/true/true/false true/true/true/true/true/true/true/false true",
+            "single-off false/false/false/false/false/false/false/false false/false/false/false/false/false/false/false",
+            "reset true/true/true/true/true/true/true/true false/false/false/false/false/false/false/false nil",
+            "instance-on true/true/true/true/true/true/true/false true/true/true/true/true/true/true/false",
+            "legacy true true/true/true/true/true/true/true/true nil",
+        ],
+    );
+}
+
+#[test]
+fn get_can_collide_on_death_returns_fallback_for_r6_and_other_parts() {
+    expect_rigs(
+        r#"
+        local m6, h6, p6 = rig(Enum.HumanoidRigType.R6, R6)
+        local function r6(fallback)
+            return table.concat({
+                tostring(h6:GetCanCollideOnDeath(p6.Head, fallback)),
+                tostring(h6:GetCanCollideOnDeath(p6.Torso, fallback)),
+                tostring(h6:GetCanCollideOnDeath(p6["Left Arm"], fallback)),
+                tostring(h6:GetCanCollideOnDeath(p6["Left Leg"], fallback)),
+                tostring(h6:GetCanCollideOnDeath(p6.HumanoidRootPart, fallback)),
+            }, "/")
+        end
+        print("r6-baseline", r6(true), r6(false))
+        h6:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+            CollisionMode="SingleCollider", BodyPartsCollidableOnDeath=false}}})
+        print("r6-rules", r6(true), m6:FindFirstChild("CollisionPart"))
+        local m, h, p = rig(Enum.HumanoidRigType.R15, R15)
+        local accessory = Instance.new("Accessory")
+        accessory.Name = "Hat"
+        accessory.Parent = m
+        local accessoryHandle = part(accessory, "Handle")
+        local tool = Instance.new("Tool")
+        tool.Name = "Gear"
+        tool.Parent = m
+        local toolHandle = part(tool, "Handle")
+        local custom = part(m, "Tail")
+        local torso = part(m, "Torso")
+        local holder = Instance.new("Folder")
+        holder.Name = "Holder"
+        holder.Parent = m
+        local nested = part(holder, "Head")
+        local outside = part(workspace, "Head")
+        local other = Instance.new("Model")
+        local foreign = part(other, "Head")
+        h:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+            CollisionMode="SingleCollider", BodyPartsCollidableOnDeath=true}}})
+        local function row(id)
+            return tostring(h:GetCanCollideOnDeath(id, true)) .. "/"
+                .. tostring(h:GetCanCollideOnDeath(id, false))
+        end
+        print("extras", row(accessoryHandle), row(toolHandle), row(custom), row(torso),
+            row(nested), row(outside), row(foreign))
+        print("body", row(p.Head), row(p.HumanoidRootPart))
+        local detached = part(m, "Head")
+        detached.Parent = nil
+        print("detached", row(detached))
+        detached:Destroy()
+        local nilPart = pcall(function() return h:GetCanCollideOnDeath(nil, true) end)
+        local missingPart = pcall(function() return h:GetCanCollideOnDeath() end)
+        local missingFallback = pcall(function() return h:GetCanCollideOnDeath(p.Head) end)
+        local nilFallback = pcall(function() return h:GetCanCollideOnDeath(p.Head, nil) end)
+        local stringFallback = pcall(function() return h:GetCanCollideOnDeath(p.Head, "yes") end)
+        local numberFallback = pcall(function() return h:GetCanCollideOnDeath(p.Head, 5) end)
+        local folder = Instance.new("Folder")
+        folder.Name = "Head"
+        folder.Parent = m
+        local nonPart = pcall(function() return h:GetCanCollideOnDeath(folder, true) end)
+        local nonInstance = pcall(function() return h:GetCanCollideOnDeath("Head", true) end)
+        print("invalid", nilPart, missingPart, missingFallback, nilFallback,
+            stringFallback, numberFallback, nonPart, nonInstance)
+        print("nilPartError", select(2, pcall(function() return h:GetCanCollideOnDeath(nil, true) end)))
+        print("missingFallbackError", select(2, pcall(function() return h:GetCanCollideOnDeath(p.Head) end)))
+        print("stringFallbackError", select(2, pcall(function() return h:GetCanCollideOnDeath(p.Head, "yes") end)))
+        print("numericFallback", h:GetCanCollideOnDeath(custom, 0), h:GetCanCollideOnDeath(custom, 2))
+        print("nonPartError", select(2, pcall(function() return h:GetCanCollideOnDeath(folder, true) end)))
+        print("nonInstanceError", select(2, pcall(function() return h:GetCanCollideOnDeath("Head", true) end)))
+        "#,
+        &[
+            "r6-baseline true/true/true/true/true false/false/false/false/false",
+            "r6-rules true/true/true/true/true nil",
+            "extras true/false true/false true/false true/false true/false true/false true/false",
+            "body true/true false/false",
+            "detached true/false",
+            "invalid false false false false false true false false",
+            "nilPartError Argument 1 missing or nil",
+            "missingFallbackError Argument 2 missing or nil",
+            "stringFallbackError Unable to cast string to bool",
+            "numericFallback false true",
+            "nonPartError Argument 1 is invalid: expected 'BasePart' instance type",
+            "nonInstanceError Unable to cast value to Object",
+        ],
+    );
+}
+
+#[test]
+fn get_can_collide_on_death_does_not_change_when_the_humanoid_dies() {
+    use rook_physics::humanoid::{Report, State};
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Setup",
+        &format!(
+            "{RIGS} {}",
+            r#"
+        local m, h, p = rig(Enum.HumanoidRigType.R15, R15)
+        m.Name = "Rig"
+        h.BreakJointsOnDeath = true
+        h:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+            CollisionMode="SingleCollider", TouchAndQueryDetectionMode="UseHitbox",
+            BodyPartsCollidableOnDeath=true}}})
+        print("before", h:GetCanCollideOnDeath(p.Head, false),
+            h:GetCanCollideOnDeath(p.UpperTorso, false),
+            h:GetCanCollideOnDeath(p.HumanoidRootPart, true), p.Head.CanCollide)
+    "#
+        ),
+        None,
+    )
+    .unwrap();
+    let humanoid = {
+        let w = rt.world();
+        let m = w.dom.find_first_child(w.dom.root(), "Rig", true).unwrap();
+        w.dom.find_first_child_of_class(m, "Humanoid").unwrap()
+    };
+    rt.humanoids_stepped(vec![Report {
+        humanoid,
+        state: State::Dead,
+        changes: vec![(State::Running, State::Dead)],
+        floor_material: None,
+        speed: 0.0,
+        clear_jump: false,
+        clear_sit: false,
+    }]);
+    rt.run_source(
+        "Workspace.Check",
+        r#"
+        local m = workspace.Rig
+        local h = m.Humanoid
+        print("after", h:GetCanCollideOnDeath(m.Head, false),
+            h:GetCanCollideOnDeath(m.UpperTorso, false),
+            h:GetCanCollideOnDeath(m.HumanoidRootPart, true),
+            m.Head.CanCollide, m:FindFirstChild("HitboxPart"), m:FindFirstChild("CollisionPart"))
+    "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "before true true false false",
+            "after true true false true nil nil",
+        ]
+    );
+}
+
+#[test]
+fn client_get_can_collide_on_death_reads_local_and_server_rules_without_bypassing_apply_denial() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Setup",
+        &format!(
+            "{RIGS} {}",
+            r#"
+        local m, h = rig(Enum.HumanoidRigType.R15, R15)
+        m.Name = "ServerRig"
+        h:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+            CollisionMode="SingleCollider", BodyPartsCollidableOnDeath=true}}})
+    "#
+        ),
+        None,
+    )
+    .unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.Client",
+        &format!(
+            "{RIGS} {}",
+            r#"
+        local m, h, p = rig(Enum.HumanoidRigType.R15, R15)
+        h:ApplyAvatarRulesAsync({AvatarRules={AvatarCollisionRules={
+            CollisionMode="SingleCollider", BodyPartsCollidableOnDeath=true}}})
+        print("local", h:GetCanCollideOnDeath(p.Head, false),
+            h:GetCanCollideOnDeath(p.HumanoidRootPart, true))
+        local server = workspace.ServerRig
+        print("server", server.Humanoid:GetCanCollideOnDeath(server.Head, false),
+            server.Humanoid:GetCanCollideOnDeath(server.HumanoidRootPart, true))
+        local denied = pcall(server.Humanoid.ApplyAvatarRulesAsync, server.Humanoid, {
+            AvatarRules={AvatarCollisionRules={
+                CollisionMode="Default", BodyPartsCollidableOnDeath=false}}})
+        print("denied", denied, server.Humanoid:GetCanCollideOnDeath(server.Head, true))
+    "#
+        ),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        ["local true false", "server true false", "denied false true",]
+    );
+}
+
+#[test]
 fn avatar_collision_rules_validate_before_mutation_and_restore_flags() {
     expect_rigs(
         r#"
@@ -656,6 +982,34 @@ fn avatar_collision_rules_validate_before_mutation_and_restore_flags() {
 }
 
 #[test]
+fn avatar_rules_arguments_and_missing_roots_are_named() {
+    expect_rigs(
+        r#"
+        local m, h, p = rig(Enum.HumanoidRigType.R15, R15)
+        local function call(label, target, rules)
+            print(label, pcall(target.ApplyAvatarRulesAsync, target, rules))
+        end
+        call("number", h, 5)
+        call("string", h, "rules")
+        call("part", h, p.Head)
+        call("empty", h, {AvatarRules = {}})
+        p.HumanoidRootPart:Destroy()
+        local tree = {AvatarRules = {AvatarCollisionRules = {CollisionMode = "SingleCollider"}}}
+        call("rootless", h, tree)
+        call("loose", Instance.new("Humanoid"), tree)
+        "#,
+        &[
+            "number false Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one",
+            "string false Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one",
+            "part false Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one",
+            "empty false Humanoid::ApplyAvatarRulesAsync(): avatarRules table 'AvatarRules' must be a table naming at least one rules category",
+            "rootless false Humanoid::ApplyAvatarRulesAsync() Humanoid has no HumanoidRootPart",
+            "loose false AvatarSettings service not found",
+        ],
+    );
+}
+
+#[test]
 fn avatar_rules_instances_are_snapshots_and_reject_malformed_trees() {
     expect_rigs(
         r#"
@@ -676,6 +1030,80 @@ fn avatar_rules_instances_are_snapshots_and_reject_malformed_trees() {
         "#,
         &["false", "3, 4, 2", "false 3, 4, 2", "2, 2, 2"],
     );
+}
+
+#[test]
+fn apply_avatar_rules_requires_datamodel_ancestry_and_preserves_state() {
+    let source = format!(
+        "{RIGS} {}",
+        r#"
+        local m, h, p = rig(Enum.HumanoidRigType.R15, R15)
+        local tableRules = {AvatarRules={AvatarCollisionRules={
+            CollisionMode=Enum.AvatarSettingsCollisionMode.SingleCollider,
+            SingleColliderSize=Vector3.new(2,4,1),
+            BodyPartsCollidableOnDeath=false,
+            TouchAndQueryDetectionMode="UseHitbox",
+        }}}
+        local tree = Instance.new("AvatarRules")
+        local category = Instance.new("AvatarCollisionRules", tree)
+        category.CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider
+        category.SingleColliderSize = Vector3.new(3,5,2)
+        local function state()
+            local box = m:FindFirstChild("CollisionPart")
+            local hit = m:FindFirstChild("HitboxPart")
+            return tostring(box ~= nil) .. "/"
+                .. tostring(hit ~= nil) .. "/"
+                .. tostring(h:GetCanCollideOnDeath(p.Head, true)) .. "/"
+                .. tostring(h:GetCanCollideOnDeath(p.HumanoidRootPart, true)) .. "/"
+                .. tostring(box and box.Size) .. "/"
+                .. tostring(p.Head.CanCollide)
+        end
+        local function call(label, rules)
+            local ok, err = pcall(h.ApplyAvatarRulesAsync, h, rules)
+            print(label, ok, tostring(err), state())
+        end
+        m.Parent = nil
+        call("detached-table", tableRules)
+        call("detached-instance", tree)
+        call("detached-nil", nil)
+        local folder = Instance.new("Folder")
+        m.Parent = folder
+        call("detached-folder", tableRules)
+        m.Parent = game:GetService("ReplicatedStorage")
+        call("stored", tableRules)
+        local box = m.CollisionPart
+        m.Parent = workspace
+        call("workspace", tree)
+        local treeBox = m.CollisionPart
+        m.Parent = nil
+        call("removed-nil", nil)
+        print("kept", box ~= treeBox, treeBox.Parent == m,
+            treeBox.Size == Vector3.new(3,5,2), p.Head.CanCollide)
+        m.Parent = workspace
+        call("reattached", tableRules)
+        print("restored", m.CollisionPart ~= treeBox,
+            m.CollisionPart.Size == Vector3.new(2,4,1),
+            p.Head.CanCollide, m:FindFirstChild("HitboxPart") ~= nil)
+        "#
+    );
+    let expected = [
+        "detached-table false AvatarSettings service not found false/false/true/true/nil/true",
+        "detached-instance false AvatarSettings service not found false/false/true/true/nil/true",
+        "detached-nil false AvatarSettings service not found false/false/true/true/nil/true",
+        "detached-folder false AvatarSettings service not found false/false/true/true/nil/true",
+        "stored true nil true/true/false/false/2, 4, 1/false",
+        "workspace true nil true/false/true/false/3, 5, 2/false",
+        "removed-nil false AvatarSettings service not found true/false/true/false/3, 5, 2/false",
+        "kept true true true false",
+        "reattached true nil true/true/false/false/2, 4, 1/false",
+        "restored true true false true",
+    ];
+    for client in [false, true] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = client;
+        rt.run_source("Workspace.Script", &source, None).unwrap();
+        assert_eq!(finish(&rt, 0), expected, "client={client}");
+    }
 }
 
 #[test]

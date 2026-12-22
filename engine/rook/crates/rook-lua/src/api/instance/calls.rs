@@ -50,19 +50,22 @@ pub(super) fn method_function(
     let inert = native.is_some() && methods::is_inert(owner, &resolved);
     let resolved: &'static str = Box::leak(resolved.into_boxed_str());
     let owner_class = database().class_by_name(owner).map(|c| c.id);
+    let capability = method_capability(owner, name);
     let f = match native {
         Some(raw) => api_fn(lua, move |lua, args| {
             profiling::scope!("Instance method", &format!("{owner}:{resolved}"));
-            let (this, args) = Args::method(args, name)?;
+            let (this, args) = Args::method(args, owner, name)?;
             own_class(lua, this, owner_class, name)?;
+            check_method_capability(lua, name, capability)?;
             if inert {
                 with_world(lua, |w| w.count_inert(format!("{owner}.{resolved}")));
             }
             raw(lua, this, &args)
         })?,
         None => api_fn(lua, move |lua, args| {
-            let (this, _) = Args::method(args, name)?;
+            let (this, _) = Args::method(args, owner, name)?;
             own_class(lua, this, owner_class, name)?;
+            check_method_capability(lua, name, capability)?;
             let class = with_world(lua, |w| {
                 w.count_unimplemented(format!("{owner}.{name}"));
                 w.dom.class_name(this).to_owned()
@@ -85,6 +88,19 @@ pub(super) fn method_function(
     };
     c.methods.borrow_mut().insert(key, f.clone());
     Ok(f)
+}
+
+fn check_method_capability(
+    lua: &Lua,
+    name: &str,
+    capability: Option<&'static str>,
+) -> ApiResult<()> {
+    match capability {
+        Some(capability) if !methods::script_context::may_use_capability(lua) => Err(ScriptError(
+            format!("The current thread cannot call '{name}' (lacking capability {capability})"),
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// A member function called with an instance of another class as `self`

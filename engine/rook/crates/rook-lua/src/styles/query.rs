@@ -75,8 +75,31 @@ pub(crate) struct Query {
     pub(crate) selectors: Vec<Selector>,
 }
 
-pub(crate) fn parse_query(text: &str) -> Result<Query, String> {
-    Query::parse(text)
+pub(crate) fn parse_query(text: &str) -> Result<Query, ScriptError> {
+    Query::parse(text).map_err(|e| match e {
+        SelectorError::MissingPropertyName => {
+            ScriptError("Expected identifier for a property name".into())
+        }
+        SelectorError::Other(e) => ScriptError(format!("Invalid selector: {e}")),
+    })
+}
+
+#[derive(Debug)]
+enum SelectorError {
+    MissingPropertyName,
+    Other(String),
+}
+
+impl From<String> for SelectorError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+impl From<&str> for SelectorError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.into())
+    }
 }
 
 impl Query {
@@ -97,6 +120,13 @@ pub(crate) fn query_descendants(
     scope: InstanceId,
     text: &str,
 ) -> ApiResult<Vec<InstanceId>> {
-    let query = Query::parse(text).map_err(|e| ScriptError(format!("Invalid selector: {e}")))?;
-    Ok(query.matching_descendants(lua, scope))
+    let query = parse_query(text)?;
+    let descendants = with_world(lua, |w| w.dom.descendants(scope));
+    let matcher = matcher::Matcher { lua };
+    let mut found = Vec::new();
+    for selector in &query.selectors {
+        let hits = matcher.matching(scope, &descendants, std::slice::from_ref(selector));
+        found.extend(descendants.iter().copied().filter(|id| hits.contains(id)));
+    }
+    Ok(found)
 }

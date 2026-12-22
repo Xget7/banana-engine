@@ -1,9 +1,22 @@
 //! Text objects' legacy views: `Font` of `FontFace` and `FontSize` of
 //! `TextSize`, and `TextSize`'s limits.
 
+use rook_dom::Dom;
+use rook_types::Font;
 use rook_types::{enum_of_font, font_from_enum, font_size_of, text_size_of};
 
 use super::*;
+
+const TEXT_BOUNDS_DEFAULT_SIZE: f32 = 20.0;
+
+pub(crate) fn text_bounds_font(dom: &Dom, id: InstanceId) -> Font {
+    dom.font_property(id, "Font").unwrap_or_default()
+}
+
+pub(crate) fn text_bounds_size(dom: &Dom, id: InstanceId) -> f32 {
+    dom.float_property(id, "Size")
+        .unwrap_or(TEXT_BOUNDS_DEFAULT_SIZE)
+}
 
 fn item(enum_name: &str, value: u32) -> Option<&'static str> {
     rook_reflection::database()
@@ -17,6 +30,13 @@ fn value(enum_name: &str, item: &str) -> Option<Value> {
 }
 
 pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    if w.dom.is_a(id, "GetTextBoundsParams") {
+        return match name {
+            "Font" => Some(Value::Font(text_bounds_font(&w.dom, id))),
+            "Size" => Some(Value::Float32(text_bounds_size(&w.dom, id))),
+            _ => None,
+        };
+    }
     match name {
         "Font" => value("Font", enum_of_font(&w.dom.font_property(id, "FontFace")?)),
         "FontSize" => value(

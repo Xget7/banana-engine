@@ -8,6 +8,7 @@ use rook_dom::InstanceId;
 
 use crate::runtime::ctx::args::{Args, display_value, number_of, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
+use crate::runtime::threads::watchdog;
 
 const CANT_CONVERT: &str = "Can't convert to JSON";
 const CANT_PARSE: &str = "Can't parse JSON";
@@ -170,6 +171,8 @@ fn write_table(lua: &Lua, t: &Table, depth: usize, out: &mut String) -> ApiResul
     if depth > ENCODE_DEPTH {
         return Err(ScriptError(CANT_CONVERT.into()));
     }
+    watchdog::check(lua)?;
+    watchdog::check_size(out.len())?;
     let len = t.raw_len();
     if len > 0 || t.is_empty() {
         out.push('[');

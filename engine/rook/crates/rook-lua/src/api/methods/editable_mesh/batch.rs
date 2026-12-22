@@ -128,6 +128,9 @@ fn batch_set_vertex_face_attributes(lua: &Lua, this: InstanceId, a: &Args) -> Ap
 }
 
 fn batch_remove(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !matches!(a.get(0), LuaValue::Table(_)) {
+        return Err(ScriptError("BatchRemove: faceIds must be an array".into()));
+    }
     let faces = id_table_arg(a, 0)?;
     with_mesh_mut(lua, this, |m| m.batch_remove_faces(&faces))?;
     Outcome::ret(lua, ())
@@ -136,7 +139,13 @@ fn batch_remove(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn batch_get_values(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let ids = id_table_arg(a, 0)?;
     if ids.is_empty() {
-        return tuple(lua, [LuaValue::Table(lua.create_table()?), LuaValue::Nil]);
+        return tuple(
+            lua,
+            [
+                LuaValue::Table(lua.create_table()?),
+                LuaValue::Table(lua.create_table()?),
+            ],
+        );
     }
     let kind = with_mesh(lua, this, |m| {
         let mut kind = None;

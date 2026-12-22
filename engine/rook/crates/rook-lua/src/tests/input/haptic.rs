@@ -40,6 +40,11 @@ fn haptic_effect_waveforms_and_permissions() {
         report("set-entry", function() effect:SetWaveformKeys({1}) end)
         report("set-mixed", function() effect:SetWaveformKeys({
             FloatCurveKey.new(0, 0), "x"}) end)
+        report("set-empty", function() effect:SetWaveformKeys({}) end)
+        report("set-valid", function() effect:SetWaveformKeys({FloatCurveKey.new(0, 0)}) end)
+        effect.Type = Enum.HapticEffectType.Custom
+        report("custom-entry", function() effect:SetWaveformKeys({1}) end)
+        print("kept", #effect:GetWaveformKeys())
         report("part-play", function() Instance.new("Part"):Play() end)
         "#,
         2,
@@ -54,10 +59,14 @@ fn haptic_effect_waveforms_and_permissions() {
             "3 300 0.8 Enum.KeyInterpolationMode.Cubic",
             "copy 100 0.2",
             "not-custom false HapticEffect.Type is not Custom",
-            "set-nil false invalid argument #1 to 'SetWaveformKeys' (table expected, got nil)",
-            "set-number false invalid argument #1 to 'SetWaveformKeys' (table expected, got number)",
-            "set-entry false Unable to cast value to FloatCurveKey",
-            "set-mixed false Unable to cast value to FloatCurveKey",
+            "set-nil false Argument 1 missing or nil",
+            "set-number false Unable to cast double to Array",
+            "set-entry false Cannot modify non-custom haptic effect!",
+            "set-mixed false Cannot modify non-custom haptic effect!",
+            "set-empty false Cannot modify non-custom haptic effect!",
+            "set-valid false Cannot modify non-custom haptic effect!",
+            "custom-entry false Unable to cast value to FloatCurveKey",
+            "kept 3",
             "part-play false Play is not a valid member of Part \"Part\"",
         ],
     );
@@ -124,6 +133,37 @@ fn haptic_effect_offline_lifecycle() {
             "looped 2",
             "destroyed 2",
             "built-in 2",
+        ],
+    );
+}
+
+#[test]
+fn haptic_service_returns_the_values_a_script_set() {
+    expect(
+        r#"
+        local service = game:GetService("HapticService")
+        local pad, large = Enum.UserInputType.Gamepad1, Enum.VibrationMotor.Large
+        local function motor(label)
+            local values = table.pack(service:GetMotor(pad, large))
+            print(label, values.n, typeof(values[1]), values[1])
+        end
+        motor("before")
+        print("no value", pcall(function() return service:SetMotor(pad, large) end))
+        motor("after no value")
+        print("zero", pcall(function() return service:SetMotor(pad, large, 0) end))
+        motor("after zero")
+        print("string", pcall(function() return service:SetMotor(pad, large, "strong") end))
+        motor("after string")
+        "#,
+        0,
+        &[
+            "before 0 nil nil",
+            "no value true",
+            "after no value 0 nil nil",
+            "zero true",
+            "after zero 1 number 0",
+            "string true",
+            "after string 1 string strong",
         ],
     );
 }

@@ -1,9 +1,11 @@
 mod accessories;
 mod accessory_list;
+mod accessory_rules;
 mod animate;
 mod appearance;
 mod avatar_rules;
 mod body;
+mod clothing_rules;
 mod description_parts;
 mod dressing;
 mod emotes;
@@ -11,14 +13,18 @@ mod focus;
 pub(crate) mod ik;
 pub(crate) mod movement;
 pub(crate) mod ownership;
+mod player_camera;
+mod player_rules;
 mod player_view;
 mod players_api;
 pub(crate) mod rig_descriptions;
 mod rigs;
+mod rule_settings;
 pub(crate) mod seats;
 mod skateboard;
 pub(crate) mod spawning;
 mod statuses;
+mod stream;
 mod teams;
 mod wearing;
 mod worn;
@@ -35,6 +41,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
 use crate::runtime::world::World;
+use crate::types::enums::enum_item;
 
 pub use animate::{AnimateSource, BuildAnimate};
 pub(crate) use appearance::request as request_avatar;
@@ -45,6 +52,7 @@ pub(crate) use dressing::arrived as look_arrived;
 pub(crate) use dressing::replicated as look_replicated;
 pub(crate) use focus::Focuses;
 pub use rigs::{BuildRig, RigSource, RigType};
+pub(crate) use stream::StreamRequests;
 pub(crate) use worn::Slot;
 
 /// The names a character's root part goes by, in the order they're looked
@@ -120,10 +128,15 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
             "Player",
             "LoadCharacterWithHumanoidDescriptionAsync" | "LoadCharacterWithHumanoidDescription",
         ) => load_character_with_humanoid_description,
+        ("Player", "GetCameraState") => player_camera::get_camera_state,
+        ("Player", "LoadCharacterWithAvatarRulesAsync") => {
+            player_rules::load_character_with_avatar_rules
+        }
         ("Player", "ClearCharacterAppearance") => appearance::clear_character_appearance,
         ("Player", "ClearCachedAvatarAppearance") => appearance::clear_cached_avatar_appearance,
         ("Humanoid", "TakeDamage") => take_damage,
         ("Humanoid", "ApplyAvatarRulesAsync") => avatar_rules::apply,
+        ("Humanoid", "GetCanCollideOnDeath") => avatar_rules::can_collide_on_death,
         ("Humanoid", "GetLimb") => body::limb,
         ("Humanoid", "GetBodyPartR15") => body::body_part,
         ("Humanoid", "ReplaceBodyPartR15") => body::replace,
@@ -181,6 +194,8 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("BasePart", "SetNetworkOwner") => ownership::set_network_owner,
         ("BasePart", "SetNetworkOwnershipAuto") => ownership::set_network_ownership_auto,
         ("BasePart", "CanSetNetworkOwnership") => ownership::can_set_network_ownership,
+        ("StarterPlayer", "GetLoadCharacterLayeredClothing") => layered_clothing,
+        ("StarterPlayer", "SetLoadCharacterLayeredClothing") => set_layered_clothing,
         ("PlayerViewService", "GetDeviceCameraCFrame") => player_view::get_device_camera_cframe,
         ("SkateboardPlatform", "ApplySpecificImpulse") => skateboard::apply_specific_impulse,
         ("Teams", "RebalanceTeams") => teams::rebalance,
@@ -192,8 +207,32 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Player", "Kick") => kick_player,
         ("Player", "AddReplicationFocus") => focus::add_replication_focus,
         ("Player", "RemoveReplicationFocus") => focus::remove_replication_focus,
+        ("Player", "RequestStreamAroundAsync") => stream::request_stream_around_async,
         _ => return None,
     })
+}
+
+fn layered_clothing(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    let value = with_world(lua, |w| {
+        w.dom.enum_property(this, "LoadCharacterLayeredClothing")
+    });
+    Outcome::ret(
+        lua,
+        enum_item(
+            lua,
+            "LoadCharacterLayeredClothing",
+            value.unwrap_or_default(),
+        )?,
+    )
+}
+
+fn set_layered_clothing(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let value = a.enum_value(lua, 0, "LoadCharacterLayeredClothing")?;
+    mutate(lua, |w| {
+        w.dom
+            .set_property_by_name(this, "LoadCharacterLayeredClothing", Value::Enum(value))
+    })?;
+    Outcome::ret(lua, ())
 }
 
 pub(super) fn players_of(w: &World, this: InstanceId) -> Vec<InstanceId> {
@@ -350,7 +389,7 @@ pub(super) fn load_character(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult
             "LoadCharacter can only be called by the backend server".into(),
         ));
     }
-    if let Some(outcome) = appearance::fetch_for_load(lua, this)? {
+    if let Some(outcome) = appearance::fetch_for_load(lua, this, None)? {
         return Ok(outcome);
     }
     spawn_character(lua, this)?;
@@ -388,6 +427,7 @@ fn load_character_with_humanoid_description(
         lua,
         this,
         Some(&(description, avatar)),
+        None,
         Some(lua.current_thread()),
     )?;
     if done {
@@ -405,7 +445,7 @@ fn load_character_with_humanoid_description(
 /// CharacterAdded fires, and only then is the character parented to
 /// Workspace.
 pub(crate) fn spawn_character(lua: &Lua, player: InstanceId) -> ApiResult<InstanceId> {
-    let (character, _) = spawn_character_with(lua, player, None, None)?;
+    let (character, _) = spawn_character_with(lua, player, None, None, None)?;
     Ok(character)
 }
 
@@ -413,6 +453,7 @@ fn spawn_character_with(
     lua: &Lua,
     player: InstanceId,
     look_ref: Option<&(InstanceId, Avatar)>,
+    rules: Option<player_rules::SpawnRules>,
     thread: Option<mlua::Thread>,
 ) -> ApiResult<(InstanceId, bool)> {
     let old = with_world(lua, |w| w.dom.ref_property(player, "Character"));
@@ -429,10 +470,23 @@ fn spawn_character_with(
         let first = w.spawned.insert(player);
         let character = match look_ref {
             Some((_, avatar)) => rigs::body_with(w, player, avatar)?,
-            None => rigs::body(w, player)?,
+            None => match rules {
+                Some(rules) => rigs::body_with_rule(w, player, rules.rig)?,
+                None => rigs::body(w, player)?,
+            },
         };
         if let Some((description, avatar)) = look_ref {
             appearance::apply_spawn_description(w, character, *description, avatar)?;
+        }
+        if let Some(rules) = &rules
+            && let Some(humanoid) = w.dom.find_first_child_of_class(character, "Humanoid")
+        {
+            let root = if w.dom.enum_item_property(humanoid, "RigType") == Some("R15") {
+                root_part(&w.dom, character)
+            } else {
+                None
+            };
+            avatar_rules::apply_to(w, character, humanoid, root, &rules.collision)?;
         }
         movement::apply_starter_settings(&mut w.dom, character)?;
         let (at, spawn) = spawning::spawn_point(w, player, character);
@@ -474,7 +528,7 @@ fn spawn_character_with(
     let done = match look_ref {
         Some((_, avatar)) => appearance::wear_description(lua, player, character, avatar, thread),
         None => {
-            appearance::wear(lua, player, character);
+            appearance::wear(lua, player, character, rules.as_ref());
             true
         }
     };

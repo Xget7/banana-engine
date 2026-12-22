@@ -11,6 +11,7 @@ use crate::runtime::ctx::ApiResult;
 use crate::runtime::ctx::args::format_number;
 
 pub(super) const MAX_DEPTH: usize = 100;
+const MAX_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum JsonError {
@@ -19,6 +20,26 @@ pub(super) enum JsonError {
     Cycle,
     NonFinite,
     TooDeep,
+    TooLarge,
+}
+
+struct Walk {
+    within: Vec<usize>,
+    left: usize,
+}
+
+impl Walk {
+    fn within(within: Vec<usize>) -> Self {
+        Self {
+            within,
+            left: MAX_BYTES,
+        }
+    }
+
+    fn take(&mut self, bytes: usize) -> Result<(), JsonError> {
+        self.left = self.left.checked_sub(bytes).ok_or(JsonError::TooLarge)?;
+        Ok(())
+    }
 }
 
 /// The type name Luau's `typeof` reports, for errors that name the value's
@@ -33,30 +54,26 @@ pub(super) fn lua_type_name(lua: &Lua, value: &LuaValue) -> String {
 }
 
 pub(super) fn to_json(lua: &Lua, value: &LuaValue) -> Result<Json, JsonError> {
-    let mut within = Vec::new();
-    convert(lua, value, 0, &mut within)
+    convert(lua, value, 0, &mut Walk::within(Vec::new()))
 }
 
 pub(super) fn to_json_object(lua: &Lua, table: &mlua::Table) -> Result<Json, JsonError> {
-    let mut within = vec![table.to_pointer() as usize];
+    let mut walk = Walk::within(vec![table.to_pointer() as usize]);
     let mut map = Map::new();
     for pair in table.clone().pairs::<LuaValue, LuaValue>() {
         let (key, value) = pair.map_err(|_| JsonError::Unsupported("table".into()))?;
         let key = object_key(lua, &key)?;
-        map.insert(key, convert(lua, &value, 1, &mut within)?);
+        walk.take(key.len() + 3)?;
+        map.insert(key, convert(lua, &value, 1, &mut walk)?);
     }
     Ok(Json::Object(map))
 }
 
-fn convert(
-    lua: &Lua,
-    value: &LuaValue,
-    depth: usize,
-    within: &mut Vec<usize>,
-) -> Result<Json, JsonError> {
+fn convert(lua: &Lua, value: &LuaValue, depth: usize, walk: &mut Walk) -> Result<Json, JsonError> {
     if depth > MAX_DEPTH {
         return Err(JsonError::TooDeep);
     }
+    walk.take(1)?;
     Ok(match value {
         LuaValue::Nil => Json::Null,
         LuaValue::Boolean(b) => Json::Bool(*b),
@@ -67,10 +84,11 @@ fn convert(
         }
         LuaValue::String(s) => {
             let bytes = s.as_bytes();
+            walk.take(bytes.len() + 1)?;
             let text = std::str::from_utf8(&bytes).map_err(|_| JsonError::InvalidUtf8)?;
             Json::String(text.to_owned())
         }
-        LuaValue::Table(table) => convert_table(lua, table, depth, within)?,
+        LuaValue::Table(table) => convert_table(lua, table, depth, walk)?,
         other => {
             return Err(JsonError::Unsupported(lua_type_name(lua, other)));
         }
@@ -81,15 +99,16 @@ fn convert_table(
     lua: &Lua,
     table: &mlua::Table,
     depth: usize,
-    within: &mut Vec<usize>,
+    walk: &mut Walk,
 ) -> Result<Json, JsonError> {
     let address = table.to_pointer() as usize;
-    if within.contains(&address) {
+    if walk.within.contains(&address) {
         return Err(JsonError::Cycle);
     }
-    within.push(address);
-    let result = table_contents(lua, table, depth, within);
-    within.pop();
+    walk.take(1)?;
+    walk.within.push(address);
+    let result = table_contents(lua, table, depth, walk);
+    walk.within.pop();
     result
 }
 
@@ -97,7 +116,7 @@ fn table_contents(
     lua: &Lua,
     table: &mlua::Table,
     depth: usize,
-    within: &mut Vec<usize>,
+    walk: &mut Walk,
 ) -> Result<Json, JsonError> {
     let len = table.raw_len();
     let mut pairs = Vec::new();
@@ -118,14 +137,15 @@ fn table_contents(
             let value: LuaValue = table
                 .raw_get(index)
                 .map_err(|_| JsonError::Unsupported("table".into()))?;
-            items.push(convert(lua, &value, depth + 1, within)?);
+            items.push(convert(lua, &value, depth + 1, walk)?);
         }
         return Ok(Json::Array(items));
     }
     let mut map = Map::new();
     for (key, value) in pairs {
         let key = object_key(lua, &key)?;
-        let value = convert(lua, &value, depth + 1, within)?;
+        walk.take(key.len() + 3)?;
+        let value = convert(lua, &value, depth + 1, walk)?;
         map.insert(key, value);
     }
     Ok(Json::Object(map))

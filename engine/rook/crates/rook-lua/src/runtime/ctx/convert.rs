@@ -7,9 +7,9 @@ use rook_types::{Color3, Value};
 use crate::api::instance::{LuaInstance, push_instance};
 use crate::runtime::ctx::args::{borrow_clone, number_of, type_name};
 use crate::types::{
-    LAxes, LBrickColor, LCFrame, LColor3, LColorSequence, LContent, LFaces, LFont, LNumberRange,
-    LNumberSequence, LOther, LPhysicalProperties, LRay, LRect, LRegion3, LRegion3int16, LUDim,
-    LUDim2, LVector2, LVector2int16, LVector3int16, enums,
+    LAxes, LBrickColor, LCFrame, LCapabilities, LColor3, LColorSequence, LContent, LFaces, LFont,
+    LNumberRange, LNumberSequence, LOther, LPhysicalProperties, LRay, LRect, LRegion3,
+    LRegion3int16, LUDim, LUDim2, LVector2, LVector2int16, LVector3int16, enums,
 };
 
 pub(crate) fn from_lua_vector(v: mlua::Vector) -> rook_types::Vector3 {
@@ -67,6 +67,7 @@ pub(crate) fn to_lua(lua: &Lua, value: &Value, enum_id: Option<EnumId>) -> mlua:
             }
         }
         Value::Ref(Some(r)) => LuaValue::UserData(push_instance(lua, InstanceId::from_ref(*r))?),
+        Value::SecurityCapabilities(c) => LCapabilities(*c).into_lua(lua)?,
         other => crate::types::opaque::opaque(lua, other.clone())?,
     })
 }
@@ -220,6 +221,7 @@ pub(crate) fn datatype_value(u: &mlua::AnyUserData) -> Option<Value> {
         LFaces => |x: LFaces| x.0,
         LAxes => |x: LAxes| x.0,
         LPhysicalProperties => |x: LPhysicalProperties| x.0,
+        LCapabilities => |x: LCapabilities| Value::SecurityCapabilities(x.0),
         LOther => |x: LOther| x.0,
     );
     None
@@ -262,6 +264,7 @@ pub(crate) fn variant_name(vt: VariantType) -> &'static str {
         VariantType::Axes => "Axes",
         VariantType::Font => "Font",
         VariantType::PhysicalProperties => "PhysicalProperties",
+        VariantType::SecurityCapabilities => "SecurityCapabilities",
         VariantType::Vector3int16 => "Vector3int16",
         VariantType::Vector2int16 => "Vector2int16",
         _ => "value",

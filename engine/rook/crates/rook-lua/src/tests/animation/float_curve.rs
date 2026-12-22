@@ -501,47 +501,148 @@ fn float_curve_cycle4_probe_matches_studio() {
     );
 }
 
-// A NaN time is unordered against every key, and a NaN key time is unordered
-// data. Neither may overflow the segment search: the curve keeps its measured
-// end clamping for every ordered time and returns no value for NaN.
 #[test]
-fn float_curve_nonfinite_times_do_not_break_sampling() {
-    expect(
+fn float_curve_nonfinite_times_match_studio() {
+    let out = run(
         r#"
         local nan = 0 / 0
         local c = Instance.new("FloatCurve")
-        local function at(t)
-            local v = c:GetValueAtTime(t)
-            return v == nil and "nil" or tostring(v)
+        local function show(v)
+            if v == nil then
+                return "nil"
+            end
+            if type(v) == "table" then
+                return tostring(v[1]) .. "/" .. tostring(v[2])
+            end
+            return tostring(v)
         end
-        local function indices(curve, t)
-            local r = curve:GetKeyIndicesAtTime(t)
-            return r[1] .. "," .. r[2]
+        local function capture(label, f)
+            local ok, v = pcall(f)
+            print(label, tostring(ok), show(v))
         end
-        print("empty", at(nan), at(math.huge), at(-math.huge), indices(c, nan))
+        local times = { { "nan", nan }, { "inf", math.huge }, { "-inf", -math.huge }, { "-1", -1 }, { "1", 1 }, { "5", 5 } }
+        local function sweep(stage)
+            capture(stage .. " length", function()
+                return c.Length
+            end)
+            for _, t in times do
+                capture(stage .. " value " .. t[1], function()
+                    return c:GetValueAtTime(t[2])
+                end)
+                capture(stage .. " indices " .. t[1], function()
+                    return c:GetKeyIndicesAtTime(t[2])
+                end)
+            end
+        end
+        sweep("empty")
         c:InsertKey(FloatCurveKey.new(2, 4, Enum.KeyInterpolationMode.Linear))
-        print("single", at(nan), at(1), at(math.huge), at(-math.huge), indices(c, nan))
+        sweep("single")
         c:InsertKey(FloatCurveKey.new(0, 0, Enum.KeyInterpolationMode.Linear))
-        print("pair", at(nan), at(-math.huge), at(1), at(math.huge))
-        local ok, message = pcall(function() c:InsertKey(FloatCurveKey.new(nan, 9)) end)
-        print("nan key", ok, message, c.Length, at(nan), at(-1), at(1), at(5))
-        ok, message = pcall(function()
-            c:SetKeys({
+        sweep("pair")
+        capture("insert nan key", function()
+            return c:InsertKey(FloatCurveKey.new(nan, 9))
+        end)
+        sweep("after nan insert")
+        capture("insert inf key", function()
+            return c:InsertKey(FloatCurveKey.new(math.huge, 7, Enum.KeyInterpolationMode.Linear))
+        end)
+        sweep("after inf insert")
+        capture("set nan keys", function()
+            return c:SetKeys({
                 FloatCurveKey.new(0, 0, Enum.KeyInterpolationMode.Linear),
                 FloatCurveKey.new(2, 4, Enum.KeyInterpolationMode.Linear),
                 FloatCurveKey.new(nan, 9),
             })
         end)
-        print("set nan key", ok, message, c.Length, at(1), at(math.huge))
+        sweep("after nan set")
         "#,
         0,
-        &[
-            "empty nil nil nil 0,0",
-            "single nil 4 4 4 1,1",
-            "pair nil 0 2 4",
-            "nan key false FloatCurve:InsertKey: keys cannot be serialized 2 nil 0 2 4",
-            "set nan key false FloatCurve:SetKeys: keys cannot be serialized 2 2 4",
-        ],
+    );
+    assert_eq!(
+        out,
+        [
+            "empty length true 0",
+            "empty value nan true nil",
+            "empty indices nan true 0/0",
+            "empty value inf true nil",
+            "empty indices inf true 0/0",
+            "empty value -inf true nil",
+            "empty indices -inf true 0/0",
+            "empty value -1 true nil",
+            "empty indices -1 true 0/0",
+            "empty value 1 true nil",
+            "empty indices 1 true 0/0",
+            "empty value 5 true nil",
+            "empty indices 5 true 0/0",
+            "single length true 1",
+            "single value nan true 4",
+            "single indices nan true 1/1",
+            "single value inf true 4",
+            "single indices inf true 1/1",
+            "single value -inf true 4",
+            "single indices -inf true 1/1",
+            "single value -1 true 4",
+            "single indices -1 true 1/1",
+            "single value 1 true 4",
+            "single indices 1 true 1/1",
+            "single value 5 true 4",
+            "single indices 5 true 1/1",
+            "pair length true 2",
+            "pair value nan true nan",
+            "pair indices nan true 1/2",
+            "pair value inf true 4",
+            "pair indices inf true 1/2",
+            "pair value -inf true 0",
+            "pair indices -inf true 1/2",
+            "pair value -1 true 0",
+            "pair indices -1 true 1/2",
+            "pair value 1 true 2",
+            "pair indices 1 true 1/2",
+            "pair value 5 true 4",
+            "pair indices 5 true 1/2",
+            "insert nan key true false/0",
+            "after nan insert length true 2",
+            "after nan insert value nan true nan",
+            "after nan insert indices nan true 1/2",
+            "after nan insert value inf true 4",
+            "after nan insert indices inf true 1/2",
+            "after nan insert value -inf true 9",
+            "after nan insert indices -inf true 1/2",
+            "after nan insert value -1 true 9",
+            "after nan insert indices -1 true 1/2",
+            "after nan insert value 1 true 6.5",
+            "after nan insert indices 1 true 1/2",
+            "after nan insert value 5 true 4",
+            "after nan insert indices 5 true 1/2",
+            "insert inf key true true/2",
+            "after inf insert length true 3",
+            "after inf insert value nan true nan",
+            "after inf insert indices nan true 1/2",
+            "after inf insert value inf true 7",
+            "after inf insert indices inf true 2/3",
+            "after inf insert value -inf true 9",
+            "after inf insert indices -inf true 1/2",
+            "after inf insert value -1 true 9",
+            "after inf insert indices -1 true 1/2",
+            "after inf insert value 1 true 6.499999046325684",
+            "after inf insert indices 1 true 1/2",
+            "after inf insert value 5 true 4.000010013580322",
+            "after inf insert indices 5 true 2/3",
+            "set nan keys true 3",
+            "after nan set length true 3",
+            "after nan set value nan true nan",
+            "after nan set indices nan true 1/2",
+            "after nan set value inf true 4",
+            "after nan set indices inf true 2/3",
+            "after nan set value -inf true 0",
+            "after nan set indices -inf true 1/2",
+            "after nan set value -1 true 0",
+            "after nan set indices -1 true 1/2",
+            "after nan set value 1 true 2",
+            "after nan set indices 1 true 1/2",
+            "after nan set value 5 true 4",
+            "after nan set indices 5 true 2/3",
+        ]
     );
 }
 
@@ -585,8 +686,8 @@ fn float_curve_untouched_bytes_survive_formats_clone_and_scripted_keys_write_bac
         ));
         expected.push(format!("{name} clone 0 0 nil nil nil"));
         expected.push(format!("{name} clone indices 0 0"));
-        expected.push(format!("{name} scripted 2 1 5 nil"));
-        expected.push(format!("{name} clone after keys 2 2 1 1 nil"));
+        expected.push(format!("{name} scripted 2 1 5 1"));
+        expected.push(format!("{name} clone after keys 2 2 1 1 1"));
         expected.push(format!("{name} clone after keys indices 1 2"));
     }
     let written = writeback_payload(&[(0, 0, 1.0, 0.0, 0.0, 0), (1, 0, 5.0, 0.0, 0.0, 4800)]);
@@ -821,6 +922,37 @@ fn curve_payload(bytes: &[u8], name: &str) -> Vec<u8> {
 }
 
 #[test]
+fn a_linear_key_stores_and_samples_the_slope_after_it_as_its_left_tangent() {
+    let studio = curve_payload(&bytes_from_hex(STUDIO_RUN1_RBXM_HEX), "Studio");
+    let rt = Runtime::new(writeback_fixture().0, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local source = Instance.new("FloatCurve")
+        source.Name = "Scripted"
+        source.Parent = workspace
+        source:SetKeys({
+            FloatCurveKey.new(0, 1, Enum.KeyInterpolationMode.Cubic),
+            FloatCurveKey.new(1, 2, Enum.KeyInterpolationMode.Linear),
+            FloatCurveKey.new(2, 3, Enum.KeyInterpolationMode.Cubic),
+        })
+        print(source:GetValueAtTime(0.5), source:Clone():GetValueAtTime(0.5))
+        print(source:GetKeyAtIndex(2).LeftTangent)
+        "#,
+        None,
+    )
+    .unwrap();
+    let out = crate::tests::finish(&rt, 0);
+    let linear_left = |payload: &[u8]| payload[28..32].to_vec();
+    assert_eq!(linear_left(&studio), 1.0f32.to_le_bytes());
+    assert_eq!(
+        linear_left(&stored_curve_payload(&rt, "Scripted")),
+        linear_left(&studio)
+    );
+    assert_eq!(out, ["1.375 1.375", "nil"]);
+}
+
+#[test]
 fn float_curve_studio_run1_file_matches_studio_rows() {
     let bytes = bytes_from_hex(STUDIO_RUN1_RBXM_HEX);
     assert_eq!(
@@ -933,14 +1065,6 @@ fn float_curve_values_and_times_decoder_rejects_malformed_input() {
     let mut wrong_time_count = single;
     wrong_time_count[26..30].copy_from_slice(&2u32.to_le_bytes());
     assert!(decode_values_and_times(&wrong_time_count).is_none());
-
-    let mut duplicate_time = studio.clone();
-    duplicate_time[66..70].copy_from_slice(&2400u32.to_le_bytes());
-    assert!(decode_values_and_times(&duplicate_time).is_none());
-
-    let mut decreasing_time = studio.clone();
-    decreasing_time[62..66].copy_from_slice(&0u32.to_le_bytes());
-    assert!(decode_values_and_times(&decreasing_time).is_none());
 
     let mut oversized_count = studio.clone();
     oversized_count[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
@@ -1234,8 +1358,6 @@ fn float_curve_writeback_rejects_unrepresentable_scripted_keys_atomically() {
 
     let (source, roots) = curve_source(&[
         ("Read", Some(OPAQUE_CURVE_BYTES)),
-        ("NanTime", Some(OPAQUE_CURVE_BYTES)),
-        ("Huge", Some(OPAQUE_CURVE_BYTES)),
         ("InfiniteValue", Some(OPAQUE_CURVE_BYTES)),
         ("NanValue", Some(OPAQUE_CURVE_BYTES)),
         ("OverflowValue", Some(OPAQUE_CURVE_BYTES)),
@@ -1255,14 +1377,8 @@ fn float_curve_writeback_rejects_unrepresentable_scripted_keys_atomically() {
         local function report(tag, curve, ok, message)
             print(tag, ok, message, curve.Length, #curve:GetKeys(), tostring(curve:GetValueAtTime(0)))
         end
-        local c = f.NanTime
-        local ok, message = pcall(function() c:InsertKey(FloatCurveKey.new(0 / 0, 9)) end)
-        report("nan time", c, ok, message)
-        c = f.Huge
-        ok, message = pcall(function() c:InsertKey(FloatCurveKey.new(1e9, 0, Enum.KeyInterpolationMode.Linear)) end)
-        report("huge", c, ok, message)
-        c = f.InfiniteValue
-        ok, message = pcall(function() c:InsertKey(FloatCurveKey.new(0, 1 / 0, Enum.KeyInterpolationMode.Cubic)) end)
+        local c = f.InfiniteValue
+        local ok, message = pcall(function() c:InsertKey(FloatCurveKey.new(0, 1 / 0, Enum.KeyInterpolationMode.Cubic)) end)
         report("infinite", c, ok, message)
         c = f.NanValue
         ok, message = pcall(function() c:InsertKey(FloatCurveKey.new(0, 0 / 0, Enum.KeyInterpolationMode.Cubic)) end)
@@ -1285,11 +1401,6 @@ fn float_curve_writeback_rejects_unrepresentable_scripted_keys_atomically() {
     )
     .unwrap();
     let rejected_insert = [
-        (
-            "nan time",
-            "FloatCurve:InsertKey: keys cannot be serialized",
-        ),
-        ("huge", "FloatCurve:InsertKey: keys cannot be serialized"),
         (
             "infinite",
             "FloatCurve:InsertKey: keys cannot be serialized",
@@ -1318,8 +1429,6 @@ fn float_curve_writeback_rejects_unrepresentable_scripted_keys_atomically() {
     assert_eq!(crate::tests::finish(&rt, 0), expected);
     for name in [
         "Read",
-        "NanTime",
-        "Huge",
         "InfiniteValue",
         "NanValue",
         "OverflowValue",
@@ -1476,8 +1585,22 @@ fn float_curve_quantizes_and_writes_signed_ticks_with_reload_controls() {
         ]
     );
     let written = writeback_payload(&[
-        (1, 0, 5.0, 0.0, 0.0, -241),
-        (1, 0, 1.0, 0.0, 0.0, 240),
+        (
+            1,
+            0,
+            5.0,
+            (1.0 - 5.0) / (240.0 / 2400.0 + 241.0 / 2400.0),
+            0.0,
+            -241,
+        ),
+        (
+            1,
+            0,
+            1.0,
+            (4.0 - 1.0) / (241.0 / 2400.0 - 240.0 / 2400.0),
+            0.0,
+            240,
+        ),
         (1, 0, 4.0, 0.0, 0.0, 241),
     ]);
     assert_eq!(stored_curve_payload(&rt, "Life"), written);
@@ -1669,7 +1792,7 @@ fn float_curve_writeback_round_trips_save_reload_and_serialization_service() {
     assert_eq!(crate::tests::finish(&rt, 0), ["setup true 2 3 true 0 1"]);
     let saved = writeback_payload(&[
         (0, 1, 1.0, 2.0, 0.0, 0),
-        (1, 0, 4.0, 0.0, 0.0, 2400),
+        (1, 0, 4.0, 5.0, 0.0, 2400),
         (2, 0, 9.0, 0.0, 0.0, 4800),
     ]);
     let fresh = writeback_payload(&[(2, 3, 7.0, -1.5, 4.5, 1200)]);
@@ -1798,7 +1921,7 @@ fn float_curve_scripted_keys_clone_isolation() {
         stored_curve_payload(&rt, "Origin"),
         writeback_payload(&[
             (2, 3, -2.0, 1.5, -0.5, 600),
-            (1, 0, 4.0, 0.0, 0.0, 2400),
+            (1, 0, 4.0, 4.0, 0.0, 2400),
             (1, 0, 8.0, 0.0, 0.0, 4800),
         ])
     );
@@ -1922,4 +2045,28 @@ fn float_curve_write_writeback_fixture() {
     }
     expected.extend(rows.unwrap());
     std::fs::write(dir.join("expected.txt"), expected.join("\n") + "\n").unwrap();
+}
+
+#[test]
+fn float_curve_nonfinite_key_times_survive_a_clone() {
+    expect(
+        r#"
+        local curve = Instance.new("FloatCurve")
+        curve:SetKeys({
+            FloatCurveKey.new(0, 0, Enum.KeyInterpolationMode.Linear),
+            FloatCurveKey.new(2, 4, Enum.KeyInterpolationMode.Linear),
+            FloatCurveKey.new(0 / 0, 9),
+        })
+        curve:InsertKey(FloatCurveKey.new(math.huge, 7))
+        local function times(c)
+            local out = {}
+            for i, key in c:GetKeys() do out[i] = tostring(key.Time) end
+            return table.concat(out, " ")
+        end
+        print(times(curve))
+        print(times(curve:Clone()) == times(curve))
+        "#,
+        0,
+        &["0 2 0 894784.875", "true"],
+    );
 }

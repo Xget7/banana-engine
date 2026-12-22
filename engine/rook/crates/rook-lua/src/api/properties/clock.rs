@@ -3,8 +3,7 @@
 //! Both read it back through [`rook_types::Clock`], which holds the rules
 //! for each way of setting it. docs/behavior/lighting/clock.md.
 
-use rook_dom::{Dom, DomError, InstanceId};
-use rook_reflection::PropertyId;
+use rook_dom::{DomError, InstanceId};
 use rook_types::{Clock, Value};
 
 use crate::runtime::world::World;
@@ -46,13 +45,4 @@ pub(super) fn rejected(name: &str, value: &Value) -> Option<String> {
         ("TimeOfDay", Value::String(s)) => s.parse::<Clock>().err().map(|e| e.to_string()),
         _ => None,
     }
-}
-
-/// The view that reports a change of `property` of `id` too: `ClockTime`
-/// with Lighting's `TimeOfDay`. Setting either, or
-/// `SetMinutesAfterMidnight`, fires both (Confirmed).
-pub(crate) fn changes_with(dom: &Dom, id: InstanceId, property: PropertyId) -> Option<PropertyId> {
-    (dom.database().property(property).name == "TimeOfDay" && dom.is_a(id, "Lighting"))
-        .then(|| dom.property_id(id, "ClockTime"))
-        .flatten()
 }

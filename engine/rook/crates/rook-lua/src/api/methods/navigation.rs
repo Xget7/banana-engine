@@ -1,12 +1,14 @@
-//! PathfindingService and Path. Approximation: bounded horizontal A* over
-//! part boxes, with Walk and bounded step or jump traversals. No terrain,
-//! climbing, links or modifiers. Material costs apply to supporting parts.
-
 mod geometry;
+mod islands;
 mod jump;
+mod links;
+mod mesh;
+mod modifiers;
 mod search;
 
 use std::collections::BTreeMap;
+use std::ops::Range;
+use std::sync::Arc;
 
 use glam::Vec3;
 use mlua::{IntoLuaMulti, Lua, Value as LuaValue};
@@ -14,17 +16,20 @@ use rook_dom::{Change, Dom, InstanceId};
 use rook_physics::Physics;
 use rook_reflection::{PropertyId, database};
 use rook_types::{Value, Vector3};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use self::geometry::{Geometry, STEP, Support};
+use self::geometry::{
+    Geometry, NavSnapshot, NavigationRegion, STEP, Support, WorldChange, query_region,
+};
+use self::modifiers::Modifier;
 use super::RawMethod;
 use crate::api::instance::push_instance;
 use crate::runtime::ctx::args::{Args, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::scheduler::Queue;
-use crate::runtime::signal::SignalKey;
+use crate::runtime::signal::{SignalKey, Signals};
 use crate::runtime::threads::{drain_deferred, fire};
-use crate::runtime::world::{Job, WaitKind};
+use crate::runtime::world::{Handler, Job, WaitKind, World};
 use crate::types::LPathWaypoint;
 
 #[cfg(test)]
@@ -32,20 +37,38 @@ mod contact_tests;
 
 const SUCCESS: u32 = 0;
 const NO_PATH: u32 = 5;
-pub(super) const WALK: u32 = 0;
+const JUMP: &str = "Jump";
 
-fn jump_action() -> u32 {
-    static VALUE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
-        let action = database()
-            .enum_by_name("PathWaypointAction")
-            .expect("PathWaypointAction")
-            .id;
-        database().enum_info(action).item_value("Jump").unwrap_or(1)
-    });
-    *VALUE
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Action {
+    Walk,
+    Jump,
+    Custom(usize),
 }
 
-#[derive(Debug)]
+impl Action {
+    fn value(self) -> u32 {
+        static VALUES: std::sync::LazyLock<[u32; 3]> = std::sync::LazyLock::new(|| {
+            let action = database()
+                .enum_by_name("PathWaypointAction")
+                .expect("PathWaypointAction")
+                .id;
+            ["Walk", JUMP, "Custom"].map(|name| {
+                database()
+                    .enum_info(action)
+                    .item_value(name)
+                    .expect("PathWaypointAction item")
+            })
+        });
+        VALUES[match self {
+            Self::Walk => 0,
+            Self::Jump => 1,
+            Self::Custom(_) => 2,
+        }]
+    }
+}
+
+#[derive(Clone, Debug)]
 struct Agent {
     radius: f32,
     radius_explicit: bool,
@@ -68,15 +91,23 @@ impl Default for Agent {
     }
 }
 
+impl Agent {
+    fn rate(&self, area: &str) -> f32 {
+        self.costs.get(area).copied().unwrap_or(1.0)
+    }
+}
+
 #[derive(Debug)]
 struct PathState {
     agent: Agent,
     points: Vec<Vec3>,
     supports: Vec<Option<Support>>,
-    actions: Vec<u32>,
+    actions: Vec<Action>,
+    labels: Vec<Option<Arc<str>>>,
     blocked: Vec<bool>,
     revision: u64,
     tracked: bool,
+    retained: bool,
 }
 
 struct Transition {
@@ -119,6 +150,21 @@ impl PathState {
         Some(Bounds::around(&self.points, first, first))
     }
 
+    fn walked_runs(&self) -> Vec<Range<usize>> {
+        let mut starts = vec![0];
+        starts.extend(
+            (1..self.points.len())
+                .filter(|&i| matches!(self.actions.get(i), Some(Action::Custom(_)))),
+        );
+        let ends = starts[1..].iter().copied().chain([self.points.len()]);
+        starts
+            .iter()
+            .copied()
+            .zip(ends)
+            .map(|(a, b)| a..b)
+            .collect()
+    }
+
     // Inference: an obstruction between two waypoints belongs to the
     // destination of that segment. Publish transitions in waypoint order.
     fn refresh(
@@ -126,6 +172,7 @@ impl PathState {
         id: InstanceId,
         dom: &mut Dom,
         physics: &mut Physics,
+        openings: &[Modifier],
         events: &mut Vec<Transition>,
     ) {
         if self.points.is_empty() {
@@ -139,33 +186,35 @@ impl PathState {
             waypoint_spacing: self.agent.waypoint_spacing,
             costs: BTreeMap::new(),
         };
-        let world = Geometry::read(dom, physics, &self.points, &occluder, STEP);
-        for (i, &p) in self.points.iter().enumerate() {
-            let blocked = !world.clear(self.points[i.saturating_sub(1)], p);
-            if blocked != self.blocked[i] {
-                self.blocked[i] = blocked;
-                events.push(Transition {
-                    path: id,
-                    revision: self.revision,
-                    name: if blocked { "Blocked" } else { "Unblocked" },
-                    index: i + 1,
-                });
+        for run in self.walked_runs() {
+            let first = run.start;
+            let world = Geometry::read(
+                dom,
+                physics,
+                &self.points[run.clone()],
+                &occluder,
+                STEP,
+                openings,
+            )
+            .with_occlusion_coverage(self.agent.radius);
+            for i in run {
+                let from = self.points[i.saturating_sub(1).max(first)];
+                let blocked = !world.clear(from, self.points[i]);
+                if blocked != self.blocked[i] {
+                    self.blocked[i] = blocked;
+                    events.push(Transition {
+                        path: id,
+                        revision: self.revision,
+                        name: if blocked { "Blocked" } else { "Unblocked" },
+                        index: i + 1,
+                    });
+                }
             }
         }
     }
 
-    fn refresh_contact(
-        &mut self,
-        id: InstanceId,
-        dom: &mut Dom,
-        physics: &mut Physics,
-        events: &mut Vec<Transition>,
-    ) {
-        if self.points.is_empty() {
-            return;
-        }
-        if self.tracked {
-            self.refresh(id, dom, physics, events);
+    fn refresh_contact(&mut self, dom: &mut Dom, physics: &mut Physics, openings: &[Modifier]) {
+        if self.points.is_empty() || self.retained {
             return;
         }
         let occluder = Agent {
@@ -173,23 +222,110 @@ impl PathState {
             height: self.agent.height,
             ..Agent::default()
         };
-        let world = Geometry::read(dom, physics, &self.points, &occluder, STEP);
-        for (i, &point) in self.points.iter().enumerate() {
-            self.blocked[i] = world.initial_contact(self.points[i.saturating_sub(1)], point);
+        for run in self.walked_runs() {
+            let first = run.start;
+            let world = Geometry::read(
+                dom,
+                physics,
+                &self.points[run.clone()],
+                &occluder,
+                STEP,
+                openings,
+            )
+            .with_occlusion_coverage(self.agent.radius);
+            for i in run {
+                let from = self.points[i.saturating_sub(1).max(first)];
+                self.blocked[i] = world.initial_contact(from, self.points[i]);
+            }
         }
         self.tracked = self.blocked.contains(&true);
+    }
+}
+
+const REFRESH_THRESHOLD: f32 = 0.2;
+const CONTACT_DELAY: f64 = 0.25;
+
+#[derive(Debug)]
+struct CachedWorld {
+    region: NavigationRegion,
+    snapshot: NavSnapshot,
+}
+
+#[derive(Debug, Default)]
+struct WorldCache {
+    cached: Option<CachedWorld>,
+}
+
+impl WorldCache {
+    fn snapshot(
+        &mut self,
+        dom: &Dom,
+        moved: &FxHashSet<InstanceId>,
+        start: Vec3,
+        finish: Vec3,
+        agent: &Agent,
+    ) -> &NavSnapshot {
+        let links = links::capture(dom);
+        let region = query_region(dom, start, finish, agent, &links);
+        let mut current = NavSnapshot::capture_region(dom, region, moved, links);
+        match self.cached.take() {
+            None => {
+                self.cached = Some(CachedWorld {
+                    region,
+                    snapshot: current,
+                });
+            }
+            Some(cached) => {
+                let Some(overlap) = cached.region.intersection(region) else {
+                    self.cached = Some(CachedWorld {
+                        region,
+                        snapshot: current,
+                    });
+                    return self
+                        .cached
+                        .as_ref()
+                        .map(|cached| &cached.snapshot)
+                        .expect("navigation snapshot");
+                };
+                let rebuild = match current.since_region(&cached.snapshot, overlap) {
+                    WorldChange::Structural | WorldChange::FirstMove => true,
+                    WorldChange::Translation(distance) => distance >= REFRESH_THRESHOLD,
+                };
+                if rebuild {
+                    current.settle(&cached.snapshot, REFRESH_THRESHOLD);
+                    self.cached = Some(CachedWorld {
+                        region,
+                        snapshot: current,
+                    });
+                } else {
+                    let snapshot =
+                        NavSnapshot::merge_region(&cached.snapshot, &current, region, overlap);
+                    self.cached = Some(CachedWorld { region, snapshot });
+                }
+            }
+        }
+        self.cached
+            .as_ref()
+            .map(|cached| &cached.snapshot)
+            .expect("navigation snapshot")
     }
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Navigation {
     paths: FxHashMap<InstanceId, PathState>,
+    used: bool,
     checked: u64,
     dirty: bool,
+    contact_at: Option<f64>,
+    world: WorldCache,
+    moved: FxHashSet<InstanceId>,
+    tallest: f32,
 }
 
 impl Navigation {
     fn insert(&mut self, path: InstanceId, agent: Agent) {
+        self.used = true;
         self.paths.insert(
             path,
             PathState {
@@ -197,9 +333,11 @@ impl Navigation {
                 points: Vec::new(),
                 supports: Vec::new(),
                 actions: Vec::new(),
+                labels: Vec::new(),
                 blocked: Vec::new(),
                 revision: 0,
                 tracked: false,
+                retained: false,
             },
         );
     }
@@ -209,13 +347,27 @@ impl Navigation {
     }
 
     pub(crate) fn forget(&mut self, path: InstanceId) {
+        self.moved.remove(&path);
         self.paths.remove(&path);
     }
 
     // Also called at trim so changes after the last task step survive it.
     pub(crate) fn note_changes(&mut self, dom: &Dom) {
         let end = dom.journal().end();
-        if !self.paths.is_empty() && !self.dirty && self.checked < end {
+        for change in dom.journal().since(self.checked) {
+            match change {
+                Change::Property { id, property } if *property == cframe_prop() => {
+                    self.moved.insert(*id);
+                }
+                Change::Reparented { subtree, .. } => {
+                    for id in subtree {
+                        self.moved.remove(id);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.used && !self.dirty && self.checked < end {
             self.dirty = dom
                 .journal()
                 .since(self.checked)
@@ -226,12 +378,13 @@ impl Navigation {
                             "CFrame" | "Size" | "size" | "Shape" | "shape" | "CanCollide"
                             | "Material" | "CollisionGroup" => dom.is_a(*id, "BasePart"),
                             "CollisionGroupData" => true,
+                            "PassThrough" => dom.is_a(*id, "PathfindingModifier"),
                             _ => false,
                         }
                     }
-                    Change::Reparented { subtree, .. } => {
-                        subtree.iter().any(|&id| dom.is_a(id, "BasePart"))
-                    }
+                    Change::Reparented { subtree, .. } => subtree
+                        .iter()
+                        .any(|&id| dom.is_a(id, "BasePart") || dom.is_a(id, "PathfindingModifier")),
                     _ => false,
                 });
         }
@@ -245,23 +398,47 @@ pub(crate) fn step(lua: &Lua) {
     let mut events = Vec::new();
     with_world(lua, |w| {
         w.navigation.note_changes(&w.dom);
-        if !std::mem::take(&mut w.navigation.dirty) {
-            return;
-        }
-        for (&id, state) in &mut w.navigation.paths {
-            if !w.dom.is_destroyed(id)
-                && (w.signals.has_connections(&SignalKey::event(id, "Blocked"))
-                    || w.signals
-                        .has_connections(&SignalKey::event(id, "Unblocked")))
-            {
-                state.refresh_contact(id, &mut w.dom, &mut w.physics, &mut events);
+        let now = w.scheduler.now();
+        let changed = std::mem::take(&mut w.navigation.dirty);
+        if changed {
+            let openings = modifiers::openings(&w.dom);
+            for (&id, state) in &mut w.navigation.paths {
+                if state.tracked
+                    && !state.retained
+                    && !w.dom.is_destroyed(id)
+                    && observed(&w.signals, id)
+                {
+                    state.refresh(id, &mut w.dom, &mut w.physics, &openings, &mut events);
+                }
             }
+            w.navigation.contact_at.get_or_insert(now + CONTACT_DELAY);
+        }
+        if w.navigation.contact_at.is_some_and(|at| now >= at) {
+            settle_contacts(w);
         }
     });
     if !events.is_empty() {
         events.sort_unstable_by_key(|event| (event.path, event.index));
         fire_transitions(lua, events);
         drain_deferred(lua);
+    }
+}
+
+fn observed(signals: &Signals<Handler>, path: InstanceId) -> bool {
+    ["Blocked", "Unblocked"]
+        .into_iter()
+        .any(|event| signals.has_connections(&SignalKey::event(path, event)))
+}
+
+fn settle_contacts(w: &mut World) {
+    if w.navigation.contact_at.take().is_none() {
+        return;
+    }
+    let openings = modifiers::openings(&w.dom);
+    for (&id, state) in &mut w.navigation.paths {
+        if !state.tracked && !w.dom.is_destroyed(id) && observed(&w.signals, id) {
+            state.refresh_contact(&mut w.dom, &mut w.physics, &openings);
+        }
     }
 }
 
@@ -282,6 +459,20 @@ fn fire_transitions(lua: &Lua, events: Vec<Transition>) {
             );
         }
     }
+}
+
+fn cframe_prop() -> PropertyId {
+    static PROP: std::sync::LazyLock<PropertyId> = std::sync::LazyLock::new(|| {
+        let part = database()
+            .class_by_name("BasePart")
+            .expect("BasePart class")
+            .id;
+        database()
+            .find_canonical_property(part, "CFrame")
+            .expect("BasePart.CFrame")
+            .id
+    });
+    *PROP
 }
 
 /// The `Path.Status` property.
@@ -323,6 +514,8 @@ fn new_path(lua: &Lua, agent: Agent) -> ApiResult<InstanceId> {
         let id = w.dom.create_by_name("Path")?;
         w.dom
             .set_property(id, status_prop(), Value::Enum(NO_PATH))?;
+        modifiers::track(&mut w.dom);
+        links::track(&mut w.dom);
         w.navigation.insert(id, agent);
         Ok(id)
     })
@@ -385,11 +578,39 @@ fn vector3_arg(a: &Args, i: usize) -> ApiResult<Vec3> {
 fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<()> {
     let mut events = Vec::new();
     super::mutate(lua, |w| {
+        settle_contacts(w);
+        w.navigation.note_changes(&w.dom);
         let mut region = None;
-        if let Some(state) = w.navigation.paths.get_mut(&id) {
+        let mut succeeded = false;
+        let Navigation {
+            paths,
+            world,
+            moved,
+            tallest,
+            ..
+        } = &mut w.navigation;
+        let snapshot = {
+            let Some(state) = paths.get(&id) else {
+                return Ok(());
+            };
+            world.snapshot(&w.dom, moved, start, finish, &state.agent)
+        };
+        if let Some(state) = paths.get_mut(&id) {
             state.revision += 1;
-            match search::find_path(&mut w.dom, &mut w.physics, start, finish, &state.agent) {
+            state.retained = false;
+            *tallest = tallest.max(state.agent.height);
+            match search::find_path_snapshot(snapshot, start, finish, &state.agent, *tallest) {
                 Some(route) => {
+                    state.labels = route
+                        .points
+                        .iter()
+                        .zip(&route.actions)
+                        .map(|(&point, action)| match action {
+                            Action::Custom(link) => Some(snapshot.links()[*link].label().clone()),
+                            Action::Jump => Some(JUMP.into()),
+                            Action::Walk => snapshot.label_at(point).cloned(),
+                        })
+                        .collect();
                     state.points = route.points;
                     state.supports = route.supports;
                     state.actions = route.actions;
@@ -398,34 +619,39 @@ fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<()
                     state.points = Vec::new();
                     state.supports = Vec::new();
                     state.actions = Vec::new();
+                    state.labels = Vec::new();
                 }
             }
             state.blocked = vec![false; state.points.len()];
             region = Some(Bounds::around(&state.points, start, finish));
-            let status = if state.points.is_empty() {
-                NO_PATH
-            } else {
-                SUCCESS
-            };
+            succeeded = !state.points.is_empty();
+            let status = if succeeded { SUCCESS } else { NO_PATH };
             w.dom.set_property(id, status_prop(), Value::Enum(status))?;
         }
         let Some(region) = region else {
             return Ok(());
         };
-        for (&other, state) in &mut w.navigation.paths {
-            if other == id || w.dom.is_destroyed(other) {
+        let openings = modifiers::openings(&w.dom);
+        for (&other, state) in paths.iter_mut() {
+            if other == id || w.dom.is_destroyed(other) || (state.retained && !succeeded) {
                 continue;
             }
             if state.bounds().is_some_and(|area| region.overlaps(area)) {
-                if w.signals
-                    .has_connections(&SignalKey::event(other, "Blocked"))
-                    || w.signals
-                        .has_connections(&SignalKey::event(other, "Unblocked"))
-                {
-                    state.refresh(other, &mut w.dom, &mut w.physics, &mut events);
+                let was_blocked = state.blocked.contains(&true);
+                if succeeded {
+                    state.retained = false;
+                    if observed(&w.signals, other) {
+                        state.refresh(other, &mut w.dom, &mut w.physics, &openings, &mut events);
+                    } else {
+                        let mut ignored = Vec::new();
+                        state.refresh(other, &mut w.dom, &mut w.physics, &openings, &mut ignored);
+                    }
                 } else {
                     let mut ignored = Vec::new();
-                    state.refresh(other, &mut w.dom, &mut w.physics, &mut ignored);
+                    state.refresh(other, &mut w.dom, &mut w.physics, &openings, &mut ignored);
+                    if !was_blocked && state.blocked.contains(&true) {
+                        state.retained = true;
+                    }
                 }
                 state.tracked |= state.blocked.contains(&true);
             }
@@ -440,7 +666,7 @@ fn compute(lua: &Lua, id: InstanceId, start: Vec3, finish: Vec3) -> ApiResult<()
     Ok(())
 }
 
-fn waypoint_data(lua: &Lua, id: InstanceId) -> Vec<(Vec3, Option<Support>, u32)> {
+fn waypoint_data(lua: &Lua, id: InstanceId) -> Vec<LPathWaypoint> {
     with_world(lua, |w| {
         w.navigation
             .paths
@@ -449,12 +675,15 @@ fn waypoint_data(lua: &Lua, id: InstanceId) -> Vec<(Vec3, Option<Support>, u32)>
                 s.points
                     .iter()
                     .enumerate()
-                    .map(|(i, &p)| {
-                        (
-                            p,
-                            s.supports.get(i).copied().flatten(),
-                            s.actions.get(i).copied().unwrap_or(WALK),
-                        )
+                    .map(|(i, &point)| {
+                        let (position, material) =
+                            displayed(point, s.supports.get(i).copied().flatten());
+                        LPathWaypoint {
+                            position: Vector3(position),
+                            action: s.actions.get(i).copied().unwrap_or(Action::Walk).value(),
+                            label: (s.labels.get(i).cloned().flatten())
+                                .map_or(material, |label| label.to_string()),
+                        }
                     })
                     .collect()
             })
@@ -473,30 +702,15 @@ fn displayed(point: Vec3, support: Option<Support>) -> (Vec3, String) {
 }
 
 fn get_waypoints(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let jump = jump_action();
-    let table = lua.create_sequence_from(waypoint_data(lua, this).into_iter().map(
-        |(point, support, action)| {
-            let (position, mut label) = displayed(point, support);
-            if action == jump {
-                label = "Jump".into();
-            }
-            LPathWaypoint {
-                position: Vector3(position),
-                action,
-                label,
-            }
-        },
-    ))?;
+    let table = lua.create_sequence_from(waypoint_data(lua, this))?;
     Outcome::ret(lua, table)
 }
 
 fn get_point_coordinates(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let table = lua.create_sequence_from(waypoint_data(lua, this).into_iter().map(
-        |(point, support, _)| {
-            let (position, _) = displayed(point, support);
-            crate::runtime::ctx::convert::vector3_to_lua(Vector3(position))
-        },
-    ))?;
+    let table = lua.create_sequence_from(
+        (waypoint_data(lua, this).into_iter())
+            .map(|waypoint| crate::runtime::ctx::convert::vector3_to_lua(waypoint.position)),
+    )?;
     Outcome::ret(lua, table)
 }
 
@@ -585,4 +799,239 @@ fn agent_of(a: &Args) -> ApiResult<Agent> {
         }
     }
     Ok(agent)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Runtime;
+    use crate::runtime::scheduler::{Clock, Queue};
+    use rook_dom::Dom;
+
+    const PRELUDE: &str = r#"
+local service = game:GetService("PathfindingService")
+local function box(x, y, z, sx, sy, sz)
+    local part = Instance.new("Part")
+    part.Anchored = true
+    part.Size = Vector3.new(sx, sy, sz)
+    part.Position = Vector3.new(x, y, z)
+    part.Parent = workspace
+    return part
+end
+local function assert_route(points, expected)
+    assert(#points == #expected, "count " .. #points)
+    for i, wp in ipairs(points) do
+        local p = wp.Position
+        local found = string.format("%.4f,%.4f,%.4f", p.X, p.Y, p.Z)
+        assert(found == expected[i], i .. " position " .. found)
+        assert(wp.Action == Enum.PathWaypointAction.Walk, i .. " action")
+    end
+end
+local function listen(p)
+    local events = {}
+    p.Blocked:Connect(function(i) table.insert(events, "B" .. i) end)
+    p.Unblocked:Connect(function(i) table.insert(events, "U" .. i) end)
+    return events
+end
+"#;
+
+    fn step(rt: &Runtime) {
+        let dt = rt.world_mut().scheduler.begin_frame();
+        rt.render_step(dt);
+        rt.restyle();
+        rt.resume_due(Queue::Legacy);
+        rt.step_run_service_animation(dt);
+        rt.step_animations(dt);
+        rt.step_run_service_simulation(dt);
+        let rs = rt.world().dom.find_service("RunService");
+        if let Some(rs) = rs {
+            rt.fire_event(rs, "Heartbeat", dt);
+            rt.drain_deferred();
+        }
+        rt.resume_due(Queue::Task);
+    }
+
+    fn run(script: &str, frames: u32) -> Vec<String> {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.run_source(
+            "Workspace.Script",
+            &format!("{PRELUDE}\n{script}\nprint('done')"),
+            None,
+        )
+        .unwrap();
+        for _ in 0..frames {
+            step(&rt);
+        }
+        rt.take_log()
+            .into_iter()
+            .map(|e| match e.kind {
+                crate::runtime::world::MessageType::Error => format!("ERR {}", e.message),
+                _ => e.message,
+            })
+            .collect()
+    }
+
+    fn scene(script: &str, frames: u32) {
+        let out = run(script, frames);
+        assert_eq!(out, ["done"], "\nscript:\n{script}");
+    }
+
+    fn collect(rt: &Runtime) {
+        for _ in 0..3 {
+            rt.restyle();
+            rt.lua().gc_collect().unwrap();
+            let end = rt.world().dom.journal().end();
+            rt.trim_journal(end);
+        }
+    }
+
+    #[test]
+    fn collecting_every_path_keeps_the_navigation_snapshot() {
+        for collecting in [false, true] {
+            let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+            let run = |body: &str| {
+                rt.run_source("Workspace.Script", &format!("{PRELUDE}\n{body}"), None)
+                    .unwrap();
+                for _ in 0..8 {
+                    step(&rt);
+                }
+            };
+            run(r#"
+                shared.left = box(-153, 1999.75, 160, 20, 1, 60)
+                shared.right = box(-180, 1999.75, 160, 20, 1, 60)
+                shared.status = function(shift)
+                    shared.left.Position = Vector3.new(-153 - shift, 1999.75, 160)
+                    shared.right.Position = Vector3.new(-180 - shift, 1999.75, 160)
+                    local path = service:CreatePath({AgentRadius = 2})
+                    path:ComputeAsync(
+                        Vector3.new(-153 - shift, 2000.5, 160),
+                        Vector3.new(-175 - shift, 2000.5, 160)
+                    )
+                    print(shift, path.Status.Name)
+                    path:Destroy()
+                end
+                shared.status(0)
+                shared.status(0.5)
+                shared.status(0)
+                shared.status(0.03125)
+            "#);
+            if collecting {
+                collect(&rt);
+                assert_eq!(rt.world().navigation.ids().count(), 0);
+            }
+            run("shared.status(0.03125)");
+            let log: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
+            assert_eq!(
+                log,
+                [
+                    "0 NoPath",
+                    "0.5 Success",
+                    "0 NoPath",
+                    "0.03125 NoPath",
+                    "0.03125 NoPath"
+                ],
+                "collecting {collecting}"
+            );
+        }
+    }
+
+    #[test]
+    fn collecting_every_path_keeps_part_changes_noted() {
+        for collecting in [false, true] {
+            let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+            let run = |body: &str| {
+                rt.run_source("Workspace.Script", &format!("{PRELUDE}\n{body}"), None)
+                    .unwrap();
+            };
+            run("service:CreatePath():Destroy()");
+            step(&rt);
+            if collecting {
+                collect(&rt);
+                assert_eq!(rt.world().navigation.ids().count(), 0);
+            }
+            run("box(0, 0, 0, 4, 1, 4)");
+            step(&rt);
+            assert!(
+                rt.world().navigation.contact_at.is_some(),
+                "collecting {collecting}"
+            );
+        }
+    }
+
+    #[test]
+    fn failed_overlapping_search_retains_obstruction_without_events() {
+        scene(
+            r#"
+        box(0, 100, 0, 50, 1, 16)
+        local a, b = Vector3.new(-15, 100.5, 0), Vector3.new(15, 100.5, 0)
+        local direct = service:CreatePath({AgentRadius = 1, AgentCanJump = false, WaypointSpacing = math.huge})
+        direct:ComputeAsync(a, b)
+        assert(direct.Status == Enum.PathStatus.Success, tostring(direct.Status))
+        assert(#direct:GetWaypoints() == 2, tostring(#direct:GetWaypoints()))
+        local events = listen(direct)
+        local wall = box(0, 104.5, 0, 0.5, 8, 16)
+        task.wait(0.1)
+        assert(#events == 0 and direct:CheckOcclusionAsync(1) == -1)
+        local refresh = service:CreatePath({AgentRadius = 1, AgentCanJump = false, WaypointSpacing = math.huge})
+        refresh:ComputeAsync(a, b)
+        assert(refresh.Status == Enum.PathStatus.NoPath and #refresh:GetWaypoints() == 0)
+        local function retained()
+            task.wait(0.1)
+            assert(#events == 0, table.concat(events, ","))
+            assert(direct:CheckOcclusionAsync(1) == 2)
+        end
+        retained()
+        wall.Position += Vector3.new(0, 12, 0)
+        retained()
+        wall.Position -= Vector3.new(0, 12, 0)
+        retained()
+        wall.Name = "Same obstruction"
+        retained()
+        wall:Destroy()
+        retained()
+        refresh:ComputeAsync(a, b)
+        assert(refresh.Status == Enum.PathStatus.Success, tostring(refresh.Status))
+        assert(#refresh:GetWaypoints() == 2, tostring(#refresh:GetWaypoints()))
+        task.wait(0.1)
+        assert(direct:CheckOcclusionAsync(1) == -1)
+        assert(#events == 1 and events[1] == "U2", table.concat(events, ","))
+        direct:ComputeAsync(a, b)
+        assert(direct.Status == Enum.PathStatus.Success, tostring(direct.Status))
+        task.wait(0.1)
+        assert(direct:CheckOcclusionAsync(1) == -1)
+        assert(#events == 1 and events[1] == "U2", table.concat(events, ","))
+    "#,
+            220,
+        );
+    }
+
+    #[test]
+    fn overlapping_search_past_the_floor_ends_at_its_edge() {
+        scene(
+            r#"
+        box(0, 40, 20, 80, 1, 80)
+        local a, b = Vector3.new(-15, 40.5, 20), Vector3.new(15, 40.5, 20)
+        local p = service:CreatePath({AgentRadius = 1, WaypointSpacing = 4})
+        p:ComputeAsync(a, b)
+        assert(p.Status == Enum.PathStatus.Success)
+        assert_route(p:GetWaypoints(), {
+            "-15.0000,41.0000,20.0000", "-11.0000,41.0000,20.0000", "-7.0000,41.0000,20.0000",
+            "-3.0000,41.0000,20.0000", "1.0000,41.0000,20.0000", "5.0000,41.0000,20.0000",
+            "9.0000,41.0000,20.0000", "13.0000,41.0000,20.0000", "15.0000,41.0000,20.0000",
+        })
+        box(0, 44, 20, 2, 8, 26)
+        task.wait(0.25)
+        local q = service:CreatePath({AgentRadius = 1, WaypointSpacing = 4})
+        q:ComputeAsync(a, Vector3.new(15, 40.5, 70))
+        assert(q.Status == Enum.PathStatus.Success)
+        assert_route(q:GetWaypoints(), {
+            "-15.0000,41.0000,20.0000", "-12.6000,41.0000,23.2000", "-10.2000,41.0000,26.4000",
+            "-7.8000,41.0000,29.6000", "-5.4000,41.0000,32.8000", "-3.0000,41.0000,36.0000",
+            "-0.6000,41.0000,39.2000", "1.8000,41.0000,42.4000", "4.2000,41.0000,45.6000",
+            "6.6000,41.0000,48.8000", "9.0000,41.0000,52.0000", "11.4000,41.0000,55.2000",
+            "13.8000,41.0000,58.4000", "15.0000,41.0000,60.0000",
+        })
+    "#,
+            160,
+        );
+    }
 }

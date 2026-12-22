@@ -159,6 +159,159 @@ fn apply_mesh_copies_content_geometry_and_fidelity() {
     );
 }
 
+const SHAPES: &str = r#"
+    local assets = game:GetService("AssetService")
+    local function prism(outline, fan)
+        local mesh = assets:CreateEditableMesh()
+        local front, back = {}, {}
+        for i, p in outline do
+            front[i] = mesh:AddVertex(Vector3.new(p.X, p.Y, 2))
+            back[i] = mesh:AddVertex(Vector3.new(p.X, p.Y, 0))
+        end
+        for _, t in fan do
+            mesh:AddTriangle(front[t[1]], front[t[2]], front[t[3]])
+            mesh:AddTriangle(back[t[1]], back[t[3]], back[t[2]])
+        end
+        for i = 1, #outline do
+            local j = i % #outline + 1
+            mesh:AddTriangle(back[i], back[j], front[j])
+            mesh:AddTriangle(back[i], front[j], front[i])
+        end
+        return mesh
+    end
+    local function wedge()
+        return prism({Vector2.new(0, 0), Vector2.new(4, 0), Vector2.new(0, 6)}, {{1, 2, 3}})
+    end
+    local function corner()
+        return prism({Vector2.new(0, 0), Vector2.new(6, 0), Vector2.new(6, 1),
+            Vector2.new(1, 1), Vector2.new(1, 6), Vector2.new(0, 6)},
+            {{1, 2, 3}, {1, 3, 4}, {1, 4, 5}, {1, 5, 6}})
+    end
+    local function place(part, x)
+        part.Anchored = true
+        part.CFrame = CFrame.new(x, 0, 0)
+        part.Parent = workspace
+    end
+    local function top(x, z)
+        local hit = workspace:Raycast(Vector3.new(x, 50, z), Vector3.new(0, -100, 0))
+        return hit and math.round(hit.Position.Y * 100) / 100
+    end
+"#;
+
+fn run_shapes(source: &str) -> Vec<String> {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source("Workspace.Script", &format!("{SHAPES}{source}"), None)
+        .unwrap();
+    lines(&rt)
+}
+
+#[test]
+fn a_mesh_part_made_from_a_mesh_takes_its_size_and_hull() {
+    assert_eq!(
+        run_shapes(
+            r#"
+            local mesh = wedge()
+            local content = Content.fromObject(mesh)
+            for i, name in {"Default", "Hull", "PreciseConvexDecomposition", "Box"} do
+                local part = assets:CreateMeshPartAsync(content,
+                    {CollisionFidelity = Enum.CollisionFidelity[name]})
+                part.CustomPhysicalProperties = PhysicalProperties.new(1, 0.3, 0.5)
+                place(part, i * 100)
+                print(name, part.Size, part.MeshSize, part.CollisionFidelity.Name,
+                    top(i * 100 + 2, 1), top(i * 100 + 0.2, 1), top(i * 100 - 1, 1),
+                    math.round(part:GetMass() * 100) / 100)
+            end
+            local _, opaque = assets:CreateDataModelContentAsync(content)
+            local copy = assets:CreateMeshPartAsync(opaque)
+            place(copy, 600)
+            print("opaque", copy.Size, copy.MeshSize, copy.CollisionFidelity.Name, top(602, 1))
+            local inserted = game:GetService("InsertService"):CreateMeshPartAsync(content,
+                Enum.CollisionFidelity.Hull, Enum.RenderFidelity.Automatic)
+            place(inserted, 700)
+            print("insert", inserted.Size, inserted.MeshSize, top(702, 1))
+            "#
+        ),
+        [
+            "Default 4, 6, 2 4, 6, 2 Default 3 5.7 nil 24",
+            "Hull 4, 6, 2 4, 6, 2 Hull 3 5.7 nil 24",
+            "PreciseConvexDecomposition 4, 6, 2 4, 6, 2 PreciseConvexDecomposition 3 5.7 nil 24",
+            "Box 4, 6, 2 4, 6, 2 Box 6 6 nil 48",
+            "opaque 4, 6, 2 4, 6, 2 Default 3",
+            "insert 4, 6, 2 4, 6, 2 3",
+        ]
+    );
+}
+
+#[test]
+fn only_the_whole_hull_fills_a_concave_mesh() {
+    assert_eq!(
+        run_shapes(
+            r#"
+            local content = Content.fromObject(corner())
+            for i, name in {"Hull", "Default", "PreciseConvexDecomposition"} do
+                local part = assets:CreateMeshPartAsync(content,
+                    {CollisionFidelity = Enum.CollisionFidelity[name]})
+                place(part, i * 100)
+                print(name, top(i * 100 + 3, 1) > 3, math.abs(top(i * 100 + 5, 1) - 1) < 0.2)
+            end
+            "#
+        ),
+        [
+            "Hull true false",
+            "Default false true",
+            "PreciseConvexDecomposition false true",
+        ]
+    );
+}
+
+#[test]
+fn collision_follows_a_mesh_edit_only_after_apply_mesh() {
+    assert_eq!(
+        run_shapes(
+            r#"
+            local mesh = wedge()
+            local content = Content.fromObject(mesh)
+            local part = assets:CreateMeshPartAsync(content)
+            place(part, 0)
+            part.Size = Vector3.new(8, 12, 4)
+            print("scaled", part.MeshSize, top(4, 1))
+            for _, id in mesh:GetVertices() do
+                mesh:SetPosition(id, mesh:GetPosition(id) * Vector3.new(1, 2, 1))
+            end
+            print("edited", part.MeshSize, top(4, 1))
+            local rebuilt = assets:CreateMeshPartAsync(content)
+            print("rebuilt", rebuilt.Size, rebuilt.MeshSize)
+            part:ApplyMesh(rebuilt)
+            print("applied", part.Size, part.MeshSize, part.MeshContent.Object == mesh, top(4, 1))
+            part.Size = part.MeshSize
+            print("native", top(2, 1))
+            "#
+        ),
+        [
+            "scaled 4, 6, 2 6",
+            "edited 4, 6, 2 6",
+            "rebuilt 4, 12, 2 4, 12, 2",
+            "applied 8, 12, 4 4, 12, 2 true 6",
+            "native 6",
+        ]
+    );
+}
+
+#[test]
+fn a_mesh_without_faces_leaves_a_new_mesh_part() {
+    assert_eq!(
+        run_shapes(
+            r#"
+            local empty = assets:CreateMeshPartAsync(Content.fromObject(assets:CreateEditableMesh()))
+            print("empty", empty.Size == Instance.new("MeshPart").Size, empty.MeshSize)
+            local uri = assets:CreateMeshPartAsync(Content.fromAssetId(1))
+            print("uri", uri.Size == empty.Size, uri.MeshSize)
+            "#
+        ),
+        ["empty true 0, 0, 0", "uri true 0, 0, 0"]
+    );
+}
+
 #[test]
 fn apply_mesh_works_on_a_client() {
     let rt = apply_mesh_runtime();

@@ -152,14 +152,10 @@ pub(crate) fn changed_name(w: &World, id: InstanceId, stored: &'static str) -> &
         .map_or(stored, |(_, view, _)| *view)
 }
 
-/// Reference properties that take one class only, with that class. Rook
-/// checks just these: the database doesn't say which class the others
-/// take.
-pub(super) const REF_CLASSES: &[(&str, &str, &str)] = &[("Sound", "SoundGroup", "SoundGroup")];
-
-/// Studio's error for an instance of the wrong class given to one of
-/// [`REF_CLASSES`] (observed for `Sound.SoundGroup`: "Expected SoundGroup
-/// got Part for Sound.SoundGroup.").
+/// Studio's error for an instance of the wrong class given to a reference
+/// property, by the class the API dump declares for it (observed for
+/// `Sound.SoundGroup`: "Expected SoundGroup got Part for
+/// Sound.SoundGroup."; Inference for the others).
 pub(crate) fn wrong_ref_class(
     w: &World,
     id: InstanceId,
@@ -169,14 +165,21 @@ pub(crate) fn wrong_ref_class(
     let Value::Ref(Some(r)) = value else {
         return None;
     };
-    let target = InstanceId::from_ref(*r);
-    let &(owner, _, class) = REF_CLASSES
-        .iter()
-        .find(|(owner, p, _)| *p == name && w.dom.is_a(id, owner))?;
-    (!w.dom.is_a(target, class)).then(|| {
+    let target = w.dom.get(InstanceId::from_ref(*r))?;
+    let db = w.dom.database();
+    let property = db.find_canonical_property(w.dom.get(id)?.class, name)?;
+    let owner = db.class(property.owner).name;
+    let class = rook_reflection::members()
+        .classes
+        .get(owner)?
+        .property_classes
+        .get(property.name)?;
+    let expected = db.class_by_name(class)?.id;
+    (target.unknown_class.is_none() && !db.is_a(target.class, expected)).then(|| {
         format!(
-            "Expected {class} got {} for {owner}.{name}.",
-            w.dom.class_name(target)
+            "Expected {class} got {} for {owner}.{}.",
+            db.class(target.class).name,
+            property.name
         )
     })
 }

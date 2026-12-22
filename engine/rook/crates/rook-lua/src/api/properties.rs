@@ -1,12 +1,14 @@
 //! Derived properties: values computed from other properties rather than
 //! stored. `get` and `set` return `None` for properties stored normally.
 
-use rook_dom::{DomError, InstanceId};
+use rook_dom::{Dom, DomError, InstanceId};
 use rook_physics::assembly::Assembly;
 use rook_physics::joints;
-use rook_types::{CFrame, Color3, Value, Vector3};
+use rook_reflection::PropertyId;
+use rook_types::{CFrame, Color3, Region3int16, Value, Vector3, Vector3int16};
 
-use crate::api::methods::characters::spawning;
+use crate::api::methods::animation::node_definition::set_node_type;
+use crate::api::methods::characters::{ik, spawning};
 use crate::types::color::closest_brick_color;
 
 mod animation;
@@ -25,15 +27,18 @@ mod value_curve;
 mod views;
 
 use crate::runtime::world::World;
-pub(crate) use clock::{changes_with, set_clock};
+pub(crate) use clock::set_clock;
 pub(crate) use mouse::copy_icon;
 pub(crate) use part::{cframe, part_cframe, part_ids, set_cframe};
 use part::{orientation, rotation, saved_fidelity, set_cframe_alone};
 use sound::set_sound;
+pub(crate) use text::{text_bounds_font, text_bounds_size};
 use views::{BRICK_COLOR_OF, SAME_AS, is_text_object, view};
 pub(crate) use views::{
     changed_name, content_target, content_value, content_view, stored_property,
 };
+
+const TERRAIN_LIMIT: i16 = 32000;
 
 pub(super) fn set_named(
     w: &mut World,
@@ -157,15 +162,28 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     {
         return Some(v);
     }
+    if dom.is_a(id, "BasePart")
+        && let Some(v) = part::derived(w, id, name)
+    {
+        return Some(v);
+    }
     if let Some(target) = view(w, id, name, SAME_AS) {
         return dom.property_by_name(id, target);
+    }
+    if name == "DistributedGameTime" && dom.is_a(id, "Workspace") {
+        return Some(Value::Float64(w.scheduler.now() + w.game_time_offset));
+    }
+    if name == "MaxExtents" && dom.is_a(id, "Terrain") {
+        let corner = Vector3int16::new(TERRAIN_LIMIT, TERRAIN_LIMIT, TERRAIN_LIMIT);
+        let opposite = Vector3int16::new(-TERRAIN_LIMIT, -TERRAIN_LIMIT, -TERRAIN_LIMIT);
+        return Some(Value::Region3int16(Region3int16::new(opposite, corner)));
     }
     if dom.is_a(id, "Lighting")
         && let Some(v) = clock::get(w, id, name)
     {
         return Some(v);
     }
-    if is_text_object(w, id)
+    if (is_text_object(w, id) || dom.is_a(id, "GetTextBoundsParams"))
         && let Some(v) = text::get(w, id, name)
     {
         return Some(v);
@@ -350,6 +368,29 @@ pub(crate) fn set(
     name: &str,
     value: &Value,
 ) -> Option<Result<(), DomError>> {
+    if name == "StartDistance"
+        && w.dom.is_a(id, "Atmosphere")
+        && let Some(number) = value.as_number()
+    {
+        return Some(set_named(
+            w,
+            id,
+            name,
+            Value::Float32((number as f32).max(0.0)),
+        ));
+    }
+    if let "Temperature" | "TopP" = name
+        && w.dom.is_a(id, "TextGenerator")
+        && let Some(number) = value.as_number()
+    {
+        let lowest = if name == "Temperature" { 0.4 } else { 0.5 };
+        return Some(set_named(
+            w,
+            id,
+            name,
+            Value::Float32((number as f32).clamp(lowest, 1.0)),
+        ));
+    }
     if w.dom.is_a(id, "Path2D")
         && name == "Thickness"
         && let Some(number) = value.as_number()
@@ -360,9 +401,6 @@ pub(crate) fn set(
             name,
             Value::Float32((number as f32).clamp(0.0, 100.0)),
         ));
-    }
-    if let Some(done) = crate::api::methods::input_actions::property_set(w, id, name, value) {
-        return Some(done);
     }
     if w.dom.is_a(id, "Sound") {
         return set_sound(w, id, name, value);
@@ -401,6 +439,13 @@ pub(crate) fn set(
     {
         return Some(done);
     }
+    if name == "DistributedGameTime"
+        && w.dom.is_a(id, "Workspace")
+        && let Some(time) = value.as_number()
+    {
+        w.game_time_offset = time - w.scheduler.now();
+        return Some(set_named(w, id, name, Value::Float64(time)));
+    }
     if w.dom.is_a(id, "Lighting")
         && let Some(done) = clock::set(w, id, name, value)
     {
@@ -416,6 +461,16 @@ pub(crate) fn set(
         ("Part0" | "Part1" | "Enabled", v) if w.dom.class_name(id) == "WeldConstraint" => Some(
             set_named(w, id, name, v.clone()).and_then(|()| joints::capture_weld(&mut w.dom, id)),
         ),
+        ("ChainRoot" | "EndEffector", v) if w.dom.class_name(id) == "IKControl" => {
+            let done = set_named(w, id, name, v.clone());
+            ik::resolve_chain(w, id);
+            Some(done)
+        }
+        ("NodeType", Value::Enum(node_type))
+            if w.dom.class_name(id) == "AnimationNodeDefinition" =>
+        {
+            Some(set_node_type(&mut w.dom, id, *node_type))
+        }
         // Measured: sets all four corners.
         ("CornerRadius", v) if w.dom.class_name(id) == "UICorner" => Some(
             [
@@ -486,6 +541,7 @@ pub(crate) fn set(
             }
             Some(done)
         }
+        ("CameraSubject", Value::Ref(None)) if w.dom.class_name(id) == "Camera" => Some(Ok(())),
         ("CFrame", Value::CFrame(c)) if w.dom.is_a(id, "BasePart") => Some(set_cframe(w, id, *c)),
         ("Throttle" | "ThrottleFloat" | "Steer" | "SteerFloat", v)
             if w.dom.class_name(id) == "VehicleSeat" =>
@@ -516,6 +572,22 @@ pub(crate) fn set(
             let pid = w.dom.property_id(id, "Size")?;
             let size = rook_types::truss_size(v.0);
             Some(w.dom.set_property(id, pid, Value::Vector3(Vector3(size))))
+        }
+        ("FacingDirection", Value::Vector3(v)) if w.dom.class_name(id) == "ControllerManager" => {
+            let unit = Vector3(v.0.normalize_or_zero());
+            Some(set_named(w, id, name, Value::Vector3(unit)))
+        }
+        ("UpDirection", Value::Vector3(v)) if w.dom.class_name(id) == "ControllerManager" => {
+            let Some(unit) = v.0.try_normalize() else {
+                return Some(Ok(()));
+            };
+            Some(set_named(w, id, name, Value::Vector3(Vector3(unit))))
+        }
+        ("LadderSearchHeight" | "LadderSearchOffset", v)
+            if w.dom.class_name(id) == "ControllerPartSensor" =>
+        {
+            let length = v.as_number()? as f32;
+            Some(set_named(w, id, name, Value::Float32(length.max(0.0))))
         }
         // Assembly velocities belong to the whole assembly; the deprecated
         // Velocity and RotVelocity set them too (observed). Files save
@@ -568,10 +640,34 @@ pub(crate) fn set(
         ("Neutral", Value::Bool(b)) if w.dom.is_a(id, "Player") => {
             Some(spawning::set_neutral(&mut w.dom, id, *b))
         }
+        ("C0" | "C1", Value::CFrame(c)) if w.dom.is_a(id, "JointInstance") => {
+            Some(set_named(w, id, name, Value::CFrame(c.joint_rigid())))
+        }
+        ("Transform", Value::CFrame(c)) if w.dom.is_a(id, "Motor6D") => Some(set_named(
+            w,
+            id,
+            name,
+            Value::CFrame(c.through_quaternion()),
+        )),
         ("WorldPivot", Value::CFrame(c)) if w.dom.is_a(id, "Model") => {
             let pid = w.dom.property_id(id, "WorldPivotData")?;
             Some(w.dom.set_property(id, pid, Value::OptionalCFrame(Some(*c))))
         }
         _ => None,
     }
+}
+
+/// The view that reports a change of `property` of `id` too: `ClockTime`
+/// with Lighting's `TimeOfDay` (setting either, or
+/// `SetMinutesAfterMidnight`, fires both, Confirmed), and `Enabled` with a
+/// script's `Disabled` (engine test `scripts_start_among_the_signals`).
+pub(crate) fn changes_with(dom: &Dom, id: InstanceId, property: PropertyId) -> Option<PropertyId> {
+    let (class, view) = match dom.database().property(property).name {
+        "TimeOfDay" => ("Lighting", "ClockTime"),
+        "Disabled" => ("BaseScript", "Enabled"),
+        _ => return None,
+    };
+    (dom.is_a(id, class))
+        .then(|| dom.property_id(id, view))
+        .flatten()
 }

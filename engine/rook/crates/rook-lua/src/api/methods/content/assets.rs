@@ -14,7 +14,7 @@ use rook_dom::InstanceId;
 
 use super::RawMethod;
 use crate::api::instance::push_instance;
-use crate::runtime::ctx::args::{Args, number_of, type_name};
+use crate::runtime::ctx::args::{Args, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 
 /// A Model holding the asset's instances, with no parent and nothing
@@ -127,7 +127,7 @@ fn load_asset(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         LuaValue::Nil => return Err(ScriptError("Argument 1 missing or nil".into())),
         v => number_of(v)
             .map(asset_id)
-            .ok_or_else(|| ScriptError(format!("Unable to cast {} to int64", type_name(v))))?,
+            .ok_or_else(|| a.cast_error(0, "int64"))?,
     };
     if with_world(lua, |w| w.is_client) {
         return Err(ScriptError(

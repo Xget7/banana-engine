@@ -204,7 +204,10 @@ fn parse_options(a: &Args, i: usize) -> ApiResult<Options> {
         LuaValue::Table(t) => {
             let tags = match t.raw_get::<LuaValue>("Tags").map_err(|e| lua_err(&e))? {
                 LuaValue::Nil => Vec::new(),
-                value => tags_of(&value)?,
+                value => tags_of(
+                    &value,
+                    "TestService registration: every entry in 'Tags' must be a string.",
+                )?,
             };
             let timeout = match t
                 .raw_get::<LuaValue>("TimeoutSec")
@@ -223,7 +226,7 @@ fn parse_options(a: &Args, i: usize) -> ApiResult<Options> {
     }
 }
 
-fn tags_of(value: &LuaValue) -> ApiResult<Vec<String>> {
+fn tags_of(value: &LuaValue, not_a_string: &str) -> ApiResult<Vec<String>> {
     let LuaValue::Table(t) = value else {
         return Err(ScriptError("Tags must be an array of strings".to_owned()));
     };
@@ -231,7 +234,7 @@ fn tags_of(value: &LuaValue) -> ApiResult<Vec<String>> {
     let mut tags = Vec::with_capacity(len);
     for value in t.sequence_values::<LuaValue>() {
         let LuaValue::String(s) = value.map_err(|e| lua_err(&e))? else {
-            return Err(ScriptError("Tags must be an array of strings".to_owned()));
+            return Err(ScriptError(not_a_string.to_owned()));
         };
         tags.push(s.to_string_lossy());
     }
@@ -256,9 +259,10 @@ fn timeout_of(value: &LuaValue) -> ApiResult<f64> {
         }
     };
     if !(0.0..=MAX_TIMEOUT).contains(&seconds) {
-        return Err(ScriptError(
-            "TimeoutSec must be a number from 0 to 86400".to_owned(),
-        ));
+        return Err(ScriptError(format!(
+            "TestService registration: 'TimeoutSec' must be from 0 to {MAX_TIMEOUT} seconds (0 \
+             means TestService sets no timeout; the place's script timeout still applies)."
+        )));
     }
     Ok(seconds)
 }
@@ -279,20 +283,39 @@ fn table_has_eq(t: &Table) -> ApiResult<bool> {
     Ok(!eq.is_nil())
 }
 
-fn values_equal(a: &LuaValue, b: &LuaValue) -> ApiResult<bool> {
-    values_equal_inner(a, b, &mut rustc_hash::FxHashSet::default())
+fn operator_equal(lua: &Lua, a: &LuaValue, b: &LuaValue) -> ApiResult<bool> {
+    const KEY: &str = "rook.test_service.equal";
+    let equal = match lua.named_registry_value::<Option<Function>>(KEY)? {
+        Some(equal) => equal,
+        None => {
+            let equal = lua
+                .load("local a, b = ... return a == b")
+                .set_name("=[rook] equal")
+                .into_function()?;
+            lua.set_named_registry_value(KEY, &equal)?;
+            equal
+        }
+    };
+    equal.call((a, b)).map_err(|e| lua_err(&e))
+}
+
+fn values_equal(lua: &Lua, a: &LuaValue, b: &LuaValue) -> ApiResult<bool> {
+    values_equal_inner(lua, a, b, &mut rustc_hash::FxHashSet::default())
 }
 
 fn values_equal_inner(
+    lua: &Lua,
     a: &LuaValue,
     b: &LuaValue,
     seen: &mut rustc_hash::FxHashSet<(usize, usize)>,
 ) -> ApiResult<bool> {
-    let (LuaValue::Table(x), LuaValue::Table(y)) = (a, b) else {
-        return Ok(a == b);
+    let (x, y) = match (a, b) {
+        (LuaValue::Table(x), LuaValue::Table(y)) => (x, y),
+        (LuaValue::UserData(_), LuaValue::UserData(_)) => return operator_equal(lua, a, b),
+        _ => return Ok(a == b),
     };
     if table_has_eq(x)? || table_has_eq(y)? {
-        return x.equals(y).map_err(|e| lua_err(&e));
+        return operator_equal(lua, a, b);
     }
     let pair = (
         LuaValue::Table(x.clone()).to_pointer() as usize,
@@ -305,7 +328,7 @@ fn values_equal_inner(
     for entry in x.pairs::<LuaValue, LuaValue>() {
         let (key, left) = entry.map_err(|e| lua_err(&e))?;
         let right = y.raw_get::<LuaValue>(key).map_err(|e| lua_err(&e))?;
-        if right.is_nil() || !values_equal_inner(&left, &right, seen)? {
+        if right.is_nil() || !values_equal_inner(lua, &left, &right, seen)? {
             return Ok(false);
         }
         keys += 1;
@@ -322,7 +345,9 @@ fn register_suite(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     ensure_enabled(lua)?;
     let name = a.string(0)?;
     if name.is_empty() {
-        return Err(ScriptError("suiteName must not be empty".to_owned()));
+        return Err(ScriptError(
+            "TestService:RegisterSuite: the suite name must not be empty.".to_owned(),
+        ));
     }
     let options = parse_options(a, 1)?;
     let timeout = options.timeout.unwrap_or(DEFAULT_TIMEOUT);
@@ -336,7 +361,7 @@ fn register_suite(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         };
         if mismatch {
             return Err(ScriptError(format!(
-                "A suite named {name} is already registered with different options"
+                "TestService:RegisterSuite('{name}') was already registered with different options."
             )));
         }
         return Outcome::ret(lua, push_instance(lua, id)?);
@@ -391,7 +416,9 @@ fn register_test(
     ensure_enabled(lua)?;
     let name = a.string(0)?;
     if name.is_empty() {
-        return Err(ScriptError("testName must not be empty".to_owned()));
+        return Err(ScriptError(
+            "RegisterTest: the test name must not be empty.".to_owned(),
+        ));
     }
     let callback = a.function(1)?;
     let options = parse_options(a, 2)?;
@@ -409,6 +436,7 @@ fn register_test(
             tags.push(tag);
         }
     }
+    let id = format!("{}/{}", suite.name, name);
     if handle
         .0
         .borrow()
@@ -417,11 +445,9 @@ fn register_test(
         .any(|c| c.suite == suite.name && c.name == name)
     {
         return Err(ScriptError(format!(
-            "A test named {name} is already registered in suite {}",
-            suite.name
+            "RegisterTest: duplicate TestId '{id}'"
         )));
     }
-    let id = format!("{}/{}", suite.name, name);
     let instance = create_instance(lua, "TestCase", &name)?;
     set_prop(lua, instance, "TestName", Value::String(name.clone()))?;
     set_prop(
@@ -494,22 +520,8 @@ fn reset_registry(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
 }
 
 fn caller_location(lua: &Lua) -> (Option<String>, i32) {
-    for level in 1..10 {
-        let Some(found) = lua.inspect_stack(level, |debug| {
-            (
-                debug.source().short_src.map(std::borrow::Cow::into_owned),
-                debug.current_line(),
-            )
-        }) else {
-            break;
-        };
-        if let (Some(source), Some(line)) = found
-            && !source.starts_with('[')
-        {
-            return (Some(source), line as i32);
-        }
-    }
-    (None, 0)
+    crate::runtime::ctx::errors::script_line(lua)
+        .map_or((None, 0), |(source, line)| (Some(source), line as i32))
 }
 
 fn source_instance(lua: &Lua, source: &str) -> Option<InstanceId> {
@@ -529,11 +541,21 @@ fn source_instance(lua: &Lua, source: &str) -> Option<InstanceId> {
 fn check_common(lua: &Lua, this: InstanceId, a: &Args, require: bool) -> ApiResult<Outcome> {
     let actual = a.get(0).clone();
     let expected = a.get(1).clone();
+    if !matches!(
+        a.get(2),
+        LuaValue::Nil | LuaValue::String(_) | LuaValue::Integer(_) | LuaValue::Number(_)
+    ) {
+        return Err(ScriptError(format!(
+            "invalid argument #3 to '{}' (string expected, got {})",
+            if require { "Require" } else { "Check" },
+            crate::runtime::ctx::args::type_name(a.get(2))
+        )));
+    }
     let message = a
         .opt_string(2)?
         .filter(|m| !m.is_empty())
         .unwrap_or_else(|| "Values are not equal".to_owned());
-    let matched = values_equal(&actual, &expected)?;
+    let matched = values_equal(lua, &actual, &expected)?;
     let handle = state(lua)?;
     let record = {
         let mut state = handle.0.borrow_mut();
@@ -737,14 +759,15 @@ fn parse_filter(a: &Args) -> ApiResult<Filter> {
                     "Suite" => filter.suite = Some(required_string(&value, "Suite")?),
                     "NamePattern" => filter.name_pattern = Some(string_of(&value)?),
                     "IncludeTags" => {
-                        filter.include_tags = tags_of(&value)?;
+                        filter.include_tags = tags_of(&value, "Tags must be an array of strings")?;
                         if filter.include_tags.is_empty() {
-                            return Err(ScriptError("IncludeTags must not be empty".to_owned()));
+                            return Err(empty_filter_field("IncludeTags"));
                         }
                     }
                     other => {
                         return Err(ScriptError(format!(
-                            "Unknown field {other} in the run filter"
+                            "TestService:RunTestsAsync: unknown filter field '{other}'. Valid fields: \
+                             Suite, TestId, NamePattern, IncludeTags."
                         )));
                     }
                 }
@@ -753,6 +776,12 @@ fn parse_filter(a: &Args) -> ApiResult<Filter> {
         _ => return Err(a.wrong(0, "table")),
     }
     Ok(filter)
+}
+
+fn empty_filter_field(name: &str) -> ScriptError {
+    ScriptError(format!(
+        "TestService:RunTestsAsync: filter field '{name}' must not be empty."
+    ))
 }
 
 fn string_of(value: &LuaValue) -> ApiResult<String> {
@@ -765,7 +794,7 @@ fn string_of(value: &LuaValue) -> ApiResult<String> {
 fn required_string(value: &LuaValue, name: &str) -> ApiResult<String> {
     let text = string_of(value)?;
     if text.is_empty() {
-        return Err(ScriptError(format!("{name} must not be empty")));
+        return Err(empty_filter_field(name));
     }
     Ok(text)
 }
@@ -860,8 +889,8 @@ fn runner_helpers(lua: &Lua, handle: &StateHandle) -> ApiResult<Table> {
         "finish_case",
         lua.create_function({
             let h = h.clone();
-            move |lua, (i, ok, text, skip_clean): (usize, bool, String, bool)| {
-                lua_result(finish_case(lua, &h, i, ok, &text, skip_clean))
+            move |lua, (i, ok, text, skip): (usize, bool, String, Option<String>)| {
+                lua_result(finish_case(lua, &h, i, ok, &text, skip))
             }
         })?,
     )?;
@@ -935,7 +964,7 @@ fn finish_case(
     i: usize,
     ok: bool,
     text: &str,
-    skip_clean: bool,
+    skip: Option<String>,
 ) -> ApiResult<()> {
     let (parent, done) = result_parent(handle, i)?;
     if done {
@@ -959,7 +988,7 @@ fn finish_case(
     };
     let status = if current.failed > 0 || current.require_stopped {
         "Fail"
-    } else if skip_clean {
+    } else if skip.is_some() {
         "Skipped"
     } else if ok {
         "Pass"
@@ -975,12 +1004,17 @@ fn finish_case(
         &suite,
         &name,
         &id,
-        if !ok && !current.require_stopped && !skip_clean {
+        if !ok && !current.require_stopped && skip.is_none() {
             text
         } else {
             ""
         },
     )?;
+    if status == "Skipped"
+        && let Some(reason) = skip
+    {
+        set_prop(lua, result, "SkipReason", Value::String(reason))?;
+    }
     store_result(handle, i, parent, result, &current, tags);
     Ok(())
 }

@@ -1,7 +1,8 @@
 use rustc_hash::{FxHashMap, FxHashSet};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
-use crate::runtime::scheduler::{Clock, Scheduler};
+use crate::runtime::log_history::LogHistory;
+use crate::runtime::scheduler::{Clock, Queue, Scheduler};
 use crate::runtime::signal::{ConnectionId, Signals};
 use mlua::{Function, Table, Thread, Value as LuaValue};
 use rook_dom::{Dom, InstanceId};
@@ -27,11 +28,16 @@ pub enum Handler {
 #[derive(Debug, Clone, Copy)]
 pub enum WaitKind {
     /// `wait()`: returns elapsed time and `time()`.
-    Legacy { since: f64 },
+    Legacy {
+        since: f64,
+    },
     /// `task.wait()`: returns elapsed time.
-    Task { since: f64 },
+    Task {
+        since: f64,
+    },
     /// `delay`/`spawn`/`task.delay`: the job is a call, nothing to report.
     None,
+    StreamTimeout(InstanceId, u64),
 }
 
 #[derive(Debug, Clone)]
@@ -55,6 +61,8 @@ pub enum Job {
     },
     /// Destroy an instance (`Debris:AddItem`).
     Destroy(InstanceId),
+    /// Run a script that became runnable.
+    Start(InstanceId),
     /// A Deferred-mode signal handler.
     Fire {
         connection: ConnectionId,
@@ -139,16 +147,19 @@ pub struct InputState {
     /// VirtualInput objects made by CreateVirtualInput, with their target
     /// LayerCollector (None: the main viewport).
     pub virtual_inputs: FxHashMap<InstanceId, Option<InstanceId>>,
+    pub virtual_touches: FxHashMap<InstanceId, BTreeMap<i64, (f32, f32)>>,
     /// VR touchpad modes for the left and right pads, as
     /// `Enum.VRTouchpadMode` values (default Touch).
     pub vr_touchpad_modes: [u32; 2],
     /// Input queued by VirtualInput objects for the engine's next frame.
     pub virtual_events: Vec<crate::virtual_input::VirtualInputEvent>,
-    /// HapticService motor intensities last set, by (UserInputType,
-    /// VibrationMotor) values.
-    pub haptic_motors: FxHashMap<(u32, u32), f32>,
+    /// The values a script last set each HapticService motor to, by
+    /// (UserInputType, VibrationMotor) values.
+    pub haptic_motors: FxHashMap<(u32, u32), Vec<LuaValue>>,
     /// HapticEffect waveform keys and playbacks, by effect.
     pub(crate) haptics: crate::haptics::Haptics,
+    pub(crate) modifiers: FxHashMap<InstanceId, u8>,
+    pub(crate) active_actions: FxHashSet<InstanceId>,
 }
 
 impl InputState {
@@ -158,7 +169,18 @@ impl InputState {
             pad.forget(id);
         }
         self.virtual_inputs.remove(&id);
+        for (finger, (x, y)) in self.virtual_touches.remove(&id).unwrap_or_default() {
+            self.virtual_events
+                .push(crate::virtual_input::VirtualInputEvent::Touch {
+                    finger: (id, finger),
+                    state: rook_types::UserInputState::End,
+                    x,
+                    y,
+                });
+        }
         self.haptics.forget(id);
+        self.modifiers.remove(&id);
+        self.active_actions.remove(&id);
         for slot in [
             &mut self.device_acceleration,
             &mut self.device_gravity,
@@ -216,6 +238,7 @@ pub struct AudioState {
     /// AudioPlayers' loaded audio, written by the engine when a file loads
     /// or changes (`AudioPlayer:GetWaveformAsync`).
     pub waveforms: FxHashMap<InstanceId, std::sync::Arc<rook_content::decode::audio::Audio>>,
+    pub streams: crate::audio_api::Streams,
     /// `AudioPlayer:Play(atTime)` and `Stop(atTime)` calls waiting for
     /// their time.
     pub scheduled: Vec<Scheduled>,
@@ -257,6 +280,7 @@ pub(crate) struct ModuleState {
     pub(crate) loading: FxHashMap<InstanceId, mlua::Thread>,
     /// Threads waiting for a module another thread is loading.
     pub(crate) waiting: FxHashMap<InstanceId, Vec<mlua::Thread>>,
+    pub(crate) quiet: FxHashSet<InstanceId>,
 }
 
 /// A script's `Player:Kick` request, carried out by the session host on the
@@ -267,12 +291,15 @@ pub struct KickRequest {
     pub message: Option<String>,
 }
 
+const LOG_LIMIT: usize = 64 << 20;
+
 /// Everything a DataModel's scripts can reach.
 #[derive(Debug)]
 pub struct World {
     pub dom: Dom,
     pub signals: Signals<Handler>,
     pub scheduler: Scheduler<Job>,
+    pub(crate) game_time_offset: f64,
     pub signal_behavior: SignalBehavior,
     /// Whether this DataModel is a client (RunService:IsClient).
     pub is_client: bool,
@@ -280,6 +307,9 @@ pub struct World {
     pub input: InputState,
     /// Remote calls waiting for the session to deliver them.
     pub outbox: Vec<crate::net::RemoteMessage>,
+    pub(crate) outbox_bytes: usize,
+    pub message_limit: usize,
+    pub unreliable_limit: usize,
     /// `Player:Kick` calls waiting for the session host.
     pub kick_requests: Vec<KickRequest>,
     /// Tools a client's scripts moved between its player's Backpack and
@@ -330,10 +360,11 @@ pub struct World {
     /// Last wait generation handed to a thread (`threads::next_epoch`).
     pub(crate) resume_epoch: u64,
     pub log: Vec<LogEntry>,
+    pub(crate) log_bytes: usize,
     pub(crate) loggers: FxHashSet<InstanceId>,
     pub(crate) listings: FxHashMap<InstanceId, crate::api::methods::web::pages::Listing>,
     /// Script-visible history survives the host draining its output queue.
-    pub(crate) history: VecDeque<(LogEntry, Option<Table>)>,
+    pub(crate) history: LogHistory,
     /// Calls to Roblox members Rook has no implementation of, by `Class.Member`.
     pub unimplemented: BTreeMap<String, u64>,
     /// Calls to inert members (accepted and ignored), by `Class.Member`.
@@ -387,6 +418,13 @@ pub struct World {
     /// Running scripts and the environment each runs in, so they don't
     /// start twice and stopping one can find its threads.
     pub(crate) started: FxHashMap<InstanceId, Table>,
+    /// Whether scripts start as they get where they run: from the moment
+    /// the DataModel starts its own.
+    pub runs_scripts: bool,
+    /// Scripts a change made runnable that haven't run yet.
+    pub(crate) starting: FxHashSet<InstanceId>,
+    /// How many scripts are starting inside one another now.
+    pub(crate) nested_starts: u32,
     /// Whether any script has been stopped, so threads are only checked for
     /// a stopped owner once there can be one.
     pub(crate) any_stopped: bool,
@@ -462,6 +500,7 @@ pub struct World {
     /// ProceduralModel dirty queue, generator depth and generated folder
     /// primary parts.
     pub(crate) procedural_models: crate::api::methods::procedural_models::ProceduralModels,
+    pub(crate) functional_tests: crate::api::methods::core::functional_test::FunctionalTests,
     /// Where CustomLog writes its files; set by the host from the data folder.
     pub logs_dir: Option<std::path::PathBuf>,
     /// `ReplicatedFirst:RemoveDefaultLoadingScreen` was called on this
@@ -479,9 +518,11 @@ pub struct World {
     pub session_nonce: u64,
     pub join_data: FxHashMap<InstanceId, Table>,
     pub(crate) player_focus: crate::api::methods::characters::Focuses,
+    pub(crate) stream_requests: crate::api::methods::characters::StreamRequests,
     /// Terrain material slots a script configured, by Terrain.
     pub(crate) material_slots: crate::api::methods::terrain::MaterialSlots,
     pub(crate) stats: crate::api::methods::core::stats::Stats,
+    timed_destroys: FxHashSet<InstanceId>,
 }
 
 /// SpawnLocation, which the DOM indexes so a respawn needn't walk
@@ -510,10 +551,14 @@ impl World {
             dom,
             signals: Signals::default(),
             scheduler: Scheduler::new(clock),
+            game_time_offset: 0.0,
             signal_behavior: SignalBehavior::Immediate,
             is_client: false,
             input: InputState::default(),
             outbox: Vec::new(),
+            outbox_bytes: 0,
+            message_limit: crate::net::MESSAGE_LIMIT,
+            unreliable_limit: crate::net::UNRELIABLE_LIMIT,
             kick_requests: Vec::new(),
             tool_moves: Vec::new(),
             tool_activations: Vec::new(),
@@ -538,7 +583,8 @@ impl World {
             next_call: 0,
             resume_epoch: 0,
             log: Vec::new(),
-            history: VecDeque::new(),
+            log_bytes: 0,
+            history: LogHistory::default(),
             loggers: FxHashSet::default(),
             listings: FxHashMap::default(),
             unimplemented: BTreeMap::new(),
@@ -559,6 +605,9 @@ impl World {
             styles: Default::default(),
             suppress_signals: false,
             started: FxHashMap::default(),
+            runs_scripts: false,
+            starting: FxHashSet::default(),
+            nested_starts: 0,
             any_stopped: false,
             sounds: FxHashMap::default(),
             listener: Listener::Camera,
@@ -597,6 +646,7 @@ impl World {
             custom_events,
             custom_logs: Default::default(),
             procedural_models,
+            functional_tests: Default::default(),
             logs_dir: None,
             default_loading_screen_removed: false,
             network_replicators: FxHashMap::default(),
@@ -605,9 +655,21 @@ impl World {
             session_nonce: 0,
             join_data: FxHashMap::default(),
             player_focus: Default::default(),
+            stream_requests: Default::default(),
             material_slots: Default::default(),
             stats: Default::default(),
+            timed_destroys: FxHashSet::default(),
         }
+    }
+
+    pub(crate) fn destroy_after(&mut self, id: InstanceId, seconds: f64) {
+        self.timed_destroys.insert(id);
+        self.scheduler
+            .schedule(Queue::Task, seconds, Job::Destroy(id));
+    }
+
+    pub(crate) fn take_timed_destroy(&mut self, id: InstanceId) -> bool {
+        self.timed_destroys.remove(&id)
     }
 
     pub fn push_log(&mut self, kind: MessageType, message: String) {
@@ -615,19 +677,74 @@ impl World {
     }
 
     pub fn push_log_from(&mut self, kind: MessageType, message: String, source: Option<String>) {
-        let time = self.scheduler.now();
-        let entry = LogEntry {
+        self.push_log_with(kind, message, source, None);
+    }
+
+    pub(crate) fn push_log_with(
+        &mut self,
+        kind: MessageType,
+        message: String,
+        source: Option<String>,
+        fields: Option<Table>,
+    ) {
+        let entry = self.log_entry(kind, message, source);
+        if self.log_is_full(&entry) {
+            return;
+        }
+        self.history.push(entry.clone(), fields);
+        self.log.push(entry);
+    }
+
+    pub fn waiting_calls(&self) -> usize {
+        self.pending_calls.len()
+    }
+
+    fn log_is_full(&mut self, entry: &LogEntry) -> bool {
+        if self.log_bytes > LOG_LIMIT {
+            return true;
+        }
+        self.log_bytes += entry.message.len() + size_of::<LogEntry>();
+        if self.log_bytes <= LOG_LIMIT {
+            return false;
+        }
+        let message = format!("The output is over {LOG_LIMIT} bytes: the rest of it is dropped");
+        let entry = self.log_entry(MessageType::Warning, message, None);
+        self.log.push(entry);
+        true
+    }
+
+    pub(crate) fn push_error_rows(
+        &mut self,
+        text: String,
+        source: Option<String>,
+        rows: impl IntoIterator<Item = (MessageType, String)>,
+        mut fields: Option<Table>,
+    ) {
+        let entry = self.log_entry(MessageType::Error, text, source);
+        if self.log_is_full(&entry) {
+            return;
+        }
+        for (kind, message) in rows {
+            let row = LogEntry {
+                kind,
+                message,
+                time: entry.time,
+                wall: entry.wall,
+                source: entry.source.clone(),
+            };
+            self.history.push(row, fields.take());
+        }
+        self.log.push(entry);
+    }
+
+    fn log_entry(&self, kind: MessageType, message: String, source: Option<String>) -> LogEntry {
+        LogEntry {
             kind,
             message,
-            time,
+            time: self.scheduler.now(),
             wall: std::time::SystemTime::now(),
             source,
-        };
-        if self.history.len() == 512 {
-            self.history.pop_front();
         }
-        self.history.push_back((entry.clone(), None));
-        self.log.push(entry);
     }
 
     /// The instances the runtime holds outside the tree, as a script's
@@ -667,6 +784,7 @@ impl World {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.forget_keeping_scripts(id);
         self.started.remove(&id);
+        self.timed_destroys.remove(&id);
     }
 
     /// Drop runtime state about a leaving player or character while its
@@ -678,6 +796,7 @@ impl World {
         self.modules.results.remove(&id);
         self.modules.loading.remove(&id);
         self.modules.waiting.remove(&id);
+        self.modules.quiet.remove(&id);
         self.bytecode.remove(&id);
         self.localization.remove(&id);
         self.translators.remove(&id);
@@ -685,6 +804,7 @@ impl World {
         self.sounds.remove(&id);
         self.audio.spectra.remove(&id);
         self.audio.waveforms.remove(&id);
+        self.audio.streams.forget(id);
         self.spawned.remove(&id);
         self.avatars.remove(&id);
         self.avatars_pending.remove(&id);
@@ -744,6 +864,7 @@ impl World {
         self.custom_events.forget(id);
         self.custom_logs.forget(id);
         self.procedural_models.forget(id);
+        self.functional_tests.forget(id);
         self.persistent_players.remove(&id);
         self.persistent_players.retain(|_, list| {
             list.retain(|p| *p != id);
@@ -752,6 +873,7 @@ impl World {
         self.kick_requests.retain(|r| r.player != id);
         self.join_data.remove(&id);
         self.player_focus.forget(id);
+        self.stream_requests.forget(id);
         self.material_slots.forget(id);
     }
 
@@ -776,6 +898,10 @@ impl World {
     /// is trimmed.
     pub fn note_audio_graph(&mut self) {
         self.audio.graph.get_mut().note_changes(&self.dom);
+    }
+
+    pub fn note_functional_tests(&mut self) {
+        self.functional_tests.note_changes(&self.dom);
     }
 
     pub(crate) fn count_unimplemented(&mut self, what: String) {

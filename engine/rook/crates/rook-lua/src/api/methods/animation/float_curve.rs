@@ -27,8 +27,9 @@ const VALUES_AND_TIMES_RECORD_BYTES: usize = 14;
 const VALUES_AND_TIMES_TIME_BYTES: usize = 4;
 const MAX_VALUES_AND_TIMES_KEYS: usize = 1_000_000;
 
-/// Every FloatCurve's keys, by instance, always sorted by ascending time
-/// with no two keys at the same time.
+/// Every FloatCurve's keys, by instance, in the order the script methods left
+/// them: ascending time, but for a NaN time, which sorts last in SetKeys and
+/// is then stored as 0 (docs/behavior/animation/float-curve.md).
 #[derive(Debug, Default)]
 pub(crate) struct FloatCurves {
     keys: FxHashMap<InstanceId, Vec<FloatKey>>,
@@ -44,24 +45,16 @@ fn read_f32(bytes: &[u8], at: usize) -> Option<f32> {
     Some(f32::from_le_bytes([field[0], field[1], field[2], field[3]]))
 }
 
-fn time_to_tick(time: f64) -> Option<i32> {
-    let time = time as f32;
-    if !time.is_finite() {
-        return None;
-    }
-    let rounded = (f64::from(time) * f64::from(VALUES_AND_TIMES_TICKS_PER_SECOND)).round();
-    if !rounded.is_finite() || rounded < f64::from(i32::MIN) || rounded > f64::from(i32::MAX) {
-        return None;
-    }
-    Some(rounded as i32)
+fn time_to_tick(time: f64) -> i32 {
+    (f64::from(time as f32) * f64::from(VALUES_AND_TIMES_TICKS_PER_SECOND)).round() as i32
 }
 
 fn tick_to_time(tick: i32) -> f64 {
     f64::from(tick as f32 / VALUES_AND_TIMES_TICKS_PER_SECOND)
 }
 
-fn quantize_time(time: f64) -> Option<f64> {
-    time_to_tick(time).map(tick_to_time)
+fn quantize_time(time: f64) -> f64 {
+    tick_to_time(time_to_tick(time))
 }
 
 pub(crate) fn decode_values_and_times(bytes: &[u8]) -> Option<Vec<FloatKey>> {
@@ -98,7 +91,6 @@ pub(crate) fn decode_values_and_times(bytes: &[u8]) -> Option<Vec<FloatKey>> {
     let cubic = interpolation_value("Cubic");
     let times_at = trailer + VALUES_AND_TIMES_TRAILER_BYTES;
     let mut keys = Vec::with_capacity(count);
-    let mut previous_tick = None;
     for index in 0..count {
         let record =
             VALUES_AND_TIMES_HEADER_BYTES + index.checked_mul(VALUES_AND_TIMES_RECORD_BYTES)?;
@@ -117,10 +109,6 @@ pub(crate) fn decode_values_and_times(bytes: &[u8]) -> Option<Vec<FloatKey>> {
             bytes,
             times_at.checked_add(index.checked_mul(VALUES_AND_TIMES_TIME_BYTES)?)?,
         )? as i32;
-        if previous_tick.is_some_and(|previous| tick <= previous) {
-            return None;
-        }
-        previous_tick = Some(tick);
         keys.push(FloatKey {
             time: tick_to_time(tick),
             value,
@@ -153,28 +141,17 @@ pub(crate) fn encode_values_and_times(keys: &[FloatKey]) -> Option<Vec<u8>> {
     bytes.extend_from_slice(&VALUES_AND_TIMES_VERSION.to_le_bytes());
     bytes.extend_from_slice(&(count as u32).to_le_bytes());
     let mut ticks = Vec::with_capacity(count);
-    let mut previous_tick = None;
-    for key in keys {
+    for (index, key) in keys.iter().enumerate() {
         if key.interpolation != constant
             && key.interpolation != linear
             && key.interpolation != cubic
         {
             return None;
         }
-        let tick = time_to_tick(key.time)?;
-        if previous_tick.is_some_and(|previous| tick <= previous) {
-            return None;
-        }
-        previous_tick = Some(tick);
+        let tick = time_to_tick(key.time);
         let value = key.value as f32;
-        let left = key
-            .sampling_left_tangent
-            .or(key.left_tangent)
-            .unwrap_or(0.0) as f32;
-        let right = key
-            .sampling_right_tangent
-            .or(key.right_tangent)
-            .unwrap_or(0.0) as f32;
+        let left = left_tangent(keys, index);
+        let right = right_tangent(key);
         if !value.is_finite() || !left.is_finite() || !right.is_finite() {
             return None;
         }
@@ -319,10 +296,7 @@ fn get_key_indices_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         if len == 1 {
             return (1, 1);
         }
-        let before = keys
-            .iter()
-            .rposition(|k| k.time <= time)
-            .map_or(1, |i| (i + 1).min(len - 1));
+        let before = segment(keys, time);
         (before, before + 1)
     });
     let table = lua.create_table_with_capacity(2, 0)?;
@@ -349,68 +323,77 @@ fn get_value_at_time(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
     }
 }
 
+fn segment(keys: &[FloatKey], time: f64) -> usize {
+    keys.partition_point(|k| k.time <= time)
+        .clamp(1, keys.len() - 1)
+}
+
+fn left_tangent(keys: &[FloatKey], index: usize) -> f32 {
+    let key = &keys[index];
+    if let Some(tangent) = key.sampling_left_tangent.or(key.left_tangent) {
+        return tangent as f32;
+    }
+    if key.interpolation != interpolation_value("Linear") {
+        return 0.0;
+    }
+    keys.get(index + 1)
+        .map(|next| (next.value as f32 - key.value as f32) / (next.time as f32 - key.time as f32))
+        .filter(|slope| slope.is_finite())
+        .unwrap_or(0.0)
+}
+
+fn right_tangent(key: &FloatKey) -> f32 {
+    key.sampling_right_tangent
+        .or(key.right_tangent)
+        .unwrap_or(0.0) as f32
+}
+
 /// The curve's value at `time`, or None when it holds no key.
 ///
-/// Before the first key and after the last the end values hold. Inside a
-/// segment the key on the left chooses the mode: Constant holds its value,
-/// Linear interpolates, and Cubic is a Hermite spline using that key's right
-/// tangent and the next key's left tangent (0 when nil, as creator-docs says
-/// an uninitialized tangent evaluates as 0).
+/// A single key holds its value at every time. Otherwise the key on the left
+/// of the segment chooses the mode, and the position within the segment is
+/// clamped, so the end values hold outside the curve and a NaN time gives NaN:
+/// Constant holds its value, Linear interpolates, and Cubic is a Hermite
+/// spline using that key's right tangent and the next key's left tangent. A nil
+/// tangent is 0, but for the left tangent of a Linear key, which is the slope
+/// of the segment after it (docs/behavior/animation/float-curve.md).
 pub(super) fn sample(keys: &[FloatKey], time: f64) -> Option<f64> {
-    // A NaN time is unordered against every key, so no segment brackets it
-    // (Inference: creator-docs does not define a NaN time).
-    if time.is_nan() {
-        return None;
+    let next = match keys {
+        [] => return None,
+        [only] => return Some(only.value),
+        _ => segment(keys, time),
+    };
+    let (a, b) = (&keys[next - 1], &keys[next]);
+    let (at, bt) = (a.time as f32, b.time as f32);
+    let span = bt - at;
+    let s = (time as f32 - at) / span;
+    if s <= 0.0 {
+        return Some(a.value);
     }
-    // A NaN key time is unordered data: InsertKey keeps it at the front and
-    // SetKeys' total order puts it at an end, so trimming the ends leaves the
-    // ordered keys (Inference: invalid data is not bracketed).
-    let start = keys.iter().take_while(|k| k.time.is_nan()).count();
-    let end = keys.len() - keys.iter().rev().take_while(|k| k.time.is_nan()).count();
-    let keys = keys.get(start..end)?;
-    let first = keys.first()?;
-    let last = keys.last()?;
-    if time <= first.time {
-        return Some(first.value);
-    }
-    if time >= last.time {
-        return Some(last.value);
-    }
-    let i = keys.partition_point(|k| k.time <= time) - 1;
-    let a = &keys[i];
-    let b = &keys[i + 1];
-    let span = b.time - a.time;
-    if span <= 0.0 {
+    if s >= 1.0 {
         return Some(b.value);
     }
-    let s = (time - a.time) / span;
+    let (av, bv) = (a.value as f32, b.value as f32);
     Some(match a.interpolation {
         m if m == interpolation_value("Constant") => a.value,
-        m if m == interpolation_value("Linear") => a.value + (b.value - a.value) * s,
+        m if m == interpolation_value("Linear") => f64::from(av + (bv - av) * s),
         _ => {
-            let t = time as f32;
-            let at = a.time as f32;
-            let bt = b.time as f32;
-            let span = bt - at;
-            let s = (t - at) / span;
-            let m0 = a.sampling_right_tangent.or(a.right_tangent).unwrap_or(0.0) as f32;
-            let m1 = b.sampling_left_tangent.or(b.left_tangent).unwrap_or(0.0) as f32;
+            let m0 = right_tangent(a);
+            let m1 = left_tangent(keys, next);
             let s2 = s * s;
             let s3 = s2 * s;
             let h00 = 2.0 * s3 - 3.0 * s2 + 1.0;
             let h10 = s3 - 2.0 * s2 + s;
             let h01 = -2.0 * s3 + 3.0 * s2;
             let h11 = s3 - s2;
-            (h00 * a.value as f32 + h10 * span * m0 + h01 * b.value as f32 + h11 * span * m1) as f64
+            f64::from(h00 * av + h10 * span * m0 + h01 * bv + h11 * span * m1)
         }
     })
 }
 
 fn insert_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let mut key = key_arg(a, 0)?;
-    if let Some(time) = quantize_time(key.time) {
-        key.time = time;
-    }
+    key.time = quantize_time(key.time);
     let (added, index) = with_world(lua, |w| -> ApiResult<(bool, usize)> {
         let mut keys = w.float_curves.get(this).to_vec();
         let at = keys.partition_point(|k| k.time < key.time);
@@ -454,10 +437,6 @@ fn remove_key_at_index(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     Outcome::ret(lua, removed as i32)
 }
 
-fn is_dictionary(t: &mlua::Table) -> bool {
-    t.raw_get::<LuaValue>(1).is_ok_and(|v| v.is_nil()) && !t.is_empty()
-}
-
 fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let value = a.get(0);
     if value.is_nil() {
@@ -469,9 +448,6 @@ fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             cast_name(value)
         )));
     };
-    if is_dictionary(list) {
-        return Err(ScriptError("Unable to cast Dictionary to Array".into()));
-    }
     let mut incoming = Vec::new();
     for value in list.sequence_values::<LuaValue>() {
         let LuaValue::UserData(ud) = value? else {
@@ -482,7 +458,10 @@ fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         };
         incoming.push(key.0);
     }
-    incoming.sort_by(|a, b| a.time.total_cmp(&b.time));
+    incoming.sort_by(|a, b| {
+        let nan_last = a.time.is_nan().cmp(&b.time.is_nan());
+        nan_last.then(a.time.total_cmp(&b.time))
+    });
     let mut keys: Vec<FloatKey> = Vec::with_capacity(incoming.len());
     let mut previous_time = None;
     for mut key in incoming {
@@ -490,9 +469,7 @@ fn set_keys(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
             continue;
         }
         previous_time = Some(key.time);
-        if let Some(time) = quantize_time(key.time) {
-            key.time = time;
-        }
+        key.time = quantize_time(key.time);
         keys.push(key);
     }
     let count = keys.len();

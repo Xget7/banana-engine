@@ -338,8 +338,13 @@ fn get_track_by_animation_id_matches_loaded_identity_and_lifecycle() {
         &rig(r#"
             local original = humanoid:LoadAnimation(sequence(true))
             local animator = humanoid:FindFirstChildOfClass("Animator")
-            local a = original.Animation
+            local registered = original.Animation.AnimationId
+            print("registered", animator:GetTrackByAnimationId(registered) == nil)
+            original:Destroy()
+            local a = Instance.new("Animation")
+            a.AnimationId = "rbxassetid://808"
             local old = a.AnimationId
+            original = animator:LoadAnimation(a)
             local first = animator:LoadAnimation(a)
             local second = animator:LoadAnimation(a)
             local unloaded = Instance.new("Animation")
@@ -371,6 +376,7 @@ fn get_track_by_animation_id_matches_loaded_identity_and_lifecycle() {
         "#),
         4,
         &[
+            "registered true",
             "first true false",
             "pending true 0",
             "animationDestroyed true",
@@ -431,7 +437,7 @@ fn step_animations_advances_the_animator_pose_markers_and_events() {
             "looped 0 0",
             "ended false",
             "stopped 0 false",
-            "invalid false Argument 1 missing or nil false invalid argument #1 to 'StepAnimations' (number expected, got string)",
+            "invalid false Argument 1 missing or nil false Unable to cast string to float",
         ],
         "\nsource output: {out:?}"
     );
@@ -447,7 +453,9 @@ fn step_animations_is_denied_to_game_scripts() {
             print(ok, err, x(), track.TimePosition)
         "#),
         1,
-        &["false The current thread cannot call 'StepAnimations' (lacking capability Plugin) 0 0"],
+        &[
+            "false The current thread cannot call 'StepAnimations' (lacking capability PluginOrOpenCloud) 0 0",
+        ],
     );
 }
 
@@ -465,6 +473,10 @@ fn apply_joint_velocities_skips_joined_parts_and_drives_detached_motors() {
             print("default", velocity(joint.Part1.AssemblyLinearVelocity))
             animator:ApplyJointVelocities({joint})
             print("joined", velocity(joint.Part1.AssemblyLinearVelocity))
+            joint.Part0.Anchored = true
+            frames(1)
+            joint.Part0.Anchored = false
+            track.TimePosition = 0.25
             joint.Parent = nil
             joint.Part0.AssemblyLinearVelocity = Vector3.new(5, 0, 0)
             joint.Part1.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
@@ -478,7 +490,8 @@ fn apply_joint_velocities_skips_joined_parts_and_drives_detached_motors() {
             local okNil, eNil = pcall(function() animator:ApplyJointVelocities() end)
             local okType, eType = pcall(function() animator:ApplyJointVelocities("x") end)
             local okBad, eBad = pcall(function() animator:ApplyJointVelocities({Instance.new("Part")}) end)
-            print("invalid", okNil, eNil, okType, eType, okBad, eBad)
+            local okDict, eDict = pcall(function() animator:ApplyJointVelocities({ motor = joint }) end)
+            print("invalid", okNil, eNil, okType, eType, okDict, eDict, okBad, eBad)
         "#),
         1,
         &[
@@ -486,8 +499,62 @@ fn apply_joint_velocities_skips_joined_parts_and_drives_detached_motors() {
             "joined 0.00, 0.00, 0.00",
             "detached 25.00, 0.00, 0.00",
             "rotated 5.00, 0.00, -20.00",
-            "invalid false Argument 1 missing or nil false Unable to cast string to Array false ApplyJointVelocities expects an array of Motor6D instances",
+            "invalid false Argument 1 missing or nil false motors must be an array. false motors must be an array. false Value at index 1 was not a Motor6D.",
         ],
+    );
+}
+
+#[test]
+fn apply_joint_velocities_takes_a_joint_frame_with_no_rotation_as_unturned() {
+    expect(
+        &rig(r#"
+            local track = humanoid:LoadAnimation(sequence(true))
+            local animator = humanoid:FindFirstChildOfClass("Animator")
+            track:Play(0, 1, 2)
+            joint.Part0.Anchored = true
+            frames(1)
+            joint.Part0.Anchored = false
+            joint.Parent = nil
+            local flat = CFrame.new(0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0)
+            for _, name in { "C0", "C1" } do
+                joint[name] = flat
+                local _, _, _, _, up = joint[name]:GetComponents()
+                track.TimePosition = 0.25
+                joint.Part0.AssemblyLinearVelocity = Vector3.new(5, 0, 0)
+                joint.Part1.AssemblyLinearVelocity = Vector3.zero
+                animator:ApplyJointVelocities({joint})
+                local v = joint.Part1.AssemblyLinearVelocity
+                print(name, up ~= up, string.format("%.2f, %.2f, %.2f", v.X, v.Y, v.Z))
+                joint[name] = CFrame.identity
+            end
+        "#),
+        1,
+        &["C0 true 25.00, 0.00, 0.00", "C1 true 25.00, 0.00, 0.00"],
+    );
+}
+
+#[test]
+fn a_track_that_has_not_moved_gives_only_the_first_parts_velocity() {
+    expect(
+        &rig(r#"
+            local track = humanoid:LoadAnimation(sequence(true))
+            local animator = humanoid:FindFirstChildOfClass("Animator")
+            track:Play(0, 1, 2)
+            track.TimePosition = 0.25
+            joint.Parent = nil
+            local function apply(label)
+                joint.Part0.AssemblyLinearVelocity = Vector3.new(5, 0, 0)
+                joint.Part1.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                animator:ApplyJointVelocities({joint})
+                local v = joint.Part1.AssemblyLinearVelocity
+                print(label, string.format("%.2f, %.2f, %.2f", v.X, v.Y, v.Z))
+            end
+            apply("detached")
+            joint.Part0.CFrame = CFrame.Angles(0, math.pi / 2, 0)
+            apply("rotated")
+        "#),
+        1,
+        &["detached 5.00, 0.00, 0.00", "rotated 5.00, 0.00, 0.00"],
     );
 }
 
@@ -514,6 +581,9 @@ fn apply_joint_velocities_transfers_angular_velocity() {
             local track = humanoid:LoadAnimation(a)
             local animator = humanoid:FindFirstChildOfClass("Animator")
             track:Play(0, 1, 1)
+            joint.Part0.Anchored = true
+            frames(1)
+            joint.Part0.Anchored = false
             track.TimePosition = 0.5
             joint.Parent = nil
             joint.Part0.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
@@ -693,7 +763,8 @@ fn keyframe_sequence_provider_copies_registered_sequences() {
             local id = provider:RegisterKeyframeSequence(s)
             local a = provider:GetKeyframeSequenceAsync(id)
             local b = provider:GetKeyframeSequenceAsync(id)
-            print(id, a.ClassName, a.Name, a ~= b, a.Parent)
+            print(#id, id:match("^%x+$") == id, provider:RegisterKeyframeSequence(s) == id)
+            print(a.ClassName, a.Name, a ~= b, a.Parent)
             print(#a:GetKeyframes(), a:GetKeyframes()[1].Name, a:GetKeyframes()[1].Time)
             a.Name = "Changed"
             a:GetKeyframes()[1]:Destroy()
@@ -702,6 +773,7 @@ fn keyframe_sequence_provider_copies_registered_sequences() {
             extra.Time = 1
             s:AddKeyframe(extra)
             print(#s:GetKeyframes(), #provider:GetKeyframeSequenceAsync(id):GetKeyframes())
+            print(provider:RegisterKeyframeSequence(s) ~= id)
             s:Destroy()
             local c = provider:GetKeyframeSequenceAsync(id)
             print(c.Name, #c:GetKeyframes())
@@ -710,10 +782,12 @@ fn keyframe_sequence_provider_copies_registered_sequences() {
         "#,
         0,
         &[
-            "rbxtemp://0 KeyframeSequence Ramp true nil",
+            "32 true true",
+            "KeyframeSequence Ramp true nil",
             "1 Step 0.5",
             "Ramp 1 Ramp 1",
             "2 1",
+            "true",
             "Ramp 1",
             "Ramp",
         ],
@@ -730,6 +804,10 @@ fn keyframe_sequence_provider_rejects_invalid_ids() {
                 print(ok, err)
             end
             attempt("rbxtemp://999")
+            attempt(string.rep("0", 32))
+            local curves = Instance.new("CurveAnimation")
+            local curve = game:GetService("AnimationClipProvider"):RegisterAnimationClip(curves)
+            print((select(2, pcall(provider.GetKeyframeSequenceAsync, provider, curve)):gsub(curve, "curve")))
             attempt("not a content id")
             attempt({})
             local missing, reason = pcall(function() return provider:GetKeyframeSequenceAsync() end)
@@ -743,8 +821,10 @@ fn keyframe_sequence_provider_rejects_invalid_ids() {
         0,
         &[
             "false KeyframeSequenceProvider:GetKeyframeSequenceAsync() failed: no KeyframeSequence is registered as rbxtemp://999",
+            "false KeyframeSequenceProvider:GetKeyframeSequenceAsync() failed: no KeyframeSequence is registered as 00000000000000000000000000000000",
+            "KeyframeSequenceProvider:GetKeyframeSequenceAsync() failed: no KeyframeSequence is registered as curve",
             "false KeyframeSequenceProvider:GetKeyframeSequenceAsync() failed: \"not a content id\" is not an animation content id",
-            "false invalid argument #1 to 'GetKeyframeSequenceAsync' (string expected, got table)",
+            "false Unable to cast Array to ContentId",
             "false Argument 1 missing or nil",
             "false Unable to cast value to Object",
             "true",
@@ -765,6 +845,11 @@ fn keyframe_sequence_provider_pages_are_empty_and_finished() {
             print(q.ClassName, q.IsFinished, #q:GetCurrentPage())
             print(pcall(function() return provider:GetAnimations() end))
             print(pcall(function() return provider:GetAnimationsAsync("x") end))
+            for _, name in { "GetAnimations", "GetAnimationsAsync" } do
+                for _, user in { 0, -1, {} } do
+                    print(name, pcall(function() return provider[name](provider, user) end))
+                end
+            end
         "#,
         0,
         &[
@@ -772,7 +857,13 @@ fn keyframe_sequence_provider_pages_are_empty_and_finished() {
             "true 0",
             "InventoryPages true 0",
             "false Argument 1 missing or nil",
-            "false invalid argument #1 to 'GetAnimationsAsync' (number expected, got string)",
+            "false Unable to cast string to User",
+            "GetAnimations false KeyframeSequenceProvider:GetAnimations userId is not a positive number!",
+            "GetAnimations false KeyframeSequenceProvider:GetAnimations userId is not a positive number!",
+            "GetAnimations false Unable to cast Array to User",
+            "GetAnimationsAsync false KeyframeSequenceProvider:GetAnimations userId is not a positive number!",
+            "GetAnimationsAsync false KeyframeSequenceProvider:GetAnimations userId is not a positive number!",
+            "GetAnimationsAsync false Unable to cast Array to User",
         ],
     );
 }
@@ -784,24 +875,24 @@ fn registered_sequences_are_independent_per_runtime() {
             local provider = game:GetService("KeyframeSequenceProvider")
             local s = Instance.new("KeyframeSequence")
             s.Name = "First"
-            local id = provider:RegisterKeyframeSequence(s)
-            print(id, provider:GetKeyframeSequenceAsync(id).Name)
+            print(provider:RegisterKeyframeSequence(s))
         "#,
         0,
     );
     let second = run(
-        r#"
+        &format!(
+            r#"
             local provider = game:GetService("KeyframeSequenceProvider")
-            local ok = pcall(function() return provider:GetKeyframeSequenceAsync("rbxtemp://0") end)
+            print((pcall(provider.GetKeyframeSequenceAsync, provider, "{}")))
             local s = Instance.new("KeyframeSequence")
-            s.Name = "Second"
-            local id = provider:RegisterKeyframeSequence(s)
-            print(ok, id, provider:GetKeyframeSequenceAsync(id).Name)
+            s.Name = "First"
+            print(provider:RegisterKeyframeSequence(s))
         "#,
+            first[0]
+        ),
         0,
     );
-    assert_eq!(first, ["rbxtemp://0 First"]);
-    assert_eq!(second, ["false rbxtemp://0 Second"]);
+    assert_eq!(second, ["false", first[0].as_str()]);
 }
 
 #[test]
@@ -864,47 +955,244 @@ fn get_keyframe_sequence_async_reports_a_failed_asset() {
 }
 
 #[test]
-fn animation_clip_provider_copies_registered_clips() {
+fn animation_clip_provider_registers_content_ids() {
+    expect(
+        r#"
+            local provider = game:GetService("AnimationClipProvider")
+            local function make(name, time, x)
+                local s = Instance.new("KeyframeSequence")
+                s.Name = name
+                local k = Instance.new("Keyframe")
+                k.Name = "Step"
+                k.Time = time
+                local root = Instance.new("Pose")
+                root.Name = "HumanoidRootPart"
+                local pose = Instance.new("Pose")
+                pose.Name = "LowerTorso"
+                pose.CFrame = CFrame.new(x, 0, 0)
+                root:AddSubPose(pose)
+                k:AddPose(root)
+                s:AddKeyframe(k)
+                return s, k, pose
+            end
+            local s, k, pose = make("Wave", 0.5, 0)
+            local a = provider:RegisterAnimationClip(s)
+            local b = provider:RegisterAnimationClip(s)
+            local c = provider:RegisterAnimationClip(s:Clone())
+            print(#a, a:match("^[0-9a-f]+$") ~= nil, a:find("://", 1, true) == nil, a:match("^%d+$") == nil)
+            print(a == b, a == c)
+            s.Name = "Other"
+            local renamed = provider:RegisterAnimationClip(s)
+            s.Name = "Wave"
+            k.Time = 1
+            local retimed = provider:RegisterAnimationClip(s)
+            k.Time = 0.5
+            pose.CFrame = CFrame.new(2, 0, 0)
+            local moved = provider:RegisterAnimationClip(s)
+            pose.CFrame = CFrame.new(0, 0, 0)
+            local restored = provider:RegisterAnimationClip(s)
+            print(renamed ~= a, retimed ~= a, moved ~= a, retimed ~= moved, restored == a)
+        "#,
+        0,
+        &["32 true true true", "true true", "true true true true true"],
+    );
+}
+
+#[test]
+fn registered_animation_clips_hash_nested_poses_past_the_old_depth_limit() {
+    expect(
+        r#"
+            local provider = game:GetService("AnimationClipProvider")
+            local function deep(x)
+                local s = Instance.new("KeyframeSequence")
+                s.Name = "Deep"
+                local k = Instance.new("Keyframe")
+                k.Time = 1
+                local root = Instance.new("Pose")
+                root.Name = "HumanoidRootPart"
+                local parent = root
+                for i = 1, 66 do
+                    local pose = Instance.new("Pose")
+                    pose.Name = "Pose" .. i
+                    if i == 66 then
+                        pose.CFrame = CFrame.new(x, 0, 0)
+                    end
+                    parent:AddSubPose(pose)
+                    parent = pose
+                end
+                k:AddPose(root)
+                s:AddKeyframe(k)
+                return s, parent
+            end
+            local first, tip = deep(0)
+            local second = deep(5)
+            local a = provider:RegisterAnimationClip(first)
+            local b = provider:RegisterAnimationClip(second)
+            print("distinct", a ~= b, #a == 32, #b == 32)
+            print("clone", provider:RegisterAnimationClip(first:Clone()) == a)
+            tip.CFrame = CFrame.new(3, 0, 0)
+            local changed = provider:RegisterAnimationClip(first)
+            tip.CFrame = CFrame.new(0, 0, 0)
+            local restored = provider:RegisterAnimationClip(first)
+            print("change", changed ~= a, restored == a)
+            local other = Instance.new("KeyframeSequence")
+            other.Name = "Other"
+            local c = provider:RegisterAnimationClip(other)
+            print("unrelated", c ~= a, c ~= b)
+            local ac = provider:GetAnimationClipAsync(a)
+            local bc = provider:GetAnimationClipAsync(b)
+            local cc = provider:GetAnimationClipAsync(c)
+            ac.Name = "Edited"
+            local function tipX(seq)
+                local pose = seq:GetKeyframes()[1]:GetPoses()[1]
+                while #pose:GetSubPoses() > 0 do
+                    pose = pose:GetSubPoses()[1]
+                end
+                return pose.CFrame.Position.X
+            end
+            print("copies", ac ~= bc, ac ~= cc, bc ~= cc)
+            print("isolated", bc.Name, cc.Name, tipX(ac), tipX(bc))
+            first:Destroy()
+            second:Destroy()
+            other:Destroy()
+            ac:Destroy()
+            bc:Destroy()
+            cc:Destroy()
+        "#,
+        0,
+        &[
+            "distinct true true true",
+            "clone true",
+            "change true true",
+            "unrelated true true",
+            "copies true true true",
+            "isolated Deep Other 0 5",
+        ],
+    );
+}
+
+#[test]
+fn animation_clip_provider_shares_registered_readback() {
     expect(
         r#"
             local provider = game:GetService("AnimationClipProvider")
             local s = Instance.new("KeyframeSequence")
-            s.Name = "Wave"
-            local k = Instance.new("Keyframe")
-            k.Name = "Step"
-            k.Time = 0.5
-            s:AddKeyframe(k)
-            local id = provider:RegisterAnimationClip(s)
-            local active = provider:RegisterActiveAnimationClip(s)
-            print(id, active)
-            local a = provider:GetAnimationClipAsync(id)
-            local b = provider:GetAnimationClipAsync(id)
-            print(a.ClassName, a.Name, a ~= b, a.Parent)
-            print(#a:GetKeyframes(), a:GetKeyframes()[1].Name, a:GetKeyframes()[1].Time)
-            a.Name = "Changed"
-            a:GetKeyframes()[1]:Destroy()
-            print(b.Name, #b:GetKeyframes(), s.Name, #s:GetKeyframes())
-            local extra = Instance.new("Keyframe")
-            s:AddKeyframe(extra)
-            print(#s:GetKeyframes(), #provider:GetAnimationClipAsync(id):GetKeyframes())
-            print(provider:GetAnimationClipAsync(active).Name)
+            s.Name = "A"
+            local key = Instance.new("Keyframe")
+            key.Time = 1
+            s:AddKeyframe(key)
+            local original = provider:RegisterAnimationClip(s)
+            local clone = s:Clone()
+            print("clone", original == provider:RegisterAnimationClip(clone))
+            s.Name = "B"
+            print("name", original == provider:RegisterAnimationClip(s))
+            s.Name = "A"
+            key.Time = 2
+            local changed = provider:RegisterAnimationClip(s)
+            print("change", original == changed)
+            key.Time = 1
+            print("restore", original == provider:RegisterAnimationClip(s))
             s:Destroy()
-            print(provider:GetAnimationClipAsync(id).Name)
+            clone:Destroy()
+            local a = provider:GetAnimationClipAsync(original)
+            local b = provider:GetAnimationClipAsync(original)
+            local c = provider:GetAnimationClipAsync(changed)
+            print("identity", a == b, a == c, a == s)
+            local function inspect(tag, seq)
+                local keys = seq:GetKeyframes()
+                print(tag, seq.Name, #keys, if keys[1] then keys[1].Time else -1)
+            end
+            inspect("initial", a)
+            inspect("changed", c)
+            a.Name = "Edited"
+            inspect("sibling", b)
+            a:Destroy()
+            local d = provider:GetAnimationClipAsync(original)
+            print("after", d == a)
+            inspect("reread", d)
+            inspect("other", c)
             b:Destroy()
-            print(provider:GetAnimationClipAsync(id).Name)
+            c:Destroy()
+            d:Destroy()
         "#,
         0,
         &[
-            "rbxtemp://0 active://1",
-            "KeyframeSequence Wave true nil",
-            "1 Step 0.5",
-            "Wave 1 Wave 1",
-            "2 1",
-            "Wave",
-            "Wave",
-            "Wave",
+            "clone true",
+            "name false",
+            "change false",
+            "restore true",
+            "identity true false false",
+            "initial A 1 1",
+            "changed A 1 2",
+            "sibling Edited 1 1",
+            "after true",
+            "reread Edited 0 -1",
+            "other A 1 2",
         ],
     );
+}
+
+#[test]
+fn destroyed_registered_animation_clip_stays_readable_after_collection() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+            local provider = game:GetService("AnimationClipProvider")
+            local s = Instance.new("KeyframeSequence")
+            s.Name = "Kept"
+            local k = Instance.new("Keyframe")
+            k.Time = 1
+            s:AddKeyframe(k)
+            shared.id = provider:RegisterAnimationClip(s)
+            provider:GetAnimationClipAsync(shared.id):Destroy()
+            s:Destroy()
+        "#,
+        None,
+    )
+    .unwrap();
+    for _ in 0..3 {
+        rt.lua().gc_collect().unwrap();
+        let end = rt.world().dom.journal().end();
+        rt.trim_journal(end);
+    }
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+            local d = game:GetService("AnimationClipProvider"):GetAnimationClipAsync(shared.id)
+            print(d.Name, #d:GetKeyframes())
+        "#,
+        None,
+    )
+    .unwrap();
+    let out: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(out, ["Kept 0"]);
+}
+
+#[test]
+fn forgetting_a_registered_animation_clip_removes_its_mapping() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+            local provider = game:GetService("AnimationClipProvider")
+            local s = Instance.new("KeyframeSequence")
+            s.Name = "Forgotten"
+            provider:RegisterAnimationClip(s)
+        "#,
+        None,
+    )
+    .unwrap();
+    let stored = *rt
+        .world()
+        .animation
+        .registered_clips
+        .values()
+        .next()
+        .unwrap();
+    assert_eq!(rt.world().animation.registered_clips.len(), 1);
+    rt.world_mut().animation.forget(stored);
+    assert!(rt.world().animation.registered_clips.is_empty());
 }
 
 #[test]
@@ -918,6 +1206,7 @@ fn animation_clip_provider_rejects_invalid_ids_and_inputs() {
             end
             attempt("rbxtemp://999")
             attempt("active://999")
+            attempt("0123456789abcdef0123456789abcdef")
             attempt("not a content id")
             attempt({})
             local missing, reason = pcall(function() return provider:GetAnimationClipAsync() end)
@@ -930,8 +1219,9 @@ fn animation_clip_provider_rejects_invalid_ids_and_inputs() {
         &[
             "false AnimationClipProvider:GetAnimationClipAsync() failed: no AnimationClip is registered as rbxtemp://999",
             "false AnimationClipProvider:GetAnimationClipAsync() failed: no AnimationClip is registered as active://999",
+            "false AnimationClipProvider:GetAnimationClipAsync() failed: no AnimationClip is registered as 0123456789abcdef0123456789abcdef",
             "false AnimationClipProvider:GetAnimationClipAsync() failed: \"not a content id\" is not an animation content id",
-            "false invalid argument #1 to 'GetAnimationClipAsync' (string expected, got table)",
+            "false Unable to cast Array to ContentId",
             "false Argument 1 missing or nil",
             "false Unable to cast value to Object",
             "false Argument 1 missing or nil",
@@ -952,6 +1242,13 @@ fn animation_clip_provider_pages_are_empty_and_finished() {
             local q = provider:GetAnimationsAsync(1)
             print(q.ClassName, q.IsFinished, #q:GetCurrentPage())
             print(pcall(function() return provider:GetAnimations() end))
+            print(pcall(function() return provider:GetAnimations(nil) end))
+            print(pcall(function() return provider:GetAnimations(0) end))
+            print(pcall(function() return provider:GetAnimations(-1) end))
+            print(pcall(function() return provider:GetAnimations({}) end))
+            print(pcall(function() return provider:GetAnimationsAsync(0) end))
+            print(pcall(function() return provider:GetAnimationsAsync(-1) end))
+            print(pcall(function() return provider:GetAnimationsAsync({}) end))
             print(pcall(function() return provider:GetAnimationsAsync("x") end))
         "#,
         0,
@@ -960,7 +1257,40 @@ fn animation_clip_provider_pages_are_empty_and_finished() {
             "true 0",
             "InventoryPages true 0",
             "false Argument 1 missing or nil",
-            "false invalid argument #1 to 'GetAnimationsAsync' (number expected, got string)",
+            "false Argument 1 missing or nil",
+            "false AnimationClipProvider:GetAnimations userId is not a positive number!",
+            "false AnimationClipProvider:GetAnimations userId is not a positive number!",
+            "false Unable to cast Array to User",
+            "false AnimationClipProvider:GetAnimations userId is not a positive number!",
+            "false AnimationClipProvider:GetAnimations userId is not a positive number!",
+            "false Unable to cast Array to User",
+            "false Unable to cast string to User",
+        ],
+    );
+}
+
+#[test]
+fn register_active_animation_clip_reports_measured_solo_rejection() {
+    expect(
+        r#"
+            local provider = game:GetService("AnimationClipProvider")
+            local s = Instance.new("KeyframeSequence")
+            local first = provider:RegisterAnimationClip(s)
+            local ok, err = pcall(function() return provider:RegisterActiveAnimationClip(s) end)
+            print(ok, err)
+            print(pcall(function() return provider:RegisterActiveAnimationClip(s) end))
+            print(pcall(function() return provider:RegisterActiveAnimationClip() end))
+            print(pcall(function() return provider:RegisterActiveAnimationClip(Instance.new("Part")) end))
+            local second = provider:RegisterAnimationClip(s)
+            print(first == second, #first, first:match("^[0-9a-f]+$") ~= nil, first:find("://", 1, true) == nil)
+        "#,
+        0,
+        &[
+            "false Usage error: RegisterActiveKeyframeSequence can only be used in Solo mode.",
+            "false Usage error: RegisterActiveKeyframeSequence can only be used in Solo mode.",
+            "false Argument 1 missing or nil",
+            "false Unable to cast value to Object",
+            "true 32 true true",
         ],
     );
 }
@@ -971,25 +1301,40 @@ fn registered_animation_clips_are_independent_per_runtime() {
         r#"
             local provider = game:GetService("AnimationClipProvider")
             local s = Instance.new("KeyframeSequence")
-            s.Name = "First"
+            s.Name = "Shared"
+            local k = Instance.new("Keyframe")
+            k.Time = 1
+            s:AddKeyframe(k)
             local id = provider:RegisterAnimationClip(s)
-            print(id, provider:GetAnimationClipAsync(id).Name)
+            local clip = provider:GetAnimationClipAsync(id)
+            clip.Name = "Edited"
+            print(id, clip.Name)
         "#,
         0,
     );
+    let id = first[0].split(' ').next().unwrap();
     let second = run(
-        r#"
-            local provider = game:GetService("AnimationClipProvider")
-            local ok = pcall(function() return provider:GetAnimationClipAsync("rbxtemp://0") end)
-            local s = Instance.new("KeyframeSequence")
-            s.Name = "Second"
-            local id = provider:RegisterAnimationClip(s)
-            print(ok, id, provider:GetAnimationClipAsync(id).Name)
-        "#,
+        &format!(
+            r#"
+                local provider = game:GetService("AnimationClipProvider")
+                local ok = pcall(function() return provider:GetAnimationClipAsync("{id}") end)
+                local s = Instance.new("KeyframeSequence")
+                s.Name = "Shared"
+                local k = Instance.new("Keyframe")
+                k.Time = 1
+                s:AddKeyframe(k)
+                local same = provider:RegisterAnimationClip(s)
+                local clip = provider:GetAnimationClipAsync(same)
+                local other = Instance.new("KeyframeSequence")
+                other.Name = "Other"
+                local oid = provider:RegisterAnimationClip(other)
+                print(ok, same == "{id}", clip.Name, oid ~= same, provider:GetAnimationClipAsync(oid).Name)
+            "#
+        ),
         0,
     );
-    assert_eq!(first, ["rbxtemp://0 First"]);
-    assert_eq!(second, ["false rbxtemp://0 Second"]);
+    assert_eq!(first, [format!("{id} Edited")]);
+    assert_eq!(second, ["false true Shared true Other"]);
 }
 
 #[test]
@@ -1022,15 +1367,9 @@ fn registered_animation_clips_play_on_a_track() {
             track:Stop(0)
             frames(1)
             print(x())
-            local b = Instance.new("Animation")
-            b.AnimationId = provider:RegisterActiveAnimationClip(s)
-            local active = humanoid:LoadAnimation(b)
-            active:Play(0)
-            frames(30)
-            print(x())
         "#),
         70,
-        &["1 true 5", "0", "5"],
+        &["1 true 5", "0"],
     );
 }
 
@@ -1110,7 +1449,7 @@ fn get_animation_clip_async_reports_a_failed_asset() {
 }
 
 #[test]
-fn get_clip_evaluator_reports_explicit_unimplemented_fallback() {
+fn get_clip_evaluator_reports_measured_rejection_and_unresolved_support() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "Workspace.Script",
@@ -1120,16 +1459,14 @@ fn get_clip_evaluator_reports_explicit_unimplemented_fallback() {
             local k = Instance.new("Keyframe")
             k.Time = 1
             s:AddKeyframe(k)
-            local hash = provider:RegisterAnimationClip(s)
-            local active = provider:RegisterActiveAnimationClip(s)
+            local registered = provider:RegisterAnimationClip(s)
             local function attempt(label, id)
                 local ok, result = pcall(function()
                     return provider:GetClipEvaluatorAsync(id)
                 end)
                 print(label, ok, result)
             end
-            attempt("hash", hash)
-            attempt("active", active)
+            attempt("registered", registered)
             attempt("asset", "rbxassetid://42")
             attempt("malformed", "not a content id")
             attempt("table", {})
@@ -1137,24 +1474,59 @@ fn get_clip_evaluator_reports_explicit_unimplemented_fallback() {
             print("missing", pcall(function()
                 return provider:GetClipEvaluatorAsync()
             end))
+            print("nil", pcall(function()
+                return provider:GetClipEvaluatorAsync(nil)
+            end))
         "#,
         None,
     )
     .unwrap();
     assert!(rt.take_asset_requests().is_empty());
     let out: Vec<_> = rt.take_log().into_iter().map(|e| e.message).collect();
-    let message = "AnimationClipProvider:GetClipEvaluatorAsync is not implemented in Rook yet";
     assert_eq!(
         out,
         [
-            format!("hash false {message}"),
-            format!("active false {message}"),
-            format!("asset false {message}"),
-            format!("malformed false {message}"),
-            format!("table false {message}"),
-            format!("number false {message}"),
-            format!("missing false {message}"),
+            "registered false AnimationClipProvider:GetClipEvaluatorAsync is not currently enabled",
+            "asset false AnimationClipProvider:GetClipEvaluatorAsync is not implemented in Rook yet",
+            "malformed false AnimationClipProvider:GetClipEvaluatorAsync is not currently enabled",
+            "table false Unable to cast Array to ContentId",
+            "number false Unable to cast double to ContentId",
+            "missing false Argument 1 missing or nil",
+            "nil false Argument 1 missing or nil",
         ]
+    );
+}
+
+#[test]
+fn get_clip_evaluator_argument_fallbacks_follow_measured_studio() {
+    expect(
+        r#"
+            local provider = game:GetService("AnimationClipProvider")
+            local sequence = Instance.new("KeyframeSequence")
+            local registered = provider:RegisterAnimationClip(sequence)
+            local function attempt(label, callback)
+                print(label, pcall(callback))
+            end
+            attempt("registered", function() return provider:GetClipEvaluatorAsync(registered) end)
+            attempt("missing", function() return provider:GetClipEvaluatorAsync() end)
+            attempt("nil", function() return provider:GetClipEvaluatorAsync(nil) end)
+            attempt("table", function() return provider:GetClipEvaluatorAsync({}) end)
+            attempt("malformed", function() return provider:GetClipEvaluatorAsync("not a content id") end)
+            attempt("empty", function() return provider:GetClipEvaluatorAsync("") end)
+            attempt("number", function() return provider:GetClipEvaluatorAsync(42) end)
+            attempt("asset", function() return provider:GetClipEvaluatorAsync("rbxassetid://42") end)
+        "#,
+        0,
+        &[
+            "registered false AnimationClipProvider:GetClipEvaluatorAsync is not currently enabled",
+            "missing false Argument 1 missing or nil",
+            "nil false Argument 1 missing or nil",
+            "table false Unable to cast Array to ContentId",
+            "malformed false AnimationClipProvider:GetClipEvaluatorAsync is not currently enabled",
+            "empty false AnimationClipProvider:GetClipEvaluatorAsync is not currently enabled",
+            "number false Unable to cast double to ContentId",
+            "asset false AnimationClipProvider:GetClipEvaluatorAsync is not implemented in Rook yet",
+        ],
     );
 }
 
@@ -1178,5 +1550,66 @@ fn track_parameters_use_buffer_length_across_mutations() {
         "#),
         0,
         &["42 nil"],
+    );
+}
+
+#[test]
+fn get_playing_animation_tracks_core_script_is_denied_to_game_scripts() {
+    expect(
+        &rig(r#"
+            local track = humanoid:LoadAnimation(sequence(true))
+            local animator = humanoid:FindFirstChildOfClass("Animator")
+            track:Play(0)
+            local ok, err = pcall(function()
+                return animator:GetPlayingAnimationTracksCoreScript()
+            end)
+            print(ok, err, #animator:GetPlayingAnimationTracks())
+        "#),
+        1,
+        &[
+            "false The current thread cannot call 'GetPlayingAnimationTracksCoreScript' (lacking capability RobloxScript) 1",
+        ],
+    );
+}
+
+#[test]
+fn get_playing_animation_tracks_core_script_enumerates_tracks_for_core_identity() {
+    let out = run_core(
+        &rig(r#"
+            local first = humanoid:LoadAnimation(sequence(true))
+            local second = humanoid:LoadAnimation(sequence(true))
+            local animator = humanoid:FindFirstChildOfClass("Animator")
+            local function tracks()
+                local list = animator:GetPlayingAnimationTracksCoreScript()
+                return #list, list[1], list[2]
+            end
+            print("empty", (tracks()))
+            first:Play(0)
+            second:Play(0)
+            local count, a, b = tracks()
+            print("playing", count, a == first, b == second)
+            second:Stop(0.1)
+            local fading, _, fadingSecond = tracks()
+            print("fading", fading, second.IsPlaying, fadingSecond == second)
+            frames(3)
+            print("mid-fade", (tracks()))
+            frames(8)
+            local ended, remaining = tracks()
+            print("ended", ended, remaining == first, second.IsPlaying)
+            first:Destroy()
+            print("destroyed", (tracks()))
+        "#),
+        20,
+    );
+    assert_eq!(
+        out,
+        [
+            "empty 0",
+            "playing 2 true true",
+            "fading 2 false true",
+            "mid-fade 2",
+            "ended 1 true false",
+            "destroyed 0",
+        ]
     );
 }

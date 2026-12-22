@@ -69,23 +69,35 @@ fn tween_info_new(lua: &Lua, args: MultiValue) -> mlua::Result<LTweenInfo> {
             "TweenInfo.new first argument expects a number for time.",
         ));
     }
-    let easing_style = item_value(lua, &get(1), "EasingStyle")
-        .unwrap_or_else(|| default_item("EasingStyle", "Quad"));
-    // Creator Hub: TweenInfo.new raises an error for EasingStyle.Bezier and
-    // EasingStyle.Spring. The exact Studio wording is not documented.
-    for name in ["Bezier", "Spring"] {
-        if easing_style == default_item("EasingStyle", name) {
-            return Err(err(format!(
-                "TweenInfo.new does not support EasingStyle.{name}"
-            )));
-        }
+    let easing = |i, kind, default, position| match get(i) {
+        LuaValue::Nil => Ok(default_item(kind, default)),
+        value => item_value(lua, &value, kind)
+            .filter(|_| !matches!(value, LuaValue::String(_)))
+            .ok_or_else(|| {
+                err(format!(
+                    "TweenInfo.new {position} argument expects Enum.{kind} input"
+                ))
+            }),
+    };
+    let easing_style = easing(1, "EasingStyle", "Quad", "second")?;
+    if ["Bezier", "Spring"]
+        .iter()
+        .any(|name| easing_style == default_item("EasingStyle", name))
+    {
+        return Err(err(
+            "TweenInfo.new does not support Enum.EasingStyle.Spring or Enum.EasingStyle.Bezier",
+        ));
+    }
+    let easing_direction = easing(2, "EasingDirection", "Out", "third")?;
+    if !matches!(get(4), LuaValue::Nil | LuaValue::Boolean(_)) {
+        return Err(err(
+            "TweenInfo.new fifth arg should be a boolean for Reverses.",
+        ));
     }
     Ok(LTweenInfo {
         time: number_of(&get(0)).unwrap_or(1.0),
-        // EasingStyle.Quad and EasingDirection.Out are the documented defaults.
         easing_style,
-        easing_direction: item_value(lua, &get(2), "EasingDirection")
-            .unwrap_or_else(|| default_item("EasingDirection", "Out")),
+        easing_direction,
         repeat_count: number_of(&get(3)).unwrap_or(0.0) as i64,
         reverses: matches!(get(4), LuaValue::Boolean(true)),
         delay_time: number_of(&get(5)).unwrap_or(0.0),

@@ -17,10 +17,11 @@ mod scheduling;
 use instance_new::instance_table;
 use new_name::new_name;
 use output::*;
+pub(crate) use output::{deliver_messages, log_uncaught};
 use scheduling::*;
 
 use super::instance::push_instance;
-use crate::runtime::ctx::args::{Args, display_value};
+use crate::runtime::ctx::args::{Args, display_value, string_text};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, api_ret, with_world};
 use crate::runtime::threads::resume;
 use crate::runtime::world::{Job, MessageType, WaitKind};
@@ -49,6 +50,11 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     for name in ["coroutine", "error", "type", "pcall", "select", "table"] {
         std.set(name, g.get::<LuaValue>(name)?)?;
     }
+
+    g.set(
+        "error",
+        crate::runtime::threads::raised::error_function(lua)?,
+    )?;
 
     g.set(
         "print",
@@ -93,6 +99,10 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             super::methods::instances::bindables::get_callback(lua, id, &name)
         })?,
     )?;
+    std.set(
+        "string_argument",
+        lua.create_function(|_, v: LuaValue| Ok(string_text(&v)))?,
+    )?;
     lua.set_named_registry_value("rook.std", std.clone())?;
 
     let time_fn = api_ret(lua, |lua, _| Ok(now(lua)))?;
@@ -127,9 +137,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             let prefix = a
                 .opt_string(0)?
                 .unwrap_or_else(|| "Current identity is".into());
-            with_world(lua, |w| {
-                w.push_log(MessageType::Output, format!("{prefix} 2"))
-            });
+            log_text(lua, MessageType::Output, &format!("{prefix} 2"));
             Ok(())
         })?,
     )?;
@@ -235,7 +243,13 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
 /// the registry because engine startup and scripts can turn it off again.
 pub(crate) fn set_loadstring(lua: &Lua, enabled: bool) -> mlua::Result<()> {
     let original: LuaValue = lua.named_registry_value("rook.loadstring")?;
-    let value = if enabled { original } else { LuaValue::Nil };
+    let value = if enabled {
+        original
+    } else {
+        LuaValue::Function(crate::runtime::ctx::api_fn(lua, |_, _| {
+            Err(ScriptError("loadstring() is not available".into()))
+        })?)
+    };
     lua.globals().raw_set("loadstring", value)
 }
 
@@ -326,21 +340,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
                         Ok(Ok(()))
                     )
                 {
-                    let all = super::instance::runtime_properties(lua)?;
-                    crate::runtime::ctx::ctx(lua)
-                        .runtime_prop_ids
-                        .borrow_mut()
-                        .insert(id);
-                    let key = super::instance::key_of(id);
-                    let t: Table = match all.raw_get::<Option<Table>>(key)? {
-                        Some(t) => t,
-                        None => {
-                            let t = lua.create_table()?;
-                            all.raw_set(key, t.clone())?;
-                            t
-                        }
-                    };
-                    return t.raw_set(name, value);
+                    return super::instance::set_runtime_property(lua, id, &name, value);
                 }
                 Ok(())
             },
@@ -359,6 +359,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
                     "MessageReceived" => "MessageReceived",
                     "SendingMessage" => "SendingMessage",
                     "Chatted" => "Chatted",
+                    "Triggered" => "Triggered",
                     _ => {
                         return Err(mlua::Error::RuntimeError(format!(
                             "unknown engine event {name}"
@@ -380,6 +381,13 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
             let id = with_world(lua, |w| w.dom.create_by_name(&class))
                 .map_err(|e| mlua::Error::RuntimeError(e.to_string()))?;
             push_instance(lua, id)
+        })?,
+    )?;
+    std.set(
+        "describe_property",
+        lua.create_function(|lua, (inst, name): (AnyUserData, String)| {
+            let id = inst.borrow::<super::instance::LuaInstance>()?.0;
+            Ok(super::instance::describe_property(lua, id, &name).unzip())
         })?,
     )?;
     std.set(
@@ -415,6 +423,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
             .load(include_str!("luau/tween.luau"))
             .set_name("=[rook] Tween")
             .call(std.clone())?;
+        lua.set_named_registry_value("rook.tween_step", tween.get::<Function>("step")?)?;
         std.set("tween", tween)?;
         let pages: Table = lua
             .load(include_str!("luau/page_layout.luau"))

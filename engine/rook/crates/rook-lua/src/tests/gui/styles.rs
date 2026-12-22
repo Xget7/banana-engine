@@ -32,8 +32,8 @@ fn style_sheet_derives_methods() {
             "set true",
             "derives 2 true true",
             "children 2 StyleDerive true 1 true 0",
-            "bad arg false invalid argument #1 to 'SetDerives' (table expected, got string)",
-            "bad item false SetDerives expects an array of live StyleSheet instances",
+            "bad arg false Expected table argument, got string",
+            "bad item false Expected StyleSheet at index 0, got Frame",
             "self false A StyleSheet cannot derive from itself",
             "still 2 true",
             "replace true 1 true",
@@ -153,6 +153,8 @@ fn style_base_rule_methods_validate_and_fire_changes() {
         attempt("wrong insert", function() Instance.new("Frame"):InsertStyleRule(a) end)
         attempt("wrong set", function() Instance.new("Frame"):SetStyleRules({}) end)
         attempt("dot", function() return sheet.GetStyleRules() end)
+        sheet:SetStyleRules({ d, a })
+        print("set known", rule_list(), changes, a.Parent, d.Parent)
         local e = Instance.new("StyleRule")
         local f = Instance.new("StyleRule")
         e.Name, f.Name = "E", "F"
@@ -179,18 +181,18 @@ fn style_base_rule_methods_validate_and_fire_changes() {
             "insert b ok",
             "b 2 A:0:child,B:5:child 2 5",
             "insert c ok",
-            "c 3 A:0:child,B:5:child,C:6:child 3 6",
+            "c 3 A:0:child,B:5:child,C:0:child 3 0",
             "insert d ok",
-            "d 4 A:0:child,B:5:child,C:6:child,D:-2:child 4 -2",
+            "d 4 A:0:child,B:5:child,C:0:child,D:-2:child 4 -2",
             "insert auto ok",
-            "auto 4 A:0:child,B:5:child,C:6:child,D:7:child 5 7",
+            "auto 4 A:0:child,B:5:child,C:0:child,D:0:child 5 0",
             "bad missing Argument 1 missing or nil",
             "bad nil Argument 1 missing or nil",
             "bad str Unable to cast value to Object",
-            "bad class InsertStyleRule expects a live StyleRule",
-            "bad sheet InsertStyleRule expects a live StyleRule",
-            "bad priority invalid argument #2 to 'InsertStyleRule' (number expected, got string)",
-            "still 4 A:0:child,B:5:child,C:6:child,D:7:child 5",
+            "bad class InsertStyleRule(): Expected StyleRule, got nil",
+            "bad sheet InsertStyleRule(): Expected StyleRule, got nil",
+            "bad priority Unable to cast string to int",
+            "still 4 A:0:child,B:5:child,C:0:child,D:0:child 5",
             "nested insert ok",
             "nested 1 true true 0 1",
             "cycle self A StyleRule cannot contain itself",
@@ -201,19 +203,20 @@ fn style_base_rule_methods_validate_and_fire_changes() {
             "wrong insert InsertStyleRule is not a valid member of Frame \"Frame\"",
             "wrong set SetStyleRules is not a valid member of Frame \"Frame\"",
             "dot Expected ':' not '.' calling member function GetStyleRules",
+            "set known 0  6 nil nil",
             "set ok",
-            "set state 2 E:0:child,F:1:child 6 nil nil nil nil",
+            "set state 2 E:0:child,F:1:child 7 nil nil nil nil",
             "set replace ok",
-            "replace 1 D:0:child 7 nil nil",
+            "replace 1 D:0:child 8 nil nil",
             "set clear ok",
-            "clear 0  8",
-            "set bad type invalid argument #1 to 'SetStyleRules' (table expected, got string)",
-            "set bad item SetStyleRules expects an array of live StyleRule instances",
-            "after bad item 0  8",
+            "clear 0  9",
+            "set bad type Expected table argument, got string",
+            "set bad item Expected StyleRule at index 1, got Frame",
+            "after bad item 0  9",
             "set self A StyleRule cannot contain itself",
             "set dup SetStyleRules expects an array of unique StyleRule instances",
-            "after dup 0  8 2",
-            "after set 2 E:0:child,F:1:child 9",
+            "after dup 0  9 2",
+            "after set 2 E:0:child,F:1:child 10",
         ],
     );
 }
@@ -240,6 +243,7 @@ fn style_base_insert_and_set_apply_prioritized_rules_immediately() {
         print("set one", target:GetStyled("BackgroundTransparency"), low.Priority, #sheet:GetStyleRules())
         sheet:InsertStyleRule(high)
         print("insert high", high.Priority, target:GetStyled("BackgroundTransparency"))
+        sheet:SetStyleRules({})
         sheet:SetStyleRules({ high, low })
         print("set order", high.Priority, low.Priority, target:GetStyled("BackgroundTransparency"))
         sheet:SetStyleRules({})
@@ -248,7 +252,7 @@ fn style_base_insert_and_set_apply_prioritized_rules_immediately() {
         1,
         &[
             "set one 0.25 0 1",
-            "insert high 1 0.75",
+            "insert high 0 0.75",
             "set order 0 1 0.25",
             "clear 0 true",
         ],
@@ -307,10 +311,14 @@ fn style_query_conditions_get_set_and_validate() {
                 [2] = Vector2.new(3, 4),
             })
         end)
-        print("mixed", v2(q:GetCondition("MaxSize")), en(q:GetCondition("PreferredInput")), q:GetCondition("Size") == nil)
+        print("mixed", v2(q:GetCondition("MaxSize")), q:GetCondition("PreferredInput"), v2(q:GetCondition("Size")))
         all.MaxSize = Vector2.new(1, 1)
         all.Added = true
         print("copy", v2(q:GetCondition("MaxSize")), q:GetCondition("Added") == nil)
+        q:SetConditions({ MaxSize = "bad", Bogus = true })
+        print("invalid", q:GetCondition("MaxSize"), q:GetCondition("Bogus"), count(q:GetConditions()))
+        q:SetConditions({})
+        print("cleared", q:GetCondition("MaxSize"), q:GetCondition("Bogus"), count(q:GetConditions()))
         local fresh = Instance.new("StyleQuery")
         print("fresh", tostring(fresh.IsActive))
         attempt("readonly", function() fresh.IsActive = false end)
@@ -341,11 +349,13 @@ fn style_query_conditions_get_set_and_validate() {
             "bad bool ok",
             "one 200,inf Gamepad true",
             "multi ok",
-            "all AspectRatioRange,MaxSize,MinSize,PreferredInput,PreferredTextSize,ReducedMotionEnabled,ViewportDisplaySize 0.5..2.5 10,20 Gamepad true Large Medium",
-            "bad dict invalid argument #1 to 'SetConditions' (table expected, got string)",
+            "all AspectRatioRange,MinSize,PreferredTextSize,ViewportDisplaySize 0.5..2.5 10,20 nil nil Large Medium",
+            "bad dict Unable to cast string to Dictionary",
             "mixed ok",
-            "mixed 50,60 Gamepad true",
+            "mixed 50,60 Gamepad 1,1",
             "copy 50,60 true",
+            "invalid bad true 2",
+            "cleared nil nil 0",
             "fresh true",
             "readonly Unable to assign property IsActive. Property is read only",
             "active true false",
@@ -469,11 +479,11 @@ fn style_rule_transitions_get_set_and_validate() {
             "empty prop Property name cannot be empty",
             "bad param num SetPropertyTransition expects a TweenInfo, $token string, or nil",
             "bad token Transition token must start with $",
-            "bad default SetDefaultPropertyTransition expects a TweenInfo, $token string, or nil",
-            "bad dict invalid argument #1 to 'SetPropertyTransitions' (table expected, got string)",
+            "bad default ok",
+            "bad dict Unable to cast string to Dictionary",
             "bad entry SetPropertyTransitions expects a TweenInfo, $token string, or nil",
             "atomic true true",
-            "bad key SetPropertyTransitions expects property names to be strings",
+            "bad key Unable to cast Array to Dictionary",
             "clear ok",
             "clear true true",
             "dotted Expected ':' not '.' calling member function GetPropertyTransitions",
