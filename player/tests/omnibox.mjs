@@ -112,6 +112,7 @@ const host = `
       return Response.json({revision:host.revision});
     }
     if(request.action==='revise'){
+      if(request.message==='Make it taller')return Response.json({kind:'clarify',id:request.id,question:'How tall?',options:[]});
       host.reviews=host.reviews.filter(({job})=>job!==request.job);
       return Response.json(preview(request,['models']));
     }
@@ -802,13 +803,36 @@ try {
   assert.equal(await paint('.standing .reject', 'backgroundColor'), '225,85,84');
   await click('.review-test');
   assert.equal(await read('tested.join()===host.reviews.at(-1).job'), true, 'the work to test');
+  await until("!!document.querySelector('#test-world[open] button')", 'the test opens');
+  await read("document.querySelector('#test-world button').click()");
+  await until("!document.querySelector('#test-world')", 'the test closes');
   const waiting = await read('host.reviews.at(-1).job');
   await press('Edit');
   await until("el('.chat-tag')?.innerText.trim()==='Revise Try the gate'", 'the work to correct');
   await say('Make it taller');
-  await until("rows().includes('Ready to review Make it taller')", 'corrected');
+  await until(
+    "els('.reply-message').some(item=>item.innerText.includes('How tall?'))",
+    'a question about the correction',
+  );
+  const first = await last();
+  assert.deepEqual([first.action, first.job, first.message], ['revise', waiting, 'Make it taller']);
+  assert.equal(
+    await read("el('.chat-tag')?.innerText.trim()"),
+    'Revise Try the gate',
+    'the answer still corrects this work',
+  );
+  await say('Twice as tall');
+  await until("rows().includes('Ready to review Twice as tall')", 'corrected');
   const { action, job: corrected, message } = await last();
-  assert.deepEqual([action, corrected, message], ['revise', waiting, 'Make it taller']);
+  assert.deepEqual(
+    [action, corrected, message],
+    ['revise', waiting, 'Make it taller\nTwice as tall'],
+  );
+  assert.equal(
+    await read("new Set(requests.filter(({action})=>action==='revise').map(({id})=>id)).size"),
+    2,
+    'each correction has its own id',
+  );
   await until("!!el('.standing')", 'the corrected work waits');
   if (await read("!!el('.standing-pill')")) await click('.standing-pill');
   await until("el('.standing .review-photos button')?.offsetHeight>0", 'its card');

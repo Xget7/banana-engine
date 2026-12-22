@@ -1912,6 +1912,8 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   }) {
     const turn = crypto.randomUUID();
     const before = project.current();
+    const waiting = targets[0]?.job;
+    const correction = [targets[0]?.said, message].filter(Boolean).join('\n');
     const at = targets.map(({ label }) => label).join(', ');
     latestTurn.current = turn;
     log({
@@ -1929,9 +1931,8 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     project.greet(true);
     let result;
     try {
-      const waiting = targets[0]?.job;
       result = waiting
-        ? await correct({ id, job: waiting, message })
+        ? await correct({ id, job: waiting, message: correction })
         : await prompt({
             id,
             message,
@@ -1977,6 +1978,8 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     if (brief) showBrief(brief);
     if (latestTurn.current !== turn) return;
     if (result.queued) setQueued(result.queued);
+    if (waiting && result.kind === 'clarify' && !held.current.length)
+      setPicked([{ ...targets[0], said: correction }]);
     if (!failure) return;
     setIssue(failure);
     if (typed && restore(message, false, images)) {
