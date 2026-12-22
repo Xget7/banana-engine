@@ -100,21 +100,28 @@ impl MeshError {
 
 impl Mesh {
     pub fn decode(bytes: &[u8]) -> Result<Self, MeshError> {
-        let out = if union::is_union(bytes) {
-            union::decode(bytes)?
+        if union::is_union(bytes) {
+            union::decode(bytes)?.checked()
         } else {
-            file::decode(bytes)?
-        };
-        let count = out.positions.len() as u32;
-        if let Some(bad) = out.indices.iter().find(|&&i| i >= count) {
+            Self::decode_file(bytes)
+        }
+    }
+
+    pub fn decode_file(bytes: &[u8]) -> Result<Self, MeshError> {
+        file::decode(bytes)?.checked()
+    }
+
+    fn checked(self) -> Result<Self, MeshError> {
+        let count = self.positions.len() as u32;
+        if let Some(bad) = self.indices.iter().find(|&&i| i >= count) {
             return Err(MeshError::Damaged(format!(
                 "face uses vertex {bad} of {count}"
             )));
         }
-        if out.indices.len() % 3 != 0 {
+        if !self.indices.len().is_multiple_of(3) {
             return Err(MeshError::Damaged("faces aren't whole triangles".into()));
         }
-        Ok(out)
+        Ok(self)
     }
 
     /// Each level of detail's range of `indices`, the full one first.
