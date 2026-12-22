@@ -41,11 +41,15 @@ Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the composer, build picker and model menu.
 Use the graphite background at 90% opacity, a 20 px radius and a 6 px translucent ring around the chat.
 Keep the send button muted while the input is empty.
+Use one composer for the opening idea, questions, errors and follow-ups.
+The field and toolbar sit directly on the prompt card without a second border or fill.
+Keep a 40 px field, a 30 px send button and the toolbar in place as the interview changes state.
+Hide the toolbar only when question details need the room on a short screen.
 On first open, show the game idea question once in the input.
 Keep the first game title and chat action together below the illustration.
 The artwork, title and arrow open the same chat.
 Dismiss has a separate target.
-When sending fails, keep the draft editable and separate the alert, field and toolbar by 12 px.
+When sending fails, keep the draft editable below the alert.
 Use **Visuals** to insert a reference into the prompt.
 Keep **To-do** and **Import 3D** in the sidebar.
 Reserve chat for prompts, interview questions and the conversation.
@@ -99,6 +103,19 @@ Show batch controls only while work can be paused or resumed.
   Support arrow keys and Home on both drag grips.
 - Keep the scene visible while a plan is open.
   Keep the selected build accessible by keyboard.
+
+## 21 December 2026 | Why did the chat change shape after the first answer?
+
+BE-561 followed creator feedback on the settled chat.
+The opening prompt used one surface with a toolbar.
+Questions and follow-ups placed a bordered field inside the card and hid the toolbar.
+At 1280 px the card measured 92 px at the opening, 156 px for a question and 76 px once settled.
+The [composer](../../player/interview.css) now uses the opening layout throughout, and the opening and settled cards both measure 92 px.
+Context and Example lost their side stripe.
+The [interview test](../../player/tests/interview.mjs) checks the shared surface from 320 to 1280 px with synthetic replies.
+
+The same test exposed a request for live work at startup with no adapter connected.
+The [editor bundle](../../player/server/editor.mjs) now records whether an adapter loaded and skips that request.
 
 ## 21 December 2026 | Where does Point land?
 

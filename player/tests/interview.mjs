@@ -67,6 +67,18 @@ async function closeDesign() {
   await read("design('.design-close').click()");
   await until(`!${boardOpen}`, 'close Design');
 }
+async function singleSurface() {
+  assert(
+    await read(`{
+      const style=getComputedStyle(el('.prompt'));
+      const field=el('.prompt textarea').getBoundingClientRect(), tools=el('.chat-drag').getBoundingClientRect();
+      parseFloat(style.borderTopWidth)===0 && style.backgroundColor==='rgba(0, 0, 0, 0)' &&
+        style.boxShadow==='none' && field.height>=40 && tools.height>0 && field.bottom<=tools.top &&
+        el('.visuals').offsetWidth>0
+    }`),
+    'the field and its toolbar share one surface',
+  );
+}
 async function checkSketch() {
   await until(
     "el('.prompt textarea').placeholder==='Ask the Interviewer' && !el('.prompt textarea').hidden",
@@ -78,6 +90,7 @@ async function checkSketch() {
     ),
   );
   assert.doesNotMatch(await read("el('form').innerText"), /Your game/i);
+  await singleSurface();
   await fits('.prompt');
   await fits('.lift');
 }
@@ -147,11 +160,11 @@ async function failedIdeaLayout() {
       const alert=el('.idea-copy [role=alert]'), field=el('.prompt').getBoundingClientRect();
       const tools=el('.chat-drag').getBoundingClientRect();
       !el('.idea-heading').offsetHeight && alert.clientHeight>0 && alert.scrollHeight<=alert.clientHeight &&
-        alert.getBoundingClientRect().bottom+10<=field.top && field.bottom+10<=tools.top &&
+        alert.getBoundingClientRect().bottom<=field.top && field.bottom<=tools.top &&
         tools.height>0 && tools.bottom<=el('form').getBoundingClientRect().bottom &&
         hotbarReachable()
     }`),
-    'only the error appears above the answer, with space between the answer and toolbar',
+    'only the error appears above the answer and toolbar',
   );
 }
 async function sidebar(selector) {
@@ -512,11 +525,7 @@ try {
   assert.equal(await read("el('.idea-heading').innerText"), 'What can players do at the bench?');
   assert.equal(await read("el('.idea-context').open"), false);
   assert.equal(await read("el('.idea-example')"), null);
-  assert(
-    await read(
-      "getComputedStyle(el('.prompt')).borderStyle==='solid' && parseFloat(getComputedStyle(el('.prompt')).borderWidth)>=1",
-    ),
-  );
+  await singleSurface();
   assert.equal(await read("el('.go').getAttribute('aria-label')"), 'Send answer');
   await read("el('textarea').focus()");
   assert.doesNotMatch(history, /Race to the park/);
@@ -617,9 +626,9 @@ try {
     await read(`{
       const color=selector=>getComputedStyle(el(selector)).color;
       color('.idea-example summary')!==color('.idea-context summary') &&
-      color('.idea-example summary')===getComputedStyle(el('.idea-example p')).borderInlineStartColor
+      parseFloat(getComputedStyle(el('.idea-example p')).borderInlineStartWidth)===0
     }`),
-    'only the open label matches its paragraph marker',
+    'only the open label is highlighted and its paragraph has no side stripe',
   );
   for (const height of [568, 316]) {
     await send('Emulation.setDeviceMetricsOverride', {

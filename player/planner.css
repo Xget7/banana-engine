@@ -1007,9 +1007,6 @@
     margin: 0;
   }
 }
-#planner form:not(.interviewing) .prompt {
-  padding: 6px 8px;
-}
 #planner :is(form, .options, output:not(:empty)),
 #world-progress,
 body:has(#planner) #models {
@@ -1043,14 +1040,6 @@ body:has(#planner) #models {
   grid-template-columns: 32px minmax(0, 1fr) 32px;
   align-items: center;
   gap: 7px;
-  padding: 8px;
-  border-radius: 13px;
-  border: 1px solid #ffffff1f;
-  background: #00000026;
-}
-#planner .prompt:focus-within {
-  border-color: transparent;
-  background: #ffffff0c;
 }
 #planner input {
   font: var(--type-input);
@@ -1086,7 +1075,7 @@ body:has(#planner) #models {
   padding: 0;
   border-radius: 50%;
   border: 1px solid #ffffff32;
-  background: #27282a;
+  background: #55575c;
   overflow: hidden;
   box-shadow: 0 2px 5px #0005;
   transition:
@@ -1094,9 +1083,9 @@ body:has(#planner) #models {
     background-color var(--motion-fast);
 }
 #planner .chat-avatar svg {
-  width: 23px;
-  height: 23px;
-  margin-top: 4px;
+  width: 28px;
+  height: 28px;
+  margin-top: 6px;
   pointer-events: none;
 }
 #planner form:not(.below):has(.chat-history) .chat-avatar {
@@ -1451,7 +1440,6 @@ canvas.pointing {
   font: var(--type-tag);
 }
 #planner form.interviewing {
-  padding: 12px;
   max-height: calc(100dvh - var(--dock) - 36px);
   display: flex;
   flex-direction: column;
@@ -1460,9 +1448,8 @@ canvas.pointing {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px 12px;
-  padding-left: 8px;
-  margin-bottom: 16px;
+  gap: 4px 12px;
+  padding-left: 10px;
   cursor: auto;
   touch-action: pan-y;
   overflow-wrap: anywhere;
@@ -1535,19 +1522,10 @@ canvas.pointing {
   margin-top: 2px;
   color: #ff9900;
 }
-#planner .interviewing .prompt {
-  grid-template-columns: minmax(0, 1fr) 32px;
-  padding-left: 12px;
-  border: 0;
-  background: transparent;
-  border-radius: 10px;
-}
 #planner .prompt textarea {
   min-width: 0;
-  padding: 4px 0;
   resize: none;
   field-sizing: content;
-  max-height: min(112px, 20dvh);
   background: transparent;
   border: 0;
   color: inherit;

@@ -34,6 +34,7 @@ async function adapter(entry) {
 export async function loadControl(entry) {
   let control = await adapter(entry);
   return {
+    connected: !!control,
     async handle(req, res, path, origin) {
       if (!control) return res.writeHead(503).end();
       const turn = path === 'api/turn';

@@ -590,6 +590,7 @@ function Workflow({ units }) {
     return !!current;
   }
   useEffect(() => {
+    if (!CONTROL_CONNECTED) return;
     let close;
     let left = false;
     refresh().then((available) => {
@@ -1692,7 +1693,6 @@ function Composer({
         data-slot="prompt-composer-surface"
         data-worker-card={review}
         data-interview={phase}
-        data-opening={!card && !busy && !issue}
         aria-label={active ? 'Game interview' : 'Build'}
         className={active ? 'interviewing' : ''}
       >
@@ -1709,7 +1709,7 @@ function Composer({
         <section
           className="idea-card"
           aria-label="Game idea"
-          hidden={!active || !!showingActivity || (settled && !busy && !issue)}
+          hidden={!active || !!showingActivity || ((!card || settled) && !busy && !issue)}
         >
           <div ref={panel} className="idea-copy" aria-live="polite">
             <h2 className="idea-heading" hidden={!title || (!card && !!issue)}>
@@ -1804,8 +1804,8 @@ function Composer({
               <Action name="close" className="idea-close" label="Cancel" onClick={() => leave()} />
             )}
           </div>
-          <div className="chat-drag" hidden={!active || !!card || busy}>
-            {!hasInput && (
+          <div className="chat-drag" hidden={!active}>
+            {!card && !busy && !hasInput && (
               <button
                 type="button"
                 className="idea-picker"
@@ -1822,6 +1822,7 @@ function Composer({
             <button
               type="button"
               className="visuals"
+              disabled={busy}
               aria-expanded={popup === 'visuals'}
               onClick={() => flip('visuals')}
             >

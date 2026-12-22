@@ -9,10 +9,10 @@ import { visuals } from './server/visuals.mjs';
 import { world as fixture } from './server/world.mjs';
 
 export default async function bananaEngine({ manual, world }) {
-  const editor = await bundleEditor();
   const profile = localProfile(manual && process.env.BANANA_ROBLOX_ID);
   const showOpening = opening(world || fixture, manual);
   const control = await loadControl(process.env.CITY_CONTROL);
+  const editor = await bundleEditor(control.connected);
   return {
     world: fixture,
     title: 'Banana',
