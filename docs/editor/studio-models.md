@@ -38,4 +38,4 @@ In the [BananaEngine player directory](../../player), use the following checks.
   Set WORLD to a place's absolute path to use that world.
   It uses the shared web runner with an isolated test add-on, exercises both script settings and loads a binary R6 model.
   The published-ID response is a local fixture.
-- `sh start-city.sh` builds the inspector and starts the local player when port 4173 is free.
+- `sh start-city.sh` builds the inspector and starts the local player in place of the one that is running.

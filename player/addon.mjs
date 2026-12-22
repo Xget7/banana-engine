@@ -5,6 +5,7 @@ import { bundleEditor } from './server/editor.mjs';
 import { inspect, modelResponse } from './server/model-server.mjs';
 import { opening } from './server/opening.mjs';
 import { localProfile } from './server/profile.mjs';
+import { onlyEditor } from './server/single.mjs';
 import { visuals } from './server/visuals.mjs';
 import { world as fixture } from './server/world.mjs';
 
@@ -16,6 +17,7 @@ export default async function bananaEngine({ manual, world }) {
   const answer = (res, work) =>
     work.catch(() => (res.headersSent ? res.destroy() : res.writeHead(503).end()));
   const editor = await bundleEditor(control.connected);
+  const leave = manual && Number(process.env.PORT) ? await onlyEditor() : () => {};
   return {
     world: fixture,
     title: 'Banana',
@@ -71,6 +73,9 @@ export default async function bananaEngine({ manual, world }) {
       } else return false;
       return true;
     },
-    close: control.close,
+    close() {
+      leave();
+      control.close();
+    },
   };
 }
