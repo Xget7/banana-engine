@@ -116,6 +116,17 @@ Robots never collide, block a pick or change the exported place.
   Keep the status text visible when the row is collapsed.
   Support arrow keys and Home on both drag grips.
 
+## 22 December 2026 | How does finished work look before Accept?
+
+Work that waits for the creator is drawn over the world as a see-through blue [blueprint](../../player/blueprint.js).
+The [renderer](../../engine/rook/crates/rook-render/src/renderer/passes/blueprint.rs) draws it from its own buffers, so it is no instance in the game and has no collision, pick, shadow, script or export.
+A new version replaces the old one in place.
+After Accept it stays until the parts that were not yet in the world appear, then fades.
+The [test](../../player/tests/blueprint.mjs) covers this with a synthetic adapter.
+In headless Chrome with a 2672 by 1908 scene, 300 and 1500 parts both held 60 fps, and the median GPU frame rose from 5.1 ms to 5.6 and 6.4 ms.
+That run used the baseplate with simple parts.
+Large sets of detailed MeshParts and a run against a live adapter remain unmeasured.
+
 ## 21 December 2026 | Where does a creator ask for game UI?
 
 BE-562 followed creator feedback on an unlabeled sidebar box with a Draw button.
