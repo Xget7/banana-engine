@@ -731,7 +731,7 @@ try {
   await read(`{
     const crew=[['models','running',1],['animation','running',2],['sfx','waiting',1],['vfx','verified',1]];
     host.jobs=crew.map(([role,state,attempt],i)=>({id:'team-'+i,state:state==='verified'?'review':'running',
-      tasks:[{id:'task',role,goal:'Build part '+i,state,attempt}]}));
+      tasks:[{id:'task',role,goal:'Build part '+i+' of a long request'.repeat(i ? 0 : 15),state,attempt}]}));
     stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
   }`);
   await until("els('.team span[data-state]').length===4", 'four robots at once');
@@ -743,6 +743,15 @@ try {
     ]`),
     ['asks,repair,review,work', 1],
     'names and states share one left edge',
+  );
+  assert.deepEqual(
+    await read(`{
+      const list=el('.team');
+      const goal=el('.team li[data-role=models] .team-goal');
+      [els('.team li').every(row=>row.offsetWidth<=list.parentElement.clientWidth),goal.scrollWidth>goal.clientWidth];
+    }`),
+    [true, true],
+    'a long goal is cut inside its row',
   );
   await report('review', 'verified', 3);
   await until(
