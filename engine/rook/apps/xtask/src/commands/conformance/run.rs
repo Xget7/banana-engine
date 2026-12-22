@@ -66,6 +66,10 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     };
     let server = Server::new(&Options::default())?;
     server.runtime().world_mut().signal_behavior = behavior;
+    for setting in &case.settings {
+        apply_setting(&mut server.runtime().world_mut().dom, setting)
+            .with_context(|| case.id.clone())?;
+    }
     let mut session = Session::new(server, Options::default());
     for name in &case.players {
         session.join(name, case.user_id(name))?;
@@ -79,7 +83,12 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
             wait_for_character(&mut session, 0)?;
             Some(0)
         }
-        None => None,
+        None => {
+            if case.character {
+                wait_for_character(&mut session, 0)?;
+            }
+            None
+        }
     };
     let source = wrap(&case.source);
     let source = match source.rfind("return \"-- studio") {
@@ -126,6 +135,28 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     }
     let errors: Vec<_> = log.iter().map(|e| e.message.clone()).collect();
     anyhow::bail!("case did not finish within 60 s; output: {errors:?}")
+}
+
+fn apply_setting(dom: &mut rook_dom::Dom, setting: &Setting) -> anyhow::Result<()> {
+    let service = dom.get_service(&setting.service)?;
+    let database = dom.database();
+    let class = database
+        .class_by_name(&setting.service)
+        .with_context(|| format!("no class {}", setting.service))?;
+    let property = database
+        .find_canonical_property(class.id, &setting.property)
+        .with_context(|| format!("no property {}", setting.property))?;
+    let rook_reflection::PropertyType::Enum(kind) = property.ty else {
+        anyhow::bail!("{} is not an enum", setting.property);
+    };
+    let value = database
+        .enum_info(kind)
+        .items
+        .iter()
+        .find_map(|&(name, value)| (name == setting.item).then_some(value))
+        .with_context(|| format!("no item {}", setting.item))?;
+    dom.set_property(service, property.id, rook_types::Value::Enum(value))?;
+    Ok(())
 }
 
 fn wait_for_character(session: &mut Session, client: usize) -> anyhow::Result<()> {
@@ -329,6 +360,31 @@ fn a_set_replays_at_the_display_it_records() {
         std::fs::write(root.join(CAPTURED_DISPLAY), invalid).unwrap();
         assert!(observed(true).is_err());
     }
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_set_carries_its_place_settings_and_player() {
+    let root = std::env::temp_dir().join(format!("rook-place-{}", std::process::id()));
+    let case = root.join("cases/server/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "local part = Instance.new(\"Part\", workspace)\npart.Anchored = true\nlocal sensor = Instance.new(\"FluidForceSensor\", part)\npart.AssemblyLinearVelocity = Vector3.new(10, 0, 0)\nlog(#game.Players:GetPlayers(), sensor.Force.X < 0)",
+    )
+    .unwrap();
+    let observed = || {
+        run(&root, None, true, false).unwrap();
+        let trace = std::fs::read_to_string(observed_path(&root, "server/probes/check")).unwrap();
+        trace.lines().last().unwrap().to_owned()
+    };
+    assert_eq!(observed(), "0 false");
+    std::fs::write(
+        root.join("cases/place.txt"),
+        "--! player\n--! set Workspace.FluidForces Experimental\n",
+    )
+    .unwrap();
+    assert_eq!(observed(), "1 true");
     std::fs::remove_dir_all(&root).unwrap();
 }
 

@@ -42,6 +42,11 @@ checked against it.
   Events run in time order; the case must yield for them to happen.
   `record` refuses a case with more than one player or with these lines,
   since Studio's MCP server can't add or remove players.
+- A bare `--! character` line starts the case once the first player's character
+  has arrived, as in a playtest already running.
+- `--! set Service.Property Item` sets an enum setting of the place before
+  anyone joins, such as `--! set Workspace.FluidForces Experimental`.
+- A set's `cases/place.txt` holds the `--!` lines shared by every case in it.
 - `--! signals deferred` (or `immediate`) picks the signal mode for a case
   that has no Studio expectation yet; an expectation's own header decides
   it otherwise.

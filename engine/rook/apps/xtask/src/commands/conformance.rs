@@ -73,6 +73,14 @@ struct Case {
     /// Signal mode from a `--! signals` line, for a case with no
     /// expectation yet.
     signals: Option<bool>,
+    character: bool,
+    settings: Vec<Setting>,
+}
+
+struct Setting {
+    service: String,
+    property: String,
+    item: String,
 }
 
 /// A join or leave while a case runs.
@@ -111,6 +119,11 @@ impl Case {
 fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
     let dir = root.join("cases");
     let mut out = Vec::new();
+    let place = match std::fs::read_to_string(dir.join("place.txt")) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.into()),
+    };
     for entry in walkdir::WalkDir::new(&dir).sort_by_file_name() {
         let entry = entry?;
         let path = entry.path();
@@ -127,7 +140,10 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
         }
         let source = fs_err::read_to_string(path)?;
         let input = client::steps(&source)?;
-        let (players, events, signals) = directives(&id, &source)?;
+        let with_place = format!("{place}\n{source}");
+        let (players, events, signals) = directives(&id, &with_place)?;
+        let settings = settings(&id, &with_place)?;
+        let character = with_place.lines().any(|l| l.trim() == "--! character");
         out.push(Case {
             id,
             source,
@@ -135,6 +151,8 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
             players,
             events,
             signals,
+            character,
+            settings,
         });
     }
     anyhow::ensure!(!out.is_empty(), "no cases found under {}", dir.display());
@@ -180,6 +198,28 @@ fn directives(id: &str, source: &str) -> anyhow::Result<(Vec<String>, Vec<Event>
         players.push("Player1".to_owned());
     }
     Ok((players, events, signals))
+}
+
+fn settings(id: &str, source: &str) -> anyhow::Result<Vec<Setting>> {
+    source
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("--! set "))
+        .map(|rest| {
+            let mut words = rest.split_whitespace();
+            match (
+                words.next().and_then(|path| path.split_once('.')),
+                words.next(),
+                words.next(),
+            ) {
+                (Some((service, property)), Some(item), None) => Ok(Setting {
+                    service: service.to_owned(),
+                    property: property.to_owned(),
+                    item: item.to_owned(),
+                }),
+                _ => anyhow::bail!("{id}: expected --! set Service.Property Item"),
+            }
+        })
+        .collect()
 }
 
 fn expected_path(root: &Path, id: &str) -> PathBuf {
