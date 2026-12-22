@@ -234,7 +234,7 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
         err(function() return gs:UnionAsync() end)
         err(function() return gs:UnionAsync(Instance.new("Folder"), {}) end)
         err(function() return gs:UnionAsync(part) end)
-        err(function() return gs:UnionAsync(part, {}) end)
+        err(function() gs:UnionAsync(part, {}) end)
         err(function() return gs:UnionAsync(part, "x") end)
         err(function() return gs:UnionAsync(part, {part}, "x") end)
         err(function() return gs:UnionAsync(part, {part}, {SplitApart = "x"}) end)
@@ -246,7 +246,7 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
         cylinder.Shape = Enum.PartType.Cylinder
         err(function() return gs:UnionAsync(part, {cylinder}) end)
         err(function()
-            return gs:UnionAsync(part, {part}, {CollisionFidelity = Enum.CollisionFidelity.Box})
+            return gs:UnionAsync(part, {part}, {Unknown = 1})
         end)
         local operation = Instance.new("UnionOperation")
         err(function() return gs:UnionAsync(part, {operation}) end)
@@ -254,16 +254,16 @@ fn union_async_rejects_unsupported_geometry_and_bad_input() {
         0,
         &[
             "false Argument 1 missing or nil",
-            "false Parameter 1 must be BasePart in UnionAsync.",
+            "false CSG: One of the primitives was of unknown type (error -4)",
             "false Argument 2 missing or nil",
-            "false GeometryService:UnionAsync requires at least one part to union",
+            "true nil",
             "false Unable to cast string to Array",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
             "false GeometryService:UnionAsync does not support MeshPart geometry offline yet",
             "false GeometryService:UnionAsync does not support curved Ball geometry offline yet",
             "false GeometryService:UnionAsync does not support curved Cylinder geometry offline yet",
-            "false GeometryService:UnionAsync supports only CollisionFidelity Default offline",
+            "false Key 'Unknown' is not a valid member of CSGOptions",
             "false GeometryService:UnionAsync does not support UnionOperation geometry offline yet",
         ],
     );
@@ -857,7 +857,7 @@ fn intersect_and_subtract_reject_unsupported_geometry_and_bad_input() {
             err(function() return gs[name](gs) end)
             err(function() return gs[name](gs, Instance.new("Folder"), {}) end)
             err(function() return gs[name](gs, part) end)
-            err(function() return gs[name](gs, part, {}) end)
+            err(function() gs[name](gs, part, {}) end)
             err(function() return gs[name](gs, part, "x") end)
             err(function() return gs[name](gs, part, {Instance.new("Folder")}) end)
             err(function() return gs[name](gs, part, {part}, "x") end)
@@ -869,9 +869,7 @@ fn intersect_and_subtract_reject_unsupported_geometry_and_bad_input() {
             local cylinder = Instance.new("Part")
             cylinder.Shape = Enum.PartType.Cylinder
             err(function() return gs[name](gs, part, {cylinder}) end)
-            err(function()
-                return gs[name](gs, part, {part}, {CollisionFidelity = Enum.CollisionFidelity.Box})
-            end)
+            err(function() return gs[name](gs, part, {part}, {Unknown = 1}) end)
             local operation = Instance.new("UnionOperation")
             err(function() return gs[name](gs, part, {operation}) end)
         end
@@ -881,30 +879,30 @@ fn intersect_and_subtract_reject_unsupported_geometry_and_bad_input() {
         0,
         &[
             "false Argument 1 missing or nil",
-            "false Parameter 1 must be BasePart in IntersectAsync.",
+            "false CSG: One of the primitives was of unknown type (error -4)",
             "false Argument 2 missing or nil",
-            "false GeometryService:IntersectAsync requires at least one part to intersect",
+            "true nil",
             "false Unable to cast string to Array",
-            "false Parameter 2 must be BasePart in IntersectAsync.",
+            "false CSG: One of the primitives was of unknown type (error -4)",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
             "false GeometryService:IntersectAsync does not support MeshPart geometry offline yet",
             "false GeometryService:IntersectAsync does not support curved Ball geometry offline yet",
             "false GeometryService:IntersectAsync does not support curved Cylinder geometry offline yet",
-            "false GeometryService:IntersectAsync supports only CollisionFidelity Default offline",
+            "false Key 'Unknown' is not a valid member of CSGOptions",
             "false GeometryService:IntersectAsync does not support UnionOperation geometry offline yet",
             "false Argument 1 missing or nil",
-            "false Parameter 1 must be BasePart in SubtractAsync.",
+            "false CSG: One of the primitives was of unknown type (error -4)",
             "false Argument 2 missing or nil",
-            "false GeometryService:SubtractAsync requires at least one part to subtract",
+            "true nil",
             "false Unable to cast string to Array",
-            "false Parameter 2 must be BasePart in SubtractAsync.",
+            "false CSG: One of the primitives was of unknown type (error -4)",
             "false Unable to cast string to Dictionary",
             "false Unable to cast string to bool",
             "false GeometryService:SubtractAsync does not support MeshPart geometry offline yet",
             "false GeometryService:SubtractAsync does not support curved Ball geometry offline yet",
             "false GeometryService:SubtractAsync does not support curved Cylinder geometry offline yet",
-            "false GeometryService:SubtractAsync supports only CollisionFidelity Default offline",
+            "false Key 'Unknown' is not a valid member of CSGOptions",
             "false GeometryService:SubtractAsync does not support UnionOperation geometry offline yet",
         ],
     );
@@ -1139,8 +1137,8 @@ fn calculate_constraints_handles_weld_and_no_collision_references() {
                 print("weld", row.WeldConstraint == weld, row.WeldConstraintParent == result,
                     row.WeldConstraintPart0 == result, row.WeldConstraintPart1 == neighbor)
             elseif row.NoCollisionConstraint then
-                print("nocc", row.NoCollisionConstraint == ncc, row.NoCollisionConstraintParent == result,
-                    row.NoCollisionConstraintPart0 == result, row.NoCollisionConstraintPart1 == neighbor)
+                print("nocc", row.NoCollisionConstraint == ncc, row.NoCollisionParent == result,
+                    row.NoCollisionPart0 == result, row.NoCollisionPart1 == neighbor)
             end
         end
         local cut = Instance.new("Part")
@@ -1369,7 +1367,7 @@ fn calculate_constraints_returns_dropped_parents_for_empty_destination() {
             elseif row.WeldConstraint then
                 print("weld", row.WeldConstraint == weld, row.WeldConstraintParent == nil, row.WeldConstraintPart0 == main, row.WeldConstraintPart1 == neighbor)
             elseif row.NoCollisionConstraint then
-                print("nocc", row.NoCollisionConstraint == ncc, row.NoCollisionConstraintParent == nil, row.NoCollisionConstraintPart0 == main, row.NoCollisionConstraintPart1 == neighbor)
+                print("nocc", row.NoCollisionConstraint == ncc, row.NoCollisionParent == nil, row.NoCollisionPart0 == main, row.NoCollisionPart1 == neighbor)
             end
         end
         "#,
@@ -1731,7 +1729,8 @@ fn sweep_part_async_rejects_bad_input_and_unsupported_geometry() {
         err("nan-cframe", function() return gs:SweepPartAsync(part, {CFrame.new(0 / 0, 0, 0)}) end)
         err("string-options", function() return gs:SweepPartAsync(part, {CFrame.new()}, "x") end)
         err("box-fidelity", function()
-            return gs:SweepPartAsync(part, {CFrame.new()}, {CollisionFidelity = Enum.CollisionFidelity.Box})
+            gs:SweepPartAsync(part, {CFrame.new()}, {CollisionFidelity = Enum.CollisionFidelity.Box})
+            return nil
         end)
         err("bad-render", function()
             return gs:SweepPartAsync(part, {CFrame.new()}, {RenderFidelity = "x"})
@@ -1771,7 +1770,7 @@ fn sweep_part_async_rejects_bad_input_and_unsupported_geometry() {
             "number-item false Unable to cast double to CoordinateFrame",
             "nan-cframe false GeometryService:SweepPartAsync requires finite CFrames",
             "string-options false Unable to cast string to Dictionary",
-            "box-fidelity false GeometryService:SweepPartAsync supports only CollisionFidelity Default offline",
+            "box-fidelity true nil",
             "bad-render false Invalid value \"x\" for enum RenderFidelity",
             "bad-fluid false Invalid value \"x\" for enum FluidFidelity",
             "mesh-part false GeometryService:SweepPartAsync does not support MeshPart geometry offline yet",
@@ -1786,66 +1785,229 @@ fn sweep_part_async_rejects_bad_input_and_unsupported_geometry() {
 }
 
 #[test]
-fn split_apart_async_makes_a_part_of_each_solid() {
+fn split_apart_async_is_not_released() {
     expect(
         r#"
         local gs = game:GetService("GeometryService")
-        local a, b = Instance.new("Part"), Instance.new("Part")
-        a.Size, b.Size = Vector3.new(2, 2, 2), Vector3.new(2, 4, 2)
-        a.Position, b.Position = Vector3.new(0, 5, 0), Vector3.new(10, 5, 0)
-        local pair = gs:UnionAsync(a, {b}, {SplitApart = false})[1]
-        local whole = gs:UnionAsync(a, {a:Clone()}, {SplitApart = false})[1]
-        pair.Parent = workspace
-        local function show(label, ...)
-            local out = gs:SplitApartAsync(...)
-            print(label, #out)
-            for _, entry in out do
-                local part = entry.Instance
-                print(entry.Index, part.ClassName, part.Size, part.Position, part.Parent)
-            end
-        end
-        show("pair", {whole, pair})
-        show("centred", {pair}, {UseOffCenterCoordinates = false})
-        show("one solid", {whole})
-        show("none", {})
-        print("input", pair.Parent, pair.Size)
-        pair.Size *= 2
-        show("scaled", {pair}, {UseOffCenterCoordinates = false})
+        local a = Instance.new("Part")
+        local pair = gs:UnionAsync(a, {a:Clone()}, {SplitApart = false})[1]
+        print(pcall(gs.SplitApartAsync, gs, {pair}))
+        print(pcall(gs.SplitApartAsync, gs, {}))
+        print(pcall(gs.SplitApartAsync, gs, {pair}, {UseOffCenterCoordinates = false}))
+        print(pcall(gs.SplitApartAsync, gs))
         "#,
         0,
         &[
-            "pair 2",
-            "2 UnionOperation 2, 2, 2 0, 5, 0 nil",
-            "2 UnionOperation 2, 4, 2 0, 5, 0 nil",
-            "centred 2",
-            "1 UnionOperation 2, 2, 2 0, 5, 0 nil",
-            "1 UnionOperation 2, 4, 2 10, 5, 0 nil",
-            "one solid 0",
-            "none 0",
-            "input Workspace 12, 4, 2",
-            "scaled 2",
-            "1 UnionOperation 4, 4, 4 0, 5, 0 nil",
-            "1 UnionOperation 4, 8, 4 20, 5, 0 nil",
+            "false GeometryService:SplitApartAsync: This API is not yet released!",
+            "false GeometryService:SplitApartAsync: This API is not yet released!",
+            "false GeometryService:SplitApartAsync: This API is not yet released!",
+            "false Argument 1 missing or nil",
         ],
     );
 }
 
 #[test]
-fn split_apart_async_refuses_what_is_no_solid() {
+fn results_keep_the_main_parts_frame_and_look() {
     expect(
         r#"
         local gs = game:GetService("GeometryService")
-        print(pcall(gs.SplitApartAsync, gs))
-        print(pcall(gs.SplitApartAsync, gs, {Instance.new("Part")}))
-        print(pcall(gs.SplitApartAsync, gs, {Instance.new("NegateOperation")}))
-        print(pcall(gs.SplitApartAsync, gs, {Instance.new("MeshPart")}))
+        local main = Instance.new("Part")
+        main.Size = Vector3.new(4, 2, 2)
+        main.Position = Vector3.new(0, 10, 0)
+        main.Anchored, main.CanCollide, main.Transparency = true, false, 0.25
+        main.Material, main.Color = Enum.Material.Metal, Color3.new(1, 0, 0)
+        main:SetAttribute("Kept", 1)
+        Instance.new("Attachment", main)
+        local other = Instance.new("Part")
+        other.Size = Vector3.new(2, 4, 2)
+        other.Position = Vector3.new(3, 10, 0)
+        local out = gs:UnionAsync(main, {other}, {
+            CollisionFidelity = Enum.CollisionFidelity.Box,
+            RenderFidelity = Enum.RenderFidelity.Precise,
+        })[1]
+        print(out.Size, out.Position, out.ExtentsCFrame.Position)
+        print(out.Anchored, out.CanCollide, out.Transparency, out.Material, out.Color == main.Color)
+        print(out.CollisionFidelity, out.RenderFidelity, #out:GetChildren(), out:GetAttribute("Kept"))
+        for _, name in {"UnionAsync", "IntersectAsync", "SubtractAsync"} do
+            local alone = gs[name](gs, main, {})
+            print(#alone, alone[1].ClassName, alone[1].Name, alone[1].Size)
+        end
+        main.Parent = workspace
+        main.Position = Vector3.new(0, 10, 0)
+        local old = main:SubtractAsync({other})
+        print(old.Size, old.Position, old.ExtentsCFrame.Position)
         "#,
         0,
         &[
-            "false Argument 1 missing or nil",
-            "false GeometryService:SplitApartAsync requires a PartOperation or MeshPart at index 1",
-            "false GeometryService:SplitApartAsync requires a PartOperation or MeshPart at index 1",
-            "false GeometryService:SplitApartAsync does not support MeshPart geometry without local MeshData offline yet",
+            "6, 4, 2 0, 10, 0 1, 10, 0",
+            "true false 0.25 Enum.Material.Metal true",
+            "Enum.CollisionFidelity.Box Enum.RenderFidelity.Precise 0 nil",
+            "1 UnionOperation Union 4, 2, 2",
+            "1 UnionOperation Union 4, 2, 2",
+            "1 UnionOperation Union 4, 2, 2",
+            "4, 2, 2 0, 10, 0 0, 10, 0",
+        ],
+    );
+}
+
+#[test]
+fn base_part_methods_recentre_their_result() {
+    expect(
+        r#"
+        local main = Instance.new("Part")
+        main.Size = Vector3.new(4, 2, 2)
+        main.Parent = workspace
+        main.Position = Vector3.new(0, 10, 0)
+        local other = Instance.new("Part")
+        other.Size = Vector3.new(2, 4, 2)
+        other.Position = Vector3.new(1, 10, 0)
+        local out = main:SubtractAsync({other})
+        print(out.Size, out.Position, out.ExtentsCFrame.Position)
+        "#,
+        0,
+        &["2, 2, 2 -1, 10, 0 -1, 10, 0"],
+    );
+}
+
+#[test]
+fn a_client_may_not_call_the_base_part_methods() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local main = Instance.new("Part")
+        main.Parent = workspace
+        for _, name in {"UnionAsync", "IntersectAsync", "SubtractAsync"} do
+            print(pcall(main[name], main, {main:Clone()}))
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    assert_eq!(
+        out,
+        ["false CSG API can only be called from the Server."; 3]
+    );
+}
+
+#[test]
+fn sweep_part_async_takes_the_parts_look() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(2, 2, 2)
+        part.Anchored, part.Material = true, Enum.Material.Metal
+        part.Color = Color3.new(1, 0, 0)
+        local out = gs:SweepPartAsync(part, {CFrame.new(), CFrame.new(4, 0, 0)}, {
+            CollisionFidelity = Enum.CollisionFidelity.Box,
+        })
+        print(out.Position, out.ExtentsCFrame.Position, out.Anchored, out.CanCollide)
+        print(out.Material, out.Color == part.Color, out.CollisionFidelity)
+        "#,
+        0,
+        &[
+            "0, 0, 0 2, 0, 0 true true",
+            "Enum.Material.Metal true Enum.CollisionFidelity.Hull",
+        ],
+    );
+}
+
+#[test]
+fn fragment_async_cuts_a_cell_for_each_site() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(4, 4, 4)
+        part.Position = Vector3.new(0, 10, 0)
+        part.Anchored, part.Color = true, Color3.new(1, 0, 0)
+        local O = part.Position
+        local left, right = O + Vector3.new(-1, 0, 0), O + Vector3.new(1, 0, 0)
+        local function show(label, sites, options)
+            local rows = {}
+            for _, entry in gs:FragmentAsync(part, sites, options) do
+                local out = entry.Instance
+                local centre = out.ExtentsCFrame.Position - O
+                table.insert(rows, string.format("%d %s %g,%g,%g at %g,%g,%g %s %s %s %s",
+                    entry.Index, out.ClassName, out.Size.X, out.Size.Y, out.Size.Z,
+                    centre.X, centre.Y, centre.Z, tostring(out.Position == O),
+                    tostring(out.Anchored), tostring(out.Color == part.Color), out.CollisionFidelity.Name))
+            end
+            table.sort(rows)
+            print(label, #rows)
+            for _, row in rows do
+                print(row)
+            end
+        end
+        show("two", {left, right})
+        local forward, back = Vector3.new(0, 0, 1), Vector3.new(0, 0, -1)
+        show("grouped", {{left + forward, left + back}, right}, {CollisionFidelity = Enum.CollisionFidelity.Box})
+        local corner = {{O + Vector3.new(-1.5, 0, 0), O + Vector3.new(1.5, 0, 0)}, O}
+        show("apart", corner)
+        show("together", corner, {SplitApart = false})
+        print(part.Parent, part.Size)
+        "#,
+        0,
+        &[
+            "two 2",
+            "1 MeshPart 2,4,4 at -1,0,0 true true true Default",
+            "2 MeshPart 2,4,4 at 1,0,0 true true true Default",
+            "grouped 2",
+            "1 MeshPart 2.75,4,4 at -0.625,0,0 true true true Hull",
+            "2 MeshPart 2.25,4,4 at 0.875,0,0 true true true Hull",
+            "apart 3",
+            "1 MeshPart 1.25,4,4 at -1.375,0,0 true true true Default",
+            "1 MeshPart 1.25,4,4 at 1.375,0,0 true true true Default",
+            "2 MeshPart 1.5,4,4 at 0,0,0 true true true Default",
+            "together 2",
+            "1 MeshPart 4,4,4 at 0,0,0 true true true Default",
+            "2 MeshPart 1.5,4,4 at 0,0,0 true true true Default",
+            "nil 4, 4, 4",
+        ],
+    );
+}
+
+#[test]
+fn a_hull_fidelity_result_collides_as_one_hull() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local part = Instance.new("Part")
+        part.Size = Vector3.new(4, 4, 4)
+        local function fills(options)
+            local forward, back = Vector3.new(-1, 0, 1), Vector3.new(-1, 0, -1)
+            for _, entry in gs:FragmentAsync(part, {{forward, back}, Vector3.new(1, 0, 0)}, options) do
+                if entry.Index == 1 then
+                    local out = entry.Instance
+                    out.Anchored, out.Parent = true, workspace
+                    local params = RaycastParams.new()
+                    params.FilterType = Enum.RaycastFilterType.Include
+                    params.FilterDescendantsInstances = {out}
+                    local hit = workspace:Raycast(Vector3.new(0.1, 10, 0.1), Vector3.new(0, -20, 0), params)
+                    out:Destroy()
+                    return hit ~= nil
+                end
+            end
+            return nil
+        end
+        print(fills(), fills({CollisionFidelity = Enum.CollisionFidelity.Box}))
+        local other = Instance.new("Part")
+        other.Size = Vector3.new(2, 4, 2)
+        other.Position = Vector3.new(1, 0, 0)
+        local box = {CollisionFidelity = Enum.CollisionFidelity.Box}
+        for _, name in {"UnionAsync", "IntersectAsync", "SubtractAsync"} do
+            print(gs[name](gs, part, {other}, box)[1].CollisionFidelity)
+        end
+        "#,
+        0,
+        &[
+            "false true",
+            "Enum.CollisionFidelity.Box",
+            "Enum.CollisionFidelity.Hull",
+            "Enum.CollisionFidelity.Hull",
         ],
     );
 }

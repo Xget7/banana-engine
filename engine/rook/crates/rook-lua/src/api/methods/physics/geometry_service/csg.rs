@@ -1,7 +1,7 @@
 use glam::{DVec3, Vec3};
 use rook_content::decode::mesh::Mesh;
-use rook_content::decode::mesh::union::physics;
-use rook_types::{CFrame, Hull, PartShape, SavedCollision, SavedMass, Vector3 as RVector3};
+use rook_physics::{MeshHulls, mesh_hulls};
+use rook_types::{CFrame, Hull, PartShape, SavedMass, Vector3 as RVector3};
 
 const EPS: f64 = 1e-6;
 const AREA_EPS: f64 = 1e-10;
@@ -45,6 +45,9 @@ pub(crate) struct InputSolid {
     pub color: [u8; 4],
 }
 
+const FIDELITY_BYTE: usize = 10;
+const HULLS_START: usize = 51;
+
 #[derive(Debug)]
 pub(crate) struct SolidPiece {
     pub min: DVec3,
@@ -52,6 +55,38 @@ pub(crate) struct SolidPiece {
     pub mesh: Vec<u8>,
     pub collision: Vec<u8>,
     pub triangles: u32,
+}
+
+impl SolidPiece {
+    pub(crate) fn enclose(&mut self) {
+        let Ok(mesh) = Mesh::decode(&self.mesh) else {
+            return;
+        };
+        let triangles: Vec<[Vec3; 3]> = (mesh.indices.as_chunks::<3>().0.iter())
+            .map(|triangle| triangle.map(|i| Vec3::from(mesh.positions[i as usize])))
+            .collect();
+        let hulls = mesh_hulls(&triangles, MeshHulls::Whole);
+        if !hulls.is_empty() {
+            self.collision.truncate(HULLS_START);
+            for hull in &hulls {
+                push_hull(&mut self.collision, hull);
+            }
+        }
+    }
+
+    pub(crate) fn set_fidelity(&mut self, fidelity: u32) {
+        const BOX: u32 = 2;
+        const HULL: u32 = 1;
+        const PRECISE: u32 = 3;
+        if let Some(byte) = self.collision.get_mut(FIDELITY_BYTE) {
+            *byte = match fidelity {
+                BOX => 0,
+                HULL => 1,
+                PRECISE => 3,
+                _ => 2,
+            };
+        }
+    }
 }
 
 pub(super) struct Surface {
@@ -1328,23 +1363,27 @@ fn encode_collision(polygons: &[Polygon], hulls: &[Hull], method: &str) -> Resul
     for value in header {
         bytes.extend_from_slice(&value.to_le_bytes());
     }
-    for h in hulls {
-        bytes.extend_from_slice(&16u32.to_le_bytes());
-        bytes.extend_from_slice(&[0u8; 16]);
-        bytes.extend_from_slice(&16u32.to_le_bytes());
-        bytes.extend_from_slice(&[0u8; 12]);
-        bytes.extend_from_slice(&1f32.to_le_bytes());
-        bytes.extend_from_slice(&(h.positions.len() as u32 * 3).to_le_bytes());
-        bytes.extend_from_slice(&4u32.to_le_bytes());
-        for f in h.positions.iter().flatten() {
-            bytes.extend_from_slice(&f.to_le_bytes());
-        }
-        bytes.extend_from_slice(&(h.indices.len() as u32).to_le_bytes());
-        for index in &h.indices {
-            bytes.extend_from_slice(&index.to_le_bytes());
-        }
+    for hull in hulls {
+        push_hull(&mut bytes, hull);
     }
     Ok(bytes)
+}
+
+fn push_hull(bytes: &mut Vec<u8>, h: &Hull) {
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&[0u8; 16]);
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&[0u8; 12]);
+    bytes.extend_from_slice(&1f32.to_le_bytes());
+    bytes.extend_from_slice(&(h.positions.len() as u32 * 3).to_le_bytes());
+    bytes.extend_from_slice(&4u32.to_le_bytes());
+    for f in h.positions.iter().flatten() {
+        bytes.extend_from_slice(&f.to_le_bytes());
+    }
+    bytes.extend_from_slice(&(h.indices.len() as u32).to_le_bytes());
+    for index in &h.indices {
+        bytes.extend_from_slice(&index.to_le_bytes());
+    }
 }
 
 fn piece(polygons: &[Polygon], hulls: &[Hull], method: &str) -> Result<SolidPiece, String> {
@@ -1737,71 +1776,82 @@ fn assign_hulls(
     Ok(groups.into_iter().zip(assigned).collect())
 }
 
-const SPLIT_APART: &str = "SplitApartAsync";
+const FRAGMENT: &str = "FragmentAsync";
 
-fn mesh_polygons(mesh: &Mesh, scale: DVec3) -> Vec<Polygon> {
-    (mesh.indices.as_chunks::<3>().0.iter())
-        .filter_map(|triangle| {
-            let first = triangle[0] as usize;
-            let points = triangle.map(|i| {
-                let [x, y, z] = mesh.positions[i as usize].map(f64::from);
-                DVec3::new(x, y, z) * scale
-            });
-            let color = mesh.colors.get(first).copied().unwrap_or([255; 4]);
-            let face = mesh.faces.get(first).map(|&face| face as u32 + 1);
-            let normal = newell_normal(&points).normalize_or_zero();
-            Polygon::new(&points, face.unwrap_or_else(|| face_id(normal)), color)
-        })
-        .collect()
+fn bisected(cell: &[Polygon], site: DVec3, other: DVec3) -> Option<Vec<Polygon>> {
+    let normal = (other - site).normalize();
+    let w = normal.dot((site + other) * 0.5);
+    split_cell(cell, Plane { normal, w }).1
 }
 
-pub(super) fn split_apart(
-    mesh: &[u8],
-    collision: &[u8],
-    scale: Vec3,
-    keep_frame: bool,
-) -> Result<Vec<(Vec3, SolidPiece)>, String> {
-    let undecodable = |error| {
-        format!("GeometryService:{SPLIT_APART} could not decode local solid geometry: {error}")
-    };
-    let mesh = Mesh::decode(mesh).map_err(undecodable)?;
-    let groups = split_bodies(mesh_polygons(&mesh, scale.as_dvec3()))
-        .map_err(|e| format!("GeometryService:{SPLIT_APART} {e}"))?;
-    if groups.len() <= 1 {
-        return Ok(Vec::new());
+fn shares_face(cell: &[Polygon], site: DVec3, other: DVec3) -> bool {
+    let normal = (other - site).normalize();
+    let w = normal.dot((site + other) * 0.5);
+    cell.iter()
+        .any(|p| p.normal.distance(normal) <= 1e-4 && (p.w - w).abs() <= 1e-4)
+}
+
+pub(super) fn fragment(
+    solid: &InputSolid,
+    sites: &[(usize, DVec3)],
+    split_apart: bool,
+) -> Result<Vec<(usize, SolidPiece)>, String> {
+    let base = solid_polygons_named(solid, FRAGMENT)?;
+    let mut distinct: Vec<(usize, DVec3)> = Vec::with_capacity(sites.len());
+    for &(group, site) in sites {
+        if distinct
+            .iter()
+            .all(|(_, s)| s.distance_squared(site) > TOUCH_EPS_SQ)
+        {
+            distinct.push((group, site));
+        }
     }
-    let SavedCollision::Hulls { mut hulls, .. } =
-        physics::decode(collision).map_err(undecodable)?
-    else {
-        return Err(format!(
-            "GeometryService:{SPLIT_APART} requires local collision hulls offline"
-        ));
-    };
-    for position in hulls.iter_mut().flat_map(|hull| &mut hull.positions) {
-        *position = (Vec3::from(*position) * scale).to_array();
+    let mut cells: Vec<(usize, DVec3, Vec<Polygon>)> = Vec::new();
+    for (index, &(group, site)) in distinct.iter().enumerate() {
+        let mut cell = Some(base.clone());
+        for (other, &(_, neighbor)) in distinct.iter().enumerate() {
+            if other != index {
+                cell = cell.and_then(|cell| bisected(&cell, site, neighbor));
+            }
+        }
+        if let Some(cell) = cell {
+            cells.push((group, site, cell));
+        }
     }
-    assign_hulls(groups, hulls, SPLIT_APART)?
-        .into_iter()
-        .map(|(mut group, mut hulls)| {
-            let (min, max) = bounds(&group);
-            let center = if keep_frame {
-                DVec3::ZERO
-            } else {
-                (min + max) / 2.0
-            };
-            for polygon in &mut group {
-                for vertex in &mut polygon.vertices {
-                    *vertex -= center;
+    cells.sort_by_key(|(group, ..)| *group);
+    let mut body: Vec<usize> = (0..cells.len()).collect();
+    for i in 0..cells.len() {
+        for j in (i + 1)..cells.len() {
+            let ((gi, si, ci), (gj, sj, cj)) = (&cells[i], &cells[j]);
+            if gi != gj
+                || (split_apart && !(shares_face(ci, *si, *sj) && shares_face(cj, *sj, *si)))
+            {
+                continue;
+            }
+            let (from, to) = (body[j], body[i]);
+            for entry in &mut body {
+                if *entry == from {
+                    *entry = to;
                 }
-                polygon.w -= polygon.normal.dot(center);
             }
-            let center = center.as_vec3();
-            for position in hulls.iter_mut().flat_map(|hull| &mut hull.positions) {
-                *position = (Vec3::from(*position) - center).to_array();
-            }
-            Ok((center, piece(&group, &hulls, SPLIT_APART)?))
-        })
-        .collect()
+        }
+    }
+    let mut out = Vec::new();
+    for first in 0..cells.len() {
+        if body[first] != first {
+            continue;
+        }
+        let mut members = (first..cells.len()).filter(|&i| body[i] == first);
+        let mut combined = cells[first].2.clone();
+        let mut hulls = vec![hull_from(&combined)];
+        members.next();
+        for member in members {
+            hulls.push(hull_from(&cells[member].2));
+            combined = union_pair(combined, cells[member].2.clone());
+        }
+        out.push((cells[first].0, piece(&combined, &hulls, FRAGMENT)?));
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

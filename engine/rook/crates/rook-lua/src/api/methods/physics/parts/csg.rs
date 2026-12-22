@@ -1,36 +1,22 @@
-use glam::Vec3;
 use mlua::Lua;
 use rook_dom::InstanceId;
-use rook_types::Value;
+use rook_types::{CFrame, Value};
 
-use super::super::geometry_service::{BooleanKind, collect_solids_for_parts, default_enum};
+use super::super::geometry_service::{
+    BooleanKind, collect_solids_for_parts, copy_look, default_enum,
+};
 use crate::api::instance::push_instance;
 use crate::api::methods::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
-const COPIED: [&str; 13] = [
-    "Color",
-    "Material",
-    "MaterialVariant",
-    "Reflectance",
-    "Transparency",
-    "CanCollide",
-    "Anchored",
-    "CustomPhysicalProperties",
-    "Density",
-    "Elasticity",
-    "ElasticityWeight",
-    "Friction",
-    "FrictionWeight",
-];
-
-#[allow(
-    clippy::disallowed_methods,
-    reason = "BasePart boolean results copy raw documented properties from the calling part"
-)]
 fn boolean(lua: &Lua, this: InstanceId, a: &Args, kind: BooleanKind) -> ApiResult<Outcome> {
     let method = kind.method();
+    if with_world(lua, |w| w.is_client) {
+        return Err(ScriptError(
+            "CSG API can only be called from the Server.".into(),
+        ));
+    }
     if a.get(0).is_nil() {
         return Err(a.missing(0));
     }
@@ -84,10 +70,19 @@ fn boolean(lua: &Lua, this: InstanceId, a: &Args, kind: BooleanKind) -> ApiResul
         a.enum_value(lua, 2, "RenderFidelity")?
     };
     let fluid = default_enum("FluidFidelity", "Automatic")?;
-    let (main_cframe, solids) = collect_solids_for_parts(lua, this, &others, method)?;
-    let pieces = kind
-        .run(&solids, false)
-        .map_err(|e| ScriptError(e.replacen("GeometryService:", "BasePart:", 1)))?;
+    let (main_cframe, mut solids) = collect_solids_for_parts(lua, this, &others, method)?;
+    let run = |solids: &[_]| {
+        kind.run(solids, false)
+            .map_err(|e| ScriptError(e.replacen("GeometryService:", "BasePart:", 1)))
+    };
+    let Some(placed) = run(&solids)?.pop() else {
+        return Outcome::ret(lua, mlua::Value::Nil);
+    };
+    let center = ((placed.min + placed.max) * 0.5).as_vec3();
+    for solid in &mut solids {
+        solid.frame.position -= center;
+    }
+    let pieces = run(&solids)?;
     let Some(piece) = pieces.first() else {
         return Outcome::ret(lua, mlua::Value::Nil);
     };
@@ -96,46 +91,33 @@ fn boolean(lua: &Lua, this: InstanceId, a: &Args, kind: BooleanKind) -> ApiResul
             "BasePart:{method} produced more than one body"
         )));
     }
+    let frame = main_cframe
+        * CFrame {
+            position: center,
+            ..CFrame::IDENTITY
+        };
     let id = mutate(lua, |w| {
         let id = w.dom.create_by_name(kind.class())?;
         w.dom.set_name(id, kind.name().to_owned())?;
-        let size = Vec3::new(
-            (piece.max.x - piece.min.x) as f32,
-            (piece.max.y - piece.min.y) as f32,
-            (piece.max.z - piece.min.z) as f32,
-        );
-        w.dom
-            .set_property_by_name(id, "CFrame", Value::CFrame(main_cframe))?;
-        w.dom
-            .set_property_by_name(id, "Size", Value::Vector3(rook_types::Vector3(size)))?;
-        w.dom
-            .set_property_by_name(id, "InitialSize", Value::Vector3(rook_types::Vector3(size)))?;
-        w.dom.set_property_by_name(
-            id,
-            "MeshData",
-            Value::BinaryString(piece.mesh.clone().into()),
-        )?;
-        w.dom.set_property_by_name(
-            id,
-            "PhysicalConfigData",
-            Value::BinaryString(piece.collision.clone().into()),
-        )?;
-        w.dom.set_property_by_name(
-            id,
-            "TriangleCount",
-            Value::Int32(i32::try_from(piece.triangles).unwrap_or(i32::MAX)),
-        )?;
-        w.dom
-            .set_property_by_name(id, "CollisionFidelity", Value::Enum(collision))?;
-        w.dom
-            .set_property_by_name(id, "RenderFidelity", Value::Enum(render))?;
-        w.dom
-            .set_property_by_name(id, "FluidFidelity", Value::Enum(fluid))?;
-        for name in COPIED {
-            if let Some(value) = w.dom.property_by_name(this, name) {
-                w.dom.set_property_by_name(id, name, value)?;
-            }
+        let size = Value::Vector3(rook_types::Vector3((piece.max - piece.min).as_vec3()));
+        let triangles = i32::try_from(piece.triangles).unwrap_or(i32::MAX);
+        for (property, value) in [
+            ("CFrame", Value::CFrame(frame)),
+            ("Size", size.clone()),
+            ("InitialSize", size),
+            ("MeshData", Value::BinaryString(piece.mesh.clone().into())),
+            (
+                "PhysicalConfigData",
+                Value::BinaryString(piece.collision.clone().into()),
+            ),
+            ("TriangleCount", Value::Int32(triangles)),
+            ("CollisionFidelity", Value::Enum(collision)),
+            ("RenderFidelity", Value::Enum(render)),
+            ("FluidFidelity", Value::Enum(fluid)),
+        ] {
+            w.dom.set_property_by_name(id, property, value)?;
         }
+        copy_look(&mut w.dom, this, id)?;
         Ok(id)
     })?;
     Outcome::ret(lua, push_instance(lua, id)?)

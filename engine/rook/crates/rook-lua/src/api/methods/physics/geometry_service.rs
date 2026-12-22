@@ -23,6 +23,30 @@ use crate::types::enums::{LEnumItem, coerce};
 use crate::types::random::LRandom;
 
 const MAX_SITES: f64 = 1_000_000.0;
+const MAX_FRAGMENT_SITES: usize = 4096;
+const BOX_FIDELITY: u32 = 2;
+const HULL_FIDELITY: u32 = 1;
+const OPTION_KEYS: [&str; 4] = [
+    "SplitApart",
+    "CollisionFidelity",
+    "RenderFidelity",
+    "FluidFidelity",
+];
+pub(super) const LOOK: [&str; 13] = [
+    "Color",
+    "Material",
+    "MaterialVariant",
+    "Reflectance",
+    "Transparency",
+    "CanCollide",
+    "Anchored",
+    "CustomPhysicalProperties",
+    "Density",
+    "Elasticity",
+    "ElasticityWeight",
+    "Friction",
+    "FrictionWeight",
+];
 const INNER_JITTER: f64 = 0.5;
 const OUTER_JITTER: f64 = 0.433_012_7;
 
@@ -249,6 +273,7 @@ fn generate_fragment_sites(lua: &Lua, _: rook_dom::InstanceId, a: &Args) -> ApiR
 #[derive(Debug, Clone, Copy)]
 struct UnionOptions {
     split_apart: bool,
+    collision: u32,
     render: u32,
     fluid: u32,
 }
@@ -344,52 +369,85 @@ impl BooleanKind {
     }
 }
 
-fn read_boolean_options(
-    lua: &Lua,
-    a: &Args,
-    index: usize,
-    method: &str,
-) -> ApiResult<UnionOptions> {
+fn read_boolean_options(lua: &Lua, a: &Args, index: usize) -> ApiResult<UnionOptions> {
     let opts = match a.get(index) {
         LuaValue::Nil => None,
         LuaValue::Table(t) => Some(t.clone()),
         v => return Err(cast_error(v, "Dictionary")),
     };
+    if let Some(t) = &opts {
+        for pair in t.pairs::<LuaValue, LuaValue>() {
+            let LuaValue::String(key) = pair?.0 else {
+                continue;
+            };
+            let key = key.to_string_lossy();
+            if !OPTION_KEYS.contains(&key.as_str()) {
+                return Err(ScriptError(format!(
+                    "Key '{key}' is not a valid member of CSGOptions"
+                )));
+            }
+        }
+    }
     let split_apart = match &opts {
         Some(t) => bool_option(t, "SplitApart", true)?,
         None => true,
     };
-    let collision = option_enum(
-        lua,
-        opts.as_ref(),
-        "CollisionFidelity",
-        "CollisionFidelity",
-        "Default",
-    )?;
-    if collision != default_enum("CollisionFidelity", "Default")? {
-        return Err(ScriptError(format!(
-            "GeometryService:{method} supports only CollisionFidelity Default offline"
-        )));
-    }
-    let render = option_enum(
-        lua,
-        opts.as_ref(),
-        "RenderFidelity",
-        "RenderFidelity",
-        "Automatic",
-    )?;
-    let fluid = option_enum(
-        lua,
-        opts.as_ref(),
-        "FluidFidelity",
-        "FluidFidelity",
-        "Automatic",
-    )?;
+    let fidelity = |name, default| option_enum(lua, opts.as_ref(), name, name, default);
     Ok(UnionOptions {
         split_apart,
-        render,
-        fluid,
+        collision: fidelity("CollisionFidelity", "Default")?,
+        render: fidelity("RenderFidelity", "Automatic")?,
+        fluid: fidelity("FluidFidelity", "Automatic")?,
     })
+}
+
+#[allow(
+    clippy::disallowed_methods,
+    reason = "solid modeling results copy raw documented properties from the input part"
+)]
+pub(super) fn copy_look(
+    dom: &mut Dom,
+    from: InstanceId,
+    to: InstanceId,
+) -> Result<(), rook_dom::DomError> {
+    for name in LOOK {
+        if let Some(value) = dom.property_by_name(from, name) {
+            dom.set_property_by_name(to, name, value)?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn geometry_offset(dom: &Dom, id: InstanceId) -> Option<Vec3> {
+    let (min, max) = if dom.is_a(id, "PartOperation") {
+        let mesh = Mesh::decode(&local_mesh_data(dom, id)?).ok()?;
+        let (min, max) = mesh.bounds();
+        (Vec3::from(min), Vec3::from(max))
+    } else {
+        let opaque = generated_mesh(dom, id)?;
+        let Some(OpaqueContent::Mesh(mesh)) = dom.opaque_content(opaque) else {
+            return None;
+        };
+        let mut points = mesh.vertex_ids().filter_map(|v| mesh.vertex_position(v));
+        let first = points.next()?;
+        points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)))
+    };
+    let size = dom.vector3_property(id, "Size")?;
+    let initial = dom.vector3_property(id, "InitialSize").unwrap_or(size);
+    let offset = (min + max) * 0.5 * (size / initial);
+    (offset.is_finite() && offset.length_squared() > 1e-6).then_some(offset)
+}
+
+fn generated_mesh(dom: &Dom, id: InstanceId) -> Option<u64> {
+    const SOLID_MODEL_VERSION: u8 = 7;
+    let key = dom.property_id(id, "MeshContent")?;
+    let Some(Value::Content(content)) = dom.property(id, key) else {
+        return None;
+    };
+    let opaque = content.as_uri()?.strip_prefix(OPAQUE_CONTENT_PREFIX)?;
+    let collision = dom.binary_property(id, "PhysicalConfigData")?;
+    (collision.get(6) == Some(&SOLID_MODEL_VERSION)).then_some(())?;
+    opaque.parse().ok()
 }
 
 fn collect_solids_for(
@@ -528,70 +586,13 @@ fn local_mesh_data(dom: &Dom, id: InstanceId) -> Option<Vec<u8>> {
     })
 }
 
-fn split_apart_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let method = "SplitApartAsync";
+fn split_apart_async(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if a.get(0).is_nil() {
         return Err(a.missing(0));
     }
-    let parts = a.instances(0)?;
-    let options = read_boolean_options(lua, a, 1, method)?;
-    let keep_frame = match a.get(1) {
-        LuaValue::Table(t) => bool_option(t, "UseOffCenterCoordinates", true)?,
-        _ => true,
-    };
-    let mut pieces = Vec::new();
-    for (index, &id) in parts.iter().enumerate() {
-        let (mesh, collision, scale, frame) = with_world(lua, |w| {
-            let dom = &w.dom;
-            let solid = available_base_part(dom, id)
-                && (dom.is_a(id, "PartOperation") || dom.is_a(id, "MeshPart"))
-                && !dom.is_a(id, "NegateOperation");
-            if !solid {
-                return Err(ScriptError(format!(
-                    "GeometryService:{method} requires a PartOperation or MeshPart at index {}",
-                    index + 1
-                )));
-            }
-            let collision = dom.binary_property(id, "PhysicalConfigData");
-            let (Some(mesh), Some(collision)) = (local_mesh_data(dom, id), collision) else {
-                return Err(ScriptError(format!(
-                    "GeometryService:{method} does not support {} geometry without local MeshData offline yet",
-                    dom.class_name(id)
-                )));
-            };
-            let size = dom.vector3_property(id, "Size").unwrap_or(Vec3::ONE);
-            let initial = dom.vector3_property(id, "InitialSize").unwrap_or(size);
-            let frame = dom
-                .cframe_property(id, "CFrame")
-                .unwrap_or(CFrame::IDENTITY);
-            Ok((mesh, collision, size / initial, frame))
-        })?;
-        let split = csg::split_apart(&mesh, &collision, scale, keep_frame).map_err(ScriptError)?;
-        pieces.extend(split.into_iter().map(|(center, piece)| {
-            let offset = CFrame {
-                position: center,
-                ..CFrame::IDENTITY
-            };
-            (index + 1, frame * offset, piece)
-        }));
-    }
-    let made = mutate(lua, |w| {
-        (pieces.iter())
-            .map(|(index, frame, piece)| {
-                let made = ("UnionOperation", "Union");
-                let id = create_solid(&mut w.dom, made, *frame, piece, &options)?;
-                Ok((*index, id))
-            })
-            .collect::<Result<Vec<_>, _>>()
-    })?;
-    let out = lua.create_table()?;
-    for (index, id) in made {
-        let entry = lua.create_table()?;
-        entry.raw_set("Instance", push_instance(lua, id)?)?;
-        entry.raw_set("Index", index)?;
-        out.raw_push(entry)?;
-    }
-    Outcome::ret(lua, out)
+    Err(ScriptError(
+        "GeometryService:SplitApartAsync: This API is not yet released!".into(),
+    ))
 }
 
 fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiResult<Outcome> {
@@ -599,46 +600,52 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
     if a.get(0).is_nil() {
         return Err(a.missing(0));
     }
-    let main = a
-        .object_of(lua, 0, "BasePart")?
-        .ok_or_else(|| ScriptError(format!("Parameter 1 must be BasePart in {method}.")))?;
+    let unknown =
+        || ScriptError("CSG: One of the primitives was of unknown type (error -4)".into());
+    let main = a.object_of(lua, 0, "BasePart")?.ok_or_else(unknown)?;
     if a.get(1).is_nil() {
         return Err(a.missing(1));
     }
     let others = a.instances(1)?;
     for (index, &id) in others.iter().enumerate() {
-        let ok = with_world(lua, |w| {
-            w.dom.get(id).is_some() && !w.dom.is_destroyed(id) && w.dom.is_a(id, "BasePart")
+        let (alive, base_part) = with_world(lua, |w| {
+            let alive = w.dom.get(id).is_some() && !w.dom.is_destroyed(id);
+            (alive, alive && w.dom.is_a(id, "BasePart"))
         });
-        if !ok {
+        if !alive {
             return Err(ScriptError(format!(
-                "Parameter {} must be BasePart in {method}.",
+                "Parameter {} is not an available BasePart in {method}.",
                 index + 2
             )));
         }
+        if !base_part {
+            return Err(unknown());
+        }
     }
-    if others.is_empty() {
-        return Err(ScriptError(format!(
-            "GeometryService:{method} requires at least one part to {}",
-            kind.verb()
-        )));
-    }
-    let options = read_boolean_options(lua, a, 2, method)?;
+    let options = read_boolean_options(lua, a, 2)?;
+    let kind = if others.is_empty() {
+        BooleanKind::Union
+    } else {
+        kind
+    };
     let (main_cframe, solids) = collect_solids(lua, main, &others, method)?;
-    let pieces = kind
+    let mut pieces = kind
         .run(&solids, options.split_apart)
         .map_err(ScriptError)?;
+    let collision = match options.collision {
+        BOX_FIDELITY if kind != BooleanKind::Union => HULL_FIDELITY,
+        other => other,
+    };
+    for piece in &mut pieces {
+        apply_fidelity(piece, collision);
+    }
     let ids = mutate(lua, |w| {
         let mut ids = Vec::with_capacity(pieces.len());
         for piece in &pieces {
             let (class, name) = (kind.class(), kind.name());
-            ids.push(create_solid(
-                &mut w.dom,
-                (class, name),
-                main_cframe,
-                piece,
-                &options,
-            )?);
+            let id = create_solid(&mut w.dom, (class, name), main_cframe, piece, &options)?;
+            copy_look(&mut w.dom, main, id)?;
+            ids.push(id);
         }
         Ok(ids)
     })?;
@@ -670,36 +677,11 @@ fn read_sweep_options(lua: &Lua, a: &Args) -> ApiResult<SweepOptions> {
         LuaValue::Table(t) => Some(t.clone()),
         v => return Err(cast_error(v, "Dictionary")),
     };
-    let collision = option_enum(
-        lua,
-        opts.as_ref(),
-        "CollisionFidelity",
-        "CollisionFidelity",
-        "Default",
-    )?;
-    if collision != default_enum("CollisionFidelity", "Default")? {
-        return Err(ScriptError(
-            "GeometryService:SweepPartAsync supports only CollisionFidelity Default offline".into(),
-        ));
-    }
-    let render = option_enum(
-        lua,
-        opts.as_ref(),
-        "RenderFidelity",
-        "RenderFidelity",
-        "Automatic",
-    )?;
-    let fluid = option_enum(
-        lua,
-        opts.as_ref(),
-        "FluidFidelity",
-        "FluidFidelity",
-        "Automatic",
-    )?;
+    let fidelity = |name, default| option_enum(lua, opts.as_ref(), name, name, default);
     Ok(SweepOptions {
-        collision,
-        render,
-        fluid,
+        collision: fidelity("CollisionFidelity", "Default")?,
+        render: fidelity("RenderFidelity", "Automatic")?,
+        fluid: fidelity("FluidFidelity", "Automatic")?,
     })
 }
 
@@ -717,19 +699,18 @@ fn cframe_argument(value: &LuaValue) -> ApiResult<CFrame> {
     Ok(frame)
 }
 
-fn editable_mesh_from_piece(piece: &SolidPiece) -> ApiResult<EditableMesh> {
+fn editable_mesh_from_piece(piece: &SolidPiece, method: &str) -> ApiResult<EditableMesh> {
     let mesh = Mesh::decode(&piece.mesh).map_err(|error| {
         ScriptError(format!(
-            "GeometryService:SweepPartAsync could not decode its offline mesh: {error}"
+            "GeometryService:{method} could not decode its offline mesh: {error}"
         ))
     })?;
     if mesh.positions.len() > rook_dom::MAX_VERTICES as usize
         || piece.triangles as usize > rook_dom::MAX_TRIANGLES as usize
     {
-        return Err(ScriptError(
-            "GeometryService:SweepPartAsync produced more geometry than offline MeshContent can hold"
-                .into(),
-        ));
+        return Err(ScriptError(format!(
+            "GeometryService:{method} produced more geometry than offline MeshContent can hold"
+        )));
     }
     let mut editable = EditableMesh::new(false);
     let mut ids = Vec::with_capacity(mesh.positions.len());
@@ -738,7 +719,7 @@ fn editable_mesh_from_piece(piece: &SolidPiece) -> ApiResult<EditableMesh> {
             .add_vertex(glam::Vec3::from_array(*position))
             .map_err(|error| {
                 ScriptError(format!(
-                    "GeometryService:SweepPartAsync could not store its offline mesh: {error}"
+                    "GeometryService:{method} could not store its offline mesh: {error}"
                 ))
             })?;
         ids.push(id);
@@ -749,13 +730,13 @@ fn editable_mesh_from_piece(piece: &SolidPiece) -> ApiResult<EditableMesh> {
             ids.get(triangle[1] as usize),
             ids.get(triangle[2] as usize),
         ) else {
-            return Err(ScriptError(
-                "GeometryService:SweepPartAsync produced an invalid offline mesh".into(),
-            ));
+            return Err(ScriptError(format!(
+                "GeometryService:{method} produced an invalid offline mesh"
+            )));
         };
         editable.add_triangle(a, b, c).map_err(|error| {
             ScriptError(format!(
-                "GeometryService:SweepPartAsync could not store its offline mesh: {error}"
+                "GeometryService:{method} could not store its offline mesh: {error}"
             ))
         })?;
     }
@@ -793,45 +774,157 @@ fn sweep_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .ok_or_else(|| ScriptError("GeometryService:SweepPartAsync requires a BasePart".into()))?;
     let inverse = part_cframe.inverse();
     let relative: Vec<CFrame> = cframes.iter().map(|&frame| inverse * frame).collect();
-    let piece = csg::sweep(&solid, &relative, "SweepPartAsync").map_err(ScriptError)?;
-    let editable = editable_mesh_from_piece(&piece)?;
-    let size = Vec3::new(
-        (piece.max.x - piece.min.x) as f32,
-        (piece.max.y - piece.min.y) as f32,
-        (piece.max.z - piece.min.z) as f32,
-    );
+    let mut piece = csg::sweep(&solid, &relative, "SweepPartAsync").map_err(ScriptError)?;
+    let options = SweepOptions {
+        collision: mesh_fidelity(options.collision),
+        ..options
+    };
+    apply_fidelity(&mut piece, options.collision);
+    let editable = editable_mesh_from_piece(&piece, "SweepPartAsync")?;
     let id = mutate(lua, |w| {
-        let opaque = w
-            .dom
-            .store_opaque_content(OpaqueContent::Mesh(Box::new(editable)));
-        let id = w.dom.create_by_name("MeshPart")?;
-        w.dom
-            .set_property_by_name(id, "CFrame", Value::CFrame(part_cframe))?;
-        w.dom
-            .set_property_by_name(id, "Size", Value::Vector3(rook_types::Vector3(size)))?;
-        w.dom
-            .set_property_by_name(id, "InitialSize", Value::Vector3(rook_types::Vector3(size)))?;
-        w.dom.set_property_by_name(
-            id,
-            "MeshContent",
-            Value::Content(Content::from_uri(format!(
-                "{OPAQUE_CONTENT_PREFIX}{opaque}"
-            ))),
-        )?;
-        w.dom.set_property_by_name(
-            id,
-            "PhysicalConfigData",
-            Value::BinaryString(piece.collision.clone().into()),
-        )?;
-        w.dom
-            .set_property_by_name(id, "CollisionFidelity", Value::Enum(options.collision))?;
-        w.dom
-            .set_property_by_name(id, "RenderFidelity", Value::Enum(options.render))?;
-        w.dom
-            .set_property_by_name(id, "FluidFidelity", Value::Enum(options.fluid))?;
-        Ok(id)
+        create_mesh_part(&mut w.dom, part, part_cframe, &piece, editable, options)
     })?;
     Outcome::ret(lua, push_instance(lua, id)?)
+}
+
+fn mesh_fidelity(requested: u32) -> u32 {
+    match requested {
+        BOX_FIDELITY => HULL_FIDELITY,
+        other => other,
+    }
+}
+
+fn apply_fidelity(piece: &mut SolidPiece, fidelity: u32) {
+    if fidelity == HULL_FIDELITY {
+        piece.enclose();
+    }
+    piece.set_fidelity(fidelity);
+}
+
+fn create_mesh_part(
+    dom: &mut Dom,
+    source: InstanceId,
+    frame: CFrame,
+    piece: &SolidPiece,
+    editable: EditableMesh,
+    options: SweepOptions,
+) -> Result<InstanceId, rook_dom::DomError> {
+    let opaque = dom.store_opaque_content(OpaqueContent::Mesh(Box::new(editable)));
+    let id = dom.create_by_name("MeshPart")?;
+    let size = Value::Vector3(rook_types::Vector3((piece.max - piece.min).as_vec3()));
+    let content = Content::from_uri(format!("{OPAQUE_CONTENT_PREFIX}{opaque}"));
+    for (property, value) in [
+        ("CFrame", Value::CFrame(frame)),
+        ("Size", size.clone()),
+        ("InitialSize", size),
+        ("MeshContent", Value::Content(content)),
+        (
+            "PhysicalConfigData",
+            Value::BinaryString(piece.collision.clone().into()),
+        ),
+        ("CollisionFidelity", Value::Enum(options.collision)),
+        ("RenderFidelity", Value::Enum(options.render)),
+        ("FluidFidelity", Value::Enum(options.fluid)),
+    ] {
+        dom.set_property_by_name(id, property, value)?;
+    }
+    copy_look(dom, source, id)?;
+    Ok(id)
+}
+
+fn site_of(value: &LuaValue) -> ApiResult<DVec3> {
+    match value {
+        LuaValue::Vector(v) if v.x().is_finite() && v.y().is_finite() && v.z().is_finite() => {
+            Ok(DVec3::new(v.x().into(), v.y().into(), v.z().into()))
+        }
+        LuaValue::Vector(_) => Err(ScriptError(
+            "GeometryService:FragmentAsync requires finite fragment sites".into(),
+        )),
+        other => Err(cast_error(other, "Vector3")),
+    }
+}
+
+fn fragment_sites(a: &Args) -> ApiResult<Vec<(usize, DVec3)>> {
+    let LuaValue::Table(list) = a.get(1) else {
+        return Err(cast_error(a.get(1), "Array"));
+    };
+    let mut sites = Vec::new();
+    for (index, value) in list.clone().sequence_values::<LuaValue>().enumerate() {
+        match value? {
+            LuaValue::Table(group) => {
+                for site in group.sequence_values::<LuaValue>() {
+                    sites.push((index + 1, site_of(&site?)?));
+                }
+            }
+            site => sites.push((index + 1, site_of(&site)?)),
+        }
+        if sites.len() > MAX_FRAGMENT_SITES {
+            return Err(ScriptError("too many fragment sites for one call".into()));
+        }
+    }
+    if sites.is_empty() {
+        return Err(ScriptError(
+            "GeometryService:FragmentAsync requires at least one fragment site".into(),
+        ));
+    }
+    Ok(sites)
+}
+
+fn fragment_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let method = "FragmentAsync";
+    if a.get(0).is_nil() {
+        return Err(a.missing(0));
+    }
+    let part = a
+        .object_of(lua, 0, "BasePart")?
+        .ok_or_else(|| ScriptError(format!("Parameter 1 must be BasePart in {method}.")))?;
+    if a.get(1).is_nil() {
+        return Err(a.missing(1));
+    }
+    let mut sites = fragment_sites(a)?;
+    let options = read_boolean_options(lua, a, 2)?;
+    let (part_cframe, solids) = collect_solids(lua, part, &[], method)?;
+    let solid = solids
+        .first()
+        .ok_or_else(|| ScriptError(format!("GeometryService:{method} requires a BasePart")))?;
+    let inverse = part_cframe.inverse();
+    for (_, site) in &mut sites {
+        let local = inverse.point_to_world_space(rook_types::Vector3(site.as_vec3()));
+        *site = local.0.as_dvec3();
+    }
+    let mut pieces = csg::fragment(solid, &sites, options.split_apart).map_err(ScriptError)?;
+    let collision = mesh_fidelity(options.collision);
+    for (_, piece) in &mut pieces {
+        apply_fidelity(piece, collision);
+    }
+    let meshes = pieces
+        .iter()
+        .map(|(_, piece)| editable_mesh_from_piece(piece, method))
+        .collect::<ApiResult<Vec<_>>>()?;
+    let mesh_options = SweepOptions {
+        collision,
+        render: options.render,
+        fluid: options.fluid,
+    };
+    let made = mutate(lua, |w| {
+        pieces
+            .iter()
+            .zip(meshes)
+            .map(|((index, piece), mesh)| {
+                let id =
+                    create_mesh_part(&mut w.dom, part, part_cframe, piece, mesh, mesh_options)?;
+                Ok((*index, id))
+            })
+            .collect::<Result<Vec<_>, rook_dom::DomError>>()
+    })?;
+    let out = lua.create_table()?;
+    for (index, id) in made {
+        let entry = lua.create_table()?;
+        entry.raw_set("Instance", push_instance(lua, id)?)?;
+        entry.raw_set("Index", index)?;
+        out.raw_push(entry)?;
+    }
+    Outcome::ret(lua, out)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1387,9 +1480,9 @@ fn calculate_constraints_to_preserve(lua: &Lua, _: InstanceId, a: &Args) -> ApiR
                 part1,
             } => {
                 set_instance_field(lua, &row, "NoCollisionConstraint", *constraint)?;
-                set_optional_instance_field(lua, &row, "NoCollisionConstraintParent", *parent)?;
-                set_instance_field(lua, &row, "NoCollisionConstraintPart0", *part0)?;
-                set_instance_field(lua, &row, "NoCollisionConstraintPart1", *part1)?;
+                set_optional_instance_field(lua, &row, "NoCollisionParent", *parent)?;
+                set_instance_field(lua, &row, "NoCollisionPart0", *part0)?;
+                set_instance_field(lua, &row, "NoCollisionPart1", *part1)?;
             }
         }
         out.raw_set(index + 1, row)?;
@@ -1404,6 +1497,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("GeometryService", "IntersectAsync") => intersect_async,
         ("GeometryService", "SubtractAsync") => subtract_async,
         ("GeometryService", "SplitApartAsync") => split_apart_async,
+        ("GeometryService", "FragmentAsync") => fragment_async,
         ("GeometryService", "SweepPartAsync") => sweep_part_async,
         ("GeometryService", "CalculateConstraintsToPreserve") => calculate_constraints_to_preserve,
         _ => return None,

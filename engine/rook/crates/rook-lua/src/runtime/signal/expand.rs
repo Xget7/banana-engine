@@ -147,6 +147,22 @@ fn lighting_changed<H: Clone>(
     }
 }
 
+fn holds_geometry(dom: &Dom, property: PropertyId) -> bool {
+    let db = dom.database();
+    let property = db.property(property);
+    (property.name == "Content" && db.class(property.owner).name == "PartOperation")
+        || matches!(
+            property.name,
+            "MeshData"
+                | "MeshData2"
+                | "ChildData"
+                | "ChildData2"
+                | "PhysicalConfigData"
+                | "PhysicsData"
+                | "TriangleCount"
+        )
+}
+
 /// What one journal entry causes, in order: the firings of signals with
 /// connections, and the start of each script in `starts`.
 ///
@@ -205,6 +221,7 @@ pub(crate) fn expand<H: Clone>(
         Change::Property { id, .. } | Change::Attribute { id, .. }
             if starts.is_empty() && !signals.instance_has_connections(*id) => {}
         Change::Property { id, property } if holds_pins(dom, *id, *property) => {}
+        Change::Property { property, .. } if holds_geometry(dom, *property) => {}
         Change::Property { id, property } => {
             steps.start(starts);
             if resets_pins(dom, *id, *property) {

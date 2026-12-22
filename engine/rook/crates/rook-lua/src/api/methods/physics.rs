@@ -1,6 +1,7 @@
 //! Parts in the physics world: joints and assemblies, models' pivots and bounds, collision groups, and scene queries.
 
 use crate::api::methods::{RawMethod, first, mutate};
+pub(crate) use geometry_service::geometry_offset;
 
 pub(super) mod assemblies;
 mod attachments;

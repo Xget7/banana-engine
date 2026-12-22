@@ -235,7 +235,7 @@ fn substitute_copies_geometry_and_refreshes_collision() {
             "before true 6, 2, 2 12",
             "ok true",
             "after nil",
-            "kept Target true 6, 2, 2 true true true true 4, 2, 2",
+            "kept Target true 4, 2, 2 true true true true 4, 2, 2",
         ]
     );
     let dom = &rt.world().dom;
@@ -272,8 +272,8 @@ fn invalid_source_leaves_the_receiver_unchanged() {
     assert_eq!(
         lines(&rt),
         [
-            "false Parameter 1 must be PartOperation in SubstituteGeometry.",
-            "false Parameter 1 must be PartOperation in SubstituteGeometry.",
+            "true",
+            "true",
             "false Argument 1 missing or nil",
             "false",
             "6, 2, 2 12",
@@ -398,4 +398,38 @@ fn substitutes_inside_a_world_model() {
     )
     .unwrap();
     assert_eq!(lines(&rt), ["true false", "nil 4, 2, 2"]);
+}
+
+#[test]
+fn substitute_takes_the_unscaled_solid_and_reports_what_scripts_see() {
+    let (rt, _, _) = pair();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local target = workspace:FindFirstChild("Target")
+        local source = workspace:FindFirstChild("Source")
+        source.Size *= 2
+        local names = {}
+        target.Changed:Connect(function(name)
+            table.insert(names, name)
+        end)
+        target:SubstituteGeometry(source)
+        target:SubstituteGeometry(Instance.new("Folder"))
+        task.wait()
+        table.sort(names)
+        print(target.Size, source.Size)
+        print(table.concat(names, ","))
+        "#,
+        None,
+    )
+    .unwrap();
+    step(&rt);
+    step(&rt);
+    assert_eq!(
+        lines(&rt),
+        [
+            "4, 2, 2 12, 4, 4",
+            "AssemblyMass,Mass,MeshSize,Size,SmoothingAngle",
+        ]
+    );
 }

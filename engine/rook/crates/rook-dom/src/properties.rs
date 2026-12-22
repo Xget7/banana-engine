@@ -146,6 +146,10 @@ impl Dom {
         Ok(())
     }
 
+    pub fn report_property(&mut self, id: InstanceId, property: PropertyId) {
+        self.journal.push(Change::Property { id, property });
+    }
+
     /// Whether `property` was set on `id`, rather than reading its class
     /// default.
     pub fn is_set(&self, id: InstanceId, property: PropertyId) -> bool {

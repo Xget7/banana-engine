@@ -1058,7 +1058,7 @@ fn base_part_boolean_async_builds_real_geometry_and_raycasts() {
         end
         local union = main:UnionAsync({other})
         print("union meta", typeof(union), union.ClassName, union.Name,
-            union.Parent == nil, union.CFrame == main.CFrame, union.Size, union.MeshSize)
+            union.Parent == nil, union.CFrame == main.CFrame * CFrame.new(1, 1, 1), union.Size, union.MeshSize)
         union.Name = "UnionResult"
         union.Parent = workspace
         print("union rays", hit_at(union, -2, 1, 1), hit_at(union, 0, 3, 3),
@@ -1066,7 +1066,7 @@ fn base_part_boolean_async_builds_real_geometry_and_raycasts() {
 
         local hit = main:IntersectAsync({other})
         print("intersect meta", hit.ClassName, hit.Name, hit.Parent == nil,
-            hit.CFrame == main.CFrame, hit.Size, hit.MeshSize,
+            hit.CFrame == main.CFrame * CFrame.new(1, 1, 1), hit.Size, hit.MeshSize,
             hit.CollisionFidelity == Enum.CollisionFidelity.Default)
         hit.Name = "IntersectResult"
         hit.Parent = workspace
@@ -1116,7 +1116,11 @@ fn base_part_boolean_async_builds_real_geometry_and_raycasts() {
         .unwrap();
     let union_cframe = dom.cframe_property(union, "CFrame").unwrap();
     assert_eq!(dom.cframe_property(intersect, "CFrame"), Some(union_cframe));
-    assert_eq!(dom.cframe_property(subtract, "CFrame"), Some(union_cframe));
+    let main_cframe = dom
+        .find_first_child(workspace, "Part", false)
+        .and_then(|main| dom.cframe_property(main, "CFrame"))
+        .unwrap();
+    assert_eq!(dom.cframe_property(subtract, "CFrame"), Some(main_cframe));
     assert_eq!(dom.vector3_property(union, "Size"), Some(Vec3::splat(6.0)));
     assert_eq!(
         dom.vector3_property(intersect, "Size"),
@@ -1148,22 +1152,15 @@ fn base_part_boolean_async_builds_real_geometry_and_raycasts() {
             "{mass:?}"
         );
     }
-    let union_mesh = Mesh::decode(&dom.binary_property(union, "MeshData").unwrap()).unwrap();
-    let (lo, hi) = union_mesh.bounds();
-    assert!(
-        (lo[0] + 2.0).abs() < 1e-3 && (hi[0] - 4.0).abs() < 1e-3,
-        "{lo:?} {hi:?}"
-    );
-    assert!((lo[1] + 2.0).abs() < 1e-3 && (hi[1] - 4.0).abs() < 1e-3);
-    assert!((lo[2] + 2.0).abs() < 1e-3 && (hi[2] - 4.0).abs() < 1e-3);
-    let intersect_mesh =
-        Mesh::decode(&dom.binary_property(intersect, "MeshData").unwrap()).unwrap();
-    let (lo, hi) = intersect_mesh.bounds();
-    for axis in 0..3 {
-        assert!(
-            lo[axis].abs() < 1e-3 && (hi[axis] - 2.0).abs() < 1e-3,
-            "{axis}"
-        );
+    for (id, half) in [(union, 3.0), (intersect, 1.0)] {
+        let mesh = Mesh::decode(&dom.binary_property(id, "MeshData").unwrap()).unwrap();
+        let (lo, hi) = mesh.bounds();
+        for axis in 0..3 {
+            assert!(
+                (lo[axis] + half).abs() < 1e-3 && (hi[axis] - half).abs() < 1e-3,
+                "{lo:?} {hi:?}"
+            );
+        }
     }
 }
 

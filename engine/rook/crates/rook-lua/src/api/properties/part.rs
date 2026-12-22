@@ -9,6 +9,7 @@ use rook_physics::{geometry, joints};
 use rook_reflection::PropertyId;
 use rook_types::{CFrame, Value, Vector3};
 
+use crate::api::methods::physics::geometry_offset;
 use crate::runtime::world::World;
 pub(crate) fn cframe(w: &World, id: InstanceId) -> CFrame {
     w.dom
@@ -49,7 +50,13 @@ pub(super) fn derived(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     use rook_physics::contacts::materials;
     let dom = &w.dom;
     Some(match name {
-        "ExtentsCFrame" => Value::CFrame(cframe(w, id)),
+        "ExtentsCFrame" => {
+            let mut frame = cframe(w, id);
+            if let Some(offset) = geometry_offset(dom, id) {
+                frame.position = frame.point_to_world_space(Vector3(offset)).0;
+            }
+            Value::CFrame(frame)
+        }
         "ExtentsSize" => Value::Vector3(Vector3(dom.vector3_property(id, "Size")?)),
         "Mass" => Value::Float32(w.physics.part_mass(dom, id)),
         "CenterOfMass" => Value::Vector3(Vector3(w.physics.local_center_of_mass(dom, id))),
