@@ -11,7 +11,7 @@ fn input_action_get_state_and_fire() {
         "ServerScriptService",
         "Actions",
         r#"
-        local a = Instance.new("InputAction")
+        local a = Instance.new("InputAction", Instance.new("InputContext"))
         print("server default", a.Type.Name, a.Enabled, a:GetState())
         a:Fire(true)
         print("server fired", a:GetState())
@@ -25,7 +25,8 @@ fn input_action_get_state_and_fire() {
         "LocalScript",
         "Actions",
         r#"
-        local a = Instance.new("InputAction")
+        local ctx = Instance.new("InputContext")
+        local a = Instance.new("InputAction", ctx)
         print("default", a.Type.Name, a.Enabled, a:GetState())
         a.Pressed:Connect(function() print("Pressed") end)
         a.Released:Connect(function() print("Released") end)
@@ -42,7 +43,7 @@ fn input_action_get_state_and_fire() {
         local ok3, err3 = pcall(function() return a.BoolState end)
         print("denied", ok3, err3)
 
-        local d1 = Instance.new("InputAction")
+        local d1 = Instance.new("InputAction", ctx)
         d1.Type = Enum.InputActionType.Direction1D
         print("d1", d1:GetState())
         d1.StateChanged:Connect(function(v) print("d1 changed", v) end)
@@ -52,7 +53,7 @@ fn input_action_get_state_and_fire() {
         local ok4, err4 = pcall(function() d1:Fire(true) end)
         print("d1 bad", ok4, err4)
 
-        local d2 = Instance.new("InputAction")
+        local d2 = Instance.new("InputAction", ctx)
         d2.Type = Enum.InputActionType.Direction2D
         print("d2", d2:GetState())
         d2.StateChanged:Connect(function(v) print("d2 changed", v) end)
@@ -62,7 +63,7 @@ fn input_action_get_state_and_fire() {
         local ok5, err5 = pcall(function() d2:Fire(1) end)
         print("d2 bad", ok5, err5)
 
-        local d3 = Instance.new("InputAction")
+        local d3 = Instance.new("InputAction", ctx)
         d3.Type = Enum.InputActionType.Direction3D
         print("d3", d3:GetState())
         d3.StateChanged:Connect(function(v) print("d3 changed", v) end)
@@ -71,7 +72,7 @@ fn input_action_get_state_and_fire() {
         local ok6, err6 = pcall(function() d3:Fire(Vector2.new(1, 2)) end)
         print("d3 bad", ok6, err6)
 
-        local vp = Instance.new("InputAction")
+        local vp = Instance.new("InputAction", ctx)
         vp.Type = Enum.InputActionType.ViewportPosition
         print("vp", vp:GetState())
         vp.StateChanged:Connect(function(v) print("vp changed", v) end)
@@ -101,15 +102,15 @@ fn input_action_get_state_and_fire() {
         lines(session.client(index).unwrap()),
         [
             "default Bool true false",
-            "Changed true",
             "Pressed",
+            "Changed true",
             "state true",
-            "Changed false",
             "Released",
+            "Changed false",
             "state2 false",
             "bad-type false invalid argument #1 to 'Fire' (boolean expected, got number)",
             "missing false Argument 1 missing or nil",
-            "denied false BoolState is not a valid member of InputAction \"InputAction\"",
+            "denied false BoolState is not a valid member of InputAction \"InputContext.InputAction\"",
             "d1 0",
             "d1 changed 0.5",
             "d1 state 0.5",
@@ -122,12 +123,14 @@ fn input_action_get_state_and_fire() {
             "d3 changed 1, 2, 3",
             "d3 state 1, 2, 3",
             "d3 bad false invalid argument #1 to 'Fire' (Vector3 expected, got Vector2)",
-            "vp 0, 0",
+            "vp -1, -1",
             "vp changed 10, 20",
             "vp state 10, 20",
             "vp bad false invalid argument #1 to 'Fire' (Vector2 expected, got number)",
-            "Changed true",
             "Pressed",
+            "Changed true",
+            "Released",
+            "Changed false",
             "disabled false",
             "disabled fire false",
             "reenabled false",
@@ -219,32 +222,222 @@ fn input_binding_fire_updates_parent_action() {
         lines(session.server()),
         [
             "server true",
-            "server bad false invalid argument #1 to 'Fire' (boolean expected, got number)",
+            "server bad false InputBinding:Fire() on InputActionType.Bool should be called with a bool state",
         ]
     );
     assert_eq!(
         lines(session.client(index).unwrap()),
         [
             "defaults true true Automatic Bool false",
-            "auto false InputBinding:Fire() can only be called on a Scriptable binding",
-            "Changed true",
+            "auto false InputBinding:Fire() can only be called when Type is Scriptable",
             "Pressed",
+            "Changed true",
             "state true",
-            "bad false invalid argument #1 to 'Fire' (boolean expected, got number)",
+            "bad false InputBinding:Fire() on InputActionType.Bool should be called with a bool state",
             "missing false Argument 1 missing or nil",
+            "Released",
+            "Changed false",
             "disabled false",
-            "Changed true",
             "Pressed",
+            "Changed true",
             "re-enabled true",
+            "Released",
+            "Changed false",
             "ctx reset false",
             "ctx ignored false",
-            "Changed true",
             "Pressed",
+            "Changed true",
             "ctx reenabled true",
-            "bad-parent false InputBinding:Fire() requires a parent InputAction",
-            "unparented false InputBinding:Fire() requires a parent InputAction",
+            "bad-parent true nil",
+            "unparented true nil",
             "d changed 0.25",
             "d state 0.25",
         ]
+    );
+}
+
+fn server_lines(source: &str) -> Vec<String> {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Actions", source);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.run_for(0.1);
+    lines(session.server())
+}
+
+const WATCH: &str = r#"
+    local events = {}
+    local function watch(action, tag)
+        action.StateChanged:Connect(function(v)
+            table.insert(events, tag .. ":changed:" .. tostring(v))
+        end)
+        action.Pressed:Connect(function() table.insert(events, tag .. ":pressed") end)
+        action.Released:Connect(function() table.insert(events, tag .. ":released") end)
+    end
+    local function take()
+        local text = table.concat(events, " ")
+        table.clear(events)
+        return text == "" and "none" or text
+    end
+    local function scriptable(action)
+        local binding = Instance.new("InputBinding", action)
+        binding.Type = Enum.InputBindingType.Scriptable
+        return binding
+    end
+"#;
+
+#[test]
+fn input_action_fire_without_a_context_does_nothing() {
+    let source = format!(
+        "{WATCH}{}",
+        r#"
+        local function case(kind, good, bad)
+            local action = Instance.new("InputAction")
+            action.Type = Enum.InputActionType[kind]
+            watch(action, kind)
+            print(kind, action:GetState())
+            print(pcall(action.Fire, action, good))
+            print(pcall(action.Fire, action, bad))
+            print(pcall(action.Fire, action))
+            print(action:GetState(), take())
+        end
+        case("Bool", true, 1)
+        case("Direction1D", 0.5, true)
+        case("Direction2D", Vector2.new(0.5, -0.25), 1)
+        case("Direction3D", Vector3.new(1, 2, 3), Vector2.new(1, 2))
+        case("ViewportPosition", Vector2.new(10, 20), 1)
+        "#
+    );
+    let mut expected = Vec::new();
+    for (kind, state) in [
+        ("Bool", "false"),
+        ("Direction1D", "0"),
+        ("Direction2D", "0, 0"),
+        ("Direction3D", "0, 0, 0"),
+        ("ViewportPosition", "-1, -1"),
+    ] {
+        expected.extend([
+            format!("{kind} {state}"),
+            "true".into(),
+            "true".into(),
+            "false Argument 1 missing or nil".into(),
+            format!("{state} none"),
+        ]);
+    }
+    assert_eq!(server_lines(&source), expected);
+}
+
+#[test]
+fn input_action_reports_state_lost_to_other_changes() {
+    let source = format!(
+        "{WATCH}{}",
+        r#"
+        local lone = Instance.new("InputAction")
+        watch(lone, "lone")
+        lone.Type = Enum.InputActionType.Direction1D
+        print("retype", lone:GetState(), take())
+
+        local ctx = Instance.new("InputContext")
+        local action = Instance.new("InputAction", ctx)
+        watch(action, "bind")
+        local binding = scriptable(action)
+        action.Enabled = false
+        action.Enabled = true
+        ctx.Enabled = false
+        ctx.Enabled = true
+        print("already default", take())
+        binding:Fire(true)
+        print("fire", action:GetState(), take())
+        action.Enabled = false
+        print("action off", action:GetState(), take())
+        action.Enabled = true
+        binding:Fire(true)
+        take()
+        ctx.Enabled = false
+        print("context off", action:GetState(), take())
+        ctx.Enabled = true
+        binding:Fire(true)
+        take()
+        Instance.new("InputBinding", action)
+        print("new binding", action:GetState(), take())
+        "#
+    );
+    assert_eq!(
+        server_lines(&source),
+        [
+            "retype 0 lone:changed:0",
+            "already default none",
+            "fire true bind:pressed bind:changed:true",
+            "action off false bind:released bind:changed:false",
+            "context off false bind:released bind:changed:false",
+            "new binding false bind:released bind:changed:false",
+        ]
+    );
+}
+
+#[test]
+fn input_action_handlers_may_change_the_action_again() {
+    let source = format!(
+        "{WATCH}{}",
+        r#"
+        local ctx = Instance.new("InputContext")
+        local first = Instance.new("InputAction", ctx)
+        local second = Instance.new("InputAction", ctx)
+        watch(first, "first")
+        watch(second, "second")
+        local a, b = scriptable(first), scriptable(second)
+
+        a:Fire(true)
+        b:Fire(true)
+        take()
+        local again = first.Released:Connect(function()
+            ctx.Enabled = true
+            ctx.Enabled = false
+            first.Enabled = false
+        end)
+        ctx.Enabled = false
+        print("again", first:GetState(), second:GetState(), take())
+        again:Disconnect()
+
+        first.Enabled = true
+        ctx.Enabled = true
+        a:Fire(true)
+        b:Fire(true)
+        take()
+        first.Released:Connect(function()
+            first:Destroy()
+            second:Destroy()
+        end)
+        ctx.Enabled = false
+        print("destroyed", first.Parent, second.Parent, take())
+
+        local typed = Instance.new("InputAction", ctx)
+        watch(typed, "typed")
+        typed.StateChanged:Connect(function()
+            if typed.Type == Enum.InputActionType.Direction1D then
+                typed.Type = Enum.InputActionType.Bool
+            end
+        end)
+        typed.Type = Enum.InputActionType.Direction1D
+        print("typed", typed:GetState(), take())
+        "#
+    );
+    let got = server_lines(&source);
+    assert_eq!(got.len(), 3, "{got:?}");
+    for (tag, line) in [("first", &got[0]), ("second", &got[0]), ("first", &got[1])] {
+        assert_eq!(
+            line.matches(&format!("{tag}:released")).count(),
+            1,
+            "{line}"
+        );
+    }
+    assert!(got[0].starts_with("again false false "), "{}", got[0]);
+    assert!(got[1].starts_with("destroyed nil nil "), "{}", got[1]);
+    assert_eq!(got[2].matches("typed:changed:0").count(), 1, "{}", got[2]);
+    assert_eq!(
+        got[2].matches("typed:changed:false").count(),
+        1,
+        "{}",
+        got[2]
     );
 }

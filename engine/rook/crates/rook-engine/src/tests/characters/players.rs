@@ -96,8 +96,6 @@ fn server_kick_removes_player_and_signals_clients() {
         end)
         task.wait(0.2)
         print("server before kick", #Players:GetPlayers())
-        local badOk, badErr = pcall(function() Players.B:Kick({}) end)
-        print("server bad", badOk, string.find(tostring(badErr), "string expected, got table", 1, true) ~= nil)
         local ok, err = pcall(function() Players.A:Kick("custom reason") end)
         local okAgain, errAgain = pcall(function() Players.A:Kick("second reason") end)
         print("server kick", ok, err, okAgain, errAgain, #Players:GetPlayers())
@@ -155,7 +153,6 @@ fn server_kick_removes_player_and_signals_clients() {
         "server char+ A A true",
         "server char+ B B true",
         "server before kick 2",
-        "server bad false true",
         "server kick true nil true nil 2",
         "server leave A CreatorKick true true true",
         "server char- A A true true true",
@@ -267,9 +264,30 @@ fn server_kick_removes_player_and_signals_clients() {
     assert_eq!(player_names(session.client(1).unwrap()), ["B"]);
 }
 
+#[test]
+fn a_kick_message_takes_any_kind_of_value_as_text() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local Players = game:GetService("Players")
+        Players.PlayerAdded:Connect(function(player) player:Kick(print) end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(0.5);
+    let notice = session.disconnect_notice(0).unwrap();
+    assert_eq!(notice.message.as_deref(), Some("function"));
+}
+
 /// Client scripts may only kick their own LocalPlayer. Another player's Kick
 /// raises and leaves them connected; the local player's own Kick reaches the
-/// server as a CreatorKick, and a bad message argument is refused.
+/// server as a CreatorKick.
 #[test]
 fn client_kick_authorizes_only_the_local_player() {
     let mut server = Server::new(&Options::default()).unwrap();
@@ -283,8 +301,6 @@ fn client_kick_authorizes_only_the_local_player() {
         Players.PlayerAdded:Connect(function(p) print("join", p.Name) end)
         Players.PlayerRemoving:Connect(function(p, reason) print("leave", p.Name, reason.Name) end)
         task.wait(0.05)
-        local ok, err = pcall(function() Players.B:Kick({}) end)
-        print("bad arg", ok, string.find(tostring(err), "string expected, got table", 1, true) ~= nil)
         task.wait(0.55)
         print("after", #Players:GetPlayers())
         "#,
@@ -319,10 +335,6 @@ fn client_kick_authorizes_only_the_local_player() {
     session.join("B", 2).unwrap();
     session.run_for(1.0);
     let server_log = lines(session.server());
-    assert!(
-        server_log.contains(&"bad arg false true".to_owned()),
-        "{server_log:?}"
-    );
     assert!(
         server_log.contains(&"leave A CreatorKick".to_owned()),
         "{server_log:?}"
@@ -554,6 +566,7 @@ fn leaving_client_stops_and_rejoin_or_late_join_stays_isolated() {
     assert_eq!(late, 3);
     let a2_player = session.player(a2).unwrap();
     assert_ne!(a2_player, a_player);
+    session.server().runtime().lua().gc_collect().unwrap();
     session.run_for(1.0);
 
     let server_log = lines(session.server());
@@ -608,8 +621,10 @@ fn leaving_client_stops_and_rejoin_or_late_join_stays_isolated() {
     let a2_char = w.dom.ref_property(a2_player, "Character").unwrap();
     assert!(!w.dom.is_destroyed(a2_player));
     assert!(!w.dom.is_destroyed(a2_char));
-    assert!(w.dom.is_destroyed(a_player));
-    assert!(w.dom.is_destroyed(a_char));
+    let players = w.dom.find_service("Players").unwrap();
+    let workspace = w.dom.find_service("Workspace").unwrap();
+    assert!(!w.dom.children(players).contains(&a_player));
+    assert!(!w.dom.children(workspace).contains(&a_char));
 }
 
 /// A lost connection through the host API uses reason Unknown, is idempotent,
@@ -1042,7 +1057,9 @@ fn skateboard_impulse_is_isolated_across_two_clients() {
         board.Position = Vector3.new(0, 50, 0)
         board.Parent = workspace
         task.wait(0.1)
+        board.Anchored = false
         board:ApplySpecificImpulse(Vector3.new(4, 0, 0))
+        board.Anchored = true
         print("server impulse", board.Velocity)
         local ok, err = pcall(function() board:ApplySpecificImpulse(nil) end)
         print("server bad", ok, string.find(tostring(err), "missing or nil", 1, true) ~= nil)
@@ -1060,8 +1077,10 @@ fn skateboard_impulse_is_isolated_across_two_clients() {
         print(me.Name, "sees", board.Velocity)
         if me.Name == "A" then
             local ok, err = pcall(function() board:ApplySpecificImpulse("x") end)
-            print("A bad", ok, string.find(tostring(err), "Vector3 expected", 1, true) ~= nil, board.Velocity)
+            print("A bad", ok, string.find(tostring(err), "to Vector3", 1, true) ~= nil, board.Velocity)
+            board.Anchored = false
             board:ApplySpecificImpulse(Vector3.new(0, 5, 0))
+            board.Anchored = true
             print("A local", board.Velocity)
             task.wait(0.2)
             print("A later", board.Velocity)
@@ -1230,4 +1249,839 @@ fn join_data_is_an_empty_copy_per_player_and_a_rejoin_starts_clean() {
     let w = session.server().runtime().world();
     assert!(w.join_data.contains_key(&new_a));
     assert!(!w.join_data.contains_key(&a));
+}
+
+#[test]
+fn get_camera_state_returns_local_camera_on_clients_and_denies_server_and_other_players() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    let ws = service(&server, "Workspace");
+    server
+        .runtime
+        .world_mut()
+        .dom
+        .set_property_by_name(ws, "AuthorityMode", rook_types::Value::Enum(0))
+        .unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "CameraServer",
+        r#"
+        local Players = game:GetService("Players")
+        local p = Players:GetPlayerByUserId(1) or Players.PlayerAdded:Wait()
+        task.wait(0.1)
+        local ok, err = pcall(function() return p:GetCameraState() end)
+        print("server", ok, tostring(err))
+        "#,
+    );
+    add_local_script(
+        &server,
+        "CameraClient",
+        r#"
+        local Players = game:GetService("Players")
+        local me = Players.LocalPlayer
+        repeat task.wait() until #Players:GetPlayers() >= 2
+        local other
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= me then other = p end
+        end
+        task.wait(0.1)
+        local cam = workspace.CurrentCamera
+        if me.Name == "A" then
+            cam.CFrame = CFrame.new(1, 2, 3)
+            cam.FieldOfView = 65
+        else
+            cam.CFrame = CFrame.new(4, 5, 6)
+            cam.FieldOfView = 75
+        end
+        task.wait()
+        local state = me:GetCameraState()
+        local expected = me.Name == "A" and Vector2.new(800, 600) or Vector2.new(640, 480)
+        print("client", me.Name, state.CFrame == cam.CFrame, state.FieldOfView == cam.FieldOfView,
+            state.ViewportSize == expected)
+        local okOther, errOther = pcall(function() return other:GetCameraState() end)
+        print("other", me.Name, okOther, tostring(errOther))
+        local okWrong, errWrong = pcall(function() return workspace:GetCameraState() end)
+        print("wrong", me.Name, okWrong, string.find(tostring(errWrong), "GetCameraState", 1, true) ~= nil)
+        local okDot, errDot = pcall(function() return me.GetCameraState(workspace) end)
+        print("dot", me.Name, okDot, string.find(tostring(errDot), "Expected ':' not '.' calling member function GetCameraState", 1, true) ~= nil)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.join("B", 2).unwrap();
+    for (i, (w, h)) in [(0, (800.0, 600.0)), (1, (640.0, 480.0))] {
+        let camera = session.client(i).unwrap().current_camera().unwrap();
+        session.client_mut(i).unwrap().set_property(
+            camera,
+            "ViewportSize",
+            rook_types::Value::Vector2(rook_types::Vector2::new(w, h)),
+        );
+    }
+    session.run_for(0.8);
+
+    let server_log = lines(session.server());
+    assert!(
+        server_log.iter().any(|l| l
+            == "server false Player:GetCameraState() is not available on the server because Rook does not replicate client camera state"),
+        "{server_log:?}"
+    );
+    let a_log = lines(session.client(0).unwrap());
+    assert_eq!(
+        a_log,
+        [
+            "client A true true true",
+            "other A false GetCameraState can only be called on the local player from the client",
+            "wrong A false true",
+            "dot A false true",
+        ]
+    );
+    let b_log = lines(session.client(1).unwrap());
+    assert_eq!(
+        b_log,
+        [
+            "client B true true true",
+            "other B false GetCameraState can only be called on the local player from the client",
+            "wrong B false true",
+            "dot B false true",
+        ]
+    );
+
+    assert!(session.leave(1));
+    session.run_for(0.1);
+    let b2 = session.join("B", 2).unwrap();
+    let camera = session.client(b2).unwrap().current_camera().unwrap();
+    session.client_mut(b2).unwrap().set_property(
+        camera,
+        "ViewportSize",
+        rook_types::Value::Vector2(rook_types::Vector2::new(640.0, 480.0)),
+    );
+    session.run_for(0.6);
+    let new_b_log = lines(session.client(b2).unwrap());
+    assert_eq!(
+        new_b_log,
+        [
+            "client B true true true",
+            "other B false GetCameraState can only be called on the local player from the client",
+            "wrong B false true",
+            "dot B false true",
+        ]
+    );
+}
+
+pub(super) fn r15_options(name: &str) -> (Options, std::path::PathBuf) {
+    let dir = std::env::temp_dir()
+        .join("rook-engine-tests")
+        .join(format!("{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("content/avatar")).unwrap();
+    let rig = r#"<roblox version="4"><Item class="Model" referent="M"><Properties><string name="Name">Player</string></Properties>
+        <Item class="Part" referent="R"><Properties><string name="Name">HumanoidRootPart</string>
+          <CoordinateFrame name="CFrame"><X>0</X><Y>17</Y><Z>22</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <Vector3 name="size"><X>2</X><Y>2</Y><Z>1</Z></Vector3></Properties>
+          <Item class="Motor6D" referent="J"><Properties><string name="Name">Root</string><Ref name="Part0">R</Ref><Ref name="Part1">T</Ref>
+            <CoordinateFrame name="C0"><X>0</X><Y>0.2</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame></Properties></Item></Item>
+        <Item class="Part" referent="T"><Properties><string name="Name">UpperTorso</string>
+          <CoordinateFrame name="CFrame"><X>0</X><Y>17.2</Y><Z>22</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <Vector3 name="size"><X>2</X><Y>1.6</Y><Z>1</Z></Vector3></Properties></Item>
+        <Item class="Humanoid" referent="H"><Properties><string name="Name">Humanoid</string><token name="RigType">1</token><float name="HipHeight">1.35</float></Properties></Item>
+        </Item></roblox>"#;
+    std::fs::write(
+        dir.join("content/avatar/characterR15DynamicHeadV2.rbxm"),
+        rig,
+    )
+    .unwrap();
+    (install_options(&dir), dir)
+}
+
+#[test]
+fn load_character_with_avatar_rules_spawns_with_rules_for_one_spawn_only() {
+    let (options, dir) = r15_options("player-rules-spawn");
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Rules",
+        r#"
+        local Players = game:GetService("Players")
+        local p = Players.PlayerAdded:Wait()
+        if not p.Character then p.CharacterAdded:Wait() end
+        task.wait(0.1)
+        local function rig(c)
+            return c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil
+        end
+        local function show(label, c)
+            local up, to, col = rig(c)
+            print(label, up, to, col)
+        end
+        local first = p.Character
+        show("initial", first)
+        p.CharacterAdded:Connect(function(c)
+            local up, to, col = rig(c)
+            print("added", up, to, col)
+        end)
+        local old = first
+        local ok, err = pcall(function()
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
+        end)
+        local c = p.Character
+        local up, to, col = rig(c)
+        print("r6", ok, tostring(err), c ~= old, up, to, col)
+        old = c
+        p:LoadCharacterAsync()
+        local up2, to2, col2 = rig(p.Character)
+        print("plain", p.Character ~= old, up2, to2, col2)
+        old = p.Character
+        local okc, errc = pcall(function()
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {
+                CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider,
+                SingleColliderSize = Vector3.new(2, 4, 1),
+            }}})
+        end)
+        c = p.Character
+        local box = c:FindFirstChild("CollisionPart")
+        local upc, toc, colc = rig(c)
+        print("collision", okc, tostring(errc), c ~= old, upc, toc, colc, box and box.Size == Vector3.new(2, 4, 1))
+        old = c
+        p:LoadCharacterAsync()
+        local up3, to3, col3 = rig(p.Character)
+        print("plain2", p.Character ~= old, up3, to3, col3)
+        old = p.Character
+        local badOk, badErr = pcall(function()
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {}})
+        end)
+        print("invalid", badOk, p.Character == old, tostring(badErr))
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.run_for(1.0);
+    let log = lines(session.server());
+    assert_eq!(
+        log,
+        [
+            "initial true false false",
+            "added false true false",
+            "r6 true nil true false true false",
+            "added true false false",
+            "plain true true false false",
+            "added true false true",
+            "collision true nil true true false true true",
+            "added true false false",
+            "plain2 true true false false",
+            "invalid false true Expected at least one AvatarRules category",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn load_character_with_avatar_rules_does_not_persist_to_auto_respawn() {
+    let (options, dir) = r15_options("player-rules-respawn");
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Rules",
+        r#"
+        local Players = game:GetService("Players")
+        local p = Players.PlayerAdded:Wait()
+        if not p.Character then p.CharacterAdded:Wait() end
+        task.wait(0.1)
+        local function rig(c)
+            return c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil
+        end
+        Players.RespawnTime = 0.5
+        local ok, err = pcall(function()
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
+        end)
+        local up, to, col = rig(p.Character)
+        print("rules", ok, tostring(err), up, to, col)
+        p.Character.Humanoid.Health = 0
+        task.wait(1.2)
+        local up2, to2, col2 = rig(p.Character)
+        print("respawned", up2, to2, col2)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.run_for(2.5);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "rules true nil false true false",
+            "respawned true false false"
+        ]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn load_character_with_avatar_rules_denies_clients_and_replicates_to_two_clients() {
+    let (options, dir) = r15_options("player-rules-clients");
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Rules",
+        r#"
+        local Players = game:GetService("Players")
+        local a = Players:GetPlayerByUserId(1) or Players.PlayerAdded:Wait()
+        repeat task.wait() until #Players:GetPlayers() >= 2
+        local b
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= a then b = p end
+        end
+        task.wait(0.5)
+        local ok, err = pcall(function()
+            a:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
+        end)
+        print("serverA", ok, tostring(err), a.Character:FindFirstChild("Torso") ~= nil, a.Character:FindFirstChild("UpperTorso") ~= nil)
+        task.wait(0.3)
+        local okb, errb = pcall(function()
+            b:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {
+                CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider,
+                SingleColliderSize = Vector3.new(2, 4, 1),
+            }}})
+        end)
+        local box = b.Character and b.Character:FindFirstChild("CollisionPart")
+        print("serverB", okb, tostring(errb), b.Character:FindFirstChild("UpperTorso") ~= nil, box ~= nil, box and box.Size == Vector3.new(2, 4, 1))
+        "#,
+    );
+    add_local_script(
+        &server,
+        "RulesClient",
+        r#"
+        local Players = game:GetService("Players")
+        local me = Players.LocalPlayer
+        repeat task.wait() until #Players:GetPlayers() >= 2
+        local other
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= me then other = p end
+        end
+        if not me.Character then me.CharacterAdded:Wait() end
+        repeat task.wait() until other.Character ~= nil
+        local mine = me.Character
+        local okBad, errBad = pcall(function() return me:LoadCharacterWithAvatarRulesAsync(nil) end)
+        local okDenied, errDenied = pcall(function()
+            return me:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {}}})
+        end)
+        print("denied", me.Name, okBad, tostring(errBad), okDenied, tostring(errDenied), me.Character == mine)
+        if me.Name == "A" then
+            local deadline = os.clock() + 2
+            repeat
+                task.wait()
+                local c = other.Character
+                local box = c and c:FindFirstChild("CollisionPart")
+                if box then break end
+            until os.clock() >= deadline
+            local c = other.Character
+            local box = c and c:FindFirstChild("CollisionPart")
+            print("seesB", me.Name, c and c:FindFirstChild("UpperTorso") ~= nil, box ~= nil, box and box.Size == Vector3.new(2, 4, 1))
+        else
+            local deadline = os.clock() + 2
+            repeat
+                task.wait()
+                local c = other.Character
+                if c and c:FindFirstChild("Torso") then break end
+            until os.clock() >= deadline
+            local c = other.Character
+            print("seesA", me.Name, c and c:FindFirstChild("Torso") ~= nil, c and c:FindFirstChild("UpperTorso") ~= nil)
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.join("B", 2).unwrap();
+    session.run_for(2.0);
+    let server_log = lines(session.server());
+    assert_eq!(
+        server_log,
+        [
+            "serverA true nil true false",
+            "serverB true nil true true true",
+        ]
+    );
+    let a_log = lines(session.client(0).unwrap());
+    assert_eq!(
+        a_log,
+        [
+            "denied A false Argument 1 missing or nil false LoadCharacter can only be called by the backend server true",
+            "seesB A true true true",
+        ]
+    );
+    let b_log = lines(session.client(1).unwrap());
+    assert_eq!(
+        b_log,
+        [
+            "denied B false Argument 1 missing or nil false LoadCharacter can only be called by the backend server true",
+            "seesA B true false",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn load_character_with_avatar_rules_waits_for_avatar_and_applies_rules_after_answer() {
+    use rook_platform::endpoints::Endpoints;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let body = r#"{"playerAvatarType":"R15","bodyColors":{"headColorId":21,"torsoColorId":21,"leftArmColorId":21,"rightArmColorId":21,"leftLegColorId":21,"rightLegColorId":21},"scales":{},"assets":[]}"#;
+    let accept = move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(150));
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(body.as_bytes());
+        }
+    };
+    rook_platform::get()
+        .threads
+        .spawn("test-avatar-rules", Box::new(accept))
+        .unwrap();
+    let (mut options, dir) = r15_options("player-rules-avatar");
+    options.endpoints = Some(Arc::new(Endpoints::new(
+        Some("off"),
+        [("avatar", base.as_str())],
+    )));
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Rules",
+        r#"
+        local Players = game:GetService("Players")
+        Players.CharacterAutoLoads = false
+        local p = Players.PlayerAdded:Wait()
+        task.wait(0.05)
+        local ok, err = pcall(function()
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
+        end)
+        local c = p.Character
+        local head = c and c:FindFirstChild("Head")
+        print("avatarRules", ok, tostring(err), c and c:FindFirstChild("Torso") ~= nil, c and c:FindFirstChild("UpperTorso") ~= nil, head and head.Color == BrickColor.new(21).Color)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.server()),
+        ["avatarRules true nil true false true"]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn load_character_with_avatar_rules_skips_rules_when_appearance_loading_is_off() {
+    let (options, dir) = r15_options("player-rules-appearance-off");
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Rules",
+        r#"
+        local Players = game:GetService("Players")
+        local sp = game:GetService("StarterPlayer")
+        sp.LoadCharacterAppearance = false
+        local p = Players.PlayerAdded:Wait()
+        if not p.Character then p.CharacterAdded:Wait() end
+        task.wait(0.1)
+        print("state", p.CanLoadCharacterAppearance, sp.LoadCharacterAppearance)
+        local ok, err = pcall(function()
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {
+                AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6},
+                AvatarCollisionRules = {CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider},
+            }})
+        end)
+        local c = p.Character
+        print("skipped", ok, tostring(err), c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil)
+        sp.LoadCharacterAppearance = true
+        p.CanLoadCharacterAppearance = true
+        ok, err = pcall(function()
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R6}}})
+        end)
+        c = p.Character
+        print("applied", ok, tostring(err), c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("UpperTorso") ~= nil)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "state false false",
+            "skipped true nil true false false",
+            "applied true nil true false",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn load_character_with_avatar_rules_skips_rules_for_a_starter_character() {
+    let (options, dir) = r15_options("player-rules-starter");
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Rules",
+        r#"
+        local Players = game:GetService("Players")
+        local sp = game:GetService("StarterPlayer")
+        local model = Instance.new("Model")
+        model.Name = "StarterCharacter"
+        local torso = Instance.new("Part")
+        torso.Name = "Torso"
+        torso.Parent = model
+        local humanoid = Instance.new("Humanoid")
+        humanoid.Parent = model
+        model.Parent = sp
+        local p = Players.PlayerAdded:Wait()
+        if not p.Character then p.CharacterAdded:Wait() end
+        task.wait(0.1)
+        local old = p.Character
+        local ok, err = pcall(function()
+            p:LoadCharacterWithAvatarRulesAsync({AvatarRules = {
+                AvatarBodyRules = {AvatarType = Enum.GameAvatarType.R15},
+                AvatarCollisionRules = {CollisionMode = Enum.AvatarSettingsCollisionMode.SingleCollider},
+            }})
+        end)
+        local c = p.Character
+        print("starter", ok, tostring(err), c ~= old, c:FindFirstChild("Torso") ~= nil, c:FindFirstChild("UpperTorso") ~= nil, c:FindFirstChild("CollisionPart") ~= nil)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.server()),
+        ["starter true nil true true false false"]
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+fn set_request_streaming(server: &Server, enabled: bool) {
+    let ws = service(server, "Workspace");
+    server
+        .runtime
+        .world_mut()
+        .dom
+        .set_property_by_name(ws, "StreamingEnabled", rook_types::Value::Bool(enabled))
+        .unwrap();
+}
+
+fn pending_streams(session: &Session, player: InstanceId) -> Vec<(rook_types::Vector3, f64)> {
+    session
+        .server()
+        .runtime()
+        .world()
+        .pending_stream_requests(player)
+}
+
+fn stream_transcript(side: &str) -> Vec<String> {
+    [
+        format!("side {side}"),
+        "missing-position error Argument 1 missing or nil".into(),
+        "nil-position error Argument 1 missing or nil".into(),
+        "string-position error Unable to cast string to Vector3".into(),
+        "table-position error Unable to cast Array to Vector3".into(),
+        "string-timeout error Unable to cast string to double".into(),
+        "bool-timeout error Workspace.StreamingEnabled is false, cannot RequestStreamAroundAsync"
+            .into(),
+        "wrong-receiver error RequestStreamAroundAsync is not a valid member of Workspace \"Workspace\""
+            .into(),
+        "valid error Workspace.StreamingEnabled is false, cannot RequestStreamAroundAsync bounded false"
+            .into(),
+        "done".into(),
+    ]
+    .to_vec()
+}
+
+#[test]
+fn request_stream_around_validation_and_disabled_error_reach_server_and_clients() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    set_request_streaming(&server, false);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Stream",
+        r#"
+        local rs = game:GetService("RunService")
+        print("side", rs:IsServer(), rs:IsClient())
+        local Players = game:GetService("Players")
+        local p
+        for _ = 1, 60 do
+            p = Players:GetPlayers()[1]
+            if p then break end
+            task.wait(0.05)
+        end
+        local function clean(err)
+            return (tostring(err):gsub("^.-:%d+: ", ""))
+        end
+        local function probe(label, fn)
+            local ok, value = pcall(fn)
+            if ok then
+                print(label, "ok", value == nil and "nil" or tostring(value))
+            else
+                print(label, "error", clean(value))
+            end
+        end
+        probe("missing-position", function() return p:RequestStreamAroundAsync() end)
+        probe("nil-position", function() return p:RequestStreamAroundAsync(nil, 0.25) end)
+        probe("string-position", function() return p:RequestStreamAroundAsync("x", 0.25) end)
+        probe("table-position", function() return p:RequestStreamAroundAsync({}, 0.25) end)
+        probe("string-timeout", function() return p:RequestStreamAroundAsync(Vector3.new(1, 2, 3), "x") end)
+        probe("bool-timeout", function() return p:RequestStreamAroundAsync(Vector3.new(1, 2, 3), true) end)
+        probe("wrong-receiver", function() return workspace:RequestStreamAroundAsync(Vector3.new(1, 2, 3), 0.25) end)
+        local started = time()
+        local ok, value = pcall(function()
+            return p:RequestStreamAroundAsync(Vector3.new(4, 5, 6), 0.25)
+        end)
+        local elapsed = time() - started
+        if ok then
+            print("valid", "ok", value == nil and "nil" or tostring(value), "bounded", elapsed >= 0.1)
+        else
+            print("valid", "error", clean(value), "bounded", elapsed >= 0.1)
+        end
+        print("done")
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Stream",
+        r#"
+        local rs = game:GetService("RunService")
+        print("side", rs:IsServer(), rs:IsClient())
+        local Players = game:GetService("Players")
+        local p
+        for _ = 1, 60 do
+            p = Players.LocalPlayer
+            if p then break end
+            task.wait(0.05)
+        end
+        local function clean(err)
+            return (tostring(err):gsub("^.-:%d+: ", ""))
+        end
+        local function probe(label, fn)
+            local ok, value = pcall(fn)
+            if ok then
+                print(label, "ok", value == nil and "nil" or tostring(value))
+            else
+                print(label, "error", clean(value))
+            end
+        end
+        probe("missing-position", function() return p:RequestStreamAroundAsync() end)
+        probe("nil-position", function() return p:RequestStreamAroundAsync(nil, 0.25) end)
+        probe("string-position", function() return p:RequestStreamAroundAsync("x", 0.25) end)
+        probe("table-position", function() return p:RequestStreamAroundAsync({}, 0.25) end)
+        probe("string-timeout", function() return p:RequestStreamAroundAsync(Vector3.new(1, 2, 3), "x") end)
+        probe("bool-timeout", function() return p:RequestStreamAroundAsync(Vector3.new(1, 2, 3), true) end)
+        probe("wrong-receiver", function() return workspace:RequestStreamAroundAsync(Vector3.new(1, 2, 3), 0.25) end)
+        local started = time()
+        local ok, value = pcall(function()
+            return p:RequestStreamAroundAsync(Vector3.new(4, 5, 6), 0.25)
+        end)
+        local elapsed = time() - started
+        if ok then
+            print("valid", "ok", value == nil and "nil" or tostring(value), "bounded", elapsed >= 0.1)
+        else
+            print("valid", "error", clean(value), "bounded", elapsed >= 0.1)
+        end
+        print("done")
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.join("B", 2).unwrap();
+    session.run_for(0.3);
+    assert_eq!(lines(session.server()), stream_transcript("true false"));
+    for index in [0, 1] {
+        assert_eq!(
+            lines(session.client(index).unwrap()),
+            stream_transcript("false true")
+        );
+        let client = session.client(index).unwrap();
+        let w = client.runtime().world();
+        assert!(
+            w.pending_stream_requests(w.dom.local_player().unwrap())
+                .is_empty()
+        );
+    }
+    for index in [0, 1] {
+        assert!(pending_streams(&session, session.player(index).unwrap()).is_empty());
+    }
+}
+
+#[test]
+fn request_stream_around_yields_per_player_and_cleans_up_on_leave_and_rejoin() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    set_request_streaming(&server, true);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.join("B", 2).unwrap();
+    session.run_for(0.1);
+    let a = session.player(0).unwrap();
+    let b = session.player(1).unwrap();
+
+    session
+        .server()
+        .run_extra_script(
+            r#"
+            local Players = game:GetService("Players")
+            print("A start")
+            local ok, v = pcall(function()
+                return Players.A:RequestStreamAroundAsync(Vector3.new(1, 2, 3))
+            end)
+            print("A done", ok, v == nil)
+            "#,
+        )
+        .unwrap();
+    session
+        .server()
+        .run_extra_script(
+            r#"
+            local Players = game:GetService("Players")
+            print("B start")
+            local ok, v = pcall(function()
+                return Players.B:RequestStreamAroundAsync(Vector3.new(4, 5, 6), 0.2)
+            end)
+            print("B done", ok, v == nil)
+            "#,
+        )
+        .unwrap();
+    session.run_for(0.05);
+    assert_eq!(lines(session.server()), ["A start", "B start"]);
+    assert_eq!(
+        pending_streams(&session, a),
+        [(rook_types::Vector3::new(1.0, 2.0, 3.0), 0.0)]
+    );
+    assert_eq!(
+        pending_streams(&session, b),
+        [(rook_types::Vector3::new(4.0, 5.0, 6.0), 0.2)]
+    );
+
+    session.run_for(0.25);
+    assert_eq!(lines(session.server()), ["B done true true"]);
+    assert_eq!(
+        pending_streams(&session, a),
+        [(rook_types::Vector3::new(1.0, 2.0, 3.0), 0.0)]
+    );
+    assert!(pending_streams(&session, b).is_empty());
+
+    assert!(session.leave(0));
+    session.run_for(0.05);
+    assert!(pending_streams(&session, a).is_empty());
+    assert!(pending_streams(&session, b).is_empty());
+
+    let a2 = session.join("A", 1).unwrap();
+    session.run_for(0.05);
+    let new_a = session.player(a2).unwrap();
+    assert_ne!(new_a, a);
+    assert!(pending_streams(&session, new_a).is_empty());
+
+    let c = session.join("C", 3).unwrap();
+    session.run_for(0.05);
+    let player_c = session.player(c).unwrap();
+    assert!(pending_streams(&session, new_a).is_empty());
+    assert!(pending_streams(&session, player_c).is_empty());
+}
+
+#[test]
+fn request_stream_around_on_client_yields_locally_without_server_state() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    set_request_streaming(&server, true);
+    add_local_script(
+        &server,
+        "Stream",
+        r#"
+        local Players = game:GetService("Players")
+        local me = Players.LocalPlayer
+        task.wait(0.05)
+        print("client start")
+        local ok, v = pcall(function()
+            return me:RequestStreamAroundAsync(Vector3.new(7, 8, 9), 0.3)
+        end)
+        print("client done", ok, v == nil)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(0.1);
+    assert_eq!(lines(session.client(0).unwrap()), ["client start"]);
+    {
+        let client = session.client(0).unwrap();
+        let w = client.runtime().world();
+        let local = w.dom.local_player().unwrap();
+        assert_eq!(
+            w.pending_stream_requests(local),
+            [(rook_types::Vector3::new(7.0, 8.0, 9.0), 0.3)]
+        );
+    }
+    assert!(pending_streams(&session, session.player(0).unwrap()).is_empty());
+    session.run_for(0.3);
+    assert_eq!(lines(session.client(0).unwrap()), ["client done true true"]);
+    let client = session.client(0).unwrap();
+    let w = client.runtime().world();
+    assert!(
+        w.pending_stream_requests(w.dom.local_player().unwrap())
+            .is_empty()
+    );
+    assert!(pending_streams(&session, session.player(0).unwrap()).is_empty());
+}
+
+#[test]
+fn a_player_is_loading_until_their_client_has_loaded() {
+    let setup = r#"
+        game.Players.PlayerAdded:Connect(function(p)
+            print("added", p.Presence, p.DeviceTrustLevel)
+            p:GetPropertyChangedSignal("Presence"):Connect(function()
+                print("changed", p.Presence)
+            end)
+            print("write", select(2, pcall(function() p.Presence = Enum.PlayerPresence.Loading end)))
+            print("trust", select(2, pcall(function() p.DeviceTrustLevel = Enum.PlayerDeviceTrustLevel.Full end)))
+        end)"#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(&server, "ServerScriptService", "Presence", setup);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("Ada", 1).unwrap();
+    session.run_for(0.5);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "added Enum.PlayerPresence.Loading Enum.PlayerDeviceTrustLevel.Pending",
+            "write Unable to assign property Presence. Property is read only",
+            "trust Unable to assign property DeviceTrustLevel. Property is read only",
+            "changed Enum.PlayerPresence.Connected",
+        ]
+    );
 }

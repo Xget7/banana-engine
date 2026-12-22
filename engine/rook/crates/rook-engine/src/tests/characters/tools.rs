@@ -405,6 +405,9 @@ fn unequipping_a_dead_character_returns_its_tool() {
             player.CharacterAdded:Once(function(character)
                 local humanoid = character:WaitForChild("Humanoid")
                 local tool = player.Backpack:WaitForChild("Sword")
+                while not character:IsDescendantOf(workspace) do
+                    character.AncestryChanged:Wait()
+                end
                 if not tool:GetAttribute("WatchReady") then
                     tool:GetAttributeChangedSignal("WatchReady"):Wait()
                 end

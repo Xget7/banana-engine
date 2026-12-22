@@ -95,7 +95,7 @@ fn vr_service_touchpads_navigation_and_recentering() {
             "bad pad false Unable to cast KeyCode to VRTouchpad",
             "missing mode false Argument 2 missing or nil",
             "nav 1, 2, 3 RightHand",
-            "bad frame false invalid argument #1 to 'RequestNavigation' (CFrame expected, got string)",
+            "bad frame false Unable to cast string to CoordinateFrame",
             "bad user false Unable to cast KeyCode to UserCFrame",
             "missing user false Argument 2 missing or nil",
             "recentered true false",

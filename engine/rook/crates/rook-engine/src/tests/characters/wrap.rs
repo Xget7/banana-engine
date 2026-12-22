@@ -1,5 +1,5 @@
-//! WrapLayer unavailable and unlisted properties stay denied on server
-//! and clients through a two-client join and kick (creator-docs WrapLayer).
+//! WrapLayer hidden properties stay denied and its scale contents readable on
+//! server and clients through a two-client join and kick.
 
 use crate::tests::*;
 
@@ -55,18 +55,18 @@ fn wrap_layer_denials_hold_on_server_and_two_clients() {
     session.run_for(1.0);
     let log = lines(session.server());
     for line in [
-        "join A false false false false",
-        "join B false false false false",
-        "leave A false false false false",
-        "server false false false false",
-        "after false false false false",
+        "join A false false true true",
+        "join B false false true true",
+        "leave A false false true true",
+        "server false false true true",
+        "after false false true true",
     ] {
         assert!(
             log.contains(&line.to_owned()),
             "{line} missing from {log:?}"
         );
     }
-    assert!(lines(session.client(1).unwrap()).contains(&"client false false WrapLayer".to_owned()));
+    assert!(lines(session.client(1).unwrap()).contains(&"client false true WrapLayer".to_owned()));
     assert!(!session.is_connected(0));
     assert!(session.is_connected(1));
 }

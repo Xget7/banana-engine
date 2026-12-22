@@ -170,7 +170,7 @@ fn style_base_session() -> (Session, usize, usize) {
         print("insert", #rules, rules[2] == override, override.Priority, changes, v(panel.AbsolutePosition), v(panel.AbsoluteSize), field:IsFocused(), uis:GetFocusedTextBox() == field)
         print("bad", pcall(function() sheet:SetStyleRules({ base, Instance.new("Frame") }) end), #sheet:GetStyleRules(), changes, base.Parent == sheet)
         sheet:SetAttribute("PanelSize", UDim2.fromScale(0.25, 0.25))
-        sheet:SetStyleRules({ base })
+        override.Parent = nil
         task.wait(0.05)
         print("reflow", v(panel.AbsolutePosition), v(panel.AbsoluteSize), hits > 0, field:IsFocused(), uis:GetFocusedTextBox() == field)
         panel.Visible = false
@@ -201,7 +201,7 @@ fn style_base_rules_reflow_and_keep_focus_on_two_viewports() {
         small_lines,
         [
             "set 1 true 0 1 0.25 80,135.5 160,135.5 true true true",
-            "insert 2 true 1 2 80,135.5 80,135.5 true true",
+            "insert 2 true 0 2 80,135.5 80,135.5 true true",
             "bad false 2 2 true",
             "reflow 80,135.5 80,135.5 true true true",
             "hidden false 80,135.5 true true",
@@ -212,7 +212,7 @@ fn style_base_rules_reflow_and_keep_focus_on_two_viewports() {
         large_lines,
         [
             "set 1 true 0 1 0.25 480,255.5 960,255.5 true true true",
-            "insert 2 true 1 2 480,255.5 480,255.5 true true",
+            "insert 2 true 0 2 480,255.5 480,255.5 true true",
             "bad false 2 2 true",
             "reflow 480,255.5 480,255.5 true true true",
             "hidden false 480,255.5 true true",

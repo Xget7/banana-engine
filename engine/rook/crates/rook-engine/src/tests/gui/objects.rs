@@ -230,8 +230,8 @@ fn resizing_the_window_lays_gui_out_again() {
 }
 
 /// A display with more pixels to each of the window's draws the GUI again
-/// at its density, and changes nothing scripts or layout read: sizes
-/// stay in the window's pixels.
+/// at its density, and leaves the viewport and what is sized by it alone:
+/// sizes stay in the window's pixels.
 #[test]
 fn a_display_density_draws_gui_again_at_the_same_size() {
     let mut server = Server::new(&Options::default()).unwrap();

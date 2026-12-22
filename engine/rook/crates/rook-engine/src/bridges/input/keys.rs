@@ -91,6 +91,67 @@ impl DataModel {
         Some(id)
     }
 
+    pub(super) fn mouse_button_object(
+        &mut self,
+        index: usize,
+        down: bool,
+        pos: (f32, f32),
+    ) -> Option<InstanceId> {
+        let held = self.input.mouse_buttons[index]
+            .take()
+            .filter(|&id| !down && !self.runtime.world().dom.is_destroyed(id));
+        if let Some(id) = held {
+            self.set_property(id, "UserInputState", UserInputState::End.into());
+            self.set_property(
+                id,
+                "Position",
+                Value::Vector3(Vector3::new(pos.0, pos.1, 0.0)),
+            );
+            return Some(id);
+        }
+        let state = if down {
+            UserInputState::Begin
+        } else {
+            UserInputState::End
+        };
+        let id = self.new_input_object(
+            0,
+            UserInputType::MOUSE_BUTTONS[index],
+            state,
+            pos,
+            (0.0, 0.0),
+        );
+        if down {
+            self.input.mouse_buttons[index] = id;
+        }
+        id
+    }
+
+    fn press_key_object(&mut self, key: u32, pos: (f32, f32)) -> Option<InstanceId> {
+        let existing = (self.input.keys.get(&key).copied())
+            .filter(|&id| !self.runtime.world().dom.is_destroyed(id));
+        let Some(id) = existing else {
+            let id = self.new_input_object(
+                key,
+                UserInputType::Keyboard,
+                UserInputState::Begin,
+                pos,
+                (0.0, 0.0),
+            )?;
+            self.input.keys.insert(key, id);
+            self.runtime.world_mut().input.note_modifiers(id);
+            return Some(id);
+        };
+        self.runtime.world_mut().input.note_modifiers(id);
+        self.set_property(id, "UserInputState", UserInputState::Begin.into());
+        self.set_property(
+            id,
+            "Position",
+            Value::Vector3(Vector3::new(pos.0, pos.1, 0.0)),
+        );
+        Some(id)
+    }
+
     /// A key going down or up. A focused TextBox takes it first, and then
     /// it reaches scripts as processed, but not the legacy Mouse.
     pub(super) fn key(&mut self, code: &str, down: bool) -> bool {
@@ -110,21 +171,14 @@ impl DataModel {
             // Auto-repeat doesn't begin the input again, but it repeats
             // a TextBox's editing keys (Inference).
             if !self.runtime.world_mut().input.keys.insert(value) {
-                if processed && let Some(&obj) = self.input.held.get(&value) {
+                if processed && let Some(&obj) = self.input.keys.get(&value) {
                     self.edit_key(code, obj);
                 }
                 return processed;
             }
-            let Some(obj) = self.new_input_object(
-                value,
-                UserInputType::Keyboard,
-                UserInputState::Begin,
-                pos,
-                (0.0, 0.0),
-            ) else {
+            let Some(obj) = self.press_key_object(value, pos) else {
                 return processed;
             };
-            self.input.held.insert(value, obj);
             if processed {
                 self.edit_key(code, obj);
             } else {
@@ -140,7 +194,7 @@ impl DataModel {
             if !self.runtime.world_mut().input.keys.remove(&value) {
                 return processed;
             }
-            let obj = self.input.held.remove(&value).or_else(|| {
+            let obj = self.input.keys.get(&value).copied().or_else(|| {
                 self.new_input_object(
                     value,
                     UserInputType::Keyboard,
@@ -152,6 +206,7 @@ impl DataModel {
             let Some(obj) = obj else {
                 return processed;
             };
+            self.runtime.world_mut().input.note_modifiers(obj);
             // A release whose press a prompt took lets go of it, processed
             // (measured).
             processed |= self.runtime.prompt_key(value, false);

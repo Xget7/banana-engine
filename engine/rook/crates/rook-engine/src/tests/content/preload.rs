@@ -81,6 +81,92 @@ fn preload_async_on_a_server() {
     );
 }
 
+fn wav() -> Vec<u8> {
+    let samples = 800u32;
+    let mut wav = Vec::new();
+    wav.extend(b"RIFF");
+    wav.extend((36 + samples * 2).to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend([1u16, 1].map(u16::to_le_bytes).concat());
+    wav.extend([8000u32, 16000].map(u32::to_le_bytes).concat());
+    wav.extend([2u16, 16].map(u16::to_le_bytes).concat());
+    wav.extend(b"data");
+    wav.extend((samples * 2).to_le_bytes());
+    wav.resize(44 + samples as usize * 2, 0);
+    wav
+}
+
+fn hit_sound(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir()
+        .join("rook-engine-tests")
+        .join(format!("{name}-{}", std::process::id()))
+        .join("content/sounds/hit.wav")
+}
+
+#[test]
+fn a_preloaded_sound_answers_in_the_frame_that_asks_when_runs_must_repeat() {
+    let options = content_options("preload-repeats");
+    assert!(options.wait_for_sounds);
+    std::fs::write(hit_sound("preload-repeats"), wav()).unwrap();
+    let mut s = Server::new(&options).unwrap();
+    s.run_extra_script(
+        r#"
+        local CP = game:GetService("ContentProvider")
+        local folder = Instance.new("Folder")
+        Instance.new("Decal", folder).Texture = "rbxasset://textures/face.png"
+        Instance.new("Sound", folder).SoundId = "rbxasset://sounds/hit.wav"
+        task.spawn(function()
+            CP:PreloadAsync({ folder }, function(id, status) print(id, status.Name) end)
+            print("returned")
+        end)
+        "#,
+    )
+    .unwrap();
+    s.step();
+    assert_eq!(lines(&s), ["rbxasset://sounds/hit.wav Success"]);
+}
+
+#[test]
+fn preload_async_on_a_server_loads_sounds() {
+    let options = content_options("preload-server-sound");
+    std::fs::write(hit_sound("preload-server-sound"), wav()).unwrap();
+    let mut s = Server::new(&options).unwrap();
+    s.run_extra_script(
+        r#"
+        local CP = game:GetService("ContentProvider")
+        local folder = Instance.new("Folder")
+        Instance.new("Decal", folder).Texture = "rbxasset://textures/face.png"
+        local sound = Instance.new("Sound", folder)
+        sound.SoundId = "rbxasset://sounds/hit.wav"
+        local function preload(label, list)
+            CP:PreloadAsync(list, function(id, status) print(label, id, status.Name) end)
+            print(label, "returned", CP:GetAssetFetchStatus("rbxasset://textures/face.png").Name)
+        end
+        task.spawn(preload, "mixed", { folder })
+        preload("sound", { sound })
+        "#,
+    )
+    .unwrap();
+    let mut out = Vec::new();
+    for _ in 0..6000 {
+        s.run_for(1.0 / 60.0);
+        out.extend(lines(&s));
+        if out.iter().any(|l| l.contains("returned")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert_eq!(
+        out,
+        [
+            "mixed rbxasset://sounds/hit.wav Success",
+            "sound rbxasset://sounds/hit.wav Success",
+            "sound returned None",
+        ]
+    );
+}
+
 /// AssetFetchStatus and its per-content signal follow the loader's real
 /// results: a loaded image ends Success, a file that isn't one Failure.
 #[test]

@@ -14,6 +14,12 @@ use crate::tests::*;
 /// `answer(its base URL, path)`; each request comes out of the receiver
 /// as `"METHOD path body"`.
 fn serve(answer: fn(&str, &str) -> Vec<u8>) -> (String, Receiver<String>) {
+    host(move |base, path| (200, answer(base, path)))
+}
+
+pub(super) fn host(
+    answer: impl Fn(&str, &str) -> (u16, Vec<u8>) + Send + 'static,
+) -> (String, Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let (seen, requests) = channel();
@@ -41,17 +47,17 @@ fn serve(answer: fn(&str, &str) -> Vec<u8>) -> (String, Receiver<String>) {
             reader.read_exact(&mut body).unwrap();
             let mut parts = line.split_whitespace();
             let (method, path) = (parts.next().unwrap(), parts.next().unwrap());
-            let reply = answer(&at, path);
+            let (status, reply) = answer(&at, path);
             let _ = seen.send(format!(
                 "{method} {path} {}",
                 String::from_utf8_lossy(&body)
             ));
             let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {status} Status\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 reply.len()
             );
-            stream.write_all(head.as_bytes()).unwrap();
-            stream.write_all(&reply).unwrap();
+            let sent = stream.write_all(head.as_bytes());
+            let _ = sent.and_then(|()| stream.write_all(&reply));
         }
     };
     rook_platform::get()
@@ -170,13 +176,16 @@ fn request_internal_goes_only_where_configured() {
         end
     "#;
     // Only Roblox's own scripts, which come compiled, may call it.
-    let script = add_under(&s, service(&s, "ServerScriptService"), "Script", "Core", "");
+    let script = add_under(&s, service(&s, "ServerStorage"), "Script", "Core", "");
     let code = mlua::chunk::Compiler::new().compile(source).unwrap();
     let compiled = rook_lua::Compiled {
         code: code.into(),
         core: true,
     };
     s.runtime().world_mut().bytecode.insert(script, compiled);
+    s.start();
+    s.run_extra_script("game.ServerStorage.Core.Parent = game.ServerScriptService")
+        .unwrap();
     let mut out = step_until(&mut s, |out| out.iter().any(|l| l == "done"));
     out.sort();
     assert_eq!(

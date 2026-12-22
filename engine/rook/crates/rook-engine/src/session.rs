@@ -9,7 +9,7 @@ pub mod threads;
 
 use rook_dom::InstanceId;
 
-use crate::session::host::{ClientHost, ServerHost};
+use crate::session::host::{ClientHost, CloseReason, ServerHost};
 use crate::{DataModel, EngineError, Options};
 
 #[derive(Debug)]
@@ -173,5 +173,18 @@ impl Session {
             return false;
         };
         self.server.kick(player, message)
+    }
+
+    pub fn close(&mut self, reason: CloseReason) -> usize {
+        self.server.begin_close(reason, self.options.close_timeout);
+        self.route();
+        while self.server.waits_to_close() {
+            self.step();
+        }
+        self.step();
+        for client in &self.clients {
+            client.client().fire_close();
+        }
+        self.server.finish_close()
     }
 }

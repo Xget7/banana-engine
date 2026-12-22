@@ -129,12 +129,12 @@ fn server_replication_focus_methods_validate_and_track() {
     );
     for expected in [
         "missingAdd false Argument 1 missing or nil",
-        "nilAdd false Argument 1 missing or nil",
+        "nilAdd false Invalid replication focus",
         "missingRemove false Argument 1 missing or nil",
-        "nilRemove false Argument 1 missing or nil",
-        "wrongClassAdd false Argument 1 is invalid: expected 'BasePart' instance type",
+        "nilRemove false Invalid replication focus",
+        "wrongClassAdd false Invalid replication focus",
         "wrongValueAdd false Unable to cast value to Object",
-        "wrongClassRemove false Argument 1 is invalid: expected 'BasePart' instance type",
+        "wrongClassRemove false Invalid replication focus",
         "wrongValueRemove false Unable to cast value to Object",
         "destroyedAdd true nil",
         "destroyedRemove true nil",
@@ -166,38 +166,54 @@ fn server_replication_focus_methods_validate_and_track() {
     assert!(foci(&session, player_a).is_empty());
 }
 
+const DISABLED_FOCUS: &str = r#"
+local p = game:GetService("Players"):GetPlayers()[1]
+local a = workspace:WaitForChild("FocusA")
+local folder = Instance.new("Folder")
+local function probe(label, fn)
+    local ok, err = pcall(fn)
+    print(label, ok, tostring(err))
+end
+print("stream", workspace.StreamingEnabled)
+for _, method in { "AddReplicationFocus", "RemoveReplicationFocus" } do
+    probe("part", function() return p[method](p, a) end)
+    probe("nil", function() return p[method](p, nil) end)
+    probe("folder", function() return p[method](p, folder) end)
+    probe("missing", function() return p[method](p) end)
+    probe("string", function() return p[method](p, "x") end)
+end
+"#;
+
+const DISABLED_FOCUS_ROWS: [&str; 11] = [
+    "stream false",
+    "part false Workspace.StreamingEnabled is false, cannot AddReplicationFocus",
+    "nil false Invalid replication focus",
+    "folder false Invalid replication focus",
+    "missing false Argument 1 missing or nil",
+    "string false Unable to cast value to Object",
+    "part false Workspace.StreamingEnabled is false, cannot RemoveReplicationFocus",
+    "nil false Invalid replication focus",
+    "folder false Invalid replication focus",
+    "missing false Argument 1 missing or nil",
+    "string false Unable to cast value to Object",
+];
+
 #[test]
-fn replication_focus_has_no_effect_when_streaming_is_disabled() {
+fn replication_focus_is_refused_on_both_sides_when_streaming_is_disabled() {
     let mut server = Server::new(&Options::default()).unwrap();
     use_r6(&server);
     set_streaming(&server, false);
     let ws = service(&server, "Workspace");
-    let part_a = add_named_part(&server, ws, "Part", "FocusA");
+    add_named_part(&server, ws, "Part", "FocusA");
+    add_local_script(&server, "FocusClient", DISABLED_FOCUS);
     server.start();
     let mut session = Session::new(server, Options::default());
     session.join("A", 1).unwrap();
-    session.run_for(0.1);
+    session.run_for(0.5);
     let player_a = session.player(0).unwrap();
-    session
-        .server()
-        .run_extra_script(
-            r#"
-            local p = game:GetService("Players"):GetPlayerByUserId(1)
-            local a = workspace:WaitForChild("FocusA")
-            print("stream", workspace.StreamingEnabled)
-            local okAdd, errAdd = pcall(function() return p:AddReplicationFocus(a) end)
-            print("add", okAdd, tostring(errAdd))
-            local okRemove, errRemove = pcall(function() return p:RemoveReplicationFocus(a) end)
-            print("remove", okRemove, tostring(errRemove))
-            "#,
-        )
-        .unwrap();
-    assert_eq!(
-        lines(session.server()),
-        ["stream false", "add true nil", "remove true nil"]
-    );
+    assert_eq!(run_script(&session, DISABLED_FOCUS), DISABLED_FOCUS_ROWS);
+    assert_eq!(lines(session.client(0).unwrap()), DISABLED_FOCUS_ROWS);
     assert!(foci(&session, player_a).is_empty());
-    assert!(!session.server().runtime().world().dom.is_destroyed(part_a));
 }
 
 #[test]
@@ -263,9 +279,7 @@ fn client_replication_focus_calls_are_noops_and_validate_inputs() {
             format!("{name} addOther true nil"),
             format!("{name} removeOther true nil"),
             format!("{name} missing false Argument 1 missing or nil"),
-            format!(
-                "{name} wrongClass false Argument 1 is invalid: expected 'BasePart' instance type"
-            ),
+            format!("{name} wrongClass false Invalid replication focus"),
             format!("{name} done"),
         ] {
             assert!(log.contains(&expected), "missing {expected:?} in {log:?}");

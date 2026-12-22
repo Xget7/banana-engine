@@ -127,3 +127,116 @@ fn suspended_font_requests_share_one_download_and_resume_in_order() {
     assert_eq!(lines(&client), ["Synthetic"]);
     assert!(rt.world_mut().gui.take_font_requests().is_empty());
 }
+
+#[test]
+fn client_text_follows_the_configured_display_density() {
+    let url = "rbxasset://fonts/families/SourceSansPro.json";
+    let family = rook_content::ContentRef::parse(url).unwrap();
+    if crate::settings::local_content()
+        .locate_local(&family)
+        .is_none()
+    {
+        assert_ne!(std::env::var("ROOK_TEST_FONTS").as_deref(), Ok("required"));
+        return;
+    }
+    let make = r#"
+        local holder = ...
+        local screen = Instance.new("ScreenGui")
+        screen.Name = "Density"
+        local label = Instance.new("TextLabel")
+        label.Name = "Label"
+        label.Font = Enum.Font.SourceSans
+        label.TextSize = 24
+        label.Text = "Hello, world!"
+        label.AutomaticSize = Enum.AutomaticSize.XY
+        label.Size = UDim2.new()
+        label.Parent = screen
+        screen.Parent = holder
+        label:GetPropertyChangedSignal("TextBounds"):Connect(function()
+            print("changed", label.TextBounds.X)
+        end)
+    "#;
+    let measure = r#"
+        local holder = ...
+        local label = holder.Density.Label
+        local text = game:GetService("TextService")
+        local p = Instance.new("GetTextBoundsParams")
+        p.Font = Font.fromEnum(Enum.Font.SourceSans)
+        p.Size = 24
+        p.Text = label.Text
+        local size = text:GetTextSize(label.Text, 24, Enum.Font.SourceSans, Vector2.new(1000, 1000))
+        print(label.TextBounds.X, label.AbsoluteSize.X, text:GetTextBoundsAsync(p).X, size.X)
+    "#;
+    let on = |holder: &str, source: &str| source.replacen("...", holder, 1);
+    let player_gui = "game:GetService(\"Players\").LocalPlayer:WaitForChild(\"PlayerGui\")";
+    let starter_gui = "game:GetService(\"StarterGui\")";
+
+    let server = Server::new(&Options::default()).unwrap();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Dense", 1).unwrap();
+    session.client_mut(index).unwrap().set_viewport(800, 600);
+    session.run_for(0.2);
+    let client = session.client_mut(index).unwrap();
+    client.run_extra_script(&on(player_gui, make)).unwrap();
+    session
+        .server()
+        .run_extra_script(&on(starter_gui, make))
+        .unwrap();
+    session.run_for(0.1);
+    lines(session.client(index).unwrap());
+    lines(session.server());
+
+    for (density, width, moved) in [
+        (None, 104, false),
+        (Some(1.0), 106, true),
+        (Some(2.0), 104, true),
+        (Some(2.0), 104, false),
+        (Some(1.0), 106, true),
+        (Some(f32::NAN), 106, false),
+        (Some(0.0), 106, false),
+    ] {
+        let client = session.client_mut(index).unwrap();
+        if let Some(density) = density {
+            client.set_density(density);
+        }
+        client.run_extra_script(&on(player_gui, measure)).unwrap();
+        let measured = format!("{width} {width} {width} {width}");
+        let mut seen = lines(client);
+        assert_eq!(seen.pop().unwrap(), measured, "read at once at {density:?}");
+        session.run_for(0.1);
+        let client = session.client(index).unwrap();
+        client.run_extra_script(&on(player_gui, measure)).unwrap();
+        seen.extend(lines(client));
+        assert_eq!(seen.pop().unwrap(), measured, "after frames at {density:?}");
+        let changed = vec![format!("changed {width}"); usize::from(moved)];
+        assert_eq!(seen, changed, "signals at {density:?}");
+        session
+            .server()
+            .run_extra_script(&on(starter_gui, measure))
+            .unwrap();
+        assert_eq!(lines(session.server()), ["106 106 106 106"]);
+    }
+
+    session.server_mut().set_density(2.0);
+    session
+        .server()
+        .run_extra_script(&on(starter_gui, measure))
+        .unwrap();
+    assert_eq!(lines(session.server()), ["106 106 106 106"]);
+}
+
+#[test]
+fn family_info_of_an_unknown_family_fails_to_read() {
+    let client = DataModel::new_client(&Options::default()).unwrap();
+    client
+        .run_extra_script(
+            r#"
+        local text = game:GetService("TextService")
+        print(pcall(function()
+            return text:GetFamilyInfoAsync("rbxasset://fonts/families/__NoSuchFamily__.json")
+        end))
+    "#,
+        )
+        .unwrap();
+    assert_eq!(lines(&client), ["false Temp read failed."]);
+}

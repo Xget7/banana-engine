@@ -63,3 +63,30 @@ fn variant_changes_redraw_only_the_parts_drawing_them() {
     // Leaving MaterialService, it's drawn by none of them.
     assert_eq!(step(&mut s), both);
 }
+
+#[test]
+fn base_material_overrides_replicate_from_the_server() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Override",
+        r#"
+        game:GetService("MaterialService"):SetBaseMaterialOverride(Enum.Material.Grass, "Moss")
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Override",
+        r#"
+        local service = game:GetService("MaterialService")
+        print(service:GetBaseMaterialOverride(Enum.Material.Grass))
+        "#,
+    );
+    server.start();
+    server.run_for(0.1);
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(0.2);
+    assert_eq!(lines(session.client(0).unwrap()), ["Moss"]);
+}

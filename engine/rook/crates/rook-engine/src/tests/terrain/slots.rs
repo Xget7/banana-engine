@@ -225,3 +225,85 @@ fn reserved_slot_methods_stay_denied_to_game_scripts() {
     .unwrap();
     assert_eq!(lines(&s), ["reserved"]);
 }
+
+#[test]
+fn material_slots_report_studio_errors() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    s.start();
+    s.run_extra_script(
+        r#"
+        local T = workspace.Terrain
+        local red = Color3.new(1, 0, 0)
+        for _, index in { 0, 1, -1, 64 } do
+            print(index, pcall(function() T:SetMaterialSlot(index, Enum.Material.Sand, "", red) end))
+            print(index, pcall(function() T:ResetMaterialSlot(index) end))
+        end
+        for _, name in { "Air", "Water", "Plastic" } do
+            print(name, pcall(function() T:SetMaterialSlot(30, Enum.Material[name], "", red) end))
+        end
+        print("variant", pcall(function() T:SetMaterialSlot(30, Enum.Material.Sand, "Nope", red) end))
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&s),
+        [
+            "0 false Air and water slots cannot be set",
+            "0 false Air and water slots cannot be reset",
+            "1 false Air and water slots cannot be set",
+            "1 false Air and water slots cannot be reset",
+            "-1 false slotIndex is out of range",
+            "-1 false slotIndex is out of range",
+            "64 false slotIndex is out of range",
+            "64 false slotIndex is out of range",
+            "Air false Custom air and water slots cannot be set",
+            "Water false Custom air and water slots cannot be set",
+            "Plastic false baseMaterial is not a terrain material",
+            "variant false MaterialVariant 'Nope' not found for the specified base material",
+        ]
+    );
+}
+
+#[test]
+fn material_slots_replicate_from_the_server() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Slots",
+        r#"
+        local T = workspace.Terrain
+        T:ResetMaterialSlot(2)
+        T:SetMaterialSlot(23, Enum.Material.Sand, "", Color3.new(1, 0, 0))
+        task.wait(0.5)
+        T:ResetMaterialSlot(23)
+        T:SetMaterialSlot(24, Enum.Material.Rock, "", Color3.new(0, 1, 0))
+        task.wait(0.5)
+        print("server", T:GetMaterialSlot(25))
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Slots",
+        r#"
+        local T = workspace.Terrain
+        print("joined", select('#', T:GetMaterialSlot(2)), T:GetMaterialSlot(23))
+        T:SetMaterialSlot(25, Enum.Material.Snow, "", Color3.new(0, 0, 1))
+        task.wait(0.7)
+        print("later", select('#', T:GetMaterialSlot(23)), T:GetMaterialSlot(24))
+        "#,
+    );
+    server.start();
+    server.run_for(0.1);
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(1.2);
+    assert_eq!(
+        lines(session.client(0).unwrap()),
+        [
+            "joined 0 Enum.Material.Sand  1, 0, 0",
+            "later 0 Enum.Material.Rock  0, 1, 0",
+        ]
+    );
+    assert_eq!(lines(session.server()), ["server"]);
+}

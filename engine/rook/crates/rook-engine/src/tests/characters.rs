@@ -2,9 +2,12 @@
 //! movement, animation and Tools.
 
 mod animation;
+mod avatar_rules;
 mod humanoid_description;
+mod ik_control;
 mod looks;
 mod movement;
+mod player_user;
 mod player_view;
 mod players;
 mod seats;

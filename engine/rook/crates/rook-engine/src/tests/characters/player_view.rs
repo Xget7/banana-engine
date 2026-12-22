@@ -1,10 +1,11 @@
 //! PlayerViewService in a two-client session: device camera CFrames read
-//! identity before and after a player is removed (creator-docs).
+//! identity on clients before and after a player is removed, and the server
+//! is refused (docs/behavior/characters/players.md).
 
 use crate::tests::*;
 
 #[test]
-fn player_view_service_answers_on_server_and_both_clients_through_removal() {
+fn player_view_service_answers_on_clients_through_removal() {
     let mut server = Server::new(&Options::default()).unwrap();
     use_r6(&server);
     add_script(
@@ -15,14 +16,13 @@ fn player_view_service_answers_on_server_and_both_clients_through_removal() {
         local view = game:GetService("PlayerViewService")
         local Players = game:GetService("Players")
         Players.PlayerAdded:Connect(function(p)
-            local ok, cf = pcall(function() return view:GetDeviceCameraCFrame(p) end)
-            print("server join", p.Name, ok, cf == CFrame.new())
+            print("server join", p.Name, pcall(function() return view:GetDeviceCameraCFrame(p) end))
         end)
         Players.PlayerRemoving:Connect(function(p) print("server leave", p.Name) end)
         task.wait(0.2)
         Players.A:Kick("bye")
         task.wait(0.3)
-        print("server after", #Players:GetPlayers(), view:GetDeviceCameraCFrame() == CFrame.new())
+        print("server after", #Players:GetPlayers())
         "#,
     );
     add_local_script(
@@ -47,11 +47,15 @@ fn player_view_service_answers_on_server_and_both_clients_through_removal() {
     session.run_for(1.0);
     let server_log = lines(session.server());
     assert!(
-        server_log.contains(&"server join A true true".to_owned()),
+        server_log.contains(
+            &"server join A false GetDeviceCameraCFrame must be called from the client".to_owned()
+        ),
         "{server_log:?}"
     );
     assert!(
-        server_log.contains(&"server join B true true".to_owned()),
+        server_log.contains(
+            &"server join B false GetDeviceCameraCFrame must be called from the client".to_owned()
+        ),
         "{server_log:?}"
     );
     assert!(
@@ -59,7 +63,7 @@ fn player_view_service_answers_on_server_and_both_clients_through_removal() {
         "{server_log:?}"
     );
     assert!(
-        server_log.contains(&"server after 1 true".to_owned()),
+        server_log.contains(&"server after 1".to_owned()),
         "{server_log:?}"
     );
     assert_eq!(

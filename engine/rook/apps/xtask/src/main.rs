@@ -237,6 +237,12 @@ enum ConformanceAction {
         /// `observed/` (never as an expectation).
         #[arg(long)]
         observe: bool,
+        #[arg(
+            long,
+            requires = "observe",
+            help = "Run the observed client cases at the viewport and density the folder's `display.txt` records, instead of 800 by 600 at 1x"
+        )]
+        captured_display: bool,
     },
 }
 
@@ -356,9 +362,10 @@ fn command(command: Command) -> anyhow::Result<()> {
             filter,
         } => match action {
             ConformanceAction::Record => conformance::record(&dir, filter.as_deref()),
-            ConformanceAction::Run { observe } => {
-                conformance::run(&dir, filter.as_deref(), observe)
-            }
+            ConformanceAction::Run {
+                observe,
+                captured_display,
+            } => conformance::run(&dir, filter.as_deref(), observe, captured_display),
         },
         Command::PinContent => pin_content::pin(Path::new("crates/rook-content/data/kept.txt")),
         Command::Drift => drift::run(),

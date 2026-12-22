@@ -1,0 +1,26 @@
+-- studio 0.751.0.7511598, Play, signals immediate
+heartbeat waiter calls 6 1:NRAPSTH
+PreRender handler calls 6 1:APSTHNR
+RenderStepped handler calls 6 2:APSTHNR
+PreAnimation handler calls 6 5:NRAPSTH
+PreSimulation handler calls 6 3:NRAPSTH
+PostSimulation handler calls 6 2:NRAPSTH
+Heartbeat handler calls 6 1:NRAPSTH
+Stepped handler calls 6 4:NRAPSTH
+task.wait calls 6 1:NRAPSTH
+task.defer calls 6 0:NRAPSTH
+warn calls 6 1:NRAPSTH
+info calls 6 1:NRAPSTH
+TestService Message calls 6 1:NRAPSTH
+logger true
+logger to itself calls 6 during:HNRAPST
+logger to service calls 6 1:NRAPSTH
+handler prints outer B | printed | outer A history 0
+handler spawns a print outer B | printed | outer A history 0
+handler defers a print outer B | outer A | printed | inner history 1
+handler defers twice outer B | outer A | printed | inner history 1
+handler delays a print outer B | outer A | printed | inner history 1
+handler waits then prints outer B | outer A | printed | inner history 1
+handler waits for Heartbeat outer B | outer A | printed | inner history 1
+handler errors outer B | outer A history 0
+handler fires an event outer B | printed | outer A history 0

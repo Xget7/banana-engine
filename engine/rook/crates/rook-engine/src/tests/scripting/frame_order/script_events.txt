@@ -1,0 +1,23 @@
+-- studio 0.751.0.7511598, Play, signals immediate
+place signals in Heartbeat | DescendantAdded, game DescendantAdded, ChildAdded, AncestryChanged, a, Changed, end, a deferred, H, H, AncestryChanged, Changed
+place signals in PreSimulation | DescendantAdded, game DescendantAdded, ChildAdded, AncestryChanged, a, Changed, end, a deferred, H, H, H, AncestryChanged, Changed
+place signals in wait | DescendantAdded, game DescendantAdded, ChildAdded, AncestryChanged, a, Changed, end, H, a deferred, H, H, AncestryChanged, Changed
+enable signals in Heartbeat | a, Changed, Changed, Disabled changed, end, a deferred, H, H, Changed
+enable signals in PreSimulation | a, Changed, Changed, Disabled changed, end, a deferred, H, H, H, Changed
+enable signals in wait | a, Changed, Changed, Disabled changed, end, H, a deferred, H, H, Changed
+folder signals in Heartbeat | DescendantAdded, DescendantAdded, DescendantAdded, b AncestryChanged, b, a AncestryChanged, a, end, b deferred, a deferred, H, H, b AncestryChanged, a AncestryChanged, b AncestryChanged, a AncestryChanged, b AncestryChanged
+folder signals in PreSimulation | DescendantAdded, DescendantAdded, DescendantAdded, b AncestryChanged, b, a AncestryChanged, a, end, b deferred, a deferred, H, H, H, b AncestryChanged, a AncestryChanged, b AncestryChanged, a AncestryChanged, b AncestryChanged
+folder signals in wait | DescendantAdded, DescendantAdded, DescendantAdded, b AncestryChanged, b, a AncestryChanged, a, end, H, b deferred, a deferred, H, H, b AncestryChanged, a AncestryChanged, b AncestryChanged, a AncestryChanged, b AncestryChanged
+handler destroys in Heartbeat | destroyed, a, end, a deferred, H, H
+handler destroys in PreSimulation | destroyed, a, end, a deferred, H, H, H
+handler destroys in wait | destroyed, a, end, H, a deferred, H, H
+handler moves it to nil in Heartbeat | removed, back, a, end, a deferred, H, H
+handler moves it to nil in PreSimulation | removed, back, a, end, a deferred, H, H, H
+handler moves it to nil in wait | removed, back, a, end, H, a deferred, H, H
+destroys itself in Heartbeat | a, true, end, a deferred, H, H
+destroys itself in PreSimulation | a, true, end, a deferred, H, H, H
+destroys itself in wait | a, true, end, H, a deferred, H, H
+deep chain in Heartbeat | ChildAdded, a, ChildAdded, b, a after parenting, end, a deferred, b deferred, H, H
+deep chain in PreSimulation | ChildAdded, a, ChildAdded, b, a after parenting, end, a deferred, b deferred, H, H, H
+deep chain in wait | ChildAdded, a, ChildAdded, b, a after parenting, end, H, a deferred, b deferred, H, H
+scripts started inside the assignment 123

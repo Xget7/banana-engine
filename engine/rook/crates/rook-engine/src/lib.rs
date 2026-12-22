@@ -54,6 +54,13 @@ pub enum EngineError {
     Thread(#[from] std::io::Error),
     #[error("the server thread stopped")]
     ServerStopped,
+    #[error("the server is closing")]
+    Closing,
+    #[error("the data store folder {} can't be used: {error}", folder.display())]
+    DataStores {
+        folder: std::path::PathBuf,
+        error: std::io::Error,
+    },
 }
 
 /// Services every place gets, created up front so scripts find them in
@@ -104,6 +111,9 @@ pub struct Options {
     /// [`user_settings`]): clients load it and save it when the player
     /// changes something. `None` keeps Roblox's defaults, unsaved.
     pub user_settings: Option<std::path::PathBuf>,
+    pub data_stores: Option<std::path::PathBuf>,
+    pub close_timeout: Duration,
+    pub network: session::host::NetworkLimits,
 }
 
 impl Default for Options {
@@ -117,6 +127,9 @@ impl Default for Options {
             core_scripts: None,
             endpoints: None,
             user_settings: None,
+            data_stores: None,
+            close_timeout: Duration::from_secs(30),
+            network: Default::default(),
         }
     }
 }
@@ -134,12 +147,11 @@ pub type Server = DataModel;
 pub struct DataModel {
     runtime: Runtime,
     role: Role,
+    network: session::host::NetworkLimits,
     /// Trim the journal at the end of each frame. A session turns this off
     /// for the server so the replicator can read the frame's changes first.
     auto_trim: bool,
     run_service: InstanceId,
-    /// Scripts the journal says to start or stop.
-    new_scripts: scripts::NewScripts,
     /// What a server fills the legacy chat in from.
     core_scripts: Option<Arc<core_scripts::CorePatch>>,
     /// Where render-relevant changes have been checked up to: `None` until
@@ -236,7 +248,6 @@ impl DataModel {
     /// building the DataModel by hand, as a session does for clients).
     pub fn reset_cursors(&mut self) {
         let end = self.runtime.world().dom.journal().end();
-        self.new_scripts = scripts::NewScripts::starting_at(end);
         if let Some(watch) = &mut self.render_watch {
             watch.rescan(end);
         }
@@ -290,8 +301,8 @@ impl DataModel {
             w.note_style_changes();
             w.note_seats();
             w.note_audio_graph();
+            w.note_functional_tests();
         }
-        self.note_new_scripts();
         self.check_render_changes();
         self.check_sounds();
         self.check_explosions();
@@ -364,6 +375,11 @@ impl DataModel {
     fn fire(&self, instance: InstanceId, event: &'static str, args: impl mlua::IntoLuaMulti) {
         self.runtime.fire_event(instance, event, args);
         self.runtime.drain_deferred();
+    }
+
+    pub(crate) fn fire_close(&self) {
+        let game = self.runtime.world().dom.root();
+        self.fire(game, "Close", ());
     }
 
     /// Run a Luau file given on the command line as if it were a Script in

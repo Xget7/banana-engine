@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 #[cfg(feature = "repl")]
 use rook_lua::MessageType;
 
-use crate::session::host::{Joined, ServerHost, ToClient, ToServer};
+use crate::session::host::{CloseReason, Joined, ServerHost, ToClient, ToServer};
 use crate::{DataModel, EngineError, Options, SavedCamera, console};
 
 #[derive(Debug)]
@@ -31,6 +31,7 @@ enum Command {
     /// Step at 60 Hz by itself, or stop doing so.
     Run(bool),
     Deliver(ToServer),
+    Close(CloseReason, Sender<usize>),
     #[cfg(feature = "repl")]
     Repl(String),
 }
@@ -50,6 +51,8 @@ pub struct ServerThread {
     /// Closed once the thread has ended, its DataModel dropped.
     ended: Receiver<()>,
 }
+
+const STEP: Duration = Duration::from_nanos(16_666_667);
 
 /// How far behind real time a running server may fall before it stops
 /// catching up and drops the lost time (as the window's client does).
@@ -96,6 +99,7 @@ impl ServerThread {
         let (frame_tx, frames) = channel();
         let (started_tx, started_rx) = channel();
         let (ended_tx, ended) = channel::<()>();
+        let close_timeout = options.close_timeout;
         let player = player.map(|(name, user_id)| (name.to_owned(), user_id));
         let body = move || {
             // Dropped as the thread ends, however it ends.
@@ -121,7 +125,7 @@ impl ServerThread {
                 Ok(host)
             })();
             match host {
-                Ok(host) => serve(host, &command_rx, &frame_tx),
+                Ok(host) => serve(host, &command_rx, &frame_tx, close_timeout),
                 Err(e) => {
                     let _ = started_tx.send(Err(e));
                 }
@@ -169,6 +173,12 @@ impl ServerThread {
         self.send(Command::Deliver(msg));
     }
 
+    pub fn close(self, reason: CloseReason) -> usize {
+        let (unfinished_tx, unfinished) = channel();
+        self.send(Command::Close(reason, unfinished_tx));
+        unfinished.recv().unwrap_or(0)
+    }
+
     #[cfg(feature = "repl")]
     pub fn repl(&self, line: &str) {
         self.send(Command::Repl(line.to_owned()));
@@ -193,8 +203,12 @@ fn print_logs(server: &DataModel) {
 }
 
 /// The server thread's loop, until the app lets it go.
-fn serve(mut host: ServerHost, commands: &Receiver<Command>, frames: &Sender<Frame>) {
-    let step = Duration::from_secs_f64(1.0 / 60.0);
+fn serve(
+    mut host: ServerHost,
+    commands: &Receiver<Command>,
+    frames: &Sender<Frame>,
+    close_timeout: Duration,
+) {
     let mut running = false;
     let mut next = Instant::now();
     loop {
@@ -202,6 +216,10 @@ fn serve(mut host: ServerHost, commands: &Receiver<Command>, frames: &Sender<Fra
         // when the server is behind and stepping back to back.
         loop {
             match commands.try_recv() {
+                Ok(Command::Close(reason, unfinished)) => {
+                    let _ = unfinished.send(close(&mut host, reason, close_timeout, running));
+                    return;
+                }
                 Ok(command) => {
                     if !obey(&mut host, command, frames, &mut running, &mut next) {
                         return;
@@ -217,7 +235,7 @@ fn serve(mut host: ServerHost, commands: &Receiver<Command>, frames: &Sender<Fra
                 if frames.send(frame(&mut host)).is_err() {
                     return;
                 }
-                next += step;
+                next += STEP;
                 if now.duration_since(next) > MAX_LAG {
                     next = now;
                 }
@@ -234,10 +252,29 @@ fn serve(mut host: ServerHost, commands: &Receiver<Command>, frames: &Sender<Fra
                 Err(_) => return,
             }
         };
+        if let Command::Close(reason, unfinished) = command {
+            let _ = unfinished.send(close(&mut host, reason, close_timeout, running));
+            return;
+        }
         if !obey(&mut host, command, frames, &mut running, &mut next) {
             return;
         }
     }
+}
+
+fn close(host: &mut ServerHost, reason: CloseReason, limit: Duration, paced: bool) -> usize {
+    host.begin_close(reason, limit);
+    let mut next = Instant::now();
+    while host.waits_to_close() {
+        frame(host);
+        if paced {
+            next = (next + STEP).max(Instant::now() - MAX_LAG);
+            std::thread::sleep(next.saturating_duration_since(Instant::now()));
+        }
+    }
+    let unfinished = host.finish_close();
+    print_logs(host.server());
+    unfinished
 }
 
 /// Carry out one command. Returns false once the app is gone.
@@ -256,6 +293,7 @@ fn obey(
             *next = Instant::now();
         }
         Command::Deliver(msg) => host.deliver(0, msg),
+        Command::Close(..) => return false,
         #[cfg(feature = "repl")]
         Command::Repl(line) => {
             if let Err(e) = crate::console::repl::run_line(host.server(), &line) {

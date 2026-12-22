@@ -137,7 +137,7 @@ fn channel_splitter_into_mixer() {
 
 /// `AudioPlayer:GetWaveformAsync`: a loaded clip's waveform sampled over a
 /// `NumberRange`, on a server and a client; unloaded or failed clips give
-/// an empty table, and bad arguments raise.
+/// an empty table, and bad arguments or a player outside the DataModel raise.
 #[test]
 fn waveform_samples_a_loaded_clip() {
     let options = tone_options("audio-waveform");
@@ -150,7 +150,7 @@ fn waveform_samples_a_loaded_clip() {
         r#"
         local p = Instance.new('AudioPlayer')
         p.Asset = 'rbxasset://sounds/tone.wav'
-        print('outside', #p:GetWaveformAsync(NumberRange.new(0, 1), 4))
+        print('outside', pcall(function() return p:GetWaveformAsync(NumberRange.new(0, 1), 4) end))
         p.Parent = workspace
         for _ = 1, 100 do
             if p.IsReady then break end
@@ -179,7 +179,9 @@ fn waveform_samples_a_loaded_clip() {
         print('loaded again', p.IsReady, #p:GetWaveformAsync(NumberRange.new(0, 1), 4))
         p.Parent = nil
         task.wait()
-        print('left tree', p.IsReady, #p:GetWaveformAsync(NumberRange.new(0, 1), 4))
+        print('left tree', p.IsReady, pcall(function() return p:GetWaveformAsync(NumberRange.new(0, 1), 4) end))
+        print('left tree range', pcall(function() return p:GetWaveformAsync('x', 4) end))
+        print('left tree samples', pcall(function() return p:GetWaveformAsync(NumberRange.new(0, 1), 'x') end))
         local late = Instance.new('AudioPlayer')
         late.AutoLoad = false
         late.Asset = 'rbxasset://sounds/tone.wav'
@@ -217,10 +219,6 @@ fn waveform_samples_a_loaded_clip() {
     session.run_for(1.2);
     let server_log = lines(session.server());
     assert!(
-        server_log.contains(&"outside 0".to_owned()),
-        "{server_log:?}"
-    );
-    assert!(
         server_log.contains(&"server true 8 true true".to_owned()),
         "{server_log:?}"
     );
@@ -251,10 +249,17 @@ fn waveform_samples_a_loaded_clip() {
         server_log.contains(&"loaded again true 4".to_owned()),
         "{server_log:?}"
     );
-    assert!(
-        server_log.contains(&"left tree false 0".to_owned()),
-        "{server_log:?}"
-    );
+    for line in [
+        "outside false GetWaveformAsync cannot be called on AudioPlayers that are not in a DataModel",
+        "left tree false false GetWaveformAsync cannot be called on AudioPlayers that are not in a DataModel",
+        "left tree range false GetWaveformAsync cannot be called on AudioPlayers that are not in a DataModel",
+        "left tree samples false Unable to cast string to int",
+    ] {
+        assert!(
+            server_log.contains(&line.to_owned()),
+            "{line}: {server_log:?}"
+        );
+    }
     assert!(
         server_log.contains(&"late before false 0".to_owned()),
         "{server_log:?}"
@@ -420,11 +425,11 @@ fn audio_filter_gain_at() {
         "bandpass 0.000 -25.957 -27.334",
         "bandpass gain true 0.000",
         "notch true -0.011 -0.008",
-        "edges 0.000 true true true",
+        "edges 0.000 false true true",
         "bypass 6.000 true",
         "missing false Argument 1 missing or nil",
         "nil false Argument 1 missing or nil",
-        "bad false invalid argument #1 to 'GetGainAt' (number expected, got string)",
+        "bad false Unable to cast string to float",
         "repeat true true 1000 6 2",
     ] {
         assert!(log.contains(&line.to_owned()), "{line}: {log:?}");
@@ -433,7 +438,7 @@ fn audio_filter_gain_at() {
     let client_log = lines(client);
     for line in [
         "client -3.010 true",
-        "client bad false invalid argument #1 to 'GetGainAt' (number expected, got string)",
+        "client bad false Unable to cast string to float",
     ] {
         assert!(
             client_log.contains(&line.to_owned()),
@@ -612,10 +617,10 @@ fn audio_emitter_api() {
         "interacting 1",
         "interacting2 1 true",
         "set true 10 100 Enum.DistanceAttenuationMode.Linear true Enum.EmitterPositionType.Instance Enum.AudioSimulationFidelity.Automatic",
-        "denied read Angle false AngleAttenuation is not a valid member of AudioEmitter \"Workspace.Part.AudioEmitter\"",
-        "denied read Distance false DistanceAttenuation is not a valid member of AudioEmitter \"Workspace.Part.AudioEmitter\"",
-        "denied write Angle false AngleAttenuation is not a valid member of AudioEmitter \"Workspace.Part.AudioEmitter\"",
-        "denied write Distance false DistanceAttenuation is not a valid member of AudioEmitter \"Workspace.Part.AudioEmitter\"",
+        "denied read Angle false The current thread cannot read 'AngleAttenuation' (lacking capability RobloxEngine)",
+        "denied read Distance false The current thread cannot read 'DistanceAttenuation' (lacking capability RobloxEngine)",
+        "denied write Angle false The current thread cannot write 'AngleAttenuation' (lacking capability RobloxEngine)",
+        "denied write Distance false The current thread cannot write 'DistanceAttenuation' (lacking capability RobloxEngine)",
         "restricted GetWorldCFrame false The current thread cannot call 'GetWorldCFrame' (lacking capability RobloxScript)",
         "wired true 1 em:true:Input:W:Player",
         "bad pin false 2 em:true:Input:W:Player|em:false:Input:W:Player",
@@ -629,9 +634,9 @@ fn audio_emitter_api() {
     let client_log = lines(client);
     for line in [
         "client pins Input 0",
-        "client denied false AngleAttenuation is not a valid member of AudioEmitter \"Workspace.Part.AudioEmitter\"",
-        "client denied distance false DistanceAttenuation is not a valid member of AudioEmitter \"Workspace.Part.AudioEmitter\"",
-        "client denied write false AngleAttenuation is not a valid member of AudioEmitter \"Workspace.Part.AudioEmitter\" false DistanceAttenuation is not a valid member of AudioEmitter \"Workspace.Part.AudioEmitter\"",
+        "client denied false The current thread cannot read 'AngleAttenuation' (lacking capability RobloxEngine)",
+        "client denied distance false The current thread cannot read 'DistanceAttenuation' (lacking capability RobloxEngine)",
+        "client denied write false The current thread cannot write 'AngleAttenuation' (lacking capability RobloxEngine) false The current thread cannot write 'DistanceAttenuation' (lacking capability RobloxEngine)",
         "client wired true 1 c:true:Input:AudioPlayer",
     ] {
         assert!(
@@ -812,10 +817,10 @@ fn audio_listener_api() {
         "interacting 1",
         "interacting2 1 true",
         "set false true Enum.ListenerPositionType.Instance Enum.AudioSimulationFidelity.None",
-        "denied read Angle false AngleAttenuation is not a valid member of AudioListener \"Workspace.Part.AudioListener\"",
-        "denied read Distance false DistanceAttenuation is not a valid member of AudioListener \"Workspace.Part.AudioListener\"",
-        "denied write Angle false AngleAttenuation is not a valid member of AudioListener \"Workspace.Part.AudioListener\"",
-        "denied write Distance false DistanceAttenuation is not a valid member of AudioListener \"Workspace.Part.AudioListener\"",
+        "denied read Angle false The current thread cannot read 'AngleAttenuation' (lacking capability RobloxEngine)",
+        "denied read Distance false The current thread cannot read 'DistanceAttenuation' (lacking capability RobloxEngine)",
+        "denied write Angle false The current thread cannot write 'AngleAttenuation' (lacking capability RobloxEngine)",
+        "denied write Distance false The current thread cannot write 'DistanceAttenuation' (lacking capability RobloxEngine)",
         "restricted GetWorldCFrame false The current thread cannot call 'GetWorldCFrame' (lacking capability RobloxScript)",
         "restricted Reset false The current thread cannot call 'Reset' (lacking capability RobloxScript)",
         "wired true 1 true:Output:Out:Output",
@@ -828,8 +833,8 @@ fn audio_listener_api() {
     let client_log = lines(client);
     for line in [
         "client pins 0 Output",
-        "client denied false AngleAttenuation is not a valid member of AudioListener \"Workspace.Part.AudioListener\"",
-        "client denied distance false DistanceAttenuation is not a valid member of AudioListener \"Workspace.Part.AudioListener\"",
+        "client denied false The current thread cannot read 'AngleAttenuation' (lacking capability RobloxEngine)",
+        "client denied distance false The current thread cannot read 'DistanceAttenuation' (lacking capability RobloxEngine)",
         "client restricted Reset false The current thread cannot call 'Reset' (lacking capability RobloxScript)",
         "client aud true",
         "client wired true 1 c:true:Output:AudioDeviceOutput",
@@ -1029,12 +1034,10 @@ fn audio_device_input_api() {
         print("access cleared", #d:GetUserIdAccessList())
         print("bad list type", try(function() return d:SetUserIdAccessList("x") end))
         print("missing list", try(function() return d:SetUserIdAccessList() end))
-        local badElem, badErr = try(function() d:SetUserIdAccessList({ 1, "x" }) end)
-        print("bad list element", badElem, badErr)
-        local badNeg, badNegErr = try(function() d:SetUserIdAccessList({ -1 }) end)
-        print("bad list negative", badNeg, badNegErr)
-        local badFrac, badFracErr = try(function() d:SetUserIdAccessList({ 1.5 }) end)
-        print("bad list fraction", badFrac, badFracErr)
+        print("list element", try(function() return d:SetUserIdAccessList({ 1, "x" }) end))
+        print("list negative", try(function() return d:SetUserIdAccessList({ -1 }) end))
+        print("list fraction", try(function() return d:SetUserIdAccessList({ 1.5 }) end))
+        print("access rounded", table.concat(d:GetUserIdAccessList(), ","))
 
         d.Parent = workspace
         local events = {}
@@ -1114,11 +1117,12 @@ fn audio_device_input_api() {
         "access empty 0",
         "access set nil 111,222,333",
         "access cleared 0",
-        "bad list type false invalid argument #1 to 'SetUserIdAccessList' (table expected, got string)",
+        "bad list type false Unable to cast string to Array",
         "missing list false Argument 1 missing or nil",
-        "bad list element false SetUserIdAccessList expects an array of user IDs",
-        "bad list negative false SetUserIdAccessList expects an array of user IDs",
-        "bad list fraction false SetUserIdAccessList expects an array of user IDs",
+        "list element true nil",
+        "list negative true nil",
+        "list fraction true nil",
+        "access rounded 2",
         "wired true 1 true:Output:Mic:Analyzer",
         "unwired 2 true:Output:Mic:Analyzer|false:Output:Mic:Analyzer",
     ] {
@@ -1597,8 +1601,8 @@ fn audio_text_to_speech_api() {
         print("wires missing", try(function() return tts:GetConnectedWires() end))
 
         print("load", tts:LoadAsync().Name, tts.IsLoaded)
-        print("waveform", #tts:GetWaveformAsync(NumberRange.new(0, 1), 10))
-        print("waveform zero", #tts:GetWaveformAsync(NumberRange.new(0, 1), 0))
+        print("waveform", try(function() return tts:GetWaveformAsync(NumberRange.new(0, 1), 10) end))
+        print("waveform zero", try(function() return tts:GetWaveformAsync(NumberRange.new(0, 1), 0) end))
         print("waveform bad range", try(function() return tts:GetWaveformAsync(0, 10) end))
         print("waveform bad samples",
             try(function() return tts:GetWaveformAsync(NumberRange.new(0, 1), "x") end))
@@ -1610,6 +1614,7 @@ fn audio_text_to_speech_api() {
         print("unload", tts:Unload(), tts.IsLoaded, tts.IsPlaying)
 
         tts.Parent = workspace
+        print("waveform in tree", #tts:GetWaveformAsync(NumberRange.new(0, 1), 10))
         local events = {}
         tts.WiringChanged:Connect(function(connected, pin, wire, other)
             table.insert(events, string.format("%s:%s:%s:%s",
@@ -1677,13 +1682,14 @@ fn audio_text_to_speech_api() {
         "wires 0 0 0 0",
         "wires missing false Argument 1 missing or nil",
         "load Failure false",
-        "waveform 0",
-        "waveform zero 0",
-        "waveform bad range false invalid argument #1 to 'GetWaveformAsync' (NumberRange expected, got number)",
-        "waveform bad samples false invalid argument #2 to 'GetWaveformAsync' (number expected, got string)",
+        "waveform false GetWaveformAsync cannot be called on AudioTextToSpeechs that are not in a DataModel",
+        "waveform zero false GetWaveformAsync cannot be called on AudioTextToSpeechs that are not in a DataModel",
+        "waveform in tree 0",
+        "waveform bad range false Unable to cast double to NumberRange",
+        "waveform bad samples false Unable to cast string to int",
         "waveform missing false Argument 1 missing or nil",
         "loaded write false false",
-        "play nil false",
+        "play nil true",
         "pause nil false",
         "unload nil false false",
         "wired true 1 true:Output:Feed:Out 1",
@@ -1832,13 +1838,14 @@ fn audio_recorder_api() {
         print("defaults", r.IsRecording, r.TimeLength)
         print("denied recording", try(function() r.IsRecording = true end))
         print("denied time", try(function() r.TimeLength = 5 end))
-        print("denied layout read", try(function() return r.Layout end))
-        print("denied layout write", try(function() r.Layout = Enum.AudioChannelLayout.Mono end))
+        local before = r.Layout
+        r.Layout = Enum.AudioChannelLayout.Mono
+        print("layout", before, r.Layout, r.IsRecording, r.TimeLength)
         print("pins", table.concat(r:GetInputPins(), ","), #r:GetOutputPins())
         print("wires", #r:GetConnectedWires("Input"), #r:GetConnectedWires("Output"),
             #r:GetConnectedWires("input"), #r:GetConnectedWires(1))
         print("wires missing", try(function() return r:GetConnectedWires() end))
-        print("wires table", try(function() return r:GetConnectedWires({}) end))
+        print("wires table", try(function() return #r:GetConnectedWires({}) end))
         print("can record", r:CanRecordAsync())
         print("record", try(function() return r:RecordAsync() end))
         print("after record", r.IsRecording, r.TimeLength)
@@ -1847,7 +1854,7 @@ fn audio_recorder_api() {
         local content = r:GetTemporaryContent()
         print("content", tostring(content.SourceType), tostring(content.Uri),
             content == Content.none, tostring(content))
-        print("unrecordable", #r:GetUnrecordableInstancesAsync())
+        print("unrecordable", try(function() return r:GetUnrecordableInstancesAsync() end))
         "#,
     );
     add_local_script(
@@ -1876,9 +1883,9 @@ fn audio_recorder_api() {
         wire.SourceInstance = device
         wire.TargetInstance = r
         print("client wired", wire.Connected, #r:GetConnectedWires("Input"),
-            #r:GetUnrecordableInstancesAsync(), #events, table.concat(events, "|"))
+            try(function() return r:GetUnrecordableInstancesAsync() end), #events, table.concat(events, "|"))
         wire:Destroy()
-        print("client unwired", #r:GetConnectedWires("Input"), #r:GetUnrecordableInstancesAsync(), #events)
+        print("client unwired", #r:GetConnectedWires("Input"), #events)
         "#,
     );
     server.start();
@@ -1891,19 +1898,18 @@ fn audio_recorder_api() {
         "defaults false 0",
         "denied recording false The current thread cannot write 'IsRecording' (lacking capability RobloxEngine)",
         "denied time false Unable to assign property TimeLength. Property is read only",
-        "denied layout read false Layout is not a valid member of AudioRecorder \"AudioRecorder\"",
-        "denied layout write false Layout is not a valid member of AudioRecorder \"AudioRecorder\"",
+        "layout Enum.AudioChannelLayout.Stereo Enum.AudioChannelLayout.Mono false 0",
         "pins Input 0",
         "wires 0 0 0 0",
         "wires missing false Argument 1 missing or nil",
-        "wires table false invalid argument #1 to 'GetConnectedWires' (string expected, got table)",
+        "wires table true 0",
         "can record false",
         "record false AudioRecorder:RecordAsync cannot record audio in Rook",
         "after record false 0",
         "stop nil false 0",
         "clear nil false 0",
         "content Enum.ContentSourceType.None nil true Content{SourceType=None}",
-        "unrecordable 0",
+        "unrecordable false AudioRecorder is not enabled yet",
     ] {
         assert!(log.contains(&line.to_owned()), "{line}: {log:?}");
     }
@@ -1915,8 +1921,8 @@ fn audio_recorder_api() {
         "client denied false The current thread cannot write 'IsRecording' (lacking capability RobloxEngine)",
         "client can record false",
         "client content Enum.ContentSourceType.None",
-        "client wired true 1 1 1 c:true:Input:AudioDeviceInput",
-        "client unwired 0 0 2",
+        "client wired true 1 false AudioRecorder is not enabled yet 1 c:true:Input:AudioDeviceInput",
+        "client unwired 0 2",
     ] {
         assert!(
             client_log.contains(&line.to_owned()),
@@ -1934,11 +1940,6 @@ fn audio_recorder_graph_isolation_and_cleanup() {
         "ServerScriptService",
         "RecorderGraph",
         r#"
-        local function names(list)
-            local out = {}
-            for i, item in list do out[i] = item.Name end
-            return table.concat(out, ",")
-        end
         local recorder = Instance.new("AudioRecorder")
         recorder.Name = "Recorder"
         recorder.Parent = workspace
@@ -1960,7 +1961,7 @@ fn audio_recorder_graph_isolation_and_cleanup() {
         wire.TargetInstance = recorder
         print("connected", wire.Connected, #events, table.concat(events, "|"),
             #recorder:GetConnectedWires("Input"), #recorder:GetConnectedWires("Output"),
-            #other:GetConnectedWires("Input"), #recorder:GetUnrecordableInstancesAsync())
+            #other:GetConnectedWires("Input"))
         wire.TargetName = "Output"
         print("invalid target", wire.Connected, #events, table.concat(events, "|"),
             #recorder:GetConnectedWires("Input"))
@@ -2004,24 +2005,18 @@ fn audio_recorder_graph_isolation_and_cleanup() {
         otherWire.SourceInstance = otherDevice
         otherWire.TargetInstance = other
         print("devices", micToEffect.Connected, effectToRecorder.Connected, direct.Connected,
-            otherWire.Connected, names(recorder:GetUnrecordableInstancesAsync()),
-            names(other:GetUnrecordableInstancesAsync()))
-        print("deduplicated", #recorder:GetUnrecordableInstancesAsync(),
-            names(recorder:GetUnrecordableInstancesAsync()))
+            otherWire.Connected)
+        print("unrecordable", pcall(function() return recorder:GetUnrecordableInstancesAsync() end))
 
         direct.TargetName = "Bogus"
-        print("direct off", direct.Connected, names(recorder:GetUnrecordableInstancesAsync()),
-            #events, table.concat(events, "|"))
+        print("direct off", direct.Connected, #events, table.concat(events, "|"))
         effectToRecorder.Parent = nil
-        print("effect off", names(recorder:GetUnrecordableInstancesAsync()),
-            #events, table.concat(events, "|"))
+        print("effect off", #events, table.concat(events, "|"))
         effectToRecorder.Parent = workspace
-        print("effect on", effectToRecorder.Connected, names(recorder:GetUnrecordableInstancesAsync()),
-            #events, table.concat(events, "|"))
+        print("effect on", effectToRecorder.Connected, #events, table.concat(events, "|"))
         device:Destroy()
         micToEffect:Destroy()
-        print("device cleaned", #recorder:GetUnrecordableInstancesAsync(),
-            names(other:GetUnrecordableInstancesAsync()), #other:GetConnectedWires("Input"))
+        print("device cleaned", #other:GetConnectedWires("Input"))
 
         local last = Instance.new("Wire")
         last.Name = "Last"
@@ -2053,17 +2048,17 @@ fn audio_recorder_graph_isolation_and_cleanup() {
     server.run_for(0.2);
     let log = lines(&server);
     for line in [
-        "connected true 1 true:Input:Feed:Source 1 0 0 0",
+        "connected true 1 true:Input:Feed:Source 1 0 0",
         "invalid target false 2 true:Input:Feed:Source|false:Input:Feed:Source 0",
         "reconnected true 3 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source 1",
         "unparented 4 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source 0",
         "reparented true 5 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source 1",
-        "devices true true true true Mic OtherMic",
-        "deduplicated 1 Mic",
-        "direct off false Mic 8 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic",
-        "effect off  9 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic|false:Input:EffectToRecorder:Boost",
-        "effect on true Mic 10 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic|false:Input:EffectToRecorder:Boost|true:Input:EffectToRecorder:Boost",
-        "device cleaned 0 OtherMic 1",
+        "devices true true true true",
+        "unrecordable false AudioRecorder is not enabled yet",
+        "direct off false 8 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic",
+        "effect off 9 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic|false:Input:EffectToRecorder:Boost",
+        "effect on true 10 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic|false:Input:EffectToRecorder:Boost|true:Input:EffectToRecorder:Boost",
+        "device cleaned 1",
         "last connected true 3",
         "recorder cleaned false 0 1 14 true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|false:Input:Feed:Source|true:Input:Feed:Source|true:Input:EffectToRecorder:Boost|true:Input:Direct:Mic|false:Input:Direct:Mic|false:Input:EffectToRecorder:Boost|true:Input:EffectToRecorder:Boost|true:Input:Last:Source|false:Input:Feed:Source|false:Input:EffectToRecorder:Boost|false:Input:Last:Source",
         "other wired true 1 s:true:Output:Other 2",

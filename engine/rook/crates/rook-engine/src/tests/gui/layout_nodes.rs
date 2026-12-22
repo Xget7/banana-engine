@@ -47,38 +47,12 @@ fn tree_session() -> (Session, usize, usize) {
         task.wait(0.1)
         box:CaptureFocus()
         assert(box:IsFocused() and uis:GetFocusedTextBox() == box)
-        local tree = screen:GetLayoutNodeTree()
-        print("root", tree.Instance == screen, tree.ClassName, tree.Name,
-            tree.AbsolutePosition, tree.AbsoluteSize, #tree.Children)
-        local rootNode = tree.Children[1]
-        print("bounds", rootNode.ClassName, rootNode.Name, rootNode.AbsolutePosition,
-            rootNode.AbsoluteSize, rootNode.Visible, #rootNode.Children)
-        local action = rootNode.Children[1]
-        print("flattened", action.ClassName, action.Name, action.AbsolutePosition,
-            action.AbsoluteSize, action.Visible, #action.Children)
-        local hiddenNode = rootNode.Children[2]
-        print("hidden", hiddenNode.Name, hiddenNode.Visible)
-        local field = tree.Children[2]
-        print("order", field.Name, field.ClassName, field.AbsolutePosition,
-            field.AbsoluteSize, field.Visible)
-        root.Position = UDim2.fromOffset(10, 120)
-        task.wait(0.05)
-        local moved = screen:GetLayoutNodeTree()
-        local movedRoot = moved.Children[1]
-        print("moved", movedRoot.AbsolutePosition, movedRoot ~= rootNode,
-            moved.Children[1] ~= rootNode.Children[1])
-        root.Visible = false
-        task.wait(0.05)
-        local hiddenTree = screen:GetLayoutNodeTree()
-        print("parent hidden", hiddenTree.Visible, hiddenTree.Children[1].Visible,
-            #hiddenTree.Children[1].Children)
+        print("denied", pcall(function() return screen:GetLayoutNodeTree() end))
+        print("extra", pcall(function() return screen:GetLayoutNodeTree("extra") end))
         local frame = Instance.new("Frame")
-        local ok1, err1 = pcall(function() return frame:GetLayoutNodeTree() end)
-        local ok2, err2 = pcall(function() return screen.GetLayoutNodeTree() end)
-        print("bad", ok1, err1)
-        print("dot", ok2, err2)
+        print("bad", pcall(function() return frame:GetLayoutNodeTree() end))
+        print("dot", pcall(function() return screen.GetLayoutNodeTree() end))
         print("focus", box:IsFocused(), uis:GetFocusedTextBox() == box)
-        box:ReleaseFocus()
         "#,
     );
     server.start();
@@ -91,72 +65,124 @@ fn tree_session() -> (Session, usize, usize) {
     (session, small, large)
 }
 
-/// GetLayoutNodeTree reports the laid-out tree with bounds and inherited
-/// visibility through Folders, updates after a move, leaves TextBox focus
-/// alone, and matches each client's viewport size.
-#[test]
-fn layout_node_tree_reports_bounds_visibility_and_updates_on_two_viewports() {
-    let (session, small, large) = tree_session();
-    let small_lines = lines(session.client(small).unwrap());
-    let large_lines = lines(session.client(large).unwrap());
-    assert_eq!(
-        small_lines,
-        [
-            "root true ScreenGui TreeHud 0, 0 320, 542 2",
-            "bounds Frame Root 80, 135.5 160, 271 true 2",
-            "flattened TextButton Action 160, 271 80, 67.75 true 0",
-            "hidden Hidden false",
-            "order Field TextBox 0, 400 100, 30 true",
-            "moved 10, 120 true true",
-            "parent hidden true false 2",
-            "bad false GetLayoutNodeTree is not a valid member of Frame \"Frame\"",
-            "dot false Expected ':' not '.' calling member function GetLayoutNodeTree",
-            "focus true true",
-        ]
-    );
-    assert_eq!(
-        large_lines,
-        [
-            "root true ScreenGui TreeHud 0, 0 1920, 1022 2",
-            "bounds Frame Root 480, 255.5 960, 511 true 2",
-            "flattened TextButton Action 960, 511 480, 127.75 true 0",
-            "hidden Hidden false",
-            "order Field TextBox 0, 400 100, 30 true",
-            "moved 10, 120 true true",
-            "parent hidden true false 2",
-            "bad false GetLayoutNodeTree is not a valid member of Frame \"Frame\"",
-            "dot false Expected ':' not '.' calling member function GetLayoutNodeTree",
-            "focus true true",
-        ]
-    );
+fn tree_of(session: &mut Session, index: usize) -> rook_gui::LayoutNode {
+    let client = session.client_mut(index).unwrap();
+    let gui = hud(client);
+    let mut w = client.runtime.world_mut();
+    let w = &mut *w;
+    w.gui.sync_for(&mut w.dom, gui);
+    w.gui.layout_node_tree(&w.dom, gui).unwrap()
 }
 
-/// A server's own LayerCollector tree is laid out and returned too, with
-/// its own instances.
+fn hud(client: &DataModel) -> rook_dom::InstanceId {
+    let w = client.runtime.world();
+    let player = w.dom.local_player().unwrap();
+    let gui = w.dom.find_first_child(player, "PlayerGui", false).unwrap();
+    w.dom.find_first_child(gui, "TreeHud", false).unwrap()
+}
+
+fn set_root(session: &mut Session, index: usize, name: &str, value: rook_types::Value) {
+    let client = session.client_mut(index).unwrap();
+    let hud = hud(client);
+    let root = client
+        .runtime
+        .world()
+        .dom
+        .find_first_child(hud, "Root", false)
+        .unwrap();
+    client.set_property(root, name, value);
+}
+
+fn bounds(node: &rook_gui::LayoutNode) -> [f32; 4] {
+    [node.position.x, node.position.y, node.size.x, node.size.y]
+}
+
 #[test]
-fn layout_node_tree_works_on_a_layer_collector_on_the_server() {
+fn layout_node_tree_reports_bounds_visibility_and_updates_on_two_viewports() {
+    let (mut session, small, large) = tree_session();
+    for (index, width, height) in [(small, 320.0, 542.0), (large, 1920.0, 1022.0)] {
+        assert_eq!(
+            lines(session.client(index).unwrap()),
+            [
+                "denied false Internal Permission is required for this feature.",
+                "extra false Internal Permission is required for this feature.",
+                "bad false GetLayoutNodeTree is not a valid member of Frame \"Frame\"",
+                "dot false Expected ':' not '.' calling member function GetLayoutNodeTree",
+                "focus true true",
+            ]
+        );
+        let tree = tree_of(&mut session, index);
+        assert_eq!(
+            (tree.class_name.as_str(), tree.name.as_str()),
+            ("ScreenGui", "TreeHud")
+        );
+        assert_eq!(bounds(&tree), [0.0, 0.0, width, height]);
+        let [root, field] = &tree.children[..] else {
+            panic!("{tree:?}");
+        };
+        assert_eq!(
+            (root.class_name.as_str(), root.name.as_str(), root.visible),
+            ("Frame", "Root", true)
+        );
+        assert_eq!(
+            bounds(root),
+            [width / 4.0, height / 4.0, width / 2.0, height / 2.0]
+        );
+        let [action, hidden] = &root.children[..] else {
+            panic!("{root:?}");
+        };
+        assert_eq!(
+            (
+                action.class_name.as_str(),
+                action.name.as_str(),
+                action.visible,
+                action.children.len()
+            ),
+            ("TextButton", "Action", true, 0)
+        );
+        assert_eq!(
+            bounds(action),
+            [width / 2.0, height / 2.0, width / 4.0, height / 8.0]
+        );
+        assert_eq!((hidden.name.as_str(), hidden.visible), ("Hidden", false));
+        assert_eq!((field.name.as_str(), field.visible), ("Field", true));
+        assert_eq!(bounds(field), [0.0, 400.0, 100.0, 30.0]);
+
+        set_root(
+            &mut session,
+            index,
+            "Position",
+            rook_types::Value::UDim2(rook_types::UDim2::new(0.0, 10, 0.0, 120)),
+        );
+        let moved = tree_of(&mut session, index);
+        assert_eq!(bounds(&moved.children[0])[..2], [10.0, 120.0]);
+        set_root(
+            &mut session,
+            index,
+            "Visible",
+            rook_types::Value::Bool(false),
+        );
+        let hidden = tree_of(&mut session, index);
+        assert!(hidden.visible && !hidden.children[0].visible);
+        assert!(hidden.children[0].children.iter().all(|c| !c.visible));
+        assert_eq!(hidden.children[0].children.len(), 2);
+    }
+}
+
+#[test]
+fn layout_node_tree_is_denied_on_the_server() {
     let server = Server::new(&Options::default()).unwrap();
     server
         .run_extra_script(
             r#"
-            local starter = game:GetService("StarterGui")
             local screen = Instance.new("ScreenGui")
-            screen.Name = "ServerGui"
-            screen.Parent = starter
-            local frame = Instance.new("Frame")
-            frame.Name = "Panel"
-            frame.Size = UDim2.fromOffset(100, 50)
-            frame.Parent = screen
-            local tree = screen:GetLayoutNodeTree()
-            local child = tree.Children[1]
-            print("server", tree.Instance == screen, tree.ClassName, tree.Name,
-                #tree.Children, child.Instance == frame, child.Name,
-                child.AbsoluteSize, child.Visible)
+            screen.Parent = game:GetService("StarterGui")
+            print(pcall(function() return screen:GetLayoutNodeTree() end))
             "#,
         )
         .unwrap();
     assert_eq!(
         lines(&server),
-        ["server true ScreenGui ServerGui 1 true Panel 100, 50 true"]
+        ["false Internal Permission is required for this feature."]
     );
 }

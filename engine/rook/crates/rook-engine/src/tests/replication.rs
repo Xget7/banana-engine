@@ -2,6 +2,8 @@
 //! simulates and tweens clients play.
 
 mod client_tweens;
+mod coop_world;
+mod delayed;
 mod ownership;
 mod player_focus;
 mod remote_parts;

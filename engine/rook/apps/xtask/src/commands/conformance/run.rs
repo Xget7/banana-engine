@@ -6,9 +6,59 @@ use rook_engine::{DataModel, Options, Server};
 
 use super::*;
 
+type Display = (u32, u32, f32);
+
+const DEFAULT_VIEWPORT: Display = (800, 600, 1.0);
+const CAPTURED_DISPLAY: &str = "display.txt";
+const CHARACTER_FRAMES: usize = 300;
+
+fn captured_display(root: &Path) -> anyhow::Result<Display> {
+    let path = root.join(CAPTURED_DISPLAY);
+    let text = std::fs::read_to_string(&path).with_context(|| {
+        format!(
+            "{} must record the viewport and density the set was captured at",
+            path.display()
+        )
+    })?;
+    let sizes = text
+        .trim_end()
+        .strip_prefix("-- viewport: ")
+        .context("expected -- viewport: WIDTH HEIGHT DENSITY")?;
+    display(sizes)
+}
+
+fn display(sizes: &str) -> anyhow::Result<Display> {
+    let mut fields = sizes.split_whitespace();
+    let width: u32 = fields.next().context("missing viewport width")?.parse()?;
+    let height: u32 = fields.next().context("missing viewport height")?.parse()?;
+    let density: f32 = fields.next().context("missing viewport density")?.parse()?;
+    anyhow::ensure!(
+        width > 0 && height > 0 && density.is_finite() && density > 0.0 && fields.next().is_none(),
+        "invalid viewport"
+    );
+    Ok((width, height, density))
+}
+
+fn viewport(trace: &str) -> anyhow::Result<(Display, &str)> {
+    let default = (DEFAULT_VIEWPORT, trace);
+    let Some((header, rest)) = trace.split_once('\n') else {
+        return Ok(default);
+    };
+    let Some(rest) = rest
+        .strip_prefix("-- viewport: ")
+        .filter(|_| header.starts_with("-- studio "))
+    else {
+        return Ok(default);
+    };
+    let (sizes, body) = rest
+        .split_once('\n')
+        .context("missing trace after viewport")?;
+    Ok((display(sizes)?, body))
+}
+
 /// Run a case in Rook and return its output. Client cases run on a
 /// player's client in a session, as in a Studio playtest.
-fn run_in_rook(case: &Case, deferred: bool) -> anyhow::Result<String> {
+fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<String> {
     let behavior = if deferred {
         rook_lua::SignalBehavior::Deferred
     } else {
@@ -23,8 +73,10 @@ fn run_in_rook(case: &Case, deferred: bool) -> anyhow::Result<String> {
     let client = match case.input {
         Some(_) => {
             let client = session.client_mut(0).context("the client didn't join")?;
-            client.set_viewport(800, 600);
+            client.set_viewport(display.0, display.1);
+            client.set_density(display.2);
             client.runtime().world_mut().signal_behavior = behavior;
+            wait_for_character(&mut session, 0)?;
             Some(0)
         }
         None => None,
@@ -38,10 +90,12 @@ fn run_in_rook(case: &Case, deferred: bool) -> anyhow::Result<String> {
         ),
         None => source,
     };
-    runs(&mut session, client)
-        .runtime()
+    let runtime = runs(&mut session, client).runtime();
+    runtime
         .run_source("ServerScriptService.Conformance", &source, None)
         .map_err(|e| anyhow::anyhow!("{e}"))?;
+    // As after the place's own scripts start (`DataModel::start`).
+    runtime.deliver_messages();
     // Client cases get one input step every 12 frames (0.2 s), as in
     // Studio, from 0.2 s in, once their GUI is laid out.
     let mut steps = case.input.iter().flatten();
@@ -72,6 +126,24 @@ fn run_in_rook(case: &Case, deferred: bool) -> anyhow::Result<String> {
     }
     let errors: Vec<_> = log.iter().map(|e| e.message.clone()).collect();
     anyhow::bail!("case did not finish within 60 s; output: {errors:?}")
+}
+
+fn wait_for_character(session: &mut Session, client: usize) -> anyhow::Result<()> {
+    for _ in 0..CHARACTER_FRAMES {
+        let arrived = session.client(client).is_some_and(|client| {
+            let world = client.runtime().world();
+            let character = world
+                .dom
+                .local_player()
+                .and_then(|player| world.dom.ref_property(player, "Character"));
+            character.is_some_and(|character| world.dom.parent(character).is_some())
+        });
+        session.step();
+        if arrived {
+            return Ok(());
+        }
+    }
+    anyhow::bail!("the client's character did not arrive within {CHARACTER_FRAMES} frames")
 }
 
 /// A `--! at` join or leave, applied between frames.
@@ -116,7 +188,17 @@ fn runs(session: &mut Session, client: Option<usize>) -> &mut DataModel {
 /// Run every case that has an expectation in Rook and compare. With
 /// `observe`, a case without one runs and its output is saved under
 /// `observed/` instead, marked as not a Studio baseline.
-pub(crate) fn run(root: &Path, filter: Option<&str>, observe: bool) -> anyhow::Result<()> {
+pub(crate) fn run(
+    root: &Path,
+    filter: Option<&str>,
+    observe: bool,
+    captured: bool,
+) -> anyhow::Result<()> {
+    let observed_display = if captured {
+        captured_display(root)?
+    } else {
+        DEFAULT_VIEWPORT
+    };
     let cases = cases(root, filter)?;
     let (mut passed, mut failed, mut missing) = (0, 0, 0);
     for case in &cases {
@@ -130,7 +212,7 @@ pub(crate) fn run(root: &Path, filter: Option<&str>, observe: bool) -> anyhow::R
                 continue;
             }
             let deferred = case.signals.unwrap_or(false);
-            let actual = match run_in_rook(case, deferred) {
+            let actual = match run_in_rook(case, deferred, observed_display) {
                 Ok(a) => a,
                 Err(e) => format!("ROOK FAILED: {e}"),
             };
@@ -149,13 +231,14 @@ pub(crate) fn run(root: &Path, filter: Option<&str>, observe: bool) -> anyhow::R
             println!("  o  {} (observed)", case.id);
             continue;
         };
+        let (display, expected) = viewport(&expected)?;
         let deferred = expected.lines().any(|l| l.trim() == "-- signals: deferred");
-        let actual = match run_in_rook(case, deferred) {
+        let actual = match run_in_rook(case, deferred, display) {
             Ok(a) => a,
             Err(e) => format!("ROOK FAILED: {e}"),
         };
         // The Studio version line is informational; Rook reports its own API version.
-        let (want, got) = (body(&expected), body(&actual));
+        let (want, got) = (body(expected), body(&actual));
         if want == got {
             passed += 1;
             println!("  ok {}", case.id);
@@ -184,6 +267,83 @@ fn body(trace: &str) -> Vec<String> {
     trace
         .lines()
         .filter(|l| !l.starts_with("-- studio "))
-        .map(|l| l.trim_end().to_owned())
+        .map(str::to_owned)
         .collect()
+}
+
+#[test]
+fn viewport_metadata_is_optional_and_preserves_the_trace() {
+    let plain = "-- studio 0.743\n-- signals: deferred\n-- viewport: 1 2 3";
+    assert_eq!(viewport(plain).unwrap(), (DEFAULT_VIEWPORT, plain));
+    let trace = "-- studio 0.751\n-- viewport: 797 661 2\n-- signals: immediate\nresult";
+    assert_eq!(
+        viewport(trace).unwrap(),
+        ((797, 661, 2.0), "-- signals: immediate\nresult")
+    );
+    for invalid in [
+        "0 661 2",
+        "797 0 2",
+        "797 661",
+        "797 661 NaN",
+        "797 661 -1",
+        "797 661 2 extra",
+    ] {
+        assert!(viewport(&format!("-- studio 0.751\n-- viewport: {invalid}\nresult")).is_err());
+    }
+}
+
+#[test]
+fn a_trace_keeps_the_spaces_its_rows_end_in() {
+    assert_eq!(
+        body("-- studio 0.751\ncleared 8 \nnode  \tx\t\n\ndone"),
+        ["cleared 8 ", "node  \tx\t", "", "done"]
+    );
+}
+
+#[test]
+fn a_set_replays_at_the_display_it_records() {
+    let root = std::env::temp_dir().join(format!("rook-display-{}", std::process::id()));
+    let case = root.join("cases/client/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! client\nlocal size = workspace.CurrentCamera.ViewportSize\nlog(size.X, size.Y)",
+    )
+    .unwrap();
+    let observed = |captured| {
+        run(&root, None, true, captured)?;
+        let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check"))?;
+        anyhow::Ok(trace.lines().last().unwrap().to_owned())
+    };
+    assert_eq!(observed(false).unwrap(), "800 600");
+    assert!(observed(true).is_err());
+    std::fs::write(root.join(CAPTURED_DISPLAY), "-- viewport: 797 661 2\n").unwrap();
+    assert_eq!(captured_display(&root).unwrap(), (797, 661, 2.0));
+    assert_eq!(observed(false).unwrap(), "800 600");
+    assert_eq!(observed(true).unwrap(), "797 661");
+    for invalid in [
+        "797 661 2",
+        "-- viewport: 797 661",
+        "-- viewport: 797 661 0",
+    ] {
+        std::fs::write(root.join(CAPTURED_DISPLAY), invalid).unwrap();
+        assert!(observed(true).is_err());
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_client_case_starts_with_its_character_in_the_simulation() {
+    let root = std::env::temp_dir().join(format!("rook-character-{}", std::process::id()));
+    let case = root.join("cases/client/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! client\nlocal c = game.Players.LocalPlayer.Character\nlog(c ~= nil and c.Parent == workspace, workspace:GetNumAwakeParts() > 0)",
+    )
+    .unwrap();
+    run(&root, None, true, false).unwrap();
+    let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
+    assert_eq!(trace.lines().last(), Some("true true"));
+    std::fs::remove_dir_all(&root).unwrap();
 }

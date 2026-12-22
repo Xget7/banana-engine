@@ -369,3 +369,153 @@ fn a_late_pose_doesnt_move_an_anchored_character() {
     );
     assert_eq!(position(host.server(), root).y, -100.0);
 }
+
+#[test]
+fn a_shield_expires_after_its_spawn_duration() {
+    let setup = r#"local pad = Instance.new("SpawnLocation")
+        pad.Anchored = true
+        pad.Duration = 1
+        pad.Parent = workspace
+        "#;
+    let mut session = session_with(setup, &["A"], 0.9, &Options::default());
+    let (model, _) = character(session.server(), "A");
+    let shielded = |session: &Session| {
+        let w = session.server().runtime.world();
+        w.dom
+            .find_first_child_of_class(model, "ForceField")
+            .is_some()
+    };
+    assert!(shielded(&session));
+    session.run_for(0.2);
+    assert!(!shielded(&session));
+}
+
+#[test]
+fn a_shield_timer_outlives_a_player_who_left() {
+    let setup = r#"local pad = Instance.new("SpawnLocation")
+        pad.Anchored = true
+        pad.Duration = 2
+        pad.Parent = workspace
+        task.delay(3, function()
+            print("still running", #game.Players:GetPlayers())
+        end)
+        "#;
+    let mut session = session_with(setup, &["A", "B"], 0.5, &Options::default());
+    let (model, _) = character(session.server(), "B");
+    let field = {
+        let w = session.server().runtime.world();
+        w.dom
+            .find_first_child_of_class(model, "ForceField")
+            .unwrap()
+    };
+    assert!(session.leave(1));
+    session.server().runtime.lua().gc_collect().unwrap();
+    session.run_for(1.0);
+    assert!(
+        !(session.server().runtime.world().dom.ids()).any(|id| id == field),
+        "the shield is collected before its timer is due"
+    );
+    session.run_for(2.0);
+    assert_eq!(lines(session.server()), ["still running 1"]);
+}
+
+#[test]
+fn debris_timers_outlive_items_destroyed_early() {
+    let setup = r#"local Debris = game:GetService("Debris")
+        local kept = Instance.new("Folder")
+        kept.Name = "Kept"
+        kept.Destroying:Connect(function() print("kept destroying") end)
+        kept.Parent = workspace
+        Debris:AddItem(kept, 1)
+        Debris:AddItem(kept, 1.5)
+        do
+            local early = Instance.new("Folder")
+            early.Name = "Early"
+            early.Parent = workspace
+            Debris:AddItem(early, 1)
+            early:Destroy()
+        end
+        task.delay(2, function() print("after", workspace:FindFirstChild("Kept")) end)
+        "#;
+    let mut session = session_with(setup, &[], 0.1, &Options::default());
+    session.server().runtime.lua().gc_collect().unwrap();
+    session.run_for(2.0);
+    assert_eq!(lines(session.server()), ["kept destroying", "after nil"]);
+}
+
+#[test]
+fn death_separates_rig_once_unless_disabled() {
+    let session = session_with(
+        r#"
+        game.Players.RespawnTime = 0.6
+        for i=1,2 do
+            task.wait(1)
+            local c = game.Players.A.Character
+            local h, head, root = c.Humanoid, c.Head, c.HumanoidRootPart
+            h.BreakJointsOnDeath = i == 1
+            local function count()
+                local n=0
+                for _,j in c:GetDescendants() do if j:IsA("Motor6D") then n+=1 end end
+                return n
+            end
+            print(count())
+            h.Died:Connect(function() print("died",count()) end)
+            h.Health=0
+            task.wait(0.1)
+            h.Health=0
+            print(head.AssemblyRootPart == root.AssemblyRootPart)
+        end
+    "#,
+        &["A"],
+        2.5,
+        &Options::default(),
+    );
+    assert_eq!(
+        lines(session.server()),
+        ["6", "died 0", "false", "6", "died 6", "true"]
+    );
+}
+
+#[test]
+fn npc_death_respects_anchoring_and_constraint_kind() {
+    let session = session_with(
+        r#"
+        for _, anchored in {true,false} do
+            local c=Instance.new("Model")
+            local function part(name,y)
+                local v=Instance.new("Part")
+                v.Name=name v.Position=Vector3.new(40,y,0) v.CanCollide=false v.Parent=c
+                return v
+            end
+            local root,body,head=part("HumanoidRootPart",20),part("Torso",21),part("Head",22)
+            root.Anchored=anchored
+            local function join(kind,a,b)
+                local j=Instance.new(kind)
+                j.Part0=a j.Part1=b j.Parent=a
+                return j
+            end
+            join("Motor6D",root,body)
+            local neck=join("Motor6D",body,head)
+            neck.Name="Neck"
+            local hat=join("Weld",head,part("Handle",23))
+            local extra=join("WeldConstraint",body,part("Extra",24))
+            local h=Instance.new("Humanoid")
+            h.Parent=c c.Parent=workspace
+            h.Died:Connect(function()
+                print(neck.Parent~=nil,hat.Parent~=nil,extra.Parent==body,extra.Enabled,head.CanCollide)
+            end)
+            task.wait(0.1)
+            h.Health=0
+            task.wait(0.1)
+            c:Destroy()
+        end
+    "#,
+        &[],
+        0.6,
+        &Options::default(),
+    );
+    assert_eq!(
+        lines(session.server()),
+        ["true true true true false", "false false true false true"]
+    );
+}

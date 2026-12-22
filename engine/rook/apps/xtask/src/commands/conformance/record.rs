@@ -32,7 +32,7 @@ pub(crate) fn record(root: &Path, filter: Option<&str>) -> anyhow::Result<()> {
             Ok(output) => {
                 let path = expected_path(root, &case.id);
                 std::fs::create_dir_all(path.parent().expect("has parent"))?;
-                std::fs::write(&path, format!("{}\n", output.trim_end()))?;
+                std::fs::write(&path, format!("{}\n", output.trim_end_matches('\n')))?;
                 eprintln!("recorded {}", case.id);
             }
             Err(e) => {

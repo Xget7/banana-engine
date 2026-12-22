@@ -11,7 +11,7 @@ const COUNT: &str = r#"
 local function count(d)
     local out = {}
     for _, a in d:GetAccessories(true) do
-        table.insert(out, string.format("%s:%d:%s:%d", a.AccessoryType.Name, a.AssetId, a.IsLayered and "L" or "R", a.Order))
+        table.insert(out, string.format("%s:%d:%s:%d", a.AccessoryType.Name, a.AssetId, a.IsLayered and "L" or "R", a.Order or 0))
     end
     return #out .. ":" .. table.concat(out, ",")
 end
@@ -79,9 +79,9 @@ fn accessories_stay_on_their_side_and_client_edits_do_not_reach_server() {
     assert_eq!(
         lines(session.server()),
         [
-            "server set 2:Jacket:20:L:1,Hat:10:R:0",
-            "server update 2:Pants:40:L:2,Hair:30:R:0",
-            "server final 2:Pants:40:L:2,Hair:30:R:0 true 30",
+            "server set 2:Hat:10:R:0,Jacket:20:L:1",
+            "server update 2:Hair:30:R:0,Pants:40:L:2",
+            "server final 2:Hair:30:R:0,Pants:40:L:2 true 30",
         ]
     );
     for i in 0..2 {

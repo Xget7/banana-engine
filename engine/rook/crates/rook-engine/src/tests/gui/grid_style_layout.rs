@@ -99,7 +99,7 @@ fn layout_session() -> (Session, usize, usize) {
         task.wait(0.05)
         print("shown", desc({a, b, c, e}))
         calls = 0
-        grid:SetCustomSortFunction(nil)
+        print("clear", pcall(function() grid:SetCustomSortFunction(nil) end))
         task.wait(0.05)
         print("cleared", desc({a, b, c, e}), calls == 0)
         print("focus", field:IsFocused(), uis:GetFocusedTextBox() == field)
@@ -120,8 +120,7 @@ fn layout_session() -> (Session, usize, usize) {
 /// bounds follow cell scale and panel size, the callback receives child
 /// instances, ApplyLayout re-sorts changed captured state synchronously and
 /// fires Changed, automatic child or Name changes re-sort, hidden children
-/// keep their place, clearing falls back to child order and TextBox focus
-/// stays put.
+/// keep their place and TextBox focus stays put.
 #[test]
 fn custom_sort_apply_and_lifecycle_match_on_two_viewports() {
     let (session, small, large) = layout_session();
@@ -138,7 +137,8 @@ fn custom_sort_apply_and_lifecycle_match_on_two_viewports() {
             "added A@50,0/40,40 D@50,45/40,40 C@0,45/40,40 0@0,0/40,40 0 true",
             "hidden A@50,0/40,40 D@50,45/40,40 C@0,45/40,40 0@0,0/40,40 true 50,45",
             "shown A@50,0/40,40 D@50,45/40,40 C@0,45/40,40 0@0,0/40,40",
-            "cleared A@0,0/40,40 D@50,0/40,40 C@0,45/40,40 0@50,45/40,40 true",
+            "clear false Empty sort function",
+            "cleared A@50,0/40,40 D@50,45/40,40 C@0,45/40,40 0@0,0/40,40 true",
             "focus true true",
         ]
     );
@@ -153,7 +153,8 @@ fn custom_sort_apply_and_lifecycle_match_on_two_viewports() {
             "added A@250,0/240,40 D@250,45/240,40 C@0,45/240,40 0@0,0/240,40 0 true",
             "hidden A@250,0/240,40 D@250,45/240,40 C@0,45/240,40 0@0,0/240,40 true 250,45",
             "shown A@250,0/240,40 D@250,45/240,40 C@0,45/240,40 0@0,0/240,40",
-            "cleared A@0,0/240,40 D@250,0/240,40 C@0,45/240,40 0@250,45/240,40 true",
+            "clear false Empty sort function",
+            "cleared A@250,0/240,40 D@250,45/240,40 C@0,45/240,40 0@0,0/240,40 true",
             "focus true true",
         ]
     );

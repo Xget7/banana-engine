@@ -1,0 +1,16 @@
+-- studio 0.751.0.7511598, Play, signals immediate
+task.wait() HNRAPST
+task.wait(0.05) HNRAPST
+wait() APSTHNR
+task.delay(0) HNRAPST
+task.delay(0.05) HNRAPST
+task.defer NRAPSTH
+task.defer in Heartbeat NRAPSTH
+task.defer in PreSimulation THNRAPS
+PreRender:Wait() RAPSTHN
+RenderStepped:Wait() NRAPSTH
+PreAnimation:Wait() APSTHNR
+PreSimulation:Wait() STHNRAP
+PostSimulation:Wait() THNRAPS
+Heartbeat:Wait() HNRAPST
+Stepped:Wait() PSTHNRA

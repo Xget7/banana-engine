@@ -192,7 +192,7 @@ fn virtual_input_rejects_invalid_arguments_and_states() {
         [
             "key-missing false Argument 2 missing or nil",
             "key-type false Unable to cast bool to KeyCode",
-            "key-core false SendKey cannot simulate a key bound to a core action",
+            "key-core false VirtualInput::SendKey: key is permanently bound to a CoreGUI core action. VirtualInput cannot process this key.",
             "key-repeat false isRepeatedKey can only be true for a text-manipulation key press",
             "key-repeat-release false isRepeatedKey can only be true for a text-manipulation key press",
             "mouse-type false SendMouseButton only supports MouseButton1, MouseButton2, or MouseButton3",
@@ -200,11 +200,263 @@ fn virtual_input_rejects_invalid_arguments_and_states() {
             "mouse-down false Mouse button is already pressed",
             "mouse-up true nil",
             "mouse-up-again false Mouse button is not pressed",
-            "pointer-type false invalid argument #2 to 'SendPointerAction' (table expected, got boolean)",
+            "pointer-type false Unable to cast bool to Dictionary",
             "pointer-pan false pointerAction.Pan must be a Vector2",
-            "text-type false invalid argument #1 to 'SendTextInput' (string expected, got table)",
+            "text-type true nil",
             "target-destroyed false VirtualInput target has been destroyed",
             "done",
         ]
     );
+}
+
+#[test]
+fn virtual_input_measures_positions_from_its_screen_insets() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Virtual",
+        r#"
+        local uis = game:GetService("UserInputService")
+        local vi = uis:CreateVirtualInput()
+        local button = Instance.new("TextButton")
+        button.Position = UDim2.fromOffset(100, 0)
+        button.Size = UDim2.fromOffset(40, 20)
+        button.Parent = script.Parent
+        button.Activated:Connect(function() print("activated") end)
+        vi:GetPropertyChangedSignal("ScreenInsets"):Connect(function()
+            print("changed", vi.ScreenInsets.Name)
+        end)
+        print("default", vi.ScreenInsets)
+        for _, insets in { "None", "DeviceSafeInsets", "CoreUISafeInsets", "TopbarSafeInsets" } do
+            vi.ScreenInsets = Enum.ScreenInsets[insets]
+            vi:SendMousePosition(Vector2.new(5, 10))
+            task.wait(0.05)
+            print(insets, uis:GetMouseLocation())
+        end
+        vi.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+        local middle = button.AbsolutePosition + button.AbsoluteSize / 2
+        for _, down in { true, false } do
+            vi:SendMouseButton(middle, Enum.UserInputType.MouseButton1, down)
+            task.wait(0.05)
+        end
+        vi:SendPointerAction(Vector2.new(7, 8), { Wheel = 1 })
+        task.wait(0.05)
+        print("wheel", uis:GetMouseLocation())
+        local function check(label, f)
+            local ok, err = pcall(f)
+            print(label, ok, err)
+        end
+        check("limit", function() vi:SendMousePosition(Vector2.new(0, 999990)) end)
+        check("wrong type", function() vi.ScreenInsets = true end)
+        check("read only", function() vi.ClassName = "Part" end)
+        check("unknown", function() vi.Nope = 1 end)
+        local window = uis:CreateVirtualInput(script.Parent)
+        window:SendMousePosition(Vector2.new(1, 2))
+        window.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+        for _, send in {
+            function() window:SendMousePosition(Vector2.new(1, 2)) end,
+            function() window:SendMouseButton(Vector2.new(1, 2), Enum.UserInputType.MouseButton1, true) end,
+            function() window:SendPointerAction(Vector2.new(1, 2), { Wheel = 1 }) end,
+        } do
+            print("window", (pcall(send)))
+        end
+        window:SendKey(true, Enum.KeyCode.Q)
+        print("done")
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Virtual", 1).unwrap();
+    session.run_for(1.2);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "default Enum.ScreenInsets.None",
+            "None 5, 10",
+            "changed DeviceSafeInsets",
+            "DeviceSafeInsets 5, 10",
+            "changed CoreUISafeInsets",
+            "CoreUISafeInsets 5, 68",
+            "changed TopbarSafeInsets",
+            "TopbarSafeInsets 5, 10",
+            "changed CoreUISafeInsets",
+            "activated",
+            "wheel 7, 66",
+            "limit false VirtualInput position must be finite and within 1,000,000 pixels",
+            "wrong type false Unable to assign property ScreenInsets. EnumItem expected, got boolean",
+            "read only false Unable to assign property ClassName. Property is read only",
+            "unknown false Nope is not a valid member of VirtualInput \"VirtualInput\"",
+            "window false",
+            "window false",
+            "window false",
+            "done",
+        ]
+    );
+}
+
+const TOUCH: &str = r#"
+    local uis = game:GetService("UserInputService")
+    local vi = uis:CreateVirtualInput()
+    vi.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+    local Begin, Change, End = Enum.UserInputState.Begin, Enum.UserInputState.Change,
+        Enum.UserInputState.End
+    local button = Instance.new("TextButton")
+    button.Position = UDim2.fromOffset(100, 100)
+    button.Size = UDim2.fromOffset(100, 100)
+    button.Parent = script.Parent
+    task.wait(0.05)
+"#;
+
+fn touch_session(script: &str) -> Vec<String> {
+    let mut server = Server::new(&Options::default()).unwrap();
+    let starter = service(&server, "StarterGui");
+    let screen = add_under(&server, starter, "ScreenGui", "Hud", "");
+    let source = format!("{TOUCH}{script}");
+    add_under(&server, screen, "LocalScript", "Touch", &source);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Touch", 1).unwrap();
+    session.client_mut(index).unwrap().set_viewport(800, 600);
+    session.run_for(1.0);
+    lines(session.client(index).unwrap())
+}
+
+#[test]
+fn a_virtual_finger_touches_the_screen() {
+    let out = touch_session(
+        r#"
+        local first
+        for _, name in { "TouchStarted", "TouchMoved", "TouchEnded" } do
+            uis[name]:Connect(function(touch, processed)
+                first = first or touch
+                print(name, touch.UserInputType.Name, touch.UserInputState.Name,
+                    touch.Position, touch.Delta, processed, touch == first)
+            end)
+        end
+        uis.InputBegan:Connect(function(input) print("InputBegan", input.UserInputType.Name) end)
+        button.InputBegan:Connect(function(input) print("button", input.UserInputState.Name) end)
+        button.InputChanged:Connect(function(input) print("button", input.UserInputState.Name) end)
+        button.InputEnded:Connect(function(input) print("button", input.UserInputState.Name) end)
+        button.Activated:Connect(function(input, count) print("activated", input == first, count) end)
+        vi:SendTouch(1, Begin, Vector2.new(120, 130))
+        print("queued")
+        task.wait(0.05)
+        print(uis:GetLastInputType().Name, uis.PreferredInput.Name)
+        vi:SendTouch(1.2, Change, Vector2.new(125, 128))
+        task.wait(0.05)
+        vi:SendTouch(1, End, Vector2.new(125, 128))
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "queued",
+            "button Begin",
+            "InputBegan Touch",
+            "TouchStarted Touch Begin 120, 130, 0 0, 0, 0 true true",
+            "Touch Touch",
+            "button Change",
+            "TouchMoved Touch Change 125, 128, 0 5, -2, 0 true true",
+            "activated true 0",
+            "button End",
+            "TouchEnded Touch End 125, 128, 0 0, 0, 0 true true",
+        ]
+    );
+}
+
+#[test]
+fn a_virtual_finger_keeps_the_element_it_touched_down_on() {
+    let out = touch_session(
+        r#"
+        button.Activated:Connect(function() print("activated") end)
+        button.InputChanged:Connect(function(input) print("changed", input.Position.X) end)
+        button.InputEnded:Connect(function(input) print("ended", input.Position.X) end)
+        uis.TouchStarted:Connect(function(touch, processed) print("down", touch.Position.X, processed) end)
+        vi:SendTouch(1, Begin, Vector2.new(120, 130))
+        vi:SendTouch(2, Begin, Vector2.new(20, 20))
+        vi:SendTouch(1, Change, Vector2.new(300, 130))
+        vi:SendTouch(1, End, Vector2.new(300, 130))
+        "#,
+    );
+    assert_eq!(
+        out,
+        ["down 120 true", "down 20 false", "changed 300", "ended 300"]
+    );
+}
+
+#[test]
+fn send_touch_refuses_what_a_finger_cannot_do() {
+    let out = touch_session(
+        r#"
+        local At = Vector2.new(20, 20)
+        local function try(label, ...)
+            local ok, err = pcall(vi.SendTouch, vi, ...)
+            print(label, ok, err)
+        end
+        try("zero", 0, Begin, At)
+        try("cancel", 1, Enum.UserInputState.Cancel, At)
+        try("change", 1, Change, At)
+        try("end", 1, End, At)
+        try("nan", 1, Begin, Vector2.new(0 / 0, 0))
+        try("far", 1, Begin, Vector2.new(2e6, 0))
+        try("text", "abc", Begin, At)
+        try("missing")
+        try("missing position", 1, Begin)
+        for finger = 1, 32 do vi:SendTouch(finger, Begin, At) end
+        try("again", 1, Begin, At)
+        try("one more", 33, Begin, At)
+        uis:CreateVirtualInput():SendTouch(1, Begin, At)
+        "#,
+    );
+    let range = "VirtualInput position must be finite and within 1,000,000 pixels";
+    assert_eq!(
+        out,
+        [
+            "zero false touchId must be positive".to_owned(),
+            "cancel false SendTouch only supports Begin, Change, or End".into(),
+            "change false Touch is not down".into(),
+            "end false Touch is not down".into(),
+            format!("nan false {range}"),
+            format!("far false {range}"),
+            "text false Unable to cast string to int".into(),
+            "missing false Argument 1 missing or nil".into(),
+            "missing position false Argument 3 missing or nil".into(),
+            "again false Touch is already down".into(),
+            "one more false VirtualInput already has 32 touches down".into(),
+        ]
+    );
+}
+
+#[test]
+fn a_tap_clicks_the_detector_under_the_finger() {
+    let out = touch_session(
+        r#"
+        local camera = workspace.CurrentCamera
+        camera.CameraType = Enum.CameraType.Scriptable
+        camera.CFrame = CFrame.new(0, 100, 10)
+        local part = Instance.new("Part")
+        part.Anchored = true
+        part.Size = Vector3.new(4, 4, 1)
+        part.Position = Vector3.new(0, 100, 0)
+        part.Parent = workspace
+        local detector = Instance.new("ClickDetector")
+        detector.MaxActivationDistance = 1e6
+        detector.Parent = part
+        detector.MouseClick:Connect(function(player) print("clicked", player.Name) end)
+        button:Destroy()
+        task.wait(0.05)
+        vi.ScreenInsets = Enum.ScreenInsets.None
+        local middle = camera.ViewportSize / 2
+        vi:SendTouch(1, Begin, middle)
+        task.wait(0.05)
+        vi:SendTouch(1, End, middle)
+        vi:SendTouch(1, Begin, middle)
+        vi:SendTouch(1, End, Vector2.new(1, 1))
+        "#,
+    );
+    assert_eq!(out, ["clicked Touch"]);
 }

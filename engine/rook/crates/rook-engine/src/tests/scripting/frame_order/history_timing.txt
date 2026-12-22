@@ -1,0 +1,26 @@
+-- studio 0.751.0.7511598, Play, signals immediate
+signal mode immediate
+inline next statement 0
+inline after defer 0
+inline after wait 1
+twice next statement 0
+twice after wait 2
+deferred inside 0 nested defer 0 main after 0
+deferred after wait 1
+bindable after fire 0 0
+bindable after wait 0 1
+PreSimulation inside 0 next Heartbeat handler 0 main after 0
+PreSimulation after wait 1
+PostSimulation inside 0 next Heartbeat handler 0 main after 0
+PostSimulation after wait 1
+Heartbeat inside 0 next Heartbeat handler 1 main after 1
+Heartbeat after wait 1
+out next statement 0 0
+out after defer 0
+out after wait 1 MessageOutput history 0
+out warn 1 MessageWarning history 0
+out error next statement 0 0
+out error 1 MessageError history 0 1
+out two prints 2 MessageOutput history 0 | MessageOutput history 0
+order two handlers B:one A:one B:two A:two
+print inside handler outer | printed history 0 history 0

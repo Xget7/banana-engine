@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use clap::Parser;
 use rook_content::Resolver;
+use rook_engine::session::host::CloseReason;
 use rook_engine::session::server_thread::ServerThread;
 use rook_engine::{Options, settings};
 
@@ -25,6 +26,9 @@ struct Args {
     /// Stop after this many seconds (default: run until stopped).
     #[arg(long)]
     seconds: Option<f64>,
+    /// Keep data stores in this folder.
+    #[arg(long, value_name = "FOLDER")]
+    data: Option<PathBuf>,
     /// Don't show the `>` command prompt in the terminal.
     #[cfg(feature = "repl")]
     #[arg(long)]
@@ -60,6 +64,7 @@ fn serve(args: &Args) -> anyhow::Result<()> {
     // the player does: asset delivery is on unless the setting says not.
     let options = Options {
         content: Some(Arc::new(Resolver::new(settings::content_config(true)))),
+        data_stores: args.data.clone(),
         ..Options::default()
     };
     let (server, _) = ServerThread::spawn(place, options, script, None)?.wait()?;
@@ -85,5 +90,6 @@ fn serve(args: &Args) -> anyhow::Result<()> {
             }
         }
     }
+    server.close(CloseReason::DeveloperShutdown);
     Ok(())
 }

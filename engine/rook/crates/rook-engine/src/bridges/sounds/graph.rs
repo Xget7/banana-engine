@@ -128,7 +128,7 @@ impl DataModel {
         if !self.sounds.default_listener {
             self.make_default_listener();
         }
-        self.measure_analyzers(dt);
+        self.render_graph(dt);
     }
 
     fn run_scheduled(&self) {
@@ -208,12 +208,14 @@ impl DataModel {
     /// `SpectrumEnabled`, its spectrum (kept as it was while disabled,
     /// observed). Only clients measure: on a server both levels stay 0 and
     /// the spectrum empty (creator-docs).
-    fn measure_analyzers(&mut self, dt: f64) {
-        let analyzers: Vec<InstanceId> = {
+    fn render_graph(&mut self, dt: f64) {
+        let [analyzers, readers, writers] = {
             let w = self.runtime.world();
-            w.audio.graph.borrow_mut().of_class(&w.dom, "AudioAnalyzer")
+            let mut graph = w.audio.graph.borrow_mut();
+            ["AudioAnalyzer", "AudioStreamReader", "AudioStreamWriter"]
+                .map(|class| graph.of_class(&w.dom, class))
         };
-        if analyzers.is_empty() {
+        if analyzers.is_empty() && readers.is_empty() && writers.is_empty() {
             self.sounds.meter = None;
             return;
         }
@@ -230,15 +232,24 @@ impl DataModel {
         let mut frames = owed.floor() as usize;
         m.carry = owed - frames as f64;
         let mut block = Vec::new();
-        while frames > 0 {
-            let n = frames.min(rook_audio::graph::meter::BLOCK);
-            block.clear();
-            block.resize(n, [0.0; 2]);
-            m.runner.render(&mut block);
-            frames -= n;
-        }
         let mut w = self.runtime.world_mut();
         let w = &mut *w;
+        while frames > 0 {
+            let n = frames.min(rook_audio::graph::meter::BLOCK);
+            block.resize(n, [0.0; 2]);
+            for (&id, timeline) in hearing.writers() {
+                w.audio.streams.play(id, &mut block);
+                timeline.push(&block);
+            }
+            block.fill([0.0; 2]);
+            m.runner.render(&mut block);
+            for &id in &readers {
+                if let Some(heard) = m.runner.heard_by(id) {
+                    w.audio.streams.hear(&w.dom, id, heard);
+                }
+            }
+            frames -= n;
+        }
         for id in analyzers {
             let Some(meter) = m.runner.meter(id) else {
                 continue;

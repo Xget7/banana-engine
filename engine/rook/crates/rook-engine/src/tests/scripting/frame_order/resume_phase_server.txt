@@ -1,0 +1,14 @@
+-- studio 0.751.0.7511598, Play, signals immediate
+task.wait() HAPST
+task.wait(0.05) HAPST
+wait() APSTH
+task.delay(0) HAPST
+task.delay(0.05) HAPST
+task.defer APSTH
+task.defer in Heartbeat APSTH
+task.defer in PreSimulation THAPS
+PreAnimation:Wait() APSTH
+PreSimulation:Wait() STHAP
+PostSimulation:Wait() THAPS
+Heartbeat:Wait() HAPST
+Stepped:Wait() PSTHA

@@ -9,11 +9,16 @@
 //! translates through its replication [`Sink`]. Each end numbers the
 //! invokes it delivers and translates replies back to the caller's number.
 
+mod admission;
 mod client;
 mod server;
+mod shutdown;
+mod waiting;
 
 pub use client::ClientHost;
 pub use server::{LOOK_WAIT, STARTER_PLAYER_COPIES, ServerHost};
+pub use shutdown::CloseReason;
+pub use waiting::NetworkLimits;
 
 use rustc_hash::FxHashMap;
 
@@ -79,7 +84,10 @@ pub enum ToClient {
     },
     /// Replicated changes from the server frame that ended at server time
     /// `time`.
-    Updates { time: f64, updates: Vec<Update> },
+    Updates {
+        time: f64,
+        updates: Vec<Update>,
+    },
     /// Effect methods the server's scripts called (`ParticleEmitter:Emit`
     /// and the like), which show on every client.
     Effects(Vec<(InstanceId, EffectCall)>),
@@ -92,11 +100,15 @@ pub enum ToClient {
     /// A character's look has all been put on, with the server's instance
     /// ids: sent after the updates that carry what it wears.
     Dressed(rook_lua::Dressed),
+    MaterialSlots(Vec<rook_lua::MaterialSlotChange>),
 }
 
 /// From a client to the server, with the server's instance ids.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToServer {
+    Heard {
+        time: f64,
+    },
     Remote(RemoteMessage),
     /// The player clicked a ClickDetector: its events fire on the server
     /// too, with the server's Player (creator-docs ClickDetector).
@@ -178,6 +190,7 @@ pub struct Joined {
     /// The characters in the snapshot whose look is all on, by the
     /// server's instance ids.
     pub dressed: Vec<InstanceId>,
+    pub material_slots: Vec<rook_lua::MaterialSlotChange>,
     /// The per-connection encryption key shared with this client's
     /// session context (in-process approximation: not sent over a wire).
     pub session_key: [u8; 32],

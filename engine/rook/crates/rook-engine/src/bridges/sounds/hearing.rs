@@ -6,9 +6,9 @@
 //! each emitter is where it is now, worked out from cached settings.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
-use rook_audio::graph::{Graph, Node, NodeKind, Source, Wire};
+use rook_audio::graph::{Graph, Node, NodeKind, Source, Timeline, Wire};
 use rook_audio::spatial::{attenuation, pan};
 use rook_audio::{Group, Mix, Play};
 use rook_lua::audio_api::{self, Hearer};
@@ -85,6 +85,7 @@ pub(crate) struct Hearing {
     /// The graph's emitters, with their settings, and its listeners.
     emitters: Vec<(InstanceId, Hearer)>,
     listeners: Vec<ListenerNode>,
+    writers: FxHashMap<InstanceId, Arc<Timeline>>,
     mix: Mix<InstanceId>,
 }
 
@@ -118,6 +119,10 @@ impl Hearing {
 
     pub(crate) fn mix(&self) -> &Mix<InstanceId> {
         &self.mix
+    }
+
+    pub(super) fn writers(&self) -> &FxHashMap<InstanceId, Arc<Timeline>> {
+        &self.writers
     }
 
     /// The Sounds heard and the one-shots playing out, by id.
@@ -346,6 +351,7 @@ impl Hearing {
         self.emitters.clear();
         self.listeners.clear();
         let topology = self.mix.graph.topology + 1;
+        self.writers.retain(|id, _| ids.binary_search(id).is_ok());
         if ids.is_empty() {
             self.mix.graph = Graph {
                 topology,
@@ -402,6 +408,9 @@ impl Hearing {
                     }
                 }
                 "AudioAnalyzer" => NodeKind::Analyzer,
+                "AudioStreamWriter" => {
+                    NodeKind::Stream(self.writers.entry(id).or_default().clone())
+                }
                 _ => NodeKind::Effect(graph_effect(dom, id)),
             };
             nodes.push(Node { key: id, kind });

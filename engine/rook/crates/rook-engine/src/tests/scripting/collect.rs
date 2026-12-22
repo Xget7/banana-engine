@@ -86,3 +86,30 @@ fn kept_children_do_not_hold_what_left() {
     assert_eq!(lines(&s), ["1"]);
     assert_eq!(s.runtime.world().dom.len(), before);
 }
+
+#[test]
+fn a_functional_test_finds_test_service_after_its_reparenting_is_trimmed() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(
+        &s,
+        "ServerScriptService",
+        "Script",
+        r#"
+        local test = Instance.new("FunctionalTest")
+        test.Parent = workspace
+        task.wait(0.2)
+        test.Parent = nil
+        task.wait(0.2)
+        print("entered", pcall(function() test:Passed("removed") end))
+        local loose = Instance.new("FunctionalTest")
+        task.wait(0.2)
+        print("loose", pcall(function() loose:Passed("never in") end))
+        "#,
+    );
+    s.start();
+    s.run_for(1.0);
+    assert_eq!(
+        lines(&s),
+        ["entered true", "loose false Can't find TestService"]
+    );
+}

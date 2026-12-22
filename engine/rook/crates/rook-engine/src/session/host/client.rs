@@ -1,6 +1,7 @@
 //! A client end: its DataModel, the replication sink mapping its
 //! instances to the server's, and what it sends back.
 
+use super::waiting::{Call, Held, Unheard};
 use super::*;
 
 /// A client end: its DataModel and how its instances map to the server's.
@@ -30,6 +31,9 @@ pub struct ClientHost {
     disconnected: Option<Disconnect>,
     /// The ClientReplicator this connection created, until torn down.
     replicator: Option<InstanceId>,
+    heard: Option<f64>,
+    unheard: Unheard,
+    held: Held,
 }
 
 impl ClientHost {
@@ -45,6 +49,7 @@ impl ClientHost {
         present: &[InputEvent],
     ) -> Result<Self, EngineError> {
         let mut client = DataModel::new_client(options)?;
+        client.set_auto_trim(false);
         let mut sink = Sink::new();
         let mut replicator = None;
         let mut replicator_player = None;
@@ -115,6 +120,7 @@ impl ClientHost {
                 });
             }
         }
+        replicate_slots(&client, &sink, &joined.material_slots);
         client.start();
         Ok(Self {
             client,
@@ -128,6 +134,9 @@ impl ClientHost {
             hover_out: Vec::new(),
             disconnected: None,
             replicator,
+            heard: None,
+            unheard: Unheard::default(),
+            held: Held::default(),
         })
     }
 
@@ -175,10 +184,11 @@ impl ClientHost {
         if self.disconnected.is_some() {
             return;
         }
+        self.receive_waiting();
         self.client.step();
         self.virtual_clicks();
         self.drag_inputs();
-        self.forget_freed();
+        self.settle();
         self.hover();
     }
 
@@ -187,11 +197,22 @@ impl ClientHost {
         if self.disconnected.is_some() {
             return;
         }
+        self.receive_waiting();
         self.client.step_by(dt);
         self.virtual_clicks();
         self.drag_inputs();
-        self.forget_freed();
+        self.settle();
         self.hover();
+    }
+
+    fn settle(&mut self) {
+        {
+            let rt = self.client.runtime();
+            let w = rt.world();
+            self.sink.observe_local(&w.dom);
+        }
+        self.client.trim_journal();
+        self.forget_freed();
     }
 
     /// Fire ClickDetectors virtual input this frame touched, sending the
@@ -256,10 +277,8 @@ impl ClientHost {
         if freed.is_empty() {
             return;
         }
-        let rt = self.client.runtime();
-        let mut w = rt.world_mut();
         for id in freed {
-            self.sink.forget(&mut w.dom, id);
+            self.sink.forget(id);
         }
     }
 
@@ -324,22 +343,50 @@ impl ClientHost {
                     rt.fire_event(player, "CharacterRemoving", ud);
                     rt.drain_deferred();
                 }
-                let (local, added) = {
+                let (local, added, deaths) = {
                     let mut w = rt.world_mut();
                     let character =
                         |dom: &rook_dom::Dom| local.and_then(|p| dom.ref_property(p, "Character"));
+                    let mut deaths = Vec::new();
+                    for update in updates {
+                        if let Update::Property { id, property, .. } = update
+                            && w.dom.database().property(*property).name == "Health_XML"
+                            && let Some(h) = self.sink.client_id(*id)
+                            && w.dom.is_a(h, "Humanoid")
+                            && w.dom
+                                .number_property(h, "Health_XML")
+                                .is_some_and(|v| v > 0.0)
+                            && !deaths.contains(&h)
+                        {
+                            deaths.push(h);
+                        }
+                    }
                     self.sink.apply(updates, &mut w.dom);
+                    deaths.retain(|&h| {
+                        w.dom.get(h).is_some()
+                            && w.dom
+                                .number_property(h, "Health_XML")
+                                .is_some_and(|v| v <= 0.0)
+                            && w.dom
+                                .find_service("Workspace")
+                                .is_some_and(|ws| w.dom.is_ancestor_of(ws, h))
+                    });
                     let w = &mut *w;
                     if connected {
                         w.physics.receive_updates(&mut w.dom, time);
                     }
                     let after = character(&w.dom);
-                    (local, (after != before).then_some(after).flatten())
+                    (local, (after != before).then_some(after).flatten(), deaths)
                 };
                 if !connected {
                     return;
                 }
-                rt.dispatch_since(start);
+                self.heard = Some(time);
+                rt.dispatch_replicated(start);
+                for humanoid in deaths {
+                    rt.fire_event(humanoid, "Died", ());
+                    rt.drain_deferred();
+                }
                 // Parts the client was told it owns before they arrived
                 // are its own now.
                 self.apply_owned();
@@ -414,6 +461,8 @@ impl ClientHost {
                 self.last_poses.clear();
                 self.early_effects.clear();
                 self.calls.clear();
+                self.unheard.clear();
+                self.held = Held::default();
                 self.clear_local_player();
             }
             ToClient::Owned(owned) => {
@@ -428,6 +477,9 @@ impl ClientHost {
                         player: dressed.player.and_then(|p| self.sink.client_id(p)),
                     });
                 }
+            }
+            ToClient::MaterialSlots(changes) => {
+                replicate_slots(&self.client, &self.sink, changes);
             }
             &ToClient::ActivateTool(activation) => {
                 if let Some(tool) = self.sink.client_id(activation.tool) {
@@ -456,21 +508,69 @@ impl ClientHost {
                 match kind {
                     RemoteKind::FireClient { .. } | RemoteKind::FireAllClients => {
                         if let Some(r) = remote {
-                            rt.deliver_event(r, None, &args);
+                            self.call(r, None, args);
                         }
                     }
-                    RemoteKind::InvokeClient { call, .. } => {
-                        self.next_call += 1;
-                        self.calls.insert(self.next_call, *call);
-                        if let Some(r) = remote {
-                            self.client
-                                .runtime()
-                                .deliver_invoke(r, None, self.next_call, &args);
+                    RemoteKind::InvokeClient { call, .. } => match remote {
+                        Some(r) => {
+                            self.next_call += 1;
+                            self.calls.insert(self.next_call, *call);
+                            self.call(r, Some(self.next_call), args);
                         }
-                    }
+                        None => self.refuse(*call, admission::NOT_REPLICATED),
+                    },
                     RemoteKind::Reply { call, ok } => rt.deliver_reply(*call, *ok, &args),
                     RemoteKind::FireServer | RemoteKind::InvokeServer { .. } => {}
                 }
+            }
+        }
+    }
+
+    fn call(&mut self, remote: InstanceId, invoke: Option<u64>, args: Vec<NetValue>) {
+        let bytes = rook_lua::size_within(&args, usize::MAX).unwrap_or(0) + size_of::<Call>();
+        let call = Call {
+            from: None,
+            invoke,
+            args,
+            bytes,
+        };
+        let rt = self.client.runtime();
+        if !self.unheard.queues(rt, remote, &call) {
+            call.run(rt, remote);
+        } else if self.held.take(bytes, &self.client.network) {
+            self.unheard.push(remote, call);
+        } else {
+            if self.held.tell_once() {
+                waiting::tell_discarded(rt, remote, invoke.is_some());
+            }
+            if let Some(original) = invoke.and_then(|call| self.calls.remove(&call)) {
+                self.refuse(original, "Remote function invocation discarded");
+            }
+        }
+    }
+
+    fn refuse(&mut self, call: u64, why: &str) {
+        self.hover_out.push(ToServer::Remote(RemoteMessage {
+            remote: None,
+            kind: RemoteKind::Reply { call, ok: false },
+            args: vec![NetValue::String(why.into())],
+        }));
+    }
+
+    fn receive_waiting(&mut self) {
+        for remote in self.unheard.remotes() {
+            if !waiting::is_there(self.client.runtime(), remote) {
+                for call in self.unheard.remove(remote) {
+                    self.held.free(call.bytes);
+                    if let Some(original) = call.invoke.and_then(|call| self.calls.remove(&call)) {
+                        self.refuse(original, admission::NOT_REPLICATED);
+                    }
+                }
+                continue;
+            }
+            while let Some(call) = self.unheard.next(self.client.runtime(), remote) {
+                self.held.free(call.bytes);
+                call.run(self.client.runtime(), remote);
             }
         }
     }
@@ -566,6 +666,7 @@ impl ClientHost {
             return Vec::new();
         }
         let mut out = std::mem::take(&mut self.hover_out);
+        out.extend(self.heard.take().map(|time| ToServer::Heard { time }));
         let local = self.client.runtime().world().dom.local_player();
         let kicks = self.client.runtime().take_kick_requests();
         for request in kicks {
@@ -609,6 +710,9 @@ impl ClientHost {
             if let (Some(tool), Some(parent)) =
                 (self.sink.server_id(tool), self.sink.server_id(parent))
             {
+                if let Some(grip) = grip {
+                    self.sink.offer(grip);
+                }
                 out.push(ToServer::MoveTool { tool, parent, grip });
             }
         }
@@ -699,5 +803,15 @@ impl ClientHost {
             }
         }
         out
+    }
+}
+
+fn replicate_slots(client: &DataModel, sink: &Sink, changes: &[rook_lua::MaterialSlotChange]) {
+    for change in changes {
+        if let Some(terrain) = sink.client_id(change.terrain) {
+            let mut change = change.clone();
+            change.terrain = terrain;
+            client.runtime().material_slot_replicated(change);
+        }
     }
 }

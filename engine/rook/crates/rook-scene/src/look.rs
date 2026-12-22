@@ -11,6 +11,8 @@ pub(super) use local_mesh::LocalMeshes;
 pub(super) mod materials;
 mod meshes;
 #[cfg(test)]
+mod offline_tests;
+#[cfg(test)]
 mod tests;
 mod truss;
 mod union;

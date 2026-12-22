@@ -342,11 +342,11 @@ fn load_string_enabled_controls_server_loadstring() {
         &off,
         "ServerScriptService",
         "Run",
-        "print(type(loadstring))",
+        "print(pcall(loadstring, 'return 1'))",
     );
     off.start();
     off.run_for(0.1);
-    assert_eq!(lines(&off), ["nil"]);
+    assert_eq!(lines(&off), ["false loadstring() is not available"]);
 }
 
 #[test]
@@ -354,7 +354,8 @@ fn host_set_property_load_string_enabled_toggles_server_loadstring() {
     let mut s = Server::new(&Options::default()).unwrap();
     let sss = service(&s, "ServerScriptService");
     s.start();
-    s.run_extra_script("print(type(loadstring))").unwrap();
+    s.run_extra_script("print(pcall(loadstring, 'return 1'))")
+        .unwrap();
     s.set_property(sss, "LoadStringEnabled", Value::Bool(true));
     s.run_extra_script(
         r#"
@@ -366,14 +367,15 @@ fn host_set_property_load_string_enabled_toggles_server_loadstring() {
     )
     .unwrap();
     s.set_property(sss, "LoadStringEnabled", Value::Bool(false));
-    s.run_extra_script("print(type(loadstring))").unwrap();
+    s.run_extra_script("print(pcall(loadstring, 'return 1'))")
+        .unwrap();
     assert_eq!(
         lines(&s),
         [
-            "nil",
+            "false loadstring() is not available",
             "function function 7",
             "false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
-            "nil",
+            "false loadstring() is not available",
         ]
     );
 }
@@ -383,6 +385,256 @@ fn client_host_load_string_enabled_never_enables_loadstring() {
     let client = DataModel::new_client(&Options::default()).unwrap();
     let sss = service(&client, "ServerScriptService");
     client.set_property(sss, "LoadStringEnabled", Value::Bool(true));
-    client.run_extra_script("print(type(loadstring))").unwrap();
-    assert_eq!(lines(&client), ["nil"]);
+    client
+        .run_extra_script("print(pcall(loadstring, 'return 1'))")
+        .unwrap();
+    assert_eq!(lines(&client), ["false loadstring() is not available"]);
+}
+
+#[test]
+fn tweens_step_after_resumed_threads_and_after_a_clients_prerender() {
+    let source = r#"
+        local rs, ts = game:GetService("RunService"), game:GetService("TweenService")
+        local part = Instance.new("Part")
+        rs.Heartbeat:Wait()
+        local rows, live = {}, true
+        local function mark(name)
+            if live then
+                table.insert(rows, name .. " " .. math.round(part.Transparency * 2))
+            end
+        end
+        local tween = ts:Create(part, TweenInfo.new(2 / 60, Enum.EasingStyle.Linear), { Transparency = 1 })
+        rs.Heartbeat:Connect(function() mark("heartbeat") end)
+        task.spawn(function()
+            while live do
+                task.wait()
+                mark("resumed")
+            end
+        end)
+        if rs:IsClient() then
+            rs.PreRender:Connect(function() mark("render") end)
+        end
+        part:GetPropertyChangedSignal("Transparency"):Connect(function() mark("step") end)
+        tween.Completed:Connect(function() mark("completed") end)
+        tween:Play()
+        tween.Completed:Wait()
+        rs.Heartbeat:Wait()
+        live = false
+        print(table.concat(rows, ", "))
+    "#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Script", source);
+    add_local_script(&server, "LocalScript", source);
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(1.0);
+    assert_eq!(
+        lines(session.server()),
+        ["step 1, resumed 1, heartbeat 1, step 2, completed 2, resumed 2"]
+    );
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        ["render 0, step 1, resumed 1, heartbeat 1, render 1, step 2, completed 2, resumed 2"]
+    );
+}
+
+const TWEEN_CLOCK: &str = r#"
+    local rs, ts = game:GetService("RunService"), game:GetService("TweenService")
+    local linear, inward = Enum.EasingStyle.Linear, Enum.EasingDirection.In
+    local part = Instance.new("Part")
+    local tween, name
+    local fields = {}
+    local signals = { "PreAnimation", "PreSimulation", "PostSimulation", "Heartbeat" }
+    local initials = { PreRender = "R", PreAnimation = "A", PreSimulation = "S", PostSimulation = "T", Heartbeat = "H" }
+    if rs:IsClient() then table.insert(signals, 1, "PreRender") end
+    for _, signal in signals do
+        rs[signal]:Connect(function(dt)
+            if not tween then return end
+            table.insert(fields, string.format("%s %.7f %.5f", initials[signal], dt, part.Transparency))
+            if signal == "Heartbeat" then
+                print(name, 0, "on", tween.PlaybackState.Name, table.concat(fields, " | "))
+                fields = {}
+            end
+        end)
+    end
+    for _, case in {
+        { "plain", TweenInfo.new(0.5, linear, inward) },
+        { "delay", TweenInfo.new(0.3, linear, inward, 0, false, 0.2) },
+        { "repeat", TweenInfo.new(0.2, linear, inward, 3) },
+        { "reverse", TweenInfo.new(0.2, linear, inward, 0, true) },
+        { "repeat-reverse", TweenInfo.new(0.15, linear, inward, 1, true) },
+        { "repeat-delay", TweenInfo.new(0.15, linear, inward, 2, false, 0.1) },
+        { "repeat-reverse-delay", TweenInfo.new(0.15, linear, inward, 1, true, 0.1) },
+    } do
+        repeat until rs.Heartbeat:Wait() == 0.25
+        tween = nil
+        rs.Heartbeat:Wait()
+        name = case[1]
+        part.Transparency, fields = 0, {}
+        tween = ts:Create(part, case[2], { Transparency = 1 })
+        tween.Completed:Connect(function(state)
+            table.insert(fields, "Completed " .. state.Name)
+        end)
+        tween:Play()
+    end
+"#;
+
+const TWEEN_CASES: [&str; 7] = [
+    "plain",
+    "delay",
+    "repeat",
+    "reverse",
+    "repeat-reverse",
+    "repeat-delay",
+    "repeat-reverse-delay",
+];
+
+struct TweenFrame {
+    row: String,
+    state: String,
+    play: bool,
+    order: String,
+    dt: Vec<(char, f64)>,
+    values: Vec<f64>,
+}
+
+fn tween_frames(rows: &[String], case: &str) -> Vec<TweenFrame> {
+    let of_case = rows.iter().filter(|row| {
+        let mut words = row.split(' ');
+        words.next() == Some(case) && words.next() != Some("end")
+    });
+    let mut frames: Vec<TweenFrame> = of_case
+        .map(|row| {
+            let mut words = row.splitn(5, ' ').skip(3);
+            let state = words.next().unwrap().to_owned();
+            let (mut order, mut dt, mut values) = (String::new(), Vec::new(), Vec::new());
+            let mut play = false;
+            for field in words.next().unwrap().split(" | ") {
+                let parts: Vec<&str> = field.split(' ').collect();
+                let kind = parts[0].chars().next().unwrap();
+                match parts[..] {
+                    ["Play", _] => play = true,
+                    ["Completed", _] => order.push('c'),
+                    [_, step, value] => {
+                        order.push(kind);
+                        dt.push((kind, step.parse().unwrap()));
+                        values.push(value.parse().unwrap());
+                    }
+                    _ => panic!("unexpected field {field:?}"),
+                }
+            }
+            TweenFrame {
+                row: row.clone(),
+                state,
+                play,
+                order,
+                dt,
+                values,
+            }
+        })
+        .collect();
+    if let Some(start) = frames.iter().position(|frame| frame.play) {
+        frames.drain(..start);
+    }
+    frames
+}
+
+fn studio_steps(frames: &[TweenFrame], clock: char) -> Vec<f64> {
+    let step = |frame: &TweenFrame| frame.dt.iter().find(|(kind, _)| *kind == clock).unwrap().1;
+    frames.iter().map(step).collect()
+}
+
+fn assert_tween_clock(studio: &[String], rook: &[String]) {
+    let mut wrong = Vec::new();
+    for case in TWEEN_CASES {
+        let expected = tween_frames(studio, case);
+        let actual = tween_frames(rook, case);
+        assert!(actual.len() >= expected.len() - 1, "{case} rows missing");
+        for (expected, actual) in expected[1..].iter().zip(&actual) {
+            let agrees = expected.state == actual.state
+                && expected.order == actual.order
+                && (expected.values.iter().zip(&actual.values)).all(|(a, b)| (a - b).abs() < 3e-5);
+            if !agrees {
+                wrong.push(format!("studio {}\nrook   {}", expected.row, actual.row));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} rows differ\n{}",
+        wrong.len(),
+        wrong[..wrong.len().min(6)].join("\n")
+    );
+}
+
+fn studio_tween_clock(trace: &str) -> Vec<String> {
+    trace.lines().skip(2).map(str::to_owned).collect()
+}
+
+fn whole_frames(rows: Vec<String>) -> Vec<String> {
+    rows.into_iter().filter(|row| row.contains("A ")).collect()
+}
+
+#[test]
+fn server_tweens_follow_studios_heartbeat_steps() {
+    let studio = studio_tween_clock(include_str!("scripts/tween_clock_server.txt"));
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Script", TWEEN_CLOCK);
+    server.start();
+    for case in TWEEN_CASES {
+        server.step();
+        server.step_by(0.25);
+        for dt in studio_steps(&tween_frames(&studio, case), 'H') {
+            server.step_by(dt);
+        }
+    }
+    assert_tween_clock(&studio, &whole_frames(lines(&server)));
+}
+
+#[test]
+fn client_tweens_follow_studios_render_steps() {
+    let studio = studio_tween_clock(include_str!("scripts/tween_clock_client.txt"));
+    let server = Server::new(&Options::default()).unwrap();
+    add_local_script(&server, "LocalScript", TWEEN_CLOCK);
+    let mut session = Session::new(server, Options::default());
+    session.server_mut().start();
+    let index = session.join("Player1", 1).unwrap();
+    for _ in 0..5 {
+        session.step();
+    }
+    for case in TWEEN_CASES {
+        session.step_clients_by(0.25);
+        for dt in studio_steps(&tween_frames(&studio, case)[1..], 'R') {
+            session.step_clients_by(dt);
+        }
+        session.step_clients_by(1.0 / 60.0);
+    }
+    let rook = lines(session.client(index).unwrap());
+    assert_tween_clock(&studio, &whole_frames(rook));
+}
+
+#[test]
+fn simulation_signals_give_a_single_precision_step() {
+    let source = r#"
+        local RunService = game:GetService("RunService")
+        for _, name in { "PreAnimation", "PreSimulation", "PostSimulation", "Heartbeat" } do
+            RunService[name]:Once(function(dt)
+                print(name, dt)
+            end)
+        end
+    "#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Steps", source);
+    server.start();
+    server.run_for(0.1);
+    assert_eq!(
+        lines(&server),
+        [
+            "PreAnimation 0.01666666753590107",
+            "PreSimulation 0.01666666753590107",
+            "PostSimulation 0.01666666753590107",
+            "Heartbeat 0.016666666666666666",
+        ]
+    );
 }

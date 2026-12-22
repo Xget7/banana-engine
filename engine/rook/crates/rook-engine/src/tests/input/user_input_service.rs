@@ -4,7 +4,7 @@ use crate::tests::*;
 /// are persistent zero vectors (Accelerometer for acceleration and gravity,
 /// Gyro for rotation), rotation's CFrame and every UserCFrame are the
 /// identity, RecenterUserHeadCFrame does nothing, and bad UserCFrame
-/// arguments are rejected. The same queries answer on the server.
+/// arguments are rejected. The server refuses the sensor queries.
 #[test]
 fn user_input_service_device_queries_without_hardware() {
     let mut server = Server::new(&Options::default()).unwrap();
@@ -15,10 +15,9 @@ fn user_input_service_device_queries_without_hardware() {
         r#"
         local uis = game:GetService("UserInputService")
         print("server", uis.AccelerometerEnabled, uis.GyroscopeEnabled, uis.VREnabled)
-        local a = uis:GetDeviceAcceleration()
-        print("server sensor", a.ClassName, a.UserInputType.Name, a.KeyCode.Name, a.Position)
-        local d, cf = uis:GetDeviceRotation()
-        print("server rot", d.UserInputType.Name, cf == CFrame.new())
+        for _, name in { "GetDeviceAcceleration", "GetDeviceGravity", "GetDeviceRotation" } do
+            print("server sensor", pcall(function() return uis[name](uis) end))
+        end
         print("server cf", uis:GetUserCFrame(Enum.UserCFrame.Head) == CFrame.new())
         "#,
     );
@@ -64,8 +63,9 @@ fn user_input_service_device_queries_without_hardware() {
         lines(session.server()),
         [
             "server false false false",
-            "server sensor InputObject Accelerometer None 0, 0, 0",
-            "server rot Gyro true",
+            "server sensor false GetDeviceAcceleration data can only be used from local scripts",
+            "server sensor false GetDeviceGravity data can only be used from local scripts",
+            "server sensor false GetDeviceRotation data can only be used from local scripts",
             "server cf true",
         ]
     );

@@ -1,6 +1,8 @@
 //! The server end: the server DataModel, a link per joined client, and
 //! what each client is sent and delivers.
 
+use super::admission::Admitted;
+use super::waiting::{Call, Held, Kind, Lanes, Unheard};
 use super::*;
 
 #[derive(Debug)]
@@ -16,6 +18,23 @@ pub(super) struct Link {
     pub(super) owned: rook_lua::OwnedHere,
     /// A leaving client still gets the frame that removes its player.
     pub(super) final_updates: bool,
+    heard: f64,
+    moved: FxHashMap<InstanceId, f64>,
+    lanes: Lanes,
+    held: Held,
+}
+
+const UNSENT: f64 = f64::INFINITY;
+const LEFT_FOR: f64 = 10.0;
+
+fn cframe_property() -> rook_reflection::PropertyId {
+    static CFRAME: std::sync::LazyLock<rook_reflection::PropertyId> =
+        std::sync::LazyLock::new(|| {
+            let db = rook_reflection::database();
+            let part = db.class_by_name("BasePart").expect("BasePart class").id;
+            db.find_property(part, "CFrame").expect("CFrame").id
+        });
+    *CFRAME
 }
 
 /// The server end: its DataModel and what each client should see.
@@ -42,9 +61,13 @@ pub struct ServerHost {
     /// [`ServerHost::updates`]: the clients hear of them next.
     dressed: Vec<rook_lua::Dressed>,
     /// Stepped only when told ([`ServerHost::set_lockstep`]).
-    lockstep: bool,
+    pub(super) lockstep: bool,
     /// Session key counter: each joined client gets a fresh connection key.
     next_session: u64,
+    noted: u64,
+    left: FxHashMap<InstanceId, (rook_net::Audience, f64)>,
+    unheard: Unheard,
+    pub(super) shutdown: Option<shutdown::Shutdown>,
 }
 
 /// Seconds of server time a first spawn waits on its player's avatar
@@ -59,6 +82,7 @@ impl ServerHost {
         // Each client's source reads the frame's changes before they go.
         server.set_auto_trim(false);
         server.set_wait_for_looks(true);
+        let noted = server.runtime().world().dom.journal().end();
         Self {
             server,
             clients: Vec::new(),
@@ -71,6 +95,10 @@ impl ServerHost {
             dressed: Vec::new(),
             lockstep: true,
             next_session: 0,
+            noted,
+            left: FxHashMap::default(),
+            unheard: Unheard::default(),
+            shutdown: None,
         }
     }
 
@@ -137,9 +165,14 @@ impl ServerHost {
         self.clients[index].final_updates = true;
         self.clients[index].owned = rook_lua::OwnedHere::default();
         self.calls.retain(|_, (client, _)| *client != index);
+        self.unheard.forget_client(index);
+        self.clients[index].lanes = Lanes::default();
+        self.clients[index].held = Held::default();
+        self.clients[index].moved.clear();
         self.spawning.retain(|(p, _)| *p != player);
         self.dead.retain(|_, (p, _)| *p != player);
         let character = self.server.runtime().remove_player(player, reason.value());
+        self.server.runtime().leave_text_channels(player);
         {
             let mut w = self.server.runtime().world_mut();
             w.session_keys.remove(&player);
@@ -217,6 +250,12 @@ impl ServerHost {
     /// character spawns at the start of the next step, once the client
     /// runs, so it arrives like any later change.
     pub fn join(&mut self, name: &str, user_id: i64) -> Result<(usize, Joined), EngineError> {
+        if self.is_closing() {
+            return Err(EngineError::Closing);
+        }
+        let mut sent = std::mem::take(&mut self.pending);
+        self.route_outbox(&self.active(), &mut sent);
+        self.pending = sent;
         self.next_session = self.next_session.wrapping_add(1);
         let session_key = rook_lua::new_session_key(self.next_session);
         let join_data = self
@@ -287,18 +326,25 @@ impl ServerHost {
         if auto_loads {
             self.spawning.push((player, self.server.now()));
         }
+        let mut lanes = Lanes::default();
+        lanes.refill(self.server.now(), &self.server.network);
         let mut source = Source::new(Some(player));
         let (snapshot, signal_behavior) = {
             let w = self.server.runtime().world();
             (source.snapshot(&w.dom), w.signal_behavior)
         };
         let dressed = self.server.runtime().dressed();
+        let material_slots = self.server.runtime().material_slots();
         self.clients.push(Link {
             source,
             player: Some(player),
             replicator: Some(replicator),
             owned: rook_lua::OwnedHere::default(),
             final_updates: false,
+            heard: f64::NEG_INFINITY,
+            moved: FxHashMap::default(),
+            lanes,
+            held: Held::default(),
         });
         Ok((
             self.clients.len() - 1,
@@ -307,6 +353,7 @@ impl ServerHost {
                 player,
                 signal_behavior,
                 dressed,
+                material_slots,
                 session_key,
             },
         ))
@@ -316,10 +363,11 @@ impl ServerHost {
     /// whose `Players.RespawnTime` passed spawn first, and characters that
     /// died during it are noticed after.
     pub fn step(&mut self) {
+        self.receive_waiting();
         self.drain_kick_requests();
         let now = self.server.now();
         let mut due = Vec::new();
-        if self.lockstep && self.waiting_on_avatars() {
+        if self.lockstep && (self.is_closing() || self.waiting_on_avatars()) {
             self.server.wait_for_web();
         }
         let pending = self.server.runtime().world().avatars_pending.clone();
@@ -394,11 +442,6 @@ impl ServerHost {
             .any(|(p, _)| w.avatars_pending.contains(p))
     }
 
-    /// Fire `Died` for players' Humanoids whose health reached 0, and set
-    /// their respawn (creator-docs Players.RespawnTime; measured in Studio
-    /// 0.744: the new character came 5.3 s after Died with the default 5).
-    /// Approximation: the body stays whole until health and death (M9
-    /// step 4) break its joints.
     pub(super) fn notice_deaths(&mut self) {
         let now = self.server.now();
         let died: Vec<(InstanceId, InstanceId, Option<f64>)> = {
@@ -416,46 +459,105 @@ impl ServerHost {
                     let player = c.player?;
                     let character = dom.ref_property(player, "Character")?;
                     let humanoid = dom.find_first_child_of_class(character, "Humanoid")?;
-                    let health = dom.number_property(humanoid, "Health_XML")?;
-                    (health <= 0.0 && !self.dead.contains_key(&humanoid))
+                    (self.server.runtime().died(humanoid) && !self.dead.contains_key(&humanoid))
                         .then(|| (humanoid, player, auto_loads.then_some(now + respawn_time)))
                 })
                 .collect()
         };
         for (humanoid, player, respawn) in died {
             self.dead.insert(humanoid, (player, respawn));
-            self.server.runtime().fire_event(humanoid, "Died", ());
-            self.server.runtime().drain_deferred();
         }
     }
 
     /// The replicated changes since the last call, for each client in turn.
     /// Afterwards the server's journal is trimmed.
     pub fn updates(&mut self) -> Vec<ToClient> {
+        self.server.read_journal();
+        self.note_changes();
         let updates = {
             let w = self.server.runtime().world();
             let time = w.scheduler.now();
             self.clients
                 .iter_mut()
                 .map(|c| {
-                    let send = c.player.is_some() || c.final_updates;
-                    c.final_updates = false;
-                    ToClient::Updates {
-                        time,
-                        updates: if send {
-                            c.source.updates(&w.dom)
-                        } else {
-                            Vec::new()
-                        },
+                    stamp(&mut c.moved, time);
+                    let last = std::mem::take(&mut c.final_updates);
+                    let updates = if c.player.is_some() || last {
+                        c.source.updates(&w.dom)
+                    } else {
+                        Vec::new()
+                    };
+                    if last {
+                        c.source = Source::new(None);
                     }
+                    ToClient::Updates { time, updates }
                 })
                 .collect()
         };
+        self.settle_left();
         self.server.trim_journal();
         // What the looks put on wear is in these updates, so the clients
         // can hear of them from now.
         self.dressed.extend(self.server.runtime().take_dressed());
         updates
+    }
+
+    fn note_changes(&mut self) {
+        let w = self.server.runtime().world();
+        let journal = w.dom.journal();
+        let has_clients = self.clients.iter().any(|c| c.player.is_some());
+        let mut moved = Vec::new();
+        for change in journal.since(self.noted) {
+            match change {
+                rook_dom::Change::Property { id, property } if *property == cframe_property() => {
+                    moved.push(*id);
+                }
+                rook_dom::Change::Reparented {
+                    old_ancestors,
+                    subtree,
+                    ..
+                } => {
+                    let to = rook_net::audience(&w.dom, old_ancestors);
+                    if to != rook_net::Audience::Nobody && has_clients {
+                        self.left
+                            .extend(subtree.iter().map(|id| (*id, (to, UNSENT))));
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.noted = journal.end();
+        if moved.is_empty() {
+            return;
+        }
+        for link in &mut self.clients {
+            let Some(player) = link.player else {
+                continue;
+            };
+            let root = (link.owned.character)
+                .then(|| rook_lua::character_root(&w.dom, player))
+                .flatten();
+            let owned = &link.owned.parts;
+            link.moved.extend(
+                moved
+                    .iter()
+                    .filter(|id| Some(**id) == root || owned.binary_search(id).is_ok())
+                    .map(|id| (*id, UNSENT)),
+            );
+        }
+    }
+
+    fn settle_left(&mut self) {
+        let time = self.server.now();
+        for (_, sent) in self.left.values_mut().filter(|(_, sent)| *sent == UNSENT) {
+            *sent = time;
+        }
+        let heard = (self.clients.iter())
+            .filter(|c| c.player.is_some())
+            .map(|c| c.heard)
+            .fold(f64::INFINITY, f64::min);
+        let since = heard.max(time - LEFT_FOR);
+        self.left.retain(|_, (_, sent)| *sent > since);
     }
 
     /// Remote calls the server's scripts made since the last call, by the
@@ -464,13 +566,7 @@ impl ServerHost {
     pub fn outgoing(&mut self) -> Vec<(usize, ToClient)> {
         self.drain_kick_requests();
         let mut out = std::mem::take(&mut self.pending);
-        let active: Vec<usize> = self
-            .clients
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.player.is_some())
-            .map(|(i, _)| i)
-            .collect();
+        let active = self.active();
         // Each connected client hears what it owns when that changes.
         for &i in &active {
             let Some(player) = self.clients[i].player else {
@@ -506,6 +602,10 @@ impl ServerHost {
         for dressed in std::mem::take(&mut self.dressed) {
             out.extend(active.iter().map(|&i| (i, ToClient::Dressed(dressed))));
         }
+        let slots = self.server.runtime().take_material_slot_changes();
+        if !slots.is_empty() {
+            out.extend((active.iter()).map(|&i| (i, ToClient::MaterialSlots(slots.clone()))));
+        }
         // A server script's activation reaches the client whose character
         // holds the Tool.
         for activation in self.server.runtime().take_tool_activations() {
@@ -521,20 +621,34 @@ impl ServerHost {
                 out.push((i, ToClient::ActivateTool(activation)));
             }
         }
+        self.route_outbox(&active, &mut out);
+        out
+    }
+
+    fn active(&self) -> Vec<usize> {
+        self.clients
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.player.is_some())
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    fn route_outbox(&mut self, active: &[usize], out: &mut Vec<(usize, ToClient)>) {
         let mut sends: Vec<(usize, RemoteKind)> = Vec::new();
         for msg in self.server.runtime().take_outbox() {
             let RemoteMessage { remote, kind, args } = msg;
             let mut send = |index: usize, kind: RemoteKind| sends.push((index, kind));
             match kind {
                 RemoteKind::FireClient { player } => {
-                    for &i in &active {
+                    for &i in active {
                         if self.clients[i].player == Some(player) {
                             send(i, RemoteKind::FireClient { player });
                         }
                     }
                 }
                 RemoteKind::FireAllClients => {
-                    for &i in &active {
+                    for &i in active {
                         send(i, RemoteKind::FireAllClients);
                     }
                 }
@@ -580,7 +694,6 @@ impl ServerHost {
                 out.push((index, ToClient::Remote(message)));
             }
         }
-        out
     }
 
     /// Take client `index`'s simulation of its character: the assembly of
@@ -598,6 +711,10 @@ impl ServerHost {
         [linear, angular]: [glam::Vec3; 2],
     ) {
         profiling::scope!("Server::apply_pose");
+        self.note_changes();
+        if self.clients[index].moved.contains_key(&part) {
+            return;
+        }
         let mut w = self.server.runtime().world_mut();
         // Found once for all of it: a vehicle's is hundreds of parts, and
         // its client sends a pose every frame.
@@ -621,14 +738,170 @@ impl ServerHost {
                 source.echo(*id, *property, value);
             }
         }
+        self.noted = w.dom.journal().end();
     }
 
-    pub fn deliver(&mut self, index: usize, msg: ToServer) {
+    pub fn deliver(&mut self, index: usize, mut message: ToServer) {
+        if self.player(index).is_none() {
+            return;
+        }
+        self.note_changes();
+        let Some(Admitted { kind, bytes }) = self.admit(index, &mut message, true) else {
+            return;
+        };
+        let lanes = &mut self.clients[index].lanes;
+        match kind {
+            Some(kind) if !lanes.admits_now(kind) => self.put_off(index, kind, message, bytes),
+            _ => self.receive(index, message, bytes),
+        }
+    }
+
+    fn admit(&mut self, index: usize, message: &mut ToServer, arriving: bool) -> Option<Admitted> {
+        let player = self.player(index)?;
+        let admitted = {
+            let w = self.server.runtime().world();
+            let source = &self.clients[index].source;
+            let sees = |id: InstanceId| {
+                w.dom.contains(id)
+                    && (!arriving
+                        || source.visible(&w.dom, id)
+                        || (self.left.get(&id)).is_some_and(|(to, _)| to.includes(player)))
+            };
+            admission::admit(&w.dom, &self.server.network, &sees, message)
+        };
+        match admitted {
+            Ok(admitted) => Some(admitted),
+            Err(why) => {
+                if let ToServer::Remote(RemoteMessage { kind, .. }) = message {
+                    match *kind {
+                        RemoteKind::InvokeServer { call } => self.refuse(index, call, why),
+                        RemoteKind::Reply { call, .. } => {
+                            self.answer(index, call, false, &[NetValue::String(why.into())]);
+                        }
+                        _ => {}
+                    }
+                }
+                None
+            }
+        }
+    }
+
+    fn refuse(&mut self, index: usize, call: u64, why: &str) {
+        let reply = RemoteMessage {
+            remote: None,
+            kind: RemoteKind::Reply { call, ok: false },
+            args: vec![NetValue::String(why.into())],
+        };
+        self.pending.push((index, ToClient::Remote(reply)));
+    }
+
+    fn answer(&mut self, index: usize, call: u64, ok: bool, args: &[NetValue]) {
+        if self.pending_invokes.get(&call) == Some(&index) {
+            self.pending_invokes.remove(&call);
+            self.server.runtime().deliver_reply(call, ok, args);
+        }
+    }
+
+    fn put_off(&mut self, index: usize, kind: Kind, message: ToServer, bytes: usize) {
+        if kind == Kind::Unreliable {
+            return;
+        }
+        let link = &mut self.clients[index];
+        if link.held.take(bytes, &self.server.network) {
+            link.lanes.wait(kind, message, bytes);
+            return;
+        }
+        if let ToServer::Remote(RemoteMessage {
+            remote: Some(remote),
+            kind,
+            ..
+        }) = message
+        {
+            let invoke = match kind {
+                RemoteKind::InvokeServer { call } => Some(call),
+                _ => None,
+            };
+            self.discard(index, remote, invoke);
+        }
+    }
+
+    fn discard(&mut self, index: usize, remote: InstanceId, invoke: Option<u64>) {
+        if self.clients[index].held.tell_once() {
+            waiting::tell_discarded(self.server.runtime(), remote, invoke.is_some());
+        }
+        if let Some(call) = invoke {
+            self.refuse(index, call, "Remote function invocation discarded");
+        }
+    }
+
+    fn receive_waiting(&mut self) {
+        let now = self.server.now();
+        for index in 0..self.clients.len() {
+            let link = &mut self.clients[index];
+            link.lanes.refill(now, &self.server.network);
+            while let Some((mut message, bytes)) = self.clients[index].lanes.next() {
+                self.clients[index].held.free(bytes);
+                if self.admit(index, &mut message, false).is_some() {
+                    self.receive(index, message, bytes);
+                }
+            }
+        }
+        for remote in self.unheard.remotes() {
+            if !waiting::is_there(self.server.runtime(), remote) {
+                for call in self.unheard.remove(remote) {
+                    self.release(&call);
+                    self.refuse_call(&call, admission::NOT_REPLICATED);
+                }
+                continue;
+            }
+            while let Some(call) = self.unheard.next(self.server.runtime(), remote) {
+                self.release(&call);
+                call.run(self.server.runtime(), remote);
+            }
+        }
+    }
+
+    fn release(&mut self, call: &Call) {
+        if let Some((index, _)) = call.from {
+            self.clients[index].held.free(call.bytes);
+        }
+    }
+
+    fn refuse_call(&mut self, call: &Call, why: &str) {
+        if let Some((index, original)) = call.invoke.and_then(|call| self.calls.remove(&call)) {
+            self.refuse(index, original, why);
+        }
+    }
+
+    fn call(&mut self, index: usize, remote: InstanceId, call: Call) {
+        let rt = self.server.runtime();
+        if !waiting::is_there(rt, remote) {
+            self.refuse_call(&call, admission::NOT_REPLICATED);
+        } else if !self.unheard.queues(rt, remote, &call) {
+            call.run(rt, remote);
+        } else if (self.clients[index].held).take(call.bytes, &self.server.network) {
+            self.unheard.push(remote, call);
+        } else {
+            let invoke = (call.invoke)
+                .and_then(|call| self.calls.remove(&call))
+                .map(|(_, original)| original);
+            self.discard(index, remote, invoke);
+        }
+    }
+
+    fn receive(&mut self, index: usize, msg: ToServer, bytes: usize) {
         let Some(player) = self.player(index) else {
             return;
         };
         let rt = self.server.runtime();
         match msg {
+            ToServer::Heard { time } => {
+                let now = self.server.now();
+                let link = &mut self.clients[index];
+                link.heard = link.heard.max(time.min(now));
+                link.moved.retain(|_, sent| *sent > link.heard);
+                rt.player_loaded(player);
+            }
             ToServer::Click { detector, event } => {
                 if let Ok(ud) = rt.push_instance(player) {
                     rt.fire_event(detector, event, ud);
@@ -684,33 +957,37 @@ impl ServerHost {
             ToServer::DragEnd { detector } => {
                 rt.world_drag_end(player, detector);
             }
-            ToServer::Remote(RemoteMessage { remote, kind, args }) => match kind {
-                RemoteKind::FireServer => {
-                    if let Some(r) = remote {
-                        rt.deliver_event(r, Some(player), &args);
+            ToServer::Remote(RemoteMessage { remote, kind, args }) => {
+                let invoke = match kind {
+                    RemoteKind::FireServer => None,
+                    RemoteKind::InvokeServer { call } => {
+                        self.next_call += 1;
+                        self.calls.insert(self.next_call, (index, call));
+                        Some(self.next_call)
                     }
+                    RemoteKind::Reply { call, ok } => return self.answer(index, call, ok, &args),
+                    RemoteKind::FireClient { .. }
+                    | RemoteKind::FireAllClients
+                    | RemoteKind::InvokeClient { .. } => return,
+                };
+                if let Some(remote) = remote {
+                    let from = Some((index, player));
+                    let call = Call {
+                        from,
+                        invoke,
+                        args,
+                        bytes,
+                    };
+                    self.call(index, remote, call);
                 }
-                RemoteKind::InvokeServer { call } => {
-                    self.next_call += 1;
-                    self.calls.insert(self.next_call, (index, call));
-                    if let Some(r) = remote {
-                        self.server.runtime().deliver_invoke(
-                            r,
-                            Some(player),
-                            self.next_call,
-                            &args,
-                        );
-                    }
-                }
-                RemoteKind::Reply { call, ok } => {
-                    self.pending_invokes.remove(&call);
-                    rt.deliver_reply(call, ok, &args);
-                }
-                RemoteKind::FireClient { .. }
-                | RemoteKind::FireAllClients
-                | RemoteKind::InvokeClient { .. } => {}
-            },
+            }
         }
+    }
+}
+
+fn stamp(changes: &mut FxHashMap<InstanceId, f64>, time: f64) {
+    for sent in changes.values_mut().filter(|sent| **sent == UNSENT) {
+        *sent = time;
     }
 }
 

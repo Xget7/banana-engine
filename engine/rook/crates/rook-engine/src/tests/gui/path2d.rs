@@ -120,21 +120,86 @@ fn path2d_queries_reflow_and_keep_focus_on_two_viewports() {
     assert_eq!(
         small_lines,
         [
-            "initial 80 20,67.75 0 67.75 80 67.75 80 0 true true true true true",
+            "initial 80 20,67.75 80 261.25 160 261.25 80 0 true true true true true",
             "events 2",
-            "resized 160 40,135.5 0 135.5 160 135.5 160 0 true true true true true",
-            "hidden 160 40,135.5 0 135.5 160 135.5 160 0 true true false true true",
+            "resized 160 40,135.5 80 329 240 329 160 0 true true true true true",
+            "hidden 160 40,135.5 80 329 240 329 160 0 true true false true true",
             "hidden path false false 160 true true 2",
         ]
     );
     assert_eq!(
         large_lines,
         [
-            "initial 480 120,127.75 0 127.75 480 127.75 480 0 true true true true true",
+            "initial 480 120,127.75 480 441.25 960 441.25 480 0 true true true true true",
             "events 2",
-            "resized 960 240,255.5 0 255.5 960 255.5 960 0 true true true true true",
-            "hidden 960 240,255.5 0 255.5 960 255.5 960 0 true true false true true",
+            "resized 960 240,255.5 480 569 1440 569 960 0 true true true true true",
+            "hidden 960 240,255.5 480 569 1440 569 960 0 true true false true true",
             "hidden path false false 960 true true 2",
+        ]
+    );
+}
+
+#[test]
+fn path2d_samples_and_bounds_match_studio() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    let gui = service(&server, "StarterGui");
+    let screen = add_under(&server, gui, "ScreenGui", "Hud", "");
+    add_under(
+        &server,
+        screen,
+        "LocalScript",
+        "Curve",
+        r#"
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.fromOffset(400, 200)
+        frame.Parent = script.Parent
+        local path = Instance.new("Path2D")
+        path.Parent = frame
+        path:SetControlPoints({
+            Path2DControlPoint.new(UDim2.new(0.1, 10, 0.2, -10), UDim2.new(), UDim2.new(0.05, 0, 0, 0)),
+            Path2DControlPoint.new(UDim2.new(0.8, 60, 0.9, 40), UDim2.new(0.05, 0, 0, 0), UDim2.new()),
+        })
+        local function n(v)
+            return string.format("%g", math.round(v * 1000) / 1000 + 0)
+        end
+        local function xy(v)
+            return n(v.X) .. "," .. n(v.Y)
+        end
+        local function scale(u)
+            return n(u.X.Scale) .. "," .. n(u.Y.Scale)
+        end
+        local rect = path:GetBoundingRect()
+        print("rect", xy(rect.Min), xy(rect.Max))
+        print("length", n(path:GetLength()))
+        local captured = {
+            [0] = Vector2.new(60, 0),
+            [0.25] = Vector2.new(442.839, 241.466),
+            [0.5] = Vector2.new(496.633, 284.515),
+            [0.75] = Vector2.new(428.405, 257.407),
+            [1] = Vector2.new(-50.036, 5.407),
+        }
+        for _, t in { 0, 0.25, 0.5, 0.75, 1 } do
+            print(t, scale(path:GetPositionOnCurve(t)), xy(path:GetTangentOnCurve(t)),
+                scale(path:GetPositionOnCurveArcLength(t)),
+                (path:GetTangentOnCurveArcLength(t) - captured[t]).Magnitude < 0.005)
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Curve", 1).unwrap();
+    session.run_for(0.2);
+    assert_eq!(
+        lines(session.client(index).unwrap()),
+        [
+            "rect 49,87 381.873,279",
+            "length 383.3",
+            "0 0.125,0.15 60,0 0.125,0.15 true",
+            "0.25 0.282,0.298 401.25,213.75 0.34,0.361 true",
+            "0.5 0.575,0.625 495,285 0.549,0.596 true",
+            "0.75 0.849,0.952 341.25,213.75 0.758,0.84 true",
+            "1 0.95,1.1 -60,0 0.951,1.1 true",
         ]
     );
 }

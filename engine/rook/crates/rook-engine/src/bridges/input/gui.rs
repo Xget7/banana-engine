@@ -49,7 +49,12 @@ impl DataModel {
     /// inactive Frame or TextLabel over a SurfaceGui button lets it take
     /// the click, an `Active` object or a button doesn't.
     fn gui_hits(&self) -> Vec<InstanceId> {
-        let (x, y) = gui_point(self.runtime.world().input.mouse);
+        let mouse = self.runtime.world().input.mouse;
+        self.gui_hits_at(mouse)
+    }
+
+    pub(super) fn gui_hits_at(&self, at: (f32, f32)) -> Vec<InstanceId> {
+        let (x, y) = gui_point(at);
         let mut hits = {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
@@ -57,7 +62,7 @@ impl DataModel {
         };
         self.retain_interactable(&mut hits);
         if !self.any_active(&hits) {
-            let mut world = self.world_gui_hits();
+            let mut world = self.world_gui_hits(at);
             self.retain_interactable(&mut world);
             hits.extend(world);
         }
@@ -70,8 +75,8 @@ impl DataModel {
         hits.retain(|&id| w.dom.bool_property(id, "Interactable") != Some(false));
     }
 
-    fn world_gui_hits(&self) -> Vec<InstanceId> {
-        let Some((origin, dir, camera)) = self.mouse_ray() else {
+    fn world_gui_hits(&self, at: (f32, f32)) -> Vec<InstanceId> {
+        let Some((origin, dir, camera)) = self.window_ray(at) else {
             return Vec::new();
         };
         let height = self.input.viewport.1 as f32;
@@ -107,7 +112,7 @@ impl DataModel {
 
     /// Whether GUI processes the mouse over `hits`: measured, when an
     /// `Active` object or a button (`Active` or not) is among them.
-    fn any_active(&self, hits: &[InstanceId]) -> bool {
+    pub(super) fn any_active(&self, hits: &[InstanceId]) -> bool {
         let w = self.runtime.world();
         hits.iter().any(|&id| {
             w.dom.bool_property(id, "Active") == Some(true) || w.dom.is_a(id, "GuiButton")
@@ -126,7 +131,12 @@ impl DataModel {
         (x as i32, y as i32)
     }
 
-    fn fire_object_input(&self, id: InstanceId, event: &'static str, obj: Option<InstanceId>) {
+    pub(super) fn fire_object_input(
+        &self,
+        id: InstanceId,
+        event: &'static str,
+        obj: Option<InstanceId>,
+    ) {
         if let Some(obj) = obj
             && let Ok(obj) = self.runtime.push_instance(obj)
         {
@@ -223,7 +233,7 @@ impl DataModel {
     }
 
     /// The first button or TextBox among `hits`, which takes a press.
-    fn press_target(&self, hits: &[InstanceId]) -> Option<InstanceId> {
+    pub(super) fn press_target(&self, hits: &[InstanceId]) -> Option<InstanceId> {
         let w = self.runtime.world();
         (hits.iter().copied()).find(|&id| w.dom.is_a(id, "GuiButton") || w.dom.is_a(id, "TextBox"))
     }
@@ -243,12 +253,8 @@ impl DataModel {
         let is_box = target.is_some_and(|t| self.runtime.world().dom.is_a(t, "TextBox"));
         // Measured: clicking elsewhere takes a TextBox's focus, passing
         // the click's InputObject.
-        if button == 1
-            && let Some(focused) = self.focused_text_box()
-            && target != Some(focused)
-        {
-            self.runtime.release_text_box(false, obj);
-            self.runtime.drain_deferred();
+        if button == 1 {
+            self.leave_text_box(target, obj);
         }
         let (x, y) = gui_point(self.runtime.world().input.mouse);
         let drag_started = if button == 1 {
@@ -313,14 +319,8 @@ impl DataModel {
                 self.fire(t, click, ());
             }
             self.fire(t, up, at);
-            if clicked
-                && button == 1
-                && let Some(obj) = obj
-            {
-                let count = self.click_count(t);
-                if let Ok(obj) = self.runtime.push_instance(obj) {
-                    self.fire(t, "Activated", (obj, count));
-                }
+            if clicked && button == 1 {
+                self.activate_button(t, obj);
             }
         }
         for id in std::mem::take(&mut self.input.gui.began[index]) {
@@ -339,6 +339,24 @@ impl DataModel {
         };
         let dragged = drag_ended || (button == 1 && self.input.gui.drag.take().is_some());
         dragged || pressed.is_some() || self.any_active(&hits)
+    }
+
+    pub(super) fn leave_text_box(&self, target: Option<InstanceId>, obj: Option<InstanceId>) {
+        if let Some(focused) = self.focused_text_box()
+            && target != Some(focused)
+        {
+            self.runtime.release_text_box(false, obj);
+            self.runtime.drain_deferred();
+        }
+    }
+
+    pub(super) fn activate_button(&mut self, button: InstanceId, obj: Option<InstanceId>) {
+        if let Some(obj) = obj {
+            let count = self.click_count(button);
+            if let Ok(obj) = self.runtime.push_instance(obj) {
+                self.fire(button, "Activated", (obj, count));
+            }
+        }
     }
 
     /// `Activated`'s `clickCount`: measured 0, 1, 2 for quick repeats.

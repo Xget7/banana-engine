@@ -303,3 +303,88 @@ fn the_owner_simulates_the_whole_mechanism() {
         "the server sees the client lift the trailer: {held}"
     );
 }
+
+fn collect(s: &mut Session) {
+    for _ in 0..3 {
+        for dm in [Some(s.server()), s.client(0), s.client(1)]
+            .into_iter()
+            .flatten()
+        {
+            dm.runtime.lua().gc_collect().unwrap();
+        }
+        s.run_for(1.0 / 60.0);
+    }
+}
+
+const OWNERS: &str = r#"
+    for _, name in { "Crate", "Trailer" } do
+        local p = workspace:FindFirstChild(name)
+        if p then print(name, p:GetNetworkOwner(), p:GetNetworkOwnershipAuto()) end
+    end
+"#;
+
+#[test]
+fn replacing_an_owned_part_starts_afresh_and_outlives_its_owner() {
+    let mut s = session_with(SETUP, &["A", "B"], 1.0, &Options::default());
+    let run = |s: &Session, source: &str| {
+        s.server().run_extra_script(source).unwrap();
+        lines(s.server())
+    };
+    let give = r#"
+        local crate = workspace.Crate
+        local trailer = crate:Clone()
+        trailer.Name = "Trailer"
+        trailer.Position = Vector3.new(20, 1, 24)
+        trailer.Parent = workspace
+        local rope = Instance.new("RopeConstraint")
+        local x, y = Instance.new("Attachment"), Instance.new("Attachment")
+        x.Parent, y.Parent = crate, trailer
+        rope.Attachment0, rope.Attachment1 = x, y
+        rope.Length = 8
+        rope.Parent = crate
+        crate:SetNetworkOwner(game.Players.A)
+    "#;
+    run(&s, give);
+    s.run_for(0.2);
+    assert_eq!(run(&s, OWNERS), ["Crate A false", "Trailer A false"]);
+    let old = crate_of(s.server());
+
+    run(&s, "workspace.Crate:Destroy()");
+    collect(&mut s);
+    assert!(s.server().runtime.world().dom.ids().all(|id| id != old));
+    s.run_for(0.2);
+    assert_eq!(run(&s, OWNERS), ["Trailer A false"]);
+
+    run(
+        &s,
+        r#"
+        local crate = workspace.Trailer:Clone()
+        crate.Name = "Crate"
+        crate.Position = Vector3.new(20, 1, 20)
+        crate.Parent = workspace
+        "#,
+    );
+    s.run_for(0.2);
+    assert_eq!(run(&s, OWNERS), ["Crate nil true", "Trailer A false"]);
+
+    run(&s, "workspace.Crate:SetNetworkOwner(game.Players.B)");
+    s.run_for(0.2);
+    s.client(1).unwrap().run_extra_script(DRAG).unwrap();
+    s.run_for(2.0);
+    let held = position(s.server(), crate_of(s.server()));
+    assert!(
+        held.distance(glam::Vec3::new(30.0, 6.0, 20.0)) < 0.5,
+        "{held}"
+    );
+
+    run(&s, "workspace.Trailer:Destroy()");
+    assert!(s.leave(0));
+    collect(&mut s);
+    assert_eq!(run(&s, OWNERS), ["Crate B false"]);
+    assert!(s.leave(1));
+    collect(&mut s);
+    s.run_for(1.5);
+    assert_eq!(run(&s, OWNERS), ["Crate nil true"]);
+    let dropped = position(s.server(), crate_of(s.server()));
+    assert!(dropped.y < 1.5, "{dropped}");
+}

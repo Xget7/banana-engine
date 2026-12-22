@@ -9,11 +9,12 @@ pub(crate) const PLACED_PER_FRAME: usize = 20_000;
 impl DataModel {
     /// Run one frame.
     ///
-    /// Order (Inference from the creator-docs task scheduler diagram):
+    /// Order (`docs/behavior/scripting/waiting.md#where-in-the-frame`):
     /// legacy resumption (`wait`, `spawn`, `delay`), PreAnimation and the
-    /// Animators' step, Stepped/PreSimulation,
-    /// [physics], PostSimulation, Heartbeat, `task` resumption; then, on a
-    /// client, the render step and GUI layout, just before it's drawn.
+    /// Animators' step, Stepped/PreSimulation, [physics], PostSimulation,
+    /// `task` resumption, Heartbeat, the messages logged so far; then a
+    /// server's tweens or, on a client, the render step with its messages,
+    /// tweens and GUI layout, just before it's drawn.
     pub fn step(&mut self) {
         self.step_frame(None);
     }
@@ -35,6 +36,7 @@ impl DataModel {
             };
             (w.scheduler.now(), dt)
         };
+        let simulated = f64::from(dt as f32);
         if self.role == Role::Client {
             self.drain_virtual_input();
         }
@@ -54,18 +56,21 @@ impl DataModel {
         self.runtime.resume_due(Queue::Legacy);
         // Animators pose their rigs after PreAnimation and before
         // PreSimulation (Confirmed: creator-docs RunService.PreAnimation).
-        self.fire(rs, "PreAnimation", dt);
+        self.fire(rs, "PreAnimation", simulated);
         self.runtime.step_run_service_animation(dt);
         self.runtime.step_animations(dt);
         self.fire(rs, "Stepped", (now, dt));
-        self.fire(rs, "PreSimulation", dt);
+        self.fire(rs, "PreSimulation", simulated);
         self.runtime.keep_seats();
         self.runtime.step_run_service_simulation(dt);
         self.runtime.step_world_drags(dt);
         self.simulate(dt);
-        self.fire(rs, "PostSimulation", dt);
-        self.fire(rs, "Heartbeat", dt);
-        self.runtime.resume_due(Queue::Task);
+        self.fire(rs, "PostSimulation", simulated);
+        self.runtime.step_heartbeat(dt);
+        if self.role == Role::Server {
+            self.runtime.step_tweens();
+            self.runtime.process_deaths();
+        }
         if self.role == Role::Client {
             // A client's frame ends as Roblox's begins, with what's drawn:
             // the render step, then GUI, so the camera script sees the
@@ -77,7 +82,6 @@ impl DataModel {
             // UserInputService:GetMouseDelta).
             self.runtime.world_mut().input.mouse_delta = (0.0, 0.0);
         }
-        self.start_new_scripts();
         {
             // Scripts' terrain edits, for the renderer and replication.
             let mut w = self.runtime.world_mut();
@@ -94,12 +98,15 @@ impl DataModel {
 
     /// Before the frame is drawn (creator-docs RunService.PreRender;
     /// RenderStepped is its older name), after the functions bound to the
-    /// render step; then GUI.
+    /// render step; then tweens (Measured: the handlers still see last
+    /// frame's values) and GUI.
     fn render_phase(&mut self, dt: f64) {
         let rs = self.run_service;
         self.runtime.render_step(dt);
         self.fire(rs, "RenderStepped", dt);
         self.fire(rs, "PreRender", dt);
+        self.runtime.deliver_messages();
+        self.runtime.step_tweens();
         // Inference: the engine's own camera moves come after the
         // scripts', just before drawing.
         self.runtime.step_cameras();
@@ -215,6 +222,9 @@ impl DataModel {
             });
             rook_content::Loader::new(resolver)
         });
+        let preloads_sound = requests
+            .iter()
+            .any(|(_, _, want)| *want == rook_content::Want::Audio);
         for (request, reference, want) in requests {
             content
                 .tickets
@@ -253,9 +263,10 @@ impl DataModel {
                 None => self.runtime.deliver_font(&url, None),
             }
         }
-        // Runs that must repeat exactly wait for fonts as for sounds, and
-        // for looks' assets.
-        let waiting = !self.sounds.tickets.is_empty() || !content.fonts.is_empty();
+        // Runs that must repeat exactly wait for fonts and preloaded sounds
+        // as for sounds, and for looks' assets.
+        let waiting =
+            preloads_sound || !self.sounds.tickets.is_empty() || !content.fonts.is_empty();
         let finished = if content.wait_for_sounds && waiting || looks {
             loader.wait_all()
         } else {
@@ -326,23 +337,28 @@ impl DataModel {
             self.age_explosions(dt);
             self.set_off_explosions();
         }
-        let (fallen, touches, reached, humanoids) = {
+        let (activated, fallen, touches, reached, humanoids) = {
             let mut w = self.runtime.world_mut();
             let w = &mut *w;
             w.physics.set_authority(&w.dom, authority);
             w.physics.sync(&mut w.dom);
+            let activated = w.physics.ready_managers(&mut w.dom);
             let drives = rook_lua::humanoid_drives(w);
             w.physics.drive_humanoids(drives);
             w.physics.step(dt);
             let fallen = w.physics.write_back(&mut w.dom);
             let humanoids = w.physics.humanoid_reports(&w.dom);
             (
+                activated,
                 fallen,
                 w.physics.take_touches(&w.dom),
                 w.physics.take_reached(),
                 humanoids,
             )
         };
+        for (controller, active) in activated {
+            self.set_property(controller, "Active", Value::Bool(active));
+        }
         self.runtime.humanoids_stepped(humanoids);
         // Both parts fire, the lower id first (observed: the part made
         // first fired first in Studio; the real order is unknown).

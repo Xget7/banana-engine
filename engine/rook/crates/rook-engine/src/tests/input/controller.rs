@@ -266,3 +266,41 @@ fn controller_unbinding_stops_events_but_keeps_the_held_state() {
     session.run_for(0.05);
     assert_eq!(lines(session.client(index).unwrap()), ["held true"]);
 }
+
+#[test]
+fn button_changed_reaches_controllers_in_the_order_they_bound_the_button() {
+    let (mut session, client) = client_with(
+        r#"
+        local heard = {}
+        local controllers = {}
+        for i = 1, 12 do
+            local controller = Instance.new("HumanoidController")
+            controllers[i] = controller
+            controller.ButtonChanged:Connect(function()
+                table.insert(heard, i)
+            end)
+        end
+        for i = 12, 1, -1 do
+            controllers[i]:BindButton(Enum.Button.Jump, "Jump")
+        end
+        controllers[12]:BindButton(Enum.Button.Jump, "Again")
+        controllers[5]:UnbindButton(Enum.Button.Jump)
+        controllers[5]:BindButton(Enum.Button.Jump, "Back")
+        controllers[7]:UnbindButton(Enum.Button.Jump)
+        task.wait(0.2)
+        print(table.concat(heard, " "))
+        "#,
+    );
+    session.input(
+        client,
+        InputEvent::Key {
+            code: "Space".into(),
+            down: true,
+        },
+    );
+    session.run_for(0.5);
+    assert_eq!(
+        lines(session.client(client).unwrap()),
+        ["12 11 10 9 8 6 4 3 2 1 5"]
+    );
+}

@@ -1,0 +1,24 @@
+-- studio 0.751.0.7511598, Play, signals immediate
+heartbeat waiter calls 6 1:APSTH
+PreAnimation handler calls 6 5:APSTH
+PreSimulation handler calls 6 3:APSTH
+PostSimulation handler calls 6 2:APSTH
+Heartbeat handler calls 6 1:APSTH
+Stepped handler calls 6 4:APSTH
+task.wait calls 6 1:APSTH
+task.defer calls 6 0:APSTH
+warn calls 6 1:APSTH
+info calls 6 1:APSTH
+TestService Message calls 6 1:APSTH
+logger true
+logger to itself calls 6 during:HAPST
+logger to service calls 6 1:APSTH
+handler prints outer B | printed | outer A history 0
+handler spawns a print outer B | printed | outer A history 0
+handler defers a print outer B | outer A | printed | inner history 1
+handler defers twice outer B | outer A | printed | inner history 1
+handler delays a print outer B | outer A | printed | inner history 1
+handler waits then prints outer B | outer A | printed | inner history 1
+handler waits for Heartbeat outer B | outer A | printed | inner history 1
+handler errors outer B | outer A history 0
+handler fires an event outer B | printed | outer A history 0

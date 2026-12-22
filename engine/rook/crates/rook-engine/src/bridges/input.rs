@@ -15,6 +15,7 @@ mod gui;
 mod input_type;
 mod keys;
 mod textbox;
+mod touch;
 mod world;
 
 pub use gamepad::GamepadAxis;
@@ -210,14 +211,14 @@ pub(crate) struct ClientDrag {
 #[derive(Debug, Default)]
 pub(crate) struct InputTracker {
     pub(crate) viewport: (u32, u32),
-    /// InputObjects of held keys, reused for their end event.
-    held: FxHashMap<u32, InstanceId>,
+    keys: FxHashMap<u32, InstanceId>,
     /// The InputObjects mouse movement and the wheel pass to every
     /// InputChanged: Roblox reuses one per input and updates it (recorded:
     /// conformance input/mouse_move_object; the wheel's own object was
     /// observed the same way).
     mouse_movement: Option<InstanceId>,
     mouse_wheel: Option<InstanceId>,
+    mouse_buttons: [Option<InstanceId>; 3],
     /// The Focus InputObject, reused for every focus change (measured).
     focus: Option<InstanceId>,
     hover: Option<InstanceId>,
@@ -229,6 +230,7 @@ pub(crate) struct InputTracker {
     #[cfg(test)]
     pub(crate) looks: u32,
     gui: gui::GuiInput,
+    fingers: Vec<touch::Finger>,
     /// GUI took the last event (its `gameProcessedEvent`).
     processed: bool,
     /// Escape ended a TextBox's focus, so its release is processed too
@@ -246,7 +248,7 @@ pub(crate) struct InputTracker {
 impl InputTracker {
     /// Drop what is kept about `id`, which is being freed.
     pub(crate) fn forget(&mut self, id: InstanceId) {
-        self.held.retain(|_, h| *h != id);
+        self.keys.retain(|_, k| *k != id);
         for slot in [
             &mut self.mouse_movement,
             &mut self.mouse_wheel,
@@ -255,11 +257,15 @@ impl InputTracker {
         ]
         .into_iter()
         .chain(&mut self.pressed)
+        .chain(&mut self.mouse_buttons)
         {
             slot.take_if(|s| *s == id);
         }
         self.under.take_if(|u| u.names(id));
         self.gui.forget(id);
+        for finger in &mut self.fingers {
+            finger.forget(id);
+        }
         self.virtual_clicks.retain(|c| c.detector != id);
         if self
             .drag

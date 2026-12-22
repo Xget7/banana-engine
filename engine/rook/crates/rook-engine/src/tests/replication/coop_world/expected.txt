@@ -1,0 +1,130 @@
+solo A walked true
+solo A decoy false
+solo server plates true false
+solo server opened false
+join server arrived true
+join server players 2
+join A players 2
+join A role A
+join A decoy false
+join A stage before join
+join A crates 1 1
+join A gate false true
+join A characters 2
+join B players 2
+join B role B
+join B decoy false
+join B stage before join
+join B crates 1 1
+join B gate false true
+join B characters 2
+mark A marked A
+mark B marked B
+isolation A secrets 1
+isolation A secret guis 1
+isolation A mark A 0.25
+isolation A local parts 1 A
+isolation B secrets 0
+isolation B secret guis 0
+isolation B mark B 0.5
+isolation B local parts 1 B
+isolation server mark nil 0
+isolation server localpart false
+isolation server argument A nil true
+isolation server argument B nil true
+gate server far far
+gate B walked true
+gate server opened true
+through A gate true false
+through A walked true true true
+through B gate true false
+through B walked true true true
+gate server passed A true
+gate server passed B true
+take A Crate1 granted
+take B Crate1 held
+take B Crate2 granted
+own server Crate1 A false
+own server Crate2 B false
+pull A Crate1 pulling
+pull B Crate2 pulling
+steal B Crate1 stealing
+own server Crate1 held true
+own server Crate2 held true
+held A Crate1 true
+held A Crate2 true
+held B Crate1 true
+held B Crate2 true
+watch A watching 1 1
+watch B watching 1 1
+drop A dropped
+drop B dropped
+bundle server count 2
+bundle A crates 1 1
+bundle A cargo 2
+bundle A same true true
+bundle A parent Cargo
+bundle A primary true
+bundle A kept nil
+bundle A link true
+bundle A moves 2
+bundle A untagged 2
+bundle A board true
+bundle B crates 1 1
+bundle B cargo 2
+bundle B same true true
+bundle B parent Cargo
+bundle B primary true
+bundle B kept nil
+bundle B link true
+bundle B moves 2
+bundle B untagged 2
+bundle B board true
+take B Crate2 granted
+pull B Crate2 pulling
+destroy A crates 0 1
+destroy A handle nil Cargo
+destroy A link false
+destroy A tagged 1 3
+destroy B crates 0 1
+destroy B handle nil Cargo
+destroy B link false
+destroy B tagged 1 3
+leave server held true
+leave server gone true
+leave server owner is leaver false
+leave server fell true
+leave server invoke true false
+leave A players 1 1
+leave A leaver false
+leave A characters 1
+leave A fell true
+rejoin server arrived true
+rejoin server players 2 1
+join C players 2
+join C role C
+join C decoy false
+join C stage before join
+join C crates 0 1
+join C gate true false
+join C characters 2
+rejoin A secrets 1
+rejoin A players 2 false
+rejoin A mark A
+rejoin A local parts 1
+rejoin A cargo 1
+rejoin A link false
+rejoin C secrets 0
+rejoin C players 2 false
+rejoin C mark nil
+rejoin C local parts 0
+rejoin C cargo 1
+rejoin C link true
+approach A walked true
+take A Crate2 granted
+pull A Crate2 pulling
+moved A near true
+moved C near true
+home A near true
+home C near true
+end server done

@@ -18,7 +18,7 @@ const RED_R6: &str = r#"{"playerAvatarType":"R6","bodyColors":{"headColorId":21,
 
 /// A web server on a free local port answering every request with `body`
 /// after `delay` of real time.
-fn answer_after(delay: Duration, body: &'static str) -> String {
+pub(super) fn answer_after(delay: Duration, body: &'static str) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let accept = move || {
@@ -120,14 +120,19 @@ const DRESSED_R6: &str = r#"{"playerAvatarType":"R6","bodyColors":{},"scales":{}
     {"id":9005,"assetType":{"id":61,"name":"EmoteAnimation"}}]}"#;
 
 /// A model file of the instances `build` makes in a fresh DOM.
-fn model_of(build: impl FnOnce(&mut rook_dom::Dom) -> InstanceId) -> Vec<u8> {
+pub(super) fn model_of(build: impl FnOnce(&mut rook_dom::Dom) -> InstanceId) -> Vec<u8> {
     let mut dom = rook_dom::Dom::new();
     let root = build(&mut dom);
     let weak = rook_formats::from_dom(&dom, &[root]);
     rook_formats::save(&weak, rook_formats::Format::Binary).unwrap()
 }
 
-fn child(dom: &mut rook_dom::Dom, parent: InstanceId, class: &str, name: &str) -> InstanceId {
+pub(super) fn child(
+    dom: &mut rook_dom::Dom,
+    parent: InstanceId,
+    class: &str,
+    name: &str,
+) -> InstanceId {
     let id = dom.create_by_name(class).unwrap();
     dom.set_name(id, name.into()).unwrap();
     dom.set_parent(id, Some(parent)).unwrap();
@@ -140,7 +145,7 @@ fn content(url: &str) -> Value {
 
 /// The avatar's assets as published models: an Accessory whose Handle's
 /// HatAttachment is 0.25 below its center, a Shirt and a face Decal.
-fn dressed_assets() -> Vec<(u64, Vec<u8>)> {
+pub(super) fn dressed_assets() -> Vec<(u64, Vec<u8>)> {
     let hat = model_of(|dom| {
         let hat = dom.create_by_name("Accessory").unwrap();
         dom.set_name(hat, "TestHat".into()).unwrap();
@@ -1423,4 +1428,211 @@ script:SetAttribute("Trace",table.concat(rows,"\n"))"#;
         ],
         "server {server_trace:?} client {client_trace:?}"
     );
+}
+
+const R15_JOINTS: [(&str, &str, &str, [f32; 3]); 15] = [
+    ("Root", "HumanoidRootPart", "LowerTorso", [0.0, -1.0, 0.0]),
+    ("Waist", "LowerTorso", "UpperTorso", [0.0, 1.0, 0.0]),
+    ("Neck", "UpperTorso", "Head", [0.0, 1.5, 0.0]),
+    (
+        "LeftShoulder",
+        "UpperTorso",
+        "LeftUpperArm",
+        [-1.5, 0.5, 0.0],
+    ),
+    (
+        "LeftElbow",
+        "LeftUpperArm",
+        "LeftLowerArm",
+        [0.0, -1.0, 0.0],
+    ),
+    ("LeftWrist", "LeftLowerArm", "LeftHand", [0.0, -1.0, 0.0]),
+    (
+        "RightShoulder",
+        "UpperTorso",
+        "RightUpperArm",
+        [1.5, 0.5, 0.0],
+    ),
+    (
+        "RightElbow",
+        "RightUpperArm",
+        "RightLowerArm",
+        [0.0, -1.0, 0.0],
+    ),
+    ("RightWrist", "RightLowerArm", "RightHand", [0.0, -1.0, 0.0]),
+    ("LeftHip", "LowerTorso", "LeftUpperLeg", [-0.5, -1.0, 0.0]),
+    ("LeftKnee", "LeftUpperLeg", "LeftLowerLeg", [0.0, -1.0, 0.0]),
+    ("LeftAnkle", "LeftLowerLeg", "LeftFoot", [0.0, -1.0, 0.0]),
+    ("RightHip", "LowerTorso", "RightUpperLeg", [0.5, -1.0, 0.0]),
+    (
+        "RightKnee",
+        "RightUpperLeg",
+        "RightLowerLeg",
+        [0.0, -1.0, 0.0],
+    ),
+    ("RightAnkle", "RightLowerLeg", "RightFoot", [0.0, -1.0, 0.0]),
+];
+
+fn sized(dom: &mut rook_dom::Dom, parent: InstanceId, name: &str) -> InstanceId {
+    let part = child(dom, parent, "Part", name);
+    let size = rook_types::Vector3(glam::Vec3::ONE);
+    dom.set_property_by_name(part, "Size", Value::Vector3(size))
+        .unwrap();
+    part
+}
+
+fn jointed_rig() -> Vec<u8> {
+    model_of(|dom| {
+        let model = dom.create_by_name("Model").unwrap();
+        let humanoid = child(dom, model, "Humanoid", "Humanoid");
+        dom.set_property_by_name(humanoid, "RigType", Value::Enum(1))
+            .unwrap();
+        sized(dom, model, "HumanoidRootPart");
+        for (name, from, to, at) in R15_JOINTS {
+            let from = dom.find_first_child(model, from, false).unwrap();
+            let to = sized(dom, model, to);
+            let joint = child(dom, to, "Motor6D", name);
+            let at = rook_types::CFrame::from_position(at.into());
+            for (property, value) in [
+                ("Part0", Value::Ref(Some(from.to_ref()))),
+                ("Part1", Value::Ref(Some(to.to_ref()))),
+                ("C0", Value::CFrame(at)),
+            ] {
+                dom.set_property_by_name(joint, property, value).unwrap();
+            }
+        }
+        model
+    })
+}
+
+fn body_part_asset(names: &[&str]) -> Vec<u8> {
+    model_of(|dom| {
+        let asset = dom.create_by_name("Model").unwrap();
+        let folder = child(dom, asset, "Folder", "R15ArtistIntent");
+        for name in names {
+            sized(dom, folder, name);
+        }
+        asset
+    })
+}
+
+fn joints_and_offsets(dm: &DataModel, player: &str) -> (Vec<String>, Vec<(String, glam::Vec3)>) {
+    let w = dm.runtime.world();
+    let dom = &w.dom;
+    let players = dom.find_service("Players").unwrap();
+    let player = dom.find_first_child(players, player, false).unwrap();
+    let model = dom.ref_property(player, "Character").unwrap();
+    let root = dom
+        .find_first_child(model, "HumanoidRootPart", false)
+        .unwrap();
+    let root = dom.cframe_property(root, "CFrame").unwrap().inverse();
+    let named = |id: Option<InstanceId>| {
+        id.filter(|&id| dom.parent(id) == Some(model))
+            .map_or("missing", |id| dom.name(id))
+    };
+    let mut joints = Vec::new();
+    let mut offsets = Vec::new();
+    for id in dom.descendants(model) {
+        if dom.is_a(id, "Motor6D") {
+            joints.push(format!(
+                "{} in {}: {} to {}",
+                dom.name(id),
+                named(dom.parent(id)),
+                named(dom.ref_property(id, "Part0")),
+                named(dom.ref_property(id, "Part1")),
+            ));
+        } else if let Some(at) = dom.cframe_property(id, "CFrame") {
+            offsets.push((dom.name(id).to_owned(), (root * at).position));
+        }
+    }
+    joints.sort();
+    offsets.sort_by(|a, b| a.0.cmp(&b.0));
+    (joints, offsets)
+}
+
+#[test]
+fn an_r15_body_dressed_in_its_spawn_frame_keeps_its_joints_on_clients() {
+    let avatar = r#"{"playerAvatarType":"R15","bodyColors":{},"scales":{},"assets":[
+        {"id":9301,"assetType":{"id":27,"name":"Torso"}},
+        {"id":9302,"assetType":{"id":28,"name":"RightArm"}},
+        {"id":9303,"assetType":{"id":29,"name":"LeftArm"}},
+        {"id":9304,"assetType":{"id":30,"name":"LeftLeg"}},
+        {"id":9305,"assetType":{"id":31,"name":"RightLeg"}}]}"#;
+    let assets = [
+        (9301, &["UpperTorso", "LowerTorso"][..]),
+        (9302, &["RightUpperArm", "RightLowerArm", "RightHand"]),
+        (9303, &["LeftUpperArm", "LeftLowerArm", "LeftHand"]),
+        (9304, &["LeftUpperLeg", "LeftLowerLeg", "LeftFoot"]),
+        (9305, &["RightUpperLeg", "RightLowerLeg", "RightFoot"]),
+    ];
+    let dir = std::env::temp_dir()
+        .join("rook-engine-tests")
+        .join(format!("looks-r15-joints-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("content/avatar")).unwrap();
+    std::fs::write(
+        dir.join("content/avatar/characterR15DynamicHeadV2.rbxm"),
+        jointed_rig(),
+    )
+    .unwrap();
+    let cache = rook_content::resolver::cache::Cache::open(dir.join("cache")).unwrap();
+    for (id, names) in assets {
+        cache
+            .put(
+                &format!("asset-{id}"),
+                &body_part_asset(names),
+                &format!("test://{id}"),
+            )
+            .unwrap();
+    }
+    let mut config = rook_content::Config::empty();
+    config.order = vec![
+        rook_content::ProviderKind::Install,
+        rook_content::ProviderKind::Delivery,
+    ];
+    config.install = rook_content::resolver::install::Install::at(
+        &dir,
+        rook_content::resolver::install::InstallKind::Custom,
+    );
+    config.cache_dir = Some(dir.join("cache"));
+    let base = answer_after(Duration::ZERO, avatar);
+    let options = Options {
+        content: Some(Arc::new(rook_content::Resolver::new(config))),
+        ..avatar_options(&base)
+    };
+    let mut server = Server::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Respawn",
+        "game.Players.PlayerAdded:Connect(function(p) task.wait(1) p:LoadCharacterAsync() end)",
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.join("B", 2).unwrap();
+    let mut expected: Vec<String> = R15_JOINTS
+        .iter()
+        .map(|(name, from, to, _)| format!("{name} in {to}: {from} to {to}"))
+        .collect();
+    expected.sort();
+    for life in ["first spawn", "respawn"] {
+        session.run_for(0.75);
+        for player in ["A", "B"] {
+            let (joints, standing) = joints_and_offsets(session.server(), player);
+            assert_eq!(joints, expected, "{life}: server's {player}");
+            for client in 0..2 {
+                let (joints, offsets) = joints_and_offsets(session.client(client).unwrap(), player);
+                assert_eq!(joints, expected, "{life}: client {client}'s {player}");
+                assert_eq!(offsets.len(), standing.len());
+                for ((name, at), (_, expected)) in offsets.iter().zip(&standing) {
+                    assert!(
+                        at.distance(*expected) < 0.5,
+                        "{life}: client {client}'s {player} {name} at {at}, server has {expected}"
+                    );
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
 }

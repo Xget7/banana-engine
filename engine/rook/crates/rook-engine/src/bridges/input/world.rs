@@ -56,6 +56,11 @@ impl DataModel {
     /// The ray from the camera through the cursor (unit direction), the
     /// same as `Camera:ViewportPointToRay` but starting at the camera.
     pub(super) fn mouse_ray(&self) -> Option<(Vec3, Vec3, CFrame)> {
+        let mouse = self.runtime.world().input.mouse;
+        self.window_ray(mouse)
+    }
+
+    pub(super) fn window_ray(&self, (x, y): (f32, f32)) -> Option<(Vec3, Vec3, CFrame)> {
         let camera = self.current_camera()?;
         let w = self.runtime.world();
         let (vw, vh) = self.input.viewport;
@@ -63,8 +68,7 @@ impl DataModel {
             viewport: glam::Vec2::new(vw as f32, vh as f32),
             ..rook_lua::Lens::of(&w.dom, camera)
         };
-        let (mx, my) = w.input.mouse;
-        let (_, dir) = rook_lua::viewport_ray(&lens, mx, my);
+        let (_, dir) = rook_lua::viewport_ray(&lens, x, y);
         Some((lens.cframe.position, dir, lens.cframe))
     }
 
@@ -170,6 +174,24 @@ impl DataModel {
             self.input.hover = detector;
         }
         detector
+    }
+
+    pub(super) fn detector_at(&self, at: (f32, f32)) -> Option<InstanceId> {
+        self.sync_viewport_size();
+        let (origin, dir, _) = self.window_ray(at)?;
+        let hit = {
+            let mut w = self.runtime.world_mut();
+            let w = &mut *w;
+            let character = (w.dom.local_player()).and_then(|p| w.dom.ref_property(p, "Character"));
+            w.physics.sync(&mut w.dom);
+            let filter = rook_physics::Filter {
+                skip_invisible_ghosts: true,
+                ..rook_physics::Filter::legacy_ray(character, false)
+            };
+            (w.physics).raycast(&mut w.dom, origin, dir * MOUSE_RANGE, &filter)?
+        };
+        let from = self.character_position().unwrap_or(origin);
+        self.detector_for(hit.part, from.distance(hit.position))
     }
 
     /// Write the Mouse's properties for the ray `(origin, dir)` from

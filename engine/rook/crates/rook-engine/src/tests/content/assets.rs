@@ -4,7 +4,7 @@
 use crate::tests::*;
 
 /// A model file holding the given `(class, name, source)` instances.
-fn model_file(items: &[(&str, &str, &str)]) -> Vec<u8> {
+pub(super) fn model_file(items: &[(&str, &str, &str)]) -> Vec<u8> {
     let mut dom = rook_dom::Dom::new();
     let roots: Vec<InstanceId> = items
         .iter()

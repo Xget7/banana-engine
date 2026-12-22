@@ -27,9 +27,10 @@ impl DataModel {
     }
 
     /// How many of the display's pixels the GUI is drawn at to each of
-    /// the window's (`Gui::set_density`): small text is made at the
-    /// display's pixels, while every size scripts and layout read stays
-    /// in the window's pixels [`DataModel::set_viewport`] gives.
+    /// the window's (`Gui::set_density`): small text is made and
+    /// a client's text measured at the display's pixels, while every size
+    /// scripts and layout read stays in the window's pixels
+    /// [`DataModel::set_viewport`] gives.
     pub fn set_density(&mut self, density: f32) {
         self.runtime.world_mut().gui.set_density(density);
     }
@@ -294,6 +295,12 @@ impl DataModel {
                         }
                         Vec::new()
                     }
+                    rook_lua::VirtualInputEvent::Touch {
+                        finger,
+                        state,
+                        x,
+                        y,
+                    } => self.touch(finger, state, (x, y)),
                 };
                 self.input.virtual_clicks.extend(clicks);
             }
@@ -319,18 +326,7 @@ impl DataModel {
             w.input.buttons[index] = down;
             gui_point(w.input.mouse)
         };
-        let state = if down {
-            UserInputState::Begin
-        } else {
-            UserInputState::End
-        };
-        let obj = self.new_input_object(
-            0,
-            UserInputType::MOUSE_BUTTONS[index],
-            state,
-            pos,
-            (0.0, 0.0),
-        );
+        let obj = self.mouse_button_object(index, down, pos);
         // GUI hears of it first (measured).
         let gui_took = match (button, down) {
             (3, _) => self.gui_covers_active(),

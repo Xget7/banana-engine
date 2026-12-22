@@ -402,19 +402,17 @@ fn context_action_customization_rejects_invalid_arguments() {
         lines(session.client(index).unwrap()),
         [
             "desc-missing false Argument 1 missing or nil",
-            "desc-type false invalid argument #2 to 'SetDescription' (string expected, got boolean)",
-            "img-type false invalid argument #2 to 'SetImage' (string expected, got table)",
-            "title-type false invalid argument #1 to 'SetTitle' (string expected, got boolean)",
-            "pos-type false invalid argument #2 to 'SetPosition' (UDim2 expected, got string)",
+            "desc-type true nil",
+            "img-type true nil",
+            "title-type true nil",
+            "pos-type false Unable to cast string to UDim2",
             "button-missing false Argument 1 missing or nil",
-            "button-type false invalid argument #1 to 'GetButton' (string expected, got table)",
+            "button-type true nil",
         ]
     );
 }
 
-/// GetCurrentLocalToolIcon is the equipped Tool's TextureId on the client,
-/// nil before a Tool is held or after it is unequipped, and nil on the
-/// server (no LocalPlayer).
+/// GetCurrentLocalToolIcon is the equipped Tool's TextureId on the client.
 #[test]
 fn context_action_reports_the_local_tools_icon() {
     let mut server = Server::new(&Options::default()).unwrap();
@@ -464,7 +462,7 @@ fn context_action_reports_the_local_tools_icon() {
     assert_eq!(lines(session.server()), ["server nil"]);
     assert_eq!(
         lines(session.client(index).unwrap()),
-        ["initial nil", "held rbxassetid://456", "unequipped nil"]
+        ["initial ", "held rbxassetid://456", "unequipped "]
     );
 }
 

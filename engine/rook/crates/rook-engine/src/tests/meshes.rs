@@ -36,12 +36,12 @@ fn server_script_edits_editable_mesh_without_rendering_it() {
         local f = m:AddTriangle(a, b, c)
         local n = m:AddNormal(Vector3.new(0, 0, 1))
         m:SetFaceNormals(f, {n, n, n})
-        local hit = m:RaycastLocal(Vector3.new(1, 1, 3), Vector3.new(0, 0, -1))
+        local hit = m:RaycastLocal(Vector3.new(1, 1, 3), Vector3.new(0, 0, -4))
         local closest = m:FindClosestPointOnSurface(Vector3.new(1, 1, 3))
         print("server mesh", hit == nil, closest == f, m:GetSize().X, m:GetSize().Y, #m:GetVertices())
         local q = m:AddFace(a, b, m:AddVertex(Vector3.new(4, 4, 0)), c)
         m:Triangulate()
-        print("triangles", #m:GetFaces(), m:GetFaces()[1] == f, m:GetFaces()[2] == q)
+        print("triangles", #m:GetFaces(), m:GetFaces()[1] == f, m:GetFaces()[2] == q, (pcall(function() return m:GetFaceVertices(q) end)))
         m:Destroy()
         print("destroyed", (pcall(function() return m:GetVertices() end)))
         "#,
@@ -51,8 +51,8 @@ fn server_script_edits_editable_mesh_without_rendering_it() {
         lines(&s),
         [
             "server mesh false true 4 4 3",
-            "triangles 3 true true",
-            "destroyed false",
+            "triangles 3 true false false",
+            "destroyed true",
         ]
     );
     let changes = s.take_render_changes();
@@ -75,7 +75,7 @@ fn client_script_edits_editable_mesh_locally() {
             local f = m:BatchAdd(Enum.MeshAttribute.Face, {{v[1], v[2], v[3]}})[1]
             m:SetFaceUVs(f, {m:AddUV(Vector2.new(0, 0)), m:AddUV(Vector2.new(1, 0)), m:AddUV(Vector2.new(0, 1))})
             print("client mesh", #m:GetVertices(), f ~= nil, m.FixedSize)
-            local bone = m:AddBone({Name = "Jaw", Virtual = true})
+            local bone = m:AddBone({Name = "Jaw", CFrame = CFrame.new(), Virtual = true})
             m:SetVertexBones(v[1], {bone})
             m:SetVertexBoneWeights(v[1], {1})
             print("client bone", m:GetBoneName(bone), m:GetVertexBoneWeights(v[1])[1])
@@ -207,10 +207,16 @@ fn scripts_edit_editable_images_and_destroy_cleans_up() {
         local decal = service:CreateEditableImage({Size = Vector2.new(2, 2)})
         decal:DrawRectangle(Vector2.zero, Vector2.new(2, 2), Color3.fromRGB(255, 0, 0))
         local drawn = service:CreateEditableImage({Size = Vector2.new(4, 4)})
-        drawn:DrawImageProjected(mesh, projection, {Decal = decal})
+        drawn:DrawImageProjected(mesh, projection, {
+            Decal = decal, AlphaBlendType = Enum.ImageAlphaType.Default,
+            ColorBlendType = Enum.ImageCombineType.AlphaBlend, FadeAngle = 90, BlendIntensity = 1,
+        })
         local db = drawn:ReadPixelsBuffer(Vector2.new(3, 3), Vector2.new(1, 1))
         local sampled = service:CreateEditableImage({Size = Vector2.new(4, 4)})
-        sampled:SampleImageProjected(mesh, decal, projection, {})
+        sampled:SampleImageProjected(mesh, decal, projection, {
+            AlphaBlendType = Enum.ImageAlphaType.Default,
+            ColorBlendType = Enum.ImageCombineType.AlphaBlend, FadeAngle = 180,
+        })
         local sb = sampled:ReadPixelsBuffer(Vector2.zero, Vector2.new(1, 1))
         print("image projected", buffer.readu8(db, 0), buffer.readu8(db, 1), buffer.readu8(db, 3),
             buffer.readu8(sb, 0), buffer.readu8(sb, 3))

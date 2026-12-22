@@ -177,3 +177,191 @@ fn add_players_on_join_adds_each_joining_player() {
     assert_eq!(sources("OptIn"), 2);
     assert_eq!(sources("OptOut"), 0);
 }
+
+const COMMANDS: &str = r#"
+    local chat = game:GetService("TextChatService")
+    local general = chat:WaitForChild("TextChannels"):WaitForChild("RBXGeneral")
+    local function command(name, alias, mode, deliver, second)
+        local c = Instance.new("TextChatCommand")
+        c.Name, c.PrimaryAlias, c.SecondaryAlias = name, alias, second or ""
+        c.MatchMode, c.DeliverMessage = Enum.TextChatCommandMatchMode[mode], deliver
+        c.Parent = chat
+        return c
+    end
+    command("Wave", "/wave", "StartsWith", false, "/W")
+    command("Exact", "exactly", "Exact", false)
+    command("Word", "GoOd", "WholeWord", true, "nice")
+    command("Short", "!", "WholeWord", false)
+    command("One", "?", "StartsWith", false)
+    command("Off", "/off", "StartsWith", false).Enabled = false
+    command("Loud", "sunk", "WholeWord", true)
+    command("Sink", "sunk", "Exact", false)
+    local other = Instance.new("TextChannel")
+    other.Name = "Other"
+    other.Parent = chat
+    local scoped = command("Scoped", "/scoped", "StartsWith", false)
+    scoped.Parent = other
+    local function listen(c)
+        c.Triggered:Connect(function(source, text) print("server", c.Name, source.Name, text) end)
+    end
+    for _, c in chat:GetDescendants() do
+        if c:IsA("TextChatCommand") then listen(c) end
+    end
+    game:GetService("Players").PlayerAdded:Connect(function(player) other:AddUserAsync(player.UserId) end)
+"#;
+
+fn say(messages: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let server = Server::new(&Options::default()).unwrap();
+    add_under(
+        &server,
+        service(&server, "ServerScriptService"),
+        "Script",
+        "Commands",
+        COMMANDS,
+    );
+    add_local_script(
+        &server,
+        "Talk",
+        &format!(
+            r#"
+        local chat = game:GetService("TextChatService")
+        local me = game:GetService("Players").LocalPlayer
+        local general = chat:WaitForChild("TextChannels"):WaitForChild("RBXGeneral")
+        local other = chat:WaitForChild("Other")
+        other:WaitForChild("Scoped")
+        while not (general:FindFirstChild(me.Name) and other:FindFirstChild(me.Name)) do task.wait() end
+        for _, c in chat:GetDescendants() do
+            if c:IsA("TextChatCommand") then
+                c.Triggered:Connect(function(source, text) print("command", c.Name, source.Name, text) end)
+            end
+        end
+        chat.SendingMessage:Connect(function(m) print("sending", m.Text) end)
+        chat.MessageReceived:Connect(function(m) print("got", m.Text) end)
+        if me.Name == "Player1" then
+            task.wait(0.3)
+            {messages}
+        end
+        "#
+        ),
+    );
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let first = session.join("Player1", 1).unwrap();
+    let second = session.join("Player2", 2).unwrap();
+    session.run_for(1.5);
+    (
+        lines(session.client(first).unwrap()),
+        lines(session.client(second).unwrap()),
+        lines(session.server()),
+    )
+}
+
+#[test]
+fn a_command_message_reaches_the_sender_and_the_server_only() {
+    let (sender, other, server) = say(r#"
+        general:SendAsync("/WAVE hello")
+        general:SendAsync("/w")
+        general:SendAsync("/waves")
+        "#);
+    assert_eq!(
+        sender,
+        [
+            "command Wave Player1 /WAVE hello",
+            "command Wave Player1 /w",
+            "sending /waves",
+            "got /waves"
+        ]
+    );
+    assert_eq!(other, ["got /waves"]);
+    assert_eq!(
+        server,
+        ["server Wave Player1 /WAVE hello", "server Wave Player1 /w"]
+    );
+}
+
+#[test]
+fn match_modes_decide_what_triggers_a_command() {
+    let (sender, _, server) = say(r#"
+        for _, text in {
+            "Exactly", "exactly so", "Not exactly", "a GOOD day", "good!", "goods", "nice good", "no! no", "?", "? what",
+            "/off", "hi /wave",
+        } do
+            general:SendAsync(text)
+        end
+        "#);
+    let commands = |lines: &[String], side: &str| -> Vec<String> {
+        lines
+            .iter()
+            .filter_map(|l| l.strip_prefix(side).map(str::to_owned))
+            .collect()
+    };
+    let expected = [
+        "Exact Player1 Exactly",
+        "Word Player1 GoOd",
+        "Word Player1 GoOd",
+        "Word Player1 GoOd",
+        "One Player1 ?",
+        "One Player1 ? what",
+    ];
+    assert_eq!(commands(&sender, "command "), expected);
+    assert_eq!(commands(&server, "server "), expected);
+    assert_eq!(
+        commands(&sender, "got "),
+        [
+            "exactly so",
+            "Not exactly",
+            "a GOOD day",
+            "good!",
+            "goods",
+            "nice good",
+            "no! no",
+            "/off",
+            "hi /wave"
+        ]
+    );
+}
+
+#[test]
+fn a_command_that_sinks_the_message_silences_those_that_deliver_it() {
+    let (sender, other, server) = say(r#"
+        general:SendAsync("sunk")
+        general:SendAsync("now sunk")
+        "#);
+    assert_eq!(
+        sender,
+        [
+            "command Sink Player1 sunk",
+            "command Loud Player1 sunk",
+            "sending now sunk",
+            "got now sunk"
+        ]
+    );
+    assert_eq!(other, ["got now sunk"]);
+    assert_eq!(
+        server,
+        ["server Sink Player1 sunk", "server Loud Player1 sunk"]
+    );
+}
+
+#[test]
+fn a_command_in_a_channel_hears_only_that_channel() {
+    let (sender, _, server) = say(r#"
+        general:SendAsync("/scoped")
+        other:SendAsync("/scoped")
+        other:SendAsync("/wave")
+        "#);
+    assert_eq!(
+        sender,
+        [
+            "sending /scoped",
+            "command Scoped Player1 /scoped",
+            "command Wave Player1 /wave",
+            "got /scoped"
+        ]
+    );
+    assert_eq!(
+        server,
+        ["server Scoped Player1 /scoped", "server Wave Player1 /wave"]
+    );
+}

@@ -268,8 +268,11 @@ fn references_to_streamed_models_clear_and_rebind_on_both_clients() {
         .run_extra_script("workspace.Scenery:Destroy()")
         .unwrap();
     session.run_for(0.1);
-    assert_eq!(lines(session.client(a).unwrap()), ["A changed nil"]);
-    assert_eq!(lines(session.client(b).unwrap()), ["B changed nil"]);
+    for index in [a, b] {
+        let client = session.client(index).unwrap();
+        assert!(lines(client).is_empty());
+        assert_reference_to_destroyed(client, "Link", "Scenery");
+    }
 }
 
 /// Updates made in one server frame reach both clients in the server's
@@ -1089,6 +1092,594 @@ fn stale_owner_poses_are_rejected_at_the_server() {
     );
 }
 
+/// Reference properties stay isolated per client through leave/rejoin,
+/// late join and hidden targets: a link to another player's PlayerGui is
+/// nil on everyone else, a target moved out and back or hidden then
+/// destroyed clears and rebinds without stale references, and a late join
+/// or rejoin sees only the current bindings.
+#[test]
+fn references_stay_isolated_across_leave_rejoin_late_join_and_hidden_targets() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local Players = game:GetService("Players")
+        local target = Instance.new("Part")
+        target.Name = "Target"
+        target.Anchored = true
+        target.Parent = workspace
+        local other = Instance.new("Part")
+        other.Name = "Other"
+        other.Anchored = true
+        other.Parent = workspace
+        local link = Instance.new("ObjectValue")
+        link.Name = "Link"
+        link.Value = target
+        link.Parent = workspace
+        local guiLink = Instance.new("ObjectValue")
+        guiLink.Name = "GuiLink"
+        guiLink.Parent = workspace
+        Players.PlayerAdded:Connect(function(p)
+            local gui = Instance.new("ScreenGui")
+            gui.Name = p.Name .. "_Gui"
+            gui.Parent = p.PlayerGui
+            if p.Name == "A" then
+                guiLink.Value = gui
+            end
+        end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let state = |dm: &DataModel| -> String {
+        let w = dm.runtime().world();
+        let dom = &w.dom;
+        let ws = dom.find_service("Workspace").unwrap();
+        let shown = |name: &str| -> String {
+            let holder = dom.find_first_child(ws, name, false).unwrap();
+            match dom.ref_property(holder, "Value") {
+                Some(id) => dom.name(id).to_owned(),
+                None => "nil".to_owned(),
+            }
+        };
+        format!("{}|{}", shown("Link"), shown("GuiLink"))
+    };
+    let check = |session: &Session, index: usize, expected: &str| {
+        assert_eq!(state(session.client(index).unwrap()), expected);
+    };
+
+    let a = session.join("A", 11).unwrap();
+    let b = session.join("B", 22).unwrap();
+    session.run_for(0.2);
+    check(&session, a, "Target|A_Gui");
+    check(&session, b, "Target|nil");
+
+    session
+        .server()
+        .run_extra_script("workspace.Target.Parent = game:GetService('ServerStorage')")
+        .unwrap();
+    session.run_for(0.1);
+    check(&session, a, "nil|A_Gui");
+    check(&session, b, "nil|nil");
+
+    session
+        .server()
+        .run_extra_script(
+            "game:GetService('ServerStorage').Target.Parent = game:GetService('ReplicatedStorage')",
+        )
+        .unwrap();
+    session.run_for(0.1);
+    check(&session, a, "Target|A_Gui");
+    check(&session, b, "Target|nil");
+
+    session
+        .server()
+        .run_extra_script(
+            r#"local target = game:GetService("ReplicatedStorage").Target
+            target.Parent = game:GetService("ServerStorage")
+            target:Destroy()"#,
+        )
+        .unwrap();
+    session.run_for(0.1);
+    check(&session, a, "nil|A_Gui");
+    check(&session, b, "nil|nil");
+
+    let c = session.join("C", 33).unwrap();
+    session.run_for(0.2);
+    check(&session, c, "nil|nil");
+    check(&session, a, "nil|A_Gui");
+    check(&session, b, "nil|nil");
+
+    session
+        .server()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.1);
+    check(&session, a, "Other|A_Gui");
+    check(&session, b, "Other|nil");
+    check(&session, c, "Other|nil");
+
+    let d = session.join("D", 44).unwrap();
+    session.run_for(0.2);
+    check(&session, d, "Other|nil");
+    check(&session, a, "Other|A_Gui");
+    check(&session, b, "Other|nil");
+    check(&session, c, "Other|nil");
+
+    assert!(session.leave(a));
+    session.run_for(0.2);
+    check(&session, b, "Other|nil");
+    check(&session, c, "Other|nil");
+    check(&session, d, "Other|nil");
+
+    let a2 = session.join("A", 11).unwrap();
+    session.run_for(0.2);
+    check(&session, a2, "Other|A_Gui");
+    check(&session, b, "Other|nil");
+    check(&session, c, "Other|nil");
+    check(&session, d, "Other|nil");
+}
+
+/// A client's local reference edit stays local while its server target is
+/// hidden, reparented back or destroyed while hidden; only a server write
+/// to the holder replaces it.
+#[test]
+fn local_reference_edit_survives_hidden_target_reparent_and_destroy_on_one_client() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local target = Instance.new("Part")
+        target.Name = "Target"
+        target.Anchored = true
+        target.Parent = workspace
+        local other = Instance.new("Part")
+        other.Name = "Other"
+        other.Anchored = true
+        other.Parent = workspace
+        local link = Instance.new("ObjectValue")
+        link.Name = "Link"
+        link.Value = target
+        link.Parent = workspace
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let link_name = |dm: &DataModel| -> String {
+        let w = dm.runtime().world();
+        let dom = &w.dom;
+        let ws = dom.find_service("Workspace").unwrap();
+        let link = dom.find_first_child(ws, "Link", false).unwrap();
+        match dom.ref_property(link, "Value") {
+            Some(id) => dom.name(id).to_owned(),
+            None => "nil".to_owned(),
+        }
+    };
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.1);
+    assert_eq!(link_name(session.server()), "Target");
+    assert_eq!(link_name(session.client(a).unwrap()), "Target");
+    assert_eq!(link_name(session.client(b).unwrap()), "Target");
+
+    session
+        .client(a)
+        .unwrap()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.05);
+    assert_eq!(link_name(session.client(a).unwrap()), "Other");
+    assert_eq!(link_name(session.client(b).unwrap()), "Target");
+    assert_eq!(link_name(session.server()), "Target");
+
+    session
+        .server()
+        .run_extra_script("workspace.Target.Parent = game:GetService('ServerStorage')")
+        .unwrap();
+    session.run_for(0.1);
+    assert_eq!(link_name(session.client(a).unwrap()), "Other");
+    assert_eq!(link_name(session.client(b).unwrap()), "nil");
+
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').Target.Parent = workspace")
+        .unwrap();
+    session.run_for(0.1);
+    assert_eq!(link_name(session.client(a).unwrap()), "Other");
+    assert_eq!(link_name(session.client(b).unwrap()), "Target");
+
+    session
+        .server()
+        .run_extra_script("workspace.Target.Parent = game:GetService('ServerStorage')")
+        .unwrap();
+    session.run_for(0.1);
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').Target:Destroy()")
+        .unwrap();
+    session.run_for(0.1);
+    assert_eq!(link_name(session.client(a).unwrap()), "Other");
+    assert_eq!(link_name(session.client(b).unwrap()), "nil");
+
+    session
+        .server()
+        .run_extra_script("workspace.Link.Value = nil")
+        .unwrap();
+    session.run_for(0.1);
+    assert_eq!(link_name(session.client(a).unwrap()), "nil");
+    assert_eq!(link_name(session.client(b).unwrap()), "nil");
+    session
+        .server()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.1);
+    assert_eq!(link_name(session.client(a).unwrap()), "Other");
+    assert_eq!(link_name(session.client(b).unwrap()), "Other");
+}
+
+fn workspace_child(dm: &DataModel, name: &str) -> Option<InstanceId> {
+    let w = dm.runtime().world();
+    let ws = w.dom.find_service("Workspace")?;
+    w.dom.find_first_child(ws, name, false)
+}
+
+fn reference_holder(dm: &DataModel, holder_name: &str) -> InstanceId {
+    workspace_child(dm, holder_name).unwrap_or_else(|| panic!("missing {holder_name}"))
+}
+
+fn assert_reference_to_destroyed(dm: &DataModel, holder_name: &str, target_name: &str) {
+    let holder = reference_holder(dm, holder_name);
+    let dom = &dm.runtime().world().dom;
+    let id = dom.ref_property(holder, "Value").unwrap();
+    assert!(dom.is_destroyed(id), "{holder_name}");
+    assert_eq!(dom.name(id), target_name);
+}
+
+fn assert_reference_to(dm: &DataModel, holder_name: &str, target_name: Option<&str>) {
+    let holder = reference_holder(dm, holder_name);
+    let actual = dm.runtime().world().dom.ref_property(holder, "Value");
+    match target_name {
+        None => assert_eq!(actual, None, "{holder_name} should be nil"),
+        Some(name) => {
+            let id = actual.unwrap_or_else(|| panic!("{holder_name} should point at {name}"));
+            assert!(
+                !dm.runtime().world().dom.is_destroyed(id),
+                "{holder_name} points at a destroyed copy of {name}"
+            );
+            assert_eq!(
+                Some(id),
+                workspace_child(dm, name),
+                "{holder_name} should point at the current {name} copy"
+            );
+        }
+    }
+}
+
+/// A target hidden, shown and hidden again in one server frame keeps its
+/// remembered references on both clients, which bind when it returns.
+#[test]
+fn same_frame_target_round_trip_keeps_reference_remembered_on_both_clients() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local target = Instance.new("Part")
+        target.Name = "Target"
+        target.Anchored = true
+        target.Parent = workspace
+        local link = Instance.new("ObjectValue")
+        link.Name = "Link"
+        link.Value = target
+        link.Parent = workspace
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.1);
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Target"));
+    }
+
+    session
+        .server()
+        .run_extra_script(
+            r#"local target = workspace.Target
+            local storage = game:GetService("ServerStorage")
+            target.Parent = storage
+            target.Parent = workspace
+            target.Parent = storage"#,
+        )
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Link", None);
+    }
+
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').Target.Parent = workspace")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Target"));
+    }
+}
+
+/// A local override on A survives repeated target hide/show cycles while B
+/// and a server-following holder clear and rebind each time, and survives
+/// the server destroying a replacement target.
+#[test]
+fn local_reference_edit_survives_repeated_hide_show_and_replacement_destroy_across_clients() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local function part(name)
+            local p = Instance.new("Part")
+            p.Name = name
+            p.Anchored = true
+            p.Parent = workspace
+            return p
+        end
+        local target = part("Target")
+        part("Other")
+        part("Replacement")
+        for _, name in ipairs({"Link", "Follower"}) do
+            local v = Instance.new("ObjectValue")
+            v.Name = name
+            v.Value = target
+            v.Parent = workspace
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.1);
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Target"));
+        assert_reference_to(session.client(index).unwrap(), "Follower", Some("Target"));
+    }
+
+    session
+        .client(a)
+        .unwrap()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.05);
+    assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+    assert_reference_to(session.client(a).unwrap(), "Follower", Some("Target"));
+    assert_reference_to(session.client(b).unwrap(), "Link", Some("Target"));
+    assert_reference_to(session.client(b).unwrap(), "Follower", Some("Target"));
+
+    for _ in 0..2 {
+        session
+            .server()
+            .run_extra_script("workspace.Target.Parent = game:GetService('ServerStorage')")
+            .unwrap();
+        session.run_for(0.1);
+        assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+        assert_reference_to(session.client(a).unwrap(), "Follower", None);
+        assert_reference_to(session.client(b).unwrap(), "Link", None);
+        assert_reference_to(session.client(b).unwrap(), "Follower", None);
+
+        session
+            .server()
+            .run_extra_script("game:GetService('ServerStorage').Target.Parent = workspace")
+            .unwrap();
+        session.run_for(0.1);
+        assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+        assert_reference_to(session.client(a).unwrap(), "Follower", Some("Target"));
+        assert_reference_to(session.client(b).unwrap(), "Link", Some("Target"));
+        assert_reference_to(session.client(b).unwrap(), "Follower", Some("Target"));
+    }
+
+    session
+        .server()
+        .run_extra_script(
+            r#"workspace.Link.Value = workspace.Replacement
+            workspace.Follower.Value = workspace.Replacement"#,
+        )
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Replacement"));
+        assert_reference_to(
+            session.client(index).unwrap(),
+            "Follower",
+            Some("Replacement"),
+        );
+    }
+
+    session
+        .client(a)
+        .unwrap()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.05);
+    session
+        .server()
+        .run_extra_script("workspace.Replacement:Destroy()")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+    assert_reference_to_destroyed(session.client(a).unwrap(), "Follower", "Replacement");
+    assert_reference_to_destroyed(session.client(b).unwrap(), "Link", "Replacement");
+    assert_reference_to_destroyed(session.client(b).unwrap(), "Follower", "Replacement");
+}
+
+/// A respawned target with the same name does not bind an old reference;
+/// the local override on A stays, late join C sees nil, and a later server
+/// write overwrites the local override on every client. A second holder the
+/// server updates to the new target in the respawn frame follows it on all
+/// clients.
+#[test]
+fn respawned_target_does_not_bind_stale_reference_across_clients() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local target = Instance.new("Part")
+        target.Name = "Target"
+        target.Anchored = true
+        target.Parent = workspace
+        local other = Instance.new("Part")
+        other.Name = "Other"
+        other.Anchored = true
+        other.Parent = workspace
+        for _, name in ipairs({"Link", "Updated"}) do
+            local v = Instance.new("ObjectValue")
+            v.Name = name
+            v.Value = target
+            v.Parent = workspace
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.1);
+    session
+        .client(a)
+        .unwrap()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.05);
+
+    session
+        .server()
+        .run_extra_script(
+            r#"local old = workspace.Target
+            old:Destroy()
+            local fresh = Instance.new("Part")
+            fresh.Name = "Target"
+            fresh.Anchored = true
+            fresh.Parent = workspace
+            workspace.Updated.Value = fresh"#,
+        )
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+    assert_reference_to_destroyed(session.client(b).unwrap(), "Link", "Target");
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Updated", Some("Target"));
+    }
+
+    let c = session.join("C", 3).unwrap();
+    session.run_for(0.2);
+    assert_reference_to(session.client(c).unwrap(), "Link", None);
+    assert_reference_to(session.client(c).unwrap(), "Updated", Some("Target"));
+    assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+    assert_reference_to_destroyed(session.client(b).unwrap(), "Link", "Target");
+
+    session
+        .server()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b, c] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Other"));
+    }
+
+    session
+        .server()
+        .run_extra_script("workspace.Link.Value = workspace.Target")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b, c] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Target"));
+    }
+}
+
+/// A character respawn replaces the character references on both clients
+/// with the new character copy, leaving no reference to the destroyed one.
+#[test]
+fn character_respawn_rebinds_character_references_on_both_clients() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local Players = game:GetService("Players")
+        local link = Instance.new("ObjectValue")
+        link.Name = "CharLink"
+        link.Parent = workspace
+        Players.PlayerAdded:Connect(function(p)
+            if p.Name == "A" then
+                p.CharacterAdded:Connect(function(character)
+                    link.Value = character
+                end)
+            end
+        end)
+        task.wait(0.5)
+        Players.A:LoadCharacter()
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.2);
+    let character_of = |dm: &DataModel| -> InstanceId {
+        let w = dm.runtime().world();
+        let players = w.dom.find_service("Players").unwrap();
+        let player = w.dom.find_first_child(players, "A", false).unwrap();
+        w.dom.ref_property(player, "Character").unwrap()
+    };
+    for index in [a, b] {
+        let dm = session.client(index).unwrap();
+        let first = character_of(dm);
+        assert_eq!(
+            dm.runtime()
+                .world()
+                .dom
+                .ref_property(reference_holder(dm, "CharLink"), "Value"),
+            Some(first)
+        );
+        assert_eq!(workspace_child(dm, "A"), Some(first));
+    }
+    let first_a = character_of(session.client(a).unwrap());
+    let first_b = character_of(session.client(b).unwrap());
+
+    session.run_for(0.5);
+    for index in [a, b] {
+        let dm = session.client(index).unwrap();
+        let next = character_of(dm);
+        assert_eq!(
+            dm.runtime()
+                .world()
+                .dom
+                .ref_property(reference_holder(dm, "CharLink"), "Value"),
+            Some(next)
+        );
+        assert_eq!(workspace_child(dm, "A"), Some(next));
+        let old = if index == a { first_a } else { first_b };
+        assert_ne!(next, old);
+        assert!(dm.runtime().world().dom.is_destroyed(old));
+    }
+}
+
 /// A leaving owner loses the assembly; the server takes it back and both
 /// remaining clients see it fall.
 #[test]
@@ -1116,5 +1707,409 @@ fn owner_leaving_returns_the_assembly_to_the_server() {
     assert!(
         seen.distance(dropped) < 0.5,
         "the remaining client follows the server: {seen} vs {dropped}"
+    );
+}
+
+#[test]
+fn local_reference_to_replicated_target_clears_and_rebinds_across_clients() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local function part(name)
+            local p = Instance.new("Part")
+            p.Name = name
+            p.Anchored = true
+            p.Parent = workspace
+            return p
+        end
+        local target = part("Target")
+        part("Other")
+        local link = Instance.new("ObjectValue")
+        link.Name = "Link"
+        link.Value = target
+        link.Parent = workspace
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.1);
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Target"));
+    }
+
+    session
+        .client(a)
+        .unwrap()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.05);
+    assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+    assert_reference_to(session.client(b).unwrap(), "Link", Some("Target"));
+    assert_reference_to(session.server(), "Link", Some("Target"));
+
+    session
+        .server()
+        .run_extra_script("workspace.Other.Parent = game:GetService('ServerStorage')")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", None);
+    assert_reference_to(session.client(b).unwrap(), "Link", Some("Target"));
+    assert_reference_to(session.server(), "Link", Some("Target"));
+
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').Other.Parent = workspace")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+    assert_reference_to(session.client(b).unwrap(), "Link", Some("Target"));
+
+    session
+        .server()
+        .run_extra_script("workspace.Other.Parent = game:GetService('ServerStorage')")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", None);
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').Other:Destroy()")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", None);
+    assert_reference_to(session.client(b).unwrap(), "Link", Some("Target"));
+    assert_reference_to(session.server(), "Link", Some("Target"));
+
+    let c = session.join("C", 3).unwrap();
+    session.run_for(0.2);
+    assert_reference_to(session.client(c).unwrap(), "Link", Some("Target"));
+    assert_reference_to(session.client(a).unwrap(), "Link", None);
+}
+
+#[test]
+fn local_reference_cleared_to_nil_while_hidden_stays_nil_while_follower_rebinds() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local function part(name)
+            local p = Instance.new("Part")
+            p.Name = name
+            p.Anchored = true
+            p.Parent = workspace
+            return p
+        end
+        local target = part("Target")
+        part("Other")
+        local link = Instance.new("ObjectValue")
+        link.Name = "Link"
+        link.Value = target
+        link.Parent = workspace
+        workspace:SetAttribute("phase", "start")
+        "#,
+    );
+    add_local_script(
+        &server,
+        "LinkControl",
+        r#"
+        local ws = workspace
+        local me = game.Players.LocalPlayer
+        local link = ws:WaitForChild("Link")
+        local rs = game:GetService("RunService")
+        local last = nil
+        rs.Heartbeat:Connect(function()
+            local phase = ws:GetAttribute("phase")
+            if phase == last then return end
+            last = phase
+            if me.Name ~= "A" then return end
+            if phase == "other" then
+                link.Value = ws.Other
+            elseif phase == "clear" then
+                link.Value = nil
+            end
+        end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", Some("Target"));
+    assert_reference_to(session.client(b).unwrap(), "Link", Some("Target"));
+
+    session
+        .server()
+        .run_extra_script("workspace.Target.Parent = game:GetService('ServerStorage')")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", None);
+    assert_reference_to(session.client(b).unwrap(), "Link", None);
+
+    session
+        .server()
+        .run_extra_script("workspace:SetAttribute('phase', 'other')")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", Some("Other"));
+    assert_reference_to(session.client(b).unwrap(), "Link", None);
+    {
+        let server = session.server();
+        let world = server.runtime().world();
+        let ws = world.dom.find_service("Workspace").unwrap();
+        let link = world.dom.find_first_child(ws, "Link", false).unwrap();
+        let target = world.dom.ref_property(link, "Value").unwrap();
+        assert_eq!(world.dom.name(target), "Target");
+    }
+
+    session
+        .server()
+        .run_extra_script("workspace:SetAttribute('phase', 'clear')")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", None);
+    assert_reference_to(session.client(b).unwrap(), "Link", None);
+
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').Target.Parent = workspace")
+        .unwrap();
+    session.run_for(0.1);
+    assert_reference_to(session.client(a).unwrap(), "Link", None);
+    assert_reference_to(session.client(b).unwrap(), "Link", Some("Target"));
+    assert_reference_to(session.server(), "Link", Some("Target"));
+
+    let c = session.join("C", 3).unwrap();
+    session.run_for(0.2);
+    assert_reference_to(session.client(c).unwrap(), "Link", Some("Target"));
+    assert_reference_to(session.client(a).unwrap(), "Link", None);
+
+    session
+        .server()
+        .run_extra_script("workspace.Link.Value = workspace.Other")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b, c] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Other"));
+    }
+
+    session
+        .server()
+        .run_extra_script("workspace.Link.Value = workspace.Target")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b, c] {
+        assert_reference_to(session.client(index).unwrap(), "Link", Some("Target"));
+    }
+}
+
+#[test]
+fn reference_written_while_hidden_binds_clients_and_late_join() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local storage = game:GetService("ServerStorage")
+        local target = Instance.new("Part")
+        target.Name = "Target"
+        target.Anchored = true
+        target.Parent = storage
+        local other = Instance.new("Part")
+        other.Name = "Other"
+        other.Anchored = true
+        other.Parent = workspace
+        local link = Instance.new("ObjectValue")
+        link.Name = "Link"
+        link.Parent = workspace
+        local stored = Instance.new("ObjectValue")
+        stored.Name = "StoredLink"
+        stored.Parent = storage
+        local otherLink = Instance.new("ObjectValue")
+        otherLink.Name = "OtherLink"
+        otherLink.Value = other
+        otherLink.Parent = workspace
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.1);
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Link", None);
+        assert_reference_to(session.client(index).unwrap(), "OtherLink", Some("Other"));
+    }
+
+    session
+        .server()
+        .run_extra_script(
+            r#"local storage = game:GetService("ServerStorage")
+            workspace.Link.Value = storage.Target
+            storage.StoredLink.Value = storage.Target"#,
+        )
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b] {
+        assert_reference_to(session.client(index).unwrap(), "Link", None);
+        assert_reference_to(session.client(index).unwrap(), "OtherLink", Some("Other"));
+    }
+    {
+        let server = session.server();
+        let world = server.runtime().world();
+        let ws = world.dom.find_service("Workspace").unwrap();
+        let storage = world.dom.find_service("ServerStorage").unwrap();
+        let target = world
+            .dom
+            .find_first_child(storage, "Target", false)
+            .unwrap();
+        let link = world.dom.find_first_child(ws, "Link", false).unwrap();
+        let stored = world
+            .dom
+            .find_first_child(storage, "StoredLink", false)
+            .unwrap();
+        assert_eq!(world.dom.ref_property(link, "Value"), Some(target));
+        assert_eq!(world.dom.ref_property(stored, "Value"), Some(target));
+    }
+
+    let c = session.join("C", 3).unwrap();
+    session.run_for(0.2);
+    assert_reference_to(session.client(c).unwrap(), "Link", None);
+    assert_reference_to(session.client(c).unwrap(), "OtherLink", Some("Other"));
+
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').StoredLink.Parent = workspace")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b, c] {
+        assert_reference_to(session.client(index).unwrap(), "Link", None);
+        assert_reference_to(session.client(index).unwrap(), "StoredLink", None);
+        assert_reference_to(session.client(index).unwrap(), "OtherLink", Some("Other"));
+    }
+
+    let d = session.join("D", 4).unwrap();
+    session.run_for(0.2);
+    assert_reference_to(session.client(d).unwrap(), "Link", None);
+    assert_reference_to(session.client(d).unwrap(), "StoredLink", None);
+    assert_reference_to(session.client(d).unwrap(), "OtherLink", Some("Other"));
+
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').Target.Parent = workspace")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b, c, d] {
+        let dm = session.client(index).unwrap();
+        assert_reference_to(dm, "Link", Some("Target"));
+        assert_reference_to(dm, "StoredLink", Some("Target"));
+        assert_reference_to(dm, "OtherLink", Some("Other"));
+        let world = dm.runtime().world();
+        let ws = world.dom.find_service("Workspace").unwrap();
+        let link = world.dom.find_first_child(ws, "Link", false).unwrap();
+        let stored = world.dom.find_first_child(ws, "StoredLink", false).unwrap();
+        let target = workspace_child(dm, "Target").unwrap();
+        assert_eq!(world.dom.ref_property(link, "Value"), Some(target));
+        assert_eq!(world.dom.ref_property(stored, "Value"), Some(target));
+    }
+
+    session
+        .server()
+        .run_extra_script("workspace.Target.Parent = game:GetService('ServerStorage')")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b, c, d] {
+        assert_reference_to(session.client(index).unwrap(), "Link", None);
+        assert_reference_to(session.client(index).unwrap(), "StoredLink", None);
+        assert_reference_to(session.client(index).unwrap(), "OtherLink", Some("Other"));
+    }
+
+    session
+        .server()
+        .run_extra_script("game:GetService('ServerStorage').Target:Destroy()")
+        .unwrap();
+    session.run_for(0.1);
+    for index in [a, b, c, d] {
+        assert_reference_to(session.client(index).unwrap(), "Link", None);
+        assert_reference_to(session.client(index).unwrap(), "StoredLink", None);
+        assert_reference_to(session.client(index).unwrap(), "OtherLink", Some("Other"));
+    }
+    let e = session.join("E", 5).unwrap();
+    session.run_for(0.2);
+    assert_reference_to(session.client(e).unwrap(), "Link", None);
+    assert_reference_to(session.client(e).unwrap(), "StoredLink", None);
+    assert_reference_to(session.client(e).unwrap(), "OtherLink", Some("Other"));
+}
+
+#[test]
+fn respawning_character_keeps_camera_subject_until_new_humanoid_then_fires_once() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        r#"
+        local Players = game:GetService("Players")
+        Players.PlayerAdded:Connect(function(p)
+            if p.Name ~= "A" then return end
+            if not p.Character then p.CharacterAdded:Wait() end
+            task.wait(0.4)
+            p:LoadCharacter()
+        end)
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Watch",
+        r#"
+        local Players = game:GetService("Players")
+        local me = Players.LocalPlayer
+        local camera = workspace.CurrentCamera
+        repeat task.wait() until camera.CameraSubject ~= nil
+        local first = camera.CameraSubject
+        local second = nil
+        local events = {}
+        camera:GetPropertyChangedSignal("CameraSubject"):Connect(function()
+            local s = camera.CameraSubject
+            table.insert(events, if s == nil then "nil" elseif s == first then "old" elseif s == second then "new" else "other")
+        end)
+        me.CharacterRemoving:Connect(function()
+            print("removing", camera.CameraSubject == first, camera.CameraSubject == nil, #events)
+        end)
+        me.CharacterAdded:Connect(function(character)
+            local humanoid = character:WaitForChild("Humanoid")
+            second = humanoid
+            print("added", camera.CameraSubject == first, camera.CameraSubject == nil, camera.CameraSubject == humanoid, #events)
+            task.wait()
+            print("after", camera.CameraSubject == humanoid, #events)
+        end)
+        task.wait(1)
+        print("final", camera.CameraSubject ~= nil, camera.CameraSubject == second, table.concat(events, ","))
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    session.run_for(1.5);
+    let log = lines(session.client(a).unwrap());
+    assert_eq!(
+        log,
+        [
+            "removing true false 0",
+            "added true false false 0",
+            "after true 1",
+            "final true true new",
+        ]
     );
 }

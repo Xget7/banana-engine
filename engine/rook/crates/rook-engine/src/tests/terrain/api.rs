@@ -36,6 +36,7 @@ fn edits_collide_from_the_next_frame_and_reach_smooth_grid() {
         print(T:GetCell(5, 10, 5))
         print(pcall(T.FillBlock, T, CFrame.new(), Vector3.new(-1, 1, 1), Enum.Material.Rock))
         print(pcall(T.ReadVoxels, T, Region3.new(Vector3.zero, Vector3.one * 4), 2))
+        print(pcall(T.ReadVoxels, T, 5, 4))
         "#,
     );
     assert_eq!(
@@ -46,6 +47,7 @@ fn edits_collide_from_the_next_frame_and_reach_smooth_grid() {
             "Enum.CellMaterial.Grass Enum.CellBlock.Solid Enum.CellOrientation.NegZ",
             "false Extents cannot be empty",
             "false Resolution has to be 4",
+            "false Argument 1 missing or nil",
         ]
     );
     assert!(smooth_grid(&s).is_empty());

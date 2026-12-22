@@ -1,4 +1,6 @@
+use crate::session::host::{ServerHost, ToClient, ToServer};
 use crate::tests::*;
+use rook_lua::{NetValue, RemoteKind, RemoteMessage};
 
 #[test]
 fn session_join_runs_local_scripts_where_roblox_does() {
@@ -581,4 +583,94 @@ fn the_physics_world_is_built_while_loading() {
         built(session.client(index).unwrap()),
         "the client's world isn't built"
     );
+}
+
+#[test]
+fn an_invoke_is_answered_only_by_the_client_it_was_sent_to() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    let rs = service(&server, "ReplicatedStorage");
+    add_under(&server, rs, "RemoteFunction", "Ask", "");
+    server.start();
+    let mut host = ServerHost::new(server);
+    let (a, _) = host.join("A", 1).unwrap();
+    let (b, _) = host.join("B", 2).unwrap();
+    host.step();
+    host.outgoing();
+    host.server()
+        .run_extra_script(
+            r#"task.spawn(function()
+                print("answer", game.ReplicatedStorage.Ask:InvokeClient(game.Players.A))
+            end)"#,
+        )
+        .unwrap();
+    let call = host
+        .outgoing()
+        .into_iter()
+        .find_map(|(to, msg)| match msg {
+            ToClient::Remote(RemoteMessage {
+                kind: RemoteKind::InvokeClient { call, .. },
+                ..
+            }) => {
+                assert_eq!(to, a);
+                Some(call)
+            }
+            _ => None,
+        })
+        .expect("the invoke went out");
+    let reply = |text: &str| {
+        ToServer::Remote(RemoteMessage {
+            remote: None,
+            kind: RemoteKind::Reply { call, ok: true },
+            args: vec![NetValue::String(text.into())],
+        })
+    };
+    host.deliver(b, reply("forged"));
+    host.step();
+    assert!(lines(host.server()).is_empty());
+    host.deliver(a, reply("real"));
+    host.step();
+    host.deliver(a, reply("again"));
+    host.step();
+    assert_eq!(lines(host.server()), ["answer real"]);
+}
+
+#[test]
+fn a_broadcast_reaches_only_the_clients_connected_when_it_was_fired() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    let rs = service(&server, "ReplicatedStorage");
+    add_under(&server, rs, "RemoteEvent", "News", "");
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Main",
+        r#"
+        local news = game.ReplicatedStorage.News
+        news:FireAllClients("start")
+        game.Players.PlayerAdded:Connect(function(player)
+            news:FireAllClients("joined " .. player.Name)
+        end)
+        "#,
+    );
+    add_local_script(
+        &server,
+        "Listen",
+        "game.ReplicatedStorage.News.OnClientEvent:Connect(function(text) print(text) end)",
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let a = session.join("A", 1).unwrap();
+    session.run_for(0.2);
+    session
+        .server()
+        .run_extra_script("game.ReplicatedStorage.News:FireAllClients('before B')")
+        .unwrap();
+    let b = session.join("B", 2).unwrap();
+    session.run_for(0.2);
+    assert_eq!(
+        lines(session.client(a).unwrap()),
+        ["joined A", "before B", "joined B"]
+    );
+    assert_eq!(lines(session.client(b).unwrap()), ["joined B"]);
 }

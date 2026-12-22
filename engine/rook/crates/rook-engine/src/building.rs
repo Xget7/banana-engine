@@ -98,6 +98,12 @@ impl DataModel {
             .clone()
             .unwrap_or_else(settings::local_content);
         if role == Role::Server {
+            if let Some(folder) = &options.data_stores {
+                (runtime.keep_data_stores(folder)).map_err(|error| EngineError::DataStores {
+                    folder: folder.clone(),
+                    error,
+                })?;
+            }
             runtime.world_mut().rigs = Some(rigs::source(content.clone()));
             runtime.world_mut().animate = Some(animate::source(content.clone()));
         }
@@ -109,18 +115,22 @@ impl DataModel {
                 .unwrap_or_else(settings::endpoints),
         );
         runtime.set_heap_limit(options.memory_limit);
+        {
+            let mut w = runtime.world_mut();
+            w.message_limit = options.network.message_bytes;
+            w.unreliable_limit = options.network.unreliable_bytes;
+        }
         // Confirmed: creator-docs ServerScriptService.LoadStringEnabled and
         // script capabilities: loadstring is available only on the server.
         runtime
             .set_loadstring_enabled(role == Role::Server && loadstring_enabled)
             .map_err(|e| EngineError::Lua(e.to_string()))?;
-        let cursor = runtime.world().dom.journal().end();
         Ok(Self {
             runtime,
             role,
+            network: options.network,
             auto_trim: true,
             run_service,
-            new_scripts: scripts::NewScripts::starting_at(cursor),
             core_scripts: options.core_scripts.clone(),
             render_watch: None,
             render_changes: RenderChanges::everything(),

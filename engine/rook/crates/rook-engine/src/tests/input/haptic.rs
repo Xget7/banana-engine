@@ -1,9 +1,8 @@
 use crate::tests::*;
 
 /// HapticService reports no haptic support on Rook's desktop hosts but
-/// validates every enum/number argument and remembers the motor intensity
-/// SetMotor last stored, with the first tuple value used; server and client
-/// scripts see the same stored value.
+/// validates both enum arguments and remembers the values SetMotor last
+/// stored, whatever they are.
 #[test]
 fn haptic_service_motors_and_validation() {
     let mut server = Server::new(&Options::default()).unwrap();
@@ -59,18 +58,18 @@ fn haptic_service_motors_and_validation() {
     session.run_for(0.1);
     assert_eq!(
         lines(session.server()),
-        ["server false", "server before nil", "server after 0.5"]
+        ["server false", "server before", "server after 0.5"]
     );
     assert_eq!(
         lines(session.client(index).unwrap()),
         [
             "client false false",
-            "before nil",
-            "after 0.25",
-            "missing false Argument 3 missing or nil",
+            "before",
+            "after 0.25 0.75",
+            "missing true nil",
             "bad-input false Unable to cast KeyCode to UserInputType",
             "bad-motor false Unable to cast KeyCode to VibrationMotor",
-            "bad-value false invalid argument #3 to 'SetMotor' (number expected, got string)",
+            "bad-value true nil",
             "missing-motor false Argument 2 missing or nil",
         ]
     );

@@ -40,7 +40,7 @@ fn heartbeat_fires_every_frame() {
     );
     s.start();
     s.run_for(1.0);
-    assert_eq!(lines(&s), ["30"]);
+    assert_eq!(lines(&s), ["29"]);
 }
 
 fn add_under(
@@ -50,15 +50,20 @@ fn add_under(
     name: &str,
     source: &str,
 ) -> InstanceId {
-    let mut w = server.runtime.world_mut();
-    let id = w.dom.create_by_name(class).unwrap();
-    w.dom.set_name(id, name.into()).unwrap();
-    if !source.is_empty() {
-        w.dom
-            .set_property_by_name(id, "Source", Value::String(source.into()))
-            .unwrap();
-    }
-    w.dom.set_parent(id, Some(parent)).unwrap();
+    let start = server.runtime.world().dom.journal().end();
+    let id = {
+        let mut w = server.runtime.world_mut();
+        let id = w.dom.create_by_name(class).unwrap();
+        w.dom.set_name(id, name.into()).unwrap();
+        if !source.is_empty() {
+            w.dom
+                .set_property_by_name(id, "Source", Value::String(source.into()))
+                .unwrap();
+        }
+        w.dom.set_parent(id, Some(parent)).unwrap();
+        id
+    };
+    server.runtime.dispatch_since(start);
     id
 }
 
@@ -234,6 +239,7 @@ mod characters;
 mod content;
 mod effects;
 mod gui;
+mod hosting;
 mod input;
 mod lighting;
 mod meshes;

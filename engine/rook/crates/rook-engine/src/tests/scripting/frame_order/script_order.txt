@@ -1,0 +1,52 @@
+-- studio 0.751.0.7511598, Play, signals immediate
+parent in Heartbeat | a, end, a deferred, H, H
+parent in PreSimulation | a, end, a deferred, H, H, H
+parent in wait | a, end, H, a deferred, H, H
+parent then statement in Heartbeat | a, next, end, a deferred, main deferred, H, H
+parent then statement in PreSimulation | a, next, end, a deferred, main deferred, H, H, H
+parent then statement in wait | a, next, end, H, a deferred, main deferred, H, H
+defer then parent in Heartbeat | a, end, main deferred, a deferred, H, H
+defer then parent in PreSimulation | a, end, main deferred, a deferred, H, H, H
+defer then parent in wait | a, end, H, main deferred, a deferred, H, H
+two scripts in Heartbeat | a, b, end, a deferred, b deferred, H, H
+two scripts in PreSimulation | a, b, end, a deferred, b deferred, H, H, H
+two scripts in wait | a, b, end, H, a deferred, b deferred, H, H
+folder of two in Heartbeat | a, b, end, a deferred, b deferred, H, H
+folder of two in PreSimulation | a, b, end, a deferred, b deferred, H, H, H
+folder of two in wait | a, b, end, H, a deferred, b deferred, H, H
+nested in Heartbeat | a, b, a after parenting, end, a deferred, b deferred, H, H
+nested in PreSimulation | a, b, a after parenting, end, a deferred, b deferred, H, H, H
+nested in wait | a, b, a after parenting, end, H, a deferred, b deferred, H, H
+destroyed at once in Heartbeat | a, end, H, H
+destroyed at once in PreSimulation | a, end, H, H, H
+destroyed at once in wait | a, end, H, H, H
+moved out at once in Heartbeat | a, end, H, H
+moved out at once in PreSimulation | a, end, H, H, H
+moved out at once in wait | a, end, H, H, H
+moved out and back in Heartbeat | a, a, end, a deferred, H, H
+moved out and back in PreSimulation | a, a, end, a deferred, H, H, H
+moved out and back in wait | a, a, end, H, a deferred, H, H
+disabled at once in Heartbeat | a, end, H, H
+disabled at once in PreSimulation | a, end, H, H, H
+disabled at once in wait | a, end, H, H, H
+enabled in Heartbeat | placed, a, next, end, a deferred, H, H
+enabled in PreSimulation | placed, a, next, end, a deferred, H, H, H
+enabled in wait | placed, a, next, end, H, a deferred, H, H
+toggled in Heartbeat | a, a, end, a deferred, H, H
+toggled in PreSimulation | a, a, end, a deferred, H, H, H
+toggled in wait | a, a, end, H, a deferred, H, H
+in task.spawn in Heartbeat | a, spawn end, end, a deferred, H, H
+in task.spawn in PreSimulation | a, spawn end, end, a deferred, H, H, H
+in task.spawn in wait | a, spawn end, end, H, a deferred, H, H
+in task.defer in Heartbeat | end, a, defer end, second defer, a deferred, H, H
+in task.defer in PreSimulation | end, a, defer end, second defer, a deferred, H, H, H
+in task.defer in wait | end, H, a, defer end, second defer, a deferred, H, H
+in an event in Heartbeat | a, handler end, fired, end, a deferred, H, H
+in an event in PreSimulation | a, handler end, fired, end, a deferred, H, H, H
+in an event in wait | a, handler end, fired, end, H, a deferred, H, H
+waits in Heartbeat | a, end, a deferred, a resumed, H, H
+waits in PreSimulation | a, end, a deferred, a resumed, H, H, H
+waits in wait | a, end, H, a deferred, a resumed, H, H
+changed after parenting in Heartbeat | a, end, a deferred, H, H
+changed after parenting in PreSimulation | a, end, a deferred, H, H, H
+changed after parenting in wait | a, end, H, a deferred, H, H

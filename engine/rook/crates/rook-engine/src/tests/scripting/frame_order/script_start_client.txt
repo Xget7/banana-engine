@@ -1,0 +1,10 @@
+-- studio 0.751.0.7511598, Play, signals immediate
+main starts - history 0, wait APST history 1, wait APSTHRAPST history 1 / starts - history 0, wait HRAPST history 1, wait HRAPSTHRAPST history 1
+PreRender starts - history 0, wait RAPST history 1, wait RAPSTHRAPST history 1
+PreAnimation starts - history 0, wait APST history 0, wait APSTHRAPST history 1
+Stepped starts - history 0, wait PST history 0, wait PSTHRAPST history 1
+PreSimulation starts - history 0, wait ST history 0, wait STHRAPST history 1
+PostSimulation starts - history 0, wait T history 0, wait THRAPST history 1
+Heartbeat starts - history 0, wait HRAPST history 1, wait HRAPSTHRAPST history 1
+task.wait starts - history 0, wait HRAPST history 1, wait HRAPSTHRAPST history 1
+task.defer starts - history 0, wait RAPST history 1, wait RAPSTHRAPST history 1

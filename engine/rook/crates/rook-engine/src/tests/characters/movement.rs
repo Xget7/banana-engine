@@ -91,7 +91,8 @@ fn near(got: f32, want: f32, within: f32) -> bool {
 /// with the root at standing height (R6: 3 above the floor).
 #[test]
 fn walking_reaches_walk_speed() {
-    let local = r#"local z0 = r.Position.Z
+    let local = r#"frames(1)
+        local z0 = r.Position.Z
         h:Move(Vector3.new(0, 0, -1))
         frames(30)
         print(("walk %.3f %.3f %.3f"):format(z0 - r.Position.Z, -r.AssemblyLinearVelocity.Z, r.Position.Y))
@@ -781,4 +782,50 @@ fn a_loose_seat_tips_over_as_in_studio() {
         "{line}"
     );
     assert_eq!(words.next(), Some("Seated"), "{line}");
+}
+
+#[test]
+fn local_character_died_once_before_each_respawn() {
+    let options = Options::default();
+    let mut server = Server::new(&options).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Twice",
+        r#"
+        game.Players.RespawnTime = 0.5
+        for i = 1, 2 do
+            task.wait(1)
+            local h = game.Players.A.Character.Humanoid
+            h.Health = 30
+            task.wait(0.1)
+            h.Health = 0
+            task.wait(0.1)
+            h.Health = 0
+        end
+    "#,
+    );
+    add_local_script(
+        &server,
+        "Watch",
+        r#"
+        local p = game.Players.LocalPlayer
+        local function watch(c)
+            local h = c:WaitForChild("Humanoid")
+            h.Died:Connect(function() print("died", h.Health) end)
+        end
+        watch(p.Character or p.CharacterAdded:Wait())
+        p.CharacterRemoving:Connect(function() print("removed") end)
+        p.CharacterAdded:Connect(function(c) print("added") watch(c) end)
+    "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("A", 1).unwrap();
+    session.run_for(3.5);
+    assert_eq!(
+        lines(session.client(0).unwrap()),
+        ["died 0", "removed", "added", "died 0", "removed", "added"]
+    );
 }

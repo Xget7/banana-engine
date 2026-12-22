@@ -63,7 +63,7 @@ fn explosions_hit_break_push_and_go() {
         table.sort(hits)
         print(table.concat(hits, ", "))
         local v = workspace.near.AssemblyLinearVelocity
-        print(string.format("near %.3f %.3f %.2f", v.X, v.Magnitude, workspace.near.AssemblyAngularVelocity.X))
+        print(string.format("near %.3f %.3f %.3f", v.X, v.Magnitude, workspace.near.AssemblyAngularVelocity.X))
         print(string.format("long %.3f", workspace.long.AssemblyLinearVelocity.Magnitude))
         print(weld.Parent, wc.Parent, x.Parent, seen, slab.AssemblyLinearVelocity.Magnitude)
         local _, occupancy = workspace.Terrain:ReadVoxels(Region3.new(Vector3.new(0, -16, 0), Vector3.new(4, -12, 4)), 4)
@@ -78,7 +78,7 @@ fn explosions_hit_break_push_and_go() {
         lines(&s),
         [
             "ca 3.0, cb 4.0, edge 10.4, long 6.0, near 2.0, wa 3.0, wb 3.2",
-            "near 1.175 1.175 3.05",
+            "near 1.175 1.175 3.037",
             "long 3.994",
             "nil ca Workspace wa 0.0 0",
             "0.37",
