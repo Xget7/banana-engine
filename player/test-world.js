@@ -87,7 +87,7 @@ export function attach({ pause }) {
   });
   document.addEventListener('banana-work', ({ detail }) => {
     if (!detail?.reviews) return;
-    for (const { job, label } of detail.reviews) labels.set(job, label);
+    for (const { job, label, title } of detail.reviews) labels.set(job, title ?? label);
     if (open && !detail.reviews.some(({ job }) => job === open.job)) close();
   });
   return {};

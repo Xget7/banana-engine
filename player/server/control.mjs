@@ -65,7 +65,7 @@ export async function loadControl(entry, photograph) {
     async testWorld(req, job, origin) {
       if (!control?.testWorld || !sameOrigin(req, origin, true)) return;
       try {
-        const model = (await control.testWorld(req, job))?.model;
+        const model = (await control.testWorld(req, job, origin))?.model;
         if (typeof model !== 'string' || !model.startsWith('<roblox')) return;
         if (Buffer.byteLength(model) <= largest) return model;
       } catch {

@@ -146,6 +146,8 @@ The host validates the request method, Host, Fetch Metadata and Origin headers b
 
 The `turn` and `hud` routes return HTTP 503 when the adapter is absent or incompatible.
 Photo addresses return HTTP 404 without `openPhotos`.
+An invalid configuration also logs a warning without exposing the module's initialization error.
+Cross-origin requests to an enabled adapter return HTTP 403.
 
 ### Test waiting work
 
@@ -155,14 +157,12 @@ The close button, Escape and a `banana-work` event without that job among `revie
 The editor's own game clock stops and it receives no keys while a copy is open.
 
 The copy is served at `/test/<job>/` with no editor panels, robots, blueprint, sync or save, and reads Roblox content only.
-It plays the server's place plus one model from the optional `testWorld(req, job)` adapter method.
+It plays the server's place plus one model from the optional `testWorld(req, job, origin)` adapter method.
 The method returns `{ model }`, the XML model text of up to 32 MiB holding all accepted work and the waiting job, or nothing when it cannot.
 It runs on a same-origin request, and the adapter checks who asks.
 Scripts in the model run.
 The model is inserted as accepted work is, and changes made in the session alone are not in the copy.
 A copy is a second full game in the same browser tab, so it needs about as much memory again.
-An invalid configuration also logs a warning without exposing the module's initialization error.
-Cross-origin requests to an enabled adapter return HTTP 403.
 
 ## Startup
 

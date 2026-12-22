@@ -194,7 +194,8 @@ test('the test view gives only its own page the model of one job', async (t) => 
     `
     export const version = 'banana-control-v1';
     export function handle(req, res) { res.end(); }
-    export async function testWorld(req, job) {
+    export async function testWorld(req, job, origin) {
+      if (req.headers.origin !== origin) throw Error('no origin');
       if (job === 'throws') throw Error('private work');
       if (job === 'number') return { model: 7 };
       if (job === 'text') return { model: 'private work' };
