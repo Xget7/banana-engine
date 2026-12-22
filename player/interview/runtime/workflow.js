@@ -59,6 +59,7 @@ export async function workflow(data, signal) {
 
 async function command(data) {
   const response = await post(data);
+  if (response.status === 401) throw Error('signed out');
   if (!response.ok) throw Error(response.status === 409 ? 'Out of date' : 'Workflow unavailable');
   return response.json();
 }

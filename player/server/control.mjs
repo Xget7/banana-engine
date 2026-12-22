@@ -3,6 +3,8 @@ import { pathToFileURL } from 'node:url';
 
 const version = 'banana-control-v1';
 
+const accountMethods = ['arrives', 'arrive', 'handles', 'handle', 'user', 'portrait', 'assetToken'];
+
 async function adapter(entry) {
   if (!entry) return;
   try {
@@ -19,10 +21,14 @@ async function adapter(entry) {
     if (
       module.version !== version ||
       typeof module.handle !== 'function' ||
-      (module.shutdown !== undefined && typeof module.shutdown !== 'function')
+      (module.shutdown !== undefined && typeof module.shutdown !== 'function') ||
+      (module.openAccount !== undefined && typeof module.openAccount !== 'function')
     )
       throw Error('Incompatible control adapter');
-    return module;
+    const account = module.openAccount?.();
+    if (account && accountMethods.some((name) => typeof account[name] !== 'function'))
+      throw Error('Incompatible account');
+    return { handle: module.handle, shutdown: module.shutdown, account };
   } catch {
     // Never print the adapter's initialization error, which can include credentials.
     console.warn(
@@ -35,6 +41,7 @@ export async function loadControl(entry) {
   let control = await adapter(entry);
   return {
     connected: !!control,
+    account: control?.account,
     async handle(req, res, path, origin) {
       if (!control) return res.writeHead(503).end();
       const turn = path === 'api/turn';

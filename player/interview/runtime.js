@@ -11,6 +11,24 @@ export function saved() {
   return null;
 }
 
+const draftKey = 'banana.draft.v1';
+// Roblox opens in this tab, so what was being sent waits here for the way back.
+export function signIn(draft) {
+  try {
+    sessionStorage.setItem(draftKey, draft);
+  } catch {}
+  location.assign('/auth/roblox/start');
+}
+export function takeDraft() {
+  try {
+    const draft = sessionStorage.getItem(draftKey);
+    sessionStorage.removeItem(draftKey);
+    return draft || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function request(data, signal) {
   const response = await fetch('/api/turn', {
     method: 'POST',
@@ -20,6 +38,7 @@ export async function request(data, signal) {
     body: JSON.stringify(data),
   });
   if (data.action === 'open' && response.status === 503) return { live: false };
+  if (response.status === 401) throw Error('signed out');
   if (response.status === 429) {
     const body = await response.json();
     if (typeof body?.busy !== 'boolean') throw Error('Invalid status');

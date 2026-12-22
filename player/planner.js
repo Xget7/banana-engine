@@ -190,6 +190,7 @@ export const recipes = {
   ],
 };
 export const paths = {
+  leave: 'M9 4H5v16h4M15 8l4 4-4 4M19 12H9',
   person: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 5 0 0 1 16 0v2',
   spark: 'M9 2l2 7 7 2-7 2-2 7-2-7-6-2 6-2zM19 2v6m-3-3h6m-3 11v6m-3-3h6',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',

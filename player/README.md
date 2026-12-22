@@ -68,6 +68,19 @@ An explicit `?play&user=…` takes priority.
 The [profile route](server/profile.mjs) serves `out/avatars/<id>.png` only for the configured ID.
 The sidebar shows **Creator** until the session reports a matching player, then the username and portrait or initial.
 
+### Sign in with Roblox
+
+The control adapter owns accounts, sessions and tokens.
+Follow its [sign-in setup](https://github.com/Xget7/banana-harness/blob/main/control/README.md#sign-in-with-roblox).
+Without a configured adapter, the sidebar has no sign-in.
+
+A request sent while signed out waits in this tab's `sessionStorage`, opens Roblox and returns to the field after sign-in.
+A signed-in account takes priority over `BANANA_ROBLOX_ID`.
+If the account can read assets, the [relay](../web/server/relay.mjs) asks for a refused asset with its token.
+It never stores those answers.
+
+### Saved work
+
 Without a saved brief, the editor opens the game idea prompt.
 The chat arrow shows the conversation in this tab until reload.
 The [editor](interview/ui.jsx) saves only the latest brief in `sessionStorage`.
@@ -141,6 +154,7 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/tickets.mjs` | Live review, local persistence, ticket actions and responsive layouts |
 | `node tests/builds.mjs` | Empty startup, manual builds, pause, review, edit, rejection and undo |
 | `node tests/composer.mjs` | Centering on load, resizing, drag, keyboard reset and immersive mode |
+| `node tests/sign-in.mjs` | Refused sign-in, kept draft, identity, hidden session and sign-out. `CITY_CONTROL` selects a real adapter with synthetic Roblox replies |
 | `node tests/interview.mjs` | First send, conversation, Visuals, reduced motion, local save, retry, cancellation and reload |
 | `node tests/camera.mjs` | Free camera, freeze state, input isolation, build sites and simulated task locations |
 | `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |

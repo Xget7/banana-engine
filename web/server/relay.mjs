@@ -223,6 +223,8 @@ function cachedAnswer(file) {
   }
 }
 
+// The CDN files only a signed-in player's token has led to: they are answered and never kept.
+const personal = new Set();
 const delivery = createAssetLoader();
 const cloud = createAssetLoader();
 const thumbnails = createAssetLoader();
@@ -269,7 +271,8 @@ function turnedDown(answer) {
 /**
  * One request to Roblox, and its answer. Sent on to another address (a redirect), it goes there only when that is
  * one of Roblox's hosts over https: `fetch` alone would go to any host, this machine's own among them.
- * A request made with the key is not sent on at all, since the key would go along: its answer is the redirect.
+ * A request made with the key or a player's token is not sent on at all, since that would go along: its answer is
+ * the redirect.
  */
 async function ask(url, method, headers, body, signal = AbortSignal.timeout(60000)) {
   for (let hops = 0; ; hops++) {
@@ -282,7 +285,7 @@ async function ask(url, method, headers, body, signal = AbortSignal.timeout(6000
       signal,
     });
     const on = answer.status >= 300 && answer.status < 400 && answer.headers.get('location');
-    if (!on || 'x-api-key' in headers) {
+    if (!on || 'x-api-key' in headers || 'authorization' in headers) {
       const kept = [...answer.headers].filter(([name]) => !dropped.has(name));
       return {
         status: answer.status,
@@ -316,8 +319,12 @@ function load(loader, url, method, headers, body) {
   return loader(identity, (signal) => ask(url, method, headers, body, signal));
 }
 
-/** Forward one request (its target and headers in `x-relay-*`) and answer as the far host did. */
-export async function relay(req, res, body, capture) {
+/**
+ * Forward one request (its target and headers in `x-relay-*`) and answer as the far host did. `signedIn` gives the
+ * token of the player who is asking, if they signed in and let it read assets: what it opens is theirs, so it is
+ * answered and never kept.
+ */
+export async function relay(req, res, body, capture, signedIn) {
   // The reason goes in a header: what does not fit one is left out of it.
   const fail = (status, why, retryAfter) => {
     stats.refused++;
@@ -355,7 +362,7 @@ export async function relay(req, res, body, capture) {
   const texture = !warm && !replay && textureBatch(url, method, body);
   const cacheable = method === 'GET' || Boolean(thumbnail) || texture;
   const file = thumbnail || (texture ? batchFile(url, body) : fileFor(url));
-  const send = (answer) => {
+  const send = (answer, keep = true) => {
     stats.bodyBytes += answer.body.length;
     res
       .writeHead(answer.status, {
@@ -364,10 +371,13 @@ export async function relay(req, res, body, capture) {
         'content-type': 'application/octet-stream',
       })
       .end(answer.body);
-    if (cacheable && !body.length && capture) capture(req, answer);
+    if (keep && cacheable && !body.length && capture) capture(req, answer);
   };
   const asset = method === 'GET' && !body.length && url.href.match(anonymous);
   const saved = cacheable && cachedAnswer(file);
+  // Asked for only once an asset is refused, since finding whose request this is costs a lookup.
+  let asked;
+  const token = () => (asked ??= Promise.resolve(signedIn?.()).catch(() => {}));
   let fallback = false;
   if (saved) {
     // A file on the CDN is named by its hash: it stands for good.
@@ -384,7 +394,11 @@ export async function relay(req, res, body, capture) {
       fallback = complete && (saved.keyed || '') === keyed();
       stands = target
         ? complete && (warm || age < assetTtl)
-        : asset && refused(saved) && age < refusalTtl() && (saved.keyed || '') === keyed();
+        : asset &&
+          refused(saved) &&
+          age < refusalTtl() &&
+          (saved.keyed || '') === keyed() &&
+          (replay || !(await token()));
     }
     if (stands || replay) {
       stats.fromDisk++;
@@ -411,13 +425,27 @@ export async function relay(req, res, body, capture) {
       stats.stale++;
       return send(saved);
     }
-    // A refusal has no location. With a key here, ask Open Cloud as Rook does with a key of its own.
-    if (
+    const denied =
       asset &&
-      key() &&
       !located(answer.body) &&
-      (answer.status === 200 ? refused(answer, true) : [401, 403, 409].includes(answer.status))
-    ) {
+      (answer.status === 200 ? refused(answer, true) : [401, 403, 409].includes(answer.status));
+    const theirToken = denied && (await token());
+    if (theirToken) {
+      const theirs = await load(
+        cloud,
+        new URL(openCloud + asset[1]),
+        'GET',
+        { ...headers, authorization: 'Bearer ' + theirToken },
+        Buffer.alloc(0),
+      );
+      if (theirs.status === 200 && located(theirs.body)) {
+        stats.upgraded++;
+        personal.add(cdnFile(located(theirs.body)));
+        return send(theirs, false);
+      }
+    }
+    // A refusal has no location. With a key here, ask Open Cloud as Rook does with a key of its own.
+    if (denied && key()) {
       const upgraded = await load(
         cloud,
         new URL(openCloud + asset[1]),
@@ -439,7 +467,9 @@ export async function relay(req, res, body, capture) {
     const complete = thumbnail
       ? cdnFile(thumbnailLocation(answer.body))
       : !asset || cdnFile(located(answer.body));
+    const shared = !personal.has(file);
     if (
+      shared &&
       cacheable &&
       (texture ? refusedBatch(answer) : refusal || (answer.status === 200 && complete))
     ) {
@@ -455,7 +485,7 @@ export async function relay(req, res, body, capture) {
         }),
       );
     }
-    send(answer);
+    send(answer, shared);
   } catch (e) {
     if (late || (fallback && e instanceof AssetUnavailable)) {
       stats.stale++;

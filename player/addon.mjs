@@ -9,9 +9,12 @@ import { visuals } from './server/visuals.mjs';
 import { world as fixture } from './server/world.mjs';
 
 export default async function bananaEngine({ manual, world }) {
-  const profile = localProfile(manual && process.env.BANANA_ROBLOX_ID);
   const showOpening = opening(world || fixture, manual);
   const control = await loadControl(process.env.CITY_CONTROL);
+  const account = manual ? control.account : undefined;
+  const profile = localProfile(manual && process.env.BANANA_ROBLOX_ID, account);
+  const answer = (res, work) =>
+    work.catch(() => (res.headersSent ? res.destroy() : res.writeHead(503).end()));
   const editor = await bundleEditor(control.connected);
   return {
     world: fixture,
@@ -40,13 +43,21 @@ export default async function bananaEngine({ manual, world }) {
       'tickets.css',
     ],
     pages: { tickets: 'tickets.html' },
+    arrive(req, res, { url, origin }) {
+      if (!account?.arrives(req, url, origin)) return false;
+      answer(res, account.arrive(req, res, url, origin));
+      return true;
+    },
+    assetToken: account && ((req, origin) => account.assetToken(req, origin)),
     route(req, res, { path, url, whole, origin, json }) {
       if (path === 'world') {
         const ext = /\.rbxlx$/i.test(world || fixture) ? 'rbxlx' : 'rbxl';
         res.setHeader('Content-Disposition', 'attachment; filename="original-place.' + ext + '"');
         return false;
       }
-      if (visuals(req, res, path, json) || profile(req, res, { path, url })) return true;
+      if (visuals(req, res, path, json)) return true;
+      const own = profile(req, res, { path, url, origin });
+      if (own) return own;
       if (path === 'planner.js') {
         res.writeHead(200, {
           'Content-Type': 'text/javascript; charset=utf-8',
@@ -55,6 +66,8 @@ export default async function bananaEngine({ manual, world }) {
         res.end(editor);
       } else if (path === 'opening') showOpening(req, res, whole);
       else if (path === 'model-inspect') inspect(req, json);
+      else if (account?.handles(req, path)) answer(res, account.handle(req, res, path, origin));
+      else if (path === 'auth/roblox' && req.method === 'GET') json(200, { available: false });
       else if (path === 'relay' && req.method === 'POST') return modelResponse(req, res);
       else if (path === 'api/turn' || path === 'api/hud') {
         control.handle(req, res, path, origin).catch(() => res.destroy());

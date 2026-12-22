@@ -83,7 +83,12 @@ export async function openTab({
   );
   const profile = mkdtempSync('./chrome-');
   // The browser has no use for a key: it is started without one, the server's own or a test's.
-  const { ROBLOX_OPEN_CLOUD_API_KEY: _, ...keyless } = process.env;
+  const {
+    ROBLOX_OPEN_CLOUD_API_KEY: _,
+    ROBLOX_OAUTH_CLIENT_SECRET: __,
+    BANANA_SESSION_KEY: ___,
+    ...keyless
+  } = process.env;
   const chrome = spawn(
     chromePath,
     [

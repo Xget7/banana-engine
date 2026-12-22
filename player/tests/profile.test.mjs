@@ -33,3 +33,21 @@ test('other players cannot inherit the configured portrait', () => {
   assert.equal(request('123', '', 'avatar/456.png').status, 204);
   assert.equal(request('123', '', 'avatar/../123.png'), false);
 });
+
+test('a signed-in account comes before the configured one, which stands in when accounts are down', async () => {
+  const visit = async (user) => {
+    const res = {
+      writeHead(_status, headers) {
+        this.location = headers.Location;
+        return this;
+      },
+      end() {},
+    };
+    const details = { path: 'index.html', url: { search: '?play' }, origin: 'http://127.0.0.1:1' };
+    const handled = await localProfile('123', { user })({ method: 'GET' }, res, details);
+    return handled && res.location;
+  };
+  assert.equal(await visit(async () => ({ id: '156' })), '/?play&user=156');
+  assert.equal(await visit(async () => undefined), '/?play&user=123');
+  assert.equal(await visit(() => Promise.reject(Error('down'))), '/?play&user=123');
+});

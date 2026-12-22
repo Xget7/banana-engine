@@ -14,8 +14,11 @@
 //   events   names of the BindableEvents in ServerStorage the page may fire, with plain values only
 //   files    any other file of the folder the page or a module asks for
 //   pages    other pages a person may open, by address (`{tickets: 'tickets.html'}` is /tickets), which the tab may frame
-//   route    (req, res, {path, url, whole, origin, json}) => true when it answered a request itself
+//   route    (req, res, {path, url, whole, origin, json}) => true, or a promise of it, when it answers a request itself
 //            json(status, value) replies with a JSON body that must not be cached
+//   arrive   (req, res, {url, origin}) => true when it answered a request itself, before the rule on who may ask:
+//            for an address another site must send its visitor back to. It checks who is asking on its own
+//   assetToken  (req, origin) => a promise of the player's own Roblox token when it may read assets, or of nothing
 //   close    () => what it does when the server stops
 //
 // Every file is served from the folder at the server's root under its own name, as the tab's own files are; a name
@@ -70,6 +73,8 @@ export async function loadAddon(folder, from, reserved, context) {
   });
   for (const [key, value] of [
     ['route', made.route],
+    ['arrive', made.arrive],
+    ['assetToken', made.assetToken],
     ['close', made.close],
   ])
     if (value != null && typeof value !== 'function')
@@ -102,6 +107,8 @@ export async function loadAddon(folder, from, reserved, context) {
       return pages.find(([at]) => at === path)?.[1];
     },
     route: made.route || (() => false),
+    arrive: made.arrive || (() => false),
+    assetToken: made.assetToken || (async () => {}),
     close: made.close || (() => {}),
   };
 }

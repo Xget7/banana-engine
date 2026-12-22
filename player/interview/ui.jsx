@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client';
 import { paths, recipes, attach as start } from '../planner.js';
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
-import { asSketch, remember, request, saved, validCard } from './runtime.js';
+import { asSketch, remember, request, saved, signIn, takeDraft, validCard } from './runtime.js';
 
 function Icon({ name }) {
   return (
@@ -425,6 +425,7 @@ function LiveWork({ work, refresh, activity, units, revise, drawing }) {
     try {
       await run();
     } catch (error) {
+      if (error.message === 'signed out') return signIn('');
       setNotice(error.message);
     }
     await refresh();
@@ -561,7 +562,41 @@ function Avatar({ player, children }) {
   );
 }
 
-function Profile({ player }) {
+function useRobloxAccount() {
+  const [account, setAccount] = useState({});
+  useEffect(() => {
+    let open = true;
+    fetch('/auth/roblox')
+      .then((answer) => (answer.ok ? answer.json() : {}))
+      .then((found) => open && setAccount(found))
+      .catch(() => {});
+    return () => {
+      open = false;
+    };
+  }, []);
+  async function signOut() {
+    setAccount((now) => ({ ...now, busy: true, problem: undefined }));
+    try {
+      const answer = await fetch('/auth/roblox', { method: 'DELETE' });
+      if (!answer.ok) throw Error();
+      location.assign('/?play');
+    } catch {
+      setAccount((now) => ({ ...now, busy: false, problem: 'Sign-out failed' }));
+    }
+  }
+  return { ...account, signOut };
+}
+
+function Profile({ player, account }) {
+  if (account.available && !account.player)
+    return (
+      <a className="roblox-sign-in" href="/auth/roblox/start">
+        <Avatar player={player}>
+          <Icon name="person" />
+        </Avatar>
+        <b>Sign in with Roblox</b>
+      </a>
+    );
   if (!player)
     return (
       <span className="local-profile">
@@ -633,6 +668,7 @@ function FirstGame({ composer }) {
 
 // The build controller owns live rows, job details, sound and placement.
 function ProjectRail({ player, brief, children, freeze, localWorld, workflow, design, busy }) {
+  const account = useRobloxAccount();
   const [frozen, setFrozen] = useState(false);
   const download = brief && 'data:text/plain;charset=utf-8,' + encodeURIComponent(brief);
   const menu = useRef(null);
@@ -706,8 +742,21 @@ function ProjectRail({ player, brief, children, freeze, localWorld, workflow, de
           </section>
         </div>
         <footer>
+          {account.problem && <p role="alert">{account.problem}</p>}
           <div className="profile-row">
-            <Profile player={player} />
+            <Profile player={player || account.player} account={account} />
+            {account.player && (
+              <button
+                type="button"
+                className="sign-out"
+                aria-label="Sign out"
+                title="Sign out"
+                disabled={account.busy}
+                onClick={account.signOut}
+              >
+                <Icon name="leave" />
+              </button>
+            )}
             <button className="sound" type="button" aria-label="Interface sounds" />
             <button
               type="button"
@@ -1376,6 +1425,10 @@ function Composer({
     const field = active ? answer.current : input.current;
     setHasInput(Boolean(field?.value.trim()));
   }
+  useLayoutEffect(() => {
+    const draft = takeDraft();
+    if (draft) (active ? answer : input).current.value = draft;
+  }, []);
   useLayoutEffect(syncSend, [active, busy, card]);
   useEffect(() => {
     if (!popup) return;
@@ -1494,6 +1547,7 @@ function Composer({
       const result = await draw(id, message, base || undefined);
       if (result.kind !== 'preview') failure = failures[result.kind](result);
     } catch (error) {
+      if (error.message === 'signed out') return signIn(message);
       failure = error.message;
     }
     build(id, null, { ...job, state: failure ? 'Removed' : 'Ready' });
@@ -1571,6 +1625,7 @@ function Composer({
     } catch (error) {
       if (pending.current !== current) return;
       answer.current.value = original;
+      if (error.message === 'signed out' && data.action !== 'resume') return signIn(original);
       if (data.action === 'resume') {
         setIssue(resumeFailure);
       } else if (data.action === 'open') {

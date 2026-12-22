@@ -77,8 +77,9 @@ if (process.env.WORLD_PACKS) {
     console.error('[packs] Cache unavailable. Using direct relay.');
   }
 }
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   const url = new URL(req.url, origin);
+  if (addon?.arrive(req, res, { url, origin })) return;
   // An add-on's page is asked for by its address and is a file of the add-on's.
   const page = addon?.page(url.pathname.slice(1));
   const path = page || url.pathname.slice(1) || 'index.html';
@@ -107,7 +108,7 @@ const server = createServer((req, res) => {
   }
   // What the add-on answers itself, then what the page and the worker are told of it.
   const reply = responses(res);
-  if (addon?.route(req, res, { path, url, whole, origin, json: reply.json })) return;
+  if (await addon?.route(req, res, { path, url, whole, origin, json: reply.json })) return;
   if (path === 'addon') {
     reply.json(200, addon?.manifest || {});
     return;
@@ -171,7 +172,7 @@ const server = createServer((req, res) => {
     return;
   }
   if (path === 'relay' && req.method === 'POST') {
-    whole((body) => relay(req, res, body, packs?.capture));
+    whole((body) => relay(req, res, body, packs?.capture, () => addon?.assetToken(req, origin)));
     return;
   }
   // The place's sync with Roblox: what this server can do, a place pulled by its id, a place file saved back (sync.mjs).
@@ -250,8 +251,13 @@ await new Promise((r) => server.once('listening', r));
 const origin = 'http://127.0.0.1:' + server.address().port;
 console.log(origin);
 let chrome, timer, profile;
-// The browser has no use for the key: it is started without it.
-const { ROBLOX_OPEN_CLOUD_API_KEY: _, ...keyless } = process.env;
+// The browser has no use for these secrets: it is started without them.
+const {
+  ROBLOX_OPEN_CLOUD_API_KEY: _,
+  ROBLOX_OAUTH_CLIENT_SECRET: __,
+  BANANA_SESSION_KEY: ___,
+  ...keyless
+} = process.env;
 // One input event (a method of the DevTools protocol's Input domain and its parameters), sent to the page
 // through the browser's debugging port: the browser treats it as the player's own, which an event made by
 // the page's script is not. Its own rules then hold as they do for a player: no sound and no held mouse

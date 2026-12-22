@@ -48,8 +48,13 @@ const roblox = async (url, { method, headers, body }) => {
     });
   if (String(url).startsWith('https://assetdelivery.roblox.com/')) return answer(200, refusal);
   if (String(url).startsWith('https://apis.roblox.com/asset-delivery-api/v1/assetId/'))
-    return headers['x-api-key'] === 'test-key'
-      ? answer(200, JSON.stringify({ location: 'https://sc0.rbxcdn.com/abc?sig=1' }))
+    return headers['x-api-key'] === 'test-key' || headers.authorization === 'Bearer theirs'
+      ? answer(
+          200,
+          JSON.stringify({
+            location: `https://sc0.rbxcdn.com/${headers.authorization ? 'theirs' : 'abc'}?sig=1`,
+          }),
+        )
       : answer(401, '{}');
   // A user's avatar is whatever `wearing` says now; `down` is Roblox out of reach, or busy.
   if (String(url).startsWith('https://avatar.roblox.com/')) {
@@ -63,7 +68,7 @@ let wearing = 'cap',
   down,
   moved;
 // One request through the relay as the tab sends it; what the tab gets back.
-async function through(target, headers = {}, method = 'GET', body = '') {
+async function through(target, headers = {}, method = 'GET', body = '', signedIn) {
   const out = {};
   const res = {
     writeHead(status, headers) {
@@ -80,6 +85,8 @@ async function through(target, headers = {}, method = 'GET', body = '') {
     { headers: { 'x-relay-url': target, 'x-relay-method': method, ...headers } },
     res,
     Buffer.from(body),
+    undefined,
+    signedIn,
   );
   assert(out.done, 'the relay answered');
   return out;
@@ -122,6 +129,28 @@ test('without a key a refusal passes through and is asked once', async () => {
     asked.every((request) => !('x-api-key' in request.headers)),
     'no key was sent',
   );
+});
+
+test('a signed-in player opens a refused asset, and nothing of it is kept for anyone else', async () => {
+  const ask = (token) => through(anonymous(901), {}, 'GET', '', async () => token);
+  assert.equal((await ask()).body, refusal);
+  assert.equal(
+    JSON.parse((await ask('theirs')).body).location,
+    'https://sc0.rbxcdn.com/theirs?sig=1',
+  );
+  const file = 'https://sc0.rbxcdn.com/theirs?sig=1';
+  for (let i = 0; i < 2; i++) {
+    const before = asked.length;
+    assert.equal((await through(file)).body, 'bytes');
+    assert.equal(asked.length, before + 1, 'the file is not on disk');
+    assert.equal(asked.at(-1).headers.authorization, undefined);
+  }
+  assert.equal((await ask()).body, refusal, 'signed out, it is refused again');
+  assert.equal((await ask('expired')).body, refusal);
+  const before = asked.length;
+  await through('https://users.roblox.com/v1/users/2', {}, 'GET', '', async () => 'theirs');
+  assert.equal(asked.length, before + 1);
+  assert.equal(asked.at(-1).headers.authorization, undefined, 'the token goes with assets only');
 });
 
 test('with a key a refused asset is asked from Open Cloud, and the key goes nowhere else', async () => {
