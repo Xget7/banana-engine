@@ -1,5 +1,6 @@
 // The editor runs beside the shared web player. Keep all city-specific routes here.
 
+import { photograph } from '../web/photos/photograph.mjs';
 import { loadControl } from './server/control.mjs';
 import { bundleEditor } from './server/editor.mjs';
 import { inspect, modelResponse } from './server/model-server.mjs';
@@ -11,7 +12,7 @@ import { world as fixture } from './server/world.mjs';
 
 export default async function bananaEngine({ manual, world }) {
   const showOpening = opening(world || fixture, manual);
-  const control = await loadControl(process.env.CITY_CONTROL);
+  const control = await loadControl(process.env.CITY_CONTROL, photograph);
   const account = manual ? control.account : undefined;
   const profile = localProfile(manual && process.env.BANANA_ROBLOX_ID, account);
   const answer = (res, work) =>
@@ -71,7 +72,11 @@ export default async function bananaEngine({ manual, world }) {
       else if (account?.handles(req, path)) answer(res, account.handle(req, res, path, origin));
       else if (path === 'auth/roblox' && req.method === 'GET') json(200, { available: false });
       else if (path === 'relay' && req.method === 'POST') return modelResponse(req, res);
-      else if (path === 'api/turn' || path === 'api/hud') {
+      else if (
+        path === 'api/turn' ||
+        path === 'api/hud' ||
+        (control.photos && path.startsWith('api/photos/'))
+      ) {
         control.handle(req, res, path, origin).catch(() => res.destroy());
       } else return false;
       return true;

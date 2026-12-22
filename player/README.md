@@ -133,6 +133,7 @@ CITY_CONTROL=/absolute/path/to/adapter.mjs WORLD=../web/baseplate.rbxlx sh start
 ```
 
 The [loader](server/control.mjs) requires the named export `version` equal to `banana-control-v1` and a function `handle(req, res, path, origin)`.
+An optional `openPhotos(photograph)` receives the function that [photographs pending work](../docs/web/photos.md) once, when the editor loads the adapter.
 It passes the original Node request and response objects and the server's exact origin.
 The adapter owns request validation, response bodies, stream cleanup on disconnect and optional `shutdown()` on editor exit.
 The host validates the request method, Host, Fetch Metadata and Origin headers before dispatch.
@@ -141,8 +142,10 @@ The host validates the request method, Host, Fetch Metadata and Origin headers b
 | --- | --- | --- |
 | `POST /api/turn` | `api/turn` | Adapter-defined response or rejection |
 | `GET /api/hud` | `api/hud` | Server-sent events using `text/event-stream` |
+| `GET /api/photos/...` | `api/photos/...` | A photo the adapter took, only with `openPhotos` |
 
-Both routes return HTTP 503 when the adapter is absent or incompatible.
+The `turn` and `hud` routes return HTTP 503 when the adapter is absent or incompatible.
+Photo addresses return HTTP 404 without `openPhotos`.
 An invalid configuration also logs a warning without exposing the module's initialization error.
 Cross-origin requests to an enabled adapter return HTTP 403.
 

@@ -18,6 +18,11 @@ node web/photos/photograph.mjs web/baseplate.rbxlx --model work.rbxmx --out out/
 | `camera` | Optional `{ position, lookAt, fov }`, otherwise the third-person camera facing the work |
 | `deadline` | Milliseconds for the whole set, by default 90000 |
 
+## In the editor
+
+The editor passes `photograph` to a [control adapter](../../player/README.md#optional-ai-control-adapter) that exports `openPhotos`.
+The adapter decides what to photograph, keeps the photos and serves them.
+
 ## One set
 
 1. `photograph.mjs` starts `booth.mjs` in its own process group with a temporary folder and an environment without keys.

@@ -91,6 +91,8 @@ const bridges = {
   // A photo is taken by the browser the tests drive.
   'web/photos/booth.mjs': ['web/tab.mjs'],
   'web/render-lab/addon.mjs': ['player/addon.mjs'],
+  // The editor hands the photographer to its control adapter.
+  'player/addon.mjs': ['web/photos/photograph.mjs'],
   // The React shell mounts the existing build and placement controller.
   'player/interview/ui.jsx': ['player/planner.js'],
   'player/tests/planner.mjs': ['web/browser.js', 'web/server/packages.mjs'],

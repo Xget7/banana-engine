@@ -64,12 +64,13 @@ test('invalid and incompatible control modules produce a diagnostic and leave AI
     moduleFile(t, 'export const version="banana-control-v2";' + handler),
     moduleFile(t, 'export const version="banana-control-v1";'),
     moduleFile(t, 'export const version="banana-control-v1", shutdown=true;' + handler),
+    moduleFile(t, 'export const version="banana-control-v1", openPhotos=true;' + handler),
     moduleFile(t, 'throw Error("private configuration");'),
   ]) {
     const { request } = await editor(t, entry);
     assert.equal((await request('/api/turn')).status, 503, entry);
   }
-  assert.equal(warnings.mock.callCount(), 8);
+  assert.equal(warnings.mock.callCount(), 9);
   for (const { arguments: args } of warnings.mock.calls) {
     assert.match(args.join(' '), /CITY_CONTROL/);
     assert.doesNotMatch(args.join(' '), /private configuration/);
@@ -149,4 +150,39 @@ test('GET can omit Origin and the adapter observes a cancelled event stream', {
   assert.equal(hud.status, 200);
   await hud.body.cancel();
   await stub.disconnected;
+});
+
+test('an adapter that takes photos gets the photographer and its same-origin reads', async (t) => {
+  const file = moduleFile(
+    t,
+    `
+    export const version = 'banana-control-v1';
+    export let taker;
+    export function openPhotos(take) { taker = take; }
+    export function handle(req, res, path) { res.end(req.method + ' ' + path); }
+  `,
+  );
+  const { request, origin } = await editor(t, file);
+  const stub = await import(pathToFileURL(file).href);
+  assert.equal(stub.taker?.name, 'photograph');
+  const path = '/api/photos/job/0123456789abcdef/0';
+  const image = await fetch(origin + path, { headers: { 'sec-fetch-site': 'same-origin' } });
+  assert.equal(await image.text(), 'GET ' + path.slice(1));
+  assert.equal((await request(path, { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await request(path, { origin: 'https://example.invalid' })).status, 403);
+  assert.equal((await request(path, {}, 'POST')).status, 405);
+});
+
+test('an adapter without photos serves no photo address', async (t) => {
+  const file = moduleFile(
+    t,
+    `
+    export const version = 'banana-control-v1';
+    export function handle(req, res) { res.end('called'); }
+  `,
+  );
+  for (const entry of [file, undefined]) {
+    const { request } = await editor(t, entry);
+    assert.equal((await request('/api/photos/job/0123456789abcdef/0')).status, 404);
+  }
 });
