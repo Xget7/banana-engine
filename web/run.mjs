@@ -89,6 +89,18 @@ const server = createServer(async (req, res) => {
   const elsewhere = req.headers['sec-fetch-site'] === 'cross-site',
     visit = req.headers['sec-fetch-mode'] === 'navigate' && (path === 'index.html' || page);
   if (
+    visit &&
+    req.headers['sec-fetch-dest'] === 'document' &&
+    !req.headers.origin &&
+    ['GET', 'HEAD'].includes(req.method) &&
+    req.headers.host === 'localhost:' + server.address().port
+  ) {
+    res
+      .writeHead(307, { Location: origin + url.pathname + url.search, 'Cache-Control': 'no-store' })
+      .end();
+    return;
+  }
+  if (
     req.headers.host !== origin.slice(7) ||
     (req.headers.origin && req.headers.origin !== origin) ||
     (elsewhere && !visit)

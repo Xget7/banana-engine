@@ -152,6 +152,59 @@ test('the server serves the add-on beside the tab', { timeout: 20000 }, async ()
   }
 });
 
+test('localhost sends a person to the one address and answers nothing else', {
+  timeout: 20000,
+}, async () => {
+  const { origin, stop } = await serve({ ADDON: 'addon-check' });
+  try {
+    const { host, port } = new URL(origin);
+    const visit = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' };
+    const ask = (path, headers = {}, method = 'GET') =>
+      new Promise((done, failed) =>
+        request(
+          origin,
+          { path, method, headers: { host: 'localhost:' + port, ...headers } },
+          (answer) => {
+            answer.resume();
+            done({ status: answer.statusCode, location: answer.headers.location });
+          },
+        )
+          .on('error', failed)
+          .end(),
+      );
+    for (const path of ['/', '/?play', '/?play&user=156', '/note?a=%2F'])
+      assert.deepEqual(await ask(path, visit), { status: 307, location: origin + path }, path);
+    assert.deepEqual(await ask('/?play', visit, 'HEAD'), {
+      status: 307,
+      location: origin + '/?play',
+    });
+    const refused = { status: 403, location: undefined };
+    for (const [path, headers, method] of [
+      ['/?play', {}],
+      ['/?play', { ...visit, 'sec-fetch-dest': 'iframe' }],
+      ['/?play', { ...visit, origin: 'http://localhost:' + port }],
+      ['/?play', visit, 'POST'],
+      ['/?play', { ...visit, host: 'localhost:1' }],
+      ['/?play', { ...visit, host: 'example.invalid:' + port }],
+      ['/?play', { ...visit, host: 'localhost.example.invalid:' + port }],
+      ['/api/hud', visit],
+      ['/api/turn', visit, 'POST'],
+      ['/relay', visit, 'POST'],
+      ['/world', visit],
+      ['/play.js', visit],
+      ['//example.invalid/world', visit],
+    ])
+      assert.deepEqual(await ask(path, headers, method), refused, method + ' ' + path);
+    assert.deepEqual(await ask('//example.invalid/', visit), {
+      status: 307,
+      location: origin + '/',
+    });
+    assert.equal((await ask('/?play', { ...visit, host })).status, 200);
+  } finally {
+    await stop();
+  }
+});
+
 test('without an add-on the server says so and serves none', { timeout: 20000 }, async () => {
   const { origin, stop } = await serve({ ADDON: '' });
   try {
