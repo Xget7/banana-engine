@@ -587,16 +587,7 @@ function useRobloxAccount() {
   return { ...account, signOut };
 }
 
-function Profile({ player, account }) {
-  if (account.available && !account.player)
-    return (
-      <a className="roblox-sign-in" href="/auth/roblox/start">
-        <Avatar player={player}>
-          <Icon name="person" />
-        </Avatar>
-        <b>Sign in with Roblox</b>
-      </a>
-    );
+function Profile({ player }) {
   if (!player)
     return (
       <span className="local-profile">
@@ -744,7 +735,7 @@ function ProjectRail({ player, brief, children, freeze, localWorld, workflow, de
         <footer>
           {account.problem && <p role="alert">{account.problem}</p>}
           <div className="profile-row">
-            <Profile player={player || account.player} account={account} />
+            <Profile player={player || account.player} />
             {account.player && (
               <button
                 type="button"

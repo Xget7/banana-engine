@@ -33,6 +33,8 @@ export default async function bananaEngine({ manual, world }) {
       'banana.svg',
       'robots.png',
       'first-game.png',
+      'start.css',
+      'start.js',
       'feedback.js',
       'ticket-model.js',
       'quests/types.js',

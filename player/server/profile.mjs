@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs';
+import { readFile, readFileSync } from 'node:fs';
 
 export function localProfile(id, account) {
   const configured = /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : undefined;
@@ -7,14 +7,23 @@ export function localProfile(id, account) {
     res.writeHead(302, { Location: '/?play&user=' + user, 'Cache-Control': 'no-store' }).end();
     return true;
   }
+  // Signed out, the editor and the game are never loaded.
+  function start(res) {
+    res
+      .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+      .end(readFileSync(new URL('../start.html', import.meta.url)));
+    return true;
+  }
   return (req, res, { path, url, origin }) => {
     if (req.method !== 'GET') return false;
-    if (path === 'index.html' && url?.search === '?play') {
-      if (!account) return play(res, configured);
-      return account.user(req, origin).then(
-        (user) => play(res, user?.id ?? configured),
-        () => play(res, configured),
-      );
+    if (path === 'index.html') {
+      const plain = url?.search === '?play';
+      if (!account) return plain && play(res, configured);
+      if (!url.searchParams.has('play')) return false;
+      return account
+        .user(req, origin)
+        .catch(() => {})
+        .then((user) => (user ? plain && play(res, user.id) : start(res)));
     }
     if (!/^avatar\/[1-9]\d*\.png$/.test(path)) return false;
     res.setHeader('Cache-Control', 'no-store');

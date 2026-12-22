@@ -52,10 +52,10 @@ const modules = {
     ],
   },
   player: {
-    app: ['addon.mjs', 'tickets.html'],
+    app: ['addon.mjs', 'tickets.html', 'start.html'],
     providers: ['server/'],
     runtime: ['ticket-model.js', 'feedback.js'],
-    ui: ['city.js', 'planner.js', 'models.js', 'items.js', 'tickets.js'],
+    ui: ['city.js', 'planner.js', 'models.js', 'items.js', 'tickets.js', 'start.js'],
     tests: ['tests/'],
   },
 };
@@ -100,7 +100,8 @@ export function allowed(from, to) {
     return false;
   // Page entry points load their own UI. The simulation is a generated WASM binding.
   if (from === 'web/index.html' && to === 'web/play.js') return true;
-  if (from === 'player/tickets.html' && to === 'player/tickets.js') return true;
+  if (/^player\/(tickets|start)\.html$/.test(from) && to === from.replace('.html', '.js'))
+    return true;
 
   return imports[role].includes(layer(to));
 }

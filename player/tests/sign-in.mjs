@@ -15,20 +15,35 @@ const tab = await openTab({
 });
 try {
   const { read, until } = tab;
-  const button = "document.querySelector('#planner .roblox-sign-in')";
+  const button = 'document.querySelector(\'a[href="/auth/roblox/start"]\')';
   const profile = "document.querySelector('#planner .profile b')";
-  await until(`!!${button}`, 'sign-in button');
-  await wait(400);
-  await tab.keep('sign-in');
+  await until(`!!${button}`, 'start screen');
   assert.equal(await read(`${button}.innerText`), 'Sign in with Roblox');
+  assert.equal(await read("document.querySelector('canvas,#planner')"), null, 'no game yet');
+  for (const width of [1280, 390]) {
+    await tab.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height: 720,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await wait(300);
+    assert(
+      await read(
+        `{const box=${button}.getBoundingClientRect();box.bottom<=innerHeight&&box.left>=0&&document.documentElement.scrollWidth<=innerWidth}`,
+      ),
+      'fits at ' + width,
+    );
+    await tab.keep('start-' + width);
+  }
+  await tab.send('Emulation.clearDeviceMetricsOverride');
 
   await read(`${button}.click()`);
   await until(
-    "document.querySelector('#planner footer [role=alert]')?.innerText==='Sign-in failed'",
-    'forged state refused',
+    "document.querySelector('[role=alert]')?.innerText==='Sign-in failed'",
+    'refused sign-in',
   );
-  await wait(400);
-  await tab.keep('sign-in-failed');
+  await tab.keep('start-failed');
 
   async function live(status) {
     await read(
@@ -37,14 +52,10 @@ try {
     await until(`window.liveStatus===${status}`, `live work answers ${status}`);
   }
   await live(401);
-  const field = "document.querySelector('#planner .prompt textarea')";
-  await read(`${field}.focus()`);
-  await tab.send('Input.insertText', { text: 'A garden race' });
-  await read("document.querySelector('#planner .go').click()");
+  await read(`${button}.click()`);
   await until(`${profile}?.innerText==='builderman'`, 'signed in');
   assert.equal(await read('location.search'), '?play&user=156');
   assert.equal(await read('document.cookie'), '');
-  assert.equal(await read(`${field}.value`), 'A garden race');
   await live(200);
   await tab.playable();
   await wait(400);
@@ -59,6 +70,15 @@ try {
   );
   await tab.keep('signed-in');
 
+  // The session ends elsewhere while the editor is open: what is sent survives signing in again.
+  const field = "document.querySelector('#planner .prompt textarea')";
+  await tab.send('Network.clearBrowserCookies');
+  await read(`${field}.focus()`);
+  await tab.send('Input.insertText', { text: 'A garden race' });
+  await read("document.querySelector('#planner .go').click()");
+  await until(`performance.now()<5000&&${field}?.value==='A garden race'`, 'draft kept');
+  await until(`${profile}?.innerText==='builderman'`, 'signed in again');
+
   await read("document.querySelector('#planner .sign-out').click()");
   await until(`!!${button}`, 'signed out');
   await live(401);
@@ -66,7 +86,9 @@ try {
     tab.complaints.filter((line) => !/401/.test(line)),
     [],
   );
-  console.log('PASS refused sign-in, kept draft, identity, hidden session and sign-out');
+  console.log(
+    'PASS start screen, refused sign-in, identity, kept draft, hidden session and sign-out',
+  );
 } finally {
   await tab.close();
 }
