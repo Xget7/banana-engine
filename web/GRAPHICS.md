@@ -47,7 +47,7 @@ Check its working directory before reporting a live update.
 
 - The installed renderer uses `draw_bg.wasm` at `c34aae31397a10f1` and `draw.js` at `ce7855545acb15d3`.
 - The installed simulation uses `browser.wasm` at `89c4ab012d189e43`, built from b9730fe.
-- `browser-before-parity/` holds the simulation it replaced, `browser.wasm` at `624c8facb173f35c`.
+- `graphics-before-parity/` holds the simulation it replaced, `browser.wasm` at `624c8facb173f35c`.
 - `graphics-before-blueprint/` holds the renderer it replaced, `draw_bg.wasm` at `d2b0173dc6be163b`.
 - The shared suite log for this pair is `../out/banana/recovery-suite.log`.
 - Restore all seven generated files together from `graphics-before-recovery/` for rollback.
