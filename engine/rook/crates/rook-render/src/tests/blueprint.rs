@@ -1,5 +1,10 @@
+use std::sync::Arc;
+
+use glam::Vec2;
+
 use super::*;
 use crate::blueprint::{BlueprintLook, Budget, Edge, Geometry};
+use rook_types::{WorldCanvas, WorldCanvases};
 
 const SIZE: u32 = 128;
 const WHOLE: BlueprintLook = BlueprintLook {
@@ -111,4 +116,50 @@ fn a_real_thing_in_front_covers_the_blueprint() {
     let bare = r.render_to_image(SIZE, SIZE, &camera).unwrap();
     r.set_blueprint(1, &[solid(PartShape::Block)], &FxHashMap::default(), WHOLE);
     assert_eq!(r.render_to_image(SIZE, SIZE, &camera).unwrap(), bare);
+}
+
+#[test]
+fn a_label_in_the_world_draws_over_a_blueprint() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    r.set_scene(&Scene::default());
+    r.set_blueprint(1, &[solid(PartShape::Block)], &FxHashMap::default(), WHOLE);
+    let label = WorldCanvas {
+        quads: vec![GuiQuad {
+            center: Vec2::splat(5.0),
+            size: Vec2::splat(10.0),
+            rotation: 0.0,
+            color: [1.0, 0.0, 0.0, 1.0],
+            clip: GuiQuad::NO_CLIP,
+            paint: rook_types::Paint::Solid,
+            shape: None,
+            gradient: None,
+        }],
+        size: Vec2::splat(10.0),
+        light_influence: 0.0,
+        brightness: 1.0,
+        always_on_top: true,
+        max_distance: f32::INFINITY,
+        untoned: false,
+    };
+    r.set_gui(
+        Some(&Arc::from([])),
+        Some(&WorldCanvases::List(vec![Arc::new(label)])),
+    );
+    r.place_world_gui([(
+        0,
+        Some(WorldPlace::Billboard {
+            anchor: Vec3::ZERO,
+            studs: Vec3::ZERO,
+            size_studs: Vec2::ZERO,
+            size_pixels: Vec2::splat(12.0),
+            shift: Vec2::ZERO,
+        }),
+    )]);
+    let camera = Camera::look_at(Vec3::new(0.0, 0.0, 10.0), Vec3::ZERO);
+    let pixels = r.render_to_image(SIZE, SIZE, &camera).unwrap();
+    let middle = ((SIZE / 2 * SIZE + SIZE / 2) * 4) as usize;
+    let [red, green, blue] = [0, 1, 2].map(|i| pixels[middle + i]);
+    assert!(red > 200 && green < 30 && blue < 30, "{red} {green} {blue}");
 }

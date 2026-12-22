@@ -508,6 +508,7 @@ impl Renderer {
         self.record_particles(&mut pass, particles);
         self.blueprints.record(&mut pass);
         pass.set_bind_group(1, &self.main_bind_group, &[]);
+        pass.set_bind_group(2, self.group(&lone_image(None)), &[]);
         // Canvases nearer than every transparent part, and those on top.
         self.gui
             .record_world(&mut pass, &world_gui[runs.canvases_cut()..]);
