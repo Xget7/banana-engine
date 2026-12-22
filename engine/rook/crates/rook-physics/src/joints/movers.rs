@@ -1,7 +1,8 @@
 //! Movers: instances that push an assembly with forces each 240 Hz step.
 //! The legacy BodyMovers act on the assembly of the part they're parented
 //! to; VectorForce, Torque, SpringConstraint, AlignPosition,
-//! AlignOrientation and LinearVelocity act through attachments.
+//! AlignOrientation, LinearVelocity, AngularVelocity, LineForce and
+//! TorsionSpringConstraint act through attachments.
 //! What Studio showed of each is in `docs/behavior/physics/movers.md`.
 
 use rustc_hash::FxHashMap;
@@ -15,21 +16,31 @@ use crate::convert::cframe_of;
 use crate::joints::constraints::{attachment, attachments};
 
 pub(crate) fn is_mover(class: &str) -> bool {
+    acts_through_attachments(class)
+        || matches!(
+            class,
+            "BodyForce"
+                | "BodyThrust"
+                | "BodyVelocity"
+                | "BodyAngularVelocity"
+                | "BodyPosition"
+                | "BodyGyro"
+                | "RocketPropulsion"
+        )
+}
+
+fn acts_through_attachments(class: &str) -> bool {
     matches!(
         class,
-        "BodyForce"
-            | "BodyThrust"
-            | "BodyVelocity"
-            | "BodyAngularVelocity"
-            | "BodyPosition"
-            | "BodyGyro"
-            | "RocketPropulsion"
-            | "VectorForce"
+        "VectorForce"
             | "Torque"
             | "SpringConstraint"
             | "AlignPosition"
             | "AlignOrientation"
             | "LinearVelocity"
+            | "AngularVelocity"
+            | "LineForce"
+            | "TorsionSpringConstraint"
     )
 }
 
@@ -169,6 +180,25 @@ pub(crate) enum Kind {
         reaction: bool,
         limit: Limit,
     },
+    Spin {
+        wanted: Vec3,
+        relative: Option<Frame>,
+        reaction: bool,
+        limit: Limit,
+    },
+    Line {
+        other: Frame,
+        magnitude: f32,
+        inverse_square: Option<f32>,
+        at_center: bool,
+        reaction: bool,
+    },
+    Torsion {
+        other: Frame,
+        stiffness: f32,
+        damping: f32,
+        max_torque: f32,
+    },
 }
 
 /// How BodyPosition's and BodyGyro's D acts. The settled approach speed
@@ -213,15 +243,7 @@ impl Mover {
             Some((body, offset * cf))
         };
         // Constraints act through Attachment0 (and Attachment1).
-        if matches!(
-            class,
-            "VectorForce"
-                | "Torque"
-                | "SpringConstraint"
-                | "AlignPosition"
-                | "AlignOrientation"
-                | "LinearVelocity"
-        ) {
+        if acts_through_attachments(class) {
             if dom.is_destroyed(id) || !dom.bool_property(id, "Enabled").unwrap_or(true) {
                 return None;
             }
@@ -344,6 +366,27 @@ impl Mover {
                         },
                     }
                 }
+                "AngularVelocity" => Kind::Spin {
+                    wanted: vector("AngularVelocity"),
+                    relative: frame_named("RelativeTo")?,
+                    reaction: flag("ReactionTorqueEnabled")
+                        && dom.enum_item_property(id, "RelativeTo") == Some("Attachment1"),
+                    limit: Limit::Magnitude(number("MaxTorque", 0.0)),
+                },
+                "LineForce" => Kind::Line {
+                    other: other()?,
+                    magnitude: number("Magnitude", 0.0),
+                    inverse_square: flag("InverseSquareLaw")
+                        .then(|| number("MaxForce", f32::INFINITY).abs()),
+                    at_center: flag("ApplyAtCenterOfMass"),
+                    reaction: flag("ReactionForceEnabled"),
+                },
+                "TorsionSpringConstraint" => Kind::Torsion {
+                    other: other()?,
+                    stiffness: number("Stiffness", 0.0).max(0.0),
+                    damping: number("Damping", 0.0).max(0.0),
+                    max_torque: number("MaxTorque", 0.0).abs(),
+                },
                 _ => {
                     let [_, a1] = attachments(dom, id)?;
                     Kind::Spring {
@@ -414,12 +457,12 @@ impl Mover {
     }
 }
 
-struct State {
+pub(crate) struct State {
     pose: CFrame,
     com: Vec3,
-    v: Vec3,
-    w: Vec3,
-    mass: f32,
+    pub(crate) v: Vec3,
+    pub(crate) w: Vec3,
+    pub(crate) mass: f32,
     inertia: AngularInertia,
     inv_inertia: AngularInertia,
     dynamic: bool,
@@ -441,7 +484,7 @@ const NEIGHBOR_TURN_SPEED: f32 = 0.59;
 const ALIGNED: f32 = 0.01;
 
 impl State {
-    fn of(rb: &RigidBody) -> Self {
+    pub(crate) fn of(rb: &RigidBody) -> Self {
         Self {
             pose: cframe_of(rb.position()),
             com: rb.center_of_mass(),
@@ -464,7 +507,7 @@ impl State {
     }
 
     /// The torque that gives angular acceleration `alpha`.
-    fn torque_for(&self, alpha: Vec3) -> Vec3 {
+    pub(crate) fn torque_for(&self, alpha: Vec3) -> Vec3 {
         self.inertia * alpha
     }
 
@@ -503,13 +546,68 @@ impl Approach {
     }
 }
 
+pub(crate) fn stoppable(slowing: f32, gap: f32, h: f32) -> f32 {
+    if slowing > 0.0 {
+        slowing * ((h * h + 2.0 * gap / slowing).sqrt() - h)
+    } else {
+        f32::INFINITY
+    }
+}
+
 /// The velocity an aligner asks to close `err`: all of it within the step
 /// when rigid.
-fn closing(approach: &Option<Approach>, err: Vec3, h: f32) -> Vec3 {
-    match approach {
-        Some(a) => a.velocity(err, h),
-        None => err / h,
+fn closing(
+    approach: &Option<Approach>,
+    err: Vec3,
+    h: f32,
+    mass: Mat3,
+    held: Vec3,
+    rotation_of: impl Fn(Option<Frame>) -> Option<Mat3>,
+) -> Vec3 {
+    let Some(a) = approach else {
+        return err / h;
+    };
+    let v = a.velocity(err, h);
+    match a.limit {
+        Limit::None => v,
+        Limit::Magnitude(max) => {
+            let Some(n) = v.try_normalize() else {
+                return v;
+            };
+            v.clamp_length_max(stoppable(
+                slowing(mass * n, mass * held, max),
+                err.dot(n),
+                h,
+            ))
+        }
+        Limit::PerAxis(max, frame) => {
+            let Some(r) = rotation_of(frame) else {
+                return v;
+            };
+            let [along, gap, weight] = [v, err, mass * held].map(|x| r.transpose() * x);
+            let mut most = Vec3::INFINITY;
+            for i in 0..3 {
+                let give = r.col(i).dot(mass * r.col(i));
+                let slows = (max[i].abs() + weight[i] * along[i].signum()) / give;
+                most[i] = stoppable(slows, gap[i].abs(), h);
+            }
+            if along.abs().cmple(most).all() {
+                v
+            } else {
+                r * along.clamp(-most, most)
+            }
+        }
     }
+}
+
+fn slowing(push: Vec3, weight: Vec3, max: f32) -> f32 {
+    let along = push.dot(weight);
+    let spare = max * max - weight.length_squared();
+    if spare <= 0.0 {
+        return 0.0;
+    }
+    let size = push.length_squared();
+    (along + (along * along + size * spare).sqrt()) / size
 }
 
 impl Limit {
@@ -528,7 +626,7 @@ impl Limit {
 }
 
 /// The turn from rotation `from` to `to`, as its axis times its angle.
-fn turn(from: Mat3, to: Mat3) -> Vec3 {
+pub(crate) fn turn(from: Mat3, to: Mat3) -> Vec3 {
     let q = Quat::from_mat3(&(to * from.transpose())).normalize();
     let (axis, angle) = if q.w < 0.0 { -q } else { q }.to_axis_angle();
     axis * angle
@@ -536,7 +634,7 @@ fn turn(from: Mat3, to: Mat3) -> Vec3 {
 
 /// The turn that brings direction `x` to `angle` from direction `to`.
 /// Nothing when the two are in line, where no one turn is the shortest.
-fn swing(x: Vec3, to: Vec3, angle: f32) -> Vec3 {
+pub(crate) fn swing(x: Vec3, to: Vec3, angle: f32) -> Vec3 {
     let across = x.cross(to);
     match across.try_normalize() {
         Some(axis) => axis * (across.length().atan2(x.dot(to)) - angle),
@@ -592,12 +690,16 @@ impl Mover {
     pub(crate) fn bodies(&self) -> impl Iterator<Item = RigidBodyHandle> {
         let other = match &self.kind {
             Kind::Force { relative, .. } | Kind::Torque { relative, .. } => relative.map(|f| f.0),
-            Kind::Spring { other, .. } => Some(other.0),
+            Kind::Spring { other, .. } | Kind::Line { other, .. } | Kind::Torsion { other, .. } => {
+                Some(other.0)
+            }
             Kind::AlignPosition { goal, .. } | Kind::AlignOrientation { goal, .. } => match goal {
                 Goal::Frame(f) => Some(f.0),
                 Goal::World(_) => None,
             },
-            Kind::LinearVelocity { relative, .. } => relative.map(|f| f.0),
+            Kind::LinearVelocity { relative, .. } | Kind::Spin { relative, .. } => {
+                relative.map(|f| f.0)
+            }
             _ => None,
         };
         std::iter::once(self.at.0).chain(other)
@@ -615,9 +717,18 @@ impl Mover {
                 Wanted::Line(_, speed) => *speed != 0.0,
                 Wanted::Plane(_, v) => *v != Vec2::ZERO,
             },
+            Kind::Spin { wanted, .. } => *wanted != Vec3::ZERO,
             Kind::Rocket { target, radius, .. } => {
                 (s.pose * self.at.1).position.distance(*target) > *radius
             }
+            _ => false,
+        }
+    }
+
+    fn pushes_the_other(&self) -> bool {
+        match self.kind {
+            Kind::Spring { .. } | Kind::Torsion { .. } => true,
+            Kind::Line { reaction, .. } | Kind::Spin { reaction, .. } => reaction,
             _ => false,
         }
     }
@@ -697,7 +808,7 @@ fn pushes<'a>(
         };
         // A spring between an anchored part and a free one still pulls
         // the free one.
-        if !s.dynamic && !matches!(m.kind, Kind::Spring { .. }) {
+        if !s.dynamic && !m.pushes_the_other() {
             continue;
         }
         let world_frame = s.pose * frame;
@@ -820,7 +931,6 @@ fn pushes<'a>(
                 // the goal's, and all through the step holds it against
                 // gravity as the goal falls.
                 let (v1, falls) = v1;
-                let dv = closing(approach, err, h) + v1 - s.velocity_at(p0);
                 let held = falls - gravity;
                 let (r0, r1) = if *at_center {
                     (None, None)
@@ -828,6 +938,8 @@ fn pushes<'a>(
                     (Some(p0), Some(p1))
                 };
                 let mass = (s.give(r0) + back.map_or(Mat3::ZERO, |(_, o)| o.give(r1))).inverse();
+                let asked = closing(approach, err, h, mass, held, rotation_of);
+                let dv = asked + v1 - s.velocity_at(p0);
                 // A rigid one gives the velocity at once, the others as
                 // much of it as their force can in the step.
                 let (f, sudden) = match approach {
@@ -883,13 +995,15 @@ fn pushes<'a>(
                         None => Vec3::ZERO,
                     },
                 };
-                let mut dw = closing(approach, err, h) + w1 - s.w;
+                let give = s.give_turn() + back.map_or(Mat3::ZERO, |(_, o)| o.give_turn());
+                let inertia = give.inverse();
+                let asked = closing(approach, err, h, inertia, Vec3::ZERO, rotation_of);
+                let mut dw = asked + w1 - s.w;
                 // The turn about the one axis aligned is left alone.
                 if *axes != Axes::All {
                     dw -= r0.x_axis * dw.dot(r0.x_axis);
                 }
-                let give = s.give_turn() + back.map_or(Mat3::ZERO, |(_, o)| o.give_turn());
-                let turn = give.inverse() * dw;
+                let turn = inertia * dw;
                 // At once when rigid, as with AlignPosition.
                 let (torque, sudden) = match approach {
                     Some(a) => (a.limit.hold(turn / h, rotation_of), Vec3::ZERO),
@@ -949,6 +1063,87 @@ fn pushes<'a>(
                 if let Some((b, _)) = back {
                     pushes.entry(b).or_default().force -= f;
                 }
+            }
+            Kind::Spin {
+                wanted,
+                relative,
+                reaction,
+                limit,
+            } => {
+                let Some(r) = rotation_of(*relative) else {
+                    continue;
+                };
+                let base = relative
+                    .filter(|f| f.0 != body)
+                    .and_then(|f| states.get(&f.0).map(|o| (f.0, o)));
+                let back = base.filter(|(_, o)| *reaction && o.dynamic);
+                let give = s.give_turn() + back.map_or(Mat3::ZERO, |(_, o)| o.give_turn());
+                if give == Mat3::ZERO {
+                    continue;
+                }
+                let dw = r * *wanted + base.map_or(Vec3::ZERO, |(_, o)| o.w) - s.w;
+                let torque = limit.hold(give.inverse() * dw / h, rotation_of);
+                pushes.entry(body).or_default().torque += torque;
+                if let Some((b, _)) = back {
+                    let push = pushes.entry(b).or_default();
+                    push.torque -= torque;
+                    push.wake |= *wanted != Vec3::ZERO;
+                }
+            }
+            Kind::Line {
+                other,
+                magnitude,
+                inverse_square,
+                at_center,
+                reaction,
+            } => {
+                let Some(o) = states.get(&other.0) else {
+                    continue;
+                };
+                let p0 = if *at_center {
+                    s.com
+                } else {
+                    world_frame.position
+                };
+                let p1 = (o.pose * other.1).position;
+                let Some(n) = (p1 - p0).try_normalize() else {
+                    continue;
+                };
+                let f = match inverse_square {
+                    Some(max) => (magnitude / p0.distance_squared(p1)).clamp(-max, *max),
+                    None => *magnitude,
+                };
+                pushes.entry(body).or_default().at.push((f * n, p0));
+                if *reaction {
+                    let o = pushes.entry(other.0).or_default();
+                    o.at.push((-f * n, p1));
+                    o.wake |= s.wakes;
+                }
+            }
+            Kind::Torsion {
+                other,
+                stiffness,
+                damping,
+                max_torque,
+            } => {
+                let Some(o) = states.get(&other.0) else {
+                    continue;
+                };
+                let y0 = world_frame.rotation.y_axis;
+                let y1 = (o.pose * other.1).rotation.y_axis;
+                let axis = (y0 + y1).normalize_or(y0);
+                let along = Mat3::from_cols(axis * axis.x, axis * axis.y, axis * axis.z);
+                let tilting = Mat3::IDENTITY - along;
+                let gain = stiffness * h + damping;
+                let ahead = tilting * (o.w - s.w);
+                let asked = swing(y0, y1, 0.0) * *stiffness + ahead * gain;
+                let give = tilting * (s.give_turn() + o.give_turn()) * (h * gain);
+                let torque =
+                    ((Mat3::IDENTITY + give).inverse() * asked).clamp_length_max(*max_torque);
+                pushes.entry(body).or_default().torque += torque;
+                let o = pushes.entry(other.0).or_default();
+                o.torque -= torque;
+                o.wake |= s.wakes;
             }
             Kind::Spring {
                 other,

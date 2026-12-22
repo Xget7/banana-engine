@@ -9,6 +9,7 @@
 
 use rook_dom::{Change, Dom, InstanceId};
 use rustc_hash::FxHashMap;
+use std::collections::hash_map::Entry;
 
 use crate::Physics;
 use crate::assembly::{Assembly, mechanism};
@@ -49,6 +50,18 @@ impl Ownership {
         }
     }
 
+    fn drop_part(&mut self, part: InstanceId) {
+        let Some(id) = self.by_part.remove(&part) else {
+            return;
+        };
+        if let Entry::Occupied(mut set) = self.sets.entry(id) {
+            set.get_mut().parts.retain(|&p| p != part);
+            if set.get().parts.is_empty() {
+                set.remove();
+            }
+        }
+    }
+
     /// Whether the setting `part` is under is for one assembly alone, the
     /// one `part` is in now.
     fn is_lone(&self, dom: &Dom, part: InstanceId) -> bool {
@@ -78,6 +91,7 @@ impl Ownership {
                 reset.extend(ends.filter_map(|a| Some(attachment(dom, a)?.0)));
             }
         };
+        let joins = |id| is_joint(dom, id) && !dom.is_a(id, "Constraint");
         for change in dom.journal().since(self.cursor) {
             match change {
                 Change::Property { id, property } => match db.property(*property).name {
@@ -85,7 +99,7 @@ impl Ownership {
                     // setting to the others, and to it once it's
                     // unanchored (creator-docs "Network ownership").
                     "Anchored" if self.is_lone(dom, *id) => reset.push(*id),
-                    "Part0" | "Part1" | "Enabled" if is_joint(dom, *id) => {
+                    "Part0" | "Part1" | "Enabled" if joins(*id) => {
                         reset.extend(endpoints(dom, *id).into_iter().flatten());
                     }
                     "Attachment0" | "Attachment1" | "Enabled" => tied(*id, &mut reset),
@@ -93,18 +107,19 @@ impl Ownership {
                 },
                 Change::Reparented { subtree, .. } => {
                     for &i in subtree {
-                        if is_joint(dom, i) {
+                        if joins(i) {
                             reset.extend(endpoints(dom, i).into_iter().flatten());
                         } else {
                             tied(i, &mut reset);
                         }
                     }
                 }
+                Change::Destroyed(id) => self.drop_part(*id),
                 _ => {}
             }
-        }
-        for part in reset {
-            self.clear(part);
+            for part in reset.drain(..) {
+                self.clear(part);
+            }
         }
         self.cursor = end;
     }

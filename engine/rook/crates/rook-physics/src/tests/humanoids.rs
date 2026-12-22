@@ -44,6 +44,7 @@ fn climb_stairs(hz: u32) -> Vec<Vec3> {
         sit: false,
         dead: false,
         disabled: 0,
+        evaluate: true,
     };
     let mut physics = Physics::new();
     let mut path = Vec::new();
@@ -101,6 +102,7 @@ fn standing(dom: &mut Dom, physics: &mut Physics) -> Drive {
         sit: false,
         dead: false,
         disabled: 0,
+        evaluate: true,
     };
     frames(dom, physics, &drive, 6);
     drive

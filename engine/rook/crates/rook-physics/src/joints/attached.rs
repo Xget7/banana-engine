@@ -41,6 +41,10 @@ impl Attached {
         }
     }
 
+    pub(crate) fn parts(&self, holder: InstanceId) -> &[InstanceId] {
+        self.parts.get(&holder).map_or(&[], Vec::as_slice)
+    }
+
     pub(crate) fn holders(&self, part: InstanceId) -> impl Iterator<Item = InstanceId> + '_ {
         self.holders.get(&part).into_iter().flatten().copied()
     }

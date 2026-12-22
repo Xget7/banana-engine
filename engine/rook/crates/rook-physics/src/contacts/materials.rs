@@ -7,7 +7,7 @@
 //! the same with ElasticityWeight.
 
 use rook_dom::{Dom, InstanceId};
-use rook_types::{Material, PhysicalProperties, Value};
+use rook_types::{CustomPhysicalProperties, Material, PhysicalProperties, Value};
 
 /// One set of physical properties (a `PhysicalProperties` value).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,6 +33,19 @@ impl Properties {
             elasticity_weight: self.elasticity_weight.clamp(0.0, 100.0),
             acoustic_absorption: self.acoustic_absorption.clamp(0.0, 1.0),
         }
+    }
+}
+
+impl From<Properties> for PhysicalProperties {
+    fn from(p: Properties) -> Self {
+        Self::Custom(CustomPhysicalProperties::new(
+            p.density,
+            p.friction,
+            p.elasticity,
+            p.friction_weight,
+            p.elasticity_weight,
+            p.acoustic_absorption,
+        ))
     }
 }
 
@@ -106,6 +119,19 @@ pub fn of_material(value: u32) -> Properties {
         .iter()
         .find(|(m, _)| *m == material)
         .map_or(PLASTIC, |(_, p)| *p)
+}
+
+pub fn specific_gravity(material: u32) -> f32 {
+    match Material::of_part(Some(material)) {
+        Material::Slate | Material::Granite | Material::Cobblestone => 2.7,
+        Material::Concrete | Material::Pebble => 2.4,
+        Material::Foil => 7.6,
+        Material::Ice => 0.91,
+        Material::Marble => 2.56,
+        Material::Brick => 1.92,
+        Material::Sand => 1.6,
+        _ => of_material(material).density,
+    }
 }
 
 /// The properties a part simulates with: its `CustomPhysicalProperties`

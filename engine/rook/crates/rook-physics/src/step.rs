@@ -8,6 +8,8 @@ use crate::assembly::bodies::{SLEEP_ACCELERATION, SLEEP_ACCELERATION_OVER};
 /// Rook's own clock reads, left out of other builds.
 const STAGED: bool = cfg!(feature = "counters");
 
+const TARGET_REACH: f32 = 0.1;
+
 impl Physics {
     /// Advance the simulation by `dt` seconds in whole 240 Hz steps, the
     /// rest carried to the next call: the standard fixed-timestep loop, so
@@ -30,6 +32,7 @@ impl Physics {
         if !self.moves_anything() {
             self.pending = 0.0;
             self.before_last_step.clear();
+            self.kicks.clear();
             return;
         }
         let due = self.pending + dt;
@@ -38,6 +41,7 @@ impl Physics {
         if steps == 0 {
             return;
         }
+        self.apply_kicks();
         let dt = f64::from(steps) / STEP_HZ;
         let h = self.world.integration_parameters.dt;
         if !self.simulates_anything() {
@@ -76,6 +80,10 @@ impl Physics {
             } else {
                 self.mover_forces.clear();
             }
+            self.steer_managed(h);
+            if !self.stepped.is_empty() {
+                self.step_constraints();
+            }
             self.play_remote(h);
             self.steer_humanoids(h);
             self.before_step.clear();
@@ -90,6 +98,8 @@ impl Physics {
             }
             let mixer = contacts::Mixer {
                 flying: &self.flying,
+                passing: &self.passing,
+                parts: &self.colliders,
             };
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);
@@ -126,9 +136,29 @@ impl Physics {
                 *was = inside;
             }
         }
+        self.notice_arrivals();
         let parts = &self.parts;
         self.touch
             .record(events.take(), &self.colliders, |p| parts.contains_key(&p));
+    }
+
+    fn notice_arrivals(&mut self) {
+        for m in self.movers.values() {
+            let movers::Kind::Position { target, .. } = m.kind else {
+                continue;
+            };
+            if self.arrived.get(&m.id).is_some_and(|at| *at != target) {
+                self.arrived.remove(&m.id);
+            }
+            let Some(body) = self.world.bodies.get(m.at.0).filter(|b| b.is_dynamic()) else {
+                continue;
+            };
+            let at = (cframe_of(body.position()) * m.at.1).position;
+            if at.distance(target) <= TARGET_REACH && !self.arrived.contains_key(&m.id) {
+                self.arrived.insert(m.id, target);
+                self.reached.push(m.id);
+            }
+        }
     }
 
     /// Add the step just taken to the server's stage counters: Rapier's
@@ -450,40 +480,9 @@ impl Physics {
         }
     }
 
-    /// CurrentAngle, in degrees, of the constraints that turn, and
-    /// CurrentPosition of those that slide.
-    fn write_constraint_readings(&self, dom: &mut Dom, props: &Props) {
-        for &id in &self.measured {
-            let c = &self.constraints[&id];
-            let (Some(j), Some(rb1), Some(rb2)) = (
-                self.world.impulse_joints.get(c.joint),
-                self.world.bodies.get(c.bodies[0]),
-                self.world.bodies.get(c.bodies[1]),
-            ) else {
-                continue;
-            };
-            let (at1, at2) = (rb1.position(), rb2.position());
-            if let Some((axis, sign)) = c.spec.turns() {
-                let angle = sign * revolute_angle(&j.data, axis, at1, at2);
-                let property = if c.spec.slides() {
-                    props.cylinder_angle
-                } else {
-                    props.hinge_angle
-                };
-                rook_dom::ignore_stale(dom.set_property(
-                    id,
-                    property,
-                    Value::Float32(angle.to_degrees()),
-                ));
-            }
-            if c.spec.slides() {
-                let at = slide_position(&j.data, at1, at2);
-                rook_dom::ignore_stale(dom.set_property(
-                    id,
-                    props.slide_position,
-                    Value::Float32(at),
-                ));
-            }
+    fn write_constraint_readings(&mut self, dom: &mut Dom, props: &Props) {
+        for (&id, reading) in &mut self.readings {
+            reading.write(dom, &props.readable, id, &self.world.bodies);
         }
     }
 

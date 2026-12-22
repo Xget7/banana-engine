@@ -1,6 +1,9 @@
+use crate::joints::constraints::SERVO_GAIN;
+use crate::joints::held_frame;
+use crate::joints::power::power;
 use crate::*;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum DriveSource {
     /// RotateV or RotateP.
     Surface(HingeInput),
@@ -22,12 +25,23 @@ pub(crate) struct Driven {
     angle: Option<f32>,
 }
 
+impl Driven {
+    fn actuators(&self) -> [Option<(JointAxis, Drive)>; 2] {
+        let turn = self.turn.and_then(|(axis, source)| match source {
+            DriveSource::Actuator(drive) => Some((axis, drive)),
+            DriveSource::Surface(_) => None,
+        });
+        [turn, self.slide.map(|drive| (JointAxis::LinX, drive))]
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct BuiltConstraint {
     pub(crate) spec: Spec,
     pub(crate) bodies: [RigidBodyHandle; 2],
     offsets: [CFrame; 2],
-    pub(crate) joint: ImpulseJointHandle,
+    pub(crate) ends: [Pose; 2],
+    pub(crate) joints: Vec<ImpulseJointHandle>,
 }
 
 /// Rapier's revolute joints turn about their frames' X axis; a Roblox
@@ -52,10 +66,10 @@ impl Physics {
         let Some(side) = (body_id == 0 || body_id == 1).then_some(body_id as usize) else {
             return (glam::Vec3::ZERO, glam::Vec3::ZERO);
         };
-        let Some(c) = self.constraints.get(&id) else {
+        let Some(c) = (self.constraints.get(&id)).filter(|_| !self.mover_ids.contains(&id)) else {
             return (glam::Vec3::ZERO, glam::Vec3::ZERO);
         };
-        let Some(joint) = self.world.impulse_joints.get(c.joint) else {
+        let Some(joint) = (c.joints.first()).and_then(|&j| self.world.impulse_joints.get(j)) else {
             return (glam::Vec3::ZERO, glam::Vec3::ZERO);
         };
         let Some(body1) = self.world.bodies.get(c.bodies[0]) else {
@@ -108,31 +122,56 @@ impl Physics {
     pub(crate) fn place_held(&mut self, part: InstanceId) {
         let holders: Vec<InstanceId> = self.attached.holders(part).collect();
         for id in holders {
-            if !self.constraint_ids.contains(&id) {
+            if !self.constraint_ids.contains(&id) || self.mover_ids.contains(&id) {
                 self.dirty.insert(id);
                 continue;
+            }
+            let read = self.readings.get(&id).map(|r| r.parts);
+            let Some(parts) = read.or_else(|| Some(self.constraints.get(&id)?.spec.parts)) else {
+                continue;
+            };
+            let [Some(f0), Some(f1)] = parts.map(|p| self.frame_of(p)) else {
+                self.dirty.insert(id);
+                continue;
+            };
+            if let Some(reading) = self.readings.get_mut(&id) {
+                reading.place([f0, f1]);
             }
             let Some(c) = self.constraints.get(&id) else {
                 continue;
             };
-            let [p0, p1] = c.spec.parts;
-            let placed = match (self.frame_of(p0), self.frame_of(p1)) {
-                (Some((_, o0)), Some((_, o1))) if [o0, o1] == c.offsets => continue,
-                (Some((_, o0)), Some((_, o1))) => Some(([o0, o1], c.spec.joint([o0, o1]))),
-                _ => None,
-            };
-            let joint = c.joint;
-            match placed.zip(self.world.impulse_joints.get_mut(joint, true)) {
-                Some(((offsets, data), j)) => {
-                    j.data = data;
-                    if let Some(c) = self.constraints.get_mut(&id) {
-                        c.offsets = offsets;
-                    }
-                }
-                // Something else changed under it: read it again.
-                None => _ = self.dirty.insert(id),
+            let offsets = [f0.1, f1.1];
+            if offsets == c.offsets {
+                continue;
+            }
+            // Something else changed under it: read it again.
+            if !self.place_constraint(id, offsets) {
+                self.dirty.insert(id);
             }
         }
+    }
+
+    fn place_constraint(&mut self, id: InstanceId, offsets: [CFrame; 2]) -> bool {
+        let Some(c) = self.constraints.get_mut(&id) else {
+            return false;
+        };
+        let [Some(b0), Some(b1)] = c.bodies.map(|b| self.world.bodies.get(b)) else {
+            return false;
+        };
+        c.offsets = offsets;
+        c.ends = c.spec.ends(offsets);
+        for (piece, &joint) in c.spec.pieces.iter().zip(&c.joints) {
+            let sides = piece.sides();
+            let data = piece.joint(
+                sides.map(|i| c.ends[i]),
+                sides.map(|i| [b0, b1][i].position()),
+            );
+            let Some(j) = self.world.impulse_joints.get_mut(joint, true) else {
+                return false;
+            };
+            j.data = data;
+        }
+        true
     }
 
     /// Join two bodies with a hinge (Rotate, RotateP, RotateV).
@@ -177,14 +216,17 @@ impl Physics {
     /// Note an instance that may be a mover or a constraint.
     pub(crate) fn notice(&mut self, dom: &Dom, id: InstanceId) {
         let class = dom.class_name(id);
-        if movers::is_mover(class) {
+        self.notice_manager(id, class);
+        let (mover, constraint) = (movers::is_mover(class), constraints::is_constraint(class));
+        if mover {
             self.mover_ids.insert(id);
-        } else if constraints::is_constraint(class) {
-            self.constraint_ids.insert(id);
-        } else {
-            return;
         }
-        self.dirty.insert(id);
+        if constraint {
+            self.constraint_ids.insert(id);
+        }
+        if mover || constraint {
+            self.dirty.insert(id);
+        }
     }
 
     /// Re-read the movers that changed or whose parts did, and every
@@ -238,75 +280,191 @@ impl Physics {
             if dom.is_destroyed(id) {
                 self.constraint_ids.remove(&id);
             }
-            let spec = ws
-                .filter(|ws| dom.is_ancestor_of(*ws, id))
-                .and_then(|_| Spec::read(dom, id));
-            let parts = spec.as_ref().map(|s| s.parts.to_vec()).unwrap_or_default();
+            let placed = ws.is_some_and(|ws| dom.is_ancestor_of(ws, id));
+            self.refresh_passing(
+                id,
+                (placed.then_some(id)).and_then(|id| constraints::passing_pair(dom, id)),
+            );
+            let spec = placed.then(|| Spec::read(dom, id)).flatten();
+            let parts = (spec.as_ref().map(|s| s.parts))
+                .or_else(|| constraints::rigid_pair(dom, id).filter(|_| placed))
+                .map_or(Vec::new(), Vec::from);
             self.attached.set(id, parts);
-            let wanted = spec.and_then(|spec| {
+            self.refresh_reading(id, spec.as_ref());
+            let wanted = spec.filter(|s| !s.pieces.is_empty()).and_then(|spec| {
                 let (b0, o0) = self.frame_of(spec.parts[0])?;
                 let (b1, o1) = self.frame_of(spec.parts[1])?;
                 (b0 != b1 && self.joins_here(b0, b1)).then_some((spec, [b0, b1], [o0, o1]))
             });
-            let current = self.constraints.get(&id).filter(|c| {
-                self.world.impulse_joints.get(c.joint).is_some()
+            let kept = self.constraints.get(&id).is_some_and(|c| {
+                (c.joints.iter()).all(|&j| self.world.impulse_joints.get(j).is_some())
                     && wanted.as_ref().is_some_and(|(spec, bodies, offsets)| {
                         c.spec == *spec && c.bodies == *bodies && c.offsets == *offsets
                     })
             });
-            let joint = match (current, wanted) {
-                (Some(c), _) => Some(c.joint),
-                (None, wanted) => {
-                    if let Some(old) = self.constraints.remove(&id) {
-                        self.world.remove_impulse_joint(old.joint);
-                        if let Ok(at) = self.measured.binary_search(&id) {
-                            self.measured.remove(at);
-                        }
-                    }
-                    wanted.map(|(spec, bodies, offsets)| {
-                        let joint = self.world.insert_impulse_joint(
-                            bodies[0],
-                            bodies[1],
-                            spec.joint(offsets),
-                        );
-                        if (spec.turns().is_some() || spec.slides())
-                            && let Err(at) = self.measured.binary_search(&id)
-                        {
-                            self.measured.insert(at, id);
-                        }
-                        self.constraints.insert(
-                            id,
-                            BuiltConstraint {
-                                spec,
-                                bodies,
-                                offsets,
-                                joint,
-                            },
-                        );
-                        joint
-                    })
+            if !kept {
+                self.unmake_constraint(id);
+                if let Some((spec, bodies, offsets)) = wanted {
+                    self.make_constraint(id, spec, bodies, offsets);
                 }
+            }
+            self.refresh_drives(dom, id, kept);
+        }
+    }
+
+    fn refresh_reading(&mut self, id: InstanceId, spec: Option<&Spec>) {
+        let reading = spec.and_then(|spec| {
+            let [Some(f0), Some(f1)] = spec.parts.map(|p| self.frame_of(p)) else {
+                return None;
             };
-            let drives = joint
-                .zip(self.constraints.get(&id))
-                .map(|(joint, c)| (joint, c.spec.drives(dom, id)));
-            match drives {
-                Some((joint, [turn, slide])) if turn.is_some() || slide.is_some() => {
-                    let turn = turn.map(|(axis, drive)| (axis, DriveSource::Actuator(drive)));
-                    let slide = slide.map(|(_, drive)| drive);
-                    let d = self.drives.entry(id).or_insert(Driven {
-                        joint,
-                        turn,
-                        slide,
-                        time: 0.0,
-                        angle: None,
-                    });
-                    d.joint = joint;
-                    d.turn = turn;
-                    d.slide = slide;
+            Reading::of(spec, [f0, f1])
+        });
+        match reading {
+            Some(reading) => self.readings.insert(id, reading),
+            None => self.readings.remove(&id),
+        };
+    }
+
+    pub(crate) fn write_active(&self, dom: &mut Dom, props: &Props, dirty: &FxHashSet<InstanceId>) {
+        for &id in dirty {
+            if !dom.is_a(id, "Constraint") {
+                continue;
+            }
+            let active = if self.mover_ids.contains(&id) {
+                self.movers.contains_key(&id)
+            } else {
+                let parts = self.attached.parts(id);
+                !parts.is_empty() && parts.iter().all(|p| self.parts.contains_key(p))
+            };
+            let active = Value::Bool(active);
+            rook_dom::ignore_stale(dom.set_property(id, props.readable.active, active));
+        }
+    }
+
+    fn refresh_drives(&mut self, dom: &Dom, id: InstanceId, kept: bool) {
+        let old = self.drives.get(&id).map(|d| (d.turn, d.slide));
+        let Some(c) = self.constraints.get(&id) else {
+            self.drives.remove(&id);
+            return;
+        };
+        let Some(&joint) = c.joints.first() else {
+            return;
+        };
+        let bodies = c.bodies;
+        let drives = c.spec.drives(dom, id);
+        let h = self.world.integration_parameters.dt;
+        let stepped = c.spec.is_stepped()
+            || (drives.iter().flatten()).any(|(_, d)| d.is_stepped(h, SERVO_GAIN));
+        if stepped {
+            self.stepped.insert(id);
+        } else {
+            self.stepped.remove(&id);
+        }
+        let [turn, slide] = drives;
+        let turn = turn.map(|(axis, drive)| (axis, DriveSource::Actuator(drive)));
+        let slide = slide.map(|(_, drive)| drive);
+        if turn.is_none() && slide.is_none() {
+            if self.drives.remove(&id).is_some()
+                && let Some(j) = self.world.impulse_joints.get_mut(joint, true)
+                && let Some(freed) = apply_drive(&j.data, JointAxis::LinX, Drive::Free, 0.0)
+            {
+                j.data = freed;
+            }
+            return;
+        }
+        if stepped && (!kept || old != Some((turn, slide))) {
+            for b in bodies {
+                self.world.wake_up(b, true);
+            }
+        }
+        let d = self.drives.entry(id).or_insert(Driven {
+            joint,
+            turn,
+            slide,
+            time: 0.0,
+            angle: None,
+        });
+        d.joint = joint;
+        d.turn = turn;
+        d.slide = slide;
+    }
+
+    fn unmake_constraint(&mut self, id: InstanceId) {
+        let Some(old) = self.constraints.remove(&id) else {
+            return;
+        };
+        for joint in old.joints {
+            self.world.remove_impulse_joint(joint);
+        }
+        self.stepped.remove(&id);
+    }
+
+    fn make_constraint(
+        &mut self,
+        id: InstanceId,
+        spec: Spec,
+        bodies: [RigidBodyHandle; 2],
+        offsets: [CFrame; 2],
+    ) {
+        let [Some(p0), Some(p1)] = bodies.map(|b| self.world.bodies.get(b).map(|b| *b.position()))
+        else {
+            return;
+        };
+        let ends = spec.ends(offsets);
+        let joints = (spec.pieces.iter())
+            .map(|piece| {
+                let sides = piece.sides();
+                let joint = piece.joint(sides.map(|i| ends[i]), sides.map(|i| [&p0, &p1][i]));
+                let [b0, b1] = sides.map(|i| bodies[i]);
+                self.world.insert_impulse_joint(b0, b1, joint)
+            })
+            .collect();
+        let built = BuiltConstraint {
+            spec,
+            bodies,
+            offsets,
+            ends,
+            joints,
+        };
+        self.constraints.insert(id, built);
+    }
+
+    pub(crate) fn step_constraints(&mut self) {
+        profiling::scope!("Physics::step_constraints");
+        let gravity = self.world.gravity;
+        let h = self.world.integration_parameters.dt;
+        for id in &self.stepped {
+            let Some(c) = self.constraints.get(id) else {
+                continue;
+            };
+            let [Some(b0), Some(b1)] = c.bodies.map(|b| self.world.bodies.get(b)) else {
+                continue;
+            };
+            if !is_awake(b0) && !is_awake(b1) {
+                continue;
+            }
+            let drives = self.drives.get(id).map_or([None; 2], Driven::actuators);
+            for (i, (piece, &handle)) in c.spec.pieces.iter().zip(&c.joints).enumerate() {
+                let Some(joint) = self.world.impulse_joints.get(handle) else {
+                    continue;
+                };
+                let sides = piece.sides();
+                let bodies = sides.map(|i| [b0, b1][i]);
+                let mut now = joint.data;
+                let ends = sides.map(|i| c.ends[i]);
+                if let Some(aimed) = piece.aimed(ends, bodies.map(RigidBody::position)) {
+                    [now.local_frame1, now.local_frame2] = aimed;
                 }
-                _ => {
-                    self.drives.remove(&id);
+                let drives = if i == 0 {
+                    [drives[0].or_else(|| piece.rubs()), drives[1]]
+                } else {
+                    [None; 2]
+                };
+                let wake = power(&mut now, piece.stops(), drives, bodies, gravity, h);
+                if now != joint.data
+                    && let Some(j) = self.world.impulse_joints.get_mut(handle, wake)
+                {
+                    j.data = now;
                 }
             }
         }
@@ -316,7 +474,10 @@ impl Physics {
     /// `steps` steps.
     pub(crate) fn drive_joints(&mut self, dt: f64, steps: u32) {
         profiling::scope!("Physics::drive_joints");
-        for d in self.drives.values_mut() {
+        for (id, d) in &mut self.drives {
+            if self.stepped.contains(id) {
+                continue;
+            }
             let Some(j) = self.world.impulse_joints.get(d.joint) else {
                 continue;
             };
@@ -326,10 +487,11 @@ impl Physics {
             ) else {
                 continue;
             };
-            let (at1, at2) = (rb1.position(), rb2.position());
+            let at = [*rb1.position(), *rb2.position()];
+            let ends = [j.data.local_frame1, j.data.local_frame2];
             let mut driven = None;
             if let Some((axis, source)) = d.turn {
-                let angle = revolute_angle(&j.data, axis, at1, at2);
+                let angle = revolute_angle(ends, axis, at);
                 let drive = match source {
                     DriveSource::Actuator(drive) => drive,
                     DriveSource::Surface(input) => {
@@ -350,6 +512,7 @@ impl Physics {
                             Drive::Speed {
                                 speed: ROTATE_V_SPEED * value.unwrap_or(0.0),
                                 max_torque: value.map_or(Real::MAX, |v| input.strength * v.abs()),
+                                acceleration: f32::INFINITY,
                             }
                         }
                     }
@@ -357,7 +520,7 @@ impl Physics {
                 driven = apply_drive(&j.data, axis, drive, angle);
             }
             if let Some(drive) = d.slide {
-                let at = slide_position(&j.data, at1, at2);
+                let at = slide_position(ends, at);
                 let so_far = driven.unwrap_or(j.data);
                 driven = apply_drive(&so_far, JointAxis::LinX, drive, at).or(driven);
             }
@@ -368,6 +531,10 @@ impl Physics {
             }
         }
     }
+}
+
+fn is_awake(body: &RigidBody) -> bool {
+    body.is_dynamic() && !body.is_sleeping()
 }
 
 /// `Enum.InputType`: how a motor surface drives its hinge.
@@ -438,11 +605,7 @@ pub(crate) fn rotate_v_strength(dom: &Dom, j: &Joint) -> f32 {
         let size = dom
             .vector3_property(part, "Size")
             .unwrap_or(glam::Vec3::ZERO);
-        let axis = dom
-            .cframe_property(j.id, frame)
-            .unwrap_or(CFrame::IDENTITY)
-            .rotation
-            .z_axis;
+        let axis = held_frame(dom, j.id, frame).rotation.z_axis;
         let volume = size.x * size.y * size.z;
         let sq = size * size;
         let diagonal = glam::Vec3::new(sq.y + sq.z, sq.x + sq.z, sq.x + sq.y) * (volume / 12.0);
@@ -462,11 +625,7 @@ pub(crate) fn hinge_input(dom: &Dom, j: &Joint) -> Option<HingeInput> {
         "RotateP" => true,
         _ => return None,
     };
-    let z = dom
-        .cframe_property(j.id, "C0")
-        .unwrap_or(CFrame::IDENTITY)
-        .rotation
-        .z_axis;
+    let z = held_frame(dom, j.id, "C0").rotation.z_axis;
     let a = z.abs();
     let face = if a.x >= a.y && a.x >= a.z {
         if z.x > 0.0 { "Right" } else { "Left" }

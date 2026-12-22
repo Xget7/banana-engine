@@ -3,7 +3,7 @@
 use super::*;
 use std::f32::consts::FRAC_1_SQRT_2;
 
-use crate::query::{CastShape, Filter, MAX_RAY_LENGTH, Region};
+use crate::query::{CastShape, Filter, MAX_RAY_LENGTH, Region, Sweep};
 
 const O: Vec3 = Vec3::new(0.0, 1000.0, 0.0);
 
@@ -88,6 +88,45 @@ fn rays_skip_parts_they_start_in() {
     .unwrap();
     assert_eq!(hit.part, behind);
     assert!((hit.position.z + 1.0).abs() < 1e-3);
+}
+
+#[test]
+fn a_ray_reports_its_hit_as_the_turned_part_places_it() {
+    let turned = CFrame {
+        position: Vec3::new(0.0, 99.5, 0.0),
+        rotation: glam::Mat3::from_cols(
+            Vec3::new(FRAC_1_SQRT_2, 0.0, -FRAC_1_SQRT_2),
+            Vec3::Y,
+            Vec3::new(FRAC_1_SQRT_2, 0.0, FRAC_1_SQRT_2),
+        ),
+    };
+    let props = [
+        ("CFrame", Value::CFrame(turned)),
+        ("Size", v3(40.0, 1.0, 6.0)),
+        ("Anchored", Value::Bool(true)),
+    ];
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let storage = dom.get_service("ReplicatedStorage").unwrap();
+    let model = child(&mut dom, "WorldModel", storage, &[]);
+    child(&mut dom, "Part", ws, &props);
+    child(&mut dom, "Part", model, &props);
+    let mut physics = Physics::new();
+    let down = Vec3::new(0.0, -10.0, 0.0);
+    for (x, z, hit_x, hit_z) in [
+        (2.828_427, -2.828_427, 2.828_426_8, -2.828_426_8),
+        (5.656_854_6, -5.656_854_6, 5.656_854, -5.656_854),
+        (3.095_829_2, -2.532_951_4, 3.095_829_2, -2.532_951),
+    ] {
+        let from = Vec3::new(x, 105.0, z);
+        let placed = Vec3::new(hit_x, 100.0, hit_z);
+        let hit = physics.raycast(&mut dom, from, down, &all()).unwrap();
+        assert_eq!(hit.position, placed);
+        let hit = physics
+            .model_raycast(&mut dom, model, from, down, &all())
+            .unwrap();
+        assert_eq!(hit.position, placed);
+    }
 }
 
 #[test]
@@ -513,6 +552,442 @@ fn sphere_casts_report_travel_and_skip_parts_they_start_in() {
     .unwrap();
     assert!((hit.distance - 8.5).abs() < 1e-2, "{hit:?}");
     assert!(cast(&mut physics, &mut dom, CastShape::Sphere(1.0), -9.0).is_none());
+}
+
+#[test]
+fn sphere_casts_hit_box_faces_precisely_at_every_offset() {
+    for offset in [
+        Vec3::ZERO,
+        Vec3::new(10_000.0, 10_000.0, 10_000.0),
+        Vec3::new(-7_000.0, 2_500.0, -4_200.0),
+    ] {
+        let cases = [
+            (
+                0.5,
+                Vec3::new(0.0, 5.0, 0.0),
+                Vec3::new(0.0, -10.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::Y,
+                3.5,
+            ),
+            (
+                0.5,
+                Vec3::new(0.25, 5.0, -0.5),
+                Vec3::new(0.0, -10.0, 0.0),
+                Vec3::new(0.25, 1.0, -0.5),
+                Vec3::Y,
+                3.5,
+            ),
+            (
+                1.0,
+                Vec3::new(0.0, 5.0, 0.0),
+                Vec3::new(0.0, -10.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                Vec3::Y,
+                3.0,
+            ),
+            (
+                0.5,
+                Vec3::new(-5.0, 0.0, 0.0),
+                Vec3::new(10.0, 0.0, 0.0),
+                Vec3::new(-1.0, 0.0, 0.0),
+                Vec3::NEG_X,
+                3.5,
+            ),
+            (
+                0.5,
+                Vec3::new(0.0, -5.0, 0.0),
+                Vec3::new(0.0, 10.0, 0.0),
+                Vec3::new(0.0, -1.0, 0.0),
+                Vec3::NEG_Y,
+                3.5,
+            ),
+            (
+                0.5,
+                Vec3::new(0.0, 0.0, 5.0),
+                Vec3::new(0.0, 0.0, -10.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::Z,
+                3.5,
+            ),
+        ];
+        let mut dom = Dom::new();
+        let target = part(&mut dom, offset, Vec3::splat(2.0), true);
+        let mut physics = Physics::new();
+        for (radius, start, direction, point, normal, distance) in cases {
+            let hit = physics
+                .shapecast(
+                    &mut dom,
+                    CastShape::Sphere(radius),
+                    CFrame::from_position(offset + start),
+                    direction,
+                    &Filter::default(),
+                )
+                .unwrap();
+            assert_eq!(hit.part, target);
+            assert!(
+                (hit.position - (offset + point)).length() < 1e-4,
+                "{offset} {radius} {start}: {hit:?}"
+            );
+            assert!(
+                (hit.normal - normal).length() < 1e-4,
+                "{offset} {radius} {start}: {hit:?}"
+            );
+            assert!(
+                (hit.distance - distance).abs() < 1e-4,
+                "{offset} {radius} {start}: {hit:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sphere_casts_hit_rotated_and_translated_box_faces() {
+    let rotation = glam::Mat3::from_rotation_z(-0.25)
+        * glam::Mat3::from_rotation_y(0.7)
+        * glam::Mat3::from_rotation_x(0.4);
+    let center = Vec3::new(4.0, -2.0, 7.0);
+    let half = Vec3::new(1.0, 2.0, 3.0);
+    let mut dom = Dom::new();
+    let target = part(&mut dom, center, half * 2.0, true);
+    set(
+        &mut dom,
+        target,
+        "CFrame",
+        Value::CFrame(CFrame {
+            position: center,
+            rotation,
+        }),
+    );
+    let mut physics = Physics::new();
+    let radius = 0.5;
+    for local_normal in [
+        Vec3::X,
+        Vec3::NEG_X,
+        Vec3::Y,
+        Vec3::NEG_Y,
+        Vec3::Z,
+        Vec3::NEG_Z,
+    ] {
+        let face_extent = local_normal.abs().dot(half);
+        let face_center = center + rotation * (local_normal * face_extent);
+        let normal = rotation * local_normal;
+        let start = face_center + normal * 5.0;
+        let hit = physics
+            .shapecast(
+                &mut dom,
+                CastShape::Sphere(radius),
+                CFrame::from_position(start),
+                -normal * 10.0,
+                &Filter::default(),
+            )
+            .unwrap();
+        assert_eq!(hit.part, target);
+        assert!(
+            (hit.position - face_center).length() < 1e-4,
+            "{local_normal}: {hit:?}"
+        );
+        assert!(
+            (hit.normal - normal).length() < 1e-4,
+            "{local_normal}: {hit:?}"
+        );
+        assert!(
+            (hit.distance - (5.0 - radius)).abs() < 1e-4,
+            "{local_normal}: {hit:?}"
+        );
+    }
+}
+
+#[test]
+fn sphere_casts_hit_box_edges_and_corners_precisely() {
+    let offset = Vec3::new(10_000.0, 10_000.0, 10_000.0);
+    let mut dom = Dom::new();
+    let target = part(&mut dom, offset, Vec3::splat(2.0), true);
+    let mut physics = Physics::new();
+    let radius = 0.5_f32;
+    let delta = 0.25_f32;
+    let edge_drop = (radius * radius - delta * delta).sqrt();
+    let edge = physics
+        .shapecast(
+            &mut dom,
+            CastShape::Sphere(radius),
+            CFrame::from_position(offset + Vec3::new(1.0 + delta, 5.0, 0.0)),
+            Vec3::new(0.0, -10.0, 0.0),
+            &Filter::default(),
+        )
+        .unwrap();
+    assert_eq!(edge.part, target);
+    assert!(
+        (edge.position - (offset + Vec3::new(1.0, 1.0, 0.0))).length() < 1e-4,
+        "{edge:?}"
+    );
+    let edge_normal = Vec3::new(delta / radius, edge_drop / radius, 0.0);
+    assert!((edge.normal - edge_normal).length() < 1e-4, "{edge:?}");
+    assert!((edge.distance - (4.0 - edge_drop)).abs() < 1e-4, "{edge:?}");
+    let corner_drop = (radius * radius - 2.0 * delta * delta).sqrt();
+    let corner = physics
+        .shapecast(
+            &mut dom,
+            CastShape::Sphere(radius),
+            CFrame::from_position(offset + Vec3::new(1.0 + delta, 5.0, 1.0 + delta)),
+            Vec3::new(0.0, -10.0, 0.0),
+            &Filter::default(),
+        )
+        .unwrap();
+    assert_eq!(corner.part, target);
+    assert!(
+        (corner.position - (offset + Vec3::new(1.0, 1.0, 1.0))).length() < 1e-4,
+        "{corner:?}"
+    );
+    let corner_normal = Vec3::new(delta / radius, corner_drop / radius, delta / radius);
+    assert!(
+        (corner.normal - corner_normal).length() < 1e-4,
+        "{corner:?}"
+    );
+    assert!(
+        (corner.distance - (4.0 - corner_drop)).abs() < 1e-4,
+        "{corner:?}"
+    );
+}
+
+#[test]
+fn sphere_casts_hit_rotated_box_edges_and_corners() {
+    let rotation = glam::Mat3::from_rotation_z(0.6) * glam::Mat3::from_rotation_x(-0.35);
+    let center = Vec3::new(-7.0, 8.0, -9.0);
+    let half = Vec3::new(1.0, 2.0, 1.5);
+    let mut dom = Dom::new();
+    let target = part(&mut dom, center, half * 2.0, true);
+    set(
+        &mut dom,
+        target,
+        "CFrame",
+        Value::CFrame(CFrame {
+            position: center,
+            rotation,
+        }),
+    );
+    let mut physics = Physics::new();
+    let radius = 0.5_f32;
+    let delta = 0.15_f32;
+    let edge_drop = (radius * radius - delta * delta).sqrt();
+    let edge_start = Vec3::new(half.x + delta, half.y + 5.0, 0.0);
+    let edge = physics
+        .shapecast(
+            &mut dom,
+            CastShape::Sphere(radius),
+            CFrame::from_position(center + rotation * edge_start),
+            rotation * Vec3::new(0.0, -10.0, 0.0),
+            &Filter::default(),
+        )
+        .unwrap();
+    assert_eq!(edge.part, target);
+    let edge_point = center + rotation * Vec3::new(half.x, half.y, 0.0);
+    assert!((edge.position - edge_point).length() < 1e-4, "{edge:?}");
+    let edge_normal = rotation * Vec3::new(delta / radius, edge_drop / radius, 0.0);
+    assert!((edge.normal - edge_normal).length() < 1e-4, "{edge:?}");
+    assert!((edge.distance - (5.0 - edge_drop)).abs() < 1e-4, "{edge:?}");
+    let corner_drop = (radius * radius - 2.0 * delta * delta).sqrt();
+    let corner_start = Vec3::new(half.x + delta, half.y + 5.0, half.z + delta);
+    let corner = physics
+        .shapecast(
+            &mut dom,
+            CastShape::Sphere(radius),
+            CFrame::from_position(center + rotation * corner_start),
+            rotation * Vec3::new(0.0, -10.0, 0.0),
+            &Filter::default(),
+        )
+        .unwrap();
+    assert_eq!(corner.part, target);
+    let corner_point = center + rotation * Vec3::new(half.x, half.y, half.z);
+    assert!(
+        (corner.position - corner_point).length() < 1e-4,
+        "{corner:?}"
+    );
+    let corner_normal = rotation * Vec3::new(delta / radius, corner_drop / radius, delta / radius);
+    assert!(
+        (corner.normal - corner_normal).length() < 1e-4,
+        "{corner:?}"
+    );
+    assert!(
+        (corner.distance - (5.0 - corner_drop)).abs() < 1e-4,
+        "{corner:?}"
+    );
+}
+
+#[test]
+fn sphere_casts_respect_reach_and_miss_lanes() {
+    let offset = Vec3::new(10_000.0, 10_000.0, 10_000.0);
+    let mut dom = Dom::new();
+    let target = part(&mut dom, offset, Vec3::splat(2.0), true);
+    let mut physics = Physics::new();
+    let cast = |physics: &mut Physics, dom: &mut Dom, start: Vec3, direction: Vec3| {
+        physics.shapecast(
+            dom,
+            CastShape::Sphere(0.5),
+            CFrame::from_position(offset + start),
+            direction,
+            &Filter::default(),
+        )
+    };
+    let start = Vec3::new(0.0, 5.0, 0.0);
+    assert!(cast(&mut physics, &mut dom, start, Vec3::new(0.0, -3.25, 0.0)).is_none());
+    let hit = cast(&mut physics, &mut dom, start, Vec3::new(0.0, -3.5, 0.0)).unwrap();
+    assert_eq!(hit.part, target);
+    assert!((hit.distance - 3.5).abs() < 1e-4, "{hit:?}");
+    assert!(
+        cast(
+            &mut physics,
+            &mut dom,
+            Vec3::new(5.0, 5.0, 0.0),
+            Vec3::new(0.0, -20.0, 0.0),
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn sphere_casts_skip_initial_overlap_and_hit_the_closest_box() {
+    let offset = Vec3::new(10_000.0, 10_000.0, 10_000.0);
+    let mut dom = Dom::new();
+    part(&mut dom, offset, Vec3::splat(2.0), true);
+    let near = part(
+        &mut dom,
+        offset + Vec3::new(0.0, -5.0, 0.0),
+        Vec3::splat(2.0),
+        true,
+    );
+    part(
+        &mut dom,
+        offset + Vec3::new(0.0, -10.0, 0.0),
+        Vec3::splat(2.0),
+        true,
+    );
+    let mut physics = Physics::new();
+    let hit = physics
+        .shapecast(
+            &mut dom,
+            CastShape::Sphere(0.5),
+            CFrame::from_position(offset + Vec3::new(0.0, 1.25, 0.0)),
+            Vec3::new(0.0, -20.0, 0.0),
+            &Filter::default(),
+        )
+        .unwrap();
+    assert_eq!(hit.part, near);
+    assert!(
+        (hit.position - (offset + Vec3::new(0.0, -4.0, 0.0))).length() < 1e-4,
+        "{hit:?}"
+    );
+    assert!((hit.distance - 4.75).abs() < 1e-4, "{hit:?}");
+    assert!((hit.normal - Vec3::Y).length() < 1e-4, "{hit:?}");
+}
+
+#[test]
+fn sphere_casts_preserve_filters_and_margin() {
+    let offset = Vec3::new(10_000.0, 10_000.0, 10_000.0);
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let model = child(&mut dom, "Model", ws, &[]);
+    let target = part(&mut dom, offset, Vec3::splat(2.0), true);
+    let decoy = part(
+        &mut dom,
+        offset + Vec3::new(0.0, -5.0, 0.0),
+        Vec3::splat(2.0),
+        true,
+    );
+    dom.set_parent(target, Some(model)).unwrap();
+    dom.set_parent(decoy, Some(model)).unwrap();
+    let mut physics = Physics::new();
+    let cast = |physics: &mut Physics, dom: &mut Dom, filter: &Filter| {
+        physics.shapecast(
+            dom,
+            CastShape::Sphere(0.5),
+            CFrame::from_position(offset + Vec3::new(0.0, 5.0, 0.0)),
+            Vec3::new(0.0, -20.0, 0.0),
+            filter,
+        )
+    };
+    let filter = |instances: Vec<InstanceId>, include: bool| Filter {
+        instances: instances.into_iter().collect(),
+        include,
+        ..Filter::default()
+    };
+    assert_eq!(
+        cast(&mut physics, &mut dom, &Filter::default())
+            .unwrap()
+            .part,
+        target
+    );
+    let hit = cast(&mut physics, &mut dom, &filter(vec![target], false)).unwrap();
+    assert_eq!(hit.part, decoy);
+    assert!(
+        (hit.position - (offset + Vec3::new(0.0, -4.0, 0.0))).length() < 1e-4,
+        "{hit:?}"
+    );
+    assert!((hit.distance - 8.5).abs() < 1e-4, "{hit:?}");
+    assert_eq!(
+        cast(&mut physics, &mut dom, &filter(vec![target], true))
+            .unwrap()
+            .part,
+        target
+    );
+    assert_eq!(
+        cast(&mut physics, &mut dom, &filter(vec![decoy], true))
+            .unwrap()
+            .part,
+        decoy
+    );
+    let empty = Filter {
+        only: Some(Default::default()),
+        ..Filter::default()
+    };
+    assert!(cast(&mut physics, &mut dom, &empty).is_none());
+    assert!(cast(&mut physics, &mut dom, &filter(vec![model], false)).is_none());
+    assert_eq!(
+        cast(&mut physics, &mut dom, &filter(vec![model], true))
+            .unwrap()
+            .part,
+        target
+    );
+    set(&mut dom, target, "CanQuery", Value::Bool(false));
+    assert_eq!(
+        cast(&mut physics, &mut dom, &Filter::default())
+            .unwrap()
+            .part,
+        target
+    );
+    set(&mut dom, target, "CanQuery", Value::Bool(true));
+    set(&mut dom, target, "CanCollide", Value::Bool(false));
+    assert_eq!(
+        cast(&mut physics, &mut dom, &Filter::default())
+            .unwrap()
+            .part,
+        target
+    );
+    let respect = Filter {
+        respect_can_collide: true,
+        ..Filter::default()
+    };
+    assert_eq!(cast(&mut physics, &mut dom, &respect).unwrap().part, decoy);
+    let respect_target = Filter {
+        respect_can_collide: true,
+        ..filter(vec![target], true)
+    };
+    assert!(cast(&mut physics, &mut dom, &respect_target).is_none());
+    set(&mut dom, target, "CanCollide", Value::Bool(true));
+    let sweep = Sweep {
+        shape: CastShape::Sphere(0.5),
+        cframe: CFrame::from_position(offset + Vec3::new(0.0, 5.0, 0.0)),
+        direction: Vec3::new(0.0, -10.0, 0.0),
+        margin: 0.25,
+        gradient: 0.0,
+    };
+    let hit = physics.sweep(&mut dom, &sweep, &Filter::default()).unwrap();
+    assert_eq!(hit.part, target);
+    assert!(
+        (hit.position - (offset + Vec3::new(0.0, 1.0, 0.0))).length() < 1e-4,
+        "{hit:?}"
+    );
+    assert!((hit.distance - 3.25).abs() < 1e-4, "{hit:?}");
 }
 
 #[test]

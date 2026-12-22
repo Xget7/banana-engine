@@ -285,7 +285,13 @@ fn hinge_constraint_motor() {
         .vector3_property(wheel, "AssemblyAngularVelocity")
         .unwrap()
         .y;
-    assert!((after - before - 0.5).abs() < 0.05, "{before} {after}");
+    let decay = 0.95_f32.powf(0.5);
+    let damping = -0.95_f32.ln();
+    let expected = before * decay + (1.0 - decay) / damping;
+    assert!(
+        (after - expected).abs() < 0.02,
+        "{before} {after} {expected}"
+    );
 }
 
 #[test]
@@ -472,10 +478,10 @@ fn moving_a_part_moves_its_joints_in_place() {
     let at = CFrame::from_position(Vec3::new(4.0, 1000.0, 0.0));
     set(&mut dom, base, "CFrame", Value::CFrame(at));
     physics.reread.clear();
-    let joint = physics.constraints[&ropes[1]].joint;
+    let joint = physics.constraints[&ropes[1]].joints.clone();
     run(&mut physics, &mut dom, 1.0 / 60.0);
     assert_eq!(physics.reread, []);
-    assert_eq!(physics.constraints[&ropes[1]].joint, joint);
+    assert_eq!(physics.constraints[&ropes[1]].joints, joint);
     run(&mut physics, &mut dom, 3.0);
     // Pulled along, it hangs within the rope (6) and its attachment (1)
     // of the base.

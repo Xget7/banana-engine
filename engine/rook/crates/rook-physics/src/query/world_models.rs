@@ -21,7 +21,9 @@ use rook_dom::{Change, Dom, InstanceId};
 use rook_types::CFrame;
 
 use super::filter::Accepting;
-use super::{CastShape, Filter, Hit, MAX_RAY_LENGTH, OVERLAP, Region, Sweep, surface_normal};
+use super::{
+    CastShape, Filter, Hit, MAX_RAY_LENGTH, OVERLAP, Region, Sweep, hit_position, surface_normal,
+};
 use crate::Physics;
 use crate::contacts::groups::CollisionGroups;
 use crate::shape::{self, is_part, is_world_model};
@@ -191,7 +193,7 @@ impl Physics {
         let distance = hit.time_of_impact;
         Some(Hit {
             part: p.part,
-            position: origin + dir * distance,
+            position: hit_position(dom, p.part, (origin, dir), distance),
             normal: surface_normal(hit.normal),
             distance,
             material: dom.enum_property(p.part, "Material").unwrap_or(0),

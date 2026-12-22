@@ -1,0 +1,270 @@
+use glam::{Mat3, Vec3};
+
+use super::*;
+
+const STIFFNESS: f32 = 2890.0;
+const DAMPING: f32 = 119.0;
+const TURN_RATE: f32 = 85.0;
+const SWIM_ACCELERATION: f32 = 143.0;
+const LEAST_FACING: f32 = 0.01;
+const LEAST_ANGLE: f32 = 1e-6;
+
+struct Moved {
+    body: RigidBodyHandle,
+    at: Vec3,
+    rotation: Mat3,
+    is: State,
+    gravity: Vec3,
+    h: f32,
+}
+
+fn across(v: Vec3, axis: Vec3) -> Vec3 {
+    v - axis * v.dot(axis)
+}
+
+fn looking(way: Vec3, up: Vec3) -> Option<Mat3> {
+    let back = -way;
+    let right = up.cross(back).try_normalize()?;
+    Some(Mat3::from_cols(right, back.cross(right), back))
+}
+
+impl Moved {
+    fn spin(&self, err: Vec3, most: f32, torque: f32) -> Vec3 {
+        let angle = err.length();
+        if angle < LEAST_ANGLE {
+            return Vec3::ZERO;
+        }
+        let axis = err / angle;
+        let closing = angle * (1.0 - (-TURN_RATE * self.h).exp()) / self.h;
+        let slowing = torque / axis.dot(self.is.torque_for(axis));
+        axis * closing.min(most).min(stoppable(slowing, angle, self.h))
+    }
+
+    fn turning(&self, err: Vec3, spin: Vec3, balance: &Balance) -> Vec3 {
+        if balance.rigid {
+            return self.is.torque_for(err / self.h - spin) / self.h;
+        }
+        let wanted = self.spin(err, balance.speed, balance.torque);
+        (self.is.torque_for(wanted - spin) / self.h).clamp_length_max(balance.torque)
+    }
+
+    fn upright(&self, up: Vec3, balance: &Balance) -> Vec3 {
+        let own = self.rotation.y_axis;
+        let mut err = swing(own, up, 0.0);
+        if err == Vec3::ZERO && own.dot(up) < 0.0 {
+            err = self.rotation.x_axis * std::f32::consts::PI;
+        }
+        self.turning(err, across(self.is.w, up), balance)
+    }
+
+    fn face(&self, m: &Manager, speed: f32, torque: f32, keeps: bool) -> Vec3 {
+        let flat = |v: Vec3| {
+            let v = across(v, m.up);
+            (v.length() > LEAST_FACING).then(|| v.normalize())
+        };
+        let facing = flat(m.facing);
+        if facing.is_none() && keeps {
+            return Vec3::ZERO;
+        }
+        let err = match (flat(-self.rotation.z_axis), facing) {
+            (Some(look), Some(way)) => m.up * look.cross(way).dot(m.up).atan2(look.dot(way)),
+            _ => Vec3::ZERO,
+        };
+        let wanted = self.spin(err, speed, torque);
+        let spin = m.up * self.is.w.dot(m.up);
+        (self.is.torque_for(wanted - spin) / self.h).clamp_length_max(torque)
+    }
+}
+
+impl Physics {
+    pub(super) fn steer_manager(&mut self, m: &Manager, h: f32) {
+        let Some(root) = self.rooted(m.root) else {
+            return;
+        };
+        let felt = self.felt(&m.source);
+        if m.source != Source::Unneeded && felt.is_none() {
+            return;
+        }
+        let pose = self.root_pose(&root);
+        let moved = Moved {
+            body: root.body,
+            at: pose.position,
+            rotation: pose.rotation,
+            is: State::of(&self.world.bodies[root.body]),
+            gravity: self.world.gravity,
+            h,
+        };
+        let (force, torque) = match (&m.kind, &felt) {
+            (
+                Kind::Ground {
+                    balance,
+                    turn_speed,
+                    ..
+                },
+                Some(floor),
+            ) => (
+                self.stand(m, &moved, floor),
+                moved.upright(m.up, balance) + moved.face(m, *turn_speed, f32::INFINITY, false),
+            ),
+            (
+                &Kind::Air {
+                    ref balance,
+                    turn_speed,
+                    turn_torque,
+                    force,
+                    keeps_moving,
+                    keeps_turning,
+                },
+                _,
+            ) => {
+                let wanted = across(m.velocity, m.up);
+                let push = if wanted == Vec3::ZERO && keeps_moving {
+                    Vec3::ZERO
+                } else {
+                    (moved.is.mass * (wanted - across(moved.is.v, m.up)) / h)
+                        .clamp_length_max(force)
+                };
+                let turn = moved.upright(m.up, balance)
+                    + moved.face(m, turn_speed, turn_torque, keeps_turning);
+                (push, turn)
+            }
+            (
+                &Kind::Swim {
+                    speeds,
+                    torques,
+                    rigid,
+                },
+                _,
+            ) => {
+                let speeding = ((m.velocity - moved.is.v) / h).clamp_length_max(SWIM_ACCELERATION);
+                (
+                    moved.is.mass * (speeding - moved.gravity),
+                    moved.swim(m, speeds, torques, rigid),
+                )
+            }
+            (Kind::Climb { balance, force }, Some(wall)) => {
+                let wanted = across(m.velocity, wall.normal) + wall.velocity;
+                let push = moved.is.mass * ((wanted - moved.is.v) / h - moved.gravity);
+                let look = across(-wall.normal, m.up).try_normalize();
+                let turning = match look.and_then(|look| looking(look, m.up)) {
+                    Some(to) => moved.turning(turn(moved.rotation, to), moved.is.w, balance),
+                    None => moved.upright(m.up, balance),
+                };
+                (push.clamp_length_max(*force), turning)
+            }
+            _ => return,
+        };
+        self.push_managed(&moved, force, torque, felt.as_ref());
+    }
+
+    fn stand(&self, m: &Manager, moved: &Moved, floor: &Surface) -> Vec3 {
+        let Kind::Ground {
+            speeds_up_in,
+            slows_down_in,
+            offset,
+            friction,
+            friction_weight,
+            ..
+        } = m.kind
+        else {
+            return Vec3::ZERO;
+        };
+        let normal = floor.normal;
+        let facing_up = normal.dot(m.up);
+        if facing_up < LEAST_FACING {
+            return Vec3::ZERO;
+        }
+        let over = moved.is.v - floor.velocity;
+        let above = (moved.at - floor.level).dot(normal) / facing_up - m.half_height - offset;
+        let rising = over.dot(normal) / facing_up;
+        let falling = -moved.gravity.dot(normal);
+        let mut lift = -STIFFNESS * above - DAMPING * rising;
+        if above < 0.0 {
+            let fastest = stoppable(falling / facing_up, -above, moved.h);
+            lift = lift.min((fastest - rising) / moved.h);
+        }
+        let pressed = (lift * facing_up + falling).max(0.0);
+
+        let walk = across(m.velocity, m.up);
+        let wanted = across(walk, normal).normalize_or_zero() * walk.length();
+        let time = if walk == Vec3::ZERO {
+            slows_down_in
+        } else {
+            speeds_up_in
+        };
+        let mut change = (wanted - across(over, normal)) / moved.h;
+        if time > 0.0 && m.full_speed != 0.0 {
+            change = change.clamp_length_max(m.full_speed.abs() / time);
+        }
+        let [floor_friction, floor_weight] = self.friction_of(floor);
+        let grip = materials::mix(friction, friction_weight, floor_friction, floor_weight);
+        let along = (change - across(moved.gravity, normal)).clamp_length_max(grip * pressed);
+        moved.is.mass * (normal * pressed + along)
+    }
+
+    fn friction_of(&self, floor: &Surface) -> [f32; 2] {
+        (floor.collider)
+            .and_then(|c| self.world.colliders.get(c))
+            .map_or(
+                [
+                    materials::PLASTIC.friction,
+                    materials::PLASTIC.friction_weight,
+                ],
+                |c| contacts::friction(c.user_data),
+            )
+    }
+
+    fn push_managed(
+        &mut self,
+        moved: &Moved,
+        force: Vec3,
+        torque: Vec3,
+        against: Option<&Surface>,
+    ) {
+        let Some(body) = self.world.bodies.get_mut(moved.body) else {
+            return;
+        };
+        body.wake_up(true);
+        body.add_force(force, true);
+        body.add_torque(torque, true);
+        self.forced.push(moved.body);
+        let Some(against) = against.filter(|_| force != Vec3::ZERO) else {
+            return;
+        };
+        let Some(other) = self.body_of(against.part).filter(|&b| b != moved.body) else {
+            return;
+        };
+        if let Some(rb) = self.world.bodies.get_mut(other).filter(|b| b.is_dynamic()) {
+            rb.add_force_at_point(-force, against.hit, true);
+            self.forced.push(other);
+        }
+    }
+}
+
+impl Moved {
+    fn swim(&self, m: &Manager, speeds: Vec3, torques: Vec3, rigid: bool) -> Vec3 {
+        let look = m
+            .facing
+            .try_normalize()
+            .or_else(|| across(-self.rotation.z_axis, m.up).try_normalize());
+        let to = look
+            .and_then(|look| looking(look, m.up))
+            .unwrap_or(self.rotation);
+        let r = self.rotation;
+        let err = r.transpose() * turn(r, to);
+        let mut wanted = Vec3::ZERO;
+        let mut most = torques;
+        for i in 0..3 {
+            if rigid && i != 1 {
+                wanted[i] = err[i] / self.h;
+                most[i] = f32::INFINITY;
+            } else {
+                wanted[i] = self
+                    .spin(r.col(i) * err[i], speeds[i], torques[i])
+                    .dot(r.col(i));
+            }
+        }
+        let torque = r.transpose() * (self.is.torque_for(r * wanted - self.is.w) / self.h);
+        r * torque.clamp(-most, most)
+    }
+}

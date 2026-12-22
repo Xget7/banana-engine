@@ -16,8 +16,7 @@ mod water;
 
 use super::*;
 
-use climb::Climb;
-use floor::Floor;
+use sensing::{Ahead, Climb, Feeler, Floor, Footprint, horizontal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum State {
@@ -152,6 +151,7 @@ pub struct Drive {
     pub dead: bool,
     /// [`State::bit`]s of the states SetStateEnabled turned off.
     pub disabled: u32,
+    pub evaluate: bool,
 }
 
 /// What a Humanoid did in a step, for its properties and events.
@@ -224,11 +224,7 @@ impl Controller {
 
 /// The root body of a Humanoid this world simulates, and the root part's
 /// pose in it.
-struct Rooted {
-    body: RigidBodyHandle,
+pub(crate) struct Rooted {
+    pub(crate) body: RigidBodyHandle,
     offset: CFrame,
-}
-
-fn horizontal(v: glam::Vec3) -> glam::Vec3 {
-    glam::Vec3::new(v.x, 0.0, v.z)
 }

@@ -7,16 +7,23 @@ use super::*;
 mod aligners;
 mod constraints;
 mod contacts;
+mod damping;
 mod forces;
+mod holding;
 mod humanoids;
 mod joints;
+mod limits;
 mod make_joints;
 mod movers;
 mod ownership;
+mod places;
+mod powered;
 mod queries;
+mod readings;
 mod saved_collision;
 mod sleeping;
 mod sliders;
+mod sweeps;
 mod world_models;
 
 fn set(dom: &mut Dom, id: InstanceId, name: &str, value: Value) {
@@ -158,6 +165,32 @@ fn parts_below_the_destroy_height_are_reported() {
     let mut physics = Physics::new();
     let fallen = run(&mut physics, &mut dom, 1.0);
     assert!(fallen.contains(&brick));
+}
+
+#[test]
+fn parts_stay_when_the_destroy_height_is_off() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let height = Value::Float32(-10.0);
+    set(&mut dom, ws, "FallenPartsDestroyHeight", height);
+    set(&mut dom, ws, "FallHeightEnabled", Value::Bool(false));
+    let brick = part(&mut dom, Vec3::ZERO, Vec3::ONE, false);
+    let mut physics = Physics::new();
+    assert_eq!(run(&mut physics, &mut dom, 2.0), []);
+    assert!(position(&dom, brick).y < -10.0);
+    set(&mut dom, ws, "FallHeightEnabled", Value::Bool(true));
+    assert!(run(&mut physics, &mut dom, 0.1).contains(&brick));
+}
+
+#[test]
+fn the_destroy_height_is_clamped() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let height = Value::Float32(-90000.0);
+    set(&mut dom, ws, "FallenPartsDestroyHeight", height);
+    let brick = part(&mut dom, Vec3::new(0.0, -50001.0, 0.0), Vec3::ONE, false);
+    let mut physics = Physics::new();
+    assert!(run(&mut physics, &mut dom, 0.1).contains(&brick));
 }
 
 #[test]

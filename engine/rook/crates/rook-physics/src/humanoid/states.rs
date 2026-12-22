@@ -75,6 +75,32 @@ impl Controller {
             self.drive.sit = false;
         }
     }
+
+    fn asked(&mut self) -> Option<State> {
+        (self.requested.take()).filter(|&asked| asked != State::None && self.enabled(asked))
+    }
+
+    pub(super) fn take_request(&mut self) {
+        if let Some(asked) = self.asked() {
+            self.enter(asked);
+        }
+    }
+
+    fn enter(&mut self, next: State) -> bool {
+        let mut next = next;
+        if next == State::Landed && !self.enabled(State::Landed) {
+            next = State::Running;
+        }
+        if next == self.state || !self.enabled(next) {
+            return false;
+        }
+        self.changes.push((self.state, next));
+        self.rising = self.state == State::Seated;
+        self.state = next;
+        self.time = 0.0;
+        self.unsupported = 0.0;
+        true
+    }
 }
 
 impl Physics {
@@ -85,10 +111,7 @@ impl Physics {
         } else {
             c.unsupported = 0.0;
         }
-        if let Some(asked) = c.requested.take()
-            && asked != State::None
-            && c.enabled(asked)
-        {
+        if let Some(asked) = c.asked() {
             self.enter(c, r, asked);
             return;
         }
@@ -202,19 +225,10 @@ impl Physics {
     /// the Humanoid stays as it is (Inference from SetStateEnabled's
     /// documented use).
     fn enter(&mut self, c: &mut Controller, r: &Rooted, next: State) {
-        let mut next = next;
-        if next == State::Landed && !c.enabled(State::Landed) {
-            next = State::Running;
-        }
-        if next == c.state || !c.enabled(next) {
+        if !c.enter(next) {
             return;
         }
-        c.changes.push((c.state, next));
-        c.rising = c.state == State::Seated;
-        c.state = next;
-        c.time = 0.0;
-        c.unsupported = 0.0;
-        if next == State::Jumping {
+        if c.state == State::Jumping {
             let floor = c.floor.as_ref().map_or(glam::Vec3::ZERO, |f| f.velocity);
             let rb = &mut self.world.bodies[r.body];
             let mut v = rb.linvel();

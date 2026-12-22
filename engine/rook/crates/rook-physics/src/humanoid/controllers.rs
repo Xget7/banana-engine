@@ -67,9 +67,12 @@ impl Physics {
                 }
                 None => Controller::new(drive),
             };
+            if !c.drive.evaluate {
+                (c.floor, c.climb, c.water) = (None, None, None);
+            }
             if let Some(r) = self.rooted(c.drive.root) {
-                self.hold(r.body, Some(c.state));
-                if c.floor.is_none() {
+                self.hold(r.body, c.drive.evaluate.then_some(c.state));
+                if c.drive.evaluate && c.floor.is_none() {
                     self.sense(&mut c, &r);
                 }
             }
@@ -83,7 +86,7 @@ impl Physics {
     }
 
     /// The root body of `root`, when this world simulates it.
-    pub(super) fn rooted(&self, root: InstanceId) -> Option<Rooted> {
+    pub(crate) fn rooted(&self, root: InstanceId) -> Option<Rooted> {
         let body = self.body_of(root)?;
         let b = self.bodies.get(&body)?;
         if b.remote || b.asm.anchored {
@@ -117,7 +120,7 @@ impl Physics {
         }
     }
 
-    pub(super) fn root_pose(&self, r: &Rooted) -> CFrame {
+    pub(crate) fn root_pose(&self, r: &Rooted) -> CFrame {
         cframe_of(self.world.bodies[r.body].position()) * r.offset
     }
 
@@ -127,7 +130,7 @@ impl Physics {
             return;
         }
         let mut controllers = std::mem::take(&mut self.controllers);
-        for c in controllers.values_mut() {
+        for c in controllers.values_mut().filter(|c| c.drive.evaluate) {
             if let Some(r) = self.rooted(c.drive.root) {
                 self.steer(c, &r, h);
             }
@@ -145,7 +148,9 @@ impl Physics {
         }
         let mut controllers = std::mem::take(&mut self.controllers);
         for c in controllers.values_mut() {
-            if let Some(r) = self.rooted(c.drive.root) {
+            if !c.drive.evaluate {
+                c.take_request();
+            } else if let Some(r) = self.rooted(c.drive.root) {
                 self.sense(c, &r);
                 let before = c.state;
                 self.transition(c, &r, dt);
@@ -170,7 +175,7 @@ impl Physics {
             return;
         }
         let mut controllers = std::mem::take(&mut self.controllers);
-        for c in controllers.values_mut() {
+        for c in controllers.values_mut().filter(|c| c.drive.evaluate) {
             if self.rooted(c.drive.root).is_none() {
                 c.transition_held();
             }

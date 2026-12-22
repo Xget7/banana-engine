@@ -53,30 +53,59 @@ pub enum Impulse {
     AtPosition(glam::Vec3, glam::Vec3),
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Kick {
+    pub(crate) linear: glam::Vec3,
+    pub(crate) angular: glam::Vec3,
+}
+
 impl crate::Physics {
-    /// Update the rigid body now. The next simulation write-back exposes
-    /// velocity to scripts, as observed in Studio 0.751.
     pub fn apply_impulse(&mut self, dom: &mut Dom, part: InstanceId, impulse: Impulse) {
         self.sync(dom);
         let Some(h) = self.body_of(part) else {
             return;
         };
-        let body = &mut self.world.bodies[h];
-        if !body.is_dynamic() || self.bodies[&h].remote {
+        self.kick(h, impulse);
+    }
+
+    pub(crate) fn kick(&mut self, h: rapier3d::prelude::RigidBodyHandle, impulse: Impulse) {
+        let (Some(home), Some(body)) = (self.bodies.get(&h), self.world.bodies.get_mut(h)) else {
+            return;
+        };
+        if !body.is_dynamic() || home.remote {
             return;
         }
-        // A script can apply an impulse before the first physics step or
-        // immediately after changing a part's size or its welds.
-        body.recompute_mass_properties_from_colliders(&self.world.colliders);
-        match impulse {
-            Impulse::Linear(v) if v.is_finite() => body.apply_impulse(v, true),
-            Impulse::Angular(v) if v.is_finite() => body.apply_torque_impulse(v, true),
-            Impulse::AtPosition(v, at) if v.is_finite() && at.is_finite() => {
-                body.apply_impulse_at_point(v, at, true);
+        let (linear, angular) = match impulse {
+            Impulse::Linear(v) => (v, glam::Vec3::ZERO),
+            Impulse::Angular(v) => (glam::Vec3::ZERO, v),
+            Impulse::AtPosition(v, at) => {
+                body.recompute_mass_properties_from_colliders(&self.world.colliders);
+                (v, (at - body.center_of_mass()).cross(v))
             }
-            _ => return,
+        };
+        if !linear.is_finite() || !angular.is_finite() {
+            return;
         }
-        self.steady.remove(&h);
+        let kick = self.kicks.entry(home.asm.root()).or_default();
+        kick.linear += linear;
+        kick.angular += angular;
+    }
+
+    pub(crate) fn apply_kicks(&mut self) {
+        for (root, kick) in self.kicks.drain() {
+            let Some(crate::Home::Body(h)) = self.parts.get(&root).copied() else {
+                continue;
+            };
+            let home = &self.bodies[&h];
+            let body = &mut self.world.bodies[h];
+            if home.asm.root() != root || home.remote || !body.is_dynamic() {
+                continue;
+            }
+            body.recompute_mass_properties_from_colliders(&self.world.colliders);
+            body.apply_impulse(kick.linear, true);
+            body.apply_torque_impulse(kick.angular, true);
+            self.steady.remove(&h);
+        }
     }
 }
 
@@ -125,7 +154,7 @@ pub fn take_pose(
     cf: CFrame,
     [linear, angular]: [glam::Vec3; 2],
 ) -> Result<(), DomError> {
-    let cf = cf.written().orthonormalize();
+    let cf = cf.written().rigid();
     if asm.members.len() > 1 {
         asm.place_around(dom, part, cf)?;
     } else {
@@ -147,8 +176,8 @@ pub fn move_part(dom: &mut Dom, part: InstanceId, cf: CFrame) -> Result<(), DomE
 /// earlier one already moved is skipped.
 ///
 /// A CFrame with a NaN or infinite number in it is [`CFrame::written`]
-/// instead. Parts' CFrames are orthonormalized as they're written, as Roblox's are
-/// (creator-docs CFrame:Orthonormalize). Without that, rounding error in a
+/// instead. Parts' CFrames are made [`CFrame::rigid`] as they're written, as
+/// Roblox's are (creator-docs CFrame:Orthonormalize). Without that, rounding error in a
 /// rotation grows threefold with each `SetPrimaryPartCFrame(Get.. * r)`,
 /// whose inverse assumes an orthonormal rotation, until parts balloon.
 pub fn move_parts(
@@ -161,7 +190,7 @@ pub fn move_parts(
     // a call, not once a part.
     let mut clusters = Clusters::default();
     for (part, cf) in moves {
-        let cf = cf.written().orthonormalize();
+        let cf = cf.written().rigid();
         if moved.contains(&part) {
             continue;
         }

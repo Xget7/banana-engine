@@ -284,6 +284,92 @@ fn a_set_owner_lasts_until_the_assembly_changes() {
     assert_eq!(physics.network_setting(&dom, a), None, "its player left");
 }
 
+fn slot(id: InstanceId) -> String {
+    let name = format!("{id:?}");
+    name.split('v').next().unwrap().to_owned()
+}
+
+fn hinge(dom: &mut Dom, a: InstanceId, b: InstanceId) {
+    let [x, y] = [a, b].map(|p| child(dom, "Attachment", p, &[]));
+    let refs = |id: InstanceId| Value::Ref(Some(id.to_ref()));
+    child(
+        dom,
+        "HingeConstraint",
+        a,
+        &[("Attachment0", refs(x)), ("Attachment1", refs(y))],
+    );
+}
+
+fn collect(physics: &mut Physics, dom: &mut Dom) -> Vec<InstanceId> {
+    physics.note_ownership(dom);
+    dom.announce_collectable(|_| false);
+    physics.note_ownership(dom);
+    dom.free_collected(|_| false)
+}
+
+#[test]
+fn a_destroyed_part_leaves_its_setting_to_the_rest_of_the_mechanism() {
+    let mut dom = Dom::new();
+    let player = dom.create_by_name("Player").unwrap();
+    let a = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), false);
+    let b = block(&mut dom, Vec3::new(4.0, 20.0, 0.0), false);
+    hinge(&mut dom, a, b);
+    let mut physics = Physics::new();
+    physics.set_network_owner(&dom, a, Some(Some(player)));
+    assert_eq!(physics.network_settings(&dom).len(), 2);
+
+    dom.destroy(a).unwrap();
+    assert_eq!(physics.network_settings(&dom), [(b, Some(player))]);
+    assert!(collect(&mut physics, &mut dom).contains(&a));
+    assert_eq!(physics.network_settings(&dom), [(b, Some(player))]);
+
+    set(&mut dom, b, "Anchored", Value::Bool(true));
+    set(&mut dom, b, "Anchored", Value::Bool(false));
+    assert_eq!(physics.network_settings(&dom), [], "alone and anchored");
+}
+
+#[test]
+fn a_part_in_a_reused_slot_starts_with_automatic_ownership() {
+    let mut dom = Dom::new();
+    let player = dom.create_by_name("Player").unwrap();
+    let old = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), false);
+    let mut physics = Physics::new();
+    physics.set_network_owner(&dom, old, Some(Some(player)));
+    dom.destroy(old).unwrap();
+    assert_eq!(collect(&mut physics, &mut dom), [old]);
+
+    let new = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), false);
+    assert_eq!(slot(new), slot(old));
+    assert_ne!(new, old);
+    assert_eq!(physics.network_settings(&dom), []);
+    physics.set_network_owner(&dom, new, Some(None));
+    assert_eq!(physics.network_settings(&dom), [(new, None)]);
+}
+
+#[test]
+fn a_player_leaving_around_a_destroy_leaves_no_setting() {
+    for leaves_first in [true, false] {
+        let mut dom = Dom::new();
+        let [player, other] = [(); 2].map(|()| dom.create_by_name("Player").unwrap());
+        let a = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), false);
+        let b = block(&mut dom, Vec3::new(4.0, 20.0, 0.0), false);
+        let kept = block(&mut dom, Vec3::new(20.0, 20.0, 0.0), false);
+        hinge(&mut dom, a, b);
+        let mut physics = Physics::new();
+        physics.set_network_owner(&dom, a, Some(Some(player)));
+        physics.set_network_owner(&dom, kept, Some(Some(other)));
+        if leaves_first {
+            physics.forget_network_owner(player);
+            dom.destroy(a).unwrap();
+        } else {
+            dom.destroy(a).unwrap();
+            physics.forget_network_owner(player);
+        }
+        assert!(collect(&mut physics, &mut dom).contains(&a));
+        assert_eq!(physics.network_settings(&dom), [(kept, Some(other))]);
+    }
+}
+
 #[test]
 fn a_client_authority_simulates_only_local_and_explicitly_owned_parts() {
     let mut dom = Dom::new();

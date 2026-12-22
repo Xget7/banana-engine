@@ -1,3 +1,4 @@
+pub(crate) mod mesh;
 pub(crate) mod saved;
 pub(crate) mod terrain;
 

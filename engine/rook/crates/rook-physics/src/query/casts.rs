@@ -2,6 +2,7 @@
 //! the first hit the filter accepts.
 
 use super::*;
+use glam::Mat3;
 
 impl Physics {
     /// The first part along a ray from `origin` covering `direction` (its
@@ -57,7 +58,7 @@ impl Physics {
         let distance = hit.time_of_impact;
         Some(Hit {
             part,
-            position: origin + dir * distance,
+            position: hit_position(dom, part, (origin, dir), distance),
             normal: surface_normal(hit.normal),
             distance,
             material: self.material_of(dom, h, part),
@@ -157,37 +158,42 @@ impl Physics {
                 && starts_inside_terrain_piece(co, cast.start.translation)
         };
         // Retain the nearest-first query for ordinary fixed shapes.
-        let (h, position, normal, distance) = if cast.gradient == 0.0 && cast.margin == 0.0 {
-            let predicate = |h, co: &Collider| {
-                eligible(h)
-                    && !cast.starts_in(co.position(), co.shape())
-                    && !starts_inside_terrain(h, co)
-            };
-            let pipeline = self
-                .world
-                .query_pipeline_with_filter(QueryFilter::new().predicate(&predicate));
-            let (h, hit) = pipeline.cast_shape(
-                &cast.start,
-                cast.dir,
-                &*cast.shape,
-                cast.options(cast.length),
-            )?;
-            (h, hit.witness1, hit.normal1, hit.time_of_impact)
-        } else {
-            let pipeline = self.world.query_pipeline();
-            let mut best = None;
-            let mut reach = cast.length;
-            for (h, co) in pipeline.intersect_aabb_conservative(cast.bounds) {
-                if eligible(h)
-                    && !starts_inside_terrain(h, co)
-                    && let Some((t, p, n)) = cast.hit(co.position(), co.shape(), reach)
-                {
-                    best = Some((h, p, n, t));
-                    reach = t;
+        let (h, position, normal, distance) =
+            if cast.gradient == 0.0 && cast.margin == 0.0 && cast.shape.as_ball().is_none() {
+                let predicate = |h, co: &Collider| {
+                    eligible(h)
+                        && !cast.starts_in(co.position(), co.shape())
+                        && !starts_inside_terrain(h, co)
+                };
+                let pipeline = self
+                    .world
+                    .query_pipeline_with_filter(QueryFilter::new().predicate(&predicate));
+                let (h, hit) = pipeline.cast_shape(
+                    &cast.start,
+                    cast.dir,
+                    &*cast.shape,
+                    cast.options(cast.length),
+                )?;
+                let co = self.world.colliders.get(h)?;
+                let t = hit.time_of_impact;
+                let (t, point, normal) =
+                    cast.settled(co.position(), co.shape(), t, hit.witness1, hit.normal1);
+                (h, point, normal, t)
+            } else {
+                let pipeline = self.world.query_pipeline();
+                let mut best = None;
+                let mut reach = cast.length;
+                for (h, co) in pipeline.intersect_aabb_conservative(cast.bounds) {
+                    if eligible(h)
+                        && !starts_inside_terrain(h, co)
+                        && let Some((t, p, n)) = cast.hit(co.position(), co.shape(), reach)
+                    {
+                        best = Some((h, p, n, t));
+                        reach = t;
+                    }
                 }
-            }
-            best?
-        };
+                best?
+            };
         let part = *self.colliders.get(&h)?;
         Some(Hit {
             part,
@@ -212,9 +218,10 @@ impl Physics {
             return None;
         }
         let mut start = pose_of(&sweep.cframe);
+        let mut turn = sweep.cframe.rotation;
         let mut source = None;
         let mut margin = sweep.margin;
-        let shape = match sweep.shape {
+        let mut shape = match sweep.shape {
             CastShape::Sphere(radius) => {
                 // A sphere's margin scales with its radius.
                 let radius = radius + margin;
@@ -230,9 +237,14 @@ impl Physics {
                 source = Some(part);
                 let (shape, local) = shape::local_shape_at(dom, &mut self.saved, part, size)?;
                 start *= local;
+                turn *= Mat3::from_quat(local.rotation);
                 shape
             }
         };
+        if let Some(ball) = shape.as_ball() {
+            shape = SharedShape::ball(ball.radius + margin);
+            margin = 0.0;
+        }
         // The union of endpoint bounds encloses every intermediate point
         // under linear translation and uniform scaling.
         let from = shape.compute_aabb(&start);
@@ -250,7 +262,8 @@ impl Physics {
             margin,
             bounds,
             length,
-            dir: sweep.direction / length,
+            turn,
+            dir: sweep.direction * (1.0 / length),
             gradient: sweep.gradient,
         })
     }
@@ -289,6 +302,7 @@ impl Sweep {
 pub(super) struct PreparedSweep {
     shape: SharedShape,
     start: Pose,
+    turn: Mat3,
     dir: Vec3,
     margin: f32,
     gradient: f32,
@@ -316,6 +330,66 @@ impl PreparedSweep {
         }
     }
 
+    fn growing(&self, target: &Pose) -> Growing {
+        let into = Mat3::from_quat(target.rotation).transpose();
+        Growing {
+            from: into * (self.start.translation - target.translation),
+            turn: into * self.turn,
+            dir: into * self.dir,
+            length: self.length,
+            gradient: self.gradient,
+            margin: self.margin,
+        }
+    }
+
+    fn settled(
+        &self,
+        pose: &Pose,
+        other: &dyn Shape,
+        t: f32,
+        point: Vec3,
+        normal: Vec3,
+    ) -> (f32, Vec3, Vec3) {
+        const APART: f32 = 5e-3;
+        const FARTHEST: f32 = 0.05;
+        if other.as_support_map().is_none() {
+            let mut local = pose.inverse_transform_point(point);
+            if self.margin > 0.0 {
+                local = other.project_local_point(local, false).point;
+            }
+            let at = Pose::from_translation(self.dir * t) * self.start;
+            let met = pose * local;
+            if self.shape.distance_to_point(&at, met, true) <= self.margin + APART {
+                let point = if self.margin > 0.0 { met } else { point };
+                return (t, point, normal);
+            }
+        }
+        self.meet(pose, other, t + FARTHEST)
+            .filter(|(met, ..)| (met - t).abs() <= FARTHEST)
+            .unwrap_or((t, point, normal))
+    }
+
+    fn meet(&self, pose: &Pose, other: &dyn Shape, reach: f32) -> Option<(f32, Vec3, Vec3)> {
+        let whole = self.growing(pose);
+        let mut best: Option<(f32, Vec3, Vec3)> = None;
+        convex_pieces(&*self.shape, &mut |cast_at, cast| {
+            let from = whole.bounds_at(cast_at, cast, 0.0);
+            let to = whole.bounds_at(cast_at, cast, reach);
+            let swept = from.merged(&to).loosened(self.margin + TOUCH);
+            convex_pieces_near(other, &swept, &mut |at, piece| {
+                let limit = best.map_or(reach, |(t, ..)| t);
+                let at = pose * at;
+                if let Some((t, point, normal)) =
+                    self.growing(&at).meet((cast_at, cast), piece, limit)
+                    && best.is_none_or(|(nearest, ..)| t < nearest)
+                {
+                    best = Some((t, at * point, at.rotation * normal));
+                }
+            });
+        });
+        best
+    }
+
     /// Time, point and normal on the target, all in world coordinates.
     pub(super) fn hit(
         &self,
@@ -327,6 +401,19 @@ impl PreparedSweep {
             return None;
         }
         if self.gradient == 0.0 {
+            if self.shape.as_ball().is_some() && other.as_cuboid().is_some() {
+                let ball = self.shape.as_ball()?;
+                let cuboid = other.as_cuboid()?;
+                let hit = cast_ball_cuboid(
+                    &self.start,
+                    self.dir,
+                    ball.radius,
+                    pose,
+                    cuboid.half_extents,
+                    reach,
+                )?;
+                return Some(hit);
+            }
             let hit = parry::cast_shapes(
                 pose,
                 Vec3::ZERO,
@@ -337,38 +424,445 @@ impl PreparedSweep {
                 self.options(reach),
             )
             .ok()??;
-            return Some((
-                hit.time_of_impact,
+            let t = hit.time_of_impact;
+            let (t, point, normal) = self.settled(
+                pose,
+                other,
+                t,
                 pose * hit.witness1,
                 pose.rotation * hit.normal1,
-            ));
+            );
+            return Some((t, point, normal));
         }
 
-        // Conservative advancement bounds how fast any surface point can
-        // close the gap. Recompute the actual shape at each trial distance.
-        const TOUCH: f32 = 1e-4;
-        let sphere = self.shape.compute_local_bounding_sphere();
-        let radius = sphere.center().length() + sphere.radius();
-        let speed = 1.0 + self.gradient.abs() * radius / self.length;
-        let mut t = 0.0;
-        for _ in 0..128 {
-            let scale = (1.0 + self.gradient * (t / self.length)).max(f32::EPSILON);
-            let cast = self.shape.scale_dyn(Vec3::splat(scale), 16)?;
-            let at = Pose::from_translation(self.dir * t) * self.start;
-            let gap = parry::distance(&at, &*cast, pose, other).ok()?.distance - self.margin;
-            if gap <= TOUCH {
-                let contact = parry::contact(pose, other, &at, &*cast, self.margin + TOUCH)
-                    .ok()
-                    .flatten()?;
-                return Some((t, contact.point1, contact.normal1));
-            }
-            t += gap / speed;
-            if t > reach {
-                return None;
+        self.meet(pose, other, reach)
+    }
+}
+
+const TOUCH: f32 = 1e-4;
+
+fn convex_pieces(shape: &dyn Shape, visit: &mut dyn FnMut(&Pose, &dyn Shape)) {
+    match shape.as_compound() {
+        Some(compound) => {
+            for (at, piece) in compound.shapes() {
+                visit(at, &**piece);
             }
         }
-        None
+        None => visit(&Pose::IDENTITY, shape),
     }
+}
+
+fn convex_pieces_near(shape: &dyn Shape, near: &Aabb, visit: &mut dyn FnMut(&Pose, &dyn Shape)) {
+    if let Some(mesh) = shape.as_trimesh() {
+        for i in mesh.bvh().intersect_aabb(near) {
+            visit(&Pose::IDENTITY, &mesh.triangle(i));
+        }
+        return;
+    }
+    convex_pieces(shape, &mut |at, piece| {
+        if piece.compute_aabb(at).intersects(near) {
+            visit(at, piece);
+        }
+    });
+}
+
+struct Growing {
+    from: Vec3,
+    turn: Mat3,
+    dir: Vec3,
+    length: f32,
+    gradient: f32,
+    margin: f32,
+}
+
+#[derive(Clone, Copy)]
+struct Corners {
+    still: Vec3,
+    moving: Vec3,
+    apart: Vec3,
+}
+
+impl Growing {
+    fn scale(&self, t: f32) -> f32 {
+        (1.0 + self.gradient / self.length * t).max(f32::EPSILON)
+    }
+
+    fn bounds_at(&self, piece: &Pose, shape: &dyn Shape, t: f32) -> Aabb {
+        let scale = self.scale(t);
+        let bounds = shape.compute_aabb(piece);
+        Aabb::from_half_extents(
+            self.from + self.dir * t + self.turn * bounds.center() * scale,
+            self.turn.abs() * bounds.half_extents() * scale,
+        )
+    }
+
+    fn meet(
+        &self,
+        (cast_at, cast): (&Pose, &dyn Shape),
+        target: &dyn Shape,
+        reach: f32,
+    ) -> Option<(f32, Vec3, Vec3)> {
+        const CLOSED: f32 = 1e-6;
+        const REPEATED: f32 = 1e-4;
+        const STEPS: usize = 64;
+        let offset = self.turn * cast_at.translation;
+        let turn = self.turn * Mat3::from_quat(cast_at.rotation);
+        let back = turn.transpose();
+        let still_round = target.as_ball().map_or(0.0, |ball| ball.radius);
+        let moving_round = cast.as_ball().map_or(0.0, |ball| ball.radius);
+        let skin = |t: f32| self.margin + still_round + moving_round * self.scale(t);
+        let growth = self.gradient / self.length;
+        let corners = |toward: Vec3| {
+            let still = farthest(target, toward, f32::signum);
+            let ahead = |along: f32| if along >= 0.0 { 1.0 } else { -1.0 };
+            let moving = turn * farthest(cast, back * -toward, ahead) + offset;
+            (still, moving)
+        };
+        let apart = |still: Vec3, moving: Vec3, t: f32| {
+            (moving * self.scale(t) - still) + (self.from + self.dir * t)
+        };
+
+        let mut t = 0.0;
+        let (still, moving) = corners(-self.dir);
+        let mut nearest = apart(still, moving, t);
+        let mut held: Vec<Corners> = Vec::with_capacity(4);
+        let mut met = None;
+        let mut point = still;
+        for _ in 0..STEPS {
+            let gap = nearest.length();
+            if gap <= CLOSED || gap - skin(t) <= CLOSED {
+                break;
+            }
+            let (still, moving) = corners(nearest);
+            let left = nearest.dot(apart(still, moving, t)) - skin(t) * gap;
+            let advanced = left > CLOSED * gap;
+            if advanced {
+                let closing = nearest.dot(self.dir + moving * growth) - moving_round * growth * gap;
+                if closing >= 0.0 {
+                    return None;
+                }
+                t -= left / closing;
+                if t > reach {
+                    return None;
+                }
+                met = Some(nearest * (1.0 / gap));
+                for corner in &mut held {
+                    corner.apart = apart(corner.still, corner.moving, t);
+                }
+            }
+            let next = Corners {
+                still,
+                moving,
+                apart: apart(still, moving, t),
+            };
+            let repeated = (held.iter())
+                .any(|corner| corner.apart.distance_squared(next.apart) <= REPEATED * REPEATED);
+            if repeated && !advanced {
+                break;
+            }
+            if !repeated {
+                held.push(next);
+            }
+            let weights = match nearest_weights(&held, true) {
+                Some(weights) => weights,
+                None if advanced && held.len() == 4 => {
+                    let Some(weights) = nearest_weights(&held[..3], true) else {
+                        break;
+                    };
+                    point = blend(&held, weights, |corner| corner.still);
+                    nearest = blend(&held, weights, |corner| corner.apart);
+                    if nearest.length() - skin(t) <= FLAT {
+                        break;
+                    }
+                    let Some(weights) = nearest_weights(&held, false) else {
+                        break;
+                    };
+                    weights
+                }
+                None => break,
+            };
+            point = blend(&held, weights, |corner| corner.still);
+            nearest = blend(&held, weights, |corner| corner.apart);
+            let mut kept = weights.into_iter().map(|weight| weight > 0.0);
+            held.retain(|_| kept.next().unwrap_or(false));
+            if let [a, b, c] = held[..] {
+                let out = (b.apart - a.apart).cross(c.apart - a.apart);
+                let plane = out * (out.dot(a.apart) / out.dot(out));
+                if plane.is_finite() {
+                    nearest = plane;
+                }
+            }
+        }
+        met.map(|normal| (t, point + normal * still_round, normal))
+    }
+}
+
+fn farthest(shape: &dyn Shape, toward: Vec3, side: impl Fn(f32) -> f32) -> Vec3 {
+    if shape.as_ball().is_some() {
+        return Vec3::ZERO;
+    }
+    if let Some(cuboid) = shape.as_cuboid() {
+        return Vec3::new(side(toward.x), side(toward.y), side(toward.z)) * cuboid.half_extents;
+    }
+    if let Some(cylinder) = shape.as_cylinder() {
+        let out = Vec3::new(toward.x, 0.0, toward.z)
+            .try_normalize()
+            .unwrap_or(Vec3::NEG_X);
+        return out * cylinder.radius + Vec3::Y * (side(toward.y) * cylinder.half_height);
+    }
+    if let Some(hull) = shape.as_convex_polyhedron() {
+        let mut best = (f32::NEG_INFINITY, Vec3::ZERO);
+        for &corner in hull.points() {
+            let along = corner.dot(toward);
+            if along > best.0 {
+                best = (along, corner);
+            }
+        }
+        return best.1;
+    }
+    shape
+        .as_support_map()
+        .map_or(Vec3::ZERO, |shape| shape.local_support_point(toward))
+}
+
+fn blend(held: &[Corners], weights: [f32; 4], of: impl Fn(&Corners) -> Vec3) -> Vec3 {
+    (held.iter().zip(weights))
+        .map(|(corner, weight)| of(corner) * weight)
+        .sum()
+}
+
+const FLAT: f32 = 1e-3;
+
+fn nearest_weights(held: &[Corners], solid: bool) -> Option<[f32; 4]> {
+    const FACES: [[usize; 4]; 4] = [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 3, 1], [1, 2, 3, 0]];
+    let at = |i: usize| held[i].apart;
+    match held.len() {
+        1 => Some([1.0, 0.0, 0.0, 0.0]),
+        2 => {
+            let side = at(1) - at(0);
+            let along = (-at(0).dot(side) / side.length_squared()).clamp(0.0, 1.0);
+            Some([1.0 - along, along, 0.0, 0.0])
+        }
+        3 => {
+            let [a, b, c] = triangle_weights(at(0), at(1), at(2))?;
+            Some([a, b, c, 0.0])
+        }
+        4 => {
+            let mut best: Option<(f32, [f32; 4])> = None;
+            for [i, j, k, opposite] in FACES {
+                let (a, b, c) = (at(i), at(j), at(k));
+                let out = (a - b).cross(c - b);
+                let height = (at(opposite) - b).dot(out);
+                if solid && height.abs() < FLAT * out.length() {
+                    return None;
+                }
+                if solid && (-b).dot(out) * height > 0.0 {
+                    continue;
+                }
+                let Some(face) = triangle_weights(a, b, c) else {
+                    continue;
+                };
+                let far = (a * face[0] + b * face[1] + c * face[2]).length_squared();
+                if best.is_none_or(|(nearest, _)| far < nearest) {
+                    let mut weights = [0.0; 4];
+                    for (corner, weight) in [i, j, k].into_iter().zip(face) {
+                        weights[corner] = weight;
+                    }
+                    best = Some((far, weights));
+                }
+            }
+            best.map(|(_, weights)| weights)
+        }
+        _ => None,
+    }
+}
+
+fn triangle_weights(a: Vec3, b: Vec3, c: Vec3) -> Option<[f32; 3]> {
+    let (ab, ac) = (b - a, c - a);
+    let (ab_a, ac_a) = (ab.dot(-a), ac.dot(-a));
+    if ab_a <= 0.0 && ac_a <= 0.0 {
+        return Some([1.0, 0.0, 0.0]);
+    }
+    let (ab_b, ac_b) = (ab.dot(-b), ac.dot(-b));
+    if ab_b >= 0.0 && ac_b <= ab_b {
+        return Some([0.0, 1.0, 0.0]);
+    }
+    let over_c = ab_a * ac_b - ab_b * ac_a;
+    if over_c <= 0.0 && ab_a >= 0.0 && ab_b <= 0.0 {
+        let along = ab_a / (ab_a - ab_b);
+        return Some([1.0 - along, along, 0.0]);
+    }
+    let (ab_c, ac_c) = (ab.dot(-c), ac.dot(-c));
+    if ac_c >= 0.0 && ab_c <= ac_c {
+        return Some([0.0, 0.0, 1.0]);
+    }
+    let over_b = ab_c * ac_a - ab_a * ac_c;
+    if over_b <= 0.0 && ac_a >= 0.0 && ac_c <= 0.0 {
+        let along = ac_a / (ac_a - ac_c);
+        return Some([1.0 - along, 0.0, along]);
+    }
+    let over_a = ab_b * ac_c - ab_c * ac_b;
+    let (from_b, from_c) = (ac_b - ab_b, ab_c - ac_c);
+    if over_a <= 0.0 && from_b >= 0.0 && from_c >= 0.0 {
+        let along = from_b / (from_b + from_c);
+        return Some([0.0, 1.0 - along, along]);
+    }
+    let share = 1.0 / (over_a + over_b + over_c);
+    let (b, c) = (over_b * share, over_c * share);
+    let weights = [1.0 - b - c, b, c];
+    Vec3::from_array(weights).is_finite().then_some(weights)
+}
+
+fn cast_ball_cuboid(
+    start: &Pose,
+    dir: Vec3,
+    radius: f32,
+    target: &Pose,
+    half: Vec3,
+    reach: f32,
+) -> Option<(f32, Vec3, Vec3)> {
+    if !radius.is_finite() || radius <= 0.0 {
+        return None;
+    }
+    let inv_rot = target.rotation.inverse();
+    let origin = inv_rot * (start.translation - target.translation);
+    let local_dir = inv_rot * dir;
+    let o = origin.to_array();
+    let d = local_dir.to_array();
+    let h = half.to_array();
+    let mut best: Option<(f32, [f32; 3], [f32; 3])> = None;
+    let mut consider = |t: f32, point: [f32; 3], normal: [f32; 3]| {
+        if !t.is_finite() || t < 0.0 || t > reach {
+            return;
+        }
+        let n = Vec3::from_array(normal);
+        if n.dot(local_dir) > 0.0 {
+            return;
+        }
+        if best.as_ref().is_none_or(|(best_t, ..)| t < *best_t) {
+            best = Some((t, point, n.normalize_or_zero().to_array()));
+        }
+    };
+    for axis in 0..3 {
+        let (j, k) = match axis {
+            0 => (1, 2),
+            1 => (2, 0),
+            _ => (0, 1),
+        };
+        if d[axis] == 0.0 {
+            continue;
+        }
+        for sign in [-1.0_f32, 1.0] {
+            if d[axis] * sign >= 0.0 {
+                continue;
+            }
+            let t = (sign * (h[axis] + radius) - o[axis]) / d[axis];
+            if !(t >= 0.0 && t <= reach) {
+                continue;
+            }
+            let q = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+            if q[j].abs() <= h[j] && q[k].abs() <= h[k] {
+                let mut point = q;
+                point[axis] = sign * h[axis];
+                let mut normal = [0.0; 3];
+                normal[axis] = sign;
+                consider(t, point, normal);
+            }
+        }
+    }
+    for free in 0..3 {
+        let (i, j) = match free {
+            0 => (1, 2),
+            1 => (2, 0),
+            _ => (0, 1),
+        };
+        let a = d[i] * d[i] + d[j] * d[j];
+        if a == 0.0 {
+            continue;
+        }
+        for si in [-1.0_f32, 1.0] {
+            for sj in [-1.0_f32, 1.0] {
+                let ci = si * h[i];
+                let cj = sj * h[j];
+                let ri = o[i] - ci;
+                let rj = o[j] - cj;
+                let b = ri * d[i] + rj * d[j];
+                let c = ri * ri + rj * rj - radius * radius;
+                let disc = b * b - a * c;
+                if disc < 0.0 {
+                    continue;
+                }
+                let sqrt_disc = disc.sqrt();
+                let t = if b >= 0.0 {
+                    (-b - sqrt_disc) / a
+                } else {
+                    c / (-b + sqrt_disc)
+                };
+                if !(t >= 0.0 && t <= reach) {
+                    continue;
+                }
+                let qi = o[i] + d[i] * t;
+                let qj = o[j] + d[j] * t;
+                let qk = o[free] + d[free] * t;
+                let ni = (qi - ci) / radius;
+                let nj = (qj - cj) / radius;
+                if ni * si < 0.0 || nj * sj < 0.0 || qk < -h[free] || qk > h[free] {
+                    continue;
+                }
+                let mut point = [0.0; 3];
+                point[i] = ci;
+                point[j] = cj;
+                point[free] = qk;
+                let mut normal = [0.0; 3];
+                normal[i] = ni;
+                normal[j] = nj;
+                consider(t, point, normal);
+            }
+        }
+    }
+    for sx in [-1.0_f32, 1.0] {
+        for sy in [-1.0_f32, 1.0] {
+            for sz in [-1.0_f32, 1.0] {
+                let corner = [sx * h[0], sy * h[1], sz * h[2]];
+                let m = [o[0] - corner[0], o[1] - corner[1], o[2] - corner[2]];
+                let a = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                if a == 0.0 {
+                    continue;
+                }
+                let b = m[0] * d[0] + m[1] * d[1] + m[2] * d[2];
+                let c = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] - radius * radius;
+                let disc = b * b - a * c;
+                if disc < 0.0 {
+                    continue;
+                }
+                let sqrt_disc = disc.sqrt();
+                let t = if b >= 0.0 {
+                    (-b - sqrt_disc) / a
+                } else {
+                    c / (-b + sqrt_disc)
+                };
+                if !(t >= 0.0 && t <= reach) {
+                    continue;
+                }
+                let q = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+                let normal = [
+                    (q[0] - corner[0]) / radius,
+                    (q[1] - corner[1]) / radius,
+                    (q[2] - corner[2]) / radius,
+                ];
+                if sx * normal[0] < 0.0 || sy * normal[1] < 0.0 || sz * normal[2] < 0.0 {
+                    continue;
+                }
+                consider(t, corner, normal);
+            }
+        }
+    }
+    let (t, point, normal) = best?;
+    Some((
+        t,
+        target.transform_point(Vec3::from_array(point)),
+        target.rotation * Vec3::from_array(normal),
+    ))
 }
 
 /// Whether `point` is inside the volume a terrain `collider`'s surface
@@ -390,6 +884,18 @@ fn starts_inside_terrain_piece(collider: &Collider, point: Vec3) -> bool {
     .is_some_and(|hit| {
         hit.time_of_impact > 0.0 && mesh.triangle(hit.subshape).scaled_normal().y > 0.0
     })
+}
+
+pub(super) fn hit_position(
+    dom: &Dom,
+    part: InstanceId,
+    (origin, dir): (Vec3, Vec3),
+    distance: f32,
+) -> Vec3 {
+    let frame = dom.cframe_property(part, "CFrame").unwrap_or_default();
+    let turned = |v: Vec3| frame.rotation.transpose() * v;
+    let local = turned(origin - frame.position) + turned(dir) * distance;
+    frame.position + frame.rotation * local
 }
 
 /// A unit normal with float noise around zero removed, so a face's

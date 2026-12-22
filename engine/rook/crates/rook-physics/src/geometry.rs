@@ -5,7 +5,7 @@ use glam::Vec3;
 use rapier3d::parry::query as parry;
 use rapier3d::utils::AngularInertiaOps;
 use rook_dom::{Dom, DomError, InstanceId};
-use rook_types::{CFrame, NormalId, Value, Vector3};
+use rook_types::{CFrame, Faces, NormalId, Value, Vector3};
 
 use crate::assembly::Assembly;
 use crate::contacts::groups;
@@ -25,7 +25,34 @@ const RESIZE_INCREMENT: f32 = 1.0;
 /// `query::overlaps::OVERLAP` for shapes that only meet.
 const RESIZE_OVERLAP: f32 = 1.9e-4;
 
+pub fn resize_increment(dom: &Dom, part: InstanceId) -> i32 {
+    if dom.class_name(part) == "TrussPart" {
+        2
+    } else {
+        RESIZE_INCREMENT as i32
+    }
+}
+
+pub fn resizeable_faces(dom: &Dom, part: InstanceId) -> Faces {
+    if dom.class_name(part) != "TrussPart" {
+        return Faces::all();
+    }
+    let size = dom.vector3_property(part, "Size").unwrap_or_default();
+    let (one, other) = if size.x > size.y && size.x >= size.z {
+        (Faces::RIGHT, Faces::LEFT)
+    } else if size.z > size.y {
+        (Faces::BACK, Faces::FRONT)
+    } else {
+        (Faces::TOP, Faces::BOTTOM)
+    };
+    Faces::from_bits(one.bits() | other.bits()).unwrap_or(one)
+}
+
 impl Physics {
+    pub fn local_center_of_mass(&self, dom: &Dom, part: InstanceId) -> Vec3 {
+        self.part_center(dom, part, CFrame::IDENTITY)
+    }
+
     /// `BasePart:GetClosestPointOnSurface`: the nearest point on `part`'s
     /// real collision surface to `point`, or `point` itself when it's
     /// inside. `None` for geometry Rook doesn't model (Terrain).
@@ -105,7 +132,7 @@ impl Physics {
             rotation: current_cf.rotation,
         }
         .written()
-        .orthonormalize();
+        .rigid();
 
         if dom.bool_property(part, "CanCollide").unwrap_or(true) && in_world(dom, part) {
             self.prepare(dom);

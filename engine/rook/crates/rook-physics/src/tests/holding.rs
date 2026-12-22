@@ -1,0 +1,434 @@
+use std::f32::consts::{FRAC_PI_2, PI};
+
+use glam::Vec3;
+use rook_dom::{Dom, InstanceId};
+use rook_types::{CFrame, Value};
+
+use super::aligners::{apart, attachment, constrain, rotation, weightless};
+use super::movers::{cube, spin, velocity};
+use super::{block, child, floor, position, run, set, v3};
+use crate::Physics;
+
+pub(super) const AT: Vec3 = Vec3::new(0.0, 1000.0, 0.0);
+
+pub(super) fn post(dom: &mut Dom, at: Vec3) -> InstanceId {
+    let post = block(dom, at, true);
+    set(dom, post, "CanCollide", Value::Bool(false));
+    post
+}
+
+fn quarter_about_x() -> CFrame {
+    CFrame::angles(FRAC_PI_2, 0.0, 0.0)
+}
+
+fn upright() -> CFrame {
+    CFrame::angles(0.0, 0.0, FRAC_PI_2)
+}
+
+pub(super) fn shove(dom: &mut Dom, part: InstanceId, linear: Vec3, angular: Vec3) {
+    set(
+        dom,
+        part,
+        "AssemblyLinearVelocity",
+        v3(linear.x, linear.y, linear.z),
+    );
+    set(
+        dom,
+        part,
+        "AssemblyAngularVelocity",
+        v3(angular.x, angular.y, angular.z),
+    );
+}
+
+fn cross(dom: &mut Dom, props: &[(&str, Value)]) -> (InstanceId, InstanceId) {
+    let post = post(dom, AT);
+    let c = cube(dom, 0.0);
+    let a0 = attachment(dom, post, CFrame::IDENTITY);
+    let a1 = attachment(dom, c, quarter_about_x());
+    let held = constrain(dom, "UniversalConstraint", a0, Some(a1), props);
+    (c, held)
+}
+
+#[test]
+fn a_universal_joint_bends_both_ways_and_does_not_twist() {
+    for (turning, bends) in [(Vec3::X, false), (Vec3::Y, true), (Vec3::Z, true)] {
+        let mut dom = Dom::new();
+        weightless(&mut dom);
+        let (c, _) = cross(&mut dom, &[]);
+        let before = rotation(&dom, c);
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.1);
+        shove(&mut dom, c, Vec3::ZERO, turning);
+        run(&mut physics, &mut dom, 0.5);
+        let turned = apart(before, rotation(&dom, c));
+        assert_eq!(turned > 0.4, bends, "{turning}: {turned}");
+        assert!(bends || turned < 0.01, "{turning}: {turned}");
+        assert!((position(&dom, c) - AT).length() < 0.02, "{turning}");
+    }
+}
+
+#[test]
+fn a_bent_universal_joint_keeps_its_secondary_axes_square() {
+    let mut dom = Dom::new();
+    weightless(&mut dom);
+    let (c, _) = cross(&mut dom, &[]);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.1);
+    shove(&mut dom, c, Vec3::ZERO, Vec3::new(2.0, 1.5, 1.0));
+    for _ in 0..60 {
+        run(&mut physics, &mut dom, 1.0 / 60.0);
+        let y1 = (rotation(&dom, c) * quarter_about_x().rotation).y_axis;
+        assert!(y1.dot(Vec3::Y).abs() < 0.02, "{y1}");
+    }
+    assert!(apart(glam::Mat3::IDENTITY, rotation(&dom, c)) > 0.5);
+}
+
+#[test]
+fn a_universal_joint_turns_what_it_joins_together() {
+    let mut dom = Dom::new();
+    weightless(&mut dom);
+    let one = cube(&mut dom, 0.0);
+    let two = cube(&mut dom, 3.0);
+    let a0 = attachment(&mut dom, one, CFrame::from_position(Vec3::X * 1.5));
+    let a1 = attachment(
+        &mut dom,
+        two,
+        CFrame::from_position(Vec3::X * -1.5) * quarter_about_x(),
+    );
+    constrain(&mut dom, "UniversalConstraint", a0, Some(a1), &[]);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.1);
+    shove(&mut dom, one, Vec3::ZERO, Vec3::X * 2.0);
+    run(&mut physics, &mut dom, 0.5);
+    let (w1, w2) = (spin(&dom, one).x, spin(&dom, two).x);
+    assert!((w1 - w2).abs() < 0.05 && w1 > 0.8, "{w1} {w2}");
+}
+
+#[test]
+fn a_universal_joint_bends_no_further_than_its_max_angle() {
+    for (enabled, turning) in [(true, Vec3::Z), (true, Vec3::Y), (false, Vec3::Z)] {
+        let mut dom = Dom::new();
+        weightless(&mut dom);
+        let (c, _) = cross(
+            &mut dom,
+            &[
+                ("LimitsEnabled", Value::Bool(enabled)),
+                ("MaxAngle", Value::Float32(20.0)),
+            ],
+        );
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.1);
+        shove(&mut dom, c, Vec3::ZERO, turning * 1.5);
+        run(&mut physics, &mut dom, 1.0);
+        let bent = apart(glam::Mat3::IDENTITY, rotation(&dom, c)).to_degrees();
+        if enabled {
+            assert!((bent - 20.0).abs() < 0.5, "{turning}: {bent}");
+        } else {
+            assert!(bent > 60.0, "{bent}");
+        }
+    }
+}
+
+fn plane(dom: &mut Dom, normal: CFrame) -> (InstanceId, InstanceId) {
+    let post = post(dom, AT);
+    let c = cube(dom, 4.0);
+    let a0 = attachment(dom, post, normal);
+    let a1 = attachment(dom, c, CFrame::IDENTITY);
+    (c, constrain(dom, "PlaneConstraint", a0, Some(a1), &[]))
+}
+
+#[test]
+fn a_plane_constraint_keeps_its_attachment_in_the_plane_and_lets_it_turn() {
+    let mut dom = Dom::new();
+    weightless(&mut dom);
+    let (c, _) = plane(&mut dom, upright());
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.1);
+    shove(&mut dom, c, Vec3::new(3.0, 2.0, 1.0), Vec3::ONE);
+    run(&mut physics, &mut dom, 1.0);
+    let moved = position(&dom, c) - (AT + Vec3::X * 4.0);
+    assert!((moved.x - 3.0).abs() < 0.1, "{moved}");
+    assert!((moved.z - 1.0).abs() < 0.1, "{moved}");
+    assert!(moved.y.abs() < 0.02, "{moved}");
+    assert!((spin(&dom, c) - Vec3::ONE).length() < 0.15);
+}
+
+#[test]
+fn a_plane_constraint_carries_weight_across_its_plane_only() {
+    for (normal, falls) in [(upright(), false), (CFrame::IDENTITY, true)] {
+        let mut dom = Dom::new();
+        let (c, _) = plane(&mut dom, normal);
+        let off = position(&dom, c);
+        run(&mut Physics::new(), &mut dom, 0.5);
+        let at = position(&dom, c);
+        assert_eq!(at.y < off.y - 10.0, falls, "{at}");
+        if !falls {
+            assert!((at.y - 1000.0).abs() < 0.05, "{at}");
+        }
+    }
+}
+
+#[test]
+fn a_plane_constraint_brings_its_attachment_to_the_plane() {
+    let mut dom = Dom::new();
+    weightless(&mut dom);
+    let post = post(&mut dom, AT);
+    let c = block(&mut dom, AT + Vec3::new(4.0, 2.0, 0.0), false);
+    let a0 = attachment(&mut dom, post, upright());
+    let a1 = attachment(&mut dom, c, CFrame::IDENTITY);
+    let held = constrain(&mut dom, "PlaneConstraint", a0, Some(a1), &[]);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 2.0);
+    let at = position(&dom, c);
+    assert!((at.y - 1000.0).abs() < 0.05, "{at}");
+
+    set(&mut dom, held, "Enabled", Value::Bool(false));
+    shove(&mut dom, c, Vec3::Y * 2.0, Vec3::ZERO);
+    run(&mut physics, &mut dom, 0.5);
+    let at = position(&dom, c);
+    assert!((at.y - 1001.0).abs() < 0.1, "{at}");
+}
+
+fn rigid(dom: &mut Dom, anchored: bool) -> [InstanceId; 5] {
+    let one = block(dom, AT, anchored);
+    let two = cube(dom, 7.0);
+    let a0 = attachment(dom, one, CFrame::from_position(Vec3::X * 1.5));
+    let a1 = attachment(
+        dom,
+        two,
+        CFrame::from_position(Vec3::X * -1.5) * CFrame::angles(0.0, 0.0, FRAC_PI_2),
+    );
+    let held = constrain(dom, "RigidConstraint", a0, Some(a1), &[]);
+    [one, two, a0, a1, held]
+}
+
+fn attachments_meet(dom: &Dom, [one, two, a0, a1, _]: [InstanceId; 5]) -> bool {
+    let world = |part, att| {
+        dom.cframe_property(part, "CFrame").unwrap() * dom.cframe_property(att, "CFrame").unwrap()
+    };
+    let (f0, f1) = (world(one, a0), world(two, a1));
+    (f0.position - f1.position).length() < 0.001 && apart(f0.rotation, f1.rotation) < 0.002
+}
+
+#[test]
+fn a_rigid_constraint_brings_its_attachments_together_and_holds_them() {
+    for anchored in [true, false] {
+        let mut dom = Dom::new();
+        let ids = rigid(&mut dom, anchored);
+        let [one, two, ..] = ids;
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.25);
+        assert!(attachments_meet(&dom, ids), "anchored {anchored}");
+        shove(&mut dom, one, Vec3::ZERO, Vec3::new(1.0, 2.0, 3.0));
+        run(&mut physics, &mut dom, 0.25);
+        assert!(attachments_meet(&dom, ids), "anchored {anchored}");
+        assert_eq!(position(&dom, one).y == 1000.0, anchored);
+        assert_eq!(velocity(&dom, two) == Vec3::ZERO, anchored);
+    }
+}
+
+#[test]
+fn a_rigid_constraint_makes_one_assembly() {
+    let mut dom = Dom::new();
+    let [one, two, _, _, held] = rigid(&mut dom, false);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.1);
+    assert_eq!(physics.body_of(one), physics.body_of(two));
+    assert_eq!(
+        crate::assembly::connected_parts(&dom, one, true),
+        [one, two]
+    );
+    assert!(crate::joints::part_joints(&dom, one).is_empty());
+    set(&mut dom, held, "Enabled", Value::Bool(false));
+    run(&mut physics, &mut dom, 0.1);
+    assert_ne!(physics.body_of(one), physics.body_of(two));
+}
+
+#[test]
+fn a_rigid_constraint_follows_its_attachments() {
+    let mut dom = Dom::new();
+    weightless(&mut dom);
+    let mut ids = rigid(&mut dom, true);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.1);
+    set(
+        &mut dom,
+        ids[2],
+        "CFrame",
+        Value::CFrame(CFrame::from_position(Vec3::Y * 4.0)),
+    );
+    run(&mut physics, &mut dom, 0.1);
+    assert!(attachments_meet(&dom, ids));
+    assert!(position(&dom, ids[1]).y > 1002.0);
+
+    let elsewhere = post(&mut dom, AT + Vec3::Z * 20.0);
+    let a0 = attachment(&mut dom, elsewhere, CFrame::IDENTITY);
+    set(
+        &mut dom,
+        ids[4],
+        "Attachment0",
+        Value::Ref(Some(a0.to_ref())),
+    );
+    run(&mut physics, &mut dom, 0.1);
+    (ids[0], ids[2]) = (elsewhere, a0);
+    assert!(attachments_meet(&dom, ids));
+
+    dom.set_parent(a0, Some(ids[1])).unwrap();
+    shove(&mut dom, ids[1], Vec3::Y, Vec3::ZERO);
+    run(&mut physics, &mut dom, 0.5);
+    let v = velocity(&dom, ids[1]);
+    assert!((v.y - 1.0).abs() < 0.05, "{v}");
+
+    dom.set_parent(a0, Some(elsewhere)).unwrap();
+    run(&mut physics, &mut dom, 0.1);
+    assert!(attachments_meet(&dom, ids));
+    dom.destroy(ids[3]).unwrap();
+    shove(&mut dom, ids[1], Vec3::Y, Vec3::ZERO);
+    run(&mut physics, &mut dom, 0.5);
+    let v = velocity(&dom, ids[1]);
+    assert!((v.y - 1.0).abs() < 0.05, "{v}");
+}
+
+#[test]
+fn a_rigid_constraint_moves_its_part_when_a_script_reads_it() {
+    let mut dom = Dom::new();
+    let one = block(&mut dom, AT, true);
+    let two = cube(&mut dom, 7.0);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 1.0 / 60.0);
+    let a0 = attachment(&mut dom, one, CFrame::from_position(Vec3::X * 3.0));
+    let a1 = attachment(&mut dom, two, CFrame::IDENTITY);
+    constrain(&mut dom, "RigidConstraint", a0, Some(a1), &[]);
+    physics.settle_joints(&mut dom, two);
+    assert_eq!(position(&dom, two), AT + Vec3::X * 3.0);
+}
+
+#[test]
+fn a_rigid_constraint_holds_a_part_to_a_bone() {
+    let mut dom = Dom::new();
+    let one = block(&mut dom, AT, true);
+    let two = cube(&mut dom, 7.0);
+    let at = |v| [("CFrame", Value::CFrame(CFrame::from_position(v)))];
+    let upper = child(&mut dom, "Bone", one, &at(Vec3::Y * 2.0));
+    let lower = child(&mut dom, "Bone", upper, &at(Vec3::X * 3.0));
+    let a1 = attachment(&mut dom, two, CFrame::IDENTITY);
+    constrain(&mut dom, "RigidConstraint", lower, Some(a1), &[]);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.25);
+    let here = position(&dom, two);
+    assert!(
+        (here - (AT + Vec3::new(3.0, 2.0, 0.0))).length() < 0.001,
+        "{here}"
+    );
+    set(
+        &mut dom,
+        upper,
+        "CFrame",
+        Value::CFrame(CFrame::angles(0.0, 0.0, PI)),
+    );
+    run(&mut physics, &mut dom, 0.25);
+    let here = position(&dom, two);
+    assert!((here - (AT + Vec3::X * -3.0)).length() < 0.001, "{here}");
+}
+
+fn no_collision(dom: &mut Dom, a: InstanceId, b: InstanceId) -> InstanceId {
+    let parts = [
+        ("Part0", Value::Ref(Some(a.to_ref()))),
+        ("Part1", Value::Ref(Some(b.to_ref()))),
+    ];
+    child(dom, "NoCollisionConstraint", a, &parts)
+}
+
+#[test]
+fn a_no_collision_constraint_lets_its_two_parts_through_each_other() {
+    for swapped in [false, true] {
+        let mut dom = Dom::new();
+        let ground = floor(&mut dom);
+        let through = block(&mut dom, Vec3::new(-4.0, 3.0, 0.0), false);
+        let lands = block(&mut dom, Vec3::new(4.0, 3.0, 0.0), false);
+        if swapped {
+            no_collision(&mut dom, through, ground);
+        } else {
+            no_collision(&mut dom, ground, through);
+        }
+        run(&mut Physics::new(), &mut dom, 1.0);
+        assert!(position(&dom, through).y < -10.0);
+        assert!((position(&dom, lands).y - 1.5).abs() < 0.05);
+    }
+}
+
+#[test]
+fn a_no_collision_constraint_acts_as_soon_as_it_changes() {
+    let mut dom = Dom::new();
+    let ground = floor(&mut dom);
+    let b = block(&mut dom, Vec3::Y * 1.5, false);
+    let mut physics = Physics::new();
+    let rests = |dom: &Dom| (position(dom, b).y - 1.5).abs() < 0.05;
+    let nc = no_collision(&mut dom, ground, b);
+    set(&mut dom, nc, "Enabled", Value::Bool(false));
+    run(&mut physics, &mut dom, 2.0);
+    assert!(rests(&dom), "disabled");
+    set(&mut dom, nc, "Enabled", Value::Bool(true));
+    run(&mut physics, &mut dom, 0.5);
+    assert!(position(&dom, b).y < -5.0, "enabled over a resting part");
+
+    let again = |dom: &mut Dom, physics: &mut Physics| {
+        let up = CFrame::from_position(Vec3::Y * 1.5);
+        set(dom, b, "CFrame", Value::CFrame(up));
+        shove(dom, b, Vec3::ZERO, Vec3::ZERO);
+        run(physics, dom, 1.0);
+    };
+    set(&mut dom, nc, "Part0", Value::Ref(None));
+    again(&mut dom, &mut physics);
+    assert!(rests(&dom), "half set");
+    set(&mut dom, nc, "Part0", Value::Ref(Some(ground.to_ref())));
+    set(&mut dom, b, "Size", v3(2.0, 2.0, 2.0));
+    again(&mut dom, &mut physics);
+    assert!(position(&dom, b).y < -5.0, "set again");
+    dom.destroy(nc).unwrap();
+    again(&mut dom, &mut physics);
+    assert!(rests(&dom), "destroyed");
+}
+
+#[test]
+fn a_no_collision_constraint_still_touches() {
+    let mut dom = Dom::new();
+    let ground = floor(&mut dom);
+    let b = block(&mut dom, Vec3::Y * 3.0, false);
+    no_collision(&mut dom, ground, b);
+    let mut physics = Physics::new();
+    let mut began = false;
+    for _ in 0..30 {
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        let touches = physics.take_touches(&dom);
+        began |= touches.iter().any(|t| t.began);
+    }
+    assert!(began);
+    assert!(position(&dom, b).y < -5.0);
+}
+
+#[test]
+fn two_no_collision_constraints_on_a_pair_act_until_both_are_gone() {
+    let mut dom = Dom::new();
+    let ground = floor(&mut dom);
+    let b = block(&mut dom, Vec3::Y * 1.5, false);
+    let one = no_collision(&mut dom, ground, b);
+    let two = no_collision(&mut dom, b, ground);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 0.1);
+    dom.destroy(one).unwrap();
+    run(&mut physics, &mut dom, 0.4);
+    assert!(position(&dom, b).y < -5.0);
+    dom.destroy(two).unwrap();
+    set(
+        &mut dom,
+        b,
+        "CFrame",
+        Value::CFrame(CFrame::from_position(Vec3::Y * 1.5)),
+    );
+    shove(&mut dom, b, Vec3::ZERO, Vec3::ZERO);
+    run(&mut physics, &mut dom, 1.0);
+    assert!((position(&dom, b).y - 1.5).abs() < 0.05);
+}

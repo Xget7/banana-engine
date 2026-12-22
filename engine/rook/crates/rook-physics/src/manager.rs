@@ -1,0 +1,234 @@
+mod motion;
+mod sensor;
+
+use super::*;
+
+use joints::movers::{State, stoppable, swing, turn};
+use sensing::{Ahead, Feeler, Footprint, horizontal};
+use sensor::{Source, Surface};
+
+pub use sensor::Sensed;
+
+#[derive(Debug, Default)]
+pub(crate) struct Managers {
+    ids: FxHashSet<InstanceId>,
+    controllers: FxHashSet<InstanceId>,
+    holding: FxHashSet<RigidBodyHandle>,
+    driving: Vec<Manager>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Balance {
+    speed: f32,
+    torque: f32,
+    rigid: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Kind {
+    Ground {
+        balance: Balance,
+        turn_speed: f32,
+        speeds_up_in: f32,
+        slows_down_in: f32,
+        offset: f32,
+        friction: f32,
+        friction_weight: f32,
+    },
+    Air {
+        balance: Balance,
+        turn_speed: f32,
+        turn_torque: f32,
+        force: f32,
+        keeps_moving: bool,
+        keeps_turning: bool,
+    },
+    Swim {
+        speeds: glam::Vec3,
+        torques: glam::Vec3,
+        rigid: bool,
+    },
+    Climb {
+        balance: Balance,
+        force: f32,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Manager {
+    root: InstanceId,
+    controller: InstanceId,
+    half_height: f32,
+    up: glam::Vec3,
+    facing: glam::Vec3,
+    full_speed: f32,
+    velocity: glam::Vec3,
+    kind: Kind,
+    source: Source,
+}
+
+fn number(dom: &Dom, id: InstanceId, name: &str) -> f32 {
+    dom.float_property(id, name)
+        .filter(|v| !v.is_nan())
+        .unwrap_or(0.0)
+}
+
+fn vector(dom: &Dom, id: InstanceId, name: &str) -> glam::Vec3 {
+    dom.vector3_property(id, name)
+        .filter(|v| v.is_finite())
+        .unwrap_or_default()
+}
+
+fn flag(dom: &Dom, id: InstanceId, name: &str) -> bool {
+    dom.bool_property(id, name) == Some(true)
+}
+
+impl Manager {
+    fn read(dom: &Dom, id: InstanceId) -> Option<Self> {
+        let root = dom.ref_property(id, "RootPart")?;
+        let controller = dom.ref_property(id, "ActiveController")?;
+        if dom.parent(controller) != Some(id) {
+            return None;
+        }
+        let size = dom.vector3_property(root, "Size")?;
+        let n = |name| number(dom, controller, name);
+        let turn_speed = number(dom, id, "BaseTurnSpeed").max(0.0);
+        let rigid = flag(dom, controller, "BalanceRigidityEnabled");
+        let balance = || Balance {
+            speed: n("BalanceSpeed").max(0.0),
+            torque: n("BalanceMaxTorque").max(0.0),
+            rigid,
+        };
+        let mut source = Source::Unneeded;
+        let kind = match dom.class_name(controller) {
+            "GroundController" => {
+                source = Source::read(dom, dom.ref_property(id, "GroundSensor"));
+                Kind::Ground {
+                    balance: balance(),
+                    turn_speed: turn_speed * n("TurnSpeedFactor").max(0.0),
+                    speeds_up_in: n("AccelerationTime"),
+                    slows_down_in: n("DecelerationTime"),
+                    offset: n("GroundOffset"),
+                    friction: n("Friction").max(0.0),
+                    friction_weight: n("FrictionWeight").max(0.0),
+                }
+            }
+            "AirController" => Kind::Air {
+                balance: balance(),
+                turn_speed: turn_speed * n("TurnSpeedFactor").max(0.0),
+                turn_torque: n("TurnMaxTorque").max(0.0),
+                force: n("MoveMaxForce").max(0.0),
+                keeps_moving: flag(dom, controller, "MaintainLinearMomentum"),
+                keeps_turning: flag(dom, controller, "MaintainAngularMomentum"),
+            },
+            "SwimController" => Kind::Swim {
+                speeds: turn_speed
+                    * glam::Vec3::new(
+                        n("PitchSpeedFactor").max(0.0),
+                        1.0,
+                        n("RollSpeedFactor").max(0.0),
+                    ),
+                torques: glam::Vec3::new(
+                    n("PitchMaxTorque").max(0.0),
+                    f32::INFINITY,
+                    n("RollMaxTorque").max(0.0),
+                ),
+                rigid,
+            },
+            "ClimbController" => {
+                source = Source::read(dom, dom.ref_property(id, "ClimbSensor"));
+                Kind::Climb {
+                    balance: balance(),
+                    force: n("MoveMaxForce").max(0.0),
+                }
+            }
+            _ => return None,
+        };
+        let full_speed = number(dom, id, "BaseMoveSpeed") * n("MoveSpeedFactor");
+        Some(Self {
+            root,
+            controller,
+            half_height: size.y * 0.5,
+            up: vector(dom, id, "UpDirection").normalize_or(glam::Vec3::Y),
+            facing: vector(dom, id, "FacingDirection").normalize_or_zero(),
+            full_speed,
+            velocity: vector(dom, id, "MovingDirection").clamp_length_max(1.0) * full_speed,
+            kind,
+            source,
+        })
+    }
+}
+
+impl Physics {
+    pub(crate) fn notice_manager(&mut self, id: InstanceId, class: &str) {
+        match class {
+            "ControllerManager" => {
+                self.managers.ids.insert(id);
+            }
+            "GroundController" | "AirController" | "SwimController" | "ClimbController" => {
+                self.managers.controllers.insert(id);
+            }
+            _ => {}
+        }
+    }
+
+    pub fn ready_managers(&mut self, dom: &mut Dom) -> Vec<(InstanceId, bool)> {
+        self.managers.driving.clear();
+        self.managers.holding.clear();
+        if self.managers.ids.is_empty() && self.managers.controllers.is_empty() {
+            return Vec::new();
+        }
+        self.managers.ids.retain(|&id| !dom.is_destroyed(id));
+        (self.managers.controllers).retain(|&id| !dom.is_destroyed(id));
+        self.prepare(dom);
+        let Some(ws) = dom.find_service("Workspace") else {
+            return Vec::new();
+        };
+        let mut ids: Vec<InstanceId> = self.managers.ids.iter().copied().collect();
+        ids.sort_unstable();
+        let mut active = FxHashSet::default();
+        for id in ids {
+            if !in_workspace_world(dom, ws, id) {
+                continue;
+            }
+            let Some(manager) = Manager::read(dom, id) else {
+                continue;
+            };
+            let Some(body) = self.body_of(manager.root) else {
+                continue;
+            };
+            if self.bodies[&body].asm.anchored || !self.managers.holding.insert(body) {
+                continue;
+            }
+            if manager.source == Source::Unneeded || self.felt(&manager.source).is_some() {
+                active.insert(manager.controller);
+            }
+            if !self.bodies[&body].remote {
+                self.world.bodies[body].wake_up(true);
+                self.managers.driving.push(manager);
+            }
+        }
+        let mut changes: Vec<(InstanceId, bool)> = (self.managers.controllers.iter())
+            .map(|&id| (id, active.contains(&id)))
+            .filter(|&(id, active)| flag(dom, id, "Active") != active)
+            .collect();
+        changes.sort_unstable();
+        changes
+    }
+
+    pub fn is_managed(&self, root: InstanceId) -> bool {
+        !self.managers.holding.is_empty()
+            && (self.body_of(root)).is_some_and(|body| self.managers.holding.contains(&body))
+    }
+
+    pub(crate) fn steer_managed(&mut self, h: f32) {
+        if self.managers.driving.is_empty() {
+            return;
+        }
+        let managers = std::mem::take(&mut self.managers.driving);
+        for manager in &managers {
+            self.steer_manager(manager, h);
+        }
+        self.managers.driving = managers;
+    }
+}

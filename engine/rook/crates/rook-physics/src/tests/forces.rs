@@ -296,11 +296,13 @@ fn impulses_reach_the_simulated_assembly() {
     let at = position(&dom, p) + Vec3::Y;
     physics.apply_impulse(&mut dom, p, Impulse::AtPosition(Vec3::X * mass, at));
     assert_eq!(spin(&dom, p), Vec3::ZERO);
+    let decay = 0.95_f32.powf(1.0 / 60.0);
     run(&mut physics, &mut dom, 1.0 / 60.0);
-    assert!((spin(&dom, p) + 1.5 * Vec3::Z).length() < 0.001);
+    assert!((spin(&dom, p) + 1.5 * decay * Vec3::Z).length() < 1e-4);
     physics.apply_impulse(&mut dom, p, Impulse::Angular(Vec3::Z * mass));
     run(&mut physics, &mut dom, 1.0 / 60.0);
-    assert!(spin(&dom, p).length() < 0.001);
+    let residual = Vec3::Z * 1.5 * (1.0 - decay) * decay;
+    assert!((spin(&dom, p) - residual).length() < 1e-4);
     run(&mut physics, &mut dom, 0.1);
     assert!((velocity(&dom, p) - Vec3::X * 2.0).length() < 0.01);
 }

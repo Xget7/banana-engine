@@ -1,3 +1,4 @@
+use crate::joints::readings::Readable;
 use crate::*;
 
 /// The physics properties [`Physics`] watches, resolved once.
@@ -24,6 +25,7 @@ pub(crate) struct Props {
     pub(crate) angular_velocity: PropertyId,
     pub(crate) gravity: PropertyId,
     pub(crate) fallen_height: PropertyId,
+    pub(crate) fall_height_enabled: PropertyId,
     group_data: PropertyId,
     pub(crate) touches_use_groups: PropertyId,
     pub(crate) touch_events_use_groups: PropertyId,
@@ -34,12 +36,7 @@ pub(crate) struct Props {
     /// Motor's (and Motor6D's) CurrentAngle, DesiredAngle and MaxVelocity,
     /// read for every motor each frame.
     pub(crate) motor: [PropertyId; 3],
-    /// HingeConstraint.CurrentAngle, written for every hinge each frame.
-    pub(crate) hinge_angle: PropertyId,
-    /// CylindricalConstraint.CurrentAngle and, for it and for
-    /// PrismaticConstraint, CurrentPosition, written the same way.
-    pub(crate) cylinder_angle: PropertyId,
-    pub(crate) slide_position: PropertyId,
+    pub(crate) readable: Readable,
 }
 
 impl Props {
@@ -74,6 +71,7 @@ impl Props {
             angular_velocity: p(base, "AssemblyAngularVelocity")?,
             gravity: p(ws, "Gravity")?,
             fallen_height: p(ws, "FallenPartsDestroyHeight")?,
+            fall_height_enabled: p(ws, "FallHeightEnabled")?,
             group_data: p(ws, "CollisionGroupData")?,
             touches_use_groups: p(ws, "TouchesUseCollisionGroups")?,
             touch_events_use_groups: p(ws, "TouchEventsUseCollisionGroups")?,
@@ -95,15 +93,7 @@ impl Props {
                     p(motor, "MaxVelocity")?,
                 ]
             },
-            hinge_angle: p(db.class_by_name("HingeConstraint")?.id, "CurrentAngle")?,
-            cylinder_angle: p(
-                db.class_by_name("CylindricalConstraint")?.id,
-                "CurrentAngle",
-            )?,
-            slide_position: p(
-                db.class_by_name("SlidingBallConstraint")?.id,
-                "CurrentPosition",
-            )?,
+            readable: Readable::resolve(dom)?,
         })
     }
 
@@ -132,6 +122,7 @@ impl Props {
     pub(crate) fn is_workspace(&self, p: PropertyId) -> bool {
         p == self.gravity
             || p == self.fallen_height
+            || p == self.fall_height_enabled
             || p == self.group_data
             || p == self.touches_use_groups
             || p == self.touch_events_use_groups

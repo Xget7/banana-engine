@@ -1,6 +1,7 @@
 pub mod groups;
 pub mod materials;
 mod mixing;
+mod passing;
 mod summaries;
 mod touches;
 
@@ -12,7 +13,8 @@ use rook_dom::InstanceId;
 
 use crate::contacts::materials::{Properties, mix};
 
-pub(crate) use mixing::{Mixer, hooks_for, pack, pack_velocity, unpack_velocity};
+pub(crate) use mixing::{Mixer, friction, hooks_for, pack, pack_velocity, unpack_velocity};
+pub(crate) use passing::Passing;
 pub use summaries::CollisionSummary;
 pub use touches::Touch;
 pub(crate) use touches::{Collector, Tracker};

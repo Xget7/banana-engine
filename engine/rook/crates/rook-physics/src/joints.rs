@@ -6,10 +6,13 @@
 //!
 //! Facts below were observed in Studio 0.741 unless marked otherwise.
 
+pub(crate) mod aims;
 pub(crate) mod attached;
 pub(crate) mod constraints;
 pub(crate) mod drives;
 pub(crate) mod movers;
+pub(crate) mod power;
+pub(crate) mod readings;
 pub mod surfaces;
 
 use rook_dom::{Dom, DomError, InstanceId};
@@ -32,6 +35,7 @@ pub enum JointKind {
     /// surface normal for joints MakeJoints creates). Rotate turns freely;
     /// RotateV and RotateP are driven ([`hinge_drive`]).
     Hinge,
+    Rigid,
 }
 
 impl JointKind {
@@ -42,6 +46,7 @@ impl JointKind {
             "Motor6D" => Self::Motor6D,
             "WeldConstraint" => Self::WeldConstraint,
             "Rotate" | "RotateP" | "RotateV" => Self::Hinge,
+            "RigidConstraint" => Self::Rigid,
             _ => return None,
         })
     }
@@ -77,7 +82,44 @@ pub fn is_joint(dom: &Dom, id: InstanceId) -> bool {
 
 /// `Part0` and `Part1`, whether or not the joint is active.
 pub fn endpoints(dom: &Dom, id: InstanceId) -> [Option<InstanceId>; 2] {
+    if JointKind::of(dom.class_name(id)) == Some(JointKind::Rigid) {
+        return held_by(dom, id).map(|held| held.map(|(part, _)| part));
+    }
     [dom.ref_property(id, "Part0"), dom.ref_property(id, "Part1")]
+}
+
+pub(crate) fn is_attachment(class: &str) -> bool {
+    matches!(class, "Attachment" | "Bone")
+}
+
+fn held_by(dom: &Dom, rigid: InstanceId) -> [Option<(InstanceId, CFrame)>; 2] {
+    ["Attachment0", "Attachment1"].map(|end| {
+        let mut at = dom.ref_property(rigid, end)?;
+        let mut frame = CFrame::IDENTITY;
+        while is_attachment(dom.class_name(at)) {
+            if dom.class_name(at) == "Bone" {
+                frame = held_frame(dom, at, "Transform") * frame;
+            }
+            frame = held_frame(dom, at, "CFrame") * frame;
+            at = dom.parent(at)?;
+        }
+        is_part(dom, at).then_some((at, frame))
+    })
+}
+
+pub(crate) fn rigid_holders(dom: &Dom, attachment: InstanceId) -> Vec<InstanceId> {
+    let mut out = Vec::new();
+    let mut todo = vec![attachment];
+    while let Some(at) = todo.pop() {
+        for &(holder, _) in dom.referrers(at) {
+            if dom.class_name(holder) == "RigidConstraint" && !out.contains(&holder) {
+                out.push(holder);
+            }
+        }
+        let below = dom.children(at).iter().copied();
+        todo.extend(below.filter(|&c| is_attachment(dom.class_name(c))));
+    }
+    out
 }
 
 /// The joint `id` if it's active: enabled, joining two different parts
@@ -102,7 +144,7 @@ pub fn active_joint(dom: &Dom, id: InstanceId) -> Option<Joint> {
         return None;
     }
     let placed = in_ws(id)
-        || (kind != JointKind::WeldConstraint
+        || (!matches!(kind, JointKind::WeldConstraint | JointKind::Rigid)
             && dom
                 .find_service("JointsService")
                 .is_some_and(|js| dom.is_ancestor_of(js, id)));
@@ -128,6 +170,36 @@ pub fn part_joints(dom: &Dom, part: InstanceId) -> Vec<Joint> {
     out
 }
 
+pub(crate) fn links(dom: &Dom, part: InstanceId) -> Vec<Joint> {
+    let mut out = part_joints(dom, part);
+    for &at in dom.children(part) {
+        if !is_attachment(dom.class_name(at)) {
+            continue;
+        }
+        for holder in rigid_holders(dom, at) {
+            if out.iter().all(|j| j.id != holder) {
+                out.extend(active_joint(dom, holder));
+            }
+        }
+    }
+    out
+}
+
+pub fn held_frame(dom: &Dom, joint: InstanceId, name: &str) -> CFrame {
+    let frame = dom
+        .cframe_property(joint, name)
+        .unwrap_or(CFrame::IDENTITY)
+        .or_unturned();
+    if frame.position.is_finite() {
+        frame
+    } else {
+        CFrame {
+            position: glam::Vec3::ZERO,
+            ..frame
+        }
+    }
+}
+
 /// What sits between `C0` and `C1`: `Part0 * C0 * middle = Part1 * C1`.
 fn middle(dom: &Dom, j: &Joint) -> CFrame {
     let angle = || {
@@ -139,11 +211,7 @@ fn middle(dom: &Dom, j: &Joint) -> CFrame {
     };
     match j.kind {
         JointKind::Motor => angle(),
-        JointKind::Motor6D => {
-            dom.cframe_property(j.id, "Transform")
-                .unwrap_or(CFrame::IDENTITY)
-                * angle()
-        }
+        JointKind::Motor6D => held_frame(dom, j.id, "Transform") * angle(),
         _ => CFrame::IDENTITY,
     }
 }
@@ -159,12 +227,11 @@ pub fn offset(dom: &Dom, j: &Joint) -> CFrame {
         }
         .unwrap_or_else(|| relative_pose(dom, j.part0, j.part1));
     }
-    dom.cframe_property(j.id, "C0").unwrap_or(CFrame::IDENTITY)
-        * middle(dom, j)
-        * dom
-            .cframe_property(j.id, "C1")
-            .unwrap_or(CFrame::IDENTITY)
-            .inverse()
+    if j.kind == JointKind::Rigid {
+        let [f0, f1] = held_by(dom, j.id).map(|h| h.map_or(CFrame::IDENTITY, |(_, f)| f));
+        return f0 * f1.inverse();
+    }
+    held_frame(dom, j.id, "C0") * middle(dom, j) * held_frame(dom, j.id, "C1").inverse()
 }
 
 /// `b`'s pose in `a`'s frame, from their CFrames now.
@@ -193,10 +260,7 @@ pub fn capture_weld(dom: &mut Dom, weld: InstanceId) -> Result<(), DomError> {
 
 /// The hinge frames on Part0 and Part1 (their Z axes are the hinge axis).
 pub fn hinge_frames(dom: &Dom, j: &Joint) -> (CFrame, CFrame) {
-    (
-        dom.cframe_property(j.id, "C0").unwrap_or(CFrame::IDENTITY),
-        dom.cframe_property(j.id, "C1").unwrap_or(CFrame::IDENTITY),
-    )
+    (held_frame(dom, j.id, "C0"), held_frame(dom, j.id, "C1"))
 }
 
 /// After `part` moved on its own (its Position or Orientation was set),
@@ -214,7 +278,7 @@ pub fn reseat(dom: &mut Dom, part: InstanceId) -> Result<(), DomError> {
             .inverse();
         let m = middle(dom, &j);
         let (name, value) = if part == j.part1 {
-            let c0 = dom.cframe_property(j.id, "C0").unwrap_or(CFrame::IDENTITY);
+            let c0 = held_frame(dom, j.id, "C0");
             (
                 "C1",
                 here * dom
@@ -224,7 +288,7 @@ pub fn reseat(dom: &mut Dom, part: InstanceId) -> Result<(), DomError> {
                     * m,
             )
         } else {
-            let c1 = dom.cframe_property(j.id, "C1").unwrap_or(CFrame::IDENTITY);
+            let c1 = held_frame(dom, j.id, "C1");
             (
                 "C0",
                 here * dom

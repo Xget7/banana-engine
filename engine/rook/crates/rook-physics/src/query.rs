@@ -25,7 +25,7 @@ mod rising;
 pub(crate) mod world_models;
 
 pub use casts::Sweep;
-use casts::surface_normal;
+use casts::{hit_position, surface_normal};
 use filter::Accepting;
 pub use filter::Filter;
 use overlaps::OVERLAP;

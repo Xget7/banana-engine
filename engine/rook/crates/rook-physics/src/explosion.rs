@@ -140,15 +140,9 @@ impl Physics {
             let Some(at) = size_and_position(dom, part).map(|(_, at)| at) else {
                 continue;
             };
-            let Some(body) = self.world.bodies.get_mut(h) else {
-                continue;
-            };
-            if !body.is_dynamic() {
-                continue;
-            }
             let way = impulse.normalize_or_zero();
-            body.apply_impulse_at_point(impulse, at, true);
-            body.apply_torque_impulse(way * spin, true);
+            self.kick(h, crate::assembly::Impulse::AtPosition(impulse, at));
+            self.kick(h, crate::assembly::Impulse::Angular(way * spin));
         }
     }
 }

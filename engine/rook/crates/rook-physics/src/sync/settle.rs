@@ -41,6 +41,15 @@ fn places(j: &Joint) -> bool {
     j.kind.is_rigid() && j.kind != JointKind::WeldConstraint
 }
 
+fn attached_parts(dom: &Dom, attachment: InstanceId) -> Vec<InstanceId> {
+    if !joints::is_attachment(dom.class_name(attachment)) {
+        return Vec::new();
+    }
+    (joints::rigid_holders(dom, attachment).into_iter())
+        .filter_map(|j| Some(joints::active_joint(dom, j)?.part0))
+        .collect()
+}
+
 impl Physics {
     /// Whether a read might have to wait for [`Physics::settle_joints`].
     pub fn joints_unsettled(&self, dom: &Dom) -> bool {
@@ -84,7 +93,7 @@ impl Physics {
             return;
         }
         profiling::scope!("Physics::settle_joints");
-        let joined = |part| joints::part_joints(dom, part).iter().any(places);
+        let joined = |part| joints::links(dom, part).iter().any(places);
         let db = dom.database();
         let unsettled = &mut self.unsettled;
         let mut changed = false;
@@ -101,7 +110,19 @@ impl Physics {
                         changed = true;
                         unsettled.seeds.insert(*id);
                     }
+                    "Attachment0" | "Attachment1" => {
+                        if let Some(j) = joints::active_joint(dom, *id) {
+                            changed = true;
+                            unsettled.seeds.insert(j.part0);
+                        }
+                    }
                     "CFrame" if unsettled.targets.contains_key(id) => changed = true,
+                    "CFrame" => {
+                        for part in attached_parts(dom, *id) {
+                            changed = true;
+                            unsettled.seeds.insert(part);
+                        }
+                    }
                     _ => {}
                 },
                 Change::Reparented { id, .. } => {
@@ -113,6 +134,10 @@ impl Physics {
                         } else if is_part(dom, i) && joined(i) {
                             changed = true;
                             unsettled.seeds.insert(i);
+                        }
+                        for part in attached_parts(dom, i) {
+                            changed = true;
+                            unsettled.seeds.insert(part);
                         }
                     }
                 }

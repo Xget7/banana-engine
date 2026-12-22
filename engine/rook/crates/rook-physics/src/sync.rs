@@ -29,6 +29,7 @@ impl Physics {
         let mut surfaces: Vec<InstanceId> = Vec::new();
         let mut materials: Vec<InstanceId> = Vec::new();
         let mut attachments: Vec<InstanceId> = Vec::new();
+        let mut animated: FxHashSet<InstanceId> = FxHashSet::default();
         let mut workspace_changed = false;
         let mut voxels = Vec::new();
         let mut seen = false;
@@ -60,7 +61,10 @@ impl Physics {
                         workspace_changed = true;
                     } else if self.joints.contains_key(id) || is_joint(dom, *id) {
                         match db.property(p).name {
-                            "Part0" | "Part1" | "Enabled" => changed_joints.push(*id),
+                            "Part0" | "Part1" | "Enabled" | "Attachment0" | "Attachment1" => {
+                                changed_joints.push(*id);
+                                self.notice(dom, *id);
+                            }
                             "C0" | "C1" | "CFrame0" | "Transform" | "CurrentAngle" => {
                                 moved_joints.push(*id);
                             }
@@ -73,9 +77,14 @@ impl Physics {
                             surfaces.push(*id);
                         }
                     } else if !(self.constraint_ids.is_empty() && self.mover_ids.is_empty())
-                        && dom.class_name(*id) == "Attachment"
+                        && joints::is_attachment(dom.class_name(*id))
                     {
-                        attachments.push(*id);
+                        if dom.class_name(*id) == "Attachment" || db.property(p).name == "CFrame" {
+                            attachments.push(*id);
+                            moved_joints.extend(joints::rigid_holders(dom, *id));
+                        } else if db.property(p).name == "Transform" {
+                            animated.insert(*id);
+                        }
                     }
                 }
                 Change::Voxels { id, bounds } if Some(*id) == self.terrain.instance => {
@@ -93,14 +102,24 @@ impl Physics {
                             structural.push(i);
                         } else if self.joints.contains_key(&i) || is_joint(dom, i) {
                             changed_joints.push(i);
-                        } else if dom.class_name(i) == "Attachment" {
+                            self.notice(dom, i);
+                        } else if joints::is_attachment(dom.class_name(i)) {
                             attachments.push(i);
+                            changed_joints.extend(joints::rigid_holders(dom, i));
                         } else {
                             self.notice(dom, i);
                         }
                     }
                 }
+                Change::Destroyed(id) => {
+                    self.arrived.remove(id);
+                }
                 _ => {}
+            }
+        }
+        for &bone in &animated {
+            if !dom.ancestors(bone).any(|at| animated.contains(&at)) {
+                moved_joints.extend(joints::rigid_holders(dom, bone));
             }
         }
         if workspace_changed {
@@ -215,7 +234,12 @@ impl Physics {
             self.world.gravity = Vector::new(0.0, -g, 0.0);
         }
         if let Some(Value::Float32(h)) = dom.property(ws, props.fallen_height) {
-            self.fallen_height = h;
+            let kept = dom.property(ws, props.fall_height_enabled) == Some(Value::Bool(false));
+            self.fallen_height = if kept {
+                f32::NEG_INFINITY
+            } else {
+                h.clamp(-FALLEN_HEIGHT_LIMIT, FALLEN_HEIGHT_LIMIT)
+            };
         }
         let groups = CollisionGroups::read(dom);
         // TouchEventsUseCollisionGroups (a RolloutState) decides when it's

@@ -1,0 +1,185 @@
+use glam::Vec3;
+use rapier3d::parry::transformation::try_convex_hull;
+use rapier3d::parry::transformation::vhacd::{VHACD, VHACDParameters};
+use rapier3d::prelude::*;
+use rook_types::Hull;
+
+const FLAT: f32 = 1e-4;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MeshHulls {
+    Whole,
+    Decomposed,
+}
+
+pub fn mesh_hulls(triangles: &[[Vec3; 3]], detail: MeshHulls) -> Vec<Hull> {
+    let points: Vec<Vector> = triangles.iter().flatten().copied().collect();
+    let Some(whole) = hull(&points) else {
+        return Vec::new();
+    };
+    if detail == MeshHulls::Whole || is_convex(triangles, &whole) {
+        return vec![whole];
+    }
+    let faces: Vec<[u32; 3]> = (0..triangles.len() as u32)
+        .map(|i| [3 * i, 3 * i + 1, 3 * i + 2])
+        .collect();
+    let split = VHACD::decompose(&VHACDParameters::default(), &points, &faces, true);
+    let pieces: Vec<Hull> = split
+        .compute_primitive_intersections(&points, &faces)
+        .iter()
+        .filter_map(|piece| hull(piece))
+        .collect();
+    if pieces.is_empty() {
+        vec![whole]
+    } else {
+        pieces
+    }
+}
+
+pub fn box_hull(low: Vec3, high: Vec3) -> Option<Hull> {
+    let corners: Vec<Vector> = (0..8)
+        .map(|i| {
+            Vec3::new(
+                if i & 1 == 0 { low.x } else { high.x },
+                if i & 2 == 0 { low.y } else { high.y },
+                if i & 4 == 0 { low.z } else { high.z },
+            )
+        })
+        .collect();
+    hull(&corners)
+}
+
+fn hull(points: &[Vector]) -> Option<Hull> {
+    let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+    for &p in points {
+        low = low.min(p);
+        high = high.max(p);
+    }
+    let bounds = high - low;
+    if !bounds.is_finite() || bounds.min_element() <= FLAT * bounds.max_element() {
+        return None;
+    }
+    let (positions, faces) = try_convex_hull(points).ok()?;
+    let volume: f32 = faces
+        .iter()
+        .map(|f| {
+            let [a, b, c] = f.map(|i| positions[i as usize] - low);
+            a.dot(b.cross(c)) / 6.0
+        })
+        .sum();
+    (volume.abs() > FLAT * bounds.element_product()).then(|| Hull {
+        positions: positions.iter().map(Vec3::to_array).collect(),
+        indices: faces.into_iter().flatten().collect(),
+    })
+}
+
+fn is_convex(triangles: &[[Vec3; 3]], whole: &Hull) -> bool {
+    let corners: Vec<Vec3> = whole
+        .positions
+        .iter()
+        .map(|&p| Vec3::from_array(p))
+        .collect();
+    let (mut low, mut high) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+    for &p in &corners {
+        low = low.min(p);
+        high = high.max(p);
+    }
+    let slack = FLAT * (high - low).max_element();
+    triangles.iter().all(|&[a, b, c]| {
+        let normal = (b - a).cross(c - a).normalize_or_zero();
+        let (mut under, mut over) = (0.0_f32, 0.0_f32);
+        for &p in &corners {
+            let height = normal.dot(p - a);
+            under = under.min(height);
+            over = over.max(height);
+        }
+        under >= -slack || over <= slack
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [[Vec3; 3]; 2] {
+        [[a, b, c], [a, c, d]]
+    }
+
+    fn prism(outline: &[(f32, f32)], fan: &[[usize; 3]]) -> Vec<[Vec3; 3]> {
+        let at = |i: usize, z: f32| Vec3::new(outline[i].0, outline[i].1, z);
+        let mut out = Vec::new();
+        for &[a, b, c] in fan {
+            out.push([at(a, 1.0), at(b, 1.0), at(c, 1.0)]);
+            out.push([at(a, -1.0), at(c, -1.0), at(b, -1.0)]);
+        }
+        for i in 0..outline.len() {
+            let j = (i + 1) % outline.len();
+            out.extend(quad(at(i, -1.0), at(j, -1.0), at(j, 1.0), at(i, 1.0)));
+        }
+        out
+    }
+
+    fn block() -> Vec<[Vec3; 3]> {
+        prism(
+            &[(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)],
+            &[[0, 1, 2], [0, 2, 3]],
+        )
+    }
+
+    fn corner() -> Vec<[Vec3; 3]> {
+        prism(
+            &[
+                (0.0, 0.0),
+                (6.0, 0.0),
+                (6.0, 1.0),
+                (1.0, 1.0),
+                (1.0, 6.0),
+                (0.0, 6.0),
+            ],
+            &[[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]],
+        )
+    }
+
+    fn inside(hulls: &[Hull], p: Vec3) -> bool {
+        hulls.iter().any(|h| {
+            h.indices.as_chunks::<3>().0.iter().all(|f| {
+                let [a, b, c] = f.map(|i| Vec3::from_array(h.positions[i as usize]));
+                (b - a).cross(c - a).dot(p - a) <= 1e-3
+            })
+        })
+    }
+
+    #[test]
+    fn a_convex_mesh_is_one_hull_at_its_own_origin() {
+        for detail in [MeshHulls::Whole, MeshHulls::Decomposed] {
+            let hulls = mesh_hulls(&block(), detail);
+            assert_eq!(hulls.len(), 1);
+            assert_eq!(hulls[0].positions.len(), 8);
+            assert!(inside(&hulls, Vec3::new(3.9, 1.9, 0.9)));
+            assert!(!inside(&hulls, Vec3::new(-0.1, 1.0, 0.0)));
+        }
+    }
+
+    #[test]
+    fn only_decomposition_keeps_a_notch_open() {
+        let notch = Vec3::new(2.5, 2.5, 0.0);
+        let whole = mesh_hulls(&corner(), MeshHulls::Whole);
+        assert_eq!(whole.len(), 1);
+        assert!(inside(&whole, notch));
+        let split = mesh_hulls(&corner(), MeshHulls::Decomposed);
+        assert!(split.len() > 1);
+        assert!(!inside(&split, notch));
+        assert!(inside(&split, Vec3::new(5.0, 0.5, 0.0)));
+        assert!(inside(&split, Vec3::new(0.5, 5.0, 0.0)));
+        assert_eq!(split, mesh_hulls(&corner(), MeshHulls::Decomposed));
+    }
+
+    #[test]
+    fn a_mesh_without_volume_has_no_hull() {
+        assert!(mesh_hulls(&[], MeshHulls::Whole).is_empty());
+        let flat = [[Vec3::ZERO, Vec3::X, Vec3::Y]];
+        assert!(mesh_hulls(&flat, MeshHulls::Whole).is_empty());
+        assert!(mesh_hulls(&flat, MeshHulls::Decomposed).is_empty());
+        assert_eq!(box_hull(Vec3::ZERO, Vec3::new(1.0, 1.0, 0.0)), None);
+    }
+}

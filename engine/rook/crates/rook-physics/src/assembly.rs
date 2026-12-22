@@ -12,7 +12,7 @@
 
 pub(crate) mod bodies;
 mod clusters;
-mod moves;
+pub(crate) mod moves;
 
 pub use clusters::Clusters;
 use clusters::{Joints, anchored_members};
@@ -28,7 +28,7 @@ use std::rc::Rc;
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Value};
 
-use crate::joints::{Joint, part_joints};
+use crate::joints::{Joint, links};
 use crate::shape::is_part;
 
 #[derive(Debug, Clone, Copy)]
@@ -156,13 +156,13 @@ impl Assembly {
     /// Write every member's CFrame from the root's.
     pub fn place(&self, dom: &mut Dom, root: CFrame) -> Result<(), DomError> {
         for m in &self.members {
-            let cf = (root * m.offset).orthonormalize();
+            let cf = (root * m.offset).rigid();
             write_cframe(dom, m.part, cf)?;
         }
         Ok(())
     }
 
-    /// Put `part` at `cf` (orthonormal already) and the other members
+    /// Put `part` at `cf` ([`CFrame::rigid`] already) and the other members
     /// where that puts them. Placing the assembly again around the same
     /// part's CFrame writes the same values, so it changes nothing: a
     /// move physics takes up after a script or a client made it isn't
@@ -180,7 +180,7 @@ impl Assembly {
             let at = if m.part == part {
                 cf
             } else {
-                (root * m.offset).orthonormalize()
+                (root * m.offset).rigid()
             };
             write_cframe(dom, m.part, at)?;
         }
@@ -249,7 +249,7 @@ pub fn connected_parts(dom: &Dom, part: InstanceId, recursive: bool) -> Vec<Inst
     let mut next = 0;
     while next < parts.len() && (recursive || next == 0) {
         let p = parts[next];
-        for j in part_joints(dom, p) {
+        for j in links(dom, p) {
             if j.kind.is_rigid() && seen.insert(j.other(p)) {
                 parts.push(j.other(p));
             }

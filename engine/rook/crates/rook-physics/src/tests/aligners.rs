@@ -12,17 +12,17 @@ use crate::Physics;
 
 const FRAME: f64 = 1.0 / 60.0;
 
-fn weightless(dom: &mut Dom) {
+pub(super) fn weightless(dom: &mut Dom) {
     let ws = dom.get_service("Workspace").unwrap();
     set(dom, ws, "Gravity", Value::Float32(0.0));
 }
 
-fn attachment(dom: &mut Dom, part: InstanceId, at: CFrame) -> InstanceId {
+pub(super) fn attachment(dom: &mut Dom, part: InstanceId, at: CFrame) -> InstanceId {
     child(dom, "Attachment", part, &[("CFrame", Value::CFrame(at))])
 }
 
 /// A constraint of `class` on `a0` (and `a1`), kept under `a0`'s part.
-fn constrain(
+pub(super) fn constrain(
     dom: &mut Dom,
     class: &str,
     a0: InstanceId,
@@ -38,14 +38,14 @@ fn constrain(
     child(dom, class, part, &all)
 }
 
-fn rotation(dom: &Dom, id: InstanceId) -> Mat3 {
+pub(super) fn rotation(dom: &Dom, id: InstanceId) -> Mat3 {
     dom.cframe_property(id, "CFrame").unwrap().rotation
 }
 
 /// A free cube with an attachment at its center, and an anchored one 10
 /// studs along X with another, which nothing collides with: the free cube
 /// can be brought into it.
-fn pair(dom: &mut Dom) -> (InstanceId, InstanceId, InstanceId, InstanceId) {
+pub(super) fn pair(dom: &mut Dom) -> (InstanceId, InstanceId, InstanceId, InstanceId) {
     let free = cube(dom, 0.0);
     let post = block(dom, Vec3::new(10.0, 1000.0, 0.0), true);
     set(dom, post, "CanCollide", Value::Bool(false));
@@ -286,7 +286,7 @@ fn quarter_turn() -> CFrame {
 }
 
 /// The angle between two rotations.
-fn apart(a: Mat3, b: Mat3) -> f32 {
+pub(super) fn apart(a: Mat3, b: Mat3) -> f32 {
     let between = a.transpose() * b;
     let trace = between.x_axis.x + between.y_axis.y + between.z_axis.z;
     ((trace - 1.0) / 2.0).clamp(-1.0, 1.0).acos()
@@ -537,4 +537,101 @@ fn an_aligner_at_its_goal_lets_its_body_sleep() {
     run(&mut physics, &mut dom, 3.0);
     let body = physics.body_of(free).unwrap();
     assert!(physics.world.bodies[body].is_sleeping());
+}
+
+fn first_within(steps: usize, mut near: impl FnMut() -> bool) -> Option<usize> {
+    let mut first = None;
+    for i in 0..steps {
+        match (near(), first) {
+            (true, None) => first = Some(i),
+            (false, Some(_)) => return None,
+            _ => {}
+        }
+    }
+    first
+}
+
+#[test]
+fn align_position_arrives_sooner_the_more_responsive_and_stays() {
+    for limit in [
+        vec![("MaxForce", Value::Float32(7000.0))],
+        vec![
+            ("ForceLimitMode", Value::Enum(1)),
+            ("MaxAxesForce", v3(7000.0, 5000.0, 5000.0)),
+        ],
+    ] {
+        let arrives = |responsiveness: f32| {
+            let mut dom = Dom::new();
+            let cube = block(&mut dom, Vec3::new(0.0, 1000.0, 0.0), false);
+            let a0 = attachment(&mut dom, cube, CFrame::IDENTITY);
+            let mut props = vec![
+                ("Mode", Value::Enum(0)),
+                ("Position", v3(20.0, 1000.0, 0.0)),
+                ("Responsiveness", Value::Float32(responsiveness)),
+            ];
+            props.extend(limit.iter().cloned());
+            constrain(&mut dom, "AlignPosition", a0, None, &props);
+            let mut physics = Physics::new();
+            first_within(180, || {
+                run(&mut physics, &mut dom, 1.0 / 60.0);
+                position(&dom, cube).distance(Vec3::new(20.0, 1000.0, 0.0)) < 0.5
+            })
+        };
+        let [slow, usual, fast] = [5.0, 10.0, 200.0].map(arrives);
+        assert!(
+            slow.is_some() && usual < slow && fast < usual,
+            "{slow:?} {usual:?} {fast:?}"
+        );
+        assert!(fast.is_some(), "{limit:?} overshoots");
+    }
+}
+
+#[test]
+fn align_position_does_not_overshoot_with_a_weak_force() {
+    let mut dom = Dom::new();
+    weightless(&mut dom);
+    let cube = block(&mut dom, Vec3::new(0.0, 1000.0, 0.0), false);
+    let a0 = attachment(&mut dom, cube, CFrame::IDENTITY);
+    let props = [
+        ("Mode", Value::Enum(0)),
+        ("Position", v3(10.0, 1000.0, 0.0)),
+        ("MaxForce", Value::Float32(56.0)),
+    ];
+    constrain(&mut dom, "AlignPosition", a0, None, &props);
+    let mut physics = Physics::new();
+    let mut most = 0.0f32;
+    for _ in 0..240 {
+        run(&mut physics, &mut dom, 1.0 / 60.0);
+        most = most.max(position(&dom, cube).x);
+    }
+    assert!((9.98..10.05).contains(&most), "{most}");
+}
+
+#[test]
+fn align_orientation_arrives_sooner_the_more_responsive_and_stays() {
+    let arrives = |responsiveness: f32| {
+        let mut dom = Dom::new();
+        weightless(&mut dom);
+        let cube = block(&mut dom, Vec3::new(0.0, 1000.0, 0.0), false);
+        let a0 = attachment(&mut dom, cube, CFrame::IDENTITY);
+        let goal = CFrame::angles(0.0, 2.0, 0.0);
+        let props = [
+            ("Mode", Value::Enum(0)),
+            ("CFrame", Value::CFrame(goal)),
+            ("Responsiveness", Value::Float32(responsiveness)),
+            ("MaxTorque", Value::Float32(1500.0)),
+        ];
+        constrain(&mut dom, "AlignOrientation", a0, None, &props);
+        let mut physics = Physics::new();
+        first_within(180, || {
+            run(&mut physics, &mut dom, 1.0 / 60.0);
+            apart(rotation(&dom, cube), goal.rotation) < 0.05
+        })
+    };
+    let [slow, usual, fast] = [5.0, 10.0, 200.0].map(arrives);
+    assert!(
+        slow.is_some() && usual < slow && fast < usual,
+        "{slow:?} {usual:?} {fast:?}"
+    );
+    assert!(fast.is_some());
 }

@@ -49,6 +49,7 @@ fn saved_mass(saved: &rook_types::SavedMass, mass: f32) -> MassProperties {
 /// pinned down (docs/behavior/physics/sleeping.md).
 const SLEEP_SPEED: f32 = 0.33;
 const SLEEP_AFTER: f32 = 0.5;
+const ANGULAR_DAMPING: f32 = 0.051_293_294;
 /// Nor does an assembly sleep while it speeds up or slows down at this
 /// many studs/s² or more, however slow it is (observed: a block pushed at
 /// 0.24 sleeps, at 0.25 never does). Rapier has no such rule, so stepping
@@ -79,8 +80,7 @@ impl Physics {
         let mut seeds_and_neighbors = Vec::with_capacity(seeds.len());
         for part in seeds {
             seeds_and_neighbors.push(part);
-            seeds_and_neighbors
-                .extend(joints::part_joints(dom, part).iter().map(|j| j.other(part)));
+            seeds_and_neighbors.extend(joints::links(dom, part).iter().map(|j| j.other(part)));
         }
         let mut todo = Vec::with_capacity(seeds_and_neighbors.len());
         for part in seeds_and_neighbors {
@@ -190,7 +190,7 @@ impl Physics {
         asm.anchored
             && asm.members.len() == 1
             && asm.hinges.is_empty()
-            && joints::part_joints(dom, root).is_empty()
+            && joints::links(dom, root).is_empty()
             && still(props.linear_velocity)
             && still(props.angular_velocity)
     }
@@ -204,6 +204,7 @@ impl Physics {
             _ => CFrame::IDENTITY,
         };
         if Self::is_static(dom, props, &asm) {
+            self.kicks.remove(&root);
             let collider = self.add_collider(dom, props, None, root, root_cf, true);
             self.parts.insert(root, Home::Static);
             self.stale_statics.insert(root);
@@ -225,6 +226,11 @@ impl Physics {
             && !self
                 .authority
                 .simulates(dom, asm.members.iter().map(|m| m.part));
+        if asm.anchored || remote {
+            for m in &asm.members {
+                self.kicks.remove(&m.part);
+            }
+        }
         let builder = if asm.anchored {
             // An anchored part keeps its velocity and carries what touches
             // it along: a conveyor (observed).
@@ -239,6 +245,7 @@ impl Physics {
             RigidBodyBuilder::dynamic()
                 .linvel(vector(props.linear_velocity))
                 .angvel(vector(props.angular_velocity))
+                .angular_damping(ANGULAR_DAMPING)
                 .allow_fast_rotation(true)
         };
         let handle = self.world.insert_body(builder.pose(pose_of(&root_cf)));
@@ -367,8 +374,8 @@ impl Physics {
             collider
         };
         let handle = self.world.insert_collider(collider, body);
-        self.set_hooks(handle);
         self.colliders.insert(handle, part);
+        self.set_hooks(handle);
         Some((handle, shape_pose))
     }
 
@@ -385,13 +392,38 @@ impl Physics {
         let flying = c
             .parent()
             .is_some_and(|b| self.flying.contains(&b) || self.landed.contains(&b));
-        let hooks = if flying {
+        let mut hooks = if flying {
             ActiveHooks::MODIFY_SOLVER_CONTACTS
         } else {
             contacts::hooks_for(c.user_data, body)
         };
+        if (self.colliders.get(&collider)).is_some_and(|&part| self.passing.holds(part)) {
+            hooks |= ActiveHooks::FILTER_CONTACT_PAIRS;
+        }
         if let Some(c) = self.world.colliders.get_mut(collider) {
             c.set_active_hooks(hooks);
+        }
+    }
+
+    pub(crate) fn refresh_passing(
+        &mut self,
+        constraint: InstanceId,
+        pair: Option<[InstanceId; 2]>,
+    ) {
+        for part in self.passing.set(constraint, pair) {
+            let collider = match self.parts.get(&part) {
+                Some(Home::Body(h)) => {
+                    self.world.wake_up(*h, true);
+                    let body = &self.bodies[h];
+                    let at = body.asm.members.iter().position(|m| m.part == part);
+                    at.and_then(|i| body.colliders[i])
+                }
+                Some(Home::Static) => self.statics[&part].collider,
+                None => None,
+            };
+            if let Some((collider, _)) = collider {
+                self.set_hooks(collider);
+            }
         }
     }
 

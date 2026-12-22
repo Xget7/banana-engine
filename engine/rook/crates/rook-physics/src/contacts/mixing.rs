@@ -19,6 +19,11 @@ fn unpack(data: u128) -> [f32; 4] {
     std::array::from_fn(|i| f32::from_bits((data >> (32 * i)) as u32))
 }
 
+pub(crate) fn friction(collider_data: u128) -> [f32; 2] {
+    let [friction, weight, ..] = unpack(collider_data);
+    [friction, weight]
+}
+
 /// An anchored body's `user_data`: its surface velocity, for conveyors.
 pub(crate) fn pack_velocity(v: Vector) -> u128 {
     [v.x, v.y, v.z]
@@ -94,6 +99,8 @@ const SKIN: f32 = 0.05;
 pub(crate) struct Mixer<'a> {
     /// [`crate::Physics::flying`]: the bodies only gravity moved.
     pub(crate) flying: &'a FxHashSet<RigidBodyHandle>,
+    pub(crate) passing: &'a Passing,
+    pub(crate) parts: &'a FxHashMap<ColliderHandle, InstanceId>,
 }
 
 impl Mixer<'_> {
@@ -103,6 +110,16 @@ impl Mixer<'_> {
 }
 
 impl PhysicsHooks for Mixer<'_> {
+    fn filter_contact_pair(&self, context: &PairFilterContext) -> Option<SolverFlags> {
+        let [a, b] = [context.collider1, context.collider2].map(|c| self.parts.get(&c));
+        let passes = a.zip(b).is_some_and(|(&a, &b)| self.passing.passes(a, b));
+        Some(if passes {
+            SolverFlags::empty()
+        } else {
+            SolverFlags::COMPUTE_RIGID_IMPULSES
+        })
+    }
+
     fn modify_solver_contacts(&self, context: &mut ContactModificationContext) {
         let falling = self.is_flying(context.rigid_body1) || self.is_flying(context.rigid_body2);
         let [f1, fw1, e1, ew1] = unpack(context.colliders[context.collider1].user_data);

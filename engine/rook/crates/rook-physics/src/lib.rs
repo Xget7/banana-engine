@@ -10,9 +10,11 @@ pub mod fluid;
 pub mod geometry;
 pub mod humanoid;
 pub mod joints;
+mod manager;
 pub mod ownership;
 pub mod query;
 mod remote;
+mod sensing;
 mod shape;
 mod step;
 mod sync;
@@ -40,11 +42,15 @@ use convert::{between, cframe_of, pose_of};
 use joints::constraints::{Drive, Spec, apply_drive, revolute_angle, slide_position};
 use joints::drives::{BuiltConstraint, DriveSource, Driven};
 use joints::movers::Mover;
+use joints::readings::Reading;
 use joints::{Joint, JointKind, active_joint, endpoints, is_joint};
 use sync::props::Props;
 
 use contacts::{groups, materials};
+pub use joints::constraints::joined_without_collision;
 use joints::{constraints, movers};
+pub use manager::Sensed;
+pub use shape::mesh::{MeshHulls, box_hull, mesh_hulls};
 pub use shape::saved::saved_blob;
 use shape::{saved, terrain};
 
@@ -78,6 +84,8 @@ const DEFAULT_GRAVITY: f32 = 196.2;
 
 /// Workspace.FallenPartsDestroyHeight's default (creator-docs).
 const DEFAULT_FALLEN_HEIGHT: f32 = -500.0;
+
+const FALLEN_HEIGHT_LIMIT: f32 = 50_000.0;
 
 /// A part's volume, from its shape and Size: a truss, or a union or
 /// MeshPart without saved geometry, is its box.
@@ -214,6 +222,7 @@ pub struct Physics {
     /// acceleration is told against. A body has none until its first step
     /// awake, and loses it when a script sets its velocity.
     steady: FxHashMap<RigidBodyHandle, (glam::Vec3, glam::Vec3)>,
+    kicks: FxHashMap<InstanceId, assembly::moves::Kick>,
     /// Bodies gravity alone moved over the last step, about to land if
     /// they land at all: only these pay for [`contacts::Mixer`].
     flying: FxHashSet<RigidBodyHandle>,
@@ -229,6 +238,7 @@ pub struct Physics {
     /// at its Default: whether groups that don't collide also don't touch.
     pub(crate) touches_use_groups: bool,
     touch: contacts::Tracker,
+    passing: contacts::Passing,
     /// Mover instances seen in the world (some may have left it since).
     mover_ids: FxHashSet<InstanceId>,
     /// Movers acting now, in a stable order so forces add up the same
@@ -241,7 +251,8 @@ pub struct Physics {
     mover_forces: FxHashMap<InstanceId, glam::Vec3>,
     /// Fired rockets, and whether each is within its target's radius.
     rockets: FxHashMap<InstanceId, bool>,
-    /// Rockets that reached their target since the last call.
+    arrived: FxHashMap<InstanceId, glam::Vec3>,
+    /// Rockets and BodyPositions that reached their target since the last call.
     reached: Vec<InstanceId>,
     constraint_ids: FxHashSet<InstanceId>,
     /// Movers and constraints to re-read at the next sync.
@@ -251,10 +262,8 @@ pub struct Physics {
     #[cfg(test)]
     reread: Vec<InstanceId>,
     constraints: FxHashMap<InstanceId, BuiltConstraint>,
-    /// The constraints with an angle or a place along their axis to
-    /// write back each frame (HingeConstraint, PrismaticConstraint,
-    /// CylindricalConstraint), in id order.
-    measured: Vec<InstanceId>,
+    stepped: BTreeSet<InstanceId>,
+    readings: BTreeMap<InstanceId, Reading>,
     /// Driven revolute joints: RotateV, RotateP and HingeConstraints.
     drives: FxHashMap<InstanceId, Driven>,
     /// Bodies added or moved since the last step, whose colliders queries
@@ -283,6 +292,7 @@ pub struct Physics {
     trusses: FxHashSet<InstanceId>,
     /// The Humanoids this world drives, in id order.
     controllers: BTreeMap<InstanceId, humanoid::Controller>,
+    managers: manager::Managers,
     /// Assemblies holding a VehicleSeat with a live Humanoid occupant,
     /// kept awake as Roblox documents (creator-docs sleep system).
     seated_vehicle_seats: FxHashSet<RigidBodyHandle>,
@@ -340,17 +350,20 @@ impl Physics {
             awake: Vec::new(),
             before_step: Vec::new(),
             steady: FxHashMap::default(),
+            kicks: FxHashMap::default(),
             flying: FxHashSet::default(),
             landed: Vec::new(),
             colliders: FxHashMap::default(),
             groups: CollisionGroups::default(),
             touches_use_groups: false,
             touch: contacts::Tracker::default(),
+            passing: contacts::Passing::default(),
             mover_ids: FxHashSet::default(),
             movers: BTreeMap::new(),
             forced: Vec::new(),
             mover_forces: FxHashMap::default(),
             rockets: FxHashMap::default(),
+            arrived: FxHashMap::default(),
             reached: Vec::new(),
             constraint_ids: FxHashSet::default(),
             dirty: FxHashSet::default(),
@@ -359,7 +372,8 @@ impl Physics {
             reread: Vec::new(),
             generation: 0,
             constraints: FxHashMap::default(),
-            measured: Vec::new(),
+            stepped: BTreeSet::new(),
+            readings: BTreeMap::new(),
             drives: FxHashMap::default(),
             stale: FxHashSet::default(),
             stale_statics: FxHashSet::default(),
@@ -374,6 +388,7 @@ impl Physics {
             humanoid_ids: FxHashSet::default(),
             trusses: FxHashSet::default(),
             controllers: BTreeMap::new(),
+            managers: manager::Managers::default(),
             seated_vehicle_seats: FxHashSet::default(),
             playback: remote::Playback::default(),
         }
@@ -461,7 +476,7 @@ impl Physics {
         }
     }
 
-    /// Rockets that reached their target since the last call, for their
+    /// Rockets and BodyPositions that reached their target since the last call, for their
     /// ReachedTarget events.
     pub fn take_reached(&mut self) -> Vec<InstanceId> {
         std::mem::take(&mut self.reached)
@@ -610,6 +625,7 @@ impl Physics {
         let dirty = std::mem::take(&mut self.dirty);
         self.refresh_constraints(dom, &dirty);
         self.refresh_movers(dom, &dirty);
+        self.write_active(dom, &props, &dirty);
         self.refresh_seated_vehicle_seats(dom);
         self.bounds.place_added(dom);
         self.unsettled.clear();
