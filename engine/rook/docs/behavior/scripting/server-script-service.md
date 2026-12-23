@@ -66,9 +66,7 @@ The following are `Inference`, not Studio measurements: untested error
 wording, whether Studio lets `Existing` scripts capture loadstring before it
 is disabled, and the environment a loaded chunk inherits (Rook's wrapper
 calls Luau's original `loadstring`).
-Per-script `Capabilities`/`Sandboxed`
-restrictions (for example `LoadString`) are not modeled here, so every server
-script sees `loadstring` when the service property is true.
+A sandboxed script also needs the `LoadString` capability to call `loadstring` (Inference, see [sandboxed scripts](member-access.md#sandboxed-scripts)).
 Direct DOM writes
 made outside scripts sync at `DataModel::start` or `DataModel::set_property`,
 not on the raw DOM call itself.
