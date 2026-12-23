@@ -111,6 +111,7 @@ fn every_message_on(id: InstanceId) -> Vec<ToServer> {
             activated: true,
         }),
         ToServer::LeaveSeat { seat: id },
+        ToServer::Sit { seat: id },
         ToServer::Drive {
             seat: id,
             controls: [1.0, 1.0],

@@ -138,6 +138,9 @@ pub enum ToServer {
     LeaveSeat {
         seat: InstanceId,
     },
+    Sit {
+        seat: InstanceId,
+    },
     /// How the player drives the VehicleSeat its character sits in: its
     /// `ThrottleFloat` and `SteerFloat`, which the server's scripts read
     /// (creator-docs VehicleSeat).

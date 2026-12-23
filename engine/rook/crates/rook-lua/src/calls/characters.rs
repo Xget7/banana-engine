@@ -261,6 +261,17 @@ impl Runtime {
         self.world_mut().seats.take_stood()
     }
 
+    pub fn take_seats_asked(&self) -> Vec<InstanceId> {
+        self.world_mut().seats.take_asked()
+    }
+
+    pub fn sit_on_seat(&self, player: InstanceId, seat: InstanceId) {
+        self.guarded(|| {
+            crate::api::methods::characters::seats::asked_by(&self.lua, player, seat);
+            crate::runtime::threads::drain_deferred(&self.lua);
+        });
+    }
+
     /// On the server: `player`'s client says its character got up from
     /// `seat`.
     pub fn leave_seat(&self, player: InstanceId, seat: InstanceId) {

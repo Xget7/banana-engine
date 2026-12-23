@@ -66,6 +66,7 @@ pub(crate) struct Seats {
     left: FxHashMap<(InstanceId, InstanceId), f64>,
     /// On a client: the seats its Humanoids got up from, for the server.
     stood: Vec<InstanceId>,
+    asked: Vec<InstanceId>,
 }
 
 impl Seats {
@@ -105,6 +106,10 @@ impl Seats {
     }
 
     /// The seats this client's Humanoids got up from since the last call.
+    pub(crate) fn take_asked(&mut self) -> Vec<InstanceId> {
+        std::mem::take(&mut self.asked)
+    }
+
     pub(crate) fn take_stood(&mut self) -> Vec<InstanceId> {
         std::mem::take(&mut self.stood)
     }
@@ -115,6 +120,7 @@ impl Seats {
             .retain(|&weld, s| weld != id && s.seat != id && s.humanoid != id);
         self.left.retain(|&(h, s), _| h != id && s != id);
         self.stood.retain(|&s| s != id);
+        self.asked.retain(|&s| s != id);
     }
 }
 
@@ -367,6 +373,7 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         Warns,
         Leaves(InstanceId, Sitting),
         Sits,
+        Asks,
     }
     let does = with_world(lua, |w| {
         let own = w.is_client && w.dom.get(this).is_some_and(|i| !i.is_replicated());
@@ -381,7 +388,11 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         } else if let Some((weld, s)) = w.seats.held(|s| s.humanoid == humanoid) {
             Does::Leaves(weld, s)
         } else if takes(w, this, humanoid) {
-            Does::Sits
+            if w.is_client && own_character(w, humanoid) {
+                Does::Asks
+            } else {
+                Does::Sits
+            }
         } else {
             Does::Nothing
         }
@@ -390,8 +401,20 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         Does::Nothing | Does::Warns => {}
         Does::Leaves(weld, s) => vacate(lua, weld, s),
         Does::Sits => seat_on(lua, this, humanoid),
+        Does::Asks => with_world(lua, |w| w.seats.asked.push(this)),
     }
     Outcome::ret(lua, ())
+}
+
+pub(crate) fn asked_by(lua: &Lua, player: InstanceId, seat: InstanceId) {
+    let found = with_world(lua, |w| {
+        let character = w.dom.ref_property(player, "Character")?;
+        let humanoid = w.dom.find_first_child_of_class(character, "Humanoid")?;
+        (is_seat(&w.dom, seat) && takes(w, seat, humanoid)).then_some(humanoid)
+    });
+    if let Some(humanoid) = found {
+        seat_on(lua, seat, humanoid);
+    }
 }
 
 /// `humanoid`, which this side simulates, left the Seated state: its seat
@@ -474,6 +497,11 @@ pub(crate) fn driven_by(lua: &Lua, player: InstanceId, seat: InstanceId, control
     if let Err(e) = result {
         tracing::debug!("driving a seat failed: {e:?}");
     }
+}
+
+fn own_character(w: &World, humanoid: InstanceId) -> bool {
+    let character = (w.dom.local_player()).and_then(|p| w.dom.ref_property(p, "Character"));
+    character.is_some() && w.dom.parent(humanoid) == character
 }
 
 /// On a client: the VehicleSeat its character sits in, and how it drives

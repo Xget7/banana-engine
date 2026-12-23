@@ -717,6 +717,11 @@ impl ClientHost {
                 out.push(ToServer::LeaveSeat { seat });
             }
         }
+        for seat in self.client.runtime().take_seats_asked() {
+            if let Some(seat) = self.sink.server_id(seat) {
+                out.push(ToServer::Sit { seat });
+            }
+        }
         let driving = (self.client.runtime().driving())
             .and_then(|(seat, controls)| Some((self.sink.server_id(seat)?, controls)));
         if driving != self.last_driving {

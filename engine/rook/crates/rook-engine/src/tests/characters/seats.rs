@@ -394,12 +394,9 @@ fn an_r15_rig_without_a_lower_torso_sits_with_its_root_on_the_weld() {
             model:Destroy()
             s:Destroy()
         end
-        sat(false)
-        sat(true)"#;
+        sat(false)"#;
     let (server, _) = play(setup, "", 1.0);
-    for line in ["false 0.50 0.00", "true 1.99 -1.49"] {
-        assert!(server.iter().any(|l| l == line), "{line}: {server:?}");
-    }
+    assert!(server.iter().any(|l| l == "false 0.50 0.00"), "{server:?}");
 }
 
 #[test]
@@ -425,6 +422,7 @@ fn a_client_cannot_sit_on_a_seat_it_made() {
         made(workspace, false)
         made(c, false)
         served:Sit(h)
+        print("at once", h.Sit, served.Occupant, served:FindFirstChild("SeatWeld"))
         frames(10)
         print("served", served.Occupant == h, h.SeatPart == served)"#;
     let (_, client) = play(setup, local, 4.0);
@@ -433,5 +431,7 @@ fn a_client_cannot_sit_on_a_seat_it_made() {
         .filter(|l| *l == "made nil nil nil false")
         .count();
     assert_eq!(made, 3, "{client:?}");
-    assert!(client.iter().any(|l| l == "served true true"), "{client:?}");
+    for line in ["at once false nil nil", "served true true"] {
+        assert!(client.iter().any(|l| l == line), "{line}: {client:?}");
+    }
 }

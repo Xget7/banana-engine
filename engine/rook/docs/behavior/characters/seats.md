@@ -20,7 +20,7 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 - `Seat:Sit(humanoid)` and `VehicleSeat:Sit(humanoid)` seat it at once.
   A disabled seat does nothing, an occupied one warns, and a Humanoid sitting elsewhere leaves that seat without being taken by this one.
 - A client's `Sit` on a seat that client made does nothing, whether the seat is anchored, loose or inside the character (measured, `studio-queue-18/vehicles`).
-  A seat that came from the server still takes a client's `Sit` in Rook (not measured here).
+- A client's `Sit` for its own character on a seat that came from the server changes nothing at once: the server makes the weld, and `Sit`, `Occupant`, `SeatPart` and `SeatWeld` follow when it replicates (measured, `studio-queue-19/player`).
 - The character goes to the seat, and the joined assembly keeps the seat's place and motion, not the character's (measured in Studio with `Seat:Sit` on a loose seat).
 - A character that touches an enabled, free seat is seated (creator-docs, Seat).
   The server makes the weld.

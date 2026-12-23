@@ -920,6 +920,7 @@ impl ServerHost {
             }
             ToServer::Prompt(action) => rt.deliver_prompt_action(player, action),
             ToServer::LeaveSeat { seat } => rt.leave_seat(player, seat),
+            ToServer::Sit { seat } => rt.sit_on_seat(player, seat),
             ToServer::Drive { seat, controls } => rt.drive_seat(player, seat, controls),
             ToServer::Pose {
                 part,
