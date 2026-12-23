@@ -382,3 +382,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Against every stored Studio capture, differing rows went from 9875 to 8979.
   Timed tier: `sound`, `look` and `perf` pass.
   `load` straddles its 90 percent limit on every build: 88 to 90 for this one, 88 to 91 for the one it replaced and 89 to 90 for the base built on the same machine, alternating.
+- Sun shadows, 2026-12-23: renderer `65a338da8829da3c` and simulation `4016528e2a115b6c` installed, built from 75615f3.
+  Three cascades reach 600 studs, chosen by `LightingStyle` and `PrioritizeLightingQuality`.
+  Compared by eye with new sharp Studio captures of one map from four cameras: shadow position, reach and edges match.
+  All 23 correct-tier checks pass, and no stored Studio capture got worse.
+  GPU frame at 1920x993 on the Mac, alternating builds on a map of 2304 parts: 8.8 to 9.3 ms, against 6.8 to 8.7 ms for the build it replaced, both at 60 frames a second and full resolution.
+  Sampling the filter in a loop or behind branches cost 11 to 19 ms there, but almost nothing on an RTX 2060, so time shadow filters on the Mac.
+  `load` gave 87 to 90 percent for this build and 88 to 89 for the one it replaced.
