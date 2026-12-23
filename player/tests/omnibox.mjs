@@ -47,7 +47,7 @@ const host = `
   const stubs=['animation','map','sfx','testing'];
   window.host={revision:3,undo:undefined,jobs:[],reviews:[],units:[],todo:[],active:{},pending:undefined};
   const hud=()=>({
-    model:{id:'claude-opus-5-6',label:'Claude Opus 5.6',effort:'medium'},
+    model:{id:'claude-opus-5-6',label:'Opus 5.6',effort:'medium'},
     robots:order.map(([role,label])=>({role,label,
       status:host.active[role]?'working':stubs.includes(role)?'stub':'ready',
       ...(host.active[role]&&{activeTaskGoal:host.active[role],progress:host.progress})})),
@@ -261,10 +261,7 @@ try {
   assert.deepEqual(shine, ['visuals-shine', 'none']);
   assert.equal(await read("el('.prompt textarea').placeholder"), 'Ask Banana anything');
   assert.equal(await read("el('.worker-toggle span').innerText"), '');
-  assert.equal(
-    await read("el('.chat-model').innerText.replace(/\\s+/g,' ')"),
-    'Claude Opus 5.6 Medium',
-  );
+  assert.equal(await read("el('.chat-model').innerText.replace(/\\s+/g,' ')"), 'Opus 5.6 Medium');
   assert.deepEqual(await team(), []);
   assert.equal(await read("el('aside .tickets').innerText.trim()"), 'To-do');
   assert.equal(await read("el('.builds, .roster, [data-do=builds], [data-kind]')"), null);
