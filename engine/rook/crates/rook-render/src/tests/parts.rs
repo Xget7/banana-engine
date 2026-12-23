@@ -355,7 +355,7 @@ fn a_growing_instance_pool_uploads_only_what_changed() {
 /// so GPU memory stays as it was however long the window stays down.
 #[test]
 fn undrawn_frames_hold_no_more_gpu_memory() {
-    let Ok(mut r) = Renderer::headless() else {
+    let Ok(mut r) = Renderer::headless_with(Renderer::device_descriptor) else {
         return;
     };
     let lamp = LocalLight {
