@@ -1,0 +1,52 @@
+mod captures;
+mod contacts;
+mod jumps;
+mod paths;
+mod search;
+mod transitions;
+
+use crate::Runtime;
+use crate::runtime::scheduler::{Clock, Queue};
+use crate::runtime::world::MessageType;
+use rook_dom::Dom;
+
+fn step(rt: &Runtime) {
+    let dt = rt.world_mut().scheduler.begin_frame();
+    rt.render_step(dt);
+    rt.restyle();
+    rt.resume_due(Queue::Legacy);
+    rt.step_run_service_animation(dt);
+    rt.step_animations(dt);
+    rt.step_run_service_simulation(dt);
+    let rs = rt.world().dom.find_service("RunService");
+    if let Some(rs) = rs {
+        rt.fire_event(rs, "Heartbeat", dt);
+        rt.drain_deferred();
+    }
+    rt.resume_due(Queue::Task);
+}
+
+fn run(prelude: &str, script: &str, frames: u32) -> Vec<String> {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        &format!("{prelude}\n{script}\nprint('done')"),
+        None,
+    )
+    .unwrap();
+    for _ in 0..frames {
+        step(&rt);
+    }
+    rt.take_log()
+        .into_iter()
+        .map(|e| match e.kind {
+            MessageType::Error => format!("ERR {}", e.message),
+            _ => e.message,
+        })
+        .collect()
+}
+
+fn scene(prelude: &str, script: &str, frames: u32) {
+    let out = run(prelude, script, frames);
+    assert_eq!(out, ["done"], "\nscript:\n{script}");
+}

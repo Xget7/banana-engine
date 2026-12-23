@@ -3959,6 +3959,7 @@ dependencies = [
  "rook-dom",
  "rook-formats",
  "rook-gui",
+ "rook-navigation",
  "rook-physics",
  "rook-platform",
  "rook-reflection",
@@ -3973,6 +3974,18 @@ dependencies = [
  "tracing",
  "unicode-normalization",
  "zstd",
+]
+
+[[package]]
+name = "rook-navigation"
+version = "0.8.0"
+dependencies = [
+ "glam 0.33.12",
+ "rook-dom",
+ "rook-physics",
+ "rook-reflection",
+ "rook-types",
+ "rustc-hash 2.1.3",
 ]
 
 [[package]]

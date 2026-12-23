@@ -1239,7 +1239,7 @@ fn endpoint_switches_at_measured_distance_boundaries() {
 #[cfg(test)]
 mod union_tests {
     use super::*;
-    use crate::api::methods::navigation::Agent;
+    use crate::Agent;
     use glam::Vec3;
     use rook_dom::{Dom, InstanceId};
     use rook_physics::Physics;

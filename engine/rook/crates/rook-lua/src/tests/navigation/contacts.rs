@@ -1,6 +1,4 @@
-use crate::Runtime;
-use crate::runtime::scheduler::{Clock, Queue};
-use rook_dom::Dom;
+use super::scene;
 
 const PRELUDE: &str = r#"
 local service = game:GetService("PathfindingService")
@@ -20,50 +18,10 @@ local function listen(p)
 end
 "#;
 
-fn step(rt: &Runtime) {
-    let dt = rt.world_mut().scheduler.begin_frame();
-    rt.render_step(dt);
-    rt.restyle();
-    rt.resume_due(Queue::Legacy);
-    rt.step_run_service_animation(dt);
-    rt.step_animations(dt);
-    rt.step_run_service_simulation(dt);
-    let rs = rt.world().dom.find_service("RunService");
-    if let Some(rs) = rs {
-        rt.fire_event(rs, "Heartbeat", dt);
-        rt.drain_deferred();
-    }
-    rt.resume_due(Queue::Task);
-}
-
-fn run(script: &str, frames: u32) -> Vec<String> {
-    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    rt.run_source(
-        "Workspace.Script",
-        &format!("{PRELUDE}\n{script}\nprint('done')"),
-        None,
-    )
-    .unwrap();
-    for _ in 0..frames {
-        step(&rt);
-    }
-    rt.take_log()
-        .into_iter()
-        .map(|e| match e.kind {
-            crate::runtime::world::MessageType::Error => format!("ERR {}", e.message),
-            _ => e.message,
-        })
-        .collect()
-}
-
-fn scene(script: &str, frames: u32) {
-    let out = run(script, frames);
-    assert_eq!(out, ["done"], "\nscript:\n{script}");
-}
-
 #[test]
 fn isolated_waypoint_wall_detects_silently_then_unblocks() {
     scene(
+        PRELUDE,
         r#"
         box(20, 2000.5, 20, 60, 1, 60)
         task.wait(0.25)
@@ -89,6 +47,7 @@ fn isolated_waypoint_wall_detects_silently_then_unblocks() {
 #[test]
 fn isolated_between_wall_detects_silently_then_unblocks() {
     scene(
+        PRELUDE,
         r#"
         box(84, 2000.5, 20, 60, 1, 60)
         task.wait(0.25)
@@ -114,6 +73,7 @@ fn isolated_between_wall_detects_silently_then_unblocks() {
 #[test]
 fn crossing_one_grid_line_still_reports_the_between_wall() {
     scene(
+        PRELUDE,
         r#"
         box(64, 2000, 20, 60, 1, 60)
         task.wait(0.25)
@@ -138,6 +98,7 @@ fn crossing_one_grid_line_still_reports_the_between_wall() {
 #[test]
 fn between_wall_at_grid_intersection_waits_for_overlapping_recompute() {
     scene(
+        PRELUDE,
         r#"
         box(0, 2000, 0, 60, 1, 60)
         task.wait(0.25)
@@ -171,6 +132,7 @@ fn between_wall_at_grid_intersection_waits_for_overlapping_recompute() {
 #[test]
 fn integral_portal_waypoint_at_grid_intersection_detects_silently() {
     scene(
+        PRELUDE,
         r#"
         box(0, 2000.5, 0, 60, 1, 60)
         task.wait(0.25)
@@ -199,6 +161,7 @@ fn integral_portal_waypoint_at_grid_intersection_detects_silently() {
 #[test]
 fn waypoint_on_grid_line_still_reports_blocked_index() {
     scene(
+        PRELUDE,
         r#"
         box(192, 2000, 64, 60, 1, 60)
         task.wait(0.25)
@@ -223,6 +186,7 @@ fn waypoint_on_grid_line_still_reports_blocked_index() {
 #[test]
 fn without_listeners_initial_wall_refresh_waits_for_recomputation() {
     scene(
+        PRELUDE,
         r#"
         box(20, 2000.5, 20, 60, 1, 60)
         task.wait(0.25)
@@ -248,6 +212,7 @@ fn without_listeners_initial_wall_refresh_waits_for_recomputation() {
 #[test]
 fn distant_obstruction_does_not_touch_an_isolated_path() {
     scene(
+        PRELUDE,
         r#"
         box(20, 2000.5, 20, 60, 1, 60)
         task.wait(0.25)
@@ -269,6 +234,7 @@ fn distant_obstruction_does_not_touch_an_isolated_path() {
 #[test]
 fn oversize_wall_between_waypoints_is_not_suppressed() {
     scene(
+        PRELUDE,
         r#"
         box(64, 2000, 44, 60, 1, 60)
         task.wait(0.25)
@@ -294,6 +260,7 @@ fn oversize_wall_between_waypoints_is_not_suppressed() {
 #[test]
 fn support_gap_between_waypoints_is_not_suppressed() {
     scene(
+        PRELUDE,
         r#"
         local floor = box(20, 2000.5, 20, 60, 1, 60)
         task.wait(0.25)
@@ -317,6 +284,7 @@ fn support_gap_between_waypoints_is_not_suppressed() {
 #[test]
 fn route_crossings_use_the_segment_location() {
     scene(
+        PRELUDE,
         r#"
         box(64, 2000, 64, 60, 1, 60)
         task.wait(0.25)
@@ -343,6 +311,7 @@ fn route_crossings_use_the_segment_location() {
 
 fn wall_across_a_tile_line(z: f32, depth: f32, checked: i32, events: &str) {
     scene(
+        PRELUDE,
         &format!(
             r#"
         box(64, 2000, {z}, 60, 1, 60)

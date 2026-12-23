@@ -24,6 +24,7 @@ crates/
                     limit) and the scheduler (thread queues, wait/task, resumption points, time source)
   rook-content      Content URIs, providers (Rook defaults, local Roblox install, packages, asset delivery), cache, decoders
   rook-physics      Assemblies, joints, constraints, collisions, queries; Roblox semantics over Rapier
+  rook-navigation   PathfindingService's planning over the DOM and physics world; no Luau
   rook-humanoid     (planned) Humanoid state machine and character controller
   rook-gui          GUI layout, text measurement, hit testing (engine-side; produces draw lists)
   rook-audio        Mixer, SoundGroups, sound effects; the output device (cpal) behind its `output` feature
@@ -55,6 +56,7 @@ Dependencies only point downward:
 rook-types ← rook-reflection ← rook-dom ← rook-formats
                                   ↑
       rook-content, rook-terrain, rook-physics, rook-audio, rook-net, rook-gui
+      (rook-navigation sits above rook-physics)
       (planned: rook-humanoid, rook-input)
                                   ↑
                               rook-lua

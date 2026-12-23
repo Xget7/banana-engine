@@ -474,7 +474,7 @@ pub struct World {
     /// Animators' tracks and the clips they play.
     pub(crate) animation: crate::animation::Animations,
     /// Path state for the paths PathfindingService has made.
-    pub(crate) navigation: crate::api::methods::navigation::Navigation,
+    pub(crate) navigation: rook_navigation::Navigation,
     /// CollectionService collections created in this DataModel.
     pub(crate) collections: crate::api::methods::instances::collections::Collections,
     /// RunService fixed-step bindings and client prediction modes.

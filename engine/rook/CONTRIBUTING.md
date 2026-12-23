@@ -41,6 +41,7 @@ Rook is a Cargo workspace of small crates whose dependencies only point downward
 | [`rook-audio`](crates/rook-audio) | The mixer, SoundGroups, sound effects and the audio output device |
 | [`rook-terrain`](crates/rook-terrain) | Terrain's voxels (`SmoothGrid`) and the surface Roblox meshes from them |
 | [`rook-physics`](crates/rook-physics) | Assemblies, joints, constraints, contacts and scene queries over Rapier |
+| [`rook-navigation`](crates/rook-navigation) | PathfindingService's path planning: walking meshes, jumps, links, modifiers and the state of each Path |
 | [`rook-gui`](crates/rook-gui) | GUI layout (the `Absolute*` properties), text (fonts, shaping, `TextBounds`) and what ScreenGuis draw |
 | [`rook-engine`](crates/rook-engine) | DataModels, services, script start rules, play sessions and the frame loop |
 | [`rook-scene`](crates/rook-scene) | What a DataModel draws: the render scene built from the DOM, mesh files and images loading for it |
@@ -56,6 +57,7 @@ Rook is a Cargo workspace of small crates whose dependencies only point downward
 Most features span several crates: the rules in `rook-types` or the feature's own crate, the script side in `rook-lua`, the engine glue in `rook-engine`, and drawing in `rook-scene` (DOM to draw list) and `rook-render`.
 
 - **The Luau API:** `rook-lua/src/api/`. A member function (`Instance:FindFirstChild`, `Workspace:Raycast`) is in its topic's file under `api/methods/` (`instances/tree.rs`, `physics/queries.rs`), listed in that topic's `native` table, which `methods.rs` chains with the others; Luau sources such methods load are in `api/luau/`. A property's script-side behavior is in `api/properties.rs`, member lookup in `api/instance/`, globals in `api/globals.rs`, datatypes (`CFrame`, `Ray`, ...) in `rook-lua/src/types/`.
+- **Navigation:** planning in `rook-navigation` (`paths.rs` keeps each Path, `search/` finds routes, `mesh/` builds walking meshes, `jump.rs` and `links.rs` the other moves); the script methods in `rook-lua/src/api/methods/navigation.rs`; its behavior tests in `rook-lua/src/tests/navigation/`.
 - **Part shapes:** the shapes and their rules in `rook-types/src/part/` (`shape.rs`, `truss.rs`, `mesh.rs`, `surface.rs`); the draw meshes in `rook-render/src/mesh/` (`shapes.rs`, `head.rs`, `truss.rs`, `files.rs`); collision shapes in `rook-physics/src/shape.rs` and `shape/`; what a part draws in `rook-scene/src/look.rs`.
 - **Materials:** `rook-types/src/part/material.rs` (the enum, and how each looks in `material/looks.rs`); their textures in `rook-content/src/materials.rs`; MaterialVariants and SurfaceAppearances in `rook-scene/src/look/materials.rs`; density and friction in `rook-physics/src/contacts/materials.rs`; terrain's in `rook-terrain/src/material.rs`.
 - **Lighting:** the sun and sky in `rook-scene/src/lighting.rs`, local lights in `rook-scene/src/lighting/local.rs`; what the renderer takes in `rook-render/src/scene/lighting.rs`; drawing in `rook-render/src/renderer/lighting/` (local lights, shadow map), `renderer/passes/tonemap.rs` and `shaders/lighting.wgsl`.

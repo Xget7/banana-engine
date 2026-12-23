@@ -1,5 +1,3 @@
-#[cfg(test)]
-mod capture_tests;
 mod corridor;
 mod leaps;
 mod outline;

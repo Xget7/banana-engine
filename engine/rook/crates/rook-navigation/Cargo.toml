@@ -1,0 +1,20 @@
+[package]
+name = "rook-navigation"
+description = "PathfindingService's path planning for the Rook engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam.workspace = true
+rustc-hash.workspace = true
+rook-types.workspace = true
+rook-reflection.workspace = true
+rook-dom.workspace = true
+rook-physics.workspace = true
+
+[lints]
+workspace = true

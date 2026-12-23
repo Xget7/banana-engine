@@ -135,7 +135,7 @@ Only public, citable sources. Primary source: Arseny Kapoulkine ("zeux", Roblox 
 | **HarfBuzz** | Unicode text shaping, plus dynamic TTF rasterization (both after 2013) | [zeux] | Confirmed | Rook shapes with HarfRust, the HarfBuzz project's own Rust port, so kerning matches; Roblox's advance and line rounding is copied on top ([GUI text](../behavior/gui/text.md#widths)). |
 | **pugixml** | XML place/model parsing since 2019 | [zeux] | Confirmed | XML whitespace and entity behavior follow pugixml. Note it if rbx_xml ever disagrees. |
 | **LZ4** | Per-chunk compression in the binary format (designed 2013) | [zeux] | Confirmed | Already handled by rbx_binary. |
-| **Recast + Detour** | PathfindingService navmesh (≈2018–2019, replacing voxel pathfinding) | [zeux] | Confirmed | Rook's `navigation/mesh` module follows the same stages with rules fitted to Studio waypoints ([mesh routes](../behavior/physics/queries.md#shared-mesh-routes-2026-12-21)). |
+| **Recast + Detour** | PathfindingService navmesh (≈2018–2019, replacing voxel pathfinding) | [zeux] | Confirmed | The `mesh` module of `rook-navigation` follows the same stages with rules fitted to Studio waypoints ([mesh routes](../behavior/physics/queries.md#shared-mesh-routes-2026-12-21)). |
 | **microprofile** | In-client profiler (MicroProfiler) since 2015 | [zeux] | Confirmed | A Rook-side equivalent (e.g. `puffin`/Tracy) is a natural extension. |
 | hlsl2glsl → hlslparser → SPIR-V | Shader translation pipeline over time | [zeux] | Confirmed | Context only. Rook writes its own WGSL. |
 | **Luau** | Lua VM rewrite (2019), now open source (MIT) | Public repo | Confirmed | Rook uses the real Luau via mlua, so language behavior matches exactly. |

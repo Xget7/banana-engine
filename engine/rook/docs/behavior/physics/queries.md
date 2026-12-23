@@ -417,7 +417,7 @@ a gap and behavior on rotated or uneven tiles.
 
 ### Shared mesh routes, 2026-12-21
 
-The `navigation/mesh` module plans flat walking routes on a one-stud grid split into 64-stud tiles.
+The `rook-navigation` crate's `mesh` module plans flat walking routes on a one-stud grid split into 64-stud tiles.
 It traces and simplifies each region, merges it into polygons of up to six corners, searches across polygon edges and pulls the route tight.
 These rules are inferred from Studio waypoints, because Studio does not expose its mesh.
 
@@ -431,7 +431,7 @@ Repeats were identical.
 | Tables, beams and doorways under 5 studs | 90 | 43 | 79 |
 
 A match means the same status and the same waypoints to four decimals.
-The regression tests in `mesh/capture_tests.rs` replay recorded Studio routes.
+The regression tests in `rook-lua/src/tests/navigation/captures.rs` replay recorded Studio routes.
 
 The mesh replaced four stages of the earlier search: the single grid crossing, the bridged floor search, the straight route between projected endpoints and the route along a shared block face.
 A replay of 95 recorded sets matched 14,555 Studio rows both with those stages and without them.

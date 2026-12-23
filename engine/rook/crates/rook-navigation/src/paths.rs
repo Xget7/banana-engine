@@ -1,0 +1,573 @@
+use std::collections::BTreeMap;
+use std::ops::Range;
+use std::sync::Arc;
+
+use glam::Vec3;
+use rook_dom::{Change, Dom, DomError, InstanceId};
+use rook_physics::Physics;
+use rook_reflection::{PropertyId, database};
+use rook_types::Value;
+use rustc_hash::{FxHashMap, FxHashSet};
+
+use crate::geometry::{
+    Geometry, NavSnapshot, NavigationRegion, STEP, Support, WorldChange, query_region,
+};
+use crate::modifiers::{self, Modifier};
+use crate::{Action, Agent, JUMP, links, search};
+
+const SUCCESS: u32 = 0;
+const NO_PATH: u32 = 5;
+
+#[derive(Debug)]
+pub struct Waypoint {
+    pub position: Vec3,
+    pub action: u32,
+    pub label: String,
+}
+
+#[derive(Debug)]
+pub struct InvalidStart;
+
+#[derive(Debug)]
+struct PathState {
+    agent: Agent,
+    points: Vec<Vec3>,
+    supports: Vec<Option<Support>>,
+    actions: Vec<Action>,
+    labels: Vec<Option<Arc<str>>>,
+    blocked: Vec<bool>,
+    revision: u64,
+    tracked: bool,
+    retained: bool,
+}
+
+#[derive(Debug)]
+pub struct Transition {
+    pub path: InstanceId,
+    revision: u64,
+    pub name: &'static str,
+    pub index: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Bounds {
+    min: Vec3,
+    max: Vec3,
+}
+
+impl Bounds {
+    fn around(points: &[Vec3], start: Vec3, finish: Vec3) -> Self {
+        let mut min = start.min(finish);
+        let mut max = start.max(finish);
+        for &p in points {
+            min = min.min(p);
+            max = max.max(p);
+        }
+        Self { min, max }
+    }
+
+    fn overlaps(self, other: Self) -> bool {
+        self.min.x <= other.max.x
+            && other.min.x <= self.max.x
+            && self.min.y <= other.max.y
+            && other.min.y <= self.max.y
+            && self.min.z <= other.max.z
+            && other.min.z <= self.max.z
+    }
+}
+
+impl PathState {
+    fn bounds(&self) -> Option<Bounds> {
+        let first = *self.points.first()?;
+        Some(Bounds::around(&self.points, first, first))
+    }
+
+    fn walked_runs(&self) -> Vec<Range<usize>> {
+        let mut starts = vec![0];
+        starts.extend(
+            (1..self.points.len())
+                .filter(|&i| matches!(self.actions.get(i), Some(Action::Custom(_)))),
+        );
+        let ends = starts[1..].iter().copied().chain([self.points.len()]);
+        starts
+            .iter()
+            .copied()
+            .zip(ends)
+            .map(|(a, b)| a..b)
+            .collect()
+    }
+
+    // Inference: an obstruction between two waypoints belongs to the
+    // destination of that segment. Publish transitions in waypoint order.
+    fn refresh(
+        &mut self,
+        id: InstanceId,
+        dom: &mut Dom,
+        physics: &mut Physics,
+        openings: &[Modifier],
+        events: &mut Vec<Transition>,
+    ) {
+        if self.points.is_empty() {
+            return;
+        }
+        let occluder = Agent {
+            radius: 0.0,
+            radius_explicit: false,
+            height: self.agent.height,
+            can_jump: true,
+            waypoint_spacing: self.agent.waypoint_spacing,
+            costs: BTreeMap::new(),
+        };
+        for run in self.walked_runs() {
+            let first = run.start;
+            let world = Geometry::read(
+                dom,
+                physics,
+                &self.points[run.clone()],
+                &occluder,
+                STEP,
+                openings,
+            )
+            .with_occlusion_coverage(self.agent.radius);
+            for i in run {
+                let from = self.points[i.saturating_sub(1).max(first)];
+                let blocked = !world.clear(from, self.points[i]);
+                if blocked != self.blocked[i] {
+                    self.blocked[i] = blocked;
+                    events.push(Transition {
+                        path: id,
+                        revision: self.revision,
+                        name: if blocked { "Blocked" } else { "Unblocked" },
+                        index: i + 1,
+                    });
+                }
+            }
+        }
+    }
+
+    fn refresh_contact(&mut self, dom: &mut Dom, physics: &mut Physics, openings: &[Modifier]) {
+        if self.points.is_empty() || self.retained {
+            return;
+        }
+        let occluder = Agent {
+            radius: 0.0,
+            height: self.agent.height,
+            ..Agent::default()
+        };
+        for run in self.walked_runs() {
+            let first = run.start;
+            let world = Geometry::read(
+                dom,
+                physics,
+                &self.points[run.clone()],
+                &occluder,
+                STEP,
+                openings,
+            )
+            .with_occlusion_coverage(self.agent.radius);
+            for i in run {
+                let from = self.points[i.saturating_sub(1).max(first)];
+                self.blocked[i] = world.initial_contact(from, self.points[i]);
+            }
+        }
+        self.tracked = self.blocked.contains(&true);
+    }
+}
+
+const REFRESH_THRESHOLD: f32 = 0.2;
+const CONTACT_DELAY: f64 = 0.25;
+
+#[derive(Debug)]
+struct CachedWorld {
+    region: NavigationRegion,
+    snapshot: NavSnapshot,
+}
+
+#[derive(Debug, Default)]
+struct WorldCache {
+    cached: Option<CachedWorld>,
+}
+
+impl WorldCache {
+    fn forget(&mut self, id: InstanceId) {
+        if let Some(cached) = &mut self.cached {
+            cached.snapshot.remove(id);
+        }
+    }
+
+    fn snapshot(
+        &mut self,
+        dom: &Dom,
+        moved: &FxHashSet<InstanceId>,
+        start: Vec3,
+        finish: Vec3,
+        agent: &Agent,
+    ) -> &NavSnapshot {
+        let links = links::capture(dom);
+        let region = query_region(dom, start, finish, agent, &links);
+        let mut current = NavSnapshot::capture_region(dom, region, moved, links);
+        match self.cached.take() {
+            None => {
+                self.cached = Some(CachedWorld {
+                    region,
+                    snapshot: current,
+                });
+            }
+            Some(cached) => {
+                let Some(overlap) = cached.region.intersection(region) else {
+                    self.cached = Some(CachedWorld {
+                        region,
+                        snapshot: current,
+                    });
+                    return self
+                        .cached
+                        .as_ref()
+                        .map(|cached| &cached.snapshot)
+                        .expect("navigation snapshot");
+                };
+                let rebuild = match current.since_region(&cached.snapshot, overlap) {
+                    WorldChange::Structural | WorldChange::FirstMove => true,
+                    WorldChange::Translation(distance) => distance >= REFRESH_THRESHOLD,
+                };
+                if rebuild {
+                    current.settle(&cached.snapshot, REFRESH_THRESHOLD);
+                    self.cached = Some(CachedWorld {
+                        region,
+                        snapshot: current,
+                    });
+                } else {
+                    let snapshot =
+                        NavSnapshot::merge_region(&cached.snapshot, &current, region, overlap);
+                    self.cached = Some(CachedWorld { region, snapshot });
+                }
+            }
+        }
+        self.cached
+            .as_ref()
+            .map(|cached| &cached.snapshot)
+            .expect("navigation snapshot")
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Navigation {
+    paths: FxHashMap<InstanceId, PathState>,
+    used: bool,
+    checked: u64,
+    dirty: bool,
+    contact_at: Option<f64>,
+    world: WorldCache,
+    moved: FxHashSet<InstanceId>,
+    joined: FxHashSet<InstanceId>,
+    tallest: f32,
+}
+
+impl Navigation {
+    fn insert(&mut self, path: InstanceId, agent: Agent) {
+        self.used = true;
+        self.paths.insert(
+            path,
+            PathState {
+                agent,
+                points: Vec::new(),
+                supports: Vec::new(),
+                actions: Vec::new(),
+                labels: Vec::new(),
+                blocked: Vec::new(),
+                revision: 0,
+                tracked: false,
+                retained: false,
+            },
+        );
+    }
+
+    pub fn ids(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.paths.keys().copied()
+    }
+
+    pub fn forget(&mut self, path: InstanceId) {
+        self.moved.remove(&path);
+        self.paths.remove(&path);
+    }
+
+    fn admit_joined(&mut self) {
+        for id in self.joined.drain() {
+            self.moved.remove(&id);
+            self.world.forget(id);
+        }
+    }
+
+    // Also called at trim so changes after the last task step survive it.
+    pub fn note_changes(&mut self, dom: &Dom) {
+        let end = dom.journal().end();
+        for change in dom.journal().since(self.checked) {
+            match change {
+                Change::Property { id, property } if *property == cframe_prop() => {
+                    self.moved.insert(*id);
+                }
+                Change::Reparented { subtree, .. } => {
+                    for id in subtree {
+                        self.moved.remove(id);
+                        self.joined.insert(*id);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.used && !self.dirty && self.checked < end {
+            self.dirty = dom
+                .journal()
+                .since(self.checked)
+                .iter()
+                .any(|change| match change {
+                    Change::Property { id, property } => {
+                        match dom.database().property(*property).name {
+                            "CFrame" | "Size" | "size" | "Shape" | "shape" | "CanCollide"
+                            | "Material" | "CollisionGroup" => dom.is_a(*id, "BasePart"),
+                            "CollisionGroupData" => true,
+                            "PassThrough" => dom.is_a(*id, "PathfindingModifier"),
+                            _ => false,
+                        }
+                    }
+                    Change::Reparented { subtree, .. } => subtree
+                        .iter()
+                        .any(|&id| dom.is_a(id, "BasePart") || dom.is_a(id, "PathfindingModifier")),
+                    _ => false,
+                });
+        }
+        self.checked = end;
+    }
+
+    pub fn create(&mut self, dom: &mut Dom, agent: Agent) -> Result<InstanceId, DomError> {
+        let id = dom.create_by_name("Path")?;
+        dom.set_property(id, status_prop(), Value::Enum(NO_PATH))?;
+        modifiers::track(dom);
+        links::track(dom);
+        self.insert(id, agent);
+        Ok(id)
+    }
+
+    pub fn contacts_pending(&self) -> bool {
+        self.contact_at.is_some()
+    }
+
+    pub fn is_current(&self, dom: &Dom, event: &Transition) -> bool {
+        self.paths
+            .get(&event.path)
+            .is_some_and(|path| path.revision == event.revision)
+            && !dom.is_destroyed(event.path)
+    }
+
+    pub fn step(
+        &mut self,
+        dom: &mut Dom,
+        physics: &mut Physics,
+        now: f64,
+        observed: impl Fn(InstanceId) -> bool,
+    ) -> Vec<Transition> {
+        let mut events = Vec::new();
+        self.note_changes(dom);
+        self.admit_joined();
+        if std::mem::take(&mut self.dirty) {
+            let openings = modifiers::openings(dom);
+            for (&id, state) in &mut self.paths {
+                if state.tracked && !state.retained && !dom.is_destroyed(id) && observed(id) {
+                    state.refresh(id, dom, physics, &openings, &mut events);
+                }
+            }
+            self.contact_at.get_or_insert(now + CONTACT_DELAY);
+        }
+        if self.contact_at.is_some_and(|at| now >= at) {
+            self.settle_contacts(dom, physics, &observed);
+        }
+        events.sort_unstable_by_key(|event| (event.path, event.index));
+        events
+    }
+
+    fn settle_contacts(
+        &mut self,
+        dom: &mut Dom,
+        physics: &mut Physics,
+        observed: &impl Fn(InstanceId) -> bool,
+    ) {
+        if self.contact_at.take().is_none() {
+            return;
+        }
+        let openings = modifiers::openings(dom);
+        for (&id, state) in &mut self.paths {
+            if !state.tracked && !dom.is_destroyed(id) && observed(id) {
+                state.refresh_contact(dom, physics, &openings);
+            }
+        }
+    }
+
+    pub fn compute(
+        &mut self,
+        id: InstanceId,
+        start: Vec3,
+        finish: Vec3,
+        dom: &mut Dom,
+        physics: &mut Physics,
+        observed: impl Fn(InstanceId) -> bool,
+    ) -> Result<Vec<Transition>, DomError> {
+        let mut events = Vec::new();
+        self.settle_contacts(dom, physics, &observed);
+        self.note_changes(dom);
+        self.admit_joined();
+        let mut region = None;
+        let mut succeeded = false;
+        let Navigation {
+            paths,
+            world,
+            moved,
+            tallest,
+            ..
+        } = self;
+        let snapshot = {
+            let Some(state) = paths.get(&id) else {
+                return Ok(events);
+            };
+            world.snapshot(dom, moved, start, finish, &state.agent)
+        };
+        if let Some(state) = paths.get_mut(&id) {
+            state.revision += 1;
+            state.retained = false;
+            *tallest = tallest.max(state.agent.height);
+            match search::find_path_snapshot(snapshot, start, finish, &state.agent, *tallest) {
+                Some(route) => {
+                    state.labels = route
+                        .points
+                        .iter()
+                        .zip(&route.actions)
+                        .map(|(&point, action)| match action {
+                            Action::Custom(link) => Some(snapshot.links()[*link].label().clone()),
+                            Action::Jump => Some(JUMP.into()),
+                            Action::Walk => snapshot.label_at(point).cloned(),
+                        })
+                        .collect();
+                    state.points = route.points;
+                    state.supports = route.supports;
+                    state.actions = route.actions;
+                }
+                None => {
+                    state.points = Vec::new();
+                    state.supports = Vec::new();
+                    state.actions = Vec::new();
+                    state.labels = Vec::new();
+                }
+            }
+            state.blocked = vec![false; state.points.len()];
+            region = Some(Bounds::around(&state.points, start, finish));
+            succeeded = !state.points.is_empty();
+            let status = if succeeded { SUCCESS } else { NO_PATH };
+            dom.set_property(id, status_prop(), Value::Enum(status))?;
+        }
+        let Some(region) = region else {
+            return Ok(events);
+        };
+        let openings = modifiers::openings(dom);
+        for (&other, state) in paths.iter_mut() {
+            if other == id || dom.is_destroyed(other) || (state.retained && !succeeded) {
+                continue;
+            }
+            if state.bounds().is_some_and(|area| region.overlaps(area)) {
+                let was_blocked = state.blocked.contains(&true);
+                if succeeded {
+                    state.retained = false;
+                    if observed(other) {
+                        state.refresh(other, dom, physics, &openings, &mut events);
+                    } else {
+                        let mut ignored = Vec::new();
+                        state.refresh(other, dom, physics, &openings, &mut ignored);
+                    }
+                } else {
+                    let mut ignored = Vec::new();
+                    state.refresh(other, dom, physics, &openings, &mut ignored);
+                    if !was_blocked && state.blocked.contains(&true) {
+                        state.retained = true;
+                    }
+                }
+                state.tracked |= state.blocked.contains(&true);
+            }
+        }
+        events.sort_unstable_by_key(|event| (event.path, event.index));
+        Ok(events)
+    }
+
+    pub fn waypoints(&self, id: InstanceId) -> Vec<Waypoint> {
+        self.paths
+            .get(&id)
+            .map(|s| {
+                s.points
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &point)| {
+                        let (position, material) =
+                            displayed(point, s.supports.get(i).copied().flatten());
+                        Waypoint {
+                            position,
+                            action: s.actions.get(i).copied().unwrap_or(Action::Walk).value(),
+                            label: (s.labels.get(i).cloned().flatten())
+                                .map_or(material, |label| label.to_string()),
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn first_blocked(&self, id: InstanceId, start: f64) -> Result<Option<usize>, InvalidStart> {
+        let Some(state) = self.paths.get(&id) else {
+            return Ok(None);
+        };
+        if state.points.is_empty() {
+            return Ok(None);
+        }
+        if !start.is_finite() || start < 1.0 || start > state.points.len() as f64 {
+            return Err(InvalidStart);
+        }
+        let from = (start as usize).saturating_sub(1);
+        Ok(state
+            .blocked
+            .iter()
+            .enumerate()
+            .skip(from)
+            .find(|&(_, &blocked)| blocked)
+            .map(|(i, _)| i + 1))
+    }
+}
+
+fn cframe_prop() -> PropertyId {
+    static PROP: std::sync::LazyLock<PropertyId> = std::sync::LazyLock::new(|| {
+        let part = database()
+            .class_by_name("BasePart")
+            .expect("BasePart class")
+            .id;
+        database()
+            .find_canonical_property(part, "CFrame")
+            .expect("BasePart.CFrame")
+            .id
+    });
+    *PROP
+}
+
+fn status_prop() -> PropertyId {
+    static PROP: std::sync::LazyLock<PropertyId> = std::sync::LazyLock::new(|| {
+        let path = database().class_by_name("Path").expect("Path class").id;
+        database()
+            .find_canonical_property(path, "Status")
+            .expect("Path.Status")
+            .id
+    });
+    *PROP
+}
+
+fn displayed(point: Vec3, support: Option<Support>) -> (Vec3, String) {
+    match support {
+        Some(support) => (
+            Vec3::new(point.x, support.top.ceil(), point.z),
+            support.material.to_owned(),
+        ),
+        None => (point, String::new()),
+    }
+}

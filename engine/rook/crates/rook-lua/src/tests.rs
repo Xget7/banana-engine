@@ -80,6 +80,7 @@ mod input;
 mod lighting;
 mod mesh_part;
 mod model_api;
+mod navigation;
 mod physics;
 mod pivots;
 mod pv_instance;
