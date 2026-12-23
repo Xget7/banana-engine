@@ -45,10 +45,11 @@ Check its working directory before reporting a live update.
 
 ## Live
 
-- The installed renderer uses `draw_bg.wasm` at `c34aae31397a10f1` and `draw.js` at `ce7855545acb15d3`.
-- The installed simulation uses `browser.wasm` at `b529a0b5487ee800`, built from the solids, sensors and terrain parity commits.
-- `graphics-before-solids/` holds the simulation it replaced, `browser.wasm` at `89c4ab012d189e43`.
-- `graphics-before-parity/` holds the simulation before that, `browser.wasm` at `624c8facb173f35c`.
+- The installed renderer uses `draw_bg.wasm` at `88c2bba4ba5a972d` and `draw.js` at `ce7855545acb15d3`.
+- The installed simulation uses `browser.wasm` at `5757e2e7c104a7c3`, built from the animation, avatar, property and navigation parity commits.
+- `graphics-before-animation/` holds the simulation it replaced, `browser.wasm` at `b529a0b5487ee800`.
+- `graphics-before-solids/` holds the simulation before that, `browser.wasm` at `89c4ab012d189e43`.
+- `graphics-before-parity/` holds an older one, `browser.wasm` at `624c8facb173f35c`.
 - `graphics-before-blueprint/` holds the renderer it replaced, `draw_bg.wasm` at `d2b0173dc6be163b`.
 - The shared suite log for this pair is `../out/banana/recovery-suite.log`.
 - Restore all seven generated files together from `graphics-before-recovery/` for rollback.
@@ -376,3 +377,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   All 23 correct-tier checks pass with `ROBLOX_PACKAGES` set; without it the player has no controls and 11 fail on either build.
   The timed tier was not run, because the machine was busy.
   `checks/loading/partial.mjs` still fails on "placement during streaming", as it did on 6f0dc6a.
+- Engine parity, 2026-12-23: simulation `5757e2e7c104a7c3` installed with the renderer unchanged.
+  All 23 correct-tier checks pass.
+  Against every stored Studio capture, differing rows went from 9875 to 8979.
+  Timed tier: `sound`, `look` and `perf` pass.
+  `load` straddles its 90 percent limit on every build: 88 to 90 for this one, 88 to 91 for the one it replaced and 89 to 90 for the base built on the same machine, alternating.
