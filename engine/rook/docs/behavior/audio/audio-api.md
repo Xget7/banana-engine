@@ -402,7 +402,7 @@ The new effects, by
   The gain moves toward open along an exponential whose time constant is `Attack` seconds, and toward muted with `Release`.
   Thresholds are clamped to -80 to 30 dB and sorted low/high; Attack and Release to 0.001 to 5 seconds.
   The ten `effect_shapes` and `dynamics_levels` gate settings are within 0.02 (probes of 2026-12-23).
-  On the stereo rumble the slow attack curve reads up to 0.03 below Studio's, about two frames later.
+  On the stereo rumble the slow attack curve reads up to 0.04 below Studio's, about two frames later.
 - **AudioPitchShifter** (measured).
   A phase vocoder over 1024 samples with a Hann window, four frames to a window, each bin moved to the nearest bin of its new frequency.
   Bins shifted past the top are dropped, which is why shifting up is quieter and shifting down louder.
