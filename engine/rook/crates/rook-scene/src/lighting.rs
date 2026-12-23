@@ -47,12 +47,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     {
         l.shadow_softness = softness.clamp(0.0, 1.0);
     }
-    // Off when unsaved, as archive places open in Studio (observed: the
-    // user's archive place had it off, and turning it on brought the
-    // shadow map's ring). New places save it on.
-    l.sun_shadow_maps = dom
-        .bool_property(id, "PrioritizeLightingQuality")
-        .unwrap_or(false);
+    l.sun_shadow_maps = sun_shadow_maps(dom, id);
     // Observed in Studio 0.742: a place saved without it reads 0, and at 0
     // nothing reflects the sky (docs/behavior/rendering/materials.md).
     l.environment_specular = dom
@@ -82,6 +77,25 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     l
 }
 
+fn sun_shadow_maps(dom: &Dom, lighting: InstanceId) -> bool {
+    let saved = |name| {
+        dom.property_id(lighting, name)
+            .is_some_and(|property| dom.is_set(lighting, property))
+    };
+    let technology = dom.enum_item_property(lighting, "Technology");
+    let realistic = if saved("LightingStyle") {
+        dom.enum_item_property(lighting, "LightingStyle") == Some("Realistic")
+    } else {
+        technology == Some("Future")
+    };
+    let quality = if saved("PrioritizeLightingQuality") {
+        dom.bool_property(lighting, "PrioritizeLightingQuality") == Some(true)
+    } else {
+        matches!(technology, Some("ShadowMap" | "Future"))
+    };
+    realistic || quality
+}
+
 /// The tone curve of the first enabled ColorGradingEffect in Lighting
 /// (`TonemapperPreset`: Default 0, Retro 1); without one, Studio's default
 /// curve (measured: the Ambient ramp of places without one follows it;
@@ -103,3 +117,6 @@ impl SceneCache {
         l
     }
 }
+
+#[cfg(test)]
+mod tests;
