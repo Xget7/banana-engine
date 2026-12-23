@@ -137,6 +137,10 @@ impl Effect {
         matches!(self, Self::Compressor { .. } | Self::Gate { .. })
     }
 
+    pub(crate) fn measures_centred(&self) -> bool {
+        matches!(self, Self::Gate { .. })
+    }
+
     pub(crate) fn widens(&self) -> bool {
         self.centres_mono() || matches!(self, Self::Reverb(_) | Self::Echo { .. })
     }
@@ -249,8 +253,6 @@ fn rise(share: f32, seconds: f32, rate: f32) -> f32 {
 fn follow(seconds: f32, rate: f32) -> f32 {
     1.0 - (-1.0 / (seconds * rate)).exp()
 }
-
-const DETECTOR_SECONDS: f32 = 0.01;
 
 pub(crate) fn db(gain: f32) -> f32 {
     10f32.powf(gain / 20.0)

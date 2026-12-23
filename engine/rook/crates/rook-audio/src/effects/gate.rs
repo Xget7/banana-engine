@@ -1,4 +1,6 @@
-use super::{DETECTOR_SECONDS, Frame, follow};
+use super::{Frame, follow};
+
+const DETECTOR_SECONDS: f32 = 0.0001;
 
 #[derive(Debug, Clone)]
 pub(super) struct Gate {
@@ -7,9 +9,9 @@ pub(super) struct Gate {
     high: f32,
     attack: f32,
     release: f32,
+    level: f32,
     open: bool,
     gain: f32,
-    square: f32,
 }
 
 impl Gate {
@@ -20,9 +22,9 @@ impl Gate {
             high: -24.0,
             attack: 0.01,
             release: 0.1,
+            level: 0.0,
             open: false,
             gain: 0.0,
-            square: 0.0,
         };
         g.set(threshold, attack, release);
         g
@@ -40,13 +42,13 @@ impl Gate {
     }
 
     pub(super) fn process(&mut self, frames: &mut [Frame]) {
-        let attack_step = 1.0 / (self.attack * self.rate);
-        let release_step = 1.0 / (self.release * self.rate);
-        let window = follow(DETECTOR_SECONDS, self.rate);
+        let attack = follow(self.attack, self.rate);
+        let release = follow(self.release, self.rate);
+        let fall = follow(DETECTOR_SECONDS, self.rate);
         for frame in frames {
-            let square = (frame[0] * frame[0] + frame[1] * frame[1]) * 0.5;
-            self.square += window * (square - self.square);
-            let decibels = 10.0 * self.square.max(1e-18).log10();
+            let peak = frame[0].abs().max(frame[1].abs());
+            self.level = peak.max(self.level * (1.0 - fall));
+            let decibels = 20.0 * self.level.max(1e-9).log10();
             if self.open {
                 if decibels < self.low {
                     self.open = false;
@@ -54,11 +56,12 @@ impl Gate {
             } else if decibels > self.high {
                 self.open = true;
             }
-            if self.open {
-                self.gain = (self.gain + attack_step).min(1.0);
+            let (target, step) = if self.open {
+                (1.0, attack)
             } else {
-                self.gain = (self.gain - release_step).max(0.0);
-            }
+                (0.0, release)
+            };
+            self.gain += step * (target - self.gain);
             frame[0] *= self.gain;
             frame[1] *= self.gain;
         }
@@ -70,44 +73,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn starts_muted_opens_and_closes_with_hysteresis() {
-        let mut g = Gate::new(1000.0, [-36.0, -24.0], 0.01, 0.1);
-        let mut silent = vec![[0.5, 0.5]; 20];
-        // A quiet signal below the low threshold never opens the gate.
-        let mut quiet = vec![[0.01, 0.01]; 20];
-        g.process(&mut quiet);
-        assert!(quiet.iter().all(|f| f[0] == 0.0));
-        // Loud (-6 dB) opens over 10 ms and lets the signal through.
-        g.process(&mut silent);
-        assert!((silent[9][0] - 0.5).abs() < 1e-5, "{:?}", silent[9]);
-        // Level between the thresholds (-30 dB) keeps it open.
+    fn opens_along_the_exponential_studio_gave() {
+        let mut g = Gate::new(1000.0, [-80.0, -79.0], 1.0, 1.0);
+        let mut frames = vec![[0.5, 0.5]; 2000];
+        g.process(&mut frames);
+        for (seconds, share) in [(0.1, 0.10), (0.5, 0.39), (0.9, 0.60), (1.9, 0.85)] {
+            let gain = frames[(seconds * 1000.0) as usize][0] / 0.5;
+            assert!((gain - share).abs() < 0.007, "{seconds}: {gain}");
+        }
+    }
+
+    #[test]
+    fn follows_each_sample_and_keeps_state_between_thresholds() {
+        let mut g = Gate::new(1000.0, [-36.0, -24.0], 0.001, 0.1);
         let mut middle = vec![[0.0316, 0.0316]; 20];
         g.process(&mut middle);
-        assert!(middle[19][0] > 0.03);
-        // Dropping below the low threshold closes over Release.
-        let mut quiet = vec![[0.01, 0.01]; 400];
-        g.process(&mut quiet);
-        assert!(quiet[399][0] < 1e-5, "{:?}", quiet[399]);
-    }
-
-    #[test]
-    fn measures_rms_and_opens_over_attack() {
-        let mut g = Gate::new(1000.0, [-20.0, -12.0], 0.069, 0.1);
-        let mut spike = vec![[0.0, 0.0]; 100];
-        spike[0] = [0.5, 0.5];
-        spike[1] = [0.5, 0.5];
+        assert!(middle.iter().all(|f| f[0] == 0.0));
+        let mut spike = vec![[0.1, 0.0]];
         g.process(&mut spike);
-        assert!(spike.iter().all(|f| f[0] < 0.01), "{:?}", &spike[..4]);
-        let mut loud = vec![[0.5, 0.5]; 100];
-        g.process(&mut loud);
-        assert!((loud[99][0] - 0.5).abs() < 1e-5, "{:?}", loud[99]);
-    }
-
-    #[test]
-    fn closed_gate_stays_closed_between_thresholds() {
-        let mut g = Gate::new(1000.0, [-36.0, -24.0], 0.01, 0.1);
+        assert!(
+            (spike[0][0] - 0.1 * (1.0 - (-1.0f32).exp())).abs() < 1e-5,
+            "{spike:?}"
+        );
         let mut middle = vec![[0.0316, 0.0316]; 100];
         g.process(&mut middle);
-        assert!(middle.iter().all(|f| f[0] == 0.0));
+        assert!((middle[99][0] - 0.0316).abs() < 1e-5, "{:?}", middle[99]);
+        let mut quiet = vec![[0.01, 0.01]; 101];
+        g.process(&mut quiet);
+        let left = quiet[99][0] / 0.01;
+        assert!((left - (-1.0f32).exp()).abs() < 0.005, "{left}");
+    }
+
+    #[test]
+    fn stays_open_across_a_zero_crossing() {
+        let mut g = Gate::new(48_000.0, [-80.0, -79.0], 0.001, 0.001);
+        let mut frames = vec![[0.5, 0.5]; 4_800];
+        g.process(&mut frames);
+        let mut crossing = vec![[0.5, 0.5], [0.0, 0.0], [0.5, 0.5]];
+        g.process(&mut crossing);
+        assert!((crossing[2][0] - 0.5).abs() < 1e-4, "{crossing:?}");
     }
 }

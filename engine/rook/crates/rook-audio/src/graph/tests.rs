@@ -62,6 +62,33 @@ fn player_effect_output_and_analyzer() {
 }
 
 #[test]
+fn a_gate_measures_a_mono_stream_after_centring_it() {
+    let gate = Effect::Gate {
+        threshold: [-8.0, -8.0],
+        attack: 0.001,
+        release: 0.001,
+    };
+    let stereo = Source {
+        audio: Arc::new(Audio::from_pcm(100, 2, vec![16384; 2000])),
+        ..source(1.0)
+    };
+    for (source, level) in [(source(1.0), 0.0), (stereo, 0.5)] {
+        let mut r = Runner::new(100);
+        r.sync(&Graph {
+            topology: 0,
+            nodes: vec![
+                node(1, NodeKind::Player(Some(source))),
+                node(2, NodeKind::Effect(Some(gate))),
+                node(3, NodeKind::Output),
+            ],
+            wires: vec![wire(1, 2), wire(2, 3)],
+        });
+        let out = render(&mut r, 20);
+        assert!((out[19][0] - level).abs() < 1e-5, "{:?} {level}", out[19]);
+    }
+}
+
+#[test]
 fn dynamics_centre_a_mono_stream() {
     let gate = Effect::Gate {
         threshold: [-80.0, -79.0],

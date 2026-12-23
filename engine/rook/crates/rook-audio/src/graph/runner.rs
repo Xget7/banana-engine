@@ -235,13 +235,15 @@ impl<K: Hash + Eq + Copy> Runner<K> {
                     }
                 }
                 NodeKind::Effect(Some(effect)) => {
+                    let centre = state.mono && effect.centres_mono();
+                    if centre && effect.measures_centred() {
+                        attenuate(&mut buffer, std::f32::consts::FRAC_1_SQRT_2);
+                    }
                     state
                         .chain
                         .process_keyed(&mut buffer, keyed.then_some(&self.key[..]));
-                    if state.mono && effect.centres_mono() {
-                        for sample in buffer.iter_mut().flatten() {
-                            *sample *= std::f32::consts::FRAC_1_SQRT_2;
-                        }
+                    if centre && !effect.measures_centred() {
+                        attenuate(&mut buffer, std::f32::consts::FRAC_1_SQRT_2);
                     }
                     state.mono &= !effect.widens();
                 }
@@ -277,6 +279,12 @@ impl<K: Hash + Eq + Copy> Runner<K> {
 
     pub fn meter(&self, key: K) -> Option<&Meter> {
         self.states.get(&key)?.meter.as_ref()
+    }
+}
+
+fn attenuate(frames: &mut [Frame], gain: f32) {
+    for sample in frames.iter_mut().flatten() {
+        *sample *= gain;
     }
 }
 
