@@ -315,9 +315,14 @@ impl Renderer {
         let instance = INSTANCE.get_or_init(|| {
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
         });
+        static OPENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let opening = OPENING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let adapter = adapter(instance, None)?;
         let (device, queue) = pollster::block_on(adapter.request_device(&descriptor(&adapter)))
             .map_err(|e| RenderError::Device(e.to_string()))?;
+        drop(opening);
         Ok(Self::with_antialiasing(
             &adapter,
             device,

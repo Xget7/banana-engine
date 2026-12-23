@@ -483,6 +483,13 @@ fn table_and_multi_draws_draw_what_bound_sets_draw() {
         // Metal can support indirect first instances without binding
         // arrays. Different image sets still require separate calls.
         assert!(fast.calls < fast.draws, "{fast:?}");
+    } else if cfg!(any(
+        feature = "mapless-lab",
+        feature = "mesh-uv-lab",
+        feature = "opaque-part-lab",
+        feature = "tiled-transparency-lab"
+    )) {
+        assert!(fast.calls < fast.draws, "{fast:?}");
     } else {
         // Opaque, layer and the transparent passes (three for Glass) each
         // need a call.
