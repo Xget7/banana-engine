@@ -11,8 +11,7 @@
 //! Humanoid leaves the Seated state (a jump, `Sit` turned off, death): a
 //! client destroys its copy of the weld and tells the server, as Roblox's
 //! client does.
-// TODO: a VehicleSeat driving the hinges and motors joined to it
-// (`MaxSpeed`, `Torque`, `TurnSpeed`), and its speed HUD.
+// TODO: a VehicleSeat's speed HUD.
 
 use glam::{Mat3, Vec3};
 use mlua::Lua;

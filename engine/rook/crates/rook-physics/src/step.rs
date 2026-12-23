@@ -62,6 +62,7 @@ impl Physics {
         self.awake.extend(self.world.islands.active_bodies());
         self.build_terrain_near_bodies(dt as f32);
         self.drive_joints(dt, steps);
+        self.drive_wheels();
         let events = contacts::Collector::default();
         self.find_played_near(dt);
         if let Some(t) = clock {

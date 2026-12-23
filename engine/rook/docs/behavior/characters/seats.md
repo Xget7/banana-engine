@@ -43,6 +43,33 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 - The driver's client sets `Throttle` and `Steer`, and Roblox replicates them to the server (creator-docs, VehicleSeat).
 - They go back to 0 when the driver leaves (creator-docs, VehicleSeat).
 
+## Driving hinges
+
+Measured in Studio 2026-12-23 (`studio-queue-20/seatdrive`, probes `seat_drives_hinges` and `seat_drive_law`), on a four-wheeled car with cylinder wheels on flat ground:
+
+- A `VehicleSeat` drives the `Rotate` joints that join its assembly to other parts, whether a Hinge surface made them or a script did.
+  A `RotateV` (Motor surface) and a `HingeConstraint` are not driven.
+- `AreHingesDetected` counts those joints, and reads 0 for an anchored seat.
+- No occupant is needed: a script's `ThrottleFloat` drives the car.
+- Only the sign of `ThrottleFloat` counts: 0.5 drives as 1 does.
+- Acceleration grows in proportion to `Torque`: about 5.1, 11, 22 and 46 studs/s² for 0.25, 0.5, 1 and 2, with 4 wheels of radius 2 under 68.8 units of mass.
+- The car settles about 0.55 studs/s under `MaxSpeed` (9.44 for 10, 24.45 for 25, 49.46 for 50).
+- After the throttle returns to 0 the wheels brake, and the speed falls by about 0.64 of itself a second.
+- With `SteerFloat` 1 and `ThrottleFloat` 1 the wheels on the seat's left turn and those on its right stay still.
+- Throttle 1 turns the wheels so that the car moves toward the seat's back.
+
+The floor of `seat_drive_law` is inside each car's model, so its `air` cars are lifted with their floor and are on the ground.
+
+Inferred, from those rows:
+
+- Each joint turns at (`MaxSpeed` - 0.5) over the wheel's radius, half the wheel's larger size across the axle, with at most 1000 × `Torque` of torque.
+  Only radius 2 reached its speed, and a car with radius 3 wheels accelerates about 16% faster than Studio's.
+- A joint turns about the seat's right axis, and one across that axis, as a steering column is, is left alone.
+- With steer and throttle each side's share of the speed is throttle -/+ steer × `TurnSpeed` (right/left), and a side that would turn against the throttle holds still.
+  Steer alone turns the sides opposite ways.
+  Studio measured `SteerFloat` 1 only.
+- The brake is 110 × `Torque` of torque for each radian a second the joint turns, measured at one `Torque`.
+
 ## Who simulates the car
 
 A mechanism has one network owner: the parts of every assembly joined to the seat's by constraints follow the seat's owner ([ownership](../physics/ownership.md)).
@@ -51,7 +78,8 @@ The driver's client simulates the whole car while its character sits in the driv
 ## Rook today
 
 - `SeatPart` clears at once when the weld goes (Approximation: Roblox clears it at the Humanoid's next step).
-- A `VehicleSeat` doesn't drive the hinges joined to it by itself (`MaxSpeed`, `Torque`, `TurnSpeed`): a car moves by its own scripts, as A-Chassis cars do.
+- Rook's cylinders creep about 1 stud/s² on a flat floor where nothing brakes them, so a driven car starts up to 2 studs/s ahead of Studio's and a standing one rolls slowly (Approximation).
+- A driver's client does not set the controls back to 0 each frame as Roblox's control scripts do, so a script's throttle keeps driving a seated car.
 - The key bindings that set `Throttle` and `Steer` are Roblox's own control scripts; Rook has no speed HUD (`HeadsUpDisplay`).
 - A rider's client runs its seated Humanoid even when another player or the server simulates the car (`SetNetworkOwner(nil)`), so a jump leaves any seat.
 - An assembly holding a `VehicleSeat` with a live `Humanoid` occupant stays awake (creator-docs rule, see [sleeping](../physics/sleeping.md#rook-today)); Studio hasn't measured this in Rook.

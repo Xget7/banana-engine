@@ -294,6 +294,7 @@ pub struct Physics {
     /// Assemblies holding a VehicleSeat with a live Humanoid occupant,
     /// kept awake as Roblox documents (creator-docs sleep system).
     seated_vehicle_seats: FxHashSet<RigidBodyHandle>,
+    wheels: FxHashMap<InstanceId, joints::vehicle::Wheel>,
     /// The server's assemblies' updates, on a client.
     playback: remote::Playback,
 }
@@ -388,6 +389,7 @@ impl Physics {
             controllers: BTreeMap::new(),
             managers: manager::Managers::default(),
             seated_vehicle_seats: FxHashSet::default(),
+            wheels: FxHashMap::default(),
             playback: remote::Playback::default(),
         }
     }
@@ -615,6 +617,7 @@ impl Physics {
         self.refresh_movers(dom, &dirty);
         self.write_active(dom, &props, &dirty);
         self.refresh_seated_vehicle_seats(dom);
+        self.refresh_vehicle_seats(dom);
         self.bounds.place_added(dom);
         self.unsettled.clear();
         // Our own snapping writes aren't changes to apply next time.

@@ -14,6 +14,7 @@ pub(crate) mod movers;
 pub(crate) mod power;
 pub(crate) mod readings;
 pub mod surfaces;
+pub(crate) mod vehicle;
 
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Value};

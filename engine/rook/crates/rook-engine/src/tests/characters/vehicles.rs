@@ -94,3 +94,64 @@ fn a_kart_steered_by_align_orientation_drives_its_driver() {
 fn a_kart_steered_by_angular_velocity_drives_its_driver() {
     assert_drove(&drive(r#"local steer = Instance.new("AngularVelocity")"#));
 }
+
+#[test]
+fn a_vehicle_seat_drives_the_hinges_joined_to_it() {
+    let source = r#"
+        local function part(class, size, at, parent)
+            local p = Instance.new(class)
+            p.Size, p.CFrame, p.Parent = size, at, parent
+            return p
+        end
+        local function weld(a, b)
+            local w = Instance.new("WeldConstraint")
+            w.Part0, w.Part1, w.Parent = a, b, a
+        end
+        local function car(n, surface, torque, speed)
+            local base = CFrame.new(n * 60, 502.5, 0)
+            local floor = part("Part", Vector3.new(50, 1, 400), CFrame.new(n * 60, 500, 0), workspace)
+            floor.Anchored = true
+            local body = part("Part", Vector3.new(4, 1, 10), base, workspace)
+            local seat = part("VehicleSeat", Vector3.new(2, 1, 2), base * CFrame.new(0, 1, 0), workspace)
+            weld(body, seat)
+            seat.Torque, seat.MaxSpeed = torque, speed
+            for _, z in { -4, 4 } do
+                for _, x in { -1, 1 } do
+                    local axle = part("Part", Vector3.new(1, 1, 1), base * CFrame.new(x * 2.5, 0, z), workspace)
+                    weld(body, axle)
+                    local w = part("Part", Vector3.new(1, 4, 4), base * CFrame.new(x * 3.5, 0, z), workspace)
+                    w.Shape = Enum.PartType.Cylinder
+                    axle[x == 1 and "RightSurface" or "LeftSurface"] = surface
+                    axle:MakeJoints()
+                end
+            end
+            return seat
+        end
+        local half = car(1, Enum.SurfaceType.Hinge, 0.5, 25)
+        local full = car(2, Enum.SurfaceType.Hinge, 1, 25)
+        local back = car(3, Enum.SurfaceType.Hinge, 1, 10)
+        local motor = car(4, Enum.SurfaceType.Motor, 1, 25)
+        task.wait(0.7)
+        half.ThrottleFloat, full.ThrottleFloat, back.ThrottleFloat, motor.ThrottleFloat = 0.5, 1, -1, 1
+        local function near(seat, want, within)
+            local z = seat.AssemblyLinearVelocity.Z
+            return math.abs(z - want) <= within and "ok" or string.format("%.2f", z)
+        end
+        task.wait(0.1)
+        local early = half.AssemblyLinearVelocity.Z
+        task.wait(1)
+        local gained = half.AssemblyLinearVelocity.Z - early
+        print(math.abs(gained - 10.81) < 2 and "ok" or gained, near(full, 24.46, 0.8), near(back, -9.44, 0.8), near(motor, 0, 0.1))
+        print(half.AreHingesDetected, motor.AreHingesDetected)
+        task.wait(1.2)
+        print(near(half, 24.43, 0.8))
+        half.ThrottleFloat = 0
+        task.wait(1)
+        print(half.AssemblyLinearVelocity.Z < 19, half.AssemblyLinearVelocity.Z > 9)
+    "#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(4.5);
+    assert_eq!(lines(&s), ["ok ok ok ok", "4 0", "ok", "true true"]);
+}
