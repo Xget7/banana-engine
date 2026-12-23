@@ -114,6 +114,15 @@ Measured on 24 × 24 stud faces of every material, white, under even light (Cloc
 
 Studio's part shaders (`shaders_glsl3.pack`) compute a part's color as mix(1, Color, mix(1, *a*, *m*)) × the color map, in sRGB, with *a* the map's alpha and *m* a per-material switch. Rook takes the switch from the pack's `<alphamode>`: 2 masks (legacy Brick, WoodPlanks, Cobblestone, Fabric, CorrodedMetal, Rock, Glacier, Asphalt, Rubber and most of the 2022 set), and any other pack's color map is made opaque when it's built, so it tints whole (`TexturePack::tint_mask`).
 
+The legacy Ground pack (9439044431) is the one correction on top of this (Fitted, 2026-12-23).
+Studio's `DefaultUnifiedDetiledFS` and `DefaultUnifiedPlasticFS` combine the color, the map and the mask as above and then square the result, which is what Rook does.
+So the gap is in the image: Studio draws one darker than asset delivery serves (Inference).
+Rook keeps 0.865 of each color channel and 0.92 of the mask when it builds the map (`GROUND_AS_STUDIO` in `rook-content`'s `materials.rs`).
+On slabs seen straight down, at Brightness 1, the white one went from (91, 90, 88) to (76, 76, 73) and Studio has (80, 80, 77).
+The brown one went from (51, 38, 28) to (44, 36, 28) and Studio has (43, 30, 21).
+At Brightness 0 the white one is within a level of Studio.
+No other material's map is changed.
+
 - So a brick's mortar keeps its own pale color under any Color, and CorrodedMetal keeps its orange patches on a red part (Studio and Rook side by side, 2026-11-05).
 - **Glass** says 2 too but its alpha doesn't mask: Studio draws a red Glass block solid red, where the mask would leave it white. Rook leaves Glass's alpha unused, as Studio's default Glass shaders do.
 - The switch's source is an Inference: `<alphamode>` agreed with what Studio shows on the seven materials compared, Glass aside.

@@ -171,6 +171,9 @@ impl TexturePack {
     }
 }
 
+pub(crate) const GROUND_PACK: u64 = 9_439_044_431;
+const GROUND_AS_STUDIO: [f32; 4] = [0.865, 0.865, 0.865, 0.92];
+
 /// A material map from its image files, block-compressed at its full size
 /// (Roblox's are 1024 × 1024): the color map as BC1 (BC3 where it has
 /// alpha), the normal maps as BC5 (BC1 and quick BC7 flatten their finest
@@ -185,8 +188,16 @@ pub fn build(
     main: &[u8],
     metalness: Option<&[u8]>,
     tint_mask: bool,
+    ground: bool,
 ) -> Result<Image, ImageError> {
     let (mut rgba, format) = packed(map, main, metalness)?;
+    if map == MaterialMap::Color && ground {
+        for p in rgba.pixels_mut() {
+            for (value, share) in p.0.iter_mut().zip(GROUND_AS_STUDIO) {
+                *value = (f32::from(*value) * share).round() as u8;
+            }
+        }
+    }
     if map == MaterialMap::Color && !tint_mask {
         for p in rgba.pixels_mut() {
             p[3] = 255;
@@ -321,7 +332,14 @@ mod tests {
         let (r, _) = packed(MaterialMap::RoughnessMetalness, &png(90), None).unwrap();
         assert_eq!(r.get_pixel(0, 0).0, [0, 90, 0, 255]);
         // Built, it's BC7.
-        let built = build(MaterialMap::RoughnessMetalness, &png(90), None, false).unwrap();
+        let built = build(
+            MaterialMap::RoughnessMetalness,
+            &png(90),
+            None,
+            false,
+            false,
+        )
+        .unwrap();
         assert_eq!(built.encoding, Encoding::Bc7);
     }
 
@@ -334,11 +352,30 @@ mod tests {
             ::image::ImageFormat::Png,
         )
         .unwrap();
-        let masked = build(MaterialMap::Color, &png, None, true).unwrap();
+        let masked = build(MaterialMap::Color, &png, None, true, false).unwrap();
         assert!(masked.translucent);
         assert_eq!(masked.encoding, Encoding::Bc3);
-        let opaque = build(MaterialMap::Color, &png, None, false).unwrap();
+        let opaque = build(MaterialMap::Color, &png, None, false, false).unwrap();
         assert!(!opaque.translucent);
         assert_eq!(opaque.encoding, Encoding::Bc1);
+    }
+
+    #[test]
+    fn the_ground_color_map_is_kept_as_studio_draws_it() {
+        let img = ::image::RgbaImage::from_pixel(4, 4, ::image::Rgba([200, 100, 40, 200]));
+        let mut png = Vec::new();
+        img.write_to(
+            &mut std::io::Cursor::new(&mut png),
+            ::image::ImageFormat::Png,
+        )
+        .unwrap();
+        let level = |ground| {
+            let built = build(MaterialMap::Color, &png, None, true, ground).unwrap();
+            built.decompressed(4).mips[0][..4].to_vec()
+        };
+        for (plain, ground, share) in [(0, 0, 0.865), (1, 1, 0.865), (3, 3, 0.92)] {
+            let expected = f32::from(level(false)[plain]) * share;
+            assert!((f32::from(level(true)[ground]) - expected).abs() <= 8.0);
+        }
     }
 }
