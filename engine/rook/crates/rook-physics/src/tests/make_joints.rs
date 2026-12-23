@@ -84,6 +84,49 @@ fn faces_join_only_when_close_and_aligned() {
 }
 
 #[test]
+fn hinge_and_motor_faces_join_at_any_turn() {
+    let joined = |surface: &str, turn: f32, turn_holder: bool| {
+        let mut dom = Dom::new();
+        let holder = part(&mut dom, Vec3::ZERO, Vec3::new(1.0, 2.0, 2.0), true);
+        let wheel = part(&mut dom, Vec3::ZERO, Vec3::new(1.0, 4.0, 4.0), true);
+        let turned = CFrame::angles(turn.to_radians(), 0.0, 0.0);
+        let still = CFrame::angles(0.0, 0.0, 0.0);
+        let (first, second) = if turn_holder {
+            (turned, still)
+        } else {
+            (still, turned)
+        };
+        set(&mut dom, holder, "CFrame", Value::CFrame(first));
+        set(
+            &mut dom,
+            wheel,
+            "CFrame",
+            Value::CFrame(at(1.0, 0.0, 0.0) * second),
+        );
+        let e = dom.database().enum_by_name("SurfaceType").unwrap();
+        let n = e.items.iter().find(|(name, _)| *name == surface).unwrap().1;
+        set(&mut dom, holder, "RightSurface", Value::Enum(n));
+        make_joints(&mut dom, &[holder]).unwrap();
+        joints::part_joints(&dom, holder)
+            .iter()
+            .map(|j| dom.class_name(j.id).to_owned())
+            .collect::<Vec<_>>()
+    };
+    for turn in [0.0, 0.4, 1.0, 25.0, 45.0, 90.0] {
+        for turn_holder in [true, false] {
+            assert_eq!(joined("Hinge", turn, turn_holder), ["Rotate"], "{turn}");
+            assert_eq!(joined("Motor", turn, turn_holder), ["RotateV"], "{turn}");
+            let aligned = turn < 0.5 || turn == 90.0;
+            assert_eq!(
+                joined("Weld", turn, turn_holder).len(),
+                usize::from(aligned),
+                "{turn}"
+            );
+        }
+    }
+}
+
+#[test]
 fn make_joints_frames_match_studio() {
     let check = |dir: Vec3, c0: [f32; 12], c1: [f32; 12]| {
         let mut dom = Dom::new();

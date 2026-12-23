@@ -144,7 +144,7 @@ impl Box {
     }
 }
 
-fn faces_touch(a: &Box, fa: usize, b: &Box, fb: usize) -> bool {
+fn faces_touch(dom: &Dom, a: &Box, fa: usize, b: &Box, fb: usize) -> bool {
     let (na, ca, ta) = a.face(fa);
     let (nb, cb, tb) = b.face(fb);
     if na.dot(nb) > -(1.0 - ALIGNMENT * ALIGNMENT / 2.0) {
@@ -154,17 +154,25 @@ fn faces_touch(a: &Box, fa: usize, b: &Box, fb: usize) -> bool {
     if d.dot(na).abs() >= DISTANCE {
         return false;
     }
-    // Each of a's tangent axes must run along one of b's; then the faces
-    // overlap if their extents overlap along both.
-    ta.iter().all(|&(axis, half)| {
-        let Some(&(_, other_half)) = tb.iter().find(|(t, _)| axis.cross(*t).length() < ALIGNMENT)
-        else {
-            return false;
+    let lined_up = ta
+        .iter()
+        .all(|&(axis, _)| tb.iter().any(|(t, _)| axis.cross(*t).length() < ALIGNMENT));
+    if !lined_up && !turns(dom, a, fa) && !turns(dom, b, fb) {
+        return false;
+    }
+    ta.iter().chain(&tb).all(|&(along, _)| {
+        let reach = |face: &[(Vec3, f32); 2]| {
+            face.iter()
+                .map(|&(axis, half)| axis.dot(along).abs() * half)
+                .sum::<f32>()
         };
-        let center = d.dot(axis);
-        let overlap = half.min(center + other_half) - (-half).max(center - other_half);
-        overlap > 1e-4
+        reach(&ta) + reach(&tb) - d.dot(along).abs() > 1e-4
     })
+}
+
+fn turns(dom: &Dom, part: &Box, face: usize) -> bool {
+    let face = if face == SLOPE { FRONT } else { face };
+    rotating_joint(surface(dom, part.id, FACES[face].0)).is_some()
 }
 
 fn face_frame(f: usize) -> Mat3 {
@@ -281,7 +289,7 @@ fn join_callers(
             {
                 continue;
             }
-            if let Some((fa, fb)) = touching_faces(me, other) {
+            if let Some((fa, fb)) = touching_faces(dom, me, other) {
                 let _ = join(dom, me, fa, other, fb)?;
             }
         }
@@ -324,11 +332,11 @@ pub fn joins_on_load(dom: &Dom) -> bool {
     }
 }
 
-fn touching_faces(a: &Box, b: &Box) -> Option<(usize, usize)> {
+fn touching_faces(dom: &Dom, a: &Box, b: &Box) -> Option<(usize, usize)> {
     a.faces
         .iter()
         .flat_map(|&fa| b.faces.iter().map(move |&fb| (fa, fb)))
-        .find(|&(fa, fb)| faces_touch(a, fa, b, fb))
+        .find(|&(fa, fb)| faces_touch(dom, a, fa, b, fb))
 }
 
 /// The joint class `me`'s face `fa` makes with `other`'s face `fb`, and
@@ -400,7 +408,7 @@ fn joined(dom: &Dom, a: InstanceId, b: InstanceId) -> bool {
 }
 
 fn joinable_faces(dom: &Dom, a: &Box, b: &Box) -> Option<(usize, usize)> {
-    let (fa, fb) = touching_faces(a, b)?;
+    let (fa, fb) = touching_faces(dom, a, b)?;
     joint_between(dom, a, fa, b, fb).map(|_| (fa, fb))
 }
 
@@ -448,7 +456,7 @@ pub fn join_pairs(
         if a == b || joined(dom, a, b) {
             continue;
         }
-        let Some((fa, fb)) = touching_faces(&ba, &bb) else {
+        let Some((fa, fb)) = touching_faces(dom, &ba, &bb) else {
             continue;
         };
         if let Some(joint) = join(dom, &ba, fa, &bb, fb)? {

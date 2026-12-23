@@ -76,9 +76,10 @@ the joint made last, whatever order the joints were parented in.
 Observed in Studio 0.741, where `MakeJoints` still works;
 `rook_physics::joints::surfaces`.
 
-- Two faces join when they face each other within 0.01 studs (gap or
-  overlap), their edges line up (within about half a degree) and they
-  overlap with some area (touching along an edge isn't enough).
+- Two faces join when they face each other within 0.01 studs (gap or overlap) and they overlap with some area (touching along an edge isn't enough).
+- A Weld or Snap also needs their edges to line up (within about half a degree).
+- A Hinge or Motor surface needs no lined up edges: blocks and cylinders turned 0, 0.4, 1, 25, 45 and 90 degrees about the face normal all join, whichever part is turned (measured 2026-12-23, `studio-queue-21/mixed`, probe `hinge_turned_faces`).
+- A SteppingMotor surface is taken to do as Hinge and Motor do (Inference, not measured).
 - A Hinge, Motor or SteppingMotor surface on either face makes a Rotate,
   RotateV or RotateP; the calling part's wins.
   Otherwise Weld on either
