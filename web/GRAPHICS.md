@@ -389,3 +389,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   GPU frame at 1920x993 on the Mac, alternating builds on a map of 2304 parts: 8.8 to 9.3 ms, against 6.8 to 8.7 ms for the build it replaced, both at 60 frames a second and full resolution.
   Sampling the filter in a loop or behind branches cost 11 to 19 ms there, but almost nothing on an RTX 2060, so time shadow filters on the Mac.
   `load` gave 87 to 90 percent for this build and 88 to 89 for the one it replaced.
+- Avatars, 2026-12-23: simulation `be6cf8836958dfa1` installed with the renderer unchanged, built from 8795ad3.
+- Soft sun shadows, 2026-12-23: renderer `0d627fc489cb9abc`, built from ff3e4e6, and simulation `7d092914c542fc48`, built from 926f8c7, installed.
+  The previous files are in `graphics-before-softsun`.
+  Against Studio captures of the station map, the difference at 16:20 fell from 7.40 to 2.63 levels, and at 14:00 it rose from 3.74 to 4.08.
+  Rotated casters, shadows on walls and other sun directions have no Studio capture yet.
+  Against every stored Studio capture, differing rows went from 8936 to 8015 and none got worse.
+  All 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier.
+  GPU frame at 1920x993 on the Mac, alternating builds: 8.7 to 10.9 ms for both, at 60 frames a second and full resolution.
+  `load` gave 89, 89 and 90 percent for this build and 88, 89 and 90 for the one it replaced, alternating.
