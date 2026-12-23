@@ -152,13 +152,19 @@ The 2022 set is unmeasured: Studio refuses `MaterialService.Use2022Materials` to
 
 Studio's part shaders (`shaders_glsl3.pack`) compute a part's color as mix(1, Color, mix(1, *a*, *m*)) × the color map, in sRGB, with *a* the map's alpha and *m* a per-material switch. Rook takes the switch from the pack's `<alphamode>`: 2 masks (legacy Brick, WoodPlanks, Cobblestone, Fabric, CorrodedMetal, Rock, Glacier, Asphalt, Rubber and most of the 2022 set), and any other pack's color map is made opaque when it's built, so it tints whole (`TexturePack::tint_mask`).
 
-The legacy Ground pack (9439044431) is the one correction on top of this (Fitted, 2026-12-23).
+Two legacy packs take a correction on top of this, both in `AS_STUDIO` in `rook-content`'s `materials.rs` (Fitted, 2026-12-23).
 Studio's `DefaultUnifiedDetiledFS` and `DefaultUnifiedPlasticFS` combine the color, the map and the mask as above and then square the result, which is what Rook does.
 So the gap is in the image: Studio draws one darker than asset delivery serves (Inference).
-Rook keeps 0.865 of each color channel and 0.92 of the mask when it builds the map (`GROUND_AS_STUDIO` in `rook-content`'s `materials.rs`).
+For Ground (9439044431) Rook keeps 0.865 of each color channel and 0.92 of the mask when it builds the map.
 On slabs seen straight down, at Brightness 1, the white one went from (91, 90, 88) to (76, 76, 73) and Studio has (80, 80, 77).
 The brown one went from (51, 38, 28) to (44, 36, 28) and Studio has (43, 30, 21).
 At Brightness 0 the white one is within a level of Studio.
+
+For CorrodedMetal (7547184629) Rook keeps 0.90 of red, 0.83 of green and 0.80 of blue, and all of the mask.
+Studio's rusted and painted texels are darker than Rook's by about the same shares, so the mask is not the cause, and none of the surface shaders has a step that would do it.
+On white slabs seen straight down at 20 to 60 studs, Studio had 0.91, 0.84 and 0.81 of Rook's red, green and blue before the correction.
+With it, the white slab on the material board is (123, 79, 54) against Studio's (125, 81, 55) and the brown one (87, 44, 27) against (88, 44, 23), and both are within 2 levels of Studio at Brightness 0.
+The slabs seen from 10 to 90 studs are still within 2 levels at Brightness 0, but at Brightness 1 Studio's are up to 7 levels greener and 5 bluer than Rook's, and why the two pictures differ is not known.
 No other material's map is changed.
 
 - So a brick's mortar keeps its own pale color under any Color, and CorrodedMetal keeps its orange patches on a red part (Studio and Rook side by side, 2026-11-05).

@@ -171,8 +171,17 @@ impl TexturePack {
     }
 }
 
-pub(crate) const GROUND_PACK: u64 = 9_439_044_431;
-const GROUND_AS_STUDIO: [f32; 4] = [0.865, 0.865, 0.865, 0.92];
+const AS_STUDIO: [(u64, [f32; 4]); 2] = [
+    (9_439_044_431, [0.865, 0.865, 0.865, 0.92]),
+    (7_547_184_629, [0.90, 0.83, 0.80, 1.0]),
+];
+
+pub(crate) fn correction(pack_id: u64) -> u8 {
+    AS_STUDIO
+        .iter()
+        .position(|&(id, _)| id == pack_id)
+        .map_or(0, |at| at as u8 + 1)
+}
 
 /// A material map from its image files, block-compressed at its full size
 /// (Roblox's are 1024 × 1024): the color map as BC1 (BC3 where it has
@@ -188,12 +197,15 @@ pub fn build(
     main: &[u8],
     metalness: Option<&[u8]>,
     tint_mask: bool,
-    ground: bool,
+    correction: u8,
 ) -> Result<Image, ImageError> {
     let (mut rgba, format) = packed(map, main, metalness)?;
-    if map == MaterialMap::Color && ground {
+    let shares = usize::from(correction)
+        .checked_sub(1)
+        .and_then(|at| AS_STUDIO.get(at));
+    if let (MaterialMap::Color, Some(&(_, shares))) = (map, shares) {
         for p in rgba.pixels_mut() {
-            for (value, share) in p.0.iter_mut().zip(GROUND_AS_STUDIO) {
+            for (value, share) in p.0.iter_mut().zip(shares) {
                 *value = (f32::from(*value) * share).round() as u8;
             }
         }
@@ -332,14 +344,7 @@ mod tests {
         let (r, _) = packed(MaterialMap::RoughnessMetalness, &png(90), None).unwrap();
         assert_eq!(r.get_pixel(0, 0).0, [0, 90, 0, 255]);
         // Built, it's BC7.
-        let built = build(
-            MaterialMap::RoughnessMetalness,
-            &png(90),
-            None,
-            false,
-            false,
-        )
-        .unwrap();
+        let built = build(MaterialMap::RoughnessMetalness, &png(90), None, false, 0).unwrap();
         assert_eq!(built.encoding, Encoding::Bc7);
     }
 
@@ -352,16 +357,16 @@ mod tests {
             ::image::ImageFormat::Png,
         )
         .unwrap();
-        let masked = build(MaterialMap::Color, &png, None, true, false).unwrap();
+        let masked = build(MaterialMap::Color, &png, None, true, 0).unwrap();
         assert!(masked.translucent);
         assert_eq!(masked.encoding, Encoding::Bc3);
-        let opaque = build(MaterialMap::Color, &png, None, false, false).unwrap();
+        let opaque = build(MaterialMap::Color, &png, None, false, 0).unwrap();
         assert!(!opaque.translucent);
         assert_eq!(opaque.encoding, Encoding::Bc1);
     }
 
     #[test]
-    fn the_ground_color_map_is_kept_as_studio_draws_it() {
+    fn corrected_color_maps_are_kept_as_studio_draws_them() {
         let img = ::image::RgbaImage::from_pixel(4, 4, ::image::Rgba([200, 100, 40, 200]));
         let mut png = Vec::new();
         img.write_to(
@@ -369,13 +374,17 @@ mod tests {
             ::image::ImageFormat::Png,
         )
         .unwrap();
-        let level = |ground| {
-            let built = build(MaterialMap::Color, &png, None, true, ground).unwrap();
+        let level = |correction| {
+            let built = build(MaterialMap::Color, &png, None, true, correction).unwrap();
             built.decompressed(4).mips[0][..4].to_vec()
         };
-        for (plain, ground, share) in [(0, 0, 0.865), (1, 1, 0.865), (3, 3, 0.92)] {
-            let expected = f32::from(level(false)[plain]) * share;
-            assert!((f32::from(level(true)[ground]) - expected).abs() <= 8.0);
+        let plain = level(correction(1));
+        for (pack, shares) in AS_STUDIO {
+            let kept = level(correction(pack));
+            for channel in [0, 1, 3] {
+                let expected = f32::from(plain[channel]) * shares[channel];
+                assert!((f32::from(kept[channel]) - expected).abs() <= 8.0);
+            }
         }
     }
 }

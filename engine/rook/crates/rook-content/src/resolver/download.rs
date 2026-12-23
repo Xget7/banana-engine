@@ -70,7 +70,7 @@ impl Resolver {
             pending.bytes = materials::recipe(
                 map,
                 pack.tint_mask,
-                pack_id == materials::GROUND_PACK,
+                materials::correction(pack_id),
                 &pending.bytes,
                 metalness.as_ref().map(|m| &*m.bytes),
             )
@@ -83,7 +83,7 @@ impl Resolver {
             &image.bytes,
             metalness.as_ref().map(|m| &*m.bytes),
             pack.tint_mask,
-            pack_id == materials::GROUND_PACK,
+            materials::correction(pack_id),
         )
         .map_err(|e| Failure::new(FailureKind::Invalid, e.to_string()))?;
         Ok(image.material_image(pack_id, map, Arc::new(decoded)))
