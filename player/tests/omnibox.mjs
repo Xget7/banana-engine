@@ -70,6 +70,11 @@ const host = `
     },
     'Copy this look':request=>preview(request,['models']),
     'Coin counter':request=>preview(request,['ui']),
+    'Build a village':request=>{
+      const reply=preview(request,['map']);
+      host.reviews.at(-1).stage='layout';
+      return reply;
+    },
     'Play a chime':request=>{
       const later=[deferred('sfx','Play a chime')];
       host.todo=[...host.todo,...later.map(item=>({kind:'capability',...item}))];
@@ -106,6 +111,10 @@ const host = `
     if(request.action==='approve'){
       const review=host.reviews.find(({job})=>job===request.job);
       host.reviews=host.reviews.filter(item=>item!==review);
+      if(review.stage){
+        window.detailed=()=>{ host.reviews=[...host.reviews,{...review,stage:undefined,approval:'detail'}]; };
+        return Response.json({job:request.job,revision:host.revision,stage:'detail'});
+      }
       host.revision++;
       host.undo=request.job;
       host.units=[...host.units,{id:'unit-'+host.revision,job:request.job,label:review.label}];
@@ -424,6 +433,24 @@ try {
   await decide('Reject');
   await until("rows()[0]==='Removed Coin counter'", 'discarded');
   assert.equal((await last()).action, 'cancel');
+
+  // Accept on a layout starts the detailed work of the same job, which waits for a second answer.
+  await say('Build a village');
+  await until("rows()[0]==='Layout ready Build a village'", 'layout');
+  await tab.keep('omnibox-layout');
+  await decide('Accept');
+  await until("rows()[0]==='Building Build a village'", 'the objects are being made');
+  assert.equal(await read("host.units.some(({label})=>label==='Build a village')"), false);
+  const { job } = await last();
+  await read(
+    `host.stuck=[{job:${JSON.stringify(job)},task:'map',label:'Build a village',reason:'Checks failed',done:1,total:2}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})`,
+  );
+  await until("rows()[0]==='Stopped Build a village'", 'stopped');
+  await read("host.stuck=[];detailed();stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await until("rows()[0]==='Ready to review Build a village'", 'second review');
+  await decide('Accept');
+  await until("rows()[0]==='Accepted Build a village'", 'accepted after the second review');
+  assert.equal((await last()).approval, 'detail');
 
   await say('Make it harder');
   await until("els('.idea-choices button').length===2", 'question');

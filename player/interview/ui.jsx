@@ -667,8 +667,8 @@ function useLiveWork() {
   }
   const decide = (job, state) => setDecided((previous) => ({ ...previous, [job]: state }));
   async function accept(item) {
-    await approve(item);
-    decide(item.job, 'Accepted');
+    const { stage } = await approve(item);
+    decide(item.job, stage === 'detail' ? 'Building' : 'Accepted');
   }
   async function discard(job) {
     if (!(await workflow({ action: 'cancel', job }))) throw Error('Workflow unavailable');
@@ -732,6 +732,15 @@ function useLiveWork() {
       role: roles.get(item.job + ' ' + item.task) ?? carrier,
     }));
   }, [jobs, stopped]);
+  // A layout and the detailed work behind it are two reviews of one job.
+  function stateOf({ id, state }) {
+    const known = decided[id] ?? state;
+    const review = reviews?.find((item) => item.job === id);
+    if (known === 'Ready' && review?.stage) return 'Layout';
+    if (known !== 'Building') return known;
+    if (review && !review.stage) return 'Ready';
+    return stopped?.some((item) => item.job === id) ? 'Stopped' : known;
+  }
   useEffect(() => {
     if (jobs) watched.current = true;
   }, [jobs]);
@@ -752,7 +761,7 @@ function useLiveWork() {
     greet: setSent,
     refresh,
     current: () => newest.current,
-    decided,
+    stateOf,
     decide,
     accept,
     discard,
@@ -1304,6 +1313,7 @@ function CreatorMessage({ turn, player, now }) {
   );
 }
 
+const jobStates = { Ready: 'Ready to review', Layout: 'Layout ready' };
 function Activity({ job, robots = [] }) {
   const working = !job || job.state === 'Building';
   const doing = robots
@@ -1318,7 +1328,7 @@ function Activity({ job, robots = [] }) {
       <p role="status">
         {job ? (
           <>
-            {job.state === 'Ready' ? 'Ready to review' : job.state} <strong>{job.title}</strong>
+            {jobStates[job.state] ?? job.state} <strong>{job.title}</strong>
           </>
         ) : (
           <>{doing || 'Game Interviewer is thinking'}</>
@@ -1327,7 +1337,7 @@ function Activity({ job, robots = [] }) {
       {working ? (
         <span className="chat-dots" aria-hidden="true" />
       ) : (
-        <Icon name={job.state === 'Removed' ? 'close' : 'check'} />
+        <Icon name={{ Removed: 'close', Stopped: 'alert' }[job.state] ?? 'check'} />
       )}
     </div>
   );
@@ -1704,7 +1714,7 @@ function Conversation({
   player,
   expanded,
   flip,
-  decided,
+  stateOf,
   answers,
   robots,
 }) {
@@ -1796,10 +1806,7 @@ function Conversation({
                 <div key={turn.id ?? turn.sentAt} className="chat-turn">
                   <CreatorMessage turn={turn} player={player} now={now} />
                   {turn.jobs?.map((job) => (
-                    <Activity
-                      key={job.slot}
-                      job={{ ...job, state: decided[job.id] ?? job.state }}
-                    />
+                    <Activity key={job.slot} job={{ ...job, state: stateOf(job) }} />
                   ))}
                   {turn.pending && <Activity robots={robots} />}
                   {turn.queued?.map(({ role, label, goal }) => (
@@ -2805,7 +2812,7 @@ function Composer({
           current={active && !busy ? card : null}
           expanded={popup === 'history'}
           flip={flip}
-          decided={project.decided}
+          stateOf={project.stateOf}
           answers={omnibox.answers}
           robots={omnibox.hud?.robots.filter(({ status }) => status === 'working')}
         />
