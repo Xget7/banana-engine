@@ -1304,6 +1304,14 @@ canvas.pointing {
 #planner .idea-actions .idea-close {
   margin-left: 4px;
 }
+#planner .idea-actions .step {
+  padding: 8px;
+  font: var(--type-status);
+  color: var(--dim);
+}
+#planner .idea-card:has(.step):has(.idea-heading[hidden]) .idea-choices {
+  grid-area: 1 / 1;
+}
 #planner .idea-copy {
   display: contents;
 }

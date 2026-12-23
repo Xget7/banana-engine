@@ -25,6 +25,11 @@ const model = `<roblox version="4"><Item class="Model" referent="gate">
   ${part('Leg', 5, 'leg', 1.5, 3)}${part('Top', 5, 'top', 4.5, 3)}
 </Item>${part('B1a2b3c_Post', 9, 'post')}</roblox>`;
 
+const questions = [
+  'What do players mainly do during the battle?\n* Capture and hold trench points\n* Defend the city against waves\n* Push a front line forward',
+  'What should a new player do in their first minute?\n* Pick a side, then fight\n* Follow a sergeant through a trench\n* Grab a rifle and shoot targets',
+  'What must the first version include, leaving everything else for later?\n* One small map, one weapon\n* Two teams, few weapons\n* Computer soldiers only',
+].join('\n\n');
 const host = `
   const nativeFetch=window.fetch;
   window.EventSource=class {
@@ -72,6 +77,10 @@ const host = `
     },
     'Make it harder':request=>{
       host.pending={id:request.id,question:'What should be harder?',options:['Faster lava','Fewer lives']};
+      return {kind:'clarify',...host.pending};
+    },
+    'Plan a trench war':request=>{
+      host.pending={id:request.id,options:[],question:${JSON.stringify(questions)}};
       return {kind:'clarify',...host.pending};
     },
     'Faster lava':request=>{ host.pending=undefined; return preview(request,['gameplay']); },
@@ -132,6 +141,10 @@ const host = `
     if(host.pending?.candidates&&host.pending.id===request.id){
       host.pending=undefined;
       return Response.json(preview(request,['models']));
+    }
+    if(request.message.endsWith('Computer soldiers only')){
+      host.pending=undefined;
+      return Response.json(preview({...request,message:'Computer soldiers only'},['map']));
     }
     return Response.json(await answers[request.message](request));
   };
@@ -417,8 +430,11 @@ try {
 
   await say('Make it harder');
   await until("els('.idea-choices button').length===2", 'question');
-  assert.equal(await heading(), 'What should be harder?');
-  assert.deepEqual(await read('rows()'), [], 'the open question is on the card only');
+  assert.equal(await heading(), '');
+  assert.deepEqual(await read('rows()'), ['What should be harder?'], 'the robot asks in the chat');
+  await click('.lift');
+  assert.equal(await heading(), 'What should be harder?', 'a folded chat keeps the question');
+  await click('.lift');
   assert.equal(await read("el('form').dataset.interview"), 'question');
   await tab.keep('omnibox-question');
   await press('Faster lava');
@@ -1043,6 +1059,57 @@ try {
   const quiet = await read('lives');
   await wait(4500);
   assert.equal(await read('lives'), quiet, 'nothing polls while the robots rest');
+
+  const [act, start, scope] = questions.split('\n\n').map((text) => text.split('\n')[0]);
+  const step = () =>
+    read(
+      "[rows(),els('.idea-choices .answer').map(({innerText})=>innerText),el('.step')?.innerText]",
+    );
+  await say('Plan a trench war');
+  await until("el('.step')?.innerText==='1/3'", 'the first of three questions');
+  await until('rows().length===1', 'asked in the chat');
+  const sent = "requests.filter(({action})=>action==='omnibox').length";
+  const paid = await read(sent);
+  assert.deepEqual(await step(), [
+    [act],
+    [
+      'Capture and hold trench points',
+      'Defend the city against waves',
+      'Push a front line forward',
+    ],
+    '1/3',
+  ]);
+  await press('Defend the city against waves');
+  await until("el('.step')?.innerText==='2/3'", 'the next question');
+  assert.deepEqual((await step())[0], [act, 'Defend the city against waves', start]);
+  await wait(400);
+  await tab.keep('omnibox-steps');
+  await click('.idea-actions [aria-label=Back]');
+  await until("el('.step')?.innerText==='1/3'", 'back to change an answer');
+  assert.equal(await read("el('.prompt textarea').value"), 'Defend the city against waves');
+  await say('Hold a bridge');
+  await until("el('.step')?.innerText==='2/3'", 'a typed answer moves on too');
+  await press('Pick a side, then fight');
+  await until("el('.step')?.innerText==='3/3'", 'the last question');
+  assert.equal(await read(sent), paid, 'nothing is sent before the last answer');
+  await press('Computer soldiers only');
+  await until(
+    "rows()[0]==='Ready to review Computer soldiers only'",
+    'one request for all answers',
+  );
+  assert.equal(await read(sent), paid + 1);
+  assert.equal(
+    (await last()).message,
+    [
+      [act, 'Hold a bridge'],
+      [start, 'Pick a side, then fight'],
+      [scope, 'Computer soldiers only'],
+    ]
+      .map((pair) => pair.join('\n'))
+      .join('\n\n'),
+  );
+  await decide('Reject');
+  await until("rows()[0]==='Removed Computer soldiers only'", 'discarded');
 
   await say('Make it harder');
   await until("els('.idea-choices button').length===2", 'question');

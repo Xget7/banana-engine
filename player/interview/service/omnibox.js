@@ -8,6 +8,19 @@ function clarification(item) {
   return text(item.question) && list(item.options, text);
 }
 
+const example = (line) => line.startsWith('* ');
+export const questions = (value) =>
+  value
+    .split(/\n{2,}/)
+    .map((block) => {
+      const lines = block.split('\n').filter((line) => line.trim());
+      return {
+        text: lines.filter((line) => !example(line)).join('\n'),
+        options: lines.filter(example).map((line) => line.slice(2).trim()),
+      };
+    })
+    .filter(({ text }) => text);
+
 const photo = ({ url, width, height }) => /^\/(?![/\\])/.test(url) && width > 0 && height > 0;
 const numbers = (value, count) =>
   value === undefined || (value?.length === count && value.every(Number.isFinite));

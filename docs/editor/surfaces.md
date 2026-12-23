@@ -46,6 +46,10 @@ Use its shared surface in [planner.css](../../player/planner.css) for the compos
 Use the graphite background at 90% opacity, a 20 px radius and a 6 px translucent ring around the chat.
 Keep the send button muted while the input is empty.
 Use one composer for the opening idea, questions, errors and follow-ups.
+Ask one question at a time as a robot message in the chat, with its example answers as buttons in the composer.
+Bring the next question when the creator picks or types an answer, show the step such as 2/3, and let **Back** change the previous answer.
+Send one request with every answer after the last question.
+Show the open question in the composer while the chat is folded.
 The field and toolbar sit directly on the prompt card without a second border or fill.
 Keep a 40 px field, a 30 px send button and the toolbar in place as the interview changes state.
 Hide the toolbar only when question details need the room on a short screen.

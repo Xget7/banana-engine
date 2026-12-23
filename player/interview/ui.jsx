@@ -1,5 +1,6 @@
 import {
   createRef,
+  Fragment,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -19,6 +20,7 @@ import {
   markObjects,
   moving,
   prompt,
+  questions,
   targetName,
 } from './runtime/omnibox.js';
 import { revise, sections } from './runtime/sections.js';
@@ -1672,6 +1674,29 @@ function Standing({ world, project, composer }) {
   return [...signs, ...cards];
 }
 
+function Reply({ turn, answers, player, now }) {
+  const { reply, description } = turn.response;
+  const steps = turn.question ? questions(reply) : [{ text: reply }];
+  const given = answers[turn.question] ?? [];
+  const asked = turn.whole ? steps : steps.slice(0, given.length + 1);
+  return asked.map(({ text }, index) => (
+    <Fragment key={index + text}>
+      <article className="reply-message" aria-label="Game Interviewer">
+        <span className="chat-author">
+          <Robot />
+        </span>
+        <div>
+          <p dir="auto">{text}</p>
+          {description && <p dir="auto">{description}</p>}
+        </div>
+      </article>
+      {index < steps.length - 1 && given[index] && (
+        <CreatorMessage turn={given[index]} player={player} now={now} />
+      )}
+    </Fragment>
+  ));
+}
+
 function Conversation({
   turns,
   current,
@@ -1680,7 +1705,7 @@ function Conversation({
   expanded,
   flip,
   decided,
-  question,
+  answers,
   robots,
 }) {
   const messages = useRef(null);
@@ -1790,21 +1815,9 @@ function Conversation({
                       {turn.note}
                     </Outcome>
                   )}
-                  {turn.response?.reply &&
-                    turn.response !== current &&
-                    !(question && turn.question === question) && (
-                      <article className="reply-message" aria-label="Game Interviewer">
-                        <span className="chat-author">
-                          <Robot />
-                        </span>
-                        <div>
-                          <p dir="auto">{turn.response.reply}</p>
-                          {turn.response.description && (
-                            <p dir="auto">{turn.response.description}</p>
-                          )}
-                        </div>
-                      </article>
-                    )}
+                  {turn.response?.reply && turn.response !== current && (
+                    <Reply turn={turn} answers={answers} player={player} now={now} />
+                  )}
                 </div>
               ))}
               {outgoing && (
@@ -1972,6 +1985,7 @@ function Design({ card, close, change, undo, chat }) {
 }
 
 const pollMs = 2000;
+const stops = /^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i;
 function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   const [chip, setChip] = useState(null);
   const [picked, showPicked] = useState([]);
@@ -1981,6 +1995,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     showPicked(objects);
   }
   const [asking, setAsking] = useState(0);
+  const [answers, setAnswers] = useState({});
   const [queued, setQueued] = useState([]);
   const latestTurn = useRef(null);
   const { work } = project;
@@ -2033,11 +2048,12 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     }
     await project.refresh();
     setAsking((count) => count - 1);
-    report(turn, 'Try again', result);
+    report(turn, 'Try again', result, true);
   }
 
-  function report(turn, title, { build, failure, note, question, queued, reply }) {
+  function report(turn, title, { build, failure, note, question, queued, reply }, whole) {
     patch(turn, {
+      whole,
       pending: false,
       question,
       queued,
@@ -2053,6 +2069,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   async function send({
     id = crypto.randomUUID(),
     message,
+    shown = message,
     targets = [],
     using = null,
     images,
@@ -2066,7 +2083,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     latestTurn.current = turn;
     log({
       id: turn,
-      message,
+      message: shown,
       sentAt: Date.now(),
       target: at === message ? undefined : at,
       images,
@@ -2093,7 +2110,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       if (result.kind === 'point') aimAtObjects(true);
     } catch (error) {
       if (error.message === 'signed out') {
-        restore(message, true);
+        restore(shown, true);
         return;
       }
       const gone = targets.length > 0 && error.message === 'Out of date';
@@ -2104,15 +2121,15 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     setAsking((count) => count - 1);
     if (latestTurn.current === turn) project.greet(false);
     const { failure, gone, brief } = result;
-    report(turn, message, result);
+    report(turn, shown, result, !!waiting);
     if (brief) showBrief(brief);
     if (latestTurn.current !== turn) return;
     if (result.queued) setQueued(result.queued);
     if (waiting && result.kind === 'clarify' && !held.current.length)
       setPicked([{ ...targets[0], said: correction }]);
-    if (!failure) return;
+    if (!failure) return true;
     setIssue(failure);
-    if (typed && restore(message, false, images)) {
+    if (typed && restore(shown, false, images)) {
       // Without its screen, a revision is an ordinary request again.
       setChip(gone && using === 'game-ui' ? null : using);
       if (!gone) setPicked(targets);
@@ -2121,16 +2138,40 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
 
   const free = !chip && !picked.length;
   const pending = free ? hud?.omnibox.pendingClarification : undefined;
-  const question = pending && {
-    ...pending,
-    candidates: pending.candidates?.map(({ path }) => ({
-      path,
-      label: targetName(path),
-    })),
-  };
+  const steps = pending?.question ? questions(pending.question) : [];
+  const given = answers[pending?.id] ?? [];
+  const step = steps[given.length];
+  const question = pending &&
+    (pending.candidates || step) && {
+      ...pending,
+      ...(step && {
+        question: step.text,
+        options: pending.options.length ? pending.options : step.options,
+        at: given.length + 1,
+        steps: steps.length,
+      }),
+      candidates: pending.candidates?.map(({ path }) => ({
+        path,
+        label: targetName(path),
+      })),
+    };
   function answer(path) {
     const label = targetName(path);
     return send({ id: question.id, message: label, targets: [{ path, label }] });
+  }
+  async function respond(message, images) {
+    if (!question?.steps || question.steps === 1 || stops.test(message))
+      return send({ message, targets: picked, using: chip, images, typed: true });
+    const all = [...given, { message, sentAt: Date.now() }];
+    const keep = (list) => setAnswers((previous) => ({ ...previous, [question.id]: list }));
+    keep(all);
+    if (step !== steps.at(-1)) return;
+    const said = steps.map(({ text }, index) => text + '\n' + all[index].message).join('\n\n');
+    if (!(await send({ message: said, shown: message, images, typed: true }))) keep(given);
+  }
+  function back() {
+    setAnswers((previous) => ({ ...previous, [question.id]: given.slice(0, -1) }));
+    return given.at(-1).message;
   }
   const most = hud?.omnibox.targets ?? 0;
   function pick(path, mark, several) {
@@ -2180,9 +2221,9 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     gather: most < 2 || question?.candidates ? undefined : gather,
     stop,
     retry,
-    submit: (message, images) =>
-      send({ message, targets: picked, using: chip, images, typed: true }),
-    choose: (message) => send({ message }),
+    answers,
+    submit: respond,
+    back,
   };
 }
 
@@ -2301,7 +2342,13 @@ function Composer({
   const adding = popup === 'menu' || popup === 'ideas';
   const canSuggest = (omni || !card) && !screen && !hasInput;
   const ideas = omni && (card || project.work.units.length) ? additions : starters;
-  const feedback = (question && (question.question ?? 'Which one?')) || queued?.[0]?.goal;
+  const told =
+    question &&
+    popup === 'history' &&
+    turns.some((turn) => turn.question === question.id && turn.response?.reply);
+  const feedback = question ? !told && (question.question ?? 'Which one?') : queued?.[0]?.goal;
+  const stepped = question?.steps > 1;
+  const choices = stepped || (question && (question.candidates ?? question.options).length > 0);
   const title = omni
     ? feedback || ''
     : busy
@@ -2635,11 +2682,11 @@ function Composer({
       answer.current.value = '';
       syncSend();
       setPopup('history');
-      if (!attached.length) return omnibox.submit(message);
+      if (!attached.length || question?.at < question?.steps) return omnibox.submit(message);
       setImages([]);
       return omnibox.submit(message, attached);
     }
-    if (/^(?:stop|cancel|par[aá]|detente|cancelar)[.!]?$/i.test(message)) return leave();
+    if (stops.test(message)) return leave();
     if (/^(?:skip|pasar|saltar)[.!]?$/i.test(message)) return skip();
     const previous = card && {
       brief: card.brief,
@@ -2759,7 +2806,7 @@ function Composer({
           expanded={popup === 'history'}
           flip={flip}
           decided={project.decided}
-          question={question?.id}
+          answers={omnibox.answers}
           robots={omnibox.hud?.robots.filter(({ status }) => status === 'working')}
         />
         <output aria-live="polite" />
@@ -2769,7 +2816,9 @@ function Composer({
           hidden={
             !active ||
             !!showingActivity ||
-            (omni ? !feedback && !issue : (!card || settled || screen) && !busy && !issue)
+            (omni
+              ? !feedback && !choices && !issue
+              : (!card || settled || screen) && !busy && !issue)
           }
         >
           <div ref={panel} className="idea-copy" aria-live="polite">
@@ -2834,7 +2883,7 @@ function Composer({
                     type="button"
                     key={option}
                     className="answer"
-                    onClick={() => reply(() => omnibox.choose(option))}
+                    onClick={() => reply(() => omnibox.submit(option))}
                   >
                     {option}
                   </button>
@@ -2845,6 +2894,25 @@ function Composer({
           <div className="idea-actions">
             {!omni && !settled && !busy && !screen && history.current.length > 0 && (
               <Action className="idea-undo" name="undo" label="Undo" onClick={undo} />
+            )}
+            {stepped && (
+              <>
+                {question.at > 1 && (
+                  <Action
+                    name="undo"
+                    label="Back"
+                    onClick={() => {
+                      const said = omnibox.back();
+                      if (!answer.current.value.trim()) answer.current.value = said;
+                      syncSend();
+                      focusAnswer();
+                    }}
+                  />
+                )}
+                <span className="step">
+                  {question.at}/{question.steps}
+                </span>
+              </>
             )}
             {omni && !question && (
               <Action name="close" className="idea-close" label="Close" onClick={clearTarget} />

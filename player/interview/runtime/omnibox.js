@@ -1,7 +1,7 @@
-import { describe, targetName } from '../service/omnibox.js';
+import { describe, questions, targetName } from '../service/omnibox.js';
 import { command } from '../service/turn.js';
 
-export { targetName };
+export { questions, targetName };
 export const moving = ({ status }) => status === 'working' || status === 'waiting';
 
 export async function correct({ id, job, message }) {
