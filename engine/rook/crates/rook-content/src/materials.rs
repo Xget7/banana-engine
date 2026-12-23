@@ -171,16 +171,14 @@ impl TexturePack {
     }
 }
 
-const AS_STUDIO: [(u64, [f32; 4]); 2] = [
-    (9_439_044_431, [0.865, 0.865, 0.865, 0.92]),
-    (7_547_184_629, [0.90, 0.83, 0.80, 1.0]),
-];
-
-pub(crate) fn correction(pack_id: u64) -> u8 {
-    AS_STUDIO
-        .iter()
-        .position(|&(id, _)| id == pack_id)
-        .map_or(0, |at| at as u8 + 1)
+fn gamma2(srgb: usize) -> u8 {
+    let v = srgb as f32 / 255.0;
+    let linear = if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    };
+    (linear.sqrt() * 255.0).round() as u8
 }
 
 /// A material map from its image files, block-compressed at its full size
@@ -197,16 +195,13 @@ pub fn build(
     main: &[u8],
     metalness: Option<&[u8]>,
     tint_mask: bool,
-    correction: u8,
 ) -> Result<Image, ImageError> {
     let (mut rgba, format) = packed(map, main, metalness)?;
-    let shares = usize::from(correction)
-        .checked_sub(1)
-        .and_then(|at| AS_STUDIO.get(at));
-    if let (MaterialMap::Color, Some(&(_, shares))) = (map, shares) {
+    if map == MaterialMap::Color {
+        let kept: [u8; 256] = std::array::from_fn(gamma2);
         for p in rgba.pixels_mut() {
-            for (value, share) in p.0.iter_mut().zip(shares) {
-                *value = (f32::from(*value) * share).round() as u8;
+            for value in &mut p.0[..3] {
+                *value = kept[usize::from(*value)];
             }
         }
     }
@@ -344,8 +339,23 @@ mod tests {
         let (r, _) = packed(MaterialMap::RoughnessMetalness, &png(90), None).unwrap();
         assert_eq!(r.get_pixel(0, 0).0, [0, 90, 0, 255]);
         // Built, it's BC7.
-        let built = build(MaterialMap::RoughnessMetalness, &png(90), None, false, 0).unwrap();
+        let built = build(MaterialMap::RoughnessMetalness, &png(90), None, false).unwrap();
         assert_eq!(built.encoding, Encoding::Bc7);
+    }
+
+    #[test]
+    fn color_maps_are_kept_in_gamma_2() {
+        assert_eq!([0, 64, 128, 207, 255].map(gamma2), [0, 58, 118, 201, 255]);
+        let img = ::image::RgbaImage::from_pixel(4, 4, ::image::Rgba([128, 128, 128, 90]));
+        let mut png = Vec::new();
+        img.write_to(
+            &mut std::io::Cursor::new(&mut png),
+            ::image::ImageFormat::Png,
+        )
+        .unwrap();
+        let built = build(MaterialMap::Color, &png, None, true).unwrap();
+        let kept = built.decompressed(4).mips[0][..4].to_vec();
+        assert!(kept[0].abs_diff(118) <= 4 && kept[3].abs_diff(90) <= 4);
     }
 
     #[test]
@@ -357,34 +367,11 @@ mod tests {
             ::image::ImageFormat::Png,
         )
         .unwrap();
-        let masked = build(MaterialMap::Color, &png, None, true, 0).unwrap();
+        let masked = build(MaterialMap::Color, &png, None, true).unwrap();
         assert!(masked.translucent);
         assert_eq!(masked.encoding, Encoding::Bc3);
-        let opaque = build(MaterialMap::Color, &png, None, false, 0).unwrap();
+        let opaque = build(MaterialMap::Color, &png, None, false).unwrap();
         assert!(!opaque.translucent);
         assert_eq!(opaque.encoding, Encoding::Bc1);
-    }
-
-    #[test]
-    fn corrected_color_maps_are_kept_as_studio_draws_them() {
-        let img = ::image::RgbaImage::from_pixel(4, 4, ::image::Rgba([200, 100, 40, 200]));
-        let mut png = Vec::new();
-        img.write_to(
-            &mut std::io::Cursor::new(&mut png),
-            ::image::ImageFormat::Png,
-        )
-        .unwrap();
-        let level = |correction| {
-            let built = build(MaterialMap::Color, &png, None, true, correction).unwrap();
-            built.decompressed(4).mips[0][..4].to_vec()
-        };
-        let plain = level(correction(1));
-        for (pack, shares) in AS_STUDIO {
-            let kept = level(correction(pack));
-            for channel in [0, 1, 3] {
-                let expected = f32::from(plain[channel]) * shares[channel];
-                assert!((f32::from(kept[channel]) - expected).abs() <= 8.0);
-            }
-        }
     }
 }

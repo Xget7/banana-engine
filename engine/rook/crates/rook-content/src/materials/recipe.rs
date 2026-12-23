@@ -2,16 +2,9 @@
 //! decoder so that packing, tint, compression and mips have a single owner.
 use super::*;
 
-pub(crate) fn recipe(
-    map: MaterialMap,
-    tint: bool,
-    correction: u8,
-    main: &[u8],
-    metal: Option<&[u8]>,
-) -> Vec<u8> {
+pub(crate) fn recipe(map: MaterialMap, tint: bool, main: &[u8], metal: Option<&[u8]>) -> Vec<u8> {
     let mut out = Vec::with_capacity(7 + main.len() + metal.map_or(0, <[u8]>::len));
-    let flags = u8::from(tint) | correction << 1;
-    out.extend_from_slice(&[map as u8, flags, u8::from(metal.is_some())]);
+    out.extend_from_slice(&[map as u8, u8::from(tint), u8::from(metal.is_some())]);
     out.extend_from_slice(&(main.len() as u32).to_le_bytes());
     out.extend_from_slice(main);
     if let Some(bytes) = metal {
@@ -31,16 +24,10 @@ pub fn build_recipe(bytes: &[u8]) -> Result<Image, ImageError> {
             .map_err(|_| ImageError::NotAnImage)?,
     ) as usize;
     let (main, extra) = images.split_at_checked(len).ok_or(ImageError::NotAnImage)?;
-    if header[1] > 5 || header[2] > 1 || (header[2] == 0 && !extra.is_empty()) {
+    if header[1] > 1 || header[2] > 1 || (header[2] == 0 && !extra.is_empty()) {
         return Err(ImageError::NotAnImage);
     }
-    build(
-        map,
-        main,
-        (header[2] == 1).then_some(extra),
-        header[1] & 1 != 0,
-        header[1] >> 1,
-    )
+    build(map, main, (header[2] == 1).then_some(extra), header[1] == 1)
 }
 
 #[cfg(test)]
@@ -55,10 +42,10 @@ mod tests {
         let png = image.into_inner();
         for map in MaterialMap::ALL {
             let metal = (map == MaterialMap::RoughnessMetalness).then_some(png.as_slice());
-            for (tint, correction) in [(true, 0), (false, 0), (true, 1), (true, 2)] {
-                let input = recipe(map, tint, correction, &png, metal);
+            for tint in [true, false] {
+                let input = recipe(map, tint, &png, metal);
                 let worker = build_recipe(&input).unwrap();
-                let local = build(map, &png, metal, tint, correction).unwrap();
+                let local = build(map, &png, metal, tint).unwrap();
                 assert_eq!(worker, local);
                 assert!(build_recipe(&input[..8]).is_err());
             }
