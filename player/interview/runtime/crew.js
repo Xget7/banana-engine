@@ -27,16 +27,6 @@ export function stepLabel(robot) {
   return `${action} ${made} ${made === 1 ? unit.slice(0, -1) : unit}`;
 }
 
-export function workName({ writes, goal }) {
-  const last = writes?.[0]?.split('/').at(-1);
-  if (!last) return goal?.split('\n')[0];
-  const words = last
-    .replace(/[_-]+/g, ' ')
-    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
-    .toLowerCase();
-  return words[0].toUpperCase() + words.slice(1);
-}
-
 function stepOf(job, task) {
   if (job.state === 'cancelled' || task.state === 'cancelled') return;
   if (job.state === 'accepted') return 'done';
@@ -66,7 +56,7 @@ export function crew(jobs = [], activity, robots = [], sent = false, reviews = [
           role: task.role,
           step,
           attempt: Math.max(1, task.attempt),
-          work: job.tasks.length > 1 ? workName(task) : undefined,
+          work: job.tasks.length > 1 ? (task.name ?? task.goal?.split('\n')[0]) : undefined,
           job: job.id,
           rank,
           ended,

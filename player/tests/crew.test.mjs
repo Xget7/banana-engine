@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { crew, crewOrders, stepLabel, workName } from '../interview/runtime/crew.js';
+import { crew, crewOrders, stepLabel } from '../interview/runtime/crew.js';
 
 const job = (id, state, ...tasks) => ({
   id,
@@ -155,11 +155,13 @@ test('a robot says only what the host reports', () => {
 });
 
 test('planned work has a short name and a direct request has none', () => {
-  assert.equal(
-    workName({ writes: ['Workspace/Arena/BotBackWall'], goal: 'Long' }),
-    'Bot back wall',
+  const plan = job('a', 'running', ['models', 'running'], ['map', 'running']);
+  Object.assign(plan.tasks[0], { name: 'Bot back wall', goal: 'Long' });
+  plan.tasks[1].goal = 'First line\nmore';
+  assert.deepEqual(
+    crew([plan]).map(({ work }) => work),
+    ['Bot back wall', 'First line'],
   );
-  assert.equal(workName({ goal: 'First line\nmore' }), 'First line');
   const only = job('a', 'running', ['models', 'running']);
   only.tasks[0].goal = 'make me an arena';
   assert.equal(crew([only])[0].work, undefined);

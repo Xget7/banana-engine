@@ -775,7 +775,7 @@ try {
   await read(`{
     const crew=[['models','running',1],['animation','running',2],['sfx','waiting',1],['vfx','verified',1],['map','running',1]];
     host.jobs=crew.map(([role,state,attempt],i)=>({id:'team-'+i,state:state==='verified'?'review':'running',
-      tasks:[{id:'task',role,goal:'Build part '+i+' of a long request'.repeat(15),writes:['Workspace/BotBackWall'],state,attempt},
+      tasks:[{id:'task',role,goal:'Build part '+i+' of a long request'.repeat(15),name:'Bot back wall',state,attempt},
         ...(i?[]:[{id:'next',role,goal:'Later',state:'verified',attempt:1}])]}));
     stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
   }`);
