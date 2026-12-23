@@ -408,3 +408,92 @@ fn messages_out_of_order_and_after_leaving_are_harmless() {
     host.deliver(9, fire(event, vec![NetValue::Number(1.0)]));
     assert!(lines(host.server()).is_empty());
 }
+
+const SEATS: &str = r#"
+    local function seat(name, x)
+        local s = Instance.new("Seat")
+        s.Name, s.Anchored, s.Position = name, true, Vector3.new(x, 50, 60)
+        s.Parent = workspace
+        return s
+    end
+    local plain = Instance.new("Part")
+    plain.Name, plain.Anchored, plain.Position = "Plain", true, Vector3.new(0, 50, 60)
+    plain.Parent = workspace
+    seat("Free", 20)
+    seat("Other", 40)
+    seat("Off", 60).Disabled = true
+    local taken = seat("Taken", 80)
+    local players = game:GetService("Players")
+    task.spawn(function()
+        local b = players:WaitForChild("B")
+        local c = b.Character or b.CharacterAdded:Wait()
+        taken:Sit(c:WaitForChild("Humanoid"))
+    end)
+"#;
+
+fn welds(host: &ServerHost) -> Vec<String> {
+    host.server()
+        .run_extra_script(
+            r#"local out = {}
+            for _, seat in workspace:GetChildren() do
+                local weld = seat:FindFirstChild("SeatWeld")
+                if weld then table.insert(out, seat.Name .. " " .. weld.Part1.Parent.Name) end
+            end
+            table.sort(out)
+            print(table.concat(out, ", "))"#,
+        )
+        .unwrap();
+    lines(host.server())
+}
+
+fn sit(seat: InstanceId) -> ToServer {
+    ToServer::Sit { seat }
+}
+
+#[test]
+fn a_client_cant_sit_on_what_is_no_free_seat() {
+    let mut host = host_with(SEATS, &Options::default());
+    assert_eq!(welds(&host), ["Taken B"]);
+    for name in ["Plain", "Off", "Taken"] {
+        let seat = find(&host, "Workspace", name);
+        let (changed, said) = changes(&mut host, sit(seat));
+        assert!(
+            changed == 0 && said.is_empty(),
+            "{name}: {changed} {said:?}"
+        );
+    }
+    assert_eq!(welds(&host), ["Taken B"]);
+    let free = find(&host, "Workspace", "Free");
+    host.deliver(0, sit(free));
+    assert_eq!(welds(&host), ["Free A, Taken B"]);
+}
+
+#[test]
+fn a_player_without_a_character_sits_nowhere() {
+    let mut host = host_with(SEATS, &Options::default());
+    host.server()
+        .run_extra_script("game:GetService('Players').A.Character = nil")
+        .unwrap();
+    step(&mut host);
+    lines(host.server());
+    let free = find(&host, "Workspace", "Free");
+    let (changed, said) = changes(&mut host, sit(free));
+    assert!(changed == 0 && said.is_empty(), "{changed} {said:?}");
+    assert_eq!(welds(&host), ["Taken B"]);
+}
+
+#[test]
+fn a_flood_of_sits_seats_one_character_once() {
+    let mut host = host_with(SEATS, &Options::default());
+    let [free, other] = ["Free", "Other"].map(|name| find(&host, "Workspace", name));
+    for _ in 0..2000 {
+        host.deliver(0, sit(free));
+        host.deliver(0, sit(other));
+    }
+    assert!(lines(host.server()).is_empty());
+    for _ in 0..120 {
+        step(&mut host);
+    }
+    assert_eq!(welds(&host), ["Free A, Taken B"]);
+    assert!(host.is_connected(0) && host.is_connected(1));
+}

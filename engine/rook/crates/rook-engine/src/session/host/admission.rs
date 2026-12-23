@@ -43,7 +43,11 @@ pub(super) fn admit(
             is(activation.tool, "Tool")
         }
         ToServer::MoveTool { tool, parent, .. } => is(*tool, "Tool") && sees(*parent),
-        ToServer::LeaveSeat { seat } | ToServer::Sit { seat } => sees(*seat),
+        ToServer::LeaveSeat { seat } => sees(*seat),
+        ToServer::Sit { seat } => {
+            kind = Some(Kind::Action);
+            sees(*seat)
+        }
         ToServer::Drive { seat, controls } => sees(*seat) && controls.iter().all(|v| near(*v)),
         ToServer::Pose {
             part,
