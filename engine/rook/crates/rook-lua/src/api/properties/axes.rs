@@ -38,6 +38,17 @@ pub(super) fn pairs(dom: &Dom, id: InstanceId, name: &str) -> bool {
     pair(dom, id, name).is_some()
 }
 
+pub(super) fn seen_secondary(dom: &Dom, id: InstanceId) -> Option<Value> {
+    if !dom.is_a(id, "AlignOrientation") {
+        return None;
+    }
+    let primary = unit(dom.vector3_property(id, "PrimaryAxis")?)?;
+    let stored = dom.vector3_property(id, "SecondaryAxis")?;
+    let seen =
+        unit(primary.cross(stored).cross(primary)).or_else(|| unit(Vec3::Z.cross(primary)))?;
+    Some(Value::Vector3(Vector3(seen)))
+}
+
 pub(super) fn set(w: &mut World, id: InstanceId, name: &str, to: Vec3) -> Result<(), DomError> {
     let Some(pair) = pair(&w.dom, id, name) else {
         return Ok(());
@@ -58,7 +69,11 @@ pub(super) fn set(w: &mut World, id: InstanceId, name: &str, to: Vec3) -> Result
         return Ok(());
     };
     set_named(w, id, name, Value::Vector3(Vector3(to)))?;
-    match secondary.and_then(|secondary| project(secondary, to)) {
+    let turned = secondary.and_then(|secondary| {
+        project(secondary, to)
+            .or_else(|| unit(primary?.cross(secondary)).and_then(|across| unit(across.cross(to))))
+    });
+    match turned {
         Some(turned) if pair.follows => {
             set_named(w, id, pair.secondary, Value::Vector3(Vector3(turned)))
         }

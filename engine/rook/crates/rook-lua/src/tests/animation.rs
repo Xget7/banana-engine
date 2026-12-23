@@ -396,7 +396,7 @@ fn a_track_has_no_length_on_the_server_until_it_has_been_stepped() {
     rt.world_mut().is_client = true;
     rt.run_source("Workspace.ClientScript", &source, None)
         .unwrap();
-    assert_eq!(finish(&rt, 5), ["1", "1"]);
+    assert_eq!(finish(&rt, 5), ["0", "1"]);
 }
 
 #[test]
@@ -1665,4 +1665,40 @@ fn get_playing_animation_tracks_core_script_enumerates_tracks_for_core_identity(
             "destroyed 0",
         ]
     );
+}
+
+#[test]
+fn a_clip_registered_this_frame_has_no_length_until_the_next_unless_played() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source(
+        "Workspace.Test",
+        r#"
+        local model = Instance.new("Model")
+        local animator = Instance.new("Animator", Instance.new("Humanoid", model))
+        model.Parent = workspace
+        local function animation(length)
+            local sequence = Instance.new("KeyframeSequence")
+            for _, time in { 0, length } do
+                local key = Instance.new("Keyframe", sequence)
+                key.Time = time
+                Instance.new("Pose", key).Name = "UpperTorso"
+            end
+            local object = Instance.new("Animation")
+            object.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(sequence)
+            return object
+        end
+        local first = animation(1)
+        local idle = animator:LoadAnimation(first)
+        print(idle.Length)
+        task.wait()
+        print(idle.Length, animator:LoadAnimation(first).Length)
+        local played = animator:LoadAnimation(animation(1.5))
+        played:Play(0)
+        print(played.Length)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 5), ["0", "1 1", "1.5"]);
 }

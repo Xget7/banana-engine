@@ -146,8 +146,7 @@ Automated coverage: `rook-physics` tests `powered`, `aligners` and `places`.
 ## Last applied force (`GetLastForce`, `lastForce`)
 
 `BodyPosition` and `BodyVelocity` read `(0, 0, 0)` from both `GetLastForce()` and its deprecated alias `lastForce()`, whatever force the mover applies and once it has settled (Observed: Studio play sessions, server and client).
-A Studio part held by a `BodyPosition` with P 10000 and D 1250 rests within 0.005 studs of `Position`, while Rook lets it sag by about 0.01 studs.
-The harness probe `out/relay-coverage/studio-queue-5/avatar`, `body_position_sag`, asks whether Studio holds gravity off or put the resting part to sleep.
+A `BodyPosition` holds gravity off on the axes it may push along, so a part rests on `Position` whatever its P and mass (Observed: Studio play sessions, P 100 to 10000).
 
 Creator Hub documents this only for `BodyVelocity:GetLastForce()`, as not implemented.
 

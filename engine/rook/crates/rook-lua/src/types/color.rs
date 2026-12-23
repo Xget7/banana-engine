@@ -9,7 +9,7 @@ use rbx_types::BrickColor;
 use rook_types::Color3;
 
 use crate::runtime::ctx::args::{Num, borrow_clone, cast_error, number_of};
-use crate::types::fmt_f32;
+use crate::types::fmt_g;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct LColor3(pub Color3);
@@ -53,9 +53,9 @@ impl UserData for LColor3 {
         m.add_meta_method(MetaMethod::ToString, |_, t, ()| {
             Ok(format!(
                 "{}, {}, {}",
-                fmt_f32(t.0.r),
-                fmt_f32(t.0.g),
-                fmt_f32(t.0.b)
+                fmt_g(f64::from(t.0.r), 6),
+                fmt_g(f64::from(t.0.g), 6),
+                fmt_g(f64::from(t.0.b), 6)
             ))
         });
     }

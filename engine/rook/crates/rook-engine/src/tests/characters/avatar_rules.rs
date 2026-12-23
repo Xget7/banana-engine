@@ -185,8 +185,8 @@ fn applied_rules_fetch_overrides_then_reach_two_clients() {
         lines(session.server()),
         [
             "applied NewHat,NewShirt nil true",
-            "covered true true true true",
-            "same true true nil",
+            "covered false false true true",
+            "same true false nil",
             "other Shirt,TestHat",
             "resumed nil",
         ]

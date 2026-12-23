@@ -270,13 +270,7 @@ impl UserData for LCFrame {
             Ok(t.0
                 .components()
                 .iter()
-                .map(|c| {
-                    if c.is_nan() {
-                        "NAN".to_owned()
-                    } else {
-                        fmt_f32(*c)
-                    }
-                })
+                .map(|&c| fmt_f32(c))
                 .collect::<Vec<_>>()
                 .join(", "))
         });

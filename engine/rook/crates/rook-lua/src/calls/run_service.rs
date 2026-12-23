@@ -21,6 +21,7 @@ impl Runtime {
 
     pub fn step_heartbeat(&self, dt: f64) {
         self.resume_tasks();
+        self.world_mut().written_game_time = None;
         let service = self.world().dom.find_service("RunService");
         if let Some(service) = service {
             self.fire_event(service, "Heartbeat", dt);

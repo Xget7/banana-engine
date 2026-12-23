@@ -372,3 +372,22 @@ fn ik_control_solves_two_joint_chain_toward_target() {
         ],
     );
 }
+
+#[test]
+fn a_look_at_whose_ends_are_one_part_turns_the_joint_holding_it() {
+    expect(
+        &format!(
+            r#"
+        {SOLVED_RIG}
+        ik.Type = Enum.IKControlType.LookAt
+        ik.ChainRoot = upper
+        ik.EndEffector = upper
+        target.CFrame = CFrame.new(0, 1, -1)
+        for _ = 1, 30 do task.wait() end
+        print(ik:GetChainCount(), cf({{ Position = shoulder.Transform.LookVector }}))
+        "#
+        ),
+        80,
+        &["0 0.000,0.707,-0.707"],
+    );
+}

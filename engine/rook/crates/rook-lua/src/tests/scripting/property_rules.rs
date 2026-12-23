@@ -196,3 +196,183 @@ fn wrap_world_origins_follow_the_part_and_rule_aliases_round() {
         ],
     );
 }
+
+#[test]
+fn a_colour_out_of_range_overflows_into_the_neighbouring_channel() {
+    expect(
+        r#"
+        local part = Instance.new("Part")
+        for _, colour in {
+            Color3.new(2, -1, 0.5),
+            Color3.new(2, 2, 2),
+            Color3.new(-1, -1, -1),
+            Color3.new(1.5, 0.5, 0.5),
+            Color3.new(-0.5, 0.5, 0.5),
+            Color3.new(1.001, 0.2, 0.3),
+            Color3.new(0 / 0, 0.5, 0.5),
+            Color3.new(math.huge, 0.5, 0.5),
+        } do
+            part.Color = colour
+            local c = part.Color
+            print(math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
+        end
+        "#,
+        0,
+        &[
+            "254 1 255",
+            "254 255 255",
+            "1 255 255",
+            "126 127 127",
+            "129 255 255",
+            "255 51 76",
+            "0 127 127",
+            "255 255 255",
+        ],
+    );
+}
+
+#[test]
+fn a_parallel_secondary_axis_turns_a_quarter_about_z() {
+    expect(
+        r#"
+        for _, class in { "AlignOrientation", "LinearVelocity" } do
+            local first = class == "AlignOrientation" and "PrimaryAxis" or "PrimaryTangentAxis"
+            local second = class == "AlignOrientation" and "SecondaryAxis" or "SecondaryTangentAxis"
+            local object = Instance.new(class)
+            local function row()
+                local v = object[second]
+                print(string.format("%.6f,%.6f,%.6f", v.X, v.Y, v.Z))
+            end
+            object[second] = Vector3.new(1, 1, 0)
+            object[first] = Vector3.new(0, 1, 0)
+            row()
+            object[first] = Vector3.new(1, 0, 0)
+            row()
+            object[second] = Vector3.new(1, 0, 0)
+            row()
+            object[first] = Vector3.new(0, 0, 1)
+            row()
+        end
+        "#,
+        0,
+        &[
+            "-1.000000,0.000000,0.000000",
+            "0.000000,1.000000,0.000000",
+            "0.000000,1.000000,0.000000",
+            "0.000000,1.000000,-0.000000",
+            "-1.000000,0.000000,0.000000",
+            "0.000000,1.000000,0.000000",
+            "0.000000,1.000000,0.000000",
+            "0.000000,1.000000,0.000000",
+        ],
+    );
+}
+
+#[test]
+fn a_new_current_camera_takes_the_previous_one_out() {
+    expect(
+        r#"
+        local before = workspace.CurrentCamera
+        if not before then
+            before = Instance.new("Camera")
+            before.Parent = workspace
+            workspace.CurrentCamera = before
+        end
+        local camera = Instance.new("Camera")
+        camera.Parent = workspace
+        local removed = 0
+        workspace.ChildRemoved:Connect(function(child)
+            if child == before then removed += 1 end
+        end)
+        workspace.CurrentCamera = camera
+        task.wait()
+        print(before.Parent == nil, workspace.CurrentCamera == camera, removed)
+        workspace.CurrentCamera = camera
+        print(camera.Parent == workspace)
+        "#,
+        5,
+        &["true true 1", "true"],
+    );
+}
+
+#[test]
+fn a_humanoid_entering_workspace_stops_its_limbs_colliding() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Test",
+        r#"
+        local names = { "HumanoidRootPart", "Head", "UpperTorso", "LowerTorso", "LeftUpperArm", "LeftFoot", "Extra" }
+        local model = Instance.new("Model")
+        local parts = {}
+        for i, name in names do
+            local part = Instance.new("Part", model)
+            part.Name = name
+            part.Size = Vector3.one
+            part.CFrame = CFrame.new(0, 1500 + i, 0)
+            parts[name] = part
+            if i > 1 then
+                local motor = Instance.new("Motor6D", part)
+                motor.Part0 = parts.HumanoidRootPart
+                motor.Part1 = part
+                motor.C0 = CFrame.new(0, i - 1, 0)
+            end
+        end
+        model.PrimaryPart = parts.HumanoidRootPart
+        local hat = Instance.new("Accessory", model)
+        local handle = Instance.new("Part", hat)
+        handle.Name = "Handle"
+        handle.Anchored = true
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RigType = Enum.HumanoidRigType.R15
+        humanoid.RequiresNeck = false
+        humanoid.BreakJointsOnDeath = false
+        humanoid.Parent = model
+        local function show()
+            local seen = {}
+            for i, name in names do
+                seen[i] = parts[name].CanCollide and "1" or "0"
+            end
+            print(table.concat(seen), humanoid:GetState().Name)
+        end
+        show()
+        print(handle.CanCollide)
+        model.Parent = workspace
+        show()
+        print(handle.CanCollide)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 10),
+        ["1111111 None", "true", "1111001 Running", "false",]
+    );
+}
+
+#[test]
+fn non_finite_components_print_as_studio_prints_them() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Test",
+        r#"
+        local nan, inf = 0 / 0, math.huge
+        print(CFrame.new(nan, -inf, 0).X, tostring(CFrame.new(-inf, 2, 0)))
+        print(Vector2.new(nan, inf))
+        print(Color3.new(nan, inf, 1.5e-7))
+        print(UDim2.new(nan, 0, inf, 0))
+        print(Ray.new(Vector3.new(nan, inf, 1.5e-7), Vector3.zero))
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        finish(&rt, 2),
+        [
+            "nan -INF, 2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1",
+            "NAN, INF",
+            "nan, inf, 1.5e-07",
+            "{NAN, 0}, {INF, 0}",
+            "{NAN, INF, 1.50000005e-07}, {0, 0, 0}",
+        ]
+    );
+}

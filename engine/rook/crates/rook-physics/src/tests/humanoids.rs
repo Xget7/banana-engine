@@ -43,6 +43,7 @@ fn climb_stairs(hz: u32) -> Vec<Vec3> {
         platform_stand: false,
         sit: false,
         dead: false,
+        anchored: false,
         disabled: 0,
         evaluate: true,
     };
@@ -101,6 +102,7 @@ fn standing(dom: &mut Dom, physics: &mut Physics) -> Drive {
         platform_stand: false,
         sit: false,
         dead: false,
+        anchored: false,
         disabled: 0,
         evaluate: true,
     };

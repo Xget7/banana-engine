@@ -63,6 +63,7 @@ pub(crate) struct Animations {
     /// The AnimationClip each registered id names, as a private copy
     /// taken when it was registered.
     pub(crate) registered_clips: FxHashMap<String, InstanceId>,
+    pub(crate) registered_at: FxHashMap<ClipKey, u64>,
     /// The joints each Animator posed at its last step, which go back to
     /// rest when no track poses them any more.
     pub(crate) posed: FxHashMap<InstanceId, animator::Posed>,

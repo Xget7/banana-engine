@@ -434,7 +434,7 @@ fn a_single_collider_silences_the_body_parts_and_a_reset_gives_each_its_own_flag
         &[
             "collider 000 000 000 000 000 000 111",
             "reset 111 011 111 111 011 011 111",
-            "parts 011 011 011 011 011 011 111",
+            "parts 000 011 011 011 011 011 111",
             "reset again 111 011 111 111 011 011 111",
         ],
     );

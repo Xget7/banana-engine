@@ -31,14 +31,13 @@ The native runner uses an isolated fixture without the full Glasswake map.
 ## Game time and falling parts
 
 `DistributedGameTime` counts the seconds the game has run (creator-docs).
-Writing it moves the clock, which goes on from the written value (Inference).
+A written value reads back until the next frame, and the clock is left as it was (measured, `studio-queue-5/properties`, `distributed_time_write`).
 
 `FallHeightEnabled` false keeps parts that fall below `FallenPartsDestroyHeight` (creator-docs).
 `FallenPartsDestroyHeight` is limited to between -50,000 and 50,000 studs (creator-docs).
 Creator-docs say scripts can read `FallenPartsDestroyHeight` but not set it, and the API dump puts writing either property behind `PluginOrOpenCloud`.
 The refusal's text is Inference.
 
-The queued harness probe `workspace-lighting/camera_terrain_time` reads the clock.
 The queued fall height probe writes both properties from a game script and will record the refusal instead of the fall.
 
 ## Outsider joints

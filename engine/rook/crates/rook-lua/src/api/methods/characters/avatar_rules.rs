@@ -413,8 +413,12 @@ fn cover(
             continue;
         }
         parts.push(part);
-        let detect = rules.detection == Detection::Parts;
+        let detect = part != root && rules.detection == Detection::Parts;
         flags(dom, part, [false, detect, detect])?;
+    }
+    let detect = rules.detection == Detection::Parts;
+    for handle in super::body::accessory_handles(dom, model) {
+        flags(dom, handle, [false, detect, detect])?;
     }
     Ok((parts, reach))
 }

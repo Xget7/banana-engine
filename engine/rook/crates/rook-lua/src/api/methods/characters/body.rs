@@ -23,6 +23,15 @@ pub(super) fn limb_name(dom: &Dom, part: InstanceId) -> &'static str {
     "Unknown"
 }
 
+pub(super) fn accessory_handles(dom: &Dom, model: InstanceId) -> Vec<InstanceId> {
+    dom.children(model)
+        .iter()
+        .filter(|&&child| dom.is_a(child, "Accoutrement"))
+        .filter_map(|&child| dom.find_first_child(child, "Handle", false))
+        .filter(|&handle| dom.is_a(handle, "BasePart"))
+        .collect()
+}
+
 fn same_parent(dom: &Dom, h: InstanceId, part: InstanceId) -> bool {
     dom.parent(h).is_some() && dom.parent(h) == dom.parent(part)
 }

@@ -175,6 +175,7 @@ pub(crate) fn register_animation_clip(w: &mut World, clip: InstanceId) -> (Strin
     let copy = w.dom.copy_instance(clip);
     let key = ClipKey::Registered(hashed_clip_key(&id));
     let a = &mut w.animation;
+    a.registered_at.insert(key, w.scheduler.frame());
     a.clips.insert(key, ClipState::Ready(Arc::new(read)));
     a.registered_clips.insert(id.clone(), copy);
     (id, copy)

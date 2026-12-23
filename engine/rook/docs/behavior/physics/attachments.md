@@ -201,3 +201,5 @@ All three FluidForceSensor outputs now check the current mode on every read.
 Manual reads preserve the sample and OnRead recomputes it.
 This test checks the direction of drag in Banana.
 A Studio capture and a numerical comparison of the force remain open.
+
+When a script writes `AlignOrientation.PrimaryAxis` onto the line of `SecondaryAxis`, the secondary axis that replaces it is `(old PrimaryAxis × old SecondaryAxis) × new PrimaryAxis` (measured, `studio-queue-5/properties`, `align_secondary_axis`).

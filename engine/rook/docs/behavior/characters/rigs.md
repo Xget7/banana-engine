@@ -323,7 +323,12 @@ The harness captures are under `out/relay-coverage/world-batches/night1/`.
 `CollisionMode.Legacy` is accepted in a rules table and on the instance, because Creator Hub lists it as a mode.
 It leaves the collision shapes as they are: Creator Hub gives no size for the inner boxes of that mode.
 `TouchAndQueryDetectionMode.UseHitbox` works only with `CollisionMode.SingleCollider`, as Creator Hub states.
-With an avatar collider the `HumanoidRootPart` and the 15 R15 body parts that are direct children of the character lose `CanCollide`, and `CanTouch` and `CanQuery` too unless the mode is `UseParts`; a direct part of any other name keeps its flags (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `avatar_reset_flags`; Inference for the parts of accessories and tools, which Rook leaves alone).
+With an avatar collider the `HumanoidRootPart` and the 15 R15 body parts that are direct children of the character lose `CanCollide`, and `CanTouch` and `CanQuery` too unless the mode is `UseParts`, the root part in either mode; a direct part of any other name keeps its flags (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `avatar_reset_flags`).
+An accessory's `Handle` takes the body parts' flags and keeps them after the collider goes, while tools and parts nested deeper are left alone (measured, `studio-queue-5/avatar`, `collider_accessories`).
+
+On entering Workspace and on each change of state, an R15 humanoid without an avatar collider sets `CanCollide` itself: the torso parts on, accessory handles off, and the arms and legs on in `FallingDown`, `Ragdoll`, `Physics` and `Swimming` and off in `Running` and `GettingUp` (measured, `limb_collision_states`; other states keep what was there).
+The head, the root part and other parts keep their flags.
+Outside Workspace `GetState()` reads `None`.
 Applying the default rules again does not restore what the flags were: all three become true on `HumanoidRootPart`, `UpperTorso` and `LowerTorso`, and `CanCollide` stays false on the others (measured, also for parts whose flags were all off before).
 Studio also changes `CanCollide` by itself when a Humanoid enters the world: head, arms and legs start off and turn on within 5 to 10 heartbeats, and both torsos are forced on.
 Rook does not do that; the harness probe `out/relay-coverage/studio-queue-5/avatar`, `limb_collision_states`, asks which Humanoid state decides it.

@@ -596,7 +596,8 @@ impl Limb {
         };
         let (chain_root, effector) = (live("ChainRoot")?, live("EndEffector")?);
         let (root_part, end_part) = (anchor_part(dom, chain_root)?, anchor_part(dom, effector)?);
-        if root_part == end_part {
+        let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
+        if root_part == end_part && kind != LOOK_AT {
             return None;
         }
         let (start, joints) = chain_joints(dom, root_part, end_part)?;
@@ -683,10 +684,11 @@ fn solve_control(
     weight: f32,
 ) -> Vec<(InstanceId, CFrame)> {
     let count = limb.joints.len();
-    if !(2..=3).contains(&count) || !limb.joints.iter().all(|&j| dom.is_a(j, "Motor6D")) {
+    let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
+    let fewest = if kind == LOOK_AT { 1 } else { 2 };
+    if !(fewest..=3).contains(&count) || !limb.joints.iter().all(|&j| dom.is_a(j, "Motor6D")) {
         return Vec::new();
     }
-    let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
     let mut solved = limb.clone();
     let goal = limb.base.inverse() * goal;
     if matches!(kind, TRANSFORM | POSITION) && !reach(dom, control, &mut solved, goal.position) {

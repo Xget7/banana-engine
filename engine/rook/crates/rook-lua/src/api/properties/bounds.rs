@@ -442,14 +442,10 @@ pub(crate) fn kept(
         }
         (Finite, Value::Vector3(v)) if !v.0.is_finite() => return Ok(None),
         (Bytes, Value::Color3(c)) => {
-            let f = |x: f32| {
-                if (0.0..=1.0).contains(&x) {
-                    (x * 255.0).floor() / 255.0
-                } else {
-                    x
-                }
-            };
-            Value::Color3(Color3::new(f(c.r), f(c.g), f(c.b)))
+            let byte = |x: f32| (x * 255.0) as i32;
+            let packed = byte(c.r) | byte(c.g) << 8 | byte(c.b) << 16;
+            let [r, g, b, _] = packed.to_le_bytes().map(|x| f32::from(x) / 255.0);
+            Value::Color3(Color3::new(r, g, b))
         }
         _ => {
             let Some(n) = scalar else {

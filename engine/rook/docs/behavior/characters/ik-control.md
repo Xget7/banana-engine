@@ -61,6 +61,7 @@ A part held by an anchor or by no joint keeps its own CFrame.
 - `Position` leaves the last joint as animated, so the end effector turns with the bone before it (measured).
   `Transform` also turns it to the target's rotation, and `Rotation` turns only the last joint (measured).
 - `LookAt` turns only the last joint until the end effector faces the target (Approximation).
+  A chain whose root and end are one part turns the joint holding that part, with a `GetChainCount` of 0 (measured, `studio-queue-5/avatar`, `ik_look_at`).
 - Zero-length bones, coincident pivots, or a non-finite target produce no
   write, so the pose stays as animated.
   When a control is disabled or its

@@ -41,5 +41,10 @@ fn strip_zeros(s: &str) -> &str {
 }
 
 pub(crate) fn fmt_f32(x: f32) -> String {
-    fmt_g(f64::from(x), 9)
+    let text = fmt_g(f64::from(x), 9);
+    if x.is_finite() {
+        text
+    } else {
+        text.to_uppercase()
+    }
 }

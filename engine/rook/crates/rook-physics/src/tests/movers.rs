@@ -144,20 +144,24 @@ fn body_position_damping_grows_with_its_square() {
 }
 
 #[test]
-fn body_position_sags_only_by_gravity_over_p() {
+fn body_position_holds_gravity_off_at_any_p() {
     let mut dom = Dom::new();
     let p = cube(&mut dom, 0.0);
     child(
         &mut dom,
         "BodyPosition",
         p,
-        &[("Position", v3(0.0, 1005.0, 0.0))],
+        &[
+            ("Position", v3(0.0, 1000.0, 0.0)),
+            ("P", Value::Float32(100.0)),
+            ("D", Value::Float32(10.0)),
+            ("MaxForce", v3(1e9, 1e9, 1e9)),
+        ],
     );
     let mut physics = Physics::new();
-    run(&mut physics, &mut dom, 4.0);
-    // Observed: on target to within 0.05 (196.2 / P is 0.02).
+    run(&mut physics, &mut dom, 1.0);
     let y = position(&dom, p).y;
-    assert!((y - 1005.0).abs() < 0.05, "{y}");
+    assert!((y - 1000.0).abs() < 0.005, "{y}");
 }
 
 #[test]

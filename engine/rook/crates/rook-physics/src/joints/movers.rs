@@ -864,7 +864,7 @@ fn pushes<'a>(
                 max_force,
             } => {
                 let err = *target - world_frame.position;
-                let a = spring_accel(err, s.v, *p, *d, h, gravity);
+                let a = spring_accel(err, s.v, *p, *d, h, Vec3::ZERO) - gravity;
                 pushes.entry(body).or_default().force += clamp_axes(s.mass * a, *max_force);
             }
             Kind::Gyro {

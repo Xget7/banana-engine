@@ -6,6 +6,7 @@
 use mlua::Lua;
 use rook_dom::{DomError, InstanceId};
 
+use crate::api::methods::characters::movement;
 use crate::api::methods::{prompts, tools};
 use crate::runtime::ctx::with_world;
 use crate::runtime::signal::SignalKey;
@@ -31,8 +32,14 @@ pub(crate) fn set_parent(
         return Ok(());
     }
     let tool = tools::before(lua, id, parent);
+    let humanoid = with_world(lua, |w| movement::entering_workspace(&w.dom, id));
     announce(lua, id, parent);
     step(lua, |dom| dom.move_announced(id, parent))?;
+    if let Some(humanoid) = humanoid {
+        let start = with_world(lua, |w| w.dom.journal().end());
+        movement::entered_workspace(lua, humanoid)?;
+        dispatch(lua, start);
+    }
     if let Some(leaving) = tool {
         tools::after(lua, id, leaving);
     }

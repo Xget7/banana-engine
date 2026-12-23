@@ -43,6 +43,11 @@ impl Controller {
     /// The states of a Humanoid whose root nothing here can move, once a
     /// frame: Seated and Dead, which need no body. The rest wait for one.
     pub(super) fn transition_held(&mut self) {
+        let starts_anchored =
+            self.drive.anchored && self.state == State::Running && self.time == 0.0;
+        if starts_anchored || (self.drive.anchored && self.state == State::FallingDown) {
+            self.requested = None;
+        }
         let d = &self.drive;
         let next = if self.state == State::Dead {
             None
@@ -56,8 +61,10 @@ impl Controller {
             } else {
                 (!d.sit).then_some(State::Running)
             }
+        } else if d.sit {
+            Some(State::Seated)
         } else {
-            d.sit.then_some(State::Seated)
+            starts_anchored.then_some(State::FallingDown)
         };
         if let Some(next) = next
             && self.enabled(next)

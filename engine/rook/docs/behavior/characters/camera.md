@@ -388,3 +388,5 @@ Checked without Studio on 2026-12-20 for BE-151's field-of-view views, against t
   above); an earlier 1270 × 793 reading (120.4 and 96.6 at 70°) wasn't
   consistent from one FOV to the next, and the PlayerModule doesn't read
   either property.
+
+Setting `Workspace.CurrentCamera` takes the previous camera out of the tree (measured, `studio-queue-5/properties`, `current_camera_swap`).

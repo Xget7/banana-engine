@@ -205,6 +205,8 @@ fn get_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
                 .is_some_and(|h| h <= 0.0)
             {
                 State::Dead
+            } else if !in_workspace(&w.dom, this) {
+                State::None
             } else {
                 State::Running
             }
@@ -333,7 +335,9 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         };
         // A Humanoid held in an anchored seat has no body to simulate, and
         // still sits and gets up.
-        let held = w.seats.seat_of(humanoid).is_some() && w.physics.answers_for(dom, root);
+        let anchored = dom.bool_property(root, "Anchored") == Some(true);
+        let held =
+            (anchored || w.seats.seat_of(humanoid).is_some()) && w.physics.answers_for(dom, root);
         if !w.physics.simulates(root) && !held {
             continue;
         }
@@ -381,6 +385,7 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             walk_speed,
             jump: b("Jump", false),
             jump_speed,
+            anchored,
             max_slope: f("MaxSlopeAngle", 89.0).to_radians(),
             auto_rotate: b("AutoRotate", true),
             face: facing.filter(|&(c, _)| c == model).map(|(_, way)| way),
@@ -458,6 +463,9 @@ pub(crate) fn stepped(lua: &Lua, reports: Vec<Report>) -> ApiResult<()> {
             if r.clear_sit {
                 set(&mut w.dom, id, "Sit", Value::Bool(false))?;
             }
+            for &(_, new) in &r.changes {
+                collide_for_state(w, id, new)?;
+            }
             Ok(walk_finished(w, id))
         })?;
         if let Some(reached) = finished {
@@ -470,6 +478,62 @@ pub(crate) fn stepped(lua: &Lua, reports: Vec<Report>) -> ApiResult<()> {
         fire_state_events(lua, &r)?;
         if r.changes.iter().any(|&(old, _)| old == State::Seated) {
             super::seats::stood_up(lua, id);
+        }
+    }
+    Ok(())
+}
+
+fn in_workspace(dom: &Dom, id: InstanceId) -> bool {
+    dom.find_service("Workspace")
+        .is_some_and(|ws| dom.is_ancestor_of(ws, id))
+}
+
+pub(crate) fn entering_workspace(dom: &Dom, id: InstanceId) -> Option<InstanceId> {
+    let humanoid = if dom.is_a(id, "Humanoid") {
+        id
+    } else if dom.is_a(id, "Model") {
+        dom.find_first_child_of_class(id, "Humanoid")?
+    } else {
+        return None;
+    };
+    (!in_workspace(dom, humanoid)).then_some(humanoid)
+}
+
+pub(crate) fn entered_workspace(lua: &Lua, h: InstanceId) -> Result<(), DomError> {
+    with_world(lua, |w| {
+        if in_workspace(&w.dom, h) {
+            collide_for_state(w, h, State::Running)?;
+        }
+        Ok(())
+    })
+}
+
+fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), DomError> {
+    let limbs = match state {
+        State::Running | State::GettingUp => false,
+        State::FallingDown | State::Ragdoll | State::Physics | State::Swimming => true,
+        _ => return Ok(()),
+    };
+    let dom = &mut w.dom;
+    if w.looks.colliders.contains_key(&h) || dom.enum_item_property(h, "RigType") != Some("R15") {
+        return Ok(());
+    }
+    let Some(model) = dom.parent(h) else {
+        return Ok(());
+    };
+    for part in dom.children(model).to_vec() {
+        let collides = match super::body::limb_name(dom, part) {
+            "Unknown" | "Head" => continue,
+            "Torso" => true,
+            _ => limbs,
+        };
+        if dom.bool_property(part, "CanCollide") != Some(collides) {
+            dom.set_property_by_name(part, "CanCollide", Value::Bool(collides))?;
+        }
+    }
+    for handle in super::body::accessory_handles(dom, model) {
+        if dom.bool_property(handle, "CanCollide") != Some(false) {
+            dom.set_property_by_name(handle, "CanCollide", Value::Bool(false))?;
         }
     }
     Ok(())

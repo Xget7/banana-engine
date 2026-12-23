@@ -160,3 +160,5 @@ The harness probe `studio-queue-3/newer-members/animation_player` asks which mem
   The local probes in `conformance/cases/animation/` and the required contract are listed in its README.
 - `Animator:ApplyJointVelocities` covers Motor6D joints only; AnimationConstraint inputs, animation graphs and loops crossing a clip boundary during the derivative sample are not covered.
 - `Animator:StepAnimations` has no separate Plugin execution context in Rook yet; the command bar and compiled Roblox code are permitted and game scripts are denied.
+
+A track of a clip registered this frame has a `Length` of 0 until the next frame, except on a client once it plays (measured, `studio-queue-5/avatar`, `clip_length_and_roots`).

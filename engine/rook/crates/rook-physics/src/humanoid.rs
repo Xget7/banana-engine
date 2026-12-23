@@ -149,6 +149,7 @@ pub struct Drive {
     pub sit: bool,
     /// Health is 0.
     pub dead: bool,
+    pub anchored: bool,
     /// [`State::bit`]s of the states SetStateEnabled turned off.
     pub disabled: u32,
     pub evaluate: bool,

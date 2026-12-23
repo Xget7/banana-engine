@@ -299,7 +299,7 @@ pub struct World {
     pub dom: Dom,
     pub signals: Signals<Handler>,
     pub scheduler: Scheduler<Job>,
-    pub(crate) game_time_offset: f64,
+    pub(crate) written_game_time: Option<(f64, f64)>,
     pub signal_behavior: SignalBehavior,
     /// Whether this DataModel is a client (RunService:IsClient).
     pub is_client: bool,
@@ -551,7 +551,7 @@ impl World {
             dom,
             signals: Signals::default(),
             scheduler: Scheduler::new(clock),
-            game_time_offset: 0.0,
+            written_game_time: None,
             signal_behavior: SignalBehavior::Immediate,
             is_client: false,
             input: InputState::default(),

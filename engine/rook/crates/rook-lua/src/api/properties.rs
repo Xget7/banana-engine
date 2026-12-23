@@ -190,7 +190,16 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
         return dom.property_by_name(id, target);
     }
     if name == "DistributedGameTime" && dom.is_a(id, "Workspace") {
-        return Some(Value::Float64(w.scheduler.now() + w.game_time_offset));
+        let now = w.scheduler.now();
+        return Some(Value::Float64(match w.written_game_time {
+            Some((at, written)) if at == now => written,
+            _ => now,
+        }));
+    }
+    if name == "SecondaryAxis"
+        && let Some(v) = axes::seen_secondary(dom, id)
+    {
+        return Some(v);
     }
     if name == "MaxExtents" && dom.is_a(id, "Terrain") {
         let corner = Vector3int16::new(TERRAIN_LIMIT, TERRAIN_LIMIT, TERRAIN_LIMIT);
@@ -447,7 +456,7 @@ pub(crate) fn set(
         && w.dom.is_a(id, "Workspace")
         && let Some(time) = value.as_number()
     {
-        w.game_time_offset = time - w.scheduler.now();
+        w.written_game_time = Some((w.scheduler.now(), time));
         return Some(set_named(w, id, name, Value::Float64(time)));
     }
     if w.dom.is_a(id, "Lighting")

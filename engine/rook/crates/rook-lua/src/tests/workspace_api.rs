@@ -547,19 +547,21 @@ fn workspace_authority_mode_reads_stored_value_and_keeps_it_after_denied_write()
 }
 
 #[test]
-fn distributed_game_time_runs_and_goes_on_from_a_written_value() {
+fn distributed_game_time_drops_a_written_value_at_the_next_frame() {
     expect(
         r#"
         local start = workspace.DistributedGameTime
         task.wait(0.5)
         local passed = workspace.DistributedGameTime - start
         print(passed > 0.49, passed < 0.6, workspace.DistributedGameTime == time())
-        workspace.DistributedGameTime = 100
+        print(pcall(function() workspace.DistributedGameTime = 5000 end))
         print(workspace.DistributedGameTime)
-        task.wait(0.5)
-        print(workspace.DistributedGameTime > 100.49, workspace.DistributedGameTime < 100.6)
+        for _ = 1, 3 do
+            game:GetService("RunService").Heartbeat:Wait()
+            print(workspace.DistributedGameTime == time())
+        end
         "#,
         90,
-        &["true true true", "100", "true true"],
+        &["true true true", "true", "5000", "true", "true", "true"],
     );
 }

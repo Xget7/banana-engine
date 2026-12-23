@@ -224,6 +224,20 @@ impl Refused {
     }
 }
 
+fn replaced_camera(lua: &Lua, id: InstanceId, name: &str, to: &Value) -> Option<InstanceId> {
+    let Value::Ref(Some(to)) = to else {
+        return None;
+    };
+    if name != "CurrentCamera" {
+        return None;
+    }
+    with_world(lua, |w| {
+        w.dom
+            .ref_property(id, name)
+            .filter(|&old| w.dom.is_a(id, "Workspace") && old != InstanceId::from_ref(*to))
+    })
+}
+
 fn convert(
     lua: &Lua,
     id: InstanceId,
@@ -316,6 +330,7 @@ fn write(
         let result = crate::runtime::removal::set_parent(lua, id, parent);
         return Ok(result.map_err(ScriptError::from));
     }
+    let replaced_camera = replaced_camera(lua, id, name, &converted);
     let selection = properties::selection::before(lua, id, name, &converted);
     let sensor_before = crate::api::methods::physics::sensors::before_write(lua, id, name);
     let result = with_world(lua, |w| {
@@ -397,6 +412,12 @@ fn write(
     }
     if let (Some(selection), Ok(())) = (selection, &result) {
         selection.after(lua);
+    }
+    if let Some(old) = replaced_camera
+        && result.is_ok()
+        && let Err(e) = crate::runtime::removal::set_parent(lua, old, None)
+    {
+        return Ok(Err(ScriptError::from(e)));
     }
     Ok(result.map_err(ScriptError::from))
 }
