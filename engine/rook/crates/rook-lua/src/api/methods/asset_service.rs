@@ -3,7 +3,8 @@
 //! SurfaceAppearances, and clear errors for the web-backed calls.
 //! See `docs/behavior/meshes/asset-service.md`.
 
-use mlua::{IntoLua, Lua, MultiValue, Table, Value as LuaValue};
+use crate::api::methods::{dict_arg, live_instance, raw_key, tuple};
+use mlua::{IntoLua, Lua, Table, Value as LuaValue};
 use rbx_types::ContentType;
 use rook_dom::{
     EditableImage, EditableMesh, InstanceId, MAX_IMAGE_DIMENSION, OPAQUE_CONTENT_PREFIX,
@@ -58,18 +59,6 @@ fn offline(name: &str) -> ScriptError {
     ))
 }
 
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "both callers build a multi-return through the same ApiResult path"
-)]
-fn tuple(_lua: &Lua, values: impl IntoIterator<Item = LuaValue>) -> ApiResult<Outcome> {
-    let mut multi = MultiValue::new();
-    for value in values {
-        multi.push_back(value);
-    }
-    Ok(Outcome::Return(multi))
-}
-
 fn content_arg(a: &Args, i: usize) -> ApiResult<LContent> {
     a.userdata::<LContent>(i, "Content")
 }
@@ -80,19 +69,6 @@ fn options_arg(a: &Args, i: usize) -> ApiResult<Option<Table>> {
         LuaValue::Table(t) => Ok(Some(t.clone())),
         _ => Err(a.cast_error(i, "Dictionary")),
     }
-}
-
-fn dict_arg(a: &Args, i: usize) -> ApiResult<Table> {
-    match a.get(i) {
-        LuaValue::Nil => Err(a.missing(i)),
-        LuaValue::Table(t) => Ok(t.clone()),
-        _ => Err(a.cast_error(i, "Dictionary")),
-    }
-}
-
-fn raw_key(t: &Table, key: &str) -> ApiResult<LuaValue> {
-    t.raw_get::<LuaValue>(key)
-        .map_err(|e| ScriptError(e.to_string()))
 }
 
 fn bool_option(t: &Table, key: &str, default: bool) -> ApiResult<bool> {
@@ -151,12 +127,6 @@ fn opaque_id(uri: &str) -> Option<u64> {
 
 fn opaque_content(id: u64) -> LContent {
     LContent(Content::from_uri(format!("{OPAQUE_CONTENT_PREFIX}{id}")))
-}
-
-fn live_instance(lua: &Lua, id: InstanceId, class: &str) -> bool {
-    with_world(lua, |w| {
-        w.dom.get(id).is_some() && !w.dom.is_destroyed(id) && w.dom.is_a(id, class)
-    })
 }
 
 fn require_class(lua: &Lua, a: &Args, i: usize, class: &str) -> ApiResult<InstanceId> {
@@ -470,7 +440,7 @@ fn create_data_model_content_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiRes
     let opaque = mutate(lua, |w| Ok(w.dom.store_opaque_content(snapshot)))?;
     let success = crate::types::enums::enum_item(lua, "CreateContentResult", 1)?;
     let result = opaque_content(opaque).into_lua(lua)?;
-    tuple(lua, [success, result])
+    tuple([success, result])
 }
 
 fn create_decal_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {

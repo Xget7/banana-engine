@@ -9,6 +9,7 @@
 //! with the deterministic DataModel scheduler clock. Client DataModels are
 //! refused for every service, data and option member.
 
+use super::ensure_server;
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
@@ -20,11 +21,11 @@ use rustc_hash::FxHashMap;
 use serde_json::{Map, Number, Value as Json};
 
 use super::data_store_files;
-use super::memory_stores::create_instance;
 use super::pages;
 use super::storage_connection::SignalConnection;
 use super::storage_value::{self, JsonError};
 use crate::api::methods::RawMethod;
+use crate::api::methods::create_instance;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message, with_world};
 use crate::runtime::threads::spawn;
@@ -274,14 +275,6 @@ pub(crate) fn keep(lua: &Lua, dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn ensure_server(lua: &Lua) -> ApiResult<()> {
-    if with_world(lua, |world| world.is_client) {
-        Err(ScriptError(CLIENT_DENIED.into()))
-    } else {
-        Ok(())
-    }
-}
-
 fn view_for(lua: &Lua, this: InstanceId) -> ApiResult<DataStoreView> {
     let handle = state(lua)?;
     handle
@@ -321,7 +314,7 @@ fn data_store(
     scope: &str,
     all_scopes: bool,
 ) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     validate_store_name(name)?;
     validate_scope(scope)?;
     let handle = state(lua)?;
@@ -372,7 +365,7 @@ fn data_store(
 }
 
 fn get_data_store(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let name = a.string(0)?;
     let scope = a.opt_string(1)?.unwrap_or_else(|| "global".into());
     let options = a.opt_instance(2)?;
@@ -873,7 +866,7 @@ fn fire_updates(
 }
 
 fn get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     if let Some(options) = a.opt_instance(1)? {
         let is_get_options =
@@ -910,7 +903,7 @@ fn get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     if a.len() < 2 {
         return Err(a.missing(1));
@@ -962,7 +955,7 @@ fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let delta = opt_int_arg(a, 1, 1)?;
     let handle = state(lua)?;
@@ -1024,7 +1017,7 @@ fn increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
 }
 
 fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let handle = state(lua)?;
     let view = view_for(lua, this)?;
@@ -1065,7 +1058,7 @@ fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let transform = a.function(1)?;
     let handle = state(lua)?;
@@ -1178,7 +1171,7 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_version_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let version = version_arg(a, 1)?;
     let handle = state(lua)?;
@@ -1206,7 +1199,7 @@ fn get_version_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
 }
 
 fn get_version_at_time_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let timestamp = int_arg(a, 1)?;
     let handle = state(lua)?;
@@ -1243,7 +1236,7 @@ fn get_version_at_time_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult
 }
 
 fn list_keys_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let prefix = a.opt_string(0)?.unwrap_or_default();
     let page_size = opt_int_arg(a, 1, 0)?;
     let page_size = if page_size == 0 {
@@ -1287,7 +1280,7 @@ fn list_keys_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
 }
 
 fn list_versions_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let ascending = if a.get(1).is_nil() {
         true
@@ -1354,7 +1347,7 @@ fn list_versions_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
 }
 
 fn remove_version_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let version = version_arg(a, 1)?;
     let handle = state(lua)?;
@@ -1373,7 +1366,7 @@ fn remove_version_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
 }
 
 fn list_data_stores_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let prefix = a.opt_string(0)?.unwrap_or_default();
     let page_size = opt_int_arg(a, 1, 0)?;
     let page_size = if page_size == 0 {
@@ -1427,7 +1420,7 @@ fn list_data_stores_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
 }
 
 fn batch_get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let view = view_for(lua, this)?;
     if view.store.borrow().kind != StoreKind::Ordered {
         return Err(ScriptError(
@@ -1500,7 +1493,7 @@ fn batch_get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
 }
 
 fn on_update(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let callback = a.function(1)?;
     let handle = state(lua)?;
@@ -1577,7 +1570,7 @@ fn max_base_limit(request_type: u32) -> Option<(i64, i64)> {
 }
 
 fn request_budget(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let request_type = a.enum_value(lua, 0, "DataStoreRequestType")?;
     let handle = state(lua)?;
     let players = player_count(lua);
@@ -1604,7 +1597,7 @@ fn request_budget(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn set_rate_limit(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let request_type = a.enum_value(lua, 0, "DataStoreRequestType")?;
     let base_limit = int_arg(a, 1)?;
     let per_player_limit = int_arg(a, 2)?;
@@ -1673,7 +1666,7 @@ fn set_experimental_features(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult
 }
 
 fn key_info_metadata(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let handle = state(lua)?;
     let metadata = handle
         .0
@@ -1686,7 +1679,7 @@ fn key_info_metadata(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
 }
 
 fn key_info_user_ids(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let handle = state(lua)?;
     let ids = handle
         .0
@@ -1699,7 +1692,7 @@ fn key_info_user_ids(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
 }
 
 fn get_sorted_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let ascending = a.bool_or(0, false)?;
     let page_size = if a.get(1).is_nil() {
         50

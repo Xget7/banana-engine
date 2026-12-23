@@ -5,6 +5,7 @@
 //! service. Publish copies the JSON-compatible payload per subscriber and
 //! delivers asynchronously through the DataModel's deferred queue.
 
+use super::ensure_server;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -65,14 +66,6 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
     Ok(handle)
 }
 
-fn ensure_server(lua: &Lua) -> ApiResult<()> {
-    if with_world(lua, |world| world.is_client) {
-        Err(ScriptError(CLIENT_DENIED.into()))
-    } else {
-        Ok(())
-    }
-}
-
 fn topic_arg(a: &Args, index: usize) -> ApiResult<String> {
     let topic = a.string(index)?;
     let length = topic.chars().count();
@@ -118,7 +111,7 @@ fn sent_seconds(lua: &Lua, handle: &StateHandle) -> f64 {
 }
 
 fn publish_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let topic = topic_arg(a, 0)?;
     if a.len() < 2 {
         return Err(a.missing(1));
@@ -164,7 +157,7 @@ fn publish_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn subscribe_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let topic = topic_arg(a, 0)?;
     let callback = a.function(1)?;
     let handle = state(lua)?;

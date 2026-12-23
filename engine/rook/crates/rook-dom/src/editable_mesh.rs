@@ -282,11 +282,6 @@ impl EditableMesh {
         }
     }
 
-    /// The position of vertex `id`, local to the mesh.
-    pub fn vertex_position(&self, id: i64) -> Option<Vec3> {
-        self.vertices.get(&id).copied()
-    }
-
     pub fn face_ids(&self) -> impl Iterator<Item = i64> + '_ {
         self.faces.keys().copied()
     }

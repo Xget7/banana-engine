@@ -3,6 +3,8 @@
 //! waitTimeout that yields the caller and polls every two seconds on the
 //! DataModel scheduler without touching any network.
 
+use super::ensure_server;
+use super::memory_store_value::CLIENT_DENIED;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
@@ -16,7 +18,7 @@ use super::memory_store_value::{
     checked_value, count_arg, expiration_arg, finite_number_arg, reached, value_to_lua,
     wait_timeout_arg,
 };
-use super::memory_stores::{QueueInstance, ensure_server, now as clock_now, state};
+use super::memory_stores::{QueueInstance, now as clock_now, state};
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
@@ -176,7 +178,7 @@ fn read_result(lua: &Lua, values: &[Json], id: String) -> ApiResult<(mlua::Table
 }
 
 fn add_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let value = checked_value(a.get(0))?;
     let expiration = expiration_arg(a, 1)?;
     let priority = finite_number_arg(a, 2, 0.0)?;
@@ -190,7 +192,7 @@ fn add_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_size_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let exclude_invisible = a.bool_or(0, false)?;
     let instance = queue_instance(lua, this)?;
     let now = clock_now(lua);
@@ -234,7 +236,7 @@ fn schedule_retry(lua: &Lua, token: u64, delay: f64) -> ApiResult<()> {
 }
 
 fn read_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let count = count_arg(a, 0, 1, 100, "count")?;
     let all_or_nothing = a.bool_or(1, false)?;
     let wait_timeout = wait_timeout_arg(a, 2)?;
@@ -326,7 +328,7 @@ fn retry_read(lua: &Lua, arguments: MultiValue) -> ApiResult<Outcome> {
 }
 
 fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let read_id = a.string(0)?;
     let instance = queue_instance(lua, this)?;
     let now = clock_now(lua);

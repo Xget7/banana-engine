@@ -1,3 +1,4 @@
+use super::ensure_server;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -10,7 +11,7 @@ use crate::api::methods::RawMethod;
 use crate::api::methods::instances::attributes::attribute_value;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::convert::to_lua;
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome};
 
 const CLIENT_DENIED: &str = "InvalidClientAccess: MatchmakingService must be called from server.";
 const MAX_NAME_CHARS: usize = 50;
@@ -39,20 +40,12 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
     Ok(handle)
 }
 
-fn ensure_server(lua: &Lua) -> ApiResult<()> {
-    if with_world(lua, |world| world.is_client) {
-        Err(ScriptError(CLIENT_DENIED.into()))
-    } else {
-        Ok(())
-    }
-}
-
 fn name_too_long(name: &str) -> bool {
     name.chars().count() > MAX_NAME_CHARS
 }
 
 fn get_server_attribute(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let name = a.string(0)?;
     if name_too_long(&name) {
         return Outcome::ret(
@@ -77,7 +70,7 @@ fn get_server_attribute(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
 }
 
 fn set_server_attribute(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let name = a.string(0)?;
     if a.len() < 2 {
         return Err(a.missing(1));
@@ -120,7 +113,7 @@ fn set_server_attribute(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
 }
 
 fn initialize_for_studio(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let LuaValue::Table(server_attributes) = a.get(0) else {
         return Err(a.cast_error(0, "Dictionary"));
     };

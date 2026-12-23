@@ -1,6 +1,7 @@
 //! EditableImage: offline RGBA pixel drawing and raw pixel buffers.
 //! See `docs/behavior/meshes/editable-image.md`.
 
+use crate::api::methods::{dict_arg, live_instance, raw_key};
 use mlua::{Lua, Table, Value as LuaValue};
 use rook_dom::{
     DrawProjectionBrush, EditableImage, EditableMesh, ImageError, InstanceId, Projector,
@@ -83,19 +84,6 @@ fn color3_arg(a: &Args, i: usize) -> ApiResult<Color3> {
         .0)
 }
 
-fn dict_arg(a: &Args, i: usize) -> ApiResult<Table> {
-    match a.get(i) {
-        LuaValue::Nil => Err(a.missing(i)),
-        LuaValue::Table(t) => Ok(t.clone()),
-        _ => Err(a.cast_error(i, "Dictionary")),
-    }
-}
-
-fn raw_key(t: &Table, key: &str) -> ApiResult<LuaValue> {
-    t.raw_get::<LuaValue>(key)
-        .map_err(|e| ScriptError(e.to_string()))
-}
-
 fn option_dict(a: &Args, i: usize) -> ApiResult<Option<Table>> {
     match a.get(i) {
         LuaValue::Nil => Ok(None),
@@ -160,17 +148,11 @@ fn option_vec2(options: Option<&Table>, key: &str) -> ApiResult<Option<glam::Vec
     }
 }
 
-fn live_image(lua: &Lua, id: InstanceId) -> bool {
-    with_world(lua, |w| {
-        w.dom.get(id).is_some() && !w.dom.is_destroyed(id) && w.dom.is_a(id, "EditableImage")
-    })
-}
-
 fn image_arg(lua: &Lua, a: &Args, i: usize) -> ApiResult<InstanceId> {
     let id = a
         .object(i)?
         .ok_or_else(|| ScriptError("Unable to cast value to Object".into()))?;
-    if !live_image(lua, id) {
+    if !live_instance(lua, id, "EditableImage") {
         return Err(ScriptError(format!(
             "Parameter {} must be EditableImage",
             i + 1
@@ -371,7 +353,7 @@ fn dict_image(lua: &Lua, t: &Table, dictionary: &str, key: &str) -> ApiResult<In
         _ => None,
     }
     .ok_or_else(|| ScriptError(format!("{dictionary}.{key} must be an EditableImage")))?;
-    if !live_image(lua, id) {
+    if !live_instance(lua, id, "EditableImage") {
         return Err(ScriptError(format!(
             "{dictionary}.{key} must be an EditableImage"
         )));

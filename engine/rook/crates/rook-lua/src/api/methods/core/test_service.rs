@@ -10,6 +10,7 @@
 mod assertions;
 mod test_case;
 
+use crate::api::methods::create_instance;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -132,15 +133,6 @@ fn ensure_enabled(lua: &Lua) -> ApiResult<()> {
             "TestService is not enabled in this session".to_owned(),
         ))
     }
-}
-
-fn create_instance(lua: &Lua, class: &str, name: &str) -> ApiResult<InstanceId> {
-    with_world(lua, |world| -> Result<InstanceId, rook_dom::DomError> {
-        let id = world.dom.create_by_name(class)?;
-        world.dom.set_name(id, name.to_owned())?;
-        Ok(id)
-    })
-    .map_err(ScriptError::from)
 }
 
 fn set_prop(lua: &Lua, id: InstanceId, name: &str, value: Value) -> ApiResult<()> {

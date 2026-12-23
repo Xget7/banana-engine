@@ -8,6 +8,7 @@
 //! server versions and per-key signals fire only for keys that changed on
 //! Refresh.
 
+use super::ensure_server;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -17,10 +18,10 @@ use rook_types::Value;
 use rustc_hash::FxHashMap;
 use serde_json::Value as Json;
 
-use super::memory_stores::create_instance;
 use super::storage_value::{self, JsonError};
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
+use crate::api::methods::create_instance;
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
@@ -60,14 +61,6 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
     let ud = lua.create_userdata(handle.clone())?;
     lua.set_named_registry_value("rook.config_state", ud)?;
     Ok(handle)
-}
-
-fn ensure_server(lua: &Lua) -> ApiResult<()> {
-    if with_world(lua, |world| world.is_client) {
-        Err(ScriptError(CLIENT_DENIED.into()))
-    } else {
-        Ok(())
-    }
 }
 
 fn key_arg(a: &Args, index: usize) -> ApiResult<String> {
@@ -163,13 +156,13 @@ fn create_snapshot(lua: &Lua, handle: &StateHandle) -> ApiResult<Outcome> {
 }
 
 fn get_config_async(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let handle = state(lua)?;
     create_snapshot(lua, &handle)
 }
 
 fn get_config_for_player_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let player = a.opt_instance(0)?.ok_or_else(|| a.missing(0))?;
     let is_player = with_world(lua, |world| world.dom.is_a(player, "Player"));
     if !is_player {
@@ -182,7 +175,7 @@ fn get_config_for_player_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<
 }
 
 fn set_testing_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     if a.len() < 2 {
         return Err(a.missing(1));
@@ -199,7 +192,7 @@ fn set_testing_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn clear_testing_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let handle = state(lua)?;
     let changed = {
@@ -217,7 +210,7 @@ fn clear_testing_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
 }
 
 fn get_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = a.string(0)?;
     let handle = state(lua)?;
     let value = handle
@@ -234,7 +227,7 @@ fn get_value(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_value_changed_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = a.string(0)?;
     Outcome::ret(
         lua,
@@ -246,7 +239,7 @@ fn get_value_changed_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
 }
 
 fn refresh(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let handle = state(lua)?;
     let (live_version, live_values, changed) = {
         let mut state = handle.0.borrow_mut();

@@ -18,16 +18,8 @@ fn editable_image_hash(id: InstanceId) -> ImageHash {
     ImageHash(rook_content::editable_image_hash(id.to_ref().0))
 }
 
-fn live_editable_image(dom: &Dom, id: InstanceId) -> Option<&EditableImage> {
-    if dom.get(id).is_some() && !dom.is_destroyed(id) && dom.is_a(id, "EditableImage") {
-        dom.editable_image(id)
-    } else {
-        None
-    }
-}
-
 pub(crate) fn is_live_editable_image(dom: &Dom, id: InstanceId) -> bool {
-    live_editable_image(dom, id).is_some()
+    dom.live_editable_image(id).is_some()
 }
 
 fn editable_image_pixels(image: &EditableImage) -> Arc<Image> {
@@ -52,7 +44,7 @@ impl SceneCache {
         dom: &Dom,
         image_id: InstanceId,
     ) -> Option<(ImageHash, bool)> {
-        let image = live_editable_image(dom, image_id)?;
+        let image = dom.live_editable_image(image_id)?;
         let generation = image.generation();
         let (width, height) = (image.width(), image.height());
         let (state, resized) = match self.editable_images.get(&image_id).copied() {
@@ -128,7 +120,7 @@ impl SceneCache {
         changed: &mut Vec<usize>,
     ) {
         for &id in changed_images {
-            match live_editable_image(dom, id) {
+            match dom.live_editable_image(id) {
                 Some(image) => {
                     let Some(state) = self.editable_images.get(&id).copied() else {
                         continue;

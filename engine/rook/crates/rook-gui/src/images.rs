@@ -5,7 +5,7 @@
 //! [`Gui::take_image_requests`]: crate::Gui::take_image_requests
 //! [`Gui::image_arrived`]: crate::Gui::image_arrived
 
-use rook_dom::{Dom, EditableImage, InstanceId};
+use rook_dom::{Dom, InstanceId};
 use rook_types::Value;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -42,17 +42,9 @@ pub(crate) fn property_source(dom: &Dom, owner: InstanceId, name: &str) -> Optio
     })
 }
 
-pub(crate) fn live_editable_image(dom: &Dom, id: InstanceId) -> Option<&EditableImage> {
-    if dom.get(id).is_some() && !dom.is_destroyed(id) && dom.is_a(id, "EditableImage") {
-        dom.editable_image(id)
-    } else {
-        None
-    }
-}
-
 fn live_editable_source(dom: &Dom, owner: InstanceId, name: &str) -> Option<InstanceId> {
     match property_source(dom, owner, name)? {
-        ImageSource::Editable(id) if live_editable_image(dom, id).is_some() => Some(id),
+        ImageSource::Editable(id) if dom.live_editable_image(id).is_some() => Some(id),
         _ => None,
     }
 }
@@ -108,7 +100,7 @@ impl Images {
         match source {
             ImageSource::Url(url) => self.get(url, by),
             ImageSource::Editable(id) => {
-                let image = live_editable_image(dom, *id)?;
+                let image = dom.live_editable_image(*id)?;
                 if by.is_some() {
                     self.pending_local.insert(*id);
                 }

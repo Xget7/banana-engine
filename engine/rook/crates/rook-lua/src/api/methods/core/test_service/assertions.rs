@@ -1,14 +1,11 @@
+use super::super::verdicts::{Origin, complete, conditional, report};
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
 
 use super::{RawMethod, caller_location, service_id, source_instance};
-use crate::api::instance::push_instance;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::log_history::EventContext;
-use crate::runtime::signal::SignalKey;
-use crate::runtime::threads::fire;
 use crate::runtime::world::MessageType;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -23,12 +20,6 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("TestService", "Done") => done,
         _ => return None,
     })
-}
-
-struct Origin {
-    source: Option<String>,
-    script: Option<InstanceId>,
-    line: i32,
 }
 
 fn int_arg(a: &Args, i: usize) -> ApiResult<Option<i32>> {
@@ -68,15 +59,6 @@ fn origin(lua: &Lua, a: &Args, source_index: usize) -> ApiResult<Origin> {
     })
 }
 
-fn report(lua: &Lua, origin: &Origin, kind: MessageType, text: &str) {
-    with_world(lua, |world| {
-        world.push_log_from(kind, text.to_owned(), origin.source.clone());
-        world
-            .history
-            .announce(kind, text.to_owned(), EventContext::Missing);
-    });
-}
-
 fn count(lua: &Lua, property: &str) -> ApiResult<()> {
     let Some(id) = service_id(lua) else {
         return Ok(());
@@ -88,49 +70,6 @@ fn count(lua: &Lua, property: &str) -> ApiResult<()> {
             .set_property_by_name(id, property, Value::Int32(next))
     })
     .map_err(ScriptError::from)
-}
-
-fn script_value(lua: &Lua, script: Option<InstanceId>) -> LuaValue {
-    script
-        .and_then(|id| push_instance(lua, id).ok())
-        .map_or(LuaValue::Nil, LuaValue::UserData)
-}
-
-fn collect(lua: &Lua, event: &'static str, args: &[LuaValue]) {
-    if let Some(id) = service_id(lua) {
-        fire(lua, &SignalKey::event(id, event), args);
-    }
-}
-
-fn complete(lua: &Lua, origin: &Origin, text: &str) {
-    let Ok(message) = lua.create_string(text) else {
-        return;
-    };
-    collect(
-        lua,
-        "ServerCollectResult",
-        &[
-            LuaValue::String(message),
-            script_value(lua, origin.script),
-            LuaValue::Number(f64::from(origin.line)),
-        ],
-    );
-}
-
-fn conditional(lua: &Lua, origin: &Origin, condition: bool, text: &str) {
-    let Ok(message) = lua.create_string(text) else {
-        return;
-    };
-    collect(
-        lua,
-        "ServerCollectConditionalResult",
-        &[
-            LuaValue::Boolean(condition),
-            LuaValue::String(message),
-            script_value(lua, origin.script),
-            LuaValue::Number(f64::from(origin.line)),
-        ],
-    );
 }
 
 fn check(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {

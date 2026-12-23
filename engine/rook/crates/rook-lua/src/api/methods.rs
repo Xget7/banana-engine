@@ -7,7 +7,7 @@
 //! effect only matters to systems Rook doesn't have, do nothing, return
 //! nil and are counted separately, so scripts keep running.
 
-use mlua::{Lua, Value as LuaValue};
+use mlua::{Lua, Table, Value as LuaValue};
 use rook_dom::{DomError, InstanceId};
 
 use super::instance::push_instance;
@@ -15,7 +15,7 @@ use super::instance::push_instance;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::threads::dispatch;
-use crate::runtime::world::World;
+use crate::runtime::world::{MessageType, World};
 
 pub(crate) mod actors;
 pub(crate) mod animation;
@@ -207,4 +207,44 @@ pub(crate) fn inert_members() -> &'static [(&'static str, &'static str)] {
 /// Whether a member is inert, for reports.
 pub(crate) fn is_inert(owner: &str, name: &str) -> bool {
     INERT.contains(&(owner, name))
+}
+
+pub(crate) fn dict_arg(a: &Args, i: usize) -> ApiResult<Table> {
+    match a.get(i) {
+        LuaValue::Nil => Err(a.missing(i)),
+        LuaValue::Table(t) => Ok(t.clone()),
+        _ => Err(a.cast_error(i, "Dictionary")),
+    }
+}
+
+pub(crate) fn raw_key(t: &Table, key: &str) -> ApiResult<LuaValue> {
+    t.raw_get::<LuaValue>(key)
+        .map_err(|e| ScriptError(e.to_string()))
+}
+
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "callers build every multi-return through the same ApiResult path"
+)]
+pub(crate) fn tuple(values: impl IntoIterator<Item = LuaValue>) -> ApiResult<Outcome> {
+    Ok(Outcome::Return(values.into_iter().collect()))
+}
+
+pub(crate) fn live_instance(lua: &Lua, id: InstanceId, class: &str) -> bool {
+    with_world(lua, |w| {
+        w.dom.get(id).is_some() && !w.dom.is_destroyed(id) && w.dom.is_a(id, class)
+    })
+}
+
+pub(crate) fn warn(lua: &Lua, message: String) {
+    with_world(lua, |w| w.push_log(MessageType::Warning, message));
+}
+
+pub(crate) fn create_instance(lua: &Lua, class: &str, name: &str) -> ApiResult<InstanceId> {
+    with_world(lua, |world| -> Result<InstanceId, DomError> {
+        let id = world.dom.create_by_name(class)?;
+        world.dom.set_name(id, name.to_owned())?;
+        Ok(id)
+    })
+    .map_err(ScriptError::from)
 }

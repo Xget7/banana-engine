@@ -1,10 +1,10 @@
+use crate::api::methods::warn;
 use mlua::Lua;
 use rook_dom::InstanceId;
 
 use super::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::world::MessageType;
 
 mod memory;
 
@@ -53,10 +53,6 @@ fn tracking_enabled(lua: &Lua) -> bool {
             .and_then(|id| w.dom.bool_property(id, "MemoryTrackingEnabled"))
             .unwrap_or(false)
     })
-}
-
-fn warn(lua: &Lua, message: String) {
-    with_world(lua, |w| w.push_log(MessageType::Warning, message));
 }
 
 fn categories(lua: &Lua) -> Vec<(&'static str, f64)> {

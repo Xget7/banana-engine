@@ -693,6 +693,14 @@ impl crate::Dom {
 
     /// EditableImage `id`'s pixels for editing, creating a blank default
     /// image if it has none yet.
+    pub fn live_editable_image(&self, id: crate::InstanceId) -> Option<&EditableImage> {
+        if self.get(id).is_some() && !self.is_destroyed(id) && self.is_a(id, "EditableImage") {
+            self.editable_image(id)
+        } else {
+            None
+        }
+    }
+
     pub fn editable_image_mut(
         &mut self,
         id: crate::InstanceId,

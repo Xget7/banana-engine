@@ -1,6 +1,7 @@
 //! EditableMesh's bone, skinning and FACS pose methods.
 
 use super::*;
+use crate::api::methods::tuple;
 
 fn add_bone(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let props = table_arg(a, 0)?;
@@ -177,7 +178,7 @@ fn facs_tables(lua: &Lua, pairs: Vec<(i64, rook_types::CFrame)>) -> ApiResult<Ou
         bones.raw_set(i + 1, bone)?;
         cframes.raw_set(i + 1, lua_cframe(lua, cframe)?)?;
     }
-    tuple(lua, [LuaValue::Table(bones), LuaValue::Table(cframes)])
+    tuple([LuaValue::Table(bones), LuaValue::Table(cframes)])
 }
 
 fn get_facs_poses(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {

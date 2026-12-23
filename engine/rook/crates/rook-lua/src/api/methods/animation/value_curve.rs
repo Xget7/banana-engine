@@ -1,3 +1,4 @@
+use crate::api::methods::warn;
 use glam::{Mat3, Quat, Vec3};
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
@@ -7,7 +8,6 @@ use rustc_hash::FxHashMap;
 use super::RawMethod;
 use crate::runtime::ctx::args::{Args, borrow_clone, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::world::MessageType;
 use crate::types::float_curve::interpolation_value;
 use crate::types::value_curve::{LValueCurveKey, ValueKey, curve_value, type_name};
 
@@ -69,10 +69,6 @@ fn time_arg(a: &Args, i: usize) -> ApiResult<f64> {
 
 fn key_arg(a: &Args, i: usize) -> ApiResult<ValueKey> {
     Ok(a.userdata::<LValueCurveKey>(i, "ValueCurveKey")?.0)
-}
-
-fn warn(lua: &Lua, message: String) {
-    with_world(lua, |w| w.push_log(MessageType::Warning, message));
 }
 
 fn result_pair(lua: &Lua, added: bool, index: i32) -> ApiResult<Outcome> {

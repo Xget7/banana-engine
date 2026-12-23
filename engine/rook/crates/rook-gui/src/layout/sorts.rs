@@ -73,15 +73,4 @@ impl Gui {
     pub fn relayout(&mut self, layout: InstanceId) {
         self.changed.insert(layout);
     }
-
-    /// Set or clear `layout`'s custom order and lay its tree out now.
-    pub fn apply_custom_order(
-        &mut self,
-        dom: &mut Dom,
-        layout: InstanceId,
-        order: Option<Vec<InstanceId>>,
-    ) {
-        self.set_custom_order(layout, order);
-        self.sync_for(dom, layout);
-    }
 }

@@ -6,6 +6,8 @@
 //! Values are stored as owned JSON-compatible data so every read and write
 //! is a deep copy with no Lua table aliasing.
 
+use super::ensure_server;
+use crate::api::methods::create_instance;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -96,25 +98,8 @@ pub(super) fn state(lua: &Lua) -> ApiResult<StateHandle> {
     Ok(handle)
 }
 
-pub(super) fn ensure_server(lua: &Lua) -> ApiResult<()> {
-    if with_world(lua, |world| world.is_client) {
-        Err(ScriptError(CLIENT_DENIED.into()))
-    } else {
-        Ok(())
-    }
-}
-
 pub(super) fn now(lua: &Lua) -> f64 {
     with_world(lua, |world| world.scheduler.now())
-}
-
-pub(super) fn create_instance(lua: &Lua, class: &str, name: &str) -> ApiResult<InstanceId> {
-    with_world(lua, |world| -> Result<InstanceId, rook_dom::DomError> {
-        let id = world.dom.create_by_name(class)?;
-        world.dom.set_name(id, name.to_owned())?;
-        Ok(id)
-    })
-    .map_err(ScriptError::from)
 }
 
 fn alive(lua: &Lua, id: InstanceId) -> bool {
@@ -122,7 +107,7 @@ fn alive(lua: &Lua, id: InstanceId) -> bool {
 }
 
 fn get_distributed_counter(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let name = store_name_arg(a, 0)?;
     let handle = state(lua)?;
     let cache_key = format!("counter\0{name}");
@@ -159,7 +144,7 @@ fn counter_store(lua: &Lua, this: InstanceId) -> ApiResult<Rc<RefCell<CounterSto
 }
 
 fn counter_get_async(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let store = counter_store(lua, this)?;
     let now = now(lua);
     let value = store.borrow_mut().get(now);
@@ -167,7 +152,7 @@ fn counter_get_async(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
 }
 
 fn counter_increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let delta = int64_arg(a, 0)?;
     let expiration = expiration_arg(a, 1)?;
     let store = counter_store(lua, this)?;
@@ -177,7 +162,7 @@ fn counter_increment_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
 }
 
 fn get_hash_map(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let name = store_name_arg(a, 0)?;
     let handle = state(lua)?;
     let cache_key = format!("hash\0{name}");
@@ -201,7 +186,7 @@ fn get_hash_map(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_queue(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let name = store_name_arg(a, 0)?;
     let timeout = super::memory_store_value::opt_int_arg(a, 1, 30)?;
     if timeout < 0 {
@@ -235,7 +220,7 @@ fn get_queue(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_sorted_map(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let name = store_name_arg(a, 0)?;
     let handle = state(lua)?;
     let cache_key = format!("sorted\0{name}");

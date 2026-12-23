@@ -2,21 +2,23 @@
 //! sort keys, deterministic ordering, exclusive range bounds, atomic
 //! version-checked UpdateAsync transforms and engine-clock expiry.
 
+use super::ensure_server;
+use super::memory_store_value::CLIENT_DENIED;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
 use mlua::{Lua, MultiValue, Value as LuaValue};
 use rook_dom::InstanceId;
-use rustc_hash::FxHashMap;
 use serde_json::Value as Json;
 
 use super::memory_store_value::{
     SortKey, TRANSFORM_FAILED, UPDATE_CONFLICT, checked_value, compare_items, compare_sort_keys,
-    count_arg, expiration_arg, invalid, key_arg, key_from_lua, reached, sort_key_from_lua,
-    sort_key_to_lua, value_to_lua,
+    count_arg, expiration_arg, invalid, key_arg, key_from_lua, sort_key_from_lua, sort_key_to_lua,
+    value_to_lua,
 };
-use super::memory_stores::{ensure_server, now as clock_now, state};
+use super::memory_stores::{now as clock_now, state};
+use super::versioned::{Expires, Versioned};
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message};
@@ -24,47 +26,24 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message};
 const MAX_UPDATE_ATTEMPTS: usize = 6;
 
 #[derive(Debug)]
-struct SortedItem {
+pub(super) struct SortedItem {
     value: Json,
     sort_key: Option<SortKey>,
     expires_at: f64,
 }
 
-#[derive(Debug, Default)]
-pub(super) struct SortedMapStore {
-    items: FxHashMap<String, SortedItem>,
-    versions: FxHashMap<String, u64>,
-    next_version: u64,
+pub(super) type SortedMapStore = Versioned<SortedItem>;
+
+impl Expires for SortedItem {
+    fn expires_at(&self) -> f64 {
+        self.expires_at
+    }
 }
 
 #[derive(Debug, Clone)]
 struct Bound {
     key: Option<String>,
     sort_key: Option<SortKey>,
-}
-
-impl SortedMapStore {
-    fn bump(&mut self, key: &str) {
-        self.next_version += 1;
-        self.versions.insert(key.to_owned(), self.next_version);
-    }
-
-    fn expire(&mut self, now: f64) {
-        let expired: Vec<String> = self
-            .items
-            .iter()
-            .filter(|(_, item)| reached(now, item.expires_at))
-            .map(|(key, _)| key.clone())
-            .collect();
-        for key in expired {
-            self.items.remove(&key);
-            self.bump(&key);
-        }
-    }
-
-    fn version(&self, key: &str) -> u64 {
-        self.versions.get(key).copied().unwrap_or(0)
-    }
 }
 
 fn sorted_store(lua: &Lua, this: InstanceId) -> ApiResult<Rc<RefCell<SortedMapStore>>> {
@@ -126,7 +105,7 @@ fn below_upper(key: &str, sort_key: Option<&SortKey>, bound: &Bound) -> bool {
 }
 
 fn get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let store = sorted_store(lua, this)?;
     let now = clock_now(lua);
@@ -151,7 +130,7 @@ fn get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let value = checked_value(a.get(1))?;
     let expiration = expiration_arg(a, 2)?;
@@ -177,7 +156,7 @@ fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let store = sorted_store(lua, this)?;
     let now = clock_now(lua);
@@ -191,7 +170,7 @@ fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_size_async(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let store = sorted_store(lua, this)?;
     let now = clock_now(lua);
     let mut store = store.borrow_mut();
@@ -202,7 +181,7 @@ fn get_size_async(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_range_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let direction = a.enum_value(lua, 0, "SortDirection")?;
     let count = count_arg(a, 1, 1, 200, "count")?;
     let lower = parse_bound(a, 2, "exclusiveLowerBound")?;
@@ -244,7 +223,7 @@ fn get_range_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
 }
 
 fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let transform = a.function(1)?;
     let expiration = expiration_arg(a, 2)?;

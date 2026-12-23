@@ -369,7 +369,7 @@ impl Gui {
                     let loaded = match images::property_source(dom, id, "ImageContent") {
                         Some(images::ImageSource::Url(url)) => self.images.is_loaded(&url),
                         Some(images::ImageSource::Editable(image)) => {
-                            images::live_editable_image(dom, image).is_some()
+                            dom.live_editable_image(image).is_some()
                         }
                         None => false,
                     };

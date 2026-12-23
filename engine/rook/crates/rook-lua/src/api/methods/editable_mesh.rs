@@ -1,7 +1,7 @@
 //! EditableMesh: offline mutable mesh geometry with stable IDs.
 //! Behavior is documented in `docs/behavior/meshes/editable-mesh.md`.
 
-use mlua::{IntoLua, Lua, MultiValue, Table, Value as LuaValue};
+use mlua::{IntoLua, Lua, Table, Value as LuaValue};
 use rook_dom::{EditableMesh, InstanceId, MeshAttr, MeshError};
 use rook_types::{Color3, Vector2, Vector3};
 
@@ -212,16 +212,4 @@ fn lua_nested_ids(lua: &Lua, rows: &[Vec<i64>]) -> mlua::Result<LuaValue> {
         outer.raw_set(i + 1, lua_ids(lua, row)?)?;
     }
     Ok(LuaValue::Table(outer))
-}
-
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "clients build every multi-return through the same ApiResult path"
-)]
-fn tuple(_lua: &Lua, values: impl IntoIterator<Item = LuaValue>) -> ApiResult<Outcome> {
-    let mut multi = MultiValue::new();
-    for value in values {
-        multi.push_back(value);
-    }
-    Ok(Outcome::Return(multi))
 }

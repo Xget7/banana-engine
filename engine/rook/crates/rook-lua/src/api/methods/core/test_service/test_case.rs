@@ -10,13 +10,14 @@
 //! `ErrorCount` and stop the callback. `Message` is the test-scoped form of
 //! `TestService:Message`, and `EndTest` stops the callback without a failure.
 
+use crate::api::methods::create_instance;
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
 
 use super::{
-    END_TEST, MAX_FAILURES, StoredFailure, caller_location, create_instance, service_id, set_prop,
-    source_instance, state,
+    END_TEST, MAX_FAILURES, StoredFailure, caller_location, service_id, set_prop, source_instance,
+    state,
 };
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;

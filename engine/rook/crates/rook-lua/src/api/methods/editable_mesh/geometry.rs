@@ -2,6 +2,7 @@
 //! and queries.
 
 use super::*;
+use crate::api::methods::tuple;
 
 fn add_vertex(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let p = vec3_arg(a, 0)?;
@@ -370,17 +371,14 @@ fn surface_hit_tuple(
     hit: (i64, glam::Vec3, glam::Vec3, [i64; 3]),
 ) -> ApiResult<Outcome> {
     let (face, point, bary, v) = hit;
-    tuple(
-        lua,
-        [
-            mlua::IntoLua::into_lua(face, lua)?,
-            lua_vec3(lua, point)?,
-            lua_vec3(lua, bary)?,
-            mlua::IntoLua::into_lua(v[0], lua)?,
-            mlua::IntoLua::into_lua(v[1], lua)?,
-            mlua::IntoLua::into_lua(v[2], lua)?,
-        ],
-    )
+    tuple([
+        mlua::IntoLua::into_lua(face, lua)?,
+        lua_vec3(lua, point)?,
+        lua_vec3(lua, bary)?,
+        mlua::IntoLua::into_lua(v[0], lua)?,
+        mlua::IntoLua::into_lua(v[1], lua)?,
+        mlua::IntoLua::into_lua(v[2], lua)?,
+    ])
 }
 
 fn find_closest_point_on_surface(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {

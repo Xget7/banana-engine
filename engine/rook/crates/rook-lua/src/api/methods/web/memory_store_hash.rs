@@ -2,20 +2,22 @@
 //! expiry, atomic version-checked UpdateAsync transforms and paginated
 //! snapshots (ListItemsAsync -> MemoryStoreHashMapPages).
 
+use super::ensure_server;
+use super::memory_store_value::CLIENT_DENIED;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use mlua::{Lua, MultiValue, Value as LuaValue};
 use rook_dom::InstanceId;
-use rustc_hash::FxHashMap;
 use serde_json::Value as Json;
 
 use super::memory_store_value::{
-    TRANSFORM_FAILED, UPDATE_CONFLICT, checked_value, count_arg, expiration_arg, key_arg, reached,
+    TRANSFORM_FAILED, UPDATE_CONFLICT, checked_value, count_arg, expiration_arg, key_arg,
     value_to_lua,
 };
-use super::memory_stores::{ensure_server, now as clock_now, state};
+use super::memory_stores::{now as clock_now, state};
 use super::pages;
+use super::versioned::{Expires, Versioned};
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message};
@@ -26,41 +28,20 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message};
 const MAX_UPDATE_ATTEMPTS: usize = 6;
 
 #[derive(Debug)]
-struct MapItem {
+pub(super) struct MapItem {
     value: Json,
     expires_at: f64,
 }
 
-#[derive(Debug, Default)]
-pub(super) struct HashMapStore {
-    items: FxHashMap<String, MapItem>,
-    versions: FxHashMap<String, u64>,
-    next_version: u64,
+pub(super) type HashMapStore = Versioned<MapItem>;
+
+impl Expires for MapItem {
+    fn expires_at(&self) -> f64 {
+        self.expires_at
+    }
 }
 
-impl HashMapStore {
-    fn bump(&mut self, key: &str) {
-        self.next_version += 1;
-        self.versions.insert(key.to_owned(), self.next_version);
-    }
-
-    fn expire(&mut self, now: f64) {
-        let expired: Vec<String> = self
-            .items
-            .iter()
-            .filter(|(_, item)| reached(now, item.expires_at))
-            .map(|(key, _)| key.clone())
-            .collect();
-        for key in expired {
-            self.items.remove(&key);
-            self.bump(&key);
-        }
-    }
-
-    fn version(&self, key: &str) -> u64 {
-        self.versions.get(key).copied().unwrap_or(0)
-    }
-
+impl Versioned<MapItem> {
     fn snapshot(&mut self, now: f64, key: &str) -> (u64, Option<Json>) {
         self.expire(now);
         (
@@ -82,7 +63,7 @@ fn hash_store(lua: &Lua, this: InstanceId) -> ApiResult<Rc<RefCell<HashMapStore>
 }
 
 fn get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let store = hash_store(lua, this)?;
     let now = clock_now(lua);
@@ -98,7 +79,7 @@ fn get_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let value = checked_value(a.get(1))?;
     let expiration = expiration_arg(a, 2)?;
@@ -122,7 +103,7 @@ fn set_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let store = hash_store(lua, this)?;
     let now = clock_now(lua);
@@ -136,7 +117,7 @@ fn remove_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let key = key_arg(a, 0)?;
     let transform = a.function(1)?;
     let expiration = expiration_arg(a, 2)?;
@@ -188,7 +169,7 @@ fn update_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn list_items_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua)?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let count = count_arg(a, 0, 1, 200, "count")?;
     let store = hash_store(lua, this)?;
     let now = clock_now(lua);

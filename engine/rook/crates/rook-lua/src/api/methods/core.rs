@@ -9,6 +9,7 @@ mod mem_storage;
 pub(crate) mod stats;
 mod studio_test;
 mod test_service;
+mod verdicts;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     first(

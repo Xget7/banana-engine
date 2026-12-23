@@ -103,11 +103,6 @@ impl ThumbnailKind {
             Self::GameThumbnail => &[(256, 144), (384, 216), (480, 270), (576, 324), (768, 432)],
         }
     }
-
-    /// Whether the id is a user's.
-    pub fn of_user(self) -> bool {
-        matches!(self, Self::Avatar | Self::AvatarBust | Self::AvatarHeadShot)
-    }
 }
 
 /// Whose thumbnail.

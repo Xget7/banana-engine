@@ -18,8 +18,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::{Failure, FailureKind};
 
-pub const DEFAULT_MAX: u64 = 2 << 30;
-
 /// A blob read again within this long isn't marked used again (saves a
 /// file write per read).
 const TOUCH_INTERVAL: Duration = Duration::from_secs(60 * 60);

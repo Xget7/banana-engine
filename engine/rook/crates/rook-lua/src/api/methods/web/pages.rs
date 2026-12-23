@@ -1,12 +1,12 @@
 //! Snapshot cursors for storage Pages objects.
 //! Only the requested page crosses into Luau. The DOM owns cursor lifetime.
 
+use crate::api::methods::create_instance;
 use mlua::{AnyUserData, Lua, Table};
 use rook_dom::InstanceId;
 use rook_types::Value;
 use serde_json::Value as Json;
 
-use super::memory_stores::create_instance;
 use super::storage_value::json_to_lua;
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;

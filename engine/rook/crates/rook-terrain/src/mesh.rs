@@ -96,10 +96,6 @@ impl ChunkMesh {
     }
 }
 
-pub fn chunk_origin(chunk: IVec3) -> Vec3 {
-    chunk_origin_at(chunk, 0)
-}
-
 pub fn chunk_origin_at(chunk: IVec3, level: u8) -> Vec3 {
     (chunk * CHUNK_VOXELS).as_vec3() * Detail::at(level).voxel_studs()
 }

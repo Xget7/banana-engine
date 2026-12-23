@@ -1,3 +1,4 @@
+use crate::api::methods::live_instance;
 use mlua::{Function, Lua, MultiValue, Value as LuaValue};
 use rook_content::ContentRef;
 use rook_dom::{InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
@@ -63,12 +64,6 @@ fn mesh_id_arg(a: &Args, i: usize) -> ApiResult<LContent> {
 
 fn opaque_id(uri: &str) -> Option<u64> {
     uri.strip_prefix(OPAQUE_CONTENT_PREFIX)?.parse().ok()
-}
-
-fn live_instance(lua: &Lua, id: InstanceId, class: &str) -> bool {
-    with_world(lua, |w| {
-        w.dom.get(id).is_some() && !w.dom.is_destroyed(id) && w.dom.is_a(id, class)
-    })
 }
 
 fn validate_mesh(lua: &Lua, content: &LContent) -> ApiResult<()> {
