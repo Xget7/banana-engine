@@ -625,11 +625,11 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
     let mut pieces = kind
         .run(&solids, options.split_apart)
         .map_err(ScriptError)?;
-    let collision = match options.collision {
-        BOX_FIDELITY if kind != BooleanKind::Union => HULL_FIDELITY,
-        other => other,
-    };
     for piece in &mut pieces {
+        let collision = match options.collision {
+            BOX_FIDELITY if piece.is_convex() => HULL_FIDELITY,
+            other => other,
+        };
         apply_fidelity(piece, collision);
     }
     let ids = mutate(lua, |w| {

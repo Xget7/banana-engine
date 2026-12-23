@@ -193,6 +193,7 @@ As documented:
 - `MotorMaxAcceleration` and `MotorMaxAngularAcceleration` are the most speed a motor gains in a second.
 - `LinearResponsiveness`, `AngularResponsiveness` and `WinchResponsiveness` set how sharply a servo or winch reaches its target.
 - A rope with `WinchEnabled` reels to `WinchTarget` at `WinchSpeed` with at most `WinchForce`.
+- A rope with `WinchEnabled` has no hard length limit: it pulls a load past `Length` back with at most `WinchForce`, at up to `WinchSpeed` (measured, `studio-queue-6/constraints`, `winch_force`).
 - A rod keeps `Length` both ways.
   With `LimitsEnabled`, `LimitAngle0` and `LimitAngle1` hold the rod within a cone about each attachment's X axis.
 - A BallSocketConstraint with `LimitsEnabled` tilts at most `UpperAngle`, and with `TwistLimitsEnabled` twists between `TwistLowerAngle` and `TwistUpperAngle`.
@@ -204,8 +205,7 @@ Inference, each to be measured by the queued probe named (harness `out/relay-cov
 - Only an arrival faster than 1 stud or radian a second bounces, so a part comes to rest on its limit (`hinge`, `sliders`, `rope_rod`).
 - A motor acceleration high enough to reach twice the speed, or 1000, in one 240 Hz step counts as unlimited.
   The hinge's default of 500000 does (`hinge`, `sliders`).
-- A winch only pulls, and reels nothing without a positive speed and force.
-  While it is on, the rope is as long as the larger of `Length` and `WinchTarget` (`rope_rod`).
+- A winch only pulls, reels nothing without a positive speed, and holds nothing without a positive force (`rope_rod`).
 - Measured in Studio (`rope_rod`): a winch moves `Length` toward `WinchTarget` at `WinchSpeed`, and with a `WinchForce` of 0 the rope holds nothing.
 - `LimitAngle1` is measured from `Attachment1`'s X axis to the direction back to `Attachment0`.
   `rope_rod` measures it.

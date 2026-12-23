@@ -679,7 +679,7 @@ fn identity_quad() -> EditableMesh {
 
 fn identity_projector() -> Projector {
     Projector::new(
-        Vec3::new(0.5, 0.5, 1.0),
+        Vec3::new(0.5, 0.5, 0.5),
         Vec3::new(0.0, 0.0, -1.0),
         Vec3::new(0.0, 1.0, 0.0),
         Vec3::new(1.0, 1.0, 1.0),
@@ -723,13 +723,49 @@ fn transformed_pair() -> (EditableMesh, Projector, EditableMesh) {
     let mut transformed = EditableMesh::new(false);
     add_quad(&mut transformed, positions.map(rotate), uvs);
     let projector = Projector::new(
-        Vec3::new(8.75, -1.75, 9.5),
+        Vec3::new(8.75, -1.75, 8.25),
         Vec3::new(0.0, 0.0, -5.0),
         Vec3::new(-3.0, 0.0, 0.0),
         Vec3::new(2.5, 2.5, 2.5),
     )
     .unwrap();
     (original, projector, transformed)
+}
+
+#[test]
+fn projection_depth_is_centred_on_the_position() {
+    let red = solid(2, 2, [255, 0, 0, 255]);
+    let white = solid(4, 4, [255, 255, 255, 255]);
+    let blank = EditableImage::blank(4, 4).unwrap();
+    for z in [
+        -1.0, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 0.99, 1.0, 1.01, 2.0,
+    ] {
+        for depth in [1.0_f32, 4.0] {
+            for direction in [-1.0, 1.0] {
+                let projector = Projector::new(
+                    Vec3::new(0.5, 0.5, z),
+                    Vec3::new(0.0, 0.0, direction),
+                    Vec3::Y,
+                    Vec3::new(1.0, 1.0, depth),
+                )
+                .unwrap();
+                let painted = direction < 0.0 && z > -depth / 2.0 && z <= depth / 2.0;
+                let mut drawn = white.clone();
+                drawn
+                    .draw_image_projected(&identity_quad(), projector, draw_brush(), &red)
+                    .unwrap();
+                let mut sampled = blank.clone();
+                sampled
+                    .sample_image_projected(&identity_quad(), &red, projector, sample_brush())
+                    .unwrap();
+                let case = format!("z {z} depth {depth} direction {direction}");
+                let drew = if painted { &red } else { &white };
+                assert_eq!(drawn.pixel(0, 0), drew.pixel(0, 0), "draw {case}");
+                let took = if painted { &red } else { &blank };
+                assert_eq!(sampled.pixel(0, 0), took.pixel(0, 0), "sample {case}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -1218,7 +1254,7 @@ fn projected_alpha_combine_locks_and_fade() {
         mesh
     };
     let tilted_projector = Projector::new(
-        Vec3::new(0.5, 0.5, 2.0),
+        Vec3::new(0.5, 0.5, 1.5),
         Vec3::new(0.0, 0.0, -1.0),
         Vec3::new(0.0, 1.0, 0.0),
         Vec3::new(2.0, 2.0, 4.0),

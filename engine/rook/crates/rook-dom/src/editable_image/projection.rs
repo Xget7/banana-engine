@@ -4,8 +4,8 @@
 //!
 //! The projector is orthographic. Its image plane is centered at
 //! `Position`, its `Size.X` and `Size.Y` span the decal's left-right and
-//! top-bottom axes, and `Size.Z` is the depth from the plane along
-//! `Direction`. Pixel coordinates map UV and projector bounds as texture
+//! top-bottom axes, and the volume reaches half of `Size.Z` to each side of
+//! the plane along `Direction`, the far face included and the near face not. Pixel coordinates map UV and projector bounds as texture
 //! edges (texel centers at `(index + 0.5) / size`, clamped at the border),
 //! matching the Creator Hub's pixel-center convention. Exact Studio
 //! projection bounds, sampling and falloff remain Inference until measured.
@@ -78,6 +78,12 @@ impl Projector {
 
     fn half_extents(&self) -> Vec2 {
         Vec2::new(self.size.x * 0.5, self.size.y * 0.5)
+    }
+
+    fn covers_depth(&self, depth: f32) -> bool {
+        let half = self.size.z * 0.5;
+        let epsilon = self.tolerance();
+        depth > epsilon - half && depth <= half + epsilon
     }
 
     /// Small tolerance scaled to the largest projector dimension.
@@ -392,8 +398,7 @@ impl EditableImage {
                     if !h.is_finite() || !v.is_finite() || !depth.is_finite() {
                         continue;
                     }
-                    if depth < -epsilon
-                        || depth > projector.size.z + epsilon
+                    if !projector.covers_depth(depth)
                         || h.abs() > half.x + epsilon
                         || v.abs() > half.y + epsilon
                     {
@@ -491,8 +496,7 @@ impl EditableImage {
                         projected.plane[2].2,
                     ];
                     let depth = interpolate3(depths, weights);
-                    if !depth.is_finite() || depth < -epsilon || depth > projector.size.z + epsilon
-                    {
+                    if !projector.covers_depth(depth) {
                         continue;
                     }
                     if best.is_none_or(|(best_depth, ..)| depth < best_depth) {

@@ -478,7 +478,9 @@ impl Physics {
         }
         let dt = self.last_dt as f32;
         for &id in self.constraints.keys() {
-            reel(dom, id, dt);
+            if reel(dom, id, dt) {
+                self.dirty.insert(id);
+            }
         }
     }
 
@@ -501,10 +503,10 @@ impl Physics {
     }
 }
 
-fn reel(dom: &mut Dom, id: InstanceId, dt: f32) {
+fn reel(dom: &mut Dom, id: InstanceId, dt: f32) -> bool {
     if dom.class_name(id) != "RopeConstraint" || dom.bool_property(id, "WinchEnabled") != Some(true)
     {
-        return;
+        return false;
     }
     let number = |name| dom.float_property(id, name).unwrap_or(0.0);
     let (length, target) = (number("Length"), number("WinchTarget").max(0.0));
@@ -513,4 +515,5 @@ fn reel(dom: &mut Dom, id: InstanceId, dt: f32) {
     if next != length {
         rook_dom::ignore_stale(dom.set_property_by_name(id, "Length", Value::Float32(next)));
     }
+    next != length
 }

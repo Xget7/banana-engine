@@ -12,6 +12,7 @@ pub use sensor::Sensed;
 #[derive(Debug, Default)]
 pub(crate) struct Managers {
     ids: FxHashSet<InstanceId>,
+    current: FxHashMap<InstanceId, InstanceId>,
     controllers: FxHashSet<InstanceId>,
     holding: FxHashSet<RigidBodyHandle>,
     driving: Vec<Manager>,
@@ -108,7 +109,10 @@ impl Manager {
         let kind = match dom.class_name(controller) {
             "GroundController" => {
                 sensed = dom.ref_property(id, "GroundSensor");
-                source = Source::read(dom, sensed);
+                source = match sensed {
+                    Some(_) => Source::read(dom, sensed),
+                    None => Source::Absent,
+                };
                 Kind::Ground {
                     balance: balance(),
                     turn_speed: turn_speed * n("TurnSpeedFactor").max(0.0),
@@ -189,6 +193,14 @@ impl Physics {
         self.managers.ids.retain(|&id| !dom.is_destroyed(id));
         (self.managers.controllers).retain(|&id| !dom.is_destroyed(id));
         self.prepare(dom);
+        let mut idle = FxHashSet::default();
+        self.managers.current.retain(|&manager, &mut controller| {
+            let kept = !dom.is_destroyed(manager);
+            if !kept {
+                idle.insert(controller);
+            }
+            kept
+        });
         let Some(ws) = dom.find_service("Workspace") else {
             return Readied::default();
         };
@@ -197,6 +209,13 @@ impl Physics {
         let mut active = FxHashSet::default();
         let mut sensors = Vec::new();
         for id in ids {
+            match dom.ref_property(id, "ActiveController") {
+                Some(controller) => {
+                    self.managers.current.insert(id, controller);
+                    idle.insert(controller);
+                }
+                None => idle.extend(self.managers.current.remove(&id)),
+            }
             if !in_workspace_world(dom, ws, id) {
                 continue;
             }
@@ -210,7 +229,9 @@ impl Physics {
                 continue;
             }
             sensors.extend(manager.sensed);
-            if manager.source == Source::Unneeded || self.felt(&manager.source).is_some() {
+            if matches!(manager.source, Source::Unneeded | Source::Absent)
+                || self.felt(&manager.source).is_some()
+            {
                 active.insert(manager.controller);
             }
             if !self.bodies[&body].remote {
@@ -219,6 +240,7 @@ impl Physics {
             }
         }
         let mut changes: Vec<(InstanceId, bool)> = (self.managers.controllers.iter())
+            .filter(|id| active.contains(id) || idle.contains(id))
             .map(|&id| (id, active.contains(&id)))
             .filter(|&(id, active)| flag(dom, id, "Active") != active)
             .collect();

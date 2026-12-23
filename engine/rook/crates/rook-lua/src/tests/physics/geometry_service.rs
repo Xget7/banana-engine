@@ -2005,9 +2005,40 @@ fn a_hull_fidelity_result_collides_as_one_hull() {
         0,
         &[
             "false true",
+            "Enum.CollisionFidelity.Hull",
+            "Enum.CollisionFidelity.Hull",
             "Enum.CollisionFidelity.Box",
-            "Enum.CollisionFidelity.Hull",
-            "Enum.CollisionFidelity.Hull",
+        ],
+    );
+}
+
+#[test]
+fn a_requested_box_reads_hull_only_on_a_convex_result() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local options = {CollisionFidelity = Enum.CollisionFidelity.Box, SplitApart = false}
+        local function block(x, y, size)
+            local part = Instance.new("Part")
+            part.Size, part.Position, part.Anchored = size, Vector3.new(x, y, 0), true
+            return part
+        end
+        local cube = Vector3.new(4, 4, 4)
+        local function show(name, a, b)
+            local out = gs[name](gs, a, {b}, options)[1]
+            print(out.CollisionFidelity.Name, out.Size)
+        end
+        show("UnionAsync", block(0, 0, cube), block(4, 0, cube))
+        show("SubtractAsync", block(0, 0, cube), block(2, 2, Vector3.new(4, 4, 6)))
+        show("IntersectAsync", block(0, 0, cube), block(2, 0, cube))
+        show("SubtractAsync", block(0, 0, cube), block(2, 0, cube))
+        "#,
+        0,
+        &[
+            "Hull 8, 4, 4",
+            "Box 4, 4, 4",
+            "Hull 2, 4, 4",
+            "Hull 2, 4, 4",
         ],
     );
 }

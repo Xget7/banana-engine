@@ -289,10 +289,8 @@ impl Spec {
             }
             "RopeConstraint" => {
                 let length = number("Length").max(0.0);
-                let reach = if flag("WinchEnabled") && number("WinchForce") <= 0.0 {
+                let reach = if flag("WinchEnabled") {
                     f32::MAX.sqrt()
-                } else if flag("WinchEnabled") {
-                    length.max(number("WinchTarget"))
                 } else {
                     length
                 };
@@ -548,6 +546,7 @@ pub(crate) enum Drive {
         gain: f32,
     },
     Winch {
+        length: f32,
         target: f32,
         speed: f32,
         max_force: f32,
@@ -577,9 +576,10 @@ fn winch_drive(dom: &Dom, id: InstanceId) -> Option<Drive> {
     }
     let number = |name| dom.float_property(id, name).unwrap_or(0.0);
     let (speed, max_force) = (number("WinchSpeed"), number("WinchForce"));
-    (speed > 0.0 && max_force > 0.0).then(|| Drive::Winch {
+    (max_force > 0.0).then(|| Drive::Winch {
+        length: number("Length").max(0.0),
         target: number("WinchTarget").max(0.0),
-        speed,
+        speed: speed.max(0.0),
         max_force,
         gain: gain(number("WinchResponsiveness")),
     })

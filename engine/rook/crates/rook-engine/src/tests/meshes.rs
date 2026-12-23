@@ -201,7 +201,7 @@ fn scripts_edit_editable_images_and_destroy_cleans_up() {
             mesh:AddUV(Vector2.new(1, 0)), mesh:AddUV(Vector2.new(0, 0)),
         })
         local projection = {
-            Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0.5, 0.5, 1),
+            Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0.5, 0.5, 0.5),
             Size = Vector3.new(1, 1, 1), Up = Vector3.new(0, 1, 0),
         }
         local decal = service:CreateEditableImage({Size = Vector2.new(2, 2)})

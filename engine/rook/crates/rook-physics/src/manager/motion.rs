@@ -79,7 +79,7 @@ impl Physics {
             return;
         };
         let felt = self.felt(&m.source);
-        if m.source != Source::Unneeded && felt.is_none() {
+        if !matches!(m.source, Source::Unneeded | Source::Absent) && felt.is_none() {
             return;
         }
         let pose = self.root_pose(&root);
@@ -101,6 +101,17 @@ impl Physics {
                 Some(floor),
             ) => (
                 self.stand(m, &moved, floor),
+                moved.upright(m.up, balance) + moved.face(m, *turn_speed, f32::INFINITY),
+            ),
+            (
+                Kind::Ground {
+                    balance,
+                    turn_speed,
+                    ..
+                },
+                None,
+            ) => (
+                moved.hover(m.up),
                 moved.upright(m.up, balance) + moved.face(m, *turn_speed, f32::INFINITY),
             ),
             (
@@ -251,6 +262,11 @@ impl Physics {
 }
 
 impl Moved {
+    fn hover(&self, up: Vec3) -> Vec3 {
+        let lift = -self.gravity.dot(up) - DAMPING * self.is.v.dot(up);
+        up * (self.is.mass * lift.max(0.0))
+    }
+
     fn swim(&self, m: &Manager, speeds: Vec3, torques: Vec3, rigid: bool) -> Vec3 {
         let r = self.rotation;
         let upward = Mat3::from_quat(Quat::from_rotation_arc(Vec3::Y, m.up));

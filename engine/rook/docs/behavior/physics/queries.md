@@ -469,7 +469,8 @@ The Creator Hub leaves these open, so each is an Inference:
 | Question | Rook |
 | --- | --- |
 | Cost of a label without an entry | 1 |
-| Overlapping areas | The smallest part's label wins |
+| Overlapping areas of parts that do not collide | The larger part's label wins, and a label it covers wholly closes nothing |
+| A point on the face of an area's footprint | Inside the area |
 | A labelled part that collides | The label covers its top, and replaces its material |
 | A labelled part that does not collide | The label covers every floor inside its bounds |
 | Label of a waypoint inside an area | The area's label instead of the material |
@@ -515,6 +516,7 @@ These rules are inferred from saved Studio waypoints.
 | Come down from a top | 2 to 6 studs down | 4 |
 
 - A climb needs the top to continue on both sides of its lane.
+- A part over the top closes a climb unless its underside is at least `AgentHeight` plus 7 studs above the floor the climb starts from.
 - An agent can walk off a top 2 studs high where it meets a 64-stud tile seam.
 - A part at least 7 studs above the agent's head closes hops over a gap toward lower X or Z when it covers the takeoff cell or the first cell of the gap.
   It never closes a hop over a wall.

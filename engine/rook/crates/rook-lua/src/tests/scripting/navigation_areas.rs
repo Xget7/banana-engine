@@ -658,3 +658,69 @@ fn a_floor_past_the_vertical_limit_has_no_path() {
         "#,
     );
 }
+
+#[test]
+fn a_jump_under_a_ceiling_measures_its_headroom_from_the_take_off_floor() {
+    on(
+        "",
+        r#"
+        box(0, -0.5, 0, 60, 1, 60)
+        box(0, 1, 0, 14, 2, 14)
+        local slab = box(0, 0, 0, 14, 1, 14)
+        for under, mounted in { [9] = false, [10] = true, [11] = true } do
+            slab.Position = at(0, 2.5 + under, 0)
+            local jumps = 0
+            for _, point in reaches(at(-10, 0, 0), at(10, 0, 0), { AgentCanJump = true }) do
+                if point.Action == Enum.PathWaypointAction.Jump then
+                    jumps += 1
+                end
+            end
+            assert((jumps > 0) == mounted, under .. " " .. jumps)
+        end
+        "#,
+    );
+}
+
+#[test]
+fn the_larger_of_overlapping_areas_names_and_prices_the_floor() {
+    for order in [
+        "area(12, 'Zed') area(8, 'Abc')",
+        "area(8, 'Abc') area(12, 'Zed')",
+    ] {
+        on(
+            FLOOR,
+            &format!(
+                r#"
+                local function area(size, label)
+                    modify(box(0, 3, 0, size, 8, size, {{ CanCollide = false }}), {{ Label = label }})
+                end
+                {order}
+                local seen = labels(reaches(west, east, {{ WaypointSpacing = 1 }}))
+                assert(seen.Zed and not seen.Abc)
+                local straight = reaches(west, east, {{ Costs = {{ Abc = math.huge }} }})
+                assert(math.abs(crossing(straight, 0)) < 1)
+                local round = reaches(west, east, {{ Costs = {{ Zed = math.huge }} }})
+                assert(math.abs(crossing(round, 0)) > 5)
+                "#
+            ),
+        );
+    }
+}
+
+#[test]
+fn a_waypoint_on_the_face_of_an_area_takes_its_label() {
+    on(
+        FLOOR,
+        r#"
+        modify(box(0, 3, 0, 10, 8, 30, { CanCollide = false }), { Label = "Door" })
+        local found = 0
+        for _, point in reaches(west, east, { WaypointSpacing = 5 }) do
+            if math.abs(math.abs(point.Position.X) - 5) < 0.001 then
+                assert(point.Label == "Door", tostring(point.Position) .. " " .. point.Label)
+                found += 1
+            end
+        end
+        assert(found == 2, found)
+        "#,
+    );
+}

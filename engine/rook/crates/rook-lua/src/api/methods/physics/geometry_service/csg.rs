@@ -51,6 +51,21 @@ impl SolidPiece {
         }
     }
 
+    pub(crate) fn is_convex(&self) -> bool {
+        let Ok(mesh) = Mesh::decode(&self.mesh) else {
+            return false;
+        };
+        let points: Vec<Vec3> = mesh.positions.iter().map(|&p| Vec3::from(p)).collect();
+        let slack = 1e-4 * (self.max - self.min).max_element().max(1.0) as f32;
+        (mesh.indices.as_chunks::<3>().0.iter()).all(|triangle| {
+            let [a, b, c] = triangle.map(|i| points[i as usize]);
+            (b - a)
+                .cross(c - a)
+                .try_normalize()
+                .is_none_or(|out| points.iter().all(|&p| out.dot(p - a) <= slack))
+        })
+    }
+
     pub(crate) fn set_fidelity(&mut self, fidelity: u32) {
         const BOX: u32 = 2;
         const HULL: u32 = 1;

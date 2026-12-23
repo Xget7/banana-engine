@@ -72,7 +72,7 @@ const PAINT: &str = r#"
         local targetImage = image(Vector2.new(4, 4))
         targetImage:DrawRectangle(Vector2.zero, targetImage.Size, Color3.fromRGB(255, 255, 255))
         local projection = {
-            Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0, 0, 1),
+            Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0, 0, 0.5),
             Size = Vector3.new(1, 1, 1), Up = Vector3.new(0, 1, 0),
         }
         targetImage:DrawImageProjected(transfer, projection, {

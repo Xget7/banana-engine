@@ -6,6 +6,7 @@ use crate::joints::constraints::{Drive, apply_drive, slide_position};
 const BOUNCES_OVER: f32 = 1.0;
 
 const INSTANT: f32 = 1000.0;
+const SLACK: f32 = 0.01;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Range {
@@ -131,12 +132,18 @@ impl Drive {
                 }
             }
             Self::Winch {
+                length,
                 target,
                 speed,
                 max_force,
                 gain,
             } => {
-                let speed = (gain * (target - m.at)).clamp(-speed, speed);
+                let room = length - m.at;
+                let speed = if room > SLACK {
+                    room / h
+                } else {
+                    (gain * (target - m.at)).clamp(-speed, speed)
+                };
                 if m.rate + m.pull * h > speed {
                     Self::Speed {
                         speed,

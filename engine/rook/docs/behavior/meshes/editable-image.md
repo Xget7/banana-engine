@@ -108,9 +108,9 @@ orthogonalized (`right = Direction x Up`, `up = right x Direction`), and
 `Size.X`, `Size.Y` and `Size.Z` must be positive.
 Rook treats the projector as an orthographic box whose image plane is
 centered at `Position`, spans `Size.X` by `Size.Y` along `right` and `up`,
-and extends `Size.Z` along `Direction`; `Up` points to the image's top.
-These bounds, the top-left decal mapping and the exact Studio projector
-basis are Inference because the Creator Hub only names the keys.
+and reaches half of `Size.Z` to each side of that plane along `Direction`; `Up` points to the image's top.
+A surface exactly half of `Size.Z` past `Position` is painted and one exactly half before it is not, for both methods (measured, `studio-queue-8/meshes`, `image_projection_depth`).
+The `Size.X` and `Size.Y` bounds, the top-left decal mapping and the exact Studio projector basis are Inference because the Creator Hub only names the keys.
 Projector and mesh texture coordinates use the Creator Hub pixel-center
 convention: normalized coordinate `t` samples continuous pixel
 coordinate `t * size - 0.5`, clamped to the border texels, with bilinear
@@ -143,7 +143,7 @@ triangle's geometric normal.
   triangle inside the depth range, interpolates its UV and samples
   `sourceTexture` bilinearly.
   When several front-facing surfaces project
-  to one pixel, the closest to the projector plane wins.
+  to one pixel, the first one along `Direction` wins.
   `brushConfig` requires `AlphaBlendType`, `ColorBlendType` and `FadeAngle`;
   a missing, non-table or invalid value raises an error before any pixel
   changes.

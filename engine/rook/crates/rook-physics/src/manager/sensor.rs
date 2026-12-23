@@ -25,6 +25,7 @@ pub(super) struct Reach {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Source {
     Unneeded,
+    Absent,
     Nothing,
     Sensing(Reach),
     Given {
@@ -102,7 +103,7 @@ impl Physics {
 
     pub(super) fn felt(&self, source: &Source) -> Option<Surface> {
         match *source {
-            Source::Unneeded | Source::Nothing => None,
+            Source::Unneeded | Source::Absent | Source::Nothing => None,
             Source::Sensing(ref reach) => self.reached(reach),
             Source::Given {
                 part,

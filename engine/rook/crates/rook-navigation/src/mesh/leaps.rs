@@ -220,7 +220,7 @@ impl Scene {
                 && blocks
                     .iter()
                     .filter(|block| block.covers(cell) && block.top > high.level.top)
-                    .all(|block| self.overhead(block, high.level.top))
+                    .all(|block| self.overhead(block, low))
         }) && blocks
             .iter()
             .filter(|block| block.covers(cell) && block.top > low)

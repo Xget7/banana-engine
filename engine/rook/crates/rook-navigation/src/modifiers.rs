@@ -83,8 +83,9 @@ pub(super) fn capture(dom: &Dom, region: Option<NavigationRegion>) -> Vec<Modifi
         .collect();
     found.sort_by(|(a, first), (b, second)| {
         first
-            .volume()
-            .total_cmp(&second.volume())
+            .solid
+            .cmp(&second.solid)
+            .then_with(|| first.priority().total_cmp(&second.priority()))
             .then_with(|| first.label.cmp(&second.label))
             .then_with(|| a.cmp(b))
     });
@@ -108,8 +109,15 @@ impl Modifier {
         self.solid
     }
 
-    fn volume(&self) -> f32 {
-        (self.part.hi - self.part.lo).element_product()
+    fn priority(&self) -> f32 {
+        let volume = (self.part.hi - self.part.lo).element_product();
+        if self.solid { volume } else { -volume }
+    }
+
+    pub(super) fn covers(&self, other: &Self) -> bool {
+        self.label.is_some()
+            && self.part.lo.cmple(other.part.lo).all()
+            && other.part.hi.cmple(self.part.hi).all()
     }
 
     pub(super) fn encloses(&self, lo: Vec3, hi: Vec3) -> bool {
@@ -126,7 +134,7 @@ impl Modifier {
         level
             && self
                 .part
-                .upright_contains_point(point.xz())
+                .upright_reaches_point(point.xz())
                 .unwrap_or_else(|| {
                     lo.xz().cmple(point.xz()).all() && point.xz().cmple(hi.xz()).all()
                 })

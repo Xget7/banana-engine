@@ -12,14 +12,21 @@ As documented:
 - The manager drives `RootPart` with `ActiveController`, one controller at a time.
 - `ActiveController` stays set when the controller cannot run, and is tried again every frame.
   Nil stops the manager.
-- `Active` is true only for the controller that is driving, and scripts cannot write it.
+- Scripts cannot write `Active`.
 - A GroundController needs a floor from `GroundSensor`, and a ClimbController needs a surface from `ClimbSensor`.
 - The target velocity is `MovingDirection` times `BaseMoveSpeed` times the controller's `MoveSpeedFactor`.
 - `FacingDirection` and `UpDirection` become unit vectors when set.
   A zero, NaN or infinite `UpDirection` is ignored.
 
+Measured in Studio (`controller_sensing`, `studio-queue-6/controllers`, `controller_active`):
+
+- A manager writes `Active` on its `ActiveController` alone, so the controller it switched away from stays `true`.
+- A nil `ActiveController` makes the controller the manager last ran `false`.
+- A GroundController of a manager with no `GroundSensor` is `Active` and its root does not fall.
+
 Inference:
 
+- Without a `GroundSensor` it holds the root at the height it has, stands and turns it as usual, and does not walk it.
 - `MovingDirection` keeps the length a script gives it, and a length over 1 moves no faster than 1 (`controller_sensing`).
 - A zero `FacingDirection` stays zero and asks for no turn (`controller_sensing`, `controller_air_swim`).
 - The manager, the controller and the root must be in Workspace, and the root's assembly must not be anchored (`controller_sensing`).

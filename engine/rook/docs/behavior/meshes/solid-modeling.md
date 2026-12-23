@@ -130,7 +130,8 @@ collision hulls still contain only the result.
 `RenderFidelity` and `FluidFidelity` are accepted and stored.
 Any `CollisionFidelity` is accepted (`studio-queue-2/geometry`).
 `Hull` collides as one hull around the result.
-`IntersectAsync` and `SubtractAsync` report `Box` as `Hull`, and so do `MeshPart` results, while `UnionAsync` keeps `Box`.
+A solid result asked for `Box` reports `Hull` when its piece is convex and `Box` when it is concave, whatever the operation (measured, `studio-queue-6/csg`, `box_fidelity`, and the `options` rows of `studio-queue-2/geometry`; every convex piece measured was a box).
+`MeshPart` results report `Box` as `Hull`.
 Collision blobs use `CSGPHS` version 7 with that fidelity byte.
 
 The slice refuses curved `Part` shapes (`Ball`, `Cylinder`), `MeshPart`

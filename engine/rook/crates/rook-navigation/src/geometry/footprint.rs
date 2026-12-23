@@ -59,6 +59,11 @@ impl Footprint {
             && q.y < hi.y - CONTAIN_EPS
     }
 
+    pub(in super::super) fn contains(self, point: Vec2) -> bool {
+        let offset = (project(self.axis, point) - self.center).abs();
+        offset.cmple(self.half + CONTAIN_EPS).all()
+    }
+
     #[cfg(test)]
     pub(in super::super) fn expanded_contains(self, point: Vec2, radius: f32) -> bool {
         self.expanded_rect(radius)

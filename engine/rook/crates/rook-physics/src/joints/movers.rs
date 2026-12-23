@@ -537,12 +537,10 @@ impl State {
 }
 
 impl Approach {
-    /// The velocity that closes the gap `err`, in a step of `h`: the gap
-    /// times Responsiveness a second, taken implicitly so that no
-    /// Responsiveness overshoots, and no faster than the most speed.
-    fn velocity(&self, err: Vec3, h: f32) -> Vec3 {
-        let rate = self.responsiveness.max(0.0);
-        (err * rate / (1.0 + rate * h)).clamp_length_max(self.max_speed.abs())
+    fn velocity(&self, err: Vec3, now: Vec3, h: f32) -> Vec3 {
+        let rate = self.responsiveness.max(0.0) * 0.5;
+        ((now * (1.0 - rate * h) + err * (rate * rate * h)) * (-rate * h).exp())
+            .clamp_length_max(self.max_speed.abs())
     }
 }
 
@@ -559,6 +557,7 @@ pub(crate) fn stoppable(slowing: f32, gap: f32, h: f32) -> f32 {
 fn closing(
     approach: &Option<Approach>,
     err: Vec3,
+    now: Vec3,
     h: f32,
     mass: Mat3,
     held: Vec3,
@@ -567,7 +566,7 @@ fn closing(
     let Some(a) = approach else {
         return err / h;
     };
-    let v = a.velocity(err, h);
+    let v = a.velocity(err, now, h);
     match a.limit {
         Limit::None => v,
         Limit::Magnitude(max) => {
@@ -924,7 +923,11 @@ fn pushes<'a>(
                             continue;
                         };
                         let p1 = (o.pose * *f).position;
-                        let falls = if o.dynamic { gravity } else { Vec3::ZERO };
+                        let falls = if o.dynamic {
+                            gravity + carried.get(b).map_or(Vec3::ZERO, |f| *f / o.mass)
+                        } else {
+                            Vec3::ZERO
+                        };
                         let back = (*reaction && o.dynamic).then_some((*b, o));
                         (p1, (o.velocity_at(p1), falls), back)
                     }
@@ -934,14 +937,16 @@ fn pushes<'a>(
                 // the goal's, and all through the step holds it against
                 // gravity as the goal falls.
                 let (v1, falls) = v1;
-                let held = falls - gravity;
+                let pushed = carried.get(&body).map_or(Vec3::ZERO, |f| *f / s.mass);
+                let held = falls - gravity - pushed;
                 let (r0, r1) = if *at_center {
                     (None, None)
                 } else {
                     (Some(p0), Some(p1))
                 };
                 let mass = (s.give(r0) + back.map_or(Mat3::ZERO, |(_, o)| o.give(r1))).inverse();
-                let asked = closing(approach, err, h, mass, held, rotation_of);
+                let now = s.velocity_at(p0) - v1;
+                let asked = closing(approach, err, now, h, mass, held, rotation_of);
                 let dv = asked + v1 - s.velocity_at(p0);
                 // A rigid one gives the velocity at once, the others as
                 // much of it as their force can in the step.
@@ -1000,7 +1005,8 @@ fn pushes<'a>(
                 };
                 let give = s.give_turn() + back.map_or(Mat3::ZERO, |(_, o)| o.give_turn());
                 let inertia = give.inverse();
-                let asked = closing(approach, err, h, inertia, Vec3::ZERO, rotation_of);
+                let now = s.w - w1;
+                let asked = closing(approach, err, now, h, inertia, Vec3::ZERO, rotation_of);
                 let mut dw = asked + w1 - s.w;
                 // The turn about the one axis aligned is left alone.
                 if *axes != Axes::All {

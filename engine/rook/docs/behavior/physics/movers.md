@@ -100,11 +100,10 @@ LinearVelocity, as documented:
 Approximation, Rook's reading where the documentation is silent:
 
 - How `Responsiveness` closes the gap.
-  Each step an aligner asks for the velocity `gap × R / (1 + R h)`, R being `Responsiveness` and h the step, no faster than `MaxVelocity`: the gap falls by 1/e every 1/R seconds, and no value of R overshoots.
-  Its force is the one that gives that velocity within the step, gravity counted, up to `MaxForce`.
+  An aligner is a critically damped spring of rate half its `Responsiveness`, stepped exactly, and no faster than `MaxVelocity` (measured, `studio-queue-6/aligners`, `aligner_curve`, for both aligners with force and speed to spare).
+  Its force is the one that gives that velocity within the step, gravity and the VectorForces on both parts counted, up to `MaxForce`.
   It asks for no more speed than that force can stop within the gap left, so a high `Responsiveness` with a weak force neither overshoots nor arrives after a low one.
   AlignOrientation does the same with `MaxTorque`.
-  The queued probes `align_position` and `align_orientation` (harness `out/relay-coverage/studio-queue-2/constraint-motion`) will measure Studio's curve.
 - A rigid aligner gives the whole velocity at once, as an impulse, and arrives in one step.
   Nothing in Rook moves faster than 400 studs a second or turns more than an eighth of a turn in a step (the physics library's limits), so a farther goal takes more steps, and the assembly stops dead on arriving.
 - Relative to another assembly, an aligner follows that assembly's velocity as well as its place, so it doesn't trail behind a moving goal.

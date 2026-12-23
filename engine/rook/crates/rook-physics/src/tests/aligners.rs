@@ -111,18 +111,97 @@ fn align_position_brings_its_attachment_to_the_other() {
         &[("MaxForce", Value::Float32(1e6))],
     );
     let mut physics = Physics::new();
-    // Responsiveness 10: the gap closes at ten times itself a second, so
-    // with force to spare it is down to 1/e of its 10 studs after a tenth
-    // of a second.
-    run(&mut physics, &mut dom, 0.1);
+    run(&mut physics, &mut dom, 0.2);
     let gap = 10.0 - position(&dom, free).x;
-    assert!((gap - 10.0 * (-1.0f32).exp()).abs() < 0.4, "{gap}");
+    assert!((gap - 20.0 * (-1.0f32).exp()).abs() < 0.4, "{gap}");
     // Held there against gravity, by a force that carries the cube (its
     // weight is 1099) and no more than that.
     set(&mut dom, align, "MaxForce", Value::Float32(2000.0));
     run(&mut physics, &mut dom, 2.0);
     let at = position(&dom, free);
     assert!(at.distance(Vec3::new(10.0, 1000.0, 0.0)) < 0.02, "{at}");
+}
+
+#[test]
+fn an_aligner_closes_as_a_critically_damped_spring_at_half_its_responsiveness() {
+    for responsiveness in [5.0_f32, 10.0, 20.0, 40.0] {
+        let mut dom = Dom::new();
+        weightless(&mut dom);
+        let (free, _, a0, a1) = pair(&mut dom);
+        let shared = [
+            ("Mode", Value::Enum(0)),
+            ("Responsiveness", Value::Float32(responsiveness)),
+        ];
+        let mut push = shared.to_vec();
+        push.extend([
+            ("Position", v3(20.0, 1000.0, 0.0)),
+            ("MaxForce", Value::Float32(1e7)),
+        ]);
+        constrain(&mut dom, "AlignPosition", a0, Some(a1), &push);
+        let mut twist = shared.to_vec();
+        twist.extend([
+            (
+                "CFrame",
+                Value::CFrame(CFrame {
+                    position: Vec3::ZERO,
+                    rotation: Mat3::from_rotation_y(1.0),
+                }),
+            ),
+            ("MaxTorque", Value::Float32(1e7)),
+        ]);
+        constrain(&mut dom, "AlignOrientation", a0, Some(a1), &twist);
+        let mut physics = Physics::new();
+        let rate = responsiveness * 0.5;
+        let mut time = 0.0;
+        for until in [0.2_f32, 0.4] {
+            run(&mut physics, &mut dom, f64::from(until - time));
+            time = until;
+            let closing = rate * rate * time * (-rate * time).exp();
+            let (speed, turn) = (velocity(&dom, free).x, spin(&dom, free).y);
+            assert!(
+                (speed / 20.0 - closing).abs() < 0.04 * closing + 0.01,
+                "{responsiveness} at {until}: {speed}"
+            );
+            assert!(
+                (turn - closing).abs() < 0.04 * closing + 0.01,
+                "{responsiveness} at {until}: {turn}"
+            );
+        }
+    }
+}
+
+#[test]
+fn align_position_counts_the_forces_already_on_its_part() {
+    let mut dom = Dom::new();
+    let (free, _, a0, a1) = pair(&mut dom);
+    let weight = 5.6 * 196.2;
+    constrain(
+        &mut dom,
+        "VectorForce",
+        a0,
+        None,
+        &[
+            ("Force", v3(0.0, weight, 0.0)),
+            ("RelativeTo", Value::Enum(2)),
+            ("ApplyAtCenterOfMass", Value::Bool(true)),
+        ],
+    );
+    constrain(
+        &mut dom,
+        "AlignPosition",
+        a0,
+        Some(a1),
+        &[
+            ("Mode", Value::Enum(0)),
+            ("Responsiveness", Value::Float32(5.0)),
+            ("Position", v3(20.0, 1000.0, 0.0)),
+            ("MaxForce", Value::Float32(1e7)),
+        ],
+    );
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 1.0);
+    let at = position(&dom, free);
+    assert!((at.y - 1000.0).abs() < 0.2, "{at}");
 }
 
 #[test]
@@ -300,10 +379,9 @@ fn align_orientation_turns_its_attachment_as_the_other() {
     set(&mut dom, a1, "CFrame", Value::CFrame(quarter_turn()));
     constrain(&mut dom, "AlignOrientation", a0, Some(a1), &[]);
     let mut physics = Physics::new();
-    run(&mut physics, &mut dom, 0.1);
-    // As AlignPosition: 1/e of the quarter turn is left after a tenth of a second.
+    run(&mut physics, &mut dom, 0.2);
     let left = apart(rotation(&dom, free), quarter_turn().rotation);
-    let expected = std::f32::consts::FRAC_PI_2 * (-1.0f32).exp();
+    let expected = std::f32::consts::PI * (-1.0f32).exp();
     assert!((left - expected).abs() < 0.06, "{left}");
     run(&mut physics, &mut dom, 2.0);
     let left = apart(rotation(&dom, free), quarter_turn().rotation);

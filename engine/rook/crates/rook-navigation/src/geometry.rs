@@ -461,6 +461,10 @@ impl SnapshotPart {
         Some(self.footprint?.contains_strict(point))
     }
 
+    pub(super) fn upright_reaches_point(&self, point: Vec2) -> Option<bool> {
+        Some(self.footprint?.contains(point))
+    }
+
     pub(super) fn is_level(&self) -> bool {
         self.surface.is_some()
     }
@@ -789,11 +793,16 @@ impl NavSnapshot {
         let mut barred = self
             .modifiers
             .iter()
-            .filter(|modifier| {
+            .enumerate()
+            .filter(|(index, modifier)| {
                 modifier
                     .label()
                     .is_some_and(|label| !agent.rate(label).is_finite())
+                    && !self.modifiers[..*index]
+                        .iter()
+                        .any(|earlier| !earlier.is_solid() && earlier.covers(modifier))
             })
+            .map(|(_, modifier)| modifier)
             .map(Modifier::part)
             .peekable();
         if barred.peek().is_none() {

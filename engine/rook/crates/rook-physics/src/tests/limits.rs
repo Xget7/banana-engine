@@ -104,7 +104,6 @@ fn a_winch_reels_its_rope_to_the_target() {
         (6.0, 12.0, 10.0, 1e6, 12.0),
         (10.0, 4.0, 0.0, 1e6, 10.0),
         (10.0, 4.0, -5.0, 1e6, 10.0),
-        (10.0, 4.0, 10.0, MASS * G * 0.5, 10.0),
     ];
     for (length, target, speed, force, ends) in cases {
         let mut rig = hung("RopeConstraint", 6.0, &winch(length, target, speed, force));
@@ -115,6 +114,35 @@ fn a_winch_reels_its_rope_to_the_target() {
             "{length} {target} {speed} {force}: {down}"
         );
     }
+}
+
+#[test]
+fn a_winch_holds_no_more_than_its_force() {
+    let mut rig = hung(
+        "RopeConstraint",
+        6.0,
+        &winch(10.0, 4.0, 2.0, MASS * G * 0.5),
+    );
+    rig.run(1.0);
+    assert!(-rig.away().y > 20.0, "{}", rig.away());
+}
+
+#[test]
+fn a_winch_overrun_by_its_load_takes_it_back_at_its_speed() {
+    let mut rig = hung(
+        "RopeConstraint",
+        6.0,
+        &winch(10.0, 4.0, 2.0, MASS * G * 2.0),
+    );
+    rig.run(1.0);
+    let (first, rising) = (-rig.away().y, rig.velocity().y);
+    rig.run(1.0);
+    let second = -rig.away().y;
+    assert!((rising - 2.0).abs() < 0.05, "{rising}");
+    assert!((first - second - 2.0).abs() < 0.1, "{first} {second}");
+    assert!(first - 8.0 > 2.0, "{first}");
+    rig.run(6.0);
+    assert!((rig.away().y + 4.0).abs() < 0.1, "{}", rig.away());
 }
 
 #[test]

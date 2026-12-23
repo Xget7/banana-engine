@@ -469,6 +469,18 @@ fn a_controller_follows_a_manual_sensor() {
 }
 
 #[test]
+fn a_ground_controller_with_no_sensor_is_active_and_holds_its_root() {
+    let source = r##"
+        local r = rig("GroundController")
+        r.manager.GroundSensor = nil
+        local start = r.root.Position.Y
+        task.wait(1)
+        print(r.controller.Active, near(r.root.Position.Y - start, 0.1))
+    "##;
+    assert_eq!(rigged(source, 1.5), ["true 0"]);
+}
+
+#[test]
 fn a_manager_runs_one_controller_at_a_time() {
     let source = r##"
         local r = rig("GroundController")
@@ -508,9 +520,9 @@ fn a_manager_runs_one_controller_at_a_time() {
         rigged(source, 3.0),
         [
             "true false",
-            "false true true",
+            "true true true",
             "false true",
-            "false false",
+            "false true",
             "true false",
             "true false",
             "true true",

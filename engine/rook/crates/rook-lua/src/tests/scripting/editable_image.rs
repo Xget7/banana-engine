@@ -187,7 +187,7 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
             mesh:AddUV(Vector2.new(1, 0)), mesh:AddUV(Vector2.new(0, 0)),
         })
         local projection = {
-            Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0.5, 0.5, 1),
+            Direction = Vector3.new(0, 0, -1), Position = Vector3.new(0.5, 0.5, 0.5),
             Size = Vector3.new(1, 1, 1), Up = Vector3.new(0, 1, 0),
         }
         local function brush(image, changes)
