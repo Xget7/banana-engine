@@ -684,7 +684,7 @@ pub(crate) fn style_property(lua: &Lua, id: InstanceId, key: &str) -> Option<&'s
         || p.write_capability.is_some()
         || matches!(p.scriptability, Scriptability::Read | Scriptability::Write)
         || p.security != [Security::None; 2]
-        || matches!(p.name, "Name" | "Parent")
+        || matches!(p.name, "Name" | "Parent" | "Sandboxed" | "Capabilities")
     {
         return None;
     }

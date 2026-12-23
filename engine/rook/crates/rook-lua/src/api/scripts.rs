@@ -3,6 +3,7 @@ use rook_dom::{Change, Dom, InstanceId};
 use rook_types::RunContext;
 
 use super::instance::{LuaInstance, push_instance};
+use super::sandbox;
 use crate::runtime::bytecode;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, api_ret, with_world};
@@ -20,6 +21,7 @@ fn source_of(lua: &Lua, id: InstanceId) -> String {
 fn environment(lua: &Lua, script: InstanceId) -> mlua::Result<Table> {
     let env = fresh_environment(lua)?;
     env.raw_set("script", push_instance(lua, script)?)?;
+    sandbox::script(lua, &env, script)?;
     Ok(env)
 }
 
@@ -32,6 +34,7 @@ fn compile(lua: &Lua, id: InstanceId, env: Table) -> mlua::Result<Function> {
         with_world(lua, |w| (w.dom.full_name(id), w.bytecode.get(&id).cloned()));
     if came_compiled.as_ref().is_some_and(|c| c.core) {
         core_envs(lua)?.raw_set(env.clone(), true)?;
+        sandbox::ordinary(lua, &env)?;
     }
     let covered = with_world(lua, |w| w.coverage.covers(&w.dom, id));
     let source = came_compiled.is_none().then(|| source_of(lua, id));
@@ -328,12 +331,13 @@ pub(crate) fn run_source(
 /// builtins (`math.floor`, `type`, `select`) and runs `pairs` loops on its
 /// fast paths. `getfenv` and `setfenv` clear the mark (Luau's own rule),
 /// so scripts that change environments get the general paths.
-fn fresh_environment(lua: &Lua) -> mlua::Result<Table> {
+pub(crate) fn fresh_environment(lua: &Lua) -> mlua::Result<Table> {
     let env = lua.create_table()?;
     let mt = lua.create_table()?;
     mt.raw_set("__index", lua.globals())?;
     env.set_metatable(Some(mt))?;
     env.set_safeenv(true);
+    sandbox::ordinary(lua, &env)?;
     Ok(env)
 }
 
@@ -436,9 +440,13 @@ fn require(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let module = match a.get(0) {
         LuaValue::UserData(u) => u.borrow::<LuaInstance>().ok().map(|i| i.0),
         LuaValue::Integer(n) => {
+            sandbox::check_call(lua, "require", Some("LoadUnownedAsset"))?;
             return super::methods::content::assets::require_asset(lua, *n as f64);
         }
-        LuaValue::Number(n) => return super::methods::content::assets::require_asset(lua, *n),
+        LuaValue::Number(n) => {
+            sandbox::check_call(lua, "require", Some("LoadUnownedAsset"))?;
+            return super::methods::content::assets::require_asset(lua, *n);
+        }
         LuaValue::String(path) => {
             let path = path.to_string_lossy();
             let found = require_path(lua, &path)?;
@@ -530,6 +538,7 @@ pub(crate) fn abandon_load(lua: &Lua, module: InstanceId, loader: &Thread) {
 }
 
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
+    sandbox::install(lua)?;
     // Stopped scripts' environments, and the script environment each thread
     // `task.*` made belongs to (see `threads::thread_for`). Weak, so entries go with
     // what they describe.

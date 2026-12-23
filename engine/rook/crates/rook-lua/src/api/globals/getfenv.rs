@@ -12,6 +12,7 @@
 
 use mlua::{Function, Lua, Table, Value as LuaValue};
 
+use crate::api::sandbox;
 use crate::runtime::ctx::args::type_name;
 
 /// What chunk names of Rook's own Luau start with.
@@ -20,6 +21,9 @@ const ENGINE_CHUNK: &str = "[rook]";
 /// `getfenv`: the shim, given the error function to raise with.
 pub(super) fn getfenv(lua: &Lua, error: LuaValue) -> mlua::Result<Function> {
     let raw = lua.create_function(|lua, arg: LuaValue| {
+        if let Some(why) = sandbox::environment_refusal(lua, "getfenv") {
+            return Ok((None, Some(why)));
+        }
         Ok(match environment(lua, arg) {
             Ok(env) => (Some(env), None),
             Err(why) => (
@@ -42,6 +46,43 @@ pub(super) fn getfenv(lua: &Lua, error: LuaValue) -> mlua::Result<Function> {
     )
     .set_name("=[rook] getfenv")
     .call((raw, error))
+}
+
+pub(super) fn setfenv(lua: &Lua, error: LuaValue) -> mlua::Result<Function> {
+    let refused =
+        lua.create_function(|lua, ()| Ok(sandbox::environment_refusal(lua, "setfenv")))?;
+    let globals = lua.globals();
+    lua.load(
+        r#"
+        local raw, refused, error, tonumber, pcall, select = ...
+        local function settle(ok, ...)
+            if not ok then
+                error((...), 3)
+            end
+            return ...
+        end
+        return function(...)
+            local why = refused()
+            if why then
+                error(why, 0)
+            end
+            local level = tonumber((...))
+            if level and level >= 1 then
+                return settle(pcall(raw, level + 2, select(2, ...)))
+            end
+            return settle(pcall(raw, ...))
+        end
+        "#,
+    )
+    .set_name("=[rook] setfenv")
+    .call((
+        globals.get::<Function>("setfenv")?,
+        refused,
+        error,
+        globals.get::<Function>("tonumber")?,
+        globals.get::<Function>("pcall")?,
+        globals.get::<Function>("select")?,
+    ))
 }
 
 /// The environment `arg` (a function, or a level counted from the

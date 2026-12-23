@@ -85,7 +85,7 @@ const UNPRINTED: u64 = 0xf800_0000_0000_80ff;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LCapabilities(pub SecurityCapabilities);
 
-fn bit_of(name: &str) -> u64 {
+pub(crate) fn bit_of(name: &str) -> u64 {
     BITS.iter()
         .find(|(item, _)| *item == name)
         .map_or(0, |(_, position)| 1 << position)

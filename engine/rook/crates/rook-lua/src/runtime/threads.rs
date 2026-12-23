@@ -90,6 +90,7 @@ pub(crate) fn thread_for(lua: &Lua, func: Function) -> mlua::Result<Thread> {
     };
     let thread = lua.create_thread(func)?;
     owners.raw_set(thread.clone(), owner)?;
+    crate::api::sandbox::inherit(lua, &thread)?;
     Ok(thread)
 }
 

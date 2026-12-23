@@ -118,6 +118,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         api_ret(lua, move |lua, _| Ok(start_epoch + now(lua)))?,
     )?;
     g.set("getfenv", getfenv::getfenv(lua, std.get("error")?)?)?;
+    g.set("setfenv", getfenv::setfenv(lua, std.get("error")?)?)?;
     std.set(
         "datastore",
         super::methods::web::data_stores::datastore_helpers(lua)?,
@@ -224,8 +225,15 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
             // fails, where Luau's raw function raises (creator-docs
             // LuaGlobals.loadstring).
             let wrapped = lua.create_function(move |lua, args: MultiValue| {
+                crate::api::sandbox::check_call(lua, "loadstring", Some("LoadString"))
+                    .map_err(|e| crate::types::err(e.0))?;
                 match raw.call::<MultiValue>(args) {
-                    Ok(result) => Ok(result),
+                    Ok(result) => {
+                        if let Some(LuaValue::Function(chunk)) = result.front() {
+                            crate::api::sandbox::adopt(lua, chunk)?;
+                        }
+                        Ok(result)
+                    }
                     Err(error) => Ok(MultiValue::from_vec(vec![
                         LuaValue::Nil,
                         LuaValue::String(
@@ -338,6 +346,9 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         lua.create_function(
             |lua, (inst, name, value): (AnyUserData, String, LuaValue)| {
                 let id = super::instance::borrowed_id(&inst)?;
+                if crate::api::sandbox::check_write(lua, &name).is_err() {
+                    return Ok(());
+                }
                 let known = with_world(lua, |w| w.dom.property_id(id, &name).is_some());
                 // Not a stored property, or a value Rook can't store (a
                 // DateTime): keep it as a runtime value, which reads first.

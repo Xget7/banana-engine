@@ -2,6 +2,7 @@ pub(crate) mod globals;
 pub(crate) mod instance;
 pub(crate) mod methods;
 pub(crate) mod properties;
+pub(crate) mod sandbox;
 pub(crate) mod scripts;
 pub(crate) mod signal;
 

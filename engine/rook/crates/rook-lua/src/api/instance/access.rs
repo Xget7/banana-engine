@@ -1,5 +1,6 @@
 use super::*;
 use crate::api::methods::tools;
+use crate::api::sandbox;
 
 /// Read a property by canonical name, including derived ones.
 pub(crate) fn read_property(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<LuaValue> {
@@ -88,6 +89,7 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
     let p = match member {
         Some(Member::Property(p)) => p,
         Some(Member::Callback(name)) => {
+            sandbox::check_write(lua, name)?;
             let f = match value {
                 LuaValue::Function(f) => Some(f),
                 LuaValue::Nil => None,
@@ -171,6 +173,7 @@ pub(crate) fn reset_target(
         return Err(ScriptError(format!("{key} is not a valid property name.")));
     };
     check_access(lua, key, p, identity)?;
+    sandbox::check_write(lua, p.name)?;
     if p.read_only() {
         return Err(read_only(key));
     }
@@ -188,7 +191,7 @@ pub(crate) fn describe_property(lua: &Lua, id: InstanceId, key: &str) -> Option<
     let declared = database().find_property(class, key)?;
     Some((
         methods::reflection::property_type_name(declared),
-        p.read_only(),
+        p.read_only() || sandbox::check_write(lua, p.name).is_err(),
     ))
 }
 
@@ -309,6 +312,9 @@ fn write(
         Err(Refused::Type(e)) => return Err(e),
         Err(Refused::Value(e)) => return Ok(Err(ScriptError(e))),
     };
+    if let Err(e) = sandbox::check_write(lua, name) {
+        return Ok(Err(e));
+    }
     let loadstring_setting =
         name == "LoadStringEnabled" && with_world(lua, |w| w.dom.is_a(id, "ServerScriptService"));
     let converted = if script {

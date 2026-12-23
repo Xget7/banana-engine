@@ -428,6 +428,7 @@ pub struct World {
     /// Whether any script has been stopped, so threads are only checked for
     /// a stopped owner once there can be one.
     pub(crate) any_stopped: bool,
+    pub(crate) any_sandboxed: bool,
     /// Sounds' and AudioPlayers' script state, for those a script has
     /// played or seeked.
     pub sounds: FxHashMap<InstanceId, SoundControl>,
@@ -610,6 +611,7 @@ impl World {
             starting: FxHashSet::default(),
             nested_starts: 0,
             any_stopped: false,
+            any_sandboxed: false,
             sounds: FxHashMap::default(),
             listener: Listener::Camera,
             local_sounds: Vec::new(),

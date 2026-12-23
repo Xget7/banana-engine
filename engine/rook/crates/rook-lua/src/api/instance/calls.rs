@@ -1,4 +1,5 @@
 use super::*;
+use crate::api::sandbox;
 
 #[cfg(test)]
 mod inventory;
@@ -38,10 +39,13 @@ pub(super) fn method_function(
     }
     if let Some(source) = methods::luau_source(owner, name) {
         let std: mlua::Table = lua.named_registry_value("rook.std")?;
-        let f: Function = lua
+        let mut f: Function = lua
             .load(source)
             .set_name(format!("=[rook] {owner}.{name}"))
             .call(std)?;
+        if let Some(capability) = sandbox::method_capability(owner, name) {
+            f = sandbox::guarded(lua, name, capability, f)?;
+        }
         c.methods.borrow_mut().insert(key, f.clone());
         return Ok(f);
     }
@@ -51,12 +55,14 @@ pub(super) fn method_function(
     let resolved: &'static str = Box::leak(resolved.into_boxed_str());
     let owner_class = database().class_by_name(owner).map(|c| c.id);
     let capability = method_capability(owner, name);
+    let sandboxed = sandbox::method_capability(owner, name);
     let f = match native {
         Some(raw) => api_fn(lua, move |lua, args| {
             profiling::scope!("Instance method", &format!("{owner}:{resolved}"));
             let (this, args) = Args::method(args, owner, name)?;
             own_class(lua, this, owner_class, name)?;
             check_method_capability(lua, name, capability)?;
+            sandbox::check_call(lua, name, sandboxed)?;
             if inert {
                 with_world(lua, |w| w.count_inert(format!("{owner}.{resolved}")));
             }
@@ -66,6 +72,7 @@ pub(super) fn method_function(
             let (this, _) = Args::method(args, owner, name)?;
             own_class(lua, this, owner_class, name)?;
             check_method_capability(lua, name, capability)?;
+            sandbox::check_call(lua, name, sandboxed)?;
             let class = with_world(lua, |w| {
                 w.count_unimplemented(format!("{owner}.{name}"));
                 w.dom.class_name(this).to_owned()
