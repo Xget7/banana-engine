@@ -49,6 +49,11 @@ test('each outcome maps to what the chat shows', () => {
     question: 'a',
     reply: 'Which?',
   });
+  assert.deepEqual(describe({ kind: 'clarify', id: 'a', question: 'One?', models: [{}] }), {
+    question: 'a',
+    reply: 'One?',
+    asker: 'models',
+  });
   assert.deepEqual(describe({ kind: 'point', id: 'a', candidates: [] }), {
     question: 'a',
     reply: 'Which one?',

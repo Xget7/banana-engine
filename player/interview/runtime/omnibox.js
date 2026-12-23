@@ -14,7 +14,7 @@ export async function continueBuild(job) {
   return { kind: outcome?.kind, ...describe(outcome) };
 }
 
-export async function prompt({ id, message, chip, targets = [], spot, images }) {
+export async function prompt({ id, message, chip, targets = [], spot, images, model }) {
   const one = targets.length < 2;
   const outcome = await command({
     action: 'omnibox',
@@ -25,6 +25,7 @@ export async function prompt({ id, message, chip, targets = [], spot, images }) 
     targets: one ? undefined : targets,
     spot,
     images,
+    model,
   });
   return { kind: outcome?.kind, ...describe(outcome) };
 }

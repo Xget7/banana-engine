@@ -84,6 +84,17 @@ const host = `
       host.pending={id:request.id,question:'What should be harder?',options:['Faster lava','Fewer lives']};
       return {kind:'clarify',...host.pending};
     },
+    'Create me a tractor':request=>{
+      host.pending={id:request.id,askedBy:'models',question:'Do you like one of these?',options:['Create from zero'],
+        models:['Tractor','Old tractor','Red tractor','Farm tractor','Mini tractor','Tractor trailer'].map((name,i)=>({id:String(i+1),name,picture:'/robots.png?'+i}))};
+      return {kind:'clarify',...host.pending};
+    },
+    async 'Old tractor'(request){
+      await new Promise(done=>{window.placeModel=done});
+      host.pending=undefined;
+      return {kind:'preview',topology:'scoped_feature',builders:['models'],deferred:[],job:request.id,approval:'digest',verdict:'pass'};
+    },
+    'Create from zero':request=>{ host.pending=undefined; return preview(request,['models']); },
     'Plan a trench war':request=>{
       host.pending={id:request.id,options:[],question:${JSON.stringify(questions)}};
       return {kind:'clarify',...host.pending};
@@ -503,6 +514,50 @@ try {
   assert.equal((await last()).approval, 'detail');
   await read("host.units=[];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
   await until("!el('.live-work [data-state=live]')", 'one copy of the objects at a time');
+
+  await say('Create me a tractor');
+  await until("els('.shelf button').length===6", 'photos of ready-made models');
+  assert.deepEqual(await read('rows()'), ['Do you like one of these?']);
+  assert.equal(
+    await read("el('.chat-turn:last-child .reply-message .robot').dataset.role"),
+    'models',
+  );
+  assert.equal((await team())[0]?.[0], 'models', 'the robot that offers them waits');
+  assert.deepEqual(await read("els('.idea-choices button').map(({innerText})=>innerText)"), [
+    'Create from zero',
+  ]);
+  await until(
+    "els('.shelf img').every(({complete,naturalWidth})=>complete&&naturalWidth)",
+    'photos',
+  );
+  await wait(300);
+  await tab.keep('omnibox-shelf');
+  await click('.shelf button:nth-child(2)');
+  await until('!!window.placeModel', 'chosen');
+  assert.deepEqual(
+    await read("els('.shelf button').map(item=>[item.ariaPressed,item.disabled].join())"),
+    ['false,true', 'true,true', ...Array(4).fill('false,true')],
+    'one choice',
+  );
+  assert.deepEqual(await read('rows()'), ['3D Models is thinking']);
+  assert.equal((await team())[0]?.[0], 'models', 'the robot that offered them brings it');
+  await tab.keep('omnibox-shelf-taken');
+  await read('placeModel()');
+  await until("!el('.shelf')", 'the photos leave with the answer');
+  await until("rows()[0]==='Accepted Old tractor'", 'the model is in the world');
+  assert.deepEqual(await last(), {
+    action: 'omnibox',
+    message: 'Old tractor',
+    chip: null,
+    model: '2',
+  });
+  assert.equal(await read("!!el('.standing')"), false, 'nothing is left to accept');
+  await say('Create me a tractor');
+  await until("els('.shelf button').length===6", 'photos again');
+  await press('Create from zero');
+  await until("rows()[0]==='Ready to review Create from zero'", 'built from zero');
+  await decide('Reject');
+  await until("rows()[0]==='Removed Create from zero'", 'discarded');
 
   await say('Make it harder');
   await until("els('.idea-choices button').length===2", 'question');

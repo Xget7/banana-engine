@@ -1039,6 +1039,48 @@
   background: var(--primary);
   color: var(--primary-ink);
 }
+#planner .shelf {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: min(300px, 44dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  padding: 4px 8px 6px 2px;
+}
+#planner .shelf button {
+  min-height: 0;
+  padding: 0;
+  border-radius: 10px;
+  background: #e4e7eb;
+  overflow: hidden;
+}
+#planner .shelf button:enabled:hover {
+  background: #fff;
+}
+#planner .shelf img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  transition: transform 0.15s ease-out;
+}
+#planner .shelf button:enabled:hover img {
+  transform: scale(1.06);
+}
+#planner .shelf button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#planner .shelf button[aria-pressed="true"] {
+  opacity: 1;
+  outline: 2px solid var(--lilac);
+}
 #planner :is(.idea-choices, .idea-queue) {
   grid-column: 1 / -1;
   display: flex;

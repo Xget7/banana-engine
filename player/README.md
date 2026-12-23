@@ -143,8 +143,9 @@ The host validates the request method, Host, Fetch Metadata and Origin headers b
 | `POST /api/turn` | `api/turn` | Adapter-defined response or rejection |
 | `GET /api/hud` | `api/hud` | Server-sent events using `text/event-stream` |
 | `GET /api/photos/...` | `api/photos/...` | A photo the adapter took, only with `openPhotos` |
+| `GET /api/library/...` | `api/library/...` | The picture of a library model on offer |
 
-The `turn` and `hud` routes return HTTP 503 when the adapter is absent or incompatible.
+The `turn`, `hud` and `library` routes return HTTP 503 when the adapter is absent or incompatible.
 Photo addresses return HTTP 404 without `openPhotos`.
 An invalid configuration also logs a warning without exposing the module's initialization error.
 Cross-origin requests to an enabled adapter return HTTP 403.

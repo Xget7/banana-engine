@@ -2,10 +2,16 @@ const statuses = ['ready', 'working', 'waiting', 'stub'];
 const text = (value) => typeof value === 'string' && !!value.trim();
 const list = (value, valid) => Array.isArray(value) && value.every((item) => item && valid(item));
 
+const local = (url) => /^\/(?![/\\])/.test(url);
+const offer = ({ id, name, picture }) => text(id) && text(name) && local(picture);
 function clarification(item) {
   if (!text(item?.id)) return false;
   if (item.candidates) return list(item.candidates, ({ path }) => text(path));
-  return text(item.question) && list(item.options, text);
+  return (
+    text(item.question) &&
+    list(item.options, text) &&
+    (item.models === undefined || list(item.models, offer))
+  );
 }
 
 const example = (line) => line.startsWith('* ');
@@ -21,7 +27,7 @@ export const questions = (value) =>
     })
     .filter(({ text }) => text);
 
-const photo = ({ url, width, height }) => /^\/(?![/\\])/.test(url) && width > 0 && height > 0;
+const photo = ({ url, width, height }) => local(url) && width > 0 && height > 0;
 const numbers = (value, count) =>
   value === undefined || (value?.length === count && value.every(Number.isFinite));
 export const validReview = ({ title, steps, photos, center, size }) =>
@@ -80,7 +86,11 @@ export function describe(outcome) {
   if (Object.hasOwn(notes, kind ?? '')) return { note: notes[kind] };
   switch (kind) {
     case 'clarify':
-      return { question: outcome.id, reply: outcome.question };
+      return {
+        question: outcome.id,
+        reply: outcome.question,
+        ...(outcome.models && { asker: 'models' }),
+      };
     case 'point':
       return { question: outcome.id, reply: 'Which one?' };
     case 'brief':

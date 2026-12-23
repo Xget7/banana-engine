@@ -56,8 +56,15 @@ export const carrier = 'planner';
 export const holder = (team, job) =>
   team.find((robot) => robot.job === job && robot.step === 'review')?.role ?? carrier;
 
-// `host` is what the interviewer does for the creator: 'greet' a new message or wait with 'asks'.
-export function crew(jobs = [], activity, robots = [], host, reviews = []) {
+// `host` is what the `speaker` does for the creator: 'greet' a new message or wait with 'asks'.
+export function crew(
+  jobs = [],
+  activity,
+  robots = [],
+  host,
+  reviews = [],
+  speaker = 'interviewer',
+) {
   const order = new Map(activity?.jobs?.map(({ id, sequence }) => [id, sequence]));
   const found = new Map();
   for (const [index, job] of jobs.entries()) {
@@ -101,9 +108,9 @@ export function crew(jobs = [], activity, robots = [], host, reviews = []) {
     team.push({ role: carrier, step: 'review', attempt: 1, job: carried.job });
   }
   if (!host || (host === 'greet' && team.some(building))) return team;
-  if (team.some((robot) => robot.role === 'interviewer' && working(robot))) return team;
-  const others = team.filter(({ role }) => role !== 'interviewer');
-  return [{ role: 'interviewer', step: host, attempt: 1 }, ...others];
+  if (team.some((robot) => robot.role === speaker && working(robot))) return team;
+  const others = team.filter(({ role }) => role !== speaker);
+  return [{ role: speaker, step: host, attempt: 1 }, ...others];
 }
 
 export function crewOrders(scene, next) {

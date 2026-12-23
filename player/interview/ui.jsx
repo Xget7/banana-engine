@@ -683,7 +683,7 @@ function useLiveWork() {
   const [activity, setActivity] = useState(null);
   const [decided, setDecided] = useState({});
   const [jobs, setJobs] = useState();
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState(null);
   const [asked, setAsked] = useState(null);
   const [planned, setPlanned] = useState(false);
   const requests = useRef(new Map());
@@ -751,10 +751,12 @@ function useLiveWork() {
   }, []);
   const robots = work?.hud?.robots;
   const reviews = work?.reviews;
-  const waits = planned || !!work?.hud?.omnibox.pendingClarification;
+  const open = work?.hud?.omnibox.pendingClarification;
+  const waits = planned || !!open;
+  const speaker = sent ?? (open?.models ? open.askedBy : undefined);
   const host = sent ? 'greet' : waits ? 'asks' : undefined;
   const team = useMemo(() => {
-    const found = crew(jobs, activity, robots, host, robots && reviews);
+    const found = crew(jobs, activity, robots, host, robots && reviews, speaker);
     const known = started.current;
     const labels = requests.current;
     for (const { id } of jobs ?? [])
@@ -790,7 +792,7 @@ function useLiveWork() {
       since: known.get(robot.role),
       ...reported(robot),
     }));
-  }, [jobs, activity, robots, reviews, host, asked]);
+  }, [jobs, activity, robots, reviews, host, speaker, asked]);
   const stopped = work?.stuck;
   const stuck = useMemo(() => {
     const roles = new Map(
@@ -815,7 +817,7 @@ function useLiveWork() {
     if (jobs) watched.current = true;
   }, [jobs]);
   useEffect(() => {
-    if (sent && team.some(building)) setSent(false);
+    if (sent && team.some(building)) setSent(null);
   }, [sent, team]);
   useEffect(() => {
     document.dispatchEvent(new CustomEvent('banana-crew', { detail: team }));
@@ -829,14 +831,14 @@ function useLiveWork() {
     crew: team,
     stuck,
     planned,
-    greet(message) {
-      setSent(true);
+    greet(message, role = 'interviewer') {
+      setSent(role);
       setAsked(message);
       setPlanned(false);
     },
     // A plan with nothing built yet waits for the creator.
     settle(plan) {
-      setSent(false);
+      setSent(null);
       setAsked(null);
       setPlanned(plan);
     },
@@ -1425,10 +1427,10 @@ function CreatorMessage({ turn, player, now }) {
 
 const jobStates = { Ready: 'Ready to review', Layout: 'Layout ready' };
 const names = new Intl.ListFormat('en');
-function Activity({ job, message, workers = [] }) {
+function Activity({ job, message, asker, workers = [] }) {
   const working = !job || job.state === 'Building';
   const busy = working && workers.length > 0;
-  const lead = busy ? carrier : job ? job.role || 'models' : undefined;
+  const lead = busy ? carrier : job ? job.role || 'models' : asker;
   const helper = busy && workers.find(({ role }) => role !== carrier);
   return (
     <div className={job ? 'build-message' : 'pending-message'} data-state={job?.state}>
@@ -1447,7 +1449,7 @@ function Activity({ job, message, workers = [] }) {
             {jobStates[job.state] ?? job.state} <strong>{job.title}</strong>
           </>
         ) : (
-          'Game Interviewer is thinking'
+          (asker ? '3D Models' : 'Game Interviewer') + ' is thinking'
         )}
       </p>
       {working ? (
@@ -1460,6 +1462,32 @@ function Activity({ job, message, workers = [] }) {
         <Icon name={{ Removed: 'close', Stopped: 'alert' }[job.state] ?? 'check'} />
       )}
     </div>
+  );
+}
+
+function Shelf({ models, take }) {
+  const [taken, setTaken] = useState(null);
+  async function choose(model) {
+    setTaken(model.id);
+    await take(model);
+    setTaken(null);
+  }
+  return (
+    <fieldset className="shelf" aria-label="Models">
+      {models.map((model) => (
+        <button
+          type="button"
+          key={model.id}
+          title={model.name}
+          aria-label={model.name}
+          aria-pressed={taken === model.id}
+          disabled={!!taken}
+          onClick={() => choose(model)}
+        >
+          <img src={model.picture} width="420" height="420" alt="" />
+        </button>
+      ))}
+    </fieldset>
   );
 }
 
@@ -1961,9 +1989,9 @@ function Reply({ turn, answers, player, now }) {
   const asked = turn.whole ? steps : steps.slice(0, given.length + 1);
   return asked.map(({ text }, index) => (
     <Fragment key={index + text}>
-      <article className="reply-message" aria-label="Game Interviewer">
+      <article className="reply-message" aria-label={turn.asker ? '3D Models' : 'Game Interviewer'}>
         <span className="chat-author">
-          <Robot />
+          <Robot role={turn.asker} />
         </span>
         <div>
           <p dir="auto">{text}</p>
@@ -2082,7 +2110,9 @@ function Conversation({
                       workers={workers.filter((robot) => robot.job === job.id)}
                     />
                   ))}
-                  {turn.pending && <Activity message={turn.message} workers={workers} />}
+                  {turn.pending && (
+                    <Activity message={turn.message} asker={turn.asker} workers={workers} />
+                  )}
                   {turn.queued?.map(({ role, label, goal }) => (
                     <Outcome key={role + goal} state="Queued" role={role} icon="tickets">
                       Queued <strong>{label}</strong>
@@ -2332,11 +2362,12 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     report(turn, 'Try again', result, true);
   }
 
-  function report(turn, title, { build, failure, note, question, queued, reply }, whole) {
+  function report(turn, title, { asker, build, failure, note, question, queued, reply }, whole) {
     patch(turn, {
       whole,
       pending: false,
       question,
+      asker,
       queued,
       note: failure ?? note,
       failed: !!failure,
@@ -2354,6 +2385,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     targets = [],
     using = null,
     images,
+    model,
     typed,
   }) {
     const turn = crypto.randomUUID();
@@ -2361,6 +2393,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     const waiting = targets[0]?.job;
     const correction = [targets[0]?.said, message].filter(Boolean).join('\n');
     const at = targets.map(({ label }) => label).join(', ');
+    const asker = pending?.models && pending.askedBy;
     latestTurn.current = turn;
     log({
       id: turn,
@@ -2368,13 +2401,14 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       sentAt: Date.now(),
       target: at === message ? undefined : at,
       images,
+      asker,
       pending: true,
     });
     clear();
     dismiss();
     setIssue('');
     setAsking((count) => count + 1);
-    project.greet(shown);
+    project.greet(shown, asker);
     let result;
     try {
       result = waiting
@@ -2386,8 +2420,13 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
             targets: targets.flatMap(({ path }) => path ?? []),
             spot: targets.find(({ spot }) => spot)?.spot,
             images: images?.map(({ url }) => url),
+            model,
           });
-      settle(result.kind, before, await project.refresh());
+      const after = await project.refresh();
+      settle(result.kind, before, after);
+      // A chosen model is in the world already, unless its card still waits.
+      const { job } = (model && result.build) || {};
+      if (job && !after?.reviews.some((item) => item.job === job)) project.decide(job, 'Accepted');
       if (result.kind === 'point') aimAtObjects(true);
     } catch (error) {
       if (error.message === 'signed out') {
@@ -2440,6 +2479,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     const label = targetName(path);
     return send({ id: question.id, message: label, targets: [{ path, label }] });
   }
+  const take = ({ id, name }) => send({ message: name, model: id });
   async function respond(message, images) {
     if (!question?.steps || question.steps === 1 || stops.test(message))
       return send({ message, targets: picked, using: chip, images, typed: true });
@@ -2497,6 +2537,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     clear,
     dismiss,
     answer,
+    take,
     pick,
     place: (spot, mark) => setPicked([{ spot, label: 'Ground', mark }]),
     point,
@@ -2759,8 +2800,9 @@ function Composer({
   }
   function reply(send) {
     setPopup('history');
-    send();
+    const sent = send();
     focusAnswer();
+    return sent;
   }
 
   function leave(nextFocus = input) {
@@ -3155,6 +3197,13 @@ function Composer({
                   </li>
                 ))}
               </ul>
+            )}
+            {question?.models && (
+              <Shelf
+                key={question.id}
+                models={question.models}
+                take={(model) => reply(() => omnibox.take(model))}
+              />
             )}
             {question && (
               <div className="idea-choices">

@@ -91,6 +91,8 @@ test('the interviewer stays from the message until somebody builds it', () => {
     models: 'work',
   });
   assert.deepEqual(steps(undefined, []), {});
+  const [asker, ...rest] = crew([], undefined, [], 'asks', [], 'models');
+  assert.deepEqual([asker.role, asker.step, rest], ['models', 'asks', []], 'it asks itself');
 });
 
 test('a robot waits by its work until the creator decides', () => {

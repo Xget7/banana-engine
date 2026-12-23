@@ -166,12 +166,13 @@ test('an adapter that takes photos gets the photographer and its same-origin rea
   const { request, origin } = await editor(t, file);
   const stub = await import(pathToFileURL(file).href);
   assert.equal(stub.taker?.name, 'photograph');
-  const path = '/api/photos/job/0123456789abcdef/0';
-  const image = await fetch(origin + path, { headers: { 'sec-fetch-site': 'same-origin' } });
-  assert.equal(await image.text(), 'GET ' + path.slice(1));
-  assert.equal((await request(path, { 'sec-fetch-site': 'cross-site' })).status, 403);
-  assert.equal((await request(path, { origin: 'https://example.invalid' })).status, 403);
-  assert.equal((await request(path, {}, 'POST')).status, 405);
+  for (const path of ['/api/photos/job/0123456789abcdef/0', '/api/library/77']) {
+    const image = await fetch(origin + path, { headers: { 'sec-fetch-site': 'same-origin' } });
+    assert.equal(await image.text(), 'GET ' + path.slice(1));
+    assert.equal((await request(path, { 'sec-fetch-site': 'cross-site' })).status, 403);
+    assert.equal((await request(path, { origin: 'https://example.invalid' })).status, 403);
+    assert.equal((await request(path, {}, 'POST')).status, 405);
+  }
 });
 
 test('an adapter without photos serves no photo address', async (t) => {

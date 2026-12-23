@@ -85,6 +85,7 @@ export default async function bananaEngine({ manual, world }) {
       else if (
         path === 'api/turn' ||
         path === 'api/hud' ||
+        path.startsWith('api/library/') ||
         (control.photos && path.startsWith('api/photos/'))
       ) {
         control.handle(req, res, path, origin).catch(() => res.destroy());
