@@ -129,7 +129,8 @@ The program sets the factor, the cutoff and the scale for each material, so they
 | --- | --- | --- | --- |
 | Concrete | 0.25 | 60 | slabs seen straight down from 10 to 90 studs |
 | Slate | 0.25 | 80 | the same |
-| CorrodedMetal | 0.5 | 60 | factor from a slab at 119 studs, *D* assumed (Inference) |
+| CorrodedMetal | 0.5 | 125 | slabs seen straight down from 10 to 90 studs |
+| Granite | 0.25 | 120 | slabs at 10 and 90 studs, so *D* rests on the one at 90 (Inference) |
 
 The near share fitted the same way in Studio's pictures and Rook's, from 10, 20, 35 and 60 studs:
 
@@ -138,11 +139,14 @@ The near share fitted the same way in Studio's pictures and Rook's, from 10, 20,
 | Concrete | 0.87, 0.68, 0.33, 0.14 | 0.85, 0.60, 0.33, 0.04 |
 | Slate | 0.91, 0.80, 0.60, 0.27 | 0.90, 0.80, 0.61, 0.32 |
 
+At 20, 35, 60 and 90 studs Studio's CorrodedMetal has 0.84, 0.71, 0.52 and 0.27.
+
 Slate's normal map stays at the near scale at every height, so only the color map takes the second sample.
 This is why the sizes from the OBJ export below hold up close while pictures from far away show 4 times them.
-Sand and Wood draw at one scale on a slab at 119 studs, so they take none.
-Organic and Wang materials use other shaders, which have no far sample (Inference for those not pictured).
-The other materials that repeat plainly, and the 2022 set's, have not been pictured and take none yet.
+Slabs at 10 and 90 studs showed no second scale for Cardboard, Carpet, CeramicTiles, ClayRoofTiles, CrackedLava, Fabric, Foil, Leather, Pavement, Pebble, Plaster, RoofShingles, Rubber and Sand, so they take none.
+DiamondPlate and Wood are nearly flat at 90 studs, Glass, Ice and Metal at both heights, and no scale tried matched Salt's far picture well, so those take none without that being confirmed.
+Organic and Wang materials use other shaders, which have no far sample (Inference).
+The 2022 set is unmeasured: Studio refuses `MaterialService.Use2022Materials` to scripts.
 
 ### The tint mask
 

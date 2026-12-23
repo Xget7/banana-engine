@@ -126,7 +126,8 @@ impl Material {
         let (scale, studs) = match (set, self) {
             (MaterialSet::Legacy, Self::Concrete) => (0.25, 60.0),
             (MaterialSet::Legacy, Self::Slate) => (0.25, 80.0),
-            (MaterialSet::Legacy, Self::CorrodedMetal) => (0.5, 60.0),
+            (MaterialSet::Legacy, Self::CorrodedMetal) => (0.5, 125.0),
+            (MaterialSet::Legacy, Self::Granite) => (0.25, 120.0),
             _ => return None,
         };
         Some(FarColor { scale, studs })
