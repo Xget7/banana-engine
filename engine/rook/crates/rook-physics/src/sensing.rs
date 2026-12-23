@@ -22,14 +22,17 @@ const SOLE_PREDICTION: f32 = 0.01;
 fn sole(half: glam::Vec3) -> Option<SharedShape> {
     let reach = half * SOLE_SCALE;
     let rim = SOLE_RISE - reach.y + SOLE_ROUND;
-    SharedShape::round_convex_hull(&[
-        glam::Vec3::new(0.0, SOLE_ROUND - reach.y, 0.0),
-        glam::Vec3::new(reach.x, rim, reach.z),
-        glam::Vec3::new(-reach.x, rim, reach.z),
-        glam::Vec3::new(reach.x, rim, -reach.z),
-        glam::Vec3::new(-reach.x, rim, -reach.z),
-        glam::Vec3::new(0.0, rim, -reach.z * SOLE_NOSE),
-    ], SOLE_ROUND)
+    SharedShape::round_convex_hull(
+        &[
+            glam::Vec3::new(0.0, SOLE_ROUND - reach.y, 0.0),
+            glam::Vec3::new(reach.x, rim, reach.z),
+            glam::Vec3::new(-reach.x, rim, reach.z),
+            glam::Vec3::new(reach.x, rim, -reach.z),
+            glam::Vec3::new(-reach.x, rim, -reach.z),
+            glam::Vec3::new(0.0, rim, -reach.z * SOLE_NOSE),
+        ],
+        SOLE_ROUND,
+    )
 }
 
 fn touching(
