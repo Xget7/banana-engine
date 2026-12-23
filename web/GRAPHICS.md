@@ -419,3 +419,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   All 23 correct-tier checks pass on this build, and `sound` and `perf` pass in the timed tier.
   `look` passes at 6.5 ms and `load` fails at 88 percent under its 90 percent limit, both measured on the build before the last two sound changes.
   A VehicleSeat still does not turn the legacy hinges joined to it, which Studio does.
+- Default sky and Ground, 2026-12-23: renderer `2ccc4a2fcfcb90fa` and simulation `b15e9f8b47e7229a` installed together, built from the tree of ab2d366.
+  The lighting data between them has a new field, so neither works with an older partner.
+  The previous files are in `graphics-before-sky`.
+  On the four arena views at 14:00 the mean difference from Studio fell from 6.69 to 4.45 levels in `Soft` and from 6.87 to 4.61 in `Realistic`.
+  The sky's colors are a table fitted to Studio pictures between 7 and 17.5, and fade to the old sky outside those hours.
+  Ground's darker map is a fitted factor whose cause is not known.
+  Legacy materials still repeat at one size, where Studio repeats Concrete and Slate 4 times larger far away than close up.
+  Tests of the changed crates and all 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier, with a frame at 6.6 ms.
+  `load` gave 89 percent, under its 90 percent limit.
