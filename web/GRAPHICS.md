@@ -411,3 +411,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Against the stored Studio captures the previous build was measured on, 20 traces improved and one got worse: `occupied_seats`, 62 to 66 rows, which an old bug hid.
   All 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier, with a frame at 5.6 to 5.8 ms for this lamp's build and for the one it replaced, alternating.
   `load` gave 85, 86, 85 and 89 percent for this build and 85, 86, 86 and 87 for the one it replaced, alternating on a busy Mac, all under its 90 percent limit.
+- Seats, sandboxed scripts, sound effects and server-owned vehicles, 2026-12-23: simulation `325b31f1e673f9f8` installed with the renderer unchanged, built from the tree of 85f0ce5.
+  The previous files, simulation `667e013c6d7cef6d` from another session, are in `graphics-before-sandbox`.
+  Against every stored Studio capture, 6 traces improved and none got worse, measured before the last chorus and compressor changes.
+  Those two were replayed on the sound captures only: `effect_shapes` went from 35 to 25 differing rows and no sound trace got worse.
+  An older single measurement of the explosion sound is now within 31 percent for the compressor, where it was within 18.
+  All 23 correct-tier checks pass on this build, and `sound` and `perf` pass in the timed tier.
+  `look` passes at 6.5 ms and `load` fails at 88 percent under its 90 percent limit, both measured on the build before the last two sound changes.
+  A VehicleSeat still does not turn the legacy hinges joined to it, which Studio does.
