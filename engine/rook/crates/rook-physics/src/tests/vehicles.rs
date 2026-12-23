@@ -371,3 +371,68 @@ fn a_light_knuckle_steers_the_heavy_wheel_it_carries() {
     assert!(rb.mass() < 2.0, "{}", rb.mass());
     assert!((5.0..20.0).contains(&inertia), "{inertia}");
 }
+
+fn parked(dom: &mut Dom, count: usize) -> Vec<InstanceId> {
+    part(
+        dom,
+        Vec3::new(0.0, -0.5, 0.0),
+        Vec3::new(2000.0, 1.0, 100.0),
+        true,
+    );
+    let turned = CFrame {
+        position: Vec3::ZERO,
+        rotation: Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2),
+    };
+    let mut wheels = Vec::new();
+    for car in 0..count {
+        let at = Vec3::new(car as f32 * 20.0 - 500.0, 2.0, 0.0);
+        let seat = part_of(dom, "VehicleSeat", at, Vec3::new(4.0, 1.0, 10.0), false);
+        for (x, z) in [(-1.0, -4.0), (1.0, -4.0), (-1.0, 4.0), (1.0, 4.0)] {
+            let size = Vec3::new(1.0, 4.0, 4.0);
+            let wheel = part(dom, at + Vec3::new(2.5 * x, 0.0, z), size, false);
+            let held = |cf: CFrame, x: f32| CFrame {
+                position: Vec3::new(x, 0.0, z),
+                ..cf
+            };
+            child(
+                dom,
+                "Rotate",
+                seat,
+                &[
+                    ("Part0", Value::Ref(Some(seat.to_ref()))),
+                    ("Part1", Value::Ref(Some(wheel.to_ref()))),
+                    ("C0", Value::CFrame(held(turned, 2.0 * x))),
+                    (
+                        "C1",
+                        Value::CFrame(CFrame {
+                            position: Vec3::new(-0.5 * x, 0.0, 0.0),
+                            ..turned
+                        }),
+                    ),
+                ],
+            );
+            wheels.push(wheel);
+        }
+    }
+    wheels
+}
+
+#[test]
+fn parked_cars_visit_no_joints_until_one_changes() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let wheels = parked(&mut dom, 50);
+    run(&mut physics, &mut dom, 0.5);
+    let held = physics
+        .vehicles
+        .values()
+        .map(|v| v.wheels.len())
+        .sum::<usize>();
+    assert_eq!(held, 200);
+    physics.wheel_visits.set(0);
+    run(&mut physics, &mut dom, 0.5);
+    assert_eq!(physics.wheel_visits.get(), 0);
+    set(&mut dom, wheels[0], "Size", v3(1.0, 6.0, 6.0));
+    run(&mut physics, &mut dom, 0.1);
+    assert_eq!(physics.wheel_visits.get(), 4);
+}

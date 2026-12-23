@@ -294,7 +294,9 @@ pub struct Physics {
     /// Assemblies holding a VehicleSeat with a live Humanoid occupant,
     /// kept awake as Roblox documents (creator-docs sleep system).
     seated_vehicle_seats: FxHashSet<RigidBodyHandle>,
-    wheels: FxHashMap<InstanceId, joints::vehicle::Wheel>,
+    vehicles: BTreeMap<InstanceId, joints::vehicle::Vehicle>,
+    #[cfg(test)]
+    wheel_visits: std::cell::Cell<usize>,
     /// The server's assemblies' updates, on a client.
     playback: remote::Playback,
 }
@@ -389,7 +391,9 @@ impl Physics {
             controllers: BTreeMap::new(),
             managers: manager::Managers::default(),
             seated_vehicle_seats: FxHashSet::default(),
-            wheels: FxHashMap::default(),
+            vehicles: BTreeMap::new(),
+            #[cfg(test)]
+            wheel_visits: Default::default(),
             playback: remote::Playback::default(),
         }
     }

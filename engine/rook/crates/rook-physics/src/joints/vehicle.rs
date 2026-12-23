@@ -1,5 +1,5 @@
 use crate::joints::constraints::{Drive, apply_drive};
-use crate::joints::held_frame;
+use crate::joints::{held_frame, part_joints};
 use crate::*;
 
 const TORQUE_PER_TORQUE: f32 = 1000.0;
@@ -7,17 +7,58 @@ const BRAKE_PER_TORQUE: f32 = 110.0;
 const UNDER_MAX_SPEED: f32 = 0.5;
 const BESIDE: f32 = 0.1;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug)]
+pub(crate) struct Vehicle {
+    body: Option<RigidBodyHandle>,
+    pub(crate) wheels: Vec<Wheel>,
+    controls: Controls,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub(crate) struct Wheel {
     joint: ImpulseJointHandle,
-    speed: f32,
+    side: f32,
+    turn_per_stud: f32,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Controls {
+    throttle: f32,
+    steer: f32,
+    turn_speed: f32,
+    top: f32,
     torque: f32,
-    idle: bool,
+}
+
+impl Controls {
+    fn read(dom: &Dom, seat: InstanceId) -> Self {
+        let number = |name| dom.float_property(seat, name).unwrap_or(0.0);
+        let sign = |v: f32| if v == 0.0 { 0.0 } else { v.signum() };
+        Self {
+            throttle: sign(number("ThrottleFloat")),
+            steer: sign(number("SteerFloat")),
+            turn_speed: number("TurnSpeed"),
+            top: (number("MaxSpeed") - UNDER_MAX_SPEED).max(0.0),
+            torque: number("Torque").max(0.0) * TORQUE_PER_TORQUE,
+        }
+    }
+
+    fn idle(&self) -> bool {
+        self.throttle == 0.0 && self.steer == 0.0
+    }
+
+    fn share(&self, side: f32) -> f32 {
+        let share = self.throttle - side * self.steer * self.turn_speed;
+        if share * self.throttle < 0.0 {
+            0.0
+        } else {
+            share
+        }
+    }
 }
 
 impl Physics {
     pub(crate) fn refresh_vehicle_seats(&mut self, dom: &mut Dom) {
-        let mut wheels: FxHashMap<InstanceId, Wheel> = FxHashMap::default();
         let seats: Vec<InstanceId> = rook_reflection::database()
             .class_by_name("VehicleSeat")
             .and_then(|class| dom.instances_of(class.id))
@@ -28,28 +69,49 @@ impl Physics {
                     .collect()
             })
             .unwrap_or_default();
+        let mut old = std::mem::take(&mut self.vehicles);
         for seat in seats {
-            let found = self.wheels_of(dom, seat);
-            let detected = Value::Int32(found.len() as i32);
-            if dom.property_by_name(seat, "AreHingesDetected") != Some(detected.clone()) {
-                rook_dom::ignore_stale(dom.set_property_by_name(
-                    seat,
-                    "AreHingesDetected",
-                    detected,
-                ));
-            }
-            for (id, wheel) in found.into_iter().filter_map(|(id, w)| Some((id, w?))) {
-                let kept = wheels.entry(id).or_insert(wheel);
-                if kept.idle {
-                    *kept = wheel;
+            let body = match self.parts.get(&seat) {
+                Some(&Home::Body(h)) if self.bodies.get(&h).is_some_and(|b| !b.asm.anchored) => {
+                    Some(h)
                 }
+                _ => None,
+            };
+            let mut vehicle = match old.remove(&seat) {
+                Some(kept) if kept.body == body => kept,
+                stale => {
+                    if let Some(stale) = stale {
+                        self.release(&stale);
+                    }
+                    let wheels = body.map_or_else(Vec::new, |b| self.wheels_of(dom, seat, b));
+                    let detected = Value::Int32(wheels.len() as i32);
+                    if dom.property_by_name(seat, "AreHingesDetected") != Some(detected.clone()) {
+                        rook_dom::ignore_stale(dom.set_property_by_name(
+                            seat,
+                            "AreHingesDetected",
+                            detected,
+                        ));
+                    }
+                    Vehicle {
+                        body,
+                        wheels: wheels.into_iter().flatten().collect(),
+                        controls: Controls::default(),
+                    }
+                }
+            };
+            if !vehicle.wheels.is_empty() {
+                vehicle.controls = Controls::read(dom, seat);
             }
+            self.vehicles.insert(seat, vehicle);
         }
-        for (id, old) in std::mem::replace(&mut self.wheels, wheels) {
-            if self.wheels.contains_key(&id) {
-                continue;
-            }
-            if let Some(j) = self.world.impulse_joints.get_mut(old.joint, true)
+        for gone in old.values() {
+            self.release(gone);
+        }
+    }
+
+    fn release(&mut self, vehicle: &Vehicle) {
+        for wheel in &vehicle.wheels {
+            if let Some(j) = self.world.impulse_joints.get_mut(wheel.joint, true)
                 && let Some(freed) = apply_drive(&j.data, JointAxis::AngX, Drive::Free, 0.0)
             {
                 j.data = freed;
@@ -57,117 +119,112 @@ impl Physics {
         }
     }
 
-    fn wheels_of(&self, dom: &Dom, seat: InstanceId) -> Vec<(InstanceId, Option<Wheel>)> {
-        let Some(&Home::Body(body)) = self.parts.get(&seat) else {
+    fn wheels_of(&self, dom: &Dom, seat: InstanceId, body: RigidBodyHandle) -> Vec<Option<Wheel>> {
+        let Some(assembly) = self.bodies.get(&body) else {
             return Vec::new();
         };
-        if self.bodies.get(&body).is_none_or(|b| b.asm.anchored) {
-            return Vec::new();
-        }
-        let Some((_, frame)) = self.frame_of(seat) else {
-            return Vec::new();
-        };
-        let Some(pose) = self.world.bodies.get(body).map(|b| cframe_of(b.position())) else {
+        let Some(seat_frame) = self
+            .frame_of(seat)
+            .zip(self.world.bodies.get(body))
+            .map(|((_, offset), b)| cframe_of(b.position()) * offset)
+        else {
             return Vec::new();
         };
-        let seat_frame = pose * frame;
         let right = seat_frame.rotation.x_axis;
-        let number = |name| dom.float_property(seat, name).unwrap_or(0.0);
-        let sign = |v: f32| if v == 0.0 { 0.0 } else { v.signum() };
-        let throttle = sign(number("ThrottleFloat"));
-        let steer = sign(number("SteerFloat"));
-        let turning = steer * number("TurnSpeed");
-        let top = (number("MaxSpeed") - UNDER_MAX_SPEED).max(0.0);
-        let torque = number("Torque").max(0.0);
+        let mut seen = FxHashSet::default();
         let mut found = Vec::new();
-        for (&id, &parts) in &self.joints {
-            let Some(j) = active_joint(dom, id).filter(|_| dom.class_name(id) == "Rotate") else {
-                continue;
-            };
-            let [a, b] = parts.map(|p| self.frame_of(p).map(|f| f.0));
-            let first = a == Some(body);
-            if a == b || !first && b != Some(body) {
-                continue;
+        for member in &assembly.asm.members {
+            for j in part_joints(dom, member.part) {
+                if dom.class_name(j.id) != "Rotate" || !seen.insert(j.id) {
+                    continue;
+                }
+                #[cfg(test)]
+                self.wheel_visits.set(self.wheel_visits.get() + 1);
+                let [a, b] = [j.part0, j.part1].map(|p| self.frame_of(p).map(|f| f.0));
+                let first = a == Some(body);
+                if a.is_none() || b.is_none() || a == b || !first && b != Some(body) {
+                    continue;
+                }
+                let (wheel, frame_name) = if first {
+                    (j.part1, "C1")
+                } else {
+                    (j.part0, "C0")
+                };
+                let held = held_frame(dom, j.id, frame_name);
+                let (Some(cf), Some(size)) = (
+                    dom.cframe_property(wheel, "CFrame"),
+                    dom.vector3_property(wheel, "Size"),
+                ) else {
+                    continue;
+                };
+                let along = held.rotation.z_axis.abs();
+                let across = if along.x >= along.y && along.x >= along.z {
+                    size.y.max(size.z)
+                } else if along.y >= along.z {
+                    size.x.max(size.z)
+                } else {
+                    size.x.max(size.y)
+                };
+                let facing = (cf.rotation * held.rotation.z_axis).dot(right).round();
+                if facing == 0.0 || across <= 0.0 {
+                    continue;
+                }
+                let beside = (cf
+                    .point_to_world_space(rook_types::Vector3(held.position))
+                    .0
+                    - seat_frame.position)
+                    .dot(right);
+                let part0_turns = if first { 1.0 } else { -1.0 };
+                found.push(self.hinges.get(&j.id).map(|&joint| Wheel {
+                    joint,
+                    side: if beside.abs() < BESIDE {
+                        0.0
+                    } else {
+                        beside.signum()
+                    },
+                    turn_per_stud: facing * part0_turns / (across * 0.5),
+                }));
             }
-            let (wheel, frame_name) = if first {
-                (j.part1, "C1")
-            } else {
-                (j.part0, "C0")
-            };
-            let held = held_frame(dom, id, frame_name);
-            let Some(cf) = dom.cframe_property(wheel, "CFrame") else {
-                continue;
-            };
-            let axis = cf.rotation * held.rotation.z_axis;
-            let Some(size) = dom.vector3_property(wheel, "Size") else {
-                continue;
-            };
-            let along = held.rotation.z_axis.abs();
-            let across = if along.x >= along.y && along.x >= along.z {
-                size.y.max(size.z)
-            } else if along.y >= along.z {
-                size.x.max(size.z)
-            } else {
-                size.x.max(size.y)
-            };
-            let beside = (cf
-                .point_to_world_space(rook_types::Vector3(held.position))
-                .0
-                - seat_frame.position)
-                .dot(right);
-            let side = if beside.abs() < BESIDE {
-                0.0
-            } else {
-                beside.signum()
-            };
-            let mut command = throttle - side * turning;
-            if command * throttle < 0.0 {
-                command = 0.0;
-            }
-            let facing = axis.dot(right).round();
-            if facing == 0.0 || across <= 0.0 {
-                continue;
-            }
-            let part0_turns = if first { 1.0 } else { -1.0 };
-            let speed = command * top / (across * 0.5) * facing * part0_turns;
-            let wheel = self.hinges.get(&id).map(|&joint| Wheel {
-                joint,
-                speed,
-                torque: torque * TORQUE_PER_TORQUE,
-                idle: throttle == 0.0 && steer == 0.0,
-            });
-            found.push((id, wheel));
         }
         found
     }
 
     pub(crate) fn drive_wheels(&mut self) {
-        for wheel in self.wheels.values() {
-            let Some(j) = self.world.impulse_joints.get(wheel.joint) else {
-                continue;
-            };
-            let (Some(b1), Some(b2)) = (
-                self.world.bodies.get(j.body1()),
-                self.world.bodies.get(j.body2()),
-            ) else {
-                continue;
-            };
-            let max_torque = if wheel.idle {
-                let axis = b1.position().rotation * j.data.local_frame1.rotation * Vector::X;
-                let turns = (b2.angvel() - b1.angvel()).dot(axis).abs();
-                wheel.torque * (BRAKE_PER_TORQUE / TORQUE_PER_TORQUE) * turns
-            } else {
-                wheel.torque
-            };
-            let drive = Drive::Speed {
-                speed: wheel.speed,
-                max_torque,
-                acceleration: f32::INFINITY,
-            };
-            if let Some(new) = apply_drive(&j.data, JointAxis::AngX, drive, 0.0)
-                && let Some(j) = self.world.impulse_joints.get_mut(wheel.joint, !wheel.idle)
-            {
-                j.data = new;
+        for idle in [true, false] {
+            for vehicle in self.vehicles.values() {
+                let controls = vehicle.controls;
+                if controls.idle() != idle {
+                    continue;
+                }
+                for wheel in &vehicle.wheels {
+                    let Some(j) = self.world.impulse_joints.get(wheel.joint) else {
+                        continue;
+                    };
+                    let max_torque = if idle {
+                        let (Some(b1), Some(b2)) = (
+                            self.world.bodies.get(j.body1()),
+                            self.world.bodies.get(j.body2()),
+                        ) else {
+                            continue;
+                        };
+                        let axis =
+                            b1.position().rotation * j.data.local_frame1.rotation * Vector::X;
+                        let turns = (b2.angvel() - b1.angvel()).dot(axis).abs();
+                        controls.torque * (BRAKE_PER_TORQUE / TORQUE_PER_TORQUE) * turns
+                    } else {
+                        controls.torque
+                    };
+                    let drive = Drive::Speed {
+                        speed: controls.share(wheel.side) * controls.top * wheel.turn_per_stud,
+                        max_torque,
+                        acceleration: f32::INFINITY,
+                    };
+                    if let Some(new) = apply_drive(&j.data, JointAxis::AngX, drive, 0.0)
+                        && let Some(j) = self.world.impulse_joints.get_mut(wheel.joint, !idle)
+                    {
+                        j.data = new;
+                    }
+                }
             }
         }
     }
