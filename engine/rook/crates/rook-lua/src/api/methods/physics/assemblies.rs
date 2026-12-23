@@ -88,7 +88,7 @@ pub(super) fn is_grounded(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Ou
 }
 
 /// Parts in `ids` and their descendants, in order.
-fn parts_in(w: &World, ids: &[InstanceId]) -> Vec<InstanceId> {
+pub(super) fn parts_in(w: &World, ids: &[InstanceId]) -> Vec<InstanceId> {
     let mut parts = Vec::new();
     for &id in ids {
         if w.dom.is_a(id, "BasePart") {

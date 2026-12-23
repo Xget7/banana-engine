@@ -1,3 +1,4 @@
+use rook_types::disjoint::root;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -48,18 +49,11 @@ pub(super) fn route(
         return Outcome::Fallback;
     }
     let mut parent: Vec<usize> = (0..parts.len()).collect();
-    fn find(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
     for a in 0..parts.len() {
         for b in (a + 1)..parts.len() {
             if solid_footprints_overlap(&parts[a], &parts[b]) {
-                let ra = find(&mut parent, a);
-                let rb = find(&mut parent, b);
+                let ra = root(&mut parent, a);
+                let rb = root(&mut parent, b);
                 if ra != rb {
                     parent[rb] = ra;
                 }
@@ -70,7 +64,7 @@ pub(super) fn route(
     let mut component_cells: Vec<Cells> = Vec::new();
     let mut all_cells: Cells = FxHashSet::default();
     for (index, part) in parts.iter().enumerate() {
-        let root = find(&mut parent, index);
+        let root = root(&mut parent, index);
         let component = match component_ids.iter().position(|&id| id == root) {
             Some(id) => id,
             None => {
@@ -138,11 +132,11 @@ pub(super) fn route(
     let start_component = parts
         .iter()
         .position(|part| part.id == start_hit.id)
-        .map(|index| find(&mut parent, index));
+        .map(|index| root(&mut parent, index));
     let finish_component = parts
         .iter()
         .position(|part| part.id == finish_hit.id)
-        .map(|index| find(&mut parent, index));
+        .map(|index| root(&mut parent, index));
     let allowed_verts = match (start_component, finish_component) {
         (Some(a), Some(b)) if a == b => {
             let component = component_ids.iter().position(|&id| id == a);

@@ -209,6 +209,13 @@ pub(crate) fn is_inert(owner: &str, name: &str) -> bool {
     INERT.contains(&(owner, name))
 }
 
+pub(crate) fn default_enum(enum_name: &str, item: &str) -> ApiResult<u32> {
+    rook_reflection::database()
+        .enum_by_name(enum_name)
+        .and_then(|e| e.item_value(item))
+        .ok_or_else(|| ScriptError(format!("Unknown enum item {enum_name}.{item}")))
+}
+
 pub(crate) fn dict_arg(a: &Args, i: usize) -> ApiResult<Table> {
     match a.get(i) {
         LuaValue::Nil => Err(a.missing(i)),

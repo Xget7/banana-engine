@@ -14,7 +14,7 @@ use rook_types::{CFrame, Content, PartShape, Value};
 
 use super::RawMethod;
 use crate::api::instance::push_instance;
-use crate::api::methods::mutate;
+use crate::api::methods::{default_enum, mutate};
 use crate::runtime::ctx::args::{Args, borrow_clone, cast_error, cast_name, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::MessageType;
@@ -289,13 +289,6 @@ fn bool_option(t: &mlua::Table, key: &str, default: bool) -> ApiResult<bool> {
         LuaValue::Boolean(b) => Ok(b),
         v => Err(cast_error(&v, "bool")),
     }
-}
-
-pub(super) fn default_enum(enum_name: &str, item: &str) -> ApiResult<u32> {
-    rook_reflection::database()
-        .enum_by_name(enum_name)
-        .and_then(|e| e.item_value(item))
-        .ok_or_else(|| ScriptError(format!("Unknown enum item {enum_name}.{item}")))
 }
 
 fn option_enum(

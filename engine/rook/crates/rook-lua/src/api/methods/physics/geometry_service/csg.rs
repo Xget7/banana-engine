@@ -1,6 +1,8 @@
+use super::BooleanKind;
 use glam::{DVec3, Vec3};
 use rook_content::decode::mesh::Mesh;
 use rook_physics::{MeshHulls, mesh_hulls};
+use rook_types::disjoint::root;
 use rook_types::{CFrame, Hull, PartShape, SavedMass, Vector3 as RVector3};
 
 const EPS: f64 = 1e-6;
@@ -11,31 +13,6 @@ const MESH_KEY: [u8; 31] = [
     79, 36, 89, 101, 83, 4, 122,
 ];
 const CELL_VOLUME_EPS: f64 = 1e-8;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum BooleanOp {
-    Union,
-    Intersect,
-    Subtract,
-}
-
-impl BooleanOp {
-    fn method(self) -> &'static str {
-        match self {
-            Self::Union => "UnionAsync",
-            Self::Intersect => "IntersectAsync",
-            Self::Subtract => "SubtractAsync",
-        }
-    }
-
-    fn verb(self) -> &'static str {
-        match self {
-            Self::Union => "union",
-            Self::Intersect => "intersect",
-            Self::Subtract => "subtract",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct InputSolid {
@@ -926,7 +903,7 @@ fn solid_planes(polygons: &[Polygon]) -> Vec<Plane> {
     planes
 }
 
-fn intersect_cells(solids: &[InputSolid], op: BooleanOp) -> Result<Vec<Vec<Polygon>>, String> {
+fn intersect_cells(solids: &[InputSolid], op: BooleanKind) -> Result<Vec<Vec<Polygon>>, String> {
     let mut cells = vec![solid_polygons(&solids[0], op)?];
     for solid in &solids[1..] {
         let cutter = solid_polygons(solid, op)?;
@@ -947,7 +924,7 @@ fn intersect_cells(solids: &[InputSolid], op: BooleanOp) -> Result<Vec<Vec<Polyg
     Ok(cells)
 }
 
-fn subtract_cells(solids: &[InputSolid], op: BooleanOp) -> Result<Vec<Vec<Polygon>>, String> {
+fn subtract_cells(solids: &[InputSolid], op: BooleanKind) -> Result<Vec<Vec<Polygon>>, String> {
     let mut cells = vec![solid_polygons(&solids[0], op)?];
     for solid in &solids[1..] {
         let cutter = solid_polygons(solid, op)?;
@@ -978,7 +955,7 @@ fn subtract_cells(solids: &[InputSolid], op: BooleanOp) -> Result<Vec<Vec<Polygo
     Ok(cells)
 }
 
-fn solid_polygons(solid: &InputSolid, op: BooleanOp) -> Result<Vec<Polygon>, String> {
+fn solid_polygons(solid: &InputSolid, op: BooleanKind) -> Result<Vec<Polygon>, String> {
     solid_polygons_named(solid, op.method())
 }
 
@@ -1081,20 +1058,13 @@ fn split_components(polygons: Vec<Polygon>) -> Vec<Vec<Polygon>> {
         return Vec::new();
     }
     let mut parent: Vec<usize> = (0..n).collect();
-    fn find(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
     for i in 0..n {
         for j in (i + 1)..n {
             if !polygons_touch(&polygons[i], &polygons[j]) {
                 continue;
             }
-            let ri = find(&mut parent, i);
-            let rj = find(&mut parent, j);
+            let ri = root(&mut parent, i);
+            let rj = root(&mut parent, j);
             if ri != rj {
                 parent[rj] = ri;
             }
@@ -1103,7 +1073,7 @@ fn split_components(polygons: Vec<Polygon>) -> Vec<Vec<Polygon>> {
     let mut roots: Vec<usize> = Vec::new();
     let mut groups: Vec<Vec<Polygon>> = Vec::new();
     for (i, poly) in polygons.into_iter().enumerate() {
-        let root = find(&mut parent, i);
+        let root = root(&mut parent, i);
         if let Some(pos) = roots.iter().position(|&r| r == root) {
             groups[pos].push(poly);
         } else {
@@ -1670,25 +1640,25 @@ pub(super) fn sweep(
 }
 
 pub(super) fn union(solids: &[InputSolid], split_apart: bool) -> Result<Vec<SolidPiece>, String> {
-    boolean(BooleanOp::Union, solids, split_apart)
+    boolean(BooleanKind::Union, solids, split_apart)
 }
 
 pub(super) fn intersect(
     solids: &[InputSolid],
     split_apart: bool,
 ) -> Result<Vec<SolidPiece>, String> {
-    boolean(BooleanOp::Intersect, solids, split_apart)
+    boolean(BooleanKind::Intersect, solids, split_apart)
 }
 
 pub(super) fn subtract(
     solids: &[InputSolid],
     split_apart: bool,
 ) -> Result<Vec<SolidPiece>, String> {
-    boolean(BooleanOp::Subtract, solids, split_apart)
+    boolean(BooleanKind::Subtract, solids, split_apart)
 }
 
 fn boolean(
-    op: BooleanOp,
+    op: BooleanKind,
     solids: &[InputSolid],
     split_apart: bool,
 ) -> Result<Vec<SolidPiece>, String> {
@@ -1709,25 +1679,25 @@ fn boolean(
     let mut combined = polygons_by_solid.remove(0);
     for polygons in polygons_by_solid {
         combined = match op {
-            BooleanOp::Union => union_pair(combined, polygons),
-            BooleanOp::Intersect => intersect_pair(combined, polygons),
-            BooleanOp::Subtract => subtract_pair(combined, polygons),
+            BooleanKind::Union => union_pair(combined, polygons),
+            BooleanKind::Intersect => intersect_pair(combined, polygons),
+            BooleanKind::Subtract => subtract_pair(combined, polygons),
         };
     }
     if combined.is_empty() {
-        if op == BooleanOp::Union {
+        if op == BooleanKind::Union {
             return Err("GeometryService:UnionAsync produced no geometry".into());
         }
         return Ok(Vec::new());
     }
-    if op != BooleanOp::Union && signed_volume(&combined).abs() <= CELL_VOLUME_EPS {
+    if op != BooleanKind::Union && signed_volume(&combined).abs() <= CELL_VOLUME_EPS {
         return Ok(Vec::new());
     }
-    if op != BooleanOp::Union {
+    if op != BooleanKind::Union {
         let cells = match op {
-            BooleanOp::Intersect => intersect_cells(solids, op)?,
-            BooleanOp::Subtract => subtract_cells(solids, op)?,
-            BooleanOp::Union => unreachable!(),
+            BooleanKind::Intersect => intersect_cells(solids, op)?,
+            BooleanKind::Subtract => subtract_cells(solids, op)?,
+            BooleanKind::Union => unreachable!(),
         };
         hulls = cells.iter().map(|cell| hull_from(cell)).collect();
         if hulls.is_empty() {
@@ -1883,7 +1853,7 @@ mod tests {
     }
 
     fn polygons_of(solid: &InputSolid) -> Vec<Polygon> {
-        solid_polygons(solid, BooleanOp::Union).unwrap()
+        solid_polygons(solid, BooleanKind::Union).unwrap()
     }
 
     #[test]

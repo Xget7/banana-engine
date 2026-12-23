@@ -1,7 +1,7 @@
 //! EditableImage: offline RGBA pixel drawing and raw pixel buffers.
 //! See `docs/behavior/meshes/editable-image.md`.
 
-use crate::api::methods::{dict_arg, live_instance, raw_key};
+use crate::api::methods::{default_enum, dict_arg, live_instance, raw_key};
 use mlua::{Lua, Table, Value as LuaValue};
 use rook_dom::{
     DrawProjectionBrush, EditableImage, EditableMesh, ImageError, InstanceId, Projector,
@@ -103,13 +103,6 @@ fn enum_item_or_default(
         return default_enum(enum_name, default_item);
     }
     a.enum_value(lua, i, enum_name)
-}
-
-fn default_enum(enum_name: &str, item: &str) -> ApiResult<u32> {
-    rook_reflection::database()
-        .enum_by_name(enum_name)
-        .and_then(|e| e.item_value(item))
-        .ok_or_else(|| ScriptError(format!("Unknown enum item {enum_name}.{item}")))
 }
 
 fn option_enum(

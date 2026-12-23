@@ -13,6 +13,7 @@ pub mod byte_strings;
 mod cast;
 mod clock;
 pub mod counters;
+pub mod disjoint;
 mod enums;
 mod font;
 mod gui;

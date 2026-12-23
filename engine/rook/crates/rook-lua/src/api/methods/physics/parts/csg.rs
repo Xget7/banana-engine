@@ -2,10 +2,9 @@ use mlua::Lua;
 use rook_dom::InstanceId;
 use rook_types::{CFrame, Value};
 
-use super::super::geometry_service::{
-    BooleanKind, collect_solids_for_parts, copy_look, default_enum,
-};
+use super::super::geometry_service::{BooleanKind, collect_solids_for_parts, copy_look};
 use crate::api::instance::push_instance;
+use crate::api::methods::default_enum;
 use crate::api::methods::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};

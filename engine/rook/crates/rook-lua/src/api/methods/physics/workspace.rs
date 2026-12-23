@@ -11,11 +11,10 @@ use rook_dom::InstanceId;
 use rook_physics::joints;
 use rustc_hash::FxHashSet;
 
-use super::models::parts_of;
+use super::assemblies::parts_in;
 use crate::api::methods::{RawMethod, mutate};
 use crate::runtime::ctx::args::{Args, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::world::World;
 
 fn instance_list(a: &Args, i: usize) -> ApiResult<Vec<InstanceId>> {
     if i >= a.len() {
@@ -51,18 +50,6 @@ fn physics_throttling(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> 
 
 fn real_physics_fps(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, with_world(lua, |w| w.physics.real_physics_fps()))
-}
-
-/// The parts in `ids` and their descendants, in order.
-fn parts_in(w: &World, ids: &[InstanceId]) -> Vec<InstanceId> {
-    let mut parts = Vec::new();
-    for &id in ids {
-        if w.dom.is_a(id, "BasePart") {
-            parts.push(id);
-        }
-        parts.extend(parts_of(w, id));
-    }
-    parts
 }
 
 /// `Workspace:JoinToOutsiders(objects, jointType)`: each selected part
