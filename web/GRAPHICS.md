@@ -398,3 +398,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   All 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier.
   GPU frame at 1920x993 on the Mac, alternating builds: 8.7 to 10.9 ms for both, at 60 frames a second and full resolution.
   `load` gave 89, 89 and 90 percent for this build and 88, 89 and 90 for the one it replaced, alternating.
+- Vehicles, sensors and meshes, 2026-12-23: simulation `b32d95eec195f4c9` installed with the renderer unchanged, built from the tree of b5d9878.
+  The previous files are in `graphics-before-vehicles`.
+  Against every stored Studio capture, differing rows went from 8628 to 8217 and none got worse.
+  All 23 correct-tier checks and all 4 timed ones pass, with `load` at 90 percent.
