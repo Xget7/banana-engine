@@ -60,7 +60,10 @@ A part held by an anchor or by no joint keeps its own CFrame.
   without one the chain keeps its current bend plane.
 - `Position` leaves the last joint as animated, so the end effector turns with the bone before it (measured).
   `Transform` also turns it to the target's rotation, and `Rotation` turns only the last joint (measured).
-- `LookAt` turns only the last joint until the end effector faces the target (Approximation).
+- `LookAt` turns every joint of the chain toward the target, root first: joint `i` of `n` takes `i/n` of what is left to turn, and a `LookAt` chain may be longer than three joints.
+  A second pass over the joints runs when more than about 0.1 degree is left.
+  Both probes' 156 rows fit this within 0.001 degree (measured 2026-12-23, `studio-queue-21/mixed`, probe `ik_look_at_angles`, and `studio-queue-7/avatar`, probe `ik_look_at_share`); the 0.1 is Fitted.
+- With a `Weight` under 1 the joints aim at a point turned that fraction of the way from where the animated end effector faces to the target, at the target's distance.
   A chain whose root and end are one part turns the joint holding that part, with a `GetChainCount` of 0 (measured, `studio-queue-5/avatar`, `ik_look_at`).
 - Zero-length bones, coincident pivots, or a non-finite target produce no
   write, so the pose stays as animated.
@@ -93,14 +96,13 @@ old rotation to the new one.
 - `SmoothTime` smooths the query results, but the solver uses the raw final
   target.
   So a control at `Weight` 0 does not smooth the animated pose, as Creator Hub says it can.
-- Studio's `LookAt` turns every joint of the chain: over a resting arm the shoulder, elbow and wrist turned about 27, 69 and 137 degrees.
-  The rule for the shares is not known; the harness probe `out/relay-coverage/studio-queue-5/avatar`, `ik_look_at`, records the joints for several targets and chain lengths.
+- The `LookAt` shares were measured on chains that bend in one plane; a rig's arm, with offset joints and turns about several axes, does not yet match (`studio-queue-5/avatar`, `ik_look_at`).
 - How Studio weighs a `Pole` at `Weight` 0 is not captured.
 - Without a pole, a straight chain has no preferred bend direction, so an
   arbitrary perpendicular is chosen.
   Studio's arm and leg bend preference is
   not reproduced.
-- No AnimationConstraint or Bone chains are solved, and none of more than three joints.
+- No AnimationConstraint or Bone chains are solved, and apart from `LookAt` none of more than three joints.
 - The smoothing curve is Inference from the Creator Hub page.
   The Animation sandbox capability is not
   separately enforced.

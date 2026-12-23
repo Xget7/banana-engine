@@ -304,3 +304,101 @@ fn a_smoothed_target_settles_where_the_end_effector_goes() {
     );
     assert_eq!(out, ["0,-1.5,-2 0,-2,-2", "0,-1.5,-2 0,-1.5,-2", "done"]);
 }
+
+#[test]
+fn a_look_at_chain_shares_the_turn_from_its_root() {
+    let out = arm(r#"
+        for _, child in model:GetChildren() do
+            if child:IsA("BasePart") or child:IsA("AnimationController") then child:Destroy() end
+        end
+        model:Destroy()
+        local RunService = game:GetService("RunService")
+        local function chain(count, at, weight, length)
+            length = length or 1
+            local body = Instance.new("Model")
+            local parts, motors = {}, {}
+            for i = 1, count do
+                local p = Instance.new("Part")
+                p.Name, p.Size, p.CanCollide, p.CFrame = "P" .. i, Vector3.one, false, CFrame.new(0, 800 - length * (i - 1), 0)
+                p.Anchored = i == 1
+                p.Parent = body
+                parts[i] = p
+                if i > 1 then
+                    local m = Instance.new("Motor6D")
+                    m.Part0, m.Part1 = parts[i - 1], p
+                    m.C0, m.C1 = CFrame.new(0, -length / 2, 0), CFrame.new(0, length / 2, 0)
+                    m.Parent = p
+                    motors[i - 1] = m
+                end
+            end
+            local holder = Instance.new("AnimationController", body)
+            local animator = Instance.new("Animator", holder)
+            body.Parent = workspace
+            local sequence = Instance.new("KeyframeSequence")
+            sequence.Loop = true
+            for _, time in { 0, 1 } do
+                local key = Instance.new("Keyframe")
+                key.Time = time
+                local parent = key
+                for i = 1, count do
+                    local pose = Instance.new("Pose")
+                    pose.Name, pose.Parent = "P" .. i, parent
+                    parent = pose
+                end
+                key.Parent = sequence
+            end
+            local animation = Instance.new("Animation")
+            animation.AnimationId = game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(sequence)
+            animator:LoadAnimation(animation):Play(0)
+            local aim = Instance.new("Part")
+            aim.Anchored, aim.CanCollide, aim.Size = true, false, Vector3.one / 2
+            aim.Position = at
+            aim.Parent = workspace
+            local ik = Instance.new("IKControl")
+            ik.Type, ik.SmoothTime = Enum.IKControlType.LookAt, 0
+            ik.ChainRoot, ik.EndEffector, ik.Target = parts[2], parts[count], aim
+            ik.Weight = weight or 1
+            ik.Parent = holder
+            for _ = 1, 8 do RunService.Heartbeat:Wait() end
+            local found = {}
+            for _, m in motors do
+                local axis, turn = m.Transform:ToAxisAngle()
+                table.insert(found, axis.X * math.deg(turn))
+            end
+            body:Destroy()
+            aim:Destroy()
+            return found
+        end
+        local function check(found, wanted)
+            local shown = {}
+            for i, value in wanted do
+                table.insert(shown, math.abs(found[i] - value) < 0.01 and "ok" or string.format("%.3f", found[i]))
+            end
+            print(table.concat(shown, " "))
+        end
+        local function from(distance, angle)
+            local radians = math.rad(angle)
+            return Vector3.new(0, 799 - math.cos(radians) * distance, -math.sin(radians) * distance)
+        end
+        check(chain(3, from(6, 40)), { -21.3737, -18.4059 })
+        check(chain(4, from(3, 90)), { 11.3066, 17.8554, 11.8802 })
+        check(chain(4, from(24, 1)), { -29.6364, -37.4156, -17.2611 })
+        check(chain(3, Vector3.new(0, 796, -6)), { -9.2175, -8.7141 })
+        check(chain(3, Vector3.new(0, 796, -6), 0.5), { -4.6086, -4.4793 })
+        check(chain(4, Vector3.new(0, 796, -6), 0.5), { -1.5772, -2.0736, -1.0188 })
+        check(chain(5, Vector3.new(0, 796, -6), 1, 2), { 8.4507, 14.9733, 15.3649, 7.4352 })
+    "#);
+    assert_eq!(
+        out,
+        [
+            "ok ok",
+            "ok ok ok",
+            "ok ok ok",
+            "ok ok",
+            "ok ok",
+            "ok ok ok",
+            "ok ok ok ok",
+            "done"
+        ]
+    );
+}

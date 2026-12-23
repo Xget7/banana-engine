@@ -7,7 +7,8 @@
 //! computed from the Target, Offset, EndEffectorOffset and Weight properties
 //! at each animation step, and SmoothTime eases it with the documented
 //! critically damped spring. The animation step also solves enabled chains
-//! of two or three joints, writing their Motor6D Transforms.
+//! of two or three joints, or for LookAt of any length, writing their Motor6D
+//! Transforms.
 
 use glam::{Mat3, Quat, Vec3};
 use mlua::Lua;
@@ -685,8 +686,11 @@ fn solve_control(
 ) -> Vec<(InstanceId, CFrame)> {
     let count = limb.joints.len();
     let kind = dom.enum_property(control, "Type").unwrap_or(TRANSFORM);
-    let fewest = if kind == LOOK_AT { 1 } else { 2 };
-    if !(fewest..=3).contains(&count) || !limb.joints.iter().all(|&j| dom.is_a(j, "Motor6D")) {
+    let solves = match kind {
+        LOOK_AT => count >= 1,
+        _ => (2..=3).contains(&count),
+    };
+    if !solves || !limb.joints.iter().all(|&j| dom.is_a(j, "Motor6D")) {
         return Vec::new();
     }
     let mut solved = limb.clone();
@@ -703,23 +707,25 @@ fn solve_control(
             else {
                 return Vec::new();
             };
-            look(&mut solved, (limb.base.inverse() * target).position, weight);
+            look(
+                dom,
+                &mut solved,
+                (limb.base.inverse() * target).position,
+                weight,
+            );
         }
         _ => {}
     }
-    let first = if matches!(kind, ROTATION | LOOK_AT) {
-        count - 1
-    } else {
-        0
+    let first = if kind == ROTATION { count - 1 } else { 0 };
+    let transform = |of: &Limb, i: usize| {
+        let (joint, near) = (of.joints[i], of.parts[i]);
+        let motion = pivot(dom, joint, near, of.held[i]).inverse()
+            * of.held[i + 1]
+            * joint_frames(dom, joint, near).1;
+        outward(dom, joint, near, motion)
     };
     (first..count)
-        .map(|i| {
-            let (joint, near) = (limb.joints[i], limb.parts[i]);
-            let motion = pivot(dom, joint, near, solved.held[i]).inverse()
-                * solved.held[i + 1]
-                * joint_frames(dom, joint, near).1;
-            (joint, outward(dom, joint, near, motion))
-        })
+        .map(|i| (limb.joints[i], transform(&solved, i)))
         .filter(|(_, transform)| transform.position.is_finite() && transform.rotation.is_finite())
         .collect()
 }
@@ -750,18 +756,32 @@ fn reach(dom: &Dom, control: InstanceId, limb: &mut Limb, goal: Vec3) -> bool {
     true
 }
 
-fn look(limb: &mut Limb, target: Vec3, weight: f32) {
+fn look(dom: &Dom, limb: &mut Limb, target: Vec3, weight: f32) {
     const PASSES: usize = 8;
-    let animated = Quat::from_mat3(&limb.wrist.rotation);
-    for _ in 0..PASSES {
-        let turn = arc(
-            limb.effector.look_vector().0,
-            target - limb.effector.position,
-        );
-        limb.turn_wrist(Mat3::from_quat(turn) * limb.wrist.rotation);
+    const NEAR_ENOUGH: f32 = 0.1;
+    let aim = |limb: &Limb, at: Vec3| {
+        let look = limb.effector.look_vector().0;
+        let to = at - limb.effector.position;
+        let cross = look.cross(to);
+        let angle = cross.length().atan2(look.dot(to));
+        let axis = cross
+            .try_normalize()
+            .unwrap_or_else(|| look.any_orthonormal_vector());
+        axis * angle
+    };
+    let from = limb.effector.position;
+    let part_way = Quat::from_scaled_axis(aim(limb, target) * weight);
+    let target = from + part_way * limb.effector.look_vector().0 * from.distance(target);
+    let count = limb.joints.len();
+    for pass in 0..PASSES {
+        if pass > 0 && aim(limb, target).length() <= NEAR_ENOUGH.to_radians() {
+            break;
+        }
+        for i in 0..count {
+            let share = (i + 1) as f32 / count as f32;
+            limb.turn(dom, i, Quat::from_scaled_axis(aim(limb, target) * share));
+        }
     }
-    let looking = Quat::from_mat3(&limb.wrist.rotation);
-    limb.turn_wrist(Mat3::from_quat(animated.slerp(looking, weight)));
 }
 
 fn joint_frames(dom: &Dom, joint: InstanceId, near: InstanceId) -> (CFrame, CFrame) {
