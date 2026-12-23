@@ -44,7 +44,6 @@ const TURNED: Mat3 = Mat3::from_cols(
 /// R6 with a root 2 high, whatever its HipHeight; R15 at HeightScale 0.9,
 /// 1 and 1.05).
 const UNDER_R6: f32 = 0.5;
-const UNDER_R15: f32 = 0.4864;
 
 /// A Humanoid held in a seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,11 +104,11 @@ impl Seats {
             .map(|(&weld, &s)| (weld, s))
     }
 
-    /// The seats this client's Humanoids got up from since the last call.
     pub(crate) fn take_asked(&mut self) -> Vec<InstanceId> {
         std::mem::take(&mut self.asked)
     }
 
+    /// The seats this client's Humanoids got up from since the last call.
     pub(crate) fn take_stood(&mut self) -> Vec<InstanceId> {
         std::mem::take(&mut self.stood)
     }
@@ -225,27 +224,39 @@ pub(crate) fn keep(lua: &Lua) {
     }
 }
 
-/// The frames of the weld seating `root` on `seat`: the seat's top
-/// against a point under the root's bottom, so the root's center ends
-/// half the seat, half the root and [`UNDER_R6`] or [`UNDER_R15`] above
-/// the seat's center.
+/// The frames of the weld seating `root` on `seat`.
 fn frames(dom: &Dom, seat: InstanceId, humanoid: InstanceId, root: InstanceId) -> (CFrame, CFrame) {
     let half = |part| {
         dom.vector3_property(part, "Size")
             .map_or(0.5, |s| s.y / 2.0)
     };
-    let r15 = dom.enum_item_property(humanoid, "RigType") == Some("R15");
-    let legless = r15
-        && dom
-            .parent(root)
-            .is_none_or(|c| dom.find_first_child(c, "LowerTorso", false).is_none());
-    let under = if r15 { UNDER_R15 } else { UNDER_R6 };
-    let below = if legless { 0.0 } else { -(half(root) + under) };
+    let below = if dom.enum_item_property(humanoid, "RigType") == Some("R15") {
+        hips_below(dom, root)
+    } else {
+        -(half(root) + UNDER_R6)
+    };
     let at = |y| CFrame {
         position: Vec3::new(0.0, y, 0.0),
         rotation: TURNED,
     };
     (at(half(seat)), at(below))
+}
+
+fn hips_below(dom: &Dom, root: InstanceId) -> f32 {
+    let character = dom.parent(root);
+    let limb = |name| character.and_then(|c| dom.find_first_child(c, name, false));
+    let height = |part: InstanceId, name| {
+        dom.find_first_child(part, name, false)
+            .and_then(|a| dom.cframe_property(a, "CFrame"))
+            .map_or(0.0, |frame| frame.position.y)
+    };
+    let torso = limb("LowerTorso").map_or(0.0, |lower| {
+        height(lower, "LeftHipRigAttachment") - height(lower, "RootRigAttachment")
+    });
+    let thigh = limb("LeftUpperLeg")
+        .and_then(|leg| dom.vector3_property(leg, "Size"))
+        .map_or(0.0, |size| size.z / 2.0);
+    height(root, "RootRigAttachment") + torso - thigh
 }
 
 struct Motion {

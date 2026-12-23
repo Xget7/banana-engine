@@ -11,8 +11,11 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 
 - `Seat.Occupant`, `Humanoid.SeatPart` and `Humanoid.Sit` follow the weld, whoever made it: a weld a script makes by hand seats its Humanoid too.
 - Both of the weld's frames are turned -90 degrees about X.
-- The weld holds the seat's top under the root part's bottom: 0.5 studs under it for R6 (root 2 high, whatever its `HipHeight`), 0.4864 for R15 (the same at `HeightScale` 0.9, 1 and 1.05).
-  An R15 rig without a `LowerTorso` puts its root part's center on the seat's top (measured, `studio-queue-18/vehicles`).
+- For R6 the weld holds the seat's top 0.5 studs under the root part's bottom (root 2 high, whatever its `HipHeight`).
+- For R15 the weld's `C1` height is the sum of the root's `RootRigAttachment` height, minus the `LowerTorso`'s, plus the `LowerTorso`'s `LeftHipRigAttachment` height, minus half the `LeftUpperLeg`'s depth, each only where its part and attachment exist (measured, `studio-queue-19/vehicles`).
+  A real R15 character comes to 1.4864 studs below its root's center, the same at `HeightScale` 0.9, 1 and 1.05.
+  The joint, the torso's own position, `HipHeight` and the root's size don't count.
+  Inferred: the depth counts without a hip attachment on the leg, and a right leg that differs counts for nothing.
 - Neither `Occupant` nor `SeatPart` replicates, so server and client each keep them from the welds they see.
 
 ## Sitting down

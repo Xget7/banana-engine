@@ -360,22 +360,33 @@ fn a_loose_seat_keeps_its_place_and_motion_when_sat_in() {
 }
 
 #[test]
-fn an_r15_rig_without_a_lower_torso_sits_with_its_root_on_the_weld() {
-    let setup = r#"local function sat(torso)
+fn an_r15_weld_reaches_down_by_the_rigs_hip_attachments_and_thigh() {
+    let setup = r#"local function part(model, name, size)
+            local p = Instance.new("Part")
+            p.Name, p.Size, p.Position, p.Parent = name, size, Vector3.new(90, 3, 0), model
+            return p
+        end
+        local function attach(on, name, y)
+            local a = Instance.new("Attachment")
+            a.Name, a.Position, a.Parent = name, Vector3.new(0, y, 0), on
+        end
+        local function sat(label, rig)
             local model = Instance.new("Model")
-            local root = Instance.new("Part")
-            root.Name = "HumanoidRootPart"
-            root.Size = Vector3.new(2, 2, 1)
-            root.Position = Vector3.new(90, 3, 0)
-            root.Parent = model
-            if torso then
-                local lower = Instance.new("Part")
-                lower.Name = "LowerTorso"
-                lower.Size = Vector3.new(2, 0.4, 1)
-                lower.Position = root.Position
-                lower.Parent = model
+            local root = part(model, "HumanoidRootPart", Vector3.new(2, rig.tall or 2, 1))
+            if rig.root then attach(root, "RootRigAttachment", rig.root) end
+            local welded = {}
+            if rig.torso then
+                local lower = part(model, "LowerTorso", Vector3.new(2, 0.4, 1))
+                if rig.torso ~= true then attach(lower, "RootRigAttachment", rig.torso) end
+                if rig.hip then attach(lower, "LeftHipRigAttachment", rig.hip) end
+                table.insert(welded, lower)
+            end
+            if rig.thigh then
+                table.insert(welded, part(model, "LeftUpperLeg", Vector3.new(1, 1.2, rig.thigh)))
+            end
+            for _, other in welded do
                 local weld = Instance.new("WeldConstraint")
-                weld.Part0, weld.Part1, weld.Parent = root, lower, root
+                weld.Part0, weld.Part1, weld.Parent = root, other, root
             end
             local h = Instance.new("Humanoid")
             h.RigType = Enum.HumanoidRigType.R15
@@ -384,19 +395,37 @@ fn an_r15_rig_without_a_lower_torso_sits_with_its_root_on_the_weld() {
             model.PrimaryPart = root
             model.Parent = workspace
             local s = Instance.new("Seat")
-            s.Anchored = true
-            s.Size = Vector3.new(4, 1, 4)
-            s.Position = Vector3.new(100, 50, 0)
+            s.Anchored, s.Size, s.Position = true, Vector3.new(4, 1, 4), Vector3.new(100, 50, 0)
             s.Parent = workspace
             s:Sit(h)
-            print(string.format("%s %.2f %.2f", tostring(torso), root.Position.Y - s.Position.Y,
-                s.SeatWeld.C1.Position.Y))
+            print(string.format("%s %.4f %.4f", label, s.SeatWeld.C1.Position.Y,
+                root.Position.Y - s.Position.Y))
             model:Destroy()
             s:Destroy()
         end
-        sat(false)"#;
+        sat("bare", {})
+        sat("welded torso", { torso = true })
+        sat("root attachment", { torso = true, root = -1 })
+        sat("no torso", { root = -1 })
+        sat("both", { torso = 0.2, root = -1, tall = 4 })
+        sat("leg", { torso = 0.2, root = -1, hip = -0.2, thigh = 1 })
+        sat("thick leg", { torso = 0.2, root = -1, hip = -0.2, thigh = 2 })
+        sat("no thigh", { torso = -0.2002, root = -1, hip = -0.2002 })
+        sat("real", { torso = -0.2002, root = -1, hip = -0.2002, thigh = 0.9727 })"#;
     let (server, _) = play(setup, "", 1.0);
-    assert!(server.iter().any(|l| l == "false 0.50 0.00"), "{server:?}");
+    for line in [
+        "bare 0.0000 0.5000",
+        "welded torso 0.0000 0.5000",
+        "root attachment -1.0000 1.5000",
+        "no torso -1.0000 1.5000",
+        "both -1.2000 1.7000",
+        "leg -1.9000 2.4000",
+        "thick leg -2.4000 2.9000",
+        "no thigh -1.0000 1.5000",
+        "real -1.4864 1.9864",
+    ] {
+        assert!(server.iter().any(|l| l == line), "{line}: {server:?}");
+    }
 }
 
 #[test]
