@@ -2013,7 +2013,7 @@ fn a_hull_fidelity_result_collides_as_one_hull() {
 }
 
 #[test]
-fn a_requested_box_survives_only_a_subtraction_that_leaves_no_box() {
+fn a_subtraction_keeps_a_requested_box_only_with_the_first_parts_bounds() {
     expect(
         r#"
         local gs = game:GetService("GeometryService")
@@ -2036,6 +2036,11 @@ fn a_requested_box_survives_only_a_subtraction_that_leaves_no_box() {
         local wedge = Instance.new("WedgePart")
         wedge.Size, wedge.Position, wedge.Anchored = Vector3.new(6, 4, 4), Vector3.zero, true
         show("SubtractAsync", block(0, 0, cube), wedge)
+        show("SubtractAsync", block(0, 0, cube), block(0, 0, Vector3.new(1, 6, 6)))
+        show("SubtractAsync", block(0, 0, cube), block(20, 0, cube))
+        local turned = block(0, 2.828, Vector3.new(8, 8, 8))
+        turned.CFrame = turned.CFrame * CFrame.Angles(0, 0, math.rad(45))
+        show("SubtractAsync", block(0, 0, cube), turned)
         local assets = game:GetService("AssetService")
         local mesh = assets:CreateEditableMesh()
         local v = {}
@@ -2056,6 +2061,9 @@ fn a_requested_box_survives_only_a_subtraction_that_leaves_no_box() {
             "Hull 2, 4, 4",
             "Hull 14, 4, 4",
             "Box 4, 4, 4",
+            "Box 4, 4, 4",
+            "Box 4, 4, 4",
+            "Hull 4, 1.1711459159851074, 4",
             "Hull",
         ],
     );

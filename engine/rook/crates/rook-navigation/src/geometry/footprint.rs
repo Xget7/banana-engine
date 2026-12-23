@@ -1,4 +1,4 @@
-use glam::{Vec2, Vec3Swizzles};
+use glam::{Vec2, Vec2Swizzles, Vec3Swizzles};
 use rook_dom::{Dom, InstanceId};
 use rook_physics::part_shape;
 use rook_types::{CFrame, PartShape};
@@ -14,6 +14,7 @@ pub(in super::super) struct Footprint {
     axis: Vec2,
     center: Vec2,
     half: Vec2,
+    origin: Vec2,
 }
 
 impl Footprint {
@@ -46,7 +47,12 @@ impl Footprint {
         if !center.is_finite() || !half.is_finite() || half.x <= 0.0 || half.y <= 0.0 {
             return None;
         }
-        Some(Self { axis, center, half })
+        Some(Self {
+            axis,
+            center,
+            half,
+            origin: cf.position.xz(),
+        })
     }
 
     pub(in super::super) fn contains_strict(self, point: Vec2) -> bool {
@@ -60,6 +66,16 @@ impl Footprint {
     }
 
     pub(in super::super) fn contains(self, point: Vec2) -> bool {
+        if self.axis_aligned() {
+            let half = if self.axis.x.abs() > self.axis.y.abs() {
+                self.half
+            } else {
+                self.half.yx()
+            };
+            let lo = (self.origin - half + CONTAIN_EPS).floor();
+            let hi = (self.origin + half - CONTAIN_EPS).ceil();
+            return point.cmpge(lo - CONTAIN_EPS).all() && point.cmplt(hi - CONTAIN_EPS).all();
+        }
         let offset = project(self.axis, point) - self.center;
         offset.cmpge(-self.half - CONTAIN_EPS).all() && offset.cmplt(self.half - CONTAIN_EPS).all()
     }
@@ -139,6 +155,39 @@ mod tests {
         assert!(!footprint.contains_strict(world(4.1, 0.0)));
         assert!(!footprint.contains_strict(world(0.0, 4.1)));
         assert!(!footprint.contains_strict(world(6.5, 6.5)));
+    }
+
+    #[test]
+    fn a_squared_footprint_reaches_whole_studs_however_the_part_is_turned() {
+        use std::f32::consts::{FRAC_PI_2, PI};
+        for yaw in [0.0, FRAC_PI_2, PI] {
+            for (at, last) in [(160.0, 164.0), (160.5, 165.0)] {
+                let mut dom = Dom::new();
+                let cf = CFrame {
+                    position: Vec3::new(at, 103.0, at),
+                    rotation: CFrame::angles(0.0, yaw, 0.0).rotation,
+                };
+                let id = part(&mut dom, "Part", Vec3::new(10.0, 8.0, 10.0), cf);
+                let footprint = Footprint::of(&dom, id).unwrap();
+                for (x, inside) in [
+                    (154.0, false),
+                    (155.0, true),
+                    (last, true),
+                    (last + 1.0, false),
+                ] {
+                    assert_eq!(
+                        footprint.contains(Vec2::new(x, 160.0)),
+                        inside,
+                        "{yaw} {at} {x}"
+                    );
+                    assert_eq!(
+                        footprint.contains(Vec2::new(160.0, x)),
+                        inside,
+                        "{yaw} {at} {x}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

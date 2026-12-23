@@ -722,6 +722,21 @@ impl Mover {
         std::iter::once(self.at.0).chain(other)
     }
 
+    pub(crate) fn turns_about_vertical(&self, body: RigidBodyHandle) -> bool {
+        if self.at.0 != body {
+            return false;
+        }
+        match &self.kind {
+            Kind::AngularVelocity { max_torque, .. } => max_torque.y != 0.0,
+            Kind::Gyro { max_accel, .. } => max_accel.y != 0.0,
+            Kind::Spin { limit, .. } => *limit != Limit::Magnitude(0.0),
+            Kind::AlignOrientation { approach, .. } => {
+                approach.is_none_or(|a| a.limit != Limit::Magnitude(0.0))
+            }
+            _ => false,
+        }
+    }
+
     /// Whether the mover moves its body `s` on its own, rather than
     /// holding it where it is.
     fn asks_motion(&self, s: &State) -> bool {

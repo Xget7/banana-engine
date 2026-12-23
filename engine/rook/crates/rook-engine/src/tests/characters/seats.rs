@@ -295,3 +295,66 @@ fn who_sits_in_a_vehicle_simulates_all_of_it() {
         "{client:?}"
     );
 }
+
+#[test]
+fn a_loose_seat_keeps_its_place_and_motion_when_sat_in() {
+    let setup = r#"local RunService = game:GetService("RunService")
+        local function frames(n) for _ = 1, n do RunService.Heartbeat:Wait() end end
+        local function rig(at)
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name = "HumanoidRootPart"
+            root.Size = Vector3.new(2, 2, 1)
+            root.Position = at
+            root.Parent = model
+            local h = Instance.new("Humanoid")
+            h.RequiresNeck = false
+            h.Parent = model
+            model.PrimaryPart = root
+            model.Parent = workspace
+            root:SetNetworkOwner(nil)
+            return h, root
+        end
+        local function seat(at)
+            local s = Instance.new("Seat")
+            s.Size = Vector3.new(4, 1, 4)
+            s.Position = at
+            s.Parent = workspace
+            s:SetNetworkOwner(nil)
+            return s
+        end
+        local s = seat(Vector3.new(100, 0.5, 0))
+        local h, root = rig(Vector3.new(90, 3, 0))
+        frames(30)
+        s.AssemblyLinearVelocity = Vector3.new(0, 0, -20)
+        root.AssemblyLinearVelocity = Vector3.new(0, 0, 20)
+        s:Sit(h)
+        print(string.format("sat %.0f %.0f %.0f %.0f %.0f", s.Position.X, root.Position.X,
+            math.abs(s.AssemblyLinearVelocity.X), s.AssemblyLinearVelocity.Z, root.AssemblyLinearVelocity.Z))
+        local t = seat(Vector3.new(200, 100, 0))
+        local i, other = rig(Vector3.new(190, 100, 0))
+        t.AssemblyAngularVelocity = Vector3.new(0, 2, 0)
+        t:Sit(i)
+        print(string.format("turning %.0f %.0f %.1f %.1f", t.Position.X, other.Position.X,
+            t.AssemblyAngularVelocity.Y, other.AssemblyAngularVelocity.Y))
+        local u = seat(Vector3.new(300, 0.5, 0))
+        u.Anchored = true
+        local j, falling = rig(Vector3.new(290, 3, 0))
+        frames(30)
+        u.Anchored = false
+        u.CFrame = CFrame.new(falling.Position - Vector3.new(0, 1.2, 0))
+        u.AssemblyLinearVelocity = Vector3.zero
+        local x = u.Position.X
+        frames(10)
+        local above = u.CFrame:PointToObjectSpace(falling.Position)
+        print(string.format("touched %s %s %.1f", tostring(u.Occupant == j),
+            tostring(math.abs(u.Position.X - x) < 0.5), math.abs(above.X) + math.abs(above.Z)))"#;
+    let (server, _) = play(setup, "", 5.0);
+    for line in [
+        "sat 100 100 0 -20 -20",
+        "turning 200 200 2.0 2.0",
+        "touched true true 0.0",
+    ] {
+        assert!(server.iter().any(|l| l == line), "{line}: {server:?}");
+    }
+}

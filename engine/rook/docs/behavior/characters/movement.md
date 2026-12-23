@@ -71,6 +71,8 @@ R6 steps were measured on a body from
   Running.
 - `AutoRotate` turns the root toward the way it walks: about 1,000° per
   second at first, then the angle left shrinks about 14% a frame.
+- A mover that can turn the root about the vertical wins over the Humanoid's turning, `AutoRotate` on or off (measured: `AlignOrientation` and `AngularVelocity` on a standing Humanoid's root at 1e4, 1e8 and infinite torque).
+  Rook treats `BodyGyro` and `BodyAngularVelocity` the same way, and a walking Humanoid too (Approximation: not measured).
 - In the air the velocity turns toward the walk at a steady 143 studs/s²
   (2.38 a frame), not at the ground's rate.
 

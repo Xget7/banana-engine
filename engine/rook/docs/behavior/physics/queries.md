@@ -463,6 +463,7 @@ The uncaptured probes are in `out/relay-coverage/be002-links/probes` in Banana H
 - A link costs its label's entry in `Costs`, and `math.huge` closes it.
 - A path over a link has a waypoint with the `Custom` action and the link's label.
 - A path with a waypoint more than 65,536 studs above or below the origin has no route.
+- An area squared with the world reaches the whole studs it touches along each horizontal axis, low face in and high face out, however its part is turned (measured, `studio-queue-17`, `area_faces`; its paths along the other axis of a half-stud offset, and at 45 degrees, stay unexplained).
 
 The Creator Hub leaves these open, so each is an Inference:
 
@@ -470,7 +471,7 @@ The Creator Hub leaves these open, so each is an Inference:
 | --- | --- |
 | Cost of a label without an entry | 1 |
 | Overlapping areas of parts that do not collide | The larger part's label wins, and a label it covers wholly closes nothing |
-| A point on the face of an area's footprint | Inside on the low face of each horizontal axis, outside on the high one |
+| A point on the face of a turned area's footprint | Inside on the low face of each of its axes, outside on the high one |
 | A point of an area the agent is barred from | Takes no label from it |
 | A `PassThrough` modifier destroyed or unparented | Stays in effect until a change to a part rebuilds a 64-stud tile its part stands on |
 | A labelled part that collides | The label covers its top, and replaces its material |

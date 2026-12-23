@@ -65,13 +65,13 @@ impl Physics {
     pub(super) fn steer(&mut self, c: &mut Controller, r: &Rooted, h: f32) {
         let root = self.root_pose(r);
         let gravity = self.world.gravity;
+        let turn = turns(c.state) && !self.movers_turn(r.body);
         let rb = &mut self.world.bodies[r.body];
         let mut v = rb.linvel();
         let walk = c.drive.walk;
         // The controller applies gravity itself, where the state falls
         // (the body's own gravity is off while it's driven).
         let fall = gravity * h;
-        let turn = turns(c.state);
         match c.state {
             s if s.grounded() => {
                 let felt = c.floor.and_then(|f| {
@@ -156,6 +156,10 @@ impl Physics {
         }
     }
 
+    fn movers_turn(&self, body: RigidBodyHandle) -> bool {
+        (self.movers.values()).any(|m| m.turns_about_vertical(body))
+    }
+
     /// One step of a held body righting itself, about its root part,
     /// which stays put. It keeps its heading.
     pub(super) fn right(&mut self, r: &Rooted, h: f32) {
@@ -198,6 +202,9 @@ impl Physics {
         let Some(r) = self.rooted(root) else {
             return;
         };
+        if self.movers_turn(r.body) {
+            return;
+        }
         let root = self.root_pose(&r);
         let look = horizontal(root.rotation * glam::Vec3::NEG_Z);
         let angle = look.cross(way).y.atan2(look.dot(way));

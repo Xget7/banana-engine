@@ -26,6 +26,8 @@ pub(crate) struct InputSolid {
 const FIDELITY_BYTE: usize = 10;
 const HULLS_START: usize = 51;
 
+const BOUNDS_SLACK: f64 = 1e-3;
+
 #[derive(Debug)]
 pub(crate) struct SolidPiece {
     pub min: DVec3,
@@ -61,8 +63,8 @@ impl SolidPiece {
             .collect()
     }
 
-    pub(crate) fn is_box(&self) -> bool {
-        mesh_part::is_box(&self.triangles())
+    pub(crate) fn fills(&self, half: DVec3) -> bool {
+        self.min.abs_diff_eq(-half, BOUNDS_SLACK) && self.max.abs_diff_eq(half, BOUNDS_SLACK)
     }
 
     pub(crate) fn has_convex_shells(&self) -> bool {

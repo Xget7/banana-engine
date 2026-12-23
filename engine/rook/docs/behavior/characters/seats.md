@@ -18,6 +18,7 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 
 - `Seat:Sit(humanoid)` and `VehicleSeat:Sit(humanoid)` seat it at once.
   A disabled seat does nothing, an occupied one warns, and a Humanoid sitting elsewhere leaves that seat without being taken by this one.
+- The character goes to the seat, and the joined assembly keeps the seat's place and motion, not the character's (measured in Studio with `Seat:Sit` on a loose seat).
 - A character that touches an enabled, free seat is seated (creator-docs, Seat).
   The server makes the weld.
 - `Humanoid.Seated` fires with `true` and the seat, which the control scripts that drive a `VehicleSeat` count on.

@@ -857,3 +857,67 @@ fn a_client_holds_the_death_of_an_anchored_humanoid_until_it_is_unanchored() {
     );
     assert_eq!(lines, ["FallingDown true", "died", "Dead"]);
 }
+
+#[test]
+fn a_rotation_mover_turns_a_standing_humanoid() {
+    let setup = r#"local RunService = game:GetService("RunService")
+        local function frames(n) for _ = 1, n do RunService.Heartbeat:Wait() end end
+        local floor = Instance.new("Part")
+        floor.Anchored = true
+        floor.Size = Vector3.new(400, 2, 400)
+        floor.Position = Vector3.new(0, -1, 0)
+        floor.Parent = workspace
+        for _, class in { "AlignOrientation", "AngularVelocity" } do
+            for _, auto in { false, true } do
+                local model = Instance.new("Model")
+                local root = Instance.new("Part")
+                root.Name = "HumanoidRootPart"
+                root.Size = Vector3.new(2, 2, 1)
+                root.Position = Vector3.new(0, 3, 0)
+                root.Parent = model
+                local h = Instance.new("Humanoid")
+                h.RigType = Enum.HumanoidRigType.R15
+                h.HipHeight = 2
+                h.RequiresNeck = false
+                h.Parent = model
+                model.PrimaryPart = root
+                model.Parent = workspace
+                root:SetNetworkOwner(nil)
+                h.AutoRotate = auto
+                frames(60)
+                local a = Instance.new("Attachment")
+                a.Parent = root
+                local m = Instance.new(class)
+                m.Attachment0 = a
+                m.MaxTorque = 1e4
+                if class == "AlignOrientation" then
+                    m.Mode = Enum.OrientationAlignmentMode.OneAttachment
+                    m.Responsiveness = 20
+                    m.CFrame = CFrame.Angles(0, 1, 0)
+                else
+                    m.AngularVelocity = Vector3.new(0, 1, 0)
+                end
+                m.Parent = root
+                frames(60)
+                local look = root.CFrame.LookVector
+                print(string.format("%s %s %.1f %.1f", class, tostring(auto),
+                    math.atan2(-look.X, -look.Z), root.AssemblyAngularVelocity.Y))
+                model:Destroy()
+            end
+        end"#;
+    let server = Server::new(&Options::default()).unwrap();
+    add_script(&server, "ServerScriptService", "Turn", setup);
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.run_for(12.0);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "AlignOrientation false 1.0 0.0",
+            "AlignOrientation true 1.0 0.0",
+            "AngularVelocity false 1.0 1.0",
+            "AngularVelocity true 1.0 1.0"
+        ]
+    );
+}

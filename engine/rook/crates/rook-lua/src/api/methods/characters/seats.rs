@@ -17,6 +17,7 @@
 use glam::{Mat3, Vec3};
 use mlua::Lua;
 use rook_dom::{Change, Dom, DomError, InstanceId};
+use rook_physics::assembly::{Assembly, move_part, set_velocity};
 use rook_types::{CFrame, Value};
 use rustc_hash::FxHashMap;
 
@@ -236,6 +237,51 @@ fn frames(dom: &Dom, seat: InstanceId, humanoid: InstanceId, root: InstanceId) -
     (at(half(seat)), at(-(half(root) + under)))
 }
 
+struct Motion {
+    center: Vec3,
+    linear: Vec3,
+    angular: Vec3,
+}
+
+impl Motion {
+    fn keep(self, w: &mut World, seat: InstanceId) -> Result<(), DomError> {
+        let Some(assembly) = Assembly::of(&w.dom, seat) else {
+            return Ok(());
+        };
+        let center = assembly.center_of_mass(&w.dom, &w.physics);
+        let linear = self.linear + self.angular.cross(center - self.center);
+        set_velocity(&mut w.dom, seat, "AssemblyLinearVelocity", linear)?;
+        set_velocity(&mut w.dom, seat, "AssemblyAngularVelocity", self.angular)
+    }
+}
+
+fn move_to_seat(
+    w: &mut World,
+    seat: InstanceId,
+    root: InstanceId,
+    offset: CFrame,
+) -> Result<Option<Motion>, DomError> {
+    let (Some(at), Some(assembly)) = (
+        w.dom.cframe_property(seat, "CFrame"),
+        Assembly::of(&w.dom, seat),
+    ) else {
+        return Ok(None);
+    };
+    if assembly.offset_of(root).is_some() {
+        return Ok(None);
+    }
+    let motion = (!assembly.anchored).then(|| {
+        let read = |name| w.dom.vector3_property(seat, name).unwrap_or(Vec3::ZERO);
+        Motion {
+            center: assembly.center_of_mass(&w.dom, &w.physics),
+            linear: read("AssemblyLinearVelocity"),
+            angular: read("AssemblyAngularVelocity"),
+        }
+    });
+    move_part(&mut w.dom, root, at * offset)?;
+    Ok(motion)
+}
+
 /// Weld `humanoid`'s root part to `seat`.
 fn seat_on(lua: &Lua, seat: InstanceId, humanoid: InstanceId) {
     let result = mutate(lua, |w| {
@@ -243,6 +289,7 @@ fn seat_on(lua: &Lua, seat: InstanceId, humanoid: InstanceId) {
             return Ok(());
         };
         let (c0, c1) = frames(&w.dom, seat, humanoid, root);
+        let motion = move_to_seat(w, seat, root, c0 * c1.inverse())?;
         let weld = w.dom.create_by_name("Weld")?;
         w.dom.set_name(weld, WELD.to_owned())?;
         let dom = &mut w.dom;
@@ -251,6 +298,9 @@ fn seat_on(lua: &Lua, seat: InstanceId, humanoid: InstanceId) {
         dom.set_property_by_name(weld, "C0", Value::CFrame(c0))?;
         dom.set_property_by_name(weld, "C1", Value::CFrame(c1))?;
         dom.set_parent(weld, Some(seat))?;
+        if let Some(motion) = motion {
+            motion.keep(w, seat)?;
+        }
         began(w, weld, Sitting { seat, humanoid })
     });
     if let Err(e) = result {

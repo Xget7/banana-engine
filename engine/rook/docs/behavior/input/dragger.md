@@ -63,7 +63,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
 - A surface facing down takes no drop: the parts stay where the drag started and `AxisRotate` does nothing (measured on a flat ceiling, Inference for tilted ones).
 - A group moves rigidly by the same displacement.
   Studio's first move of a group does not see a surface that was created in the same step and never queried or stepped (measured, `studio-queue-14/closing`, `dragger_group_fresh`); Rook sees it, so `dragger_group`, `dragger_group_why` and `dragger_group_first` are declared differences.
-  `dragger_group_first` also differs on its third move at heights 0 and 5, where Studio lifts the group to y 11 and nothing in the probe explains it.
+  Its third move at heights 0 and 5 lifts the group to y 11 because the captured place already held two walls there (`studio-queue-17`, `dragger_group_third`); with them Rook answers the same.
 - Parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
   If 64 steps don't clear them, the parts stay where they were (Inference).
   `DraggerService.CollisionsEnabled = false` skips the check.

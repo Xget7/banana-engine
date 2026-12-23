@@ -625,11 +625,12 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
     let mut pieces = kind
         .run(&solids, options.split_apart)
         .map_err(ScriptError)?;
+    let first = with_world(lua, |w| w.dom.vector3_property(main, "Size")).unwrap_or_default();
     for piece in &mut pieces {
         let collision = match options.collision {
             BOX_FIDELITY
                 if match kind {
-                    BooleanKind::Subtract => piece.is_box(),
+                    BooleanKind::Subtract => !piece.fills(first.as_dvec3() * 0.5),
                     _ => piece.has_convex_shells(),
                 } =>
             {
