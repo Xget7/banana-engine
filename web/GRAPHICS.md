@@ -61,7 +61,7 @@ Check its working directory before reporting a live update.
 - Not simulated: AnimationConstraint and ControllerManager.
   A model with one loads, and it does nothing.
 - Rapier caps a body at 400 studs a second.
-- A VehicleSeat does not turn hinges or legacy motors by itself (`MaxSpeed`, `Torque`, `TurnSpeed`), there is no VehicleSeat speed HUD, and a passenger in another player's car cannot jump out.
+- A VehicleSeat does not turn hinges or legacy motors by itself (`MaxSpeed`, `Torque`, `TurnSpeed`), and there is no VehicleSeat speed HUD.
 - web/vendor/rapier3d is crates.io's Rapier 0.36.1 with one change, a `PARENT_POSE` flag (VENDORED.md).
   It goes once a Rapier release carries the fix.
 - The native rook-client lays its GUI out in physical pixels, so on a dense display its GUI is small.

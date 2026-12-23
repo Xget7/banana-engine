@@ -338,8 +338,9 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
         // A Humanoid held in an anchored seat has no body to simulate, and
         // still sits and gets up.
         let anchored = dom.bool_property(root, "Anchored") == Some(true);
-        let held =
-            (anchored || w.seats.seat_of(humanoid).is_some()) && w.physics.answers_for(dom, root);
+        let seated = w.seats.seat_of(humanoid).is_some();
+        let held = (anchored || seated) && w.physics.answers_for(dom, root)
+            || seated && super::is_own_character(w, model);
         if !w.physics.simulates(root) && !held {
             continue;
         }

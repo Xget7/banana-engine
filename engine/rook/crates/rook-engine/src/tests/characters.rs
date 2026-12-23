@@ -3,6 +3,7 @@
 
 mod animation;
 mod avatar_rules;
+mod driving;
 mod humanoid_description;
 mod ik_control;
 mod looks;

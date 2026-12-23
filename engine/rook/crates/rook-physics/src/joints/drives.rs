@@ -25,6 +25,8 @@ pub(crate) struct Driven {
     angle: Option<f32>,
 }
 
+const CARRIER_INERTIA: f32 = 0.5;
+
 impl Driven {
     fn actuators(&self) -> [Option<(JointAxis, Drive)>; 2] {
         let turn = self.turn.and_then(|(axis, source)| match source {
@@ -276,6 +278,7 @@ impl Physics {
         #[cfg(test)]
         self.reread.extend(&ids);
         let ws = dom.find_service("Workspace");
+        let mut rejoined = Vec::new();
         for id in ids {
             if dom.is_destroyed(id) {
                 self.constraint_ids.remove(&id);
@@ -303,13 +306,58 @@ impl Physics {
                     })
             });
             if !kept {
+                rejoined.extend(self.constraints.get(&id).into_iter().flat_map(|c| c.bodies));
                 self.unmake_constraint(id);
                 if let Some((spec, bodies, offsets)) = wanted {
                     self.make_constraint(id, spec, bodies, offsets);
+                    rejoined.extend(bodies);
                 }
             }
             self.refresh_drives(dom, id, kept);
         }
+        rejoined.sort_unstable_by_key(|h| h.into_raw_parts());
+        rejoined.dedup();
+        for h in rejoined {
+            self.brace_carrier(dom, h);
+        }
+    }
+
+    fn brace_carrier(&mut self, dom: &Dom, h: RigidBodyHandle) {
+        let Some(own) = self.collider_inertia(h) else {
+            return;
+        };
+        let Some(body) = self.bodies.get(&h) else {
+            return;
+        };
+        let mut partners: Vec<RigidBodyHandle> = (body.asm.members.iter())
+            .flat_map(|m| self.attached.holders(m.part))
+            .filter(|&id| dom.class_name(id) == "HingeConstraint")
+            .filter_map(|id| self.constraints.get(&id))
+            .flat_map(|c| c.bodies)
+            .filter(|&b| b != h)
+            .collect();
+        partners.sort_unstable_by_key(|h| h.into_raw_parts());
+        partners.dedup();
+        let mut carried: Vec<f32> = (partners.iter())
+            .map(|&b| self.collider_inertia(b).unwrap_or(f32::INFINITY))
+            .collect();
+        carried.sort_unstable_by(|a, b| b.total_cmp(a));
+        let lacks = (carried.get(1).copied())
+            .filter(|&i| i < f32::INFINITY)
+            .map_or(0.0, |i| (i * CARRIER_INERTIA - own).max(0.0));
+        if let Some(rb) = self.world.bodies.get_mut(h) {
+            let braced = MassProperties::new(Vector::ZERO, 0.0, Vector::splat(lacks));
+            rb.set_additional_mass_properties(braced, false);
+        }
+    }
+
+    fn collider_inertia(&self, h: RigidBodyHandle) -> Option<f32> {
+        let rb = self.world.bodies.get(h).filter(|rb| rb.is_dynamic())?;
+        let whole = (rb.colliders().iter())
+            .filter_map(|&c| self.world.colliders.get(c))
+            .filter_map(|c| Some(c.mass_properties().transform_by(c.position_wrt_parent()?)))
+            .fold(MassProperties::default(), |sum, m| sum + m);
+        Some(whole.principal_inertia().max_element())
     }
 
     fn refresh_reading(&mut self, id: InstanceId, spec: Option<&Spec>) {

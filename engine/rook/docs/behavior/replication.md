@@ -92,6 +92,8 @@ over about a second, so updates arriving unevenly (a server falling behind
 and catching up) don't jerk it, and jumps when more than half a second
 off.
 Another player's character is one of these assemblies.
+An assembly keeps its playback when its joints change or its parts are rejoined, so a car whose script turns `Motor6D` wheels by `C0`, or welds parts on as it drives, plays on without stopping.
+One the client hands to the server goes on from where the client had it.
 Before, a client moved such an assembly when updates arrived: a 144 Hz
 client saw a moving part stand still for frames and jump four 240 Hz steps
 at once, and a character on a server's platform rode 0 of its 6 studs.

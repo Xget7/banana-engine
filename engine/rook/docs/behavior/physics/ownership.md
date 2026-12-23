@@ -79,7 +79,7 @@ Roblox documents that the engine picks one owner for a whole mechanism, and that
 - A script's setting and the automatic rule are both for the mechanism.
   A client simulates its character with everything joined to it, so a car is its driver's while the seat weld holds, and the server's again when the driver gets up.
   With two characters in one mechanism it is the player's who joined the game first (Approximation: on Roblox it stays with who got in first).
-  A passenger's client then doesn't simulate its own character, so it can't jump out yet.
+  A passenger's client then doesn't simulate its own character, but still runs its seated state, so a jump gets it out.
 
 - Who owns what is physics' to keep, as the owner of assemblies
   (`rook_physics::ownership`): a script's setting holds the assembly's

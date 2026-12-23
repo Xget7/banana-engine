@@ -156,6 +156,10 @@ impl Physics {
                 }
             }
         }
+        if self.playback.is_receiving() && !(structural.is_empty() && moved_joints.is_empty()) {
+            let read = |&part| Some((part, remote::Written::read(dom, props, part)?));
+            self.playback.written = posed.iter().filter_map(read).collect();
+        }
         let rebuilt = if structural.is_empty() {
             FxHashSet::default()
         } else {
@@ -209,6 +213,7 @@ impl Physics {
             }
         }
         let mut posed_bodies = rebuilt;
+        posed_bodies.retain(|&h| !(self.receives(h) && self.playback.plays(h)));
         let mut posed_statics = FxHashSet::default();
         for part in posed {
             match self.parts.get(&part) {
@@ -224,6 +229,7 @@ impl Physics {
                 _ => {}
             }
         }
+        self.playback.written.clear();
     }
 
     fn read_workspace(&mut self, dom: &Dom, props: &Props) {

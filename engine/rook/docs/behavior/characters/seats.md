@@ -50,5 +50,5 @@ The driver's client simulates the whole car while its character sits in the driv
 - `SeatPart` clears at once when the weld goes (Approximation: Roblox clears it at the Humanoid's next step).
 - A `VehicleSeat` doesn't drive the hinges joined to it by itself (`MaxSpeed`, `Torque`, `TurnSpeed`): a car moves by its own scripts, as A-Chassis cars do.
 - The key bindings that set `Throttle` and `Steer` are Roblox's own control scripts; Rook has no speed HUD (`HeadsUpDisplay`).
-- A passenger in a vehicle another player owns can't jump out yet: its client doesn't simulate the Humanoid.
+- A rider's client runs its seated Humanoid even when another player or the server simulates the car (`SetNetworkOwner(nil)`), so a jump leaves any seat.
 - An assembly holding a `VehicleSeat` with a live `Humanoid` occupant stays awake (creator-docs rule, see [sleeping](../physics/sleeping.md#rook-today)); Studio hasn't measured this in Rook.

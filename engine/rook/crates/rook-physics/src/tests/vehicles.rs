@@ -311,3 +311,63 @@ fn a_quarantined_assembly_is_named_once_in_the_log() {
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert!(heard[0].starts_with("Workspace.Kart: "), "{heard:?}");
 }
+
+#[test]
+fn a_light_knuckle_steers_the_heavy_wheel_it_carries() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let base = part(
+        &mut dom,
+        Vec3::new(0.0, 20.0, 0.0),
+        Vec3::new(6.0, 1.0, 12.0),
+        true,
+    );
+    let at = Vec3::new(4.5, 20.0, 0.0);
+    let knuckle = part(&mut dom, at, Vec3::ONE, false);
+    let wheel = part(&mut dom, at, Vec3::new(1.0, 4.0, 4.0), false);
+    for p in [knuckle, wheel] {
+        set(&mut dom, p, "CanCollide", Value::Bool(false));
+    }
+    let upright = CFrame::angles(0.0, 0.0, std::f32::consts::FRAC_PI_2);
+    let beside = CFrame::from_position(Vec3::X * 4.5) * upright;
+    let ends = [
+        attachment(&mut dom, base, beside),
+        attachment(&mut dom, knuckle, upright),
+        attachment(&mut dom, knuckle, CFrame::IDENTITY),
+        attachment(&mut dom, wheel, CFrame::IDENTITY),
+    ];
+    constrain(
+        &mut dom,
+        "HingeConstraint",
+        ends[0],
+        Some(ends[1]),
+        &[
+            ("ActuatorType", Value::Enum(2)),
+            ("AngularSpeed", Value::Float32(4.0)),
+            ("ServoMaxTorque", Value::Float32(1e6)),
+            ("TargetAngle", Value::Float32(25.0)),
+        ],
+    );
+    constrain(
+        &mut dom,
+        "HingeConstraint",
+        ends[2],
+        Some(ends[3]),
+        &[
+            ("ActuatorType", Value::Enum(1)),
+            ("AngularVelocity", Value::Float32(12.0)),
+            ("MotorMaxTorque", Value::Float32(40000.0)),
+        ],
+    );
+    physics.sync(&mut dom);
+    run(&mut physics, &mut dom, 1.0);
+    let axle = rotation(&dom, wheel).x_axis;
+    let angle = axle.angle_between(Vec3::X).to_degrees();
+    assert!((angle - 25.0).abs() < 2.0, "{angle}");
+    assert!((position(&dom, wheel) - at).length() < 0.1);
+    let rb = &physics.world.bodies[physics.body_of(knuckle).unwrap()];
+    let inertia = rb.mass_properties().local_mprops.principal_inertia();
+    let inertia = inertia.max_element();
+    assert!(rb.mass() < 2.0, "{}", rb.mass());
+    assert!((5.0..20.0).contains(&inertia), "{inertia}");
+}

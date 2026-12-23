@@ -213,6 +213,8 @@ Inference, each to be measured by the queued probe named (harness `out/relay-cov
 - A hinge servo takes the shortest way to its target, through half a turn when that is nearer, unless limits are on (`hinge`).
   A target of 270 therefore settles at -90.
 - `MaxFrictionTorque` holds a ball socket against at most that torque about each axis of the joint (`ball_friction`).
+- A part hinged between others (a steering knuckle) turns with at least half the inertia of the second heaviest of them (Approximation: with less, the solver can't pass a servo's torque through a 1-stud knuckle to a 4-stud wheel).
+  Its mass stays its own.
 - A joint is as stiff as a contact at 250 radians a second, which leaves a hinged part 0.05 studs inside an anchored one, as Studio 0.742 recorded.
 
 ## Constraint outputs

@@ -83,10 +83,16 @@ impl Physics {
             seeds_and_neighbors.extend(joints::links(dom, part).iter().map(|j| j.other(part)));
         }
         let mut todo = Vec::with_capacity(seeds_and_neighbors.len());
+        let mut simulated = FxHashSet::default();
+        let mut carried = remote::Carried::default();
         for part in seeds_and_neighbors {
             match self.parts.get(&part) {
                 Some(&Home::Body(h)) => {
+                    self.carry_track(h, &mut carried);
                     if let Some(body) = self.remove_body(h) {
+                        if !body.remote && !body.asm.anchored {
+                            simulated.extend(body.asm.members.iter().map(|m| m.part));
+                        }
                         todo.extend(body.asm.members.iter().map(|m| m.part));
                     }
                 }
@@ -111,6 +117,8 @@ impl Physics {
             if let Some(asm) = asm {
                 hinges.extend(asm.hinges.iter().map(|h| h.id));
                 if let Some(h) = self.add(dom, props, asm) {
+                    self.note_release(dom, props, h, &simulated);
+                    self.resume_track(dom, props, h, &carried);
                     added.insert(h);
                 }
             }
@@ -130,6 +138,32 @@ impl Physics {
             self.dirty.extend(self.attached.holders(part));
         }
         added
+    }
+
+    fn note_release(
+        &mut self,
+        dom: &Dom,
+        props: &Props,
+        h: RigidBodyHandle,
+        simulated: &FxHashSet<InstanceId>,
+    ) {
+        let Some(root) = self
+            .bodies
+            .get(&h)
+            .filter(|b| b.remote)
+            .map(|b| b.asm.root())
+        else {
+            return;
+        };
+        if !self.serves() && simulated.contains(&root) {
+            let velocity = [props.linear_velocity, props.angular_velocity].map(|p| {
+                match dom.property(root, p) {
+                    Some(Value::Vector3(v)) => v.0,
+                    _ => glam::Vec3::ZERO,
+                }
+            });
+            self.playback.release(h, velocity.into());
+        }
     }
 
     fn remove_body(&mut self, h: RigidBodyHandle) -> Option<Body> {

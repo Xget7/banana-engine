@@ -45,13 +45,22 @@ struct Snapshot {
     angular: glam::Vec3,
 }
 
+#[derive(Debug, Clone)]
+struct Track {
+    snapshots: VecDeque<Snapshot>,
+    lead: f64,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Playback {
-    tracks: FxHashMap<RigidBodyHandle, VecDeque<Snapshot>>,
+    tracks: FxHashMap<RigidBodyHandle, Track>,
+    released: FxHashMap<RigidBodyHandle, (glam::Vec3, glam::Vec3)>,
     /// The server time shown now.
     clock: Option<f64>,
     /// The newest update's server time.
     newest: f64,
+    previous: f64,
+    pub(crate) written: FxHashMap<InstanceId, Written>,
     /// The server time of the updates being applied.
     receiving: Option<f64>,
     /// The assemblies those updates moved, with the part each update
@@ -81,6 +90,7 @@ pub(crate) struct Playback {
 impl Playback {
     pub(crate) fn forget(&mut self, h: RigidBodyHandle) {
         self.tracks.remove(&h);
+        self.released.remove(&h);
         self.near.remove(&h);
         self.far.remove(&h);
         self.moved.retain(|&m| m != h);
@@ -96,8 +106,16 @@ impl Playback {
         self.far.contains_key(&h)
     }
 
+    pub(crate) fn release(&mut self, h: RigidBodyHandle, velocity: (glam::Vec3, glam::Vec3)) {
+        self.released.insert(h, velocity);
+    }
+
     pub(crate) fn plays(&self, h: RigidBodyHandle) -> bool {
         self.tracks.contains_key(&h)
+    }
+
+    pub(crate) fn is_receiving(&self) -> bool {
+        self.receiving.is_some()
     }
 
     pub(crate) fn any(&self) -> bool {
@@ -116,6 +134,80 @@ impl Playback {
         };
         self.clock = Some(clock);
         clock
+    }
+
+    fn shown_at(&self, time: f64) -> f64 {
+        let due = time - DELAY;
+        self.clock
+            .filter(|clock| (due - clock).abs() <= JUMP)
+            .unwrap_or(due)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Written {
+    at: CFrame,
+    linear: glam::Vec3,
+    angular: glam::Vec3,
+}
+
+impl Written {
+    pub(crate) fn read(dom: &Dom, props: &Props, part: InstanceId) -> Option<Self> {
+        let Some(Value::CFrame(at)) = dom.property(part, props.cframe) else {
+            return None;
+        };
+        let vector = |p| match dom.property(part, p) {
+            Some(Value::Vector3(v)) => v.0,
+            _ => glam::Vec3::ZERO,
+        };
+        Some(Self {
+            at,
+            linear: vector(props.linear_velocity),
+            angular: vector(props.angular_velocity),
+        })
+    }
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Carried {
+    bodies: Vec<CarriedBody>,
+    parts: FxHashMap<InstanceId, (usize, CFrame)>,
+}
+
+#[derive(Debug)]
+struct CarriedBody {
+    track: Track,
+    shown: CFrame,
+    velocity: (glam::Vec3, glam::Vec3),
+}
+
+impl Snapshot {
+    fn moved_to(self, offset: CFrame) -> Self {
+        let lever = self.pose.rotation * offset.position;
+        Self {
+            pose: self.pose * offset,
+            linear: self.linear + self.angular.cross(lever),
+            ..self
+        }
+    }
+}
+
+impl Track {
+    fn moved_to(&self, offset: CFrame) -> Self {
+        Self {
+            snapshots: self.snapshots.iter().map(|s| s.moved_to(offset)).collect(),
+            lead: self.lead,
+        }
+    }
+
+    fn rests(&self) -> bool {
+        self.snapshots.len() == 1
+            && self.snapshots[0].linear == glam::Vec3::ZERO
+            && self.snapshots[0].angular == glam::Vec3::ZERO
+    }
+
+    fn at(&self, clock: f64) -> CFrame {
+        sample(&self.snapshots, clock + self.lead)
     }
 }
 
@@ -158,6 +250,7 @@ impl Physics {
     pub fn receive_updates(&mut self, dom: &mut Dom, time: f64) {
         // Built now if no query has yet: an assembly's update carries only
         // the part that moved, and playback places the rest.
+        self.playback.previous = self.playback.newest;
         self.playback.newest = self.playback.newest.max(time);
         self.playback.receiving = Some(time);
         self.sync(dom);
@@ -165,7 +258,10 @@ impl Physics {
         // An assembly this frame didn't move held still at its last pose:
         // the server sends only changes, and a part coming to rest may
         // last have sent a velocity it no longer has.
-        for track in self.playback.tracks.values_mut() {
+        for Track {
+            snapshots: track, ..
+        } in self.playback.tracks.values_mut()
+        {
             if let Some(&last) = track.back()
                 && last.time < time
                 && (last.linear != glam::Vec3::ZERO || last.angular != glam::Vec3::ZERO)
@@ -195,6 +291,74 @@ impl Physics {
         self.cursor = dom.journal().end();
     }
 
+    pub(crate) fn carry_track(&self, h: RigidBodyHandle, carried: &mut Carried) {
+        let (Some(body), Some(rb)) = (self.bodies.get(&h), self.world.bodies.get(h)) else {
+            return;
+        };
+        let track = match self.playback.tracks.get(&h) {
+            Some(track) => track.clone(),
+            None if self.receives(h) => Track {
+                snapshots: VecDeque::from([Snapshot {
+                    time: self.playback.previous,
+                    pose: cframe_of(rb.position()),
+                    linear: glam::Vec3::ZERO,
+                    angular: glam::Vec3::ZERO,
+                }]),
+                lead: 0.0,
+            },
+            None => return,
+        };
+        let at = carried.bodies.len();
+        carried.bodies.push(CarriedBody {
+            track,
+            shown: cframe_of(rb.position()),
+            velocity: self.velocity_of(h),
+        });
+        let members = body.asm.members.iter();
+        carried
+            .parts
+            .extend(members.map(|m| (m.part, (at, m.offset))));
+    }
+
+    pub(crate) fn resume_track(
+        &mut self,
+        dom: &mut Dom,
+        props: &Props,
+        h: RigidBodyHandle,
+        carried: &Carried,
+    ) {
+        let Some(root) = self
+            .bodies
+            .get(&h)
+            .filter(|b| b.remote)
+            .map(|b| b.asm.root())
+        else {
+            return;
+        };
+        let Some(&(at, offset)) = carried.parts.get(&root) else {
+            return;
+        };
+        let CarriedBody {
+            track,
+            shown,
+            velocity,
+        } = &carried.bodies[at];
+        let updated = (self.bodies[&h].asm.members.iter())
+            .any(|m| self.playback.written.contains_key(&m.part));
+        if !updated && track.rests() {
+            return;
+        }
+        let Some(rb) = self.world.bodies.get_mut(h) else {
+            return;
+        };
+        rb.set_position(pose_of(&(*shown * offset)), false);
+        rb.sleep();
+        self.playback.released.remove(&h);
+        self.playback.tracks.insert(h, track.moved_to(offset));
+        self.playback.far.insert(h, *velocity);
+        self.write_body(dom, props, h);
+    }
+
     /// Whether a move of `h` in the changes being applied is a server
     /// update, which playback shows when its time comes rather than now.
     pub(crate) fn receives(&self, h: RigidBodyHandle) -> bool {
@@ -222,30 +386,54 @@ impl Physics {
         }
         // The part the server sent, usually its root: the others follow
         // it by this client's copy of the joints.
-        let Some(Value::CFrame(cf)) = dom.property(part, props.cframe) else {
+        let Some(Written {
+            at: cf,
+            linear,
+            angular,
+        }) =
+            (self.playback.written.get(&part).copied()).or_else(|| Written::read(dom, props, part))
+        else {
             return false;
         };
         let pose = cf * body.asm.offset_of(part).unwrap_or_default().inverse();
-        let vector = |p| match dom.property(part, p) {
-            Some(Value::Vector3(v)) => v.0,
-            _ => glam::Vec3::ZERO,
-        };
-        let angular = vector(props.angular_velocity);
         let com = pose.rotation * rb.local_center_of_mass();
-        let linear = vector(props.linear_velocity) - angular.cross(com);
-        let now = self.playback.clock.unwrap_or(time - DELAY);
+        let linear = linear - angular.cross(com);
+        let previous = self.playback.previous;
+        let clock = self.playback.shown_at(time);
         let pose_now = cframe_of(rb.position());
-        let (linear_now, angular_now) = self.velocity_of(h);
+        let released = self.playback.released.remove(&h);
+        let (from, (linear_now, angular_now)) = match released {
+            Some(v) if previous >= clock && previous < time => {
+                let center = pose_now.rotation * rb.local_center_of_mass();
+                (previous, (v.0 - v.1.cross(center), v.1))
+            }
+            _ => (clock, self.velocity_of(h)),
+        };
         let current = Snapshot {
-            time: now,
+            time: from,
             pose: pose_now,
             linear: linear_now,
             angular: angular_now,
         };
-        let track = self.playback.tracks.entry(h).or_insert_with(|| {
+        let Track {
+            snapshots: track,
+            lead,
+        } = self.playback.tracks.entry(h).or_insert_with(|| {
             // Played on from where it's shown.
-            VecDeque::from([current])
+            Track {
+                snapshots: VecDeque::from([current]),
+                lead: from - clock,
+            }
         });
+        let held = clock + *lead;
+        if let Some(&last) = track.back()
+            && last.time < held
+            && held < time
+            && last.linear == glam::Vec3::ZERO
+            && last.angular == glam::Vec3::ZERO
+        {
+            track.push_back(Snapshot { time: held, ..last });
+        }
         // Updates of one server frame arrive together; the last counts.
         if track.back().is_some_and(|s| s.time >= time) {
             track.pop_back();
@@ -309,7 +497,7 @@ impl Physics {
         let mut fastest = 0.0f32;
         for (handle, track) in &self.playback.tracks {
             if let Some(rb) = self.world.bodies.get(*handle) {
-                for s in track {
+                for s in &track.snapshots {
                     fastest = fastest.max(speed(rb, s.linear, s.angular));
                 }
             }
@@ -364,7 +552,7 @@ impl Physics {
         };
         for (handle, track) in &self.playback.tracks {
             if self.playback.far.contains_key(handle) {
-                (self.before_last_step).insert(*handle, pose_of(&sample(track, clock)));
+                (self.before_last_step).insert(*handle, pose_of(&track.at(clock)));
             }
         }
     }
@@ -386,7 +574,7 @@ impl Physics {
             else {
                 continue;
             };
-            let now = pose_of(&sample(track, clock));
+            let now = pose_of(&track.at(clock));
             let before = self.before_last_step.get(handle).copied().unwrap_or(now);
             let step = RigidBodyPosition {
                 position: before,
@@ -416,14 +604,16 @@ impl Physics {
         let Playback { tracks, near, .. } = &mut self.playback;
         for (handle, track) in tracks {
             // Keep the update before the clock, for the span it's in.
-            while track.len() > 1 && track[1].time <= clock {
-                track.pop_front();
+            track.lead -= track.lead * (f64::from(h) / CATCH_UP).min(1.0);
+            let shown = clock + track.lead;
+            while track.snapshots.len() > 1 && track.snapshots[1].time <= shown {
+                track.snapshots.pop_front();
             }
             if near.contains(handle)
                 && let Some(rb) = self.world.bodies.get_mut(*handle)
             {
                 rook_types::count!(PhysicsPlayedMoves, 1);
-                rb.set_next_kinematic_position(pose_of(&sample(track, clock)));
+                rb.set_next_kinematic_position(pose_of(&track.at(clock)));
             }
         }
     }

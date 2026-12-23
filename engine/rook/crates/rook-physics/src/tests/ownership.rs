@@ -388,3 +388,82 @@ fn a_client_authority_simulates_only_local_and_explicitly_owned_parts() {
     assert!(!physics.simulates(replicated));
     assert!(physics.simulates(owned));
 }
+
+#[test]
+fn a_played_assembly_rebuilt_every_frame_plays_on() {
+    let mut dom = Dom::new();
+    let a = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), false);
+    let b = block(&mut dom, Vec3::new(0.0, 22.0, 0.0), false);
+    let c = block(&mut dom, Vec3::new(0.0, 24.0, 0.0), false);
+    set(&mut dom, a, "Size", v3(8.0, 2.0, 8.0));
+    let weld = |dom: &mut Dom, held: InstanceId, up: f32| {
+        child(
+            dom,
+            "Weld",
+            a,
+            &[
+                ("Part0", Value::Ref(Some(a.to_ref()))),
+                ("Part1", Value::Ref(Some(held.to_ref()))),
+                ("C0", Value::CFrame(CFrame::from_position(Vec3::Y * up))),
+            ],
+        )
+    };
+    weld(&mut dom, b, 2.0);
+    let mut physics = Physics::with_authority(Authority::Only(Vec::new()));
+    physics.sync(&mut dom);
+    let mut joint = None;
+    let mut last = position(&dom, b).x;
+    for i in 1..=120 {
+        let time = f64::from(i) / 60.0;
+        let at = CFrame::from_position(Vec3::new(24.0 * time as f32, 20.0, 0.0));
+        set(&mut dom, a, "CFrame", Value::CFrame(at));
+        set(&mut dom, a, "AssemblyLinearVelocity", v3(24.0, 0.0, 0.0));
+        match joint.take() {
+            Some(id) => dom.destroy(id).unwrap(),
+            None => joint = Some(weld(&mut dom, c, 4.0)),
+        }
+        physics.receive_updates(&mut dom, time);
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        let x = position(&dom, b).x;
+        if i > 30 {
+            assert!((x - last - 0.4).abs() < 0.02, "frame {i}: {last} to {x}");
+        }
+        last = x;
+    }
+}
+
+#[test]
+fn an_assembly_handed_to_the_server_moves_on_from_where_it_is() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+    let (model, p) = owned_block(&mut dom, Vec3::new(0.0, 20.0, 0.0));
+    let other = block(&mut dom, Vec3::new(0.0, 20.0, 200.0), false);
+    set(&mut dom, p, "AssemblyLinearVelocity", v3(24.0, 0.0, 0.0));
+    let mut physics = Physics::with_authority(Authority::Only(vec![model]));
+    physics.sync(&mut dom);
+    let mut last = 0.0;
+    for i in 1..=120 {
+        let time = f64::from(i) / 60.0;
+        let there = Vec3::new(time as f32, 20.0, 200.0);
+        let at = |v| Value::CFrame(CFrame::from_position(v));
+        set(&mut dom, other, "CFrame", at(there));
+        if i == 60 {
+            physics.set_authority(&dom, Authority::Only(Vec::new()));
+        }
+        if i >= 60 {
+            let here = Vec3::new(24.0 * time as f32, 20.0, 0.0);
+            set(&mut dom, p, "CFrame", at(here));
+            set(&mut dom, p, "AssemblyLinearVelocity", v3(24.0, 0.0, 0.0));
+        }
+        physics.receive_updates(&mut dom, time);
+        physics.sync(&mut dom);
+        physics.step(1.0 / 60.0);
+        physics.write_back(&mut dom);
+        let x = position(&dom, p).x;
+        assert!((0.3..0.5).contains(&(x - last)), "frame {i}: {last} to {x}");
+        last = x;
+    }
+}

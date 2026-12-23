@@ -77,6 +77,11 @@ pub fn character_root(dom: &rook_dom::Dom, player: InstanceId) -> Option<Instanc
     root_part(dom, dom.ref_property(player, "Character")?)
 }
 
+fn is_own_character(w: &World, model: InstanceId) -> bool {
+    w.is_client
+        && (w.dom.local_player()).and_then(|p| w.dom.ref_property(p, "Character")) == Some(model)
+}
+
 pub fn humanoid_root(dom: &rook_dom::Dom, humanoid: InstanceId) -> Option<InstanceId> {
     root_part(dom, dom.parent(humanoid)?)
 }
