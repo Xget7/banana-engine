@@ -51,7 +51,7 @@ Measured in Studio 2026-12-23 (`studio-queue-20/seatdrive`, probes `seat_drives_
   A `RotateV` (Motor surface) and a `HingeConstraint` are not driven.
 - `AreHingesDetected` counts those joints, and reads 0 for an anchored seat.
 - No occupant is needed: a script's `ThrottleFloat` drives the car.
-- Only the sign of `ThrottleFloat` counts: 0.5 drives as 1 does.
+- The whole `Throttle` and `Steer` drive it: a `ThrottleFloat` of 0.5 drives as 1 does, one of 0.3 leaves the car still, and a `SteerFloat` of 0.3 drives straight (`studio-queue-21/seatopen`, probe `seat_drive_open`).
 - Acceleration grows in proportion to `Torque`: about 5.1, 11, 22 and 46 studs/s² for 0.25, 0.5, 1 and 2, with 4 wheels of radius 2 under 68.8 units of mass.
 - The car settles about 0.55 studs/s under `MaxSpeed` (9.44 for 10, 24.45 for 25, 49.46 for 50).
 - After the throttle returns to 0 the wheels brake, and the speed falls by about 0.64 of itself a second.
@@ -67,7 +67,8 @@ Inferred, from those rows:
 - A joint turns about the seat's right axis, and one across that axis, as a steering column is, is left alone.
 - With steer and throttle each side's share of the speed is throttle -/+ steer × `TurnSpeed` (right/left), and a side that would turn against the throttle holds still.
   Steer alone turns the sides opposite ways.
-  Studio measured `SteerFloat` 1 only.
+  Studio turns harder than this at every `TurnSpeed` measured (Approximation).
+  Its turning rows do not settle the wheel targets, as the wheel spins change sign between samples and between sessions while the car turns steadily.
 - The brake is 110 × `Torque` of torque for each radian a second the joint turns, measured at one `Torque`.
 
 ## Who simulates the car

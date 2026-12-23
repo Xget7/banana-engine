@@ -472,7 +472,7 @@ fn a_change_to_a_wheels_own_assembly_leaves_it_driven() {
     );
     let seat = seat.unwrap().into_iter().next().unwrap();
     let start = dom.cframe_property(seat, "CFrame").unwrap().position;
-    set(&mut dom, seat, "ThrottleFloat", Value::Float32(1.0));
+    set(&mut dom, seat, "Throttle", Value::Int32(1));
     run(&mut physics, &mut dom, 1.0);
     let gone = dom.cframe_property(seat, "CFrame").unwrap().position - start;
     assert!(gone.length() > 3.0, "{gone:?}");

@@ -131,7 +131,11 @@ fn a_vehicle_seat_drives_the_hinges_joined_to_it() {
         local full = car(2, Enum.SurfaceType.Hinge, 1, 25)
         local back = car(3, Enum.SurfaceType.Hinge, 1, 10)
         local motor = car(4, Enum.SurfaceType.Motor, 1, 25)
+        local slight = car(5, Enum.SurfaceType.Hinge, 1, 25)
+        local leaning = car(6, Enum.SurfaceType.Hinge, 1, 25)
         task.wait(0.7)
+        slight.ThrottleFloat = 0.3
+        leaning.SteerFloat, leaning.ThrottleFloat = 0.3, 1
         half.ThrottleFloat, full.ThrottleFloat, back.ThrottleFloat, motor.ThrottleFloat = 0.5, 1, -1, 1
         local function near(seat, want, within)
             local z = seat.AssemblyLinearVelocity.Z
@@ -143,6 +147,7 @@ fn a_vehicle_seat_drives_the_hinges_joined_to_it() {
         local gained = half.AssemblyLinearVelocity.Z - early
         print(math.abs(gained - 10.81) < 2 and "ok" or gained, near(full, 24.46, 0.8), near(back, -9.44, 0.8), near(motor, 0, 0.1))
         print(half.AreHingesDetected, motor.AreHingesDetected)
+        print(slight.Throttle, near(slight, 0, 2), leaning.Steer, near(leaning, 24.46, 0.8))
         task.wait(1.2)
         print(near(half, 24.43, 0.8))
         half.ThrottleFloat = 0
@@ -153,5 +158,8 @@ fn a_vehicle_seat_drives_the_hinges_joined_to_it() {
     add_script(&s, "ServerScriptService", "Script", source);
     s.start();
     s.run_for(4.5);
-    assert_eq!(lines(&s), ["ok ok ok ok", "4 0", "ok", "true true"]);
+    assert_eq!(
+        lines(&s),
+        ["ok ok ok ok", "4 0", "0 ok 0 ok", "ok", "true true"]
+    );
 }

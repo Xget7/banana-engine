@@ -34,10 +34,13 @@ struct Controls {
 impl Controls {
     fn read(dom: &Dom, seat: InstanceId) -> Self {
         let number = |name| dom.float_property(seat, name).unwrap_or(0.0);
-        let sign = |v: f32| if v == 0.0 { 0.0 } else { v.signum() };
+        let whole = |name| {
+            dom.number_property(seat, name)
+                .map_or(0.0, |v| (v as f32).clamp(-1.0, 1.0))
+        };
         Self {
-            throttle: sign(number("ThrottleFloat")),
-            steer: sign(number("SteerFloat")),
+            throttle: whole("Throttle"),
+            steer: whole("Steer"),
             turn_speed: number("TurnSpeed"),
             top: (number("MaxSpeed") - UNDER_MAX_SPEED).max(0.0),
             torque: number("Torque").max(0.0) * TORQUE_PER_TORQUE,
