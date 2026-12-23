@@ -436,3 +436,44 @@ fn parked_cars_visit_no_joints_until_one_changes() {
     run(&mut physics, &mut dom, 0.1);
     assert_eq!(physics.wheel_visits.get(), 4);
 }
+
+#[test]
+fn a_change_to_a_wheels_own_assembly_leaves_it_driven() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let wheels = parked(&mut dom, 1);
+    let caps = wheels
+        .iter()
+        .map(|&wheel| {
+            let at = dom.cframe_property(wheel, "CFrame").unwrap().position;
+            let cap = part(&mut dom, at, Vec3::splat(0.4), false);
+            child(
+                &mut dom,
+                "WeldConstraint",
+                cap,
+                &[
+                    ("Part0", Value::Ref(Some(wheel.to_ref()))),
+                    ("Part1", Value::Ref(Some(cap.to_ref()))),
+                ],
+            );
+            cap
+        })
+        .collect::<Vec<_>>();
+    run(&mut physics, &mut dom, 0.5);
+    for cap in caps {
+        set(&mut dom, cap, "Size", v3(0.5, 0.5, 0.5));
+    }
+    run(&mut physics, &mut dom, 0.1);
+    let seat = dom.instances_of(
+        rook_reflection::database()
+            .class_by_name("VehicleSeat")
+            .unwrap()
+            .id,
+    );
+    let seat = seat.unwrap().into_iter().next().unwrap();
+    let start = dom.cframe_property(seat, "CFrame").unwrap().position;
+    set(&mut dom, seat, "ThrottleFloat", Value::Float32(1.0));
+    run(&mut physics, &mut dom, 1.0);
+    let gone = dom.cframe_property(seat, "CFrame").unwrap().position - start;
+    assert!(gone.length() > 3.0, "{gone:?}");
+}

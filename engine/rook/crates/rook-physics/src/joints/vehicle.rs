@@ -10,6 +10,7 @@ const BESIDE: f32 = 0.1;
 #[derive(Debug)]
 pub(crate) struct Vehicle {
     body: Option<RigidBodyHandle>,
+    hinges: Vec<(InstanceId, Option<ImpulseJointHandle>)>,
     pub(crate) wheels: Vec<Wheel>,
     controls: Controls,
 }
@@ -78,13 +79,13 @@ impl Physics {
                 _ => None,
             };
             let mut vehicle = match old.remove(&seat) {
-                Some(kept) if kept.body == body => kept,
+                Some(kept) if kept.body == body && self.unmoved(&kept.hinges) => kept,
                 stale => {
                     if let Some(stale) = stale {
                         self.release(&stale);
                     }
-                    let wheels = body.map_or_else(Vec::new, |b| self.wheels_of(dom, seat, b));
-                    let detected = Value::Int32(wheels.len() as i32);
+                    let found = body.map_or_else(Vec::new, |b| self.wheels_of(dom, seat, b));
+                    let detected = Value::Int32(found.len() as i32);
                     rook_dom::ignore_stale(dom.set_property_by_name(
                         seat,
                         "AreHingesDetected",
@@ -92,7 +93,11 @@ impl Physics {
                     ));
                     Vehicle {
                         body,
-                        wheels: wheels.into_iter().flatten().collect(),
+                        hinges: found
+                            .iter()
+                            .map(|&(id, wheel)| (id, wheel.map(|w| w.joint)))
+                            .collect(),
+                        wheels: found.into_iter().filter_map(|(_, w)| w).collect(),
                         controls: Controls::default(),
                     }
                 }
@@ -107,6 +112,12 @@ impl Physics {
         }
     }
 
+    fn unmoved(&self, hinges: &[(InstanceId, Option<ImpulseJointHandle>)]) -> bool {
+        hinges
+            .iter()
+            .all(|(id, joint)| self.hinges.get(id) == joint.as_ref())
+    }
+
     fn release(&mut self, vehicle: &Vehicle) {
         for wheel in &vehicle.wheels {
             if let Some(j) = self.world.impulse_joints.get_mut(wheel.joint, true)
@@ -117,7 +128,12 @@ impl Physics {
         }
     }
 
-    fn wheels_of(&self, dom: &Dom, seat: InstanceId, body: RigidBodyHandle) -> Vec<Option<Wheel>> {
+    fn wheels_of(
+        &self,
+        dom: &Dom,
+        seat: InstanceId,
+        body: RigidBodyHandle,
+    ) -> Vec<(InstanceId, Option<Wheel>)> {
         let Some(assembly) = self.bodies.get(&body) else {
             return Vec::new();
         };
@@ -173,7 +189,7 @@ impl Physics {
                     - seat_frame.position)
                     .dot(right);
                 let part0_turns = if first { 1.0 } else { -1.0 };
-                found.push(self.hinges.get(&j.id).map(|&joint| Wheel {
+                let wheel = self.hinges.get(&j.id).map(|&joint| Wheel {
                     joint,
                     side: if beside.abs() < BESIDE {
                         0.0
@@ -181,7 +197,8 @@ impl Physics {
                         beside.signum()
                     },
                     turn_per_stud: facing * part0_turns / (across * 0.5),
-                }));
+                });
+                found.push((j.id, wheel));
             }
         }
         found
