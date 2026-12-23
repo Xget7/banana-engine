@@ -127,7 +127,7 @@ in `shaders/lighting.wgsl`; Approximation, fitted): with `LightingStyle`
 Realistic or `PrioritizeLightingQuality` on, three 2048² shadow map cascades
 out to 600 studs, fading from 480.
 A place that saves neither property takes them from `Technology` (Inference).
-The filter is `0.15 + 0.5 * sqrt(ShadowSoftness)` studs wide, held to 1 to 7
+The filter is `0.15 + 0.5 * sqrt(ShadowSoftness)` studs wide, held to 1 to 5
 texels of the cascade.
 With both off, no
 shadow pass: the light volume also holds how much of the sun reaches

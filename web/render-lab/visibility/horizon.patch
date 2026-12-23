@@ -2,8 +2,8 @@ diff --git a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl b/engine/r
 index 18de755..2dda539 100644
 --- a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
 +++ b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
-@@ -153,9 +153,9 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
-     return filtered_sun(world, n, false);
+@@ -170,9 +170,9 @@ fn shadow_row(i: u32, x: Taps, y: f32, reference: f32) -> f32 {
+     ));
  }
  
 -fn cascade_sun(i: u32, world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
@@ -11,10 +11,10 @@ index 18de755..2dda539 100644
      let filtering = g.cascade[i];
 -    let width = select(filtering.x, 1.0, distant);
 +    let width = select(max(filtering.x * spread, 1.0), 1.0, distant);
-     let taps = select(u32(filtering.w), 1u, distant);
      let facing = dot(n, g.sun_dir.xyz);
      let slope = sqrt(max(1.0 - facing * facing, 0.0));
-@@ -197,13 +197,17 @@ fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
+     let offset = n * filtering.y * (0.3 + 0.5 * width * slope);
+@@ -209,13 +209,17 @@ fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
      if away >= reach {
          return 1.0;
      }

@@ -9,7 +9,7 @@ const BLEND: f32 = 0.1;
 pub(crate) const SHADOW_DISTANCE: f32 = FAR[CASCADES - 1];
 const WIDTH_STUDS: f32 = 0.15;
 const WIDTH_STUDS_BY_SOFTNESS: f32 = 0.5;
-const MAX_TAPS: u32 = 4;
+const MAX_WIDTH_TEXELS: f32 = 5.0;
 
 pub(crate) type Cascades = [ShadowView; CASCADES];
 
@@ -42,15 +42,13 @@ pub(crate) fn split_uniform() -> [f32; 4] {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Filter {
     pub width: f32,
-    pub taps: u32,
 }
 
 impl Filter {
     pub(crate) fn new(softness: f32, texel: f32) -> Self {
         let studs = WIDTH_STUDS + WIDTH_STUDS_BY_SOFTNESS * softness.clamp(0.0, 1.0).sqrt();
-        let width = (studs / texel).clamp(1.0, (2 * MAX_TAPS - 1) as f32);
-        let taps = width.ceil() as u32 / 2 + 1;
-        Self { width, taps }
+        let width = (studs / texel).clamp(1.0, MAX_WIDTH_TEXELS);
+        Self { width }
     }
 
     #[cfg(feature = "prepared-visibility-lab")]
@@ -60,12 +58,7 @@ impl Filter {
 
     pub(crate) fn uniform(softness: f32, view: ShadowView) -> [f32; 4] {
         let filter = Self::new(softness, view.texel);
-        [
-            filter.width,
-            view.texel,
-            view.depth_bias,
-            filter.taps as f32,
-        ]
+        [filter.width, view.texel, view.depth_bias, 0.0]
     }
 }
 
@@ -169,7 +162,6 @@ mod tests {
         for softness in [0.0, 0.2, 0.5] {
             for texel in [0.1, 0.23, 0.46] {
                 let f = Filter::new(softness, texel);
-                assert!(2 * f.taps > f.width.ceil() as u32, "{f:?}");
                 let width = f.width * texel;
                 let wanted = (WIDTH_STUDS + WIDTH_STUDS_BY_SOFTNESS * softness.sqrt()).max(texel);
                 assert!((width - wanted).abs() < 0.01, "{softness} {texel}: {f:?}");

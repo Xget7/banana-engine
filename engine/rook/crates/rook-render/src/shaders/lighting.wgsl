@@ -142,10 +142,37 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
     return filtered_sun(world, n, false);
 }
 
+struct Taps {
+    at: vec3<f32>,
+    weight: vec3<f32>,
+}
+
+fn taps_across(low: f32, width: f32, size: f32) -> Taps {
+    let first = vec3(0.0, 2.0, 4.0);
+    let start = fract(low);
+    let end = start + width;
+    let near = saturate(min(first + 1.0, vec3(end)) - max(first, vec3(start)));
+    let far = saturate(vec3(end) - first - 1.0);
+    let weight = near + far;
+    let at = (floor(low) + first + 0.5 + far / max(weight, vec3(1e-5))) / size;
+    return Taps(at, weight / width);
+}
+
+fn shadow_tap(i: u32, x: f32, y: f32, reference: f32) -> f32 {
+    return textureSampleCompareLevel(shadow_map, shadow_sampler, vec2(x, y), i, reference);
+}
+
+fn shadow_row(i: u32, x: Taps, y: f32, reference: f32) -> f32 {
+    return dot(x.weight, vec3(
+        shadow_tap(i, x.at.x, y, reference),
+        shadow_tap(i, x.at.y, y, reference),
+        shadow_tap(i, x.at.z, y, reference),
+    ));
+}
+
 fn cascade_sun(i: u32, world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
     let filtering = g.cascade[i];
     let width = select(filtering.x, 1.0, distant);
-    let taps = select(u32(filtering.w), 1u, distant);
     let facing = dot(n, g.sun_dir.xyz);
     let slope = sqrt(max(1.0 - facing * facing, 0.0));
     let offset = n * filtering.y * (0.3 + 0.5 * width * slope);
@@ -155,22 +182,18 @@ fn cascade_sun(i: u32, world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
         return 1.0;
     }
     let reference = p.z + filtering.z;
+    if distant {
+        return shadow_tap(i, uv.x, uv.y, reference);
+    }
     let size = f32(textureDimensions(shadow_map).x);
     let low = uv * size - 0.5 * width;
-    let high = low + width;
-    var lit = 0.0;
-    for (var y = 0u; y < taps; y++) {
-        for (var x = 0u; x < taps; x++) {
-            let first = floor(low) + 2.0 * vec2(f32(x), f32(y));
-            let near = clamp(min(first + 1.0, high) - max(first, low), vec2(0.0), vec2(1.0));
-            let far = clamp(min(first + 2.0, high) - max(first + 1.0, low), vec2(0.0), vec2(1.0));
-            let weight = near + far;
-            let at = (first + 0.5 + far / max(weight, vec2(1e-5))) / size;
-            let tap = textureSampleCompareLevel(shadow_map, shadow_sampler, at, i, reference);
-            lit += weight.x * weight.y * tap;
-        }
-    }
-    return lit / (width * width);
+    let x = taps_across(low.x, width, size);
+    let y = taps_across(low.y, width, size);
+    return dot(y.weight, vec3(
+        shadow_row(i, x, y.at.x, reference),
+        shadow_row(i, x, y.at.y, reference),
+        shadow_row(i, x, y.at.z, reference),
+    ));
 }
 
 fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
