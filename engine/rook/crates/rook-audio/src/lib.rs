@@ -3,6 +3,7 @@
 //! device and opens it the first time something is to be heard.
 
 pub mod effects;
+mod fft;
 pub mod filter;
 pub mod graph;
 mod mixer;

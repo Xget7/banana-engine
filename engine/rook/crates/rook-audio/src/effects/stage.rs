@@ -32,7 +32,7 @@ impl Stage {
             } => Self::Equalizer(equalizer::Equalizer::new(rate, [low, mid, high], range)),
             Effect::Reverb(r) => Self::Reverb(reverb::State::new(rate, r)),
             Effect::Distortion { level } => Self::Distortion(level),
-            Effect::PitchShift { octave } => Self::PitchShift(pitch::Shifter::new(rate, octave)),
+            Effect::PitchShift { octave } => Self::PitchShift(pitch::Shifter::new(octave)),
             Effect::Chorus {
                 depth,
                 mix,

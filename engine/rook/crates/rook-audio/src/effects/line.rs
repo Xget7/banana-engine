@@ -1,5 +1,5 @@
-//! A stereo delay line read at fractional delays: the pitch shifter's,
-//! chorus's and echo's buffer.
+//! A stereo delay line read at fractional delays: the chorus's and echo's
+//! buffer.
 
 use super::Frame;
 

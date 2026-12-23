@@ -1,43 +1,82 @@
-//! PitchShiftSoundEffect: raises or lowers the pitch by `Octave` (a ratio,
-//! 0.5 to 2, creator-docs) without changing the speed.
-//!
-//! Rook reads the input back through a delay line at `Octave` times its
-//! speed, with two read points half a window apart, each faded in and out
-//! so the jumps back to the write point aren't heard (Approximation:
-//! Studio's shifter, FMOD's, works on spectra; the two give the same
-//! pitch, not the same artifacts).
-
 use super::Frame;
-use super::line::Line;
+use crate::fft::fft;
+use std::f32::consts::{PI, TAU};
 
-/// The window: 60 ms, long enough for low voices.
-const WINDOW_SECONDS: f32 = 0.06;
+const SIZE: usize = 1024;
+const OVERLAP: usize = 4;
+const HOP: usize = SIZE / OVERLAP;
+const HALF: usize = SIZE / 2;
 
-/// The level `octave` comes out at: Studio's shifter made a recording
-/// louder shifted down (1.04 times at 0.5) and quieter shifted up (0.79 at
-/// 2), where Rook's read points lose a little either way. Fitted to those
-/// two levels (Approximation).
-fn level(octave: f32) -> f32 {
-    1.04 * octave.powf(-0.23)
+#[derive(Debug, Clone)]
+struct Channel {
+    input: Vec<f32>,
+    output: Vec<f32>,
+    heard: Vec<f32>,
+    synthesized: Vec<f32>,
+}
+
+impl Channel {
+    fn new() -> Self {
+        Self {
+            input: vec![0.0; SIZE],
+            output: vec![0.0; SIZE],
+            heard: vec![0.0; HALF + 1],
+            synthesized: vec![0.0; HALF + 1],
+        }
+    }
+
+    fn shift(&mut self, ratio: f32, window: &[f32]) {
+        let expected = TAU / OVERLAP as f32;
+        let mut re: Vec<f32> = self.input.iter().zip(window).map(|(s, w)| s * w).collect();
+        let mut im = vec![0.0; SIZE];
+        fft(&mut re, &mut im);
+        let mut magnitude = [0.0f32; HALF + 1];
+        let mut frequency = [0.0f32; HALF + 1];
+        for k in 0..=HALF {
+            let phase = im[k].atan2(re[k]);
+            let turned = phase - self.heard[k] - (k % OVERLAP) as f32 * expected;
+            self.heard[k] = phase;
+            let drift = (turned + PI).rem_euclid(TAU) - PI;
+            let to = (k as f32 * ratio).round() as usize;
+            if to <= HALF {
+                magnitude[to] += re[k].hypot(im[k]);
+                frequency[to] = (k as f32 + drift / expected) * ratio;
+            }
+        }
+        re.fill(0.0);
+        im.fill(0.0);
+        for k in 0..=HALF {
+            let advance = (frequency[k] * expected).rem_euclid(TAU);
+            self.synthesized[k] = (self.synthesized[k] + advance).rem_euclid(TAU);
+            let (sin, cos) = self.synthesized[k].sin_cos();
+            re[k] = magnitude[k] * cos;
+            im[k] = -magnitude[k] * sin;
+        }
+        fft(&mut re, &mut im);
+        let scale = 2.0 / (SIZE as f32 * OVERLAP as f32 * 0.375);
+        for ((out, s), w) in self.output.iter_mut().zip(&re).zip(window) {
+            *out += s * w * scale;
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
 pub(super) struct Shifter {
     ratio: f32,
-    window: f32,
-    line: Line,
-    /// How far into the window the first read point is, 0 to 1.
-    phase: f32,
+    window: Vec<f32>,
+    channels: [Channel; 2],
+    at: usize,
 }
 
 impl Shifter {
-    pub(super) fn new(rate: f32, octave: f32) -> Self {
-        let window = (rate * WINDOW_SECONDS).max(4.0);
+    pub(super) fn new(octave: f32) -> Self {
         Self {
             ratio: octave.clamp(0.5, 2.0),
-            window,
-            line: Line::new(window as usize + 1),
-            phase: 0.0,
+            window: (0..SIZE)
+                .map(|i| 0.5 - 0.5 * (TAU * i as f32 / SIZE as f32).cos())
+                .collect(),
+            channels: [Channel::new(), Channel::new()],
+            at: 0,
         }
     }
 
@@ -46,28 +85,28 @@ impl Shifter {
     }
 
     pub(super) fn latency(&self) -> usize {
-        self.line.len()
+        SIZE
     }
 
     pub(super) fn process(&mut self, frames: &mut [Frame]) {
         if self.ratio == 1.0 {
             return;
         }
-        let step = (1.0 - self.ratio) / self.window;
         for frame in frames {
-            self.line.push(*frame);
-            let second = (self.phase + 0.5) % 1.0;
-            // Hann weights half a window apart add up to 1, and each is 0
-            // where its read point jumps.
-            let weight = |p: f32| 0.5 - 0.5 * (std::f32::consts::TAU * p).cos();
-            let (w1, w2) = (weight(self.phase), weight(second));
-            let gain = level(self.ratio);
-            for (c, s) in frame.iter_mut().enumerate() {
-                *s = gain
-                    * (w1 * self.line.read(1.0 + self.phase * self.window, c)
-                        + w2 * self.line.read(1.0 + second * self.window, c));
+            for (s, channel) in frame.iter_mut().zip(&mut self.channels) {
+                channel.input[SIZE - HOP + self.at] = *s;
+                *s = channel.output[self.at];
             }
-            self.phase = (self.phase + step).rem_euclid(1.0);
+            self.at += 1;
+            if self.at == HOP {
+                self.at = 0;
+                for channel in &mut self.channels {
+                    channel.output.copy_within(HOP.., 0);
+                    channel.output[SIZE - HOP..].fill(0.0);
+                    channel.shift(self.ratio, &self.window);
+                    channel.input.copy_within(HOP.., 0);
+                }
+            }
         }
     }
 }
@@ -79,7 +118,7 @@ mod tests {
     /// Zero crossings per second of a shifted sine: its frequency, twice.
     fn crossings(octave: f32) -> f32 {
         let rate = crate::SAMPLE_RATE as f32;
-        let mut p = Shifter::new(rate, octave);
+        let mut p = Shifter::new(octave);
         let mut frames: Vec<Frame> = (0..crate::SAMPLE_RATE)
             .map(|i| [(std::f32::consts::TAU * 300.0 * i as f32 / rate).sin(); 2])
             .collect();
@@ -97,5 +136,24 @@ mod tests {
         assert!((crossings(2.0) - 600.0).abs() < 30.0, "{}", crossings(2.0));
         assert!((crossings(0.5) - 150.0).abs() < 15.0, "{}", crossings(0.5));
         assert!((crossings(1.0) - 300.0).abs() < 2.0);
+    }
+
+    fn level(octave: f32) -> f32 {
+        let rate = crate::SAMPLE_RATE as f32;
+        let mut p = Shifter::new(octave);
+        let input: Vec<Frame> = (0..crate::SAMPLE_RATE)
+            .map(|i| [0.5 * (std::f32::consts::TAU * 500.0 * i as f32 / rate).sin(); 2])
+            .collect();
+        let mut frames = input.clone();
+        p.process(&mut frames);
+        let power = |f: &[Frame]| f[9_600..].iter().map(|f| f[0] * f[0]).sum::<f32>();
+        (power(&frames) / power(&input)).sqrt()
+    }
+
+    #[test]
+    fn keeps_the_levels_of_a_1024_point_phase_vocoder() {
+        for (octave, share) in [(0.5, 1.11), (2.0, 0.60)] {
+            assert!((level(octave) - share).abs() < 0.02, "{}", level(octave));
+        }
     }
 }
