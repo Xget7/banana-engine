@@ -10,7 +10,8 @@ use mlua::Lua;
 use rook_content::decode::mesh::union::physics;
 use rook_dom::{Dom, DomError, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
 use rook_physics::{MeshHulls, box_hull, mesh_hulls};
-use rook_types::{Content, Hull, Value, Vector3};
+use rook_types::{Content, Hull, SavedMass, Value, Vector3};
+use rustc_hash::FxHashMap;
 
 use crate::api::methods::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
@@ -20,6 +21,7 @@ use crate::runtime::world::World;
 const HULL: u32 = 1;
 const BOX: u32 = 2;
 const MIN_SIDE: f32 = 0.001;
+const MIN_VOLUME: f32 = 1e-6;
 
 pub(crate) struct Fidelities {
     pub(crate) collision: u32,
@@ -38,10 +40,52 @@ pub(crate) fn runtime_mesh<'a>(dom: &'a Dom, content: &Content) -> Option<&'a Ed
     }
 }
 
-fn collision_hulls(mesh: &EditableMesh, fidelity: u32) -> Vec<Hull> {
+fn is_box(mesh: &EditableMesh) -> bool {
+    let (center, half) = (mesh.get_center(), mesh.get_size() * 0.5);
+    let near = half.max_element() * 1e-4;
+    let positions: Vec<Vec3> = mesh.triangles().iter().flat_map(|t| t.positions).collect();
+    (0..8).all(|i| {
+        let pick = |bit, axis: f32| if i & bit == 0 { -axis } else { axis };
+        let corner = center + Vec3::new(pick(4, half.x), pick(2, half.y), pick(1, half.z));
+        positions.iter().any(|p| p.distance(corner) <= near)
+    })
+}
+
+fn closed_mass(mesh: &EditableMesh) -> Option<SavedMass> {
+    let mut surface = Hull {
+        positions: Vec::new(),
+        indices: Vec::new(),
+    };
+    let mut open: FxHashMap<[[u32; 3]; 2], i32> = FxHashMap::default();
+    for triangle in mesh.triangles() {
+        let corners = triangle
+            .positions
+            .map(|p| (p + Vec3::ZERO).to_array().map(f32::to_bits));
+        for side in 0..3 {
+            let (from, to) = (corners[side], corners[(side + 1) % 3]);
+            let (edge, way) = if from <= to {
+                ([from, to], 1)
+            } else {
+                ([to, from], -1)
+            };
+            *open.entry(edge).or_default() += way;
+        }
+        for p in triangle.positions {
+            surface.indices.push(surface.positions.len() as u32);
+            surface.positions.push(p.to_array());
+        }
+    }
+    if open.values().any(|&count| count != 0) {
+        return None;
+    }
+    let mass = physics::solid_mass(&surface);
+    (mass.volume > MIN_VOLUME).then_some(mass)
+}
+
+fn collision_hulls(mesh: &EditableMesh, fidelity: u32, weighed: bool) -> Vec<Hull> {
     if fidelity == BOX {
         let (center, half) = (mesh.get_center(), mesh.get_size() * 0.5);
-        return (center != Vec3::ZERO)
+        return (weighed || center != Vec3::ZERO)
             .then(|| box_hull(center - half, center + half))
             .flatten()
             .into_iter()
@@ -63,19 +107,29 @@ pub(crate) fn create(
 ) -> Result<InstanceId, DomError> {
     let made = runtime_mesh(&w.dom, &content)
         .filter(|mesh| mesh.face_ids().next().is_some())
-        .map(|mesh| (mesh.get_size(), collision_hulls(mesh, fidelities.collision)));
+        .map(|mesh| {
+            let mass = closed_mass(mesh);
+            let hulls = collision_hulls(mesh, fidelities.collision, mass.is_some());
+            (mesh.get_size(), hulls, mass, is_box(mesh))
+        });
     let id = w.dom.create_by_name("MeshPart")?;
     w.dom
         .set_property_by_name(id, "MeshContent", Value::Content(content))?;
+    let shaped = made.as_ref().is_some_and(|(.., boxed)| !boxed);
+    let reported = if fidelities.collision == BOX && shaped {
+        HULL
+    } else {
+        fidelities.collision
+    };
     w.dom
-        .set_property_by_name(id, "CollisionFidelity", Value::Enum(fidelities.collision))?;
+        .set_property_by_name(id, "CollisionFidelity", Value::Enum(reported))?;
     w.dom
         .set_property_by_name(id, "RenderFidelity", Value::Enum(fidelities.render))?;
     if let Some(fluid) = fidelities.fluid {
         w.dom
             .set_property_by_name(id, "FluidFidelity", Value::Enum(fluid))?;
     }
-    if let Some((size, hulls)) = made {
+    if let Some((size, hulls, mass, _)) = made {
         w.dom
             .set_property_by_name(id, "InitialSize", Value::Vector3(Vector3(size)))?;
         w.dom.set_property_by_name(
@@ -87,7 +141,13 @@ pub(crate) fn create(
             w.dom.set_property_by_name(
                 id,
                 "PhysicalConfigData",
-                Value::BinaryString(physics::encode(&hulls).into()),
+                Value::BinaryString(
+                    mass.map_or_else(
+                        || physics::encode(&hulls),
+                        |mass| physics::encode_with_mass(&hulls, &mass),
+                    )
+                    .into(),
+                ),
             )?;
         }
     }

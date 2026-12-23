@@ -475,3 +475,22 @@ fn a_generator_keeps_its_module_state_and_refuses_a_nested_force() {
         &["2 false ForceGeneration cannot be called inside a generator"],
     );
 }
+
+#[test]
+fn waiting_with_nothing_pending_succeeds_after_a_failed_generation() {
+    expect_core(
+        r###"
+        local model = Instance.new("ProceduralModel")
+        model.Parent = workspace
+        local blank = Instance.new("ModuleScript")
+        blank.Parent = workspace
+        model.Generator = blank
+        print(model:WaitForGenerationAsync())
+        model.Size = model.Size
+        print(model:WaitForGenerationAsync(), model.GenerationError)
+        print(model:FindFirstChildOfClass("GeneratedFolder").Name)
+        "###,
+        20,
+        &["false", "true Error loading Generator module", "Generated"],
+    );
+}

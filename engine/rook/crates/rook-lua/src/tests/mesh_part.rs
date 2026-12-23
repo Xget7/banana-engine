@@ -235,7 +235,7 @@ fn a_mesh_part_made_from_a_mesh_takes_its_size_and_hull() {
             "Default 4, 6, 2 4, 6, 2 Default 3 5.7 nil 24",
             "Hull 4, 6, 2 4, 6, 2 Hull 3 5.7 nil 24",
             "PreciseConvexDecomposition 4, 6, 2 4, 6, 2 PreciseConvexDecomposition 3 5.7 nil 24",
-            "Box 4, 6, 2 4, 6, 2 Box 6 6 nil 48",
+            "Box 4, 6, 2 4, 6, 2 Hull 6 6 nil 24",
             "opaque 4, 6, 2 4, 6, 2 Default 3",
             "insert 4, 6, 2 4, 6, 2 3",
         ]
@@ -723,5 +723,64 @@ fn apply_mesh_reports_the_legacy_views_of_what_it_copies() {
         "###,
         5,
         &["TextureContent,TextureID"],
+    );
+}
+
+#[test]
+fn a_box_mesh_part_reads_hull_collides_as_its_box_and_weighs_as_its_mesh() {
+    expect(
+        r#"
+        local assets = game:GetService("AssetService")
+        local function prism(outline, fan)
+            local mesh = assets:CreateEditableMesh()
+            local front, back = {}, {}
+            for i, p in outline do
+                front[i] = mesh:AddVertex(Vector3.new(p.X, p.Y, 2))
+                back[i] = mesh:AddVertex(Vector3.new(p.X, p.Y, 0))
+            end
+            for _, t in fan do
+                mesh:AddTriangle(front[t[1]], front[t[2]], front[t[3]])
+                mesh:AddTriangle(back[t[1]], back[t[3]], back[t[2]])
+            end
+            for i = 1, #outline do
+                local j = i % #outline + 1
+                mesh:AddTriangle(back[i], back[j], front[j])
+                mesh:AddTriangle(back[i], front[j], front[i])
+            end
+            return mesh
+        end
+        local wedge = prism({ Vector2.zero, Vector2.new(4, 0), Vector2.new(0, 6) }, { { 1, 2, 3 } })
+        local corner = prism({ Vector2.zero, Vector2.new(6, 0), Vector2.new(6, 1), Vector2.one,
+            Vector2.new(1, 6), Vector2.new(0, 6) }, { { 1, 2, 3 }, { 1, 3, 4 }, { 1, 4, 5 }, { 1, 5, 6 } })
+        local box = prism({ Vector2.zero, Vector2.new(4, 0), Vector2.new(4, 6), Vector2.new(0, 6) },
+            { { 1, 2, 3 }, { 1, 3, 4 } })
+        print("box", assets:CreateMeshPartAsync(Content.fromObject(box),
+            { CollisionFidelity = Enum.CollisionFidelity.Box }).CollisionFidelity.Name)
+        for _, mesh in { wedge, corner } do
+            for _, fidelity in (if mesh == wedge then { "Default", "Hull", "Box" } else { "Hull", "Box" }) do
+                local part = assets:CreateMeshPartAsync(Content.fromObject(mesh), {
+                    CollisionFidelity = Enum.CollisionFidelity[fidelity] })
+                part.Anchored = true
+                part.CustomPhysicalProperties = PhysicalProperties.new(1, 0.3, 0.5)
+                part.Parent = workspace
+                local params = RaycastParams.new()
+                params.FilterType = Enum.RaycastFilterType.Include
+                params.FilterDescendantsInstances = { part }
+                local hit = workspace:Raycast(Vector3.new(2, 40, 1), Vector3.new(0, -80, 0), params)
+                print(fidelity, part.CollisionFidelity.Name, string.format("%.4f %.3f", part:GetMass(), hit.Position.Y),
+                    part:Clone().CollisionFidelity.Name)
+                part:Destroy()
+            end
+        end
+        "#,
+        2,
+        &[
+            "box Box",
+            "Default Default 24.0000 3.000 Default",
+            "Hull Hull 24.0000 3.000 Hull",
+            "Box Hull 24.0000 6.000 Hull",
+            "Hull Hull 22.0000 5.000 Hull",
+            "Box Hull 22.0000 6.000 Hull",
+        ],
     );
 }

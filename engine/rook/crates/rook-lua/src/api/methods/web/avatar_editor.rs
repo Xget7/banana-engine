@@ -72,9 +72,6 @@ fn get_accessory_type(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> 
     Outcome::ret(lua, enum_item(lua, "AccessoryType", value)?)
 }
 
-/// One body scale's local limit. The ranges are AvatarBodyRules'
-/// documented CustomBuild defaults; DepthScale has no documented range
-/// there, so it uses WidthScale's (Inference).
 #[derive(Clone, Copy)]
 struct ScaleRule {
     property: &'static str,
@@ -98,7 +95,7 @@ const SCALE_RULES: [ScaleRule; 6] = [
     },
     ScaleRule {
         property: "DepthScale",
-        min: 0.7,
+        min: 1.0,
         max: 1.0,
         default: 1.0,
     },
@@ -138,9 +135,6 @@ impl ScaleRule {
     }
 }
 
-/// HumanoidDescription's rigid accessory properties, with how many of each
-/// a local avatar may wear. These are Rook's local limits, not measured
-/// platform values; the hat slot is the only one that takes more than one.
 const ACCESSORY_LIMITS: [(&str, usize); 8] = [
     ("HatAccessory", 3),
     ("HairAccessory", 1),
@@ -168,10 +162,13 @@ const BODY_COLORS: [&str; 6] = [
 /// just-noticeable difference. Roblox's own value is platform data.
 const MINIMUM_DELTA_E: f32 = 3.0;
 
-/// The classic shirt and pants a local session applies as default
-/// clothing. No default clothing assets are available offline, so none is
-/// applied and CheckApplyDefaultClothing answers nil.
-const DEFAULT_CLOTHING: Option<(i64, i64)> = None;
+fn default_clothing(is_client: bool) -> (i64, i64) {
+    if is_client {
+        (855_766_176, 855_781_078)
+    } else {
+        (855_776_103, 855_783_877)
+    }
+}
 
 fn description_arg(lua: &Lua, a: &Args) -> ApiResult<InstanceId> {
     let value = a.get(0);
@@ -196,24 +193,27 @@ fn description_arg(lua: &Lua, a: &Args) -> ApiResult<InstanceId> {
 fn conform(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let description = description_arg(lua, a)?;
     let copy = mutate(lua, |w| {
+        let clothing = default_clothing(w.is_client);
         let dom = &mut w.dom;
         let copy = dom.copy_instance(description);
-        conform_description(dom, copy)?;
+        conform_description(dom, copy, clothing)?;
         Ok(copy)
     })?;
     ret_instance(lua, Some(copy))
 }
 
-fn conform_description(dom: &mut Dom, d: InstanceId) -> Result<(), DomError> {
+fn conform_description(
+    dom: &mut Dom,
+    d: InstanceId,
+    (shirt, pants): (i64, i64),
+) -> Result<(), DomError> {
     for rule in &SCALE_RULES {
         let value = dom.float_property(d, rule.property).unwrap_or(rule.default);
         dom.set_property_by_name(d, rule.property, Value::Float32(rule.conform(value)))?;
     }
     trim_rigid(dom, d)?;
     trim_layered(dom, d)?;
-    if let Some((shirt, pants)) = DEFAULT_CLOTHING
-        && default_clothing_needed(dom, d)
-    {
+    if default_clothing_needed(dom, d) {
         set_classic(dom, d, shirt, pants)?;
     }
     Ok(())
@@ -238,7 +238,7 @@ fn trim_rigid(dom: &mut Dom, d: InstanceId) -> Result<(), DomError> {
         };
         let ids = parse_ids(&text);
         if ids.len() > limit {
-            let kept = ids[..limit]
+            let kept = ids[ids.len() - limit..]
                 .iter()
                 .map(i64::to_string)
                 .collect::<Vec<_>>()
@@ -366,15 +366,17 @@ fn lab(c: Color3) -> [f32; 3] {
     [116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz)]
 }
 
-/// `AvatarEditorService:CheckApplyDefaultClothing(Async)(humanoidDescription)`:
-/// a new description with default shirt and pants when they're needed, else
-/// nil. With no default clothing assets available offline it answers nil.
 fn check_default_clothing(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let description = description_arg(lua, a)?;
-    let needed = with_world(lua, |w| default_clothing_needed(&w.dom, description));
-    let Some((shirt, pants)) = DEFAULT_CLOTHING.filter(|_| needed) else {
+    let (needed, (shirt, pants)) = with_world(lua, |w| {
+        (
+            default_clothing_needed(&w.dom, description),
+            default_clothing(w.is_client),
+        )
+    });
+    if !needed {
         return Outcome::ret(lua, mlua::Value::Nil);
-    };
+    }
     let copy = mutate(lua, |w| {
         let copy = w.dom.copy_instance(description);
         set_classic(&mut w.dom, copy, shirt, pants)?;

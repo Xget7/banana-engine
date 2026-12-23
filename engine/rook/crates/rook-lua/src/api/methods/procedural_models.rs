@@ -9,7 +9,7 @@
 
 use mlua::prelude::LuaThreadStatus as ThreadStatus;
 use mlua::{Function, Lua, MultiValue, Thread, Value as LuaValue};
-use rook_dom::{Change, Dom, InstanceId};
+use rook_dom::{Change, Dom, DomError, InstanceId};
 use rook_types::Value;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -257,7 +257,11 @@ fn emptied_folder(lua: &Lua, model: InstanceId) -> ApiResult<InstanceId> {
             .find(|&child| w.dom.is_a(child, "GeneratedFolder"))
     });
     let Some(folder) = existing else {
-        let folder = with_world(lua, |w| w.dom.create_by_name("GeneratedFolder"))?;
+        let folder = with_world(lua, |w| {
+            let folder = w.dom.create_by_name("GeneratedFolder")?;
+            w.dom.set_name(folder, "Generated".into())?;
+            Ok::<_, DomError>(folder)
+        })?;
         removal::set_parent(lua, folder, Some(model))?;
         return Ok(folder);
     };
@@ -736,13 +740,7 @@ fn wait_for_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outco
         });
         return Ok(Outcome::Yield);
     }
-    let succeeded = with_world(lua, |w| {
-        w.dom
-            .string_property(this, "GenerationError")
-            .unwrap_or_default()
-            .is_empty()
-    });
-    Outcome::ret(lua, succeeded)
+    Outcome::ret(lua, true)
 }
 
 fn set_primary_part(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {

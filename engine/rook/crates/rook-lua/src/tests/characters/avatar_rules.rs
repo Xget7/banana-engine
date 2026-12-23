@@ -464,3 +464,31 @@ fn the_single_collider_stands_hip_height_under_the_root_whatever_the_parts_reach
         &["0.5", "-1.5"],
     );
 }
+
+#[test]
+fn a_client_character_keeps_its_accessory_handle_collidable_until_rules_apply() {
+    let source = format!(
+        "{RIG}{}",
+        r#"
+        local m = Instance.new("Model")
+        local h = Instance.new("Humanoid")
+        h.RigType = Enum.HumanoidRigType.R15
+        h.RequiresNeck = false
+        h.Parent = m
+        part(m, "HumanoidRootPart", Vector3.one, Vector3.new(0, 800, 0)).Anchored = true
+        local hand = part(m, "LeftHand", Vector3.one, Vector3.new(0, 802, 0))
+        local hat = Instance.new("Accessory")
+        local handle = part(hat, "Handle", Vector3.one, Vector3.new(0, 804, 0))
+        hat.Parent = m
+        m.Parent = workspace
+        print(handle.CanCollide, hand.CanCollide)
+        "#
+    );
+    for (is_client, line) in [(true, "true false"), (false, "false false")] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = is_client;
+        rt.run_source("Workspace.Script", &source, None).unwrap();
+        let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+        assert_eq!(out, [line]);
+    }
+}

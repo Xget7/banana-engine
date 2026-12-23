@@ -130,10 +130,13 @@ fn web_service(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn prepare_avatar(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let model = a.instance(0)?;
     let member = "AvatarCreationService:PrepareAvatarForPreviewAsync";
-    let (is_model, has_humanoid) = with_world(lua, |w| {
+    let (is_model, has_humanoid, has_root) = with_world(lua, |w| {
         (
             w.dom.is_a(model, "Model"),
             w.dom.find_first_child_of_class(model, "Humanoid").is_some(),
+            w.dom
+                .find_first_child(model, "HumanoidRootPart", false)
+                .is_some_and(|root| w.dom.is_a(root, "BasePart")),
         )
     });
     if !is_model {
@@ -145,6 +148,9 @@ fn prepare_avatar(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         return Err(ScriptError(format!(
             "{member} - Humanoid not found in model."
         )));
+    }
+    if !has_root {
+        return Err(ScriptError("Humanoid has no HumanoidRootPart.".into()));
     }
     Err(ScriptError(format!(
         "{member} is not implemented in Rook yet"

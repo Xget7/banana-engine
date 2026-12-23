@@ -31,6 +31,8 @@ const AVATARS: &str = r#"
     local player = game:GetService("Players").Alice
     local model, description = Instance.new("Model"), Instance.new("HumanoidDescription")
     Instance.new("Humanoid", model)
+    local root = Instance.new("Part", model)
+    root.Name = "HumanoidRootPart"
     local function show(name, ...)
         local ok, message = pcall(service[name], service, ...)
         print(ok, (string.gsub(message, "^AvatarCreationService:", "")))

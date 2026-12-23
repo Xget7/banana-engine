@@ -90,9 +90,9 @@ fn conform_clamps_scales_and_trims_accessories_on_a_copy() {
         0,
         &[
             "true nil HumanoidDescription",
-            "1.05 0.70 0.73 0.95 1.00 0.00",
-            "5 5,4,3,2,1 10,11,10",
-            "5,4,3 10",
+            "1.05 0.70 1.00 0.95 1.00 0.00",
+            "5 5,4,3,2,1 10,11",
+            "3,2,1 11",
             "1.05",
         ],
     );
@@ -151,14 +151,60 @@ fn default_clothing_is_nil_without_a_clothed_or_similar_description() {
         for _, name in { "HeadColor", "TorsoColor", "LeftArmColor", "RightArmColor", "LeftLegColor", "RightLegColor" } do
             d[name] = Color3.new(0.5, 0.5, 0.5)
         end
-        print(service:CheckApplyDefaultClothing(d))
+        print(typeof(service:CheckApplyDefaultClothing(d)))
         print(pcall(function() return service:CheckApplyDefaultClothingAsync(workspace) end))
         "#,
         0,
         &[
             "nil",
-            "nil",
+            "Instance",
             "false Unable to cast Instance to HumanoidDescription",
         ],
+    );
+}
+
+const CLOTHED: &str = r#"
+local service = game:GetService("AvatarEditorService")
+local d = Instance.new("HumanoidDescription")
+for _, call in { service.ConformToAvatarRulesAsync, service.CheckApplyDefaultClothingAsync } do
+    local c = call(service, d)
+    print(c ~= d, c.Shirt, c.Pants, d.Shirt, d.Pants)
+end
+"#;
+
+#[test]
+fn default_clothing_depends_on_the_side() {
+    expect(
+        CLOTHED,
+        0,
+        &[
+            "true 855776103 855783877 0 0",
+            "true 855776103 855783877 0 0",
+        ],
+    );
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source("Workspace.Script", CLOTHED, None).unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "true 855766176 855781078 0 0",
+            "true 855766176 855781078 0 0",
+        ]
+    );
+}
+
+#[test]
+fn accessory_lists_keep_each_id_once() {
+    expect(
+        r#"
+        local d = Instance.new("HumanoidDescription")
+        d.HairAccessory = "10,11,10"
+        d.HatAccessory = "1, 2,1"
+        d.NeckAccessory = "7"
+        print(d.HairAccessory, d.HatAccessory, d.NeckAccessory)
+        "#,
+        0,
+        &["10,11 1, 2 7"],
     );
 }

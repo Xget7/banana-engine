@@ -16,6 +16,7 @@ The code is `api/methods/offline.rs`.
 `GenerateAvatar2DPreviewAsync`, `GenerateAvatarAsync`, `PromptCreateMakeupAsync`, `PromptSelectAvatarGenerationImageAsync` and `RequestAvatarGenerationSessionAsync` belong to the server, `LoadAvatar2DPreviewAsync` to a client.
 The remaining ones raise the refusal on both sides: `AutoSetupAvatarAsync`, `GetBatchTokenDetailsAsync`, `GetValidationRules`, `LoadGeneratedAvatarAsync`, `PromptCreateAvatarAssetAsync`, `PromptCreateAvatarAsync` and the three `ValidateUGC` methods.
 `PrepareAvatarForPreviewAsync` needs no server by its description, but the page does not say what it changes, so it stays not implemented.
+A model whose Humanoid has no `HumanoidRootPart` part is refused with `Humanoid has no HumanoidRootPart.` (measured, `studio-queue-9/reviews`, `avatar_prepare_local`).
 
 Probe: `studio-queue-3/creation/avatar_creation`.
 It names every method and calls only `PrepareAvatarForPreviewAsync`, on a local model.

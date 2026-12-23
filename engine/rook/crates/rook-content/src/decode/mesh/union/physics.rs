@@ -251,6 +251,25 @@ fn plain_hulls(r: &mut Reader) -> Result<Vec<Hull>, MeshError> {
 /// one).
 pub fn encode(hulls: &[Hull]) -> Vec<u8> {
     let mut b = b"CSGPHS\x05\0\0\0".to_vec();
+    write_hulls(&mut b, hulls);
+    b
+}
+
+pub fn encode_with_mass(hulls: &[Hull], mass: &SavedMass) -> Vec<u8> {
+    let mut b = b"CSGPHS\x06\0\0\0".to_vec();
+    let center = mass.center.to_array();
+    for f in [mass.volume].iter().chain(&center).chain(&mass.inertia) {
+        b.extend_from_slice(&f.to_le_bytes());
+    }
+    write_hulls(&mut b, hulls);
+    b
+}
+
+pub fn solid_mass(surface: &Hull) -> SavedMass {
+    hulls_mass(std::slice::from_ref(surface))
+}
+
+fn write_hulls(b: &mut Vec<u8>, hulls: &[Hull]) {
     for h in hulls {
         // The header `Reader::hull` skips, as Roblox writes it.
         b.extend_from_slice(&16u32.to_le_bytes());
@@ -268,7 +287,6 @@ pub fn encode(hulls: &[Hull]) -> Vec<u8> {
             b.extend_from_slice(&i.to_le_bytes());
         }
     }
-    b
 }
 
 /// One hull of versions 3 to 7: a fixed 40-byte header, the count of

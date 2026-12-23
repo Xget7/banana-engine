@@ -287,6 +287,23 @@ const METHODS: &[Group] = &[
         &["HideSelfView", "ShowSelfView"],
     ),
     (
+        "TeleportService",
+        Either,
+        Unavailable,
+        &[
+            "GetPlayerPlaceInstanceAsync",
+            "PromptExperienceDetailsAsync",
+            "ReserveServer",
+            "ReserveServerAsync",
+            "Teleport",
+            "TeleportAsync",
+            "TeleportPartyAsync",
+            "TeleportToPlaceInstance",
+            "TeleportToPrivateServer",
+            "TeleportToSpawnByName",
+        ],
+    ),
+    (
         "UserService",
         Server,
         Unavailable,

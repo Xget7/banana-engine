@@ -108,8 +108,8 @@ writable, with no effect.
 `Teleport`, `TeleportAsync`, `TeleportToPlaceInstance`,
 `TeleportToPrivateServer`, `TeleportToSpawnByName`, `TeleportPartyAsync`,
 `ReserveServer`, `ReserveServerAsync`, `GetPlayerPlaceInstanceAsync` and
-`PromptExperienceDetailsAsync` still raise
-`TeleportService:<name> is not implemented in Rook yet`.
+`PromptExperienceDetailsAsync` check their arguments with the texts Studio prints (measured, `studio-queue-9/reviews`, `service_refusals`), then raise
+`TeleportService:<name> requires Roblox web services and is not available offline`.
 A local call can't
 start a transfer, and Rook does not return a success value, a reserved server
 or a job id it cannot produce.
@@ -121,7 +121,7 @@ to the five TeleportOptions tests: a settings round trip with the nil
 default, overwrite and clear; copy isolation for input, getter and nested
 buffer; refused values that keep the earlier setting; two independent
 runtimes; the GUI lifecycle with `GetArrivingTeleportGui` staying nil; and
-the unimplemented remote methods.
+the remote methods that stay unavailable.
 
 The shared checkout's test build was broken by other sessions' in-flight
 edits (`content/preload.rs`, `content/provider.rs` and `tests/effects.rs`), so

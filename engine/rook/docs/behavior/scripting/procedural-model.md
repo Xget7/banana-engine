@@ -85,17 +85,19 @@ ProceduralModel in the DataModel:
 - `ProceduralModel:WaitForGenerationAsync()` returns a boolean and raises
   `ProceduralModel outside the DataModel will not generate, can't wait for generation.` when the model is not a DataModel descendant (measured).
   While a generation is pending or running it yields until that generation ends, even for a generator that never yields (measured).
-  It returns `false` on failure and when the model left the DataModel during generation, and otherwise returns whether `GenerationError` is empty.
+  It returns `false` on failure and when the model left the DataModel during generation.
+  With nothing pending it returns `true`, even after a failed generation (measured, `studio-queue-10/content`, `procedural_placeholder`).
 
 ## Limits and inference
 
 `Pause` is a no-op, and generation does not implement Studio's per-frame timeout or undo grouping.
 Rook does not place results with `PivotTo` and `ScaleTo`, does not stop threads a generator leaves behind, and passes every model attribute to `OnGenerate`, where the Creator Hub guide passes only the ones the module defines.
 Generated output is
-always under a `GeneratedFolder` child named after its class, and cleaning
+always under a `GeneratedFolder` child named `Generated`, and cleaning
 stale generator-default attributes removed from the module is not
 implemented.
-Studio puts instances named `OOF!` and thirteen `Part`s in place of failed output; their classes, sizes and positions are unmeasured, so Rook leaves the folder empty, and probe `procedural_placeholder` would settle them.
+Studio puts a translucent block, twelve edge bars and a `MeshPart` named `OOF!` in place of failed output (measured for the sizes 8, 4, 2 and 20, 20, 20).
+How the bar thickness and the letters scale with other sizes is unmeasured, so Rook leaves the folder empty.
 `OnGenerate`
 property/attribute edge cases, sandbox capability enforcement and Studio
 pixel/edit-time behavior were not measured; WASM builds were not tested for

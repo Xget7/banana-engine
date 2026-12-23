@@ -22,6 +22,16 @@ pub(crate) const ACCESSORY_SLOTS: [(&str, u64, &str); 8] = [
     ("WaistAccessory", 47, "Waist"),
 ];
 
+pub(crate) fn without_repeats(list: &str) -> String {
+    let mut kept: Vec<&str> = Vec::new();
+    for entry in list.split(',') {
+        if !kept.iter().any(|k| k.trim() == entry.trim()) {
+            kept.push(entry);
+        }
+    }
+    kept.join(",")
+}
+
 /// HumanoidDescription's single-asset properties, with the avatar API's
 /// asset type ids that go in each: 79 is a dynamic head, which a
 /// description holds as its Head (Inference: the API lists no type 17

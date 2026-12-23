@@ -27,7 +27,7 @@ mod statuses;
 mod stream;
 mod teams;
 mod wearing;
-mod worn;
+pub(crate) mod worn;
 mod wrap;
 
 use mlua::{Lua, Value as LuaValue};

@@ -8,7 +8,7 @@ use rook_reflection::PropertyId;
 use rook_types::{CFrame, Color3, Region3int16, Value, Vector3, Vector3int16};
 
 use crate::api::methods::animation::node_definition::set_node_type;
-use crate::api::methods::characters::{ik, spawning};
+use crate::api::methods::characters::{ik, spawning, worn};
 use crate::types::color::closest_brick_color;
 
 mod animation;
@@ -434,6 +434,13 @@ pub(crate) fn set(
             name,
             Value::Float32((number as f32).clamp(0.0, 100.0)),
         ));
+    }
+    if w.dom.is_a(id, "HumanoidDescription")
+        && let Value::String(list) = value
+        && worn::ACCESSORY_SLOTS.iter().any(|&(slot, ..)| slot == name)
+    {
+        let kept = Value::String(worn::without_repeats(list));
+        return Some(set_named(w, id, name, kept));
     }
     if w.dom.is_a(id, "Sound") {
         return set_sound(w, id, name, value);

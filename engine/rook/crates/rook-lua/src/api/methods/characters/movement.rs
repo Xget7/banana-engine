@@ -537,6 +537,9 @@ fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), D
             dom.set_property_by_name(part, "CanCollide", Value::Bool(collides))?;
         }
     }
+    if w.is_client {
+        return Ok(());
+    }
     for handle in super::body::accessory_handles(dom, model) {
         if dom.bool_property(handle, "CanCollide") != Some(false) {
             dom.set_property_by_name(handle, "CanCollide", Value::Bool(false))?;

@@ -45,6 +45,9 @@ A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws 
   hidden from scripts; this is an implementation detail, not a Studio
   format.
 - `CreateMeshPartAsync(meshContent, options?)` returns a parentless
+- A part made from an `EditableMesh` with `CollisionFidelity.Box` reads `Hull`, clones included, and still collides as its box (measured, `studio-queue-10/content`, `box_fidelity_timing`, and `mesh_part_from_mesh`).
+  A mesh that is itself a box keeps reading `Box` (measured, `studio-queue/rigs-meshes`, `mesh_apply_content`).
+  A closed mesh's part weighs as the mesh's own volume whatever the fidelity.
   `MeshPart` with `MeshContent` set to the content and the
   `CollisionFidelity`, `RenderFidelity` and `FluidFidelity` options
   (defaults `Default`, `Automatic`, `Automatic`).
