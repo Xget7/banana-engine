@@ -17,7 +17,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { rgba } from '../../tab.mjs';
 import { readable } from '../addon.mjs';
-import { photograph } from '../photograph.mjs';
+import { allowed, photograph } from '../photograph.mjs';
 import { hud, lantern, late, model, parts, script } from './work.mjs';
 
 const folder = mkdtempSync(join(realpathSync(tmpdir()), 'photo-test-'));
@@ -65,6 +65,17 @@ const keep = (name, photos) => {
   });
 };
 after(() => rmSync(folder, { recursive: true, force: true }));
+
+test('the photographer gets the key for library models and no other secret', () => {
+  const secrets = {
+    ANTHROPIC_API_KEY: 'a',
+    BANANA_SESSION_KEY: 'b',
+    ROBLOX_OAUTH_CLIENT_SECRET: 'c',
+    BANANA_DATABASE_URL: 'd',
+  };
+  const given = { PATH: '/bin', ROBLOX_OPEN_CLOUD_API_KEY: 'key' };
+  assert.deepEqual(allowed({ ...given, ...secrets }), given);
+});
 
 test('four photos show the work, its HUD and what a script adds later', async () => {
   const work = file('gate.rbxmx', model(...parts(), late(), hud, lantern));

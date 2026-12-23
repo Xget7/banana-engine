@@ -8,7 +8,10 @@ import { parseArgs } from 'node:util';
 
 const usual = [{ t: 1 }, { t: 2 }, { t: 3 }, { t: 4 }];
 const kept =
-  /^(?:PATH|HOME|TMPDIR|LANG|ROBLOX_PACKAGES|SIM|DRAW|RELAY_CACHE|RELAY_REPLAY|CHROME|CHROME_SANDBOX|LD_LIBRARY_PATH|(?:VK|XDG)_\w+)$/;
+  /^(?:PATH|HOME|TMPDIR|LANG|ROBLOX_PACKAGES|SIM|DRAW|RELAY_CACHE|RELAY_REPLAY|ROBLOX_OPEN_CLOUD_API_KEY|CHROME|CHROME_SANDBOX|LD_LIBRARY_PATH|(?:VK|XDG)_\w+)$/;
+
+export const allowed = (env) =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => kept.test(name)));
 
 const vector = (value) =>
   Array.isArray(value) && value.length === 3 && value.every((n) => Number.isFinite(n));
@@ -92,7 +95,7 @@ export async function photograph({ place, model, shots = usual, signal, deadline
       detached: true,
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
       serialization: 'advanced',
-      env: Object.fromEntries(Object.entries(process.env).filter(([name]) => kept.test(name))),
+      env: allowed(process.env),
     });
     return await taken(booth, order, stop);
   } finally {
