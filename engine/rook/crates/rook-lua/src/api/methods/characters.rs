@@ -44,6 +44,7 @@ use crate::runtime::world::World;
 use crate::types::enums::enum_item;
 
 pub use animate::{AnimateSource, BuildAnimate};
+pub(crate) use appearance::paint_body_colors;
 pub(crate) use appearance::request as request_avatar;
 pub use appearance::{Avatar, Scales};
 pub use dressing::Dressed;
@@ -132,6 +133,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Player", "LoadCharacterWithAvatarRulesAsync") => {
             player_rules::load_character_with_avatar_rules
         }
+        ("Player", "IsVerified") => players_api::is_verified,
         ("Player", "ClearCharacterAppearance") => appearance::clear_character_appearance,
         ("Player", "ClearCachedAvatarAppearance") => appearance::clear_cached_avatar_appearance,
         ("Humanoid", "TakeDamage") => take_damage,
@@ -508,6 +510,14 @@ fn spawn_character_with(
             copy_children(dom, scripts, character)?;
         }
         animate::install(w, character)?;
+        if let Some(humanoid) = w.dom.find_first_child_of_class(character, "Humanoid")
+            && w.dom
+                .find_first_child_of_class(humanoid, "Animator")
+                .is_none()
+        {
+            let animator = w.dom.create_by_name("Animator")?;
+            w.dom.set_parent(animator, Some(humanoid))?;
+        }
         spawning::protect(w, character, spawn)?;
         let dom = &mut w.dom;
         refill_backpack(dom, player)?;

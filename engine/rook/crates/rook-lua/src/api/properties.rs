@@ -477,6 +477,17 @@ pub(crate) fn set(
     {
         return Some(done);
     }
+    if w.dom.class_name(id) == "BodyColors" && (name.ends_with("Color") || name.ends_with("Color3"))
+    {
+        let (target, value) = match (view(w, id, name, BRICK_COLOR_OF), value) {
+            (Some(target), Value::BrickColor(b)) => (target, Value::Color3(Color3::from(*b))),
+            _ => (name, value.clone()),
+        };
+        return Some(
+            set_named(w, id, target, value)
+                .and_then(|()| super::methods::characters::paint_body_colors(&mut w.dom, id)),
+        );
+    }
     if let Some(target) = view(w, id, name, SAME_AS) {
         return Some(set_named(w, id, target, value.clone()));
     }

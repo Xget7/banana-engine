@@ -345,3 +345,14 @@ pub(super) fn ban_history(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
     }
     Err(ScriptError("HttpError: ConnectFail".into()))
 }
+
+pub(super) fn is_verified(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !a.get(0).is_nil() {
+        a.enum_value(lua, 0, "VerifiedLevel")?;
+    }
+    Err(ScriptError(if with_world(lua, |w| w.is_client) {
+        "isVerified() can only be called by the backend server".into()
+    } else {
+        "Player:IsVerified is not implemented in Rook yet".into()
+    }))
+}

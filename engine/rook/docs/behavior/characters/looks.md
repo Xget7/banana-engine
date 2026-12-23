@@ -159,6 +159,9 @@ and the WrapLayer fitting-map pipeline remain unimplemented.
 Implemented 2026-12-20 for BE-106 against Creator Hub snapshot 2026-12-18T21:25:37Z (`Player.md`, SHA-256 `96dbb5e6a2ec1974ed3402497f37743dcea2f931d24c7dbd5a72eedace40296e`, lines 1839-1898) and the pinned 0.744.0.7441077 reflection database, where both methods are accessible to game scripts with Security None.
 
 - `Player:ClearCharacterAppearance()` destroys direct `Accessory`, `Shirt`, `Pants`, `CharacterMesh`, `BodyColors` and `ShirtGraphic` children of the player's character, and drops matching `looks.put_on` and applied-description associations.
+- A `BodyColors` in a model with a `Humanoid` under `Workspace` paints that model's body parts when the model enters `Workspace` and when one of its colors is written (the painted torso is measured, `studio-queue-2/player`, `clear_appearance`; the moment it paints is inferred).
+- A character from `LoadCharacter` has an `Animator` under its `Humanoid` (measured, `load_empty_description`).
+- `Player:IsVerified` refuses a value that is no `VerifiedLevel` on both sides and any call on a client; an accepted server call is not implemented (measured refusals, `is_verified`).
   It also removes a legacy torso `Decal` named `Shirt Graphic` or `ShirtGraphic` (Inference: the page says the T-Shirt Decal on the torso, while its example removes a `ShirtGraphic` instance).
   Body part colors, the `Head`'s face `Decal` and other children stay; the default empty `roblox` torso Decal stays.
 - A player with no character, a destroyed character or repeated calls does nothing.

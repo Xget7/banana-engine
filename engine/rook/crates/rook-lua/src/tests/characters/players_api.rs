@@ -553,3 +553,106 @@ fn player_request_stream_around_yields_until_timeout_and_clears_pending() {
     assert_eq!(finish(&rt, 4), ["after true true true"]);
     assert!(rt.world().pending_stream_requests(player).is_empty());
 }
+
+#[test]
+fn is_verified_refuses_a_bad_level_and_any_client_call() {
+    for client in [false, true] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let players = rt.world().dom.find_service("Players").unwrap();
+        let player = rt.world_mut().dom.create_by_name("Player").unwrap();
+        rt.world_mut().dom.set_name(player, "A".into()).unwrap();
+        rt.world_mut()
+            .dom
+            .set_parent(player, Some(players))
+            .unwrap();
+        rt.world_mut().is_client = client;
+        rt.run_source(
+            "Workspace.Script",
+            r#"
+            local a = game:GetService("Players"):FindFirstChild("A")
+            for _, level in { Enum.Font.Arial, "Nope", 999, {} } do
+                print(select(2, pcall(function() return a:IsVerified(level) end)))
+            end
+            if game:GetService("RunService"):IsClient() then
+                print(select(2, pcall(function() return a:IsVerified() end)))
+                print(select(2, pcall(function() return a:IsVerified(Enum.VerifiedLevel.Low) end)))
+            end
+            "#,
+            None,
+        )
+        .unwrap();
+        let mut expected = vec![
+            "Unable to cast Font to VerifiedLevel",
+            "Unable to cast string to VerifiedLevel",
+            "Unable to cast double to VerifiedLevel",
+            "Unable to cast Array to VerifiedLevel",
+        ];
+        if client {
+            expected.extend(["isVerified() can only be called by the backend server"; 2]);
+        }
+        let out = finish(&rt, 0);
+        let out: Vec<&str> = out
+            .iter()
+            .map(|line| line.rsplit(": ").next().unwrap())
+            .collect();
+        assert_eq!(out, expected);
+    }
+}
+
+#[test]
+fn a_loaded_character_has_an_animator() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let players = rt.world().dom.find_service("Players").unwrap();
+    let player = rt.world_mut().dom.create_by_name("Player").unwrap();
+    rt.world_mut().dom.set_name(player, "A".into()).unwrap();
+    rt.world_mut()
+        .dom
+        .set_parent(player, Some(players))
+        .unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local a = game:GetService("Players"):FindFirstChild("A")
+        a:LoadCharacter()
+        local humanoid = a.Character:FindFirstChildOfClass("Humanoid")
+        print(humanoid:FindFirstChildOfClass("Animator") ~= nil)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 1), ["true"]);
+}
+
+#[test]
+fn body_colors_paint_the_rig_they_are_in() {
+    expect(
+        r#"
+        local model = Instance.new("Model")
+        local torso = Instance.new("Part")
+        torso.Name = "Torso"
+        torso.Color = Color3.new(1, 0, 0)
+        torso.Parent = model
+        Instance.new("Humanoid").Parent = model
+        local colors = Instance.new("BodyColors")
+        colors.Parent = model
+        local function show()
+            local c = torso.Color
+            print(string.format("%.6f %.6f %.6f", c.R, c.G, c.B))
+        end
+        show()
+        model.Parent = workspace
+        show()
+        colors.TorsoColor3 = Color3.new(0, 0, 1)
+        show()
+        colors.TorsoColor = BrickColor.new("Bright red")
+        print(torso.Color == BrickColor.new("Bright red").Color)
+        "#,
+        0,
+        &[
+            "1.000000 0.000000 0.000000",
+            "0.156863 0.498039 0.278431",
+            "0.000000 0.000000 1.000000",
+            "true",
+        ],
+    );
+}

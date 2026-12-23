@@ -534,6 +534,31 @@ fn paint(dom: &mut Dom, model: InstanceId, colors: &[Color3; 6]) -> Result<(), D
     Ok(())
 }
 
+pub(crate) fn paint_body_colors(dom: &mut Dom, colors: InstanceId) -> Result<(), DomError> {
+    let Some(model) = dom.parent(colors).filter(|&m| {
+        dom.find_first_child_of_class(m, "Humanoid").is_some()
+            && dom
+                .find_service("Workspace")
+                .is_some_and(|ws| dom.ancestors(m).any(|up| up == ws))
+    }) else {
+        return Ok(());
+    };
+    for (i, name) in DESCRIPTION_COLORS.iter().enumerate() {
+        let Some(color) = dom.color3_property(colors, &format!("{name}3")) else {
+            continue;
+        };
+        for part in PAINTED[i] {
+            if let Some(part) = dom
+                .find_first_child(model, part, false)
+                .filter(|&part| dom.is_a(part, "BasePart"))
+            {
+                dom.set_property_by_name(part, "Color", Value::Color3(color))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn write_description(dom: &mut Dom, d: InstanceId, avatar: &Avatar) -> Result<(), DomError> {
     avatar.worn.write(dom, d)?;
     for (name, c) in DESCRIPTION_COLORS.iter().zip(&avatar.colors) {
