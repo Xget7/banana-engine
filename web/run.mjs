@@ -330,12 +330,13 @@ function close(code) {
 process.on('SIGINT', () => close(130));
 process.on('SIGTERM', () => close(143));
 if (!manual) {
+  const browser = chromePath();
   profile = mkdtempSync('./chrome-');
   // SCALE: the display's pixels to each CSS pixel, as on a dense display; the browser's own otherwise. Emulating one
   // through the debugging port changes devicePixelRatio but not the pixels the page is drawn into.
   const scale = process.env.SCALE ? ['--force-device-scale-factor=' + process.env.SCALE] : [];
   chrome = spawn(
-    chromePath,
+    browser,
     [
       '--headless',
       ...chromeFlags,

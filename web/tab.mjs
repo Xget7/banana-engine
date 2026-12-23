@@ -72,6 +72,7 @@ export async function openTab({
   flags = [],
   profiles = '.',
 } = {}) {
+  const browser = chromePath();
   const server = spawn(process.execPath, [...node, 'run.mjs', 'play', '--serve'], {
     env: { ...process.env, ...env, PORT: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -93,7 +94,7 @@ export async function openTab({
     ...keyless
   } = process.env;
   const chrome = spawn(
-    chromePath,
+    browser,
     [
       '--headless',
       ...chromeFlags,
