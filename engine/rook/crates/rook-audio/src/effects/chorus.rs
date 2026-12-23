@@ -1,8 +1,8 @@
 use super::Frame;
 use super::line::Line;
 
-const BASE_SECONDS: f32 = 0.0109;
-const SWING_SECONDS: f32 = 0.0037;
+const BASE_SECONDS: f32 = 0.0111;
+const SWING_SECONDS: f32 = 0.0042;
 const TAPS: [f32; 2] = [0.0, 0.5];
 const GAIN: f32 = 4.0 / 3.0;
 
@@ -44,8 +44,8 @@ impl Chorus {
         let base = BASE_SECONDS * self.rate;
         let swing = SWING_SECONDS * self.rate * self.depth;
         let step = self.speed / self.rate;
-        let (wet, dry) = (self.mix * std::f32::consts::FRAC_PI_2).sin_cos();
-        let (dry, wet) = (dry * GAIN, wet * GAIN / TAPS.len() as f32);
+        let dry = (1.0 - self.mix * self.mix).sqrt();
+        let wet = self.mix * (2.0 - self.mix) * GAIN / TAPS.len() as f32;
         for frame in frames {
             self.line.push(*frame);
             let delays = TAPS.map(|tap| {
@@ -74,14 +74,20 @@ mod tests {
     }
 
     #[test]
-    fn still_taps_add_to_four_thirds_of_the_sound() {
-        let wet = impulse(1.0);
-        assert!(wet[0][0].abs() < 1e-6, "{:?}", wet[0]);
-        assert!((wet[109][0] - 4.0 / 3.0).abs() < 1e-4, "{:?}", wet[109]);
-        let half = impulse(0.5);
-        let share = 4.0 / 3.0 * std::f32::consts::FRAC_1_SQRT_2;
-        assert!((half[0][0] - share).abs() < 1e-4, "{:?}", half[0]);
-        assert!((half[109][0] - share).abs() < 1e-4, "{:?}", half[109]);
-        assert_eq!(half[109][0], half[109][1]);
+    fn mix_fades_the_dry_sound_into_still_taps() {
+        let dry = impulse(0.0);
+        assert_eq!(dry[0], [1.0, 1.0]);
+        assert!(dry[1..].iter().all(|f| f == &[0.0, 0.0]));
+        for (mix, kept, taps) in [
+            (0.25, 0.968_246, 0.583_333),
+            (0.5, 0.866_025, 1.0),
+            (0.75, 0.661_438, 1.25),
+            (1.0, 0.0, 4.0 / 3.0),
+        ] {
+            let out = impulse(mix);
+            assert!((out[0][0] - kept).abs() < 1e-4, "{mix}: {:?}", out[0]);
+            assert!((out[111][0] - taps).abs() < 1e-3, "{mix}: {:?}", out[111]);
+            assert_eq!(out[111][0], out[111][1]);
+        }
     }
 }

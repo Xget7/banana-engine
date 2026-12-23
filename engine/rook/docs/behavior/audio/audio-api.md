@@ -345,8 +345,8 @@ The new effects, by
 
 | Setting | Studio | Rook |
 |---|---:|---:|
-| AudioChorus defaults | 188.1 | 186.7 |
-| AudioChorus Mix 1, Depth 1 | 181.4 | 182.8 |
+| AudioChorus defaults | 188.1 | 183.3 |
+| AudioChorus Mix 1, Depth 1 | 181.4 | 177.5 |
 | AudioEcho defaults | 261.9 | 337.3 |
 | AudioEcho wet only, 0.2 s | 175.8 | 180.1 |
 | AudioEcho wet only, 0.2 s, Feedback 0.7 | 237.4 | 289.2 |
@@ -357,13 +357,12 @@ The new effects, by
 | AudioCompressor -20 dB, 50:1, fastest | 35.4 | 36.4 |
 | AudioCompressor -10 dB, 2:1, fastest | 112.3 | 111.3 |
 
-- **AudioChorus** (mix law measured, tap layout Inferred).
-  Two copies half a cycle apart, each delayed by 10.9 ms plus a triangle wave of `Depth` times 3.7 ms at `Rate` Hz, the same on both sides.
-  The output is 4/3 of `cos(Mix π/2)` of the dry stream plus `sin(Mix π/2)` of the copies' mean.
-  Measured: with `Depth` and `Rate` 0 and `Mix` 1 the level is 1.33 times the dry one on both sounds (probe `effect_shapes`, 2026-12-23).
-  Inferred: the delay, the sweep and the number of copies are what gives all the captured levels most closely, and `Mix` 0 (4/3 of the dry stream) was not captured.
-  `effect_shapes` reads within 0.05 and the two explosion settings within 1%.
-  The `effect_levels` rumble reads 1.18 against Studio's 1.00.
+- **AudioChorus** (levels measured, law and tap layout Inferred).
+  Two copies half a cycle apart, each delayed by 11.1 ms plus a triangle wave of `Depth` times 4.2 ms at `Rate` Hz, the same on both sides.
+  The output is `sqrt(1 - Mix²)` of the dry stream plus `4/3 × Mix × (2 - Mix)` of the copies' mean.
+  Measured: `Mix` 0 is the dry stream, and with `Depth` and `Rate` 0 the level is 1.13, 1.26, 1.45 and 1.33 times the dry one at `Mix` 0.25, 0.5, 0.75 and 1 (probes `effect_shapes` and `compressor_shapes`, 2026-12-23).
+  Inferred: the two gains, the delay, the sweep and the number of copies are what gives the captured levels most closely.
+  The still settings read within 0.05 of Studio, the swept ones within 0.03, the two explosion settings within 3%, and the `effect_levels` rumble 1.13 against 1.00.
 - **AudioEcho** (Approximation).
   A plain feedback delay.
   Without
@@ -531,7 +530,7 @@ client.
   CompressorSoundEffect, EchoSoundEffect, FlangeSoundEffect and
   TremoloSoundEffect still pass sound through (see
   [sound effects](soundgroups-and-effects.md)).
-  AudioChorus on a low rumble (`effect_levels`, 1.18 against 1.00) and AudioCompressor's slow attack don't match.
+  AudioChorus on a low rumble (`effect_levels`, 1.13 against 1.00) and AudioCompressor's slow attack don't match.
 - AudioDeviceInput's graph pins and access list work, but it produces no
   audio stream from a physical device; AudioRecorder's Input pin, wiring
   work, but it captures no audio, refuses `RecordAsync` and returns
