@@ -33,7 +33,7 @@ Group the robots under the creator's own words for the request, in one line with
 Leave that line out when the editor does not know those words, and never show a builder's internal goal there.
 Give each robot its face, the name of its work and, below it, its state with a dot of the same color and its short name.
 A robot without a named piece of work shows its short name as the title.
-Say what a robot has made only from the host's numbers, such as "Writing 12 parts".
+Say what a robot has made only from the host's numbers, such as "Building 12 parts".
 Count the robots in the **Robots** tab.
 Give working, repairing, asking and ready for review their own color in the list and over the robot.
 Give a build that stopped early the row of the robot that failed, with its finished pieces, its reason and one **Try again** button.

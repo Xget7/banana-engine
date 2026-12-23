@@ -1246,7 +1246,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: var(--type-label);
+  font: var(--type-tag);
 }
 #planner .robot-card p {
   display: flex;
@@ -1305,6 +1305,7 @@
 }
 #planner .versions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   max-height: 132px;
   margin: 0;
   padding: 4px;
@@ -1333,7 +1334,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: var(--type-label);
+  font: var(--type-tag);
 }
 #planner .versions button {
   min-height: 0;

@@ -1,6 +1,7 @@
 # Verify Banana Engine
 
-Run `npm run check` before finishing a change.
+Run only the tests that cover what you changed.
+Run `npm run check` for a release or a change that crosses many areas.
 The source checks include the Rust dependency policy, geometry and graphics feature tests, documentation, bundle integrity tests and editor unit tests.
 
 | Command | Additional inputs and coverage |

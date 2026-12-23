@@ -160,9 +160,9 @@ test('a robot says only what the host reports', () => {
   const says = (progress, attempt = 1, step = 'work') => stepLabel({ step, attempt, progress });
   assert.equal(says(), 'Working');
   assert.equal(says({ step: 'thinking' }), 'Thinking');
-  assert.equal(says({ step: 'writing' }), 'Writing');
-  assert.equal(says({ step: 'writing', made: 1, unit: 'parts' }), 'Writing 1 part');
-  assert.equal(says({ step: 'writing', made: 40, unit: 'lines' }), 'Writing 40 lines');
+  assert.equal(says({ step: 'writing' }), 'Building');
+  assert.equal(says({ step: 'writing', made: 1, unit: 'parts' }), 'Building 1 part');
+  assert.equal(says({ step: 'writing', made: 40, unit: 'lines' }), 'Building 40 lines');
   assert.equal(says({ step: 'writing', made: 3, unit: 'parts' }, 2), 'Repairing 3 parts');
   assert.equal(says({ step: 'writing', made: 3, unit: 'parts' }, 1, 'asks'), 'Needs you');
 });

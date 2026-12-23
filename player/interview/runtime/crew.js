@@ -33,7 +33,7 @@ export function stepState({ step, attempt, progress }) {
 const actions = {
   choosing: 'Choosing',
   thinking: 'Thinking',
-  writing: 'Writing',
+  writing: 'Building',
   checking: 'Checking',
 };
 export function stepLabel(robot) {

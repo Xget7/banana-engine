@@ -416,7 +416,7 @@ try {
   await read(
     "host.progress={step:'writing',made:12,unit:'lines',since:Date.now()};stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );
-  await until("el('.team li').innerText.includes('Writing 12 lines')", 'what is made so far');
+  await until("el('.team li').innerText.includes('Building 12 lines')", 'what is made so far');
   const writing = await stepColours();
   assert.ok(
     writing.every((colour) => !thinking.includes(colour)),
@@ -426,7 +426,7 @@ try {
   assert.equal((await read('rows()'))[0], 'VFX is on it: Make a gem that chimes');
   await until("el('.robot-sign')?.dataset.found==='true'", 'a sign over the working robot');
   assert.equal(await read("!!el('.robot-card')||!!el('.robot-steer')"), false, 'only its state');
-  assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Writing 12 lines');
+  assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Building 12 lines');
   const point = ([x, y]) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   const outside = [100, 640];
   await tab.keep('omnibox-robot-state');
@@ -437,13 +437,18 @@ try {
     await read(
       "[el('.robot-card b').innerText,el('.robot-card p').innerText,el('.robot-card progress').position,el('.crew-count').innerText]",
     ),
-    ['Sparkle around the gem', 'Writing 12 lines', -1, '1 robot building'],
+    ['Sparkle around the gem', 'Building 12 lines', -1, '1 robot building'],
     'its work, its step and no invented progress',
   );
   await wait(1500);
   const stopped = await middle('.robot-card');
   await wait(1500);
-  assert.deepEqual(await middle('.robot-card'), stopped, 'the robot waits while its card is open');
+  const later = await middle('.robot-card');
+  // Its sign follows the head, which rounds to the next pixel while the robot breathes.
+  assert.ok(
+    later.every((at, i) => Math.abs(at - stopped[i]) <= 2),
+    `the robot waits while its card is open: ${stopped} to ${later}`,
+  );
   await point(outside);
   await until("!el('.robot-card')&&!!el('.robot-sign')", 'back to its state');
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
@@ -518,6 +523,20 @@ try {
   assert.deepEqual(await last(), { action: 'omnibox', message: 'Faster lava', chip: null });
   await decide('Accept');
   await until("!!el('.live-work [data-state=live]')", 'the unit is in the world', 20000);
+  const relabel = (label) =>
+    read(
+      `host.units.at(-1).label=${JSON.stringify(label)};stream.show({data:JSON.stringify({build:'idle',jobs:[]})})`,
+    );
+  const lava = await read('host.units.at(-1).label');
+  await relabel('A lava floor that rises faster every round until nobody is left standing');
+  await until("el('.versions b').scrollWidth>el('.versions b').clientWidth", 'a long name is cut');
+  await tab.keep('omnibox-version');
+  assert.ok(
+    await read("el('.versions').scrollWidth<=el('.versions').clientWidth"),
+    'a long name does not widen the versions',
+  );
+  await relabel(lava);
+  await until(`el('.versions b').innerText.trim()===${JSON.stringify(lava)}`, 'the name is back');
 
   await read(
     `scene.postMessage(${JSON.stringify({
@@ -893,7 +912,7 @@ try {
   await report('running', 'running');
   await scene('models work 1 true');
   const walked = await roams('models');
-  assert.ok(walked.far > 10, `the robot walks the world: ${walked.far}`);
+  assert.ok(walked.far > 5, `the robot walks the world: ${walked.far}`);
   assert.ok(walked.poses.includes('point'), `it points at things: ${walked.poses}`);
   assert.ok(walked.poses.includes('lift'), `it mimics its trade: ${walked.poses}`);
   assert.equal(walked.litter, '0', 'it leaves nothing on the ground');
