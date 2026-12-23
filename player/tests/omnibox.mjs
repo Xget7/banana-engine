@@ -97,6 +97,7 @@ const host = `
     'Paint this blue':request=>preview(request,['models']),
     'Make these older':request=>host.refuse?{kind:'failed',id:request.id,reason:'Accept or reject the waiting change first'}:preview(request,['models']),
     'Invent a game':request=>({kind:'brief',id:request.id,brief:{kind:'game',summary:'Collect gems before the lava rises.',capabilities:[],decisions:[]}}),
+    'Build it':request=>preview(request,['models']),
     undo:()=>{ host.revision++; host.undo=undefined; return {kind:'undone',revision:host.revision}; },
     stop:()=>{ host.active={}; window.finish?.(); return {kind:'stop'}; },
     'Break it':request=>({kind:'failed',id:request.id,reason:'The builder ran out of attempts.'}),
@@ -473,6 +474,11 @@ try {
   await until("els('.idea-choices button').length===2", 'question');
   assert.equal(await heading(), '');
   assert.deepEqual(await read('rows()'), ['What should be harder?'], 'the robot asks in the chat');
+  assert.equal(
+    (await team())[0]?.join(' ').replace(/\s+/g, ' '),
+    'interviewer Game Interviewer Needs you',
+    'the robot that asked stays for the answer',
+  );
   await click('.lift');
   assert.equal(await heading(), 'What should be harder?', 'a folded chat keeps the question');
   await click('.lift');
@@ -720,6 +726,13 @@ try {
   await until("rows()[0]==='Collect gems before the lava rises.'", 'brief');
   assert.equal(await read("!!el('.design-link')"), true);
   assert.equal(await read("el('.prompt textarea').offsetHeight>0"), true, 'the composer stays');
+  assert.equal((await team())[0]?.[0], 'interviewer', 'his plan waits for the creator');
+  await press('Build it');
+  await until("rows()[0]==='Ready to review Build it'", 'the plan is built');
+  assert.deepEqual(await last(), { action: 'omnibox', message: 'Build it', chip: null });
+  await until("!el('.team li[data-role=interviewer]')", 'handed over');
+  await decide('Reject');
+  await until("rows()[0]==='Removed Build it'", 'discarded');
   await click('.idea-picker');
   await click('.add-menu button:nth-child(3)');
   await until("els('.starters button').length===3", 'ideas for the game that exists');
@@ -846,8 +859,8 @@ try {
   await scene('none');
   await report('running', 'pending', 0);
   await wait(500);
-  assert.deepEqual(await team(), [], 'a queued robot is not shown');
-  await scene('none');
+  assert.match((await team())[0]?.[2] ?? '', /Up next/, 'a robot with a job waits in the world');
+  await scene('models greet 1 true');
   await report('running', 'running');
   await scene('models work 1 true');
   const walked = await roams('models');

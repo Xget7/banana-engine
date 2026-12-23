@@ -11,7 +11,16 @@ import {
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
-import { carrier, crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
+import {
+  building,
+  carrier,
+  crew,
+  holder,
+  present,
+  stepLabel,
+  stepState,
+  working,
+} from './runtime/crew.js';
 import { imageTypes, pastedImages, readImage } from './runtime/images.js';
 import {
   aimAtObjects,
@@ -676,6 +685,7 @@ function useLiveWork() {
   const [jobs, setJobs] = useState();
   const [sent, setSent] = useState(false);
   const [asked, setAsked] = useState(null);
+  const [planned, setPlanned] = useState(false);
   const requests = useRef(new Map());
   const started = useRef(new Map());
   const watched = useRef(false);
@@ -741,8 +751,10 @@ function useLiveWork() {
   }, []);
   const robots = work?.hud?.robots;
   const reviews = work?.reviews;
+  const waits = planned || !!work?.hud?.omnibox.pendingClarification;
+  const host = sent ? 'greet' : waits ? 'asks' : undefined;
   const team = useMemo(() => {
-    const found = crew(jobs, activity, robots, sent, robots && reviews);
+    const found = crew(jobs, activity, robots, host, robots && reviews);
     const known = started.current;
     const labels = requests.current;
     for (const { id } of jobs ?? [])
@@ -778,7 +790,7 @@ function useLiveWork() {
       since: known.get(robot.role),
       ...reported(robot),
     }));
-  }, [jobs, activity, robots, reviews, sent, asked]);
+  }, [jobs, activity, robots, reviews, host, asked]);
   const stopped = work?.stuck;
   const stuck = useMemo(() => {
     const roles = new Map(
@@ -803,7 +815,7 @@ function useLiveWork() {
     if (jobs) watched.current = true;
   }, [jobs]);
   useEffect(() => {
-    if (sent && team.some(working)) setSent(false);
+    if (sent && team.some(building)) setSent(false);
   }, [sent, team]);
   useEffect(() => {
     document.dispatchEvent(new CustomEvent('banana-crew', { detail: team }));
@@ -816,9 +828,17 @@ function useLiveWork() {
     activity,
     crew: team,
     stuck,
+    planned,
     greet(message) {
-      setSent(!!message);
+      setSent(true);
       setAsked(message);
+      setPlanned(false);
+    },
+    // A plan with nothing built yet waits for the creator.
+    settle(plan) {
+      setSent(false);
+      setAsked(null);
+      setPlanned(plan);
     },
     refresh,
     current: () => newest.current,
@@ -1550,6 +1570,8 @@ const sizes = {
   card: { width: 248, height: 112 },
   count: { width: 144, height: 32 },
   asks: { width: 112, height: 32 },
+  queue: { width: 112, height: 32 },
+  check: { width: 128, height: 32 },
 };
 const sizeOf = ({ dataset }) =>
   sizes[dataset.shape] ?? sizes[dataset.state] ?? { width: 144, height: 40 };
@@ -1852,7 +1874,7 @@ function Standing({ world, project, composer }) {
         <Robot role={role} />
         <span>
           <b>{stepLabel(robot)}</b>
-          {robot.step !== 'asks' && <Progress />}
+          {(robot.step === 'work' || robot.step === 'greet') && <Progress />}
         </span>
       </span>
     );
@@ -2378,7 +2400,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       await project.refresh();
     }
     setAsking((count) => count - 1);
-    if (latestTurn.current === turn) project.greet(null);
+    if (latestTurn.current === turn) project.settle(!!result.brief);
     const { failure, gone, brief } = result;
     report(turn, shown, result, !!waiting);
     if (brief) showBrief(brief);
@@ -2471,6 +2493,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     working,
     queued,
     question,
+    planned: free && !working && project.planned,
     clear,
     dismiss,
     answer,
@@ -2607,7 +2630,9 @@ function Composer({
     turns.some((turn) => turn.question === question.id && turn.response?.reply);
   const feedback = question ? !told && (question.question ?? 'Which one?') : queued?.[0]?.goal;
   const stepped = question?.steps > 1;
-  const choices = stepped || (question && (question.candidates ?? question.options).length > 0);
+  const planned = omni && !screen && !question && !hasInput && omnibox.planned;
+  const choices =
+    planned || stepped || (question && (question.candidates ?? question.options).length > 0);
   const title = omni
     ? feedback || ''
     : busy
@@ -3154,6 +3179,17 @@ function Composer({
                     {option}
                   </button>
                 ))}
+              </div>
+            )}
+            {planned && (
+              <div className="idea-choices">
+                <button
+                  type="button"
+                  className="answer"
+                  onClick={() => reply(() => omnibox.submit('Build it'))}
+                >
+                  Build it
+                </button>
               </div>
             )}
           </div>

@@ -7,11 +7,24 @@ const taskSteps = {
 const urgency = ['done', 'stuck', 'review', 'check', 'queue', 'work', 'asks'];
 const robotSteps = { working: 'work', waiting: 'queue' };
 
-const finishes = { check: 'passed', done: 'passed', stuck: 'stuck' };
+const finishes = { done: 'passed', stuck: 'stuck' };
 
-const labels = { greet: 'Getting ready', asks: 'Needs you', review: 'Ready for review' };
+const labels = {
+  greet: 'Getting ready',
+  asks: 'Needs you',
+  review: 'Ready for review',
+  queue: 'Up next',
+  check: 'Part finished',
+};
+// The scene has no pose of its own for a robot between two steps.
+const poses = { queue: 'greet', check: 'greet' };
+const thinkers = new Set(['interviewer', 'designer', 'planner']);
 export const working = ({ step }) => step === 'work' || step === 'asks';
-export const present = ({ step }) => step === 'work' || Object.hasOwn(labels, step);
+// A robot with a job stays until its work changes the world. Without one it only holds a place.
+export const present = ({ step, job }) =>
+  step === 'work' || (poses[step] ? !!job : Object.hasOwn(labels, step));
+// The interviewer hands the request over once somebody builds it.
+export const building = (robot) => working(robot) && !thinkers.has(robot.role);
 export const stepState = ({ step, attempt }) => (step === 'work' && attempt > 1 ? 'repair' : step);
 const actions = {
   choosing: 'Choosing',
@@ -39,7 +52,8 @@ export const carrier = 'planner';
 export const holder = (team, job) =>
   team.find((robot) => robot.job === job && robot.step === 'review')?.role ?? carrier;
 
-export function crew(jobs = [], activity, robots = [], sent = false, reviews = []) {
+// `host` is what the interviewer does for the creator: 'greet' a new message or wait with 'asks'.
+export function crew(jobs = [], activity, robots = [], host, reviews = []) {
   const order = new Map(activity?.jobs?.map(({ id, sequence }) => [id, sequence]));
   const found = new Map();
   for (const [index, job] of jobs.entries()) {
@@ -82,8 +96,10 @@ export function crew(jobs = [], activity, robots = [], sent = false, reviews = [
     if (idle >= 0) team.splice(idle, 1);
     team.push({ role: carrier, step: 'review', attempt: 1, job: carried.job });
   }
-  if (!sent || team.some(working)) return team;
-  return [{ role: 'interviewer', step: 'greet', attempt: 1 }, ...team];
+  if (!host || (host === 'greet' && team.some(building))) return team;
+  if (team.some((robot) => robot.role === 'interviewer' && working(robot))) return team;
+  const others = team.filter(({ role }) => role !== 'interviewer');
+  return [{ role: 'interviewer', step: host, attempt: 1 }, ...others];
 }
 
 export function crewOrders(scene, next) {
@@ -97,7 +113,8 @@ export function crewOrders(scene, next) {
     orders.push(['leave', role, accepted ? 'accepted' : (finishes[robot?.step] ?? 'home')]);
   }
   for (const robot of next.filter(present)) {
-    const { role, step, attempt, center = [], size = [] } = robot;
+    const { role, attempt, center = [], size = [] } = robot;
+    const step = poses[robot.step] ?? robot.step;
     const state = [step, attempt, ...center, ...size].join(' ');
     if (scene.get(role) === state) continue;
     scene.set(role, state);

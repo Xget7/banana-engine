@@ -112,9 +112,9 @@ Without it, the editor keeps the interview.
 
 | `hud` field | Editor surface |
 | --- | --- |
-| `robots` | Each specialist at work or holding a review, in the sidebar and in the world, and their count |
+| `robots` | Each specialist with an open job, and the Interviewer from the message until somebody builds it, in the sidebar and in the world |
 | `model` | Name and effort of the model in use, beside the send button |
-| `omnibox` | Placeholder and the open question, as choices or a pick in the 3D view |
+| `omnibox` | Placeholder and the open question, as choices or a pick in the 3D view. A plan with nothing built offers `Build it`. |
 | `todo` | Queued work and open decisions on the To-do board |
 
 The editor reads `status` every two seconds while a robot works.

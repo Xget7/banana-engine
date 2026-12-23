@@ -25,7 +25,8 @@ Preserve the command bar position through immersive mode and reset it on reload.
 
 Attach the workspace to the left edge for the full viewport height.
 Give each robot role a distinct portrait, rendered from the same outfit it wears in the world.
-List a robot only while it works, waits for an answer or holds a review.
+Keep a robot in the list and in the world from the start of its job until the creator decides on it.
+Keep the Interviewer there from the message until somebody builds it, also while his question is open.
 Put the accepted work above the robots as numbered versions, newest first, one line each with **Undo** on the newest.
 Let the robots panel fill the height down to the project tools.
 Group the robots under the creator's own words for the request, in one line with the count of finished tasks or of robots.
