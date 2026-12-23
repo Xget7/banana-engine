@@ -653,7 +653,9 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
                 <b dir="auto" title={unit.label}>
                   {unit.label}
                 </b>
-                <span data-state={state}>{itemStates[state]}</span>
+                {(state !== 'live' || unit.job === versions.at(-1)) && (
+                  <span data-state={state}>{itemStates[state]}</span>
+                )}
                 {state === 'failed' && (
                   <button type="button" onClick={() => units.retry(unit.id)}>
                     Retry

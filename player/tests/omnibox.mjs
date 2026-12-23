@@ -591,6 +591,18 @@ try {
     'a long name does not widen the versions',
   );
   await relabel(lava);
+  await read(
+    "host.units.unshift({...host.units.at(-1),id:'old/1',job:'old',label:'Old gate'});stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
+  await until("els('.versions li').length===2", 'two versions');
+  await until(
+    "!el('.versions li:last-child [data-state]')",
+    'an older version has no label once it is in the world',
+    20000,
+  );
+  assert.equal(await read("!!el('.versions li:first-child [data-state=live]')"), true);
+  await tab.keep('omnibox-versions');
+  await read("host.units.shift();stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
   await until(`el('.versions b').innerText.trim()===${JSON.stringify(lava)}`, 'the name is back');
 
   await read(
