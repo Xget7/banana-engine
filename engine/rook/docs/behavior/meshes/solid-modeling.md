@@ -130,9 +130,8 @@ collision hulls still contain only the result.
 `RenderFidelity` and `FluidFidelity` are accepted and stored.
 Any `CollisionFidelity` is accepted (`studio-queue-2/geometry`).
 `Hull` collides as one hull around the result.
-A `UnionAsync` or `IntersectAsync` result asked for `Box` reports `Hull` when every separate shell of its piece is convex, and `Box` otherwise (measured, `studio-queue-6/csg`, `studio-queue-2/geometry` and `studio-queue-12/leftovers`).
-A `SubtractAsync` result keeps `Box` while its piece fills the first part's bounds, and reports `Hull` once it doesn't (measured, `studio-queue-6/csg`, `studio-queue-12/leftovers` and `studio-queue-17`).
-Studio read `Hull` for a `UnionAsync` of two cubes touching at part of a face, which this does not explain (`studio-queue-17`, `subtract_fidelity`).
+A `UnionAsync`, `IntersectAsync` or `SubtractAsync` result asked for `Box` keeps it while the center of its bounds is the first part's center, and reports `Hull` otherwise (measured, `studio-queue-18/vehicles`, `studio-queue-17`, `studio-queue-12/leftovers`, `studio-queue-6/csg` and `studio-queue-2/geometry`).
+No measurement separates a result with the first part's center and another size.
 `AssetService:CreateMeshPartAsync` keeps `Box` on a mesh that is a box; on any other mesh the part reads `Hull` and still collides as its bounding box (measured, `studio-queue/rigs-meshes`, `studio-queue-10/content` and `world-batches/uncaptured-meshes-collections-fluid`).
 No single rule explains all three.
 `MeshPart` results report `Box` as `Hull`.

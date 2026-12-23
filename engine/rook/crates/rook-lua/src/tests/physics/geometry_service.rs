@@ -1841,7 +1841,7 @@ fn results_keep_the_main_parts_frame_and_look() {
         &[
             "6, 4, 2 0, 10, 0 1, 10, 0",
             "true false 0.25 Enum.Material.Metal true",
-            "Enum.CollisionFidelity.Box Enum.RenderFidelity.Precise 0 nil",
+            "Enum.CollisionFidelity.Hull Enum.RenderFidelity.Precise 0 nil",
             "1 UnionOperation Union 4, 2, 2",
             "1 UnionOperation Union 4, 2, 2",
             "1 UnionOperation Union 4, 2, 2",
@@ -2005,7 +2005,7 @@ fn a_hull_fidelity_result_collides_as_one_hull() {
         0,
         &[
             "false true",
-            "Enum.CollisionFidelity.Hull",
+            "Enum.CollisionFidelity.Box",
             "Enum.CollisionFidelity.Hull",
             "Enum.CollisionFidelity.Box",
         ],
@@ -2065,6 +2065,47 @@ fn a_subtraction_keeps_a_requested_box_only_with_the_first_parts_bounds() {
             "Box 4, 4, 4",
             "Hull 4, 1.1711459159851074, 4",
             "Hull",
+        ],
+    );
+}
+
+#[test]
+fn a_requested_box_survives_only_a_result_centred_on_the_first_part() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local V = Vector3.new
+        local function block(at, size)
+            local part = Instance.new("Part")
+            part.Size, part.Position, part.Anchored = size, at, true
+            return part
+        end
+        local four = V(4, 4, 4)
+        for _, c in {
+            { V(0, 0, 0), four, V(4, 2, 0), four },
+            { V(0, 0, 0), four, V(4, 0, 0), four },
+            { V(0, 0, 0), four, V(3, 2, 0), four },
+            { V(0, 0, 0), V(4, 2, 2), V(1, 0, 0), V(2, 4, 2) },
+            { V(0, 0, 0), V(4, 4, 2), V(1, 0, 0), V(2, 2, 4) },
+            { V(0, 0, 0), four, V(0, 0, 0), V(2, 2, 2) },
+        } do
+            local row = {}
+            for _, name in { "UnionAsync", "IntersectAsync" } do
+                local ok, out = pcall(gs[name], gs, block(c[1], c[2]), { block(c[3], c[4]) },
+                    { CollisionFidelity = Enum.CollisionFidelity.Box, SplitApart = false })
+                table.insert(row, ok and out[1] and out[1].CollisionFidelity.Name or "none")
+            end
+            print(table.concat(row, " "))
+        end
+        "#,
+        0,
+        &[
+            "Hull none",
+            "Hull none",
+            "Hull Hull",
+            "Box Hull",
+            "Box Hull",
+            "Box Box",
         ],
     );
 }

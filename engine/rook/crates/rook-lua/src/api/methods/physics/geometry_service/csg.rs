@@ -1,5 +1,4 @@
 use super::BooleanKind;
-use crate::api::methods::physics::mesh_part;
 use glam::{DVec3, Vec3};
 use rook_content::decode::mesh::Mesh;
 use rook_physics::{MeshHulls, mesh_hulls};
@@ -54,21 +53,8 @@ impl SolidPiece {
         }
     }
 
-    fn triangles(&self) -> Vec<[Vec3; 3]> {
-        let Ok(mesh) = Mesh::decode(&self.mesh) else {
-            return Vec::new();
-        };
-        (mesh.indices.as_chunks::<3>().0.iter())
-            .map(|triangle| triangle.map(|i| Vec3::from(mesh.positions[i as usize])))
-            .collect()
-    }
-
-    pub(crate) fn fills(&self, half: DVec3) -> bool {
-        self.min.abs_diff_eq(-half, BOUNDS_SLACK) && self.max.abs_diff_eq(half, BOUNDS_SLACK)
-    }
-
-    pub(crate) fn has_convex_shells(&self) -> bool {
-        mesh_part::convex_shells(&self.triangles())
+    pub(crate) fn is_centred(&self) -> bool {
+        (self.min + self.max).abs_diff_eq(DVec3::ZERO, BOUNDS_SLACK)
     }
 
     pub(crate) fn set_fidelity(&mut self, fidelity: u32) {
