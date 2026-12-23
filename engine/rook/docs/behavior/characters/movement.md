@@ -74,6 +74,7 @@ R6 steps were measured on a body from
 - A mover that can turn the root about the vertical wins over the Humanoid's turning, `AutoRotate` on or off (measured: `AlignOrientation` and `AngularVelocity` on a standing Humanoid's root at 1e4, 1e8 and infinite torque).
   `BodyAngularVelocity` wins standing and walking, `AlignOrientation` and `AngularVelocity` win while walking too, and `BodyGyro` turns a standing root to its target (measured).
   A walking Humanoid with a `BodyGyro` oscillates in Studio and differs between sessions, where Rook lets the `BodyGyro` win (Approximation).
+- A standing Humanoid damps spin about the vertical at 100 a second, so a torque `τ` settles it at `τ / 100I` for a yaw inertia `I` (measured: `Torque` 25 to 2,000 and a root of density 0.7 and 5.6, `studio-queue-19/vehicles`).
 - In the air the velocity turns toward the walk at a steady 143 studs/s²
   (2.38 a frame), not at the ground's rate.
 

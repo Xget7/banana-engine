@@ -443,6 +443,64 @@ fn server_humanoids_walk_and_characters_take_starter_settings() {
     assert!(out.iter().any(|l| l == "npc true 24.0"), "{out:?}");
 }
 
+#[test]
+fn a_standing_humanoid_damps_a_torque_about_the_vertical() {
+    let setup = r#"local RunService = game:GetService("RunService")
+        for i, case in { { 50, 0.7 }, { 200, 0.7 }, { 50, 5.6 } } do
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name = "HumanoidRootPart"
+            root.Size = Vector3.new(2, 2, 1)
+            root.CustomPhysicalProperties = PhysicalProperties.new(case[2], 0.3, 0.5)
+            root.Position = Vector3.new(20 * i, 3, 0)
+            root.Parent = model
+            local head = Instance.new("Part")
+            head.Name = "Head"
+            head.Size = Vector3.one
+            head.Position = root.Position + Vector3.new(0, 1.5, 0)
+            head.Parent = model
+            local weld = Instance.new("WeldConstraint")
+            weld.Part0, weld.Part1, weld.Parent = root, head, root
+            local h = Instance.new("Humanoid")
+            h.RigType = Enum.HumanoidRigType.R15
+            h.HipHeight = 2
+            h.RequiresNeck = false
+            h.Parent = model
+            model.PrimaryPart = root
+            model.Parent = workspace
+            root:SetNetworkOwner(nil)
+            task.delay(1, function()
+                local a = Instance.new("Attachment")
+                a.Parent = root
+                local t = Instance.new("Torque")
+                t.Torque = Vector3.new(0, case[1], 0)
+                t.Attachment0 = a
+                t.Parent = root
+                task.wait(1)
+                print(("torque %d %.1f spin %.2f"):format(case[1], case[2], root.AssemblyAngularVelocity.Y))
+            end)
+        end"#;
+    let server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    let mut server = server;
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.run_for(3.0);
+    let out = lines(session.server());
+    for line in [
+        "torque 50 0.7 spin 0.39",
+        "torque 200 0.7 spin 1.56",
+        "torque 50 5.6 spin 0.05",
+    ] {
+        assert!(out.iter().any(|l| l == line), "{line}: {out:?}");
+    }
+}
+
 /// Before a character spawns, a client with a camera script is drawn from
 /// its camera, Fixed where the client made it (measured in Studio:
 /// 12.5 studs back from a Focus at (0, 0, -5), 45° down), not from the

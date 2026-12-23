@@ -33,6 +33,7 @@ const DESCENT_SPEED: f32 = 2.727;
 /// most about 20 degrees a frame).
 const TURN_RATE: f32 = 9.0;
 const MAX_TURN: f32 = 20.0;
+const IDLE_TURN_DAMPING: f32 = 100.0;
 /// A client faces its character to the camera at once, as the frame is
 /// drawn ([`Physics::face_now`]); between frames the steps hold that
 /// heading, closing any turn within one 240 Hz step.
@@ -150,7 +151,7 @@ impl Physics {
                 _ if c.drive.auto_rotate && walk != glam::Vec3::ZERO => {
                     (angle_to(walk) * TURN_RATE).clamp(-MAX_TURN, MAX_TURN)
                 }
-                _ => 0.0,
+                _ => rb.angvel().y * (1.0 - IDLE_TURN_DAMPING * h).max(0.0),
             };
             rb.set_angvel(Vector::new(0.0, spin, 0.0), true);
         }
