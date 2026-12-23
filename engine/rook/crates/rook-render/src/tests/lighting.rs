@@ -541,3 +541,70 @@ fn double_sided_meshes_shadow_from_their_back() {
     let double = ground_at(&mut r, true);
     assert!(single[0] > double[0] + 30, "{single:?} {double:?}");
 }
+
+fn slab_shadow(distance: f32) -> Scene {
+    let mut ground = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+    ground.position.y = -0.5;
+    ground.size = Vec3::new(1600.0, 1.0, 1600.0);
+    let mut slab = part(PartShape::Block, -45.0, [0.8; 3], 0.0);
+    slab.position = Vec3::new(-45.0, 30.0, -distance);
+    slab.size = Vec3::new(30.0, 0.5, 30.0);
+    Scene {
+        parts: vec![ground, slab],
+        lighting: Lighting {
+            sun_direction: Vec3::new(-1.0, 1.0, 0.0).normalize(),
+            prioritize_quality: true,
+            ..Lighting::default()
+        },
+        ..Scene::default()
+    }
+}
+
+#[test]
+fn a_part_450_studs_away_casts_a_shadow() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let camera = Camera {
+        fov_y: 4.0,
+        ..Camera::look_at(Vec3::new(0.0, 80.0, 0.0), Vec3::new(-15.0, 0.0, -450.0))
+    };
+    let mut scene = slab_shadow(450.0);
+    let shadowed = middle(&mut r, &scene, &camera);
+    scene.parts[1].cast_shadow = false;
+    let lit = middle(&mut r, &scene, &camera);
+    assert!(lit[0] > shadowed[0] + 30, "{lit:?} {shadowed:?}");
+}
+
+#[test]
+fn a_near_shadow_edge_is_as_narrow_as_studios() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let camera = Camera {
+        fov_y: 10.0,
+        ..Camera::look_at(Vec3::new(0.0, 20.0, 0.01), Vec3::ZERO)
+    };
+    let mut scene = slab_shadow(0.0);
+    let stud_pixels = 128.0 / (2.0 * 20.0 * 5f32.to_radians().tan());
+    let mut width = |softness: f32| {
+        scene.lighting.shadow_softness = softness;
+        r.set_scene(&scene);
+        let image = r.render_to_image(128, 128, &camera).unwrap();
+        let row: Vec<f32> = (0..128)
+            .map(|x| f32::from(image[(64 * 128 + x) * 4]))
+            .collect();
+        let (dark, lit) = row
+            .iter()
+            .fold((f32::MAX, 0f32), |(a, b), &v| (a.min(v), b.max(v)));
+        assert!(lit - dark > 30.0, "no edge: {row:?}");
+        let partial = row
+            .iter()
+            .filter(|&&v| v > dark + 0.1 * (lit - dark) && v < lit - 0.1 * (lit - dark));
+        partial.count() as f32 / stud_pixels
+    };
+    let (hard, usual, soft) = (width(0.0), width(0.2), width(1.0));
+    assert!(hard < 0.22, "{hard}");
+    assert!((0.22..0.45).contains(&usual), "{usual}");
+    assert!((0.45..0.85).contains(&soft), "{soft}");
+}
