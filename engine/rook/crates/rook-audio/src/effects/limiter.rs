@@ -1,9 +1,4 @@
-//! AudioLimiter: holds peaks at or below `MaxLevel` decibels, reducing
-//! the gain at once and releasing it over `Release` seconds
-//! (creator-docs). A linked stereo peak limiter with an exponential
-//! release (Approximation: Studio's detector and curve aren't measured).
-
-use super::{Frame, db};
+use super::{Frame, db, rise};
 
 #[derive(Debug, Clone)]
 pub(super) struct Limiter {
@@ -32,7 +27,7 @@ impl Limiter {
 
     pub(super) fn process(&mut self, frames: &mut [Frame]) {
         let threshold = db(self.max_level);
-        let release = 1.0 - (-1.0 / (self.release * self.rate)).exp();
+        let release = rise(0.9, self.release, self.rate);
         for frame in frames {
             let peak = frame[0].abs().max(frame[1].abs());
             let target = if peak > threshold {
@@ -67,6 +62,17 @@ mod tests {
         l.process(&mut quiet);
         assert!(quiet[0][0] < quiet[199][0]);
         assert!((quiet[199][0] - 0.1).abs() < 0.02);
+    }
+
+    #[test]
+    fn release_is_the_time_to_recover_nine_tenths() {
+        let mut l = Limiter::new(1000.0, -12.0, 0.1);
+        let held = db(-12.0);
+        l.process(&mut [[1.0, 1.0]]);
+        let mut quiet = vec![[0.1, 0.1]; 100];
+        l.process(&mut quiet);
+        let gain = quiet[99][0] / 0.1;
+        assert!((gain - (1.0 - (1.0 - held) * 0.1)).abs() < 0.002, "{gain}");
     }
 
     #[test]

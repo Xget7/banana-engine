@@ -521,7 +521,7 @@ fn spawn_character_with(
         }
         spawning::protect(w, character, spawn)?;
         let dom = &mut w.dom;
-        refill_backpack(dom, player)?;
+        refill_backpack(dom, player, first)?;
         reset_player_gui(dom, player, first)?;
         dom.set_property_by_name(player, "Character", Value::Ref(Some(character.to_ref())))?;
         Ok(character)
@@ -561,12 +561,22 @@ fn copy_children(
 }
 
 /// The Backpack holds a fresh copy of StarterPack.
-fn refill_backpack(dom: &mut rook_dom::Dom, player: InstanceId) -> Result<(), DomError> {
-    let Some(backpack) = dom.find_first_child(player, "Backpack", false) else {
+fn refill_backpack(
+    dom: &mut rook_dom::Dom,
+    player: InstanceId,
+    first: bool,
+) -> Result<(), DomError> {
+    let Some(mut backpack) = dom.find_first_child(player, "Backpack", false) else {
         return Ok(());
     };
-    for old in dom.children(backpack).to_vec() {
-        dom.destroy(old)?;
+    if first {
+        for old in dom.children(backpack).to_vec() {
+            dom.destroy(old)?;
+        }
+    } else {
+        dom.destroy(backpack)?;
+        backpack = dom.create_by_name("Backpack")?;
+        dom.set_parent(backpack, Some(player))?;
     }
     match dom.find_service("StarterPack") {
         Some(pack) => copy_children(dom, pack, backpack),

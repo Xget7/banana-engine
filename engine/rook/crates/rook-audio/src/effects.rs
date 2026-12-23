@@ -133,6 +133,14 @@ impl Effect {
         std::mem::discriminant(self) == std::mem::discriminant(other)
     }
 
+    pub(crate) fn centres_mono(&self) -> bool {
+        matches!(self, Self::Compressor { .. } | Self::Gate { .. })
+    }
+
+    pub(crate) fn widens(&self) -> bool {
+        self.centres_mono() || matches!(self, Self::Reverb(_) | Self::Echo { .. })
+    }
+
     fn compressor(&self) -> Option<compressor::Settings> {
         match *self {
             Self::Compressor {
@@ -233,6 +241,16 @@ impl Chain {
         self.stages.iter().map(Stage::tail).sum()
     }
 }
+
+fn rise(share: f32, seconds: f32, rate: f32) -> f32 {
+    1.0 - (1.0 - share).powf(1.0 / (seconds * rate))
+}
+
+fn follow(seconds: f32, rate: f32) -> f32 {
+    1.0 - (-1.0 / (seconds * rate)).exp()
+}
+
+const DETECTOR_SECONDS: f32 = 0.01;
 
 pub(crate) fn db(gain: f32) -> f32 {
     10f32.powf(gain / 20.0)

@@ -251,6 +251,19 @@ fn legacy_sounds_use_installed_replacements_only_when_missing() {
 }
 
 #[test]
+fn ouch_plays_as_studio_plays_it() {
+    let (resolver, dir) = resolver_with_install("ouch-sound");
+    let sounds = dir.join("content/sounds");
+    std::fs::create_dir_all(&sounds).unwrap();
+    std::fs::write(sounds.join("ouch.ogg"), b"ouch").unwrap();
+    let load = |want| resolver.resolve_as(&ContentRef::File("sounds/OUCH.ogg".into()), want);
+    assert_eq!(&*load(Want::Audio).unwrap().bytes, b"ouch");
+    std::fs::write(sounds.join("oof.ogg"), b"oof").unwrap();
+    assert_eq!(&*load(Want::Audio).unwrap().bytes, b"oof");
+    assert_eq!(&*load(Want::Bytes).unwrap().bytes, b"ouch");
+}
+
+#[test]
 fn texture_resolves_the_single_decal_image_without_following_a_chain() {
     let (resolver, _dir) = resolver_with_install("decal-image");
     let cache = resolver.cache().unwrap();

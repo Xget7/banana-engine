@@ -1,11 +1,4 @@
-//! AudioGate: a noise gate with low and high threshold decibels. It starts
-//! muted, opens over `Attack` seconds once the input rises above the high
-//! threshold, and mutes over `Release` seconds once it falls below the low
-//! one (creator-docs). The level follows the larger side's peak with a
-//! 5 ms decay so a waveform's zero crossings don't chatter the gate
-//! (Approximation: Studio's detector isn't measured).
-
-use super::Frame;
+use super::{DETECTOR_SECONDS, Frame, follow};
 
 #[derive(Debug, Clone)]
 pub(super) struct Gate {
@@ -16,7 +9,7 @@ pub(super) struct Gate {
     release: f32,
     open: bool,
     gain: f32,
-    envelope: f32,
+    square: f32,
 }
 
 impl Gate {
@@ -29,7 +22,7 @@ impl Gate {
             release: 0.1,
             open: false,
             gain: 0.0,
-            envelope: 0.0,
+            square: 0.0,
         };
         g.set(threshold, attack, release);
         g
@@ -49,11 +42,11 @@ impl Gate {
     pub(super) fn process(&mut self, frames: &mut [Frame]) {
         let attack_step = 1.0 / (self.attack * self.rate);
         let release_step = 1.0 / (self.release * self.rate);
-        let decay = (-1.0 / (0.005 * self.rate)).exp();
+        let window = follow(DETECTOR_SECONDS, self.rate);
         for frame in frames {
-            let peak = frame[0].abs().max(frame[1].abs());
-            self.envelope = peak.max(self.envelope * decay);
-            let decibels = 20.0 * self.envelope.max(1e-9).log10();
+            let square = (frame[0] * frame[0] + frame[1] * frame[1]) * 0.5;
+            self.square += window * (square - self.square);
+            let decibels = 10.0 * self.square.max(1e-18).log10();
             if self.open {
                 if decibels < self.low {
                     self.open = false;
@@ -95,6 +88,19 @@ mod tests {
         let mut quiet = vec![[0.01, 0.01]; 400];
         g.process(&mut quiet);
         assert!(quiet[399][0] < 1e-5, "{:?}", quiet[399]);
+    }
+
+    #[test]
+    fn measures_rms_and_opens_over_attack() {
+        let mut g = Gate::new(1000.0, [-20.0, -12.0], 0.069, 0.1);
+        let mut spike = vec![[0.0, 0.0]; 100];
+        spike[0] = [0.5, 0.5];
+        spike[1] = [0.5, 0.5];
+        g.process(&mut spike);
+        assert!(spike.iter().all(|f| f[0] < 0.01), "{:?}", &spike[..4]);
+        let mut loud = vec![[0.5, 0.5]; 100];
+        g.process(&mut loud);
+        assert!((loud[99][0] - 0.5).abs() < 1e-5, "{:?}", loud[99]);
     }
 
     #[test]

@@ -1,8 +1,3 @@
-//! AudioFlanger: overlays a copy of the sound delayed by a swept amount,
-//! up to `Depth` times 10 ms at `Rate` Hz, adding `Mix` of it to the dry
-//! signal (creator-docs). The sweep and mix are an approximation; Studio's
-//! waveform and exact delay range aren't measured.
-
 use super::Frame;
 use super::line::Line;
 
@@ -51,7 +46,7 @@ impl Flanger {
             let delay = 1.0 + swing * lfo;
             for (c, s) in frame.iter_mut().enumerate() {
                 let wet = self.line.read(delay, c);
-                *s += wet * self.mix;
+                *s += (wet - *s) * self.mix;
             }
             self.phase = (self.phase + step).rem_euclid(1.0);
         }
@@ -63,15 +58,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mixes_a_swept_delayed_copy() {
+    fn crossfades_to_a_swept_delayed_copy() {
         let mut f = Flanger::new(1000.0, 0.5, 0.5, 5.0);
         let input: Vec<Frame> = vec![[1.0, 1.0]; 256];
         let mut frames = input.clone();
         f.process(&mut frames);
-        // Once the delay line fills, Mix 0.5 is the dry signal plus half the
-        // delayed copy.
-        assert!((frames[100][0] - 1.5).abs() < 1e-6, "{:?}", frames[100]);
+        assert!((frames[100][0] - 1.0).abs() < 1e-6, "{:?}", frames[100]);
         assert!(frames.iter().all(|frame| frame[0] == frame[1]));
+        let mut wet = Flanger::new(1000.0, 0.5, 1.0, 5.0);
+        let mut impulse = vec![[0.0; 2]; 32];
+        impulse[0] = [1.0, 1.0];
+        wet.process(&mut impulse);
+        assert_eq!(impulse[0], [0.0; 2]);
         let mut dry = Flanger::new(1000.0, 0.5, 0.0, 5.0);
         let mut frames = input;
         dry.process(&mut frames);

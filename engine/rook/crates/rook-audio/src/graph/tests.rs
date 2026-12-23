@@ -1,5 +1,6 @@
 use super::runner::{order, route};
 use super::*;
+use std::f32::consts::FRAC_1_SQRT_2;
 
 fn audio(samples: Vec<i16>) -> Arc<Audio> {
     Arc::new(Audio::from_pcm(100, 1, samples))
@@ -58,6 +59,46 @@ fn player_effect_output_and_analyzer() {
     );
     let (_, peak) = r.meter(4).unwrap().levels();
     assert!((peak - 0.5).abs() < 1e-6, "a doubled wire counts once");
+}
+
+#[test]
+fn dynamics_centre_a_mono_stream() {
+    let gate = Effect::Gate {
+        threshold: [-80.0, -79.0],
+        attack: 0.001,
+        release: 0.1,
+    };
+    let compressor = Effect::Compressor {
+        threshold: 0.0,
+        ratio: 4.0,
+        attack: 0.01,
+        release: 0.1,
+        makeup: 0.0,
+    };
+    let stereo = Source {
+        audio: Arc::new(Audio::from_pcm(100, 2, vec![16384; 2000])),
+        ..source(1.0)
+    };
+    for (source, effects, level) in [
+        (source(1.0), [gate, compressor], 0.5 * FRAC_1_SQRT_2),
+        (source(1.0), [compressor, gate], 0.5 * FRAC_1_SQRT_2),
+        (stereo, [gate, compressor], 0.5),
+    ] {
+        let mut r = Runner::new(100);
+        r.sync(&Graph {
+            topology: 0,
+            nodes: vec![
+                node(1, NodeKind::Player(Some(source))),
+                node(2, NodeKind::Effect(Some(effects[0]))),
+                node(3, NodeKind::Effect(Some(effects[1]))),
+                node(4, NodeKind::Output),
+            ],
+            wires: vec![wire(1, 2), wire(2, 3), wire(3, 4)],
+        });
+        let out = render(&mut r, 20);
+        assert!((out[19][0] - level).abs() < 1e-5, "{:?} {level}", out[19]);
+        assert_eq!(out[19][0], out[19][1]);
+    }
 }
 
 /// Two wires into one input add up; a node with no wire is silent; a
@@ -158,7 +199,7 @@ fn sidechain_keys_the_compressor() {
         render(&mut r, 200)[199][0]
     };
     // Quiet input under the threshold passes; a loud key turns it down.
-    assert!((run(false) - 0.0005).abs() < 1e-5);
+    assert!((run(false) - 0.0005 * FRAC_1_SQRT_2).abs() < 1e-5);
     assert!(run(true) < 0.0001);
 }
 
@@ -686,7 +727,7 @@ fn remaining_graph_effects_change_synthetic_pcm() {
     let open_tail = rms_of(&open[24_000 - 4800..], 0);
     let plain_tail = rms_of(&bypass[24_000 - 4800..], 0);
     assert!(
-        open_tail / plain_tail > 0.9,
+        (open_tail / plain_tail - f64::from(FRAC_1_SQRT_2)).abs() < 0.05,
         "{} vs {plain_tail}",
         open_tail
     );

@@ -156,11 +156,12 @@ fn waveform_samples_a_loaded_clip() {
             if p.IsReady then break end
             task.wait(0.05)
         end
-        local w = p:GetWaveformAsync(NumberRange.new(0, 1), 8)
+        local w = p:GetWaveformAsync(NumberRange.new(0.00475, 1), 8)
         local lo, hi = math.huge, -math.huge
         for _, v in w do lo = math.min(lo, v); hi = math.max(hi, v) end
         print('server', p.IsReady, #w, lo >= -1 and hi <= 1, hi > 0.55 and hi < 0.61)
         print('zero', #p:GetWaveformAsync(NumberRange.new(0, 1), 0))
+        print('counts', #p:GetWaveformAsync(NumberRange.new(0, 1), 2.7), #p:GetWaveformAsync(NumberRange.new(0, 0.5), 100000))
         local okBack, backErr = pcall(function() return p:GetWaveformAsync(NumberRange.new(1, 0), 4) end)
         print('backwards', okBack, backErr)
         print('outside clip', #p:GetWaveformAsync(NumberRange.new(5, 6), 4))
@@ -209,7 +210,7 @@ fn waveform_samples_a_loaded_clip() {
             if p.IsReady then break end
             task.wait(0.05)
         end
-        local w = p:GetWaveformAsync(NumberRange.new(0, 0.5), 4)
+        local w = p:GetWaveformAsync(NumberRange.new(0.00475, 0.5), 4)
         print('client', p.IsReady, #w, w[1] > 0.55)
         "#,
     );
@@ -223,6 +224,10 @@ fn waveform_samples_a_loaded_clip() {
         "{server_log:?}"
     );
     assert!(server_log.contains(&"zero 0".to_owned()), "{server_log:?}");
+    assert!(
+        server_log.contains(&"counts 3 8192".to_owned()),
+        "{server_log:?}"
+    );
     assert!(
         server_log.contains(&"backwards false NumberRange: invalid range".to_owned()),
         "{server_log:?}"

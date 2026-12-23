@@ -15,6 +15,7 @@ pub(super) struct State<K> {
     pub(super) gains: FxHashMap<K, [f32; 2]>,
     pub(super) meter: Option<Meter>,
     pub(super) playhead: Playhead,
+    pub(super) mono: bool,
     /// The node's input wires last synced, by key rather than index, so a
     /// reconnection clears the effect state it left behind.
     pub(super) incoming: Vec<Wire<K>>,
@@ -115,6 +116,7 @@ impl<K: Hash + Eq + Copy> Runner<K> {
                 gains: FxHashMap::default(),
                 meter: None,
                 playhead: Playhead::default(),
+                mono: false,
                 incoming: Vec::new(),
             });
             if rewired {
@@ -188,10 +190,17 @@ impl<K: Hash + Eq + Copy> Runner<K> {
             let mut keyed = false;
             self.key.clear();
             self.key.resize(frames, [0.0; 2]);
+            let mut fed = false;
+            let mut narrow = true;
             for input in &self.inputs[i] {
                 let Some(src) = self.states.get(&self.graph.nodes[input.from].key) else {
                     continue;
                 };
+                if !input.sidechain {
+                    fed = true;
+                    narrow &=
+                        input.to_channel.is_none() && (src.mono || input.from_channel.is_some());
+                }
                 let into = if input.sidechain {
                     keyed = true;
                     &mut self.key
@@ -211,9 +220,11 @@ impl<K: Hash + Eq + Copy> Runner<K> {
                 }
             }
             let state = self.states.get_mut(&node.key).expect("node state");
+            state.mono = fed && narrow;
             match &node.kind {
                 NodeKind::Player(_) => {
                     if let Some(voice) = &mut state.voice {
+                        state.mono = voice.reader.audio().channels == 1;
                         self.scratch.clear();
                         self.scratch.resize(frames, [0.0; 2]);
                         // An ended voice stays, silent, until the engine
@@ -223,10 +234,19 @@ impl<K: Hash + Eq + Copy> Runner<K> {
                         voice.gains = voice.target;
                     }
                 }
-                NodeKind::Effect(Some(_)) => state
-                    .chain
-                    .process_keyed(&mut buffer, keyed.then_some(&self.key[..])),
+                NodeKind::Effect(Some(effect)) => {
+                    state
+                        .chain
+                        .process_keyed(&mut buffer, keyed.then_some(&self.key[..]));
+                    if state.mono && effect.centres_mono() {
+                        for sample in buffer.iter_mut().flatten() {
+                            *sample *= std::f32::consts::FRAC_1_SQRT_2;
+                        }
+                    }
+                    state.mono &= !effect.widens();
+                }
                 NodeKind::Listener(heard) => {
+                    state.mono = false;
                     state.gains.clear();
                     state.gains.extend(heard.iter().copied());
                 }

@@ -403,8 +403,7 @@ impl DataModel {
     /// The Humanoid that dies without `part`: its Head, or the Torso or
     /// UpperTorso the Head must stay attached to (creator-docs Humanoid:
     /// "or the Humanoid will die immediately"), unless `RequiresNeck` is
-    /// off. Approximation: only parts that fall out of the world are
-    /// asked about; a script that removes one, or the Neck, doesn't kill.
+    /// off.
     fn humanoid_needing(&self, part: InstanceId) -> Option<InstanceId> {
         let w = self.runtime.world();
         let dom = &w.dom;

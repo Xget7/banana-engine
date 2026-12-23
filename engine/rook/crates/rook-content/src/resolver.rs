@@ -292,6 +292,14 @@ impl Resolver {
                 return self.thumbnail(t);
             }
             ContentRef::File(path) => {
+                if want == Want::Audio
+                    && self.order.contains(&ProviderKind::Defaults)
+                    && path.eq_ignore_ascii_case("sounds/ouch.ogg")
+                    && let Some(found) =
+                        self.resolve_local(&ContentRef::File("sounds/oof.ogg".into()))
+                {
+                    return Ok(found);
+                }
                 if let Some(found) = self.resolve_local(r) {
                     return Ok(found);
                 }

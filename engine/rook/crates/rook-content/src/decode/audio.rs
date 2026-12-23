@@ -234,40 +234,28 @@ impl Audio {
         Reader::new(self.clone())
     }
 
-    /// `samples` values in -1 to 1 sampling `[start, end)` seconds of its
-    /// waveform (`AudioPlayer:GetWaveformAsync`): each bucket keeps the
-    /// signed sample of largest magnitude in it across both channels, and
-    /// is 0 when no frame falls in it. Empty when the range misses the
-    /// sound or asks for no samples.
     pub fn waveform(&self, start: f64, end: f64, samples: usize) -> Vec<f32> {
-        if samples == 0
-            || self.sample_rate == 0
-            || self.frames == 0
-            || !start.is_finite()
-            || !end.is_finite()
-        {
+        if self.sample_rate == 0 || self.frames == 0 || !start.is_finite() || !end.is_finite() {
             return Vec::new();
         }
-        let length = self.seconds();
-        let start = start.clamp(0.0, length);
-        let end = end.clamp(0.0, length);
+        let frame_of = |seconds: f64| {
+            let inside = seconds.clamp(0.0, self.seconds());
+            ((inside * f64::from(self.sample_rate)) as f32).floor() as usize
+        };
+        let start = frame_of(start).min(self.frames);
+        let end = frame_of(end).min(self.frames);
         if end <= start {
             return Vec::new();
         }
+        let mut out = Waveform::new(self.frames, start, end, samples);
         let channels = usize::from(self.channels);
-        let rate = f64::from(self.sample_rate);
-        let mut out = Waveform::new(rate, self.frames, start, end, samples);
         match &self.data {
             Data::Pcm(pcm) => {
-                let first = ((start * rate).ceil() as usize).min(self.frames);
-                for i in first..out.end_frame {
-                    let left = pcm.get(i * channels).copied().unwrap_or(0);
-                    let right = if channels > 1 {
-                        pcm.get(i * channels + 1).copied().unwrap_or(0)
-                    } else {
-                        left
-                    };
-                    out.push(i, [left, right]);
+                for i in start..self.frames {
+                    if out.is_full() {
+                        break;
+                    }
+                    out.push(i, &pcm[i * channels..(i + 1) * channels]);
                 }
             }
             Data::Encoded(encoded) => {
@@ -284,26 +272,15 @@ impl Audio {
                 };
                 let mut chunk = Vec::new();
                 let mut at = 0usize;
-                while matches!(stream.next(&mut chunk), Ok(true)) {
-                    let frames = chunk.len() / channels;
-                    for k in 0..frames {
-                        let i = at + k;
-                        let left = chunk[k * channels];
-                        let right = if channels > 1 {
-                            chunk[k * channels + 1]
-                        } else {
-                            left
-                        };
-                        out.push(i, [left, right]);
-                    }
-                    at += frames;
-                    if at >= out.end_frame {
-                        break;
+                while !out.is_full() && matches!(stream.next(&mut chunk), Ok(true)) {
+                    for frame in chunk.chunks_exact(channels) {
+                        out.push(at, frame);
+                        at += 1;
                     }
                 }
             }
         }
-        out.finish()
+        out.values
     }
 
     /// An encoded sound's decoded chunks, started decoding unless
@@ -330,55 +307,40 @@ impl Audio {
     }
 }
 
-/// Buckets of a requested waveform range, filled frame by frame.
 struct Waveform {
-    rate: f64,
-    start: f64,
-    span: f64,
-    samples: usize,
-    end_frame: usize,
-    peaks: Vec<i32>,
-    seen: Vec<bool>,
+    positions: std::iter::Peekable<Box<dyn Iterator<Item = f64>>>,
+    previous: f32,
+    values: Vec<f32>,
 }
 
 impl Waveform {
-    fn new(rate: f64, frames: usize, start: f64, end: f64, samples: usize) -> Self {
-        let end_frame = ((end * rate).ceil() as usize).min(frames);
+    fn new(frames: usize, start: usize, end: usize, samples: usize) -> Self {
+        let step = (end - start) as f64 / samples as f64;
+        let last = (frames - 1) as f64;
+        let positions: Box<dyn Iterator<Item = f64>> = Box::new(
+            (0..samples)
+                .map(move |i| start as f64 + step * i as f64)
+                .take_while(move |&at| at <= last),
+        );
         Self {
-            rate,
-            start,
-            span: end - start,
-            samples,
-            end_frame,
-            peaks: vec![0; samples],
-            seen: vec![false; samples],
+            positions: positions.peekable(),
+            previous: 0.0,
+            values: Vec::new(),
         }
     }
 
-    fn push(&mut self, at: usize, [left, right]: [i16; 2]) {
-        let time = at as f64 / self.rate;
-        if time < self.start || time >= self.start + self.span {
-            return;
-        }
-        let bucket = (((time - self.start) / self.span * self.samples as f64).floor() as usize)
-            .min(self.samples - 1);
-        let left = i32::from(left);
-        let right = i32::from(right);
-        let value = if left.abs() >= right.abs() {
-            left
-        } else {
-            right
-        };
-        if !self.seen[bucket] || value.abs() > self.peaks[bucket].abs() {
-            self.peaks[bucket] = value;
-            self.seen[bucket] = true;
-        }
+    fn is_full(&mut self) -> bool {
+        self.positions.peek().is_none()
     }
 
-    fn finish(self) -> Vec<f32> {
-        (0..self.samples)
-            .map(|i| (self.peaks[i] as f32 / 32768.0).clamp(-1.0, 1.0))
-            .collect()
+    fn push(&mut self, at: usize, frame: &[i16]) {
+        let sum: i32 = frame.iter().map(|&s| i32::from(s)).sum();
+        let value = sum as f32 / (frame.len() as f32 * 32768.0);
+        while let Some(position) = self.positions.next_if(|&p| p <= at as f64) {
+            let back = (at as f64 - position) as f32;
+            self.values.push(value + (self.previous - value) * back);
+        }
+        self.previous = value;
     }
 }
 

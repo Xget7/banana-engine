@@ -1,5 +1,7 @@
 //! `cargo xtask conformance run`: every case with an expectation in Rook, compared.
 
+use std::sync::Arc;
+
 use anyhow::Context;
 use rook_engine::session::Session;
 use rook_engine::{DataModel, Options, Server};
@@ -11,6 +13,7 @@ type Display = (u32, u32, f32);
 const DEFAULT_VIEWPORT: Display = (800, 600, 1.0);
 const CAPTURED_DISPLAY: &str = "display.txt";
 const CHARACTER_FRAMES: usize = 300;
+const FIXED_CLOCK: &str = "local os = setmetatable({}, {__index = os}) do local real, frame, mark, last = getmetatable(os).__index.clock, -1, 0, 0 os.clock = function() local now = time() if now ~= frame then frame, mark = now, real() end last = math.max(last, now + real() - mark) return last end end ";
 
 fn captured_display(root: &Path) -> anyhow::Result<Display> {
     let path = root.join(CAPTURED_DISPLAY);
@@ -64,13 +67,14 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     } else {
         rook_lua::SignalBehavior::Immediate
     };
-    let server = Server::new(&Options::default())?;
+    let options = options();
+    let server = Server::new(&options)?;
     server.runtime().world_mut().signal_behavior = behavior;
     for setting in &case.settings {
         apply_setting(&mut server.runtime().world_mut().dom, setting)
             .with_context(|| case.id.clone())?;
     }
-    let mut session = Session::new(server, Options::default());
+    let mut session = Session::new(server, options);
     for name in &case.players {
         session.join(name, case.user_id(name))?;
     }
@@ -90,7 +94,7 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
             None
         }
     };
-    let source = wrap(&case.source);
+    let source = wrap(&format!("{FIXED_CLOCK}{}", case.source));
     let source = match source.rfind("return \"-- studio") {
         Some(i) => format!(
             "{}print(\"{MARKER}\" .. {})",
@@ -135,6 +139,17 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     }
     let errors: Vec<_> = log.iter().map(|e| e.message.clone()).collect();
     anyhow::bail!("case did not finish within 60 s; output: {errors:?}")
+}
+
+fn options() -> Options {
+    let mut config = rook_engine::settings::content_config(false);
+    config
+        .folders
+        .extend(std::env::var_os("ROBLOX_PACKAGES").map(PathBuf::from));
+    Options {
+        content: Some(Arc::new(rook_content::Resolver::new(config))),
+        ..Options::default()
+    }
 }
 
 fn apply_setting(dom: &mut rook_dom::Dom, setting: &Setting) -> anyhow::Result<()> {
@@ -360,6 +375,22 @@ fn a_set_replays_at_the_display_it_records() {
         std::fs::write(root.join(CAPTURED_DISPLAY), invalid).unwrap();
         assert!(observed(true).is_err());
     }
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_case_clock_follows_the_fixed_time_and_moves_within_a_frame() {
+    let root = std::env::temp_dir().join(format!("rook-clock-{}", std::process::id()));
+    let case = root.join("cases/server/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "local start = os.clock()\ntask.wait(2)\nlocal waited = os.clock() - start\nlocal busy = os.clock() + 0.02\nwhile os.clock() < busy do end\nlog(waited > 1.9 and waited < 2.2, os.time() > 0)",
+    )
+    .unwrap();
+    run(&root, None, true, false).unwrap();
+    let trace = std::fs::read_to_string(observed_path(&root, "server/probes/check")).unwrap();
+    assert_eq!(trace.lines().last(), Some("true true"));
     std::fs::remove_dir_all(&root).unwrap();
 }
 

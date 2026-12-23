@@ -905,6 +905,47 @@ fn load_character_removing_and_added_reach_the_client_once() {
     );
 }
 
+#[test]
+fn losing_the_head_kills_and_a_respawn_replaces_the_backpack() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Head",
+        r#"
+        local p = game:GetService("Players").PlayerAdded:Wait()
+        local first = p.Character or p.CharacterAdded:Wait()
+        task.wait(0.2)
+        local spare = Instance.new("Tool")
+        spare.Parent = p.Backpack
+        local backpack = p.Backpack
+        local humanoid = first:WaitForChild("Humanoid")
+        humanoid.Died:Connect(function() print("died") end)
+        local keeper = Instance.new("Model")
+        local kept = Instance.new("Humanoid", keeper)
+        kept.RequiresNeck = false
+        local head = Instance.new("Part", keeper)
+        head.Name, head.Anchored = "Head", true
+        keeper.Parent = workspace
+        task.wait()
+        head:Destroy()
+        first:FindFirstChild("Head"):Destroy()
+        task.wait(0.2)
+        print("head", humanoid.Health, humanoid:GetState().Name, kept.Health)
+        p:LoadCharacter()
+        print("backpack", p.Backpack ~= backpack, backpack.Parent == nil, spare.Parent == nil)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(1.5);
+    assert_eq!(
+        lines(session.server()),
+        ["died", "head 0 Dead 100", "backpack true true true"]
+    );
+}
+
 /// The web-backed Players members ask their domains in Roblox's shape and
 /// read the answers: friends, profile configuration, an outfit's
 /// description, a model from a user's avatar and the appearance request.

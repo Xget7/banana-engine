@@ -1,10 +1,3 @@
-//! AudioTremolo: an LFO lowering the sound's gain by up to `Depth`
-//! between 0 and 1, at `Frequency` Hz (creator-docs). `Shape` blends the
-//! LFO from triangle (0) to sine (1), `Duty` warps the fraction of a cycle
-//! between its halves, `Skew` shifts the cycle forwards/backwards, and
-//! `Square` flattens the peak. The LFO shape beyond the two endpoints is an
-//! approximation; Studio's exact waveform isn't measured.
-
 use super::Frame;
 
 #[derive(Debug, Clone)]
@@ -62,8 +55,6 @@ impl Tremolo {
 
     pub(super) fn process(&mut self, frames: &mut [Frame]) {
         let step = self.speed / self.rate;
-        let drive = 1.0 + 31.0 * self.square;
-        let flat = drive.tanh();
         for frame in frames {
             let mut p = self.phase;
             if self.duty <= 0.0 || self.duty >= 1.0 {
@@ -80,11 +71,7 @@ impl Tremolo {
             let triangle = 1.0 - 4.0 * (p - 0.5).abs();
             let sine = (std::f32::consts::TAU * p).sin();
             let wave = triangle + (sine - triangle) * self.shape;
-            let wave = if self.square > 0.0 {
-                (drive * wave).tanh() / flat
-            } else {
-                wave
-            };
+            let wave = wave + (wave.signum() - wave) * self.square;
             let gain = 1.0 - self.depth * (0.5 + 0.5 * wave);
             let gain = gain.clamp(0.0, 1.0);
             frame[0] *= gain;
@@ -118,6 +105,16 @@ mod tests {
             "{:?}",
             frames[0]
         );
+    }
+
+    #[test]
+    fn a_square_wave_is_full_or_silent() {
+        let mut t = Tremolo::new(1000.0, 1.0, 0.5, 5.0, 0.0, 0.0, 1.0);
+        let mut frames = vec![[1.0, 1.0]; 1000];
+        t.process(&mut frames);
+        assert!(frames.iter().all(|f| f[0] == 0.0 || f[0] == 1.0));
+        let open = frames.iter().filter(|f| f[0] == 1.0).count();
+        assert!(open.abs_diff(500) <= 10, "{open}");
     }
 
     #[test]

@@ -254,17 +254,6 @@ fn one_pole_db(frequency: f32, cutoff: f64) -> f32 {
     decibels(response_power(frequency, &coeffs))
 }
 
-/// Butterworth section Qs for a 4th-order (24 dB/octave) response.
-const Q4: [f64; 2] = [0.541_196_100_146_197, 1.306_562_964_876_377];
-
-/// Butterworth section Qs for an 8th-order (48 dB/octave) response.
-const Q8: [f64; 4] = [
-    0.509_795_579_104_159,
-    0.601_344_886_935_045,
-    0.899_976_223_136_416,
-    2.562_915_447_741_506,
-];
-
 /// A playing AudioFilter's stereo state: one to four biquad or one-pole
 /// sections, each channel holding its own history. The analog prototypes
 /// above are mapped to the sample rate by the bilinear transform with the
@@ -424,32 +413,19 @@ fn sections(curve: Curve, gain: f64, q: f64, c: f64) -> Sections {
         Curve::Highpass12 => push(biquad([0.0, 0.0, 1.0], [1.0, 1.0 / q, 1.0], c)),
         Curve::Bandpass => push(biquad([0.0, 1.0 / q, 0.0], [1.0, 1.0 / q, 1.0], c)),
         Curve::Notch => push(biquad([1.0, 0.0, 1.0], [1.0, 1.0 / q, 1.0], c)),
-        Curve::Lowpass24 => {
-            for &section in &Q4 {
-                let q_section = section * q * SQRT_2;
-                push(biquad([1.0, 0.0, 0.0], [1.0, 1.0 / q_section, 1.0], c));
-            }
-        }
-        Curve::Lowpass48 => {
-            for &section in &Q8 {
-                let q_section = section * q * SQRT_2;
-                push(biquad([1.0, 0.0, 0.0], [1.0, 1.0 / q_section, 1.0], c));
-            }
-        }
-        Curve::Highpass24 => {
-            for &section in &Q4 {
-                let q_section = section * q * SQRT_2;
-                push(biquad([0.0, 0.0, 1.0], [1.0, 1.0 / q_section, 1.0], c));
-            }
-        }
-        Curve::Highpass48 => {
-            for &section in &Q8 {
-                let q_section = section * q * SQRT_2;
-                push(biquad([0.0, 0.0, 1.0], [1.0, 1.0 / q_section, 1.0], c));
-            }
-        }
+        Curve::Lowpass24 => repeat([1.0, 0.0, 0.0], 2, q, c, &mut push),
+        Curve::Lowpass48 => repeat([1.0, 0.0, 0.0], 4, q, c, &mut push),
+        Curve::Highpass24 => repeat([0.0, 0.0, 1.0], 2, q, c, &mut push),
+        Curve::Highpass48 => repeat([0.0, 0.0, 1.0], 4, q, c, &mut push),
     }
     out
+}
+
+fn repeat(numerator: [f64; 3], count: u8, q: f64, c: f64, push: &mut impl FnMut(Biquad)) {
+    let stage = q.powf(1.0 / f64::from(count));
+    for _ in 0..count {
+        push(biquad(numerator, [1.0, 1.0 / stage, 1.0], c));
+    }
 }
 
 /// Bilinear transform of one analog biquad `nb`/`db` (ascending powers of
@@ -1007,27 +983,22 @@ mod tests {
         assert!((measured - digital).abs() < 0.1, "{measured} vs {digital}");
     }
 
-    /// `GetGainAt` reports Studio's measured curves; the playback path keeps
-    /// its own stages, so this pins the intentional difference and would
-    /// catch a PCM change hidden in a response change.
     #[test]
-    fn get_gain_at_does_not_redesign_the_playback_stages() {
-        close(
-            section_gain_db(Curve::Lowpass24, 1000.0, 0.0, 1.0, 1000.0, 48_000.0),
-            3.010_299_956_639_812,
-            1e-9,
-        );
-        close(
-            gain_db(Curve::Lowpass24, 1000.0, 1000.0, 0.0, 1.0),
-            0.0,
-            1e-3,
-        );
-        let playback = section_gain_db(Curve::Lowpass6, 1000.0, 0.0, FLAT, 10_000.0, 48_000.0);
-        let reported = gain_db(Curve::Lowpass6, 10_000.0, 1000.0, 0.0, FLAT);
-        assert!(
-            (playback - reported).abs() > 1.0,
-            "{playback} vs {reported}"
-        );
+    fn steep_stages_play_the_reported_curve() {
+        for (curve, frequency) in [
+            (Curve::Lowpass24, 700.0),
+            (Curve::Lowpass48, 700.0),
+            (Curve::Lowpass48, 1000.0),
+            (Curve::Highpass24, 1400.0),
+            (Curve::Highpass48, 1400.0),
+        ] {
+            let playing = section_gain_db(curve, 1000.0, 0.0, FRAC_1_SQRT_2, frequency, 48_000.0);
+            let reported = gain_db(curve, frequency, 1000.0, 0.0, FRAC_1_SQRT_2);
+            assert!(
+                (playing - reported).abs() < 0.3,
+                "{curve:?} at {frequency}: {playing} vs {reported}"
+            );
+        }
     }
 
     /// Render the same sine whole and in small blocks: history is per

@@ -76,11 +76,8 @@ Rook's behavior, covered by its tests; Studio comparison pending.
 - `Humanoid:UnequipTools()` works on a dead character as on a living one:
   the held Tools go to the Backpack (nil without a player), with
   `Unequipped`.
-- A respawn destroys the old character and the Tools in it, then refills
-  the Backpack from StarterPack: a Tool held at death is gone and the
-  Backpack has fresh copies (creator-docs Backpack says the client
-  replaces the Backpack when the character dies; Rook does it when the new
-  character spawns).
+- A respawn destroys the old character and the Tools in it, and replaces the Backpack with a new one filled from StarterPack: the old Backpack and what was in it have no parent (compared with Studio 0.751.0.7511598, probe `respawn_cleanup`; Studio destroys the old character some time later).
+- A Humanoid whose model loses its `Head` dies at the end of that frame, unless `RequiresNeck` is off (same probe).
 - A Tool's Mouse reads as inactive (`This Mouse is no longer active`) once
   its Tool is destroyed with the character, as when it is unequipped.
 

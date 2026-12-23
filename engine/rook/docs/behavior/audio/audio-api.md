@@ -77,15 +77,17 @@ AudioPlayers that are not in a DataModel` once the arguments are cast, and
 AudioTextToSpeech raises the same text with its own class name (measured,
 harness `out/relay-coverage/world-batches/sound-net-play`, probes `audio_waveform` and `audio_text_speech`).
 A string given as the range raises that text too, not a cast error (measured).
-Rook reads the
-decoded audio (WAV kept as PCM; Ogg and MP3 decoded synchronously for the
-call) and gives each equal bucket over the clamped range the signed sample
-of largest magnitude across its channels; a bucket with no frame is 0.
-`samples <= 0` returns empty, and a non-`NumberRange` range or non-number
+The values are point samples of the file, measured on three of Studio's own sounds (probe `waveform_values`, studio-queue-15, 2026-12-23).
+The range is clamped to the clip and each end is taken down to a whole frame in single precision.
+Value `i` of `n` is read at `start + (end - start) * i / n` frames, interpolated linearly between the two frames around it.
+A position past the last frame is left out, so 8192 samples of a 7327-frame clip give 8191.
+`n` is the sample count rounded to the nearest whole number, at most 8192.
+Stereo is averaged to one value (inferred: the measured stereo files have equal sides).
+A count under 0.5 returns empty, and a non-`NumberRange` range or non-number
 sample count raises the usual argument error.
 A call returns at once from
-the engine's loaded audio rather than yielding, and caps the table at
-1,000,000 samples.
+the engine's loaded audio rather than yielding.
+Studio plays `rbxasset://sounds/ouch.ogg` as `sounds/oof.ogg`: its length, waveform and level are the latter's, so Rook does too.
 A player leaving the DataModel now turns `IsReady`
 false until it re-enters and loads again.
 
@@ -307,12 +309,9 @@ the rms.
 *Channel layouts* (Approximation).
 Studio's streams have their own
 layouts.
-An AudioEcho or AudioCompressor turns a mono file into 7.1,
-with -3 dB on left and right, so an analyzer after one reads 0.354 of
-the rms at neutral settings; a listener's output is 8 channels too.
-Rook's streams are all stereo, so it reads those higher.
-The gains were
-compared through the layout (the table below divides it out).
+An AudioCompressor or AudioGate puts a mono file on the output's layout with -3 dB on each of left and right.
+On a stereo device an analyzer after one reads 0.707 of the rms and peak at neutral settings (probe `dynamics_levels`, 2026-12-23); on an earlier 7.1 layout it read 0.354 of the rms, and AudioEcho did too.
+Rook centres a mono stream that way after a compressor or gate, and not after an AudioEcho or a listener, which therefore read higher than Studio.
 
 *Channel pins.*
 AudioChannelSplitter's output pins and
@@ -351,12 +350,12 @@ The new effects, by
 | AudioEcho defaults | 261.9 | 337.3 |
 | AudioEcho wet only, 0.2 s | 175.8 | 180.1 |
 | AudioEcho wet only, 0.2 s, Feedback 0.7 | 237.4 | 289.2 |
-| AudioCompressor defaults | 14.8 | 8.9 |
-| AudioCompressor -20 dB, 4:1 | 78.7 | 79.7 |
-| AudioCompressor -20 dB, 4:1, Attack 0.001 | 44.4 | 42.3 |
-| AudioCompressor -20 dB, 50:1 | 61.7 | 63.8 |
-| AudioCompressor -20 dB, 50:1, fastest | 35.4 | 32.6 |
-| AudioCompressor -10 dB, 2:1, fastest | 112.3 | 105.9 |
+| AudioCompressor defaults | 14.8 | 12.2 |
+| AudioCompressor -20 dB, 4:1 | 78.7 | 86.6 |
+| AudioCompressor -20 dB, 4:1, Attack 0.001 | 44.4 | 46.2 |
+| AudioCompressor -20 dB, 50:1 | 61.7 | 70.4 |
+| AudioCompressor -20 dB, 50:1, fastest | 35.4 | 36.4 |
+| AudioCompressor -10 dB, 2:1, fastest | 112.3 | 111.3 |
 
 - **AudioChorus** (Approximation).
   Three copies swinging around 20 ms
@@ -368,49 +367,36 @@ The new effects, by
   Without
   feedback it is within 2% of Studio; with it Rook is up to 29% louder.
   `RampTime` isn't used: a new delay applies at once.
-- **AudioCompressor** (Approximation).
-  Feed-forward, following both
-  sides' level together, from its `Sidechain` input when one is wired.
-  Within 8% at five settings, but 0.6 times as loud at the defaults.
+- **AudioCompressor** (Inferred).
+  Feed-forward: the level is `sqrt(L² + R²)` of each frame, from its `Sidechain` input when one is wired.
+  The gain reduction in dB moves to its target, covering 95% of the way in `Attack` or `Release` seconds.
+  Within 18% of the six explosion settings and within 0.02 of the three `dynamics_levels` rms rows.
   `MakeupGain` is exact (10 dB was 3.16 times).
-- **AudioFlanger** (creator-docs; Rook implementation and synthetic tests
-  2026-12-19, Studio unmeasured).
-  Overlays `Mix` of a copy whose delay
-  sweeps from 0 to `Depth` times 10 ms with a sine LFO at `Rate` Hz on
-  both sides together (Approximation: Studio's LFO waveform, stereo offset
-  and wet scaling aren't measured). `Mix` 0 is the dry stream exactly.
-  Its delay line keeps state across blocks and is cleared on bypass or
-  rewiring like the other graph effects.
+- **AudioFlanger** (crossfade Inferred).
+  The output is `(1 - Mix)` of the dry stream plus `Mix` of a copy whose delay sweeps from 0 to `Depth` times 10 ms with a sine at `Rate` Hz on both sides together.
+  `dynamics_levels` and `effect_levels` rms read 0.87 and 0.73 against Studio's 0.89 and 0.73; the sweep's shape and stereo offset aren't measured.
+  `Mix` 0 is the dry stream exactly.
+  Its delay line keeps state across blocks and is cleared on bypass or rewiring like the other graph effects.
 - **AudioTremolo** (creator-docs; Rook implementation and synthetic tests
   2026-12-19, Studio unmeasured).
   The LFO runs at `Frequency` Hz from
   triangle (`Shape` 0) to sine (`Shape` 1); `Duty` warps the cycle between
   its halves, `Skew` shifts its timing by `skew / 2π · sin(2π p)`, and
-  `Square` soft-clips the wave toward a square.
+  `Square` blends the wave toward an ideal square, which at 1 is full or silent.
   The gain is
   `1 - Depth · (0.5 + 0.5 · wave)`, so `Depth` 0 is an exact pass-through
   and `Depth` 1 swings between silence and full scale; a zero frequency
   holds the phase.
-  The extra shaping controls and waveform are
-  Approximation until measured against Studio.
-- **AudioLimiter** (creator-docs; Rook implementation and synthetic tests
-  2026-12-19, Studio unmeasured).
-  A linked stereo peak limiter: its gain
-  drops at once when a side's peak exceeds `MaxLevel` decibels (0 dB max)
-  and releases exponentially toward the allowed gain, reaching 1 - 1/e of
-  the change in `Release` seconds.
-  Signals under the level pass exactly
-  unchanged; its detector curve is Approximation.
-- **AudioGate** (creator-docs; Rook implementation and synthetic tests
-  2026-12-19, Studio unmeasured).
-  Starts muted; its detector follows the
-  larger side's peak with a 5 ms decay.
-  Above the high end of `Threshold`
-  it opens linearly over `Attack` seconds; below the low end it mutes
-  linearly over `Release` seconds, keeping the hysteresis region's state.
-  Thresholds are clamped to -80 to 30 dB and sorted low/high; Attack and
-  Release to 0.001 to 5 seconds.
-  The detector is Approximation.
+  `Depth` and the triangle and square waves agree with `dynamics_levels`; `Duty`, `Skew`, `Shape` and the values between are unmeasured.
+- **AudioLimiter** (release curve Inferred).
+  A linked stereo peak limiter: its gain drops at once when a side's peak exceeds `MaxLevel` decibels (0 dB max) and releases exponentially toward the allowed gain, covering 90% of the way in `Release` seconds.
+  Signals under the level pass exactly unchanged.
+  `dynamics_levels` rms is within 0.015.
+- **AudioGate** (detector and ramps Inferred).
+  Starts muted; its level is the rms of both sides over an exponential 10 ms window.
+  Above the high end of `Threshold` it opens linearly over `Attack` seconds; below the low end it mutes linearly over `Release` seconds, keeping the hysteresis region's state.
+  Thresholds are clamped to -80 to 30 dB and sorted low/high; Attack and Release to 0.001 to 5 seconds.
+  The default, shut and open `dynamics_levels` rows are within 0.02; the -20 to -12 dB row reads 0.61 against Studio's 0.47, so Studio's gate opens more slowly or partly there.
 
 *`AudioFilter:GetGainAt`* (creator-docs; measured in Studio Edit
 0.751.0.7511598 on 2026-12-20): returns the gain in decibels at a
@@ -478,12 +464,9 @@ AudioFilter runs its stereo stream through biquad or one-pole sections
 from the same analog prototypes, mapped by the bilinear transform with
 the cutoff prewarped (Inference: Studio's digital topology isn't
 measured).
-The playing stages keep their own design: one biquad for the 12 dB forms,
-a Butterworth cascade scaled by `Q` for the 24/48 dB orders and a
-bilinear one-pole for Lowpass6dB.
-So playback tracks the warped prototype and agrees with `GetGainAt` for
-the single-biquad forms, while the 24/48 dB orders and Lowpass6dB differ;
-`GetGainAt`'s measured curves don't change the PCM output.
+The playing stages use one biquad for the 12 dB forms, that biquad twice or four times with stage `Q` `Q^(1/n)` for the 24/48 dB orders, as `GetGainAt` reports, and a bilinear one-pole for Lowpass6dB.
+The 48 dB low-pass at 300 Hz reads 0.63 of `action_falling.ogg`, as Studio does (probe `effect_levels`).
+So playback tracks the warped prototype and agrees with `GetGainAt` except for Lowpass6dB; `GetGainAt`'s measured curves don't change the PCM output.
 Each side of a frame keeps its
 own state and each instance keeps its own; state survives blocks and
 settings changes of the same `FilterType`, while a different type, an
@@ -537,9 +520,7 @@ client.
   CompressorSoundEffect, EchoSoundEffect, FlangeSoundEffect and
   TremoloSoundEffect still pass sound through (see
   [sound effects](soundgroups-and-effects.md)).
-  AudioFlanger,
-  AudioTremolo, AudioLimiter and AudioGate shapes are Rook approximations
-  with no Studio measurement yet.
+  AudioChorus and AudioPitchShifter don't match `effect_levels` on a low rumble (0.75 against 1.00, 0.82 against 0.63).
 - AudioDeviceInput's graph pins and access list work, but it produces no
   audio stream from a physical device; AudioRecorder's Input pin, wiring
   work, but it captures no audio, refuses `RecordAsync` and returns

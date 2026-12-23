@@ -101,37 +101,40 @@ fn long_sounds_keep_their_file() {
     assert_eq!(kept.byte_len(), 2000);
 }
 
-/// `waveform` reads each bucket's peak sample in -1 to 1, clamps the range,
-/// returns nothing for an empty ask or one outside the sound, and gives
-/// the same answer for a sound kept encoded.
 #[test]
-fn waveform_samples_peaks_by_range() {
-    let pcm: Vec<i16> = (0..8000)
-        .map(|i| if i % 2 == 0 { 16384 } else { -8192 })
-        .collect();
-    let audio = Audio::from_pcm(8000, 1, pcm);
-    let w = audio.waveform(0.0, 1.0, 4);
-    assert_eq!(w.len(), 4);
-    for v in &w {
-        assert!((v - 0.5).abs() < 1e-6, "{v}");
-    }
+fn waveform_takes_interpolated_point_samples() {
+    let ramp = |i: f64| (i * 16.0 / 32768.0) as f32;
+    let audio = Audio::from_pcm(1000, 1, (0..1000).map(|i| i * 16).collect());
+    let near = |got: Vec<f32>, at: &[f64]| {
+        assert_eq!(got.len(), at.len(), "{got:?}");
+        for (v, &i) in got.iter().zip(at) {
+            assert!((v - ramp(i)).abs() < 1e-6, "{got:?} at {i}");
+        }
+    };
+    near(audio.waveform(0.0, 1.0, 4), &[0.0, 250.0, 500.0, 750.0]);
+    near(audio.waveform(-1.0, 6.0, 4), &[0.0, 250.0, 500.0, 750.0]);
+    near(
+        audio.waveform(0.1, 0.1227, 4),
+        &[100.0, 105.5, 111.0, 116.5],
+    );
+    near(audio.waveform(0.25, 0.5, 2), &[250.0, 375.0]);
     assert!(audio.waveform(2.0, 3.0, 4).is_empty());
     assert!(audio.waveform(0.5, 0.5, 4).is_empty());
     assert!(audio.waveform(0.0, 1.0, 0).is_empty());
-    assert_eq!(audio.waveform(-1.0, 2.0, 2), audio.waveform(0.0, 1.0, 2));
-    // A bucket no frame falls in is silent.
-    let tiny = audio.waveform(0.5, 0.5 + 1.0 / 16000.0, 2);
-    assert_eq!(tiny.len(), 2);
-    assert!((tiny[0] - 0.5).abs() < 1e-6);
-    assert_eq!(tiny[1], 0.0);
+
+    let past_the_last_frame = audio.waveform(0.0, 1.0, 8192);
+    assert_eq!(past_the_last_frame.len(), 8184);
+
+    let sides = Audio::from_pcm(1000, 2, [16384, 0].repeat(10));
+    assert_eq!(sides.waveform(0.0, 0.01, 2), [0.25, 0.25]);
 
     let bytes = wav(8000, 1, 8000);
     let full = Audio::decode(&bytes).unwrap();
     let encoded = Audio::decode_keeping(&bytes, 0).unwrap();
     assert!(encoded.is_encoded());
     assert_eq!(
-        full.waveform(0.25, 0.75, 8),
-        encoded.waveform(0.25, 0.75, 8)
+        full.waveform(0.2501, 0.75, 700),
+        encoded.waveform(0.2501, 0.75, 700)
     );
 }
 

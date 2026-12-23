@@ -47,6 +47,7 @@ pub(crate) struct Walk {
 #[derive(Debug, Default)]
 pub(crate) struct Movement {
     pub(crate) died: rustc_hash::FxHashSet<InstanceId>,
+    headed: rustc_hash::FxHashSet<InstanceId>,
     walks: rustc_hash::FxHashMap<InstanceId, Walk>,
     /// States SetStateEnabled turned off, as `State::bit`s.
     disabled: rustc_hash::FxHashMap<InstanceId, u32>,
@@ -62,6 +63,7 @@ impl Movement {
 
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.died.remove(&id);
+        self.headed.remove(&id);
         self.walks.remove(&id);
         self.disabled.remove(&id);
         self.speeds.remove(&id);
@@ -678,6 +680,34 @@ pub(super) fn apply_starter_settings(dom: &mut Dom, character: InstanceId) -> Re
         if let Some(value) = dom.property(sp, id) {
             set(dom, humanoid, to, value)?;
         }
+    }
+    Ok(())
+}
+
+pub(crate) fn lose_heads(lua: &Lua) -> ApiResult<()> {
+    let lost = with_world(lua, |w| {
+        if w.is_client {
+            return Vec::new();
+        }
+        let mut lost = Vec::new();
+        for h in w.physics.humanoids(&w.dom) {
+            let Some(model) = w.dom.parent(h).filter(|&m| w.dom.is_a(m, "Model")) else {
+                continue;
+            };
+            if w.dom.find_first_child(model, "Head", false).is_some() {
+                w.movement.headed.insert(h);
+            } else if w.movement.headed.remove(&h)
+                && w.dom.bool_property(h, "RequiresNeck") != Some(false)
+            {
+                lost.push(h);
+            }
+        }
+        lost
+    });
+    for h in lost {
+        mutate(lua, |w| {
+            set(&mut w.dom, h, "Health_XML", Value::Float32(0.0))
+        })?;
     }
     Ok(())
 }

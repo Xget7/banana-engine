@@ -222,10 +222,7 @@ pub(super) fn get_spectrum(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<O
     )
 }
 
-/// The most waveform samples one call returns, so a script can't ask for
-/// a table that exhausts memory (Inference: Studio's limit isn't
-/// documented).
-const MAX_WAVEFORM_SAMPLES: usize = 1_000_000;
+const MAX_WAVEFORM_SAMPLES: usize = 8192;
 
 /// `AudioPlayer:GetWaveformAsync(timeRange, samples)` and
 /// `AudioTextToSpeech:GetWaveformAsync(timeRange, samples)`: `samples`
@@ -253,10 +250,10 @@ pub(super) fn get_waveform(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         )))
     })?;
     let range = range?.0;
-    let values = if !samples.is_finite() || samples <= 0.0 {
+    let values = if !samples.is_finite() || samples < 0.5 {
         Vec::new()
     } else {
-        let count = (samples as usize).min(MAX_WAVEFORM_SAMPLES);
+        let count = (samples.round() as usize).min(MAX_WAVEFORM_SAMPLES);
         with_world(lua, |w| {
             w.audio
                 .waveforms
