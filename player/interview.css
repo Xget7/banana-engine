@@ -1266,6 +1266,9 @@
   color: #e6e7ea;
   font: var(--type-meta);
 }
+#planner .robot-card[data-state="think"] p span:first-child {
+  color: var(--state-think);
+}
 #planner .robot-card[data-state="repair"] p span:first-child {
   color: var(--state-repair);
 }
@@ -1394,6 +1397,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--type-status);
+}
+#planner .robot-sign[data-state="think"] b {
+  color: var(--state-think);
 }
 #planner .robot-sign[data-state="repair"] b {
   color: var(--state-repair);

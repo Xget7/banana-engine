@@ -25,7 +25,11 @@ export const present = ({ step, job }) =>
   step === 'work' || (poses[step] ? !!job : Object.hasOwn(labels, step));
 // The interviewer hands the request over once somebody builds it.
 export const building = (robot) => working(robot) && !thinkers.has(robot.role);
-export const stepState = ({ step, attempt }) => (step === 'work' && attempt > 1 ? 'repair' : step);
+export function stepState({ step, attempt, progress }) {
+  if (step !== 'work') return step;
+  if (attempt > 1) return 'repair';
+  return progress?.step === 'thinking' ? 'think' : step;
+}
 const actions = {
   choosing: 'Choosing',
   thinking: 'Thinking',

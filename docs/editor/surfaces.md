@@ -151,7 +151,7 @@ Robots never collide, block a pick or change the exported place.
 - Use graphite glass, lighter over a robot, white text and a white primary action with dark lettering, except where a color below names the action.
   Give Accept a green fill and the send button a blue one, both with white lettering, and keep an empty send button dim.
 - Give each color one meaning.
-  Grey is work under way, blue is send, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
+  Grey is work under way, lilac a robot that thinks, blue is send, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.
   Fill the answers themselves with lilac, and turn Reject, Decline and Discard red only under the pointer.
   Mix a color with white for small text until it reads at 4.5:1 on graphite.
   Keep the Banana mark and name in the sidebar.

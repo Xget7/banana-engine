@@ -11,6 +11,7 @@
   --accent: var(--primary);
   --complete: #ebebec;
   --state-work: #c9ccd2;
+  --state-think: oklch(from var(--lilac) 0.76 0.14 h);
   --state-repair: var(--saffron);
   --state-asks: #ff9f43;
   --state-review: color-mix(in srgb, var(--green) 75%, white);
@@ -459,6 +460,9 @@
 }
 #planner .team span[data-state="work"] {
   color: var(--state-work);
+}
+#planner .team span[data-state="think"] {
+  color: var(--state-think);
 }
 #planner .team span[data-state="repair"] {
   color: var(--state-repair);

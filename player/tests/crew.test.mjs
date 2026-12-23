@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { crew, crewOrders, stepLabel } from '../interview/runtime/crew.js';
+import { crew, crewOrders, stepLabel, stepState } from '../interview/runtime/crew.js';
 
 const job = (id, state, ...tasks) => ({
   id,
@@ -165,6 +165,15 @@ test('a robot says only what the host reports', () => {
   assert.equal(says({ step: 'writing', made: 40, unit: 'lines' }), 'Writing 40 lines');
   assert.equal(says({ step: 'writing', made: 3, unit: 'parts' }, 2), 'Repairing 3 parts');
   assert.equal(says({ step: 'writing', made: 3, unit: 'parts' }, 1, 'asks'), 'Needs you');
+});
+
+test('thinking has a state of its own', () => {
+  const state = (progress, attempt = 1, step = 'work') => stepState({ step, attempt, progress });
+  assert.equal(state({ step: 'thinking' }), 'think');
+  assert.equal(state({ step: 'writing' }), 'work');
+  assert.equal(state(), 'work');
+  assert.equal(state({ step: 'thinking' }, 2), 'repair');
+  assert.equal(state({ step: 'thinking' }, 1, 'asks'), 'asks');
 });
 
 test('planned work has a short name and a direct request has none', () => {

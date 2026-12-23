@@ -403,10 +403,27 @@ try {
     'Make a gem that chimes 1',
     'the request it works on',
   );
+  const stepColours = () =>
+    read(
+      "['.team li span[data-state]','.robot-card p span'].map(at=>getComputedStyle(el(at)).color)",
+    );
+  await read(
+    "host.progress={step:'thinking'};stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
+  await until("el('.team li').innerText.includes('Thinking')", 'a robot that thinks');
+  await until("el('.robot-card')?.offsetHeight>0", 'a card over the thinking robot');
+  const thinking = await stepColours();
+  assert.equal(new Set(thinking).size, 1, 'one thinking colour in the list and over the robot');
+  await tab.keep('omnibox-thinking');
   await read(
     "host.progress={step:'writing',made:12,unit:'lines',since:Date.now()};stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );
   await until("el('.team li').innerText.includes('Writing 12 lines')", 'what is made so far');
+  const writing = await stepColours();
+  assert.ok(
+    writing.every((colour) => !thinking.includes(colour)),
+    'thinking is not the colour of work',
+  );
   assert.equal(await read("el('form').dataset.interview"), 'thinking');
   assert.equal((await read('rows()'))[0], 'VFX is on it: Make a gem that chimes');
   await until("el('.robot-card')?.offsetHeight>0", 'a card over the working robot');
