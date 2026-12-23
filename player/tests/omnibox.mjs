@@ -1144,6 +1144,7 @@ try {
     assert.equal(covered, 0, `the card leaves the top bar free ${bar}`);
   }
   await read("el('.game-actions').style.right=''");
+  await wait(500);
   await point(await middle('.standing-card'));
   await wait(900);
   assert.equal(await read("!!el('.standing-card')"), true, 'the card stays under the pointer');
