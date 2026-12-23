@@ -582,11 +582,11 @@ fn a_near_shadow_edge_is_as_narrow_as_studios() {
         return;
     };
     let camera = Camera {
-        fov_y: 10.0,
-        ..Camera::look_at(Vec3::new(0.0, 20.0, 0.01), Vec3::ZERO)
+        fov_y: 70.0,
+        ..Camera::look_at(Vec3::new(0.0, 2.5, 0.01), Vec3::ZERO)
     };
     let mut scene = slab_shadow(0.0);
-    let stud_pixels = 128.0 / (2.0 * 20.0 * 5f32.to_radians().tan());
+    let stud_pixels = 128.0 / (2.0 * 2.5 * 35f32.to_radians().tan());
     let mut width = |softness: f32| {
         scene.lighting.shadow_softness = softness;
         r.set_scene(&scene);
@@ -604,7 +604,8 @@ fn a_near_shadow_edge_is_as_narrow_as_studios() {
         partial.count() as f32 / stud_pixels
     };
     let (hard, usual, soft) = (width(0.0), width(0.2), width(1.0));
-    assert!(hard < 0.22, "{hard}");
-    assert!((0.22..0.45).contains(&usual), "{usual}");
-    assert!((0.45..0.85).contains(&soft), "{soft}");
+    let widths = [hard, usual, soft];
+    assert!(hard < 0.22, "{widths:?}");
+    assert!((0.22..0.45).contains(&usual), "{widths:?}");
+    assert!((0.45..0.85).contains(&soft), "{widths:?}");
 }
