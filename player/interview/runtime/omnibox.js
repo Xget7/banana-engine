@@ -2,7 +2,9 @@ import { describe, questions, targetName } from '../service/omnibox.js';
 import { command } from '../service/turn.js';
 
 export { questions, targetName };
-export const moving = ({ status }) => status === 'working' || status === 'waiting';
+
+const resting = ['idle', 'review', 'waiting_for_user'];
+export const moving = (roster) => !!roster && !resting.includes(roster.phase);
 
 export async function correct({ id, job, message }) {
   const outcome = await command({ action: 'revise', id, job, message });

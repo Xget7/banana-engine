@@ -1,4 +1,4 @@
-import { validHud, validReview, validStuck } from '../service/omnibox.js';
+import { validHud, validReview, validRoster, validStuck } from '../service/omnibox.js';
 import { command, post } from '../service/turn.js';
 
 const jobStates = ['running', 'ready', 'review', 'accepted', 'cancelled', 'blocked'];
@@ -26,7 +26,7 @@ function records(items, valid) {
 function task(item) {
   return (
     typeof item.role === 'string' &&
-    Object.hasOwn(roles, item.role) &&
+    !!item.role.trim() &&
     taskStates.includes(item.state) &&
     (item.location === undefined ||
       (Array.isArray(item.location) &&
@@ -86,9 +86,14 @@ export async function live() {
   return { ...body, hud: validHud(body.hud) ? body.hud : undefined };
 }
 
-export function hud(show) {
+// The stream sends the whole roster on every connection and after every change.
+export function hud({ state, roster }) {
   const stream = new EventSource('/api/hud');
-  stream.addEventListener('state', ({ data }) => show(JSON.parse(data)));
+  stream.addEventListener('state', ({ data }) => state(JSON.parse(data)));
+  stream.addEventListener('roster', ({ data }) => {
+    const told = JSON.parse(data);
+    if (validRoster(told)) roster(told);
+  });
   return () => stream.close();
 }
 

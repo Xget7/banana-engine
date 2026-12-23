@@ -5,12 +5,11 @@ const taskSteps = {
   verified: 'check',
 };
 const urgency = ['done', 'stuck', 'review', 'check', 'queue', 'work', 'asks'];
-const robotSteps = { working: 'work', waiting: 'queue' };
+const agentSteps = { working: 'work', queued: 'queue', asking: 'asks' };
 
 const finishes = { done: 'passed', stuck: 'stuck' };
 
 const labels = {
-  greet: 'Getting ready',
   asks: 'Needs you',
   review: 'Ready for review',
   queue: 'Up next',
@@ -18,13 +17,10 @@ const labels = {
 };
 // The scene has no pose of its own for a robot between two steps.
 const poses = { queue: 'greet', check: 'greet' };
-const thinkers = new Set(['interviewer', 'designer', 'planner']);
 export const working = ({ step }) => step === 'work' || step === 'asks';
 // A robot with a job stays until its work changes the world. Without one it only holds a place.
 export const present = ({ step, job }) =>
   step === 'work' || (poses[step] ? !!job : Object.hasOwn(labels, step));
-// The interviewer hands the request over once somebody builds it.
-export const building = (robot) => working(robot) && !thinkers.has(robot.role);
 export function stepState({ step, attempt, progress }) {
   if (step !== 'work') return step;
   if (attempt > 1) return 'repair';
@@ -56,15 +52,8 @@ export const carrier = 'planner';
 export const holder = (team, job) =>
   team.find((robot) => robot.job === job && robot.step === 'review')?.role ?? carrier;
 
-// `host` is what the `speaker` does for the creator: 'greet' a new message or wait with 'asks'.
-export function crew(
-  jobs = [],
-  activity,
-  robots = [],
-  host,
-  reviews = [],
-  speaker = 'interviewer',
-) {
+// `agents` is who the host says is here. Jobs add what became of their work.
+export function crew(jobs = [], activity, agents = [], reviews = []) {
   const order = new Map(activity?.jobs?.map(({ id, sequence }) => [id, sequence]));
   const found = new Map();
   for (const [index, job] of jobs.entries()) {
@@ -89,10 +78,14 @@ export function crew(
         });
     }
   }
-  for (const { role, status } of robots) {
-    const step = robotSteps[status];
-    if (step && (!found.has(role) || found.get(role).ended))
-      found.set(role, { role, step, attempt: 1 });
+  for (const { role, state } of agents) {
+    const step = agentSteps[state];
+    const last = found.get(role);
+    if (!step) continue;
+    if (!last || last.ended) found.set(role, { role, step, attempt: 1 });
+    // The host tells a turn before its job does.
+    else if (step !== 'queue' && urgency.indexOf(step) > last.rank)
+      found.set(role, last.step === 'review' ? { role, step, attempt: 1 } : { ...last, step });
   }
   const team = [...found.values()].map(({ role, step, attempt, work, job }) => ({
     role,
@@ -107,10 +100,7 @@ export function crew(
     if (idle >= 0) team.splice(idle, 1);
     team.push({ role: carrier, step: 'review', attempt: 1, job: carried.job });
   }
-  if (!host || (host === 'greet' && team.some(building))) return team;
-  if (team.some((robot) => robot.role === speaker && working(robot))) return team;
-  const others = team.filter(({ role }) => role !== speaker);
-  return [{ role: speaker, step: host, attempt: 1 }, ...others];
+  return team;
 }
 
 export function crewOrders(scene, next) {
@@ -118,7 +108,8 @@ export function crewOrders(scene, next) {
   const found = new Map(next.map((robot) => [robot.role, robot]));
   for (const [role, last] of scene) {
     const robot = found.get(role);
-    if (robot && present(robot)) continue;
+    // Whoever is up next stays instead of leaving and coming back.
+    if (robot && (present(robot) || robot.step === 'queue')) continue;
     scene.delete(role);
     const accepted = robot?.step === 'done' && last.startsWith('review');
     orders.push(['leave', role, accepted ? 'accepted' : (finishes[robot?.step] ?? 'home')]);

@@ -45,6 +45,11 @@ export const validStuck = (builds) =>
     ({ job, reason, done, total }) => text(job) && text(reason) && count(done) && count(total),
   );
 
+export const validRoster = (roster) =>
+  Number.isSafeInteger(roster?.version) &&
+  text(roster.phase) &&
+  list(roster.agents, ({ role, label, state }) => text(role) && text(label) && text(state));
+
 export function validHud(hud) {
   const pending = hud?.omnibox?.pendingClarification;
   return (
@@ -53,6 +58,7 @@ export function validHud(hud) {
       (most) => most === undefined || (Number.isSafeInteger(most) && most > 0),
     ) &&
     (hud.omnibox.spots === undefined || typeof hud.omnibox.spots === 'boolean') &&
+    (hud.roster === undefined || validRoster(hud.roster)) &&
     (hud.model === undefined || (text(hud.model.id) && text(hud.model.label))) &&
     list(
       hud.robots,
@@ -89,12 +95,16 @@ export function describe(outcome) {
       return {
         question: outcome.id,
         reply: outcome.question,
-        ...(outcome.models && { asker: 'models' }),
+        ...(outcome.askedBy && { asker: outcome.askedBy }),
       };
     case 'point':
       return { question: outcome.id, reply: 'Which one?' };
     case 'brief':
-      return { reply: outcome.brief.summary, brief: outcome.brief.summary };
+      return {
+        reply: outcome.brief.summary,
+        brief: outcome.brief.summary,
+        ...(outcome.askedBy && { asker: outcome.askedBy }),
+      };
     case 'deferred':
       return { queued: outcome.deferred };
     case 'preview':

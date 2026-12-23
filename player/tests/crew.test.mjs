@@ -11,8 +11,8 @@ const job = (id, state, ...tasks) => ({
     attempt,
   })),
 });
-const step = (jobs, activity, robots) =>
-  Object.fromEntries(crew(jobs, activity, robots).map((robot) => [robot.role, robot.step]));
+const step = (jobs, activity, agents) =>
+  Object.fromEntries(crew(jobs, activity, agents).map((robot) => [robot.role, robot.step]));
 
 test('each real task state is one step of the route', () => {
   assert.deepEqual(
@@ -49,50 +49,58 @@ test('live work outranks finished work and the newest result wins', () => {
   assert.deepEqual(step([job('new', 'accepted', ['models', 'verified']), old], activity), {
     models: 'done',
   });
-  assert.deepEqual(step([old], undefined, [{ role: 'models', status: 'working' }]), {
+  assert.deepEqual(step([old], undefined, [{ role: 'models', state: 'working' }]), {
     models: 'work',
   });
 });
 
-test('robots without a job show only that they work or wait', () => {
-  const robots = [
-    { role: 'planner', status: 'working' },
-    { role: 'ui', status: 'waiting' },
-    { role: 'map', status: 'stub' },
-    { role: 'vfx', status: 'ready' },
+test('only the agents on the roster are here without a job', () => {
+  const agents = [
+    { role: 'planner', state: 'working' },
+    { role: 'ui', state: 'queued' },
+    { role: 'narrator', state: 'asking' },
+    { role: 'map', state: 'later' },
   ];
-  assert.deepEqual(step([], undefined, robots), {
+  assert.deepEqual(step([], undefined, agents), {
     planner: 'work',
     ui: 'queue',
+    narrator: 'asks',
   });
+  assert.deepEqual(crew(), []);
 });
 
-test('the interviewer stays from the message until somebody builds it', () => {
-  const steps = (host, jobs, robots) =>
-    Object.fromEntries(crew(jobs, undefined, robots, host).map(({ role, step }) => [role, step]));
-  const hud = (role, status = 'working') => [{ role, status }];
-  assert.deepEqual(steps('greet', []), { interviewer: 'greet' });
-  assert.deepEqual(steps('greet', [], hud('interviewer')), { interviewer: 'work' });
-  assert.deepEqual(steps('asks', []), { interviewer: 'asks' }, 'his question is open');
-  assert.deepEqual(steps('greet', [], hud('planner')), { interviewer: 'greet', planner: 'work' });
-  assert.deepEqual(steps('greet', [job('a', 'running', ['models', 'pending', 0])]), {
-    interviewer: 'greet',
-    models: 'queue',
-  });
-  assert.deepEqual(steps('greet', [job('old', 'review', ['models', 'verified'])]), {
-    interviewer: 'greet',
-    models: 'review',
-  });
-  assert.deepEqual(steps('greet', [job('a', 'running', ['models', 'running'])]), {
+test('whoever asks waits as itself, beside the work', () => {
+  const running = job('a', 'running', ['models', 'running'], ['ui', 'pending', 0]);
+  const asks = (role) => [{ role, state: 'asking' }];
+  for (const role of ['planner', 'models', 'interviewer', 'narrator'])
+    assert.deepEqual(step([], undefined, asks(role)), { [role]: 'asks' });
+  assert.deepEqual(step([running], undefined, asks('planner')), {
     models: 'work',
+    ui: 'queue',
+    planner: 'asks',
   });
-  assert.deepEqual(steps('asks', [job('a', 'running', ['models', 'running'])]), {
-    interviewer: 'asks',
-    models: 'work',
-  });
-  assert.deepEqual(steps(undefined, []), {});
-  const [asker, ...rest] = crew([], undefined, [], 'asks', [], 'models');
-  assert.deepEqual([asker.role, asker.step, rest], ['models', 'asks', []], 'it asks itself');
+  assert.deepEqual(step([running], undefined, asks('models')), { models: 'asks', ui: 'queue' });
+  const [, ui] = crew([running], undefined, [{ role: 'ui', state: 'working' }]);
+  assert.deepEqual([ui.step, ui.job], ['work', 'a'], 'the roster is ahead of the job');
+});
+
+test('new work of a robot leaves its old review to the planner', () => {
+  const held = job('old', 'review', ['models', 'verified']);
+  const team = crew([held], undefined, [{ role: 'models', state: 'working' }], [{ job: 'old' }]);
+  assert.deepEqual(
+    team.map(({ role, step, job }) => [role, step, job]),
+    [
+      ['models', 'work', undefined],
+      ['planner', 'review', 'old'],
+    ],
+  );
+});
+
+test('a robot between two turns stays in the scene', () => {
+  const scene = new Map();
+  crewOrders(scene, [{ role: 'planner', step: 'work', attempt: 1 }]);
+  assert.deepEqual(crewOrders(scene, [{ role: 'planner', step: 'queue', attempt: 1 }]), []);
+  assert.deepEqual(crewOrders(scene, []), [['leave', 'planner', 'home']]);
 });
 
 test('a robot waits by its work until the creator decides', () => {
@@ -119,12 +127,11 @@ test('a robot waits by its work until the creator decides', () => {
 });
 
 test('the planner carries a review that no specialist holds', () => {
-  const carried = (jobs, robots, ...ids) =>
+  const carried = (jobs, agents, ...ids) =>
     crew(
       jobs,
       undefined,
-      robots,
-      undefined,
+      agents,
       ids.map((id) => ({ job: id })),
     ).map(({ role, step, job }) => [role, step, job]);
   const held = job('a', 'review', ['models', 'verified']);
@@ -133,9 +140,9 @@ test('the planner carries a review that no specialist holds', () => {
     ['models', 'review', 'a'],
     ['planner', 'review', 'b'],
   ]);
-  const busy = [{ role: 'planner', status: 'working' }];
+  const busy = [{ role: 'planner', state: 'working' }];
   assert.deepEqual(carried([], busy, 'b'), [['planner', 'work', undefined]]);
-  const queued = [{ role: 'planner', status: 'waiting' }];
+  const queued = [{ role: 'planner', state: 'queued' }];
   assert.deepEqual(carried([], queued, 'b'), [['planner', 'review', 'b']]);
 });
 

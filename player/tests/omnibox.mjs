@@ -34,7 +34,7 @@ const host = `
   const nativeFetch=window.fetch;
   window.EventSource=class {
     constructor() { window.stream=this; }
-    addEventListener(name, show) { this.show=show; }
+    addEventListener(name, show) { if(name==='roster')this.tell=show; else this.show=show; }
     close() {}
   };
   window.requests=[];
@@ -46,7 +46,26 @@ const host = `
     ['testing','Blind Playtester']];
   const stubs=['animation','map','sfx','testing'];
   window.host={revision:3,undo:undefined,jobs:[],reviews:[],units:[],todo:[],active:{},pending:undefined};
+  let open=0, told;
+  const roster=()=>{
+    const label=role=>order.find(([name])=>name===role)[1];
+    const asker=host.pending?.askedBy??host.plan;
+    const agents=Object.entries(host.active).map(([role,task])=>({role,label:label(role),state:'working',task}));
+    if(asker&&!host.active[asker])agents.push({role:asker,label:label(asker),state:'asking'});
+    const phase=Object.keys(host.active).length?'building':open?'routing':host.pending||host.plan?'waiting_for_user':host.reviews.length?'review':'idle';
+    const next=JSON.stringify({phase,agents,...(asker&&{askedBy:asker})});
+    if(next!==told?.next)told={next,view:{version:(told?.view.version??0)+1,...JSON.parse(next)}};
+    return told.view;
+  };
+  let sent;
+  setInterval(()=>{
+    const view=roster();
+    if(!window.stream?.tell||sent===view.version)return;
+    sent=view.version;
+    stream.tell({data:JSON.stringify(view)});
+  },20);
   const hud=()=>({
+    roster:roster(),
     model:{id:'claude-opus-5-6',label:'Opus 5.6',effort:'medium'},
     robots:order.map(([role,label])=>({role,label,
       status:host.active[role]?'working':stubs.includes(role)?'stub':'ready',
@@ -81,7 +100,7 @@ const host = `
       return {kind:'deferred',id:request.id,topology:'defer',deferred:later};
     },
     'Make it harder':request=>{
-      host.pending={id:request.id,question:'What should be harder?',options:['Faster lava','Fewer lives']};
+      host.pending={id:request.id,askedBy:'gameplay',question:'What should be harder?',options:['Faster lava','Fewer lives']};
       return {kind:'clarify',...host.pending};
     },
     'Create me a tractor':request=>{
@@ -96,7 +115,7 @@ const host = `
     },
     'Create from zero':request=>{ host.pending=undefined; return preview(request,['models']); },
     'Plan a trench war':request=>{
-      host.pending={id:request.id,options:[],question:${JSON.stringify(questions)}};
+      host.pending={id:request.id,askedBy:'interviewer',options:[],question:${JSON.stringify(questions)}};
       return {kind:'clarify',...host.pending};
     },
     'Faster lava':request=>{ host.pending=undefined; return preview(request,['gameplay']); },
@@ -107,7 +126,7 @@ const host = `
     'Put trees here':request=>preview(request,['models']),
     'Paint this blue':request=>preview(request,['models']),
     'Make these older':request=>host.refuse?{kind:'failed',id:request.id,reason:'Accept or reject the waiting change first'}:preview(request,['models']),
-    'Invent a game':request=>({kind:'brief',id:request.id,brief:{kind:'game',summary:'Collect gems before the lava rises.',capabilities:[],decisions:[]}}),
+    'Invent a game':request=>(host.plan='interviewer',{kind:'brief',id:request.id,askedBy:host.plan,brief:{kind:'game',summary:'Collect gems before the lava rises.',capabilities:[],decisions:[]}}),
     'Build it':request=>preview(request,['models']),
     undo:()=>{ host.revision++; host.undo=undefined; return {kind:'undone',revision:host.revision}; },
     stop:()=>{ host.active={}; window.finish?.(); return {kind:'stop'}; },
@@ -169,7 +188,10 @@ const host = `
       host.pending=undefined;
       return Response.json(preview({...request,message:'Computer soldiers only'},['map']));
     }
-    return Response.json(await answers[request.message](request));
+    if(request.message!=='stop')host.plan=undefined;
+    open++;
+    try { return Response.json(await answers[request.message](request)); }
+    finally { open--; }
   };
   const post=Worker.prototype.postMessage;
   Worker.prototype.postMessage=function(data,...args){
@@ -378,7 +400,7 @@ try {
     ['data:image/jpeg;base64', 64, 64],
   ]);
   await tab.keep('omnibox-images-sent');
-  await arrives('interviewer');
+  assert.deepEqual(await read('Object.keys(rises)'), [], 'nobody comes before the host names him');
   await decide('Reject');
   await until("rows()[0]==='Removed Copy this look'", 'discarded');
   await choose(5);
@@ -406,8 +428,7 @@ try {
     chip: 'visuals',
   });
   assert.equal(await read("el('.visuals').ariaPressed"), 'false', 'a chip covers one message');
-  assert.equal(await read("el('.team li')?.dataset.step"), 'greet', 'a robot answers at once');
-  await until("el('.team li')?.dataset.role==='vfx'", 'the working robot, without an event');
+  await until("el('.team li')?.dataset.role==='vfx'", 'the robot the host names');
   assert.match((await team())[0][2], /^VFX\s+Working$/, 'no invented step');
   assert.equal(
     await read("el('.team h3').innerText.replace(/\\s+/g,' ')"),
@@ -565,7 +586,7 @@ try {
   assert.deepEqual(await read('rows()'), ['What should be harder?'], 'the robot asks in the chat');
   assert.equal(
     (await team())[0]?.join(' ').replace(/\s+/g, ' '),
-    'interviewer Game Interviewer Needs you',
+    'gameplay Gameplay Engineer Needs you',
     'the robot that asked stays for the answer',
   );
   await click('.lift');
@@ -1267,10 +1288,83 @@ try {
   await until("!!el('.standing')", 'the corrected work waits');
   if (await read("!!el('.standing-pill')")) await click('.standing-pill');
   await until("el('.standing .review-photos button')?.offsetHeight>0", 'its card');
-  await click('.review-photos button');
-  await until("el('.review-photo')?.open", 'larger photo');
-  await click('.review-photo button');
-  await until("!el('.review-photo')", 'photo closed');
+  const tap = async (key, code = key, modifiers = 0) => {
+    for (const type of ['rawKeyDown', 'keyUp'])
+      await send('Input.dispatchKeyEvent', {
+        type,
+        key,
+        code,
+        modifiers,
+        windowsVirtualKeyCode:
+          { Escape: 27, ArrowLeft: 37, ArrowRight: 39 }[key] ?? code.charCodeAt(3),
+      });
+  };
+  const shows = (n, why) =>
+    until(`el('.review-photo[open] img')?.getAttribute('src')==='/robots.png?${n}'`, why, 3000);
+  const enlarge = async (n) => {
+    await click(`.review-photos button:nth-child(${n})`);
+    await shows(n, 'larger photo ' + n);
+  };
+  const closed = async (why) => {
+    await until("!el('.review-photo')", why, 3000);
+    assert.equal(
+      await read("el('.standing .review-card')?.offsetHeight>0"),
+      true,
+      'the card stays',
+    );
+  };
+  await enlarge(1);
+  for (const [key, code, n] of [
+    ['ArrowRight', 'ArrowRight', 2],
+    ['ArrowRight', 'ArrowRight', 3],
+    ['ArrowRight', 'ArrowRight', 1],
+    ['ArrowLeft', 'ArrowLeft', 3],
+    ['a', 'KeyA', 2],
+    ['A', 'KeyA', 1],
+    ['a', 'KeyA', 3],
+    ['d', 'KeyD', 1],
+    ['D', 'KeyD', 2],
+  ]) {
+    await tap(key, code);
+    await shows(n, `${key} shows photo ${n}`);
+  }
+  await tap('d', 'KeyD', 2);
+  await read(
+    "el('.review-photo').append(document.createElement('input'));el('.review-photo input').focus()",
+  );
+  await tap('d', 'KeyD');
+  await tap('ArrowRight');
+  await wait(100);
+  await shows(2, 'shortcuts and typing leave the photo alone');
+  await read("el('.review-photo input').remove()");
+  await tab.keep('omnibox-review-photo');
+  await tap('Escape');
+  await closed('Escape closes the photo');
+  await enlarge(3);
+  const [x, y] = await middle('.review-photo-close');
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  await closed('the X closes the photo');
+  await send('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 650,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await until("document.querySelector('#planner').classList.contains('folded')", 'narrow');
+  await click('[data-do=toggle]');
+  await until("!document.querySelector('#planner').classList.contains('folded')", 'open sidebar');
+  await enlarge(1);
+  await tab.keep('omnibox-review-photo-390');
+  await tap('Escape');
+  await closed('Escape closes the photo before the sidebar');
+  assert.equal(
+    await read("document.querySelector('#planner').classList.contains('folded')"),
+    false,
+    'the sidebar stays open',
+  );
+  await send('Emulation.clearDeviceMetricsOverride', {});
+  await wait(400);
   await read(
     "host.jobs=[{id:host.reviews.at(-1).job,state:'review',tasks:[{id:'gem',role:'vfx',goal:'Sparkle',state:'verified',attempt:1}]}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );

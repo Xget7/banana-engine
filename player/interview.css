@@ -1202,6 +1202,30 @@
   max-width: 88vw;
   max-height: 84dvh;
 }
+#planner .review-photo .review-photo-close {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #ffffff4d;
+  border-radius: 50%;
+  background: #2f3135cc;
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+#planner .review-photo .review-photo-close:hover {
+  background: #44474de0;
+}
+@media (pointer: coarse) {
+  #planner .review-photo .review-photo-close {
+    width: 44px;
+    height: 44px;
+  }
+}
 #planner .review-photo::backdrop {
   background: #000a;
 }

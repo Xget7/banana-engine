@@ -112,7 +112,7 @@ Without it, the editor keeps the interview.
 
 | `hud` field | Editor surface |
 | --- | --- |
-| `robots` | Each specialist with an open job, and the Interviewer from the message until somebody builds it, in the sidebar and in the world |
+| `robots` | Each specialist with an open job, and every agent on the roster of the host, in the sidebar and in the world |
 | `model` | Name and effort of the model in use, beside the send button |
 | `omnibox` | Placeholder and the open question, as choices or a pick in the 3D view. A plan with nothing built offers `Build it`. |
 | `todo` | Queued work and open decisions on the To-do board |
@@ -198,6 +198,7 @@ Set `RELAY_REPLAY=1` to use cached assets only.
 | `node tests/sign-in.mjs` | Start screen, refused sign-in, identity, kept draft, hidden session and sign-out. `CITY_CONTROL` selects a real adapter with synthetic Roblox replies |
 | `node tests/interview.mjs` | First send, conversation, Visuals, reduced motion, local save, retry, cancellation and reload |
 | `node tests/omnibox.mjs` | Mocked host: chips, picked object, working robots and their routes, reviews held by robots, queue, questions, approval, undo, failure, stop and widths |
+| `node tests/roster.mjs` | Mocked host: nobody on screen while a request is routed, the asker by its own name, parallel agents, unknown roles and stale rosters |
 | `node tests/camera.mjs` | Free camera, freeze state, input isolation and simulated task locations |
 | `node tests/workspace.mjs` | Sidebar, drawer, toolbar drag, freeze, export, simulated coordinator updates, task correction, cancellation and offline recovery |
 | `node tests/placement.mjs` | Full-screen loader and picking with Point and Many |

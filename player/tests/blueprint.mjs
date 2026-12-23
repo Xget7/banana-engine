@@ -37,7 +37,7 @@ const third = model('B7_Plan', [
 const host = `
   const nativeFetch=window.fetch;
   window.EventSource=class {
-    addEventListener(name, show) { window.show=show; }
+    addEventListener(name, show) { if(name==='state')window.show=show; }
     close() {}
   };
   window.models=${JSON.stringify({ first, second, third })};

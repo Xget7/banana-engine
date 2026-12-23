@@ -11,16 +11,7 @@ import {
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
-import {
-  building,
-  carrier,
-  crew,
-  holder,
-  present,
-  stepLabel,
-  stepState,
-  working,
-} from './runtime/crew.js';
+import { carrier, crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
 import { imageTypes, pastedImages, readImage } from './runtime/images.js';
 import {
   aimAtObjects,
@@ -166,7 +157,7 @@ function WorkerTask({ job, task, send }) {
         <summary>
           <Robot role={task.role} />
           <span>
-            <b>{roles[task.role]}</b>
+            <b>{roles[task.role] ?? task.role}</b>
             <span data-state={task.state}>{task.state}</span>
           </span>
           <Icon name="right" />
@@ -251,7 +242,7 @@ function WorkerTask({ job, task, send }) {
       </details>
       {anchor && (
         <div className="worker-hover" style={anchor}>
-          <fieldset aria-label={roles[task.role]}>
+          <fieldset aria-label={roles[task.role] ?? task.role}>
             {task.location && (
               <button type="button" className="teleport" onClick={teleport}>
                 Teleport
@@ -315,8 +306,10 @@ const faces = [
   'animation',
   'testing',
 ];
-function Robot({ role = 'interviewer' }) {
-  const face = Math.max(0, faces.indexOf(role));
+// Without a known role the editor itself speaks.
+function Robot({ role }) {
+  const face = faces.indexOf(role);
+  if (face < 0) return <img className="robot" src="./banana.svg" alt="" draggable={false} />;
   return <span aria-hidden="true" className="robot" data-role={role} style={{ '--face': face }} />;
 }
 
@@ -325,6 +318,7 @@ function duration(ms) {
   return (minutes || '<1') + ' min';
 }
 
+const interviewer = { role: 'interviewer', label: 'Game Interviewer' };
 const shortName = (robots, role) =>
   robots.find((robot) => robot.role === role)?.label.replace(/ Specialist$/, '');
 
@@ -355,7 +349,7 @@ function Stuck({ item, name, retry }) {
   );
 }
 
-function Team({ robots, team, stuck, review, retry }) {
+function Team({ nameOf, team, stuck, review, retry }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!team.some(working)) return;
@@ -379,7 +373,7 @@ function Team({ robots, team, stuck, review, retry }) {
             )}
             <ul>
               {members.map((robot) => {
-                const name = shortName(robots, robot.role);
+                const name = nameOf(robot.role) ?? robot.role;
                 if (robot.reason)
                   return <Stuck key={robot.job} item={robot} name={name} retry={retry} />;
                 const Row = robot.step === 'review' ? 'button' : 'div';
@@ -413,7 +407,7 @@ function Team({ robots, team, stuck, review, retry }) {
   );
 }
 
-function Workers({ activity, robots, crew: everyone, stuck, review, retry }) {
+function Workers({ activity, robots, nameOf, crew: everyone, stuck, review, retry }) {
   const team = everyone.filter(present);
   const [open, setOpen] = useState(false);
   const [jobs, setJobs] = useState([]);
@@ -484,13 +478,13 @@ function Workers({ activity, robots, crew: everyone, stuck, review, retry }) {
         </button>
       </div>
       <button type="button" className="rail-link interviewer" data-do="interview" hidden={!!robots}>
-        <Robot />
+        <Robot role={interviewer.role} />
         <span>
-          Game Interviewer
+          {interviewer.label}
           <span className="interview-state" />
         </span>
       </button>
-      {robots && <Team robots={robots} team={team} stuck={stuck} review={review} retry={retry} />}
+      {robots && <Team nameOf={nameOf} team={team} stuck={stuck} review={review} retry={retry} />}
       <div id="worker-list" ref={panel} hidden={!open}>
         <div className="worker-status">
           <span role="status">
@@ -685,7 +679,7 @@ function useLiveWork() {
   const [activity, setActivity] = useState(null);
   const [decided, setDecided] = useState({});
   const [jobs, setJobs] = useState();
-  const [sent, setSent] = useState(null);
+  const [roster, setRoster] = useState();
   const [asked, setAsked] = useState(null);
   const [planned, setPlanned] = useState(false);
   const requests = useRef(new Map());
@@ -701,12 +695,16 @@ function useLiveWork() {
     );
     if (found && turn === polls.current) setJobs(found);
   }
+  // The newest roster wins, so an old answer never undoes what the stream said.
+  const hear = (told) =>
+    setRoster((known) => (told && !(known?.version >= told.version) ? told : known));
   async function refresh() {
     const asked = ++latest.current;
     const current = await live().catch(() => null);
     if (current && asked === latest.current) {
       newest.current = current;
       setWork(current);
+      hear(current.hud?.roster);
     }
     return current;
   }
@@ -740,10 +738,13 @@ function useLiveWork() {
     let left = false;
     refresh().then((available) => {
       if (!available || left) return;
-      close = hud((state) => {
-        setActivity(state);
-        refresh();
-        follow();
+      close = hud({
+        state(told) {
+          setActivity(told);
+          refresh();
+          follow();
+        },
+        roster: hear,
       });
     });
     return () => {
@@ -753,12 +754,8 @@ function useLiveWork() {
   }, []);
   const robots = work?.hud?.robots;
   const reviews = work?.reviews;
-  const open = work?.hud?.omnibox.pendingClarification;
-  const waits = planned || !!open;
-  const speaker = sent ?? (open?.models ? open.askedBy : undefined);
-  const host = sent ? 'greet' : waits ? 'asks' : undefined;
   const team = useMemo(() => {
-    const found = crew(jobs, activity, robots, host, robots && reviews, speaker);
+    const found = crew(jobs, activity, roster?.agents, robots && reviews);
     const known = started.current;
     const labels = requests.current;
     for (const { id } of jobs ?? [])
@@ -773,7 +770,8 @@ function useLiveWork() {
       const tasks = jobs?.find(({ id }) => id === job)?.tasks ?? [];
       const own = tasks.filter((item) => item.role === role);
       const task = own.find(({ state }) => state === 'running') ?? own[0];
-      const goal = name ?? task?.goal ?? robot?.activeTaskGoal;
+      const agent = roster?.agents.find((item) => item.role === role);
+      const goal = name ?? task?.goal ?? agent?.task;
       return {
         request: (job ? (labels.get(job) ?? review?.label) : asked) ?? undefined,
         title: (step === 'review' && review?.title) || (name ?? task?.name),
@@ -794,7 +792,7 @@ function useLiveWork() {
       since: known.get(robot.role),
       ...reported(robot),
     }));
-  }, [jobs, activity, robots, reviews, host, speaker, asked]);
+  }, [jobs, activity, robots, roster, reviews, asked]);
   const stopped = work?.stuck;
   const stuck = useMemo(() => {
     const roles = new Map(
@@ -819,28 +817,26 @@ function useLiveWork() {
     if (jobs) watched.current = true;
   }, [jobs]);
   useEffect(() => {
-    if (sent && team.some(building)) setSent(null);
-  }, [sent, team]);
-  useEffect(() => {
     document.dispatchEvent(new CustomEvent('banana-crew', { detail: team }));
   }, [team]);
   useEffect(() => {
     if (work) document.dispatchEvent(new CustomEvent('banana-work', { detail: work }));
   }, [work]);
+  const named = [...(roster?.agents ?? []), ...(robots ?? []), interviewer];
   return {
     work,
     activity,
+    roster,
+    nameOf: (role) => shortName(named, role),
     crew: team,
     stuck,
     planned,
-    greet(message, role = 'interviewer') {
-      setSent(role);
+    begin(message) {
       setAsked(message);
       setPlanned(false);
     },
     // A plan with nothing built yet waits for the creator.
     settle(plan) {
-      setSent(null);
       setAsked(null);
       setPlanned(plan);
     },
@@ -863,6 +859,7 @@ function Workflow({ project, units, revise, retry, review, drawing }) {
       <Workers
         activity={project.activity}
         robots={project.work?.hud?.robots}
+        nameOf={project.nameOf}
         crew={project.crew}
         stuck={project.stuck}
         review={review}
@@ -1429,11 +1426,12 @@ function CreatorMessage({ turn, player, now }) {
 
 const jobStates = { Ready: 'Ready to review', Layout: 'Layout ready' };
 const names = new Intl.ListFormat('en');
-function Activity({ job, message, asker, workers = [] }) {
+function Activity({ job, message, asker, nameOf, workers = [] }) {
   const working = !job || job.state === 'Building';
   const busy = working && workers.length > 0;
-  const lead = busy ? carrier : job ? job.role || 'models' : asker;
-  const helper = busy && workers.find(({ role }) => role !== carrier);
+  const lead = busy ? workers[0].role : job ? job.role : asker;
+  const helper = busy && workers[1];
+  const thinker = !job && nameOf(asker);
   return (
     <div className={job ? 'build-message' : 'pending-message'} data-state={job?.state}>
       <span className="chat-author">
@@ -1450,8 +1448,10 @@ function Activity({ job, message, asker, workers = [] }) {
           <>
             {jobStates[job.state] ?? job.state} <strong>{job.title}</strong>
           </>
+        ) : thinker ? (
+          thinker + ' is thinking'
         ) : (
-          (asker ? '3D Models' : 'Game Interviewer') + ' is thinking'
+          'Thinking'
         )}
       </p>
       {working ? (
@@ -1505,17 +1505,38 @@ function Outcome({ state, role, icon, children }) {
   );
 }
 
+const photoSteps = { arrowleft: -1, a: -1, arrowright: 1, d: 1 };
+
 function Review({ item, busy, accept, edit, test, reject }) {
-  const [photo, setPhoto] = useState(null);
+  const [shown, setShown] = useState(null);
   const viewer = useRef(null);
   const { steps = [], photos = [], elapsedMs, costMicroUsd } = item;
+  const photo = photos[shown];
+  const viewing = !!photo;
+  const count = photos.length;
   const facts = [
     Number.isFinite(elapsedMs) && duration(elapsedMs),
     Number.isFinite(costMicroUsd) && '$' + (costMicroUsd / 1e6).toFixed(2),
   ].filter(Boolean);
   useEffect(() => {
-    if (photo) viewer.current.showModal();
-  }, [photo]);
+    if (viewing) viewer.current.showModal();
+  }, [viewing]);
+  useEffect(() => {
+    if (!viewing) return;
+    function steer(event) {
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.key === 'Escape') viewer.current.close();
+      else {
+        const step = photoSteps[event.key.toLowerCase()];
+        if (!step || event.target.closest?.('input,textarea,select,[contenteditable]')) return;
+        setShown((index) => (index + step + count) % count);
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    window.addEventListener('keydown', steer, true);
+    return () => window.removeEventListener('keydown', steer, true);
+  }, [viewing, count]);
   return (
     <div className="review-card">
       {steps.length > 0 && (
@@ -1534,7 +1555,7 @@ function Review({ item, busy, accept, edit, test, reject }) {
               type="button"
               key={shot.url}
               aria-label={'Photo ' + (i + 1)}
-              onClick={() => setPhoto(shot)}
+              onClick={() => setShown(i)}
             >
               <img src={shot.url} width={shot.width} height={shot.height} alt="" />
             </button>
@@ -1565,10 +1586,21 @@ function Review({ item, busy, accept, edit, test, reject }) {
         <dialog
           ref={viewer}
           className="review-photo"
-          aria-label="Photo"
-          onClose={() => setPhoto(null)}
+          aria-label={'Photo ' + (shown + 1)}
+          onClose={() => setShown(null)}
         >
-          <button type="button" aria-label="Close" onClick={() => viewer.current.close()}>
+          <Action
+            name="close"
+            className="review-photo-close"
+            label="Close preview"
+            onClick={() => viewer.current.close()}
+          />
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={'Close photo ' + (shown + 1)}
+            onClick={() => viewer.current.close()}
+          >
             <img src={photo.url} width={photo.width} height={photo.height} alt="" />
           </button>
         </dialog>
@@ -1842,7 +1874,7 @@ function Standing({ world, project, composer }) {
   }
   const signs = world.signs.map((robot) => {
     const { role, job, goal, done, total } = robot;
-    const name = shortName(project.work.hud.robots, role) ?? role;
+    const name = project.nameOf(role) ?? role;
     const place = {
       ref: (node) => world.place(role, node),
       'data-role': role,
@@ -1904,7 +1936,7 @@ function Standing({ world, project, composer }) {
         <Robot role={role} />
         <span>
           <b>{stepLabel(robot)}</b>
-          {(robot.step === 'work' || robot.step === 'greet') && <Progress />}
+          {robot.step === 'work' && <Progress />}
         </span>
       </span>
     );
@@ -1984,14 +2016,14 @@ function Standing({ world, project, composer }) {
   return [...signs, count, ...cards];
 }
 
-function Reply({ turn, answers, player, now }) {
+function Reply({ turn, answers, player, now, nameOf }) {
   const { reply, description } = turn.response;
   const steps = turn.question ? questions(reply) : [{ text: reply }];
   const given = answers[turn.question] ?? [];
   const asked = turn.whole ? steps : steps.slice(0, given.length + 1);
   return asked.map(({ text }, index) => (
     <Fragment key={index + text}>
-      <article className="reply-message" aria-label={turn.asker ? '3D Models' : 'Game Interviewer'}>
+      <article className="reply-message" aria-label={nameOf(turn.asker) ?? 'Banana'}>
         <span className="chat-author">
           <Robot role={turn.asker} />
         </span>
@@ -2017,6 +2049,7 @@ function Conversation({
   stateOf,
   answers,
   workers,
+  nameOf,
 }) {
   const messages = useRef(null);
   const [now, setNow] = useState(Date.now);
@@ -2113,7 +2146,12 @@ function Conversation({
                     />
                   ))}
                   {turn.pending && (
-                    <Activity message={turn.message} asker={turn.asker} workers={workers} />
+                    <Activity
+                      message={turn.message}
+                      asker={turn.asker}
+                      nameOf={nameOf}
+                      workers={workers}
+                    />
                   )}
                   {turn.queued?.map(({ role, label, goal }) => (
                     <Outcome key={role + goal} state="Queued" role={role} icon="tickets">
@@ -2129,14 +2167,20 @@ function Conversation({
                     </Outcome>
                   )}
                   {turn.response?.reply && turn.response !== current && (
-                    <Reply turn={turn} answers={answers} player={player} now={now} />
+                    <Reply
+                      turn={turn}
+                      answers={answers}
+                      player={player}
+                      now={now}
+                      nameOf={nameOf}
+                    />
                   )}
                 </div>
               ))}
               {outgoing && (
                 <div className="chat-turn">
                   <CreatorMessage turn={outgoing} player={player} now={now} />
-                  <Activity />
+                  <Activity asker={outgoing.asker} nameOf={nameOf} />
                 </div>
               )}
             </div>
@@ -2313,7 +2357,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
   const latestTurn = useRef(null);
   const { work } = project;
   const hud = work?.hud;
-  const working = asking > 0 || !!hud?.robots.some(moving);
+  const working = asking > 0 || moving(project.roster);
 
   useEffect(() => {
     if (!hud || !working) return;
@@ -2395,7 +2439,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     const waiting = targets[0]?.job;
     const correction = [targets[0]?.said, message].filter(Boolean).join('\n');
     const at = targets.map(({ label }) => label).join(', ');
-    const asker = pending?.models && pending.askedBy;
+    const asker = pending?.askedBy;
     latestTurn.current = turn;
     log({
       id: turn,
@@ -2410,7 +2454,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     dismiss();
     setIssue('');
     setAsking((count) => count + 1);
-    project.greet(shown, asker);
+    project.begin(shown);
     let result;
     try {
       result = waiting
@@ -2936,7 +2980,12 @@ function Composer({
         setLive(true);
       }
       if (data.action === 'reply') {
-        setOutgoing({ message: data.message, sentAt, draft: original });
+        setOutgoing({
+          message: data.message,
+          sentAt,
+          draft: original,
+          asker: interviewer.role,
+        });
         answer.current.value = '';
         setPopup('history');
       }
@@ -2955,7 +3004,7 @@ function Composer({
           reply.move === 'stop'
         )
           throw Error('Invalid interview');
-        logTurn({ message, sentAt, response: reply });
+        logTurn({ message, sentAt, response: reply, asker: interviewer.role });
         setLive(true);
         show(reply);
         setPopup('history');
@@ -2965,7 +3014,7 @@ function Composer({
       } else {
         if (!validCard(response)) throw Error('Invalid reply');
         if (response.move === 'stop') return leave();
-        logTurn({ message: data.message, sentAt, response });
+        logTurn({ message: data.message, sentAt, response, asker: interviewer.role });
         update(response);
       }
     } catch (error) {
@@ -3140,9 +3189,9 @@ function Composer({
             .map(({ role, job }) => ({
               role,
               job,
-              name: shortName(omnibox.hud?.robots ?? [], role),
-            }))
-            .filter(({ name }) => name)}
+              name: project.nameOf(role) ?? role,
+            }))}
+          nameOf={project.nameOf}
         />
         <output aria-live="polite" />
         <section

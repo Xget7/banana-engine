@@ -20,6 +20,9 @@ const hud = {
 
 test('only a complete hud turns on the single composer', () => {
   assert.equal(validHud(hud), true);
+  const agent = { role: 'narrator', label: 'Narrator', state: 'working' };
+  const roster = { version: 2, phase: 'building', agents: [agent] };
+  assert.equal(validHud({ ...hud, roster }), true, 'a role nobody knows yet');
   const pending = (value) => ({ ...hud, omnibox: { ...hud.omnibox, pendingClarification: value } });
   assert.equal(validHud(pending({ id: 'a', question: 'Which?', options: ['One', 'Two'] })), true);
   assert.equal(validHud(pending({ id: 'a', candidates: [{ path: 'Workspace/Gate' }] })), true);
@@ -33,6 +36,9 @@ test('only a complete hud turns on the single composer', () => {
     { ...hud, robots: [{ role: 'vfx', label: 'VFX Specialist', status: 'asleep' }] },
     { ...hud, todo: undefined },
     { ...hud, todo: [{ kind: 'capability', goal: 'Chime' }] },
+    { ...hud, roster: null },
+    { ...hud, roster: { ...roster, version: '2' } },
+    { ...hud, roster: { ...roster, agents: [{ role: 'narrator' }] } },
     pending({ question: 'Which?', options: [] }),
     pending({ id: 'a', candidates: [{}] }),
   ])
@@ -49,10 +55,15 @@ test('each outcome maps to what the chat shows', () => {
     question: 'a',
     reply: 'Which?',
   });
-  assert.deepEqual(describe({ kind: 'clarify', id: 'a', question: 'One?', models: [{}] }), {
+  assert.deepEqual(describe({ kind: 'clarify', id: 'a', question: 'One?', askedBy: 'planner' }), {
     question: 'a',
     reply: 'One?',
-    asker: 'models',
+    asker: 'planner',
+  });
+  assert.deepEqual(describe({ kind: 'brief', brief: { summary: 'A race' }, askedBy: 'designer' }), {
+    reply: 'A race',
+    brief: 'A race',
+    asker: 'designer',
   });
   assert.deepEqual(describe({ kind: 'point', id: 'a', candidates: [] }), {
     question: 'a',

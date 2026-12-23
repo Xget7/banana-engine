@@ -146,7 +146,13 @@ function moveComposer(root, canvas, onImmersive) {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('#design-board'))
+      if (
+        e.repeat ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.target.closest?.('#design-board,.review-photo')
+      )
         return;
       if (e.code === 'F8' || (immersive() && e.key === 'Escape')) {
         e.preventDefault();
@@ -504,7 +510,11 @@ function planner(
   window.addEventListener(
     'keydown',
     (e) => {
-      if (root.classList.contains('game-menu') || root.querySelector('#design-board[open]')) return;
+      if (
+        root.classList.contains('game-menu') ||
+        root.querySelector(':is(#design-board,.review-photo)[open]')
+      )
+        return;
       if (e.ctrlKey || e.altKey || e.metaKey || document.body.classList.contains('immersive'))
         return;
       const field = e.target.closest?.('input,textarea,select,[contenteditable]');
