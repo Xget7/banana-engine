@@ -10,9 +10,8 @@ Rook implements
 its offline site generator, an offline polyhedral boolean slice for
 `UnionAsync`, `IntersectAsync`, `SubtractAsync` and `SweepPartAsync`, and an
 offline constraint recommendation slice for `CalculateConstraintsToPreserve`.
-`FragmentAsync` and `SplitApartAsync` remain unimplemented and return
-explicit "not implemented in Rook yet" errors; returning a copy, a box or an
-untouched input would be a fake result rather than a real mesh.
+`FragmentAsync` cuts a part into the Voronoi cells of the given sites.
+`SplitApartAsync` returns Studio's refusal that the API is not yet released.
 
 ## GenerateFragmentSites
 
@@ -129,11 +128,10 @@ become separate parts, each with its own result mesh and collision hulls.
 `SplitApart = false` keeps them in one operation whose geometry and
 collision hulls still contain only the result.
 `RenderFidelity` and `FluidFidelity` are accepted and stored.
-`CollisionFidelity` accepts only `Default`; other values are refused
-rather than pretending to produce a different decomposition.
-Stored collision blobs use `CSGPHS` version 7 with the `Default` fidelity
-byte, so scripts reading `CollisionFidelity` see `Default` even when the
-result has one collision hull.
+Any `CollisionFidelity` is accepted (`studio-queue-2/geometry`).
+`Hull` collides as one hull around the result.
+`IntersectAsync` and `SubtractAsync` report `Box` as `Hull`, and so do `MeshPart` results, while `UnionAsync` keeps `Box`.
+Collision blobs use `CSGPHS` version 7 with that fidelity byte.
 
 The slice refuses curved `Part` shapes (`Ball`, `Cylinder`), `MeshPart`
 and `PartOperation` inputs, non-`BasePart` inputs, empty part arrays,
@@ -148,16 +146,8 @@ the cutter face planes processed for an intersection or subtraction.
 
 ## SplitApartAsync
 
-`GeometryService:SplitApartAsync(parts, options)` makes one part of each separate solid in the given parts (creator-docs; the pinned dump predates it).
-It returns a list of tables with `Instance`, the new `UnionOperation`, and `Index`, the position in `parts` of the part it came from.
-`UseOffCenterCoordinates` defaults to true and keeps the original part's frame.
-When it is false, each new part's frame is at the center of its solid.
-
-Rook accepts a PartOperation or a MeshPart that carries local `MeshData`, and refuses one whose geometry is only an asset.
-`CollisionFidelity` accepts only `Default`.
-Inference: the error texts, the class and name of the new parts, and copying no other property from the original.
-The queued harness probe `geometry/split_apart_async` covers them.
-`FragmentAsync` is not implemented.
+Studio refuses every call with `GeometryService:SplitApartAsync: This API is not yet released!`, and so does Rook (`studio-queue-2/geometry`).
+A missing argument still reports as missing.
 
 Automated coverage: unit tests in `csg.rs` and `geometry_service.rs`, plus
 `rook-lua` tests `physics::geometry_service::union_async_and_substitute_geometry_match_studio_fixture`,
@@ -428,7 +418,7 @@ Limits:
   `Content` asset, invalid-data handling and invalidation timing are
   Rook's offline behavior.
 - `ChildData` is not populated.
-- `FragmentAsync` and `SplitApartAsync` remain unimplemented.
+- The `FragmentAsync` argument errors are Rook's own.
 - `SweepPartAsync` matched the Studio `sweep-basic` and `sweep-transforms`
   replay; `sweep-errors` has no captured trace and is excluded.
 - `CalculateConstraintsToPreserve` matched the measured Studio constraint

@@ -79,7 +79,7 @@ An invalid source leaves the receiver's geometry unchanged.
 
 - No Studio session was available, so the exact set of properties Roblox copies and the exact error wording are Inferred from the reference, the API data and the data model.
 - This method only copies geometry an operation already produced.
-  It never computes a boolean. `GeometryService:UnionAsync`, `IntersectAsync` and `SubtractAsync` have offline polyhedral `Part` slices, and the older `BasePart:UnionAsync`, `BasePart:IntersectAsync` and `BasePart:SubtractAsync` reuse the same slice; `SweepPartAsync`, `FragmentAsync`, `SplitApartAsync` and `CalculateConstraintsToPreserve` remain unimplemented.
+  It never computes a boolean. `GeometryService:UnionAsync`, `IntersectAsync` and `SubtractAsync` have offline polyhedral `Part` slices, and the older `BasePart:UnionAsync`, `BasePart:IntersectAsync` and `BasePart:SubtractAsync` reuse the same slice; [solid modeling](../meshes/solid-modeling.md) lists the other operations.
 - `SolidMeshHolder`, `OffCentered`, `ComponentIndex`, `FormFactor` and the deprecated `ManifoldMesh_DEPRECATED` are not copied.
 - Rook draws union geometry from the asset `Content` names, so a substitution that changes only in-file `MeshData` (including offline `UnionAsync` results) changes what physics and scripts see but not what the renderer draws.
 - The recorded Studio fixture covered `UnionAsync` plus `SubstituteGeometry` for polyhedral `Part` inputs and the invalid string source; unmeasured property and error details stay Inferred.
