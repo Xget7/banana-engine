@@ -177,7 +177,7 @@ function handlers.light(role)
     elseif not outline and model.Name == role then
       outline = Instance.new("Highlight")
       outline.FillTransparency = 1
-      outline.OutlineColor = Color3.fromRGB(196, 210, 240)
+      outline.OutlineColor = Color3.fromRGB(230, 232, 238)
       outline.OutlineTransparency = 0.25
       outline.Parent = model
     end

@@ -1106,7 +1106,7 @@
 #planner .review-photo::backdrop {
   background: #000a;
 }
-#planner .standing {
+#planner :is(.standing, .robot-sign) {
   --half: 128px;
   position: absolute;
   z-index: 3;
@@ -1119,13 +1119,12 @@
     )
     max(min(var(--y, 96px), 100dvh - 190px) - 100% - 10px, 8px);
 }
-#planner .standing[data-open="false"] {
+#planner :is(.standing[data-open="false"], .robot-sign) {
   --half: 36px;
 }
-#planner .standing-pill,
-#planner .standing-card {
-  border: 1px solid #c4d2f05c;
-  background: #424c74a8;
+#planner :is(.standing-pill, .standing-card, .robot-sign) {
+  border: 1px solid #ffffff4d;
+  background: #2f3135cc;
   backdrop-filter: blur(6px);
   box-shadow: var(--panel-shadow);
 }
@@ -1135,14 +1134,47 @@
   border-radius: 99px;
 }
 #planner .standing-pill:hover {
-  background: #4d5985cc;
+  background: #44474de0;
 }
 #planner .standing-pill svg {
   color: var(--state-review);
 }
-#planner .standing-pill .robot {
+#planner :is(.standing-pill, .robot-sign) .robot {
   width: 20px;
   height: 20px;
+  border-radius: 50%;
+}
+#planner .robot-sign {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px 3px 4px;
+  border-radius: 99px;
+  pointer-events: none;
+}
+#planner .robot-sign:not([data-found="true"]) {
+  visibility: hidden;
+}
+#planner .robot-sign i {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #ffffff40;
+  border-top-color: white;
+  border-radius: 50%;
+  animation: robot-turn 0.9s linear infinite;
+}
+#planner .robot-sign[data-state="repair"] i {
+  border-top-color: var(--state-repair);
+}
+#planner .robot-sign b {
+  color: var(--state-asks);
+  font: var(--type-status);
+  white-space: nowrap;
+}
+@keyframes robot-turn {
+  to {
+    rotate: 1turn;
+  }
 }
 #planner .standing-card {
   width: 240px;
@@ -1222,7 +1254,7 @@
   height: 16px;
 }
 #planner .standing .review-card p {
-  color: #dfe5f5;
+  color: #e6e7ea;
   font: var(--type-status);
 }
 @keyframes standing-open {
@@ -1232,7 +1264,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #planner .standing-card {
+  #planner :is(.standing-card, .robot-sign i) {
     animation: none;
   }
 }

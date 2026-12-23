@@ -107,10 +107,12 @@ The [task states](../../player/interview/runtime/crew.js) come from the coordina
 A robot with finished work leaves its station, which disappears, and stands at the nearer side of the work as the creator sees it, facing them.
 There it covers neither the blueprint nor the creator's avatar.
 It waits there under a small pill with its face and a tick.
+A working robot has the same grey pill with a turning ring, and one that asks says so in orange.
+Pills of robots that stand close stack instead of covering each other.
 Beside work too wide for that, it stands in front and off to one side, within 12 studs of the middle.
 Hovering the robot or its pill opens the review card above its head, at one size from any distance, and outlines the robot while the card is open.
 The card and the pill move beside the top bar instead of covering it, wherever the creator drags the bar.
-The card and the pill are blue see-through glass, so the scene and the blueprint show through.
+The card and the pill are grey see-through glass, so the scene and the blueprint show through.
 Accept, Edit and Reject share one row, and Test it sits below them.
 Edit puts the work in the prompt box, and the next message corrects it instead of starting something new.
 Test it asks the page to play that work before the creator decides.
@@ -124,7 +126,7 @@ Robots never collide, block a pick or change the exported place.
 
 ## Color and focus
 
-- Use graphite glass, or blue glass over a robot, white text and a white primary action with dark lettering, except where a color below names the action.
+- Use graphite glass, lighter over a robot, white text and a white primary action with dark lettering, except where a color below names the action.
   Give Accept a green fill and the send button a blue one, both with white lettering, and keep an empty send button dim.
 - Give each color one meaning.
   Grey is work under way, blue is send, saffron a repair, orange a robot that needs an answer, green finished work to review and keep, and red a failure or a removal.

@@ -780,6 +780,18 @@ try {
     stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
   }`);
   await until("els('.team span[data-state]').length===5", 'five robots at once');
+  await until("els('.robot-sign[data-found=true]').length===4", 'a sign over each busy robot');
+  await wait(2500);
+  assert.deepEqual(
+    await read(`{
+      const signs=els('.robot-sign'),boxes=signs.map(sign=>sign.getBoundingClientRect());
+      const crossed=boxes.filter((a,i)=>boxes.some((b,j)=>j>i&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top));
+      const [red,green,blue]=getComputedStyle(signs[0]).backgroundColor.match(/[0-9.]+/g).map(Number);
+      [signs.map(sign=>sign.innerText.trim()).filter(Boolean).join(),els('.robot-sign i').length,crossed.length,Math.abs(red-blue)<=8];
+    }`),
+    ['Needs you', 3, 0, true],
+    'grey signs with a turning ring, none over another',
+  );
   await tab.keep('omnibox-team');
   assert.deepEqual(
     await read(`[

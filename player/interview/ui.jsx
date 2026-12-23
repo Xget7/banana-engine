@@ -1383,6 +1383,29 @@ function besideTools(spot, node) {
   return { ...spot, y: bar.bottom + gap + height + 10 };
 }
 
+const pillHeight = 32;
+const pillWidth = (node) => (node.dataset.state === 'asks' ? 112 : 56);
+
+function apart(role, spots, nodes) {
+  const placed = [];
+  for (const other of [...nodes.keys()].sort()) {
+    const spot = spots.get(other);
+    if (!spot) continue;
+    let { y } = spot;
+    const width = pillWidth(nodes.get(other));
+    for (;;) {
+      const hit = placed.find(
+        (near) =>
+          Math.abs(near.x - spot.x) < (near.width + width) / 2 && Math.abs(near.y - y) < pillHeight,
+      );
+      if (!hit) break;
+      y = hit.y - pillHeight;
+    }
+    if (other === role) return { ...spot, y };
+    placed.push({ x: spot.x, y, width });
+  }
+}
+
 function useStanding({ work, crew: team }) {
   const spots = useRef(new Map());
   const nodes = useRef(new Map());
@@ -1397,6 +1420,14 @@ function useStanding({ work, crew: team }) {
     count: items.length,
   }));
   cards.current = found;
+  const signs = work?.hud
+    ? team.filter(
+        (robot) =>
+          present(robot) &&
+          robot.step !== 'review' &&
+          !found.some(({ role }) => role === robot.role),
+      )
+    : [];
   const visible = found.map(({ item }) => item.job);
   const lit = found.find(({ item }) => item.job === open)?.role;
 
@@ -1404,7 +1435,9 @@ function useStanding({ work, crew: team }) {
     const node = nodes.current.get(role);
     const found = spots.current.get(role);
     if (!node) return;
-    const spot = found && besideTools(found, node);
+    const clear = found && apart(role, spots.current, nodes.current);
+    const spot = clear && besideTools(clear, node);
+    node.dataset.found = !!spot;
     for (const side of ['x', 'y', 'left', 'right'])
       if (spot) node.style.setProperty('--' + side, spot[side] + 'px');
       else node.style.removeProperty('--' + side);
@@ -1421,13 +1454,21 @@ function useStanding({ work, crew: team }) {
   }
 
   useEffect(() => {
+    let settling;
     function locate({ detail: { role, spot } }) {
       if (spot) spots.current.set(role, spot);
       else spots.current.delete(role);
       put(role);
+      settling ??= requestAnimationFrame(() => {
+        settling = undefined;
+        for (const role of nodes.current.keys()) put(role);
+      });
     }
     document.addEventListener('banana-spot', locate);
-    return () => document.removeEventListener('banana-spot', locate);
+    return () => {
+      cancelAnimationFrame(settling);
+      document.removeEventListener('banana-spot', locate);
+    };
   }, []);
   useLayoutEffect(() => {
     for (const role of nodes.current.keys()) put(role);
@@ -1482,6 +1523,7 @@ function useStanding({ work, crew: team }) {
 
   return {
     cards: found,
+    signs,
     open,
     leaving,
     place,
@@ -1501,7 +1543,20 @@ function Standing({ world, project, composer }) {
     flushSync(() => world.show(job));
     if (event.detail === 0) card.querySelector('.standing-turn').focus();
   }
-  return world.cards.map(({ item, role, count }) => {
+  const signs = world.signs.map((robot) => (
+    <span
+      key={robot.role}
+      ref={(node) => world.place(robot.role, node)}
+      className="robot-sign"
+      data-role={robot.role}
+      data-state={stepState(robot)}
+      aria-hidden="true"
+    >
+      <Robot role={robot.role} />
+      {robot.step === 'asks' ? <b>{stepLabel(robot)}</b> : <i />}
+    </span>
+  ));
+  const cards = world.cards.map(({ item, role, count }) => {
     const title = item.title ?? item.label;
     const open = world.open === item.job;
     return (
@@ -1563,6 +1618,7 @@ function Standing({ world, project, composer }) {
       </section>
     );
   });
+  return [...signs, ...cards];
 }
 
 function Conversation({

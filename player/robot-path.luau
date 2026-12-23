@@ -16,9 +16,6 @@ local stops = { queue = 14, work = 3, check = -8, review = -15 }
 local order = { "queue", "work", "check", "review" }
 local now = rgb(214, 218, 228)
 local reached = { greet = 1, work = 2, asks = 2, stuck = 2, check = 3, review = 4, done = 4 }
-local labels = { greet = "Got it", asks = "Needs you" }
-local tones = { greet = white, work = rgb(122, 182, 232), asks = rgb(255, 159, 67) }
-local repair = rgb(225, 188, 41)
 local spacing = 9
 local speed = 8
 local depth = 7
@@ -309,28 +306,6 @@ local function opening()
   return hatch, dust
 end
 
-local function badge(model)
-  local gui = Instance.new("BillboardGui")
-  gui.Name = "RobotLabel"
-  gui.Adornee = model:WaitForChild("Head")
-  gui.Size = UDim2.fromOffset(136, 28)
-  gui.StudsOffsetWorldSpace = V(0, 2.7, 0)
-  gui.AlwaysOnTop = true
-  local text = Instance.new("TextLabel")
-  text.Size = UDim2.fromScale(1, 1)
-  text.BackgroundColor3 = rgb(38, 46, 78)
-  text.BackgroundTransparency = 0.2
-  text.TextColor3 = white
-  text.FontFace = Font.fromEnum(Enum.Font.BuilderSansMedium)
-  text.TextSize = 15
-  text.Parent = gui
-  local corner = Instance.new("UICorner")
-  corner.CornerRadius = UDim.new(1, 0)
-  corner.Parent = text
-  gui.Parent = model
-  return gui, text
-end
-
 local reach = 12
 local function beside(center, size, from)
   local character = players.LocalPlayer.Character
@@ -372,7 +347,6 @@ local function travel(model)
   local root = model:WaitForChild("HumanoidRootPart")
   local height = model:WaitForChild("Humanoid").HipHeight + root.Size.Y / 2
   local set = scene(model, station)
-  local label, words = badge(model)
   local at, yaw, sunk = V(stops.work, 0, 0), 0, depth
   local beat, clock, goal, step, attempt = 0, 0, nil, nil, 1
   local hold
@@ -477,10 +451,6 @@ local function travel(model)
     step, attempt, beat = fresh, tries, 0
     alone = step == "review" or alone and (step == "done" or step == "home")
     set.folder.Parent = if alone then nil else scenery
-    label.Enabled = step == "work" or labels[step] ~= nil
-    local again = step == "work" and attempt > 1
-    words.Text = labels[step] or again and "Repairing" or "Working"
-    words.TextColor3 = again and repair or tones[step] or white
     light()
     aim()
   end
