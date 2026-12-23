@@ -298,6 +298,24 @@ fn collision_follows_a_mesh_edit_only_after_apply_mesh() {
 }
 
 #[test]
+fn a_flat_mesh_reads_studios_smallest_side() {
+    assert_eq!(
+        run_shapes(
+            r#"
+            local mesh = assets:CreateEditableMesh()
+            mesh:AddTriangle(mesh:AddVertex(Vector3.zero), mesh:AddVertex(Vector3.new(4, 0, 0)),
+                mesh:AddVertex(Vector3.new(0, 0, 4)))
+            local part = assets:CreateMeshPartAsync(Content.fromObject(mesh))
+            print("flat", part.Size == part.MeshSize, part.MeshSize.Y == Vector3.new(0, 0.001, 0).Y)
+            place(part, 0)
+            print("mesh box", top(0.5, 3), top(3, 3), top(-1, 3))
+            "#
+        ),
+        ["flat true true", "mesh box 0 0 nil"]
+    );
+}
+
+#[test]
 fn a_mesh_without_faces_is_refused() {
     assert_eq!(
         run_shapes(

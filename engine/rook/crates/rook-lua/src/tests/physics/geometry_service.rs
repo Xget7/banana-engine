@@ -2013,7 +2013,7 @@ fn a_hull_fidelity_result_collides_as_one_hull() {
 }
 
 #[test]
-fn a_requested_box_reads_hull_only_on_a_convex_result() {
+fn a_requested_box_survives_only_a_subtraction_that_leaves_no_box() {
     expect(
         r#"
         local gs = game:GetService("GeometryService")
@@ -2032,6 +2032,21 @@ fn a_requested_box_reads_hull_only_on_a_convex_result() {
         show("SubtractAsync", block(0, 0, cube), block(2, 2, Vector3.new(4, 4, 6)))
         show("IntersectAsync", block(0, 0, cube), block(2, 0, cube))
         show("SubtractAsync", block(0, 0, cube), block(2, 0, cube))
+        show("UnionAsync", block(0, 0, cube), block(10, 0, cube))
+        local wedge = Instance.new("WedgePart")
+        wedge.Size, wedge.Position, wedge.Anchored = Vector3.new(6, 4, 4), Vector3.zero, true
+        show("SubtractAsync", block(0, 0, cube), wedge)
+        local assets = game:GetService("AssetService")
+        local mesh = assets:CreateEditableMesh()
+        local v = {}
+        for i, p in { {0, 0, 0}, {4, 0, 0}, {0, 6, 0}, {0, 0, 2}, {4, 0, 2}, {0, 6, 2} } do
+            v[i] = mesh:AddVertex(Vector3.new(p[1], p[2], p[3]))
+        end
+        for _, t in { {1, 3, 2}, {4, 5, 6}, {1, 2, 5}, {1, 5, 4}, {2, 3, 6}, {2, 6, 5}, {3, 1, 4}, {3, 4, 6} } do
+            mesh:AddTriangle(v[t[1]], v[t[2]], v[t[3]])
+        end
+        local made = assets:CreateMeshPartAsync(Content.fromObject(mesh), {CollisionFidelity = Enum.CollisionFidelity.Box})
+        print(made.CollisionFidelity.Name)
         "#,
         0,
         &[
@@ -2039,6 +2054,9 @@ fn a_requested_box_reads_hull_only_on_a_convex_result() {
             "Box 4, 4, 4",
             "Hull 2, 4, 4",
             "Hull 2, 4, 4",
+            "Hull 14, 4, 4",
+            "Box 4, 4, 4",
+            "Hull",
         ],
     );
 }

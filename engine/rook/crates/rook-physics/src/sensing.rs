@@ -1,3 +1,7 @@
+use rapier3d::parry::query::{
+    ContactManifold, DefaultQueryDispatcher, PersistentQueryDispatcher, ShapeCastOptions,
+};
+
 use super::*;
 
 #[derive(Debug, Clone, Copy)]
@@ -6,6 +10,65 @@ pub(crate) struct Footprint {
     pub(crate) half: glam::Vec3,
     pub(crate) start: f32,
     pub(crate) length: f32,
+}
+
+const SOLE_SCALE: f32 = 0.951;
+const SOLE_RISE: f32 = 0.2;
+const SOLE_NOSE: f32 = 1.5;
+const SOLE_TIE: f32 = 0.001;
+const SOLE_PREDICTION: f32 = 0.01;
+
+fn sole(half: glam::Vec3) -> Option<SharedShape> {
+    let reach = half * SOLE_SCALE;
+    let rim = SOLE_RISE - reach.y;
+    SharedShape::convex_hull(&[
+        glam::Vec3::new(0.0, -reach.y, 0.0),
+        glam::Vec3::new(reach.x, rim, reach.z),
+        glam::Vec3::new(-reach.x, rim, reach.z),
+        glam::Vec3::new(reach.x, rim, -reach.z),
+        glam::Vec3::new(-reach.x, rim, -reach.z),
+        glam::Vec3::new(0.0, rim, -reach.z * SOLE_NOSE),
+    ])
+}
+
+fn touching(
+    floor: &Collider,
+    shape: &dyn Shape,
+    at: &Pose,
+    hit: glam::Vec3,
+    normal: glam::Vec3,
+) -> Option<glam::Vec3> {
+    let mut manifolds: Vec<ContactManifold<(), ()>> = Vec::new();
+    DefaultQueryDispatcher
+        .contact_manifolds(
+            &floor.position().inv_mul(at),
+            floor.shape(),
+            shape,
+            SOLE_PREDICTION,
+            &mut manifolds,
+            &mut None,
+        )
+        .ok()?;
+    let points: Vec<(f32, glam::Vec3)> = manifolds
+        .iter()
+        .flat_map(|manifold| {
+            let pose = *floor.position() * manifold.subshape_pos1().copied().unwrap_or_default();
+            manifold
+                .points
+                .iter()
+                .map(move |point| (point.dist, pose * point.local_p1))
+        })
+        .filter(|&(_, p)| normal.dot(p - hit).abs() <= SOLE_PREDICTION)
+        .collect();
+    let nearest = points.iter().map(|&(d, _)| d).fold(f32::INFINITY, f32::min);
+    let (lo, hi) = points
+        .iter()
+        .filter(|&&(d, _)| d <= nearest + SOLE_TIE)
+        .fold(
+            (glam::Vec3::INFINITY, glam::Vec3::NEG_INFINITY),
+            |(lo, hi), &(_, p)| (lo.min(p), hi.max(p)),
+        );
+    lo.is_finite().then(|| (lo + hi) * 0.5)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -138,6 +201,64 @@ impl Physics {
         Some(Floor {
             y: height / hits,
             normal: normal.normalize_or(glam::Vec3::Y),
+            velocity: self.velocity_at(collider, point),
+            point,
+            part,
+            collider,
+        })
+    }
+
+    pub(crate) fn sole_under(
+        &self,
+        feeler: Feeler,
+        frame: &CFrame,
+        half: glam::Vec3,
+        distance: f32,
+    ) -> Option<Floor> {
+        let shape = sole(half)?;
+        let start = pose_of(frame);
+        let (collider, hit) = self.feel(feeler, |pipeline| {
+            let inside: Vec<ColliderHandle> = pipeline
+                .intersect_shape(start, &*shape)
+                .map(|(handle, _)| handle)
+                .collect();
+            let outside = |handle: ColliderHandle, _: &Collider| !inside.contains(&handle);
+            let mut filter = pipeline.filter;
+            if !inside.is_empty() {
+                filter.predicate = Some(&outside);
+            }
+            QueryPipeline { filter, ..pipeline }.cast_shape(
+                &start,
+                Vector::NEG_Y,
+                &*shape,
+                ShapeCastOptions::with_max_time_of_impact(distance),
+            )
+        })?;
+        let part = *self.colliders.get(&collider)?;
+        let mut at = start;
+        at.translation += Vector::NEG_Y * hit.time_of_impact;
+        let raw = hit.normal1.normalize_or(glam::Vec3::Y);
+        let normal = glam::Vec3::select(
+            raw.abs().cmplt(glam::Vec3::splat(1e-5)),
+            glam::Vec3::ZERO,
+            raw,
+        );
+        let point = self
+            .world
+            .colliders
+            .get(collider)
+            .and_then(|floor| touching(floor, &*shape, &at, hit.witness1, normal))
+            .unwrap_or(hit.witness1);
+        let across =
+            normal.x * (frame.position.x - point.x) + normal.z * (frame.position.z - point.z);
+        let y = if normal.y > 0.1 {
+            point.y - across / normal.y
+        } else {
+            point.y
+        };
+        Some(Floor {
+            y,
+            normal,
             velocity: self.velocity_at(collider, point),
             point,
             part,

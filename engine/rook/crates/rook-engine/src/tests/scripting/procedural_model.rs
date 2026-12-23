@@ -56,7 +56,7 @@ fn replaced_and_cleared_generated_parts_leave_physics() {
         s.run_for(0.5);
         collect(&mut s);
         let hit = if change.contains("Fail") {
-            "nil"
+            "Part"
         } else {
             "Block"
         };
@@ -124,7 +124,7 @@ fn a_generator_may_yield() {
         "#,
         3.0,
     );
-    assert_eq!(out, ["true  First", "false late failure nil", " First"]);
+    assert_eq!(out, ["true  First", "false late failure Part", " First"]);
 }
 
 #[test]

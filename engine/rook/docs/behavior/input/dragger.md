@@ -62,6 +62,8 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   Without a `DraggerService` in the place the increment is 1 stud and snapping is on (Inference).
 - A surface facing down takes no drop: the parts stay where the drag started and `AxisRotate` does nothing (measured on a flat ceiling, Inference for tilted ones).
 - A group moves rigidly by the same displacement.
+  Studio's first move of a group does not see a surface that was created in the same step and never queried or stepped (measured, `studio-queue-14/closing`, `dragger_group_fresh`); Rook sees it, so `dragger_group`, `dragger_group_why` and `dragger_group_first` are declared differences.
+  `dragger_group_first` also differs on its third move at heights 0 and 5, where Studio lifts the group to y 11 and nothing in the probe explains it.
 - Parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
   If 64 steps don't clear them, the parts stay where they were (Inference).
   `DraggerService.CollisionsEnabled = false` skips the check.
@@ -109,6 +111,7 @@ methods. `rook-lua/src/tests/dragger.rs` holds the regression tests.
 The break-free distance is Inference from the documentation.
 Collision avoidance and surface placement use each part's oriented box,
 not the exact part shapes.
+Terrain is met at its solid voxel surface, not at its `Size` box, and water does not block.
 A captured group drag against a wall ended far from the ray in Studio and no rule explains it, so groups on walls are unsettled.
 Group Y avoidance lifts instead of simulating a physical drop.
 The Dragger creates no surface welds when a part comes to rest, so

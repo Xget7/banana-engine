@@ -60,6 +60,8 @@ A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws 
   A part made from an `EditableMesh` or its snapshot has `Size` and
   `MeshSize` equal to the mesh's bounds, as Studio 0.742 showed for file
   meshes, and collides with the mesh as it was at the call.
+  A side of zero reads as 0.001, and a flat mesh collides as its bounding box with that thickness (measured for `Default` and `Box`, `uncaptured-meshes-collections-fluid`).
+  Studio's `Hull` shape for a flat mesh is bigger and unexplained.
   Editing the mesh later changes neither until the part is built again and
   passed to [`ApplyMesh`](../meshes/file-meshes.md#applymesh), as the
   Creator Hub documents.

@@ -252,10 +252,11 @@ fn queries_measure_local_geometry() {
         local merged = w:MergeVertices(0.01)
         local count = 0
         for old, new in pairs(merged) do count += 1 end
-        print("merged", count, merged[b0] == p1, merged[b2] == p2, #w:GetVertices())
+        print("merged", count, merged[tostring(b0)] == p1, merged[tostring(b2)] == p2, merged[b0], #w:GetVertices())
         print("merged faces", w:GetFaceVertices(fb)[1] == p1, w:GetFaceUVs(fb)[1] == beforeUv, #w:GetAdjacentFaces(q))
         print("merge invalid", pcall(function() return w:MergeVertices(-1) end))
-        print("merge zero", next(w:MergeVertices(0)) == nil)
+        local zero = w:MergeVertices(0)
+        print("merge zero", zero[tostring(b2)] == p2, zero[tostring(b0)])
         "#,
         &[
             "closest vertex true",
@@ -277,10 +278,10 @@ fn queries_measure_local_geometry() {
             "adjacent faces 1 true true",
             "adjacent vertices 5 2",
             "adjacent invalid false Unexpected EditableMesh id type. Expected Vertex id, received value that doesn't appear to be an id",
-            "merged 3 true true 4",
+            "merged 3 true true nil 7",
             "merged faces true true 1",
             "merge invalid false mergeTolerance must be a finite number of 0 or more",
-            "merge zero true",
+            "merge zero true nil",
         ],
     );
 }

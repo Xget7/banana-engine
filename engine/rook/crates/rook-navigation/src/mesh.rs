@@ -21,7 +21,7 @@ use raster::{Area, Block, Grid, Rates, Solid, Window};
 use regions::Regions;
 use storey::{Body, Storey};
 
-const TILE: i32 = 64;
+pub(super) const TILE: i32 = 64;
 const TILE_BORDER: i32 = 3;
 const REACH: f32 = 64.0;
 const DEFAULT_RADIUS: f32 = 1.0;

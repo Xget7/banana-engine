@@ -693,7 +693,7 @@ impl NavSnapshot {
             .collect();
         Self::opened(
             parts,
-            modifiers::capture(dom, None),
+            modifiers::capture(dom, None, &[]),
             super::links::capture(dom),
         )
     }
@@ -703,6 +703,7 @@ impl NavSnapshot {
         region: NavigationRegion,
         moved: &FxHashSet<InstanceId>,
         links: Vec<Link>,
+        kept: &[(InstanceId, modifiers::Built)],
     ) -> Self {
         let mut ids = workspace_parts(dom);
         ids.retain(|&id| navigation_part(dom, id));
@@ -711,7 +712,7 @@ impl NavSnapshot {
             .into_iter()
             .filter_map(|id| SnapshotPart::capture_in(dom, id, region, moved.contains(&id)))
             .collect();
-        Self::opened(parts, modifiers::capture(dom, Some(region)), links)
+        Self::opened(parts, modifiers::capture(dom, Some(region), kept), links)
     }
 
     fn opened(mut parts: Vec<SnapshotPart>, modifiers: Vec<Modifier>, links: Vec<Link>) -> Self {
@@ -719,7 +720,7 @@ impl NavSnapshot {
             parts.retain(|part| {
                 !modifiers
                     .iter()
-                    .any(|modifier| modifier.encloses(part.lo, part.hi))
+                    .any(|modifier| modifier.passes(part.id) || modifier.encloses(part.lo, part.hi))
             });
         }
         Self {
@@ -745,11 +746,12 @@ impl NavSnapshot {
         &self.links
     }
 
-    pub(super) fn label_at(&self, point: Vec3) -> Option<&Arc<str>> {
+    pub(super) fn label_at(&self, point: Vec3, agent: &Agent) -> Option<&Arc<str>> {
         self.modifiers
             .iter()
             .filter(|modifier| modifier.marks(point))
-            .find_map(Modifier::label)
+            .filter_map(Modifier::label)
+            .find(|label| agent.rate(label).is_finite())
     }
 
     pub(super) fn rate_at(&self, point: Vec3, agent: &Agent) -> f32 {
@@ -761,7 +763,7 @@ impl NavSnapshot {
                 .max_by(|a, b| a.hi.y.total_cmp(&b.hi.y))
                 .map(|part| part.material)
         };
-        let rate = match self.label_at(point) {
+        let rate = match self.label_at(point, agent) {
             Some(label) => agent.rate(label),
             None => material().map_or(1.0, |material| agent.rate(material)),
         };
@@ -832,6 +834,11 @@ impl NavSnapshot {
             }
         }
         found
+    }
+
+    pub(super) fn bounds_of(&self, id: InstanceId) -> Option<(Vec3, Vec3)> {
+        let index = self.parts.binary_search_by_key(&id, |part| part.id).ok()?;
+        Some((self.parts[index].lo, self.parts[index].hi))
     }
 
     pub(super) fn remove(&mut self, id: InstanceId) {
@@ -1330,7 +1337,9 @@ impl Geometry {
             parts.retain(|&part| {
                 !modifiers::passes_through(dom, part)
                     && !part_box(dom, part).is_some_and(|(lo, hi)| {
-                        openings.iter().any(|opening| opening.encloses(lo, hi))
+                        openings
+                            .iter()
+                            .any(|opening| opening.passes(part) || opening.encloses(lo, hi))
                     })
             });
         }

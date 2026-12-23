@@ -100,6 +100,17 @@ pub(crate) fn set_pivot(w: &mut World, this: InstanceId, target: CFrame) -> Resu
         let offset = (w.dom.cframe_property(this, "PivotOffset")).unwrap_or(CFrame::IDENTITY);
         return set_cframe(w, this, target * offset.inverse());
     }
+    if primary_part(w, this).is_none()
+        && w.dom
+            .optional_cframe_property(this, "WorldPivotData")
+            .is_none()
+        && parts_of(w, this).is_empty()
+        && w.dom.property_id(this, "WorldPivotData").is_some()
+    {
+        w.dom
+            .set_property_by_name(this, "WorldPivotData", Value::OptionalCFrame(Some(target)))?;
+        return Ok(());
+    }
     let delta = target * pivot_of(w, this).inverse();
     transform_model(w, this, delta)
 }

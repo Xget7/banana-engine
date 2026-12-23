@@ -7,12 +7,14 @@
 //! Parameter changes mark a model dirty; normal generation happens once per
 //! frame in `step`.
 
+use glam::{Mat3, Vec3};
 use mlua::prelude::LuaThreadStatus as ThreadStatus;
 use mlua::{Function, Lua, MultiValue, Thread, Value as LuaValue};
 use rook_dom::{Change, Dom, DomError, InstanceId};
-use rook_types::Value;
+use rook_types::{CFrame, Color3, Material, Value, Vector3};
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::physics::models::pivot_of;
 use super::{RawMethod, mutate};
 use crate::api::instance::push_instance;
 use crate::api::methods::instances::attributes::attribute_value;
@@ -281,6 +283,116 @@ fn emptied_folder(lua: &Lua, model: InstanceId) -> ApiResult<InstanceId> {
     Ok(folder)
 }
 
+const LETTER_WIDTH: f32 = 0.951_849_8;
+const LETTER_DEPTH: f32 = 0.063_668_884;
+const LETTER_HEIGHT: f32 = 0.299_880_42;
+const LETTER_MESH: Vec3 = Vec3::new(1.495, 0.1, 0.471);
+
+struct StandIn {
+    class: &'static str,
+    size: Vec3,
+    offset: CFrame,
+    transparency: f32,
+}
+
+fn letter_rotation() -> Mat3 {
+    let (sin, cos) = (-std::f32::consts::FRAC_PI_2).sin_cos();
+    Mat3::from_cols(
+        Vec3::X,
+        Vec3::new(-0.0, cos, sin),
+        Vec3::new(0.0, -sin, cos),
+    )
+}
+
+fn stand_ins(size: Vec3) -> Vec<StandIn> {
+    let bar = (size.min_element() / 4.0).min(1.0);
+    let edge = (size - Vec3::splat(bar)) * 0.5;
+    let part = |size: Vec3, at: Vec3, transparency: f32| StandIn {
+        class: "Part",
+        size,
+        offset: CFrame {
+            position: at,
+            ..CFrame::IDENTITY
+        },
+        transparency,
+    };
+    let signs = [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)];
+    let mut parts = vec![part(size - Vec3::splat(bar), Vec3::ZERO, 0.8)];
+    parts.extend(signs.map(|(x, z)| {
+        part(
+            Vec3::new(bar, size.y, bar),
+            Vec3::new(x * edge.x, 0.0, z * edge.z),
+            0.0,
+        )
+    }));
+    parts.extend(signs.map(|(y, z)| {
+        part(
+            Vec3::new(size.x - 2.0 * bar, bar, bar),
+            Vec3::new(0.0, y * edge.y, z * edge.z),
+            0.0,
+        )
+    }));
+    parts.extend(signs.map(|(x, y)| {
+        part(
+            Vec3::new(bar, bar, size.z - 2.0 * bar),
+            Vec3::new(x * edge.x, y * edge.y, 0.0),
+            0.0,
+        )
+    }));
+    let scale = (size.x - 2.0 * LETTER_WIDTH)
+        .min(size.y - 2.0 * LETTER_HEIGHT)
+        .max(0.01);
+    let depth = (scale.min(size.z) - 1.0) * LETTER_DEPTH;
+    parts.push(StandIn {
+        class: "MeshPart",
+        size: Vec3::new(
+            scale * LETTER_WIDTH,
+            depth.max(0.001),
+            scale * LETTER_HEIGHT,
+        ),
+        offset: CFrame {
+            rotation: letter_rotation(),
+            ..CFrame::IDENTITY
+        },
+        transparency: 0.0,
+    });
+    parts
+}
+
+fn place_stand_in(lua: &Lua, model: InstanceId) -> ApiResult<()> {
+    let (pivot, size) = with_world(lua, |w| {
+        (pivot_of(w, model), w.dom.vector3_property(model, "Size"))
+    });
+    let folder = emptied_folder(lua, model)?;
+    let Some(size) = size else {
+        return Ok(());
+    };
+    for stand_in in stand_ins(size) {
+        let part = with_world(lua, |w| {
+            let part = w.dom.create_by_name(stand_in.class)?;
+            let mut values = vec![
+                ("Size", Value::Vector3(Vector3(stand_in.size))),
+                ("CFrame", Value::CFrame(pivot * stand_in.offset)),
+                ("Anchored", Value::Bool(true)),
+                ("CanCollide", Value::Bool(false)),
+                ("Color", Value::Color3(Color3::from_rgb(229, 0, 0))),
+                ("Material", Value::Enum(Material::SmoothPlastic as u32)),
+                ("Transparency", Value::Float32(stand_in.transparency)),
+            ];
+            if stand_in.class == "MeshPart" {
+                w.dom.set_name(part, "OOF!".into())?;
+                values.push(("InitialSize", Value::Vector3(Vector3(LETTER_MESH))));
+            }
+            for (name, value) in values {
+                w.dom.set_property_by_name(part, name, value)?;
+            }
+            Ok::<_, DomError>(part)
+        })?;
+        removal::set_parent(lua, part, Some(folder))?;
+    }
+    Ok(())
+}
+
 fn apply_default_attributes(lua: &Lua, model: InstanceId, defaults: &mlua::Table) -> ApiResult<()> {
     let pending = with_world(lua, |w| w.procedural_models.is_dirty(model));
     for pair in defaults.clone().pairs::<LuaValue, LuaValue>() {
@@ -427,7 +539,7 @@ fn complete(lua: &Lua, model: InstanceId, token: u64, result: Result<(), String>
         Ok(()) => set_generation_error(lua, model, String::new()),
         Err(message) => {
             let emptied = if with_world(lua, |w| is_live(w, model)) {
-                emptied_folder(lua, model).map(|_| ())
+                place_stand_in(lua, model)
             } else {
                 Ok(())
             };

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
 
-use glam::Vec3;
+use glam::{IVec2, Vec3};
 use rook_dom::{Change, Dom, DomError, InstanceId};
 use rook_physics::Physics;
 use rook_reflection::{PropertyId, database};
@@ -12,7 +12,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::geometry::{
     Geometry, NavSnapshot, NavigationRegion, STEP, Support, WorldChange, query_region,
 };
-use crate::modifiers::{self, Modifier};
+use crate::modifiers::{self, Built, Modifier, Remembered};
 use crate::{Action, Agent, JUMP, links, search};
 
 const SUCCESS: u32 = 0;
@@ -202,10 +202,11 @@ impl WorldCache {
         start: Vec3,
         finish: Vec3,
         agent: &Agent,
+        kept: &[(InstanceId, Built)],
     ) -> &NavSnapshot {
         let links = links::capture(dom);
         let region = query_region(dom, start, finish, agent, &links);
-        let mut current = NavSnapshot::capture_region(dom, region, moved, links);
+        let mut current = NavSnapshot::capture_region(dom, region, moved, links, kept);
         match self.cached.take() {
             None => {
                 self.cached = Some(CachedWorld {
@@ -260,6 +261,7 @@ pub struct Navigation {
     moved: FxHashSet<InstanceId>,
     joined: FxHashSet<InstanceId>,
     tallest: f32,
+    remembered: Remembered,
 }
 
 impl Navigation {
@@ -335,7 +337,43 @@ impl Navigation {
                     _ => false,
                 });
         }
+        if self.remembered.any() && self.checked < end {
+            let tiles = self.rebuilt_tiles(dom);
+            self.remembered.rebuild(dom, &tiles);
+        }
         self.checked = end;
+    }
+
+    fn rebuilt_tiles(&self, dom: &Dom) -> Vec<(IVec2, IVec2)> {
+        let mut changed = FxHashSet::default();
+        for change in dom.journal().since(self.checked) {
+            match change {
+                Change::Property { id, property } => {
+                    match dom.database().property(*property).name {
+                        "CFrame" | "Size" | "size" | "Shape" | "shape" | "CanCollide"
+                        | "Material" | "CollisionGroup" => {
+                            changed.insert(*id);
+                        }
+                        "PassThrough" => changed.extend(dom.parent(*id)),
+                        _ => {}
+                    }
+                }
+                Change::Reparented { subtree, .. } => changed.extend(subtree.iter().copied()),
+                _ => {}
+            }
+        }
+        let cached = self.world.cached.as_ref().map(|cached| &cached.snapshot);
+        changed
+            .into_iter()
+            .filter(|&id| dom.is_destroyed(id) || dom.is_a(id, "BasePart"))
+            .flat_map(|id| {
+                let was = cached
+                    .and_then(|snapshot| snapshot.bounds_of(id))
+                    .map(|(lo, hi)| modifiers::tiles(lo, hi));
+                [modifiers::columns(dom, id), was]
+            })
+            .flatten()
+            .collect()
     }
 
     pub fn create(&mut self, dom: &mut Dom, agent: Agent) -> Result<InstanceId, DomError> {
@@ -369,7 +407,7 @@ impl Navigation {
         self.note_changes(dom);
         self.admit_joined();
         if std::mem::take(&mut self.dirty) {
-            let openings = modifiers::openings(dom);
+            let openings = modifiers::openings(dom, &self.remembered.kept(dom));
             for (&id, state) in &mut self.paths {
                 if state.tracked && !state.retained && !dom.is_destroyed(id) && observed(id) {
                     state.refresh(id, dom, physics, &openings, &mut events);
@@ -393,7 +431,7 @@ impl Navigation {
         if self.contact_at.take().is_none() {
             return;
         }
-        let openings = modifiers::openings(dom);
+        let openings = modifiers::openings(dom, &self.remembered.kept(dom));
         for (&id, state) in &mut self.paths {
             if !state.tracked && !dom.is_destroyed(id) && observed(id) {
                 state.refresh_contact(dom, physics, &openings);
@@ -416,6 +454,8 @@ impl Navigation {
         self.admit_joined();
         let mut region = None;
         let mut succeeded = false;
+        self.remembered.note(dom);
+        let kept = self.remembered.kept(dom);
         let Navigation {
             paths,
             world,
@@ -427,7 +467,7 @@ impl Navigation {
             let Some(state) = paths.get(&id) else {
                 return Ok(events);
             };
-            world.snapshot(dom, moved, start, finish, &state.agent)
+            world.snapshot(dom, moved, start, finish, &state.agent, &kept)
         };
         if let Some(state) = paths.get_mut(&id) {
             state.revision += 1;
@@ -442,7 +482,7 @@ impl Navigation {
                         .map(|(&point, action)| match action {
                             Action::Custom(link) => Some(snapshot.links()[*link].label().clone()),
                             Action::Jump => Some(JUMP.into()),
-                            Action::Walk => snapshot.label_at(point).cloned(),
+                            Action::Walk => snapshot.label_at(point, &state.agent).cloned(),
                         })
                         .collect();
                     state.points = route.points;
@@ -465,7 +505,7 @@ impl Navigation {
         let Some(region) = region else {
             return Ok(events);
         };
-        let openings = modifiers::openings(dom);
+        let openings = modifiers::openings(dom, &self.remembered.kept(dom));
         for (&other, state) in paths.iter_mut() {
             if other == id || dom.is_destroyed(other) || (state.retained && !succeeded) {
                 continue;

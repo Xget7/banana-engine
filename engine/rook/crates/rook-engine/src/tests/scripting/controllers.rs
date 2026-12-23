@@ -469,15 +469,18 @@ fn a_controller_follows_a_manual_sensor() {
 }
 
 #[test]
-fn a_ground_controller_with_no_sensor_is_active_and_holds_its_root() {
+fn a_ground_controller_with_no_sensor_feels_the_floor_itself() {
     let source = r##"
         local r = rig("GroundController")
         r.manager.GroundSensor = nil
         local start = r.root.Position.Y
         task.wait(1)
         print(r.controller.Active, near(r.root.Position.Y - start, 0.1))
+        r.floor.Position -= V(0, 200, 0)
+        task.wait(0.5)
+        print(r.controller.Active, r.root.AssemblyLinearVelocity.Y < -10)
     "##;
-    assert_eq!(rigged(source, 1.5), ["true 0"]);
+    assert_eq!(rigged(source, 2.5), ["true 0", "false true"]);
 }
 
 #[test]
@@ -753,4 +756,50 @@ fn a_swim_controller_levels_its_roll_while_it_pitches() {
         end
     "##;
     assert_eq!(rigged(source, 1.5), ["30 -", "30 -", "55 90", "90 90"]);
+}
+
+#[test]
+fn a_floor_sensor_casts_a_shallow_pyramid_under_its_root() {
+    let source = r##"
+        local function show(size, floor)
+            slot += 1
+            local at = V(slot * 100, 500, 0)
+            local made = floor(at)
+            local root = make("Part", workspace, { Anchored = true, CanCollide = false, Size = size, Position = at })
+            local sensor = make("ControllerPartSensor", root, { SearchDistance = 8 })
+            local hit = sensor.SensedPart == made and sensor.HitFrame.Position - at
+            local normal = sensor.HitNormal
+            print(hit and string.format("%.2f %.2f", hit.X, hit.Y) or "none",
+                hit and string.format("%.2f", normal.X) or "")
+        end
+        local function pin(x, z)
+            return function(at)
+                return make("Part", workspace, { Anchored = true, Size = V(0.05, 2, 0.05), Position = at + V(x, -5, z) })
+            end
+        end
+        local function slope(angle)
+            return function(at)
+                return make("Part", workspace, {
+                    Anchored = true,
+                    Size = V(40, 2, 40),
+                    CFrame = CFrame.new(at - V(0, 5, 0)) * CFrame.Angles(0, 0, math.rad(angle)),
+                })
+            end
+        end
+        show(V(2, 2, 1), pin(0.425, 0))
+        show(V(2, 2, 1), pin(0, 0.75))
+        show(V(6, 2, 2), pin(2, 0))
+        show(V(2, 2, 1), slope(10))
+        show(V(2, 2, 1), slope(14))
+    "##;
+    assert_eq!(
+        rigged(source, 0.5),
+        [
+            "0.40 -4.00 -0.21",
+            "none ",
+            "1.98 -4.00 -0.07",
+            "0.00 -3.98 -0.17",
+            "0.95 -3.73 -0.24",
+        ]
+    );
 }

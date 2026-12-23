@@ -164,7 +164,7 @@ fn procedural_model_force_generation_errors_and_requeue() {
             "force ok true 0",
             "content true 1",
             "force fail false true",
-            "cleared 0",
+            "cleared 14",
             "recovered true true 1",
             "manual error false 0 string true",
             "unparented wait false ProceduralModel outside the DataModel will not generate, can't wait for generation.",
@@ -380,7 +380,7 @@ fn generated_folder_primary_part_clears_on_generation_failure() {
         &[
             "ok true Made",
             "fail false nil true",
-            "folder 0",
+            "folder 14",
             "recovered true Made",
         ],
     );
@@ -492,5 +492,50 @@ fn waiting_with_nothing_pending_succeeds_after_a_failed_generation() {
         "###,
         20,
         &["false", "true Error loading Generator module", "Generated"],
+    );
+}
+
+#[test]
+fn a_failed_generation_leaves_studios_placeholder_scaled_to_the_model() {
+    expect_core(
+        r###"
+        local model = Instance.new("ProceduralModel")
+        model.Size = Vector3.new(8, 4, 2)
+        model:PivotTo(CFrame.new(0, 500, 0))
+        local blank = Instance.new("ModuleScript")
+        blank.Parent = workspace
+        model.Parent = workspace
+        model.Generator = blank
+        model:WaitForGenerationAsync()
+        local folder = model:FindFirstChildOfClass("GeneratedFolder")
+        local parts = folder:GetChildren()
+        local function row(part)
+            print(part.Name, part.ClassName, tostring(part.Size), tostring(part.Position), part.Transparency, part.Anchored, part.CanCollide, part.CanQuery, part.Material.Name)
+        end
+        for _, index in { 1, 2, 6, 10, 14 } do
+            row(parts[index])
+        end
+        print(tostring(parts[1].Color))
+        print(tostring(parts[14].MeshSize), tostring(parts[14].CFrame))
+        for _, size in { Vector3.new(1, 1, 1), Vector3.new(12, 12, 12), Vector3.new(4, 40, 4) } do
+            model.Size = size
+            model:WaitForGenerationAsync()
+            parts = folder:GetChildren()
+            print(#parts, tostring(parts[1].Size), tostring(parts[2].Size), tostring(parts[14].Size))
+        end
+        "###,
+        20,
+        &[
+            "Part Part 7.5, 3.5, 1.5 0, 500, 0 0.800000011920929 true false true SmoothPlastic",
+            "Part Part 0.5, 4, 0.5 -3.75, 500, -0.75 0 true false true SmoothPlastic",
+            "Part Part 7, 0.5, 0.5 0, 498.25, -0.75 0 true false true SmoothPlastic",
+            "Part Part 0.5, 0.5, 1 -3.75, 498.25, 0 0 true false true SmoothPlastic",
+            "OOF! MeshPart 3.2365171909332275, 0.0636688843369484, 1.0196651220321655 0, 500, 0 0 true false true SmoothPlastic",
+            "0.898039, 0, 0",
+            "1.4950000047683716, 0.10000000149011612, 0.47099998593330383 0, 500, 0, 1, -0, 0, 0, -4.37113883e-08, 1, 0, -1, -4.37113883e-08",
+            "14 0.75, 0.75, 0.75 0.25, 1, 0.25 0.009518497623503208, 0.0010000000474974513, 0.002998803975060582",
+            "14 11, 11, 11 1, 12, 1 9.610161781311035, 0.5791512727737427, 3.0276827812194824",
+            "14 3, 39, 3 1, 40, 1 1.9953631162643433, 0.06980022042989731, 0.6286394000053406",
+        ],
     );
 }

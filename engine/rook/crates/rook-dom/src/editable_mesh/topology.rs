@@ -292,10 +292,6 @@ impl EditableMesh {
         }
     }
 
-    /// Weld vertices within `tolerance` of each other (by connected
-    /// component; the smallest ID in each component survives). Faces keep
-    /// their corner attribute IDs and take the surviving vertex ID. The
-    /// returned map names each removed vertex's survivor.
     pub fn merge_vertices(&mut self, tolerance: f32) -> Result<BTreeMap<i64, i64>, MeshError> {
         if self.fixed_size {
             return Err(MeshError::FixedSize);
@@ -373,7 +369,7 @@ impl EditableMesh {
             }
         }
         let mut survivors: FxHashMap<usize, usize> = FxHashMap::default();
-        let mut removed_to_survivor: BTreeMap<i64, i64> = BTreeMap::new();
+        let mut merged_to_survivor: BTreeMap<i64, i64> = BTreeMap::new();
         let mut replace: FxHashMap<i64, i64> = FxHashMap::default();
         for i in 0..count {
             let root = find(&mut parent, i);
@@ -381,7 +377,7 @@ impl EditableMesh {
             if survivor != i {
                 let old = ids[i];
                 let new = ids[survivor];
-                removed_to_survivor.insert(old, new);
+                merged_to_survivor.insert(old, new);
                 replace.insert(old, new);
             }
         }
@@ -392,11 +388,7 @@ impl EditableMesh {
                 }
             }
         }
-        for old in removed_to_survivor.keys() {
-            self.vertices.remove(old);
-            self.skinning.remove(old);
-        }
-        Ok(removed_to_survivor)
+        Ok(merged_to_survivor)
     }
 }
 

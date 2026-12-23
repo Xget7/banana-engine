@@ -549,6 +549,9 @@ fn closing_a_pass_through_door_blocks_the_path() {
         assert(path:CheckOcclusionAsync(1) == -1, "open again")
         modifier:Destroy()
         task.wait(0.2)
+        assert(blocked == 0 and path:CheckOcclusionAsync(1) == -1, "kept " .. blocked)
+        box(20, 0.5, 20, 1, 1, 1)
+        task.wait(0.2)
         assert(blocked == 1, "blocked " .. blocked)
         "#,
     );
@@ -708,19 +711,45 @@ fn the_larger_of_overlapping_areas_names_and_prices_the_floor() {
 }
 
 #[test]
-fn a_waypoint_on_the_face_of_an_area_takes_its_label() {
+fn an_area_holds_a_waypoint_on_its_low_face_and_not_its_high_one() {
     on(
         FLOOR,
         r#"
         modify(box(0, 3, 0, 10, 8, 30, { CanCollide = false }), { Label = "Door" })
-        local found = 0
+        local seen = {}
         for _, point in reaches(west, east, { WaypointSpacing = 5 }) do
             if math.abs(math.abs(point.Position.X) - 5) < 0.001 then
-                assert(point.Label == "Door", tostring(point.Position) .. " " .. point.Label)
-                found += 1
+                seen[math.sign(point.Position.X)] = point.Label
             end
         end
-        assert(found == 2, found)
+        assert(seen[-1] == "Door" and seen[1] == "Plastic", `{seen[-1]} {seen[1]}`)
+        "#,
+    );
+}
+
+#[test]
+fn a_removed_modifier_lasts_until_its_tile_is_rebuilt() {
+    on(
+        r#"
+        box(160, -0.5, 160, 60, 1, 24)
+        local west, east = at(135, 0, 160), at(185, 0, 160)
+        local wall = box(160, 9, 160, 2, 20, 24)
+        local function doored()
+            local door = modify(wall, { PassThrough = true, Label = "Door" })
+            reaches(west, east)
+            return door
+        end
+        "#,
+        r#"
+        doored():Destroy()
+        assert(labels(reaches(west, east)).Door)
+        wall.Color = Color3.new(1, 0, 0)
+        box(224, -0.5, 175, 1, 1, 1)
+        assert(labels(reaches(west, east)).Door)
+        box(176, -0.5, 175, 1, 1, 1)
+        fails(west, east)
+        doored().PassThrough = false
+        fails(west, east)
         "#,
     );
 }

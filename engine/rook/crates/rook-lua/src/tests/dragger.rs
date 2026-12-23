@@ -1,4 +1,6 @@
+use crate::runtime::scheduler::{Clock, Queue};
 use crate::tests::*;
+use rook_dom::Dom;
 
 #[test]
 fn dragger_methods_lifecycle_and_invalid_inputs() {
@@ -423,5 +425,45 @@ fn dragger_rests_turns_and_snaps_in_the_frame_of_the_face_hit() {
             "slope -0.5,0.866,1 -0.5,0.866,0 -0.866,-0.5,0",
             "slope 0.549,2.049,1 -0.5,0.866,0 -0.866,-0.5,0",
         ],
+    );
+}
+
+fn drag_beside_terrain(source: &str) -> Vec<String> {
+    let mut dom = Dom::new();
+    let workspace = dom.get_service("Workspace").unwrap();
+    let terrain = dom.create_by_name("Terrain").unwrap();
+    dom.set_parent(terrain, Some(workspace)).unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    for _ in 0..4 {
+        let dt = rt.world_mut().scheduler.begin_frame();
+        rt.resume_due(Queue::Legacy);
+        rt.step_heartbeat(dt);
+    }
+    rt.take_log().into_iter().map(|e| e.message).collect()
+}
+
+#[test]
+fn an_empty_terrain_does_not_stop_a_drag() {
+    assert_eq!(
+        drag_beside_terrain(
+            r#"
+            local floor = Instance.new("Part")
+            floor.Size = Vector3.new(40, 2, 40)
+            floor.Anchored = true
+            floor.CFrame = CFrame.new(0, 19, 0)
+            floor.Parent = workspace
+            local part = Instance.new("Part")
+            part.Size = Vector3.new(2, 2, 2)
+            part.Anchored = true
+            part.CFrame = CFrame.new(-10, 40, -10)
+            part.Parent = workspace
+            local d = Instance.new("Dragger")
+            d:MouseDown(part, Vector3.zero, { part })
+            d:MouseMove(Ray.new(Vector3.new(0, 100, 0), Vector3.new(0, -200, 0)))
+            print(part.Position)
+            "#
+        ),
+        ["0, 21, 0"]
     );
 }

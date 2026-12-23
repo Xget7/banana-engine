@@ -332,7 +332,7 @@ fn merge_vertices(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let mapping = with_mesh_mut(lua, this, |m| m.merge_vertices(tolerance))?;
     let t = lua.create_table()?;
     for (old, new) in mapping {
-        t.raw_set(old, new)?;
+        t.raw_set(old.to_string(), new)?;
     }
     Outcome::ret(lua, t)
 }

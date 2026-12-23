@@ -79,6 +79,21 @@ impl Physics {
         found
     }
 
+    pub fn solid_terrain_meets_box(&mut self, dom: &mut Dom, cframe: CFrame, size: Vec3) -> bool {
+        self.prepare(dom);
+        let (shape, pose) = Region::Box { cframe, size }.shape();
+        let aabb = shape.compute_aabb(&pose);
+        self.build_terrain_in(aabb.mins, aabb.maxs);
+        self.world
+            .query_pipeline()
+            .intersect_aabb_conservative(aabb)
+            .any(|(h, co)| {
+                self.terrain.material(h).is_some()
+                    && !self.terrain.is_water(h)
+                    && overlaps(&*shape, &pose, co)
+            })
+    }
+
     /// A listed part must penetrate a collidable part outside the list.
     /// Compare exact ids so an unlisted child remains eligible.
     pub fn are_parts_touching_others(

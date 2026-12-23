@@ -1,4 +1,5 @@
 use super::BooleanKind;
+use crate::api::methods::physics::mesh_part;
 use glam::{DVec3, Vec3};
 use rook_content::decode::mesh::Mesh;
 use rook_physics::{MeshHulls, mesh_hulls};
@@ -51,19 +52,21 @@ impl SolidPiece {
         }
     }
 
-    pub(crate) fn is_convex(&self) -> bool {
+    fn triangles(&self) -> Vec<[Vec3; 3]> {
         let Ok(mesh) = Mesh::decode(&self.mesh) else {
-            return false;
+            return Vec::new();
         };
-        let points: Vec<Vec3> = mesh.positions.iter().map(|&p| Vec3::from(p)).collect();
-        let slack = 1e-4 * (self.max - self.min).max_element().max(1.0) as f32;
-        (mesh.indices.as_chunks::<3>().0.iter()).all(|triangle| {
-            let [a, b, c] = triangle.map(|i| points[i as usize]);
-            (b - a)
-                .cross(c - a)
-                .try_normalize()
-                .is_none_or(|out| points.iter().all(|&p| out.dot(p - a) <= slack))
-        })
+        (mesh.indices.as_chunks::<3>().0.iter())
+            .map(|triangle| triangle.map(|i| Vec3::from(mesh.positions[i as usize])))
+            .collect()
+    }
+
+    pub(crate) fn is_box(&self) -> bool {
+        mesh_part::is_box(&self.triangles())
+    }
+
+    pub(crate) fn has_convex_shells(&self) -> bool {
+        mesh_part::convex_shells(&self.triangles())
     }
 
     pub(crate) fn set_fidelity(&mut self, fidelity: u32) {

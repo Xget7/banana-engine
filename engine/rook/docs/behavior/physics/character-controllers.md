@@ -22,11 +22,12 @@ Measured in Studio (`controller_sensing`, `studio-queue-6/controllers`, `control
 
 - A manager writes `Active` on its `ActiveController` alone, so the controller it switched away from stays `true`.
 - A nil `ActiveController` makes the controller the manager last ran `false`.
-- A GroundController of a manager with no `GroundSensor` is `Active` and its root does not fall.
+- A GroundController of a manager with no `GroundSensor` feels the floor itself, holds `GroundOffset` over it and walks (`controller_sensorless`).
+  Without a floor it is not `Active` and the root falls free.
 
 Inference:
 
-- Without a `GroundSensor` it holds the root at the height it has, stands and turns it as usual, and does not walk it.
+- Without a `GroundSensor` it looks `GroundOffset` plus 1 stud down.
 - `MovingDirection` keeps the length a script gives it, and a length over 1 moves no faster than 1 (`controller_sensing`).
 - A zero `FacingDirection` stays zero and asks for no turn (`controller_sensing`, `controller_air_swim`).
 - The manager, the controller and the root must be in Workspace, and the root's assembly must not be anchored (`controller_sensing`).
@@ -114,11 +115,18 @@ As documented:
 - `OnSensorOutputChanged` fires when an output changes, by the sensor or by a script.
 - `SensedMaterial` is the floor's material, terrain included (release note 714).
 
+Measured in Studio (`floor_sensor_profile`, `floor_sensor_shape`):
+
+- `Floor` casts a shallow pyramid down, which turns with the part.
+- Its point is at the bottom of the part's box scaled by 0.951, and its rim is that box's footprint 0.2 studs higher.
+- One more rim corner lies ahead on the look axis, 1.5 times as far out as the front edge.
+- `HitFrame` is where the pyramid touches and `HitNormal` is the normal of that contact.
+
 Inference (`controller_sensing`, `controller_climb`):
 
-- `SearchDistance` starts at the part's lower face for a floor and at its front face for a ladder.
-- It casts the rays a Humanoid does: five for a floor, a truss or parts with gaps for a ladder, and nothing with `CanCollide` off.
-- `ClassicFloor` and `ClassicLadder` answer as `Floor` and `Ladder` do.
+- `SearchDistance` starts at the part's front face for a ladder and at its lower face for `ClassicFloor`.
+- `ClassicFloor` casts the five rays a Humanoid does, a ladder looks for a truss or parts with gaps, and neither feels a part with `CanCollide` off.
+- `ClassicLadder` answers as `Ladder` does.
 - `HitFrame` is the hit point without a rotation.
 - With nothing sensed the part is nil, the material Air and `HitFrame` the origin.
 - With a `Manual` sensor the manager stands on or climbs the `SensedPart`, `HitFrame` and `HitNormal` that were set.

@@ -470,7 +470,9 @@ The Creator Hub leaves these open, so each is an Inference:
 | --- | --- |
 | Cost of a label without an entry | 1 |
 | Overlapping areas of parts that do not collide | The larger part's label wins, and a label it covers wholly closes nothing |
-| A point on the face of an area's footprint | Inside the area |
+| A point on the face of an area's footprint | Inside on the low face of each horizontal axis, outside on the high one |
+| A point of an area the agent is barred from | Takes no label from it |
+| A `PassThrough` modifier destroyed or unparented | Stays in effect until a change to a part rebuilds a 64-stud tile its part stands on |
 | A labelled part that collides | The label covers its top, and replaces its material |
 | A labelled part that does not collide | The label covers every floor inside its bounds |
 | Label of a waypoint inside an area | The area's label instead of the material |

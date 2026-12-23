@@ -414,7 +414,7 @@ fn merge_vertices_welds_clusters_and_preserves_corner_attributes() {
     assert_eq!(merged.get(&b0), Some(&a1));
     assert_eq!(merged.get(&b2), Some(&a2));
     assert_eq!(merged.get(&b1), None);
-    assert_eq!(mesh.get_vertices().len(), 4);
+    assert_eq!(mesh.get_vertices().len(), 6);
     assert_eq!(mesh.get_face_vertices(fb).unwrap()[0], a1);
     assert_eq!(mesh.get_face_uvs(fb).unwrap(), attrs);
     assert_eq!(mesh.get_adjacent_faces(fa).unwrap(), vec![fb]);
@@ -424,7 +424,10 @@ fn merge_vertices_welds_clusters_and_preserves_corner_attributes() {
     let exact = mesh.add_vertex(Vec3::new(0.0, 0.0, 0.0)).unwrap();
     let exact_map = mesh.merge_vertices(0.0).unwrap();
     assert_eq!(exact_map.get(&exact), Some(&a0));
-    assert_eq!(exact_map.len(), 1);
+    assert_eq!(exact_map.get(&b2), Some(&a2));
+    assert_eq!(exact_map.len(), 2);
+    mesh.remove_unused().unwrap();
+    assert_eq!(mesh.get_vertices().len(), 4);
     assert!(mesh.merge_vertices(0.0).unwrap().is_empty());
 }
 

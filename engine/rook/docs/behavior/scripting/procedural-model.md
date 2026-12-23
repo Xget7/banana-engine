@@ -96,8 +96,11 @@ Generated output is
 always under a `GeneratedFolder` child named `Generated`, and cleaning
 stale generator-default attributes removed from the module is not
 implemented.
-Studio puts a translucent block, twelve edge bars and a `MeshPart` named `OOF!` in place of failed output (measured for the sizes 8, 4, 2 and 20, 20, 20).
-How the bar thickness and the letters scale with other sizes is unmeasured, so Rook leaves the folder empty.
+Studio puts a translucent block, twelve edge bars and a `MeshPart` named `OOF!` in place of failed output, and so does Rook (measured, `studio-queue-13/reviews`, `procedural_placeholder_sizes`).
+The bars are a quarter of the model's smallest side thick, at most one stud.
+The letters fit the model's width and height, and their depth also fits its depth.
+The `MeshPart` has Studio's `MeshSize` and no mesh, so it has no letter triangles.
+The sizes of the letters can differ from Studio's in the seventh digit.
 `OnGenerate`
 property/attribute edge cases, sandbox capability enforcement and Studio
 pixel/edit-time behavior were not measured; WASM builds were not tested for

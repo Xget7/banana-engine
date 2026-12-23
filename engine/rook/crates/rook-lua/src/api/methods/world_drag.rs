@@ -1263,7 +1263,7 @@ fn dragger_collisions(w: &World) -> bool {
 
 /// Whether any candidate part bounds overlap a part that is not dragged.
 fn dragger_collides(
-    w: &World,
+    w: &mut World,
     frames: &[(InstanceId, CFrame)],
     dragged: &FxHashSet<InstanceId>,
 ) -> bool {
@@ -1281,6 +1281,7 @@ fn dragger_collides(
         if dragged.contains(&part)
             || !live_instance(&w.dom, part)
             || !w.dom.is_a(part, "BasePart")
+            || w.dom.is_a(part, "Terrain")
             || w.dom.bool_property(part, "CanCollide") == Some(false)
         {
             continue;
@@ -1295,7 +1296,9 @@ fn dragger_collides(
             return true;
         }
     }
-    false
+    moved
+        .iter()
+        .any(|&(c, size)| w.physics.solid_terrain_meets_box(&mut w.dom, c, size))
 }
 
 const DRAG_REACH: f32 = 15_000.0;

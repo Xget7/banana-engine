@@ -4,10 +4,12 @@ mod sensor;
 use super::*;
 
 use joints::movers::{State, stoppable, swing, turn};
-use sensing::{Ahead, Feeler, Footprint, horizontal};
-use sensor::{Source, Surface};
+use sensing::{Ahead, Feeler, horizontal};
+use sensor::{Reach, Source, Surface};
 
 pub use sensor::Sensed;
+
+const OWN_REACH: f32 = 1.0;
 
 #[derive(Debug, Default)]
 pub(crate) struct Managers {
@@ -111,7 +113,11 @@ impl Manager {
                 sensed = dom.ref_property(id, "GroundSensor");
                 source = match sensed {
                     Some(_) => Source::read(dom, sensed),
-                    None => Source::Absent,
+                    None => Source::Sensing(Reach::own(
+                        root,
+                        size,
+                        n("GroundOffset").max(0.0) + OWN_REACH,
+                    )),
                 };
                 Kind::Ground {
                     balance: balance(),
@@ -229,9 +235,7 @@ impl Physics {
                 continue;
             }
             sensors.extend(manager.sensed);
-            if matches!(manager.source, Source::Unneeded | Source::Absent)
-                || self.felt(&manager.source).is_some()
-            {
+            if matches!(manager.source, Source::Unneeded) || self.felt(&manager.source).is_some() {
                 active.insert(manager.controller);
             }
             if !self.bodies[&body].remote {

@@ -60,8 +60,8 @@ impl Footprint {
     }
 
     pub(in super::super) fn contains(self, point: Vec2) -> bool {
-        let offset = (project(self.axis, point) - self.center).abs();
-        offset.cmple(self.half + CONTAIN_EPS).all()
+        let offset = project(self.axis, point) - self.center;
+        offset.cmpge(-self.half - CONTAIN_EPS).all() && offset.cmplt(self.half - CONTAIN_EPS).all()
     }
 
     #[cfg(test)]

@@ -1,4 +1,5 @@
 use super::*;
+use crate::sensing::{Floor, Footprint};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sensed {
@@ -11,6 +12,7 @@ pub struct Sensed {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Mode {
     Floor,
+    Classic,
     Ladder { bottom: f32, top: f32 },
 }
 
@@ -25,7 +27,6 @@ pub(super) struct Reach {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Source {
     Unneeded,
-    Absent,
     Nothing,
     Sensing(Reach),
     Given {
@@ -45,7 +46,29 @@ pub(super) struct Surface {
     pub(super) velocity: glam::Vec3,
 }
 
+impl Surface {
+    fn standing(floor: Floor, at: glam::Vec3) -> Self {
+        Self {
+            part: floor.part,
+            collider: Some(floor.collider),
+            hit: floor.point,
+            level: glam::Vec3::new(at.x, floor.y, at.z),
+            normal: floor.normal,
+            velocity: floor.velocity,
+        }
+    }
+}
+
 impl Reach {
+    pub(super) fn own(part: InstanceId, size: glam::Vec3, distance: f32) -> Self {
+        Self {
+            part,
+            half: size * 0.5,
+            distance,
+            mode: Mode::Floor,
+        }
+    }
+
     pub(super) fn read(dom: &Dom, sensor: InstanceId) -> Option<Self> {
         let part = dom.parent(sensor).filter(|&p| is_part(dom, p))?;
         let mode = match dom.enum_item_property(sensor, "SensorMode") {
@@ -57,6 +80,7 @@ impl Reach {
                     top: height - offset,
                 }
             }
+            Some("ClassicFloor") => Mode::Classic,
             _ => Mode::Floor,
         };
         Some(Self {
@@ -103,7 +127,7 @@ impl Physics {
 
     pub(super) fn felt(&self, source: &Source) -> Option<Surface> {
         match *source {
-            Source::Unneeded | Source::Absent | Source::Nothing => None,
+            Source::Unneeded | Source::Nothing => None,
             Source::Sensing(ref reach) => self.reached(reach),
             Source::Given {
                 part,
@@ -153,6 +177,10 @@ impl Physics {
         };
         match reach.mode {
             Mode::Floor => {
+                let floor = self.sole_under(feeler, &frame, reach.half, reach.distance)?;
+                Some(Surface::standing(floor, frame.position))
+            }
+            Mode::Classic => {
                 let foot = Footprint {
                     frame,
                     half: reach.half,
@@ -160,14 +188,7 @@ impl Physics {
                     length: reach.distance,
                 };
                 let floor = self.floor_under(feeler, &foot)?;
-                Some(Surface {
-                    part: floor.part,
-                    collider: Some(floor.collider),
-                    hit: floor.point,
-                    level: glam::Vec3::new(frame.position.x, floor.y, frame.position.z),
-                    normal: floor.normal,
-                    velocity: floor.velocity,
-                })
+                Some(Surface::standing(floor, frame.position))
             }
             Mode::Ladder { bottom, top } => {
                 let way = horizontal(frame.rotation * glam::Vec3::NEG_Z).try_normalize()?;

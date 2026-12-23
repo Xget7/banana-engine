@@ -5,11 +5,14 @@
 //! source is `ApplyMesh requires an MeshPart object`. GetSurfaceSlotsAsync is
 //! documented in `docs/behavior/meshes/surface-slots.md`.
 
+use std::collections::BTreeMap;
+
 use glam::Vec3;
 use mlua::Lua;
 use rook_content::decode::mesh::union::physics;
 use rook_dom::{Dom, DomError, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
 use rook_physics::{MeshHulls, box_hull, mesh_hulls};
+use rook_types::disjoint::root;
 use rook_types::{Content, Hull, SavedMass, Value, Vector3};
 use rustc_hash::FxHashMap;
 
@@ -38,17 +41,6 @@ pub(crate) fn runtime_mesh<'a>(dom: &'a Dom, content: &Content) -> Option<&'a Ed
         OpaqueContent::Mesh(mesh) => Some(mesh),
         OpaqueContent::Image(_) => None,
     }
-}
-
-fn is_box(mesh: &EditableMesh) -> bool {
-    let (center, half) = (mesh.get_center(), mesh.get_size() * 0.5);
-    let near = half.max_element() * 1e-4;
-    let positions: Vec<Vec3> = mesh.triangles().iter().flat_map(|t| t.positions).collect();
-    (0..8).all(|i| {
-        let pick = |bit, axis: f32| if i & bit == 0 { -axis } else { axis };
-        let corner = center + Vec3::new(pick(4, half.x), pick(2, half.y), pick(1, half.z));
-        positions.iter().any(|p| p.distance(corner) <= near)
-    })
 }
 
 fn closed_mass(mesh: &EditableMesh) -> Option<SavedMass> {
@@ -82,7 +74,98 @@ fn closed_mass(mesh: &EditableMesh) -> Option<SavedMass> {
     (mass.volume > MIN_VOLUME).then_some(mass)
 }
 
+fn outward(triangle: &[Vec3; 3]) -> Option<Vec3> {
+    let [a, b, c] = *triangle;
+    (b - a).cross(c - a).try_normalize()
+}
+
+fn slack(triangles: &[[Vec3; 3]]) -> f32 {
+    let (lo, hi) = triangles
+        .iter()
+        .flatten()
+        .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(lo, hi), &p| {
+            (lo.min(p), hi.max(p))
+        });
+    1e-4 * (hi - lo).max_element().max(1.0)
+}
+
+fn convex(triangles: &[[Vec3; 3]], slack: f32) -> bool {
+    triangles.iter().all(|triangle| {
+        outward(triangle).is_none_or(|out| {
+            triangles
+                .iter()
+                .flatten()
+                .all(|&p| out.dot(p - triangle[0]) <= slack)
+        })
+    })
+}
+
+pub(crate) fn convex_shells(triangles: &[[Vec3; 3]]) -> bool {
+    let slack = slack(triangles);
+    let mut corners: FxHashMap<[i64; 3], usize> = FxHashMap::default();
+    let mut parents: Vec<usize> = (0..triangles.len()).collect();
+    for (index, triangle) in triangles.iter().enumerate() {
+        for corner in triangle {
+            let key = (*corner / slack).round().as_i64vec3().to_array();
+            let other = *corners.entry(key).or_insert(index);
+            let (from, to) = (root(&mut parents, index), root(&mut parents, other));
+            parents[from] = to;
+        }
+    }
+    let mut shells: BTreeMap<usize, Vec<[Vec3; 3]>> = BTreeMap::new();
+    for (index, &triangle) in triangles.iter().enumerate() {
+        shells
+            .entry(root(&mut parents, index))
+            .or_default()
+            .push(triangle);
+    }
+    shells.values().all(|shell| convex(shell, slack))
+}
+
+pub(crate) fn is_box(triangles: &[[Vec3; 3]]) -> bool {
+    let mut faces: Vec<Vec3> = Vec::new();
+    let square = triangles.iter().filter_map(outward).all(|out| {
+        if faces.iter().all(|face| face.dot(out) < 1.0 - 1e-4) {
+            let skew = faces.iter().any(|face| {
+                let along = face.dot(out);
+                along.abs() > 1e-2 && along > -1.0 + 1e-4
+            });
+            if skew {
+                return false;
+            }
+            faces.push(out);
+        }
+        faces.len() <= 6
+    });
+    square && faces.len() == 6 && convex(triangles, slack(triangles))
+}
+
+fn slab_hull(low: Vec3, high: Vec3) -> Hull {
+    let positions = (0..8)
+        .map(|i| {
+            let pick = |bit, low: f32, high: f32| if i & bit == 0 { low } else { high };
+            [
+                pick(4, low.x, high.x),
+                pick(2, low.y, high.y),
+                pick(1, low.z, high.z),
+            ]
+        })
+        .collect();
+    let indices = vec![
+        0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4,
+        1, 5, 7, 1, 7, 3,
+    ];
+    Hull { positions, indices }
+}
+
 fn collision_hulls(mesh: &EditableMesh, fidelity: u32, weighed: bool) -> Vec<Hull> {
+    if mesh.get_size().min_element() < MIN_SIDE {
+        let (center, half) = (
+            mesh.get_center(),
+            mesh.get_size().max(Vec3::splat(MIN_SIDE)) * 0.5,
+        );
+        return vec![slab_hull(center - half, center + half)];
+    }
     if fidelity == BOX {
         let (center, half) = (mesh.get_center(), mesh.get_size() * 0.5);
         return (weighed || center != Vec3::ZERO)
@@ -110,7 +193,8 @@ pub(crate) fn create(
         .map(|mesh| {
             let mass = closed_mass(mesh);
             let hulls = collision_hulls(mesh, fidelities.collision, mass.is_some());
-            (mesh.get_size(), hulls, mass, is_box(mesh))
+            let triangles: Vec<_> = mesh.triangles().iter().map(|t| t.positions).collect();
+            (mesh.get_size(), hulls, mass, is_box(&triangles))
         });
     let id = w.dom.create_by_name("MeshPart")?;
     w.dom
@@ -130,8 +214,11 @@ pub(crate) fn create(
             .set_property_by_name(id, "FluidFidelity", Value::Enum(fluid))?;
     }
     if let Some((size, hulls, mass, _)) = made {
-        w.dom
-            .set_property_by_name(id, "InitialSize", Value::Vector3(Vector3(size)))?;
+        w.dom.set_property_by_name(
+            id,
+            "InitialSize",
+            Value::Vector3(Vector3(size.max(Vec3::splat(MIN_SIDE)))),
+        )?;
         w.dom.set_property_by_name(
             id,
             "Size",

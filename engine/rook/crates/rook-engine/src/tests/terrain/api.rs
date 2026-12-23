@@ -178,3 +178,51 @@ fn channel_changes_invalidate_collision_and_update_serialized_terrain() {
     assert_eq!(run(&s, "print(ray())"), ["nil"]);
     assert_eq!(smooth_grid(&s).voxel(center), rook_terrain::Voxel::AIR);
 }
+
+#[test]
+fn a_dragger_meets_terrain_at_its_voxels() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    s.start();
+    s.run_extra_script(
+        r#"
+        local t = workspace.Terrain
+        t:FillBlock(CFrame.new(0, 8, 0), Vector3.new(64, 24, 64), Enum.Material.Grass)
+        t:FillBlock(CFrame.new(-50, 12, 100), Vector3.new(24, 24, 24), Enum.Material.Grass)
+        local ground = Instance.new("Part")
+        ground.Size = Vector3.new(60, 2, 60)
+        ground.Anchored = true
+        ground.CFrame = CFrame.new(-60, -1, 100)
+        ground.Parent = workspace
+        "#,
+    )
+    .unwrap();
+    s.step();
+    s.step();
+    s.run_extra_script(
+        r#"
+        local function part(size, at)
+            local p = Instance.new("Part")
+            p.Size = size
+            p.Anchored = true
+            p.CFrame = CFrame.new(at)
+            p.Parent = workspace
+            return p
+        end
+        local function drag(p, x, z)
+            local d = Instance.new("Dragger")
+            d:MouseDown(p, Vector3.zero, { p })
+            d:MouseMove(Ray.new(Vector3.new(x, 100, z), Vector3.new(0, -200, 0)))
+            d:MouseUp()
+        end
+        local top = workspace:Raycast(Vector3.new(0, 100, 0), Vector3.new(0, -200, 0)).Position.Y
+        local resting = part(Vector3.new(2, 2, 2), Vector3.new(-10, 60, -10))
+        drag(resting, 0, 0)
+        print("rests", math.abs(resting.Position.Y - (top + 1)) <= 0.2)
+        local beside = part(Vector3.new(16, 2, 16), Vector3.new(-90, 40, 100))
+        drag(beside, -68, 100)
+        print("blocked", beside.Position)
+        "#,
+    )
+    .unwrap();
+    assert_eq!(lines(&s), ["rests true", "blocked -90, 40, 100"]);
+}

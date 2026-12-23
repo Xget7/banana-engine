@@ -627,7 +627,14 @@ fn boolean_async(lua: &Lua, _: InstanceId, a: &Args, kind: BooleanKind) -> ApiRe
         .map_err(ScriptError)?;
     for piece in &mut pieces {
         let collision = match options.collision {
-            BOX_FIDELITY if piece.is_convex() => HULL_FIDELITY,
+            BOX_FIDELITY
+                if match kind {
+                    BooleanKind::Subtract => piece.is_box(),
+                    _ => piece.has_convex_shells(),
+                } =>
+            {
+                HULL_FIDELITY
+            }
             other => other,
         };
         apply_fidelity(piece, collision);

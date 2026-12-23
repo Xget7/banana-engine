@@ -24,10 +24,6 @@ The captures are in the harness under `out/relay-coverage/world-batches/render-p
 - `Clear` starts the IDs over, so the first vertex added afterwards has the first ID again.
 - After `Destroy`, reads answer as an empty mesh does.
 
-`MergeVertices` is open.
-In `render-detail` Studio merged nothing for two coincident vertices at tolerances 0.01 and 0, which contradicts the Creator Hub.
-Rook follows the Creator Hub and merges them.
-
 ## What Rook keeps
 
 `EditableMesh` is a `NotCreatable` class whose superclass in the API dump is
@@ -129,10 +125,15 @@ The exact quad diagonal heuristic is unverified.
 
 `MergeVertices(tolerance)` unions vertices in connected groups within the
 tolerance and keeps the smallest ID in each group.
-Faces keep their corner attribute IDs and take the surviving vertex ID;
-the result maps each removed vertex ID to its survivor.
+Faces keep their corner attribute IDs and take the surviving vertex ID.
+The merged vertices stay in the mesh until `RemoveUnused`.
+The result maps each merged vertex ID, written as a string, to its survivor.
 A negative or non-finite tolerance is an error; tolerance 0 merges
 vertices at exactly equal finite positions.
+
+Which vertices Studio groups together is open.
+Studio does not group by connected component: a line of five vertices one stud apart keeps three of them at tolerance 1.
+Studio also lists nothing for a lone pair that it merges, and Rook lists it.
 
 ## Bones, skinning and FACS poses
 
