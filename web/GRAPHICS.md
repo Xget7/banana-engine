@@ -402,3 +402,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The previous files are in `graphics-before-vehicles`.
   Against every stored Studio capture, differing rows went from 8628 to 8217 and none got worse.
   All 23 correct-tier checks and all 4 timed ones pass, with `load` at 90 percent.
+- Second lamp, sounds and vehicles, 2026-12-23: renderer `b3bf5107942b66fa` and simulation `0e6d176b0114d4dc` installed together, built from the tree of 2bbc1ca.
+  The lighting data between them has a new field, so neither works with an older partner.
+  The previous files are in `graphics-before-secondlamp`.
+  In `Soft`, faces turned from the sun are lit by Studio's second lamp, and both ColorShifts tint their lights.
+  With the sun at 16:20 and no shadows, the station's difference from Studio fell in all four views (15.9 to 11.6, 14.1 to 13.8, 19.6 to 14.1 and 20.8 to 12.1 levels, measured with the lamp at 0.36 of the sun).
+  With shadows it changed by under 0.4 levels each way.
+  Against the stored Studio captures the previous build was measured on, 20 traces improved and one got worse: `occupied_seats`, 62 to 66 rows, which an old bug hid.
+  All 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier, with a frame at 5.6 to 5.8 ms for this lamp's build and for the one it replaced, alternating.
+  `load` gave 85, 86, 85 and 89 percent for this build and 85, 86, 86 and 87 for the one it replaced, alternating on a busy Mac, all under its 90 percent limit.
