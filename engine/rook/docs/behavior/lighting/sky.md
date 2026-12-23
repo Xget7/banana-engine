@@ -46,13 +46,15 @@ different shares; that was the tone curve's toe, not the tint.
 ## The default sky
 
 The default sky without an Atmosphere does not draw as its images.
-Against Studio's four arena cameras (ClockTime 14, 2026-12-23), each drawn pixel's sRGB value squared was a fixed line of the image's squared value, per channel: 1.13 × image − 0.026 in red, 0.654 × image + 0.189 in green and 0.473 × image + 0.313 in blue.
-The sky's mean error fell from 7.7 to 1.0 levels out of 255 with it (Fitted).
-The line held from the horizon to 0.44 of the way up the view direction's height, in every compass direction the cameras cover, and nothing higher was captured.
-Studio's sky shader (`AdvSkyFS` in `shaders_glsl3.pack`) blends a horizon color with the squared skybox by a factor of the direction's height, plus a glow around the sun.
-The horizon color and the factor's constants reach it from the program, so the line above is fitted to the pictures and is not read from the file.
-It shows no change with height, which the shader's factor allows only for some constants, and no sun glow showed.
-Rook applies it to the drawn sky when the place has no Atmosphere and no Sky images of its own (`sky_haze` in `crates/rook-scene/src/lighting/sky.rs`).
+By day each drawn pixel's sRGB value squared is a line of the image's squared value, per channel, whose slope and offset change with the height of the view direction.
+Studio's sky shader (`AdvSkyFS` in `shaders_glsl3.pack`) has that form: it blends a horizon color with the squared skybox by a factor of the direction's height, tints the skybox by a color that also goes by height, and adds a glow around the sun.
+The colors and constants reach it from the program, so Rook takes the slope and offset at nine heights from −0.6 to 1, linear between them, fitted to pictures of the empty sky at ClockTime 14, level and straight up (2026-12-23, Fitted).
+Against Studio the sky is within 0.9 to 1.0 levels out of 255 on average at ClockTime 7, 10, 14 and 17.5, looking level (1.6 straight up, at 14 only), and 0.7 to 1.1 on the four arena cameras, where it was 6 to 10 without.
+These are the measured hours.
+At ClockTime 18.2 Studio draws its night sky, which Rook does not have, and the fit was 0.6 to 1.0 levels worse there than the plain images.
+So Rook uses the fit from 6.5 to 17.5 and fades it out by 18.2 in the evening, and by 5.8 in the morning (Approximation: nothing was measured between these hours, or before 7).
+No sun glow showed.
+Rook applies it to the drawn sky when the place has no Atmosphere and no Sky images of its own (`sky_haze` in `crates/rook-scene/src/lighting/sky.rs`, which also holds the hours).
 A place's own Sky and an Atmosphere are not measured and draw as before (Approximation).
 The sky's diffuse light and its reflections still come from the images.
 

@@ -24,10 +24,7 @@ pub(super) const DEFAULT_SKYBOX: [&str; 6] = [
     "rbxasset://textures/sky/sky512_dn.tex",
 ];
 
-const DEFAULT_SKY_SCALE: [f32; 3] = [1.13, 0.654, 0.473];
-const DEFAULT_SKY_ADD: [f32; 3] = [-0.026, 0.189, 0.313];
-
-pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId) -> ([f32; 3], [f32; 3]) {
+pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId, hours: f32) -> f32 {
     let children = dom.children(lighting);
     let atmosphere = children.iter().any(|&c| dom.class_name(c) == "Atmosphere");
     let own_sky = children
@@ -41,10 +38,10 @@ pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId) -> ([f32; 3], [f32; 3]) 
                 .any(|(names, default)| content_url(dom, sky, &[names.0, names.1]) != default)
         });
     if atmosphere || own_sky {
-        ([1.0; 3], [0.0; 3])
-    } else {
-        (DEFAULT_SKY_SCALE, DEFAULT_SKY_ADD)
+        return 0.0;
     }
+    let from_noon = (hours.rem_euclid(24.0) - 12.0).abs();
+    ((62.0 - 10.0 * from_noon) / 7.0).clamp(0.0, 1.0)
 }
 
 /// The time of day's tint on the sky, per channel of light units, at

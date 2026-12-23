@@ -81,8 +81,9 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
         .unwrap_or(0.0)
         .exp2();
     l.tonemapper = tonemapper(dom, id);
-    l.sky_tint = sky_tint(dom.clock(id).hours() as f32);
-    (l.sky_scale, l.sky_add) = sky_haze(dom, id);
+    let hours = dom.clock(id).hours() as f32;
+    l.sky_tint = sky_tint(hours);
+    l.sky_haze = sky_haze(dom, id, hours);
     l.sky_bottom = l.sky_horizon;
     l
 }

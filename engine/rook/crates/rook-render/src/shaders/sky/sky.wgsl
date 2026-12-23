@@ -21,6 +21,39 @@ fn vs_sky(@builtin(vertex_index) i: u32, @builtin(instance_index) face: u32) -> 
     return out;
 }
 
+fn hazed(c: vec3<f32>, y: f32) -> vec3<f32> {
+    var heights = array<f32, 9>(-0.6, -0.3, -0.1, 0.0, 0.1, 0.25, 0.45, 0.7, 1.0);
+    var scale = array<vec3<f32>, 9>(
+        vec3(1.334, 0.792, 0.407),
+        vec3(1.080, 0.550, 0.280),
+        vec3(0.924, 0.456, 0.404),
+        vec3(0.978, 0.583, 0.474),
+        vec3(1.113, 0.648, 0.476),
+        vec3(1.115, 0.700, 0.437),
+        vec3(1.252, 0.784, 0.508),
+        vec3(1.223, 0.914, 0.609),
+        vec3(1.364, 1.242, 0.765),
+    );
+    var add = array<vec3<f32>, 9>(
+        vec3(-0.069, 0.108, 0.370),
+        vec3(-0.016, 0.257, 0.482),
+        vec3(0.050, 0.326, 0.370),
+        vec3(0.032, 0.235, 0.311),
+        vec3(-0.017, 0.193, 0.310),
+        vec3(-0.029, 0.163, 0.342),
+        vec3(-0.054, 0.116, 0.285),
+        vec3(-0.048, 0.056, 0.222),
+        vec3(-0.068, -0.052, 0.128),
+    );
+    var i = 0u;
+    while i < 7u && y > heights[i + 1u] {
+        i += 1u;
+    }
+    let f = saturate((y - heights[i]) / (heights[i + 1u] - heights[i]));
+    let square = mix(scale[i], scale[i + 1u], f) * c * c + mix(add[i], add[i + 1u], f);
+    return sqrt(saturate(square));
+}
+
 // One skybox image: the pixels whose direction is closest to its face's,
 // mapped straight onto the cube face (unlit and unfogged), tinted for the
 // time of day (`g.sky_tint`) and scaled by the exposure in light units, as
@@ -35,9 +68,12 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     if along < max(a.x, max(a.y, a.z)) - 1e-6 {
         discard;
     }
-    let c = linear_to_srgb(texel.rgb);
-    let hazed = sqrt(clamp(g.sky_scale.rgb * c * c + g.sky_add.rgb, vec3(0.0), vec3(1.0)));
-    return vec4(frame(light_units3(srgb_to_linear(hazed)) * g.fog_range.z * g.sky_tint.rgb), 1.0);
+    var light = texel.rgb;
+    if g.sky_tint.w > 0.0 {
+        let day = srgb_to_linear(hazed(linear_to_srgb(texel.rgb), d.y));
+        light = mix(light, day, g.sky_tint.w);
+    }
+    return vec4(frame(light_units3(light) * g.fog_range.z * g.sky_tint.rgb), 1.0);
 }
 
 // The plain sky, before the skybox's images are up (or without any): its

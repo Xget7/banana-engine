@@ -75,9 +75,12 @@ fn color_shifts_tint_the_sun_and_the_fill_as_studio_does() {
 
 #[test]
 fn only_the_default_sky_without_atmosphere_is_hazed() {
-    let haze = |child: Option<(&str, Option<&str>)>| {
+    let haze = |child: Option<(&str, Option<&str>)>, hours: &str| {
         let mut dom = Dom::new();
         let id = dom.get_service("Lighting").unwrap();
+        let property = dom.property_id(id, "TimeOfDay").unwrap();
+        dom.set_property(id, property, Value::String(hours.into()))
+            .unwrap();
         if let Some((class, up)) = child {
             let made = dom.create_by_name(class).unwrap();
             dom.set_parent(made, Some(id)).unwrap();
@@ -91,12 +94,14 @@ fn only_the_default_sky_without_atmosphere_is_hazed() {
                 .unwrap();
             }
         }
-        let l = lighting(&dom);
-        (l.sky_scale, l.sky_add)
+        lighting(&dom).sky_haze
     };
-    let drawn = ([1.0; 3], [0.0; 3]);
-    assert_ne!(haze(None), drawn);
-    assert_eq!(haze(Some(("Sky", None))), haze(None));
-    assert_eq!(haze(Some(("Sky", Some("rbxassetid://1")))), drawn);
-    assert_eq!(haze(Some(("Atmosphere", None))), drawn);
+    assert_eq!(haze(None, "14:00:00"), 1.0);
+    assert_eq!(haze(None, "07:00:00"), 1.0);
+    assert_eq!(haze(None, "17:30:00"), 1.0);
+    assert_eq!(haze(None, "18:12:00"), 0.0);
+    assert_eq!(haze(None, "00:00:00"), 0.0);
+    assert_eq!(haze(Some(("Sky", None)), "14:00:00"), 1.0);
+    assert_eq!(haze(Some(("Sky", Some("rbxassetid://1"))), "14:00:00"), 0.0);
+    assert_eq!(haze(Some(("Atmosphere", None)), "14:00:00"), 0.0);
 }
