@@ -12,12 +12,15 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 - `Seat.Occupant`, `Humanoid.SeatPart` and `Humanoid.Sit` follow the weld, whoever made it: a weld a script makes by hand seats its Humanoid too.
 - Both of the weld's frames are turned -90 degrees about X.
 - The weld holds the seat's top under the root part's bottom: 0.5 studs under it for R6 (root 2 high, whatever its `HipHeight`), 0.4864 for R15 (the same at `HeightScale` 0.9, 1 and 1.05).
+  An R15 rig without a `LowerTorso` puts its root part's center on the seat's top (measured, `studio-queue-18/vehicles`).
 - Neither `Occupant` nor `SeatPart` replicates, so server and client each keep them from the welds they see.
 
 ## Sitting down
 
 - `Seat:Sit(humanoid)` and `VehicleSeat:Sit(humanoid)` seat it at once.
   A disabled seat does nothing, an occupied one warns, and a Humanoid sitting elsewhere leaves that seat without being taken by this one.
+- A client's `Sit` on a seat that client made does nothing, whether the seat is anchored, loose or inside the character (measured, `studio-queue-18/vehicles`).
+  A seat that came from the server still takes a client's `Sit` in Rook (not measured here).
 - The character goes to the seat, and the joined assembly keeps the seat's place and motion, not the character's (measured in Studio with `Seat:Sit` on a loose seat).
 - A character that touches an enabled, free seat is seated (creator-docs, Seat).
   The server makes the weld.

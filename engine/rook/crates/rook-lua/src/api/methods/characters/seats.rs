@@ -229,12 +229,17 @@ fn frames(dom: &Dom, seat: InstanceId, humanoid: InstanceId, root: InstanceId) -
             .map_or(0.5, |s| s.y / 2.0)
     };
     let r15 = dom.enum_item_property(humanoid, "RigType") == Some("R15");
+    let legless = r15
+        && dom
+            .parent(root)
+            .is_none_or(|c| dom.find_first_child(c, "LowerTorso", false).is_none());
     let under = if r15 { UNDER_R15 } else { UNDER_R6 };
+    let below = if legless { 0.0 } else { -(half(root) + under) };
     let at = |y| CFrame {
         position: Vec3::new(0.0, y, 0.0),
         rotation: TURNED,
     };
-    (at(half(seat)), at(-(half(root) + under)))
+    (at(half(seat)), at(below))
 }
 
 struct Motion {
@@ -364,7 +369,10 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         Sits,
     }
     let does = with_world(lua, |w| {
-        if !w.dom.is_a(humanoid, "Humanoid") || w.dom.bool_property(this, "Disabled") == Some(true)
+        let own = w.is_client && w.dom.get(this).is_some_and(|i| !i.is_replicated());
+        if own
+            || !w.dom.is_a(humanoid, "Humanoid")
+            || w.dom.bool_property(this, "Disabled") == Some(true)
         {
             Does::Nothing
         } else if w.seats.held(|s| s.seat == this).is_some() {

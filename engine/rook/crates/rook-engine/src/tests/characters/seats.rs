@@ -358,3 +358,80 @@ fn a_loose_seat_keeps_its_place_and_motion_when_sat_in() {
         assert!(server.iter().any(|l| l == line), "{line}: {server:?}");
     }
 }
+
+#[test]
+fn an_r15_rig_without_a_lower_torso_sits_with_its_root_on_the_weld() {
+    let setup = r#"local function sat(torso)
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name = "HumanoidRootPart"
+            root.Size = Vector3.new(2, 2, 1)
+            root.Position = Vector3.new(90, 3, 0)
+            root.Parent = model
+            if torso then
+                local lower = Instance.new("Part")
+                lower.Name = "LowerTorso"
+                lower.Size = Vector3.new(2, 0.4, 1)
+                lower.Position = root.Position
+                lower.Parent = model
+                local weld = Instance.new("WeldConstraint")
+                weld.Part0, weld.Part1, weld.Parent = root, lower, root
+            end
+            local h = Instance.new("Humanoid")
+            h.RigType = Enum.HumanoidRigType.R15
+            h.RequiresNeck = false
+            h.Parent = model
+            model.PrimaryPart = root
+            model.Parent = workspace
+            local s = Instance.new("Seat")
+            s.Anchored = true
+            s.Size = Vector3.new(4, 1, 4)
+            s.Position = Vector3.new(100, 50, 0)
+            s.Parent = workspace
+            s:Sit(h)
+            print(string.format("%s %.2f %.2f", tostring(torso), root.Position.Y - s.Position.Y,
+                s.SeatWeld.C1.Position.Y))
+            model:Destroy()
+            s:Destroy()
+        end
+        sat(false)
+        sat(true)"#;
+    let (server, _) = play(setup, "", 1.0);
+    for line in ["false 0.50 0.00", "true 1.99 -1.49"] {
+        assert!(server.iter().any(|l| l == line), "{line}: {server:?}");
+    }
+}
+
+#[test]
+fn a_client_cannot_sit_on_a_seat_it_made() {
+    let setup = r#"local s = Instance.new("Seat")
+        s.Name = "Served"
+        s.Anchored = true
+        s.Position = Vector3.new(60, 50, 60)
+        s.Parent = workspace"#;
+    let local = r#"local served = workspace:WaitForChild("Served")
+        local function made(parent, anchored)
+            local s = Instance.new("Seat")
+            s.Anchored = anchored
+            s.Position = r.Position + Vector3.new(10, 0, 0)
+            s.Parent = parent
+            frames(10)
+            s:Sit(h)
+            frames(10)
+            print("made", s.Occupant, h.SeatPart, s:FindFirstChild("SeatWeld"), h.Sit)
+            s:Destroy()
+        end
+        made(workspace, true)
+        made(workspace, false)
+        made(c, false)
+        served:Sit(h)
+        frames(10)
+        print("served", served.Occupant == h, h.SeatPart == served)"#;
+    let (_, client) = play(setup, local, 4.0);
+    let made = client
+        .iter()
+        .filter(|l| *l == "made nil nil nil false")
+        .count();
+    assert_eq!(made, 3, "{client:?}");
+    assert!(client.iter().any(|l| l == "served true true"), "{client:?}");
+}
