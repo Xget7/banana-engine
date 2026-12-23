@@ -10,10 +10,11 @@ import {
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
-import { crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
+import { carrier, crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
 import { imageTypes, pastedImages, readImage } from './runtime/images.js';
 import {
   aimAtObjects,
+  continueBuild,
   correct,
   markObjects,
   moving,
@@ -313,18 +314,47 @@ function duration(ms) {
   return (minutes || '<1') + ' min';
 }
 
-function Team({ robots, team, review }) {
+const shortName = (robots, role) =>
+  robots.find((robot) => robot.role === role)?.label.replace(/ Specialist$/, '');
+
+function Stuck({ item, name, retry }) {
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  async function again() {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    await retry(item.job, name);
+    running.current = false;
+    setBusy(false);
+  }
+  return (
+    <li data-role={item.role} data-step="stuck">
+      <div>
+        <Robot role={item.role} />
+        <b>{name}</b>
+        <span data-state="stuck" title={item.reason}>
+          {item.done}/{item.total} {item.reason}
+        </span>
+        <button type="button" disabled={busy} onClick={again}>
+          Try again
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function Team({ robots, team, stuck, review, retry }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!team.some(working)) return;
     const timer = setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
   }, [team]);
-  if (!team.length) return null;
+  if (!team.length && !stuck.length) return null;
   return (
     <ul className="team" aria-label="Robots">
       {team.map((robot) => {
-        const { label } = robots.find(({ role }) => role === robot.role) ?? {};
         const Row = robot.step === 'review' ? 'button' : 'div';
         const since = robot.progress?.since ?? robot.since;
         const spent = working(robot) && !robot.progress?.made && since ? now - since : 0;
@@ -335,7 +365,7 @@ function Team({ robots, team, review }) {
               title={robot.work}
             >
               <Robot role={robot.role} />
-              <b>{label?.replace(/ Specialist$/, '')}</b>
+              <b>{shortName(robots, robot.role)}</b>
               <span data-state={stepState(robot)}>
                 {stepLabel(robot)} {spent >= 60000 && <time>{duration(spent)}</time>}
               </span>
@@ -343,11 +373,14 @@ function Team({ robots, team, review }) {
           </li>
         );
       })}
+      {stuck.map((item) => (
+        <Stuck key={item.job} item={item} name={shortName(robots, item.role)} retry={retry} />
+      ))}
     </ul>
   );
 }
 
-function Workers({ activity, robots, crew: everyone, review }) {
+function Workers({ activity, robots, crew: everyone, stuck, review, retry }) {
   const team = everyone.filter(present);
   const building = activity && underway(activity);
   const built =
@@ -429,7 +462,7 @@ function Workers({ activity, robots, crew: everyone, review }) {
           <span className="interview-state" />
         </span>
       </button>
-      {robots && <Team robots={robots} team={team} review={review} />}
+      {robots && <Team robots={robots} team={team} stuck={stuck} review={review} retry={retry} />}
       <div id="worker-list" ref={panel} hidden={!open}>
         <div className="worker-status">
           <span role="status">
@@ -530,7 +563,12 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
   return (
     <div className="live-work">
       {status && (
-        <p role="status" className={work.hud && status !== 'Blocked' ? 'spoken' : undefined}>
+        <p
+          role="status"
+          className={
+            work.hud && (status !== 'Blocked' || work.stuck?.length) ? 'spoken' : undefined
+          }
+        >
           {status}
         </p>
       )}
@@ -682,6 +720,16 @@ function useLiveWork() {
       ...reported(robot),
     }));
   }, [jobs, activity, robots, reviews, sent]);
+  const stopped = work?.stuck;
+  const stuck = useMemo(() => {
+    const roles = new Map(
+      jobs?.flatMap((job) => job.tasks.map(({ id, role }) => [job.id + ' ' + id, role])),
+    );
+    return (stopped ?? []).map((item) => ({
+      ...item,
+      role: roles.get(item.job + ' ' + item.task) ?? carrier,
+    }));
+  }, [jobs, stopped]);
   useEffect(() => {
     if (jobs) watched.current = true;
   }, [jobs]);
@@ -698,6 +746,7 @@ function useLiveWork() {
     work,
     activity,
     crew: team,
+    stuck,
     greet: setSent,
     refresh,
     current: () => newest.current,
@@ -709,14 +758,16 @@ function useLiveWork() {
   };
 }
 
-function Workflow({ project, units, revise, review, drawing }) {
+function Workflow({ project, units, revise, retry, review, drawing }) {
   return (
     <section className="workflow" aria-label="Workflow">
       <Workers
         activity={project.activity}
         robots={project.work?.hud?.robots}
         crew={project.crew}
+        stuck={project.stuck}
         review={review}
+        retry={retry}
       />
       {project.work && <LiveWork {...project} units={units} revise={revise} drawing={drawing} />}
     </section>
@@ -1969,6 +2020,36 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       if (!after.reviews.some((item) => item.job === job)) project.decide(job, 'Removed');
   }
 
+  async function retry(job, target) {
+    const turn = crypto.randomUUID();
+    log({ id: turn, message: 'Try again', sentAt: Date.now(), target, pending: true });
+    setAsking((count) => count + 1);
+    let result;
+    try {
+      result = await continueBuild(job);
+    } catch (error) {
+      if (error.message === 'signed out') signIn('');
+      result = { failure: error.message };
+    }
+    await project.refresh();
+    setAsking((count) => count - 1);
+    report(turn, 'Try again', result);
+  }
+
+  function report(turn, title, { build, failure, note, question, queued, reply }) {
+    patch(turn, {
+      pending: false,
+      question,
+      queued,
+      note: failure ?? note,
+      failed: !!failure,
+      ...(reply && { response: { reply } }),
+      ...(build && {
+        jobs: [{ slot: 1, id: build.job, role: build.role, title, state: 'Ready' }],
+      }),
+    });
+  }
+
   async function send({
     id = crypto.randomUUID(),
     message,
@@ -2022,26 +2103,8 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     }
     setAsking((count) => count - 1);
     if (latestTurn.current === turn) project.greet(false);
-    const { build, failure, gone, brief } = result;
-    patch(turn, {
-      pending: false,
-      question: result.question,
-      queued: result.queued,
-      note: failure ?? result.note,
-      failed: !!failure,
-      ...(result.reply && { response: { reply: result.reply } }),
-      ...(build && {
-        jobs: [
-          {
-            slot: 1,
-            id: build.job,
-            role: build.role,
-            title: message,
-            state: 'Ready',
-          },
-        ],
-      }),
-    });
+    const { failure, gone, brief } = result;
+    report(turn, message, result);
     if (brief) showBrief(brief);
     if (latestTurn.current !== turn) return;
     if (result.queued) setQueued(result.queued);
@@ -2116,6 +2179,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     point,
     gather: most < 2 || question?.candidates ? undefined : gather,
     stop,
+    retry,
     submit: (message, images) =>
       send({ message, targets: picked, using: chip, images, typed: true }),
     choose: (message) => send({ message }),
@@ -2635,6 +2699,7 @@ function Composer({
       focusAnswer();
     },
     submit,
+    retry: omnibox.retry,
     leave,
     settle,
     design() {
@@ -3050,6 +3115,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
             units={units}
             drawing={drawing || busy}
             revise={(item) => composer.current.revise(item)}
+            retry={(job, name) => composer.current.retry(job, name)}
             review={world.show}
           />
         }

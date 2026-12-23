@@ -90,7 +90,7 @@ const host = `
   window.fetch=async (url,opts)=>{
     if(url!=='/api/turn')return nativeFetch(url,opts);
     const request=JSON.parse(opts.body);
-    if(request.action==='live') { lives++; return Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,units:host.units,hud:hud()}); }
+    if(request.action==='live') { lives++; return Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,units:host.units,stuck:host.stuck,hud:hud()}); }
     if(request.action==='model')return new Response(${JSON.stringify(model)});
     requests.push(request);
     if(request.action==='status')return Response.json({jobs:host.jobs});
@@ -111,6 +111,16 @@ const host = `
       host.undo=undefined;
       host.revision++;
       return Response.json({revision:host.revision});
+    }
+    if(request.action==='retry'){
+      const [build]=host.stuck;
+      if(host.gone)return Response.json({}, {status:409});
+      host.stuck=[];
+      host.active={vfx:'Sparkle around the gem'};
+      const outcome=await new Promise(done=>{window.finishRetry=done});
+      host.active={};
+      if(outcome){ host.stuck=[{...build,reason:outcome}]; return Response.json({kind:'failed',id:build.job,reason:outcome}); }
+      return Response.json(preview({id:build.job,message:build.label},['vfx']));
     }
     if(request.action==='revise'){
       if(request.message==='Make it taller')return Response.json({kind:'clarify',id:request.id,question:'How tall?',options:[]});
@@ -831,6 +841,61 @@ try {
   await report('accepted', 'verified', 3);
   await until("!el('.team li')", 'an accepted robot leaves the list');
   await scene('models done 3 true');
+  await scene('none');
+
+  const retries = () =>
+    read("requests.filter(({action})=>action==='retry').map(({job})=>job).join()");
+  const again = "els('.team button').find(button=>button.innerText.trim()==='Try again')";
+  await read(`{
+    host.jobs=[{id:'castle',state:'blocked',tasks:[
+      ...[1,2,3].map(n=>({id:'wall-'+n,role:'models',goal:'Wall '+n,state:'verified',attempt:1})),
+      {id:'glow',role:'vfx',goal:'Glow',name:'Torch glow',state:'failed',attempt:3},
+      {id:'horn',role:'sfx',goal:'Horn',state:'pending',attempt:0}]}];
+    host.stuck=[{job:'castle',task:'glow',label:'Build a castle with torches',reason:'Too many pieces',done:3,total:5}];
+    stream.show({data:JSON.stringify({build:'idle',jobs:host.jobs.map(job=>({...job,sequence:9}))})});
+  }`);
+  await until("!!el('.team li[data-step=stuck]')", 'a stopped build has a row');
+  await wait(4500);
+  assert.deepEqual(
+    await read(`{
+      const row=el('.team li[data-step=stuck]');
+      [row.dataset.role,row.querySelector('b').innerText,row.querySelector('[data-state]').innerText,
+        row.querySelector('[data-state]').title,row.querySelectorAll('button').length,row.offsetHeight<=32,
+        row.innerText.includes('castle'),row.scrollWidth<=row.clientWidth,el('.live-work > p').offsetHeight>1]
+    }`),
+    ['vfx', 'VFX', '3/5 Too many pieces', 'Too many pieces', 1, true, false, true, false],
+    'the robot that failed says why on one line',
+  );
+  assert.equal(await retries(), '', 'nothing runs before a click');
+  await tab.keep('omnibox-stuck');
+
+  await read('host.gone=true');
+  await read(`${again}.click()`);
+  await until("rows().at(-1)==='Out of date'", 'a build that already moved on');
+  assert.equal(await retries(), 'castle');
+  await read("host.gone=false;requests.length=0;els('.prompt textarea')[0].value=''");
+
+  await until(`!${again}.disabled`, 'ready again');
+  await read(`{const button=${again};button.click();button.click()}`);
+  await until("typeof window.finishRetry==='function'", 'the build continues');
+  await until("!el('.team li[data-step=stuck]')&&!!el('.team li[data-role=vfx]')", 'working again');
+  assert.equal(await retries(), 'castle', 'one run for two clicks');
+  await read("{const done=finishRetry;delete window.finishRetry;done('Took too long')}");
+  await until(
+    "el('.team li[data-step=stuck] [data-state]')?.innerText==='3/5 Took too long'",
+    'the row says why it stopped again',
+  );
+  await wait(4500);
+  assert.equal(await retries(), 'castle', 'a failure does not start another run');
+  await read(`${again}.click()`);
+  await until("typeof window.finishRetry==='function'", 'the build continues again');
+  await read('host.jobs=[];finishRetry()');
+  await until(
+    "!!el('.standing')&&!el('.team li[data-step=stuck]')",
+    'a finished build waits for review',
+  );
+  await decide('Reject');
+  await until("!host.reviews.some(({job})=>job==='castle')&&!el('.standing')", 'rejected');
   await scene('none');
 
   await read(`

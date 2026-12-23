@@ -9,6 +9,11 @@ export async function correct({ id, job, message }) {
   return { kind: outcome?.kind, ...describe(outcome) };
 }
 
+export async function continueBuild(job) {
+  const outcome = await command({ action: 'retry', job });
+  return { kind: outcome?.kind, ...describe(outcome) };
+}
+
 export async function prompt({ id, message, chip, targets = [], spot, images }) {
   const one = targets.length < 2;
   const outcome = await command({

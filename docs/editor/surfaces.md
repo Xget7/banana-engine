@@ -30,6 +30,8 @@ Give each robot one line with its face, short name and state, and show the name 
 Say what a robot has made only from the host's numbers, such as "Writing 12 parts".
 Show the finished tasks of a planned build in the **Robots** tab instead of on a line of their own.
 Give working, repairing, asking and ready for review their own color in the list and over the robot.
+Give a build that stopped early the line of the robot that failed, with its finished pieces, its reason and one **Try again** button.
+Continue a stopped build only on that click, because it spends money.
 Keep the profile in the footer.
 Use smaller text for the profile and status than for the robot’s name.
 Fold it at 920 px and below.

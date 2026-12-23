@@ -18,6 +18,14 @@ export const validReview = ({ title, steps, photos, center, size }) =>
   numbers(center, 3) &&
   numbers(size, 2);
 
+const count = (value) => Number.isSafeInteger(value) && value >= 0;
+export const validStuck = (builds) =>
+  builds === undefined ||
+  list(
+    builds,
+    ({ job, reason, done, total }) => text(job) && text(reason) && count(done) && count(total),
+  );
+
 export function validHud(hud) {
   const pending = hud?.omnibox?.pendingClarification;
   return (

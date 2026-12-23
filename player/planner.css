@@ -415,6 +415,27 @@
 #planner .team span[data-state="review"] {
   color: var(--state-review);
 }
+#planner .team [data-step="stuck"] b {
+  flex: none;
+}
+#planner .team span[data-state="stuck"] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--state-stuck);
+}
+#planner .team [data-step="stuck"] button {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #ffffff12;
+  font: var(--type-status);
+}
+#planner .team [data-step="stuck"] button:hover:enabled {
+  background: #ffffff23;
+}
 #planner .project .queue-count {
   font: var(--type-tag);
   color: var(--dim);
