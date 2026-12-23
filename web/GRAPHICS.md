@@ -428,3 +428,12 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Legacy materials still repeat at one size, where Studio repeats Concrete and Slate 4 times larger far away than close up.
   Tests of the changed crates and all 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier, with a frame at 6.6 ms.
   `load` gave 89 percent, under its 90 percent limit.
+- Seat driven hinges and distance textures, 2026-12-23: renderer `77febc155215d33b` and simulation `84a5d7cd5abce308` installed together, built from the tree of 6cd1039.
+  The previous files are in `graphics-before-seat-drive`.
+  Concrete, Slate and CorrodedMetal colors blend to a second, larger scale with distance.
+  Studio pictures confirm the scales of Concrete and Slate, and CorrodedMetal's is inferred.
+  The mean difference from Studio on the arena views stays at 4.46 levels in `Soft` and 4.61 in `Realistic`.
+  A VehicleSeat drives the `Rotate` joints of its assembly: library bike 5602872985 moved 0 studs before and 242 after in the same run, and its speed has not been compared with Studio.
+  Bike 187733249 still loses its front wheel, because a hinge between turned faces is refused where Studio makes it.
+  Tests of the changed crates and all 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier, with a frame at 5.9 ms.
+  `load` gave 88 percent, under its 90 percent limit.
