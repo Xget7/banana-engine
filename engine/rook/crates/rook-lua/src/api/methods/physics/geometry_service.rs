@@ -428,7 +428,7 @@ pub(crate) fn geometry_offset(dom: &Dom, id: InstanceId) -> Option<Vec3> {
         let Some(OpaqueContent::Mesh(mesh)) = dom.opaque_content(opaque) else {
             return None;
         };
-        let mut points = mesh.vertex_ids().filter_map(|v| mesh.vertex_position(v));
+        let mut points = mesh.vertex_ids().filter_map(|v| mesh.get_position(v).ok());
         let first = points.next()?;
         points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)))
     };

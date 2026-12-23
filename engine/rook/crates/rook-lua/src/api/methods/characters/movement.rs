@@ -519,7 +519,7 @@ fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), D
         .looks
         .colliders
         .get(&h)
-        .is_some_and(|applied| applied.single());
+        .is_some_and(super::avatar_rules::Applied::single);
     if covered || dom.enum_item_property(h, "RigType") != Some("R15") {
         return Ok(());
     }
