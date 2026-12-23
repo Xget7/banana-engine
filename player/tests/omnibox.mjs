@@ -451,6 +451,8 @@ try {
   await decide('Accept');
   await until("rows()[0]==='Accepted Build a village'", 'accepted after the second review');
   assert.equal((await last()).approval, 'detail');
+  await read("host.units=[];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await until("!el('.live-work [data-state=live]')", 'one copy of the objects at a time');
 
   await say('Make it harder');
   await until("els('.idea-choices button').length===2", 'question');
@@ -700,8 +702,7 @@ try {
   assert.equal(await read("el('.prompt textarea').value"), 'Raise the hills');
 
   await say('Invent a game');
-  await until("!!el('.reply-message')", 'brief');
-  assert.equal((await read('rows()'))[0], 'Collect gems before the lava rises.');
+  await until("rows()[0]==='Collect gems before the lava rises.'", 'brief');
   assert.equal(await read("!!el('.design-link')"), true);
   assert.equal(await read("el('.prompt textarea').offsetHeight>0"), true, 'the composer stays');
   await click('.idea-picker');
