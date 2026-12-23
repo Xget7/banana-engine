@@ -174,11 +174,18 @@ pub(crate) fn register_animation_clip(w: &mut World, clip: InstanceId) -> (Strin
     let read = Clip::read(&w.dom, clip);
     let copy = w.dom.copy_instance(clip);
     let key = ClipKey::Registered(hashed_clip_key(&id));
+    if w.is_client {
+        delay_length(w, key);
+    }
     let a = &mut w.animation;
-    a.registered_at.insert(key, w.scheduler.frame());
     a.clips.insert(key, ClipState::Ready(Arc::new(read)));
     a.registered_clips.insert(id.clone(), copy);
     (id, copy)
+}
+
+pub(crate) fn delay_length(w: &mut World, key: ClipKey) {
+    let next = w.scheduler.frame() + 1;
+    w.animation.length_from.entry(key).or_insert(next);
 }
 
 pub(crate) fn retrieve_animation_clip(w: &World, id: &str) -> Option<InstanceId> {
@@ -187,6 +194,10 @@ pub(crate) fn retrieve_animation_clip(w: &World, id: &str) -> Option<InstanceId>
 
 pub(crate) fn retrieve_keyframe_sequence(w: &mut World, id: &str) -> Option<InstanceId> {
     let source = retrieve_animation_clip(w, id)?;
+    if w.is_client {
+        let key = ClipKey::Registered(hashed_clip_key(id));
+        w.animation.length_from.insert(key, w.scheduler.frame());
+    }
     (w.dom.class_name(source) == "KeyframeSequence").then(|| w.dom.copy_instance(source))
 }
 

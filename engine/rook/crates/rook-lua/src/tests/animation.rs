@@ -1668,6 +1668,36 @@ fn get_playing_animation_tracks_core_script_enumerates_tracks_for_core_identity(
 }
 
 #[test]
+fn the_server_reads_no_length_the_frame_a_registered_clip_is_first_loaded() {
+    let source = rig(r#"
+        local animation = sequence(true)
+        frames(3)
+        local track = humanoid:LoadAnimation(animation)
+        print(track.Length)
+        track:Play()
+        print(track.Length)
+        frames(1)
+        print(track.Length, humanoid:LoadAnimation(animation).Length)
+    "#);
+    expect(&source, 8, &["0", "0", "1 1"]);
+}
+
+#[test]
+fn fetching_a_registered_clip_gives_a_client_its_length_at_once() {
+    let source = rig(r#"
+        local animation = sequence(true)
+        game:GetService("KeyframeSequenceProvider"):GetKeyframeSequenceAsync(animation.AnimationId)
+        print(humanoid:LoadAnimation(animation).Length)
+    "#);
+    expect(&source, 5, &["0"]);
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = true;
+    rt.run_source("Workspace.ClientScript", &source, None)
+        .unwrap();
+    assert_eq!(finish(&rt, 5), ["1"]);
+}
+
+#[test]
 fn a_clip_registered_this_frame_has_no_length_until_the_next_unless_played() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;

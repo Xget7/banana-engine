@@ -26,7 +26,8 @@ Without them characters don't animate, and the log says so once.
 - The track is named after the Animation and has no parent (Inference).
 - An asset id's KeyframeSequence loads through the same queue as `InsertService:LoadAsset`, so `LoadAnimation` and `Play` never wait.
   Until it arrives the track plays at its start, moves no joint, and reads a `Length` of 0 (Inference: scripts that wait for `Length > 0` rely on this).
-- On the server a new track of a registered clip reads a `Length` of 0 until the Animator has stepped it; on a client it reads the clip's length at once (measured, harness `out/relay-coverage/uncaptured-20261222-engine-rows`, probe `animation_clip_memory`; Inference for the step being the cause).
+- On the server a registered clip reads a `Length` of 0 through the frame it is first loaded in, playing or not, and its real length from the next frame on, also for later tracks (measured, harness `out/relay-coverage`: `uncaptured-20261222-engine-rows/animation_clip_memory`, `uncaptured-20261222-small-rows/registered_tracks`, `studio-queue-5/avatar/clip_length_and_roots`).
+- On a client a clip reads 0 only in the frame it was registered in, and not even then once its track plays or `GetKeyframeSequenceAsync` has fetched it (measured, the same probes; Inference for the fetch, rather than the time it takes, being the cause).
 - `KeyframeSequenceProvider:RegisterKeyframeSequence` returns an id that does not start with `rbxtemp://` (measured in Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/motion-play`, probe `animator_tracks`).
   Rook returns the 32 hexadecimal digits `RegisterAnimationClip` returns, so equal content gives an equal id, and `GetKeyframeSequenceAsync` takes that id (Inference: Creator Hub says the method generates a hash).
 - `RegisterActiveKeyframeSequence` and `RegisterActiveAnimationClip` raise `Usage error: RegisterActiveKeyframeSequence can only be used in Solo mode.` (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `animation_id`).
@@ -160,5 +161,3 @@ The harness probe `studio-queue-3/newer-members/animation_player` asks which mem
   The local probes in `conformance/cases/animation/` and the required contract are listed in its README.
 - `Animator:ApplyJointVelocities` covers Motor6D joints only; AnimationConstraint inputs, animation graphs and loops crossing a clip boundary during the derivative sample are not covered.
 - `Animator:StepAnimations` has no separate Plugin execution context in Rook yet; the command bar and compiled Roblox code are permitted and game scripts are denied.
-
-A track of a clip registered this frame has a `Length` of 0 until the next frame, except on a client once it plays (measured, `studio-queue-5/avatar`, `clip_length_and_roots`).

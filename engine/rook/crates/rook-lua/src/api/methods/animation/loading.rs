@@ -113,6 +113,9 @@ pub(super) fn load_track(
         let key = animation::clip_key(&w.dom, animation);
         if let Some(key) = key {
             animation::request(w, key);
+            if !w.is_client && matches!(key, animation::ClipKey::Registered(_)) {
+                animation::delay_length(w, key);
+            }
         }
         let a = &mut w.animation;
         a.tracks
