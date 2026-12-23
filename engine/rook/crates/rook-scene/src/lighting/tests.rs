@@ -1,4 +1,4 @@
-use rook_types::Value;
+use rook_types::{Content, Value};
 
 use super::*;
 
@@ -71,4 +71,32 @@ fn color_shifts_tint_the_sun_and_the_fill_as_studio_does() {
         assert!((ratio[1] - 0.4).abs() < 0.05, "{ratio:?}");
         assert!((ratio[2] - 0.4).abs() < 0.05, "{ratio:?}");
     }
+}
+
+#[test]
+fn only_the_default_sky_without_atmosphere_is_hazed() {
+    let haze = |child: Option<(&str, Option<&str>)>| {
+        let mut dom = Dom::new();
+        let id = dom.get_service("Lighting").unwrap();
+        if let Some((class, up)) = child {
+            let made = dom.create_by_name(class).unwrap();
+            dom.set_parent(made, Some(id)).unwrap();
+            if let Some(up) = up {
+                let property = dom.property_id(made, "SkyboxUpContent").unwrap();
+                dom.set_property(
+                    made,
+                    property,
+                    Value::Content(Content::from_uri(up.to_owned())),
+                )
+                .unwrap();
+            }
+        }
+        let l = lighting(&dom);
+        (l.sky_scale, l.sky_add)
+    };
+    let drawn = ([1.0; 3], [0.0; 3]);
+    assert_ne!(haze(None), drawn);
+    assert_eq!(haze(Some(("Sky", None))), haze(None));
+    assert_eq!(haze(Some(("Sky", Some("rbxassetid://1")))), drawn);
+    assert_eq!(haze(Some(("Atmosphere", None))), drawn);
 }

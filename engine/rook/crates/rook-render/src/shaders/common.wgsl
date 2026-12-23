@@ -43,6 +43,8 @@ struct Globals {
     // (`Lighting::sky_tint`): the sky is drawn at it, reflected at its
     // square.
     sky_tint: vec4<f32>,
+    sky_scale: vec4<f32>,
+    sky_add: vec4<f32>,
     // Each skybox image's slot in the image table, when there is one.
     sky_images: array<vec4<u32>, 2>,
 };

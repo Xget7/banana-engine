@@ -2,7 +2,7 @@
 // at the far plane.
 
 import package::common::g;
-import package::tone::{frame, light_units3, srgb_to_linear};
+import package::tone::{frame, light_units3, linear_to_srgb, srgb_to_linear};
 import package::images::{sample_sky, sky_uv};
 
 struct SkyOut {
@@ -35,7 +35,9 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
     if along < max(a.x, max(a.y, a.z)) - 1e-6 {
         discard;
     }
-    return vec4(frame(light_units3(texel.rgb) * g.fog_range.z * g.sky_tint.rgb), 1.0);
+    let c = linear_to_srgb(texel.rgb);
+    let hazed = sqrt(clamp(g.sky_scale.rgb * c * c + g.sky_add.rgb, vec3(0.0), vec3(1.0)));
+    return vec4(frame(light_units3(srgb_to_linear(hazed)) * g.fog_range.z * g.sky_tint.rgb), 1.0);
 }
 
 // The plain sky, before the skybox's images are up (or without any): its

@@ -397,6 +397,8 @@ impl Renderer {
             sky_horizon: rgb(l.sky_horizon, l.environment_specular),
             sky_bottom: rgb(l.sky_bottom, 0.0),
             sky_tint: rgb(l.sky_tint, 0.0),
+            sky_scale: rgb(l.sky_scale, 0.0),
+            sky_add: rgb(l.sky_add, 0.0),
             sky_images,
             ..self.view_globals(camera, aspect)
         };

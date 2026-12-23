@@ -8,8 +8,8 @@ reaches what the sky lights and what reflects it. Measured in
 
 ## The tint
 
-From 6:30 to 17:30 the skybox draws as its images. Before and after, it
-is multiplied by a tint that goes by `ClockTime` alone: captures at
+From 6:30 to 17:30 the skybox draws the same at every time (the default sky still differs from its images, [below](#the-default-sky)).
+Before and after, it is multiplied by a tint that goes by `ClockTime` alone: captures at
 `GeographicLatitude` 0 and 60 (a different sun height at each time) came
 out the same, and a capture 1 s and 6 s after a change were identical, so
 it doesn't fade in. The tint is about the same overhead, 30 degrees up and
@@ -42,6 +42,19 @@ with a purple glow along the horizon and stars.
 
 Read as squared pixels instead, the zenith and the horizon seemed to take
 different shares; that was the tone curve's toe, not the tint.
+
+## The default sky
+
+The default sky without an Atmosphere does not draw as its images.
+Against Studio's four arena cameras (ClockTime 14, 2026-12-23), each drawn pixel's sRGB value squared was a fixed line of the image's squared value, per channel: 1.13 × image − 0.026 in red, 0.654 × image + 0.189 in green and 0.473 × image + 0.313 in blue.
+The sky's mean error fell from 7.7 to 1.0 levels out of 255 with it (Fitted).
+The line held from the horizon to 0.44 of the way up the view direction's height, in every compass direction the cameras cover, and nothing higher was captured.
+Studio's sky shader (`AdvSkyFS` in `shaders_glsl3.pack`) blends a horizon color with the squared skybox by a factor of the direction's height, plus a glow around the sun.
+The horizon color and the factor's constants reach it from the program, so the line above is fitted to the pictures and is not read from the file.
+It shows no change with height, which the shader's factor allows only for some constants, and no sun glow showed.
+Rook applies it to the drawn sky when the place has no Atmosphere and no Sky images of its own (`sky_haze` in `crates/rook-scene/src/lighting/sky.rs`).
+A place's own Sky and an Atmosphere are not measured and draw as before (Approximation).
+The sky's diffuse light and its reflections still come from the images.
 
 ## What it reaches
 
