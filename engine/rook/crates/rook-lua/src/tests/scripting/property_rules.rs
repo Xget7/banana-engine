@@ -376,3 +376,20 @@ fn non_finite_components_print_as_studio_prints_them() {
         ]
     );
 }
+
+#[test]
+fn a_joint_frame_written_with_a_rotation_that_is_not_a_number_is_identity() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Test",
+        r#"
+        local nan = 0 / 0
+        local weld = Instance.new("Weld")
+        weld.C0 = CFrame.new(0, 2, 0, nan, nan, nan, nan, nan, nan, nan, nan, nan)
+        print(weld.C0)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 1), ["0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1"]);
+}

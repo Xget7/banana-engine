@@ -95,27 +95,14 @@ fn an_active_joint_snaps_the_non_root_part() {
 }
 
 #[test]
-fn a_joint_position_or_transform_that_is_not_finite_never_reaches_the_parts() {
-    let turned = |x_axis: Vec3| CFrame {
-        position: Vec3::new(0.0, 2.0, 0.0),
-        rotation: glam::Mat3::from_cols(x_axis, Vec3::Y, Vec3::Z),
-    };
+fn a_joint_frame_position_that_is_not_finite_never_reaches_the_parts() {
     let cases = [
         (at(f32::NAN, 2.0, 0.0), Vec3::ZERO),
         (at(0.0, f32::INFINITY, 0.0), Vec3::ZERO),
     ];
-    let unturned = [(turned(Vec3::NAN), Vec3::new(0.0, 2.0, 0.0))];
     for class in ["Weld", "Motor6D"] {
-        for name in ["C0", "C1", "Transform"] {
-            if name == "Transform" && class == "Weld" {
-                continue;
-            }
-            let turns = if name == "Transform" {
-                &unturned[..]
-            } else {
-                &[]
-            };
-            for &(frame, offset) in cases.iter().chain(turns) {
+        for name in ["C0", "C1"] {
+            for (frame, offset) in cases {
                 let mut dom = Dom::new();
                 let a = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), true);
                 let b = block(&mut dom, Vec3::new(9.0, 20.0, 0.0), false);
@@ -392,4 +379,23 @@ fn accessory_parts_add_no_mass() {
     let asm = assembly::Assembly::of(&dom, a).unwrap();
     assert_eq!(asm.root(), a);
     assert!((asm.mass(&dom, &Physics::new()) - 8.0 * 0.7).abs() < 1e-4);
+}
+
+#[test]
+fn a_transform_that_is_not_finite_leaves_its_part_nowhere() {
+    let mut dom = Dom::new();
+    let a = block(&mut dom, Vec3::new(0.0, 20.0, 0.0), true);
+    let b = block(&mut dom, Vec3::new(9.0, 20.0, 0.0), false);
+    let j = joint(&mut dom, "Motor6D", a, b, CFrame::IDENTITY);
+    set(
+        &mut dom,
+        j,
+        "Transform",
+        Value::CFrame(at(f32::NAN, 2.0, 0.0)),
+    );
+    let mut physics = Physics::new();
+    physics.sync(&mut dom);
+    run(&mut physics, &mut dom, 0.1);
+    assert!(position(&dom, b).is_nan());
+    assert!(close(position(&dom, a), Vec3::new(0.0, 20.0, 0.0)));
 }

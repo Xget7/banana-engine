@@ -427,7 +427,9 @@ pub(crate) fn kept(
             Value::Vector3(Vector3(twice))
         }
         (Placed, Value::CFrame(c)) if c.position.is_nan() => return Ok(None),
-        (Seated, Value::CFrame(c)) if !c.position.is_finite() => Value::CFrame(CFrame::IDENTITY),
+        (Seated, Value::CFrame(c)) if !c.position.is_finite() || c.rotation.is_nan() => {
+            Value::CFrame(CFrame::IDENTITY)
+        }
         (Named, Value::String(s)) if s.is_empty() => return Ok(None),
         (Dropped, _) => return Ok(None),
         (Rounded, Value::Int64(_)) => match loose_number(given) {

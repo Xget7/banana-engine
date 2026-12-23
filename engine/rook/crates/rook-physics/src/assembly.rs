@@ -176,12 +176,17 @@ impl Assembly {
         cf: CFrame,
     ) -> Result<(), DomError> {
         let offset = self.offset_of(part).unwrap_or(CFrame::IDENTITY);
-        if offset.rotation.is_nan() {
+        let lost = offset.position.is_nan();
+        if offset.rotation.is_nan() && !lost {
             return write_cframe(dom, part, cf);
         }
-        let root = cf * offset.inverse();
+        let root = if lost {
+            CFrame::from_position(glam::Vec3::new(0.0, NOWHERE_HEIGHT, 0.0))
+        } else {
+            cf * offset.inverse()
+        };
         for m in &self.members {
-            let at = if m.part == part {
+            let at = if m.part == part && !lost {
                 cf
             } else {
                 held_at(root, m.offset)
@@ -227,6 +232,8 @@ impl Assembly {
         }
     }
 }
+
+const NOWHERE_HEIGHT: f32 = -1_000_000.0;
 
 fn held_at(root: CFrame, offset: CFrame) -> CFrame {
     let cf = root * offset;

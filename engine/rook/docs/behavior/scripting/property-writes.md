@@ -18,3 +18,5 @@ Studio showed this in the conformance case `instance/property_coercion`.
 
 A part given a NaN position goes to a height of -1,000,000, as observed in Studio 0.744.
 The queued probe `part-properties/part_frames` measures the other components.
+`C0` or `C1` written with a position that is not finite, or a rotation holding NaN, is identity.
+A non-finite `Motor6D.Transform` is kept and leaves `Part1` with no position, and moving `Part1` then sends the root to that same height (Observed: `studio-queue-5/avatar`, `non_finite_joints`).

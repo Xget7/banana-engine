@@ -248,7 +248,7 @@ fn middle(dom: &Dom, j: &Joint) -> CFrame {
     };
     match j.kind {
         JointKind::Motor => angle(),
-        JointKind::Motor6D => held_frame(dom, j.id, "Transform") * angle(),
+        JointKind::Motor6D => posed_frame(dom, j.id) * angle(),
         _ => CFrame::IDENTITY,
     }
 }
@@ -269,6 +269,13 @@ pub fn offset(dom: &Dom, j: &Joint) -> CFrame {
         return f0 * f1.inverse();
     }
     placing_frame(dom, j.id, "C0") * middle(dom, j) * placing_frame(dom, j.id, "C1").inverse()
+}
+
+fn posed_frame(dom: &Dom, joint: InstanceId) -> CFrame {
+    match dom.cframe_property(joint, "Transform") {
+        Some(frame) if !frame.position.is_finite() || frame.rotation.is_nan() => frame,
+        _ => held_frame(dom, joint, "Transform"),
+    }
 }
 
 fn placing_frame(dom: &Dom, joint: InstanceId, name: &str) -> CFrame {
