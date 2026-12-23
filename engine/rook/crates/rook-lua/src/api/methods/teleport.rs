@@ -94,16 +94,19 @@ fn get_teleport_setting(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
     let setting = a.string(0)?;
     let all = settings_table(lua).map_err(|e| cast(&e))?;
     let stored: LuaValue = all.raw_get(setting).map_err(|e| cast(&e))?;
-    let copy = teleport_value(lua, &stored, &mut CopyBudget::default())?;
+    let copy = local_value(lua, &stored, &mut CopyBudget::default())?;
     Outcome::ret(lua, copy)
 }
 
 /// SetTeleportSetting keeps a copy under the key, replacing an earlier
-/// value; nil clears it (creator-docs TeleportService:SetTeleportSetting).
-/// The value rules are the ones teleport data crosses with.
+/// value. Studio refuses nil and keeps only the array part of a mixed
+/// table, as for TeleportOptions.
 fn set_teleport_setting(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let setting = a.string(0)?;
-    let copy = teleport_value(lua, a.get(1), &mut CopyBudget::default())?;
+    if a.get(1).is_nil() {
+        return Err(a.missing(1));
+    }
+    let copy = local_value(lua, a.get(1), &mut CopyBudget::default())?;
     let all = settings_table(lua).map_err(|e| cast(&e))?;
     all.raw_set(setting, copy).map_err(|e| cast(&e))?;
     Outcome::ret(lua, ())
@@ -114,9 +117,14 @@ fn set_teleport_setting(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
 /// neither reparents the GUI nor makes it an arriving one: no teleport
 /// happens in Rook, so GetArrivingTeleportGui stays nil.
 fn set_teleport_gui(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let gui = a.instance(0)?;
+    let gui = match a.len() {
+        0 => return Err(a.missing(0)),
+        _ => a.object(0)?,
+    };
     let pending = lua.create_table().map_err(|e| cast(&e))?;
-    pending.raw_set(key_of(gui), true).map_err(|e| cast(&e))?;
+    if let Some(gui) = gui {
+        pending.raw_set(key_of(gui), true).map_err(|e| cast(&e))?;
+    }
     lua.set_named_registry_value(PENDING_GUI, pending)
         .map_err(|e| cast(&e))?;
     Outcome::ret(lua, ())

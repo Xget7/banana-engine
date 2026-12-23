@@ -32,25 +32,11 @@ fn command_bar(dir: &Path) -> Runtime {
 #[test]
 fn custom_log_requires_internal_test_capability_for_game_scripts() {
     expect(
-        r##"
-        local log = Instance.new("CustomLog")
-        log.Name = "denied"
-        local function report(label, fn)
-            local ok, err = pcall(fn)
-            print(label, ok, err)
-        end
-        report("open", function() log:Open() end)
-        report("path", function() return log:GetLogPath() end)
-        report("write", function() log:WriteAppend("x") end)
-        report("close", function() log:Close() end)
-        "##,
+        r#"
+        print(pcall(Instance.new, "CustomLog"))
+        "#,
         0,
-        &[
-            "open false The current thread cannot call 'Open' (lacking capability InternalTest)",
-            "path false The current thread cannot call 'GetLogPath' (lacking capability InternalTest)",
-            "write false The current thread cannot call 'WriteAppend' (lacking capability InternalTest)",
-            "close false The current thread cannot call 'Close' (lacking capability InternalTest)",
-        ],
+        &["false The current thread cannot create 'CustomLog' (lacking capability InternalTest)"],
     );
 }
 
@@ -184,7 +170,7 @@ fn custom_log_has_no_logs_directory_without_host_configuration() {
 
 #[test]
 fn custom_log_cannot_be_parented_or_contain_instances() {
-    expect(
+    expect_core(
         r##"
         local log = Instance.new("CustomLog")
         local ok, err = pcall(function() log.Parent = workspace end)

@@ -24,53 +24,18 @@ active, and are managed through this API.
 Rook keeps them in the Lua state's registry for the session.
 Two runtimes, and a server and its client, never share them, and no Roblox
 matchmaking service is contacted.
-Values use the same types as Instance attributes: booleans, numbers, strings,
-Vector3 and the datatypes attributes accept, including Enum items.
-`nil` removes a name.
-Getters build a fresh Lua value from the stored copy, so a returned datatype
-never aliases the store.
+Server attributes hold booleans, numbers and strings.
+The behavior below is measured (Studio play sessions, `studio-queue-2/local-services`, `server_attributes`), and server and client answer alike.
 
-## GetServerAttribute
-
-- `name` is a string.
-  The page limits it to 50 characters; a longer name returns `nil` and a
-  message.
-- A set name returns its value and `nil`.
-- An unset name returns `nil` and a message.
-  The exact text is Rook's own, because the page does not print it.
-
-## SetServerAttribute
-
-- `name` is a string, limited to 50 characters as above.
-  A longer name returns `false` and a message.
-- `value` is a Variant.
-  The page also says "maximum of 50 characters" for it, which has no clear
-  meaning for a Variant, so Rook applies the limit to string values only and
-  leaves the other types unmeasured.
-- An unsupported attribute type returns `false` and the attribute error.
-- A stored value returns `true`.
-  `nil` removes the name, as it does for Instance attributes (Inference).
-
-## InitializeServerAttributesForStudio
-
-The page says the method is optional and has no effect outside Studio.
-Rook is not Studio, so it changes nothing and returns `false` with
-`InitializeServerAttributesForStudio is only available in Studio.`
-The page does not say what the call returns outside Studio, so the message
-is Rook's (Inference).
-A valid dictionary still validates first: the argument must be a table,
-names must be strings of at most 50 characters, and values must be supported
-attribute types.
-Because no schema is ever installed, `SetServerAttribute` accepts any valid
-name.
-
-## Client calls
-
-Rook denies the three methods on a client with
-`InvalidClientAccess: MatchmakingService must be called from server.`
-This is Inference: the page states no client restriction, but server
-attributes belong to the server and the class is NotReplicated.
-The other web-backed services in Rook are server-only as well.
+- `InitializeServerAttributesForStudio(attributes)` replaces the whole set and returns `true, nil`.
+  An array or a non-table raises `Unable to cast Array to Dictionary` or the matching cast error, and a value of another type returns `false` with `Invalid type for server attribute: '<name>'`.
+  Rook accepts the call although `IsStudio()` is false, since nothing else can initialize the set.
+- `GetServerAttribute(name)` returns the value and `nil`, or `nil` and `Server attribute '<name>' not found`.
+- `SetServerAttribute(name, value)` changes only an initialized name and keeps its type.
+  An unknown name returns `false` with the not-found message, another type returns `false` with `Value for attribute '<name>' must be a <type>`, and `nil` raises `Argument 2 missing or nil`.
+- Names and string values have no length limit.
+  A table passed as a name reads as `{}`.
+- The `string` and `boolean` forms of the type message are Inference; Studio printed the `number` form.
 
 ## Checks
 

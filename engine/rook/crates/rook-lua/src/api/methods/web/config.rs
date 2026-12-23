@@ -63,10 +63,12 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
     Ok(handle)
 }
 
-fn key_arg(a: &Args, index: usize) -> ApiResult<String> {
-    let key = a.string(index)?;
-    let length = key.chars().count();
-    if length == 0 || length > MAX_KEY_CHARS {
+fn testing_key(a: &Args) -> ApiResult<String> {
+    let key = match a.get(0) {
+        LuaValue::Table(_) => "{}".to_owned(),
+        _ => a.string(0)?,
+    };
+    if key.chars().count() > MAX_KEY_CHARS {
         return Err(ScriptError(
             "InvalidRequest: config key must be between 1 and 256 characters.".into(),
         ));
@@ -156,7 +158,7 @@ fn create_snapshot(lua: &Lua, handle: &StateHandle) -> ApiResult<Outcome> {
 }
 
 fn get_config_async(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, CLIENT_DENIED)?;
+    ensure_server(lua, "ConfigService is only available in the game server.")?;
     let handle = state(lua)?;
     create_snapshot(lua, &handle)
 }
@@ -175,12 +177,16 @@ fn get_config_for_player_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<
 }
 
 fn set_testing_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, CLIENT_DENIED)?;
-    let key = key_arg(a, 0)?;
-    if a.len() < 2 {
+    let key = testing_key(a)?;
+    if a.get(1).is_nil() {
         return Err(a.missing(1));
     }
-    let value = value_from_lua(lua, a.get(1))?;
+    let value = match storage_value::to_json(lua, a.get(1)) {
+        Err(JsonError::Unsupported(_) | JsonError::NonFinite) => {
+            return Outcome::ret(lua, ());
+        }
+        _ => value_from_lua(lua, a.get(1))?,
+    };
     let handle = state(lua)?;
     {
         let mut state = handle.0.borrow_mut();
@@ -192,8 +198,7 @@ fn set_testing_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn clear_testing_value(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, CLIENT_DENIED)?;
-    let key = key_arg(a, 0)?;
+    let key = testing_key(a)?;
     let handle = state(lua)?;
     let changed = {
         let mut state = handle.0.borrow_mut();

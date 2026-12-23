@@ -145,11 +145,11 @@ fn config_player_snapshot_isolated_keys_and_invalid_inputs() {
             "player ConfigSnapshot nil",
             "isolated_before nil",
             "isolated_after 1",
-            "bad_set_key false true",
+            "bad_set_key true false",
             "long_set_key false true",
-            "bad_clear_key false true",
+            "bad_clear_key true false",
             "missing_value false true",
-            "bad_value false true",
+            "bad_value true false",
             "bad_value_cycle false true",
             "big_value false true",
             "missing_get_key false true",
@@ -198,5 +198,16 @@ fn config_methods_deny_client_calls() {
     )
     .unwrap();
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, vec!["false true"; 7]);
+    assert_eq!(
+        out,
+        [
+            "false false",
+            "false true",
+            "true false",
+            "true false",
+            "false true",
+            "false true",
+            "false true",
+        ]
+    );
 }

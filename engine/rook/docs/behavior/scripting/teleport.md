@@ -58,21 +58,18 @@ per-DataModel table of values under string keys, in the same Lua state as the
 TeleportOptions data:
 
 - A key nothing stored reads `nil`. `SetTeleportSetting` replaces an earlier
-  value, and storing `nil` clears the key.
+  value and refuses `nil` with `Argument 2 missing or nil` (measured, `studio-queue-2/local-services`).
 - Values are copies.
   The setter copies what the script passed, so later
   changes to that table or buffer do not reach the stored value; the getter
   copies again, so changing a result reaches neither the stored value nor the
   next call.
-- The allowed values are the ones teleport data crosses with: primitives,
-  value types, Enum items, and tables without mixed keys holding only those.
-  Instances, functions, threads, cyclic tables and mixed-key tables are
-  refused with the same messages as TeleportOptions data, and a refused set
-  leaves the earlier value.
-  Each copy allows 64 table levels, 65,536 entries
+- The allowed values are the ones local TeleportOptions keep: any value, Instances and functions included, with only the array part of a mixed table (measured).
+  Cyclic tables are refused, and each copy allows 64 table levels, 65,536 entries
   and 1 MiB of buffer data (local policy, see
   [EditableImage limits](../meshes/editable-image.md) for how these limits are
   shared).
+- `SetTeleportGui(nil)` clears the pending GUI (measured).
 - The store belongs to one DataModel: a server and each client have their
   own, a setting in one is not visible in another, and no setting is
   invented when none was stored.

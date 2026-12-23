@@ -1,4 +1,5 @@
 use super::*;
+use crate::api::methods::script_context;
 
 /// `Instance.new(className, parent)`. Parent is set last, after the
 /// instance exists (the parent argument is discouraged but supported).
@@ -15,6 +16,11 @@ pub(super) fn instance_new(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
                 "Unable to create an Instance of type \"{class_name}\""
             ))
         })?;
+    if class.name == "CustomLog" && !script_context::may_use_capability(lua) {
+        return Err(ScriptError(
+            "The current thread cannot create 'CustomLog' (lacking capability InternalTest)".into(),
+        ));
+    }
     if let Some(p) = parent {
         if class.name == "CustomLog" {
             return Err(ScriptError("CustomLog instances cannot be parented".into()));

@@ -42,6 +42,7 @@ No capture contains them unless noted, so each line is Inference from the dump o
 | PlaceSettings | `GetActiveRollouts`, `GetRolloutState`, `SetRolloutState` | `PluginOrOpenCloud` |
 | Studio | every setting but `LocalAssetsFolder`, which only refuses writes | `Plugin`, `RobloxScript` or `RobloxEngine` |
 
+A game script gets `nil` from `GetService("PlaceSettings")` (measured, `studio-queue-3/creation`, `place_settings`).
 Studio's text for `RemoteCommand` was measured on `UniqueIdLookupService:GetOrCreateUniqueIdRemoteCommand`.
 `PackageLink.Creator`, `PackageAssetName` and `PermissionLevel` are `NotScriptable` in the dump, so they are not valid members.
 

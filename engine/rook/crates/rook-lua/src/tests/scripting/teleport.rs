@@ -241,11 +241,19 @@ fn teleport_settings_round_trip_and_default_to_nil() {
         print(nested.list[1], nested.list[2], nested.mode == Enum.Material.Wood)
         TeleportService:SetTeleportSetting("crouch", false)
         print(TeleportService:GetTeleportSetting("crouch"))
-        TeleportService:SetTeleportSetting("crouch", nil)
+        print(select(2, pcall(TeleportService.SetTeleportSetting, TeleportService, "crouch", nil)))
         print(TeleportService:GetTeleportSetting("crouch"))
         "#,
         0,
-        &["nil", "true", "1, 2, 3", "1 two true", "false", "nil"],
+        &[
+            "nil",
+            "true",
+            "1, 2, 3",
+            "1 two true",
+            "false",
+            "Argument 2 missing or nil",
+            "false",
+        ],
     );
 }
 
@@ -270,7 +278,7 @@ fn teleport_settings_copy_values_in_and_out() {
 }
 
 #[test]
-fn teleport_settings_reject_invalid_data() {
+fn teleport_settings_refuse_cycles_and_a_missing_key() {
     expect(
         r#"
         local TeleportService = game:GetService("TeleportService")
@@ -283,13 +291,13 @@ fn teleport_settings_reject_invalid_data() {
         print(pcall(function() TeleportService:SetTeleportSetting("kept", cyclic) end))
         print(pcall(function() TeleportService:GetTeleportSetting({}) end))
         print(pcall(function() TeleportService:GetTeleportSetting() end))
-        print(TeleportService:GetTeleportSetting("kept"))
+        print(#TeleportService:GetTeleportSetting("kept"))
         "#,
         0,
         &[
-            "false Teleport data cannot contain Instance",
-            "false Teleport data cannot contain function",
-            "false Teleport data tables cannot mix array and dictionary keys",
+            "true",
+            "true",
+            "true",
             "false Teleport data cannot contain itself",
             "true",
             "false Argument 1 missing or nil",

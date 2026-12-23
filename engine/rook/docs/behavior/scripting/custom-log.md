@@ -8,8 +8,9 @@ on 2026-12-19 (reflection 0.744.0.7441077); automated tests are offline.
 The reflection lists no security level on its
 methods; the Creator Hub gives each the `InternalTest` capability.
 Rook grants
-that capability to its command bar and compiled Roblox code and denies
-ordinary game scripts:
+that capability to its command bar and compiled Roblox code.
+An ordinary game script gets `nil` from `GetService("CustomLog")`, and `Instance.new` raises `The current thread cannot create 'CustomLog' (lacking capability InternalTest)` (measured, `custom_log_access`).
+The methods refuse it too:
 
 `The current thread cannot call 'Open' (lacking capability InternalTest)`,
 and the same for `GetLogPath`, `WriteAppend` and `Close`.

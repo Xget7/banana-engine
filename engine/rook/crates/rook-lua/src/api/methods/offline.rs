@@ -85,6 +85,9 @@ const METHODS: [(&str, &str, Side); 17] = [
 ];
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+    if (owner, name) == ("AvatarCreationService", "PrepareAvatarForPreviewAsync") {
+        return Some(prepare_avatar);
+    }
     if (owner, name) == ("VoiceChatService", "IsVoiceEnabledForUserIdAsync") {
         return Some(is_voice_enabled);
     }
@@ -122,6 +125,30 @@ fn web_service(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .map_or(Side::Either, |&(.., side)| side);
     require_side(lua, side, &member)?;
     Err(unavailable(&member))
+}
+
+fn prepare_avatar(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let model = a.instance(0)?;
+    let member = "AvatarCreationService:PrepareAvatarForPreviewAsync";
+    let (is_model, has_humanoid) = with_world(lua, |w| {
+        (
+            w.dom.is_a(model, "Model"),
+            w.dom.find_first_child_of_class(model, "Humanoid").is_some(),
+        )
+    });
+    if !is_model {
+        return Err(ScriptError(
+            "Argument 1 is invalid: expected 'Model' instance type".into(),
+        ));
+    }
+    if !has_humanoid {
+        return Err(ScriptError(format!(
+            "{member} - Humanoid not found in model."
+        )));
+    }
+    Err(ScriptError(format!(
+        "{member} is not implemented in Rook yet"
+    )))
 }
 
 fn is_voice_enabled(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
