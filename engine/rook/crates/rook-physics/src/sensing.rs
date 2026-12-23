@@ -12,7 +12,8 @@ pub(crate) struct Footprint {
     pub(crate) length: f32,
 }
 
-const SOLE_SCALE: f32 = 0.951;
+const SOLE_SCALE: f32 = 0.95;
+const SOLE_ROUND: f32 = 0.01;
 const SOLE_RISE: f32 = 0.2;
 const SOLE_NOSE: f32 = 1.5;
 const SOLE_TIE: f32 = 0.001;
@@ -20,15 +21,15 @@ const SOLE_PREDICTION: f32 = 0.01;
 
 fn sole(half: glam::Vec3) -> Option<SharedShape> {
     let reach = half * SOLE_SCALE;
-    let rim = SOLE_RISE - reach.y;
-    SharedShape::convex_hull(&[
-        glam::Vec3::new(0.0, -reach.y, 0.0),
+    let rim = SOLE_RISE - reach.y + SOLE_ROUND;
+    SharedShape::round_convex_hull(&[
+        glam::Vec3::new(0.0, SOLE_ROUND - reach.y, 0.0),
         glam::Vec3::new(reach.x, rim, reach.z),
         glam::Vec3::new(-reach.x, rim, reach.z),
         glam::Vec3::new(reach.x, rim, -reach.z),
         glam::Vec3::new(-reach.x, rim, -reach.z),
         glam::Vec3::new(0.0, rim, -reach.z * SOLE_NOSE),
-    ])
+    ], SOLE_ROUND)
 }
 
 fn touching(
@@ -239,7 +240,7 @@ impl Physics {
         at.translation += Vector::NEG_Y * hit.time_of_impact;
         let raw = hit.normal1.normalize_or(glam::Vec3::Y);
         let normal = glam::Vec3::select(
-            raw.abs().cmplt(glam::Vec3::splat(1e-5)),
+            raw.abs().cmplt(glam::Vec3::splat(5e-4)),
             glam::Vec3::ZERO,
             raw,
         );

@@ -118,9 +118,11 @@ As documented:
 Measured in Studio (`floor_sensor_profile`, `floor_sensor_shape`):
 
 - `Floor` casts a shallow pyramid down, which turns with the part.
-- Its point is at the bottom of the part's box scaled by 0.951, and its rim is that box's footprint 0.2 studs higher.
+- Its point is at the bottom of the part's box scaled by 0.95, and its rim is that box's footprint 0.2 studs higher.
+- Its edges and corners are rounded by about 0.01 studs inside the point's depth, so on a sloped floor the hit lies that far times the floor normal's horizontal part to the side (Fitted).
 - One more rim corner lies ahead on the look axis, 1.5 times as far out as the front edge.
 - `HitFrame` is where the pyramid touches and `HitNormal` is the normal of that contact.
+- Where the touch is a whole line or edge, as on a thin post or a floor as steep as a face, Studio reports a point up to 0.03 studs off the middle, or up to the whole edge away, and Rook does not reproduce which (Approximation).
 
 Inference (`controller_sensing`, `controller_climb`):
 

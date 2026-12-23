@@ -803,3 +803,34 @@ fn a_floor_sensor_casts_a_shallow_pyramid_under_its_root() {
         ]
     );
 }
+
+#[test]
+fn a_floor_sensors_sole_is_rounded() {
+    let source = r##"
+        local function show(size, floor)
+            slot += 1
+            local at = V(slot * 100, 500, 0)
+            local made = floor(at)
+            local root = make("Part", workspace, { Anchored = true, CanCollide = false, Size = size, Position = at })
+            local sensor = make("ControllerPartSensor", root, { SearchDistance = 8 })
+            local hit = sensor.SensedPart == made and sensor.HitFrame.Position - at
+            print(hit and string.format("%.3f %.3f", hit.X, hit.Y) or "none")
+        end
+        local function slope(angle)
+            return function(at)
+                return make("Part", workspace, {
+                    Anchored = true,
+                    Size = V(20, 2, 20),
+                    CFrame = CFrame.new(at - V(0, 5, 0)) * CFrame.Angles(0, 0, math.rad(angle)),
+                })
+            end
+        end
+        show(V(2, 2, 1), slope(10))
+        show(V(2, 2, 1), slope(20))
+        show(V(2, 2, 1), slope(30))
+    "##;
+    assert_eq!(
+        rigged(source, 0.5),
+        ["0.002 -3.984", "0.953 -3.589", "0.955 -3.294"]
+    );
+}
