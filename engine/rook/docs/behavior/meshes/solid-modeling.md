@@ -96,7 +96,7 @@ The operations follow CSG semantics:
 - `UnionAsync` returns the space occupied by the main part or any other
   part.
   It returns `UnionOperation`s named `Union`.
-- `IntersectAsync` returns the space occupied by every input part together.
+- `IntersectAsync` returns the space of the first part inside the union of the others (measured for `GeometryService`, `studio-queue-19/vehicles`; `BasePart:IntersectAsync` does the same, not measured).
   It returns `IntersectOperation`s named `Intersection`.
 - `SubtractAsync` returns the space occupied by the main part minus every
   other part.

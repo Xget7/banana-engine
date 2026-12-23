@@ -822,10 +822,10 @@ fn intersect_and_subtract_async_combine_multiple_parts() {
     )
     .unwrap();
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, ["1 3, 3, 4 1 4, 4, 4 0"]);
+    assert_eq!(out, ["1 4, 4, 4 1 4, 4, 4 0"]);
     let dom = &rt.world().dom;
     let workspace = dom.find_service("Workspace").unwrap();
-    for (name, expected) in [("MultiHit", 36.0), ("MultiCut", 56.0)] {
+    for (name, expected) in [("MultiHit", 60.0), ("MultiCut", 56.0)] {
         let result = dom.find_first_child(workspace, name, false).unwrap();
         let mesh = Mesh::decode(&dom.binary_property(result, "MeshData").unwrap()).unwrap();
         assert!((mesh_volume(&mesh) - expected).abs() < 1e-2, "{name}");
@@ -2107,5 +2107,30 @@ fn a_requested_box_survives_only_a_result_centred_on_the_first_part() {
             "Box Hull",
             "Box Box",
         ],
+    );
+}
+
+#[test]
+fn intersect_keeps_the_first_parts_space_inside_any_other() {
+    expect(
+        r#"
+        local gs = game:GetService("GeometryService")
+        local function block(x, size)
+            local part = Instance.new("Part")
+            part.Size, part.Position, part.Anchored = size, Vector3.new(x, 0, 0), true
+            return part
+        end
+        local options = {CollisionFidelity = Enum.CollisionFidelity.Box, SplitApart = false}
+        for _, case in {
+            {3, Vector3.new(4, 2, 2)},
+            {2, Vector3.new(2, 6, 6)},
+        } do
+            local first = block(0, Vector3.new(4, 4, 4))
+            local out = gs:IntersectAsync(first, {block(case[1], case[2]), block(-case[1], case[2])}, options)
+            print(#out, out[1].CollisionFidelity.Name, out[1].Size, out[1].Position)
+        end
+        "#,
+        0,
+        &["1 Box 4, 2, 2 0, 0, 0", "1 Box 4, 4, 4 0, 0, 0"],
     );
 }

@@ -910,53 +910,42 @@ fn solid_planes(polygons: &[Polygon]) -> Vec<Plane> {
 }
 
 fn intersect_cells(solids: &[InputSolid], op: BooleanKind) -> Result<Vec<Vec<Polygon>>, String> {
-    let mut cells = vec![solid_polygons(&solids[0], op)?];
-    for solid in &solids[1..] {
-        let cutter = solid_polygons(solid, op)?;
-        for plane in solid_planes(&cutter) {
-            let mut next = Vec::new();
-            for cell in cells {
-                let (_, back) = split_cell(&cell, plane);
-                if let Some(back) = back {
-                    next.push(back);
-                }
-            }
-            cells = next;
-            if cells.is_empty() {
-                return Ok(Vec::new());
-            }
+    let first = solid_polygons(&solids[0], op)?;
+    let mut all = Vec::new();
+    for (index, solid) in solids.iter().enumerate().skip(1) {
+        let mut cells = vec![first.clone()];
+        for plane in solid_planes(&solid_polygons(solid, op)?) {
+            cells = cells
+                .iter()
+                .filter_map(|cell| split_cell(cell, plane).1)
+                .collect();
         }
+        for taken in &solids[1..index] {
+            cells = outside(cells, &solid_planes(&solid_polygons(taken, op)?));
+        }
+        all.extend(cells);
     }
-    Ok(cells)
+    Ok(all)
+}
+
+fn outside(mut remaining: Vec<Vec<Polygon>>, planes: &[Plane]) -> Vec<Vec<Polygon>> {
+    let mut outside_all = Vec::new();
+    for &plane in planes {
+        let mut next = Vec::new();
+        for cell in remaining {
+            let (front, back) = split_cell(&cell, plane);
+            outside_all.extend(front);
+            next.extend(back);
+        }
+        remaining = next;
+    }
+    outside_all
 }
 
 fn subtract_cells(solids: &[InputSolid], op: BooleanKind) -> Result<Vec<Vec<Polygon>>, String> {
     let mut cells = vec![solid_polygons(&solids[0], op)?];
     for solid in &solids[1..] {
-        let cutter = solid_polygons(solid, op)?;
-        let planes = solid_planes(&cutter);
-        let mut outside_all = Vec::new();
-        let mut remaining = cells;
-        for plane in planes {
-            let mut next = Vec::new();
-            for cell in remaining {
-                let (front, back) = split_cell(&cell, plane);
-                if let Some(front) = front {
-                    outside_all.push(front);
-                }
-                if let Some(back) = back {
-                    next.push(back);
-                }
-            }
-            remaining = next;
-            if remaining.is_empty() {
-                break;
-            }
-        }
-        cells = outside_all;
-        if cells.is_empty() {
-            return Ok(Vec::new());
-        }
+        cells = outside(cells, &solid_planes(&solid_polygons(solid, op)?));
     }
     Ok(cells)
 }
@@ -1683,6 +1672,13 @@ fn boolean(
         polygons_by_solid.push(polygons);
     }
     let mut combined = polygons_by_solid.remove(0);
+    if op == BooleanKind::Intersect {
+        polygons_by_solid = polygons_by_solid
+            .into_iter()
+            .reduce(union_pair)
+            .into_iter()
+            .collect();
+    }
     for polygons in polygons_by_solid {
         combined = match op {
             BooleanKind::Union => union_pair(combined, polygons),
@@ -2097,10 +2093,10 @@ mod tests {
         let pieces = intersect(&[main, right, up], true).unwrap();
         assert_eq!(pieces.len(), 1);
         let (hulls, mass) = collision(&pieces[0]);
-        assert!((mass.volume - 36.0).abs() < 1e-3, "{mass:?}");
+        assert!((mass.volume - 60.0).abs() < 1e-3, "{mass:?}");
         let sum: f64 = hulls.iter().map(hull_volume).sum();
-        assert!((sum - 36.0).abs() < 1e-2, "{sum}");
-        assert!((pieces[0].max - pieces[0].min - DVec3::new(3.0, 3.0, 4.0)).length() < 1e-3);
+        assert!((sum - 60.0).abs() < 1e-2, "{sum}");
+        assert!((pieces[0].max - pieces[0].min - DVec3::new(4.0, 4.0, 4.0)).length() < 1e-3);
 
         let big = solid(Vec3::ZERO, Vec3::splat(6.0));
         let left_hole = solid(Vec3::new(-1.5, 0.0, 0.0), Vec3::splat(1.0));
