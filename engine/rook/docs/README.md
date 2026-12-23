@@ -16,6 +16,7 @@
     - [Rendering](design/architecture/rendering.md)
     - [Content](design/architecture/content.md)
     - [Services and replication](design/architecture/replication.md)
+  - [Build speed](design/build-speed.md): what a build costs and what splitting a crate saves
   - [Policies](design/policies.md): what Rook targets, where its knowledge of Roblox may come from, and what content it ships
   - [Research](design/research.md): background, prior work, libraries and sources
   - [Data and logging](design/data-and-logging.md): the data folder, build settings, developer overrides, logs, crash reports and kept content
