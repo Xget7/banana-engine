@@ -1,0 +1,313 @@
+use std::sync::{Arc, Mutex};
+
+use glam::Mat3;
+use rook_types::{CustomPhysicalProperties, PhysicalProperties, Vector2};
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Event, Metadata, Subscriber};
+
+use super::aligners::{attachment, constrain, rotation};
+use super::humanoids::{frames, standing};
+use super::movers::{spin, velocity};
+use super::*;
+use crate::humanoid::{Drive, State};
+use crate::joints::movers::inertia_of_free_axes;
+
+const SPEED: f32 = 20.0;
+const STRONG: f32 = 1e8;
+
+struct Car {
+    seat: InstanceId,
+    chassis: InstanceId,
+    engine: InstanceId,
+    steering: InstanceId,
+    driver: Drive,
+}
+
+fn weld(dom: &mut Dom, base: InstanceId, held: InstanceId, at: CFrame) {
+    child(
+        dom,
+        "Weld",
+        base,
+        &[
+            ("Part0", Value::Ref(Some(base.to_ref()))),
+            ("Part1", Value::Ref(Some(held.to_ref()))),
+            ("C0", Value::CFrame(at)),
+        ],
+    );
+}
+
+fn car(dom: &mut Dom, physics: &mut Physics, steering: &str) -> Car {
+    let driver = standing(dom, physics);
+    part(
+        dom,
+        Vec3::new(0.0, 0.0, -100.0),
+        Vec3::new(400.0, 1.0, 600.0),
+        true,
+    );
+    let at = Vec3::new(20.0, 1.0, 0.0);
+    let chassis = part(dom, at, Vec3::new(6.0, 1.0, 10.0), false);
+    let slick = CustomPhysicalProperties::new(0.7, 0.0, 0.0, 100.0, 1.0, 1.0);
+    let slick = Value::PhysicalProperties(PhysicalProperties::Custom(slick));
+    set(dom, chassis, "CustomPhysicalProperties", slick);
+    let up = CFrame::from_position(Vec3::Y);
+    let size = Vec3::new(4.0, 1.0, 4.0);
+    let seat = part_of(dom, "VehicleSeat", at + Vec3::Y, size, false);
+    weld(dom, chassis, seat, up);
+    let middle = attachment(dom, chassis, CFrame::IDENTITY);
+    let level = CFrame::angles(-std::f32::consts::FRAC_PI_2, 0.0, 0.0);
+    let level = attachment(dom, chassis, level);
+    let engine = constrain(
+        dom,
+        "LinearVelocity",
+        level,
+        None,
+        &[
+            ("VelocityConstraintMode", Value::Enum(1)),
+            ("RelativeTo", Value::Enum(0)),
+            ("MaxForce", Value::Float32(STRONG)),
+        ],
+    );
+    let mut asks = vec![("MaxTorque", Value::Float32(STRONG))];
+    if steering == "AlignOrientation" {
+        asks.push(("Mode", Value::Enum(0)));
+        asks.push(("Responsiveness", Value::Float32(20.0)));
+    }
+    let steering = constrain(dom, steering, middle, None, &asks);
+    Car {
+        seat,
+        chassis,
+        engine,
+        steering,
+        driver,
+    }
+}
+
+impl Car {
+    fn sit(&mut self, dom: &mut Dom) {
+        let above = CFrame::from_position(Vec3::new(0.0, 2.0, 0.0));
+        let seat = dom.cframe_property(self.seat, "CFrame").unwrap();
+        let root = self.driver.root;
+        set(dom, root, "CanCollide", Value::Bool(false));
+        set(dom, root, "CFrame", Value::CFrame(seat * above));
+        weld(dom, self.seat, root, above);
+        let humanoid = Value::Ref(Some(self.driver.humanoid.to_ref()));
+        set(dom, self.seat, "Occupant", humanoid);
+        self.driver.sit = true;
+    }
+
+    fn throttle(&self, dom: &mut Dom, share: f32) {
+        let speed = Value::Vector2(Vector2(glam::Vec2::new(0.0, SPEED * share)));
+        set(dom, self.engine, "PlaneVelocity", speed);
+    }
+
+    fn assert_free(&self, physics: &Physics) {
+        let body = physics.body_of(self.chassis).unwrap();
+        assert_eq!(physics.body_of(self.driver.root), Some(body));
+        let rb = &physics.world.bodies[body];
+        assert!(rb.is_enabled(), "the car's body was quarantined");
+        assert!(rb.position().is_finite() && rb.linvel().is_finite() && rb.angvel().is_finite());
+    }
+}
+
+#[test]
+fn a_car_steered_by_align_orientation_drives_after_its_driver_sits() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let mut car = car(&mut dom, &mut physics, "AlignOrientation");
+    car.throttle(&mut dom, 1.0);
+    let heading = CFrame::angles(0.0, 0.5, 0.0);
+    set(&mut dom, car.steering, "CFrame", Value::CFrame(heading));
+    car.sit(&mut dom);
+    frames(&mut dom, &mut physics, &car.driver, 1);
+    car.assert_free(&physics);
+    let state = physics.humanoid_state(car.driver.humanoid);
+    assert_eq!(state, Some(State::Seated));
+
+    frames(&mut dom, &mut physics, &car.driver, 60);
+    car.assert_free(&physics);
+    let turned = rotation(&dom, car.chassis);
+    let ahead = heading.rotation * Vec3::NEG_Z;
+    let off = (turned * Vec3::NEG_Z).angle_between(ahead);
+    assert!(off < 0.02, "{off} radians off its heading");
+    let v = velocity(&dom, car.chassis);
+    assert!((v - ahead * SPEED).length() < 1.0, "{v}");
+    let z = position(&dom, car.chassis).z;
+    assert!(z < -10.0, "drove to {z}");
+}
+
+#[test]
+fn a_car_steered_by_angular_velocity_drives_after_its_driver_sits() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let mut car = car(&mut dom, &mut physics, "AngularVelocity");
+    car.throttle(&mut dom, 1.0);
+    let rate = v3(0.0, 1.0, 0.0);
+    set(&mut dom, car.steering, "AngularVelocity", rate);
+    car.sit(&mut dom);
+    frames(&mut dom, &mut physics, &car.driver, 1);
+    car.assert_free(&physics);
+
+    frames(&mut dom, &mut physics, &car.driver, 60);
+    car.assert_free(&physics);
+    let w = spin(&dom, car.chassis);
+    assert!((w - Vec3::Y).length() < 0.05, "{w}");
+    let ahead = rotation(&dom, car.chassis) * Vec3::NEG_Z;
+    let turned = ahead.angle_between(Vec3::NEG_Z);
+    assert!((turned - 1.0).abs() < 0.1, "turned {turned} radians");
+    let v = velocity(&dom, car.chassis);
+    assert!((v - ahead * SPEED).length() < 1.0, "{v}");
+
+    car.throttle(&mut dom, 0.0);
+    set(&mut dom, car.steering, "AngularVelocity", v3(0.0, 0.0, 0.0));
+    frames(&mut dom, &mut physics, &car.driver, 30);
+    let (v, w) = (velocity(&dom, car.chassis), spin(&dom, car.chassis));
+    assert!(v.length() < 0.5 && w.length() < 0.05, "{v} {w}");
+}
+
+#[test]
+fn a_standing_humanoid_turns_by_a_mover_on_its_root() {
+    for class in ["AlignOrientation", "AngularVelocity"] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        let mut driver = standing(&mut dom, &mut physics);
+        driver.auto_rotate = false;
+        let middle = attachment(&mut dom, driver.root, CFrame::IDENTITY);
+        let ask = if class == "AlignOrientation" {
+            ("CFrame", Value::CFrame(CFrame::angles(0.0, 1.0, 0.0)))
+        } else {
+            ("AngularVelocity", v3(0.0, 1.0, 0.0))
+        };
+        let mover = constrain(&mut dom, class, middle, None, &[ask]);
+        set(&mut dom, mover, "MaxTorque", Value::Float32(STRONG));
+        if class == "AlignOrientation" {
+            set(&mut dom, mover, "Mode", Value::Enum(0));
+        }
+        frames(&mut dom, &mut physics, &driver, 30);
+        let body = physics.body_of(driver.root).unwrap();
+        assert!(physics.world.bodies[body].is_enabled(), "{class}");
+        let turned = rotation(&dom, driver.root);
+        let yaw = (turned * Vec3::NEG_Z).angle_between(Vec3::NEG_Z);
+        assert!(yaw > 0.01, "{class}: turned {yaw} radians");
+        let lean = (turned * Vec3::Y).angle_between(Vec3::Y);
+        assert!(lean < 1e-3, "{class}: leans {lean} radians");
+    }
+}
+
+#[test]
+fn an_align_position_with_boundless_axes_keeps_its_part_moving() {
+    let mut dom = Dom::new();
+    let brick = block(&mut dom, Vec3::new(0.0, 1000.0, 0.0), false);
+    let middle = attachment(&mut dom, brick, CFrame::IDENTITY);
+    let boundless = f32::INFINITY;
+    let align = constrain(
+        &mut dom,
+        "AlignPosition",
+        middle,
+        None,
+        &[
+            ("Mode", Value::Enum(0)),
+            ("Position", v3(10.0, 1000.0, 0.0)),
+            ("ForceLimitMode", Value::Enum(1)),
+            ("MaxAxesForce", v3(boundless, boundless, boundless)),
+        ],
+    );
+    let mode = dom.enum_item_property(align, "ForceLimitMode");
+    assert_eq!(mode, Some("PerAxis"));
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 3.0);
+    let at = position(&dom, brick);
+    assert!((at - Vec3::new(10.0, 1000.0, 0.0)).length() < 0.1, "{at}");
+}
+
+#[test]
+fn sitting_into_a_moving_car_keeps_its_speed() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let mut car = car(&mut dom, &mut physics, "AngularVelocity");
+    set(&mut dom, car.steering, "Enabled", Value::Bool(false));
+    car.throttle(&mut dom, 1.0);
+    frames(&mut dom, &mut physics, &car.driver, 30);
+    set(&mut dom, car.engine, "Enabled", Value::Bool(false));
+    frames(&mut dom, &mut physics, &car.driver, 1);
+    car.sit(&mut dom);
+    let along = v3(0.0, 0.0, -SPEED);
+    set(&mut dom, car.driver.root, "AssemblyLinearVelocity", along);
+    frames(&mut dom, &mut physics, &car.driver, 1);
+    car.assert_free(&physics);
+    let v = velocity(&dom, car.chassis);
+    assert!((v.z + SPEED).abs() < 0.5, "{v}");
+}
+
+#[test]
+fn only_the_free_axes_have_inertia() {
+    let turn = Mat3::from_euler(glam::EulerRot::XYZ, 0.4, -0.7, 1.1);
+    let whole = turn * Mat3::from_diagonal(Vec3::new(0.5, 0.02, 0.1)) * turn.transpose();
+    for size in [1e-16, 1.0, 1e6] {
+        for free in 0..8 {
+            let axis = |i: usize| f32::from(u8::from(free & (1 << i) != 0));
+            let kept = Mat3::from_diagonal(Vec3::new(axis(0), axis(1), axis(2)));
+            let give = kept * (whole * size) * kept;
+            let inertia = inertia_of_free_axes(give);
+            assert!(inertia.is_finite(), "{free:03b} at {size}: {inertia}");
+            let undone = inertia * give;
+            assert!(
+                undone.abs_diff_eq(kept, 1e-3),
+                "{free:03b} at {size}: {undone}"
+            );
+            assert_eq!(kept * inertia * kept, inertia, "{free:03b} at {size}");
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct Heard(Arc<Mutex<Vec<String>>>);
+
+impl Visit for Heard {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        if field.name() == "message" {
+            self.0.lock().unwrap().push(format!("{value:?}"));
+        }
+    }
+}
+
+impl Subscriber for Heard {
+    fn enabled(&self, about: &Metadata<'_>) -> bool {
+        about.target() == "physics"
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn event(&self, event: &Event<'_>) {
+        event.record(&mut self.clone());
+    }
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
+}
+
+#[test]
+fn a_quarantined_assembly_is_named_once_in_the_log() {
+    let mut dom = Dom::new();
+    let brick = block(&mut dom, Vec3::new(0.0, 1000.0, 0.0), false);
+    dom.set_name(brick, "Kart".to_owned()).unwrap();
+    let mut physics = Physics::new();
+    let heard = Heard::default();
+    tracing::subscriber::with_default(heard.clone(), || {
+        run(&mut physics, &mut dom, 0.1);
+        assert!(heard.0.lock().unwrap().is_empty());
+        let body = physics.body_of(brick).unwrap();
+        physics.world.bodies[body].set_linvel(Vec3::NAN, true);
+        run(&mut physics, &mut dom, 0.5);
+    });
+    let heard = heard.0.lock().unwrap();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert!(heard[0].starts_with("Workspace.Kart: "), "{heard:?}");
+}

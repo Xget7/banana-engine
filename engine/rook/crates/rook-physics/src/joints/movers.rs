@@ -334,16 +334,23 @@ impl Mover {
                         let v = dom.vector2_property(id, name).map_or(Vec2::ZERO, |v| v.0);
                         Vec3::new(v.x, v.y, 0.0)
                     };
+                    let axis = |own: Vec3, in_world| {
+                        if relative.is_some() {
+                            own
+                        } else {
+                            vector(in_world).normalize_or_zero()
+                        }
+                    };
                     Kind::LinearVelocity {
                         wanted: match mode {
                             Some("Line") => Wanted::Line(
-                                vector("LineDirection").normalize_or_zero(),
+                                axis(Vec3::X, "LineDirection"),
                                 number("LineVelocity", 0.0),
                             ),
                             Some("Plane") => Wanted::Plane(
                                 [
-                                    vector("PrimaryTangentAxis").normalize_or_zero(),
-                                    vector("SecondaryTangentAxis").normalize_or_zero(),
+                                    axis(Vec3::X, "PrimaryTangentAxis"),
+                                    axis(Vec3::Y, "SecondaryTangentAxis"),
                                 ],
                                 plane("PlaneVelocity").truncate(),
                             ),
@@ -544,8 +551,19 @@ impl Approach {
     }
 }
 
+pub(crate) fn inertia_of_free_axes(give: Mat3) -> Mat3 {
+    let turns = Vec3::new(give.x_axis.x, give.y_axis.y, give.z_axis.z);
+    let most = turns.max_element();
+    if most <= 0.0 {
+        return Mat3::ZERO;
+    }
+    let free = Mat3::from_diagonal(Vec3::select(turns.cmpgt(Vec3::ZERO), Vec3::ONE, Vec3::ZERO));
+    let locked = Mat3::IDENTITY - free;
+    free * (give / most + locked).inverse() * free / most
+}
+
 pub(crate) fn stoppable(slowing: f32, gap: f32, h: f32) -> f32 {
-    if slowing > 0.0 {
+    if slowing > 0.0 && slowing.is_finite() {
         slowing * ((h * h + 2.0 * gap / slowing).sqrt() - h)
     } else {
         f32::INFINITY
@@ -1004,7 +1022,7 @@ fn pushes<'a>(
                     },
                 };
                 let give = s.give_turn() + back.map_or(Mat3::ZERO, |(_, o)| o.give_turn());
-                let inertia = give.inverse();
+                let inertia = inertia_of_free_axes(give);
                 let now = s.w - w1;
                 let asked = closing(approach, err, now, h, inertia, Vec3::ZERO, rotation_of);
                 let mut dw = asked + w1 - s.w;
@@ -1092,7 +1110,7 @@ fn pushes<'a>(
                     continue;
                 }
                 let dw = r * *wanted + base.map_or(Vec3::ZERO, |(_, o)| o.w) - s.w;
-                let torque = limit.hold(give.inverse() * dw / h, rotation_of);
+                let torque = limit.hold(inertia_of_free_axes(give) * dw / h, rotation_of);
                 pushes.entry(body).or_default().torque += torque;
                 if let Some((b, _)) = back {
                     let push = pushes.entry(b).or_default();

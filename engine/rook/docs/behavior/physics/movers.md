@@ -94,6 +94,8 @@ LinearVelocity, as documented:
 - It holds a velocity: `VectorVelocity` on all three axes (`VelocityConstraintMode` Vector), `LineVelocity` along `LineDirection` (Line), or `PlaneVelocity` along `PrimaryTangentAxis` and `SecondaryTangentAxis` (Plane).
   The axes it doesn't hold are left to gravity and everything else.
 - `RelativeTo` gives the axes those are read on: the world's, `Attachment0`'s or `Attachment1`'s.
+  `LineDirection`, `PrimaryTangentAxis` and `SecondaryTangentAxis` count only against the world.
+  Relative to an attachment, a line is along the attachment's X axis and a plane along its X and Y axes, whatever those properties say (measured, `studio-queue-16/vehicles`, `plane_relative` and `line_relative`).
 - It uses at most `MaxForce`, or per axis `MaxAxesForce` (Vector) and `MaxPlanarAxesForce` (Plane) when `ForceLimitMode` is PerAxis, and any force when `ForceLimitsEnabled` is off.
 - `ReactionForceEnabled` pushes `Attachment1`'s assembly back when the velocity is relative to it.
 

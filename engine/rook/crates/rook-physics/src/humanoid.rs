@@ -221,6 +221,16 @@ impl Controller {
     fn enabled(&self, state: State) -> bool {
         self.drive.disabled & state.bit() == 0
     }
+
+    fn about_to_sit(&self) -> bool {
+        let d = &self.drive;
+        d.sit
+            && !d.dead
+            && !d.platform_stand
+            && self.state.upright()
+            && self.requested.is_none()
+            && self.enabled(State::Seated)
+    }
 }
 
 /// The root body of a Humanoid this world simulates, and the root part's

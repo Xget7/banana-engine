@@ -15,4 +15,5 @@ mod spawning;
 mod starter_player;
 mod teams;
 mod tools;
+mod vehicles;
 mod wrap;

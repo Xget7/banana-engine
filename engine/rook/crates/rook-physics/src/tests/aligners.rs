@@ -574,6 +574,47 @@ fn linear_velocity_in_a_plane_drives_both_tangents() {
 }
 
 #[test]
+fn a_line_or_plane_relative_to_an_attachment_takes_the_attachments_own_axes() {
+    let modes = [
+        (1, Vec3::new(0.0, 20.0, -5.0), Vec3::new(5.0, 20.0, 0.0)),
+        (0, Vec3::new(0.0, 0.0, -10.0), Vec3::new(10.0, 0.0, 0.0)),
+    ];
+    for (mode, own, base) in modes {
+        for (relative, wanted) in [(0, own), (1, base)] {
+            let mut dom = Dom::new();
+            weightless(&mut dom);
+            let free = cube(&mut dom, 0.0);
+            let a0 = attachment(&mut dom, free, quarter_turn());
+            let still = block(&mut dom, Vec3::new(0.0, 50.0, 0.0), true);
+            let a1 = attachment(&mut dom, still, CFrame::IDENTITY);
+            constrain(
+                &mut dom,
+                "LinearVelocity",
+                a0,
+                Some(a1),
+                &[
+                    ("VelocityConstraintMode", Value::Enum(mode)),
+                    ("RelativeTo", Value::Enum(relative)),
+                    ("LineDirection", v3(0.0, 0.0, 1.0)),
+                    ("LineVelocity", Value::Float32(10.0)),
+                    ("PrimaryTangentAxis", v3(0.0, 1.0, 0.0)),
+                    ("SecondaryTangentAxis", v3(0.0, 0.0, 1.0)),
+                    (
+                        "PlaneVelocity",
+                        Value::Vector2(Vector2(glam::Vec2::new(5.0, 20.0))),
+                    ),
+                    ("MaxForce", Value::Float32(1e6)),
+                ],
+            );
+            let mut physics = Physics::new();
+            run(&mut physics, &mut dom, FRAME);
+            let v = velocity(&dom, free);
+            assert!((v - wanted).length() < 1e-3, "{mode} {relative}: {v}");
+        }
+    }
+}
+
+#[test]
 fn linear_velocity_relative_to_its_attachment_turns_with_it() {
     let mut dom = Dom::new();
     weightless(&mut dom);

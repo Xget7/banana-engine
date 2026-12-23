@@ -79,7 +79,7 @@ fn a_walk_is_the_same_at_any_frame_rate() {
 }
 
 /// A Humanoid standing still on the floor, stepped a little to settle it.
-fn standing(dom: &mut Dom, physics: &mut Physics) -> Drive {
+pub(super) fn standing(dom: &mut Dom, physics: &mut Physics) -> Drive {
     floor(dom);
     let ws = dom.get_service("Workspace").unwrap();
     let model = child(dom, "Model", ws, &[]);
@@ -111,7 +111,7 @@ fn standing(dom: &mut Dom, physics: &mut Physics) -> Drive {
 }
 
 /// Run `count` 60 Hz frames, as a DataModel does.
-fn frames(dom: &mut Dom, physics: &mut Physics, drive: &Drive, count: u32) {
+pub(super) fn frames(dom: &mut Dom, physics: &mut Physics, drive: &Drive, count: u32) {
     for _ in 0..count {
         physics.sync(dom);
         physics.drive_humanoids(vec![drive.clone()]);

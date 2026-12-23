@@ -24,6 +24,7 @@ mod saved_collision;
 mod sleeping;
 mod sliders;
 mod sweeps;
+mod vehicles;
 mod world_models;
 
 fn set(dom: &mut Dom, id: InstanceId, name: &str, value: Value) {

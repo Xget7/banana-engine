@@ -71,7 +71,8 @@ impl Physics {
                 (c.floor, c.climb, c.water) = (None, None, None);
             }
             if let Some(r) = self.rooted(c.drive.root) {
-                self.hold(r.body, c.drive.evaluate.then_some(c.state));
+                let holds = c.drive.evaluate && !c.about_to_sit();
+                self.hold(r.body, holds.then_some(c.state));
                 if c.drive.evaluate && c.floor.is_none() {
                     self.sense(&mut c, &r);
                 }
@@ -130,7 +131,8 @@ impl Physics {
             return;
         }
         let mut controllers = std::mem::take(&mut self.controllers);
-        for c in controllers.values_mut().filter(|c| c.drive.evaluate) {
+        let steered = |c: &&mut Controller| c.drive.evaluate && !c.about_to_sit();
+        for c in controllers.values_mut().filter(steered) {
             if let Some(r) = self.rooted(c.drive.root) {
                 self.steer(c, &r, h);
             }

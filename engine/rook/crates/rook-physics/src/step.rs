@@ -10,6 +10,12 @@ const STAGED: bool = cfg!(feature = "counters");
 
 const TARGET_REACH: f32 = 0.1;
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Quarantined {
+    Body,
+    Collider,
+}
+
 impl Physics {
     /// Advance the simulation by `dt` seconds in whole 240 Hz steps, the
     /// rest carried to the next call: the standard fixed-timestep loop, so
@@ -95,6 +101,7 @@ impl Physics {
             };
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);
+            self.notice_quarantine();
             let clock = staged.then(Instant::now);
             if recording {
                 self.record_collision_summaries();
@@ -132,6 +139,36 @@ impl Physics {
         let parts = &self.parts;
         self.touch
             .record(events.take(), &self.colliders, |p| parts.contains_key(&p));
+    }
+
+    fn notice_quarantine(&mut self) {
+        let quarantine = self.world.quarantine();
+        for body in quarantine.bodies() {
+            let root = self.bodies.get(body).map(|b| b.asm.root());
+            self.quarantined.push((Quarantined::Body, root));
+        }
+        for collider in quarantine.colliders() {
+            let part = self.colliders.get(collider).copied();
+            self.quarantined.push((Quarantined::Collider, part));
+        }
+    }
+
+    fn report_quarantine(&mut self, dom: &Dom) {
+        for (what, part) in self.quarantined.drain(..) {
+            let name = part
+                .filter(|&p| !dom.is_destroyed(p))
+                .map_or_else(|| "a part that is gone".to_owned(), |p| dom.full_name(p));
+            match what {
+                Quarantined::Body => tracing::error!(
+                    target: "physics",
+                    "{name}: its assembly got a NaN or infinite position or velocity, so physics stopped simulating it"
+                ),
+                Quarantined::Collider => tracing::error!(
+                    target: "physics",
+                    "{name}: its collision shape got a NaN or infinite place or size, so physics stopped colliding it"
+                ),
+            }
+        }
     }
 
     fn notice_arrivals(&mut self) {
@@ -388,6 +425,7 @@ impl Physics {
     /// creator-docs note on GetPropertyChangedSignal and physics).
     pub fn write_back(&mut self, dom: &mut Dom) -> Vec<InstanceId> {
         profiling::scope!("Physics::write_back");
+        self.report_quarantine(dom);
         let Some(props) = self.props.take() else {
             return Vec::new();
         };
