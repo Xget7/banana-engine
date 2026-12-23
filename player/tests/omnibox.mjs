@@ -400,7 +400,15 @@ try {
   );
   await until("el('.team li').innerText.includes('Writing 12 lines')", 'what is made so far');
   assert.equal(await read("el('form').dataset.interview"), 'thinking');
-  assert.match((await read('rows()'))[0], /VFX Specialist writing 12 lines/);
+  assert.equal((await read('rows()'))[0], 'VFX is on it: Make a gem that chimes');
+  await until("el('.robot-card')?.offsetHeight>0", 'a card over the working robot');
+  assert.deepEqual(
+    await read(
+      "[el('.robot-card b').innerText,el('.robot-card p').innerText,!!el('.robot-card progress'),el('.crew-count').innerText]",
+    ),
+    ['Sparkle around the gem', 'Writing 12 lines', false, '1 robot building'],
+    'its work, its step and no invented progress',
+  );
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
   await arrives('vfx');
   await tab.keep('omnibox-working');
@@ -831,19 +839,52 @@ try {
     stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
   }`);
   await until("els('.team span[data-state]').length===5", 'five robots at once');
-  await until("els('.robot-sign[data-found=true]').length===4", 'a sign over each busy robot');
+  await until("els('.robot-sign[data-found=true]').length===3", 'a sign over the other robots');
+  await until("el('.robot-card')?.dataset.found==='true'", 'a card over the first robot');
+  await until("el('.crew-count')?.dataset.found==='true'", 'a count over the creator');
+  assert.deepEqual(
+    await read(`{
+      const card=el('.robot-card'),bar=card.querySelector('progress'),title=card.querySelector('b');
+      [title.innerText,card.querySelector('p').innerText.replace(/\\s+/g,' '),bar.value,bar.max,
+        title.offsetHeight<24,el('.crew-count').innerText];
+    }`),
+    ['Bot back wall', 'Working 1/2', 1, 2, true, '3 robots building'],
+  );
   await wait(2500);
   assert.deepEqual(
     await read(`{
-      const signs=els('.robot-sign'),boxes=signs.map(sign=>sign.getBoundingClientRect());
+      const signs=els('.robot-sign'),boxes=[...signs,el('.robot-card'),el('.crew-count')].map(sign=>sign.getBoundingClientRect());
       const crossed=boxes.filter((a,i)=>boxes.some((b,j)=>j>i&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top));
       const [red,green,blue]=getComputedStyle(signs[0]).backgroundColor.match(/[0-9.]+/g).map(Number);
       [signs.map(sign=>sign.innerText.trim()).filter(Boolean).join(),els('.robot-sign i').length,crossed.length,Math.abs(red-blue)<=8];
     }`),
-    ['Needs you', 3, 0, true],
+    ['Needs you', 2, 0, true],
     'grey signs with a turning ring, none over another',
   );
   await tab.keep('omnibox-team');
+  const outlined = async (expected) => {
+    for (let i = 0; i < 40; i++) {
+      await read(
+        `scene.postMessage({server:false,script:${JSON.stringify(`
+        local list = {}
+        for _, model in workspace.CityRobots:GetChildren() do
+          if model:FindFirstChildOfClass("Highlight") then table.insert(list, model.Name) end
+        end
+        print("CREW " .. (list[1] and table.concat(list, ",") or "none"))
+      `)}})`,
+      );
+      await wait(250);
+      if ((await read('window.crew')) === expected) return;
+    }
+    assert.equal(await read('window.crew'), expected, 'the outlined robot');
+  };
+  await outlined('models');
+  await click('.robot-sign[data-role=map]');
+  await until("el('.robot-card').dataset.role==='map'", 'another robot opens its card');
+  await outlined('map');
+  await click('.robot-card button');
+  await until("!el('.robot-card')&&els('.robot-sign').length===4", 'folded');
+  await outlined('none');
   assert.deepEqual(
     await read(`[
       els('.team span[data-state]').map(state=>state.dataset.state).sort().join(),

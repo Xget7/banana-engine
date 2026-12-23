@@ -46,6 +46,7 @@ Use its shared surface in [planner.css](../../player/planner.css) for the compos
 Use the graphite background at 90% opacity, a 20 px radius and a 6 px translucent ring around the chat.
 Keep the send button muted while the input is empty.
 Use one composer for the opening idea, questions, errors and follow-ups.
+Name the robots on a request in its chat row, as in "VFX is on it", with the first one's face on the corner of the planner's.
 Ask one question at a time as a robot message in the chat, with its example answers as buttons in the composer.
 Bring the next question when the creator picks or types an answer, show the step such as 2/3, and let **Back** change the previous answer.
 Send one request with every answer after the last question.
@@ -113,7 +114,11 @@ The [task states](../../player/interview/runtime/crew.js) come from the coordina
 A robot with finished work leaves its station, which disappears, and stands at the nearer side of the work as the creator sees it, facing them.
 There it covers neither the blueprint nor the creator's avatar.
 It waits there under a small pill with its face and a tick.
-A working robot has the same grey pill with a turning ring, and one that asks says so in orange.
+One working robot has a grey card with its task on one line, its step and a fold button, and is outlined.
+Its bar shows finished tasks out of all the tasks of the job, and a job with one task has no bar.
+Every other working robot has the same grey pill with a turning ring, and pressing it moves the card there.
+A robot that asks says so in orange.
+A pill over the creator counts the robots that are building.
 Pills of robots that stand close stack instead of covering each other.
 Beside work too wide for that, it stands in front and off to one side, within 12 studs of the middle.
 Hovering the robot or its pill opens the review card above its head, at one size from any distance, and outlines the robot while the card is open.

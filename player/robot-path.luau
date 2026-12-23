@@ -549,3 +549,21 @@ crew.ChildAdded:Connect(join)
 for _, model in crew:GetChildren() do
   task.spawn(join, model)
 end
+
+local seen = "away"
+frames:BindToRenderStep("RobotCreator", Enum.RenderPriority.Last.Value, function()
+  local character = players.LocalPlayer and players.LocalPlayer.Character
+  local head = character and character:FindFirstChild("Head")
+  local found = "away"
+  if head and #crew:GetChildren() > 0 then
+    local point, visible =
+      workspace.CurrentCamera:WorldToViewportPoint(head.Position + V(0, head.Size.Y / 2 + 0.6, 0))
+    if visible then
+      found = string.format("%.0f %.0f 0", point.X, point.Y)
+    end
+  end
+  if found ~= seen then
+    seen = found
+    print("CITY_ROBOT creator " .. found)
+  end
+end)

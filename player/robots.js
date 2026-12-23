@@ -4,6 +4,7 @@ export function attach({ canvas, fire, ready, viewport, wake }) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const present = new Map();
   let crew = [];
+  let lit = '';
   let timer;
   function send() {
     clearTimeout(timer);
@@ -16,6 +17,7 @@ export function attach({ canvas, fire, ready, viewport, wake }) {
     wake();
     fire('CityRobots', 'calm', still.matches);
     for (const order of orders) fire('CityRobots', ...order);
+    if (lit) fire('CityRobots', 'light', lit);
   }
   still.addEventListener('change', () => {
     if (ready()) fire('CityRobots', 'calm', still.matches);
@@ -25,9 +27,10 @@ export function attach({ canvas, fire, ready, viewport, wake }) {
     send();
   });
   document.addEventListener('banana-lit', ({ detail }) => {
+    lit = detail ?? '';
     if (!ready()) return;
     wake();
-    fire('CityRobots', 'light', detail ?? '');
+    fire('CityRobots', 'light', lit);
   });
   return {
     read(lines) {

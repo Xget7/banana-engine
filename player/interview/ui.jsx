@@ -705,14 +705,20 @@ function useLiveWork() {
     for (const role of known.keys()) if (!active.has(role)) known.delete(role);
     for (const role of active)
       if (!known.has(role)) known.set(role, watched.current ? Date.now() : null);
-    const reported = ({ role, job, step }) => {
+    const reported = ({ role, job, step, work: name }) => {
       const review = reviews?.find((item) => item.job === job);
+      const robot = robots?.find((item) => item.role === role);
+      const tasks = jobs?.find(({ id }) => id === job)?.tasks ?? [];
+      const goal = name ?? tasks.find((task) => task.role === role)?.goal ?? robot?.activeTaskGoal;
       return {
+        goal: goal?.split('\n')[0],
+        done: finished({ tasks }),
+        total: tasks.length,
         center: review?.center,
         size: review?.size,
         ...(step === 'review' && review?.title && { work: review.title }),
         ...(step === 'work' && {
-          progress: robots?.find((robot) => robot.role === role)?.progress,
+          progress: robot?.progress,
         }),
       };
     };
@@ -1280,6 +1286,30 @@ function elapsed(sentAt, now) {
   return days + (days === 1 ? ' day ago' : ' days ago');
 }
 
+function Copy({ text }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      className="chat-copy"
+      aria-label={copied ? 'Copied' : 'Copy'}
+      onClick={() =>
+        navigator.clipboard.writeText(text).then(
+          () => setCopied(true),
+          () => {},
+        )
+      }
+    >
+      <Icon name={copied ? 'check' : 'copy'} />
+    </button>
+  );
+}
+
 function CreatorMessage({ turn, player, now }) {
   const { message, sentAt, target, images = [] } = turn;
   const date = new Date(sentAt);
@@ -1306,36 +1336,49 @@ function CreatorMessage({ turn, player, now }) {
           </span>
         )}
       </div>
-      <time dateTime={date.toISOString()} title={date.toLocaleString()}>
-        {elapsed(sentAt, now)}
-      </time>
+      <span className="chat-when">
+        <Copy text={message} />
+        <time dateTime={date.toISOString()} title={date.toLocaleString()}>
+          {elapsed(sentAt, now)}
+        </time>
+      </span>
     </article>
   );
 }
 
 const jobStates = { Ready: 'Ready to review', Layout: 'Layout ready' };
-function Activity({ job, robots = [] }) {
+const names = new Intl.ListFormat('en');
+function Activity({ job, message, workers = [] }) {
   const working = !job || job.state === 'Building';
-  const doing = robots
-    .map(({ label, progress }) => label + ' ' + stepLabel({ step: 'work', progress }).toLowerCase())
-    .join(', ');
+  const busy = working && workers.length > 0;
+  const lead = busy ? carrier : job ? job.role || 'models' : undefined;
+  const helper = busy && workers.find(({ role }) => role !== carrier);
   return (
     <div className={job ? 'build-message' : 'pending-message'} data-state={job?.state}>
       <span className="chat-author">
-        <Robot role={job ? job.role || 'models' : robots[0]?.role} />
-        {job?.kind && <Icon name={job.kind} />}
+        <Robot role={lead} />
+        {helper ? <Robot role={helper.role} /> : job?.kind && <Icon name={job.kind} />}
       </span>
       <p role="status">
-        {job ? (
+        {busy ? (
+          <>
+            {names.format(workers.map(({ name }) => name))} {workers.length > 1 ? 'are' : 'is'} on
+            it: <strong dir="auto">{job?.title ?? message}</strong>
+          </>
+        ) : job ? (
           <>
             {jobStates[job.state] ?? job.state} <strong>{job.title}</strong>
           </>
         ) : (
-          <>{doing || 'Game Interviewer is thinking'}</>
+          'Game Interviewer is thinking'
         )}
       </p>
       {working ? (
-        <span className="chat-dots" aria-hidden="true" />
+        <span className="chat-dots" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
       ) : (
         <Icon name={{ Removed: 'close', Stopped: 'alert' }[job.state] ?? 'check'} />
       )}
@@ -1446,26 +1489,35 @@ function besideTools(spot, node) {
   return { ...spot, y: bar.bottom + gap + height + 10 };
 }
 
-const pillHeight = 32;
-const pillWidth = (node) => (node.dataset.state === 'asks' ? 112 : 56);
+const sizes = {
+  card: { width: 248, height: 76 },
+  count: { width: 144, height: 32 },
+  asks: { width: 112, height: 32 },
+};
+const sizeOf = ({ dataset }) =>
+  sizes[dataset.shape] ?? sizes[dataset.state] ?? { width: 56, height: 32 };
 
 function apart(role, spots, nodes) {
   const placed = [];
-  for (const other of [...nodes.keys()].sort()) {
+  const first = (other) => nodes.get(other).dataset.shape !== 'card';
+  for (const other of [...nodes.keys()].sort().sort((a, b) => first(a) - first(b))) {
     const spot = spots.get(other);
     if (!spot) continue;
     let { y } = spot;
-    const width = pillWidth(nodes.get(other));
+    const { width, height } = sizeOf(nodes.get(other));
+    const x = Math.max(spot.left + width / 2, Math.min(spot.x, spot.right - width / 2));
     for (;;) {
       const hit = placed.find(
         (near) =>
-          Math.abs(near.x - spot.x) < (near.width + width) / 2 && Math.abs(near.y - y) < pillHeight,
+          Math.abs(near.x - x) < (near.width + width) / 2 &&
+          near.y - near.height < y &&
+          y - height < near.y,
       );
       if (!hit) break;
-      y = hit.y - pillHeight;
+      y = hit.y - hit.height;
     }
     if (other === role) return { ...spot, y };
-    placed.push({ x: spot.x, y, width });
+    placed.push({ x, y, width, height });
   }
 }
 
@@ -1476,6 +1528,8 @@ function useStanding({ work, crew: team }) {
   const hovered = useRef(false);
   const [open, setOpen] = useState(null);
   const [leaving, setLeaving] = useState(false);
+  const [lead, setLead] = useState(null);
+  const [fold, setFold] = useState(null);
   const held = Map.groupBy(work?.hud ? work.reviews : [], ({ job }) => holder(team, job));
   const found = [...held].map(([role, items]) => ({
     role,
@@ -1492,7 +1546,10 @@ function useStanding({ work, crew: team }) {
       )
     : [];
   const visible = found.map(({ item }) => item.job);
-  const lit = found.find(({ item }) => item.job === open)?.role;
+  const busy = signs.filter(({ step }) => step === 'work');
+  const folded = open || (fold && busy.some(({ job }) => job === fold.job));
+  const shown = folded ? null : (busy.find(({ role }) => role === lead) ?? busy[0])?.role;
+  const lit = found.find(({ item }) => item.job === open)?.role ?? shown;
 
   function put(role) {
     const node = nodes.current.get(role);
@@ -1535,7 +1592,7 @@ function useStanding({ work, crew: team }) {
   }, []);
   useLayoutEffect(() => {
     for (const role of nodes.current.keys()) put(role);
-  }, [open]);
+  }, [open, shown, busy.length]);
   useEffect(() => {
     document.dispatchEvent(new CustomEvent('banana-lit', { detail: lit }));
   }, [lit]);
@@ -1587,6 +1644,14 @@ function useStanding({ work, crew: team }) {
   return {
     cards: found,
     signs,
+    busy: busy.length,
+    shown,
+    follow(role) {
+      setOpen(null);
+      setLead(role);
+      setFold(null);
+    },
+    fold: (job) => setFold({ job }),
     open,
     leaving,
     place,
@@ -1606,19 +1671,73 @@ function Standing({ world, project, composer }) {
     flushSync(() => world.show(job));
     if (event.detail === 0) card.querySelector('.standing-turn').focus();
   }
-  const signs = world.signs.map((robot) => (
+  const signs = world.signs.map((robot) => {
+    const { role, job, goal, done, total } = robot;
+    const name = shortName(project.work.hud.robots, role) ?? role;
+    const place = {
+      ref: (node) => world.place(role, node),
+      'data-role': role,
+      'data-state': stepState(robot),
+    };
+    if (role === world.shown)
+      return (
+        <section
+          key={role + ' card'}
+          {...place}
+          className="robot-card"
+          data-shape="card"
+          aria-label={name}
+        >
+          <header>
+            <b dir="auto" title={goal}>
+              {goal ?? name}
+            </b>
+            <button type="button" aria-label="Fold" onClick={() => world.fold(job)}>
+              <Icon name="fold" />
+            </button>
+          </header>
+          <p>
+            <span>{stepLabel(robot)}</span>
+            {total > 1 && (
+              <span>
+                {done}/{total}
+              </span>
+            )}
+          </p>
+          {total > 1 && <progress aria-label="Finished tasks" value={done} max={total} />}
+        </section>
+      );
+    if (robot.step === 'work')
+      return (
+        <button
+          key={role}
+          {...place}
+          type="button"
+          className="robot-sign"
+          aria-label={'Show ' + name}
+          onClick={() => world.follow(role)}
+        >
+          <Robot role={role} />
+          <i />
+        </button>
+      );
+    return (
+      <span key={role} {...place} className="robot-sign" aria-hidden="true">
+        <Robot role={role} />
+        {robot.step === 'asks' ? <b>{stepLabel(robot)}</b> : <i />}
+      </span>
+    );
+  });
+  const count = world.busy > 0 && (
     <span
-      key={robot.role}
-      ref={(node) => world.place(robot.role, node)}
-      className="robot-sign"
-      data-role={robot.role}
-      data-state={stepState(robot)}
-      aria-hidden="true"
+      key="creator"
+      ref={(node) => world.place('creator', node)}
+      className="crew-count"
+      data-shape="count"
     >
-      <Robot role={robot.role} />
-      {robot.step === 'asks' ? <b>{stepLabel(robot)}</b> : <i />}
+      {world.busy} {world.busy === 1 ? 'robot' : 'robots'} building
     </span>
-  ));
+  );
   const cards = world.cards.map(({ item, role, count }) => {
     const title = item.title ?? item.label;
     const open = world.open === item.job;
@@ -1681,7 +1800,7 @@ function Standing({ world, project, composer }) {
       </section>
     );
   });
-  return [...signs, ...cards];
+  return [...signs, count, ...cards];
 }
 
 function Reply({ turn, answers, player, now }) {
@@ -1716,7 +1835,7 @@ function Conversation({
   flip,
   stateOf,
   answers,
-  robots,
+  workers,
 }) {
   const messages = useRef(null);
   const [now, setNow] = useState(Date.now);
@@ -1806,9 +1925,13 @@ function Conversation({
                 <div key={turn.id ?? turn.sentAt} className="chat-turn">
                   <CreatorMessage turn={turn} player={player} now={now} />
                   {turn.jobs?.map((job) => (
-                    <Activity key={job.slot} job={{ ...job, state: stateOf(job) }} />
+                    <Activity
+                      key={job.slot}
+                      job={{ ...job, state: stateOf(job) }}
+                      workers={workers.filter((robot) => robot.job === job.id)}
+                    />
                   ))}
-                  {turn.pending && <Activity robots={robots} />}
+                  {turn.pending && <Activity message={turn.message} workers={workers} />}
                   {turn.queued?.map(({ role, label, goal }) => (
                     <Outcome key={role + goal} state="Queued" role={role} icon="tickets">
                       Queued <strong>{label}</strong>
@@ -2814,7 +2937,14 @@ function Composer({
           flip={flip}
           stateOf={project.stateOf}
           answers={omnibox.answers}
-          robots={omnibox.hud?.robots.filter(({ status }) => status === 'working')}
+          workers={project.crew
+            .filter(({ step }) => step === 'work')
+            .map(({ role, job }) => ({
+              role,
+              job,
+              name: shortName(omnibox.hud?.robots ?? [], role),
+            }))
+            .filter(({ name }) => name)}
         />
         <output aria-live="polite" />
         <section

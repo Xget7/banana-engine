@@ -187,6 +187,7 @@ export const paths = {
   stop: 'M7 7h10v10H7z',
   pause: 'M9 6v12m6-12v12',
   check: 'M4 12l5 5L20 6',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   fold: 'M4 20l6-6m0 5v-5H5M20 4l-6 6m0-5v5h5',
   send: 'M5 12h14m-6-6 6 6-6 6',
   plus: 'M12 5v14M5 12h14',
