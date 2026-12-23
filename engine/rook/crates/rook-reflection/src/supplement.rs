@@ -26,6 +26,8 @@ pub(crate) const ENUMS: [(&str, &[(&str, u32)]); 4] = [
     ),
 ];
 
+pub(crate) const ENUM_ITEMS: [(&str, &str, u32); 1] = [("AnimationNodeType", "CompositeNode", 15)];
+
 pub(crate) const CLASSES: [(&str, ClassFlags); 4] = [
     ("AudioStreamReader", STREAM),
     ("AudioStreamWriter", STREAM),
@@ -491,7 +493,9 @@ pub(crate) static PROPERTIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
 mod tests {
     use rbx_types::Variant;
 
-    use super::{CLASSES, ENUMS, OVERRIDE_CLASSES, PROPERTIES, Shape, UNTYPED_PROPERTIES};
+    use super::{
+        CLASSES, ENUM_ITEMS, ENUMS, OVERRIDE_CLASSES, PROPERTIES, Shape, UNTYPED_PROPERTIES,
+    };
     use crate::{PropertyKind, database, members, rbx_database};
 
     #[test]
@@ -555,6 +559,18 @@ mod tests {
             }
         }
         assert_eq!(count, 26);
+    }
+
+    #[test]
+    fn supplemented_items_join_their_pinned_enum_in_value_order() {
+        let db = database();
+        for (owner, name, value) in ENUM_ITEMS {
+            let items = &db.enum_by_name(owner).unwrap().items;
+            assert!(items.contains(&(name, value)), "{owner}.{name}");
+            assert!(items.is_sorted_by_key(|&(_, value)| value), "{owner}");
+            let pinned = &rbx_database().enums[owner].items;
+            assert!(!pinned.contains_key(name), "{owner}.{name} is pinned");
+        }
     }
 
     #[test]

@@ -186,6 +186,17 @@ impl Database {
             });
         }
 
+        for (owner, name, value) in supplement::ENUM_ITEMS {
+            let Some(&id) = enum_by_name.get(owner) else {
+                continue;
+            };
+            let items = &mut enums[usize::from(id.0)].items;
+            if items.iter().all(|&(item, _)| item != name) {
+                let at = items.partition_point(|&(_, other)| other < value);
+                items.insert(at, (name, value));
+            }
+        }
+
         // Classes sorted by name for stable IDs.
         let mut class_names: Vec<&'static str> = source.classes.keys().copied().collect();
         class_names.sort_unstable();
