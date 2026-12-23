@@ -1,7 +1,7 @@
 # Character controllers
 
 Added 2026-12-22 from the Creator Hub class references and release notes 571, 598, 653, 691, 714 and 725.
-Nothing here has been compared in Studio.
+The controller and sensor rules marked with a `studio-queue` set were compared in Studio on 2026-12-22, and the rest has not been.
 Each inferred point names the queued probe that asks it, in the harness under `out/relay-coverage/studio-queue-2/constraint-motion`.
 The code is `rook_physics::manager`, and `rook_physics::sensing` holds the rays it shares with the Humanoid.
 
@@ -22,7 +22,8 @@ Inference:
 
 - `MovingDirection` keeps the length a script gives it, and a length over 1 moves no faster than 1 (`controller_sensing`).
 - A zero `FacingDirection` stays zero and asks for no turn (`controller_sensing`, `controller_air_swim`).
-- The manager, the controller and the root must be in Workspace, the controller must be a child of the manager, and the root's assembly must not be anchored (`controller_sensing`).
+- The manager, the controller and the root must be in Workspace, and the root's assembly must not be anchored (`controller_sensing`).
+- The `ActiveController` need not be a child of the manager (`controller_sensing`).
 - Two managers on one assembly do not add up: the one made first drives.
 - The controller acts on the whole assembly of the root, at its centre of mass.
 
@@ -71,8 +72,12 @@ As documented:
 Inference (`controller_air_swim`):
 
 - It holds the root against gravity whether or not there is water.
-- It speeds up by at most 143 studs a second each second, the Humanoid's swimming.
-- The turn about the root's Y axis runs at `BaseTurnSpeed` without a torque limit.
+
+Measured in Studio (`controller_air_swim`, `controllers`, `studio-queue-5/motion`):
+
+- It reaches the target velocity at once.
+- It turns the root's up vector toward `FacingDirection`, so a level `FacingDirection` lays the root down.
+- It pitches and rolls at the same time, each at its own speed, and levels the roll as it goes.
 
 ## ClimbController
 
@@ -84,7 +89,11 @@ As documented:
 Inference (`controller_climb`):
 
 - It moves along the surface, holds the root against gravity, keeps its distance and does not pull it closer.
-- It turns the root to look at the surface, within `BalanceSpeed` and `BalanceMaxTorque`.
+- It turns the root to face against the sensed normal, within `BalanceSpeed` and `BalanceMaxTorque`.
+
+Measured in Studio (`studio-queue-5/motion`):
+
+- It moves along the horizontal part of `MovingDirection`, at the speed of the whole vector.
 
 ## ControllerPartSensor
 
@@ -101,12 +110,18 @@ As documented:
 Inference (`controller_sensing`, `controller_climb`):
 
 - `SearchDistance` starts at the part's lower face for a floor and at its front face for a ladder.
-- It feels what a Humanoid feels: five rays for a floor, a truss or parts with gaps for a ladder, nothing with `CanCollide` off and nothing under a NoCollisionConstraint.
+- It casts the rays a Humanoid does: five for a floor, a truss or parts with gaps for a ladder, and nothing with `CanCollide` off.
 - `ClassicFloor` and `ClassicLadder` answer as `Floor` and `Ladder` do.
 - `HitFrame` is the hit point without a rotation.
-- With nothing sensed the part is nil, the material Air, the normal straight up and `HitFrame` the origin.
-- A manager senses for itself, so it neither writes the outputs nor fires `OnSensorOutputChanged`.
+- With nothing sensed the part is nil, the material Air and `HitFrame` the origin.
 - With a `Manual` sensor the manager stands on or climbs the `SensedPart`, `HitFrame` and `HitNormal` that were set.
+
+Measured in Studio (`controller_sensing`, `controller_climb`):
+
+- A floor sensor feels a part that a NoCollisionConstraint keeps its own part from touching.
+- A ladder's `HitNormal` is the horizontal back direction of the sensor's part, whatever face it hit.
+- `HitNormal` keeps its last value when nothing is sensed.
+- The sensor a manager is using is brought up to date every frame, and fires `OnSensorOutputChanged`.
 
 ## A Humanoid on the same root
 

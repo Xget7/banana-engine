@@ -204,8 +204,9 @@ Inference, each to be measured by the queued probe named (harness `out/relay-cov
 - Only an arrival faster than 1 stud or radian a second bounces, so a part comes to rest on its limit (`hinge`, `sliders`, `rope_rod`).
 - A motor acceleration high enough to reach twice the speed, or 1000, in one 240 Hz step counts as unlimited.
   The hinge's default of 500000 does (`hinge`, `sliders`).
-- A winch only pulls, and does nothing without a positive speed and force.
+- A winch only pulls, and reels nothing without a positive speed and force.
   While it is on, the rope is as long as the larger of `Length` and `WinchTarget` (`rope_rod`).
+- Measured in Studio (`rope_rod`): a winch moves `Length` toward `WinchTarget` at `WinchSpeed`, and with a `WinchForce` of 0 the rope holds nothing.
 - `LimitAngle1` is measured from `Attachment1`'s X axis to the direction back to `Attachment0`.
   `rope_rod` measures it.
 - Twist limits need `LimitsEnabled` as well (`ball_universal` sets both).
@@ -220,13 +221,14 @@ Added 2026-12-22 from the Creator Hub class references; not compared in Studio.
 `rook_physics::joints::readings` writes them after each frame, in the server's world and in an owner's alike.
 
 - `CurrentDistance` of ropes and rods and `CurrentLength` of springs are the distance between the attachments.
-- `CurrentAngle` of a TorsionSpringConstraint is the angle in degrees between the two secondary axes.
+- `CurrentAngle` of a TorsionSpringConstraint is the angle in degrees between the two secondary axes, disabled or not (`springs`).
 - `WorldRotationAxis` of a CylindricalConstraint is `Attachment0`'s X axis turned by the exact `InclinationAngle`, in world space, though the joint itself turns about the nearest quarter turn (Inference; `sliders`).
 - `Active` is true while the constraint is enabled and it and both of its parts are in Workspace.
   A constraint that acts through one attachment needs only that one (Inference).
 - A disabled constraint keeps its last readings (Inference).
 - `WeldConstraint.Active` is worked out when it is read: true while the constraint holds its parts together.
-  It fires no Changed signal, and two WeldConstraints between the same parts both read true (Inference).
+  It fires no Changed signal.
+- Measured in Studio (`rigid`): of two WeldConstraints between the same parts only the newer reads true, and a RigidConstraint between two anchored parts reads false.
 
 Automated coverage: `rook-physics` tests `holding`, `limits`, `readings` and `places`.
 `places` runs one scene of each kind as a server, as a client that owns the part and through a change of owner.
