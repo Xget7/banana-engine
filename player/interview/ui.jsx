@@ -354,39 +354,58 @@ function Team({ robots, team, stuck, review, retry }) {
     return () => clearInterval(timer);
   }, [team]);
   if (!team.length && !stuck.length) return null;
+  const groups = Map.groupBy([...team, ...stuck], ({ request }) => request);
   return (
-    <ul className="team" aria-label="Robots">
-      {team.map((robot) => {
-        const Row = robot.step === 'review' ? 'button' : 'div';
-        const since = robot.progress?.since ?? robot.since;
-        const spent = working(robot) && !robot.progress?.made && since ? now - since : 0;
+    <div className="team">
+      {[...groups].map(([request, members]) => {
+        const { done, total } = members[0];
         return (
-          <li key={robot.role} data-role={robot.role} data-step={robot.step}>
-            <Row
-              {...(Row === 'button' && { type: 'button', onClick: () => review(robot.job) })}
-              title={robot.work}
-            >
-              <Robot role={robot.role} />
-              <b>{shortName(robots, robot.role)}</b>
-              <span data-state={stepState(robot)}>
-                {stepLabel(robot)} {spent >= 60000 && <time>{duration(spent)}</time>}
-              </span>
-            </Row>
-          </li>
+          <section key={request ?? ''} aria-label={request ?? 'Robots'}>
+            {request && (
+              <h3 title={request}>
+                <Icon name="chat" />
+                <span dir="auto">{request}</span>
+                <small>{total > 1 ? done + '/' + total : members.length}</small>
+              </h3>
+            )}
+            <ul>
+              {members.map((robot) => {
+                const name = shortName(robots, robot.role);
+                if (robot.reason)
+                  return <Stuck key={robot.job} item={robot} name={name} retry={retry} />;
+                const Row = robot.step === 'review' ? 'button' : 'div';
+                const since = robot.progress?.since ?? robot.since;
+                const spent = working(robot) && !robot.progress?.made && since ? now - since : 0;
+                const title = robot.title && robot.title !== request ? robot.title : name;
+                return (
+                  <li key={robot.role} data-role={robot.role} data-step={robot.step}>
+                    <Row
+                      {...(Row === 'button' && {
+                        type: 'button',
+                        onClick: () => review(robot.job),
+                      })}
+                      title={title}
+                    >
+                      <Robot role={robot.role} />
+                      <b dir="auto">{title}</b>
+                      <span data-state={stepState(robot)}>
+                        {stepLabel(robot)} {spent >= 60000 && <time>{duration(spent)}</time>}
+                      </span>
+                      {title !== name && <small>{name}</small>}
+                    </Row>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         );
       })}
-      {stuck.map((item) => (
-        <Stuck key={item.job} item={item} name={shortName(robots, item.role)} retry={retry} />
-      ))}
-    </ul>
+    </div>
   );
 }
 
 function Workers({ activity, robots, crew: everyone, stuck, review, retry }) {
   const team = everyone.filter(present);
-  const building = activity && underway(activity);
-  const built =
-    building?.tasks.length > 1 ? finished(building) + '/' + building.tasks.length : null;
   const [open, setOpen] = useState(false);
   const [jobs, setJobs] = useState([]);
   const [error, setError] = useState('');
@@ -448,9 +467,7 @@ function Workers({ activity, robots, crew: everyone, stuck, review, retry }) {
         >
           Robots{' '}
           <span>
-            {robots
-              ? (built ?? (team.length || ''))
-              : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
+            {robots ? team.length || '' : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
           </span>
         </button>
         <button type="button" disabled>
@@ -562,6 +579,8 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
     );
   const stalled = proposal?.state === 'approved' && activity.build === 'failed';
   const status = activity && stage(activity);
+  const versions = [...new Set(work.units.map(({ job }) => job))];
+  const latest = work.units.findLast(({ job }) => job === work.undo)?.id;
   return (
     <div className="live-work">
       {status && (
@@ -615,25 +634,37 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
           </button>
         </LiveItem>
       ))}
-      {work.units.toReversed().map((unit) => (
-        <LiveItem key={unit.id} label={unit.label} state={mounted.get(unit.id) || 'adding'}>
-          {mounted.get(unit.id) === 'failed' && (
-            <button type="button" onClick={() => units.retry(unit.id)}>
-              Retry
-            </button>
-          )}
-          {unit.path && (
-            <button type="button" disabled={busy || drawing} onClick={() => revise(unit)}>
-              Revise
-            </button>
-          )}
-          {work.undo === unit.job && (
-            <button type="button" disabled={busy} onClick={() => act(revert)}>
-              Undo
-            </button>
-          )}
-        </LiveItem>
-      ))}
+      {work.units.length > 0 && (
+        <ol className="versions" aria-label="Versions" reversed>
+          {work.units.toReversed().map((unit) => {
+            const state = mounted.get(unit.id) || 'adding';
+            return (
+              <li key={unit.id}>
+                <small>v{versions.indexOf(unit.job) + 1}</small>
+                <b dir="auto" title={unit.label}>
+                  {unit.label}
+                </b>
+                <span data-state={state}>{itemStates[state]}</span>
+                {state === 'failed' && (
+                  <button type="button" onClick={() => units.retry(unit.id)}>
+                    Retry
+                  </button>
+                )}
+                {unit.path && (
+                  <button type="button" disabled={busy || drawing} onClick={() => revise(unit)}>
+                    Revise
+                  </button>
+                )}
+                {work.undo === unit.job && unit.id === latest && (
+                  <button type="button" disabled={busy} onClick={() => act(revert)}>
+                    Undo
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </div>
   );
 }
@@ -644,17 +675,19 @@ function useLiveWork() {
   const [decided, setDecided] = useState({});
   const [jobs, setJobs] = useState();
   const [sent, setSent] = useState(false);
+  const [asked, setAsked] = useState(null);
+  const requests = useRef(new Map());
   const started = useRef(new Map());
   const watched = useRef(false);
   const newest = useRef(null);
   const latest = useRef(0);
-  const asked = useRef(0);
+  const polls = useRef(0);
   async function follow() {
-    const turn = ++asked.current;
+    const turn = ++polls.current;
     const found = await workflow({ action: 'status' }, AbortSignal.timeout(10000)).catch(
       () => null,
     );
-    if (found && turn === asked.current) setJobs(found);
+    if (found && turn === polls.current) setJobs(found);
   }
   async function refresh() {
     const asked = ++latest.current;
@@ -673,6 +706,16 @@ function useLiveWork() {
   async function discard(job) {
     if (!(await workflow({ action: 'cancel', job }))) throw Error('Workflow unavailable');
     decide(job, 'Removed');
+  }
+  async function kick(job) {
+    await discard(job);
+    await follow();
+  }
+  async function ask({ job, task }, message) {
+    const goal = (task.goal + '\n' + message).slice(-2000);
+    if (!(await workflow({ action: 'correct', job, task: task.id, goal })))
+      throw Error('Workflow unavailable');
+    await follow();
   }
   async function revert() {
     const { undo: job, revision } = newest.current;
@@ -701,6 +744,9 @@ function useLiveWork() {
   const team = useMemo(() => {
     const found = crew(jobs, activity, robots, sent, robots && reviews);
     const known = started.current;
+    const labels = requests.current;
+    for (const { id } of jobs ?? [])
+      if (!labels.has(id)) labels.set(id, watched.current ? asked : null);
     const active = new Set(found.filter(working).map(({ role }) => role));
     for (const role of known.keys()) if (!active.has(role)) known.delete(role);
     for (const role of active)
@@ -709,9 +755,14 @@ function useLiveWork() {
       const review = reviews?.find((item) => item.job === job);
       const robot = robots?.find((item) => item.role === role);
       const tasks = jobs?.find(({ id }) => id === job)?.tasks ?? [];
-      const goal = name ?? tasks.find((task) => task.role === role)?.goal ?? robot?.activeTaskGoal;
+      const own = tasks.filter((item) => item.role === role);
+      const task = own.find(({ state }) => state === 'running') ?? own[0];
+      const goal = name ?? task?.goal ?? robot?.activeTaskGoal;
       return {
+        request: (job ? (labels.get(job) ?? review?.label) : asked) ?? undefined,
+        title: (step === 'review' && review?.title) || (name ?? task?.name),
         goal: goal?.split('\n')[0],
+        task,
         done: finished({ tasks }),
         total: tasks.length,
         center: review?.center,
@@ -727,7 +778,7 @@ function useLiveWork() {
       since: known.get(robot.role),
       ...reported(robot),
     }));
-  }, [jobs, activity, robots, reviews, sent]);
+  }, [jobs, activity, robots, reviews, sent, asked]);
   const stopped = work?.stuck;
   const stuck = useMemo(() => {
     const roles = new Map(
@@ -735,6 +786,7 @@ function useLiveWork() {
     );
     return (stopped ?? []).map((item) => ({
       ...item,
+      request: requests.current.get(item.job) ?? item.label,
       role: roles.get(item.job + ' ' + item.task) ?? carrier,
     }));
   }, [jobs, stopped]);
@@ -764,12 +816,17 @@ function useLiveWork() {
     activity,
     crew: team,
     stuck,
-    greet: setSent,
+    greet(message) {
+      setSent(!!message);
+      setAsked(message);
+    },
     refresh,
     current: () => newest.current,
     stateOf,
     decide,
     accept,
+    ask,
+    kick,
     discard,
     revert,
   };
@@ -778,6 +835,7 @@ function useLiveWork() {
 function Workflow({ project, units, revise, retry, review, drawing }) {
   return (
     <section className="workflow" aria-label="Workflow">
+      {project.work && <LiveWork {...project} units={units} revise={revise} drawing={drawing} />}
       <Workers
         activity={project.activity}
         robots={project.work?.hud?.robots}
@@ -786,7 +844,6 @@ function Workflow({ project, units, revise, retry, review, drawing }) {
         review={review}
         retry={retry}
       />
-      {project.work && <LiveWork {...project} units={units} revise={revise} drawing={drawing} />}
     </section>
   );
 }
@@ -1490,12 +1547,12 @@ function besideTools(spot, node) {
 }
 
 const sizes = {
-  card: { width: 248, height: 76 },
+  card: { width: 248, height: 112 },
   count: { width: 144, height: 32 },
   asks: { width: 112, height: 32 },
 };
 const sizeOf = ({ dataset }) =>
-  sizes[dataset.shape] ?? sizes[dataset.state] ?? { width: 56, height: 32 };
+  sizes[dataset.shape] ?? sizes[dataset.state] ?? { width: 144, height: 40 };
 
 function apart(role, spots, nodes) {
   const placed = [];
@@ -1659,6 +1716,63 @@ function useStanding({ work, crew: team }) {
   };
 }
 
+function Progress({ done, total }) {
+  if (!(total > 1)) return <progress className="robot-bar" aria-label="Working" />;
+  return <progress className="robot-bar" aria-label="Finished tasks" value={done} max={total} />;
+}
+
+function Steer({ name, many, ask, kick }) {
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
+  const [error, setError] = useState('');
+  async function act(run) {
+    setBusy(true);
+    setError('');
+    try {
+      await run();
+      setDraft('');
+    } catch {
+      setError('Not sent');
+    }
+    setBusy(false);
+  }
+  if (sure)
+    return (
+      <div className="robot-steer">
+        <span>Kick the whole team?</span>
+        <button type="button" onClick={() => setSure(false)}>
+          Keep
+        </button>
+        <button type="button" className="danger" disabled={busy} onClick={() => act(kick)}>
+          Kick
+        </button>
+      </div>
+    );
+  return (
+    <div className="robot-steer">
+      <input
+        aria-label={'Ask ' + name}
+        placeholder={'Ask ' + name + '...'}
+        maxLength={500}
+        value={draft}
+        disabled={busy}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          const message = draft.trim();
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing || !message) return;
+          event.preventDefault();
+          act(() => ask(message));
+        }}
+      />
+      <button type="button" disabled={busy} onClick={() => (many ? setSure(true) : act(kick))}>
+        Kick
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </div>
+  );
+}
+
 function Standing({ world, project, composer }) {
   const [busy, setBusy] = useState(false);
   async function decide(run) {
@@ -1704,7 +1818,16 @@ function Standing({ world, project, composer }) {
               </span>
             )}
           </p>
-          {total > 1 && <progress aria-label="Finished tasks" value={done} max={total} />}
+          <Progress done={done} total={total} />
+          {job && robot.task && (
+            <Steer
+              key={job + robot.task.id}
+              name={name}
+              many={total > 1}
+              ask={(message) => project.ask(robot, message)}
+              kick={() => project.kick(job)}
+            />
+          )}
         </section>
       );
     if (robot.step === 'work')
@@ -1718,13 +1841,19 @@ function Standing({ world, project, composer }) {
           onClick={() => world.follow(role)}
         >
           <Robot role={role} />
-          <i />
+          <span>
+            <b>{stepLabel(robot)}</b>
+            <Progress done={done} total={total} />
+          </span>
         </button>
       );
     return (
       <span key={role} {...place} className="robot-sign" aria-hidden="true">
         <Robot role={role} />
-        {robot.step === 'asks' ? <b>{stepLabel(robot)}</b> : <i />}
+        <span>
+          <b>{stepLabel(robot)}</b>
+          {robot.step !== 'asks' && <Progress />}
+        </span>
       </span>
     );
   });
@@ -2223,7 +2352,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     dismiss();
     setIssue('');
     setAsking((count) => count + 1);
-    project.greet(true);
+    project.greet(shown);
     let result;
     try {
       result = waiting
@@ -2249,7 +2378,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       await project.refresh();
     }
     setAsking((count) => count - 1);
-    if (latestTurn.current === turn) project.greet(false);
+    if (latestTurn.current === turn) project.greet(null);
     const { failure, gone, brief } = result;
     report(turn, shown, result, !!waiting);
     if (brief) showBrief(brief);

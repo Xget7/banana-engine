@@ -1172,8 +1172,11 @@
     )
     max(min(var(--y, 96px), 100dvh - 190px) - 100% - 10px, 8px);
 }
-#planner :is(.standing[data-open="false"], .robot-sign) {
+#planner .standing[data-open="false"] {
   --half: 36px;
+}
+#planner .robot-sign {
+  --half: 72px;
 }
 #planner :is(.standing-pill, .standing-card, .robot-sign, .robot-card, .crew-count) {
   border: 1px solid #ffffff4d;
@@ -1197,12 +1200,25 @@
   height: 20px;
   border-radius: 50%;
 }
+#planner .robot-sign:not([data-state="asks"]) .robot {
+  width: 26px;
+  height: 26px;
+}
 #planner .robot-sign {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 3px 7px 3px 4px;
   border-radius: 99px;
+}
+#planner .robot-sign > span:last-child {
+  display: grid;
+  gap: 3px;
+  min-width: 74px;
+  text-align: left;
+}
+#planner .robot-sign[data-state="asks"] > span:last-child {
+  min-width: 0;
 }
 #planner span:is(.robot-sign, .crew-count) {
   pointer-events: none;
@@ -1253,48 +1269,137 @@
 #planner .robot-card[data-state="repair"] p span:first-child {
   color: var(--state-repair);
 }
-#planner .robot-card progress {
+#planner .robot-steer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 9px;
+  font: var(--type-meta);
+}
+#planner .robot-steer :is(input, span) {
+  flex: 1;
+  min-width: 0;
+}
+#planner .robot-steer input {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: #0000004d;
+  font: var(--type-meta);
+  cursor: text;
+}
+#planner .robot-steer input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+#planner .robot-steer button {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #ffffff1f;
+  font: var(--type-meta);
+}
+#planner .robot-steer button:hover {
+  background: #ffffff33;
+}
+#planner .robot-steer .danger {
+  background: #b3372f;
+}
+#planner .robot-steer p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--state-stuck);
+}
+#planner .versions {
+  display: grid;
+  max-height: 132px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #fff3 transparent;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff0a;
+}
+#planner .versions li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 6px;
+}
+#planner .versions small {
+  color: var(--muted);
+  font: var(--type-status);
+}
+#planner .versions b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-label);
+}
+#planner .versions button {
+  min-height: 0;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #ffffff12;
+  font: var(--type-status);
+}
+#planner .versions button:hover:enabled {
+  background: #ffffff23;
+}
+#planner .robot-bar {
   display: block;
   appearance: none;
   width: 100%;
   height: 4px;
-  margin-top: 7px;
   border: 0;
   border-radius: 99px;
   background: #ffffff2e;
   overflow: hidden;
 }
-#planner .robot-card progress::-webkit-progress-bar {
+#planner .robot-card .robot-bar {
+  margin-top: 7px;
+}
+#planner .robot-bar::-webkit-progress-bar {
   background: none;
 }
-#planner .robot-card progress::-webkit-progress-value {
+#planner .robot-bar::-webkit-progress-value {
   border-radius: 99px;
   background: white;
 }
-#planner .robot-card progress::-moz-progress-bar {
+#planner .robot-bar::-moz-progress-bar {
   border-radius: 99px;
   background: white;
 }
-#planner .robot-sign i {
-  width: 14px;
-  height: 14px;
-  border: 2px solid #ffffff40;
-  border-top-color: white;
-  border-radius: 50%;
-  animation: robot-turn 0.9s linear infinite;
+#planner .robot-bar:indeterminate {
+  background: linear-gradient(white, white) -50% 0 / 34% 100% no-repeat #ffffff2e;
+  animation: robot-busy 1.6s ease-in-out infinite;
 }
-#planner .robot-sign[data-state="repair"] i {
-  border-top-color: var(--state-repair);
+#planner .robot-bar:indeterminate::-moz-progress-bar {
+  background: none;
+}
+@keyframes robot-busy {
+  to {
+    background-position-x: 150%;
+  }
 }
 #planner .robot-sign b {
-  color: var(--state-asks);
-  font: var(--type-status);
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font: var(--type-status);
 }
-@keyframes robot-turn {
-  to {
-    rotate: 1turn;
-  }
+#planner .robot-sign[data-state="repair"] b {
+  color: var(--state-repair);
+}
+#planner .robot-sign[data-state="asks"] b {
+  color: var(--state-asks);
 }
 #planner .standing-card {
   width: 240px;
@@ -1384,8 +1489,11 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #planner :is(.standing-card, .robot-sign i) {
+  #planner :is(.standing-card, .robot-bar) {
     animation: none;
+  }
+  #planner .robot-bar:indeterminate {
+    background-position-x: 0;
   }
 }
 #planner .chat-model {

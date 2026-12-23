@@ -369,39 +369,93 @@
   border-radius: 7px;
   background: url("robot-faces.webp") calc(var(--face) * 10%) 0 / 1100% 100%;
 }
-#planner .team {
+#planner .rail-scroll > .workflow {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 8px;
+}
+#planner .workers {
+  flex: 1;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #ffffff0a;
+}
+#planner .team section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
-#planner .team li > * {
+#planner .team h3 {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
   gap: 8px;
-  width: 100%;
-  min-height: 28px;
-  padding: 2px 6px;
-  border-radius: 8px;
-  text-align: left;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 6px 4px;
+  color: var(--muted);
+  font: var(--type-meta);
 }
-#planner .team .robot {
-  width: 20px;
-  height: 20px;
+#planner .team h3 svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
-#planner .team b {
+#planner .team h3 span {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#planner .team span[data-state] {
-  flex: none;
+#planner .team ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#planner .team li > :is(div, button) {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+  width: 100%;
+  height: 44px;
+  align-content: center;
+  padding: 0 6px;
+  border-radius: 8px;
+  text-align: left;
+}
+#planner .team .robot {
+  grid-row: 1 / 3;
+  width: 32px;
+  height: 32px;
+}
+#planner .team b {
+  grid-area: 1 / 2 / 2 / 4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planner .team small {
+  color: var(--muted);
   font: var(--type-status);
+}
+#planner .team span[data-state] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-status);
+}
+#planner .team span[data-state]::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
 #planner .team span[data-state="work"] {
   color: var(--state-work);
@@ -416,18 +470,13 @@
   color: var(--state-review);
 }
 #planner .team [data-step="stuck"] b {
-  flex: none;
+  grid-column-end: 3;
 }
 #planner .team span[data-state="stuck"] {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--state-stuck);
 }
 #planner .team [data-step="stuck"] button {
-  flex: none;
+  grid-area: 1 / 3 / 3 / 4;
   padding: 3px 8px;
   border-radius: 8px;
   background: #ffffff12;

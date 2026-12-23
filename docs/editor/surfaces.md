@@ -26,11 +26,16 @@ Preserve the command bar position through immersive mode and reset it on reload.
 Attach the workspace to the left edge for the full viewport height.
 Give each robot role a distinct portrait, rendered from the same outfit it wears in the world.
 List a robot only while it works, waits for an answer or holds a review.
-Give each robot one line with its face, short name and state, and show the name of its work on hover.
+Put the accepted work above the robots as numbered versions, newest first, one line each with **Undo** on the newest.
+Let the robots panel fill the height down to the project tools.
+Group the robots under the creator's own words for the request, in one line with the count of finished tasks or of robots.
+Leave that line out when the editor does not know those words, and never show a builder's internal goal there.
+Give each robot its face, the name of its work and, below it, its state with a dot of the same color and its short name.
+A robot without a named piece of work shows its short name as the title.
 Say what a robot has made only from the host's numbers, such as "Writing 12 parts".
-Show the finished tasks of a planned build in the **Robots** tab instead of on a line of their own.
+Count the robots in the **Robots** tab.
 Give working, repairing, asking and ready for review their own color in the list and over the robot.
-Give a build that stopped early the line of the robot that failed, with its finished pieces, its reason and one **Try again** button.
+Give a build that stopped early the row of the robot that failed, with its finished pieces, its reason and one **Try again** button.
 Continue a stopped build only on that click, because it spends money.
 Keep the profile in the footer.
 Use smaller text for the profile and status than for the robot’s name.
@@ -115,8 +120,10 @@ A robot with finished work leaves its station, which disappears, and stands at t
 There it covers neither the blueprint nor the creator's avatar.
 It waits there under a small pill with its face and a tick.
 One working robot has a grey card with its task on one line, its step and a fold button, and is outlined.
-Its bar shows finished tasks out of all the tasks of the job, and a job with one task has no bar.
-Every other working robot has the same grey pill with a turning ring, and pressing it moves the card there.
+Its bar shows finished tasks out of all the tasks of the job, and only moves back and forth for a job with one task.
+Every other working robot has a grey pill with its face, its step and the same bar, and pressing it moves the card there.
+Type in the card to ask that robot for a change, which restarts its task with the addition.
+**Kick** cancels the job of that robot, and asks first when other tasks of the job would be lost.
 A robot that asks says so in orange.
 A pill over the creator counts the robots that are building.
 Pills of robots that stand close stack instead of covering each other.

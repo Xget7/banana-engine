@@ -120,7 +120,9 @@ const host = `
       host.units=[...host.units,{id:'unit-'+host.revision,job:request.job,label:review.label}];
       return Response.json({job:request.job,revision:host.revision});
     }
+    if(request.action==='correct')return Response.json({jobs:host.jobs});
     if(request.action==='cancel'){
+      host.jobs=host.jobs.filter(({id})=>id!==request.job);
       host.reviews=host.reviews.filter(({job})=>job!==request.job);
       return Response.json({jobs:[]});
     }
@@ -394,7 +396,12 @@ try {
   assert.equal(await read("el('.visuals').ariaPressed"), 'false', 'a chip covers one message');
   assert.equal(await read("el('.team li')?.dataset.step"), 'greet', 'a robot answers at once');
   await until("el('.team li')?.dataset.role==='vfx'", 'the working robot, without an event');
-  assert.match((await team())[0][2], /^VFX\s+Working$/, 'no request and no invented step');
+  assert.match((await team())[0][2], /^VFX\s+Working$/, 'no invented step');
+  assert.equal(
+    await read("el('.team h3').innerText.replace(/\\s+/g,' ')"),
+    'Make a gem that chimes 1',
+    'the request it works on',
+  );
   await read(
     "host.progress={step:'writing',made:12,unit:'lines',since:Date.now()};stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );
@@ -404,9 +411,9 @@ try {
   await until("el('.robot-card')?.offsetHeight>0", 'a card over the working robot');
   assert.deepEqual(
     await read(
-      "[el('.robot-card b').innerText,el('.robot-card p').innerText,!!el('.robot-card progress'),el('.crew-count').innerText]",
+      "[el('.robot-card b').innerText,el('.robot-card p').innerText,el('.robot-card progress').position,el('.crew-count').innerText]",
     ),
-    ['Sparkle around the gem', 'Writing 12 lines', false, '1 robot building'],
+    ['Sparkle around the gem', 'Writing 12 lines', -1, '1 robot building'],
     'its work, its step and no invented progress',
   );
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
@@ -856,10 +863,10 @@ try {
       const signs=els('.robot-sign'),boxes=[...signs,el('.robot-card'),el('.crew-count')].map(sign=>sign.getBoundingClientRect());
       const crossed=boxes.filter((a,i)=>boxes.some((b,j)=>j>i&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top));
       const [red,green,blue]=getComputedStyle(signs[0]).backgroundColor.match(/[0-9.]+/g).map(Number);
-      [signs.map(sign=>sign.innerText.trim()).filter(Boolean).join(),els('.robot-sign i').length,crossed.length,Math.abs(red-blue)<=8];
+      [signs.map(sign=>sign.innerText.trim()).filter(Boolean).join(),els('.robot-sign progress').length,crossed.length,Math.abs(red-blue)<=8];
     }`),
-    ['Needs you', 2, 0, true],
-    'grey signs with a turning ring, none over another',
+    ['Repairing,Needs you,Working', 2, 0, true],
+    'grey signs with the step and a bar, none over another',
   );
   await tab.keep('omnibox-team');
   const outlined = async (expected) => {
@@ -882,31 +889,62 @@ try {
   await click('.robot-sign[data-role=map]');
   await until("el('.robot-card').dataset.role==='map'", 'another robot opens its card');
   await outlined('map');
-  await click('.robot-card button');
+  await read("el('.robot-card input').focus()");
+  await send('Input.insertText', { text: 'Make it gold' });
+  assert.equal(await read("el('.robot-card input').placeholder"), 'Ask Map & Environment...');
+  await read(
+    "el('.robot-card input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))",
+  );
+  await until("requests.at(-1).action==='status'&&!el('.robot-card input').value", 'asked');
+  assert.deepEqual(await read("requests.findLast(({action})=>action==='correct')"), {
+    action: 'correct',
+    job: 'team-4',
+    task: 'task',
+    goal: 'Build part 4' + ' of a long request'.repeat(15) + '\nMake it gold',
+  });
+  await click('.robot-card header button');
   await until("!el('.robot-card')&&els('.robot-sign').length===4", 'folded');
   await outlined('none');
   assert.deepEqual(
     await read(`[
       els('.team span[data-state]').map(state=>state.dataset.state).sort().join(),
       new Set(els('.team b').map(part=>part.getBoundingClientRect().left)).size,
-      new Set(els('.team span[data-state]').map(part=>Math.round(part.getBoundingClientRect().right))).size,
-      Math.max(...els('.team li').map(row=>row.offsetHeight))<=32,
+      new Set(els('.team span[data-state]').map(part=>part.getBoundingClientRect().left)).size,
+      new Set(els('.team li').map(row=>row.querySelector('span[data-state]').getBoundingClientRect().top-row.getBoundingClientRect().top)).size,
       el('.worker-toggle span').innerText,
-      el('.team li[data-role=models] > *').title,
+      el('.team li[data-role=models]').innerText.replace(/\\s+/g,' '),
+      els('.team h3').length,
+      el('.project').getBoundingClientRect().top-el('.workers').getBoundingClientRect().bottom<=9,
       el('.live-work > p').offsetHeight,
     ]`),
-    ['asks,repair,review,work,work', 1, 1, true, '1/2', 'Bot back wall', 1],
-    'one line for each robot, with the finished tasks in the tab',
+    ['asks,repair,review,work,work', 1, 1, 1, '5', 'Bot back wall Working 3D Models', 0, true, 1],
+    'equal rows, no invented request and a panel down to the tools',
   );
   assert.deepEqual(
     await read(`{
       const list=el('.team');
       [els('.team li').every(row=>row.offsetWidth<=list.parentElement.clientWidth),
-        list.innerText.includes('long request'),els('.team b').every(name=>name.scrollWidth<=name.clientWidth)];
+        els('.team li').some(row=>row.innerText.includes('long request')),els('.team b').every(name=>name.scrollWidth<=name.clientWidth)];
     }`),
     [true, false, true],
-    'names fit and no goal shows',
+    'names fit and no goal fills a row',
   );
+  const kicks = () =>
+    read("requests.filter(({action})=>action==='cancel').map(({job})=>job).join()");
+  const before = await kicks();
+  const kick = "els('.robot-steer button').find(button=>button.innerText==='Kick').click()";
+  await click('.robot-sign[data-role=map]');
+  await until("el('.robot-card')?.dataset.role==='map'", 'the card of the map robot');
+  await read(kick);
+  await until("!el('.team li[data-role=map]')", 'a kicked robot goes home');
+  await click('.robot-sign[data-role=models]');
+  await until("el('.robot-card')?.dataset.role==='models'", 'the card of a team');
+  await tab.keep('omnibox-steer');
+  await read(kick);
+  await until("!!el('.robot-steer .danger')", 'finished pieces are at stake');
+  assert.equal(await kicks(), [before, 'team-4'].filter(Boolean).join(), 'nothing is lost yet');
+  await click('.robot-steer button');
+  await until("!!el('.robot-steer input')", 'kept');
   await report('review', 'verified', 3);
   await until(
     "el('.team li[data-role=models] span[data-state]')?.innerText==='Ready for review'",
@@ -942,11 +980,11 @@ try {
     await read(`{
       const row=el('.team li[data-step=stuck]');
       [row.dataset.role,row.querySelector('b').innerText,row.querySelector('[data-state]').innerText,
-        row.querySelector('[data-state]').title,row.querySelectorAll('button').length,row.offsetHeight<=32,
+        row.querySelector('[data-state]').title,row.querySelectorAll('button').length,row.offsetHeight<=46,
         row.innerText.includes('castle'),row.scrollWidth<=row.clientWidth,el('.live-work > p').offsetHeight>1]
     }`),
     ['vfx', 'VFX', '3/5 Too many pieces', 'Too many pieces', 1, true, false, true, false],
-    'the robot that failed says why on one line',
+    'the robot that failed says why',
   );
   assert.equal(await retries(), '', 'nothing runs before a click');
   await tab.keep('omnibox-stuck');
