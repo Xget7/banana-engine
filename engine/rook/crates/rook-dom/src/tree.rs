@@ -27,7 +27,7 @@ impl Dom {
         out
     }
 
-    fn collect_descendants(&self, id: InstanceId, out: &mut Vec<InstanceId>) {
+    pub(crate) fn collect_descendants(&self, id: InstanceId, out: &mut Vec<InstanceId>) {
         for &child in self.children(id) {
             out.push(child);
             self.collect_descendants(child, out);
@@ -220,6 +220,13 @@ impl Dom {
 
     pub(crate) fn move_unchecked(&mut self, id: InstanceId, parent: Option<InstanceId>) {
         let old_parent = self.instances[id].parent;
+        if let Some(held) = self.sandbox_within(old_parent)
+            && self
+                .sandbox_within(parent)
+                .is_none_or(|now| now & !held != 0)
+        {
+            self.keep_sandboxed(id, held);
+        }
         let journal = self.journal.is_enabled();
         let old_ancestors: Vec<_> = if journal {
             old_parent
@@ -352,6 +359,7 @@ impl Dom {
     /// [`Dom::clone_instance`] whether or not `id` is archivable: what the
     /// engine copies, as StarterPlayerScripts to a player, ignores that.
     pub fn copy_instance(&mut self, id: InstanceId) -> InstanceId {
+        let held = self.sandbox_within(self.parent(id));
         let mut map = FxHashMap::default();
         let new = self.clone_rec(id, None, &mut map);
         for &copy in map.values() {
@@ -373,6 +381,9 @@ impl Dom {
                     .or_default()
                     .push((copy, property));
             }
+        }
+        if let Some(held) = held {
+            self.keep_sandboxed(new, held);
         }
         new
     }

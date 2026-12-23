@@ -16,6 +16,7 @@ mod journal;
 mod observe;
 mod opaque;
 mod properties;
+mod sandbox;
 mod texture_transfer;
 mod tree;
 mod voxels;
@@ -106,6 +107,9 @@ pub struct Dom {
     referrers: FxHashMap<InstanceId, Vec<(InstanceId, PropertyId)>>,
     name_prop: PropertyId,
     parent_prop: PropertyId,
+    sandboxed_prop: PropertyId,
+    capabilities_prop: PropertyId,
+    any_sandboxed: bool,
     /// Where things are drawn this frame, where it isn't their `CFrame`.
     drawn: FxHashMap<InstanceId, rook_types::CFrame>,
     observer: Option<observe::Observer>,
@@ -165,6 +169,9 @@ impl Dom {
             referrers: FxHashMap::default(),
             name_prop: prop("Name"),
             parent_prop: prop("Parent"),
+            sandboxed_prop: prop("Sandboxed"),
+            capabilities_prop: prop("Capabilities"),
+            any_sandboxed: false,
             drawn: FxHashMap::default(),
             observer: None,
             destroyed: Vec::new(),

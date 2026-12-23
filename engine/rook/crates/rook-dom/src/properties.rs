@@ -211,6 +211,9 @@ impl Dom {
         if Some(property) == self.smooth_grid && self.store_voxels(id, &value)? {
             return Ok(());
         }
+        if property == self.sandboxed_prop && matches!(value, Value::Bool(true)) {
+            self.any_sandboxed = true;
+        }
         let target = ref_target(&value);
         let class = self.inst(id)?.class;
         let at_default = self.default_is(class, property, &value);

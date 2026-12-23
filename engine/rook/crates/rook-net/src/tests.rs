@@ -1356,3 +1356,36 @@ fn a_returning_copy_leaves_its_unmoved_ancestors_local_state_alone() {
     assert_eq!(c.local_state(c.lid), LOCAL_STATE);
     assert!(copies(&c.client, "Gone").is_empty());
 }
+
+#[test]
+fn sandbox_marks_reach_clients_and_follow_scripts_that_leave() {
+    let (mut server, mut client, mut r) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let rs = server.find_service("ReplicatedStorage").unwrap();
+    let model = server.create_by_name("Model").unwrap();
+    server.set_parent(model, Some(ws)).unwrap();
+    server
+        .set_property_by_name(model, "Sandboxed", Value::Bool(true))
+        .unwrap();
+    let script = server.create_by_name("LocalScript").unwrap();
+    server.set_parent(script, Some(model)).unwrap();
+    r.initial(&server, &mut client);
+    let cws = client.find_service("Workspace").unwrap();
+    let cmodel = client.find_first_child(cws, "Model", false).unwrap();
+    let cscript = client
+        .find_first_child(cmodel, "LocalScript", false)
+        .unwrap();
+    assert_eq!(client.sandbox_grant(cscript), Some(0));
+
+    let copy = server.clone_instance(script).unwrap();
+    server.set_parent(copy, Some(rs)).unwrap();
+    server.set_parent(script, Some(rs)).unwrap();
+    r.sync(&server, &mut client);
+    let crs = client.find_service("ReplicatedStorage").unwrap();
+    let scripts = client.children(crs).to_vec();
+    assert_eq!(scripts.len(), 2);
+    for id in scripts {
+        assert_eq!(client.bool_property(id, "Sandboxed"), Some(true));
+        assert_eq!(client.sandbox_grant(id), Some(0));
+    }
+}
