@@ -764,9 +764,11 @@ fn look(dom: &Dom, limb: &mut Limb, target: Vec3, weight: f32) {
         let to = at - limb.effector.position;
         let cross = look.cross(to);
         let angle = cross.length().atan2(look.dot(to));
-        let axis = cross
-            .try_normalize()
-            .unwrap_or_else(|| look.any_orthonormal_vector());
+        let axis = if angle > std::f32::consts::PI - 1e-3 {
+            limb.effector.up_vector().0
+        } else {
+            cross.normalize_or_zero()
+        };
         axis * angle
     };
     let from = limb.effector.position;

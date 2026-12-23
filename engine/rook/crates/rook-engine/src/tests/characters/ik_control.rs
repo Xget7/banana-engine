@@ -313,7 +313,7 @@ fn a_look_at_chain_shares_the_turn_from_its_root() {
         end
         model:Destroy()
         local RunService = game:GetService("RunService")
-        local function chain(count, at, weight, length)
+        local function chain(count, at, weight, length, about)
             length = length or 1
             local body = Instance.new("Model")
             local parts, motors = {}, {}
@@ -363,7 +363,7 @@ fn a_look_at_chain_shares_the_turn_from_its_root() {
             local found = {}
             for _, m in motors do
                 local axis, turn = m.Transform:ToAxisAngle()
-                table.insert(found, axis.X * math.deg(turn))
+                table.insert(found, axis[about or "X"] * math.deg(turn))
             end
             body:Destroy()
             aim:Destroy()
@@ -387,6 +387,7 @@ fn a_look_at_chain_shares_the_turn_from_its_root() {
         check(chain(3, Vector3.new(0, 796, -6), 0.5), { -4.6086, -4.4793 })
         check(chain(4, Vector3.new(0, 796, -6), 0.5), { -1.5772, -2.0736, -1.0188 })
         check(chain(5, Vector3.new(0, 796, -6), 1, 2), { 8.4507, 14.9733, 15.3649, 7.4352 })
+        check(chain(3, Vector3.new(0, 798.0005, 6), 1, 1, "Y"), { 90, 90 })
     "#);
     assert_eq!(
         out,
@@ -398,6 +399,7 @@ fn a_look_at_chain_shares_the_turn_from_its_root() {
             "ok ok",
             "ok ok ok",
             "ok ok ok ok",
+            "ok ok",
             "done"
         ]
     );

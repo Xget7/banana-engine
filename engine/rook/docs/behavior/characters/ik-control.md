@@ -63,6 +63,7 @@ A part held by an anchor or by no joint keeps its own CFrame.
 - `LookAt` turns every joint of the chain toward the target, root first: joint `i` of `n` takes `i/n` of what is left to turn, and a `LookAt` chain may be longer than three joints.
   A second pass over the joints runs when more than about 0.1 degree is left.
   Both probes' 156 rows fit this within 0.001 degree (measured 2026-12-23, `studio-queue-21/mixed`, probe `ik_look_at_angles`, and `studio-queue-7/avatar`, probe `ik_look_at_share`); the 0.1 is Fitted.
+- A target dead behind the end effector is turned to about the end effector's up axis (measured, `ik_look_at`).
 - With a `Weight` under 1 the joints aim at a point turned that fraction of the way from where the animated end effector faces to the target, at the target's distance.
   A chain whose root and end are one part turns the joint holding that part, with a `GetChainCount` of 0 (measured, `studio-queue-5/avatar`, `ik_look_at`).
 - Zero-length bones, coincident pivots, or a non-finite target produce no
