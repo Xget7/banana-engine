@@ -85,13 +85,11 @@ impl Physics {
                     }
                     let wheels = body.map_or_else(Vec::new, |b| self.wheels_of(dom, seat, b));
                     let detected = Value::Int32(wheels.len() as i32);
-                    if dom.property_by_name(seat, "AreHingesDetected") != Some(detected.clone()) {
-                        rook_dom::ignore_stale(dom.set_property_by_name(
-                            seat,
-                            "AreHingesDetected",
-                            detected,
-                        ));
-                    }
+                    rook_dom::ignore_stale(dom.set_property_by_name(
+                        seat,
+                        "AreHingesDetected",
+                        detected,
+                    ));
                     Vehicle {
                         body,
                         wheels: wheels.into_iter().flatten().collect(),
