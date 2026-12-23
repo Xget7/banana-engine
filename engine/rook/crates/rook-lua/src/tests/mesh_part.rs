@@ -308,10 +308,10 @@ fn a_flat_mesh_reads_studios_smallest_side() {
             local part = assets:CreateMeshPartAsync(Content.fromObject(mesh))
             print("flat", part.Size == part.MeshSize, part.MeshSize.Y == Vector3.new(0, 0.001, 0).Y)
             place(part, 0)
-            print("mesh box", top(0.5, 3), top(3, 3), top(-1, 3))
+            print("triangle", top(0.5, 3), top(3, 3), top(-1, 3))
             "#
         ),
-        ["flat true true", "mesh box 0 0 nil"]
+        ["flat true true", "triangle 0 nil nil"]
     );
 }
 
@@ -799,6 +799,64 @@ fn a_box_mesh_part_reads_hull_collides_as_its_box_and_weighs_as_its_mesh() {
             "Box Hull 24.0000 6.000 Hull",
             "Hull Hull 22.0000 5.000 Hull",
             "Box Hull 22.0000 6.000 Hull",
+        ],
+    );
+}
+
+#[test]
+fn a_flat_mesh_hull_is_a_heavy_wide_box_and_other_fidelities_its_triangles() {
+    expect(
+        r#"
+        local assets = game:GetService("AssetService")
+        local V = Vector3.new
+        local function make(points, fidelity)
+            local mesh = assets:CreateEditableMesh()
+            local v = {}
+            for i, p in points do v[i] = mesh:AddVertex(p) end
+            mesh:AddTriangle(v[1], v[2], v[3])
+            local part = assets:CreateMeshPartAsync(Content.fromObject(mesh), { CollisionFidelity = fidelity })
+            part.Anchored = true
+            part.CustomPhysicalProperties = PhysicalProperties.new(1, 0.3, 0.5)
+            part.CFrame = CFrame.new(0, 1500, 0)
+            part.Parent = workspace
+            return part
+        end
+        local function ends(part)
+            local params = RaycastParams.new()
+            params.FilterType = Enum.RaycastFilterType.Include
+            params.FilterDescendantsInstances = { part }
+            local out = {}
+            for _, axis in { V(1, 0, 0), V(0, 1, 0), V(0, 0, 1) } do
+                for _, sign in { 1, -1 } do
+                    local hit = workspace:Raycast(part.Position + axis * sign * 100, -axis * sign * 200, params)
+                    local at = hit and hit.Position - part.Position
+                    table.insert(out, at and string.format("%g %g %g", math.round(at.X * 100) / 100 + 0,
+                        math.round(at.Y * 100) / 100 + 0, math.round(at.Z * 100) / 100 + 0) or "-")
+                end
+            end
+            return table.concat(out, " | ")
+        end
+        local corner = { V(0, 0, 0), V(4, 0, 0), V(0, 0, 4) }
+        local wide = { V(0, 0, 0), V(8, 0, 0), V(0, 0, 8) }
+        local upright = { V(0, 0, 0), V(4, 0, 0), V(0, 4, 0) }
+        for _, points in { corner, wide, upright } do
+            local hull = make(points, Enum.CollisionFidelity.Hull)
+            print(math.round(hull:GetMass() * 1000) / 1000, ends(hull))
+            hull:Destroy()
+        end
+        for _, points in { corner, { V(4, 0, 4), V(0, 0, 4), V(4, 0, 0) } } do
+            local thin = make(points, Enum.CollisionFidelity.Default)
+            print(math.round(thin:GetMass() * 1000000) / 1000000, ends(thin))
+            thin:Destroy()
+        end
+        "#,
+        0,
+        &[
+            "20 6 0 0 | -2 0 0 | 0 10 0 | 0 -10 0 | 0 0 6 | 0 0 -2",
+            "80 12 0 0 | -4 0 0 | 0 20 0 | 0 -20 0 | 0 0 12 | 0 0 -4",
+            "20 6 0 0 | -2 0 0 | 0 6 0 | 0 -2 0 | 0 0 10 | 0 0 -10",
+            "0.016008 4 0 0 | 0 0 0 | 0 0 0 | 0 0 0 | 0 0 4 | 0 0 0",
+            "0.016008 4 0 0 | 4 0 0 | - | - | 0 0 4 | 0 0 4",
         ],
     );
 }

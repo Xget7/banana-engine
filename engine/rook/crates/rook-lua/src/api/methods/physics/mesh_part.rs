@@ -5,14 +5,11 @@
 //! source is `ApplyMesh requires an MeshPart object`. GetSurfaceSlotsAsync is
 //! documented in `docs/behavior/meshes/surface-slots.md`.
 
-use std::collections::BTreeMap;
-
 use glam::Vec3;
 use mlua::Lua;
 use rook_content::decode::mesh::union::physics;
 use rook_dom::{Dom, DomError, EditableMesh, InstanceId, OPAQUE_CONTENT_PREFIX, OpaqueContent};
 use rook_physics::{MeshHulls, box_hull, mesh_hulls};
-use rook_types::disjoint::root;
 use rook_types::{Content, Hull, SavedMass, Value, Vector3};
 use rustc_hash::FxHashMap;
 
@@ -25,6 +22,8 @@ const HULL: u32 = 1;
 const BOX: u32 = 2;
 const MIN_SIDE: f32 = 0.001;
 const MIN_VOLUME: f32 = 1e-6;
+const HALF_SHEET: f32 = 2e-6;
+const FLAT_HULL_DEPTH: f32 = 2.5;
 
 pub(crate) struct Fidelities {
     pub(crate) collision: u32,
@@ -100,28 +99,6 @@ fn convex(triangles: &[[Vec3; 3]], slack: f32) -> bool {
     })
 }
 
-pub(crate) fn convex_shells(triangles: &[[Vec3; 3]]) -> bool {
-    let slack = slack(triangles);
-    let mut corners: FxHashMap<[i64; 3], usize> = FxHashMap::default();
-    let mut parents: Vec<usize> = (0..triangles.len()).collect();
-    for (index, triangle) in triangles.iter().enumerate() {
-        for corner in triangle {
-            let key = (*corner / slack).round().as_i64vec3().to_array();
-            let other = *corners.entry(key).or_insert(index);
-            let (from, to) = (root(&mut parents, index), root(&mut parents, other));
-            parents[from] = to;
-        }
-    }
-    let mut shells: BTreeMap<usize, Vec<[Vec3; 3]>> = BTreeMap::new();
-    for (index, &triangle) in triangles.iter().enumerate() {
-        shells
-            .entry(root(&mut parents, index))
-            .or_default()
-            .push(triangle);
-    }
-    shells.values().all(|shell| convex(shell, slack))
-}
-
 pub(crate) fn is_box(triangles: &[[Vec3; 3]]) -> bool {
     let mut faces: Vec<Vec3> = Vec::new();
     let square = triangles.iter().filter_map(outward).all(|out| {
@@ -158,14 +135,54 @@ fn slab_hull(low: Vec3, high: Vec3) -> Hull {
     Hull { positions, indices }
 }
 
-fn collision_hulls(mesh: &EditableMesh, fidelity: u32, weighed: bool) -> Vec<Hull> {
-    if mesh.get_size().min_element() < MIN_SIDE {
-        let (center, half) = (
-            mesh.get_center(),
-            mesh.get_size().max(Vec3::splat(MIN_SIDE)) * 0.5,
-        );
-        return vec![slab_hull(center - half, center + half)];
+fn sheet_hull(triangle: &[Vec3; 3]) -> Option<Hull> {
+    let lift = outward(triangle)? * HALF_SHEET;
+    let positions = [lift, -lift]
+        .iter()
+        .flat_map(|&by| triangle.map(|p| (p + by).to_array()))
+        .collect();
+    let indices = vec![
+        0, 1, 2, 3, 5, 4, 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 2, 3, 0,
+    ];
+    Some(Hull { positions, indices })
+}
+
+fn flat_collision(mesh: &EditableMesh, fidelity: u32) -> (Vec<Hull>, Option<SavedMass>) {
+    let (center, size) = (mesh.get_center(), mesh.get_size());
+    let half = size.max(Vec3::splat(MIN_SIDE)) * 0.5;
+    let slab = slab_hull(center - half, center + half);
+    let thin = size.cmplt(Vec3::splat(MIN_SIDE));
+    if fidelity == BOX || thin.bitmask().count_ones() != 1 {
+        return (vec![slab], None);
     }
+    let triangles = mesh.triangles();
+    if fidelity == HULL {
+        let across = Vec3::select(thin, Vec3::INFINITY, size).min_element();
+        let half = Vec3::select(thin, Vec3::splat(across * FLAT_HULL_DEPTH), size);
+        let wide = slab_hull(center - half, center + half);
+        let area: f32 = triangles
+            .iter()
+            .map(|t| {
+                let [a, b, c] = t.positions;
+                (b - a).cross(c - a).length() * 0.5
+            })
+            .sum();
+        let mut mass = physics::solid_mass(&wide);
+        let share = area * FLAT_HULL_DEPTH / mass.volume;
+        mass.volume *= share;
+        mass.inertia = mass.inertia.map(|i| i * share);
+        return (vec![wide], Some(mass));
+    }
+    let weighed = Vec3::select(thin, half, half + Vec3::splat(MIN_SIDE * 0.5));
+    let mass = physics::solid_mass(&slab_hull(center - weighed, center + weighed));
+    let sheets = triangles
+        .iter()
+        .filter_map(|t| sheet_hull(&t.positions))
+        .collect();
+    (sheets, Some(mass))
+}
+
+fn collision_hulls(mesh: &EditableMesh, fidelity: u32, weighed: bool) -> Vec<Hull> {
     if fidelity == BOX {
         let (center, half) = (mesh.get_center(), mesh.get_size() * 0.5);
         return (weighed || center != Vec3::ZERO)
@@ -191,8 +208,13 @@ pub(crate) fn create(
     let made = runtime_mesh(&w.dom, &content)
         .filter(|mesh| mesh.face_ids().next().is_some())
         .map(|mesh| {
-            let mass = closed_mass(mesh);
-            let hulls = collision_hulls(mesh, fidelities.collision, mass.is_some());
+            let closed = closed_mass(mesh);
+            let (hulls, mass) = if mesh.get_size().min_element() < MIN_SIDE {
+                flat_collision(mesh, fidelities.collision)
+            } else {
+                let hulls = collision_hulls(mesh, fidelities.collision, closed.is_some());
+                (hulls, closed)
+            };
             let triangles: Vec<_> = mesh.triangles().iter().map(|t| t.positions).collect();
             (mesh.get_size(), hulls, mass, is_box(&triangles))
         });
