@@ -151,6 +151,13 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         g.set(
             global,
             lua.create_function(move |lua, ()| {
+                if class == "GlobalSettings"
+                    && !crate::api::methods::script_context::may_use_capability(lua)
+                {
+                    return Err(crate::types::err(
+                        "The current thread cannot call 'settings' (lacking capability Plugin)",
+                    ));
+                }
                 if let Some(ud) = lua.named_registry_value::<Option<mlua::AnyUserData>>(&key)? {
                     return Ok(ud);
                 }

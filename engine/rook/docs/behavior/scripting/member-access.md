@@ -68,3 +68,12 @@ Creator Hub ties enforcement to `Workspace.SandboxedInstanceMode` being `Experim
 
 The queued harness probe `instance-services/sandbox_capabilities` covers the default, the printed form, refused writes, clones and change signals.
 No probe covers `fromCurrent`.
+
+## Studio-only members
+
+Measured in Studio 0.751 Play, in two sessions (harness `out/relay-coverage/studio-queue-3`, set `studio-only`).
+
+- A game script's `GetService` gives nil for `PluginDebugService`, `PluginService`, `ScriptDebuggerService` and `Studio`.
+- `settings()` raises `The current thread cannot call 'settings' (lacking capability Plugin)`.
+- Reading a method behind the Plugin capability gives a function, and calling it is refused.
+- `StudioTestService:CanLeaveTest` and `LeaveTest` on the server raise `CanLeaveTest/LeaveTest: can only be called from the client DataModel of a running Studio test session`.

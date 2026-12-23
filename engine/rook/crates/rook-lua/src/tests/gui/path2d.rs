@@ -559,3 +559,95 @@ fn tangents_belong_to_their_own_section() {
         ],
     );
 }
+
+#[test]
+fn lengths_halve_sections_until_two_chords_add_nothing() {
+    expect(
+        r#"
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.fromOffset(400, 200)
+        local path = Instance.new("Path2D")
+        path.Parent = frame
+        local function point(x, y, left, right)
+            return Path2DControlPoint.new(
+                UDim2.fromOffset(x, y),
+                left and UDim2.fromOffset(left[1], left[2]) or UDim2.new(),
+                right and UDim2.fromOffset(right[1], right[2]) or UDim2.new()
+            )
+        end
+        local function length(label, a, b)
+            path:SetControlPoints({ a, b })
+            print(label, math.round(path:GetLength() * 1000) / 1000)
+        end
+        length("cubic-fold", point(50, 100, nil, { 300, 0 }), point(150, 100, { -200, 0 }))
+        length("cubic-line", point(50, 100, nil, { 50, 0 }), point(350, 100, { -50, 0 }))
+        length("slanted", point(50, 50, nil, { 200, 100 }), point(150, 100))
+        length("zero-speed-start", point(50, 100, nil, { 0.0001, 0 }), point(350, 100, { -100, 80 }))
+        length("near-cusp", point(50, 100, nil, { 310, 4 }), point(150, 110))
+        length("smooth", point(50, 100, nil, { 60, 80 }), point(350, 100, { -60, -80 }))
+        length("end-reversed", point(50, 30, nil, { 20, 0 }), point(380, 220, { 20, 0 }))
+        length("end-reversed-far", point(50, 30, nil, { 20, 0 }), point(380, 220, { 60, 0 }))
+        path:SetControlPoints({ point(50, 100, nil, { 300, 0 }), point(150, 100, { -200, 0 }) })
+        for _, t in { 0.25, 0.5, 1 } do
+            local position = path:GetPositionOnCurveArcLength(t)
+            local tangent = path:GetTangentOnCurveArcLength(t)
+            print(t, math.round(position.X.Scale * 1000) / 1000, math.round(tangent.X))
+        end
+        "#,
+        0,
+        &[
+            "cubic-fold 100",
+            "cubic-line 300",
+            "slanted 186.339",
+            "zero-speed-start 314.429",
+            "near-cusp 270.137",
+            "smooth 300",
+            "end-reversed 383.3",
+            "end-reversed-far 395.233",
+            "0.25 0.188 778",
+            "0.5 0.25 643",
+            "1 0.375 286",
+        ],
+    );
+}
+
+#[test]
+fn bounds_use_the_last_layout_once_there_is_one() {
+    expect(
+        r#"
+        local screen = Instance.new("ScreenGui")
+        screen.Parent = game:GetService("StarterGui")
+        local frame = Instance.new("Frame")
+        frame.Position = UDim2.fromOffset(40, 30)
+        frame.Size = UDim2.fromOffset(400, 200)
+        frame.Parent = screen
+        local path = Instance.new("Path2D")
+        path.Parent = frame
+        path:SetControlPoints({
+            Path2DControlPoint.new(UDim2.fromOffset(50, 100)),
+            Path2DControlPoint.new(UDim2.fromOffset(350, 100)),
+        })
+        local function bounds(label)
+            local rect = path:GetBoundingRect()
+            print(label, rect.Min.X, rect.Min.Y, rect.Max.X, rect.Max.Y)
+        end
+        bounds("first")
+        screen.IgnoreGuiInset = true
+        task.wait(0.1)
+        local _ = frame.AbsolutePosition
+        bounds("ignored")
+        frame.Position = UDim2.fromOffset(0, 0)
+        bounds("moved-at-once")
+        task.wait(0.1)
+        local _ = frame.AbsolutePosition
+        bounds("moved-later")
+        "#,
+        30,
+        &[
+            "first 89 129 391 131",
+            "ignored 89 129 391 131",
+            "moved-at-once 89 129 391 131",
+            "moved-later 49 99 351 101",
+        ],
+    );
+}

@@ -12,6 +12,9 @@ pub enum VirtualInputEvent {
         code: String,
         down: bool,
     },
+    KeyRepeat {
+        code: String,
+    },
     Text {
         text: String,
     },

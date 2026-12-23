@@ -34,6 +34,8 @@ impl UserData for LuaVirtualInput {
     }
 }
 
+const OUT_OF_RANGE: &str = "VirtualInput position must be finite and within 1,000,000 pixels";
+
 fn object_method(lua: &Lua, name: &'static str, raw: RawMethod) -> mlua::Result<Function> {
     api_fn(lua, move |lua, args| {
         let mut vals = args.into_vec();
@@ -247,9 +249,7 @@ fn viewport_position(lua: &Lua, this: InstanceId, a: &Args, i: usize) -> ApiResu
     };
     let (x, y) = (v.x(), v.y() + top);
     if !x.is_finite() || !y.is_finite() || x.abs() > 1_000_000.0 || y.abs() > 1_000_000.0 {
-        return Err(ScriptError(
-            "VirtualInput position must be finite and within 1,000,000 pixels".into(),
-        ));
+        return Err(ScriptError(OUT_OF_RANGE.into()));
     }
     Ok(Vector2::new(x, y))
 }
@@ -277,7 +277,18 @@ fn queue(lua: &Lua, event: VirtualInputEvent) {
 
 const MAX_FINGERS: usize = 32;
 
-const CORE_KEYS: [&str; 6] = ["Escape", "F9", "F11", "F12", "PrintScreen", "ButtonB"];
+const CORE_KEYS: [&str; 10] = [
+    "Escape",
+    "F7",
+    "F9",
+    "F11",
+    "F12",
+    "PrintScreen",
+    "Tab",
+    "ButtonB",
+    "ButtonStart",
+    "DPadUp",
+];
 const TEXT_KEYS: [&str; 6] = ["Backspace", "Delete", "Left", "Right", "Up", "Down"];
 
 pub(super) fn send_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -292,7 +303,7 @@ pub(super) fn send_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         a.bool_or(2, false)?
     };
     let target = target_of(lua, this)?;
-    if repeated && (!pressed || !TEXT_KEYS.contains(&name.as_str())) {
+    if repeated && !TEXT_KEYS.contains(&name.as_str()) {
         return Err(ScriptError(
             "VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.".into(),
         ));
@@ -303,13 +314,18 @@ pub(super) fn send_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
                 .into(),
         ));
     }
-    queue(
-        lua,
+    if repeated && !pressed {
+        return Outcome::ret(lua, ());
+    }
+    let event = if repeated {
+        VirtualInputEvent::KeyRepeat { code: name }
+    } else {
         VirtualInputEvent::Key {
             code: name,
             down: pressed,
-        },
-    );
+        }
+    };
+    queue(lua, event);
     Outcome::ret(lua, ())
 }
 
@@ -466,36 +482,47 @@ pub(super) fn send_touch(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Out
         2 => Some(UserInputState::End),
         _ => None,
     };
-    let pos = viewport_position(lua, this, a, 2)?;
+    let refuse = |why: String| ScriptError(format!("VirtualInput::SendTouch: {why}"));
+    let pos = viewport_position(lua, this, a, 2).map_err(|e| {
+        if e.0 == OUT_OF_RANGE {
+            refuse("position is outside the supported range.".into())
+        } else {
+            e
+        }
+    })?;
+    if finger <= 0 {
+        return Err(refuse("touchId must be a positive integer.".into()));
+    }
+    let Some(state) = state else {
+        return Err(refuse("state must be Begin, Change or End.".into()));
+    };
+    let down = with_world(lua, |w| {
+        w.input
+            .virtual_touches
+            .get(&this)
+            .is_some_and(|touches| touches.contains_key(&finger))
+    });
+    match (state, down) {
+        (UserInputState::Begin, true) => {
+            return Err(refuse(format!("touchId {finger} is already down.")));
+        }
+        (UserInputState::Change | UserInputState::End, false) => {
+            return Err(refuse(format!("touchId {finger} is not down.")));
+        }
+        _ => {}
+    }
     if target_of(lua, this)?.is_some() {
         return Err(ScriptError(
             "SendTouch cannot target a plugin window".into(),
         ));
     }
-    if finger <= 0 {
-        return Err(ScriptError("touchId must be positive".into()));
-    }
-    let Some(state) = state else {
-        return Err(ScriptError(
-            "SendTouch only supports Begin, Change, or End".into(),
-        ));
-    };
     let at = (pos.x(), pos.y());
     with_world(lua, |w| -> Result<(), ScriptError> {
         let down = w.input.virtual_touches.entry(this).or_default();
-        match (state, down.contains_key(&finger)) {
-            (UserInputState::Begin, true) => {
-                return Err(ScriptError("Touch is already down".into()));
-            }
-            (UserInputState::Begin, false) if down.len() >= MAX_FINGERS => {
-                return Err(ScriptError(format!(
-                    "VirtualInput already has {MAX_FINGERS} touches down"
-                )));
-            }
-            (UserInputState::Change | UserInputState::End, false) => {
-                return Err(ScriptError("Touch is not down".into()));
-            }
-            _ => {}
+        if state == UserInputState::Begin && down.len() >= MAX_FINGERS {
+            return Err(ScriptError(format!(
+                "VirtualInput already has {MAX_FINGERS} touches down"
+            )));
         }
         if state == UserInputState::End {
             down.remove(&finger);

@@ -15,7 +15,6 @@ use rook_types::{Content, Hull, Value, Vector3};
 use crate::api::methods::{RawMethod, mutate};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::threads::fire_change;
 use crate::runtime::world::World;
 
 const HULL: u32 = 1;
@@ -103,9 +102,6 @@ fn apply_mesh(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let Some(source) = a.object_of(lua, 0, "MeshPart")? else {
         return Err(ScriptError("ApplyMesh requires an MeshPart object".into()));
     };
-    const VIEWS: [(&str, &str); 2] = [("MeshId", "MeshContent"), ("TextureID", "TextureContent")];
-    let contents = |w: &World| VIEWS.map(|(_, content)| w.dom.property_by_name(this, content));
-    let before = with_world(lua, |w| contents(w));
     mutate(lua, |w| {
         // The canonical Content properties update the read-only legacy
         // views (MeshId, TextureID) too; InitialSize is MeshSize's stored
@@ -128,17 +124,6 @@ fn apply_mesh(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
         }
         Ok(())
     })?;
-    let changed = with_world(lua, |w| {
-        VIEWS
-            .iter()
-            .zip(contents(w).iter().zip(&before))
-            .filter(|(_, (now, before))| now != before)
-            .filter_map(|((view, _), _)| w.dom.property_id(this, view))
-            .collect::<Vec<_>>()
-    });
-    for property in changed {
-        fire_change(lua, this, property);
-    }
     Outcome::ret(lua, ())
 }
 

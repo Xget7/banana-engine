@@ -9,6 +9,9 @@ const WIRE: &str = r#"
     end
     local function make(class)
         local i = Instance.new(class)
+        if class == "AudioStreamReader" or class == "AudioStreamWriter" then
+            i.Layout = Enum.AudioChannelLayout.Stereo
+        end
         i.Parent = workspace
         return i
     end
@@ -19,6 +22,17 @@ const WIRE: &str = r#"
     end
 "#;
 
+fn allow_streams(session: &Session, index: usize) {
+    session
+        .client(index)
+        .unwrap()
+        .runtime()
+        .world_mut()
+        .fast_flags = std::sync::Arc::new(
+        std::iter::once(("RookAudioStreams".to_string(), "true".to_string())).collect(),
+    );
+}
+
 fn client_lines(name: &str, source: &str) -> Vec<String> {
     let options = tone_options(name);
     let server = DataModel::new(&options).unwrap();
@@ -27,12 +41,13 @@ fn client_lines(name: &str, source: &str) -> Vec<String> {
         service(&server, "ReplicatedFirst"),
         "LocalScript",
         "Streams",
-        &format!("{WIRE}{source}"),
+        &format!("task.wait(0.2)\n{WIRE}{source}"),
     );
     let mut server = server;
     server.start();
     let mut session = Session::new(server, options);
     let index = session.join("Player1", 1).unwrap();
+    allow_streams(&session, index);
     session.run_for(1.5);
     lines(session.client(index).unwrap())
 }
@@ -119,7 +134,7 @@ fn a_writers_samples_reach_the_mixer() {
         "LocalScript",
         "Streams",
         &format!(
-            "{WIRE}{}",
+            "task.wait(0.2)\n{WIRE}{}",
             r#"
             local writer = make("AudioStreamWriter")
             wire(writer, make("AudioDeviceOutput"))
@@ -135,6 +150,7 @@ fn a_writers_samples_reach_the_mixer() {
     server.start();
     let mut session = Session::new(server, options);
     let index = session.join("Player1", 1).unwrap();
+    allow_streams(&session, index);
     session.run_for(0.5);
     let graph = session.client(index).unwrap().audio_graph();
     let mut runner = rook_audio::graph::Runner::new(48_000);

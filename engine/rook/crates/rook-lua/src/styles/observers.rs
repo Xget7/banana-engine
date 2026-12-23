@@ -57,10 +57,10 @@ impl Styles {
 
 pub(crate) fn tell_observers(lua: &Lua) {
     let (firings, restyled) = with_world(lua, |w| w.styles.take_news(&w.dom));
-    for firing in &firings {
-        fire_firing(lua, firing);
-    }
     for id in restyled {
         fire(lua, &SignalKey::event(id, "StyledPropertiesChanged"), &[]);
+    }
+    for firing in &firings {
+        fire_firing(lua, firing);
     }
 }

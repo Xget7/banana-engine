@@ -38,10 +38,12 @@ Rook opens no voice connection and never answers `true` or `false`.
 
 Probe: `studio-queue-3/audio-video/voice_chat`.
 It calls neither method, because both read an account.
+`EnableDefaultVoice` and `UseAudioApi` refuse game scripts by the capability `PluginOrOpenCloud`.
 
 ## VideoService and VideoSampler
 
-`CreateVideoSamplerAsync` checks its content and options, then raises `VideoService:CreateVideoSamplerAsync cannot load video in Rook`.
+`CreateVideoSamplerAsync` checks that it was given content and that its options are a table, then raises what Studio does offline: `VideoSampler can only be created on the Client` on a server, and `Unable to create VideoSampler: Failed to construct AssetDelivery v3 batch request entry` on a client.
+A string is taken as content, and the values inside the options are not checked before the refusal.
 No script can therefore hold a `VideoSampler`, which `Instance.new` refuses.
 One the engine makes has no video: `TimeLength` is 0 and `GetSamplesAtTimesAsync` returns an empty table.
 

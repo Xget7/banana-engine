@@ -2,9 +2,9 @@ use mlua::Lua;
 use rook_dom::InstanceId;
 
 use crate::api::methods::offline::{Side, require_side};
-use crate::api::methods::{RawMethod, false_, nil};
+use crate::api::methods::{RawMethod, nil};
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     if owner != "StudioTestService" {
@@ -12,7 +12,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     }
     Some(match name {
         "AddPlayers" => add_players,
-        "CanLeaveTest" => false_,
+        "CanLeaveTest" => can_leave_test,
         "EndTest" => end_test,
         "GetTestArgs" => nil,
         "LeaveTest" => leave_test,
@@ -37,7 +37,10 @@ fn add_players(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     )
 }
 
-fn end_test(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+fn end_test(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if a.len() == 0 {
+        return Err(a.missing(0));
+    }
     no_session(
         lua,
         Side::Server,
@@ -46,7 +49,22 @@ fn end_test(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     )
 }
 
+const LEAVE_OUTSIDE_CLIENT: &str = "CanLeaveTest/LeaveTest: can only be called from the client DataModel of a running Studio test session";
+
+fn client_only(lua: &Lua) -> ApiResult<()> {
+    if with_world(lua, |w| w.is_client) {
+        return Ok(());
+    }
+    Err(ScriptError(LEAVE_OUTSIDE_CLIENT.into()))
+}
+
+fn can_leave_test(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    client_only(lua)?;
+    Outcome::ret(lua, false)
+}
+
 fn leave_test(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    client_only(lua)?;
     no_session(
         lua,
         Side::Client,

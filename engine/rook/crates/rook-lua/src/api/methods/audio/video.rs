@@ -3,8 +3,7 @@ use rook_dom::InstanceId;
 
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::{Args, cast_error, number_of};
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
-use crate::types::enums::item_value;
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -15,16 +14,20 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
 }
 
 fn create_sampler(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    a.check_declared(lua)?;
-    if let LuaValue::Table(options) = a.get(1) {
-        let size = options.raw_get::<LuaValue>("Size")?;
-        if !size.is_nil() && item_value(lua, &size, "VideoSampleSize").is_none() {
-            return Err(cast_error(&size, "VideoSampleSize"));
+    if matches!(a.get(0), LuaValue::String(_)) {
+        let options = a.get(1);
+        if !matches!(options, LuaValue::Nil | LuaValue::Table(_)) {
+            return Err(cast_error(options, "Dictionary"));
         }
+    } else {
+        a.check_declared(lua)?;
     }
-    Err(ScriptError(
-        "VideoService:CreateVideoSamplerAsync cannot load video in Rook".into(),
-    ))
+    let refusal = if with_world(lua, |w| w.is_client) {
+        "Unable to create VideoSampler: Failed to construct AssetDelivery v3 batch request entry"
+    } else {
+        "VideoSampler can only be created on the Client"
+    };
+    Err(ScriptError(refusal.into()))
 }
 
 fn samples_at_times(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {

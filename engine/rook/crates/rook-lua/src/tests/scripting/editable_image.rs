@@ -327,3 +327,37 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
         ],
     );
 }
+
+#[test]
+fn projected_draws_name_the_missing_dictionary_fields() {
+    expect_core(
+        r###"
+        local assets = game:GetService("AssetService")
+        local mesh = assets:CreateEditableMesh()
+        local red = assets:CreateEditableImage({ Size = Vector2.new(2, 2) })
+        local target = assets:CreateEditableImage({ Size = Vector2.new(4, 4) })
+        local projection = {
+            Direction = Vector3.new(0, 0, -1),
+            Position = Vector3.new(0, 0, 1),
+            Size = Vector3.one,
+            Up = Vector3.yAxis,
+        }
+        local function report(brush, params)
+            print(pcall(target.DrawImageProjected, target, mesh, params or projection, brush))
+        end
+        report({ Decal = red, FadeAngle = 90, BlendIntensity = 1 })
+        report({})
+        report({ Decal = red })
+        report({ Decal = red, FadeAngle = 90 })
+        report({ Decal = red }, { Direction = Vector3.zAxis, Size = Vector3.one, Up = Vector3.yAxis })
+        "###,
+        0,
+        &[
+            "true",
+            "false EditableImage::DrawImageProjected Param BrushConfig, is missing Decal",
+            "false EditableImage::DrawImageProjected Param BrushConfig, is missing FadeAngle",
+            "false EditableImage::DrawImageProjected Param BrushConfig, is missing BlendIntensity",
+            "false EditableImage::DrawImageProjected Param ProjectionParams, is missing Position",
+        ],
+    );
+}

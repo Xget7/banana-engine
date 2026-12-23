@@ -17,6 +17,19 @@ impl Runtime {
         self.fire_event(uis, "PointerAction", (wheel, pan, pinch, processed));
     }
 
+    pub fn touch_tap(&self, id: InstanceId, at: (f32, f32), processed: Option<bool>) {
+        let positions = self
+            .lua
+            .create_sequence_from([crate::types::LVector2(rook_types::Vector2::new(at.0, at.1))]);
+        let Ok(positions) = positions else {
+            return;
+        };
+        match processed {
+            Some(processed) => self.fire_event(id, "TouchTap", (positions, processed)),
+            None => self.fire_event(id, "TouchTap", positions),
+        }
+    }
+
     /// Offer an InputObject GUI didn't take to ContextActionService's
     /// bindings. Returns whether one took it.
     pub fn context_action(&self, object: InstanceId) -> bool {

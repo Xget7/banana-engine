@@ -485,6 +485,7 @@ impl Dom {
 /// Services Roblox names apart from their class; the rest take the class
 /// name (Observed: a new place's services in Studio 0.747).
 const SERVICE_NAMES: &[(&str, &str)] = &[
+    ("IntegrityService", "Instance"),
     ("RunService", "Run Service"),
     ("ScriptContext", "Script Context"),
     ("TeleportService", "Teleport Service"),

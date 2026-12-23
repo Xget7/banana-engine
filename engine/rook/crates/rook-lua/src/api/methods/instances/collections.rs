@@ -94,6 +94,7 @@ pub(crate) struct CollectionState {
     root: Option<InstanceId>,
     enabled: bool,
     destroyed: bool,
+    root_destroyed: bool,
     members: Vec<InstanceId>,
     selector_members: Vec<FxHashSet<InstanceId>>,
     stale: FxHashSet<InstanceId>,
@@ -375,7 +376,10 @@ pub(crate) fn reconcile(lua: &Lua) -> ApiResult<()> {
             let root = state.root?;
             if w.dom.is_destroyed(root) {
                 state.stop();
+                state.visible.clear();
+                state.announced.clear();
                 state.root = None;
+                state.root_destroyed = true;
                 return None;
             }
             state.enabled.then(|| (root, state.query.clone()))
@@ -388,7 +392,7 @@ pub(crate) fn reconcile(lua: &Lua) -> ApiResult<()> {
         w.collections
             .states
             .values()
-            .any(CollectionState::unsettled)
+            .any(|state| state.unsettled() || (state.root_destroyed && !state.destroyed))
     });
     if unsettled {
         schedule_settle(lua)?;
@@ -463,6 +467,12 @@ fn schedule_settle(lua: &Lua) -> ApiResult<()> {
 
 fn settle(lua: &Lua) -> ApiResult<()> {
     let changes = with_world(lua, |w| {
+        for state in w.collections.states.values_mut() {
+            if state.root_destroyed {
+                state.destroyed = true;
+                state.callbacks.clear();
+            }
+        }
         w.collections.settling = false;
         std::mem::take(&mut w.collections.changes)
     });
@@ -518,7 +528,13 @@ fn settle_members(lua: &Lua, id: u64) -> ApiResult<()> {
     for member in waiting.into_iter().chain(entering) {
         let callback = with_world(lua, |w| {
             let state = w.collections.states.get_mut(&id)?;
-            if !state.members.contains(&member) || !state.announced.insert(member) {
+            if !state.members.contains(&member) {
+                return None;
+            }
+            if !state.visible.contains(&member) {
+                state.visible.push(member);
+            }
+            if !state.announced.insert(member) {
                 return None;
             }
             state.callbacks.get("OnAdded").cloned()
@@ -526,14 +542,6 @@ fn settle_members(lua: &Lua, id: u64) -> ApiResult<()> {
         if let Some(callback) = callback {
             fire_callback(lua, callback, member, &[])?;
         }
-        with_world(lua, |w| {
-            if let Some(state) = w.collections.states.get_mut(&id)
-                && state.members.contains(&member)
-                && !state.visible.contains(&member)
-            {
-                state.visible.push(member);
-            }
-        });
     }
     with_world(lua, |w| {
         if let Some(state) = w.collections.states.get_mut(&id) {
@@ -605,6 +613,7 @@ pub(super) fn create_collection(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult
                 root: Some(root),
                 enabled: true,
                 destroyed: false,
+                root_destroyed: false,
                 members,
                 selector_members,
                 stale,
@@ -711,6 +720,15 @@ fn stop(lua: &Lua, id: u64) -> ApiResult<()> {
 fn collection_destroy(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let mut v = args.into_vec();
     let id = self_id(&mut v, "Destroy")?;
+    reconcile(lua)?;
+    if with_world(lua, |w| {
+        w.collections
+            .states
+            .get(&id)
+            .is_some_and(|state| state.root_destroyed && state.destroyed)
+    }) {
+        return Err(ScriptError("Collection does not exist".into()));
+    }
     stop(lua, id)?;
     with_world(lua, |w| {
         if let Some(state) = w.collections.states.get_mut(&id) {

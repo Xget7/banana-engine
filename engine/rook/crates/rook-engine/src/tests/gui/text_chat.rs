@@ -95,9 +95,10 @@ fn a_whisper_channel_delivers_only_to_its_sources() {
         channel.Name = "Whisper"
         channel.Parent = chat
         players.PlayerAdded:Connect(function(player)
-            if not channel.DirectChatRequester then
+            if player.Name == "Player1" then
                 channel:SetDirectChatRequester(player)
-            elseif player.Name ~= "Player3" then
+            end
+            if player.Name ~= "Player3" then
                 channel:AddUserAsync(player.UserId)
             end
         end)

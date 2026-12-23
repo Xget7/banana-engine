@@ -263,19 +263,16 @@ StyleRulesChanged timing with Studio 0.749+.
 Written on 2026-12-19 from creator-docs StyleBase and Rook's tests.
 Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `style_rules`).
 
-`StyleBase:GetStyleRules()` returns the live `StyleRule` direct children of a
-`StyleSheet` or `StyleRule` in child order, ignoring destroyed rules.
+`StyleBase:GetStyleRules()` returns the listed `StyleRule` children of a
+`StyleSheet` or `StyleRule`, ignoring destroyed rules.
 `StyleBase:InsertStyleRule(rule, priority)` validates a live `StyleRule` that
 is neither the base itself nor one of its ancestors, moves it to the end of
 the base's child order, and sets its `Priority` to the given integer, or to 0
 when it is left out, whatever the other rules have (measured).
-`StyleBase:SetStyleRules(rules)` replaces the base's direct `StyleRule`
-children atomically: existing rules are detached (left alive, unparented) and
-each new entry is attached in array order with its index as `Priority`.
-Given rules that the base already holds are detached too: setting two rules
-already inside leaves none (measured).
-That rules from elsewhere stay in such a call is Inference.
-To settle it, set one rule from inside and one from outside together, then list the rules at once and a frame later.
+`StyleBase:SetStyleRules(rules)` unparents the direct `StyleRule` children it
+does not name and attaches the new ones with their index as `Priority`.
+Given rules that the base already holds stay its children but are no longer
+listed and stop applying: setting two rules already inside lists none (measured, see `styles.md`).
 Non-`StyleRule` children such as `StyleDerive` stay.
 Both mutations invalidate styling, restyle linked trees immediately, and fire
 `StyleRulesChanged` once; failed validation leaves existing rules untouched.
@@ -577,8 +574,7 @@ and `GetInspectMenuEnabled` start true (creator-docs).
 The three setters
 take a required boolean; missing or nil is `Argument 1 missing or nil`,
 and another type is `Unable to cast <type> to bool`.
-The getters do
-nothing else, so a server keeps false, true and true.
+A server keeps the emotes menu and pause notice it is given (Studio) and fires no event for them.
 `GetInspectMenuEnabled` used to be hardcoded false in `core/flags.rs`,
 contradicting creator-docs; it now reads the client state.
 
@@ -600,9 +596,7 @@ is not drawn.
 requires a live `HumanoidDescription` and a string name, stores it and
 fires
 `InspectPlayerFromHumanoidDescriptionRequest(humanoidDescription, name)`.
-A wrong instance class or a destroyed description is rejected as
-`invalid argument #1 to 'InspectPlayerFromHumanoidDescription'
-(HumanoidDescription expected, got Instance)`.
+A wrong instance class or a destroyed description is rejected as `GuiService:InspectPlayerFromHumanoidDescription - Expected a HumanoidDescription object.` (Studio for the class).
 Disabling the default
 inspect menu does not block these explicit calls, as the Avatar Inspect
 Menu guide tells places to disable the profile menu and then call
@@ -612,6 +606,10 @@ The menu itself is
 not drawn yet.
 
 ### Notifications
+
+An offline Studio answers game scripts `GuiService:SendNotification is not yet enabled!` and `GuiService:DismissNotification is not yet enabled!` after the argument type checks, and so does Rook.
+CoreScripts, and every script when the fast flag `RookNotifications` is on, get the behavior below.
+The flag's name is Rook's.
 
 `SendNotification(notificationInfo)` copies the definition into a
 client's queue and returns a non-empty id (`notification-1`,

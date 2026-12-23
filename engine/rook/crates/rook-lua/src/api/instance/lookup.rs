@@ -321,6 +321,9 @@ pub(super) fn method_capability(owner: &str, name: &str) -> Option<&'static str>
 }
 
 fn property_capabilities(owner: &str, name: &str) -> [Option<&'static str>; 2] {
+    if let ("VoiceChatService", "EnableDefaultVoice" | "UseAudioApi") = (owner, name) {
+        return [Some(Capability::PluginOrOpenCloud.name()); 2];
+    }
     members()
         .classes
         .get(owner)
@@ -559,10 +562,20 @@ pub(crate) fn get_member(
                 "{class}.{key} is not implemented in Rook yet"
             )))
         }
-        Some(Member::Denied { verb, security }) => Err(ScriptError(format!(
-            "The current thread cannot {verb} '{key}' (lacking capability {})",
-            security.capability()
-        ))),
+        Some(Member::Denied { verb, security }) => {
+            let message = format!(
+                "The current thread cannot {verb} '{key}' (lacking capability {})",
+                security.capability()
+            );
+            if verb != "call" || security.capability() != "Plugin" {
+                return Err(ScriptError(message));
+            }
+            let refused =
+                lua.create_function(move |_, _: mlua::MultiValue| -> mlua::Result<()> {
+                    Err(crate::types::err(message.clone()))
+                })?;
+            Ok(LuaValue::Function(refused))
+        }
         Some(Member::Callback(_)) => {
             let class = with_world(lua, |w| w.dom.class_name(id).to_owned());
             Err(ScriptError(format!(
@@ -634,13 +647,24 @@ pub(crate) fn check_property_capability(
     )))
 }
 
-fn check_read(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
-    if !allowed(p.security[0], identity) {
-        return Err(ScriptError(format!(
-            "The current thread cannot read '{key}' (lacking capability {})",
-            p.security[0].capability()
-        )));
+pub(super) fn refused_capability(p: PropInfo, security: Security) -> &'static str {
+    p.required_capability
+        .filter(|&c| c == Capability::PluginOrOpenCloud.name())
+        .unwrap_or_else(|| security.capability())
+}
+
+pub(crate) fn check_read_security(key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
+    if allowed(p.security[0], identity) {
+        return Ok(());
     }
+    Err(ScriptError(format!(
+        "The current thread cannot read '{key}' (lacking capability {})",
+        refused_capability(p, p.security[0])
+    )))
+}
+
+fn check_read(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiResult<()> {
+    check_read_security(key, p, identity)?;
     check_property_capability(lua, key, p, false)?;
     if p.flags.write_only || p.scriptability == Scriptability::Write {
         return Err(ScriptError(format!("{key} is a write-only member")));

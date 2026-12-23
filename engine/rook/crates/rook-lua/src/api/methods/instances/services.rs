@@ -13,8 +13,15 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
     if name == "ControllerService" && with_world(lua, |w| this == w.dom.root() && !w.is_client) {
         return ret_instance(lua, None);
     }
-    if matches!(name.as_str(), "CustomLog" | "PlaceSettings")
-        && !crate::api::methods::script_context::may_use_capability(lua)
+    if matches!(
+        name.as_str(),
+        "CustomLog"
+            | "PlaceSettings"
+            | "PluginDebugService"
+            | "PluginService"
+            | "ScriptDebuggerService"
+            | "Studio"
+    ) && !crate::api::methods::script_context::may_use_capability(lua)
     {
         return ret_instance(lua, None);
     }

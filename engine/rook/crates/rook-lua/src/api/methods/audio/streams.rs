@@ -8,6 +8,20 @@ use crate::runtime::ctx::args::{Args, cast_error};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 const SAMPLE: usize = size_of::<f32>();
+const FLAG: &str = "RookAudioStreams";
+
+fn enabled(lua: &Lua, class: &str) -> ApiResult<()> {
+    let on = with_world(lua, |w| {
+        w.fast_flags
+            .get(FLAG)
+            .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+    });
+    if on {
+        Ok(())
+    } else {
+        Err(ScriptError(format!("{class} is not enabled")))
+    }
+}
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -45,7 +59,8 @@ fn take(lua: &Lua, this: InstanceId, a: &Args, consume: bool) -> ApiResult<Outco
     Outcome::ret(lua, heard.len())
 }
 
-fn space(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+fn space(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    enabled(lua, a.member().0)?;
     Outcome::ret(
         lua,
         with_world(lua, |w| w.audio.streams.space(&w.dom, this)),
@@ -71,6 +86,7 @@ fn arguments(
     this: InstanceId,
     a: &Args,
 ) -> ApiResult<(&'static [Channel], Vec<Buffer>)> {
+    enabled(lua, a.member().0)?;
     a.check_declared(lua)?;
     let mut buffers = Vec::new();
     if let LuaValue::Table(list) = a.get(0) {
@@ -81,7 +97,7 @@ fn arguments(
             }
         }
     }
-    let name = with_world(lua, |w| w.dom.enum_item_property(this, "Layout")).unwrap_or("Stereo");
+    let name = with_world(lua, |w| w.dom.enum_item_property(this, "Layout")).unwrap_or("Mono");
     let layout = channels(name);
     if buffers.len() != layout.len() {
         let (class, method) = a.member();

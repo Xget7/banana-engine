@@ -163,7 +163,7 @@ fn dragger_axis_rotate_turns_parts_and_refuses_overlap() {
         floor.Parent = workspace
         local d = Instance.new("Dragger")
         local part = Instance.new("Part")
-        part.Size = Vector3.new(4, 1, 1)
+        part.Size = Vector3.new(4, 1, 2)
         part.Anchored = true
         part.CFrame = CFrame.new(0, 10, 0)
         part.Parent = workspace
@@ -356,6 +356,72 @@ fn single_parts_turn_in_the_surface_frame_and_groups_about_their_center() {
             "second -8,1001,8 0,90,0",
             "group wall 20,1007,0 0,90,0",
             "second 20,1007,-4 0,90,0",
+        ],
+    );
+}
+
+#[test]
+fn dragger_rests_turns_and_snaps_in_the_frame_of_the_face_hit() {
+    let source = format!(
+        "{DRAG}{}",
+        r#"
+        local base = CFrame.new(600, 300, 600)
+        local function run(label, size, offset, turn, target, from)
+            local surface = block(size, V(0, 0, 0))
+            surface.CFrame = base * CFrame.new(offset) * turn
+            local part = block(V(2, 1, 4), V(0, 0, 0))
+            part.CFrame = base * CFrame.new(-15, 10, 20)
+            local function show()
+                local function round(v)
+                    local out = {}
+                    for i, n in { v.X, v.Y, v.Z } do
+                        out[i] = tostring(math.round(n * 1000) / 1000 + 0)
+                    end
+                    return table.concat(out, ",")
+                end
+                print(label, round(part.Position - base.Position),
+                    round(part.CFrame.RightVector), round(part.CFrame.UpVector))
+            end
+            local function aim(at)
+                return Ray.new(base.Position + from, at - from)
+            end
+            dragger:MouseDown(part, V(0.25, 0, 0.5), { part })
+            dragger:MouseMove(aim(target))
+            show()
+            for _, axis in { Enum.Axis.X, Enum.Axis.Y, Enum.Axis.Z } do
+                dragger:AxisRotate(axis)
+                show()
+            end
+            dragger:MouseMove(aim(target + V(0, 0.7, 0.7)))
+            show()
+            dragger:MouseUp()
+            part:Destroy()
+            surface:Destroy()
+        end
+        run("wall", V(1, 30, 30), V(10, 0, 0), CFrame.identity, V(9.5, 1.3, 2.2), V(-10, 5, 0))
+        run("ceiling", V(30, 1, 30), V(0, 10, 0), CFrame.identity, V(1.3, 9.5, 2.2), V(0, -5, 0))
+        run("slope", V(30, 1, 30), V(0, 0, 0), CFrame.Angles(0, 0, math.rad(30)), V(0, 0.6, 1.2), V(0, 12, 0))
+        "#
+    );
+    expect(
+        &source,
+        1,
+        &[
+            "wall 8.5,1.5,2 1,0,0 0,1,0",
+            "wall 8.5,1.5,2 0,1,0 -1,0,0",
+            "wall 8.5,1.5,2 0,1,0 0,0,1",
+            "wall 8.5,1.5,2 0,0,-1 0,1,0",
+            "wall 7.5,2.5,3 0,0,-1 0,1,0",
+            "ceiling -15,10,20 1,0,0 0,1,0",
+            "ceiling -15,10,20 1,0,0 0,1,0",
+            "ceiling -15,10,20 1,0,0 0,1,0",
+            "ceiling -15,10,20 1,0,0 0,1,0",
+            "ceiling -15,10,20 1,0,0 0,1,0",
+            "slope -0.5,0.866,1 0.866,0.5,0 -0.5,0.866,0",
+            "slope -0.5,0.866,1 0.866,0.5,0 0,0,-1",
+            "slope -0.5,0.866,1 -0.5,0.866,0 0,0,-1",
+            "slope -0.5,0.866,1 -0.5,0.866,0 -0.866,-0.5,0",
+            "slope 0.549,2.049,1 -0.5,0.866,0 -0.866,-0.5,0",
         ],
     );
 }

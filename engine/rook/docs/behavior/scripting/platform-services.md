@@ -40,7 +40,7 @@ A refused prompt fires none of its finished events.
 
 | Member | Rook's answer | Source |
 |---|---|---|
-| `AdService:CreateAdRewardFromDevProductId` | An `AdReward` that holds nothing a script can read | Creator Hub |
+| `AdService:CreateAdRewardFromDevProductId` | An `AdReward` that holds nothing a script can read, equal to another for the same product | Creator Hub, Studio |
 | `AdService:GetAdAvailabilityNowAsync` | On a client, `AdAvailabilityResult` is `NoFill` | Inference: the item for no ad to show |
 | `AdService:ShowRewardedVideoAdAsync` | On the server, `ShowAdResult.AdNotReady` | Inference from the item's description |
 | `AnalyticsService:GetPlayerSegmentsAsync` | On the server, `HasData` is false and every segment is `Unknown` | Creator Hub |
@@ -50,7 +50,7 @@ A refused prompt fires none of its finished events.
 | `CaptureService:StartVideoCaptureAsync` | On a client, `VideoCaptureStartedResult.NoDeviceSupport` | Inference |
 | `CaptureService:TakeScreenshotCaptureAsync` | On a client, the callback gets `ScreenshotCaptureResult.NoDeviceSupport` and nil | Inference |
 | `OpenCloudService:GetApiV1` | Raises `API is not enabled` | Creator Hub |
-| `SocialService:GetPlayersByPartyId` | The connected players whose `PartyId` is the given text | Creator Hub |
+| `SocialService:GetPlayersByPartyId` | On the server, the connected players whose `PartyId` is the given text, and nobody for an empty text | Creator Hub, Studio |
 
 `CaptureScreenshot`, `PromptCaptureGalleryPermissionAsync`, `PromptSaveCapturesToGallery` and `PromptShareCapture` raise `<Class>:<method> needs Roblox's screen capture, which Rook does not have` on a client.
 
@@ -85,7 +85,8 @@ Roblox's own scripts get nil from every member in the offline and dropped lists.
 `GenerationService` has seven methods behind the `Assistant` capability, and [member access](member-access.md) refuses them.
 `AdPortal.PortalInvalidReason` is `NotScriptable` in the dump, so it is not a valid member.
 `Capture`, `MLSession`, `OpenCloudApiV1`, `TextFilterTranslatedResult` and `WebStreamClient` cannot be created, and nothing in Rook returns one.
-`Capture.CaptureTime` and `IntegrityService` are newer than the dump and are missing.
+`Capture.CaptureTime` is newer than the dump and is missing.
+`IntegrityService` is newer than the dump too: `GetService` answers it under the name `Instance`, with no members (measured).
 
 ## Not measured
 

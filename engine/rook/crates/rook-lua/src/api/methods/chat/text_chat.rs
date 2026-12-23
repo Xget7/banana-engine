@@ -1,6 +1,5 @@
 use mlua::{Function, Lua, Table, Value as LuaValue};
 use rook_dom::InstanceId;
-use rook_types::Value;
 
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
@@ -33,13 +32,27 @@ fn require_server(lua: &Lua, member: &str) -> ApiResult<()> {
     Ok(())
 }
 
-fn require_client(lua: &Lua, member: &str) -> ApiResult<()> {
-    if !is_client(lua) {
-        return Err(ScriptError(format!(
-            "{member} can only be called on the client"
-        )));
-    }
-    Ok(())
+fn bubble_target(lua: &Lua, target: InstanceId) -> ApiResult<()> {
+    let refusal = with_world(lua, |w| {
+        let part = w.dom.is_a(target, "BasePart");
+        if !part && !w.dom.is_a(target, "Model") {
+            return Some("partOrCharacter must be a Part or a Character");
+        }
+        let legal = part
+            || w.dom
+                .children(target)
+                .iter()
+                .any(|&child| w.dom.is_a(child, "Humanoid"));
+        if !legal {
+            return Some("partOrCharacter is not a legal character");
+        }
+        let inside = w
+            .dom
+            .find_service("Workspace")
+            .is_some_and(|workspace| w.dom.is_ancestor_of(workspace, target));
+        (!inside).then_some("partOrCharacter must be in the Workspace")
+    });
+    refusal.map_or(Ok(()), |why| Err(ScriptError(why.into())))
 }
 
 fn user_id(a: &Args, i: usize) -> ApiResult<i64> {
@@ -81,15 +94,6 @@ fn player_with_id(lua: &Lua, user_id: i64) -> Option<InstanceId> {
     })
 }
 
-fn source_for(lua: &Lua, channel: InstanceId, user_id: i64) -> Option<InstanceId> {
-    with_world(lua, |w| {
-        w.dom.children(channel).iter().copied().find(|&id| {
-            w.dom.is_a(id, "TextSource")
-                && w.dom.number_property(id, "UserId").map(|n| n as i64) == Some(user_id)
-        })
-    })
-}
-
 fn set(lua: &Lua, id: InstanceId, name: &str, value: LuaValue) -> ApiResult<()> {
     let std: Table = lua.named_registry_value("rook.std")?;
     let setter: Function = std.get("set_internal")?;
@@ -106,28 +110,6 @@ fn message_id(lua: &Lua) -> mlua::Result<String> {
     let random: Function = math.get("random")?;
     let first: i64 = random.call((0, 0x7fff_ffff))?;
     Ok(format!("{first:08x}-{n:04x}"))
-}
-
-fn create_source(lua: &Lua, channel: InstanceId, player: InstanceId) -> ApiResult<InstanceId> {
-    let user_id = with_world(lua, |w| {
-        w.dom.number_property(player, "UserId").unwrap_or(0.0) as i64
-    });
-    let display = with_world(lua, |w| {
-        w.dom
-            .string_property(player, "DisplayName")
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| w.dom.name(player).to_owned())
-    });
-    let source = with_world(lua, |w| w.dom.create_by_name("TextSource"))?;
-    crate::api::methods::mutate(lua, |w| {
-        w.dom.set_name(source, display)?;
-        w.dom
-            .set_property_by_name(source, "UserId", Value::Int64(user_id))?;
-        w.dom
-            .set_property_by_name(source, "CanSend", Value::Bool(true))?;
-        w.dom.set_parent(source, Some(channel))
-    })?;
-    Ok(source)
 }
 
 fn can_users_direct_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -156,9 +138,12 @@ fn get_chat_groups(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn display_bubble(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let adornee = a.instance(0)?;
     let text = a.string(1)?;
-    require_client(lua, "TextChatService:DisplayBubble")?;
+    let adornee = a.instance(0)?;
+    bubble_target(lua, adornee)?;
+    if text.is_empty() {
+        return Err(ScriptError("message must be non-empty".into()));
+    }
     let message = with_world(lua, |w| w.dom.create_by_name("TextChatMessage"))?;
     set(
         lua,
@@ -211,38 +196,27 @@ fn display_bubble(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn set_direct_chat_requester(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let requester = a.object_of(lua, 0, "Player")?;
-    require_server(lua, "TextChannel:SetDirectChatRequester")?;
+    let (placed, requested) = with_world(lua, |w| {
+        let placed = w
+            .dom
+            .find_service("TextChatService")
+            .is_some_and(|chat| w.dom.is_ancestor_of(chat, this));
+        (placed, w.direct_chat_requests.contains_key(&this))
+    });
+    if requested {
+        return Err(ScriptError(
+            "TextChannel:SetDirectChatRequester: Cannot setDirectChatRequest when it is already present"
+                .into(),
+        ));
+    }
     let Some(requester) = requester else {
         return Err(ScriptError(
-            "Parameter 1 must be Player in SetDirectChatRequester.".into(),
+            "TextChannel:SetDirectChatRequester: Player object must not be nil".into(),
         ));
     };
-    let requester_id = with_world(lua, |w| {
-        w.dom.number_property(requester, "UserId").unwrap_or(0.0) as i64
-    });
-    let (parented, has_source) = with_world(lua, |w| {
-        (
-            w.dom
-                .parent(this)
-                .is_some_and(|p| w.dom.is_a(p, "TextChatService")),
-            w.dom
-                .children(this)
-                .iter()
-                .any(|&id| w.dom.is_a(id, "TextSource")),
-        )
-    });
-    if parented
-        && !has_source
-        && source_for(lua, this, requester_id).is_none()
-        && let Some(player) = player_with_id(lua, requester_id)
-    {
-        create_source(lua, this, player)?;
+    if placed {
+        require_server(lua, "TextChannel:SetDirectChatRequester")?;
     }
-    set(
-        lua,
-        this,
-        "DirectChatRequester",
-        LuaValue::UserData(push_instance(lua, requester)?),
-    )?;
+    with_world(lua, |w| w.direct_chat_requests.insert(this, requester));
     Outcome::ret(lua, ())
 }

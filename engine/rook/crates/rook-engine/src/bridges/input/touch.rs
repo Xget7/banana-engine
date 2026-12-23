@@ -8,11 +8,14 @@ use crate::DataModel;
 
 pub(super) type FingerId = (InstanceId, i64);
 
+const TAP_SLOP: f32 = 8.0;
+
 #[derive(Debug)]
 pub(super) struct Finger {
     id: FingerId,
     object: Option<InstanceId>,
     at: (f32, f32),
+    start: Option<(f32, f32)>,
     began: Vec<InstanceId>,
     button: Option<InstanceId>,
     detector: Option<InstanceId>,
@@ -81,6 +84,18 @@ impl DataModel {
         processed
     }
 
+    fn tap(&self, began: &[InstanceId], hits: &[InstanceId], at: (f32, f32), gui_took: bool) {
+        let at = gui_point(at);
+        for &hit in began {
+            if hits.contains(&hit) && !self.runtime.world().dom.is_destroyed(hit) {
+                self.runtime.touch_tap(hit, at, None);
+            }
+        }
+        if let Some(uis) = self.uis() {
+            self.runtime.touch_tap(uis, at, Some(gui_took));
+        }
+    }
+
     fn touch_began(&mut self, id: FingerId, at: (f32, f32)) -> bool {
         let object = self.touch_object(None, UserInputState::Begin, at, (0.0, 0.0));
         let hits = self.gui_hits_at(at);
@@ -100,6 +115,7 @@ impl DataModel {
             id,
             object,
             at,
+            start: Some(at),
             began: hits,
             button: target.filter(|_| !is_box),
             detector,
@@ -113,6 +129,9 @@ impl DataModel {
         };
         let delta = (at.0 - finger.at.0, at.1 - finger.at.1);
         finger.at = at;
+        finger
+            .start
+            .take_if(|s| Vec2::from(*s).distance(Vec2::from(at)) > TAP_SLOP);
         let (began, existing) = (finger.began.clone(), finger.object);
         let object = self.touch_object(existing, UserInputState::Change, at, delta);
         if let Some(finger) = self.input.fingers.iter_mut().find(|f| f.id == id) {
@@ -144,6 +163,12 @@ impl DataModel {
             if !self.runtime.world().dom.is_destroyed(hit) {
                 self.fire_object_input(hit, "InputEnded", object);
             }
+        }
+        if finger
+            .start
+            .is_some_and(|s| Vec2::from(s).distance(Vec2::from(at)) <= TAP_SLOP)
+        {
+            self.tap(&finger.began, &hits, at, gui_took);
         }
         if let Some(detector) = finger.detector
             && !self.any_active(&hits)

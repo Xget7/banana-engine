@@ -6,6 +6,7 @@
 use mlua::{Lua, MultiValue, Table, Value as LuaValue};
 
 use super::RawMethod;
+use crate::api::methods::ret_instance;
 use crate::net::{RemoteKind, RemoteMessage, pack};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, api_fn, with_world};
@@ -36,6 +37,12 @@ pub(crate) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     })
 }
 
+fn chat_requester(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
+    let channel = Args::new(args, "chat_requester").instance(0)?;
+    let requester = with_world(lua, |w| w.direct_chat_requests.get(&channel).copied());
+    ret_instance(lua, requester)
+}
+
 /// `std.chat_send(to, ...)`: "server" from a client, "all" or a Player
 /// from the server.
 fn chat_send(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
@@ -56,6 +63,7 @@ fn chat_send(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
 pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     let std: Table = lua.named_registry_value("rook.std")?;
     std.set("chat_send", api_fn(lua, chat_send)?)?;
+    std.set("chat_requester", api_fn(lua, chat_requester)?)?;
     let g = lua.globals();
     for name in ["game", "Enum", "DateTime"] {
         std.set(name, g.get::<LuaValue>(name)?)?;

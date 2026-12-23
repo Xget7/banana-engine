@@ -265,6 +265,10 @@ impl DataModel {
                         self.input.processed = self.typed_key(&code, down);
                         Vec::new()
                     }
+                    rook_lua::VirtualInputEvent::KeyRepeat { code } => {
+                        self.repeated_key(&code);
+                        Vec::new()
+                    }
                     rook_lua::VirtualInputEvent::Text { text } => {
                         self.input(InputEvent::Text { text })
                     }

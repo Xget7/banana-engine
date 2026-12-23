@@ -861,3 +861,82 @@ fn clear_releases_every_element_kind_and_keeps_fixed_size() {
     assert!(fixed.clear().is_err());
     assert!(fixed.add_vertex(glam::Vec3::ZERO).is_err());
 }
+
+#[test]
+fn bones_list_in_creation_order_and_a_destroyed_mesh_is_empty_and_fixed() {
+    expect_core(
+        r###"
+        local assets = game:GetService("AssetService")
+        local mesh = assets:CreateEditableMesh()
+        for i = 1, 3 do
+            mesh:AddBone({ Name = "B" .. i, ParentId = 0, CFrame = CFrame.identity, Virtual = false })
+        end
+        local names = {}
+        for _, id in mesh:GetBones() do
+            table.insert(names, mesh:GetBoneName(id))
+        end
+        print(table.concat(names, ","))
+        mesh:Destroy()
+        print(#mesh:GetVertices(), mesh:GetSize())
+        print(pcall(mesh.AddVertex, mesh, Vector3.zero))
+        print(pcall(mesh.Clear, mesh))
+        print(select("#", mesh:RaycastLocal(Vector3.zAxis, -Vector3.zAxis)))
+        "###,
+        0,
+        &[
+            "B1,B2,B3",
+            "0 -inf, -inf, -inf",
+            "false EditableMesh is fixed-size, adding or removing elements is not allowed in-experience",
+            "false EditableMesh is fixed-size, adding or removing elements is not allowed in-experience",
+            "0",
+        ],
+    );
+}
+
+#[test]
+fn virtual_bones_list_first_and_moves_swap_places() {
+    expect_core(
+        r###"
+        local assets = game:GetService("AssetService")
+        local function build(specs)
+            local mesh, ids = assets:CreateEditableMesh(), {}
+            for _, spec in specs do
+                ids[spec[1]] = mesh:AddBone({ Name = spec[1], ParentId = 0, CFrame = CFrame.identity, Virtual = spec[2] })
+            end
+            return mesh, ids
+        end
+        local function list(mesh)
+            local names = {}
+            for _, id in mesh:GetBones() do
+                table.insert(names, mesh:GetBoneName(id))
+            end
+            print(table.concat(names, ","))
+        end
+        local mesh, ids = build({ { "d", true }, { "c", false }, { "b", true }, { "a", false }, { "e", true } })
+        list(mesh)
+        mesh:SetBoneIsVirtual(ids.c, true)
+        list(mesh)
+        mesh:SetBoneIsVirtual(ids.d, false)
+        list(mesh)
+        mesh, ids = build({ { "a", false }, { "b", false }, { "c", false }, { "d", false }, { "e", false } })
+        mesh:RemoveBone(ids.b)
+        list(mesh)
+        mesh:RemoveBone(ids.a)
+        list(mesh)
+        mesh:AddBone({ Name = "f", ParentId = 0, CFrame = CFrame.identity, Virtual = false })
+        list(mesh)
+        mesh:RemoveBone(ids.d)
+        list(mesh)
+        "###,
+        0,
+        &[
+            "d,b,e,a,c",
+            "d,b,e,c,a",
+            "c,b,e,d,a",
+            "a,e,c,d",
+            "d,e,c",
+            "d,e,c,f",
+            "f,e,c",
+        ],
+    );
+}

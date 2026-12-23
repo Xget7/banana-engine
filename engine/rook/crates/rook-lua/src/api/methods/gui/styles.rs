@@ -8,6 +8,8 @@ use rustc_hash::FxHashMap;
 use super::RawMethod;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::signal::SignalKey;
+use crate::runtime::threads::fire;
 use crate::styles::Styles;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -57,6 +59,17 @@ fn insert_style_rule(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
         LuaValue::Nil => 0,
         _ => rook_types::int32(a.number(1)?),
     };
+    let kept_unlisted = with_world(lua, |w| {
+        w.styles.is_unlisted(rule) && w.dom.parent(rule) == Some(this)
+    });
+    if kept_unlisted {
+        super::mutate(lua, |w| {
+            w.dom
+                .set_property_by_name(rule, "Priority", Value::Int32(priority))
+        })?;
+        fire(lua, &SignalKey::event(this, "StyleRulesChanged"), &[]);
+        return Outcome::ret(lua, ());
+    }
     super::mutate(lua, |w| {
         // Reparent even when it already belongs here so insertion moves it
         // to the end of the child order.
@@ -92,16 +105,15 @@ fn set_style_rules(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
         for &child in &old {
             if rules.contains(&child) {
                 w.styles.unlist(child);
-            } else {
+            } else if !w.styles.is_unlisted(child) {
                 w.dom.set_parent(child, None)?;
             }
         }
         for (index, &rule) in rules.iter().enumerate() {
-            if old.contains(&rule) {
-                continue;
+            if !old.contains(&rule) && w.dom.parent(rule) != Some(this) {
+                w.dom.set_parent(rule, None)?;
+                w.dom.set_parent(rule, Some(this))?;
             }
-            w.dom.set_parent(rule, None)?;
-            w.dom.set_parent(rule, Some(this))?;
             w.dom.set_property_by_name(
                 rule,
                 "Priority",

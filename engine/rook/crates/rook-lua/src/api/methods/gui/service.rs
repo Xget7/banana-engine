@@ -10,6 +10,7 @@ use rustc_hash::FxHashMap;
 
 use super::RawMethod;
 use crate::api::instance::{LuaInstance, push_instance};
+use crate::api::scripts::caller_is_core;
 use crate::runtime::ctx::args::{Args, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::scheduler::Queue;
@@ -244,11 +245,11 @@ fn fire_changed(lua: &Lua, this: InstanceId, event: &'static str, value: bool) {
 fn set_emotes_menu_open(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let open = a.required_bool(0)?;
     let changed = with_world(lua, |w| {
-        if !w.is_client || w.gui_service.emotes_menu_open == open {
+        if w.gui_service.emotes_menu_open == open {
             return false;
         }
         w.gui_service.emotes_menu_open = open;
-        true
+        w.is_client
     });
     if changed {
         fire_changed(lua, this, "EmotesMenuOpenChanged", open);
@@ -257,7 +258,7 @@ fn set_emotes_menu_open(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
 }
 
 fn get_emotes_menu_open(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let open = with_world(lua, |w| w.is_client && w.gui_service.emotes_menu_open);
+    let open = with_world(lua, |w| w.gui_service.emotes_menu_open);
     Outcome::ret(lua, open)
 }
 
@@ -268,11 +269,11 @@ fn set_gameplay_paused_notification_enabled(
 ) -> ApiResult<Outcome> {
     let enabled = a.required_bool(0)?;
     let changed = with_world(lua, |w| {
-        if !w.is_client || w.gui_service.gameplay_paused_notification_enabled == enabled {
+        if w.gui_service.gameplay_paused_notification_enabled == enabled {
             return false;
         }
         w.gui_service.gameplay_paused_notification_enabled = enabled;
-        true
+        w.is_client
     });
     if changed {
         fire_changed(lua, this, "NetworkPausedEnabledChanged", enabled);
@@ -285,9 +286,7 @@ fn get_gameplay_paused_notification_enabled(
     _: InstanceId,
     _: &Args,
 ) -> ApiResult<Outcome> {
-    let enabled = with_world(lua, |w| {
-        !w.is_client || w.gui_service.gameplay_paused_notification_enabled
-    });
+    let enabled = with_world(lua, |w| w.gui_service.gameplay_paused_notification_enabled);
     Outcome::ret(lua, enabled)
 }
 
@@ -339,7 +338,10 @@ fn inspect_from_description(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
             && w.dom.is_a(description, "HumanoidDescription")
     });
     if !valid {
-        return Err(a.wrong(0, "HumanoidDescription"));
+        return Err(ScriptError(
+            "GuiService:InspectPlayerFromHumanoidDescription - Expected a HumanoidDescription object."
+                .into(),
+        ));
     }
     let name = a.string(1)?;
     let opened = with_world(lua, |w| {
@@ -413,7 +415,24 @@ fn schedule_display(lua: &Lua, id: &str) -> ApiResult<()> {
     Ok(())
 }
 
+const NOTIFICATIONS_FLAG: &str = "RookNotifications";
+
+fn require_notifications(lua: &Lua, a: &Args) -> ApiResult<()> {
+    a.check_declared(lua)?;
+    let on = with_world(lua, |w| {
+        w.fast_flags
+            .get(NOTIFICATIONS_FLAG)
+            .is_some_and(|value| value.eq_ignore_ascii_case("true"))
+    });
+    if on || caller_is_core(lua) {
+        return Ok(());
+    }
+    let (owner, name) = a.member();
+    Err(ScriptError(format!("{owner}:{name} is not yet enabled!")))
+}
+
 fn send_notification(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    require_notifications(lua, a)?;
     let LuaValue::Table(info) = a.get(0) else {
         return Err(a.wrong(0, "table"));
     };
@@ -432,6 +451,7 @@ fn send_notification(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn dismiss_notification(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    require_notifications(lua, a)?;
     let id = a.string(0)?;
     let dismissed = with_world(lua, |w| {
         if w.is_client {

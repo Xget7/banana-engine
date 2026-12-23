@@ -28,9 +28,10 @@ pub(crate) const ENUMS: [(&str, &[(&str, u32)]); 4] = [
 
 pub(crate) const ENUM_ITEMS: [(&str, &str, u32); 1] = [("AnimationNodeType", "CompositeNode", 15)];
 
-pub(crate) const CLASSES: [(&str, ClassFlags); 4] = [
+pub(crate) const CLASSES: [(&str, ClassFlags); 5] = [
     ("AudioStreamReader", STREAM),
     ("AudioStreamWriter", STREAM),
+    ("IntegrityService", SERVICE),
     ("PlaceSettings", SERVICE),
     ("PluginService", SERVICE),
 ];
@@ -208,6 +209,7 @@ pub(crate) const MEMBERS: &str = r#"{
             "tags": ["Yields"]
         }]
     },
+    "IntegrityService": {},
     "PlaceSettings": {
         "functions": [
             {"name": "GetActiveRollouts", "returns": ["g:Array"], "capability": "PluginOrOpenCloud"},
@@ -389,7 +391,7 @@ pub(crate) static PROPERTIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             class: "AudioStreamReader",
             name: "Layout",
             shape: Shape::Enum("AudioChannelLayout"),
-            default: Some(Variant::Enum(Enum::from_u32(1))),
+            default: Some(Variant::Enum(Enum::from_u32(0))),
         },
         Entry {
             class: "AudioStreamReader",
@@ -413,7 +415,7 @@ pub(crate) static PROPERTIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             class: "AudioStreamWriter",
             name: "Layout",
             shape: Shape::Enum("AudioChannelLayout"),
-            default: Some(Variant::Enum(Enum::from_u32(1))),
+            default: Some(Variant::Enum(Enum::from_u32(0))),
         },
         Entry {
             class: "AudioStreamWriter",
@@ -607,10 +609,8 @@ mod tests {
             assert_eq!(class.flags, flags, "{name}");
             assert!(db.class_is_a(name, "Instance"), "{name}");
             assert_eq!(archivable(name), archivable("Folder"), "{name}");
-            assert!(
-                !members().classes[name].functions.is_empty(),
-                "{name} has no functions"
-            );
+            let functions = &members().classes[name].functions;
+            assert_eq!(functions.is_empty(), name == "IntegrityService", "{name}");
         }
     }
 

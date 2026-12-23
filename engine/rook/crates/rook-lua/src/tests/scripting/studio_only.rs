@@ -1,11 +1,45 @@
 use crate::tests::*;
 
+#[track_caller]
+fn expect_in_a_place_holding(services: &[&str], source: &str, lines: &[&str]) {
+    let mut dom = Dom::new();
+    for service in services {
+        dom.get_service(service).unwrap();
+    }
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    assert_eq!(finish(&rt, 0), lines);
+}
+
 #[test]
-fn plugin_services_name_the_assistant_capability() {
+fn a_game_script_is_given_no_plugin_services_or_settings() {
     expect(
         r#"
-        local debug = game:GetService("PluginDebugService")
-        local plugins = game:GetService("PluginService")
+        for _, name in { "PluginDebugService", "PluginService", "ScriptDebuggerService", "Studio" } do
+            print(name, game:GetService(name), game:FindService(name))
+        end
+        print(pcall(function() return settings().Studio end))
+        print(UserSettings().ClassName)
+        "#,
+        0,
+        &[
+            "PluginDebugService nil nil",
+            "PluginService nil nil",
+            "ScriptDebuggerService nil nil",
+            "Studio nil nil",
+            "false The current thread cannot call 'settings' (lacking capability Plugin)",
+            "UserSettings",
+        ],
+    );
+}
+
+#[test]
+fn plugin_services_name_the_assistant_capability() {
+    expect_in_a_place_holding(
+        &["PluginDebugService", "PluginService"],
+        r#"
+        local debug = game:FindFirstChildOfClass("PluginDebugService")
+        local plugins = game:FindFirstChildOfClass("PluginService")
         print(plugins.ClassName, plugins.Parent == game)
         for _, name in { "DebugPluginAsync", "DiscardPluginAsync", "ReloadPluginAsync", "SavePluginAsync" } do
             print(select(2, pcall(function() debug[name](debug) end)))
@@ -18,7 +52,6 @@ fn plugin_services_name_the_assistant_capability() {
         end
         print(pcall(function() Instance.new("PluginService") end))
         "#,
-        0,
         &[
             "PluginService true",
             "The current thread cannot call 'DebugPluginAsync' (lacking capability Assistant)",
@@ -116,15 +149,15 @@ fn config_testing_values_take_anything_on_either_side() {
 
 #[test]
 fn a_callback_a_script_may_not_set_is_refused_by_capability() {
-    expect(
+    expect_in_a_place_holding(
+        &["ScriptDebuggerService"],
         r#"
-        local debugger = game:GetService("ScriptDebuggerService")
+        local debugger = game:FindFirstChildOfClass("ScriptDebuggerService")
         print(pcall(function() debugger.OnStopped = function() end end))
         print(pcall(function() debugger.OnStopped = nil end))
         print(pcall(function() return debugger.OnStopped end))
         print(pcall(function() debugger:Pause() end))
         "#,
-        0,
         &[
             "false The current thread cannot write 'OnStopped' (lacking capability Plugin)",
             "false The current thread cannot write 'OnStopped' (lacking capability Plugin)",
@@ -136,9 +169,10 @@ fn a_callback_a_script_may_not_set_is_refused_by_capability() {
 
 #[test]
 fn studio_settings_name_their_capability() {
-    expect(
+    expect_in_a_place_holding(
+        &["Studio"],
         r#"
-        local studio = game:GetService("Studio")
+        local studio = game:FindFirstChildOfClass("Studio")
         local function show(name, value)
             local _, read = pcall(function() return studio[name] end)
             local _, write = pcall(function() studio[name] = value end)
@@ -156,7 +190,6 @@ fn studio_settings_name_their_capability() {
         print(pcall(function() studio.LocalAssetsFolder = 1 end))
         print(pcall(function() return studio.LocalAssetsFolder end))
         "#,
-        0,
         &[
             "AutoResumeSyncOnPlaceOpen RobloxEngine RobloxEngine",
             "CommandBarFont RobloxScript RobloxScript",
@@ -260,7 +293,10 @@ fn a_plugin_gui_takes_and_drops_its_close_function() {
 fn no_studio_test_session_is_running() {
     let source = r#"
         local service = game:GetService("StudioTestService")
-        print(service:CanLeaveTest(), service:GetTestArgs())
+        print(service:GetTestArgs())
+        print(pcall(function() return service:CanLeaveTest() end))
+        print(type(service.ExecutePlayModeAsync))
+        print(pcall(function() service:EndTest() end))
         print(pcall(function() service:AddPlayers(2) end))
         print(pcall(function() service:AddPlayers("two") end))
         print(pcall(function() service:EndTest("done") end))
@@ -278,18 +314,24 @@ fn no_studio_test_session_is_running() {
     assert_eq!(
         run(false),
         [
-            "false nil",
+            "nil",
+            "false CanLeaveTest/LeaveTest: can only be called from the client DataModel of a running Studio test session",
+            "function",
+            "false Argument 1 missing or nil",
             "false StudioTestService:AddPlayers needs an active multiplayer test, and Rook runs none",
             "false Unable to cast string to int",
             "false StudioTestService:EndTest needs a running Studio test session, and Rook runs none",
-            "false StudioTestService:LeaveTest can only be called on the client",
+            "false CanLeaveTest/LeaveTest: can only be called from the client DataModel of a running Studio test session",
             shared,
         ]
     );
     assert_eq!(
         run(true),
         [
-            "false nil",
+            "nil",
+            "true false",
+            "function",
+            "false Argument 1 missing or nil",
             "false StudioTestService:AddPlayers can only be called on the server",
             "false Unable to cast string to int",
             "false StudioTestService:EndTest can only be called on the server",

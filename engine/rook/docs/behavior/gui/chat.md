@@ -32,6 +32,9 @@ TextChatService and TextChannel members that read the world in
   `RBXSystem`, and each joining player gets a TextSource in both, named
   after them, with their `UserId` and `CanSend`.
   A player who leaves takes their TextSources with them (Inference).
+- `SendAsync` and `DisplaySystemMessage` on a channel outside TextChatService raise `SendAsync error: TextChannel not a descendant of TextChatService` and its `DisplaySystemMessage` form, on either side (Studio, probe `chat_send`, harness `out/relay-coverage/studio-queue-3`, set `newer-members`).
+- On a LegacyChatService place `DisplaySystemMessage` raises `TextChatService is not enabled. Check TextChatService.ChatVersion and make sure it is not set as ChatVersion.LegacyChatService.` (same set, probe `chat_timestamp`).
+  Studio's legacy place also had no `TextChannels` folder, where Rook still makes one.
 - Translating needs Roblox's servers, so each client's
   `ChatTranslationEnabled` is off and the chat window's translation tip
   counts as seen.
@@ -155,7 +158,8 @@ In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the def
   with every other: there is no age-check or parental-control data, so
   Rook refuses no one it knows (Inference: Roblox's own answer comes from
   its servers).
-- `DisplayBubble(partOrCharacter, message)` is a client method.
+- `DisplayBubble(partOrCharacter, message)` works on servers and clients (Studio).
+  It takes a part, or a Model with a Humanoid, inside Workspace, and refuses other targets and an empty message (Studio; that a character needs a Humanoid is Inference).
   It makes a
   TextChatMessage with `Text`, Status Success, a `MessageId`, empty
   `PrefixText` and `Metadata`, no `TextSource` or `TextChannel`, and the
@@ -182,14 +186,10 @@ In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the def
   `TextSource.Destroy` removes it, and the next call makes a new one.
 - `AddPlayersOnJoin` (false unless set) makes a channel take every player
   who joins afterwards; a server sets it on a channel it made.
-- `SetDirectChatRequester(player)` is a server method.
-  It sets the
-  channel's read-only `DirectChatRequester`, and when the channel is a
-  child of TextChatService with no TextSource yet, it first adds the
-  requester as one.
-  A channel with a requester delivers only to users that
-  can direct chat with it; locally that is everyone in the server
-  (Inference: from the property's description).
+- `SetDirectChatRequester(player)` takes one request per channel; a second call is refused (Studio).
+  Only a server may call it on a channel under TextChatService.
+  `DirectChatRequester` still reads nil and no TextSource is added, as in an offline Studio.
+  Rook keeps the request hidden, and such a channel delivers only to its TextSources that can direct chat with the requester (Inference).
 - `SendAsync` and `DisplaySystemMessage` are client methods, and
   `MessageReceived` fires only on clients. `SendAsync` sends nothing when
   its metadata is longer than 200 characters and returns a message with

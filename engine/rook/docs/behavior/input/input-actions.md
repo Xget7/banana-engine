@@ -166,10 +166,11 @@ Valid sends and target restrictions below have only offline coverage.
   parented.
   Arguments are validated: vectors finite and within ±1,000,000
   pixels for positions, `UserInputType` restricted to MouseButton1-3 for
-  buttons, and `isRepeatedKey` only allowed for an unfolded press of
+  buttons, and `isRepeatedKey` only allowed for
   Backspace/Delete/Left/Right/Up/Down.
+  A repeated send begins and ends no input: a repeated press of a held key only edits the focused TextBox (measured, `studio-queue-5/input/virtual_keys`; the TextBox edit is Inference).
   Any other key raises `VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.` (measured).
-- Main-viewport keys bound to core actions are refused: Escape, F9, F11, F12 and PrintScreen from the creator-docs reserved-input table (Inference), and `ButtonB` (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/controller-dialog`, probe `button_input`).
+- Main-viewport keys bound to core actions are refused: Escape, F9, F11, F12 and PrintScreen from the creator-docs reserved-input table (Inference), and `ButtonB`, `ButtonStart`, `DPadUp`, `Tab` and `F7` (measured, `studio-queue-5/input/virtual_keys`), `ButtonB` also (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/controller-dialog`, probe `button_input`).
 - `SendKey` doesn't hold a `Controller`'s buttons, while UserInputService still hears the key (measured, same probe).
 - On the server a send raises `VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.` (measured, same set).
 - `SendKey` queues a key press or release; `SendTextInput` queues text for
@@ -194,8 +195,10 @@ Valid sends and target restrictions below have only offline coverage.
   The elements under it when it goes down get `InputBegan`, `InputChanged` and `InputEnded`, then UserInputService fires its own event followed by `TouchStarted`, `TouchMoved` or `TouchEnded`.
   Lifting it over the button it went down on activates the button, a TextBox takes focus, and a ClickDetector is clicked when the finger lifts over it.
   The last input type and the preferred input become Touch.
-  Inference: the error texts, the event order, `Delta` and the processed flags; the queued harness probe `interface-chat/send_touch` covers them.
-  Not simulated: the touch gestures (`TouchTap`, `TouchLongPress`, `TouchPan`, `TouchPinch`, `TouchRotate`, `TouchSwipe`, `TouchTapInWorld`), scrolling and dragging by touch, and `TouchEnabled`, which does not change.
+  The error texts for a bad id, state, position or finger are Studio's, and a server gives them too.
+  A finger that lifts within 8 pixels of where it went down raises `TouchTap` on the elements under it and on UserInputService (Studio for a still tap; the distance is Inference).
+  Inference: the event order, `Delta` and the processed flags; the harness probe `interface-chat/send_touch` covers them.
+  Not simulated: the touch gestures (`TouchLongPress`, `TouchPan`, `TouchPinch`, `TouchRotate`, `TouchSwipe`, `TouchTapInWorld`), scrolling and dragging by touch, and `TouchEnabled`, which does not change.
 - `SendTextInput` only reaches the focused TextBox because Rook has no
   experience text-input handler yet.
 

@@ -189,6 +189,10 @@ impl Styles {
         self.unlisted.insert(rule);
     }
 
+    pub(crate) fn is_unlisted(&self, rule: InstanceId) -> bool {
+        self.unlisted.contains(&rule)
+    }
+
     pub(crate) fn edited_rule_lists(&mut self, dom: &Dom, from: u64, to: u64) -> Vec<InstanceId> {
         let rule = style_classes()[0];
         let mut bases: Vec<InstanceId> = Vec::new();
@@ -200,8 +204,8 @@ impl Styles {
                     new_parent,
                     ..
                 } if dom.is_a_class(*id, rule) => {
-                    let listed = !self.unlisted.remove(id);
-                    [old_parent.filter(|_| listed), *new_parent]
+                    self.unlisted.remove(id);
+                    [*old_parent, *new_parent]
                 }
                 Change::Property { id, property }
                     if dom.is_a_class(*id, rule)

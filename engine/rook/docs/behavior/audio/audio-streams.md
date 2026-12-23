@@ -1,7 +1,10 @@
 # Audio streams
 
-Not yet checked against Studio: written on 2026-12-22 from the Creator Hub pages of `AudioStreamReader` and `AudioStreamWriter` (updated 2026-12-18), with everything else marked Inference or Approximation.
-The harness probes `studio-queue-3/audio-video/stream_reader` and `stream_writer` ask Studio the open questions.
+Studio refuses both classes in an offline session: `Read`, `Peek` and `Write` raise `AudioStreamReader is not enabled` or `AudioStreamWriter is not enabled`, before their arguments are checked, and `Layout` is `Mono` by default.
+Rook does the same, and refuses `Space` too, which no probe could tell apart (Inference).
+The fast flag `RookAudioStreams` turns on Rook's own implementation below, which was written from the Creator Hub pages of `AudioStreamReader` and `AudioStreamWriter` (updated 2026-12-18) and has not been checked against Studio.
+The flag's name is Rook's.
+The probes are `studio-queue-3/audio-video/stream_reader` and `stream_writer`.
 
 `AudioStreamReader` copies the samples wired into it into Luau buffers, and `AudioStreamWriter` puts samples from Luau buffers into the audio graph.
 Both are newer than the pinned 0.744 dump, so `rook_reflection::supplement` declares them.
@@ -39,5 +42,4 @@ A writer's channels are heard on the side they are on, Center and Sub on both.
 ## Limits
 
 Creator Hub says both classes work only in Roblox Studio and outside Team Create.
-Rook has no such modes and lets every script use them.
-Whether a published game refuses them, and how, is not documented.
+Rook has no such modes: every script is refused unless the flag is on, and then every script may use them.

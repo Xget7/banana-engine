@@ -37,7 +37,7 @@ fn procedural_model_generates_contents_and_defaults() {
         print("attributes", model:GetAttribute("Count"), model:GetAttribute("Label"), model:GetAttribute("Flag"))
         print("reuse", model:WaitForGenerationAsync(), #folder:GetChildren())
         "###,
-        0,
+        20,
         &[
             "before 0 ",
             "wait true ",
@@ -159,7 +159,7 @@ fn procedural_model_force_generation_errors_and_requeue() {
         local preserved = model:FindFirstChildOfClass("GeneratedFolder")
         print("cleared generator", preserved:FindFirstChild("Produced") ~= nil, model:ForceGeneration())
         "###,
-        0,
+        20,
         &[
             "force ok true 0",
             "content true 1",
@@ -201,9 +201,9 @@ fn procedural_model_force_generation_inside_on_generate_throws() {
         model.Generator = generator
         print("wait", model:WaitForGenerationAsync())
         local part = model:FindFirstChildOfClass("GeneratedFolder"):FindFirstChild("Checked")
-        print("inside", part:GetAttribute("ForceOk"), string.find(tostring(part:GetAttribute("ForceErr")), "inside OnGenerate", 1, true) ~= nil)
+        print("inside", part:GetAttribute("ForceOk"), string.find(tostring(part:GetAttribute("ForceErr")), "inside a generator", 1, true) ~= nil)
         "###,
-        0,
+        20,
         &["wait true", "inside false true"],
     );
 }
@@ -234,7 +234,7 @@ fn procedural_model_generator_failures_and_invalid_generators() {
         model.Generator = syntax
         print("syntax", model:WaitForGenerationAsync(), #model.GenerationError > 0)
         "###,
-        0,
+        20,
         &[
             "not module nil false Expected ModuleScript got Part for ProceduralModel.Generator.",
             "no callback false true",
@@ -262,7 +262,7 @@ fn generated_folder_set_primary_part_only_refuses_a_missing_argument() {
         local count = select("#", folder:SetPrimaryPart(part))
         print("valid", count)
         "###,
-        0,
+        20,
         &[
             "missing false Argument 1 missing or nil",
             "nil true nil",
@@ -313,7 +313,7 @@ fn generated_folder_set_primary_part_follows_regeneration() {
         local folder = model:FindFirstChildOfClass("GeneratedFolder")
         print("folder", #folder:GetChildren(), folder:FindFirstChild("Only") ~= nil)
         "###,
-        0,
+        20,
         &[
             "first true B",
             "second true A",
@@ -341,7 +341,7 @@ fn generated_folder_set_primary_part_accepts_parts_it_does_not_hold() {
         local destroyed, reason = pcall(function() folder:SetPrimaryPart(part) end)
         print("destroyed", destroyed, reason)
         "###,
-        0,
+        20,
         &["sibling true nil", "nested 0", "destroyed true nil"],
     );
 }
@@ -376,7 +376,7 @@ fn generated_folder_primary_part_clears_on_generation_failure() {
         model:SetAttribute("Fail", false)
         print("recovered", model:WaitForGenerationAsync(), model.PrimaryPart.Name)
         "###,
-        0,
+        20,
         &[
             "ok true Made",
             "fail false nil true",
@@ -411,7 +411,67 @@ fn generated_folder_primary_part_keeps_the_last_part_inside_the_target() {
         model.Generator = generator
         print(model:WaitForGenerationAsync(), model.PrimaryPart.Name)
         "###,
-        0,
+        20,
         &["true Inside"],
+    );
+}
+
+#[test]
+fn a_failed_load_or_a_cleared_generator_is_settled_on_a_later_frame() {
+    expect_core(
+        r###"
+        local model = Instance.new("ProceduralModel")
+        model.Parent = workspace
+        local blank = Instance.new("ModuleScript")
+        blank.Parent = workspace
+        model.Generator = blank
+        local steps = 0
+        local beat = game:GetService("RunService").Heartbeat:Connect(function() steps += 1 end)
+        print("load", model:WaitForGenerationAsync(), steps > 0, (string.gsub(model.GenerationError, "\n.*", "")))
+        steps = 0
+        model.Generator = nil
+        print("cleared", model:WaitForGenerationAsync(), steps > 0, model.GenerationError == "")
+        beat:Disconnect()
+        "###,
+        20,
+        &[
+            "load false true Error loading Generator module",
+            "cleared true true true",
+        ],
+    );
+}
+
+#[test]
+fn a_generator_keeps_its_module_state_and_refuses_a_nested_force() {
+    expect_core(
+        r###"
+        local model = Instance.new("ProceduralModel")
+        model.Name = "Kept"
+        local generator = Instance.new("ModuleScript")
+        generator.Source = [[
+            local runs = 0
+            return {
+                Attributes = { Step = 0 },
+                OnGenerate = function(parameters, target)
+                    runs += 1
+                    local ok, message = pcall(function()
+                        return workspace.Kept:ForceGeneration()
+                    end)
+                    local note = Instance.new("Folder")
+                    note.Name = runs .. " " .. tostring(ok) .. " " .. string.gsub(message, "^[^%s]+:%d+: ", "")
+                    note.Parent = target
+                end,
+            }
+        ]]
+        generator.Parent = workspace
+        model.Generator = generator
+        model.Parent = workspace
+        model:WaitForGenerationAsync()
+        model:SetAttribute("Step", 1)
+        model:WaitForGenerationAsync()
+        print(model:FindFirstChildOfClass("GeneratedFolder"):GetChildren()[1].Name)
+        "###,
+        20,
+        &["2 false ForceGeneration cannot be called inside a generator"],
     );
 }

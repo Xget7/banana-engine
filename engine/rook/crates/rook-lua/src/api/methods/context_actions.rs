@@ -29,16 +29,11 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
         return None;
     }
     Some(match name {
-        // The deprecated name for the same method (Observed: Studio 0.747
-        // lists its binding as BindAction does).
-        "BindAction" => {
-            "local std = ... local c, run = std.context_action, std.game:GetService('RunService') return function(_, name, fn, touch, ...) if not run:IsClient() then std.error('ContextActionService:BindAction can only be called from a local script', 0) end c.bind('game', name, fn, touch, nil, ...) end"
-        }
-        "BindActionToInputTypes" => {
-            "local c = (...).context_action return function(_, name, fn, touch, ...) c.bind('game', name, fn, touch, nil, ...) end"
+        "BindAction" | "BindActionToInputTypes" => {
+            "local std = ... local c, run = std.context_action, std.game:GetService('RunService') return function(_, name, fn, touch, ...) if name == nil then std.error('Argument 1 missing or nil', 0) end if not run:IsClient() then std.error('ContextActionService:BindAction can only be called from a local script', 0) end c.bind('game', name, fn, touch, nil, ...) end"
         }
         "BindActionAtPriority" => {
-            "local c = (...).context_action return function(_, name, fn, touch, priority, ...) c.bind('game', name, fn, touch, priority, ...) end"
+            "local std = ... local c, run = std.context_action, std.game:GetService('RunService') return function(_, name, fn, touch, priority, ...) if name == nil then std.error('Argument 1 missing or nil', 0) end if not run:IsClient() then std.error('ContextActionService:BindAction can only be called from a local script', 0) end c.bind('game', name, fn, touch, priority, ...) end"
         }
         "BindCoreAction" => {
             "local c = (...).context_action return function(_, name, fn, touch, ...) c.bind('core', name, fn, touch, nil, ...) end"
@@ -53,10 +48,10 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
             "local c = (...).context_action return function(_, name) c.unbind('core', name) end"
         }
         "BindActivate" => {
-            "local c = (...).context_action return function(_, inputType, ...) c.bind_activate(inputType, ...) end"
+            "local std = ... local c, run = std.context_action, std.game:GetService('RunService') return function(_, inputType, ...) if not run:IsClient() then std.error('ContextActionService:BindActivate can only be called from a local script', 0) end c.bind_activate(inputType, ...) end"
         }
         "UnbindActivate" => {
-            "local c = (...).context_action return function(_, inputType, key) c.unbind_activate(inputType, key) end"
+            "local std = ... local c, run = std.context_action, std.game:GetService('RunService') return function(_, inputType, key) if not run:IsClient() then std.error('ContextActionService:UnbindActivate can only be called from a local script', 0) end c.unbind_activate(inputType, key) end"
         }
         "UnbindAllActions" => {
             "local c = (...).context_action return function() c.unbind_all('game') end"

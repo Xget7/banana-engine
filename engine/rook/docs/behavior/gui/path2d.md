@@ -94,13 +94,9 @@ through Roblox's integer conversion, as measured in cycle 12.
 `GetBoundingRect()` resolve control points and tangents against the
 nearest ancestor GUI container's `AbsoluteSize` in pixels (laying that
 container out first).
-A quadratic section whose control point lies on the line through its ends is the exception: its length is the two chords through t = 0.5 (measured).
-Length
-sums the other section lengths with bounded adaptive Gauss-Legendre
-integration in double precision: a section's speed is integrated until
-the 8-point rule on an interval agrees with the sum of its two halves
-(relative 1e-9, absolute near zero), splitting at most 12 times deep.
-A straight section has constant speed, so it stays exact.
+Length is found by halving each section in double precision: a span ends where the two chords through its middle are no more than 1e-5 pixels longer than its own chord, and adds those two chords plus a third of the difference (at most 16 halvings).
+A section that folds back with its middle on the chord therefore reads shorter than it is: the quadratic (50, 100), (350, 100), (150, 100) is 250, the cubic (50, 100), (350, 100), (-50, 100), (150, 100) is 100, and the S-curve (50, 100), (110, 180), (290, 20), (350, 100) is 300 (measured).
+The tolerance is inferred: every captured length agrees with it.
 Arc-length queries follow the [stepped rule below](#arc-length-steps-and-bounds-on-2026-12-22).
 Tangents return the derivative with respect to the section's own parameter in pixel space, not scaled by the section count and not a unit vector (measured).
 Arc-length tangents evaluate that derivative at the mapped parameter. `GetBoundingRect()` returns
@@ -372,6 +368,8 @@ The rules below also explain every row of `path_shapes` in `out/relay-coverage/s
   The steps fall short of the end where the speed drops, and run past it after a cusp: a cusp cubic from x = 50 to 250 reads x = 599.8 at t = 1.
 - A straight section maps distance exactly, as the cycle 10 captures need.
 - `GetBoundingRect` takes the Frame's last layout, so a Size written in the same step doesn't count (measured).
+- A container that has never been laid out is laid out by the first query (measured).
+- The top bar inset is added on the client, and on the server only for a ScreenGui that ignores it, so the server's rectangle does not move when `IgnoreGuiInset` is set (measured).
   The curve turns with the Frame about its center (measured).
 - The bounds grow on each side by half the Thickness plus 0.5, and by nothing at Thickness 0 (measured).
 - The bounds are in screen pixels: 58 below the Frame's own coordinates under a ScreenGui on a client, and level with them on the server (measured).

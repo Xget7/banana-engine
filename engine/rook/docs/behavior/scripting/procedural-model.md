@@ -1,7 +1,7 @@
 # ProceduralModel
 
 Checked against Studio 0.751 on 2026-12-22, in two Play sessions.
-Only the arguments of `SetPrimaryPart` and the refusal of `WaitForGenerationAsync` outside the DataModel are measured.
+The arguments of `SetPrimaryPart`, the refusal of `WaitForGenerationAsync` outside the DataModel and the scheduling and failure rows of probe `procedural_generation` (harness `out/relay-coverage/studio-queue`, set `generation-analysis`) are measured.
 The rest was written from the local Creator Hub snapshot on 2026-12-19 (reflection 0.744.0.7441077).
 
 ## Class and properties
@@ -29,8 +29,9 @@ ProceduralModel in the DataModel:
 - Assigning `Generator`, changing `Size`, changing any attribute on the
   model, changing `Generator.Source`/`Sandboxed`/`Capabilities`, or moving
   a model into the DataModel marks it dirty.
-  Clearing `Generator` cancels pending and running work and preserves existing content and `GenerationError`.
+  Clearing `Generator` cancels running work and keeps existing content, and the next scheduled step empties `GenerationError` and gives waiters `true` (measured).
   Instances outside the DataModel don't generate.
+- A generator module stays loaded between generations, so its state persists, and changing its `Source`, `Sandboxed` or `Capabilities` loads it again (the first is measured).
 - A generator module and its `OnGenerate` may yield, and generation is complete when `OnGenerate` returns (Creator Hub).
   A parameter change while a generation is yielded cancels it and starts again with the new values on the next frame (Creator Hub).
   Threads that wait for the model stay waiting for the restarted generation (Inference).
@@ -63,8 +64,9 @@ ProceduralModel in the DataModel:
   never applied.
 - A module that fails to load, returns no table or no `OnGenerate` function,
   or whose `OnGenerate` throws sets `GenerationError` to a non-empty message,
-  clears the generated folder's contents as Rook's error placeholder, and
+  empties the generated folder, and
   returns failure.
+  A module that fails to load reports `Error loading Generator module` (measured with a module that has no source).
   Loading errors are kept out of script output.
   On the next
   successful generation `GenerationError` is cleared to the empty string.
@@ -79,10 +81,10 @@ ProceduralModel in the DataModel:
   A failure returns `false`, records `GenerationError` and re-queues normal scheduled generation.
   A generator that yields can't finish inside the call, so Rook returns `false` and leaves it to the schedule, as the documentation says of a timeout (Inference).
   Calling it while any `OnGenerate` callback is on the stack
-  raises `ForceGeneration cannot be called from inside OnGenerate`.
+  raises `ForceGeneration cannot be called inside a generator` (measured).
 - `ProceduralModel:WaitForGenerationAsync()` returns a boolean and raises
   `ProceduralModel outside the DataModel will not generate, can't wait for generation.` when the model is not a DataModel descendant (measured).
-  It starts pending generation at once and yields only while the generator is yielded.
+  While a generation is pending or running it yields until that generation ends, even for a generator that never yields (measured).
   It returns `false` on failure and when the model left the DataModel during generation, and otherwise returns whether `GenerationError` is empty.
 
 ## Limits and inference
@@ -93,7 +95,8 @@ Generated output is
 always under a `GeneratedFolder` child named after its class, and cleaning
 stale generator-default attributes removed from the module is not
 implemented.
-The error placeholder's exact Studio contents, `OnGenerate`
+Studio puts instances named `OOF!` and thirteen `Part`s in place of failed output; their classes, sizes and positions are unmeasured, so Rook leaves the folder empty, and probe `procedural_placeholder` would settle them.
+`OnGenerate`
 property/attribute edge cases, sandbox capability enforcement and Studio
 pixel/edit-time behavior were not measured; WASM builds were not tested for
 this slice.

@@ -1,7 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use mlua::{AnyUserData, Lua, UserData, UserDataFields, UserDataMethods, Value as LuaValue};
+use mlua::{
+    AnyUserData, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods, Value as LuaValue,
+};
 use rook_dom::InstanceId;
 
 use super::storage_connection::SignalConnection;
@@ -13,7 +15,7 @@ use crate::runtime::ctx::args::{Args, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::Job;
 use crate::types::enums::{enum_item, item_name};
-use crate::types::members::{Wording, add_unknown};
+use crate::types::members::{Wording, add_unknown, not_a_member};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Answer {
@@ -354,7 +356,7 @@ fn answer(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct AdReward;
+struct AdReward(f64);
 
 impl UserData for AdReward {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
@@ -362,13 +364,24 @@ impl UserData for AdReward {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
-        add_unknown(m, "AdReward", Wording::Plain);
+        m.add_meta_method(MetaMethod::Eq, |_, this, other: AnyUserData| {
+            Ok(other
+                .borrow::<AdReward>()
+                .is_ok_and(|other| other.0 == this.0))
+        });
+        m.add_meta_method(
+            MetaMethod::NewIndex,
+            |_, _, (key, _): (LuaValue, LuaValue)| {
+                Err::<(), _>(not_a_member(&key, "AdReward", Wording::Plain))
+            },
+        );
+        add_unknown(m, "AdReward", Wording::Quoted);
     }
 }
 
 fn create_ad_reward(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     a.check_declared(lua)?;
-    Outcome::ret(lua, lua.create_userdata(AdReward)?)
+    Outcome::ret(lua, lua.create_userdata(AdReward(a.number(0)?))?)
 }
 
 fn ad_availability(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -544,6 +557,15 @@ fn reviewable_content_key(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
 
 fn players_by_party(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let party = a.string(0)?;
+    if !caller_is_core(lua) && with_world(lua, |w| w.is_client) {
+        return Err(ScriptError(format!(
+            "{} Must be called from a server script.",
+            member(a)
+        )));
+    }
+    if party.is_empty() {
+        return ret_instances(lua, &[]);
+    }
     let members = with_world(lua, |w| {
         let Some(players) = w.dom.find_service("Players") else {
             return Vec::new();

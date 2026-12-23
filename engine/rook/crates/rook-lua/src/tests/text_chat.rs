@@ -93,13 +93,13 @@ fn direct_chat_is_server_only() {
 }
 
 #[test]
-fn display_bubble_is_client_only_and_reports_its_message() {
+fn display_bubble_reports_its_message() {
     let (rt, _) = runtime(true, &[("Alice", 1)]);
     let out = run_in(
         &rt,
         r##"
         local chat = game:GetService("TextChatService")
-        local part = Instance.new("Part")
+        local part = Instance.new("Part", workspace)
         local order = {}
         chat.OnBubbleAdded = function(m, adornee)
             order[#order + 1] = "callback " .. m.Text .. " " .. tostring(adornee == part)
@@ -127,6 +127,41 @@ fn display_bubble_is_client_only_and_reports_its_message() {
 }
 
 #[test]
+fn display_bubble_takes_a_placed_part_or_character_on_either_side() {
+    let (rt, _) = runtime(false, &[]);
+    let out = run_in(
+        &rt,
+        r##"
+        local chat = game:GetService("TextChatService")
+        local part = Instance.new("Part", workspace)
+        local model = Instance.new("Model", workspace)
+        chat.BubbleDisplayed:Connect(function() print("shown") end)
+        local function show(target, text) print(pcall(function() chat:DisplayBubble(target, text) end)) end
+        show(part, "hi")
+        show(model, "hi")
+        show(part, "")
+        show(Instance.new("Folder", workspace), "hi")
+        show(Instance.new("Part"), "hi")
+        Instance.new("Humanoid", model)
+        show(model, "hi")
+        "##,
+    );
+    assert_eq!(
+        out,
+        [
+            "shown",
+            "true",
+            "false partOrCharacter is not a legal character",
+            "false message must be non-empty",
+            "false partOrCharacter must be a Part or a Character",
+            "false partOrCharacter must be in the Workspace",
+            "shown",
+            "true",
+        ]
+    );
+}
+
+#[test]
 fn display_bubble_argument_errors() {
     let (rt, _) = runtime(true, &[("Alice", 1)]);
     let out = run_in(
@@ -136,7 +171,7 @@ fn display_bubble_argument_errors() {
         local function check(f) local ok, err = pcall(f); print(ok, err) end
         check(function() chat:DisplayBubble(nil, "x") end)
         check(function() chat:DisplayBubble(workspace) end)
-        check(function() chat:DisplayBubble(workspace, {}) end)
+        check(function() chat:DisplayBubble(Instance.new("Part", workspace), {}) end)
         check(function() chat:DisplayBubble(5, "x") end)
         "##,
     );
@@ -148,23 +183,6 @@ fn display_bubble_argument_errors() {
             "true nil",
             "false Unable to cast value to Object",
         ]
-    );
-}
-
-#[test]
-fn display_bubble_is_client_only() {
-    let (rt, _) = runtime(false, &[]);
-    let out = run_in(
-        &rt,
-        r##"
-        local chat = game:GetService("TextChatService")
-        local ok, err = pcall(function() chat:DisplayBubble(workspace, "hi") end)
-        print(ok, err)
-        "##,
-    );
-    assert_eq!(
-        out,
-        ["false TextChatService:DisplayBubble can only be called on the client"]
     );
 }
 
@@ -265,65 +283,102 @@ fn add_user_async_is_server_only() {
 }
 
 #[test]
-fn set_direct_chat_requester_sets_the_property_and_the_first_source() {
-    let (rt, _) = runtime(false, &[("Alice", 1), ("Bob", 2)]);
+fn a_direct_chat_request_is_taken_once_and_leaves_the_channel_as_it_was() {
+    let (rt, _) = runtime(false, &[("Alice", 1)]);
     let out = run_in(
         &rt,
         r##"
         local chat = game:GetService("TextChatService")
-        local players = game:GetService("Players")
-        local alice, bob = players:FindFirstChild("Alice"), players:FindFirstChild("Bob")
-        local channel = Instance.new("TextChannel")
-        channel.Parent = chat
-        print(select("#", channel:SetDirectChatRequester(alice)), channel.DirectChatRequester == alice)
-        local sources = channel:GetChildren()
-        print(#sources, sources[1].ClassName, sources[1].UserId, sources[1].CanSend)
-        channel:SetDirectChatRequester(bob)
-        print(channel.DirectChatRequester == bob, #channel:GetChildren())
-        local loose = Instance.new("TextChannel")
-        loose:SetDirectChatRequester(alice)
-        print(loose.DirectChatRequester == alice, #loose:GetChildren())
-        local function check(f) local ok, err = pcall(f); print(ok, err) end
-        check(function() channel:SetDirectChatRequester(nil) end)
-        check(function() channel:SetDirectChatRequester(workspace) end)
+        local alice = game:GetService("Players"):FindFirstChild("Alice")
+        for _, parent in { chat, false } do
+            local channel = Instance.new("TextChannel")
+            channel.Parent = parent or nil
+            local function set(requester)
+                print(pcall(function() channel:SetDirectChatRequester(requester) end))
+                print(channel.DirectChatRequester, #channel:GetChildren())
+            end
+            set(nil)
+            set(workspace)
+            set(alice)
+            set(alice)
+            set(nil)
+        end
+        "##,
+    );
+    let present = "false TextChannel:SetDirectChatRequester: Cannot setDirectChatRequest when it is already present";
+    let none = "false TextChannel:SetDirectChatRequester: Player object must not be nil";
+    let once = [
+        none, "nil 0", none, "nil 0", "true", "nil 0", present, "nil 0", present, "nil 0",
+    ];
+    assert_eq!(out, [once, once].concat());
+}
+
+#[test]
+fn a_client_cannot_set_the_requester_of_a_placed_channel() {
+    let (rt, _) = runtime(true, &[("Alice", 1)]);
+    let out = run_in(
+        &rt,
+        r##"
+        local alice = game:GetService("Players"):FindFirstChild("Alice")
+        local placed = Instance.new("TextChannel", game:GetService("TextChatService"))
+        for _, channel in { placed, Instance.new("TextChannel") } do
+            print(pcall(function() channel:SetDirectChatRequester(alice) end))
+        end
         "##,
     );
     assert_eq!(
         out,
         [
-            "0 true",
-            "1 TextSource 1 true",
-            "true 1",
-            "true 0",
-            "false Parameter 1 must be Player in SetDirectChatRequester.",
-            "false Parameter 1 must be Player in SetDirectChatRequester.",
+            "false TextChannel:SetDirectChatRequester can only be called on the server",
+            "true",
         ]
     );
 }
 
+fn use_text_chat(rt: &Runtime) {
+    let mut world = rt.world_mut();
+    let chat = world.dom.get_service("TextChatService").unwrap();
+    let version = rook_reflection::database()
+        .enum_by_name("ChatVersion")
+        .unwrap()
+        .items
+        .iter()
+        .find(|item| item.0 == "TextChatService")
+        .unwrap()
+        .1;
+    world
+        .dom
+        .set_property_by_name(chat, "ChatVersion", Value::Enum(version))
+        .unwrap();
+}
+
 #[test]
-fn set_direct_chat_requester_is_server_only() {
+fn a_channel_outside_the_service_and_a_legacy_place_are_refused() {
     let (rt, _) = runtime(true, &[("Alice", 1)]);
     let out = run_in(
         &rt,
         r##"
-        local players = game:GetService("Players")
         local channel = Instance.new("TextChannel")
-        local ok, err = pcall(function()
-            channel:SetDirectChatRequester(players:FindFirstChild("Alice"))
-        end)
-        print(ok, err)
+        print(select(2, pcall(function() channel:SendAsync("hi") end)))
+        print(select(2, pcall(function() channel:DisplaySystemMessage("hi") end)))
+        channel.Parent = game:GetService("TextChatService")
+        print(select(2, pcall(function() channel:DisplaySystemMessage("hi") end)))
         "##,
     );
     assert_eq!(
         out,
-        ["false TextChannel:SetDirectChatRequester can only be called on the server"]
+        [
+            "SendAsync error: TextChannel not a descendant of TextChatService",
+            "DisplaySystemMessage error: TextChannel not a descendant of TextChatService",
+            "TextChatService is not enabled. Check TextChatService.ChatVersion and make sure it is not set as ChatVersion.LegacyChatService.",
+        ]
     );
 }
 
 #[test]
 fn display_system_message_is_local_to_the_client() {
     let (rt, _) = runtime(true, &[("Alice", 1)]);
+    use_text_chat(&rt);
     let out = run_in(
         &rt,
         r##"
@@ -348,6 +403,7 @@ fn display_system_message_is_client_only() {
         &rt,
         r##"
         local channel = Instance.new("TextChannel")
+        channel.Parent = game:GetService("TextChatService")
         local ok, err = pcall(function() channel:DisplaySystemMessage("hello") end)
         print(ok, err)
         "##,
@@ -405,6 +461,7 @@ fn send_async_is_client_only() {
         &rt,
         r##"
         local channel = Instance.new("TextChannel")
+        channel.Parent = game:GetService("TextChatService")
         local ok, err = pcall(function() channel:SendAsync("hi") end)
         print(ok, err)
         "##,
@@ -435,6 +492,7 @@ fn text_sources_belong_to_their_channel() {
 #[test]
 fn a_message_keeps_when_it_was_sent() {
     let (rt, _) = runtime(true, &[("Alice", 1)]);
+    use_text_chat(&rt);
     let out = run_in(
         &rt,
         r##"

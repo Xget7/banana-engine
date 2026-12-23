@@ -37,8 +37,9 @@ use lookup::*;
 pub(crate) use access::{describe_property, read_property, reset_target, write_property};
 pub(crate) use key::key_of;
 pub(crate) use lookup::{
-    Identity, Member, MemberTable, check_property_capability, find_member, get_member,
-    readable_property, set_runtime_property, settle_joints, settle_joints_within, style_property,
+    Identity, Member, MemberTable, check_property_capability, check_read_security, find_member,
+    get_member, readable_property, set_runtime_property, settle_joints, settle_joints_within,
+    style_property,
 };
 
 /// A script's handle to an instance. There is one userdata per instance,

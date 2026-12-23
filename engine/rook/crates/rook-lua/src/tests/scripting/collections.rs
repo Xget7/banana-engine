@@ -652,7 +652,7 @@ fn membership_and_callbacks_settle_after_the_running_script() {
         6,
         &[
             "created 1 1 1 ",
-            "settled 2 1 1 add:First1,add:Second1,change:First",
+            "settled 2 1 1 add:First1,add:Second2,change:First",
             "untagged 1 1 0 ",
             "left 1 1 0 remove:Second",
             "destroyed remove:First CollectionHandle false Collection does not exist",
@@ -846,5 +846,49 @@ fn run_service_callbacks_run_before_the_event_they_stand_for() {
         ),
         3,
         &["Member event"],
+    );
+}
+
+#[test]
+fn a_member_is_counted_when_announced_and_a_destroyed_root_takes_the_collection() {
+    expect_core(
+        r###"
+        local tags = game:GetService("CollectionService")
+        local folder = Instance.new("Folder")
+        folder.Parent = workspace
+        local events = {}
+        local collection = tags:CreateCollection("Part.Settled", folder)
+        collection.OnAdded = function(item)
+            table.insert(events, "+" .. item.Name .. ":" .. collection:GetCount())
+        end
+        collection.OnRemoved = function(item)
+            table.insert(events, "-" .. item.Name)
+        end
+        for _, name in { "A", "B" } do
+            local part = Instance.new("Part")
+            part.Name = name
+            part.Anchored = true
+            part:AddTag("Settled")
+            part.Parent = folder
+        end
+        task.wait()
+        print(table.concat(events, ","))
+        table.clear(events)
+        folder:Destroy()
+        print(pcall(collection.GetCount, collection))
+        task.wait()
+        print(pcall(collection.GetCount, collection))
+        print(pcall(collection.Destroy, collection))
+        task.wait()
+        print(#events)
+        "###,
+        10,
+        &[
+            "+A:1,+B:2",
+            "true 0",
+            "false Collection does not exist",
+            "false Collection does not exist",
+            "0",
+        ],
     );
 }

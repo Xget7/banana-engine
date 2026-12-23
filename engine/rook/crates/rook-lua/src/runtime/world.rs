@@ -487,6 +487,7 @@ pub struct World {
     pub(crate) coverage: crate::api::methods::script_context::Coverage,
     /// GuiService's native UI state (client DataModels).
     pub(crate) gui_service: crate::api::methods::gui::service::State,
+    pub(crate) direct_chat_requests: rustc_hash::FxHashMap<InstanceId, InstanceId>,
     /// DigitsRigDescription finger controls set by scripts.
     pub(crate) digits: crate::api::methods::characters::rig_descriptions::DigitsState,
     /// JointsService's join-after-move preview and created joints.
@@ -640,6 +641,7 @@ impl World {
             persistent_players: FxHashMap::default(),
             coverage: Default::default(),
             gui_service: Default::default(),
+            direct_chat_requests: Default::default(),
             digits: Default::default(),
             joints_service: Default::default(),
             controllers: Default::default(),
@@ -858,6 +860,7 @@ impl World {
         self.actors.forget(id);
         self.coverage.forget(id);
         self.gui_service.forget(id);
+        self.direct_chat_requests.remove(&id);
         self.digits.forget(id);
         self.joints_service.forget(id);
         self.controllers.forget(id);

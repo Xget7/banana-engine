@@ -173,7 +173,7 @@ fn deformer_rejects_bad_inputs() {
             "orphanCf false WrapDeformer must be parented to a MeshPart",
             "BaseWrap must be parented to a MeshPart.",
             "part false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
-            "bare false Mesh content must not be empty",
+            "bare false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no cage mesh set.",
             "emptyCage false WrapDeformer cage mesh has no faces",
             "emptyCageCf false WrapDeformer cage mesh has no faces",
             "mismatch false WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh",

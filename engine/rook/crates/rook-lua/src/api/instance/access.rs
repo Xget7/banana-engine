@@ -198,7 +198,7 @@ fn check_access(lua: &Lua, key: &str, p: PropInfo, identity: Identity) -> ApiRes
     if let Some(denied) = p.security.into_iter().find(|&s| !allowed(s, identity)) {
         return Err(ScriptError(format!(
             "The current thread cannot write '{key}' (lacking capability {})",
-            denied.capability()
+            super::lookup::refused_capability(p, denied)
         )));
     }
     check_property_capability(lua, key, p, true)

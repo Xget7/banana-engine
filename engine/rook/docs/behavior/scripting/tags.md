@@ -37,8 +37,8 @@ Two Studio 0.751.0.7511598 Play sessions measured `CollectionService:CreateColle
 - An instance that leaves and returns within one step gives no callback.
 - For a RunService event, a collection's callbacks run before connected handlers.
 - `GetCount` and `ForEach` on a destroyed collection raise `Collection does not exist`.
-
-Rook counts 0 for a collection whose root was destroyed, which is unmeasured.
+- Inside `OnAdded`, `GetCount` includes the member being announced (probe `collection_settling`, harness `out/relay-coverage/world-batches`, set `uncaptured-meshes-collections-fluid`).
+- A collection whose root is destroyed counts 0 at once, then on the next deferred step raises `Collection does not exist` from `GetCount` and `Destroy`, with no `OnRemoved` (same probe).
 
 `Instance:QueryDescendants("Part[")` raises `Expected identifier for a property name` (measured in the same `paired` set, probe `query_tags`).
 Rook gives that text for any `[` without a property name after it, and from `CreateCollection` too (Inference).

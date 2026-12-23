@@ -57,7 +57,7 @@ fn load_string_enabled_is_hidden_from_scripts_and_keeps_loadstring_off() {
             "read false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
             "write false LoadStringEnabled is not a valid member of ServerScriptService \"ServerScriptService\"",
             "modified false Invalid argument to IsPropertyModified(): Class ServerScriptService has no property named `LoadStringEnabled`",
-            "changed false LoadStringEnabled is not a valid property name.",
+            "changed false LoadStringEnabled is not a scriptable property.",
             "styled false GetStyled(): No such property named `LoadStringEnabled`",
             "styled changed false LoadStringEnabled is not a valid property name.",
             "reset false LoadStringEnabled is not a valid property name.",

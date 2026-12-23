@@ -8,8 +8,8 @@ use super::field::{
     uv_area,
 };
 use super::{
-    cage_origin, image_arg, instance_arg, mesh_part_parent, optional_dict, optional_stored_mesh,
-    stored_mesh, vector2_value,
+    cage_origin, has_no_mesh, image_arg, instance_arg, mesh_part_parent, optional_dict,
+    optional_stored_mesh, stored_mesh, vector2_value,
 };
 use crate::api::methods::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
@@ -197,14 +197,14 @@ fn create_texture_in_cage_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     let texture_id = image_arg(lua, a, 0)?;
     let options = optional_dict(a, 1)?;
     let parent = mesh_part_parent(lua, this, "WrapTarget")?;
-    let missing = |_| {
-        ScriptError(
+    if has_no_mesh(lua, parent, "MeshContent") || has_no_mesh(lua, this, "CageMeshContent") {
+        return Err(ScriptError(
             "CreateTextureInCageSpaceAsync: Failed to get mesh data for reference mesh part or cage."
                 .into(),
-        )
-    };
-    let mesh = stored_mesh(lua, parent, "MeshContent", "MeshPart").map_err(missing)?;
-    let cage = stored_mesh(lua, this, "CageMeshContent", "WrapTarget").map_err(missing)?;
+        ));
+    }
+    let mesh = stored_mesh(lua, parent, "MeshContent", "MeshPart")?;
+    let cage = stored_mesh(lua, this, "CageMeshContent", "WrapTarget")?;
     let origin = with_world(lua, |w| cage_origin(&w.dom, this));
     let mesh_surface = surface(&mesh, CFrame::IDENTITY);
     if mesh_surface.is_empty() {

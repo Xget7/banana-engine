@@ -387,6 +387,15 @@ fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
         render,
         fluid: Some(fluid),
     };
+    let faceless = with_world(lua, |w| {
+        mesh_part::runtime_mesh(&w.dom, &content.0)
+            .is_some_and(|mesh| mesh.face_ids().next().is_none())
+    });
+    if faceless {
+        return Err(ScriptError(
+            "Invalid mesh. Cannot create a MeshPart from an empty mesh. Mesh has no faces.".into(),
+        ));
+    }
     let id = mutate(lua, |w| mesh_part::create(w, content.0, &fidelities))?;
     ret_instance(lua, Some(id))
 }

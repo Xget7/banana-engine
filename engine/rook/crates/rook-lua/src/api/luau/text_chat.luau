@@ -9,8 +9,8 @@
 local std = ...
 local game, Enum, DateTime = std.game, std.Enum, std.DateTime
 local pcall, ipairs = std.pcall, std.ipairs
-local new_instance, set, fire, get_callback, send =
-	std.new_instance, std.set_internal, std.fire, std.get_callback, std.chat_send
+local new_instance, set, fire, get_callback, send, requester_of =
+	std.new_instance, std.set_internal, std.fire, std.get_callback, std.chat_send, std.chat_requester
 
 local chat = game:GetService("TextChatService")
 local players = game:GetService("Players")
@@ -141,7 +141,14 @@ local function runCommands(channel, source, text)
 	return sinks
 end
 
+local function requireUnderChat(channel, member)
+	if not channel:IsDescendantOf(chat) then
+		error(member .. " error: TextChannel not a descendant of TextChatService", 0)
+	end
+end
+
 function api.sendAsync(channel, text, metadata)
+	requireUnderChat(channel, "SendAsync")
 	if not run:IsClient() then
 		error("TextChannel:SendAsync can only be called on the client", 0)
 	end
@@ -171,8 +178,12 @@ function api.sendAsync(channel, text, metadata)
 end
 
 function api.displaySystemMessage(channel, text, metadata)
+	requireUnderChat(channel, "DisplaySystemMessage")
 	if not run:IsClient() then
 		error("TextChannel:DisplaySystemMessage can only be called on the client", 0)
+	end
+	if chat.ChatVersion == Enum.ChatVersion.LegacyChatService then
+		error("TextChatService is not enabled. Check TextChatService.ChatVersion and make sure it is not set as ChatVersion.LegacyChatService.", 0)
 	end
 	local m = message(channel, nil, text, metadata, newId(), Enum.TextChatMessageStatus.Success)
 	receive(channel, m)
@@ -238,7 +249,7 @@ function api.onServer(player, channel, text, metadata, id)
 	end
 	local millis = DateTime.now().UnixTimestampMillis
 	local deliver = get_callback(channel, "ShouldDeliverCallback")
-	local requester = channel.DirectChatRequester
+	local requester = requester_of(channel)
 	if not deliver and not requester then
 		send("all", channel, player.UserId, text, metadata, id, millis)
 		return

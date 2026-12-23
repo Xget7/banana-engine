@@ -205,18 +205,18 @@ fn style_base_rule_methods_validate_and_fire_changes() {
             "dot Expected ':' not '.' calling member function GetStyleRules",
             "set known 0  6 StyleSheet StyleSheet",
             "set ok",
-            "set state 2 E:0:child,F:1:child 7 nil nil nil nil",
+            "set state 2 E:0:child,F:1:child 7 StyleSheet nil nil StyleSheet",
             "set replace ok",
-            "replace 1 D:0:child 8 nil nil",
+            "replace 0  8 nil nil",
             "set clear ok",
-            "clear 0  9",
+            "clear 0  8",
             "set bad type Expected table argument, got string",
             "set bad item Expected StyleRule at index 1, got Frame",
-            "after bad item 0  9",
+            "after bad item 0  8",
             "set self Attempt to set Parent as its own parent",
             "set dup ok",
-            "after dup 1 D:1:child 10 1",
-            "after set 2 E:0:child,F:1:child 11",
+            "after dup 0  8 1",
+            "after set 2 E:0:child,F:1:child 9",
         ],
     );
 }
@@ -983,5 +983,39 @@ fn resetting_lighting_brightness_gives_studios_one() {
         "#,
         0,
         &["1.98", "1.00"],
+    );
+}
+
+#[test]
+fn a_rule_kept_by_set_style_rules_stays_a_child_and_stops_applying() {
+    expect(
+        r#"
+        local screen = Instance.new("ScreenGui", game:GetService("StarterGui"))
+        local frame = Instance.new("Frame", screen)
+        local sheet = Instance.new("StyleSheet", screen)
+        Instance.new("StyleLink", screen).StyleSheet = sheet
+        local one, two = Instance.new("StyleRule"), Instance.new("StyleRule")
+        one.Selector, two.Selector = "Frame", "Frame"
+        one:SetProperty("Rotation", 10)
+        two:SetProperty("Rotation", 20)
+        local changes = 0
+        sheet.StyleRulesChanged:Connect(function() changes += 1 end)
+        local function report()
+            task.wait()
+            print(#sheet:GetStyleRules(), #sheet:GetChildren(), one.Priority, two.Priority, frame:GetStyled("Rotation"), changes)
+            changes = 0
+        end
+        sheet:SetStyleRules({ one, two })
+        report()
+        sheet:SetStyleRules({ two, one })
+        report()
+        sheet:InsertStyleRule(two, 3)
+        report()
+        one.Parent = nil
+        one.Parent = sheet
+        report()
+        "#,
+        6,
+        &["2 2 0 1 20 1", "0 2 1 0 0 0", "0 2 1 3 0 1", "1 2 1 3 10 2"],
     );
 }

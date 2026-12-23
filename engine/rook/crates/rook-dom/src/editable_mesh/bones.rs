@@ -55,7 +55,32 @@ impl EditableMesh {
                 is_virtual,
             },
         );
+        let first_real = self.virtual_bones();
+        self.bone_order.push(id);
+        if is_virtual {
+            let last = self.bone_order.len() - 1;
+            self.bone_order.swap(first_real, last);
+        }
         Ok(id)
+    }
+
+    fn virtual_bones(&self) -> usize {
+        self.bone_order
+            .iter()
+            .take_while(|id| self.bones[id].is_virtual)
+            .count()
+    }
+
+    fn list_bone_as(&mut self, bone_id: i64, is_virtual: bool) {
+        let virtual_count = self.virtual_bones();
+        let Some(at) = self.bone_order.iter().position(|&id| id == bone_id) else {
+            return;
+        };
+        match (at < virtual_count, is_virtual) {
+            (false, true) => self.bone_order.swap(at, virtual_count),
+            (true, false) => self.bone_order.swap(at, virtual_count - 1),
+            _ => {}
+        }
     }
 
     pub fn remove_bone(&mut self, bone_id: i64) -> Result<(), MeshError> {
@@ -63,6 +88,11 @@ impl EditableMesh {
         if self.fixed_size {
             return Err(MeshError::FixedSize);
         }
+        self.list_bone_as(bone_id, false);
+        self.bone_order
+            .iter()
+            .position(|&id| id == bone_id)
+            .map(|at| self.bone_order.swap_remove(at));
         self.bones.remove(&bone_id);
         for bone in self.bones.values_mut() {
             if bone.parent == Some(bone_id) {
@@ -101,7 +131,7 @@ impl EditableMesh {
     }
 
     pub fn get_bones(&self) -> Vec<i64> {
-        self.bones.keys().rev().copied().collect()
+        self.bone_order.clone()
     }
 
     pub fn get_bone_name(&self, bone_id: i64) -> Result<String, MeshError> {
@@ -138,6 +168,7 @@ impl EditableMesh {
 
     pub fn set_bone_is_virtual(&mut self, bone_id: i64, is_virtual: bool) -> Result<(), MeshError> {
         self.check_bone(bone_id)?;
+        self.list_bone_as(bone_id, is_virtual);
         if let Some(bone) = self.bones.get_mut(&bone_id) {
             bone.is_virtual = is_virtual;
         }

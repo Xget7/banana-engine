@@ -4,7 +4,7 @@
 //! cubic depending on which of its two handles are set. Path2D rendering
 //! is not drawn yet.
 
-use glam::Vec2;
+use glam::{DVec2, Vec2};
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::{UDim, UDim2, Vector2};
@@ -224,21 +224,21 @@ fn container_size(w: &mut crate::runtime::world::World, path: InstanceId) -> Vec
 struct Placement {
     origin: Vec2,
     rotation: f32,
+    half: Vec2,
 }
 
 impl Placement {
-    fn point(self, p: Vec2, size: Vec2) -> Vec2 {
-        let center = size * 0.5;
-        self.origin + center + Vec2::from_angle(self.rotation).rotate(p - center)
+    fn point(self, p: Vec2) -> Vec2 {
+        self.origin + self.half + Vec2::from_angle(self.rotation).rotate(p - self.half)
     }
 
-    fn cubic(self, c: Cubic, size: Vec2) -> Cubic {
+    fn cubic(self, c: Cubic) -> Cubic {
         Cubic {
-            p0: self.point(c.p0, size),
-            p1: self.point(c.p1, size),
-            p2: self.point(c.p2, size),
-            p3: self.point(c.p3, size),
-            control: c.control.map(|p| self.point(p, size)),
+            p0: self.point(c.p0),
+            p1: self.point(c.p1),
+            p2: self.point(c.p2),
+            p3: self.point(c.p3),
+            control: c.control.map(|p| self.point(p)),
         }
     }
 }
@@ -248,18 +248,25 @@ fn last_placement(w: &crate::runtime::world::World, path: InstanceId) -> Placeme
         return Placement {
             origin: Vec2::ZERO,
             rotation: 0.0,
+            half: Vec2::ZERO,
         };
     };
     let mut origin = (w.dom.vector2_property(id, "AbsolutePosition")).map_or(Vec2::ZERO, |p| p.0);
     let rotation = (w.dom.float_property(id, "AbsoluteRotation")).unwrap_or(0.0);
-    let on_screen = std::iter::successors(Some(id), |&node| w.dom.parent(node))
-        .any(|node| w.dom.is_a(node, "ScreenGui"));
-    if on_screen && w.is_client {
-        origin.y += rook_gui::GUI_INSET;
+    let screen = std::iter::successors(Some(id), |&node| w.dom.parent(node))
+        .find(|&node| w.dom.is_a(node, "ScreenGui"));
+    if let Some(screen) = screen {
+        origin.y += if w.is_client {
+            rook_gui::GUI_INSET
+        } else {
+            let covered = w.dom.vector2_property(screen, "AbsolutePosition");
+            covered.map_or(0.0, |position| -position.0.y)
+        };
     }
     Placement {
         origin,
         rotation: rotation.to_radians(),
+        half: (w.dom.vector2_property(id, "AbsoluteSize")).map_or(Vec2::ZERO, |s| s.0 * 0.5),
     }
 }
 
@@ -646,18 +653,41 @@ fn integrate(c: Cubic, a: f64, b: f64, whole: f64, depth: u32) -> f64 {
     integrate(c, a, mid, left, depth - 1) + integrate(c, mid, b, right, depth - 1)
 }
 
-fn gauss_length(c: Cubic) -> f64 {
-    let whole = gauss_interval(c, 0.0, 1.0);
-    integrate(c, 0.0, 1.0, whole, LENGTH_DEPTH)
+const FLATNESS: f64 = 1e-5;
+const FLATTEN_DEPTH: u32 = 16;
+
+fn exact_point(c: Cubic, t: f64) -> DVec2 {
+    let mt = 1.0 - t;
+    match c.control {
+        Some(control) => {
+            c.p0.as_dvec2() * (mt * mt)
+                + control.as_dvec2() * (2.0 * mt * t)
+                + c.p3.as_dvec2() * (t * t)
+        }
+        None => {
+            c.p0.as_dvec2() * (mt * mt * mt)
+                + c.p1.as_dvec2() * (3.0 * mt * mt * t)
+                + c.p2.as_dvec2() * (3.0 * mt * t * t)
+                + c.p3.as_dvec2() * (t * t * t)
+        }
+    }
+}
+
+fn halved_length(c: Cubic, (a, start): (f64, DVec2), (b, end): (f64, DVec2), depth: u32) -> f64 {
+    let m = (a + b) * 0.5;
+    let middle = exact_point(c, m);
+    let halves = start.distance(middle) + middle.distance(end);
+    let excess = halves - start.distance(end);
+    if depth == 0 || excess <= FLATNESS {
+        return halves + excess / 3.0;
+    }
+    halved_length(c, (a, start), (m, middle), depth - 1)
+        + halved_length(c, (m, middle), (b, end), depth - 1)
 }
 
 fn section_length(c: Cubic) -> f64 {
-    let collinear = |control: Vec2| (control - c.p0).perp_dot(c.p3 - control) == 0.0;
-    if c.control.is_some_and(collinear) {
-        let middle = c.at(0.5);
-        return f64::from(c.p0.distance(middle)) + f64::from(middle.distance(c.p3));
-    }
-    gauss_length(c)
+    let ends = (exact_point(c, 0.0), exact_point(c, 1.0));
+    halved_length(c, (0.0, ends.0), (1.0, ends.1), FLATTEN_DEPTH)
 }
 
 fn partial_length(c: Cubic, u: f64) -> f64 {
@@ -743,8 +773,12 @@ fn get_bounding_rect(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
     let thickness = thickness_property(lua, this);
     let (points, size, placement) = with_world(lua, |w| {
         let points = w.paths.get(this).to_vec();
-        let placement = last_placement(w, this);
-        (points, container_size(w, this), placement)
+        let mut placement = last_placement(w, this);
+        let size = container_size(w, this);
+        if placement.half == Vec2::ZERO {
+            placement = last_placement(w, this);
+        }
+        (points, size, placement)
     });
     let cubics = pixel_cubics(&points, closed, size);
     if !cubics.is_empty() {
@@ -752,13 +786,13 @@ fn get_bounding_rect(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome
     }
     let bounds = if cubics.is_empty() {
         points.first().map(|point| {
-            let p = placement.point(resolve_point(point.position, size), size);
+            let p = placement.point(resolve_point(point.position, size));
             (p, p)
         })
     } else {
         cubics
             .iter()
-            .map(|&cubic| placement.cubic(cubic, size).loose_bounds())
+            .map(|&cubic| placement.cubic(cubic).loose_bounds())
             .reduce(|(min, max), (lo, hi)| (min.min(lo), max.max(hi)))
     };
     let (min, max) = bounds.map_or((Vec2::MIN, Vec2::MAX), |(min, max)| {

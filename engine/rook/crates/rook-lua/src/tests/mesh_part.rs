@@ -298,17 +298,22 @@ fn collision_follows_a_mesh_edit_only_after_apply_mesh() {
 }
 
 #[test]
-fn a_mesh_without_faces_leaves_a_new_mesh_part() {
+fn a_mesh_without_faces_is_refused() {
     assert_eq!(
         run_shapes(
             r#"
-            local empty = assets:CreateMeshPartAsync(Content.fromObject(assets:CreateEditableMesh()))
-            print("empty", empty.Size == Instance.new("MeshPart").Size, empty.MeshSize)
+            local made, message = pcall(function()
+                return assets:CreateMeshPartAsync(Content.fromObject(assets:CreateEditableMesh()))
+            end)
+            print("empty", made, (string.gsub(message, "^[^%s]+:%d+: ", "")))
             local uri = assets:CreateMeshPartAsync(Content.fromAssetId(1))
-            print("uri", uri.Size == empty.Size, uri.MeshSize)
+            print("uri", uri.Size == Instance.new("MeshPart").Size, uri.MeshSize)
             "#
         ),
-        ["empty true 0, 0, 0", "uri true 0, 0, 0"]
+        [
+            "empty false Invalid mesh. Cannot create a MeshPart from an empty mesh. Mesh has no faces.",
+            "uri true 0, 0, 0"
+        ]
     );
 }
 
@@ -696,4 +701,27 @@ fn apply_mesh_reports_the_legacy_ids_as_changed() {
         rt.resume_due(Queue::Task);
     }
     assert_eq!(lines(&rt), ["MeshId,TextureID", "0"]);
+}
+
+#[test]
+fn apply_mesh_reports_the_legacy_views_of_what_it_copies() {
+    expect_core(
+        r###"
+        local source = Instance.new("MeshPart")
+        source.TextureID = "rbxassetid://456"
+        local target = Instance.new("MeshPart")
+        local changed = {}
+        target.Changed:Connect(function(name)
+            if name == "TextureID" or name == "TextureContent" then
+                table.insert(changed, name)
+            end
+        end)
+        target:ApplyMesh(source)
+        task.wait()
+        table.sort(changed)
+        print(table.concat(changed, ","))
+        "###,
+        5,
+        &["TextureContent,TextureID"],
+    );
 }

@@ -62,7 +62,8 @@ ContextActionService and verified by Rook tests only).
   `out/relay-coverage/world-batches/ui-runtime-play`, probe `cas_controls`).
   The server gets an empty string as well (Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/interface-server`, same probe).
 - `BindAction` on the server raises `ContextActionService:BindAction can only be called from a local script` (measured, same probe).
-  The other bind methods don't raise there (Inference).
+  `BindActionAtPriority` and `BindActionToInputTypes` raise the same text there, and `BindActivate` and `UnbindActivate` their own (measured, harness `studio-queue-5/input/context_action_server`).
+  A bind with no arguments raises `Argument 1 missing or nil` on either side.
 
 ## How Rook does it
 

@@ -1,4 +1,4 @@
-use glam::{Mat3, Vec3};
+use glam::{Mat3, Quat, Vec3};
 use mlua::{Function, IntoLua, Lua, Value as LuaValue};
 use rbx_types::Ray;
 use rook_dom::InstanceId;
@@ -45,6 +45,8 @@ struct DraggerDrag {
     down_point: Vec3,
     base: Vec<(InstanceId, CFrame)>,
     active: bool,
+    surface: Mat3,
+    resting_on: Option<InstanceId>,
     held: Vec<(InstanceId, bool)>,
 }
 
@@ -1217,19 +1219,25 @@ fn part_bounds(dom: &rook_dom::Dom, part: InstanceId) -> Option<(Vec3, Vec3)> {
     Some((c.position - reach, c.position + reach))
 }
 
-fn bounds_at(c: CFrame, size: Vec3) -> (Vec3, Vec3) {
-    let reach = c.box_reach(size);
-    (c.position - reach, c.position + reach)
-}
-
-fn bounds_overlap(a: (Vec3, Vec3), b: (Vec3, Vec3)) -> bool {
+fn boxes_overlap(a: (CFrame, Vec3), b: (CFrame, Vec3)) -> bool {
     const TOUCH: f32 = 1e-3;
-    a.0.x < b.1.x - TOUCH
-        && b.0.x < a.1.x - TOUCH
-        && a.0.y < b.1.y - TOUCH
-        && b.0.y < a.1.y - TOUCH
-        && a.0.z < b.1.z - TOUCH
-        && b.0.z < a.1.z - TOUCH
+    let sides = |c: CFrame| [c.rotation.x_axis, c.rotation.y_axis, c.rotation.z_axis];
+    let (first, second) = (sides(a.0), sides(b.0));
+    let edges = first
+        .iter()
+        .flat_map(|&u| second.iter().map(move |&v| u.cross(v)));
+    let apart = b.0.position - a.0.position;
+    first
+        .iter()
+        .chain(&second)
+        .copied()
+        .chain(edges)
+        .filter_map(Vec3::try_normalize)
+        .all(|axis| {
+            let reach =
+                |(c, size): (CFrame, Vec3)| (c.rotation.transpose() * axis).abs().dot(size * 0.5);
+            apart.dot(axis).abs() < reach(a) + reach(b) - TOUCH
+        })
 }
 
 /// The move grid and whether positions snap to it, from the Studio
@@ -1253,14 +1261,6 @@ fn dragger_collisions(w: &World) -> bool {
         .unwrap_or(true)
 }
 
-fn snap(v: Vec3, grid: f32) -> Vec3 {
-    Vec3::new(
-        (v.x / grid).round() * grid,
-        (v.y / grid).round() * grid,
-        (v.z / grid).round() * grid,
-    )
-}
-
 /// Whether any candidate part bounds overlap a part that is not dragged.
 fn dragger_collides(
     w: &World,
@@ -1270,13 +1270,9 @@ fn dragger_collides(
     let Some(workspace) = w.dom.find_service("Workspace") else {
         return false;
     };
-    let moved: Vec<(Vec3, Vec3)> = frames
+    let moved: Vec<(CFrame, Vec3)> = frames
         .iter()
-        .filter_map(|(part, c)| {
-            w.dom
-                .vector3_property(*part, "Size")
-                .map(|s| bounds_at(*c, s))
-        })
+        .filter_map(|&(part, c)| Some((c, w.dom.vector3_property(part, "Size")?)))
         .collect();
     if moved.is_empty() {
         return false;
@@ -1289,10 +1285,13 @@ fn dragger_collides(
         {
             continue;
         }
-        let Some(other) = part_bounds(&w.dom, part) else {
+        let (Some(c), Some(size)) = (
+            w.dom.cframe_property(part, "CFrame"),
+            w.dom.vector3_property(part, "Size"),
+        ) else {
             continue;
         };
-        if moved.iter().any(|&b| bounds_overlap(b, other)) {
+        if moved.iter().any(|&b| boxes_overlap(b, (c, size))) {
             return true;
         }
     }
@@ -1302,7 +1301,53 @@ fn dragger_collides(
 const DRAG_REACH: f32 = 15_000.0;
 const DRAG_LIFTS: u32 = 64;
 
-fn dragger_hit(w: &mut World, ray: Ray, dragged: &FxHashSet<InstanceId>) -> Option<(Vec3, Vec3)> {
+fn surface_frame(part: Mat3, normal: Vec3) -> Mat3 {
+    let local = (part.transpose() * normal).abs();
+    let top_or_bottom = local.y >= local.x && local.y >= local.z;
+    let guide = if top_or_bottom {
+        part.z_axis
+    } else {
+        part.y_axis
+    };
+    let back = (guide - normal * guide.dot(normal)).normalize_or_zero();
+    Mat3::from_cols(back.cross(normal), back, normal)
+}
+
+fn aligned(rotation: Mat3, normal: Vec3) -> Mat3 {
+    let nearest = [rotation.x_axis, rotation.y_axis, rotation.z_axis]
+        .into_iter()
+        .flat_map(|axis| [axis, -axis])
+        .max_by(|a, b| a.dot(normal).total_cmp(&b.dot(normal)))
+        .unwrap_or(normal);
+    Mat3::from_quat(Quat::from_rotation_arc(nearest, normal)) * rotation
+}
+
+fn snapped(
+    w: &World,
+    part: (InstanceId, Mat3),
+    position: Vec3,
+    anchor: Vec3,
+    surface: Mat3,
+    grid: f32,
+) -> Vec3 {
+    let half = w
+        .dom
+        .vector3_property(part.0, "Size")
+        .map_or(Vec3::ZERO, |size| size * 0.5);
+    [surface.x_axis, surface.y_axis]
+        .into_iter()
+        .fold(position, |moved, axis| {
+            let reach = (part.1.transpose() * axis).abs().dot(half);
+            let at = (position - anchor).dot(axis) - reach;
+            moved + axis * ((at / grid).round() * grid - at)
+        })
+}
+
+fn dragger_hit(
+    w: &mut World,
+    ray: Ray,
+    dragged: &FxHashSet<InstanceId>,
+) -> Option<(InstanceId, Vec3, Vec3)> {
     let direction = unit_axis(rbx_vector(ray.direction))?;
     let filter = rook_physics::Filter {
         instances: dragged.clone(),
@@ -1315,7 +1360,7 @@ fn dragger_hit(w: &mut World, ray: Ray, dragged: &FxHashSet<InstanceId>) -> Opti
             direction * DRAG_REACH,
             &filter,
         )
-        .map(|hit| (hit.position, hit.normal))
+        .map(|hit| (hit.part, hit.position, hit.normal))
 }
 
 fn rest_height(w: &World, parts: &[(InstanceId, CFrame)], grab: Vec3, normal: Vec3) -> f32 {
@@ -1441,6 +1486,8 @@ fn dragger_mouse_down(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
                 down_point: grab,
                 base: Vec::new(),
                 active: false,
+                surface: surface_frame(Mat3::IDENTITY, Vec3::Y),
+                resting_on: None,
                 held: Vec::new(),
             },
         );
@@ -1473,11 +1520,17 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
         let origin = rbx_vector(ray.origin);
         let direction = rbx_vector(ray.direction);
         let (grid, snap_to_grid) = dragger_grid(w);
+        if !drag.active && ray_point_distance(origin, direction, drag.down_point) <= grid * 0.5 {
+            w.world_drags.draggers.insert(this, drag);
+            return Ok(());
+        }
+        let hit = dragger_hit(w, ray, &dragged).filter(|&(_, _, normal)| normal.y > -1e-3);
+        let Some((surface_part, hit, normal)) = hit else {
+            place(w, &drag.base);
+            w.world_drags.draggers.insert(this, drag);
+            return Ok(());
+        };
         if !drag.active {
-            if ray_point_distance(origin, direction, drag.down_point) <= grid * 0.5 {
-                w.world_drags.draggers.insert(this, drag);
-                return Ok(());
-            }
             drag.base = drag
                 .parts
                 .iter()
@@ -1495,30 +1548,54 @@ fn dragger_mouse_move(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcom
             w.world_drags.draggers.insert(this, drag);
             return Ok(());
         };
-        let Some((hit, normal)) = dragger_hit(w, ray, &dragged) else {
-            place(w, &drag.base);
-            w.world_drags.draggers.insert(this, drag);
-            return Ok(());
+        let single = drag.base.len() == 1;
+        let posed: Vec<(InstanceId, CFrame)> = drag
+            .base
+            .iter()
+            .map(|&(part, c)| {
+                let rotation = if single {
+                    aligned(c.rotation, normal)
+                } else {
+                    c.rotation
+                };
+                (part, CFrame { rotation, ..c })
+            })
+            .collect();
+        let rotation = if single {
+            aligned(base_mouse.rotation, normal)
+        } else {
+            base_mouse.rotation
         };
-        let held_at = base_mouse.rotation * drag.grab_local;
-        let height = rest_height(w, &drag.base, base_mouse.position + held_at, normal);
+        let anchor = w.dom.cframe_property(surface_part, "CFrame").filter(|_| {
+            w.dom.is_a(surface_part, "BasePart") && !w.dom.is_a(surface_part, "Terrain")
+        });
+        let (anchor, surface) = anchor.map_or_else(
+            || (Vec3::ZERO, surface_frame(Mat3::IDENTITY, normal)),
+            |c| (c.position, surface_frame(c.rotation, normal)),
+        );
+        drag.surface = surface;
+        drag.resting_on = Some(surface_part);
+        let held_at = rotation * drag.grab_local;
+        let height = rest_height(w, &posed, base_mouse.position + held_at, normal);
         let grabbed = unit_axis(direction)
             .and_then(|along| ray_plane(origin, along, hit + normal * height, normal))
             .unwrap_or(hit);
         let mut target = grabbed - held_at;
         if snap_to_grid {
-            let snapped = snap(target, grid);
-            target = snapped + normal * (target - snapped).dot(normal);
+            target = snapped(
+                w,
+                (drag.mouse_part, rotation),
+                target,
+                anchor,
+                surface,
+                grid,
+            );
         }
         let delta = target - base_mouse.position;
-        let lift = if drag.base.len() == 1 {
-            normal * 0.1
-        } else {
-            Vec3::Y * grid
-        };
+        let lift = if single { normal * 0.1 } else { Vec3::Y * grid };
         let collides = dragger_collisions(w);
         let clear = (0..=DRAG_LIFTS)
-            .map(|step| shifted(&drag.base, delta + lift * step as f32))
+            .map(|step| shifted(&posed, delta + lift * step as f32))
             .find(|frames| !collides || !dragger_collides(w, frames, &dragged));
         if let Some(frames) = clear {
             place(w, &frames);
@@ -1559,11 +1636,11 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
             .collect();
         let (axis, pivot) = if let [(_, c)] = current[..] {
             let axis = match axis {
-                "Y" => Vec3::Z,
-                "Z" => Vec3::Y,
-                _ => Vec3::NEG_X,
+                "Y" => drag.surface.y_axis,
+                "Z" => drag.surface.z_axis,
+                _ => drag.surface.x_axis,
             };
-            (axis, c.position + c.rotation * drag.grab_local)
+            (axis, c.position)
         } else {
             let axis = match axis {
                 "Y" => Vec3::Y,
@@ -1586,7 +1663,9 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
                 (part, CFrame { position, rotation })
             })
             .collect();
-        if !(dragger_collisions(w) && dragger_collides(w, &frames, &dragged)) {
+        let ignored: FxHashSet<InstanceId> =
+            dragged.iter().copied().chain(drag.resting_on).collect();
+        if !(dragger_collisions(w) && dragger_collides(w, &frames, &ignored)) {
             place(w, &frames);
             drag.base = frames;
         }

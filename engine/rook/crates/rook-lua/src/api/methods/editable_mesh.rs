@@ -30,6 +30,7 @@ fn with_mesh<T>(
 ) -> ApiResult<T> {
     with_world(lua, |w| {
         let result = match w.dom.editable_mesh(this) {
+            _ if w.dom.is_destroyed(this) => f(&EditableMesh::new(true)),
             Some(mesh) => f(mesh),
             None => f(&EditableMesh::default()),
         };
@@ -43,6 +44,9 @@ fn with_mesh_mut<T>(
     f: impl FnOnce(&mut EditableMesh) -> Result<T, MeshError>,
 ) -> ApiResult<T> {
     with_world(lua, |w| {
+        if w.dom.is_destroyed(this) {
+            return f(&mut EditableMesh::new(true)).map_err(|e| mesh_error(&e));
+        }
         let mesh = w.dom.editable_mesh_mut(this)?;
         f(mesh).map_err(|e| mesh_error(&e))
     })

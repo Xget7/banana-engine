@@ -108,6 +108,7 @@ pub struct EditableMesh {
     uvs: BTreeMap<i64, Vec2>,
     colors: BTreeMap<i64, (Color3, f32)>,
     bones: BTreeMap<i64, Bone>,
+    bone_order: Vec<i64>,
     skinning: BTreeMap<i64, Skinning>,
     /// FACS base poses by action-unit value: bone ID to its transform.
     facs_poses: BTreeMap<u32, BTreeMap<i64, CFrame>>,
@@ -132,6 +133,7 @@ impl EditableMesh {
             uvs: BTreeMap::new(),
             colors: BTreeMap::new(),
             bones: BTreeMap::new(),
+            bone_order: Vec::new(),
             skinning: BTreeMap::new(),
             facs_poses: BTreeMap::new(),
             facs_correctives: BTreeMap::new(),
@@ -173,6 +175,7 @@ impl EditableMesh {
         self.uvs.clear();
         self.colors.clear();
         self.bones.clear();
+        self.bone_order.clear();
         self.skinning.clear();
         self.facs_poses.clear();
         self.facs_correctives.clear();

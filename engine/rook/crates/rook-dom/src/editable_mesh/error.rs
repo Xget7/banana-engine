@@ -12,7 +12,7 @@ pub enum MeshError {
     InvalidArgument(String),
     #[error("EditableMesh cannot contain more than {limit} {element}")]
     Limit { limit: u32, element: &'static str },
-    #[error("Cannot modify topology of a fixed-size EditableMesh")]
+    #[error("EditableMesh is fixed-size, adding or removing elements is not allowed in-experience")]
     FixedSize,
     #[error("EditableMesh has no vertices")]
     NoVertices,

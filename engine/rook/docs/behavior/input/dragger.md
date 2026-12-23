@@ -4,6 +4,7 @@ Error texts and call order were compared with Studio 0.751.0.7511598 Play on 202
 Implemented from the Creator Hub snapshot
 of 2026-12-18T21:25:37Z (`Dragger`, `AdvancedDragger` and `DraggerService`).
 Placement, turns and collisions were compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-coverage/studio-queue/interface-server`, probe `dragger_move`, client and server).
+Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studio-queue-5/input`.
 
 ## The object and its state
 
@@ -55,8 +56,11 @@ Placement, turns and collisions were compared with Studio 0.751.0.7511598 Play o
   (their `Enabled` values are remembered), and each part's CFrame is
   recorded as the base of the drag.
 - The parts rest on the hit surface, and the grabbed point follows the ray at the height it has there (measured).
-  With `DraggerService.LinearSnapEnabled` the mouse part's position is rounded to the `LinearSnapIncrement` grid across the surface, never along its normal (measured).
+- A single part is turned by the smallest rotation that lays its nearest face flat on the surface (measured on a slope).
+  Groups keep their rotation (Inference).
+- With `DraggerService.LinearSnapEnabled` the mouse part is snapped across the surface so that its faces fall on the `LinearSnapIncrement` grid of the surface part, never along the normal (measured).
   Without a `DraggerService` in the place the increment is 1 stud and snapping is on (Inference).
+- A surface facing down takes no drop: the parts stay where the drag started and `AxisRotate` does nothing (measured on a flat ceiling, Inference for tilted ones).
 - A group moves rigidly by the same displacement.
 - Parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
   If 64 steps don't clear them, the parts stay where they were (Inference).
@@ -67,11 +71,11 @@ Placement, turns and collisions were compared with Studio 0.751.0.7511598 Play o
 - `AxisRotate(axis)` does nothing without an active drag, before
   `MouseDown` and before a moving `MouseMove` alike (measured).
 - The optional `Axis` argument is `X` (default), `Y` or `Z`, and turns the parts 90 degrees.
-- A single part turns about the grabbed point on it: `X` about world -X, `Y` about world +Z and `Z` about world +Y (measured on a floor).
-  On a wall the axes may follow the surface, which no capture covers.
+- A single part turns about its center, in the frame of the face it rests on: `Z` about the normal, `Y` about the face's back direction and `X` about their cross product (measured).
+  The back direction is the surface part's +Z on its top and bottom and its +Y on its sides.
 - A group turns about the world axis named, through the center of the parts' combined bounds (measured).
-- The turn is refused when the result would overlap another part, leaving
-  the parts as they were.
+- The surface the parts rest on never refuses a turn (measured).
+  A turn that would overlap any other part leaves the parts as they were (Inference).
 - After a turn the new poses become the base of later moves.
 
 ## MouseUp and lifecycle
@@ -102,9 +106,10 @@ methods. `rook-lua/src/tests/dragger.rs` holds the regression tests.
 
 ## Limits
 
-The break-free distance is Inference from the documentation, and so is every rule on a surface that isn't a floor.
-Collision avoidance and surface placement use axis-aligned bounding boxes,
+The break-free distance is Inference from the documentation.
+Collision avoidance and surface placement use each part's oriented box,
 not the exact part shapes.
+A captured group drag against a wall ended far from the ray in Studio and no rule explains it, so groups on walls are unsettled.
 Group Y avoidance lifts instead of simulating a physical drop.
 The Dragger creates no surface welds when a part comes to rest, so
 `DraggerService.JointsEnabled` has nothing to switch.

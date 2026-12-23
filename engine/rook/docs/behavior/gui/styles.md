@@ -139,12 +139,15 @@ Compared with Studio 0.751.0.7511598 Play on 2026-12-22 (harness `out/relay-cove
 - Leaving every sheet counts as a change too (measured from a styled value, Inference from the default).
 - `StyledPropertiesChanged` fires once in the pass when rules were applied again, the instance moved or a given value changed (measured).
   It doesn't fire for writes and resets.
+  In one pass it comes before the property signals (measured).
+  An instance that moves back under a link whose sheets hold no rule gets neither signal (measured, `studio-queue-5/input/style_first_sheet`).
 
 ## Rule lists
 
 - `GetStyleRules` sorts by Priority, then child order (measured).
+- A child that `GetStyleRules` no longer lists stops applying, is left in place by later calls, and is listed again only once it is reparented; `InsertStyleRule` changes its Priority alone (measured, `studio-queue-5/input/style_unlisted_rules`).
 - `SetStyleRules` checks every entry's class first, then unparents the children it doesn't name and parents the new ones with their index as `Priority` (measured).
-  An entry that is already a child stays there and keeps its `Priority`, but `GetStyleRules` no longer lists it (measured).
+  An entry that is already a child stays there and takes its index as `Priority`, but `GetStyleRules` no longer lists it (measured).
 - `StyleRulesChanged` fires once for each sheet or rule whose list a call edited (measured).
 - `SetDerives` names its children `Derive from <SheetName>` (measured).
 

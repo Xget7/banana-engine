@@ -63,6 +63,7 @@ pub(crate) struct ProceduralModels {
     abandoned_waiters: Vec<Waiter>,
     /// A GeneratedFolder's chosen PrimaryPart while it is a generation
     /// target.
+    stale: FxHashSet<InstanceId>,
     primary: FxHashMap<InstanceId, InstanceId>,
 }
 
@@ -102,6 +103,15 @@ impl ProceduralModels {
     }
 
     pub(crate) fn note_change(&mut self, dom: &Dom, change: &Change) {
+        if let Change::Property { id, property } = change
+            && matches!(
+                dom.database().property(*property).name,
+                "Source" | "Sandboxed" | "Capabilities"
+            )
+            && dom.is_a(*id, "ModuleScript")
+        {
+            self.stale.insert(*id);
+        }
         match change {
             Change::Property { id, property }
                 if dom.database().property(*property).name == "Generator"
@@ -109,6 +119,9 @@ impl ProceduralModels {
                     && dom.ref_property(*id, "Generator").is_none() =>
             {
                 self.abandon(*id);
+                if in_data_model(dom, *id) {
+                    self.mark_dirty(*id);
+                }
             }
             Change::Reparented { subtree, .. } => {
                 for &id in subtree {
@@ -502,9 +515,13 @@ fn generation_thread(lua: &Lua) -> mlua::Result<Thread> {
             let run: Function = lua
                 .load(
                     r#"
-                    local prepare, finished, pcall, require = ...
+                    local prepare, finished, pcall, require, error = ...
                     local function generate(token, generator)
-                        local onGenerate, parameters, target = prepare(token, require(generator))
+                        local loaded, module = pcall(require, generator)
+                        if not loaded then
+                            error("Error loading Generator module", 0)
+                        end
+                        local onGenerate, parameters, target = prepare(token, module)
                         onGenerate(parameters, target)
                     end
                     return function(token, generator)
@@ -518,6 +535,7 @@ fn generation_thread(lua: &Lua) -> mlua::Result<Thread> {
                     api_ret(lua, finished)?,
                     lua.globals().get::<Function>("pcall")?,
                     lua.globals().get::<Function>("require")?,
+                    lua.globals().get::<Function>("error")?,
                 ))?;
             lua.set_named_registry_value(KEY, &run)?;
             run
@@ -548,7 +566,9 @@ fn start(lua: &Lua, model: InstanceId) -> ApiResult<Started> {
     let thread = generation_thread(lua)?;
     let module = push_instance(lua, generator)?;
     with_world(lua, |w| {
-        w.modules.results.remove(&generator);
+        if w.procedural_models.stale.remove(&generator) {
+            w.modules.results.remove(&generator);
+        }
         w.modules.quiet.insert(generator);
         let run = Run {
             token,
@@ -624,10 +644,7 @@ pub(crate) fn step(lua: &Lua) {
                     continue;
                 }
                 w.procedural_models.clear_dirty(id);
-                if is_live(w, id)
-                    && in_data_model(&w.dom, id)
-                    && w.dom.ref_property(id, "Generator").is_some()
-                {
+                if is_live(w, id) && in_data_model(&w.dom, id) {
                     due.push(id);
                 }
             }
@@ -641,11 +658,23 @@ pub(crate) fn step(lua: &Lua) {
             if with_world(lua, |w| !is_live(w, id)) {
                 continue;
             }
-            if let Err(error) = start(lua, id) {
+            if with_world(lua, |w| w.dom.ref_property(id, "Generator").is_none()) {
+                clear_error(lua, id);
+            } else if let Err(error) = start(lua, id) {
                 tracing::warn!("starting a generation failed: {}", error.0);
             }
         }
     }
+}
+
+fn clear_error(lua: &Lua, model: InstanceId) {
+    if let Err(error) = set_generation_error(lua, model, String::new()) {
+        tracing::warn!("clearing a generation error failed: {}", error.0);
+    }
+    with_world(lua, |w| {
+        let waiters = w.procedural_models.waiting.remove(&model);
+        release(w, waiters.into_iter().flatten(), true);
+    });
 }
 
 fn force_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
@@ -658,10 +687,15 @@ fn force_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome>
     });
     if inside {
         return Err(ScriptError(
-            "ForceGeneration cannot be called from inside OnGenerate".into(),
+            "ForceGeneration cannot be called inside a generator".into(),
         ));
     }
     if !pending {
+        return Outcome::ret(lua, true);
+    }
+    if with_world(lua, |w| w.dom.ref_property(this, "Generator").is_none()) {
+        with_world(lua, |w| w.procedural_models.clear_dirty(this));
+        clear_error(lua, this);
         return Outcome::ret(lua, true);
     }
     let started = start(lua, this)?;
@@ -689,23 +723,11 @@ fn wait_for_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outco
                 .into(),
         ));
     }
-    let (dirty, running) = with_world(lua, |w| {
+    let pending = with_world(lua, |w| {
         let state = &w.procedural_models;
-        (state.is_dirty(this), state.running.contains_key(&this))
+        state.is_dirty(this) || state.running.contains_key(&this)
     });
-    let started = if running {
-        Started::Yielded
-    } else if dirty {
-        start(lua, this)?
-    } else {
-        Started::Done(with_world(lua, |w| {
-            w.dom
-                .string_property(this, "GenerationError")
-                .unwrap_or_default()
-                .is_empty()
-        }))
-    };
-    if started == Started::Yielded {
+    if pending {
         let thread = lua.current_thread();
         let epoch = next_epoch(lua, &thread);
         with_world(lua, |w| {
@@ -714,8 +736,13 @@ fn wait_for_generation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outco
         });
         return Ok(Outcome::Yield);
     }
-    let still = with_world(lua, |w| is_live(w, this) && in_data_model(&w.dom, this));
-    Outcome::ret(lua, started == Started::Done(true) && still)
+    let succeeded = with_world(lua, |w| {
+        w.dom
+            .string_property(this, "GenerationError")
+            .unwrap_or_default()
+            .is_empty()
+    });
+    Outcome::ret(lua, succeeded)
 }
 
 fn set_primary_part(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {

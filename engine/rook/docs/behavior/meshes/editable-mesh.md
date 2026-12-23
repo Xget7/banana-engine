@@ -12,7 +12,9 @@ Two Studio 0.751.0.7511598 Play sessions agree on these rules.
 The captures are in the harness under `out/relay-coverage/world-batches/render-play` and `render-detail`, probes `editable_mesh_bones`, `editable_mesh_topology`, `editable_mesh_queries`, `editable_mesh_attributes` and `editable_mesh_batch`.
 
 - An ID that names nothing raises `Invalid id`, whatever its type.
-- `GetBones` lists the newest bone first.
+- `GetBones` lists virtual bones before the others, in one array that Studio reorders by swapping (measured, `studio-queue-10` probe `bone_order` and `studio-queue-11` probe `bone_kinds`).
+  A new virtual bone trades places with the first ordinary one, a bone that changes kind trades places across the boundary, and the last bone fills the place of a removed one.
+  Removing a virtual bone follows the same two steps (Inference).
 - `AddBone` needs `Name`, `CFrame` and `Virtual`; a missing one raises `Missing bone <field> value`.
 - A FACS pose that names an ordinary bone raises `Only virtual bones can be used in Facs Poses, unable to use bone "<name>", id <id>`.
 - Colors and alphas are kept in 8 bits: `min(255, floor(256 * x)) / 255`, the rule bone weights follow.

@@ -456,7 +456,7 @@ fn a_rewarded_ad_needs_an_ad_reward() {
             "false Unable to cast string to int64",
             "false Argument 2 missing or nil",
             "false Unable to cast double to AdReward",
-            "false Price is not a valid member of AdReward",
+            "false 'Price' is not a valid member of AdReward",
         ]
     );
 }
@@ -628,6 +628,7 @@ fn party_members_are_the_players_with_that_party_id() {
         "Workspace.Script",
         r#"
         local service = game:GetService("SocialService")
+        print(#service:GetPlayersByPartyId(""))
         for _, party in { "red", "green" } do
             local names = {}
             for _, player in service:GetPlayersByPartyId(party) do table.insert(names, player.Name) end
@@ -640,7 +641,7 @@ fn party_members_are_the_players_with_that_party_id() {
         None,
     )
     .unwrap();
-    assert_eq!(finish(&rt, 0), ["red 2 Alice Cleo", "green 0 "]);
+    assert_eq!(finish(&rt, 0), ["0", "red 2 Alice Cleo", "green 0 "]);
 }
 
 #[test]
@@ -683,6 +684,64 @@ fn an_ad_portal_hides_its_invalid_reason() {
             "false PortalInvalidReason is not a valid member of AdPortal \"AdPortal\"",
             "false PortalInvalidReason is not a valid member of AdPortal \"AdPortal\"",
         ],
+    );
+}
+
+#[test]
+fn an_ad_portal_takes_only_a_part_and_names_what_scripts_cannot_reach() {
+    expect(
+        r#"
+        local portal = Instance.new("AdPortal")
+        print(pcall(function() return portal:GetPropertyChangedSignal("PortalInvalidReason") end))
+        print(pcall(function() return portal:GetPropertyChangedSignal("PortalVersion") end))
+        print(pcall(function() portal.Parent = Instance.new("Folder") end))
+        portal.Parent = Instance.new("Part")
+        print(portal.Parent.ClassName)
+        "#,
+        0,
+        &[
+            "false PortalInvalidReason is not a scriptable property.",
+            "false The current thread cannot read 'PortalVersion' (lacking capability RobloxScript)",
+            "false AdPortal must be parented to a Part.",
+            "Part",
+        ],
+    );
+}
+
+#[test]
+fn ad_rewards_compare_by_product_and_hold_no_member() {
+    expect(
+        r#"
+        local service = game:GetService("AdService")
+        local reward = service:CreateAdRewardFromDevProductId(1)
+        print(reward == service:CreateAdRewardFromDevProductId(1), reward == service:CreateAdRewardFromDevProductId(2))
+        print(pcall(function() return reward.Name end))
+        print(pcall(function() reward.ProductId = 2 end))
+        local integrity = game:GetService("IntegrityService")
+        print(integrity.ClassName, integrity.Name)
+        "#,
+        0,
+        &[
+            "true false",
+            "false 'Name' is not a valid member of AdReward",
+            "false ProductId is not a valid member of AdReward",
+            "IntegrityService Instance",
+        ],
+    );
+}
+
+#[test]
+fn a_client_is_told_no_party_members() {
+    let out = run_as(
+        true,
+        r#"
+        local service = game:GetService("SocialService")
+        print(pcall(service.GetPlayersByPartyId, service, ""))
+        "#,
+    );
+    assert_eq!(
+        out,
+        ["false SocialService:GetPlayersByPartyId Must be called from a server script."]
     );
 }
 

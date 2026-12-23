@@ -6,6 +6,18 @@ fn run_lines(dm: &mut Server, source: &str, seconds: f64) -> Vec<String> {
     lines(dm)
 }
 
+fn allow_notifications(dm: &DataModel) {
+    dm.runtime().world_mut().fast_flags = std::sync::Arc::new(
+        std::iter::once(("RookNotifications".to_string(), "true".to_string())).collect(),
+    );
+}
+
+fn notifying_client() -> DataModel {
+    let client = DataModel::new_client(&Options::default()).unwrap();
+    allow_notifications(&client);
+    client
+}
+
 /// Per-client getters and setters start at Studio's documented defaults,
 /// accept valid toggles, reject bad arguments and don't leak between
 /// worlds or from the server.
@@ -89,7 +101,7 @@ fn gui_service_state_defaults_validate_and_isolate() {
         ),
         [
             "server false true true",
-            "stays false true true",
+            "stays true false true",
             "bad false Unable to cast string to bool",
         ]
     );
@@ -100,7 +112,7 @@ fn gui_service_state_defaults_validate_and_isolate() {
 /// definitions without queueing anything.
 #[test]
 fn notifications_display_dismiss_once_and_reject_bad_input() {
-    let mut client = DataModel::new_client(&Options::default()).unwrap();
+    let mut client = notifying_client();
     let out = run_lines(
         &mut client,
         r#"
@@ -192,9 +204,10 @@ fn notifications_display_dismiss_once_and_reject_bad_input() {
 /// is local to each client.
 #[test]
 fn notifications_are_local_to_a_client() {
-    let mut first = DataModel::new_client(&Options::default()).unwrap();
-    let mut second = DataModel::new_client(&Options::default()).unwrap();
+    let mut first = notifying_client();
+    let mut second = notifying_client();
     let mut server = Server::new(&Options::default()).unwrap();
+    allow_notifications(&server);
     let first_out = run_lines(
         &mut first,
         r#"
@@ -269,7 +282,7 @@ fn notifications_are_local_to_a_client() {
 /// script sees the calls and denials.
 #[test]
 fn inspect_menu_calls_validate_arguments() {
-    let mut client = DataModel::new_client(&Options::default()).unwrap();
+    let mut client = notifying_client();
     let out = run_lines(
         &mut client,
         r#"
@@ -314,11 +327,11 @@ fn inspect_menu_calls_validate_arguments() {
             "user true",
             "desc count false Unable to cast string to User",
             "user missing false Argument 1 missing or nil",
-            "desc wrong false invalid argument #1 to 'InspectPlayerFromHumanoidDescription' (HumanoidDescription expected, got Instance)",
+            "desc wrong false GuiService:InspectPlayerFromHumanoidDescription - Expected a HumanoidDescription object.",
             "desc missing false Argument 1 missing or nil",
             "name wrong true nil",
             "name missing false Argument 2 missing or nil",
-            "desc destroyed false invalid argument #1 to 'InspectPlayerFromHumanoidDescription' (HumanoidDescription expected, got Instance)",
+            "desc destroyed false GuiService:InspectPlayerFromHumanoidDescription - Expected a HumanoidDescription object.",
             "dot false Expected ':' not '.' calling member function CloseInspectMenu",
             "request event false The current thread cannot access 'CloseInspectMenuRequest' (lacking capability RobloxScript)",
             "emotes event false The current thread cannot access 'EmotesMenuOpenChanged' (lacking capability RobloxScript)",
@@ -331,7 +344,7 @@ fn inspect_menu_calls_validate_arguments() {
 /// AddSelectionTuple, and tolerate removing an unknown group.
 #[test]
 fn selection_group_calls_validate_arguments() {
-    let mut client = DataModel::new_client(&Options::default()).unwrap();
+    let mut client = notifying_client();
     let out = run_lines(
         &mut client,
         r#"
@@ -440,6 +453,7 @@ fn gui_service_calls_keep_layout_and_focus_on_two_viewports() {
         assert(box:IsFocused() and uis:GetFocusedTextBox() == box)
         local before = { frame.AbsolutePosition, frame.AbsoluteSize, box.AbsolutePosition, box.AbsoluteSize }
         local events = {}
+        task.wait(0.2)
         gs:SetEmotesMenuOpen(true)
         gs:SetInspectMenuEnabled(false)
         gs:SetGameplayPausedNotificationEnabled(false)
@@ -472,6 +486,9 @@ fn gui_service_calls_keep_layout_and_focus_on_two_viewports() {
     let mut session = Session::new(server, Options::default());
     let small = session.join("Small", 1).unwrap();
     let large = session.join("Large", 2).unwrap();
+    for index in [small, large] {
+        allow_notifications(session.client(index).unwrap());
+    }
     session.client_mut(small).unwrap().set_viewport(320, 600);
     session.client_mut(large).unwrap().set_viewport(1920, 1080);
     session.run_for(0.6);

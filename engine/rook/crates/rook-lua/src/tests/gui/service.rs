@@ -10,6 +10,9 @@ use rook_dom::Dom;
 fn client_runtime() -> Runtime {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;
+    rt.world_mut().fast_flags = std::sync::Arc::new(
+        std::iter::once(("RookNotifications".to_string(), "true".to_string())).collect(),
+    );
     rt
 }
 
@@ -220,6 +223,53 @@ fn notification_info_is_copied_and_kept_until_dismissed() {
         r#"game:GetService("GuiService"):DismissNotification("notification-1")"#,
     );
     assert!(rt.world().gui_service.notifications.is_empty());
+}
+
+#[test]
+fn notifications_are_not_yet_enabled_for_game_scripts() {
+    let rt = client_runtime();
+    rt.world_mut().fast_flags = Default::default();
+    run_client(
+        &rt,
+        r#"
+        local gs = game:GetService("GuiService")
+        for _, call in {
+            function() gs:SendNotification({ Title = 5 }) end,
+            function() gs:DismissNotification(5) end,
+            function() gs:SendNotification("abc") end,
+            function() gs:DismissNotification() end,
+        } do
+            print(select(2, pcall(call)))
+        end
+        "#,
+    );
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "GuiService:SendNotification is not yet enabled!",
+            "GuiService:DismissNotification is not yet enabled!",
+            "Unable to cast string to Dictionary",
+            "Argument 1 missing or nil",
+        ]
+    );
+}
+
+#[test]
+fn a_server_keeps_the_emotes_menu_and_pause_notice_it_was_given() {
+    expect(
+        r#"
+        local gs = game:GetService("GuiService")
+        gs:SetEmotesMenuOpen(true)
+        gs:SetGameplayPausedNotificationEnabled(false)
+        print(gs:GetEmotesMenuOpen(), gs:GetGameplayPausedNotificationEnabled())
+        print(select(2, pcall(gs.InspectPlayerFromHumanoidDescription, gs, Instance.new("Folder"), "x")))
+        "#,
+        0,
+        &[
+            "true false",
+            "GuiService:InspectPlayerFromHumanoidDescription - Expected a HumanoidDescription object.",
+        ],
+    );
 }
 
 /// A compiled (CoreScript) script can connect to the RobloxScript events

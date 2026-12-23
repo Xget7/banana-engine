@@ -194,7 +194,7 @@ fn virtual_input_rejects_invalid_arguments_and_states() {
             "key-type false Unable to cast bool to KeyCode",
             "key-core false VirtualInput::SendKey: key is permanently bound to a CoreGUI core action. VirtualInput cannot process this key.",
             "key-repeat false VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.",
-            "key-repeat-release false VirtualInput::SendKey: isRepeatedKey is only valid for text manipulation keys.",
+            "key-repeat-release true nil",
             "mouse-type false SendMouseButton only supports MouseButton1, MouseButton2, or MouseButton3",
             "mouse-pos false VirtualInput position must be finite and within 1,000,000 pixels",
             "mouse-down false Mouse button is already pressed",
@@ -342,6 +342,8 @@ fn a_virtual_finger_touches_the_screen() {
         button.InputChanged:Connect(function(input) print("button", input.UserInputState.Name) end)
         button.InputEnded:Connect(function(input) print("button", input.UserInputState.Name) end)
         button.Activated:Connect(function(input, count) print("activated", input == first, count) end)
+        button.TouchTap:Connect(function(at) print("tap", #at, at[1]) end)
+        uis.TouchTap:Connect(function(at, processed) print("uis tap", at[1], processed) end)
         vi:SendTouch(1, Begin, Vector2.new(120, 130))
         print("queued")
         task.wait(0.05)
@@ -363,6 +365,8 @@ fn a_virtual_finger_touches_the_screen() {
             "TouchMoved Touch Change 125, 128, 0 5, -2, 0 true true",
             "activated true 0",
             "button End",
+            "tap 1 125, 128",
+            "uis tap 125, 128 true",
             "TouchEnded Touch End 125, 128, 0 0, 0, 0 true true",
         ]
     );
@@ -412,20 +416,20 @@ fn send_touch_refuses_what_a_finger_cannot_do() {
         uis:CreateVirtualInput():SendTouch(1, Begin, At)
         "#,
     );
-    let range = "VirtualInput position must be finite and within 1,000,000 pixels";
+    let range = "VirtualInput::SendTouch: position is outside the supported range.";
     assert_eq!(
         out,
         [
-            "zero false touchId must be positive".to_owned(),
-            "cancel false SendTouch only supports Begin, Change, or End".into(),
-            "change false Touch is not down".into(),
-            "end false Touch is not down".into(),
+            "zero false VirtualInput::SendTouch: touchId must be a positive integer.".to_owned(),
+            "cancel false VirtualInput::SendTouch: state must be Begin, Change or End.".into(),
+            "change false VirtualInput::SendTouch: touchId 1 is not down.".into(),
+            "end false VirtualInput::SendTouch: touchId 1 is not down.".into(),
             format!("nan false {range}"),
             format!("far false {range}"),
             "text false Unable to cast string to int".into(),
             "missing false Argument 1 missing or nil".into(),
             "missing position false Argument 3 missing or nil".into(),
-            "again false Touch is already down".into(),
+            "again false VirtualInput::SendTouch: touchId 1 is already down.".into(),
             "one more false VirtualInput already has 32 touches down".into(),
         ]
     );
@@ -538,6 +542,42 @@ fn an_empty_pointer_action_needs_no_input_pipeline() {
         [
             "wheel false VirtualInput: the input pipeline is not attached to this VirtualInput's DataModel.",
             "zero-wheel true",
+        ]
+    );
+}
+
+#[test]
+fn a_repeated_key_begins_nothing_and_core_keys_are_refused() {
+    let out = touch_session(
+        r#"
+        uis.InputBegan:Connect(function(input) print("began", input.KeyCode.Name) end)
+        uis.InputEnded:Connect(function(input) print("ended", input.KeyCode.Name) end)
+        local function send(down, code, repeated)
+            local ok = pcall(function() vi:SendKey(down, code, repeated) end)
+            task.wait(0.05)
+            return ok
+        end
+        print(send(true, Enum.KeyCode.Left, true), send(false, Enum.KeyCode.Left, true))
+        send(true, Enum.KeyCode.Left, false)
+        send(true, Enum.KeyCode.Left, true)
+        send(false, Enum.KeyCode.Left, false)
+        for _, name in { "Tab", "F7", "ButtonStart", "DPadUp", "ButtonSelect" } do
+            print(name, send(true, Enum.KeyCode[name], false))
+        end
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "true true",
+            "began Left",
+            "ended Left",
+            "Tab false",
+            "F7 false",
+            "ButtonStart false",
+            "DPadUp false",
+            "began ButtonSelect",
+            "ButtonSelect true",
         ]
     );
 }

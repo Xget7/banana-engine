@@ -198,6 +198,12 @@ fn stored_content(lua: &Lua, holder: InstanceId, property: &str) -> Option<Conte
     })
 }
 
+fn has_no_mesh(lua: &Lua, holder: InstanceId, property: &str) -> bool {
+    stored_content(lua, holder, property).is_none_or(|content| {
+        matches!(content.value(), rbx_types::ContentType::None) || content.as_uri() == Some("")
+    })
+}
+
 fn stored_mesh(
     lua: &Lua,
     holder: InstanceId,
@@ -207,17 +213,6 @@ fn stored_mesh(
     let content = stored_content(lua, holder, property)
         .ok_or_else(|| ScriptError(format!("{label} has no mesh content")))?;
     mesh_from_content(lua, &LContent(content))
-}
-
-fn require_cage(lua: &Lua, holder: InstanceId, method: &str) -> ApiResult<()> {
-    let empty = stored_content(lua, holder, "CageMeshContent")
-        .is_none_or(|c| matches!(c.value(), rbx_types::ContentType::None));
-    if empty {
-        return Err(ScriptError(format!(
-            "WrapDeformer:{method}(): WrapDeformer has no cage mesh set."
-        )));
-    }
-    Ok(())
 }
 
 fn optional_stored_mesh(

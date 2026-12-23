@@ -77,6 +77,13 @@ pub(crate) fn rejected(
     {
         return Some(WRAP_PARENT.into());
     }
+    if name == "Parent"
+        && w.dom.is_a(id, "AdPortal")
+        && let Value::Ref(Some(parent)) = value
+        && !w.dom.is_a(InstanceId::from_ref(*parent), "BasePart")
+    {
+        return Some("AdPortal must be parented to a Part.".into());
+    }
     if name == "Size" && w.dom.is_a(id, "EditableImage") {
         return Some("Unable to assign property Size. Property is read only".into());
     }
@@ -689,6 +696,8 @@ pub(crate) fn changes_with(dom: &Dom, id: InstanceId, property: PropertyId) -> O
     let (class, view) = match dom.database().property(property).name {
         "TimeOfDay" => ("Lighting", "ClockTime"),
         "Disabled" => ("BaseScript", "Enabled"),
+        "MeshContent" => ("MeshPart", "MeshId"),
+        "TextureContent" => ("MeshPart", "TextureID"),
         _ => return None,
     };
     (dom.is_a(id, class))

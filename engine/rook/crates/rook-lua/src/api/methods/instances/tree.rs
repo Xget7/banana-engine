@@ -1,7 +1,7 @@
 use mlua::Lua;
 use rook_dom::{DomError, InstanceId};
 
-use crate::api::instance::{Member, check_property_capability, find_member};
+use crate::api::instance::{Member, check_property_capability, check_read_security, find_member};
 use crate::api::methods::{RawMethod, mutate, ret_instance, ret_instances};
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::Args;
@@ -60,7 +60,7 @@ pub(super) fn is_a(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
 
 pub(super) fn property_changed_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
-    let (member, _) = find_member(lua, this, &name, false);
+    let (member, identity) = find_member(lua, this, &name, false);
     if let Some(Member::Untyped {
         read_only: true, ..
     }) = member
@@ -77,8 +77,21 @@ pub(super) fn property_changed_signal(lua: &Lua, this: InstanceId, a: &Args) -> 
         );
     }
     let Some(Member::Property(property)) = member else {
-        return Err(ScriptError(format!("{name} is not a valid property name.")));
+        let hidden = with_world(lua, |w| {
+            w.dom.get(this).is_some_and(|i| {
+                rook_reflection::database()
+                    .find_property(i.class, &name)
+                    .is_some()
+            })
+        });
+        let kind = if hidden {
+            "a scriptable property"
+        } else {
+            "a valid property name"
+        };
+        return Err(ScriptError(format!("{name} is not {kind}.")));
     };
+    check_read_security(&name, property, identity)?;
     check_property_capability(lua, &name, property, false)?;
     let pid = with_world(lua, |w| {
         crate::api::properties::stored_property(w, this, &name)

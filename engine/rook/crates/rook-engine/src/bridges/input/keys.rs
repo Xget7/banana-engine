@@ -160,6 +160,14 @@ impl DataModel {
         processed
     }
 
+    pub(super) fn repeated_key(&mut self, code: &str) {
+        let held =
+            key_code_value(code).is_some_and(|key| self.runtime.world().input.keys.contains(&key));
+        if held {
+            self.typed_key(code, true);
+        }
+    }
+
     pub(super) fn hardware_key(&mut self, code: &str, down: bool) -> bool {
         let turned = key_code_value(code)
             .is_some_and(|key| self.runtime.world().input.keys.contains(&key) != down);

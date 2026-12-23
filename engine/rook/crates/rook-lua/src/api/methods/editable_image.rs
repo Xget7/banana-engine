@@ -340,20 +340,6 @@ fn dict_enum(lua: &Lua, t: &Table, dictionary: &str, key: &str, enum_name: &str)
         .map_err(|message| ScriptError(format!("{dictionary}.{key}: {message}")))
 }
 
-fn optional_dict_enum(
-    lua: &Lua,
-    t: &Table,
-    dictionary: &str,
-    key: &str,
-    enum_name: &str,
-    default_item: &str,
-) -> ApiResult<u32> {
-    if raw_key(t, key)?.is_nil() {
-        return default_enum(enum_name, default_item);
-    }
-    dict_enum(lua, t, dictionary, key, enum_name)
-}
-
 fn dict_image(lua: &Lua, t: &Table, dictionary: &str, key: &str) -> ApiResult<InstanceId> {
     let id = match raw_key(t, key)? {
         LuaValue::UserData(ud) => instance_id(&ud),
@@ -442,18 +428,16 @@ fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
         &["Decal", "FadeAngle", "BlendIntensity"],
     )?;
     let decal_id = dict_image(lua, &brush, "BrushConfig", "Decal")?;
-    let color_combine = optional_dict_enum(
+    let color_combine = option_enum(
         lua,
-        &brush,
-        "BrushConfig",
+        Some(&brush),
         "ColorBlendType",
         "ImageCombineType",
-        "BlendSourceOver",
+        "AlphaBlend",
     )?;
-    let alpha_mode = optional_dict_enum(
+    let alpha_mode = option_enum(
         lua,
-        &brush,
-        "BrushConfig",
+        Some(&brush),
         "AlphaBlendType",
         "ImageAlphaType",
         "Default",

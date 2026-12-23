@@ -17,12 +17,12 @@ fn audio_streams_have_one_pin_and_fixed_samples() {
         "#,
         0,
         &[
-            "AudioStreamReader Enum.AudioChannelLayout.Stereo Enum.AudioWindowSize.Medium Enum.AudioSampleFormat.Float32 48000",
+            "AudioStreamReader Enum.AudioChannelLayout.Mono Enum.AudioWindowSize.Medium Enum.AudioSampleFormat.Float32 48000",
             "Input ",
             "false Unable to assign property SampleRate. Property is read only",
             "false Unable to assign property SampleFormat. Property is read only",
             "Mono Small 48000",
-            "AudioStreamWriter Enum.AudioChannelLayout.Stereo Enum.AudioWindowSize.Medium Enum.AudioSampleFormat.Float32 48000",
+            "AudioStreamWriter Enum.AudioChannelLayout.Mono Enum.AudioWindowSize.Medium Enum.AudioSampleFormat.Float32 48000",
             " Output",
             "false Unable to assign property SampleRate. Property is read only",
             "false Unable to assign property SampleFormat. Property is read only",
@@ -63,12 +63,55 @@ fn audio_stream_wires_connect_and_say_so() {
     );
 }
 
+#[track_caller]
+fn expect_streaming(source: &str, lines: &[&str]) {
+    let rt = crate::Runtime::new(
+        rook_dom::Dom::new(),
+        crate::runtime::scheduler::Clock::Fixed { step: 1.0 / 60.0 },
+    )
+    .unwrap();
+    rt.world_mut().fast_flags = std::sync::Arc::new(
+        std::iter::once(("RookAudioStreams".to_string(), "true".to_string())).collect(),
+    );
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    assert_eq!(finish(&rt, 0), lines, "\nsource:\n{source}");
+}
+
+#[test]
+fn a_stream_is_refused_until_it_is_enabled() {
+    expect(
+        r#"
+        local r, w = Instance.new("AudioStreamReader"), Instance.new("AudioStreamWriter")
+        for _, call in {
+            function() return r:Read({ buffer.create(4) }) end,
+            function() return r:Peek({}) end,
+            function() return r:Read(5) end,
+            function() return w:Space() end,
+            function() return w:Write({ "x" }) end,
+            function() return w:Write() end,
+        } do
+            print(select(2, pcall(call)))
+        end
+        "#,
+        0,
+        &[
+            "AudioStreamReader is not enabled",
+            "AudioStreamReader is not enabled",
+            "AudioStreamReader is not enabled",
+            "AudioStreamWriter is not enabled",
+            "AudioStreamWriter is not enabled",
+            "AudioStreamWriter is not enabled",
+        ],
+    );
+}
+
 #[test]
 fn a_stream_writer_takes_what_fits() {
-    expect(
+    expect_streaming(
         r#"
         local w = Instance.new("AudioStreamWriter")
         w.WindowSize = Enum.AudioWindowSize.Small
+        w.Layout = Enum.AudioChannelLayout.Stereo
         local space = w:Space()
         print(space > 0)
         local function buffers(frames, channels)
@@ -85,7 +128,6 @@ fn a_stream_writer_takes_what_fits() {
         w.WindowSize = Enum.AudioWindowSize.Large
         print(w:Space() > space)
         "#,
-        0,
         &[
             "true",
             "100 100",
@@ -100,15 +142,15 @@ fn a_stream_writer_takes_what_fits() {
 
 #[test]
 fn a_stream_reader_with_nothing_wired_reads_no_frames() {
-    expect(
+    expect_streaming(
         r#"
         local r = Instance.new("AudioStreamReader")
+        r.Layout = Enum.AudioChannelLayout.Stereo
         local into = { buffer.create(400), buffer.create(400) }
         print(r:Read(into), r:Peek(into))
         print(pcall(function() r:Read({ buffer.create(4) }) end))
         print(pcall(function() r:Peek({}) end))
         "#,
-        0,
         &[
             "0 0",
             "false AudioStreamReader:Read takes 2 buffers for the Stereo layout, got 1",

@@ -349,7 +349,11 @@ fn get_center(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_size(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let v = with_mesh(lua, this, |m| Ok(m.get_size()))?;
+    let v = if is_destroyed(lua, this) {
+        glam::Vec3::NEG_INFINITY
+    } else {
+        with_mesh(lua, this, |m| Ok(m.get_size()))?
+    };
     Outcome::ret(lua, lua_vec3(lua, v)?)
 }
 
@@ -393,8 +397,13 @@ fn raycast_local(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let hit = with_mesh(lua, this, |m| Ok(m.raycast_local(origin, direction)))?;
     match hit {
         Some(hit) => surface_hit_tuple(lua, hit),
+        None if is_destroyed(lua, this) => Outcome::ret(lua, ()),
         None => Outcome::ret(lua, LuaValue::Nil),
     }
+}
+
+fn is_destroyed(lua: &Lua, this: InstanceId) -> bool {
+    with_world(lua, |w| w.dom.is_destroyed(this))
 }
 
 pub(super) fn native(name: &str) -> Option<RawMethod> {

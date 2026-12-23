@@ -158,7 +158,7 @@ fn rules_of(lua: &Lua, sheets: &[InstanceId]) -> Vec<Rule> {
         let mut rules = Vec::new();
         for &sheet in sheets.iter().rev() {
             for &c in w.dom.children(sheet) {
-                if w.dom.class_name(c) != "StyleRule" {
+                if w.dom.class_name(c) != "StyleRule" || w.styles.unlisted.contains(&c) {
                     continue;
                 }
                 let text = w.dom.string_property(c, "Selector").unwrap_or_default();
@@ -233,7 +233,11 @@ fn style_one(
         if !w.dom.is_a(id, "GuiObject") && !w.dom.is_a(id, "UIComponent") {
             return (Vec::new(), Vec::new());
         }
-        if sheets.is_empty() {
+        let arrives_at_no_rules = !reapplied
+            && rules.is_empty()
+            && !w.styles.reached.contains(&id)
+            && w.styles.has_moved(&w.dom, id);
+        if sheets.is_empty() || arrives_at_no_rules {
             w.styles.reached.remove(&id);
         } else {
             w.styles.reached.insert(id);
@@ -244,9 +248,9 @@ fn style_one(
     let changed = apply(lua, id, merged_style, false);
     with_world(lua, |w| {
         let key = SignalKey::event(id, "StyledPropertiesChanged");
-        if w.signals.has_connections(&key)
-            && (changed || reapplied || w.styles.has_moved(&w.dom, id))
-        {
+        let arrived =
+            w.styles.has_moved(&w.dom, id) && (w.styles.reached.contains(&id) || sheets.is_empty());
+        if w.signals.has_connections(&key) && (changed || reapplied || arrived) {
             w.styles.restyled.insert(id);
         }
     });
