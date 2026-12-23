@@ -98,10 +98,8 @@ pub(crate) fn update(lua: &Lua, id: InstanceId) {
     let live = with_world(lua, |w| {
         !w.dom.is_destroyed(id) && w.dom.enum_item_property(id, "UpdateType") != Some("Manual")
     });
-    if live {
-        if let Err(error) = recompute(lua, id) {
-            tracing::warn!("could not update a sensor: {error}");
-        }
+    if live && let Err(error) = recompute(lua, id) {
+        tracing::warn!("could not update a sensor: {error}");
     }
 }
 
