@@ -437,3 +437,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Bike 187733249 still loses its front wheel, because a hinge between turned faces is refused where Studio makes it.
   Tests of the changed crates and all 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier, with a frame at 5.9 ms.
   `load` gave 88 percent, under its 90 percent limit.
+- Rusted roofs and turned hinges, 2026-12-23: renderer `a65160431c6c0bf8` and simulation `d89932d6a1fe8653` installed together, built from the tree of 5246660.
+  The previous files are in `graphics-before-roofs`.
+  CorrodedMetal's color map is darkened by a fitted factor whose cause is not known, like Ground's.
+  Its far scale now fades in over 125 studs, fitted to Studio pictures at five heights, and Granite has a far scale fitted to one picture.
+  The mean difference from Studio on the arena views fell from 4.46 to 4.35 levels in `Soft` and from 4.61 to 4.49 in `Realistic`.
+  Hinge and motor surfaces join at any turn about the face normal, as Studio does, so library bike 187733249 keeps its front wheel and drives.
+  Tests of the changed crates, all 23 correct-tier checks and all 4 timed checks pass, with a frame at 6.1 ms and `load` at its 90 percent limit.
