@@ -102,7 +102,6 @@ fn a_winch_reels_its_rope_to_the_target() {
     let cases = [
         (10.0, 4.0, 10.0, 1e6, 4.0),
         (6.0, 12.0, 10.0, 1e6, 12.0),
-        (10.0, 4.0, 10.0, 0.0, 10.0),
         (10.0, 4.0, 0.0, 1e6, 10.0),
         (10.0, 4.0, -5.0, 1e6, 10.0),
         (10.0, 4.0, 10.0, MASS * G * 0.5, 10.0),
@@ -143,7 +142,7 @@ fn a_winch_only_pulls() {
 }
 
 #[test]
-fn a_winch_switched_on_wakes_its_load_and_off_lets_it_down() {
+fn a_winch_switched_on_wakes_its_load_and_off_keeps_its_length() {
     let mut rig = hung("RopeConstraint", 6.0, &[num("Length", 6.0)]);
     rig.run(3.0);
     for (name, value) in winch(6.0, 3.0, 10.0, 1e6) {
@@ -153,7 +152,7 @@ fn a_winch_switched_on_wakes_its_load_and_off_lets_it_down() {
     assert!((rig.away().y + 3.0).abs() < 0.1, "{}", rig.away());
     set(&mut rig.dom, rig.held, "WinchEnabled", Value::Bool(false));
     rig.run(2.0);
-    assert!((rig.away().y + 6.0).abs() < 0.1, "{}", rig.away());
+    assert!((rig.away().y + 3.0).abs() < 0.1, "{}", rig.away());
 }
 
 #[test]

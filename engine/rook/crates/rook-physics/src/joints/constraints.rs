@@ -289,7 +289,9 @@ impl Spec {
             }
             "RopeConstraint" => {
                 let length = number("Length").max(0.0);
-                let reach = if flag("WinchEnabled") {
+                let reach = if flag("WinchEnabled") && number("WinchForce") <= 0.0 {
+                    f32::MAX.sqrt()
+                } else if flag("WinchEnabled") {
                     length.max(number("WinchTarget"))
                 } else {
                     length

@@ -156,6 +156,43 @@ pub fn active_joint(dom: &Dom, id: InstanceId) -> Option<Joint> {
     })
 }
 
+pub fn reported_active(dom: &Dom, id: InstanceId) -> Option<bool> {
+    match dom.class_name(id) {
+        "WeldConstraint" => Some(active_joint(dom, id).is_some_and(|weld| {
+            let pair = [weld.part0, weld.part1];
+            let newest = part_joints(dom, weld.part0).into_iter().rfind(|other| {
+                other.kind == JointKind::WeldConstraint
+                    && (pair == [other.part0, other.part1] || pair == [other.part1, other.part0])
+            });
+            newest.is_some_and(|newest| newest.id == id)
+        })),
+        "RigidConstraint" => {
+            let held = endpoints(dom, id)
+                .into_iter()
+                .all(|p| p.is_some_and(|p| dom.bool_property(p, "Anchored") == Some(true)));
+            held.then_some(false)
+        }
+        _ => None,
+    }
+}
+
+pub fn idle_torsion_angle(dom: &Dom, id: InstanceId) -> Option<f32> {
+    if dom.class_name(id) != "TorsionSpringConstraint"
+        || dom.bool_property(id, "Enabled") != Some(false)
+    {
+        return None;
+    }
+    let up = |name| {
+        let (part, offset) = constraints::attachment(dom, dom.ref_property(id, name)?)?;
+        Some((dom.cframe_property(part, "CFrame")? * offset).rotation * glam::Vec3::Y)
+    };
+    Some(
+        up("Attachment0")?
+            .angle_between(up("Attachment1")?)
+            .to_degrees(),
+    )
+}
+
 /// Active joints attached to `part`, in the order they were attached.
 pub fn part_joints(dom: &Dom, part: InstanceId) -> Vec<Joint> {
     let mut out: Vec<Joint> = Vec::new();

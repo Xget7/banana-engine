@@ -314,3 +314,71 @@ fn a_rigid_constraint_follows_its_bones_transform() {
         ["0 2 0 0", "0 3 0 90", "1 2 0 0", "0 4 0 90"]
     );
 }
+
+#[test]
+fn a_rod_limit_holds_its_end_however_far_it_has_turned() {
+    let source = r##"
+        local base, load = block(at, { Anchored = true }), block(at - V(0, 6, 0))
+        local down = CFrame.Angles(0, 0, math.rad(-90))
+        local rod = Instance.new("RodConstraint")
+        rod.Attachment0 = hook(load, down)
+        rod.Attachment1 = hook(base, CFrame.Angles(0, 0, math.rad(90)))
+        rod.Length, rod.LimitsEnabled, rod.LimitAngle0, rod.LimitAngle1 = 6, true, 180, 20
+        rod.Parent = base
+        local push = Instance.new("VectorForce")
+        push.Attachment0, push.RelativeTo, push.ApplyAtCenterOfMass = hook(load), Enum.ActuatorRelativeTo.World, true
+        push.Force = V(8 * workspace.Gravity, 0, 0)
+        push.Parent = load
+        local still = Instance.new("AngularVelocity")
+        still.Attachment0, still.MaxTorque, still.RelativeTo = hook(load), 1e6, Enum.ActuatorRelativeTo.World
+        still.Parent = load
+        game:GetService("RunService").Heartbeat:Connect(function()
+            load.AssemblyLinearVelocity *= 0.9
+        end)
+        task.wait(7)
+        local away = load.Position - base.Position
+        print(near(math.deg(math.atan2(away.X, -away.Y)), 5), near(away.Magnitude, 0.5))
+    "##;
+    assert_eq!(rigged(source, 7.5), ["160 6"]);
+}
+
+#[test]
+fn active_reads_as_studio_reports_it() {
+    let source = r##"
+        local a, b = block(at, { Anchored = true }), block(at + V(8, 0, 0), { Anchored = true })
+        local rigid = join("RigidConstraint", a, b)
+        local c, d = float(block(at + V(0, 20, 0))), float(block(at + V(8, 20, 0)))
+        local first = join("WeldConstraint", c, d)
+        task.wait(0.1)
+        local second = join("WeldConstraint", c, d)
+        task.wait(0.1)
+        print(rigid.Active, first.Active, second.Active)
+        second:Destroy()
+        task.wait(0.1)
+        print(first.Active)
+        local fixed, arm = block(at + V(0, 40, 0), { Anchored = true }), float(block(at + V(0, 40, 0), { CFrame = CFrame.new(at + V(0, 40, 0)) * CFrame.Angles(0, 0, math.rad(60)) }))
+        local spring = join("TorsionSpringConstraint", fixed, arm, { Enabled = false })
+        task.wait(0.1)
+        print(near(spring.CurrentAngle, 5))
+    "##;
+    assert_eq!(rigged(source, 0.8), ["false false true", "true", "60"]);
+}
+
+#[test]
+fn a_winch_writes_its_rope_length() {
+    let source = r##"
+        local function winch(x, length, target, force, speed)
+            local base, load = block(at + V(x, 0, 0), { Anchored = true }), block(at + V(x, -6, 0))
+            return join("RopeConstraint", base, load, { Length = length, WinchEnabled = true, WinchTarget = target, WinchSpeed = speed, WinchForce = force }), load
+        end
+        local reels = winch(0, 10, 4, 1e6, 10)
+        local pays = winch(10, 6, 12, 1e6, 10)
+        local loose, dropped = winch(20, 10, 4, 0, 10)
+        local idle = winch(30, 10, 4, 1e6, 0)
+        task.wait(0.3)
+        print(near(reels.Length, 1), near(pays.Length, 1))
+        task.wait(2)
+        print(reels.Length, pays.Length, loose.Length, idle.Length, dropped.Position.Y < at.Y - 100)
+    "##;
+    assert_eq!(rigged(source, 3.0), ["7 9", "4 12 4 10 true"]);
+}

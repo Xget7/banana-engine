@@ -32,14 +32,20 @@ pub(crate) fn bend([f0, f1]: [Pose; 2], axis: Vec3) -> [Rotation; 2] {
     about(about_which, x0.angle_between(x1))
 }
 
+const IN_LINE: f32 = 1e-4;
+
 pub(crate) fn line([f0, f1]: [Pose; 2]) -> [Rotation; 2] {
     let x = unit(f1.translation - f0.translation).unwrap_or(f0.rotation * Vec3::X);
     [along(x); 2]
 }
 
 pub(crate) fn rim([f0, f1]: [Pose; 2], angle: f32) -> [Rotation; 2] {
-    let x = f0.rotation * Vec3::X;
+    let x = (f0.rotation * Vec3::X).normalize();
     let out = f1.translation - f0.translation;
-    let side = unit(out - x * out.dot(x)).unwrap_or(f0.rotation * Vec3::Y);
+    let across = out - x * out.dot(x);
+    let side = unit(across)
+        .filter(|_| across.length() > out.length() * IN_LINE)
+        .unwrap_or(f0.rotation * Vec3::NEG_Y);
+    let angle = angle.max(x.angle_between(out) - std::f32::consts::FRAC_PI_3);
     [along(x * angle.sin() - side * angle.cos()); 2]
 }

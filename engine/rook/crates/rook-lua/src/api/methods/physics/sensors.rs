@@ -105,15 +105,28 @@ pub(crate) fn update(lua: &Lua, id: InstanceId) {
     }
 }
 
+fn constraint_reading(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    match (w.dom.class_name(id), name) {
+        ("WeldConstraint" | "RigidConstraint", "Active") => {
+            rook_physics::joints::reported_active(&w.dom, id)
+                .map(Value::Bool)
+                .or_else(|| stored(w, id, name))
+        }
+        ("TorsionSpringConstraint", "CurrentAngle") => {
+            rook_physics::joints::idle_torsion_angle(&w.dom, id)
+                .map(Value::Float32)
+                .or_else(|| stored(w, id, name))
+        }
+        _ => None,
+    }
+}
+
 /// Even Manual reads must use the derived-property path. A cached plain
 /// read would bypass recomputation after switching modes or on another
 /// sensor of the same class.
 pub(crate) fn on_read(lua: &Lua, id: InstanceId, name: &str) -> ApiResult<Option<Value>> {
-    if name == "Active" {
-        return Ok(with_world(lua, |w| {
-            (w.dom.class_name(id) == "WeldConstraint")
-                .then(|| Value::Bool(rook_physics::joints::active_joint(&w.dom, id).is_some()))
-        }));
+    if let Some(value) = with_world(lua, |w| constraint_reading(w, id, name)) {
+        return Ok(Some(value));
     }
     if !with_world(lua, |w| is_output(w, id, name)) {
         return Ok(None);

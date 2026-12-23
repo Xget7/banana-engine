@@ -476,6 +476,10 @@ impl Physics {
         for (&id, reading) in &mut self.readings {
             reading.write(dom, &props.readable, id, &self.world.bodies);
         }
+        let dt = self.last_dt as f32;
+        for &id in self.constraints.keys() {
+            reel(dom, id, dt);
+        }
     }
 
     fn step_motors(&mut self, dom: &mut Dom, props: &Props) {
@@ -494,5 +498,19 @@ impl Physics {
         for h in turned {
             self.refresh_offsets(dom, h);
         }
+    }
+}
+
+fn reel(dom: &mut Dom, id: InstanceId, dt: f32) {
+    if dom.class_name(id) != "RopeConstraint" || dom.bool_property(id, "WinchEnabled") != Some(true)
+    {
+        return;
+    }
+    let number = |name| dom.float_property(id, name).unwrap_or(0.0);
+    let (length, target) = (number("Length"), number("WinchTarget").max(0.0));
+    let most = number("WinchSpeed").max(0.0) * dt;
+    let next = length + (target - length).clamp(-most, most);
+    if next != length {
+        rook_dom::ignore_stale(dom.set_property_by_name(id, "Length", Value::Float32(next)));
     }
 }
