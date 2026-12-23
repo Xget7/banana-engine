@@ -87,7 +87,7 @@ fn parts_out_of_view_still_cast_shadows() {
         parts: vec![ground],
         lighting: Lighting {
             sun_direction: Vec3::new(0.0, 1.0, 1.0).normalize(),
-            prioritize_quality: true,
+            sun_shadow_maps: true,
             ..Lighting::default()
         },
         ..Scene::default()
@@ -342,7 +342,7 @@ fn a_part_moving_under_a_shadowed_light_refills_its_shadow() {
         }],
         lighting: Lighting {
             environment_diffuse: 0.0,
-            prioritize_quality: true,
+            sun_shadow_maps: true,
             ..Lighting::default()
         },
         ..Scene::default()
@@ -383,7 +383,7 @@ fn a_part_moving_under_open_sky_refills_only_its_columns() {
         parts: vec![roof, blade],
         lighting: Lighting {
             environment_diffuse: 1.0,
-            prioritize_quality: true,
+            sun_shadow_maps: true,
             ..Lighting::default()
         },
         ..Scene::default()
@@ -482,7 +482,7 @@ fn a_moved_light_volume_fills_what_it_came_onto() {
             lights: vec![light],
             lighting: Lighting {
                 environment_diffuse: diffuse,
-                prioritize_quality: quality,
+                sun_shadow_maps: quality,
                 sun_direction: Vec3::new(0.4, 1.0, 0.3).normalize(),
                 ..Lighting::default()
             },
@@ -526,7 +526,7 @@ fn double_sided_meshes_shadow_from_their_back() {
         // Turned to face down, over a ground.
         scene.parts[0].rotation = Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2);
         scene.parts[0].position.y = 4.0;
-        scene.lighting.prioritize_quality = true;
+        scene.lighting.sun_shadow_maps = true;
         let mut ground = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
         ground.position.y = -0.5;
         ground.size = Vec3::new(100.0, 1.0, 100.0);
@@ -553,7 +553,7 @@ fn slab_shadow(distance: f32) -> Scene {
         parts: vec![ground, slab],
         lighting: Lighting {
             sun_direction: Vec3::new(-1.0, 1.0, 0.0).normalize(),
-            prioritize_quality: true,
+            sun_shadow_maps: true,
             ..Lighting::default()
         },
         ..Scene::default()

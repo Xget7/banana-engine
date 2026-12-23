@@ -163,7 +163,7 @@ impl Renderer {
         // No shadow pass at all with GlobalShadows off, or with the sun
         // below the horizon, where it lights nothing from above; without
         // PrioritizeLightingQuality the voxels shadow the sun instead.
-        let shadow = (l.global_shadows && l.prioritize_quality && sun.y > 0.0)
+        let shadow = (l.global_shadows && l.sun_shadow_maps && sun.y > 0.0)
             .then(|| ShadowView::fit(camera, aspect, sun));
         let voxel_sun = (l.sun_in_voxels() && sun.y > 0.0).then_some(sun);
         // What each pass can see; batches wholly outside draw nothing.

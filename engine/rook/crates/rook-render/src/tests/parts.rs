@@ -38,7 +38,7 @@ fn updating_parts_draws_what_a_new_scene_draws() {
         // The shadow map: voxel shadows take moved parts only every half
         // second, so they'd still show where the parts were.
         lighting: Lighting {
-            prioritize_quality: true,
+            sun_shadow_maps: true,
             ..Lighting::default()
         },
         ..Scene::default()

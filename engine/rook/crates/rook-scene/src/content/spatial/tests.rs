@@ -94,7 +94,7 @@ fn off_camera_casters_and_remote_light_volume_still_request_geometry() {
     let mut light = Lighting {
         sun_direction: Vec3::new(0., 0.1, 1.).normalize(),
         global_shadows: true,
-        prioritize_quality: true,
+        sun_shadow_maps: true,
         ..Default::default()
     };
     let tower = Vec3::Z * 150.;

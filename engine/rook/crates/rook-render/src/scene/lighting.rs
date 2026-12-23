@@ -49,7 +49,7 @@ pub struct Lighting {
     /// `Lighting.PrioritizeLightingQuality`: on, the sun casts sharp
     /// shadows through the shadow map; off, soft ones through the light
     /// voxels, and only within their reach (docs/behavior/lighting/sun.md).
-    pub prioritize_quality: bool,
+    pub sun_shadow_maps: bool,
     /// `Lighting.EnvironmentSpecularScale`, 0 to 1: how much parts reflect
     /// the sky, and how far metals trade their diffuse light for it.
     pub environment_specular: f32,
@@ -84,7 +84,7 @@ impl Lighting {
     /// Whether the sun shadows through the light voxels rather than the
     /// shadow map.
     pub fn sun_in_voxels(&self) -> bool {
-        self.global_shadows && !self.prioritize_quality
+        self.global_shadows && !self.sun_shadow_maps
     }
 }
 
@@ -108,7 +108,7 @@ impl Default for Lighting {
             sky_tint: [1.0; 3],
             skybox: None,
             global_shadows: true,
-            prioritize_quality: false,
+            sun_shadow_maps: false,
             environment_specular: 0.0,
             environment_diffuse: 0.0,
             exposure: 1.0,

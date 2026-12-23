@@ -50,7 +50,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     // Off when unsaved, as archive places open in Studio (observed: the
     // user's archive place had it off, and turning it on brought the
     // shadow map's ring). New places save it on.
-    l.prioritize_quality = dom
+    l.sun_shadow_maps = dom
         .bool_property(id, "PrioritizeLightingQuality")
         .unwrap_or(false);
     // Observed in Studio 0.742: a place saved without it reads 0, and at 0

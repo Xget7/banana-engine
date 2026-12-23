@@ -208,7 +208,7 @@ mod tests {
                 .into(),
             lighting: Lighting {
                 global_shadows: true,
-                prioritize_quality: true,
+                sun_shadow_maps: true,
                 sun_direction: Vec3::Y,
                 ..Lighting::default()
             },
