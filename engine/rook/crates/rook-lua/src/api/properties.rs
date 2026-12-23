@@ -52,6 +52,12 @@ pub(super) fn set_named(
     w.dom.set_property_by_name(id, name, value)
 }
 
+pub(crate) const WRAP_PARENT: &str = "BaseWrap must be parented to a MeshPart.";
+
+pub(crate) fn refuses_wrap(dom: &Dom, parent: InstanceId) -> bool {
+    dom.is_a(parent, "BasePart") && !dom.is_a(parent, "MeshPart")
+}
+
 /// Studio's error for a value the property refuses, which leaves it as it
 /// was.
 pub(crate) fn rejected(
@@ -63,6 +69,13 @@ pub(crate) fn rejected(
 ) -> Option<String> {
     if let Some(e) = crate::api::methods::custom_logs::parent_rejection(w, id, name, value) {
         return Some(e);
+    }
+    if name == "Parent"
+        && w.dom.is_a(id, "BaseWrap")
+        && let Value::Ref(Some(parent)) = value
+        && refuses_wrap(&w.dom, InstanceId::from_ref(*parent))
+    {
+        return Some(WRAP_PARENT.into());
     }
     if name == "Size" && w.dom.is_a(id, "EditableImage") {
         return Some("Unable to assign property Size. Property is read only".into());

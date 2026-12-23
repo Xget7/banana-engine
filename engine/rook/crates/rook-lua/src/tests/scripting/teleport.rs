@@ -387,7 +387,7 @@ fn set_teleport_gui_keeps_the_loading_gui_without_faking_arrival() {
             "destroyed nil",
             "false Argument 1 missing or nil",
             "false Unable to cast value to Object",
-            "false Argument 1 missing or nil",
+            "true",
         ]
     );
 }

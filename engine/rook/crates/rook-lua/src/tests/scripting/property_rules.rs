@@ -393,3 +393,27 @@ fn a_joint_frame_written_with_a_rotation_that_is_not_a_number_is_identity() {
     .unwrap();
     assert_eq!(finish(&rt, 1), ["0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1"]);
 }
+
+#[test]
+fn a_wrap_is_refused_a_part_that_is_no_mesh_part() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Test",
+        r#"
+        local layer = Instance.new("WrapLayer")
+        print(select(2, pcall(function() layer.Parent = Instance.new("Part") end)))
+        print(select(2, pcall(Instance.new, "WrapTarget", Instance.new("Part"))))
+        layer.Parent = Instance.new("MeshPart")
+        print(layer.Parent.ClassName)
+        "#,
+        None,
+    )
+    .unwrap();
+    let out = finish(&rt, 1);
+    assert!(
+        out[0].ends_with("BaseWrap must be parented to a MeshPart."),
+        "{out:?}"
+    );
+    assert_eq!(out[1], "BaseWrap must be parented to a MeshPart.");
+    assert_eq!(out[2], "MeshPart");
+}

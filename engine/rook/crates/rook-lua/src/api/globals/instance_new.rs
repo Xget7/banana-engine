@@ -22,6 +22,11 @@ pub(super) fn instance_new(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         ));
     }
     if let Some(p) = parent {
+        if matches!(class.name, "WrapLayer" | "WrapTarget" | "WrapDeformer")
+            && with_world(lua, |w| crate::api::properties::refuses_wrap(&w.dom, p))
+        {
+            return Err(ScriptError(crate::api::properties::WRAP_PARENT.into()));
+        }
         if class.name == "CustomLog" {
             return Err(ScriptError("CustomLog instances cannot be parented".into()));
         }

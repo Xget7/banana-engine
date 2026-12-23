@@ -303,10 +303,20 @@ fn flags(dom: &mut Dom, id: InstanceId, values: [bool; 3]) -> Result<(), DomErro
 }
 
 impl Applied {
+    pub(super) fn single(&self) -> bool {
+        self.rules.single
+    }
+
     pub(super) fn died(self, dom: &mut Dom, h: InstanceId) -> Result<(), DomError> {
         let collide = self.rules.collide_on_death;
         self.restore(dom)?;
-        set_uses_collider(dom, h, false)?;
+        let anchored = dom
+            .parent(h)
+            .and_then(|model| super::root_part(dom, model))
+            .is_some_and(|root| dom.bool_property(root, "Anchored") == Some(true));
+        if !anchored {
+            set_uses_collider(dom, h, false)?;
+        }
         if dom.bool_property(h, "BreakJointsOnDeath") == Some(false) {
             return Ok(());
         }

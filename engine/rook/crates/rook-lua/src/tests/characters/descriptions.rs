@@ -208,7 +208,7 @@ fn accessory_description_get_applied_instance_follows_the_applied_description() 
             local a = Instance.new("Accessory")
             a.Name = "Cap"
             a.AccessoryType = Enum.AccessoryType.Hair
-            local handle = Instance.new("Part")
+            local handle = Instance.new(if layered then "MeshPart" else "Part")
             handle.Name = "Handle"
             handle.Parent = a
             local at = Instance.new("Attachment")

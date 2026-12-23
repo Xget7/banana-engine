@@ -242,7 +242,14 @@ fn accessory_limits_remove_or_shrink_rigid_accessories() {
         local fits = wear(h, "Fits", Enum.AccessoryType.Front, Vector3.new(1, 1, 1), Vector3.new(0, 0, -0.5))
         local wide = wear(h, "Wide", Enum.AccessoryType.Front, Vector3.new(6, 1, 1), Vector3.new(0, 0, -0.5))
         local cloth, handle = wear(h, "Cloth", Enum.AccessoryType.Jacket, Vector3.new(9, 9, 9))
-        Instance.new("WrapLayer", handle)
+        local mesh = Instance.new("MeshPart")
+        mesh.Name, mesh.Size, mesh.CFrame = "Handle", handle.Size, handle.CFrame
+        for _, child in handle:GetChildren() do
+            child.Parent = mesh
+        end
+        handle:Destroy()
+        mesh.Parent = cloth
+        Instance.new("WrapLayer", mesh)
         print(apply(h, {AvatarAccessoryRules = {LimitBounds = Vector3.new(0, 0, 0)}}))
         print(wide.Parent == m)
         print(apply(h, {AvatarAccessoryRules = {AccessoryMode = "CustomLimit", LimitBounds = Vector3.new(50, 0, 0)}}))

@@ -132,7 +132,7 @@ fn deformer_rejects_bad_inputs() {
         print("orphanCf", pcall(function() return loose:GetDeformedCFrameAsync(CFrame.new()) end))
         local plain = Instance.new("Part")
         plain.Parent = workspace
-        loose.Parent = plain
+        print(select(2, pcall(function() loose.Parent = plain end)))
         print("part", pcall(function() return loose:CreateEditableMeshAsync() end))
         local bare = Instance.new("MeshPart")
         bare.Parent = workspace
@@ -171,7 +171,8 @@ fn deformer_rejects_bad_inputs() {
             "cfWrong false Unable to cast string to CoordinateFrame",
             "orphan false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
             "orphanCf false WrapDeformer must be parented to a MeshPart",
-            "part false WrapDeformer must be parented to a MeshPart",
+            "BaseWrap must be parented to a MeshPart.",
+            "part false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no WrapTarget. Must be parented to a MeshPart with a WrapTarget or WrapLayer.",
             "bare false Mesh content must not be empty",
             "emptyCage false WrapDeformer cage mesh has no faces",
             "emptyCageCf false WrapDeformer cage mesh has no faces",

@@ -141,3 +141,5 @@ Rook has no device editable memory budget, so the methods never return
 - Hidden surface removal, layered-clothing simulation and avatar
   appearance are not implemented.
 - `ImportOrigin` and `ImportOriginWorld` are not applied.
+
+A `BaseWrap` refuses a `Part` or other non-mesh `BasePart` as its parent with `BaseWrap must be parented to a MeshPart.` (measured, `studio-queue-2/avatar-rules`, `clothing_rules`; other parents are not measured).

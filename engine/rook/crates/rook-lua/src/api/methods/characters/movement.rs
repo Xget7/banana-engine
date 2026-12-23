@@ -515,7 +515,12 @@ fn collide_for_state(w: &mut World, h: InstanceId, state: State) -> Result<(), D
         _ => return Ok(()),
     };
     let dom = &mut w.dom;
-    if w.looks.colliders.contains_key(&h) || dom.enum_item_property(h, "RigType") != Some("R15") {
+    let covered = w
+        .looks
+        .colliders
+        .get(&h)
+        .is_some_and(|applied| applied.single());
+    if covered || dom.enum_item_property(h, "RigType") != Some("R15") {
         return Ok(());
     }
     let Some(model) = dom.parent(h) else {
