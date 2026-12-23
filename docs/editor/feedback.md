@@ -13,7 +13,7 @@
 Prefer position and opacity changes that preserve the layout.
 Keep progress updates in panels still and silent.
 [Robots in the world](surfaces.md#robots-in-the-world) act out live work without sound.
-Under reduced motion they stand at their station instead of walking its loop.
+Under reduced motion they stay where they arrive instead of roaming.
 Honor reduced motion in the editor and board iframe.
 Allow a short tap on deliberate actions, a rising interval on review and a resolving chord on acceptance.
 Use the shared [feedback module](../../player/feedback.js) and respect the speaker switch on reload.

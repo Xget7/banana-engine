@@ -1,5 +1,16 @@
 local commands = game:GetService("ServerStorage"):WaitForChild("CityRobots")
+for i, place in { { 22, -20 }, { -24, -14 }, { 6, -34 }, { -10, 18 }, { 30, 14 }, { -34, 22 } } do
+  local house = Instance.new("Part")
+  house.Name = "House"
+  house.Anchored = true
+  house.Size = Vector3.new(6 + i % 3 * 2, 5 + i % 2 * 4, 7)
+  house.CFrame = CFrame.new(place[1], house.Size.Y / 2, place[2] - 40)
+  house.Color = Color3.fromHSV(i / 7, 0.35, 0.85)
+  house.Parent = workspace
+end
 local script = {
+  roam = { { 0, "work" } },
+  close = { { 0, "work" } },
   hello = { { 0, "greet" }, { 6, "home" } },
   review = { { 0, "work" }, { 3, "review" } },
   passed = { { 0, "work" }, { 11, "leave" } },

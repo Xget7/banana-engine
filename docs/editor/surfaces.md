@@ -107,16 +107,19 @@ Offer a return to chat and a way to open the selected decision as an unsaved **T
 
 ## Robots in the world
 
-A robot rises out of the ground at its own spot when its task starts, acts out its trade around its own station and leaves once the creator decides on its work.
-The interviewer arrives as soon as a message is sent and leaves when a specialist starts.
+A robot rises out of the ground when its task starts, roams the world while it works and leaves once the creator decides on its work.
+It walks from object to object, points at each one and acts out its trade there, and carries what it lifts in its hands.
+It tries the creator's side of an object first.
+It stays within the built area, on ground it can walk, off water and clear of the creator and the other robots.
+It leaves nothing on the ground.
+The interviewer arrives as soon as a message is sent.
+A robot that asks or listens walks up to the creator and waits there calmly.
 A queued or idle robot stays out of the scene.
-The first pad turns green on arrival and the work pad stays white until the task's own check passes.
-Each repair adds an orange light above the station.
-The loop between props shows activity and never claims completion.
-A passed task carries its result through the gate to the podium, and a failed one slumps before it leaves.
-The [task states](../../player/interview/runtime/crew.js) come from the coordinator, so nothing on the route is estimated.
+The walk shows activity and never claims completion or where a change will land.
+A passed task ends in a dance, and a failed one slumps before it leaves.
+The [task states](../../player/interview/runtime/crew.js) come from the coordinator, so nothing a sign says is estimated.
 
-A robot with finished work leaves its station, which disappears, and stands at the nearer side of the work as the creator sees it, facing them.
+A robot with finished work stands at the nearer side of the work as the creator sees it, facing them.
 There it covers neither the blueprint nor the creator's avatar.
 It waits there under a small pill with its face and a tick.
 One working robot has a grey card with its task on one line, its step and a fold button, and is outlined.
@@ -139,7 +142,7 @@ Leaving the card outlines it for 600 ms before it folds.
 When the robot is out of view, its pill waits at the edge of the scene.
 The Build Planner holds any review without a specialist and shows how many it holds.
 
-Lay the route on the clearest ground ahead of the creator.
+Robots arrive on the clearest ground ahead of the creator.
 Robots never collide, block a pick or change the exported place.
 
 ## Color and focus

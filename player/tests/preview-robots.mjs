@@ -9,6 +9,8 @@ const output = fileURLToPath(new URL('../../out/robots/', import.meta.url));
 const states = { ready: 60, working: 84, waiting: 60, done: 65, stub: 60 };
 const crews = {
   journey: ['models', 'vfx', 'ui'],
+  close: ['models', 'vfx'],
+  roam: ['models', 'vfx', 'map', 'ui'],
   trouble: ['gameplay'],
   hello: ['interviewer'],
   review: ['models'],
@@ -21,14 +23,24 @@ if (!Object.hasOwn(states, state) && !crew && state !== 'portraits')
   throw Error('Unknown robot state');
 const portraits = state === 'portraits';
 
-const roles = crew && `local roles = {${crew.map((role) => `"${role}"`)}}\n`;
+const ending =
+  {
+    trouble: 'stuck',
+    desk: 'home',
+    hello: 'hello',
+    review: 'review',
+    roam: 'roam',
+    close: 'close',
+  }[state] ?? 'passed';
+const roles =
+  crew && `local roles = {${crew.map((role) => `"${role}"`)}}\nlocal ending = "${ending}"\n`;
 const scene = crew
   ? {
       frames: 600,
       patience: 120000,
       width: 960,
       height: 540,
-      cast: `${scoped(text('../robots.luau'))}${roles}local ending = "${{ trouble: 'stuck', desk: 'home', hello: 'hello', review: 'review' }[state] ?? 'passed'}"\n${text('preview-robots/journey-cast.luau')}`,
+      cast: `${scoped(text('../robots.luau'))}${roles}${text('preview-robots/journey-cast.luau')}`,
       source: `${scoped(text('../robot-cast.luau'))}${scoped(text('../robot-path.luau'))}${roles}${text('preview-robots/journey-stage.luau')}`,
     }
   : {

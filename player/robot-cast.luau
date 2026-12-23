@@ -613,21 +613,6 @@ local moves = {
       LeftLowerLeg = turn(-10),
     })
   end,
-  hold = function()
-    return loop(2, {
-      Head = turn(4),
-      RightUpperArm = turn(52, 0, -6),
-      RightLowerArm = turn(44),
-      LeftUpperArm = turn(52, 0, 6),
-      LeftLowerArm = turn(44),
-    }, {
-      Head = turn(-6),
-      RightUpperArm = turn(56, 0, -6),
-      RightLowerArm = turn(42),
-      LeftUpperArm = turn(56, 0, 6),
-      LeftLowerArm = turn(42),
-    })
-  end,
   lift = function()
     return loop(1.3, {
       UpperTorso = turn(-48),
@@ -660,6 +645,23 @@ local moves = {
       RightLowerArm = turn(100),
       LeftUpperArm = turn(28, 0, 22),
       LeftLowerArm = turn(84),
+    })
+  end,
+  point = function()
+    return loop(1.2, {
+      UpperTorso = turn(-3, 10),
+      Head = turn(2, -6),
+      RightUpperArm = turn(88, 0, -4),
+      RightLowerArm = turn(6),
+      LeftUpperArm = turn(8, 0, -30),
+      LeftLowerArm = turn(82),
+    }, {
+      UpperTorso = turn(-6, 14),
+      Head = turn(6, -10),
+      RightUpperArm = turn(98, 0, -4),
+      RightLowerArm = turn(2),
+      LeftUpperArm = turn(8, 0, -30),
+      LeftLowerArm = turn(82),
     })
   end,
   swipe = function()
@@ -957,7 +959,7 @@ local states = { ready = "idle", waiting = "wave", done = "dance", stub = "sleep
 local function equip(robot, name)
   local look, held = robot.look, robot.held
   local tool = look.tools and look.tools[name] or look.tool
-  if name == "carry" or name == "hold" or look.bare and look.bare[name] then
+  if name == "carry" or name == "point" or look.bare and look.bare[name] then
     tool = nil
   end
   if tool == held.tool then

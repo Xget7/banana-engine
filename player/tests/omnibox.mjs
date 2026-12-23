@@ -783,6 +783,35 @@ try {
       'the robot stands clear of its work and the creator: ' + (await read('window.crew')),
     );
   };
+  const roams = async (role) => {
+    await read(
+      `scene.postMessage({server:false,script:${JSON.stringify(`
+        local robot = workspace.CityRobots.${role}
+        local root = robot.HumanoidRootPart
+        local start, far, poses, seen, litter = root.Position, 0, {}, {}, 0
+        local began = os.clock()
+        while os.clock() - began < 18 do
+          far = math.max(far, ((root.Position - start) * Vector3.new(1, 0, 1)).Magnitude)
+          local pose = robot:GetAttribute("Pose")
+          if pose and not seen[pose] then
+            seen[pose] = true
+            table.insert(poses, pose)
+          end
+          for _, part in workspace.RobotPaths:GetDescendants() do
+            if part:IsA("BasePart") and part.Transparency < 1 and pose ~= "carry" then
+              litter += 1
+            end
+          end
+          task.wait(0.1)
+        end
+        print("CREW " .. string.format("%.1f %d ", far, litter) .. table.concat(poses, ","))
+      `)}})`,
+    );
+    await wait(18500);
+    await until("window.crew?.includes(',')", 'where it walked');
+    const [far, litter, poses] = (await read('window.crew')).split(' ');
+    return { far: Number(far), litter, poses: poses.split(',') };
+  };
   const alone = async (expected) => {
     for (let i = 0; i < 40; i++) {
       await read(
@@ -794,7 +823,7 @@ try {
       await wait(250);
       if ((await read('window.crew')) === expected) return;
     }
-    assert.equal(await read('window.crew'), expected, 'stations and outline');
+    assert.equal(await read('window.crew'), expected, 'its things and outline');
   };
   const scene = async (expected) => {
     for (let i = 0; i < 80; i++) {
@@ -819,6 +848,14 @@ try {
   await wait(500);
   assert.deepEqual(await team(), [], 'a queued robot is not shown');
   await scene('none');
+  await report('running', 'running');
+  await scene('models work 1 true');
+  const walked = await roams('models');
+  assert.ok(walked.far > 10, `the robot walks the world: ${walked.far}`);
+  assert.ok(walked.poses.includes('point'), `it points at things: ${walked.poses}`);
+  assert.ok(walked.poses.includes('lift'), `it mimics its trade: ${walked.poses}`);
+  assert.equal(walked.litter, '0', 'it leaves nothing on the ground');
+  await tab.keep('omnibox-roam');
   const colours = new Set();
   const colour = () => paint('.team li[data-role=models] span[data-state]', 'color');
   for (const [task, attempt, step, label] of [
