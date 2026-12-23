@@ -311,7 +311,7 @@ Studio's streams have their own
 layouts.
 An AudioCompressor or AudioGate puts a mono file on the output's layout with -3 dB on each of left and right.
 On a stereo device an analyzer after one reads 0.707 of the rms and peak at neutral settings (probe `dynamics_levels`, 2026-12-23); on an earlier 7.1 layout it read 0.354 of the rms, and AudioEcho did too.
-Rook centres a mono stream that way after a compressor and before a gate measures it, and not after an AudioEcho or a listener, which therefore read higher than Studio.
+Rook centres a mono stream that way before a compressor or gate, and not after an AudioEcho or a listener, which therefore read higher than Studio.
 
 *Channel pins.*
 AudioChannelSplitter's output pins and
@@ -350,12 +350,12 @@ The new effects, by
 | AudioEcho defaults | 261.9 | 337.3 |
 | AudioEcho wet only, 0.2 s | 175.8 | 180.1 |
 | AudioEcho wet only, 0.2 s, Feedback 0.7 | 237.4 | 289.2 |
-| AudioCompressor defaults | 14.8 | 12.2 |
-| AudioCompressor -20 dB, 4:1 | 78.7 | 86.6 |
-| AudioCompressor -20 dB, 4:1, Attack 0.001 | 44.4 | 46.2 |
-| AudioCompressor -20 dB, 50:1 | 61.7 | 70.4 |
-| AudioCompressor -20 dB, 50:1, fastest | 35.4 | 36.4 |
-| AudioCompressor -10 dB, 2:1, fastest | 112.3 | 111.3 |
+| AudioCompressor defaults | 14.8 | 10.3 |
+| AudioCompressor -20 dB, 4:1 | 78.7 | 84.0 |
+| AudioCompressor -20 dB, 4:1, Attack 0.001 | 44.4 | 51.4 |
+| AudioCompressor -20 dB, 50:1 | 61.7 | 68.0 |
+| AudioCompressor -20 dB, 50:1, fastest | 35.4 | 42.8 |
+| AudioCompressor -10 dB, 2:1, fastest | 112.3 | 122.9 |
 
 - **AudioChorus** (levels measured, law and tap layout Inferred).
   Two copies half a cycle apart, each delayed by 11.1 ms plus a triangle wave of `Depth` times 4.2 ms at `Rate` Hz, the same on both sides.
@@ -368,11 +368,13 @@ The new effects, by
   Without
   feedback it is within 2% of Studio; with it Rook is up to 29% louder.
   `RampTime` isn't used: a new delay applies at once.
-- **AudioCompressor** (Inferred).
-  Feed-forward: the level is `sqrt(L² + R²)` of each frame, from its `Sidechain` input when one is wired.
-  The gain reduction in dB moves to its target, covering 95% of the way in `Attack` or `Release` seconds.
-  Within 18% of the six explosion settings and within 0.02 of the three `dynamics_levels` rms rows.
-  Its slow attack is not right: with `Attack` 0.5 and `Release` 1, `effect_shapes` reads 0.04 of the dry rms and Rook 0.07 (2026-12-23).
+- **AudioCompressor** (detector and static curve measured, time constants Inferred).
+  Feed-forward: it follows the power `L² + R²` of each frame, after a mono file has been put on the output's layout, from its `Sidechain` input when one is wired.
+  That power rises along an exponential with a time constant of 0.5 × `Attack` and falls with 0.6 × `Release`.
+  The gain reduction is what `Threshold` and `Ratio` give for that level; it deepens along an exponential of 0.15 × `Attack` and recovers at once.
+  The twelve compressor settings of `compressor_shapes` are within 0.035 of Studio's rms ratios, the four on the explosion within 0.01 (2026-12-23).
+  The older explosion table above, measured another way, is within 31%.
+  On `dynamics_levels` the `MakeupGain` row reads 0.72 against 0.77, and the first point of the slow attack in `effect_shapes` reads 0.21 against 0.12.
   `MakeupGain` is exact (10 dB was 3.16 times).
 - **AudioFlanger** (measured).
   The output is `(1 - Mix)` of the dry stream plus `Mix` of a copy delayed by `Depth` times 10 ms times `(1 - cos 2π p) / 2`, where `p` turns at `Rate` Hz on both sides together.
@@ -530,7 +532,7 @@ client.
   CompressorSoundEffect, EchoSoundEffect, FlangeSoundEffect and
   TremoloSoundEffect still pass sound through (see
   [sound effects](soundgroups-and-effects.md)).
-  AudioChorus on a low rumble (`effect_levels`, 1.13 against 1.00) and AudioCompressor's slow attack don't match.
+  AudioChorus on a low rumble (`effect_levels`, 1.13 against 1.00) doesn't match.
 - AudioDeviceInput's graph pins and access list work, but it produces no
   audio stream from a physical device; AudioRecorder's Input pin, wiring
   work, but it captures no audio, refuses `RecordAsync` and returns

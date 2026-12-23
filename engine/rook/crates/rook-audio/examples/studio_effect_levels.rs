@@ -157,9 +157,20 @@ fn main() {
     );
     for (name, effects, studio) in cases() {
         let mut chain = Chain::new(audio.sample_rate);
-        chain.sync(&ordered(effects));
+        let effects = ordered(effects);
+        let effects_centre_a_mono_file = effects
+            .iter()
+            .any(|e| matches!(e, Effect::Compressor { .. }));
+        chain.sync(&effects);
         let mut frames: Vec<Frame> = source.iter().chain(&source).copied().collect();
+        let scale = if effects_centre_a_mono_file {
+            std::f32::consts::FRAC_1_SQRT_2
+        } else {
+            1.0
+        };
+        frames.iter_mut().flatten().for_each(|s| *s *= scale);
         chain.process(&mut frames);
+        frames.iter_mut().flatten().for_each(|s| *s /= scale);
         // PlaybackLoudness each 1/60 s: the root mean square of what played,
         // times 1000, both sides.
         let block = (audio.sample_rate / 60) as usize;

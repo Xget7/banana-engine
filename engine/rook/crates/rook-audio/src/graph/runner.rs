@@ -235,16 +235,12 @@ impl<K: Hash + Eq + Copy> Runner<K> {
                     }
                 }
                 NodeKind::Effect(Some(effect)) => {
-                    let centre = state.mono && effect.centres_mono();
-                    if centre && effect.measures_centred() {
+                    if state.mono && effect.centres_mono() {
                         attenuate(&mut buffer, std::f32::consts::FRAC_1_SQRT_2);
                     }
                     state
                         .chain
                         .process_keyed(&mut buffer, keyed.then_some(&self.key[..]));
-                    if centre && !effect.measures_centred() {
-                        attenuate(&mut buffer, std::f32::consts::FRAC_1_SQRT_2);
-                    }
                     state.mono &= !effect.widens();
                 }
                 NodeKind::Listener(heard) => {

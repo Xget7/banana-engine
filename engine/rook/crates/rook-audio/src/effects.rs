@@ -137,10 +137,6 @@ impl Effect {
         matches!(self, Self::Compressor { .. } | Self::Gate { .. })
     }
 
-    pub(crate) fn measures_centred(&self) -> bool {
-        matches!(self, Self::Gate { .. })
-    }
-
     pub(crate) fn widens(&self) -> bool {
         self.centres_mono() || matches!(self, Self::Reverb(_) | Self::Echo { .. })
     }

@@ -89,6 +89,33 @@ fn a_gate_measures_a_mono_stream_after_centring_it() {
 }
 
 #[test]
+fn a_compressor_measures_a_mono_stream_after_centring_it() {
+    let compressor = Effect::Compressor {
+        threshold: -5.0,
+        ratio: 50.0,
+        attack: 0.001,
+        release: 0.1,
+        makeup: 0.0,
+    };
+    let mut r = Runner::new(100);
+    r.sync(&Graph {
+        topology: 0,
+        nodes: vec![
+            node(1, NodeKind::Player(Some(source(1.0)))),
+            node(2, NodeKind::Effect(Some(compressor))),
+            node(3, NodeKind::Output),
+        ],
+        wires: vec![wire(1, 2), wire(2, 3)],
+    });
+    let out = render(&mut r, 20);
+    assert!(
+        (out[19][0] - 0.5 * FRAC_1_SQRT_2).abs() < 1e-5,
+        "{:?}",
+        out[19]
+    );
+}
+
+#[test]
 fn dynamics_centre_a_mono_stream() {
     let gate = Effect::Gate {
         threshold: [-80.0, -79.0],
