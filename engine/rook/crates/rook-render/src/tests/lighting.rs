@@ -705,6 +705,7 @@ fn voxel_lighting_fills_faces_turned_from_the_sun_as_studio_does() {
     scene.parts.push(cube);
     scene.lighting.sun_direction = Vec3::new(-0.5, 0.866_025_4, 0.0);
     scene.lighting.sun_color = [1.0; 3];
+    scene.lighting.fill_color = [0.4; 3];
     let mut face = |scene: &Scene, out: Vec3| {
         let at = Vec3::new(0.0, 4.0, 0.0) + out * 4.0;
         let camera = Camera::look_at(at + out * 8.0 + Vec3::new(0.0, 1.0, 0.0), at);

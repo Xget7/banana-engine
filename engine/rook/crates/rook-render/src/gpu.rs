@@ -21,6 +21,7 @@ pub(crate) struct Globals {
     pub(crate) sun_dir: [f32; 4],
     /// `Lighting::sun_color`, in light units.
     pub(crate) sun_color: [f32; 4],
+    pub(crate) fill_color: [f32; 4],
     pub(crate) ambient: [f32; 4],
     pub(crate) outdoor_ambient: [f32; 4],
     pub(crate) fog_color: [f32; 4],

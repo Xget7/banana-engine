@@ -29,6 +29,7 @@ pub struct Lighting {
     /// Studio's light units per channel, `Brightness` included
     /// (docs/behavior/lighting/sun.md).
     pub sun_color: [f32; 3],
+    pub fill_color: [f32; 3],
     pub fog_color: [f32; 3],
     pub fog_start: f32,
     pub fog_end: f32,
@@ -96,6 +97,7 @@ impl Default for Lighting {
             ambient: [0.27; 3],
             outdoor_ambient: [0.27; 3],
             sun_color: [1.0; 3],
+            fill_color: [0.0; 3],
             fog_color: [0.75; 3],
             fog_start: 0.0,
             fog_end: 100_000.0,

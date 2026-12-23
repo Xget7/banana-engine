@@ -7,6 +7,7 @@ struct Globals {
     // The sun's light on a white face square to it, in light units
     // (`Lighting::sun_color`).
     sun_color: vec4<f32>,
+    fill_color: vec4<f32>,
     ambient: vec4<f32>,
     outdoor_ambient: vec4<f32>,
     // rgb fog color (sRGB)

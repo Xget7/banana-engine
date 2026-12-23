@@ -19,6 +19,25 @@ fn sun_color(y: f32) -> [f32; 3] {
 /// 0.031 units on white; Approximation elsewhere, faded in as the sun's).
 const MOON_LIGHT: f32 = 0.031;
 
+const FILL_LIGHT: f32 = 0.4;
+
+const SHIFT_BASE: f32 = 0.2;
+
+pub(super) fn shift_tint(shift: [f32; 3]) -> [f32; 3] {
+    let square = shift.map(|c| c * c);
+    let luma = 0.299 * square[0] + 0.587 * square[1] + 0.114 * square[2];
+    square.map(|c| (c + SHIFT_BASE) / (luma + SHIFT_BASE))
+}
+
+pub(super) fn fill_light(sun: Vec3, brightness: f32, bottom: [f32; 3]) -> [f32; 3] {
+    if sun.y <= 0.0 {
+        return [0.0; 3];
+    }
+    let light = sun_color(sun.y);
+    let tint = shift_tint(bottom);
+    std::array::from_fn(|i| FILL_LIGHT * brightness * light[i] * tint[i])
+}
+
 /// The direction light comes from and its color in light units: the sun
 /// while it's up, else the moon (`Lighting:GetMoonDirection()`).
 pub(super) fn sun_and_moon(sun: Vec3, brightness: f32) -> (Vec3, [f32; 3]) {

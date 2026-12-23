@@ -224,10 +224,10 @@ fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
 
 fn fill_light(world: vec3<f32>, n: vec3<f32>, distant: bool) -> vec3<f32> {
     let facing = -dot(n, g.sun_dir.xyz);
-    if g.sun_color.w <= 0.0 || facing <= 0.0 {
+    if all(g.fill_color.rgb <= vec3(0.0)) || facing <= 0.0 {
         return vec3(0.0);
     }
-    return vec3(g.sun_color.w * facing * filtered_sun(world, n, distant));
+    return g.fill_color.rgb * facing * filtered_sun(world, n, distant);
 }
 
 // The sun's light on a surface with normal `n` (shadowed), in light units:

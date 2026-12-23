@@ -39,13 +39,8 @@ plus a highlight that takes no albedo:
   (0.70, 0.70, 0.03) at 0.048, (0.40, 0.40, 0) at 0.024, and nothing at
   the horizon.
 - **At night the moon lights** from `GetMoonDirection()`: 0.031 units per
-  Brightness, white, with the moon 66° up (only height measured). The
-  shaders' second lamp (`Lamp1Color`, on faces turned away) gave nothing
-  with ColorShift_Bottom black.
-- **`ColorShift_Top`** tints the sun, not simply: (255, 128, 0) took it
-  from 0.5 per Brightness in each channel to (1.0, 0.35, 0.13), and
-  `ColorShift_Bottom` (0, 128, 255) lit the turned-away faces a little
-  blue. Not modeled.
+  Brightness, white, with the moon 66° up (only height measured).
+- **`ColorShift_Top`** tints the sun (below).
 
 Rook (`sun_light` and `shade_pbr` in `shaders/lighting.wgsl`;
 `sun_color` in `crates/rook-scene/src/lighting.rs`) adds the sun and
@@ -74,16 +69,22 @@ faces away from the highlight 5 to 10 high, from the sky's reflection.
 Its surface shaders (`DefaultUnifiedPlasticFS` in `shaders_glsl3.pack`) add
 `Lamp1Color` times the sun's cosine negated, after the cosine is multiplied by
 the sun's shadow, on the albedo and with no highlight.
-The strength is a value the program passes in, so it was measured (Studio
-0.750, `LightingStyle` Soft, `ColorShift_Bottom` black, Inference): 0.36 of the
-sun's light, from a cube face at cosine -0.5 and `Brightness` 2 on the station,
-and checked against walls at cosine -0.89 and `Brightness` 3.
-With `LightingStyle` Realistic those walls drew as with ambient alone.
+Both lamps' colors are values the program passes in, so they were measured
+from a white cube with all ambient at 0 (Studio 0.750, 2026-12-23, Inference):
 
-**Rook** (`fill_light` in `shaders/lighting.wgsl`) adds it only where the sun
-shadows through the voxels, taking the strength from the sun's red channel, so
-it dims near the horizon with the sun (not measured there, nor at night or with
-`ColorShift_Bottom` set).
+- The second lamp gives 0.19 to 0.20 units per `Brightness` on a face square
+  to it, 0.4 of the sun's 0.5, at `Brightness` 1 and 3, 14:00 and 17:30.
+  With `LightingStyle` Realistic the face turned from the sun drew black.
+- `ColorShift_Top` tints the sun alone and `ColorShift_Bottom` the second
+  lamp alone, both by (s² + 0.2) / (Y(s²) + 0.2) per channel, with s the
+  shift's channel and Y the 0.299, 0.587, 0.114 luma (measured with red
+  shifts, within 0.2 of a factor of 2.4 and 0.05 of 0.4; checked against an
+  earlier orange shift, within 0.15).
+
+**Rook** (`fill_light` in `rook-scene/src/lighting/sun.rs` and in
+`shaders/lighting.wgsl`) gives the second lamp the sun's color by height before
+its own tint, so it dims near the horizon with the sun (not measured there),
+and none at night.
 
 ## Shadows
 
