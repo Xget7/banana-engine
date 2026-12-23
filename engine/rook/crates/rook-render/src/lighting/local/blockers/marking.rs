@@ -3,6 +3,26 @@
 use super::*;
 
 impl Marked<'_> {
+    pub(in crate::lighting::local) fn shade_words(
+        &self,
+        slots: Range<usize>,
+        words: &mut Vec<u32>,
+    ) {
+        words.clear();
+        for layer in &self.covered[slots.start / LAYER..slots.end.div_ceil(LAYER)] {
+            let Some(layer) = layer else {
+                words.resize(words.len() + LAYER / 2, 0);
+                continue;
+            };
+            let shade = |sum: [u16; 3]| {
+                let [ground, x, z] = sum.map(|s| (u32::from(s.min(255)) * 31 + 127) / 255);
+                ground | x << 5 | z << 10
+            };
+            words
+                .extend((layer.as_chunks::<2>().0.iter()).map(|&[a, b]| shade(a) | shade(b) << 16));
+        }
+    }
+
     /// The voxel slots (`Grid`'s) holding what changed, as runs of whole
     /// layers of each piece's brick, sorted and joined: what goes up to
     /// the GPU.
@@ -94,7 +114,7 @@ impl Blockers {
                         let Some(b) = b else {
                             continue;
                         };
-                        let Some(within) = clip(b.centers(), span) else {
+                        let Some(within) = clip(b.cells(), span) else {
                             continue;
                         };
                         for piece in minus(within, kept) {
@@ -140,6 +160,7 @@ impl Blockers {
             layers: &grid.layers,
             soils: &grid.soils,
             soil_layers: &grid.soil_layers,
+            covered: &grid.covered,
             touched: std::mem::take(&mut self.touched),
             dims,
         })

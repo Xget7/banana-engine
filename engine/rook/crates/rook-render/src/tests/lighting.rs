@@ -428,12 +428,8 @@ fn a_part_moving_under_a_low_sun_refills_its_shadows_path() {
     scene.parts[1].rotation = Mat3::from_rotation_y(0.7);
     moved.move_parts(&scene, &[1]);
     moved.render_to_image(16, 16, &camera).unwrap();
-    // Per layer below it, the span its cones cross there and their widest
-    // footprint each way (the cover's coarsest texel and a half, so six
-    // tiles across at most); the box around the slanted path is wider
-    // still in every layer.
-    let filled = moved.lights.filled_tiles();
-    assert!(filled > 0 && filled <= 36 * 64, "filled {filled} tiles");
+    let swept = moved.lights.swept_tiles();
+    assert!(swept > 0 && swept <= 36 * 64, "swept {swept} tiles");
     fresh.set_scene(&scene);
     fresh.render_to_image(16, 16, &camera).unwrap();
     assert!(moved.light_voxels() == fresh.light_voxels());
@@ -637,5 +633,195 @@ fn a_long_shadow_has_no_gap_from_near_to_450_studs() {
             .iter()
             .all(|&(dark, lit)| lit > dark.saturating_add(30)),
         "{shade:?}"
+    );
+}
+
+fn voxel_station() -> Scene {
+    let block = |min: [f32; 3], max: [f32; 3]| {
+        let (min, max) = (Vec3::from(min), Vec3::from(max));
+        let mut p = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+        p.position = (min + max) / 2.0;
+        p.size = max - min;
+        p
+    };
+    let mut ground = block([-200.0, -4.0, -200.0], [200.0, 0.0, 200.0]);
+    ground.color = [0.639_215_7, 0.635_294_1, 0.647_058_8];
+    ground.cast_shadow = false;
+    let mut parts = vec![
+        ground,
+        block([-20.0, 2.0, -18.0], [-14.0, 2.5, -12.0]),
+        block([-20.0, 8.0, -8.0], [-14.0, 8.5, -2.0]),
+        block([-20.0, 24.0, 2.0], [-14.0, 24.5, 8.0]),
+        block([3.0, 0.0, -8.0], [4.0, 2.0, -7.0]),
+        block([4.0, 0.0, -8.0], [5.0, 2.0, -7.0]),
+        block([3.0, 2.0, -8.0], [5.0, 4.0, -7.0]),
+        block([2.0, 2.0, -8.0], [3.0, 4.0, -7.0]),
+        block([5.0, 2.0, -8.0], [6.0, 4.0, -7.0]),
+        block([3.4, 4.0, -8.1], [4.6, 5.2, -6.9]),
+        block([-13.0, 8.0, 13.0], [-1.0, 8.6, 20.0]),
+        block([-10.0, 0.0, 16.0], [-4.0, 8.0, 17.0]),
+        block([10.0, 0.0, -4.0], [11.0, 1.0, -3.0]),
+        block([14.0, 0.0, -5.0], [18.0, 4.0, -1.0]),
+        block([10.0, 0.0, 0.0], [13.0, 0.2, 2.0]),
+        block([10.0, 2.0, 9.1], [22.4, 2.3, 9.3]),
+        block([10.0, 3.4, 9.1], [22.4, 3.7, 9.3]),
+        block([12.0, 3.0, 14.0], [18.0, 3.5, 20.0]),
+        block([15.0, 9.0, 16.0], [21.0, 9.5, 22.0]),
+    ];
+    for i in 0..=8 {
+        let x = 10.0 + i as f32 * 1.5;
+        parts.push(block([x, 0.0, 9.0], [x + 0.4, 4.0, 9.4]));
+    }
+    for (i, width) in [0.2, 0.5, 1.0].into_iter().enumerate() {
+        let z = 6.0 + i as f32 * 3.0;
+        parts.push(block([0.0, 0.0, z], [width, 10.0, z + width]));
+    }
+    Scene {
+        parts,
+        lighting: Lighting {
+            sun_direction: Vec3::new(-0.5, 0.866_025_4, 0.0),
+            ambient: [70.0 / 255.0; 3],
+            outdoor_ambient: [128.0 / 255.0; 3],
+            environment_diffuse: 0.0,
+            environment_specular: 0.0,
+            ..Lighting::default()
+        },
+        ..Scene::default()
+    }
+}
+
+type Sun<'a> = (f32, f32, f32, &'a [(f32, f32, f32)]);
+
+#[test]
+fn voxel_sun_shadows_match_studios_on_the_ground() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let suns: [Sun; 4] = [
+        (
+            -0.5,
+            0.866_025_4,
+            0.08,
+            &[
+                (-18.0, -5.5, 0.46),
+                (-14.0, -5.5, 0.51),
+                (-9.0, -5.5, 0.18),
+                (-6.0, -5.5, 0.07),
+                (-15.0, 5.0, 0.17),
+                (-9.0, 5.0, 0.22),
+                (-3.0, 5.0, 0.14),
+                (-9.0, 10.0, 0.0),
+                (-8.0, 12.0, 0.23),
+                (8.0, -5.5, 0.01),
+                (0.0, 5.0, 0.11),
+                (8.0, 16.5, 0.1),
+            ],
+        ),
+        (
+            -0.793_353_3,
+            0.608_761_4,
+            0.08,
+            &[
+                (-9.0, -5.0, 0.29),
+                (0.0, -5.0, 0.17),
+                (8.0, -5.0, 0.11),
+                (0.0, 5.0, 0.09),
+                (8.0, 5.0, 0.13),
+                (8.0, 16.5, 0.5),
+                (35.0, 16.5, 0.16),
+                (20.0, -15.0, 0.01),
+            ],
+        ),
+        (
+            -0.906_277_2,
+            0.422_683_9,
+            0.08,
+            &[
+                (-9.0, -5.0, 0.21),
+                (0.0, -5.0, 0.21),
+                (8.0, -5.0, 0.2),
+                (20.0, -5.0, 0.13),
+                (35.0, 5.0, 0.09),
+                (55.0, 5.0, 0.09),
+                (8.0, 10.0, 0.08),
+                (8.0, 16.5, 0.64),
+                (35.0, 16.5, 0.36),
+                (55.0, 16.5, 0.14),
+                (20.0, -15.0, 0.01),
+            ],
+        ),
+        (
+            -0.980_785_25,
+            0.195_090_38,
+            0.15,
+            &[
+                (0.0, -5.0, 0.11),
+                (8.0, -5.0, 0.16),
+                (20.0, -5.0, 0.16),
+                (35.0, -5.0, 0.13),
+                (8.0, 10.0, 0.11),
+                (8.0, 16.5, 0.5),
+                (35.0, 16.5, 0.53),
+                (55.0, 16.5, 0.44),
+                (20.0, -15.0, 0.0),
+            ],
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (x, y, slack, studio) in suns {
+        let mut scene = voxel_station();
+        scene.lighting.sun_direction = Vec3::new(x, y, 0.0);
+        let mut sample = |scene: &Scene| {
+            studio
+                .iter()
+                .map(|&(x, z, _)| {
+                    let at = Vec3::new(x, 0.0, z);
+                    let camera = Camera::look_at(at + Vec3::new(0.0, 5.0, -3.0), at);
+                    f32::from(middle(&mut r, scene, &camera)[1])
+                })
+                .collect::<Vec<_>>()
+        };
+        let shadowed = sample(&scene);
+        scene.lighting.global_shadows = false;
+        let lit = sample(&scene);
+        scene.lighting.sun_color = [0.0; 3];
+        let sunless = sample(&scene);
+        for (i, &(x, z, want)) in studio.iter().enumerate() {
+            let got = (lit[i] - shadowed[i]) / (lit[i] - sunless[i]);
+            if (got - want).abs() > slack {
+                wrong.push((y, x, z, want, (got * 100.0).round() / 100.0));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "(sun height, x, z, Studio, ours): {wrong:?}"
+    );
+}
+
+#[test]
+fn voxel_sun_shadows_leave_an_open_wedge_slope_lit() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let mut scene = voxel_station();
+    let mut ramp = part(PartShape::Wedge, 0.0, [0.8; 3], 0.0);
+    ramp.position = Vec3::new(60.0, 6.0, 0.0);
+    ramp.size = Vec3::new(32.0, 12.0, 24.0);
+    scene.parts.push(ramp);
+    let normal = Vec3::new(0.0, 24.0, -12.0).normalize();
+    let mut sample = |scene: &Scene| {
+        [-7.0, -5.0, -3.0, -1.0, 1.0, 3.0, 5.0, 7.0].map(|z: f32| {
+            let at = Vec3::new(60.0, 6.0 + z * 0.5, z);
+            let camera = Camera::look_at(at + normal * 8.0, at);
+            f32::from(middle(&mut r, scene, &camera)[1])
+        })
+    };
+    let shadowed = sample(&scene);
+    scene.lighting.global_shadows = false;
+    let lit = sample(&scene);
+    assert!(
+        lit.iter().zip(&shadowed).all(|(l, s)| l - s <= 6.0),
+        "lit {lit:?}, shadowed {shadowed:?}"
     );
 }

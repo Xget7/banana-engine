@@ -88,22 +88,13 @@ the hidden property).
   nothing (it's above the grid); moved down to 60 it cast a soft shadow
   that leaked light at the seams between its plates. From 200 studs up,
   looking down, nothing on the ground cast anything (the grid followed
-  the camera's focus up, off the floor). A 6-stud cube on the ground
-  leaves only a faint shadow.
-- **A part blocks the whole voxel, and the shadow softens with distance**
-  (measured in Studio 0.747 on 2026-11-14, `PrioritizeLightingQuality`
-  off, ClockTime 14.5, latitude 0, looking straight down at the darkest
-  point of each shadow on a white floor that drew 231). Square slabs 32
-  studs wide, 20 studs up, 0.2, 1, 2, 4 and 16 studs thick all drew 82:
-  a voxel a part touches stops the sun as a full one does, and a run of
-  them counts once. Wider and lower is darker, and the shadow spreads
-  and pales the further it falls, as through a cone that widens with
-  distance: 4-stud slabs 20 up drew 224, 177, 82 and 74 at 8, 16, 32 and
-  64 wide; 16 wide, 74, 177 and 216 at 10, 20 and 40 up; 32 wide, 82, 157
-  and 202 at 20, 40 and 80 up. 74 is the full shadow. Two 1-stud, 16-wide
-  slabs 12 studs apart, one over the other, drew 163, darker than either
-  alone; side by side across the cone (each covering half of it from the
-  point) 130: blockers apart each take their share.
+  the camera's focus up, off the floor).
+- **A voxel stops as much as the parts' ground share of it** (measured in
+  Studio 0.750 on 2026-12-23, `LightingStyle` Soft,
+  `PrioritizeLightingQuality` off, ClockTime 14, latitude 23.5, on the
+  floor under a station of thin slabs, a wall, a small figure and poles).
+  The parts' thickness changes little, and poles and small limbs that
+  cover little of a 4-stud square leave next to nothing.
 - **A full voxel shadow keeps a little of the sun** (same setup). With
   the sun off (`Brightness` 0) the floor drew 55 everywhere, under the
   slabs and in the open; with the shadow map (`PrioritizeLightingQuality`
@@ -113,16 +104,16 @@ the hidden property).
 - **Terrain shadows the sun too** (measured in Studio 0.747 on
   2026-11-14, `PrioritizeLightingQuality` off, ClockTime 14.5, latitude
   0, looking down from 140 studs: 16 × 4 × 16 slabs of Rock one voxel
-  thick, 20 studs over a white floor, each at one occupancy). A full
-  slab's shadow is as deep as a part slab's (the floor drew 231, the
-  shadows 180 to 186), and stays that deep down to 0.35 occupancy; below
+  thick, 20 studs over a white floor, each at one occupancy). Under a
+  full slab the floor drew 180 to 186 (231 in the open), and stayed
+  that dark down to 0.35 occupancy; below
   that it fades: 205 at 0.25, 220 at 0.15, 224 at 0.1, 228 at 0.05, and
   nothing at the least occupancy. A slab of water casts nothing.
 - **Unsaved, it's off** (Observed by the user: an archive place showed
   no ring and no shadow from the deck until they turned it on). Studio's
   Baseplate template saves it on.
 
-**Rook** (`sunlit` in `shaders/voxels/light_volume.wgsl`, `voxel_sun_visibility`
+**Rook** (`sweep` in `shaders/voxels/light_volume.wgsl`, `voxel_sun_visibility`
 in `shaders/lighting.wgsl`; Approximation, fitted): with `LightingStyle`
 Realistic or `PrioritizeLightingQuality` on, three 2048² shadow map cascades
 out to 600 studs, fading from 480.
@@ -131,37 +122,37 @@ The filter is `0.15 + 0.5 * sqrt(ShadowSoftness)` studs wide, held to 1 to 5
 texels of the cascade.
 With both off, no
 shadow pass: the light volume also holds how much of the sun reaches
-each voxel, through a cone towards the sun (voxel cone tracing, as in
-Crassin's 2011 global illumination). The sun cover
-(`lighting/local/cover.rs`, built by `shaders/voxels/sun_cover.wgsl`)
-holds how much of the sun each voxel stops, all of it in a voxel any
-opaque `CastShadow` part touches, with mips that average each layer over
-2 to 16 voxels across. Each voxel's cone runs up a layer at a time,
-widening by 0.2 voxels in radius per voxel it runs, and reads at each
-layer the share of its footprint the cover stops, from the mip as wide
-as the footprint. A run of layers that stop some counts as one blocker,
-the layer stopping most, and runs apart each take their share. Surfaces
-read the result 6 studs out along their normal, like the local lights,
-and even a full shadow keeps 0.03 of the sun (`SUN_SHADOWED`, fitted:
-under the 64-stud slab Rook draws 10 and 19 levels above its sunless
-floor at `Brightness` 1.5 and 3, as Studio does).
-The voxels take the sun again when it turns more than about half a
-degree. The volume moves by whole 64-stud tiles, so the mips' texels
-stay put in the world.
-Terrain is marked into the same voxels
-(`lighting/local/terrain.rs`), each voxel by how full of solid
-terrain it is (air and water count as empty), and stops a share of the
-sun by it, fitted to the terrain slabs above (`SOIL_SUN`: all of it from
-0.35 up, 0.54, 0.23, 0.15 and 0.06 of it at 0.25, 0.15, 0.1 and 0.05), so
-its shadows fade with occupancy as Studio's do.
+each voxel, swept a layer at a time from the top and along each row away
+from the sun.
+Each face of a voxel lets through what opaque `CastShadow` parts leave of
+it, measured as their share of that face, whatever their thickness along
+it; terrain covers every face by how full the voxel is (`SOIL_SUN`, fitted
+to the terrain slabs above), and the larger of the two counts.
+A voxel takes light from the voxel above it through its top and from the
+two voxels towards the sun through its sides, weighted by each axis of
+the sun direction to the power 1.5.
+The voxel stores that light raised to the power 1.65 (`SUN_CURVE`); both
+powers are fitted to Studio.
+A wedge's shares follow its slope; a corner wedge counts as its box.
+Outside the volume nothing blocks.
+Surfaces read the result 6 studs out along their normal, like the local
+lights, and even a full shadow keeps 0.03 of the sun (`SUN_SHADOWED`,
+fitted: under the 64-stud slab Rook draws 10 and 19 levels above its
+sunless floor at `Brightness` 1.5 and 3, as Studio does).
+The voxels take the sun again when it turns more than about half a degree.
+Terrain is marked into the same voxels (`lighting/local/terrain.rs`), each
+voxel by how full of solid terrain it is (air and water count as empty).
 
-Against Studio, on the slabs above, as a share of each one's full
-shadow (Rook's floor draws 228 and its full shadow 57, before the full shadow kept some of the sun): within 0.05 of
-Studio's everywhere, 0.03 on average. The 32-wide slab 20 up: 0.91
-against 0.95; 16 wide: 0.31 against 0.34, 1 against 1 at 10 up, 0.08
-against 0.1 at 40 up; 32 wide 40 and 80 up: 0.49 and 0.16 against 0.47
-and 0.18; 8 wide: 0.08 against 0.04; 64 wide: full in both. The slabs'
-thicknesses don't change Rook's shadows either.
+Against Studio on the station's floor at ClockTime 14, 15.5, 16.33 and
+17.25 (sun height 0.87, 0.61, 0.42 and 0.20; Studio 0.750, 2026-12-23),
+the browser build is off by 4.1, 3.3, 2.6 and 2.4 levels RMS, and by
+1.4 at 14:00 and 16.33 when only the shadow's depth is compared (shot
+with shadows less shot without), and the test
+`voxel_sun_shadows_match_studios_on_the_ground` holds the spots it reads
+to 0.08 of the full shadow at the three higher suns and 0.15 at the
+lowest, where the whole shadow is only 38 levels and Rook's is darker
+than Studio's just past low casters.
+Rotated parts, corner wedges and shadows on walls are not compared.
 
 The deck 286 studs up casts nothing in either.
 
@@ -170,5 +161,4 @@ shadow's edge with the caster's height and keeps a faint shadow near 590
 studs; Rook does none of these.
 Rook's sunless
 floor is 2 levels brighter than Studio's (57 against 55), so its full
-voxel shadow is too (76 against 74). Blockers stacked apart are not yet
-compared against Studio's.
+voxel shadow is too (76 against 74).

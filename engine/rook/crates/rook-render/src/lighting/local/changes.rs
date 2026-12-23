@@ -105,7 +105,7 @@ impl GpuLights {
                 &self.bucket_buffer,
                 &self.entry_buffer,
             ],
-            (&self.sky_buffers, &self.cover),
+            &self.sky_buffers,
             [&self.voxels, &self.sun_voxels],
         );
     }

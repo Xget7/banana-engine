@@ -124,6 +124,7 @@ fn uploads_cover_what_changed() {
         layers: &[],
         soils: &empty,
         soil_layers: &[],
+        covered: &[],
         touched: Touched::Spans(spans.clone()),
         dims,
     };

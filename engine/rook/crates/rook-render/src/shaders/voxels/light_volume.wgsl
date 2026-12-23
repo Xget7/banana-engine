@@ -7,27 +7,19 @@
 // through the voxels, how much of the sun reaches each one.
 
 import package::voxels::lights::{Light, VOXEL, light_at_voxel};
-import package::voxels::voxel_marks::{slot_of, byte_of, by_soil, SOIL_SKY};
+import package::voxels::voxel_marks::{slot_of, byte_of, by_soil, SOIL_SKY, SOIL_SUN};
 
 struct Params {
     // xyz: the center of voxel (0, 0, 0); w: studs per hash cube.
     origin: vec4<f32>,
     // x: the hash's buckets - 1; yzw: voxels along each axis.
     size: vec4<u32>,
-    // xyz: where voxel (0, 0, 0) is kept in `solid`, `soils`, `skies`, the
-    // sun cover and the voxels, which are all anchored to the world
-    // (`renderer/lighting/local/blockers.rs`), so a volume that moves
-    // keeps what it still covers.
     ring: vec4<u32>,
     // x: there are lights to fill; y: the sky's light to carry down; z:
     // `solid` holds the parts; w: the sun's light to take.
     flags: vec4<u32>,
     // xyz: towards the sun (unit).
     sun: vec4<f32>,
-    // The sun's cone (`lighting/local/cover.rs`): x: its radius
-    // where it starts, in voxels; y: how much wider it gets per voxel it
-    // runs; z: the cover's last level.
-    cone: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -52,22 +44,14 @@ const TILE: u32 = 16u;
 @group(0) @binding(5) var<uniform> layer: Layer;
 // One bit per voxel, at `slot`: a part blocks it.
 @group(0) @binding(6) var<storage, read> solid: array<u32>;
-// The sky's light in each voxel (at `slot`), or `OPEN` where nothing blocks
-// the column above it: kept, so a fill of some tiles takes the layer above
-// from the last fill wherever it didn't change.
-@group(0) @binding(7) var<storage, read_write> skies: array<f32>;
+@group(0) @binding(7) var<storage, read_write> carried: array<vec2<f32>>;
 // How much of the sun reaches each voxel (red).
 @group(0) @binding(8) var sun_voxels: texture_storage_3d<rgba8unorm, write>;
-// How much of the sun each voxel stops, four layers to a texel, with mips
-// averaging each layer across x and z (`sun_cover.wgsl`).
-@group(0) @binding(9) var cover: texture_2d_array<f32>;
+@group(0) @binding(9) var<storage, read> shades: array<u32>;
 // A byte per voxel, four to a word at `slot`: how full of solid terrain it
 // is (255 full; `lighting/local/terrain.rs`).
 @group(0) @binding(10) var<storage, read> soils: array<u32>;
-// The cover's, wrapping around as the voxels do.
-@group(0) @binding(11) var cover_sampler: sampler;
 
-// In `skies`: open to the sky, so lit by all of it.
 const OPEN: f32 = 2.0;
 
 // The bucket a point's cube hashes to (`renderer/lighting/local.rs`, `bucket`).
@@ -83,7 +67,6 @@ fn kept(c: vec3<u32>) -> vec3<u32> {
     return (c + params.ring.xyz) % params.size.yzw;
 }
 
-// Where voxel `c` of the volume is kept in `solid`, `soils` and `skies`.
 fn slot(c: vec3<u32>) -> u32 {
     return slot_of(kept(c), params.size.yzw);
 }
@@ -153,61 +136,91 @@ fn soil_at(c: vec3<i32>) -> f32 {
     return byte_of(soils[i >> 2u], i);
 }
 
-// How much of the sun voxel layer `y` stops around `p` (across x and z, in
-// voxels, voxel k's center at k + 0.5), averaged over 2^lod voxels each
-// way. The cover wraps around as the voxels do, so a footprint stays a
-// texel inside the volume's faces, not blending in the far side's.
-fn cover_at(p: vec2<f32>, y: u32, lod: f32) -> f32 {
-    let n = vec2<f32>(params.size.yw);
-    let texel = exp2(ceil(lod));
-    let q = clamp(p, vec2(texel * 0.5), n - texel * 0.5);
-    let uv = (q + vec2<f32>(params.ring.xz)) / n;
-    let k = (y + params.ring.y) % params.size.z;
-    return textureSampleLevel(cover, cover_sampler, uv, k / 4u, lod)[k % 4u];
+const SUN_CURVE: f32 = 1.65;
+
+fn faces(i: u32) -> vec3<f32> {
+    let word = shades[i >> 1u] >> ((i & 1u) * 16u);
+    let parts = vec3<f32>(vec3(word & 31u, (word >> 5u) & 31u, (word >> 10u) & 31u)) / 31.0;
+    let soil = by_soil(SOIL_SUN, byte_of(soils[i >> 2u], i));
+    return 1.0 - max(parts, vec3(soil));
 }
 
-// How much of the sun reaches voxel `cell`, as Studio's voxels shadow it
-// (fitted to Studio 0.747, docs/behavior/lighting/sun.md): through a cone
-// towards the sun that widens with distance (`params.cone`), so a
-// blocker's shadow softens the further it falls, and narrow ones far up
-// all but vanish. Each layer of voxels the cone crosses, from the one
-// above, stops the share of the cone's footprint in it its cover holds; a
-// run of layers stopping some counts as one blocker, the one stopping
-// most (a slab's shadow is the same however thick), and blockers apart
-// each take their share. Outside the volume nothing blocks, as in Studio,
-// where a part above the grid casts nothing.
-fn sunlit(cell: vec3<u32>) -> f32 {
+fn carried_sun(c: vec3<i32>) -> f32 {
+    let size = vec3<i32>(params.size.yzw);
+    if any(c < vec3(0)) || any(c >= size) {
+        return 1.0;
+    }
+    return carried[slot(vec3<u32>(c))].y;
+}
+
+const LANES: u32 = 64u;
+const EACH: u32 = 4u;
+
+var<workgroup> runs: array<vec2<f32>, LANES>;
+
+@compute @workgroup_size(LANES, 1, 1)
+fn sweep(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(local_invocation_index) lane: u32,
+) {
     let d = params.sun.xyz;
-    let n = vec2<f32>(params.size.yw);
-    let up = max(abs(d.y), 1e-3);
-    let step = select(-1, 1, d.y >= 0.0);
-    // Across x and z per layer.
-    let along = d.xz / up;
-    let start = vec2<f32>(cell.xz) + 0.5;
-    var through = 1.0;
-    var run = 0.0;
-    for (var k = 1; ; k++) {
-        let y = i32(cell.y) + step * k;
-        let at = start + along * f32(k);
-        if y < 0 || y >= i32(params.size.z) || any(at < vec2(0.0)) || any(at >= n) {
-            break;
+    var w = abs(d) * sqrt(abs(d));
+    w /= max(w.x + w.y + w.z, 1e-6);
+    let along_x = abs(d.x) >= abs(d.z);
+    let first = layer.at.yz * TILE;
+    let past = (vec2(layer.at.w & 255u, layer.at.w >> 8u) + 1u) * TILE;
+    let row = select(first.x, first.y, along_x) + group.x;
+    let low = select(first.y, first.x, along_x);
+    let high = select(past.y, past.x, along_x);
+    let toward = select(d.z, d.x, along_x) > 0.0;
+    let across = vec3<i32>(sign(d));
+    let major = select(vec3(0, 0, 1), vec3(1, 0, 0), along_x);
+    let minor = vec3(1, 0, 1) - major;
+    let weight = select(w.z, w.x, along_x);
+    let side_weight = select(w.x, w.z, along_x);
+    var steps: array<vec2<f32>, EACH>;
+    var cells: array<vec3<u32>, EACH>;
+    var marked = 0u;
+    var run = vec2(0.0, 1.0);
+    var before = 1.0;
+    let base = lane * EACH;
+    let count = min(high - low - min(base, high - low), EACH);
+    for (var k = 0u; k < count; k++) {
+        let a = select(low + base + k, high - 1u - base - k, toward);
+        let cell = select(vec3(row, layer.at.x, a), vec3(a, layer.at.x, row), along_x);
+        let c = vec3<i32>(cell);
+        let tile = cell.x / TILE + params.size.y / TILE * (cell.z / TILE);
+        var step = vec2(0.0);
+        if ((layer.tiles[tile >> 7u][(tile >> 5u) & 3u] >> (tile & 31u)) & 1u) == 0u {
+            step.x = carried[slot(cell)].y;
+        } else {
+            let open = faces(slot(cell));
+            let above = carried_sun(c + vec3(0, 1, 0));
+            let beside = carried_sun(c + vec3(0, 1, 0) + minor * across);
+            step.x = w.y * above * open.x
+                + side_weight * beside * select(open.y, open.z, along_x);
+            step.y = weight * select(open.z, open.y, along_x);
+            marked |= 1u << k;
         }
-        // The footprint is at least as wide as the ray's step from layer
-        // to layer, so a low sun's skips no voxel.
-        let r = max(params.cone.x + params.cone.y * f32(k) / up, 0.5 * length(along));
-        let lod = clamp(log2(2.0 * r), 0.0, params.cone.z);
-        let stops = cover_at(at, u32(y), lod);
-        if stops > 0.0 {
-            run = max(run, stops);
-        } else if run > 0.0 {
-            through *= 1.0 - run;
-            run = 0.0;
-            if through < 1.0 / 512.0 {
-                return 0.0;
-            }
+        steps[k] = step;
+        cells[k] = cell;
+        run = vec2(step.x + step.y * run.x, step.y * run.y);
+    }
+    runs[lane] = run;
+    let sunward = select(low, high - 1u, toward);
+    let start = select(vec3(row, layer.at.x, sunward), vec3(sunward, layer.at.x, row), along_x);
+    before = carried_sun(vec3<i32>(start) + major * across);
+    workgroupBarrier();
+    for (var k = 0u; k < lane; k++) {
+        before = runs[k].x + runs[k].y * before;
+    }
+    for (var k = 0u; k < count; k++) {
+        before = steps[k].x + steps[k].y * before;
+        if (marked & (1u << k)) != 0u {
+            carried[slot(cells[k])].y = before;
+            textureStore(sun_voxels, kept(cells[k]), vec4(pow(before, SUN_CURVE), 0.0, 0.0, 1.0));
         }
     }
-    return through * (1.0 - run);
 }
 
 // How much of the sky's light reaches voxel (x, y, z), as Studio's voxels
@@ -226,9 +239,9 @@ fn sky_at(x: u32, y: u32, z: u32) -> f32 {
     let top = y + 1u == params.size.z;
     let here = is_solid(x, y, z);
     let through = by_soil(SOIL_SKY, soil_at(vec3<i32>(vec3(x, y, z))));
-    let open = top || skies[slot(vec3(x, y + 1u, z))] == OPEN;
+    let open = top || carried[slot(vec3(x, y + 1u, z))].x == OPEN;
     if !here && open && through == 1.0 {
-        skies[at] = OPEN;
+        carried[at].x = OPEN;
         return 1.0;
     }
     var sky = 0.0;
@@ -246,7 +259,7 @@ fn sky_at(x: u32, y: u32, z: u32) -> f32 {
                     sum += w;
                     weight += w;
                 } else if !is_solid(u32(px), y + 1u, u32(pz)) {
-                    sum += w * min(skies[slot(vec3(u32(px), y + 1u, u32(pz)))], 1.0);
+                    sum += w * min(carried[slot(vec3(u32(px), y + 1u, u32(pz)))].x, 1.0);
                     weight += w;
                 }
             }
@@ -255,7 +268,7 @@ fn sky_at(x: u32, y: u32, z: u32) -> f32 {
             sky = through * sum / weight;
         }
     }
-    skies[at] = sky;
+    carried[at].x = sky;
     return sky;
 }
 
@@ -289,7 +302,4 @@ fn fill(@builtin(global_invocation_id) id: vec3<u32>) {
         sky = sky_at(cell.x, cell.y, cell.z);
     }
     textureStore(voxels, kept(cell), vec4(sum, sky));
-    if params.flags.w != 0u {
-        textureStore(sun_voxels, kept(cell), vec4(sunlit(cell), 0.0, 0.0, 1.0));
-    }
 }

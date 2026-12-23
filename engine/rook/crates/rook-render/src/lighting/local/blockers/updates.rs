@@ -89,7 +89,7 @@ impl Blockers {
         match self.grid.as_ref().map(Grid::span) {
             Some(span) => {
                 let within = |b: &Option<Blocker>| {
-                    (b.as_ref()).is_some_and(|b| clip(b.centers(), span).is_some())
+                    (b.as_ref()).is_some_and(|b| clip(b.cells(), span).is_some())
                 };
                 if within(&self.blockers[i]) || within(&blocker) {
                     self.moved.push((self.blockers[i], blocker));
@@ -101,7 +101,7 @@ impl Blockers {
         // A part moving within the columns it stood in (most moving parts,
         // frame to frame) keeps its place in them: removing it walks each
         // column's list.
-        let columns = |b: &Option<Blocker>| b.as_ref().map(|b| columns_of(b.centers()));
+        let columns = |b: &Option<Blocker>| b.as_ref().map(|b| columns_of(b.cells()));
         if columns(&self.blockers[i]) != columns(&blocker) {
             if let Some(b) = &self.blockers[i] {
                 self.columns.remove(i, b);

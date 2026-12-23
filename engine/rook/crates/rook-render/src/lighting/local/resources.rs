@@ -38,12 +38,8 @@ pub(super) struct FillParams {
     pub(super) flags: [u32; 4],
     /// Towards the sun (unit).
     pub(super) sun: [f32; 4],
-    /// The sun's cone: x: [`CONE_START`]; y: [`CONE_WIDENS`]; z: the sun
-    /// cover's last level.
-    pub(super) cone: [f32; 4],
 }
 
-/// The buffers the fill pass carries the sky's light down with.
 #[derive(Debug)]
 pub(super) struct SkyBuffers {
     /// Each dispatch's [`LayerUniform`], [`LAYER_STRIDE`] apart (a dynamic
@@ -53,9 +49,8 @@ pub(super) struct SkyBuffers {
     pub(super) solid: wgpu::Buffer,
     /// A byte per voxel: how full of solid terrain it is.
     pub(super) soils: wgpu::Buffer,
-    /// The sky's light in each voxel, kept for the next fill of some
-    /// tiles to take the layers above from.
-    pub(super) skies: wgpu::Buffer,
+    pub(super) shades: wgpu::Buffer,
+    pub(super) carried: wgpu::Buffer,
 }
 
 /// Where the main pass finds the voxels (`LightVolume` in
@@ -102,7 +97,7 @@ impl SkyBuffers {
         Self {
             layers: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("rook light volume layers"),
-                size: LAYER_STRIDE * u64::from(ny),
+                size: LAYER_STRIDE * u64::from(ny) * 2,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
@@ -116,7 +111,16 @@ impl SkyBuffers {
                 (nx * ny * nz).div_ceil(4),
                 wgpu::BufferUsages::COPY_DST,
             ),
-            skies: storage("rook sky voxels", nx * ny * nz, wgpu::BufferUsages::empty()),
+            shades: storage(
+                "rook light cover",
+                (nx * ny * nz).div_ceil(2),
+                wgpu::BufferUsages::COPY_DST,
+            ),
+            carried: storage(
+                "rook carried light",
+                nx * ny * nz * 2,
+                wgpu::BufferUsages::empty(),
+            ),
         }
     }
 }
@@ -196,7 +200,7 @@ pub(super) fn fill_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     buffers: [&wgpu::Buffer; 4],
-    (sky, cover): (&SkyBuffers, &Cover),
+    sky: &SkyBuffers,
     [voxels, sun_voxels]: [&wgpu::TextureView; 2],
 ) -> wgpu::BindGroup {
     let mut entries: Vec<_> = buffers
@@ -219,20 +223,17 @@ pub(super) fn fill_group(
             size: wgpu::BufferSize::new(LAYER_SIZE),
         }),
     });
-    for (binding, buffer) in [(6, &sky.solid), (7, &sky.skies), (10, &sky.soils)] {
+    for (binding, buffer) in [
+        (6, &sky.solid),
+        (7, &sky.carried),
+        (9, &sky.shades),
+        (10, &sky.soils),
+    ] {
         entries.push(wgpu::BindGroupEntry {
             binding,
             resource: buffer.as_entire_binding(),
         });
     }
-    entries.push(wgpu::BindGroupEntry {
-        binding: 9,
-        resource: wgpu::BindingResource::TextureView(&cover.view),
-    });
-    entries.push(wgpu::BindGroupEntry {
-        binding: 11,
-        resource: wgpu::BindingResource::Sampler(&cover.sampler),
-    });
     entries.push(wgpu::BindGroupEntry {
         binding: 8,
         resource: wgpu::BindingResource::TextureView(sun_voxels),
@@ -292,23 +293,8 @@ impl GpuLights {
                     },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 9,
-                    visibility: compute,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2Array,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                buffer_entry(9, storage, compute),
                 buffer_entry(10, storage, compute),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 11,
-                    visibility: compute,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
             ],
         });
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -325,6 +311,14 @@ impl GpuLights {
             layout: Some(&pipeline_layout),
             module: &module,
             entry_point: Some("fill"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let sweep = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("rook light volume sweep"),
+            layout: Some(&pipeline_layout),
+            module: &module,
+            entry_point: Some("sweep"),
             compilation_options: Default::default(),
             cache: None,
         });
@@ -386,12 +380,11 @@ impl GpuLights {
         let hash = LightHash::build(&[]);
         let (light_buffer, bucket_buffer, entry_buffer) = buffers(device, &[], &hash);
         let sky_buffers = SkyBuffers::new(device);
-        let cover = Cover::new(device, &sky_buffers.solid, &sky_buffers.soils);
         let fill_group = fill_group(
             device,
             &fill_layout,
             [&params, &light_buffer, &bucket_buffer, &entry_buffer],
-            (&sky_buffers, &cover),
+            &sky_buffers,
             [&voxels, &sun_voxels],
         );
         Self {
@@ -411,10 +404,10 @@ impl GpuLights {
             sun_voxels,
             sampler,
             fill,
+            sweep,
             fill_layout,
             fill_group,
             sky_buffers,
-            cover,
             blockers: Blockers::default(),
             origin: None,
             dirty: Dirty {
@@ -426,6 +419,7 @@ impl GpuLights {
             sun: None,
             marked: false,
             filled: 0,
+            swept: 0,
         }
     }
 

@@ -38,7 +38,7 @@ impl Columns {
     }
 
     pub(super) fn insert(&mut self, i: usize, b: &Blocker) {
-        let range = columns_of(b.centers());
+        let range = columns_of(b.cells());
         if is_wide(range) {
             self.wide.push(i as u32);
             return;
@@ -54,7 +54,7 @@ impl Columns {
                 list.swap_remove(at);
             }
         };
-        let range = columns_of(b.centers());
+        let range = columns_of(b.cells());
         if is_wide(range) {
             take(&mut self.wide);
             return;
@@ -80,7 +80,7 @@ impl Columns {
                 };
                 // A blocker over several columns is taken in the first of
                 // them the span reaches.
-                if columns_of(b.centers()).0.max(q0) == c {
+                if columns_of(b.cells()).0.max(q0) == c {
                     near.push(i as usize);
                 }
             }

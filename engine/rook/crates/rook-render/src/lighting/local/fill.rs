@@ -4,9 +4,10 @@
 
 use super::*;
 
+const SHADE_UPLOAD: usize = 64 * blockers::LAYER;
+
 /// The lowest voxel of a volume whose lowest corner is at `at` (in voxels):
-/// along x and z the nearest whole tile, so each texel of the sun cover's
-/// levels holds one tile of the world (`cover.rs`).
+/// along x and z the nearest whole tile.
 pub(super) fn snapped(at: Vec3) -> IVec3 {
     let tile = TILE as f32;
     IVec3::new(
@@ -42,12 +43,29 @@ pub(super) fn by_column(spans: &[Span], low: IVec3) -> Vec<Span> {
         .collect()
 }
 
+fn mark_swept(tiles: &mut Tiles, sun: Vec3, (lo, hi): Span) {
+    let along = if sun.x.abs() >= sun.z.abs() { 0 } else { 2 };
+    let across = 2 - along;
+    for y in 0..=hi.y.min(VOLUME[1] as i32 - 1) {
+        let (mut from, mut to) = (lo.with_y(y), hi.with_y(y));
+        if sun[along] > 0.0 {
+            from[along] = 0;
+        } else if sun[along] < 0.0 {
+            to[along] = VOLUME[along] as i32 - 1;
+        }
+        if sun[across] > 0.0 {
+            from[across] -= hi.y - y + 1;
+        } else if sun[across] < 0.0 {
+            to[across] += hi.y - y + 1;
+        }
+        tiles.mark((from, to));
+    }
+}
+
 /// What a blocker change reaches beyond its own voxels.
 pub(super) struct Reach {
     /// The place lights with the sky.
     pub(super) sky: bool,
-    /// The sun the voxels shadow (towards it).
-    pub(super) sun: Option<Vec3>,
     /// [`GpuLights::shadowed_reach`].
     pub(super) shadowed: Vec<Shadowed>,
     /// With the sky's light, [`roofs_of`] the volume.
@@ -63,8 +81,7 @@ impl Reach {
     /// `shaders/voxels/light_volume.wgsl` takes the five by five above), the
     /// tiles with a blocked voxel above that layer: only a voxel with one
     /// above it takes its neighbors' light, the rest are open to all of
-    /// the sky whatever changed; with the sun, every voxel whose way to
-    /// the sun crosses the span (`sunlit`); and the voxels each light
+    /// the sky whatever changed; and the voxels each light
     /// with `Shadows` whose rays may cross it lights (`unblocked`,
     /// [`Shadowed::mark_behind`]).
     pub(super) fn mark(&self, tiles: &mut Tiles, (lo, hi): Span) {
@@ -75,36 +92,6 @@ impl Reach {
                 // Without the blockers' layers, every tile may be.
                 let roofed = |t: usize| self.roofs.get(t).is_none_or(|r| r >> (y + 1) != 0);
                 tiles.mark_where((lo.with_y(y) - wider, hi.with_y(y) + wider), roofed);
-            }
-        }
-        if let Some(d) = self.sun {
-            // Every voxel whose cone reaches the span (`sunlit`): a cone
-            // runs a layer at a time, `along` across x and z per layer,
-            // reading the cover `footprint_reach` around it; so each layer
-            // past the span takes the span swept back along the cones that
-            // cross it, widened by the furthest their footprints read.
-            let up = d.y.abs().max(1e-3);
-            let along = Vec2::new(d.x, d.z) / up;
-            let least = 0.5 * along.length();
-            for y in 0..VOLUME[1] as i32 {
-                // The layers on from `y` its cones cross the span at.
-                let (k0, k1) = if d.y >= 0.0 {
-                    ((lo.y - y).max(1), hi.y - y)
-                } else {
-                    ((y - hi.y).max(1), y - lo.y)
-                };
-                if k1 < k0 {
-                    continue;
-                }
-                let reach = footprint_reach(cone_radius(k1 as f32 / up, least));
-                let (a, b) = (along * k0 as f32, along * k1 as f32);
-                let (near, far) = (a.min(b), a.max(b));
-                let from = Vec2::new(lo.x as f32, lo.z as f32) - far - reach;
-                let to = Vec2::new((hi.x + 1) as f32, (hi.z + 1) as f32) - near + reach;
-                tiles.mark((
-                    IVec3::new(from.x.floor() as i32, y, from.y.floor() as i32),
-                    IVec3::new(to.x.ceil() as i32, y, to.y.ceil() as i32),
-                ));
             }
         }
         for light in &self.shadowed {
@@ -249,6 +236,11 @@ impl GpuLights {
         self.filled
     }
 
+    #[cfg(test)]
+    pub(crate) fn swept_tiles(&self) -> u32 {
+        self.swept
+    }
+
     /// The most frames a moved volume takes to arrive: one brick of its
     /// voxels marked a frame, on a machine too slow to mark more within
     /// the budget.
@@ -289,6 +281,7 @@ impl GpuLights {
             (a, b) => a.is_none() && b.is_none(),
         };
         self.filled = 0;
+        self.swept = 0;
         if self.dirty.is_empty() && centered && !blocked && sky == self.sky && sun_kept {
             return;
         }
@@ -300,14 +293,13 @@ impl GpuLights {
             _ => snapped((center - half) / VOXEL),
         };
         // The terrain goes up only while the sun or the sky reads it, so a
-        // reader that just came takes it whole; the sun cover is built
-        // only while the sun reads it, so whole when it comes.
+        // reader that just came takes it whole.
         let sun_came = sun.is_some() && self.sun.is_none();
         let soil_read = sky || sun.is_some();
         let soil_came = soil_read && !self.sky && self.sun.is_none();
         let mut touched = Touched::default();
         let mut roofs = Vec::new();
-        if solid && (blocked || !centered || soil_came) {
+        if solid && (blocked || !centered || soil_came || sun_came) {
             match self.blockers.mark(low, size) {
                 Some(marked) => {
                     if sky {
@@ -320,6 +312,16 @@ impl GpuLights {
                     };
                     let every = 0..size.element_product() as usize;
                     let runs = marked.slot_runs();
+                    let mut shades = Vec::new();
+                    let mut shade = |run: &Range<usize>| {
+                        for start in run.clone().step_by(SHADE_UPLOAD) {
+                            marked
+                                .shade_words(start..run.end.min(start + SHADE_UPLOAD), &mut shades);
+                            let at = (start * 2) as u64;
+                            let bytes = bytemuck::cast_slice(&shades);
+                            queue.write_buffer(&self.sky_buffers.shades, at, bytes);
+                        }
+                    };
                     for run in &runs {
                         let words = run.start / 32..run.end.div_ceil(32);
                         let at = (words.start * 4) as u64;
@@ -328,9 +330,15 @@ impl GpuLights {
                         if soil_read && !soil_came {
                             bytes(&self.sky_buffers.soils, marked.soils, run);
                         }
+                        if sun.is_some() && !sun_came {
+                            shade(run);
+                        }
                     }
                     if soil_came {
                         bytes(&self.sky_buffers.soils, marked.soils, &every);
+                    }
+                    if sun_came {
+                        shade(&every);
                     }
                     touched = marked.touched;
                 }
@@ -345,21 +353,11 @@ impl GpuLights {
                 },
             }
         }
-        if sun.is_some() {
-            let mut changed = Changed::none();
-            match &touched {
-                _ if sun_came => changed = Changed::all(),
-                Touched::All => changed = Changed::all(),
-                Touched::Spans(spans) => spans.iter().for_each(|&span| changed.mark(span)),
-            }
-            self.cover.build(queue, encoder, &changed);
-        }
         let origin = low.as_vec3() * VOXEL + VOXEL * 0.5;
         let ring = low.rem_euclid(size);
         let whole = self.dirty.all
             || kept.is_none()
             || sky != self.sky
-            || !sun_kept
             || solid != self.marked
             || matches!(touched, Touched::All);
         let dirty = std::mem::take(&mut self.dirty);
@@ -381,6 +379,8 @@ impl GpuLights {
         if !lit && !sky && sun.is_none() {
             return;
         }
+        let whole_sun = whole || !sun_kept;
+        let mut sun_tiles = Tiles::none();
         let tiles = if whole {
             Tiles::all()
         } else {
@@ -390,13 +390,15 @@ impl GpuLights {
             }
             let reach = Reach {
                 sky,
-                sun,
                 shadowed: self.shadowed_reach(low),
                 roofs,
             };
             if let Touched::Spans(spans) = touched {
                 for span in by_column(&spans, low) {
                     reach.mark(&mut tiles, span);
+                    if let Some(sun) = sun {
+                        mark_swept(&mut sun_tiles, sun, span);
+                    }
                 }
             }
             // A volume that moved fills what it came onto, and, as for
@@ -412,19 +414,31 @@ impl GpuLights {
                 };
                 for &span in &came {
                     tiles.mark(span);
+                    sun_tiles.mark(span);
                 }
                 // What the volume moved onto is new to it, as a change is.
                 rook_types::count!(LightSourcesChanged, tiles.count() - before);
                 if solid {
                     for span in came.into_iter().chain(left) {
                         reach.mark(&mut tiles, span);
+                        if let Some(sun) = sun {
+                            mark_swept(&mut sun_tiles, sun, span);
+                        }
                     }
                 }
             }
             tiles
         };
-        let mut layers = vec![LayerUniform::zeroed(); VOLUME[1] as usize];
+        if sun.is_none() {
+            sun_tiles = Tiles::none();
+        } else if whole_sun {
+            sun_tiles = Tiles::all();
+        }
+        let count = VOLUME[1] as usize;
+        let mut layers = vec![LayerUniform::zeroed(); 2 * count];
         let mut dispatches = Vec::new();
+        let mut sweeps = Vec::new();
+        let along = sun.map_or(0, |d| usize::from(d.x.abs() < d.z.abs()));
         for y in (0..VOLUME[1]).rev() {
             if let Some((bits, lo, hi)) = tiles.layer(y) {
                 layers[y as usize] = LayerUniform {
@@ -432,18 +446,28 @@ impl GpuLights {
                     tiles: *bits,
                 };
                 let across = |axis: usize| (hi[axis] - lo[axis] + 1) * TILE / 8;
-                dispatches.push((y, across(0), across(1)));
+                dispatches.push((y as usize, across(0), across(1)));
+            }
+            if let Some((bits, lo, hi)) = sun_tiles.layer(y) {
+                let at = count + y as usize;
+                layers[at] = LayerUniform {
+                    at: [y, lo[0], lo[1], hi[0] | hi[1] << 8],
+                    tiles: *bits,
+                };
+                let rows = (hi[1 - along] - lo[1 - along] + 1) * TILE;
+                sweeps.push((at, rows));
             }
         }
         self.filled = tiles.count();
+        self.swept = sun_tiles.count();
         rook_types::count!(LightTilesRefilled, self.filled);
         rook_types::gauge!(LightTiles, Tiles::all().count());
-        if dispatches.is_empty() {
+        if dispatches.is_empty() && sweeps.is_empty() {
             return;
         }
-        let mut bytes = vec![0u8; (LAYER_STRIDE * u64::from(VOLUME[1])) as usize];
-        for (y, layer) in layers.iter().enumerate() {
-            let at = y * LAYER_STRIDE as usize;
+        let mut bytes = vec![0u8; LAYER_STRIDE as usize * layers.len()];
+        for (at, layer) in layers.iter().enumerate() {
+            let at = at * LAYER_STRIDE as usize;
             bytes[at..at + LAYER_SIZE as usize].copy_from_slice(bytemuck::bytes_of(layer));
         }
         queue.write_buffer(&self.sky_buffers.layers, 0, &bytes);
@@ -466,7 +490,6 @@ impl GpuLights {
                     u32::from(sun.is_some()),
                 ],
                 sun: sun.unwrap_or(Vec3::Y).extend(0.0).to_array(),
-                cone: [CONE_START, CONE_WIDENS, (LEVELS - 1) as f32, 0.0],
             }),
         );
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -476,10 +499,16 @@ impl GpuLights {
         pass.set_pipeline(&self.fill);
         // One layer at a time from the top: each takes the sky's light
         // from the one above.
-        for (y, x, z) in dispatches {
-            let offset = (LAYER_STRIDE * u64::from(y)) as u32;
+        for (at, x, z) in dispatches {
+            let offset = LAYER_STRIDE as u32 * at as u32;
             pass.set_bind_group(0, &self.fill_group, &[offset]);
             pass.dispatch_workgroups(x, z, 1);
+        }
+        pass.set_pipeline(&self.sweep);
+        for (at, rows) in sweeps {
+            let offset = LAYER_STRIDE as u32 * at as u32;
+            pass.set_bind_group(0, &self.fill_group, &[offset]);
+            pass.dispatch_workgroups(rows, 1, 1);
         }
     }
 

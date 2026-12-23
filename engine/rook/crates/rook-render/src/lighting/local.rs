@@ -8,14 +8,12 @@
 //! volume's middle and it follows, only what it came onto and what that
 //! reaches: they are kept anchored to the world, wrapping around as
 //! Studio's light map does. Parts marked into them (`blockers.rs`) carry the
-//! sky's light down, shadow lights and shadow the sun through cones that soften
-//! with distance (`cover.rs`); terrain marked into them (`terrain.rs`) dims
+//! sky's light down, shadow lights and shadow the sun; terrain marked into them (`terrain.rs`) dims
 //! the sky's light and the sun. What Studio does is in
 //! `docs/behavior/lighting/local-lights.md` and `docs/behavior/lighting/sun.md`.
 
 mod blockers;
 mod changes;
-mod cover;
 mod fill;
 mod hash;
 mod resources;
@@ -30,7 +28,6 @@ use wesl_core::include_wesl;
 use super::*;
 use blockers::{Blockers, Span, Touched};
 use changes::*;
-use cover::{CONE_START, CONE_WIDENS, Changed, Cover, LEVELS, cone_radius, footprint_reach};
 use fill::*;
 use glam::{IVec2, IVec3, Vec2};
 use hash::{GpuLight, LightHash};
@@ -84,11 +81,10 @@ pub(crate) struct GpuLights {
     sun_voxels: wgpu::TextureView,
     sampler: wgpu::Sampler,
     fill: wgpu::ComputePipeline,
+    sweep: wgpu::ComputePipeline,
     fill_layout: wgpu::BindGroupLayout,
     fill_group: wgpu::BindGroup,
     sky_buffers: SkyBuffers,
-    /// How much of the sun each voxel stops, which the sun's cones read.
-    cover: Cover,
     blockers: Blockers,
     /// The center of voxel (0, 0, 0), once filled.
     origin: Option<Vec3>,
@@ -105,6 +101,7 @@ pub(crate) struct GpuLights {
     marked: bool,
     /// The tiles the last fill filled, over every layer.
     filled: u32,
+    swept: u32,
 }
 
 impl GpuLights {

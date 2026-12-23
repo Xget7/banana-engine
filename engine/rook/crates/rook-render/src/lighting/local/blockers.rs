@@ -25,6 +25,7 @@ mod spans;
 mod updates;
 
 use columns::*;
+pub(super) use grid::LAYER;
 use grid::*;
 pub(super) use shape::Blocker;
 use spans::*;
@@ -113,6 +114,7 @@ pub(super) struct Marked<'a> {
     pub(super) soils: &'a [u32],
     /// [`Grid`]'s layers holding terrain, by column.
     pub(super) soil_layers: &'a [u64],
+    pub(super) covered: &'a [Cover],
     pub(super) touched: Touched,
     dims: IVec3,
 }

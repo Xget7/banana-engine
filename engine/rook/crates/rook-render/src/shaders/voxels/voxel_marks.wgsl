@@ -1,6 +1,6 @@
 // How the light voxels' marks are kept (`renderer/lighting/local/blockers.rs`),
 // and what terrain in a voxel does to light: shared by the fill pass
-// (`light_volume.wgsl`) and the sun cover (`sun_cover.wgsl`).
+// (`light_volume.wgsl`).
 
 // Voxels across a brick (`PIECE` in `renderer/lighting/local/blockers.rs`).
 const BRICK: u32 = 16u;

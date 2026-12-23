@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::shape::Shares;
 use super::*;
 
 /// The marked voxels of a volume, anchored to the world: voxel `k`
@@ -28,9 +29,14 @@ pub(super) struct Grid {
     /// Which layers of each column hold some terrain, as `layers` for the
     /// parts.
     pub(super) soil_layers: Vec<u64>,
+    pub(super) covered: Vec<Cover>,
     /// Pieces of the volume still to mark since it moved.
     pub(super) pending: Vec<Span>,
 }
+
+pub(in crate::lighting::local) const LAYER: usize = (PIECE * PIECE) as usize;
+
+pub(in crate::lighting::local) type Cover = Option<Box<[[u16; 3]; LAYER]>>;
 
 /// What a grid's voxels are marked from.
 #[derive(Debug, Clone, Copy)]
@@ -45,7 +51,7 @@ impl Grid {
     pub(super) fn new(low: IVec3, dims: IVec3, from: Sources<'_>) -> Self {
         let mut grid = Self::empty(low, dims);
         grid.pending = pieces(grid.span()).collect();
-        grid.work(Duration::MAX, from);
+        grid.work_pieces(Duration::MAX, from, false);
         grid
     }
 
@@ -61,6 +67,7 @@ impl Grid {
             layers: vec![0; (dims.x * dims.z) as usize],
             soils: vec![0; voxels.div_ceil(4)],
             soil_layers: vec![0; (dims.x * dims.z) as usize],
+            covered: vec![None; voxels / LAYER],
             pending: Vec::new(),
         }
     }
@@ -76,6 +83,7 @@ impl Grid {
             layers: &mut self.layers,
             soils: &mut self.soils,
             soil_layers: &mut self.soil_layers,
+            covered: &mut self.covered,
         }
     }
 
@@ -114,6 +122,10 @@ impl Grid {
     /// makes progress: a worker that wakes after the deadline would
     /// otherwise leave the volume where it was frame after frame.
     pub(super) fn work(&mut self, budget: Duration, from: Sources<'_>) -> bool {
+        self.work_pieces(budget, from, true)
+    }
+
+    fn work_pieces(&mut self, budget: Duration, from: Sources<'_>, clear: bool) -> bool {
         if self.pending.is_empty() {
             return true;
         }
@@ -131,7 +143,9 @@ impl Grid {
                 let on_time = deadline.is_none_or(|d| Instant::now() < d);
                 if !started.swap(true, Ordering::Relaxed) || on_time {
                     for &span in spans.iter() {
-                        voxels.clear(span);
+                        if clear {
+                            voxels.clear(span);
+                        }
                         voxels.take(span, from, &mut scratch);
                     }
                     *done = true;
@@ -214,12 +228,13 @@ impl Grid {
             .zip(self.bits.chunks_mut(size / 32))
             .zip(self.layers.chunks_mut(area))
             .zip(self.soils.chunks_mut(size / 4))
-            .zip(self.soil_layers.chunks_mut(area));
+            .zip(self.soil_layers.chunks_mut(area))
+            .zip(self.covered.chunks_mut(size / LAYER));
         (bricks.enumerate())
             .zip(by_brick)
             .filter(|(_, work)| !work.is_empty())
             .map(
-                |((k, ((((counts, bits), layers), soils), soil_layers)), work)| {
+                |((k, (((((counts, bits), layers), soils), soil_layers), covered)), work)| {
                     let voxels = Voxels {
                         dims,
                         base: (k * size, k * area),
@@ -228,6 +243,7 @@ impl Grid {
                         layers,
                         soils,
                         soil_layers,
+                        covered,
                     };
                     (voxels, work, false)
                 },
@@ -248,6 +264,7 @@ pub(super) struct Voxels<'a> {
     pub(super) layers: &'a mut [u64],
     pub(super) soils: &'a mut [u32],
     pub(super) soil_layers: &'a mut [u64],
+    pub(super) covered: &'a mut [Cover],
 }
 
 /// A worker's buffers for reading the terrain's voxels, kept from one span
@@ -269,10 +286,14 @@ impl Voxels<'_> {
             layers,
             soils,
             soil_layers,
+            covered,
             ..
         } = self;
         each(*dims, span, |_, slot| {
             let i = slot.index - base.0;
+            if let Some(layer) = &mut covered[i / LAYER] {
+                layer[i % LAYER] = [0; 3];
+            }
             counts[i] = 0;
             bits[i / 32] &= !(1 << (i % 32));
             layers[slot.column - base.1] &= !(1 << slot.layer);
@@ -340,24 +361,43 @@ impl Voxels<'_> {
     /// Count `b` in (`add`) or out of the voxels of `span` whose centers
     /// it holds.
     pub(super) fn apply(&mut self, b: &Blocker, add: bool, span: Span) {
-        let Some(within) = clip(b.centers(), span) else {
+        let Some(within) = clip(b.cells(), span) else {
             return;
         };
         let to_local = b.axes.transpose();
+        let shares = Shares::of(b);
+        let (first, last) = b.centers();
         let base = self.base;
         let Self {
             dims,
             counts,
             bits,
             layers,
+            covered,
             ..
         } = self;
         each(*dims, within, |k, slot| {
-            let local = to_local * (center(k) - b.center);
-            if !local.abs().cmple(b.half).all() {
+            let i = slot.index - base.0;
+            let share = shares.of_voxel(b, k);
+            if share != [0; 3] {
+                let layer = covered[i / LAYER].get_or_insert_with(|| Box::new([[0; 3]; LAYER]));
+                for (sum, share) in layer[i % LAYER].iter_mut().zip(share) {
+                    *sum = if add {
+                        sum.saturating_add(share)
+                    } else {
+                        sum.saturating_sub(share)
+                    };
+                }
+            }
+            let holds = k.cmpge(first).all()
+                && k.cmple(last).all()
+                && (to_local * (center(k) - b.center))
+                    .abs()
+                    .cmple(b.half)
+                    .all();
+            if !holds {
                 return;
             }
-            let i = slot.index - base.0;
             let column = slot.column - base.1;
             let (word, bit) = (i / 32, 1 << (i % 32));
             let layer = 1 << slot.layer;

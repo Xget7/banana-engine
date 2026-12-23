@@ -15,6 +15,8 @@ use glam::{IVec3, Vec3};
 use super::VOXEL;
 use super::blockers::{Blocker, Span, center, clip};
 
+const MOST: f32 = VOXEL / 16.0;
+
 /// How far a blocker may move from the pose it was marked at, in studs;
 /// nothing at all by default.
 #[derive(Debug, Clone, Copy, Default)]
@@ -38,7 +40,7 @@ impl Slack {
         // Voxel centers: those one beyond the box's reach are more than a
         // voxel outside it, too far to come in.
         let (lo, hi) = b.centers();
-        let mut rigid = VOXEL;
+        let mut rigid = MOST;
         each((lo - 1, hi + 1), within, |k| {
             rigid = rigid.min(margin(to_local * (center(k) - b.center), b.half));
         });
@@ -50,13 +52,13 @@ impl Slack {
     }
 
     /// Whether a part that just moved `from` to `to` may be held next
-    /// time: whether that move fits in the most slack any part has (a
-    /// voxel). One moving faster, whirled by a tornado or thrown, is
+    /// time: whether that move fits in the most slack any part has.
+    /// One moving faster, whirled by a tornado or thrown, is
     /// marked again at each move anyway, and working its slack out would
     /// cost about what marking it does.
     pub(super) fn worth(from: &Blocker, to: &Blocker) -> bool {
         let most = Slack {
-            rigid: VOXEL,
+            rigid: MOST,
             reach: reach(to),
             within: (IVec3::ZERO, IVec3::ZERO),
         };
