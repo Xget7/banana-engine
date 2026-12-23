@@ -68,8 +68,8 @@ the same file the same way
 | Reverb defaults | 249.4 | 270.2 |
 | Reverb wet only, decay 0.3 / 1.5 / 5 s | 224.8 / 246.5 / 270.5 | 244.7 / 247.2 / 295.6 |
 | Reverb wet only, Density and Diffusion 0 | 218.4 | 193.6 |
-| PitchShift 0.5 / 2 | 188.5 / 142.1 | 188.8 / 142.1 |
-| PitchShift 2, then EQ high only | 15.9 | 18.3 |
+| PitchShift 0.5 / 2 | 188.5 / 142.1 | 178.4 / 138.0 |
+| PitchShift 2, then EQ high only | 15.9 | 16.2 |
 
 *The effects:*
 
@@ -92,12 +92,11 @@ the same file the same way
   It comes within 10% of Studio's levels. How it sounds (early
   reflections, color) isn't measured.
 - **PitchShiftSoundEffect** (Approximation). `Octave` is the pitch ratio,
-  0.5 to 2, at the same speed (creator-docs). Rook reads a delay line at
-  two crossfaded points. Studio's shifter makes a sound louder shifted
-  down and quieter shifted up; Rook's level change is fitted to the two
-  settings above. That it shifts the pitch was checked through an
-  equalizer: shifting up before cutting the low bands kept 15.9 of the
-  explosion, while cutting first kept 6.4.
+  0.5 to 2, at the same speed (creator-docs). It is the phase vocoder
+  AudioPitchShifter uses ([the audio API](audio-api.md)), within 5% of the
+  two settings above without any fitted level. That it shifts the pitch was
+  checked through an equalizer: shifting up before cutting the low bands
+  kept 15.9 of the explosion, while cutting first kept 6.4.
 
 *Order* (Confirmed). Higher `Priority` runs first, and `Priority` 0 means
 the effect's own base priority (creator-docs). The base priorities were
