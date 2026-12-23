@@ -979,3 +979,48 @@ fn a_rotation_mover_turns_a_standing_humanoid() {
         ]
     );
 }
+
+#[test]
+fn a_forced_state_in_the_air_holds_a_frame() {
+    let source = r#"
+        local RunService = game:GetService("RunService")
+        local model = Instance.new("Model")
+        local root = Instance.new("Part")
+        root.Name, root.Size, root.Position, root.Parent = "HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 1500, 0), model
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RequiresNeck = false
+        humanoid.Parent = model
+        model.PrimaryPart = root
+        model.Parent = workspace
+        task.wait(0.5)
+        for _, state in { "Running", "PlatformStanding", "Seated", "Swimming", "Ragdoll", "GettingUp" } do
+            humanoid:ChangeState(Enum.HumanoidStateType[state])
+            local seen = {}
+            local last = humanoid:GetState().Name
+            for _ = 1, 6 do
+                RunService.Heartbeat:Wait()
+                local now = humanoid:GetState().Name
+                if now ~= last then
+                    table.insert(seen, now)
+                    last = now
+                end
+            end
+            print(state, table.concat(seen, " "))
+        end
+    "#;
+    let mut s = Server::new(&Options::default()).unwrap();
+    add_script(&s, "ServerScriptService", "Script", source);
+    s.start();
+    s.run_for(2.0);
+    assert_eq!(
+        lines(&s),
+        [
+            "Running Running Freefall",
+            "PlatformStanding PlatformStanding Running Freefall",
+            "Seated Seated Running Freefall",
+            "Swimming Swimming GettingUp Running Freefall",
+            "Ragdoll Ragdoll",
+            "GettingUp GettingUp Running Freefall",
+        ]
+    );
+}

@@ -7,6 +7,7 @@ use super::*;
 /// A grounded state turns to Freefall after this long without a floor
 /// (measured: 0.1 s off a ledge, at any gravity).
 const COYOTE: f32 = 0.1;
+const HELD: f32 = 1.0 / 60.0 - 1e-3;
 
 /// How far above standing height a falling root lands: 0.4 per stud of
 /// legs (standing height less half the root), 0.13 per stud of the root's
@@ -105,7 +106,7 @@ impl Controller {
         self.rising = self.state == State::Seated;
         self.state = next;
         self.time = 0.0;
-        self.unsupported = 0.0;
+        self.forced = false;
         true
     }
 }
@@ -113,13 +114,19 @@ impl Controller {
 impl Physics {
     pub(super) fn transition(&mut self, c: &mut Controller, r: &Rooted, dt: f32) {
         c.time += dt;
-        if c.state.grounded() && c.floor.is_none() {
+        if c.floor.is_none() {
             c.unsupported += dt;
         } else {
             c.unsupported = 0.0;
         }
         if let Some(asked) = c.asked() {
             self.enter(c, r, asked);
+            c.forced = c.state == asked;
+            return;
+        }
+        if c.forced && c.time <= HELD {
+            c.clear_jump = false;
+            c.clear_sit = false;
             return;
         }
         if let Some(next) = self.next_state(c, r) {
@@ -189,14 +196,17 @@ impl Physics {
         let fallen = || (self.root_pose(r).rotation * glam::Vec3::Y).y < STANDS_UP_Y;
         match state {
             State::FallingDown => (c.time >= FALLING_DOWN_TIME).then_some(State::GettingUp),
-            State::Ragdoll => (c.time >= RAGDOLL_TIME).then_some(State::GettingUp),
+            State::Ragdoll => {
+                (c.time >= RAGDOLL_TIME && c.floor.is_some()).then_some(State::GettingUp)
+            }
             // Measured: it stays GettingUp while rising from upside down.
             State::GettingUp => {
                 let root = self.root_pose(r).position.y;
                 let stood = c
                     .floor
                     .is_none_or(|f| f.y + d.standing_height - root <= STOOD_UP);
-                (c.time >= GETTING_UP_TIME && !fallen() && stood).then_some(State::Running)
+                let long = c.floor.map_or(HELD, |_| GETTING_UP_TIME);
+                (c.time >= long && !fallen() && stood).then_some(State::Running)
             }
             State::Jumping => Some(State::Freefall),
             State::Freefall if in_water => Some(State::Swimming),
@@ -211,7 +221,7 @@ impl Physics {
                 } else if climbable && d.walk != glam::Vec3::ZERO {
                     Some(State::Climbing)
                 } else {
-                    (c.unsupported >= COYOTE).then_some(State::Freefall)
+                    (c.unsupported >= COYOTE && c.time > HELD).then_some(State::Freefall)
                 }
             }
             State::Climbing if !climbable => Some(if c.floor.is_some() {
@@ -221,6 +231,8 @@ impl Physics {
             }),
             State::Swimming if !in_water => Some(if c.floor.is_some() {
                 State::Running
+            } else if c.forced {
+                State::GettingUp
             } else {
                 State::Freefall
             }),

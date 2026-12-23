@@ -275,3 +275,14 @@ Rook applies these bounds in the shared property setter for Humanoid script writ
 The guide records detached Edit observations only; live Play, replication, loaded-file values and Studio server versus client differences remain unmeasured.
 
 A Humanoid whose root part is anchored from the start goes from `Running` to `FallingDown` at its first step and stays there, ignoring `ChangeState` (Observed: Studio play sessions, `studio-queue-5/avatar` `limb_collision_states` and `studio-queue/avatar-audio` `avatar_reset_flags`; anchoring a Humanoid that is already moving is not measured).
+
+## A forced state in the air
+
+Measured in Studio (`studio-queue-5/avatar`, `limb_collision_states`), on a Humanoid with no floor under it:
+
+- A state asked for with `ChangeState` is read a frame later, and holds that frame.
+- A forced `Running` then goes to `Freefall`, and `PlatformStanding`, `Seated` and `GettingUp` go to `Running` for a frame and then `Freefall`.
+- `Swimming` with no water goes to `GettingUp`, `Running` and `Freefall`, a frame each.
+- A forced `Ragdoll` stays.
+
+Inferred: the 0.1 s a floor may be missing counts on through every state, and an asked state holds its frame on the ground too.

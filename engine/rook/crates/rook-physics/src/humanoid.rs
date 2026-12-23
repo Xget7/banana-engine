@@ -181,6 +181,7 @@ pub(crate) struct Controller {
     time: f32,
     /// Seconds a grounded state has gone without a floor.
     unsupported: f32,
+    forced: bool,
     floor: Option<Floor>,
     /// Last support velocity remains the reference during a jump.
     last_floor_velocity: glam::Vec3,
@@ -205,6 +206,7 @@ impl Controller {
             state: State::Running,
             time: 0.0,
             unsupported: 0.0,
+            forced: false,
             floor: None,
             last_floor_velocity: glam::Vec3::ZERO,
             climb: None,
