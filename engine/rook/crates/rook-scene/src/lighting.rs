@@ -16,7 +16,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
         return l;
     };
     let sun = dom.sun_direction(id);
-    let brightness = dom.float_property(id, "Brightness").unwrap_or(2.0);
+    let brightness = dom.float_property(id, "Brightness").unwrap_or(1.98);
     (l.sun_direction, l.sun_color) = sun_and_moon(sun, brightness);
     let shift = |name| {
         dom.color3_property(id, name)
