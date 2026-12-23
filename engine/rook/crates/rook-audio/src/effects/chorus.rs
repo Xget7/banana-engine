@@ -1,25 +1,10 @@
-//! AudioChorus and ChorusSoundEffect: copies of the sound, each delayed by
-//! a slowly swinging amount, mixed back in. Studio's two are the same
-//! effect: on one recording they gave the same level at every setting
-//! tried (Confirmed, `docs/behavior/audio/audio-api.md`).
-//!
-//! Rook's chorus has three copies whose delays swing around 20 ms by up
-//! to `Depth` times 10 ms at `Rate` Hz, a third of a cycle apart, the
-//! right side a quarter cycle on from the left; `Mix` is the share of the
-//! copies in the output (Approximation: the shape of Studio's chorus,
-//! FMOD's, isn't measured, only its level, which the copies' gain is
-//! fitted to).
-
 use super::Frame;
 use super::line::Line;
 
-const BASE_SECONDS: f32 = 0.020;
-const SWING_SECONDS: f32 = 0.010;
-const VOICES: usize = 3;
-/// The copies' gain, fitted to Studio: a recording came out 1.04 times as
-/// loud with the defaults and 1.0 times with `Mix` and `Depth` 1, where
-/// Rook gives 0.93 and 1.06.
-const WET: f32 = 1.9;
+const BASE_SECONDS: f32 = 0.0109;
+const SWING_SECONDS: f32 = 0.0037;
+const TAPS: [f32; 2] = [0.0, 0.5];
+const GAIN: f32 = 4.0 / 3.0;
 
 #[derive(Debug, Clone)]
 pub(super) struct Chorus {
@@ -59,19 +44,44 @@ impl Chorus {
         let base = BASE_SECONDS * self.rate;
         let swing = SWING_SECONDS * self.rate * self.depth;
         let step = self.speed / self.rate;
+        let (wet, dry) = (self.mix * std::f32::consts::FRAC_PI_2).sin_cos();
+        let (dry, wet) = (dry * GAIN, wet * GAIN / TAPS.len() as f32);
         for frame in frames {
             self.line.push(*frame);
+            let delays = TAPS.map(|tap| {
+                let p = (self.phase + tap + 0.25).rem_euclid(1.0);
+                1.0 + base + swing * (1.0 - 4.0 * (p - 0.5).abs())
+            });
             for (c, s) in frame.iter_mut().enumerate() {
-                let mut wet = 0.0;
-                for v in 0..VOICES {
-                    let p = self.phase + v as f32 / VOICES as f32 + c as f32 * 0.25;
-                    let delay = base + swing * (std::f32::consts::TAU * p).sin();
-                    wet += self.line.read(1.0 + delay, c);
-                }
-                let wet = wet / VOICES as f32 * WET;
-                *s = *s * (1.0 - self.mix) + wet * self.mix;
+                let taps: f32 = delays.iter().map(|&d| self.line.read(d, c)).sum();
+                *s = *s * dry + taps * wet;
             }
             self.phase = (self.phase + step).rem_euclid(1.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn impulse(mix: f32) -> Vec<Frame> {
+        let mut c = Chorus::new(10_000.0, 0.0, mix, 0.0);
+        let mut frames = vec![[0.0; 2]; 200];
+        frames[0] = [1.0, 1.0];
+        c.process(&mut frames);
+        frames
+    }
+
+    #[test]
+    fn still_taps_add_to_four_thirds_of_the_sound() {
+        let wet = impulse(1.0);
+        assert!(wet[0][0].abs() < 1e-6, "{:?}", wet[0]);
+        assert!((wet[109][0] - 4.0 / 3.0).abs() < 1e-4, "{:?}", wet[109]);
+        let half = impulse(0.5);
+        let share = 4.0 / 3.0 * std::f32::consts::FRAC_1_SQRT_2;
+        assert!((half[0][0] - share).abs() < 1e-4, "{:?}", half[0]);
+        assert!((half[109][0] - share).abs() < 1e-4, "{:?}", half[109]);
+        assert_eq!(half[109][0], half[109][1]);
     }
 }

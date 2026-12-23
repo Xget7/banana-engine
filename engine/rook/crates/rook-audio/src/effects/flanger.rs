@@ -42,7 +42,7 @@ impl Flanger {
         let step = self.speed / self.rate;
         for frame in frames {
             self.line.push(*frame);
-            let lfo = 0.5 + 0.5 * (std::f32::consts::TAU * self.phase).sin();
+            let lfo = 0.5 - 0.5 * (std::f32::consts::TAU * self.phase).cos();
             let delay = 1.0 + swing * lfo;
             for (c, s) in frame.iter_mut().enumerate() {
                 let wet = self.line.read(delay, c);
@@ -66,13 +66,25 @@ mod tests {
         assert!((frames[100][0] - 1.0).abs() < 1e-6, "{:?}", frames[100]);
         assert!(frames.iter().all(|frame| frame[0] == frame[1]));
         let mut wet = Flanger::new(1000.0, 0.5, 1.0, 5.0);
-        let mut impulse = vec![[0.0; 2]; 32];
-        impulse[0] = [1.0, 1.0];
+        let mut impulse = vec![[0.0; 2]; 128];
+        impulse[100] = [1.0, 1.0];
         wet.process(&mut impulse);
-        assert_eq!(impulse[0], [0.0; 2]);
+        assert_eq!(impulse[100], [0.0; 2]);
+        assert!(impulse[105][0] > 0.95, "{:?}", &impulse[100..112]);
         let mut dry = Flanger::new(1000.0, 0.5, 0.0, 5.0);
         let mut frames = input;
         dry.process(&mut frames);
         assert!(frames.iter().all(|frame| frame[0] == 1.0));
+    }
+
+    #[test]
+    fn a_still_sweep_rests_on_the_dry_sound() {
+        let mut f = Flanger::new(1000.0, 1.0, 0.5, 0.0);
+        let input: Vec<Frame> = (0..64).map(|i| [(i as f32 * 0.7).sin(); 2]).collect();
+        let mut frames = input.clone();
+        f.process(&mut frames);
+        for (a, b) in frames.iter().zip(&input) {
+            assert!((a[0] - b[0]).abs() < 1e-6, "{a:?} {b:?}");
+        }
     }
 }
