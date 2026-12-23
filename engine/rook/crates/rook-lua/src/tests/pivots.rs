@@ -415,3 +415,15 @@ fn a_joint_with_a_nan_rotation_leaves_its_part_nowhere() {
         ],
     );
 }
+
+#[test]
+fn to_axis_angle_turns_the_short_way() {
+    let out = crate::tests::run(
+        r#"
+        local axis, angle = CFrame.Angles(math.rad(215), 0, 0):ToAxisAngle()
+        print(string.format("%.2f %.2f", axis.X, math.deg(angle)))
+        "#,
+        1,
+    );
+    assert_eq!(out, ["-1.00 145.00"]);
+}
