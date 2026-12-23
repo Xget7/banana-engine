@@ -139,6 +139,7 @@ impl SceneCache {
                 .then(|| map(MaterialMap::DetailNormal))
                 .flatten(),
             detail,
+            far: material.far_color(set),
             studs_per_tile: Vec2::splat(material.studs_per_tile(set)),
             pattern: material.tile_pattern(set),
             seed: texture_seed(part),

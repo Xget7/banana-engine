@@ -173,7 +173,11 @@ impl Instance {
                     };
                     flags |= MAPS | mode << SURFACES_SHIFT;
                     if maps.alpha == MapAlpha::TintMask {
-                        material[3] = maps.detail.repeats + maps.detail.strength * 0.5;
+                        let far = maps.far.map_or(0.0, |far| {
+                            let halvings = (-far.scale.log2()).round().clamp(0.0, 3.0);
+                            16.0 * halvings + 64.0 * far.studs.round()
+                        });
+                        material[3] = maps.detail.repeats + far + maps.detail.strength * 0.5;
                     }
                     if matches!(
                         p.shape,

@@ -88,10 +88,17 @@ Measured on 24 × 24 stud faces of every material, white, under even light (Cloc
 
   | Set | Plain | Organic | Wang |
   |---|---|---|---|
-  | Legacy | Glass 4; Wood, DiamondPlate, Metal 5; Fabric, Concrete 6.67 (20 / 3); CrackedLava, Pavement, Salt and the 2022 additions (Cardboard, Carpet, CeramicTiles, ClayRoofTiles, RoofShingles, Leather, Plaster, Rubber) 8; Pebble, Sand, Ice, Slate, Granite, Foil, CorrodedMetal 10 | Basalt, Limestone, Rock, Sandstone, Mud, Ground, LeafyGrass, Glacier, Snow, Asphalt 8 | Brick, WoodPlanks 8; Grass 6.67 (20 / 3); Marble 10; Cobblestone 14.81 (40 / 2.7) |
+  | Legacy | Glass 4; Wood, DiamondPlate, Metal 5; Fabric, Concrete 6.67 (20 / 3); CrackedLava, Pavement, Salt and the 2022 additions (Cardboard, Carpet, CeramicTiles, ClayRoofTiles, RoofShingles, Leather, Plaster, Rubber) 8; Pebble, Sand, Ice, Slate, Granite, Foil 10; CorrodedMetal 20 | Basalt, Limestone, Rock, Sandstone, Mud, Ground, LeafyGrass, Glacier, Snow, Asphalt 8 | Brick, WoodPlanks 8; Grass 6.67 (20 / 3); Marble 10; Cobblestone 14.81 (40 / 2.7) |
   | 2022 | 8 | Concrete, Slate, CorrodedMetal, Basalt, Limestone, Rock, Sandstone, Mud, Ground, LeafyGrass, Glacier, Asphalt, Sand, Ice, Wood, Grass, Snow, all 8 | none |
 
   **Sizes**: the 2022 set is 8 for every material (Confirmed: Roblox's [texture specifications](https://create.roblox.com/docs/art/modeling/texture-specifications), "Parts display a 1024×1024 on an 8×8 stud face"; and Studio's OBJ export of a 4 × 1 × 4 part of every material from a place on the 2022 set, Glass, Plastic, Neon and SmoothPlastic included). The legacy sizes are Confirmed from Studio's own OBJ export, one 4 × 1 × 4 part per material (below). Plastic exports at 8, Glass and ForceField at 4, Neon and SmoothPlastic at 1 (they draw no texture). The 0.743 measurements below once gave other sizes (legacy Concrete 26.67, Slate, Granite, Foil and Ice 40, CorrodedMetal 20, Salt 13.33, Grass 10.26; 2022 Granite and Foil 32, Salt, Fabric and Cobblestone 13.33); of them only Cobblestone's 14.81 matches the export. Rook drew them, and a Studio capture of a legacy Concrete part showed pits far finer than Rook's at 26.67 (reported by the user), so they were dropped. Which way each material repeats (plain, Organic, Wang) still comes from them.
+
+  **Pictures of slabs disagree with the export for three legacy materials** (2026-12-23).
+  On 16-stud slabs seen straight down, the color maps match Studio's picture at 20 studs for CorrodedMetal (correlation 0.84, 0.14 at 10), 26.67 for Concrete (0.66) and 40 for Slate (0.80).
+  Sand (10) and Wood (5) match the export.
+  The three are the sizes the 0.743 measurements gave.
+  Rook takes CorrodedMetal's 20.
+  Concrete and Slate keep the export's sizes, because a user reported Concrete's pits as far too coarse at 26.67.
 
   **Studio's OBJ export gives exact sizes** (2026-10-18, Studio 0.743): exporting a part as OBJ writes the material's color map as `<part>_diff.png` (1024 × 1024) and UVs measured in repeats of it, starting from an offset of the part's own. A legacy-set 4 × 1 × 4 Concrete part's export: the 4-stud sides span 0.6 in U and V and the 1-stud sides 0.15 (u from 0.259452, v from 0.530139), and its `_diff.png` is legacy Concrete's color map itself (correlation 0.995 with pack 7546653951's), so Concrete repeats every 1 / 0.15 = 20 / 3 studs. That's Studio's own number, read from its file, with nothing measured on screen. Exporting one part per material from a place on each set would settle every size the same way.
 
@@ -109,6 +116,33 @@ Measured on 24 × 24 stud faces of every material, white, under even light (Cloc
 - **Wedges**: a wedge's or corner wedge's faces take the material's textures in their own plane, from the face their own normal is closest to, measuring lengths along the slope. Images still go by the unit wedge's faces (a 45-degree slope belongs to Front, step 4), and following that for textures stretched a long, low wedge's slope: a large modern place's 37.4 × 6.8 × 98 Concrete wedge drew streaks 98 studs long (reported by the user, fixed in 0.3.1). Along the slope Studio doesn't use the true length: its part vertex shaders (`shaders_glsl3.pack`, 0.743) scale each vertex's texture coordinate by sizes picked per kind of face, and a wedge's slope gets X across and 0.7 × (Y + Z) along, a corner wedge's other slope Z across and 0.7 × (X + Y) (Confirmed from the shaders). So a 2 × 24 slope shows 18.2 studs of texture along its 24.1, and a 45-degree one about 1% less than its length.
 - **Surfaces** still show only on Plastic (step 4); every textured material drops them.
 - **Meshes**: File mesh children, the empty-`MeshId` box and the Head draw no material at all ([file meshes](../meshes/file-meshes.md#materials)). Rook lays a material's textures over MeshParts as over their box's faces, like Decals on primitives (Inference: not checked in Studio). A mesh file whose normals are all zero is lit in Studio; Rook gives such vertices their triangle's normal instead of drawing them black (found with a test mesh written without normals).
+
+### The far sample
+
+Studio draws some materials' color maps at a second, larger scale with distance (2026-12-23).
+`DefaultUnifiedTiledHideDiffuseRepFS` and `DefaultUnifiedTiledHideAllRepFS` in `shaders_glsl3.pack` read the color map twice, at the material's scale and at that scale times a factor, both from the same origin.
+The near share is (*f* - cutoff) times a scale, clamped to 0 to 1, where *f* is 1 minus the view depth over 300 studs.
+The program sets the factor, the cutoff and the scale for each material, so they are fitted to pictures: the near share is 1 - depth / *D*.
+`Material::far_color` in `rook-types` holds them.
+
+| Legacy material | Factor | *D* in studs | From |
+| --- | --- | --- | --- |
+| Concrete | 0.25 | 60 | slabs seen straight down from 10 to 90 studs |
+| Slate | 0.25 | 80 | the same |
+| CorrodedMetal | 0.5 | 60 | factor from a slab at 119 studs, *D* assumed (Inference) |
+
+The near share fitted the same way in Studio's pictures and Rook's, from 10, 20, 35 and 60 studs:
+
+| Material | Studio | Rook |
+| --- | --- | --- |
+| Concrete | 0.87, 0.68, 0.33, 0.14 | 0.85, 0.60, 0.33, 0.04 |
+| Slate | 0.91, 0.80, 0.60, 0.27 | 0.90, 0.80, 0.61, 0.32 |
+
+Slate's normal map stays at the near scale at every height, so only the color map takes the second sample.
+This is why the sizes from the OBJ export below hold up close while pictures from far away show 4 times them.
+Sand and Wood draw at one scale on a slab at 119 studs, so they take none.
+Organic and Wang materials use other shaders, which have no far sample (Inference for those not pictured).
+The other materials that repeat plainly, and the 2022 set's, have not been pictured and take none yet.
 
 ### The tint mask
 

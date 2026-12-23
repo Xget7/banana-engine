@@ -8,8 +8,8 @@ use glam::{Mat3, Vec2, Vec3};
 
 use rook_content::decode::mesh::Mesh;
 use rook_types::{
-    Material, MaterialSet, NormalDetail, NormalId, PartShape, SurfacePattern, TilePattern, Tiling,
-    TrussShape,
+    FarColor, Material, MaterialSet, NormalDetail, NormalId, PartShape, SurfacePattern,
+    TilePattern, Tiling, TrussShape,
 };
 
 mod emitters;
@@ -113,6 +113,7 @@ pub struct MaterialMaps {
     pub detail_normal: Option<ImageHash>,
     /// How `detail_normal` lies on the surface.
     pub detail: NormalDetail,
+    pub far: Option<FarColor>,
     /// Studs per repeat across and down a face.
     pub studs_per_tile: Vec2,
     /// How the repeats are laid (not for terrain, which [`Detile`]s).
@@ -156,6 +157,7 @@ impl MaterialMaps {
         metalness: None,
         detail_normal: None,
         detail: NormalDetail::NONE,
+        far: None,
         studs_per_tile: Vec2::ONE,
         pattern: TilePattern::Regular,
         detile: Detile::NONE,

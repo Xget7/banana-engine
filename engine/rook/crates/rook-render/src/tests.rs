@@ -2,7 +2,7 @@ use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 use glam::Mat3;
-use rook_types::{NormalDetail, SurfacePattern};
+use rook_types::{FarColor, NormalDetail, SurfacePattern};
 
 use super::*;
 

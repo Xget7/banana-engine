@@ -177,3 +177,51 @@ fn detail_normal_maps_add_to_the_normal_map() {
     let strong = lit(0.7, 1.5).abs_diff(lit(-0.7, 1.5));
     assert!(strong > weak + 10, "{strong} against {weak}");
 }
+
+#[test]
+fn far_color_takes_over_with_depth() {
+    use rook_content::decode::image::{Encoding, ImageFormat, mips};
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let pixels = (0..64 * 64)
+        .flat_map(|i| {
+            if i % 64 < 16 && i / 64 < 16 {
+                [255, 0, 0, 255]
+            } else {
+                [255, 255, 255, 255]
+            }
+        })
+        .collect::<Vec<u8>>();
+    let map = Arc::new(Image {
+        width: 64,
+        height: 64,
+        format: ImageFormat::Png,
+        encoding: Encoding::Rgba8,
+        mips: mips(pixels, 64, 64),
+        translucent: false,
+        gui_size: (64, 64),
+    });
+    let hash = ImageHash([6; 32]);
+    let camera = Camera::look_at(Vec3::new(0.0, 0.0, 6.0), Vec3::ZERO);
+    let mut green = |studs: f32| {
+        let mut block = part(PartShape::Block, 0.0, [1.0; 3], 0.0);
+        block.maps = MaterialMaps {
+            color: Some(hash),
+            studs_per_tile: block.size.truncate(),
+            alpha: MapAlpha::TintMask,
+            far: Some(FarColor { scale: 0.25, studs }),
+            ..MaterialMaps::NONE
+        };
+        r.take_images([(hash, map.clone())]);
+        r.set_scene(&Scene {
+            parts: vec![block],
+            ..Scene::default()
+        });
+        r.finish_uploads();
+        r.render_to_image(33, 33, &camera).unwrap()[(16 * 33 + 16) * 4 + 1]
+    };
+    let near = green(1000.0);
+    let far = green(1.0);
+    assert!(near > far + 60, "{near} against {far}");
+}

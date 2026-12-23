@@ -12,7 +12,7 @@
 // is closest to, and its place on that face's image is measured in studs
 // from the image's top-left corner, from its vertices' points on the box.
 
-import package::common::{
+import package::common::{Taps, 
     g, surface_atlas, image_sampler, VertexIn, VertexOut, ShadowIn,
     instance_rotation, world_position, placed, adorn_bits, CAST, NEON, UNLIT, EXACT, MODE_FACE, MODE_TILED,
     MODE_MESH_UV, UPRIGHT, SURFACES_SHIFT, MAPS, GLASS, SLOPED, MAPS_UV, VERTEX_COLORS,
@@ -205,7 +205,7 @@ fn detail_slopes(in: VertexOut, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> 
     if strength == 0.0 {
         return vec2(0.0);
     }
-    let repeats = floor(in.material.w);
+    let repeats = floor(in.material.w) % 16.0;
     let d = sample_map(in.images, DETAIL_NORMAL_MAP, uv * repeats, dx * repeats, dy * repeats);
     return (d.xy * 2.0 - 1.0) * strength;
 }
@@ -216,10 +216,38 @@ fn detail_slopes(in: VertexOut, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> 
 // point from the camera; the view projection's last row reads its depth.
 const NORMAL_FADE_STUDS: f32 = 1350.0;
 
-fn faded_normal(t: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
+fn view_depth(view: vec3<f32>) -> f32 {
     let m = g.view_proj;
-    let depth = dot(view, vec3(m[0].w, m[1].w, m[2].w));
+    return dot(view, vec3(m[0].w, m[1].w, m[2].w));
+}
+
+fn faded_normal(t: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
+    let depth = view_depth(view);
     return vec3(t.xy * clamp(1.0 - depth / NORMAL_FADE_STUDS, 0.0, 1.0), t.z);
+}
+
+fn material_color(in: VertexOut, taps: Taps, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
+    let whole = floor(in.material.w);
+    let halvings = floor(whole / 16.0) % 4.0;
+    var near_share = 1.0;
+    if halvings > 0.0 {
+        near_share = clamp(1.0 - view_depth(in.view) / floor(whole / 64.0), 0.0, 1.0);
+    }
+    var color = vec4(0.0);
+    if near_share > 0.0 {
+        let c = sample_taps(in.images, COLOR_MAP, taps, dx, dy);
+        color = near_share * vec4(linear_to_srgb(c.rgb), c.a);
+    }
+    if near_share < 1.0 {
+        let scale = exp2(-halvings);
+        var far = taps;
+        for (var k = 0u; k < far.count; k++) {
+            far.uv[k] *= scale;
+        }
+        let c = sample_taps(in.images, COLOR_MAP, far, dx * scale, dy * scale);
+        color += (1.0 - near_share) * vec4(linear_to_srgb(c.rgb), c.a);
+    }
+    return color;
 }
 
 // A normal map's normal `t` (X right and Y up the image, Z out) turned
@@ -458,8 +486,8 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
         // The built-in materials': tinted by the part's color where the
         // map's alpha says, in sRGB (Studio's part shaders: mix(1, color,
         // alpha) x map), so a brick's mortar keeps its own pale color.
-        let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
-        albedo = image.rgb * srgb_to_linear(mix(vec3(1.0), linear_to_srgb(in.color.rgb), c.a) * linear_to_srgb(c.rgb));
+        let c = material_color(in, taps, duv_x, duv_y);
+        albedo = image.rgb * srgb_to_linear(mix(vec3(1.0), linear_to_srgb(in.color.rgb), c.a) * c.rgb);
     } else if mapped {
         albedo *= sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y).rgb;
     }

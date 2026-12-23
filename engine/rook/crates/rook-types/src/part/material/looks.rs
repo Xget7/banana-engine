@@ -65,6 +65,13 @@ impl NormalDetail {
     };
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FarColor {
+    pub scale: f32,
+    pub studs: f32,
+}
+
 /// How a material shades without textures: its roughness and metalness,
 /// 0 to 1.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -113,6 +120,16 @@ impl Material {
             Cobblestone => 40.0 / 2.7,
             _ => 8.0,
         }
+    }
+
+    pub fn far_color(self, set: MaterialSet) -> Option<FarColor> {
+        let (scale, studs) = match (set, self) {
+            (MaterialSet::Legacy, Self::Concrete) => (0.25, 60.0),
+            (MaterialSet::Legacy, Self::Slate) => (0.25, 80.0),
+            (MaterialSet::Legacy, Self::CorrodedMetal) => (0.5, 60.0),
+            _ => return None,
+        };
+        Some(FarColor { scale, studs })
     }
 
     /// Where and how strongly Studio lays the material's detail normal map
@@ -253,6 +270,17 @@ mod tests {
         assert_eq!(MaterialSet::of_place(None), MaterialSet::Legacy);
         // Glass repeats every 4 studs in the legacy set, 8 in the 2022 set.
         assert_eq!(Material::Glass.studs_per_tile(MaterialSet::Legacy), 4.0);
+        assert_eq!(
+            Material::Concrete.far_color(MaterialSet::Legacy),
+            Some(FarColor {
+                scale: 0.25,
+                studs: 60.0
+            })
+        );
+        assert_eq!(
+            Material::Concrete.far_color(MaterialSet::Materials2022),
+            None
+        );
         assert_eq!(
             Material::Glass.studs_per_tile(MaterialSet::Materials2022),
             8.0
