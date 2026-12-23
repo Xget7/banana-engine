@@ -204,7 +204,9 @@ try {
   assert.equal(
     await run(
       false,
-      `return #workspace:GetPartBoundsInBox(CFrame.new(0,10,-60),Vector3.new(16,8,8))`,
+      // A robot walks up to the plan, so only the rest of the world is counted.
+      `local others=OverlapParams.new() others.FilterDescendantsInstances={workspace.CityRobots}
+       return #workspace:GetPartBoundsInBox(CFrame.new(0,10,-60),Vector3.new(16,8,8),others)`,
     ),
     '0',
   );
