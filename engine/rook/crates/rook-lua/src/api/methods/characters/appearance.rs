@@ -9,6 +9,7 @@ use rook_physics::joints::held_frame;
 use rook_types::{CFrame, Color3, Value, Vector3};
 use serde_json::Value as Json;
 
+use super::accessories::head_weld;
 use super::description_parts;
 use super::dressing;
 use super::player_rules::SpawnRules;
@@ -272,6 +273,11 @@ pub(super) fn clear_character_appearance(
         for child in w.dom.children(character).to_vec() {
             let class = w.dom.class_name(child).to_owned();
             if CLEARED_APPEARANCE.contains(&class.as_str()) {
+                if !w.is_client
+                    && let Some(weld) = head_weld(&w.dom, child)
+                {
+                    w.dom.destroy(weld)?;
+                }
                 w.dom.destroy(child)?;
                 destroyed.push(child);
                 continue;
@@ -535,12 +541,10 @@ fn paint(dom: &mut Dom, model: InstanceId, colors: &[Color3; 6]) -> Result<(), D
 }
 
 pub(crate) fn paint_body_colors(dom: &mut Dom, colors: InstanceId) -> Result<(), DomError> {
-    let Some(model) = dom.parent(colors).filter(|&m| {
-        dom.find_first_child_of_class(m, "Humanoid").is_some()
-            && dom
-                .find_service("Workspace")
-                .is_some_and(|ws| dom.ancestors(m).any(|up| up == ws))
-    }) else {
+    let Some(model) = dom
+        .parent(colors)
+        .filter(|&m| dom.find_first_child_of_class(m, "Humanoid").is_some())
+    else {
         return Ok(());
     };
     for (i, name) in DESCRIPTION_COLORS.iter().enumerate() {

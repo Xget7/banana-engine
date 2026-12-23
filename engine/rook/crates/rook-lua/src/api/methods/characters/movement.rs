@@ -255,7 +255,7 @@ fn get_state_enabled(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome
 /// the root's bottom on R15 bodies; R6 bodies add their legs, with
 /// HipHeight usually 0 (creator-docs HipHeight; measured 3.0075 for
 /// Studio's default R15 body).
-fn standing_height(
+pub(super) fn standing_height(
     dom: &Dom,
     humanoid: InstanceId,
     model: InstanceId,
@@ -393,7 +393,8 @@ pub fn drives(w: &mut World) -> Vec<Drive> {
             sit: b("Sit", false),
             dead: dom
                 .number_property(humanoid, "Health_XML")
-                .is_some_and(|h| h <= 0.0),
+                .is_some_and(|h| h <= 0.0)
+                && !(w.is_client && anchored),
             disabled: w.movement.disabled.get(&humanoid).copied().unwrap_or(0),
             evaluate: b("EvaluateStateMachine", true) && !w.physics.is_managed(root),
         });
@@ -688,7 +689,13 @@ pub(crate) fn deaths(w: &mut World) -> Vec<InstanceId> {
                     .number_property(h, "Health_XML")
                     .is_some_and(|v| v <= 0.0)
                 && w.movement.disabled.get(&h).copied().unwrap_or(0) & State::Dead.bit() == 0
-                && w.dom.parent(h).is_some_and(|m| w.dom.is_a(m, "Model"))
+                && w.dom.parent(h).is_some_and(|m| {
+                    w.dom.is_a(m, "Model")
+                        && !(w.is_client
+                            && root_part(&w.dom, m).is_some_and(|root| {
+                                w.dom.bool_property(root, "Anchored") == Some(true)
+                            }))
+                })
         })
         .collect()
 }

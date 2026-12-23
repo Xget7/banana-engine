@@ -829,3 +829,31 @@ fn local_character_died_once_before_each_respawn() {
         ["died 0", "removed", "added", "died 0", "removed", "added"]
     );
 }
+
+#[test]
+fn a_client_holds_the_death_of_an_anchored_humanoid_until_it_is_unanchored() {
+    let lines = drive(
+        "",
+        "CFrame.new(0, 4, 0)",
+        r#"
+        local m = Instance.new("Model")
+        local root = Instance.new("Part")
+        root.Name, root.Anchored, root.Position = "HumanoidRootPart", true, Vector3.new(0, 600, 0)
+        root.Parent = m
+        local held = Instance.new("Humanoid")
+        held.RequiresNeck = false
+        held.Parent = m
+        held.Died:Connect(function() print("died") end)
+        m.Parent = workspace
+        task.wait(0.2)
+        held.Health = 0
+        task.wait(0.2)
+        print(held:GetState().Name, root.CanCollide)
+        root.Anchored = false
+        task.wait(0.5)
+        print(held:GetState().Name)
+        "#,
+        2.0,
+    );
+    assert_eq!(lines, ["FallingDown true", "died", "Dead"]);
+}

@@ -970,3 +970,18 @@ fn a_styled_signal_fires_once_when_a_sheet_first_reaches_the_instance() {
         ],
     );
 }
+
+#[test]
+fn resetting_lighting_brightness_gives_studios_one() {
+    expect(
+        r#"
+        local Lighting = game:GetService("Lighting")
+        print(string.format("%.2f", Lighting.Brightness))
+        Lighting.Brightness = 3
+        Lighting:ResetPropertyToDefault("Brightness")
+        print(string.format("%.2f", Lighting.Brightness))
+        "#,
+        0,
+        &["1.98", "1.00"],
+    );
+}

@@ -69,8 +69,8 @@ impl DataModel {
         self.runtime.step_heartbeat(dt);
         if self.role == Role::Server {
             self.runtime.step_tweens();
-            self.runtime.process_deaths();
         }
+        self.runtime.process_deaths();
         if self.role == Role::Client {
             // A client's frame ends as Roblox's begins, with what's drawn:
             // the render step, then GUI, so the camera script sees the

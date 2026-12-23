@@ -53,6 +53,8 @@ A run stepped in lockstep (headless runs, tests, screenshots) waits for the answ
   Part0 is the Handle with its attachment's frame as C0, Part1 the body part with its own as C1 (Inference: the frames that make the attachments meet).
 - Only the body's own attachments count, not those inside other accessories.
 - With no matching attachment the accessory stays parented and loose.
+- An accessory whose Handle has no attachment at all, in a model with a `Humanoid` and a part named `Head` under `Workspace`, gets a `Weld` named `HeadWeld` in the `Head` at once, Part0 the `Head`, Part1 the Handle, C0 half a stud up and C1 identity; an anchored Handle does not move (measured, `studio-queue-7/avatar`, `head_weld`).
+  Taking the accessory out removes the weld at once on the server, while a client still has it 3 frames later (measured).
 - `GetAccessories` lists the character's Accessory children; `RemoveAccessories` destroys them (Confirmed: creator-docs).
 - An accessory put on from an avatar gets the `AccessoryType` of the property it came from (Confirmed: creator-docs Accessory.AccessoryType).
   Its Handle stops colliding (Inference: worn hats don't catch on doorways).
@@ -159,7 +161,8 @@ and the WrapLayer fitting-map pipeline remain unimplemented.
 Implemented 2026-12-20 for BE-106 against Creator Hub snapshot 2026-12-18T21:25:37Z (`Player.md`, SHA-256 `96dbb5e6a2ec1974ed3402497f37743dcea2f931d24c7dbd5a72eedace40296e`, lines 1839-1898) and the pinned 0.744.0.7441077 reflection database, where both methods are accessible to game scripts with Security None.
 
 - `Player:ClearCharacterAppearance()` destroys direct `Accessory`, `Shirt`, `Pants`, `CharacterMesh`, `BodyColors` and `ShirtGraphic` children of the player's character, and drops matching `looks.put_on` and applied-description associations.
-- A `BodyColors` in a model with a `Humanoid` under `Workspace` paints that model's body parts when the model enters `Workspace` and when one of its colors is written (the painted torso is measured, `studio-queue-2/player`, `clear_appearance`; the moment it paints is inferred).
+- A `BodyColors` paints the body parts of a model with a `Humanoid` as soon as it is parented to that model, inside `Workspace` or not, and when one of its colors is written.
+  A color written straight to a part stays, also after the model leaves `Workspace` and comes back (measured, `studio-queue-7/avatar`, `body_colors_timing`).
 - A character from `LoadCharacter` has an `Animator` under its `Humanoid` (measured, `load_empty_description`).
 - `Player:IsVerified` refuses a value that is no `VerifiedLevel` on both sides and any call on a client; an accepted server call is not implemented (measured refusals, `is_verified`).
   It also removes a legacy torso `Decal` named `Shirt Graphic` or `ShirtGraphic` (Inference: the page says the T-Shirt Decal on the torso, while its example removes a `ShirtGraphic` instance).

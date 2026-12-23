@@ -436,6 +436,12 @@ fn reset_property(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
                 crate::api::globals::set_loadstring(lua, false)?;
             }
             crate::styles::reset_now(lua, this, stored)?;
+            if canonical == "Brightness" && with_world(lua, |w| w.dom.is_a(this, "Lighting")) {
+                super::mutate(lua, |w| {
+                    w.dom
+                        .set_property_by_name(this, canonical, Value::Float32(1.0))
+                })?;
+            }
             if loadstring_reset {
                 let enabled = with_world(lua, |w| {
                     !w.is_client

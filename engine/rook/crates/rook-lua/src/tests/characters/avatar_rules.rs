@@ -446,3 +446,21 @@ fn a_single_collider_silences_the_body_parts_and_a_reset_gives_each_its_own_flag
         ],
     );
 }
+
+#[test]
+fn the_single_collider_stands_hip_height_under_the_root_whatever_the_parts_reach() {
+    expect_rules(
+        r#"
+        for _, hip in {0, 2} do
+            local m, h = body()
+            h.HipHeight = hip
+            local top = part(m, "Head", Vector3.one, Vector3.new(0, 18, 0))
+            h:ApplyAvatarRulesAsync({AvatarRules = {AvatarCollisionRules = {
+                CollisionMode = "SingleCollider", SingleColliderSize = Vector3.new(2, 3, 1)}}})
+            print(m.CollisionPart.Position.Y - m.HumanoidRootPart.Position.Y)
+            m:Destroy()
+        end
+        "#,
+        &["0.5", "-1.5"],
+    );
+}

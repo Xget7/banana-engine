@@ -43,6 +43,7 @@ use crate::runtime::threads::fire;
 use crate::runtime::world::World;
 use crate::types::enums::enum_item;
 
+pub(crate) use accessories::{head_weld, weld_loose as weld_loose_accessories};
 pub use animate::{AnimateSource, BuildAnimate};
 pub(crate) use appearance::paint_body_colors;
 pub(crate) use appearance::request as request_avatar;

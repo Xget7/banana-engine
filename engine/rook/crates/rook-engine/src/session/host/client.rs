@@ -343,7 +343,7 @@ impl ClientHost {
                     rt.fire_event(player, "CharacterRemoving", ud);
                     rt.drain_deferred();
                 }
-                let (local, added, deaths) = {
+                let (local, added, mut deaths, dead) = {
                     let mut w = rt.world_mut();
                     let character =
                         |dom: &rook_dom::Dom| local.and_then(|p| dom.ref_property(p, "Character"));
@@ -362,6 +362,22 @@ impl ClientHost {
                         }
                     }
                     self.sink.apply(updates, &mut w.dom);
+                    let dead: Vec<_> = updates
+                        .iter()
+                        .filter_map(|update| match update {
+                            Update::Property { id, property, .. }
+                                if w.dom.database().property(*property).name == "Health_XML" =>
+                            {
+                                self.sink.client_id(*id)
+                            }
+                            _ => None,
+                        })
+                        .filter(|&h| {
+                            w.dom
+                                .number_property(h, "Health_XML")
+                                .is_some_and(|v| v <= 0.0)
+                        })
+                        .collect();
                     deaths.retain(|&h| {
                         w.dom.get(h).is_some()
                             && w.dom
@@ -376,13 +392,18 @@ impl ClientHost {
                         w.physics.receive_updates(&mut w.dom, time);
                     }
                     let after = character(&w.dom);
-                    (local, (after != before).then_some(after).flatten(), deaths)
+                    let added = (after != before).then_some(after).flatten();
+                    (local, added, deaths, dead)
                 };
                 if !connected {
                     return;
                 }
                 self.heard = Some(time);
                 rt.dispatch_replicated(start);
+                deaths.retain(|&h| !rt.died(h));
+                for humanoid in dead {
+                    rt.mark_died(humanoid);
+                }
                 for humanoid in deaths {
                     rt.fire_event(humanoid, "Died", ());
                     rt.drain_deferred();

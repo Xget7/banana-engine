@@ -323,6 +323,7 @@ The harness captures are under `out/relay-coverage/world-batches/night1/`.
 `CollisionMode.Legacy` is accepted in a rules table and on the instance, because Creator Hub lists it as a mode.
 It leaves the collision shapes as they are: Creator Hub gives no size for the inner boxes of that mode.
 `TouchAndQueryDetectionMode.UseHitbox` works only with `CollisionMode.SingleCollider`, as Creator Hub states.
+The collider and the hitbox stand with their bottom `HipHeight` below the root part's bottom, whatever the other parts reach and whether or not they are joined (measured for the collider, `studio-queue-7/avatar`, `collider_reach_joined`, and `studio-queue-5/avatar`, `collider_accessories`; the hitbox is inferred).
 With an avatar collider the `HumanoidRootPart` and the 15 R15 body parts that are direct children of the character lose `CanCollide`, and `CanTouch` and `CanQuery` too unless the mode is `UseParts`, the root part in either mode; a direct part of any other name keeps its flags (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `avatar_reset_flags`).
 An accessory's `Handle` takes the body parts' flags and keeps them after the collider goes, while tools and parts nested deeper are left alone (measured, `studio-queue-5/avatar`, `collider_accessories`).
 

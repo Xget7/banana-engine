@@ -69,6 +69,8 @@ The database is wrong, not silent, about `SoundService.RespectFilteringEnabled`
 (it says false; creator-docs and Studio 0.742 say true), so that one stays
 in Rook's own list.
 
+`Lighting:ResetPropertyToDefault("Brightness")` gives 1, while a place with no saved `Lighting` opens at 1.98; only the reset differs (measured in Studio).
+
 ## Service names
 
 A service `GetService` creates is named after its class, except

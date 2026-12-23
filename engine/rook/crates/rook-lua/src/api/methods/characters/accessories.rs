@@ -14,6 +14,8 @@ use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 /// says only that it's a Weld).
 const WELD: &str = "AccessoryWeld";
 
+const HEAD_WELD: &str = "HeadWeld";
+
 /// An accessory's Handle: its child part named so (creator-docs
 /// Accoutrement).
 pub(super) fn handle(dom: &Dom, accessory: InstanceId) -> Option<InstanceId> {
@@ -23,6 +25,62 @@ pub(super) fn handle(dom: &Dom, accessory: InstanceId) -> Option<InstanceId> {
 
 pub(super) fn weld(dom: &Dom, handle: InstanceId) -> Option<InstanceId> {
     dom.find_first_child(handle, WELD, false)
+}
+
+fn wearer_head(dom: &Dom, accessory: InstanceId) -> Option<InstanceId> {
+    let model = dom.parent(accessory)?;
+    dom.find_first_child_of_class(model, "Humanoid")?;
+    dom.find_first_child(model, "Head", false)
+        .filter(|&head| dom.is_a(head, "BasePart"))
+}
+
+pub(crate) fn head_weld(dom: &Dom, accessory: InstanceId) -> Option<InstanceId> {
+    if !dom.is_a(accessory, "Accoutrement") {
+        return None;
+    }
+    let handle = handle(dom, accessory)?;
+    let head = wearer_head(dom, accessory)?;
+    dom.children(head)
+        .iter()
+        .copied()
+        .find(|&w| dom.name(w) == HEAD_WELD && dom.ref_property(w, "Part1") == Some(handle))
+}
+
+pub(crate) fn weld_loose(dom: &mut Dom, moved: InstanceId) -> Result<(), DomError> {
+    let Some(workspace) = dom.find_service("Workspace") else {
+        return Ok(());
+    };
+    if !dom.ancestors(moved).any(|up| up == workspace) {
+        return Ok(());
+    }
+    let mut found = dom.descendants(moved);
+    found.push(moved);
+    for accessory in found {
+        if !dom.is_a(accessory, "Accoutrement") || head_weld(dom, accessory).is_some() {
+            continue;
+        }
+        let Some(handle) = handle(dom, accessory) else {
+            continue;
+        };
+        let Some(head) = wearer_head(dom, accessory) else {
+            continue;
+        };
+        if weld(dom, handle).is_some()
+            || dom
+                .find_first_child_of_class(handle, "Attachment")
+                .is_some()
+        {
+            continue;
+        }
+        let joint = dom.create_by_name("Weld")?;
+        dom.set_name(joint, HEAD_WELD.to_owned())?;
+        dom.set_property_by_name(joint, "Part0", Value::Ref(Some(head.to_ref())))?;
+        dom.set_property_by_name(joint, "Part1", Value::Ref(Some(handle.to_ref())))?;
+        let c0 = CFrame::from_position(glam::Vec3::Y * 0.5);
+        dom.set_property_by_name(joint, "C0", Value::CFrame(c0))?;
+        dom.set_parent(joint, Some(head))?;
+    }
+    Ok(())
 }
 
 /// The character's attachment named `name` on one of its own parts: not
@@ -64,6 +122,7 @@ pub(crate) fn attach(
         .filter(|&&a| dom.is_a(a, "Attachment"))
         .find_map(|&a| Some((a, body_attachment(dom, character, dom.name(a))?)));
     let Some((own, theirs)) = found else {
+        weld_loose(dom, accessory)?;
         return Ok(false);
     };
     let Some(part) = dom.parent(theirs) else {

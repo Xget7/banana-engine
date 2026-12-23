@@ -362,8 +362,7 @@ impl Applied {
             return Ok(());
         };
         let own = [self.collider, self.hitbox];
-        let (parts, reach) = cover(dom, model, root, &self.rules, own)?;
-        self.parts = parts;
+        self.parts = cover(dom, model, root, &self.rules, own)?;
         let at = dom
             .cframe_property(root, "CFrame")
             .unwrap_or(CFrame::IDENTITY);
@@ -371,7 +370,7 @@ impl Applied {
             let Some(size) = dom.vector3_property(part, "Size") else {
                 continue;
             };
-            let offset = reach.offset(size);
+            let offset = offset(dom, model, root, size);
             dom.set_property_by_name(part, "CFrame", Value::CFrame(at * offset))?;
             if let Some(weld) = dom.find_first_child_of_class(part, "Weld") {
                 dom.set_property_by_name(weld, "C0", Value::CFrame(offset))?;
@@ -381,16 +380,14 @@ impl Applied {
     }
 }
 
-#[derive(Default)]
-struct Reach {
-    top: f32,
-    bottom: f32,
-}
-
-impl Reach {
-    fn offset(&self, size: Vec3) -> CFrame {
-        CFrame::from_position(Vec3::Y * ((self.top - size.y).max(self.bottom) + size.y * 0.5))
-    }
+fn offset(dom: &Dom, model: InstanceId, root: InstanceId, size: Vec3) -> CFrame {
+    let root_size = dom.vector3_property(root, "Size").unwrap_or(Vec3::ZERO);
+    let stand = dom
+        .find_first_child_of_class(model, "Humanoid")
+        .map_or(0.0, |h| {
+            super::movement::standing_height(dom, h, model, root_size)
+        });
+    CFrame::from_position(Vec3::Y * (size.y * 0.5 - stand))
 }
 
 fn cover(
@@ -399,25 +396,11 @@ fn cover(
     root: InstanceId,
     rules: &Collision,
     own: [Option<InstanceId>; 2],
-) -> Result<(Vec<InstanceId>, Reach), DomError> {
+) -> Result<Vec<InstanceId>, DomError> {
     let mut parts = Vec::new();
-    let mut reach = Reach::default();
-    let relative = dom
-        .cframe_property(root, "CFrame")
-        .unwrap_or(CFrame::IDENTITY)
-        .inverse();
     for part in dom.children(model).to_vec() {
         if !dom.is_a(part, "BasePart") || own.contains(&Some(part)) {
             continue;
-        }
-        if let (Some(cf), Some(size)) = (
-            dom.cframe_property(part, "CFrame"),
-            dom.vector3_property(part, "Size"),
-        ) {
-            let cf = relative * cf;
-            let half = cf.box_reach(size).y;
-            reach.top = reach.top.max(cf.position.y + half);
-            reach.bottom = reach.bottom.min(cf.position.y - half);
         }
         if part != root && !BODY_PARTS.contains(&dom.name(part)) {
             continue;
@@ -430,7 +413,7 @@ fn cover(
     for handle in super::body::accessory_handles(dom, model) {
         flags(dom, handle, [false, detect, detect])?;
     }
-    Ok((parts, reach))
+    Ok(parts)
 }
 
 fn install(
@@ -450,11 +433,11 @@ fn install(
     let at = dom
         .cframe_property(root, "CFrame")
         .unwrap_or(CFrame::IDENTITY);
-    let (parts, reach) = cover(dom, model, root, rules, [None; 2])?;
+    let parts = cover(dom, model, root, rules, [None; 2])?;
     let mut create = |name: &str, size: Vec3, collide: bool, detect: bool| {
         let p = dom.create_by_name("Part")?;
         dom.set_name(p, name.to_owned())?;
-        let offset = reach.offset(size);
+        let offset = offset(dom, model, root, size);
         dom.set_property_by_name(p, "CFrame", Value::CFrame(at * offset))?;
         dom.set_property_by_name(p, "Size", Value::Vector3(Vector3(size)))?;
         dom.set_property_by_name(p, "Transparency", Value::Float32(1.0))?;

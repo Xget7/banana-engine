@@ -624,7 +624,7 @@ fn a_loaded_character_has_an_animator() {
 }
 
 #[test]
-fn body_colors_paint_the_rig_they_are_in() {
+fn body_colors_paint_when_parented_into_a_rig_and_when_written() {
     expect(
         r#"
         local model = Instance.new("Model")
@@ -634,25 +634,30 @@ fn body_colors_paint_the_rig_they_are_in() {
         torso.Parent = model
         Instance.new("Humanoid").Parent = model
         local colors = Instance.new("BodyColors")
-        colors.Parent = model
         local function show()
             local c = torso.Color
             print(string.format("%.6f %.6f %.6f", c.R, c.G, c.B))
         end
+        colors.Parent = model
         show()
         model.Parent = workspace
         show()
+        torso.Color = Color3.new(1, 0, 0)
+        show()
         colors.TorsoColor3 = Color3.new(0, 0, 1)
         show()
-        colors.TorsoColor = BrickColor.new("Bright red")
-        print(torso.Color == BrickColor.new("Bright red").Color)
+        torso.Color = Color3.new(1, 0, 0)
+        model.Parent = game:GetService("ReplicatedStorage")
+        model.Parent = workspace
+        show()
         "#,
         0,
         &[
-            "1.000000 0.000000 0.000000",
             "0.156863 0.498039 0.278431",
+            "0.156863 0.498039 0.278431",
+            "1.000000 0.000000 0.000000",
             "0.000000 0.000000 1.000000",
-            "true",
+            "1.000000 0.000000 0.000000",
         ],
     );
 }

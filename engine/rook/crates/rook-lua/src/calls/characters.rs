@@ -13,6 +13,10 @@ impl Runtime {
         self.world().movement.died.contains(&h)
     }
 
+    pub fn mark_died(&self, h: InstanceId) -> bool {
+        self.world_mut().movement.died.insert(h)
+    }
+
     pub fn process_deaths(&self) {
         use crate::api::methods::characters::movement;
         let deaths = movement::deaths(&mut self.world_mut());

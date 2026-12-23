@@ -90,6 +90,9 @@ client fires `Died` when a replicated update takes a Humanoid in Workspace
 from positive health to zero.
 A second zero does not fire it again.
 
+A client also fires `Died` for a Humanoid it simulates itself.
+While that Humanoid's root part is anchored, the client holds the death: the state and collisions stay until the root is unanchored, while the server kills an anchored Humanoid at once (measured, `studio-queue-7/characters`, `anchored_death`).
+
 On 2026-12-21, two Studio 0.751.0.7511598 Play sessions each ran two
 server-driven deaths.
 Both sides observed one `Died`, `CharacterRemoving`

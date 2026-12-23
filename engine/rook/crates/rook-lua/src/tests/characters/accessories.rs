@@ -1,7 +1,9 @@
 //! Humanoid:AddAccessory, GetAccessories and RemoveAccessories on
 //! hand-made characters (docs/behavior/characters/looks.md#accessories).
 
+use crate::runtime::scheduler::Clock;
 use crate::tests::*;
+use rook_dom::Dom;
 
 /// A character with a Head at (0, 4.5, 0) holding a HatAttachment 0.6 up,
 /// and a hat whose Handle's own HatAttachment sits 0.25 below its center.
@@ -95,4 +97,82 @@ fn remove_accessories_destroys_them() {
             "false The Parent property of Cap is locked, current parent: NULL, new parent Workspace",
         ],
     );
+}
+
+#[test]
+fn an_accessory_without_an_attachment_is_welded_to_the_head_in_workspace() {
+    expect(
+        r#"
+        local function part(name, parent, at)
+            local p = Instance.new("Part")
+            p.Name, p.Anchored, p.CFrame = name, true, CFrame.new(at)
+            p.Parent = parent
+            return p
+        end
+        local model = Instance.new("Model")
+        local head = part("Head", model, Vector3.new(0, 604, 0))
+        part("HumanoidRootPart", model, Vector3.new(0, 600, 0))
+        Instance.new("Humanoid", model).RequiresNeck = false
+        local hat = Instance.new("Accessory")
+        local handle = part("Handle", hat, Vector3.new(5, 605, 0))
+        local function show()
+            local weld = head:FindFirstChild("HeadWeld")
+            if weld then
+                print(weld.ClassName, weld.Part0.Name, weld.Part1.Name, weld.C0.Position, weld.C1 == CFrame.identity)
+            else
+                print("none")
+            end
+        end
+        hat.Parent = model
+        show()
+        model.Parent = workspace
+        show()
+        print(handle.Position)
+        hat.Parent = nil
+        show()
+        hat.Parent = model
+        show()
+        "#,
+        0,
+        &[
+            "none",
+            "Weld Head Handle 0, 0.5, 0 true",
+            "5, 605, 0",
+            "none",
+            "Weld Head Handle 0, 0.5, 0 true",
+        ],
+    );
+}
+
+#[test]
+fn the_head_weld_comes_with_add_accessory_and_goes_with_the_cleared_appearance() {
+    let mut dom = Dom::new();
+    let players = dom.get_service("Players").unwrap();
+    let player = dom.create_by_name("Player").unwrap();
+    dom.set_name(player, "A".to_owned()).unwrap();
+    dom.set_parent(player, Some(players)).unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Test",
+        r#"
+        local model = Instance.new("Model")
+        local head = Instance.new("Part")
+        head.Name, head.Parent = "Head", model
+        local humanoid = Instance.new("Humanoid", model)
+        humanoid.RequiresNeck = false
+        model.Parent = workspace
+        local hat = Instance.new("Accessory")
+        local handle = Instance.new("Part")
+        handle.Name, handle.Parent = "Handle", hat
+        humanoid:AddAccessory(hat)
+        print(head:FindFirstChild("HeadWeld") ~= nil)
+        local player = game:GetService("Players").A
+        player.Character = model
+        player:ClearCharacterAppearance()
+        print(head:FindFirstChild("HeadWeld") ~= nil)
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["true", "false"]);
 }

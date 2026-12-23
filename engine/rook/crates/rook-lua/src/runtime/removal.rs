@@ -6,6 +6,7 @@
 use mlua::Lua;
 use rook_dom::{DomError, InstanceId};
 
+use crate::api::methods::characters;
 use crate::api::methods::characters::movement;
 use crate::api::methods::{prompts, tools};
 use crate::runtime::ctx::with_world;
@@ -33,25 +34,22 @@ pub(crate) fn set_parent(
     }
     let tool = tools::before(lua, id, parent);
     let humanoid = with_world(lua, |w| movement::entering_workspace(&w.dom, id));
-    let outside = with_world(lua, |w| {
-        w.dom
-            .find_service("Workspace")
-            .is_some_and(|ws| !w.dom.ancestors(id).any(|up| up == ws))
+    let holding = with_world(lua, |w| {
+        (!w.is_client)
+            .then(|| characters::head_weld(&w.dom, id))
+            .flatten()
     });
     announce(lua, id, parent);
     step(lua, |dom| dom.move_announced(id, parent))?;
-    if outside {
-        with_world(lua, |w| {
-            let mut moved = w.dom.descendants(id);
-            moved.push(id);
-            moved
-                .into_iter()
-                .filter(|&c| w.dom.class_name(c) == "BodyColors")
-                .collect::<Vec<_>>()
-                .into_iter()
-                .try_for_each(|c| crate::api::methods::characters::paint_body_colors(&mut w.dom, c))
-        })?;
+    if let Some(weld) = holding {
+        destroy(lua, weld)?;
     }
+    step(lua, |dom| {
+        if dom.class_name(id) == "BodyColors" {
+            characters::paint_body_colors(dom, id)?;
+        }
+        characters::weld_loose_accessories(dom, id)
+    })?;
     if let Some(humanoid) = humanoid {
         let start = with_world(lua, |w| w.dom.journal().end());
         movement::entered_workspace(lua, humanoid)?;
@@ -69,6 +67,13 @@ pub(crate) fn set_parent(
 /// destroyed, even one a handler moved elsewhere meanwhile.
 pub(crate) fn destroy(lua: &Lua, id: InstanceId) -> Result<(), DomError> {
     prompts::leaving(lua, id, true);
+    if let Some(weld) = with_world(lua, |w| {
+        (!w.is_client)
+            .then(|| characters::head_weld(&w.dom, id))
+            .flatten()
+    }) {
+        destroy(lua, weld)?;
+    }
     let Some(children) = step(lua, |dom| dom.begin_destroy(id))? else {
         return Ok(());
     };
