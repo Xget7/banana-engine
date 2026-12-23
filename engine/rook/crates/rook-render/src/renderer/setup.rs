@@ -287,48 +287,71 @@ impl Renderer {
 
     /// A renderer without a window, for screenshots and tests.
     pub fn headless() -> Result<Self, RenderError> {
-        Self::headless_with(Self::device_descriptor)
+        Self::headless_antialiased(Antialiasing::Off)
     }
 
     /// A renderer without a window, its scene smoothed by `antialiasing`.
     pub fn headless_antialiased(antialiasing: Antialiasing) -> Result<Self, RenderError> {
-        Self::headless_on(Self::device_descriptor, antialiasing)
+        static SHARED: std::sync::Mutex<Option<HeadlessDevice>> = std::sync::Mutex::new(None);
+        let mut shared = SHARED
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let device = match &*shared {
+            Some(device) => device.clone(),
+            None => shared
+                .insert(HeadlessDevice::open(Self::device_descriptor)?)
+                .clone(),
+        };
+        drop(shared);
+        Ok(device.renderer(antialiasing))
     }
 
     /// A renderer without a window on a device `descriptor` asks for.
+    #[cfg(test)]
     pub(crate) fn headless_with(
         descriptor: impl FnOnce(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>,
     ) -> Result<Self, RenderError> {
-        Self::headless_on(descriptor, Antialiasing::Off)
+        Ok(HeadlessDevice::open(descriptor)?.renderer(Antialiasing::Off))
     }
+}
 
-    fn headless_on(
+#[derive(Clone)]
+struct HeadlessDevice {
+    adapter: wgpu::Adapter,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+}
+
+impl HeadlessDevice {
+    fn open(
         descriptor: impl FnOnce(&wgpu::Adapter) -> wgpu::DeviceDescriptor<'static>,
-        antialiasing: Antialiasing,
     ) -> Result<Self, RenderError> {
-        // One instance for every renderer without a window in the process,
-        // as a program has one: tests make them on many threads at once,
-        // and on Linux the Vulkan loader crashes naming objects
-        // (vkSetDebugUtilsObjectNameEXT) while other instances come and go.
         static INSTANCE: std::sync::OnceLock<wgpu::Instance> = std::sync::OnceLock::new();
         let instance = INSTANCE.get_or_init(|| {
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env())
         });
         static OPENING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let opening = OPENING
+        let _opening = OPENING
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let adapter = adapter(instance, None)?;
         let (device, queue) = pollster::block_on(adapter.request_device(&descriptor(&adapter)))
             .map_err(|e| RenderError::Device(e.to_string()))?;
-        drop(opening);
-        Ok(Self::with_antialiasing(
-            &adapter,
+        Ok(Self {
+            adapter,
             device,
             queue,
+        })
+    }
+
+    fn renderer(self, antialiasing: Antialiasing) -> Renderer {
+        Renderer::with_antialiasing(
+            &self.adapter,
+            self.device,
+            self.queue,
             wgpu::TextureFormat::Rgba8UnormSrgb,
             antialiasing,
-        ))
+        )
     }
 }
 
