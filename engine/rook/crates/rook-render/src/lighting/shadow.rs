@@ -1,32 +1,21 @@
-//! The sun's shadow map: one orthographic view from the sun, fitted around
-//! what the camera sees within [`SHADOW_DISTANCE`] studs.
-//!
-//! Roblox's own shadows (ShadowMap and Future technologies, Voxel's soft
-//! ones) aren't reproduced: this is one cascade, an Approximation tuned by
-//! eye against Studio.
-
 use glam::{Mat3, Mat4, Vec3};
 
 use crate::Camera;
 
 #[cfg(feature = "shadow-cache-lab")]
 mod cache;
+pub(crate) mod cascades;
 #[cfg(feature = "shadow-cache-lab")]
 pub(crate) use cache::ShadowCache;
 
 /// The shadow map's width and height in texels.
 pub(crate) const SHADOW_SIZE: u32 = 2048;
-/// How far from the camera shadows reach, in studs. They fade out over the
-/// last fifth.
-pub(crate) const SHADOW_DISTANCE: f32 = 300.0;
 /// Parts this far further towards the sun than the fitted box (a tall
 /// tower behind the camera) still cast into it.
 const CASTER_REACH: f32 = 500.0;
-/// Receivers look up the map this many texels out along their normal, so a
-/// lit face doesn't shadow itself (acne).
-const NORMAL_OFFSET_TEXELS: f32 = 1.5;
 /// And this far towards the sun, in studs.
 const DEPTH_BIAS_STUDS: f32 = 0.05;
+const MARGIN_TEXELS: f32 = 8.0;
 
 /// The sun's view for one frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,8 +23,7 @@ pub(crate) struct ShadowView {
     /// World to the shadow map's clip space (reverse Z: towards the sun is
     /// greater).
     pub view_proj: Mat4,
-    /// The receiver's normal offset in studs.
-    pub normal_offset: f32,
+    pub texel: f32,
     /// [`DEPTH_BIAS_STUDS`] in depth units.
     pub depth_bias: f32,
 }
@@ -54,7 +42,7 @@ impl Camera {
         let view = Frustum::of(self.view_projection(aspect));
         let sun = lighting.sun_direction.normalize_or(Vec3::Y);
         let shadow = (lighting.global_shadows && lighting.sun_shadow_maps && sun.y > 0.)
-            .then(|| Frustum::of(ShadowView::fit(self, aspect, sun).view_proj));
+            .then(|| Frustum::of(cascades::whole(self, aspect, sun).view_proj));
         let focus = self.focus();
         move |min, max| {
             let region = Aabb { min, max };
@@ -67,30 +55,14 @@ impl Camera {
 }
 
 impl ShadowView {
-    #[cfg(feature = "prepared-visibility-lab")]
-    pub(crate) fn texel_size(self) -> f32 {
-        self.normal_offset / NORMAL_OFFSET_TEXELS
-    }
-
-    /// The sun's view for `camera` at `aspect`, with `sun` pointing towards
-    /// the sun (unit length).
-    ///
-    /// The box holds the smallest sphere around the camera's view out to
-    /// [`SHADOW_DISTANCE`], whose size depends only on the field of view
-    /// and aspect, so texels keep their size as the camera turns. Its
-    /// center moves in whole texels across the sun's view, so a texel's
-    /// footprint on the ground stays put as the camera moves and shadow
-    /// edges don't shimmer.
-    pub(crate) fn fit(camera: &Camera, aspect: f32, sun: Vec3) -> Self {
-        let d = SHADOW_DISTANCE;
+    pub(crate) fn fit(camera: &Camera, aspect: f32, sun: Vec3, (near, far): (f32, f32)) -> Self {
         // Tangent of the angle to the view's corners.
         let k = (camera.fov_y.to_radians() / 2.0).tan() * (1.0 + aspect * aspect).sqrt();
-        // The sphere's center on the view axis, equally far from the eye
-        // and the corners at distance `d`; past `d`, the corners alone.
-        let ahead = (d * (1.0 + k * k) / 2.0).min(d);
-        let radius = if ahead < d { ahead } else { d * k };
+        let cosine = (1.0 + k * k).sqrt().recip();
+        let ahead = ((near + far) / (2.0 * cosine)).min(far * cosine);
+        let radius = (far * far + ahead * ahead - 2.0 * far * ahead * cosine).sqrt();
         // Whole studs, so a float wobble in the fit can't resize texels.
-        let radius = radius.ceil();
+        let radius = (radius * (1.0 + 2.0 * MARGIN_TEXELS / SHADOW_SIZE as f32)).ceil();
         let texel = 2.0 * radius / SHADOW_SIZE as f32;
 
         // The sun's axes; no translation, so the texel grid is fixed in
@@ -119,7 +91,7 @@ impl ShadowView {
         );
         Self {
             view_proj: proj * view,
-            normal_offset: texel * NORMAL_OFFSET_TEXELS,
+            texel,
             depth_bias: DEPTH_BIAS_STUDS / (far - near),
         }
     }
@@ -147,12 +119,12 @@ mod tests {
         let mut c = a;
         c.rotation = Mat3::from_rotation_y(1.0) * a.rotation;
         let (va, vb, vc) = (
-            ShadowView::fit(&a, 16.0 / 9.0, sun),
-            ShadowView::fit(&b, 16.0 / 9.0, sun),
-            ShadowView::fit(&c, 16.0 / 9.0, sun),
+            ShadowView::fit(&a, 16.0 / 9.0, sun, (0.0, 128.0)),
+            ShadowView::fit(&b, 16.0 / 9.0, sun, (0.0, 128.0)),
+            ShadowView::fit(&c, 16.0 / 9.0, sun, (0.0, 128.0)),
         );
-        assert_eq!(va.normal_offset, vb.normal_offset);
-        assert_eq!(va.normal_offset, vc.normal_offset);
+        assert_eq!(va.texel, vb.texel);
+        assert_eq!(va.texel, vc.texel);
         let p = Vec3::new(5.3, 1.0, -7.7);
         let (ta, tb) = (texel_of(&va, p), texel_of(&vb, p));
         let shift = ta - tb;

@@ -8,7 +8,7 @@ import package::common::{g, sky_cube, brdf_table, image_sampler};
 
 import package::voxels::lights::VOXEL;
 
-@group(1) @binding(0) var shadow_map: texture_depth_2d;
+@group(1) @binding(0) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(1) var shadow_sampler: sampler_comparison;
 
 // Local lights (PointLight, SpotLight, SurfaceLight), as Studio draws them
@@ -130,13 +130,6 @@ fn sun_voxel(p: vec3<f32>) -> f32 {
     return textureSampleLevel(sun_voxels, light_sampler, at.xyz, 0.0).r;
 }
 
-// How much of the sun reaches a surface at `world` facing `n` (unit)
-// without PrioritizeLightingQuality, where Studio shadows the sun through
-// its light voxels: soft, blocky, and only within the voxels' reach
-// (docs/behavior/lighting/sun.md). The voxels at the point 6 studs out
-// along the normal, as for the sky; their cones already soften the shadow
-// (`sunlit` in `light_volume.wgsl`). Even a full shadow keeps
-// `SUN_SHADOWED` of the sun, as Studio's does.
 fn voxel_sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
     return mix(SUN_SHADOWED, 1.0, sun_voxel(world + n * VOXEL_OFFSET));
 }
@@ -145,11 +138,39 @@ fn voxel_sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
 // (fitted to Studio 0.747, docs/behavior/lighting/sun.md).
 const SUN_SHADOWED: f32 = 0.03;
 
-// How much of the sun reaches a point: through the shadow map, 3x3
-// comparison samples (each one filtered 2x2 by the sampler), fading out
-// towards the edge of the shadowed distance; or through the voxels.
 fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
     return filtered_sun(world, n, false);
+}
+
+fn cascade_sun(i: u32, world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
+    let filtering = g.cascade[i];
+    let width = select(filtering.x, 1.0, distant);
+    let taps = select(u32(filtering.w), 1u, distant);
+    let facing = dot(n, g.sun_dir.xyz);
+    let slope = sqrt(max(1.0 - facing * facing, 0.0));
+    let offset = n * filtering.y * (0.3 + 0.5 * width * slope);
+    let p = g.cascade_view_proj[i] * vec4(world + offset, 1.0);
+    let uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
+    if any(uv < vec2(0.0)) || any(uv > vec2(1.0)) || p.z > 1.0 {
+        return 1.0;
+    }
+    let reference = p.z + filtering.z;
+    let size = f32(textureDimensions(shadow_map).x);
+    let low = uv * size - 0.5 * width;
+    let high = low + width;
+    var lit = 0.0;
+    for (var y = 0u; y < taps; y++) {
+        for (var x = 0u; x < taps; x++) {
+            let first = floor(low) + 2.0 * vec2(f32(x), f32(y));
+            let near = clamp(min(first + 1.0, high) - max(first, low), vec2(0.0), vec2(1.0));
+            let far = clamp(min(first + 2.0, high) - max(first + 1.0, low), vec2(0.0), vec2(1.0));
+            let weight = near + far;
+            let at = (first + 0.5 + far / max(weight, vec2(1e-5))) / size;
+            let tap = textureSampleCompareLevel(shadow_map, shadow_sampler, at, i, reference);
+            lit += weight.x * weight.y * tap;
+        }
+    }
+    return lit / (width * width);
 }
 
 fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
@@ -160,28 +181,22 @@ fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
         }
         return 1.0;
     }
-    let p = g.shadow_view_proj * vec4(world + n * g.shadow.y, 1.0);
-    let uv = vec2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);
-    if any(uv < vec2(0.0)) || any(uv > vec2(1.0)) || p.z > 1.0 {
-        return 1.0;
-    }
     // No shadow lookup can contribute past the end of the fade.
-    if distant && distance(world, g.camera_pos.xyz) >= reach {
+    let away = distance(world, g.camera_pos.xyz);
+    if away >= reach {
         return 1.0;
     }
-    let reference = p.z + g.shadow.z;
-    let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
-    if distant || g.shadow.x == 0.0 {
-        return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
-    }
-    var lit = 0.0;
-    for (var y = -1; y <= 1; y++) {
-        for (var x = -1; x <= 1; x++) {
-            let offset = vec2(f32(x), f32(y)) * g.shadow.x;
-            lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, reference);
+    let i = u32(away > g.shadow.x) + u32(away > g.shadow.y);
+    var lit = cascade_sun(i, world, n, distant);
+    if i < 2u {
+        let far = select(g.shadow.y, g.shadow.x, i == 0u);
+        let start = far * (1.0 - g.shadow.z);
+        if away > start {
+            let next = cascade_sun(i + 1u, world, n, distant);
+            lit = mix(lit, next, (away - start) / (far - start));
         }
     }
-    return mix(lit / 9.0, 1.0, fade);
+    return mix(lit, 1.0, smoothstep(reach * 0.8, reach, away));
 }
 
 // The sun's light on a surface with normal `n` (shadowed), in light units:

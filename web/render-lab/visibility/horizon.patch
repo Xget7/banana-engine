@@ -1,6 +1,45 @@
+diff --git a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
+index 18de755..2dda539 100644
+--- a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
++++ b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
+@@ -153,9 +153,9 @@ fn sun_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
+     return filtered_sun(world, n, false);
+ }
+ 
+-fn cascade_sun(i: u32, world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
++fn cascade_sun(i: u32, world: vec3<f32>, n: vec3<f32>, distant: bool, spread: f32) -> f32 {
+     let filtering = g.cascade[i];
+-    let width = select(filtering.x, 1.0, distant);
++    let width = select(max(filtering.x * spread, 1.0), 1.0, distant);
+     let taps = select(u32(filtering.w), 1u, distant);
+     let facing = dot(n, g.sun_dir.xyz);
+     let slope = sqrt(max(1.0 - facing * facing, 0.0));
+@@ -197,13 +197,17 @@ fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
+     if away >= reach {
+         return 1.0;
+     }
++    // Keep the center comparison filtered and shrink the kernel smoothly.
++    let footprint = away * g.fog_range.w;
++    let spread = 1.0 - smoothstep(0.27, 0.41, footprint);
++    let narrow = distant || spread == 0.0;
+     let i = u32(away > g.shadow.x) + u32(away > g.shadow.y);
+-    var lit = cascade_sun(i, world, n, distant);
++    var lit = cascade_sun(i, world, n, narrow, spread);
+     if i < 2u {
+         let far = select(g.shadow.y, g.shadow.x, i == 0u);
+         let start = far * (1.0 - g.shadow.z);
+         if away > start {
+-            let next = cascade_sun(i + 1u, world, n, distant);
++            let next = cascade_sun(i + 1u, world, n, narrow, spread);
+             lit = mix(lit, next, (away - start) / (far - start));
+         }
+     }
+diff --git a/engine/rook/crates/rook-render/src/shaders/parts.wgsl b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
+index 1aaf839..1f6ac9e 100644
 --- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
 +++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
-@@ -419,7 +419,15 @@
+@@ -463,9 +463,17 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
+     } else if mapped {
          albedo *= sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y).rgb;
      }
 +    // Studs per screen pixel at the fragment depth. Zoom and larger
@@ -16,7 +55,9 @@
 +    if mapped && !glass && detail > 0.0 {
          var t = normal_taps(in.images, taps, duv_x, duv_y);
          if !terrain && !on_uv {
-@@ -429,7 +437,6 @@
+             t = vec3(t.xy + detail_slopes(in, uv, duv_x, duv_y), t.z);
+@@ -473,9 +481,8 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
+         if !terrain {
              t = faded_normal(t, in.view);
          }
 -        if !glass {
@@ -26,28 +67,4 @@
 +        normal = mix(normalize(facing), fine, detail);
      }
      if general && surface_bits(in) != 0u && !on_uv && !terrain {
---- a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
-+++ b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
-@@ -161,6 +161,13 @@
-     }
-     let reference = p.z + g.shadow.z;
--    let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
--    if distant || g.shadow.x == 0.0 {
-+    let radial = distance(world, g.camera_pos.xyz);
-+    if radial >= reach {
-+        return 1.0;
-+    }
-+    let fade = smoothstep(reach * 0.8, reach, radial);
-+    // Keep the center comparison filtered and shrink the kernel smoothly.
-+    let footprint = radial * g.fog_range.w;
-+    let spread = 1.0 - smoothstep(0.27, 0.41, footprint);
-+    if distant || g.shadow.x == 0.0 || spread == 0.0 {
-         return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
-     }
-@@ -168,5 +175,5 @@
-     for (var y = -1; y <= 1; y++) {
-         for (var x = -1; x <= 1; x++) {
--            let offset = vec2(f32(x), f32(y)) * g.shadow.x;
-+            let offset = vec2(f32(x), f32(y)) * (g.shadow.x * spread);
-             lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, reference);
-         }
+         let pattern = (surface_bits(in) >> (face * 3u)) & 7u;

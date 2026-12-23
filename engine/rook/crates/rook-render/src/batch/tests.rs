@@ -136,7 +136,8 @@ fn prepared_slots_follow_relocation_motion_and_reuse_without_mixing_passes() {
             pass = pass.for_shadow(
                 &eye,
                 &Lighting::default(),
-                ShadowView::fit(&eye, 1., Vec3::Y),
+                0,
+                crate::lighting::shadow::ShadowView::fit(&eye, 1., Vec3::Y, (0., 128.)),
             );
         }
         let direct = pass

@@ -26,9 +26,9 @@ pub(crate) struct Globals {
     pub(crate) fog_color: [f32; 4],
     pub(crate) fog_range: [f32; 4],
     pub(crate) shadow_view_proj: [[f32; 4]; 4],
-    /// A texel in uv, the normal offset, the depth bias, and how far
-    /// shadows reach (0 for none).
     pub(crate) shadow: [f32; 4],
+    pub(crate) cascade_view_proj: [[[f32; 4]; 4]; CASCADES],
+    pub(crate) cascade: [[f32; 4]; CASCADES],
     /// Each face's image right and up (`NormalId::image_axes`), in
     /// `NormalId` order; w holds the studs per surface pattern tile.
     pub(crate) faces: [[f32; 4]; 12],

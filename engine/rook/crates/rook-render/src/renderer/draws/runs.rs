@@ -134,6 +134,7 @@ pub(crate) struct Runs {
     /// world GUI's canvases up to `.1` (`Runs::cut`).
     pub(crate) cuts: Vec<(usize, usize)>,
     pub(crate) counts: PassCounts,
+    pub(crate) cascade: usize,
     #[cfg(feature = "gpu-driven-lab")]
     pub(crate) coverage: Option<Coverage>,
     #[cfg(feature = "shadow-cache-lab")]
@@ -179,6 +180,7 @@ impl Runs {
             runs: Vec::new(),
             cuts: Vec::new(),
             counts: PassCounts::default(),
+            cascade: 0,
             #[cfg(feature = "shadow-cache-lab")]
             animated_shadow: false,
             detail,

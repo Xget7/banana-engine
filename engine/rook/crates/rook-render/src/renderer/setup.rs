@@ -48,12 +48,6 @@ impl Renderer {
         let block_compression = device
             .features()
             .contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
-        let globals = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("rook globals"),
-            size: std::mem::size_of::<Globals>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("rook globals"),
             entries: &[wgpu::BindGroupLayoutEntry {
@@ -67,15 +61,9 @@ impl Renderer {
                 count: None,
             }],
         });
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("rook globals"),
-            layout: &layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: globals.as_entire_binding(),
-            }],
-        });
-        let (shadow_view, shadow_sampler) = shadow_map(&device);
+        let (globals, bind_group) = globals_group(&device, &layout);
+        let (shadow_view, shadow_layers, shadow_sampler) = shadow_map(&device, 1);
+        let shadow_globals = std::array::from_fn(|_| globals_group(&device, &layout));
         let image_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("rook images"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -178,6 +166,8 @@ impl Renderer {
             globals_layout: layout,
             bind_group,
             shadow_view,
+            shadow_layers,
+            shadow_globals,
             #[cfg(feature = "shadow-cache-lab")]
             shadow_cache: Default::default(),
             surfaces_view,
@@ -234,6 +224,15 @@ impl Renderer {
         };
         renderer.ensure_group(lone_image(None));
         renderer
+    }
+
+    pub(super) fn allocate_shadow_map(&mut self) {
+        if self.shadow_layers[0].texture().width() == SHADOW_SIZE {
+            return;
+        }
+        (self.shadow_view, self.shadow_layers, self.shadow_sampler) =
+            shadow_map(&self.device, SHADOW_SIZE);
+        self.rebuild_main_bind_group();
     }
 
     pub(super) fn rebuild_main_bind_group(&mut self) {
@@ -331,4 +330,25 @@ impl Renderer {
             antialiasing,
         ))
     }
+}
+
+fn globals_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+) -> (wgpu::Buffer, wgpu::BindGroup) {
+    let globals = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("rook globals"),
+        size: std::mem::size_of::<Globals>() as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("rook globals"),
+        layout,
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: globals.as_entire_binding(),
+        }],
+    });
+    (globals, bind_group)
 }

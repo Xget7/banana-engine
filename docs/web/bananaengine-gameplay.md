@@ -260,8 +260,8 @@ It keeps the same texture coordinates, filtering, gradients, weights and additio
 It targets compiler overhead in both opaque and transparent material samples.
 The [early experiment](../../web/render-lab/experiments/early.patch) exits after evaluating derivatives when a zero base texture alpha cannot affect source-over blending.
 The combined version has no clear advantage over unrolling alone.
-The [faded experiment](../../web/render-lab/experiments/faded.patch) returns full sunlight when the shadow mix already has zero weight on the sampled value.
-This skips up to nine filtered comparisons per fully faded fragment.
+The faded experiment returned full sunlight when the shadow mix already had zero weight on the sampled value, and the renderer now does this itself.
+This skipped up to nine filtered comparisons per fully faded fragment.
 The last GPU windows were 93.91 ms for the shadow change alone and 95.49 ms with unrolling and early exit.
 Both versions matched the repeated control's settled RGBA hashes at all 72 recorded views.
 The v2 level table, unrolled sampling, early exit and both shader changes together also matched all 72 hashes in separate comparisons.
@@ -294,10 +294,8 @@ bash web/render-lab/private.sh control original
 bash web/render-lab/private.sh taps unrolled original
 bash web/render-lab/private.sh early transparent original
 bash web/render-lab/private.sh early both unrolled
-bash web/render-lab/private.sh faded shadow original
-bash web/render-lab/private.sh faded combined both
 bash web/render-lab/private.sh packed shared unrolled
-for arm in original unrolled transparent both shadow combined shared; do
+for arm in original unrolled transparent both shared; do
   DRAW="$PWD/out/banana/live-$arm"
   bash "out/render-lab/$arm/source/web/graphics-check.sh" "$DRAW"
   DRAW="$DRAW" RENDER_PROBE=1 node web/checks/loading/bench.mjs clearview "trial-$arm"

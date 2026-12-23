@@ -3,13 +3,20 @@
 use super::*;
 
 /// The sun's shadow map, and its comparison sampler.
-pub(crate) fn shadow_map(device: &wgpu::Device) -> (wgpu::TextureView, wgpu::Sampler) {
+pub(crate) fn shadow_map(
+    device: &wgpu::Device,
+    size: u32,
+) -> (
+    wgpu::TextureView,
+    [wgpu::TextureView; CASCADES],
+    wgpu::Sampler,
+) {
     let shadow_texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("rook shadow map"),
         size: wgpu::Extent3d {
-            width: SHADOW_SIZE,
-            height: SHADOW_SIZE,
-            depth_or_array_layers: 1,
+            width: size,
+            height: size,
+            depth_or_array_layers: CASCADES as u32,
         },
         mip_level_count: 1,
         sample_count: 1,
@@ -18,7 +25,18 @@ pub(crate) fn shadow_map(device: &wgpu::Device) -> (wgpu::TextureView, wgpu::Sam
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
-    let view = shadow_texture.create_view(&Default::default());
+    let view = shadow_texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    });
+    let layers = std::array::from_fn(|i| {
+        shadow_texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2),
+            base_array_layer: i as u32,
+            array_layer_count: Some(1),
+            ..Default::default()
+        })
+    });
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("rook shadow map"),
         mag_filter: wgpu::FilterMode::Linear,
@@ -28,7 +46,7 @@ pub(crate) fn shadow_map(device: &wgpu::Device) -> (wgpu::TextureView, wgpu::Sam
         compare: Some(wgpu::CompareFunction::GreaterEqual),
         ..Default::default()
     });
-    (view, sampler)
+    (view, layers, sampler)
 }
 
 /// The layout of group 1: the shadow map, the surface pattern and water
@@ -53,7 +71,7 @@ pub(crate) fn main_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Depth,
-                    view_dimension: wgpu::TextureViewDimension::D2,
+                    view_dimension: wgpu::TextureViewDimension::D2Array,
                     multisampled: false,
                 },
                 count: None,

@@ -123,12 +123,13 @@ the hidden property).
   Baseplate template saves it on.
 
 **Rook** (`sunlit` in `shaders/voxels/light_volume.wgsl`, `voxel_sun_visibility`
-in `shaders/lighting.wgsl`; Approximation, fitted): with
-`PrioritizeLightingQuality` on, the shadow map as before, one 2048²
-cascade out to 300 studs, fading over the last 60. In this mode
-`ShadowSoftness` scales the spacing of the 3 by 3 comparison filter
-from zero to two texels. At zero a single filtered comparison suffices.
-This is an approximation. With the quality setting off, no
+in `shaders/lighting.wgsl`; Approximation, fitted): with `LightingStyle`
+Realistic or `PrioritizeLightingQuality` on, three 2048² shadow map cascades
+out to 600 studs, fading from 480.
+A place that saves neither property takes them from `Technology` (Inference).
+The filter is `0.15 + 0.5 * sqrt(ShadowSoftness)` studs wide, held to 1 to 7
+texels of the cascade.
+With both off, no
 shadow pass: the light volume also holds how much of the sun reaches
 each voxel, through a cone towards the sun (voxel cone tracing, as in
 Crassin's 2011 global illumination). The sun cover
@@ -164,8 +165,10 @@ thicknesses don't change Rook's shadows either.
 
 The deck 286 studs up casts nothing in either.
 
-Left: with `PrioritizeLightingQuality` on, Rook's shadow map still
-reaches 300 studs where Studio's reaches about 580. Rook's sunless
+Left: Studio loses thin casters and fades low ones with distance, widens a
+shadow's edge with the caster's height and keeps a faint shadow near 590
+studs; Rook does none of these.
+Rook's sunless
 floor is 2 levels brighter than Studio's (57 against 55), so its full
 voxel shadow is too (76 against 74). Blockers stacked apart are not yet
 compared against Studio's.

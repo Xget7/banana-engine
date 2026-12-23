@@ -1,6 +1,9 @@
+diff --git a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
+index 18de755..0c72612 100644
 --- a/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
 +++ b/engine/rook/crates/rook-render/src/shaders/lighting.wgsl
-@@ -92,10 +92,5 @@
+@@ -93,12 +93,7 @@ fn sky_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
+     if light_volume.size.w == 0.0 {
          return 1.0;
      }
 -    let q = world + n * VOXEL_OFFSET;
@@ -11,26 +14,29 @@
 -        + sky_voxel(q - (t + b) * s) + sky_voxel(q - (t - b) * s));
 +    return sky_voxel(world + n * VOXEL_OFFSET);
  }
-
-@@ -162,15 +157,6 @@
-     let reference = p.z + g.shadow.z;
-     let fade = smoothstep(reach * 0.8, reach, distance(world, g.camera_pos.xyz));
--    if distant || g.shadow.x == 0.0 {
--        return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
--    }
--    var lit = 0.0;
--    for (var y = -1; y <= 1; y++) {
--        for (var x = -1; x <= 1; x++) {
--            let offset = vec2(f32(x), f32(y)) * g.shadow.x;
--            lit += textureSampleCompareLevel(shadow_map, shadow_sampler, uv + offset, reference);
+ 
+ // The sky's share where Studio's mirrors read it, the voxel 6 studs out,
+@@ -198,16 +193,8 @@ fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
+         return 1.0;
+     }
+     let i = u32(away > g.shadow.x) + u32(away > g.shadow.y);
+-    var lit = cascade_sun(i, world, n, distant);
+-    if i < 2u {
+-        let far = select(g.shadow.y, g.shadow.x, i == 0u);
+-        let start = far * (1.0 - g.shadow.z);
+-        if away > start {
+-            let next = cascade_sun(i + 1u, world, n, distant);
+-            lit = mix(lit, next, (away - start) / (far - start));
 -        }
 -    }
--    return mix(lit / 9.0, 1.0, fade);
+-    return mix(lit, 1.0, smoothstep(reach * 0.8, reach, away));
 +    // One comparison sample with hardware filtering.
-+    return mix(textureSampleCompareLevel(shadow_map, shadow_sampler, uv, reference), 1.0, fade);
++    return mix(cascade_sun(i, world, n, true), 1.0, smoothstep(reach * 0.8, reach, away));
  }
-
-@@ -242,7 +228,16 @@
+ 
+ // The sun's light on a surface with normal `n` (shadowed), in light units:
+@@ -277,9 +264,18 @@ fn sky_reflection_tint() -> vec3<f32> {
+ // block the sky, a dim gray light stays (`SKY_COVERED`).
  fn diffuse_light(albedo: vec3<f32>, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
      let a = ambient_color();
 -    let covered = sky_covered();
@@ -49,10 +55,14 @@
 +    let sky = mix(sky_covered(), sky_light(n), open);
 +    return albedo * (a * a + sky + local + sun);
  }
-
+ 
+ // One trilinear volume read supplies local RGB and sky visibility at
+diff --git a/engine/rook/crates/rook-render/src/shaders/parts.wgsl b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
+index 1aaf839..6b9d1e2 100644
 --- a/engine/rook/crates/rook-render/src/shaders/parts.wgsl
 +++ b/engine/rook/crates/rook-render/src/shaders/parts.wgsl
-@@ -375,19 +375,10 @@
+@@ -419,21 +419,12 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
+     if terrain && (packed & TERRAIN_BLADES) != 0u {
          return blade_surface(in, dp_x, dp_y);
      }
 -    // Where the textures are read, their repeats broken up as Studio
@@ -75,21 +85,23 @@
 +    let roughness = in.material.y;
      var alpha = in.color.a;
      if in.color.a < 1.0 {
-@@ -402,5 +393,5 @@
+         alpha *= image.a;
+@@ -446,36 +437,22 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
+     } else if terrain && mapped && (surface_bits(in) & 3u) == TERRAIN_RECOLOR {
          // Terrain's color maps are recolored by the material's color in
          // sRGB, before Studio's shader squares them (`recolor`).
 -        let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
 +        let c = sample_map(in.images, COLOR_MAP, uv, duv_x, duv_y);
          albedo = srgb_to_linear(recolor(linear_to_srgb(c.rgb), in.color.rgb));
      } else if terrain && mapped && (surface_bits(in) & 3u) == TERRAIN_TINT {
-@@ -408,5 +399,5 @@
+         // The 2022 set's: tinted by the material's color where the map's
          // alpha says, in sRGB, as Studio's terrain shader does
          // (`rook_terrain::Coloring::Tint`).
 -        let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
 +        let c = sample_map(in.images, COLOR_MAP, uv, duv_x, duv_y);
          albedo = srgb_to_linear(mix(vec3(1.0), in.color.rgb, c.a) * linear_to_srgb(c.rgb));
      } else if mapped && in.material.w > 0.0 {
-@@ -414,22 +405,8 @@
+         // The built-in materials': tinted by the part's color where the
          // map's alpha says, in sRGB (Studio's part shaders: mix(1, color,
          // alpha) x map), so a brick's mortar keeps its own pale color.
 -        let c = sample_taps(in.images, COLOR_MAP, taps, duv_x, duv_y);
@@ -114,17 +126,22 @@
 +        albedo *= sample_map(in.images, COLOR_MAP, uv, duv_x, duv_y).rgb;
      }
      if general && surface_bits(in) != 0u && !on_uv && !terrain {
-@@ -457,5 +434,5 @@
+         let pattern = (surface_bits(in) >> (face * 3u)) & 7u;
+@@ -505,7 +482,7 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
+         if !general && alpha == 0.0 { return vec4(0.0); }
          return vec4(frame(distant_light(albedo_units(albedo), in.world, normal)), alpha);
      }
 -    let lit = shade_pbr(albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x);
 +    let lit = shade(albedo_units(albedo), in.world, normal);
      var out = frame(lit);
      if terrain && (in.face >> TERRAIN_DRAWN_SHIFT) != 0u {
-@@ -508,5 +485,5 @@
+         out *= terrain_share(in);
+@@ -556,7 +533,7 @@ fn fs_mapless(in: MaplessOut, @builtin(front_facing) front: bool) -> @location(0
+     if alpha == 0.0 { return vec4(0.0); }
      let albedo = in.color.rgb * image.rgb;
      let normal = select(-in.normal, in.normal, front);
 -    let lit = shade_pbr(albedo_units(albedo), in.world, normal, in.material.y, in.material.z, in.material.x);
 +    let lit = shade(albedo_units(albedo), in.world, normal);
      return vec4(frame(lit), alpha);
  }
+ 

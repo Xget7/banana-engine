@@ -2,7 +2,9 @@
 //! A relocation of the GPU instance range leaves these records intact.
 
 use super::{Aabb, OpaqueView, Range, cull};
-use crate::{Camera, Lighting, SHADOW_DISTANCE, ShadowView};
+use crate::lighting::shadow::ShadowView;
+use crate::lighting::shadow::cascades::{self, Filter};
+use crate::{Camera, Lighting};
 use glam::Vec3;
 
 #[derive(Debug, PartialEq)]
@@ -19,9 +21,6 @@ pub(super) struct Receivers {
 }
 
 impl Receivers {
-    // A receiver lies within SHADOW_DISTANCE of the eye. Sweep this sphere
-    // towards the sun. A caster outside the sweep cannot shade a receiver,
-    // even if the caster lies inside the rectangular shadow map.
     fn reached_by(&self, bounds: Aabb, margin: f32) -> bool {
         let center = bounds.min * 0.5 + bounds.max * 0.5;
         let delta = center - self.eye;
@@ -34,15 +33,20 @@ impl Receivers {
 }
 
 impl OpaqueView<'_> {
-    pub(crate) fn for_shadow(mut self, camera: &Camera, light: &Lighting, map: ShadowView) -> Self {
+    pub(crate) fn for_shadow(
+        mut self,
+        camera: &Camera,
+        light: &Lighting,
+        cascade: usize,
+        map: ShadowView,
+    ) -> Self {
         // Include the normal offset, diagonal PCF taps and bilinear footprint.
-        let texel = map.texel_size();
-        let padding = map.normal_offset
-            + std::f32::consts::SQRT_2 * texel * (2. * light.shadow_softness.abs() + 1.);
+        let reach = Filter::new(light.shadow_softness, map.texel).reach();
+        let padding = map.texel * (0.3 + reach * (1.0 + std::f32::consts::SQRT_2));
         self.receivers = Some(Receivers {
             eye: camera.position,
             sun: light.sun_direction.normalize_or(Vec3::Y),
-            radius: SHADOW_DISTANCE + padding,
+            radius: cascades::far(cascade) + padding,
         });
         self
     }

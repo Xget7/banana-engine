@@ -8,8 +8,7 @@
 //! volume's middle and it follows, only what it came onto and what that
 //! reaches: they are kept anchored to the world, wrapping around as
 //! Studio's light map does. Parts marked into them (`blockers.rs`) carry the
-//! sky's light down, shadow lights and, without
-//! `PrioritizeLightingQuality`, shadow the sun through cones that soften
+//! sky's light down, shadow lights and shadow the sun through cones that soften
 //! with distance (`cover.rs`); terrain marked into them (`terrain.rs`) dims
 //! the sky's light and the sun. What Studio does is in
 //! `docs/behavior/lighting/local-lights.md` and `docs/behavior/lighting/sun.md`.

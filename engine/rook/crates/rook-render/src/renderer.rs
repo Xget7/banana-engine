@@ -84,6 +84,8 @@ pub struct Renderer {
     /// pass through `main_bind_group`, with the surface patterns, water's
     /// normal frames, the sky's reflection cube and the BRDF table.
     shadow_view: wgpu::TextureView,
+    shadow_layers: [wgpu::TextureView; CASCADES],
+    shadow_globals: [(wgpu::Buffer, wgpu::BindGroup); CASCADES],
     #[cfg(feature = "shadow-cache-lab")]
     shadow_cache: crate::lighting::shadow::ShadowCache,
     surfaces_view: wgpu::TextureView,
@@ -221,6 +223,27 @@ pub struct PassCounts {
     /// Slots using lower-cost materials, independent of the mesh LOD.
     #[cfg(feature = "web-detail")]
     pub distant_instances: u32,
+}
+
+impl std::ops::Add for PassCounts {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self {
+            calls: self.calls + other.calls,
+            draws: self.draws + other.draws,
+            mapless_draws: self.mapless_draws + other.mapless_draws,
+            triangles: self.triangles + other.triangles,
+            reduced_instances: self.reduced_instances + other.reduced_instances,
+            triangles_saved: self.triangles_saved + other.triangles_saved,
+            hlod_groups: self.hlod_groups + other.hlod_groups,
+            occluded_instances: self.occluded_instances + other.occluded_instances,
+            #[cfg(feature = "distance-proxy-lab")]
+            proxy_instances: self.proxy_instances + other.proxy_instances,
+            #[cfg(feature = "web-detail")]
+            distant_instances: self.distant_instances + other.distant_instances,
+        }
+    }
 }
 
 impl Renderer {}

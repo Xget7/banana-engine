@@ -3,11 +3,11 @@
 //! are drained. Compare the actual draw arguments, including LOD and
 //! instance ranges, without a lossy digest or a GPU readback.
 
-use super::ShadowView;
+use super::cascades::{CASCADES, Cascades};
 
 #[derive(Debug, Default)]
 pub(crate) struct ShadowCache {
-    fitted: Option<([u32; 16], u32)>,
+    fitted: Option<([[u32; 16]; CASCADES], u32)>,
     draws: Vec<u8>,
     pub(crate) hits: u64,
     pub(crate) misses: u64,
@@ -18,25 +18,27 @@ impl ShadowCache {
         self.fitted = None;
     }
 
-    pub(crate) fn redraw(&mut self, view: Option<ShadowView>, margin: f32, draws: &[u8]) -> bool {
-        let Some(view) = view else {
+    pub(crate) fn redraw(&mut self, views: Option<Cascades>, margin: f32, draws: &[&[u8]]) -> bool {
+        let Some(views) = views else {
             self.invalidate();
             return false;
         };
         // The compute culler also uses the margin, even when the CPU
         // selected identical batches. Bias and filtering affect receivers.
         let key = (
-            view.view_proj.to_cols_array().map(f32::to_bits),
+            views.map(|view| view.view_proj.to_cols_array().map(f32::to_bits)),
             margin.to_bits(),
         );
-        if self.fitted == Some(key) && self.draws == draws {
+        let lengths = draws.iter().flat_map(|d| (d.len() as u64).to_le_bytes());
+        let bytes = lengths.chain(draws.iter().flat_map(|d| d.iter().copied()));
+        if self.fitted == Some(key) && self.draws.iter().copied().eq(bytes.clone()) {
             self.hits += 1;
             return false;
         }
         self.misses += 1;
         self.fitted = Some(key);
         self.draws.clear();
-        self.draws.extend_from_slice(draws);
+        self.draws.extend(bytes);
         true
     }
 }
@@ -44,6 +46,7 @@ impl ShadowCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lighting::shadow::cascades::{self, CASCADES};
     use crate::{Camera, DrawShape, Lighting, Mesh, PartInstance, Renderer, Scene};
     use glam::{Mat3, Vec3};
     use rook_content::decode::mesh::TerrainMapping;
@@ -51,21 +54,21 @@ mod tests {
     #[test]
     fn only_reuses_matching_light_space_culling_and_draws() {
         let camera = Camera::look_at(Vec3::ZERO, Vec3::NEG_Z);
-        let mut sun = ShadowView::fit(&camera, 1., Vec3::Y);
+        let mut sun = cascades::fit(&camera, 1., Vec3::Y);
         let mut cache = ShadowCache::default();
-        let draw = [4, 3, 2, 1];
-        assert!(cache.redraw(Some(sun), 4., &draw));
-        assert!(!cache.redraw(Some(sun), 4., &draw));
-        sun.view_proj.w_axis.x += 0.001;
-        assert!(cache.redraw(Some(sun), 4., &draw));
-        assert!(cache.redraw(Some(sun), 5., &draw));
-        assert!(cache.redraw(Some(sun), 5., &[4, 2, 3, 1]));
-        assert!(cache.redraw(Some(sun), 5., &[]));
-        assert!(!cache.redraw(Some(sun), 5., &[]));
+        let draw: &[&[u8]] = &[&[4, 3], &[2, 1], &[]];
+        assert!(cache.redraw(Some(sun), 4., draw));
+        assert!(!cache.redraw(Some(sun), 4., draw));
+        sun[2].view_proj.w_axis.x += 0.001;
+        assert!(cache.redraw(Some(sun), 4., draw));
+        assert!(cache.redraw(Some(sun), 5., draw));
+        assert!(cache.redraw(Some(sun), 5., &[&[4], &[3, 2, 1], &[]]));
+        assert!(cache.redraw(Some(sun), 5., &[&[], &[], &[]]));
+        assert!(!cache.redraw(Some(sun), 5., &[&[], &[], &[]]));
         cache.invalidate();
-        assert!(cache.redraw(Some(sun), 5., &[]));
-        assert!(!cache.redraw(None, 5., &[]));
-        assert!(cache.redraw(Some(sun), 5., &[]));
+        assert!(cache.redraw(Some(sun), 5., &[&[], &[], &[]]));
+        assert!(!cache.redraw(None, 5., &[&[], &[], &[]]));
+        assert!(cache.redraw(Some(sun), 5., &[&[], &[], &[]]));
         assert_eq!((cache.hits, cache.misses), (2, 7));
     }
 
@@ -101,7 +104,7 @@ mod tests {
         let camera = Camera::look_at(Vec3::new(0., 6., 12.), Vec3::ZERO);
         let frame = |r: &mut Renderer| r.render_to_image(64, 64, &camera).unwrap();
         let first = frame(&mut renderer);
-        assert_eq!(renderer.draw_counts().shadow.triangles, 1);
+        assert_eq!(renderer.draw_counts().shadow.triangles, CASCADES as u64);
         assert!(first == frame(&mut renderer));
         assert_eq!(renderer.draw_counts().shadow.triangles, 0);
         assert_eq!(renderer.shadow_cache_counts(), (1, 1));
@@ -127,7 +130,7 @@ mod tests {
             frame(&mut renderer);
             renderer.set_time(1.);
             frame(&mut renderer);
-            assert_eq!(renderer.draw_counts().shadow.triangles, 1);
+            assert_eq!(renderer.draw_counts().shadow.triangles, CASCADES as u64);
         }
         assert_eq!(renderer.shadow_cache_counts(), (2, 7));
     }

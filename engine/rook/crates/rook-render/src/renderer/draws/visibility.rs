@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::batch::occlusion::Coverage;
+use crate::lighting::shadow::ShadowView;
 use wesl_core::include_wesl;
 
 const GROUP: u32 = 64;

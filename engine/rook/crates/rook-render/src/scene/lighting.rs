@@ -46,9 +46,6 @@ pub struct Lighting {
     pub skybox: Option<[ImageHash; 6]>,
     /// `Lighting.GlobalShadows`: false draws no shadows at all.
     pub global_shadows: bool,
-    /// `Lighting.PrioritizeLightingQuality`: on, the sun casts sharp
-    /// shadows through the shadow map; off, soft ones through the light
-    /// voxels, and only within their reach (docs/behavior/lighting/sun.md).
     pub sun_shadow_maps: bool,
     /// `Lighting.EnvironmentSpecularScale`, 0 to 1: how much parts reflect
     /// the sky, and how far metals trade their diffuse light for it.

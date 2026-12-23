@@ -26,7 +26,7 @@ type Bundles = FxHashMap<Vec<DrawArgs>, (Block, wgpu::RenderBundle)>;
 
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
-    shadow: Bundles,
+    shadow: [Bundles; CASCADES],
     main: Bundles,
     pub(super) counts: (usize, usize),
 }
@@ -123,7 +123,7 @@ impl Renderer {
             return 0;
         };
         let previous = if shadow {
-            &mut cache.shadow
+            &mut cache.shadow[runs.cascade]
         } else {
             &mut cache.main
         };
@@ -136,7 +136,11 @@ impl Renderer {
         while start < total {
             let end = start + block_len(&runs.args[start..total]);
             let mut block = Block {
-                globals: self.bind_group.clone(),
+                globals: if shadow {
+                    self.shadow_globals[runs.cascade].1.clone()
+                } else {
+                    self.bind_group.clone()
+                },
                 main: (!shadow)
                     .then(|| [self.main_bind_group.clone(), self.lights.bind_group.clone()]),
                 bindings: vec![],

@@ -40,7 +40,8 @@ use wgpu::util::DeviceExt;
 
 use batch::cull::{Aabb, Frustum, MOTION_STUDS};
 use gpu::cache::{GpuCache, Upload, UploadBudget, UploadContext};
-use lighting::shadow::{SHADOW_DISTANCE, SHADOW_SIZE, ShadowView};
+use lighting::shadow::SHADOW_SIZE;
+use lighting::shadow::cascades::{self, CASCADES, Cascades, Filter};
 
 use batch::*;
 use gpu::pool::{GpuMesh, MeshPool};

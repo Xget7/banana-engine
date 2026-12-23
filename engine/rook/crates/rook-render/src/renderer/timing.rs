@@ -45,8 +45,18 @@ impl GpuTimer {
         }
     }
 
-    /// A pass's timestamp writes: pass 0 is the main pass, 1 the shadow
-    /// pass.
+    pub(crate) fn shadow_writes(
+        &self,
+        first: bool,
+        last: bool,
+    ) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        (first || last).then(|| wgpu::RenderPassTimestampWrites {
+            query_set: &self.queries,
+            beginning_of_pass_write_index: first.then_some(2),
+            end_of_pass_write_index: last.then_some(3),
+        })
+    }
+
     pub(crate) fn writes(&self, pass: u32) -> wgpu::RenderPassTimestampWrites<'_> {
         wgpu::RenderPassTimestampWrites {
             query_set: &self.queries,

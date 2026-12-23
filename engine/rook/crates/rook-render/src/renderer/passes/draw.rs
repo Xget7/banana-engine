@@ -160,11 +160,11 @@ impl Renderer {
         self.gui
             .set_density(&self.device, height.max(1) as f32 / gui_size.1 as f32);
         let sun = l.sun_direction.normalize_or(Vec3::Y);
-        // No shadow pass at all with GlobalShadows off, or with the sun
-        // below the horizon, where it lights nothing from above; without
-        // PrioritizeLightingQuality the voxels shadow the sun instead.
         let shadow = (l.global_shadows && l.sun_shadow_maps && sun.y > 0.0)
-            .then(|| ShadowView::fit(camera, aspect, sun));
+            .then(|| cascades::fit(camera, aspect, sun));
+        if shadow.is_some() {
+            self.allocate_shadow_map();
+        }
         let voxel_sun = (l.sun_in_voxels() && sun.y > 0.0).then_some(sun);
         // What each pass can see; batches wholly outside draw nothing.
         let view_proj = camera.view_projection(aspect);
@@ -219,7 +219,7 @@ impl Renderer {
 
         let (highlight_runs, looks) = self.highlights.upload(&self.device, &self.queue);
         // Each pass's draws, joined into runs that share what's bound.
-        let ([mut shadow_runs, mut main_runs, mut mask_runs], starts, draw_shadow) = self
+        let (mut shadow_runs, [mut main_runs, mut mask_runs], starts, draw_shadow) = self
             .build_draws(
                 (shadow, camera),
                 &view,
@@ -230,7 +230,17 @@ impl Renderer {
             );
 
         #[cfg(feature = "gpu-driven-lab")]
-        self.filter_draws(&mut encoder, &main_runs, starts[1], &view, shadow, margin);
+        {
+            let whole = shadow.map(|_| cascades::whole(camera, aspect, sun));
+            self.filter_draws(
+                &mut encoder,
+                &main_runs,
+                starts[CASCADES],
+                &view,
+                whole,
+                margin,
+            );
+        }
         stage(&mut times.draws);
         let scene_size = self.scene_size_for(width, height);
         let (depth, depth_read) = self.depth_view(scene_size.0, scene_size.1);
@@ -251,10 +261,10 @@ impl Renderer {
         stage(&mut times.lights);
         self.update_sky_cube(&mut encoder);
         // A ViewportFrame can sit in a CanvasGroup: its picture first.
-        self.record_viewports(&mut encoder, &mut viewport_runs, &starts[3..]);
+        self.record_viewports(&mut encoder, &mut viewport_runs, &starts[CASCADES + 2..]);
         self.gui.record_groups(&self.queue, &mut encoder);
         if draw_shadow {
-            self.shadow_pass(&mut encoder, &mut shadow_runs, starts[0]);
+            self.shadow_passes(&mut encoder, &mut shadow_runs, &starts[..CASCADES]);
         }
         self.blueprints
             .record_depth(&self.device, &mut encoder, &self.bind_group, scene_size);
@@ -262,7 +272,7 @@ impl Renderer {
             &mut encoder,
             (&views, &depth, keep_depth),
             &mut main_runs,
-            starts[1],
+            starts[CASCADES],
             (&ribbon_runs, &particle_runs, &world_gui_runs),
         );
         if highlighted {
@@ -270,7 +280,7 @@ impl Renderer {
                 &mut encoder,
                 [&views.mask, &depth],
                 &mut mask_runs,
-                starts[2],
+                starts[CASCADES + 1],
             );
         }
         let looks = highlighted.then_some(&looks);
@@ -300,13 +310,19 @@ impl Renderer {
         if let Some(timer) = &mut self.timer {
             timer.shadowed = draw_shadow;
         }
-        rook_types::count!(ShadowDraws, shadow_runs.counts.draws);
-        rook_types::count!(ShadowRuns, shadow_runs.runs.len());
+        let shadow_counts = shadow_runs
+            .iter()
+            .fold(PassCounts::default(), |sum, runs| sum + runs.counts);
+        rook_types::count!(ShadowDraws, shadow_counts.draws);
+        rook_types::count!(
+            ShadowRuns,
+            shadow_runs.iter().map(|r| r.runs.len()).sum::<usize>()
+        );
         rook_types::count!(MainDraws, main_runs.counts.draws);
         rook_types::count!(MainRuns, main_runs.runs.len());
         rook_types::count!(MainCuts, main_runs.cuts.len());
         self.draw_counts = DrawCounts {
-            shadow: shadow_runs.counts,
+            shadow: shadow_counts,
             main: main_runs.counts,
         };
         let commands = {
@@ -339,7 +355,7 @@ impl Renderer {
         camera: &Camera,
         (aspect, height): (f32, u32),
         sun: Vec3,
-        shadow: Option<ShadowView>,
+        shadow: Option<Cascades>,
     ) {
         let l = self.lighting;
         for hash in l.skybox.into_iter().flatten() {
@@ -365,20 +381,13 @@ impl Renderer {
                 l.exposure,
                 crate::renderer::passes::viewports::pixel_studs(camera, height),
             ],
-            shadow_view_proj: shadow
-                .map_or(glam::Mat4::IDENTITY, |s| s.view_proj)
-                .to_cols_array_2d(),
-            shadow: match shadow {
-                Some(s) => [
-                    // Approximation: at 0.5 keep the original one-texel
-                    // filter spacing. Zero needs just one comparison.
-                    2.0 * l.shadow_softness / SHADOW_SIZE as f32,
-                    s.normal_offset,
-                    s.depth_bias,
-                    SHADOW_DISTANCE,
-                ],
-                None => [0.0; 4],
-            },
+            shadow: shadow.map_or([0.0; 4], |_| cascades::split_uniform()),
+            cascade_view_proj: shadow.map_or([[[0.0; 4]; 4]; CASCADES], |views| {
+                views.map(|view| view.view_proj.to_cols_array_2d())
+            }),
+            cascade: shadow.map_or([[0.0; 4]; CASCADES], |views| {
+                views.map(|view| Filter::uniform(l.shadow_softness, view))
+            }),
             sky_top: rgb(l.sky_top, l.environment_diffuse),
             sky_horizon: rgb(l.sky_horizon, l.environment_specular),
             sky_bottom: rgb(l.sky_bottom, 0.0),
@@ -388,6 +397,14 @@ impl Renderer {
         };
         self.queue
             .write_buffer(&self.globals, 0, bytemuck::bytes_of(&globals));
+        for (view, (buffer, _)) in shadow.iter().flatten().zip(&self.shadow_globals) {
+            let globals = Globals {
+                shadow_view_proj: view.view_proj.to_cols_array_2d(),
+                ..globals
+            };
+            self.queue
+                .write_buffer(buffer, 0, bytemuck::bytes_of(&globals));
+        }
     }
 
     /// What every world's globals share: `camera`'s view, the faces' image
@@ -426,25 +443,35 @@ impl Renderer {
     }
 
     /// Depth from the sun into the shadow map.
-    fn shadow_pass(&self, encoder: &mut wgpu::CommandEncoder, runs: &mut Runs, start: usize) {
-        profiling::scope!("shadow pass");
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("rook shadow map"),
-            color_attachments: &[],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &self.shadow_view,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
+    fn shadow_passes(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        runs: &mut [Runs; CASCADES],
+        starts: &[usize],
+    ) {
+        profiling::scope!("shadow passes");
+        for (i, (runs, &start)) in runs.iter_mut().zip(starts).enumerate() {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("rook shadow map"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.shadow_layers[i],
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
                 }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: self.timer.as_ref().map(|t| t.writes(1)),
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_bind_group(0, &self.bind_group, &[]);
-        self.record(&self.world, &mut pass, runs, start, |_, _| {});
+                timestamp_writes: self
+                    .timer
+                    .as_ref()
+                    .and_then(|t| t.shadow_writes(i == 0, i == CASCADES - 1)),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_bind_group(0, &self.shadow_globals[i].1, &[]);
+            self.record(&self.world, &mut pass, runs, start, |_, _| {});
+        }
     }
 
     /// The sky, the parts, the effects and the world GUI into the frame
@@ -522,16 +549,20 @@ impl Renderer {
     /// transparent draws where they sort among them.
     fn build_draws(
         &mut self,
-        (shadow, camera): (Option<ShadowView>, &Camera),
+        (shadow, camera): (Option<Cascades>, &Camera),
         view: &Frustum,
         (margin, view_proj, _height): (f32, glam::Mat4, u32),
         (transparent_runs, world_gui): (Vec<TransparentRun>, &WorldRuns),
         highlight_runs: Vec<HighlightRun>,
         viewports: &[(u64, Runs)],
-    ) -> ([Runs; 3], Vec<usize>, bool) {
+    ) -> ([Runs; CASCADES], [Runs; 2], Vec<usize>, bool) {
         profiling::scope!("build draws");
         let detail = DetailView::of(camera);
-        let mut shadow_runs = Runs::seen_from(detail);
+        let mut shadow_runs: [Runs; CASCADES] = std::array::from_fn(|i| {
+            let mut runs = Runs::seen_from(detail);
+            runs.cascade = i;
+            runs
+        });
         let mut main_runs = Runs::seen_from(detail);
         #[cfg(feature = "projected-size-lab")]
         if self.distance_detail() {
@@ -544,30 +575,40 @@ impl Renderer {
         let world = &self.world;
         // The sun's whole view, not just the camera's: a part off screen
         // still shadows what's on it.
-        let sun_view = shadow.map(|s| Frustum::of(s.view_proj));
-        // The three cullings at once.
+        let sun_views = shadow.map(|views| views.map(|s| Frustum::of(s.view_proj)));
         let workers = &rook_platform::get().workers;
+        let cascade_seen = |i: usize| {
+            sun_views
+                .as_ref()
+                .map(|suns| world.opaque.seen(&suns[i], margin))
+        };
         let ((seen, shadowed), layers_seen) = workers.join(
             || {
                 workers.join(
                     || world.opaque.seen(view, margin),
                     || {
-                        sun_view
-                            .as_ref()
-                            .map(|sun| (sun, world.opaque.seen(sun, margin)))
+                        let (near, (middle, far)) = workers.join(
+                            || cascade_seen(0),
+                            || workers.join(|| cascade_seen(1), || cascade_seen(2)),
+                        );
+                        [near, middle, far]
                     },
                 )
             },
             || world.layers.seen(view, margin),
         );
-        if let Some((sun, shadowed)) = &shadowed {
+        for (i, shadowed) in shadowed.iter().enumerate() {
+            let (Some(suns), Some(shadowed)) = (&sun_views, shadowed) else {
+                continue;
+            };
+            let sun = &suns[i];
             let visible = world.opaque.opaque_view(sun, margin);
             #[cfg(feature = "prepared-visibility-lab")]
-            let visible = visible.for_shadow(camera, &self.lighting, shadow.unwrap());
+            let visible = visible.for_shadow(camera, &self.lighting, i, shadow.unwrap()[i]);
             for k in (0..shadowed.len()).filter(|&k| shadowed[k]) {
                 self.push_opaque(
                     world,
-                    &mut shadow_runs,
+                    &mut shadow_runs[i],
                     Pipe::Shadow,
                     (sun, margin, None),
                     &visible,
@@ -644,24 +685,27 @@ impl Renderer {
         }
         #[cfg(feature = "shadow-cache-lab")]
         let draw_shadow = {
-            if shadow_runs.animated_shadow {
+            if shadow_runs.iter().any(|runs| runs.animated_shadow) {
                 self.shadow_cache.invalidate();
             }
-            let redraw =
-                self.shadow_cache
-                    .redraw(shadow, margin, bytemuck::cast_slice(&shadow_runs.args));
+            let args: Vec<&[u8]> = shadow_runs
+                .iter()
+                .map(|runs| bytemuck::cast_slice(&runs.args))
+                .collect();
+            let redraw = self.shadow_cache.redraw(shadow, margin, &args);
             if !redraw {
                 // Omit cached draws from argument upload, GPU culling and statistics.
-                shadow_runs = Runs::seen_from(detail);
+                shadow_runs = std::array::from_fn(|_| Runs::seen_from(detail));
             }
             redraw
         };
         #[cfg(not(feature = "shadow-cache-lab"))]
         let draw_shadow = shadow.is_some();
-        let mut passes = vec![&shadow_runs, &main_runs, &mask_runs];
+        let mut passes: Vec<&Runs> = shadow_runs.iter().collect();
+        passes.extend([&main_runs, &mask_runs]);
         passes.extend(viewports.iter().map(|(_, runs)| runs));
         let starts = self.upload_args(&passes);
-        ([shadow_runs, main_runs, mask_runs], starts, draw_shadow)
+        (shadow_runs, [main_runs, mask_runs], starts, draw_shadow)
     }
 
     /// Add `world`'s draws seen by `view` to `runs`: its opaque batches

@@ -99,7 +99,8 @@ fn parts_out_of_view_still_cast_shadows() {
     r.set_scene(&scene);
     let shadowed = r.render_to_image(64, 64, &camera).unwrap();
     assert_eq!(r.draw_counts().main.draws, 1, "the tower is out of view");
-    assert_eq!(r.draw_counts().shadow.draws, 2);
+    let cascades = crate::lighting::shadow::cascades::CASCADES as u32;
+    assert_eq!(r.draw_counts().shadow.draws, 2 * cascades);
     assert_ne!(lit, shadowed);
     // Updating the receiver filter changes the shadow's appearance.
     // The cached depth is still valid and the main geometry stays put.
@@ -120,9 +121,6 @@ fn parts_out_of_view_still_cast_shadows() {
     }
 }
 
-/// Without PrioritizeLightingQuality the sun shadows through the light
-/// voxels, with no shadow pass: a slab over the ground darkens it, and the
-/// same slab above the voxels' reach casts nothing, as in Studio.
 #[test]
 fn without_quality_the_voxels_shadow_the_sun() {
     let Ok(mut r) = Renderer::headless() else {
@@ -608,4 +606,36 @@ fn a_near_shadow_edge_is_as_narrow_as_studios() {
     assert!(hard < 0.22, "{widths:?}");
     assert!((0.22..0.45).contains(&usual), "{widths:?}");
     assert!((0.45..0.85).contains(&soft), "{widths:?}");
+}
+
+#[test]
+fn a_long_shadow_has_no_gap_from_near_to_450_studs() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let mut scene = slab_shadow(0.0);
+    scene.parts[1].position = Vec3::new(-45.0, 30.0, -300.0);
+    scene.parts[1].size = Vec3::new(30.0, 0.5, 700.0);
+    let camera = Camera::look_at(Vec3::new(-15.0, 60.0, 0.0), Vec3::new(-15.0, 0.0, -150.0));
+    let size = 512;
+    r.set_scene(&scene);
+    let image = r.render_to_image(size, size, &camera).unwrap();
+    let ground = |x: f32, z: f32| {
+        let p = camera
+            .view_projection(1.0)
+            .project_point3(Vec3::new(x, 0.0, z));
+        let pixel = |v: f32| ((v * 0.5 + 0.5) * size as f32) as u32;
+        let at = (pixel(-p.y) * size + pixel(p.x)) * 4;
+        image[at as usize]
+    };
+    let distances = [
+        40.0, 100.0, 118.0, 124.0, 130.0, 200.0, 275.0, 295.0, 305.0, 380.0, 450.0,
+    ];
+    let shade = distances.map(|z: f32| (ground(-15.0, -z), ground(10.0, -z)));
+    assert!(
+        shade
+            .iter()
+            .all(|&(dark, lit)| lit > dark.saturating_add(30)),
+        "{shade:?}"
+    );
 }
