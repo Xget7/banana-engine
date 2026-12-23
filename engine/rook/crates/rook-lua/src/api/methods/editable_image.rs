@@ -340,6 +340,20 @@ fn dict_enum(lua: &Lua, t: &Table, dictionary: &str, key: &str, enum_name: &str)
         .map_err(|message| ScriptError(format!("{dictionary}.{key}: {message}")))
 }
 
+fn optional_dict_enum(
+    lua: &Lua,
+    t: &Table,
+    dictionary: &str,
+    key: &str,
+    enum_name: &str,
+    default_item: &str,
+) -> ApiResult<u32> {
+    if raw_key(t, key)?.is_nil() {
+        return default_enum(enum_name, default_item);
+    }
+    dict_enum(lua, t, dictionary, key, enum_name)
+}
+
 fn dict_image(lua: &Lua, t: &Table, dictionary: &str, key: &str) -> ApiResult<InstanceId> {
     let id = match raw_key(t, key)? {
         LuaValue::UserData(ud) => instance_id(&ud),
@@ -356,6 +370,11 @@ fn dict_image(lua: &Lua, t: &Table, dictionary: &str, key: &str) -> ApiResult<In
 
 fn projection_arg(a: &Args, index: usize) -> ApiResult<Projector> {
     let table = dict_arg(a, index)?;
+    require_fields(
+        &table,
+        "ProjectionParams",
+        &["Position", "Direction", "Size", "Up"],
+    )?;
     let position = dict_vec3(&table, "Projection", "Position")?;
     let direction = dict_vec3(&table, "Projection", "Direction")?;
     let size = dict_vec3(&table, "Projection", "Size")?;
@@ -420,28 +439,24 @@ fn draw_image_projected(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
     require_fields(
         &brush,
         "BrushConfig",
-        &[
-            "Decal",
-            "FadeAngle",
-            "AlphaBlendType",
-            "ColorBlendType",
-            "BlendIntensity",
-        ],
+        &["Decal", "FadeAngle", "BlendIntensity"],
     )?;
     let decal_id = dict_image(lua, &brush, "BrushConfig", "Decal")?;
-    let color_combine = dict_enum(
+    let color_combine = optional_dict_enum(
         lua,
         &brush,
         "BrushConfig",
         "ColorBlendType",
         "ImageCombineType",
+        "BlendSourceOver",
     )?;
-    let alpha_mode = dict_enum(
+    let alpha_mode = optional_dict_enum(
         lua,
         &brush,
         "BrushConfig",
         "AlphaBlendType",
         "ImageAlphaType",
+        "Default",
     )?;
     let fade_angle_degrees = dict_number(&brush, "BrushConfig", "FadeAngle")?;
     let blend_intensity = dict_number(&brush, "BrushConfig", "BlendIntensity")?;

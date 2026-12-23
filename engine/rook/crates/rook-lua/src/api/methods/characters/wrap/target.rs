@@ -197,8 +197,14 @@ fn create_texture_in_cage_space(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
     let texture_id = image_arg(lua, a, 0)?;
     let options = optional_dict(a, 1)?;
     let parent = mesh_part_parent(lua, this, "WrapTarget")?;
-    let mesh = stored_mesh(lua, parent, "MeshContent", "MeshPart")?;
-    let cage = stored_mesh(lua, this, "CageMeshContent", "WrapTarget")?;
+    let missing = |_| {
+        ScriptError(
+            "CreateTextureInCageSpaceAsync: Failed to get mesh data for reference mesh part or cage."
+                .into(),
+        )
+    };
+    let mesh = stored_mesh(lua, parent, "MeshContent", "MeshPart").map_err(missing)?;
+    let cage = stored_mesh(lua, this, "CageMeshContent", "WrapTarget").map_err(missing)?;
     let origin = with_world(lua, |w| cage_origin(&w.dom, this));
     let mesh_surface = surface(&mesh, CFrame::IDENTITY);
     if mesh_surface.is_empty() {

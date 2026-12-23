@@ -130,8 +130,9 @@ triangle's geometric normal.
   depth, checks the projection box, rejects points occluded by a closer
   front-facing triangle along the projector ray, samples `BrushConfig.Decal`
   bilinearly and composites it.
-  `BrushConfig` requires `Decal` as a live `EditableImage`, `FadeAngle`,
-  `AlphaBlendType`, `ColorBlendType` and `BlendIntensity`.
+  `BrushConfig` requires `Decal` as a live `EditableImage`, `FadeAngle` and `BlendIntensity`.
+  `AlphaBlendType` and `ColorBlendType` may be left out (measured, `world-batches/uncaptured-meshes-collections-fluid`, `image_projection_fields`; Inference for the defaults, `Default` and `BlendSourceOver`).
+  A projection config missing a key raises `EditableImage::DrawImageProjected Param ProjectionParams, is missing <field>` for both methods (measured, same probe; which key is named when several are missing is inferred).
   `BlendIntensity` must be finite in `0..=1` and scales the source alpha;
   `0` leaves the image unchanged.
   Each destination texel is composited at most once per call so a quad's

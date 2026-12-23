@@ -224,10 +224,10 @@ The finger defaults and the `SetJoint` denial were compared with Studio 0.751.0.
   The docs name `LeftLowerLeg` as a body part example; the full body-part mapping (LowerTorso to Root, UpperTorso to Waist, Head to Neck, each limb part to the joint that moves it) is Inference.
 - `DigitsRigDescription:GetFingerControl(fingerIndex)` returns the stored control vector for finger 1 to 5 (Thumb, Index, Middle, Ring, Pinky): X extension in `[0, 1]`, Y lateral in `[-1, 1]`, Z axial in `[-1, 1]`.
   A new description starts every finger at `(0, 0, 0)` (measured); controls are runtime state on the instance and are not serialized or replicated.
-- `SetFingerControl(fingerIndex, control)` clamps each component to its documented range, stores it and drives the finger's mapped `Motor6D`, `AnimationConstraint` or `Bone` joints through their `Transform`: extension curls each of the three phalanges by `90 * (1 - X)` degrees around X, and lateral/axial rotate the proximal joint by up to 50 degrees each.
-  The docs describe joint angles via Ptolemy's theorem on chain lengths; Rook's equal curl distribution is an Approximation, not a measured match.
-- `GetFingerTip(fingerIndex)` returns `Vector3.zero` for a valid finger as documented. `SetFingerTip(fingerIndex, point)` computes a control from the vector between the parent part's position and the target and a chain length of three times the finger's `Size` (default 1 when unset or non-positive), then stores and applies it like `SetFingerControl`; it is an Approximation of the documented inverse kinematics and does not reproduce Roblox's Ptolemy solver.
-- A finger index that is missing or not a number gives the standard number argument error; a non-integer or one outside 1 to 5 errors with `fingerIndex must be an integer from 1 to 5` (Inference).
+- `SetFingerControl(fingerIndex, control)` clamps each component to its documented range and stores it; it leaves the mapped joints' `Transform` alone (measured, `studio-queue/rigs-meshes`, `finger_joints`, with `Motor6D`, `Bone` and `AnimationConstraint` joints on an anchored part; what makes a finger move is not measured).
+- `GetFingerTip(fingerIndex)` returns `Vector3.zero`, and `SetFingerTip(fingerIndex, point)` leaves the stored control and the joints alone (measured, same probe).
+- A finger index is rounded to a whole number, and one outside 1 to 5 is ignored and reads zero (measured, same probe; Inference for the rounding direction).
+  A missing index or one that is not a number gives the standard number argument error (Inference).
   A missing or non-Vector3 control or point gives the standard argument error.
 
 ### Joint mapping and access

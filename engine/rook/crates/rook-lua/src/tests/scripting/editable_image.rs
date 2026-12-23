@@ -243,7 +243,7 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
         end)
         print("unchanged", unchanged_ok, before, get(guard, 1, 1))
 
-        for _, field in {"Decal", "FadeAngle", "AlphaBlendType", "ColorBlendType", "BlendIntensity"} do
+        for _, field in {"Decal", "FadeAngle", "BlendIntensity"} do
             local config = brush(decal)
             config[field] = nil
             print("draw", pcall(function() return guard:DrawImageProjected(mesh, projection, config) end))
@@ -256,6 +256,17 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
         print("decal only", pcall(function() return guard:DrawImageProjected(mesh, projection, {Decal = decal}) end))
         print("empty sample", pcall(function() return guard:SampleImageProjected(mesh, source, projection, {}) end))
         print("nothing drawn", before == get(guard, 1, 1))
+        for _, field in {"AlphaBlendType", "ColorBlendType"} do
+            local config = brush(decal)
+            config[field] = nil
+            print("optional", pcall(function() return target:DrawImageProjected(mesh, projection, config) end))
+        end
+        for _, field in {"Position", "Direction", "Size", "Up"} do
+            local config = table.clone(projection)
+            config[field] = nil
+            print("drawing", pcall(function() return target:DrawImageProjected(mesh, config, brush(decal)) end))
+            print("sampling", pcall(function() return target:SampleImageProjected(mesh, source, config, sampling()) end))
+        end
 
         print("projection errors",
             (pcall(function() return target:DrawImageProjected(Instance.new("Part"), projection, brush(decal)) end)),
@@ -293,8 +304,6 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
             "unchanged false 1,2,3,255 1,2,3,255",
             "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing Decal",
             "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing FadeAngle",
-            "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing AlphaBlendType",
-            "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing ColorBlendType",
             "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing BlendIntensity",
             "sample false EditableImage::DrawImageProjected Param SampleImageProjectedBrushConfig, is missing AlphaBlendType",
             "sample false EditableImage::DrawImageProjected Param SampleImageProjectedBrushConfig, is missing ColorBlendType",
@@ -302,6 +311,16 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
             "decal only false EditableImage::DrawImageProjected Param BrushConfig, is missing FadeAngle",
             "empty sample false EditableImage::DrawImageProjected Param SampleImageProjectedBrushConfig, is missing AlphaBlendType",
             "nothing drawn true",
+            "optional true",
+            "optional true",
+            "drawing false EditableImage::DrawImageProjected Param ProjectionParams, is missing Position",
+            "sampling false EditableImage::DrawImageProjected Param ProjectionParams, is missing Position",
+            "drawing false EditableImage::DrawImageProjected Param ProjectionParams, is missing Direction",
+            "sampling false EditableImage::DrawImageProjected Param ProjectionParams, is missing Direction",
+            "drawing false EditableImage::DrawImageProjected Param ProjectionParams, is missing Size",
+            "sampling false EditableImage::DrawImageProjected Param ProjectionParams, is missing Size",
+            "drawing false EditableImage::DrawImageProjected Param ProjectionParams, is missing Up",
+            "sampling false EditableImage::DrawImageProjected Param ProjectionParams, is missing Up",
             "projection errors false false false false false false false false false false false",
             "destroyed projection false false",
             "mesh destroyed false",

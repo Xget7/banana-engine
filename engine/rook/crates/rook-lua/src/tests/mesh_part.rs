@@ -1,7 +1,7 @@
 //! MeshPart:ApplyMesh (BE-115): copies mesh content, texture content,
 //! fidelities, MeshSize and saved collision geometry.
 
-use crate::runtime::scheduler::Clock;
+use crate::runtime::scheduler::{Clock, Queue};
 use crate::tests::*;
 use glam::Vec3;
 use rook_content::decode::mesh::union::physics;
@@ -662,4 +662,38 @@ fn apply_mesh_argument_errors() {
             "self true nil",
         ],
     );
+}
+
+#[test]
+fn apply_mesh_reports_the_legacy_ids_as_changed() {
+    let rt = apply_mesh_runtime();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local src = workspace:FindFirstChild("Source")
+        local dst = workspace:FindFirstChild("Target")
+        src.TextureID = "rbxassetid://456"
+        local seen = {}
+        dst.Changed:Connect(function(name)
+            if name == "MeshId" or name == "TextureID" then
+                table.insert(seen, name)
+            end
+        end)
+        dst:ApplyMesh(src)
+        task.wait()
+        table.sort(seen)
+        print(table.concat(seen, ","))
+        table.clear(seen)
+        dst:ApplyMesh(src)
+        task.wait()
+        print(#seen)
+        "#,
+        None,
+    )
+    .unwrap();
+    for _ in 0..3 {
+        rt.world_mut().scheduler.begin_frame();
+        rt.resume_due(Queue::Task);
+    }
+    assert_eq!(lines(&rt), ["MeshId,TextureID", "0"]);
 }

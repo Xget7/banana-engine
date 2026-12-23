@@ -4,8 +4,8 @@ use rook_types::Value;
 
 use super::field::{Field, deform_cframe, deform_mesh};
 use super::{
-    cage_origin, cframe_arg, content_arg, mesh_part_parent, optional_cframe_arg, stored_mesh,
-    validate_mesh_content, wrap_target,
+    cage_origin, cframe_arg, content_arg, mesh_part_parent, optional_cframe_arg, require_cage,
+    stored_mesh, validate_mesh_content, wrap_target,
 };
 use crate::api::methods::{RawMethod, mutate, ret_instance};
 use crate::runtime::ctx::args::Args;
@@ -49,6 +49,7 @@ fn deformed_mesh(lua: &Lua, this: InstanceId) -> ApiResult<EditableMesh> {
     let parent = mesh_part_parent(lua, this, "WrapDeformer")?;
     let source = stored_mesh(lua, parent, "MeshContent", "MeshPart")?;
     let target = wrap_target(lua, parent)?;
+    require_cage(lua, this, "CreateEditableMeshAsync")?;
     let target_cage = stored_mesh(lua, target, "CageMeshContent", "WrapTarget")?;
     let deformer_cage = stored_mesh(lua, this, "CageMeshContent", "WrapDeformer")?;
     let (target_origin, deformer_origin) = with_world(lua, |w| {
@@ -74,6 +75,7 @@ fn get_deformed_cframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
     let parent = mesh_part_parent(lua, this, "WrapDeformer")?;
     let source = stored_mesh(lua, parent, "MeshContent", "MeshPart")?;
     let target = wrap_target(lua, parent)?;
+    require_cage(lua, this, "GetDeformedCFrameAsync")?;
     let target_cage = stored_mesh(lua, target, "CageMeshContent", "WrapTarget")?;
     let deformer_cage = stored_mesh(lua, this, "CageMeshContent", "WrapDeformer")?;
     let (target_origin, deformer_origin) = with_world(lua, |w| {

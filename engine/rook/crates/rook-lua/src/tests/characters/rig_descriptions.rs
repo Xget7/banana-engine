@@ -223,66 +223,49 @@ fn digits_rig_description_set_joint_and_denials() {
 }
 
 #[test]
-fn digits_rig_description_controls_clamp_and_drive_finger_joints() {
+fn digits_rig_description_stores_finger_controls_and_leaves_the_joints() {
     expect(
         r#"
         local d = Instance.new("DigitsRigDescription")
         local function vec(v) return string.format("%.2f,%.2f,%.2f", v.X, v.Y, v.Z) end
-        print("default", vec(d:GetFingerControl(1)), vec(d:GetFingerControl(5)))
-        print("tip", vec(d:GetFingerTip(1)), vec(d:GetFingerTip(5)))
-        d:SetFingerControl(1, Vector3.new(0.5, 0, 0))
-        print("unmapped", vec(d:GetFingerControl(1)))
-
-        local j1 = Instance.new("Motor6D")
-        local j2 = Instance.new("AnimationConstraint")
-        local j3 = Instance.new("Bone")
-        d.Index1 = j1
-        d.Index2 = j2
-        d.Index3 = j3
-        d:SetFingerControl(2, Vector3.new(0, 0, 0))
-        print("curl", d.Index1.Transform == CFrame.identity, d.Index2.Transform == CFrame.identity, d.Index3.Transform == CFrame.identity)
-        d:SetFingerControl(2, Vector3.new(1, 0, 0))
-        print("straight", d.Index1.Transform == CFrame.identity, d.Index2.Transform == CFrame.identity, d.Index3.Transform == CFrame.identity)
-        d:SetFingerControl(2, Vector3.new(5, -3, 0.5))
-        print("clamped", vec(d:GetFingerControl(2)))
-        print("jointDone", d.Index1.Transform ~= CFrame.identity, d.Index2.Transform == CFrame.identity, d.Index3.Transform == CFrame.identity)
-
         local part = Instance.new("Part")
-        part.CFrame = CFrame.new(0, 0, 0)
         d.Parent = part
-        d.IndexSize = 1
-        d:SetFingerTip(2, Vector3.new(0, 0, 0))
-        print("tipZero", vec(d:GetFingerControl(2)))
+        d.IndexSize = 2
+        d.IndexRange = Vector3.new(0.5, 0.5, 0.5)
+        local joints = { Instance.new("Motor6D"), Instance.new("AnimationConstraint"), Instance.new("Bone") }
+        for i, joint in joints do
+            d["Index" .. i] = joint
+        end
+        local function still()
+            return joints[1].Transform == CFrame.identity and joints[2].Transform == CFrame.identity and joints[3].Transform == CFrame.identity
+        end
+        print("default", vec(d:GetFingerControl(1)), vec(d:GetFingerTip(5)))
+        d:SetFingerControl(2, Vector3.new(3, -4, 5))
+        print("clamped", vec(d:GetFingerControl(2)), still())
+        d:SetFingerControl(2, Vector3.new(1, 0, 0))
         d:SetFingerTip(2, Vector3.new(3, 3, 0))
-        print("tipClamped", vec(d:GetFingerControl(2)))
-
+        print("tip", vec(d:GetFingerControl(2)), vec(d:GetFingerTip(2)), still())
+        for _, index in { 0, 6, -1 } do
+            d:SetFingerControl(index, Vector3.new(0.5, 0, 0))
+            print("outside", vec(d:GetFingerControl(index)))
+        end
+        d:SetFingerControl(1.5, Vector3.new(0.5, 0, 0))
+        print("rounded", vec(d:GetFingerControl(2)), vec(d:GetFingerControl(1)))
         print("badControl", pcall(function() return d:GetFingerControl({}) end))
-        print("badTipIdx", pcall(function() return d:GetFingerTip(0) end))
-        print("badIdx", pcall(function() return d:SetFingerControl(6, Vector3.zero) end))
-        print("fraction", pcall(function() return d:SetFingerControl(2.5, Vector3.zero) end))
         print("badVec", pcall(function() d:SetFingerControl(2, "x") end))
-        print("missingVec", pcall(function() d:SetFingerControl(2) end))
-        print("badPoint", pcall(function() d:SetFingerTip(2, "x") end))
         print("missingPoint", pcall(function() d:SetFingerTip(2) end))
         "#,
         0,
         &[
             "default 0.00,0.00,0.00 0.00,0.00,0.00",
-            "tip 0.00,0.00,0.00 0.00,0.00,0.00",
-            "unmapped 0.50,0.00,0.00",
-            "curl false false false",
-            "straight true true true",
-            "clamped 1.00,-1.00,0.50",
-            "jointDone true true true",
-            "tipZero 0.00,0.00,0.00",
-            "tipClamped 1.00,0.71,0.71",
+            "clamped 1.00,-1.00,1.00 true",
+            "tip 1.00,0.00,0.00 0.00,0.00,0.00 true",
+            "outside 0.00,0.00,0.00",
+            "outside 0.00,0.00,0.00",
+            "outside 0.00,0.00,0.00",
+            "rounded 0.50,0.00,0.00 0.00,0.00,0.00",
             "badControl false Unable to cast Array to int",
-            "badTipIdx false fingerIndex must be an integer from 1 to 5",
-            "badIdx false fingerIndex must be an integer from 1 to 5",
-            "fraction false fingerIndex must be an integer from 1 to 5",
             "badVec false Unable to cast string to Vector3",
-            "missingVec false Argument 2 missing or nil",
-            "badPoint false Unable to cast string to Vector3",
             "missingPoint false Argument 2 missing or nil",
         ],
     );

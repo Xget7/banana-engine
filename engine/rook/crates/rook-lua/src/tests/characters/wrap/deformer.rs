@@ -178,7 +178,7 @@ fn deformer_rejects_bad_inputs() {
             "emptyCageCf false WrapDeformer cage mesh has no faces",
             "mismatch false WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh",
             "mismatchCf false WrapDeformer cage mesh has no UVs matching the WrapTarget cage mesh",
-            "noCage false Mesh content must not be empty",
+            "noCage false WrapDeformer:CreateEditableMeshAsync(): WrapDeformer has no cage mesh set.",
             "uri false Wrap cannot load mesh content \"rbxassetid://1\" offline",
             "noTarget false MeshPart has no WrapTarget child",
             "moved false WrapDeformer must be parented to a MeshPart",
