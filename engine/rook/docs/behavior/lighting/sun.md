@@ -68,6 +68,23 @@ within 5 in their bright channels. Left: the dim channels of red read 5
 to 7 high (15 high in blue on the face square to the sun), and black
 faces away from the highlight 5 to 10 high, from the sky's reflection.
 
+## Faces turned away from the sun
+
+**Studio lights them with a second lamp through the light voxels.**
+Its surface shaders (`DefaultUnifiedPlasticFS` in `shaders_glsl3.pack`) add
+`Lamp1Color` times the sun's cosine negated, after the cosine is multiplied by
+the sun's shadow, on the albedo and with no highlight.
+The strength is a value the program passes in, so it was measured (Studio
+0.750, `LightingStyle` Soft, `ColorShift_Bottom` black, Inference): 0.36 of the
+sun's light, from a cube face at cosine -0.5 and `Brightness` 2 on the station,
+and checked against walls at cosine -0.89 and `Brightness` 3.
+With `LightingStyle` Realistic those walls drew as with ambient alone.
+
+**Rook** (`fill_light` in `shaders/lighting.wgsl`) adds it only where the sun
+shadows through the voxels, taking the strength from the sun's red channel, so
+it dims near the horizon with the sun (not measured there, nor at night or with
+`ColorShift_Bottom` set).
+
 ## Shadows
 
 Checked against Studio 0.744 on 2026-10-26, in the Baseplate (LightingStyle

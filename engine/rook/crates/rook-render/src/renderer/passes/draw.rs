@@ -16,6 +16,8 @@ use crate::renderer::passes::transparent::TransparentRun;
 /// of the target's width and height.
 pub(crate) const MIN_RENDER_SCALE: f32 = 0.25;
 
+const FILL_SHARE: f32 = 0.36;
+
 // Amortize the coverage grid and extra per-slot work on large worlds.
 const LARGE_WORLD_ENTRIES: usize = 10_000;
 
@@ -371,7 +373,14 @@ impl Renderer {
         let rgb = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
         let globals = Globals {
             sun_dir: rgb(sun.to_array(), 0.0),
-            sun_color: rgb(l.sun_color, 0.0),
+            sun_color: rgb(
+                l.sun_color,
+                if l.sun_shadow_maps {
+                    0.0
+                } else {
+                    FILL_SHARE * l.sun_color[0]
+                },
+            ),
             ambient: rgb(l.ambient, 0.0),
             outdoor_ambient: rgb(l.outdoor_ambient, 0.0),
             fog_color: rgb(l.fog_color, 0.0),

@@ -693,6 +693,33 @@ fn voxel_station() -> Scene {
 type Sun<'a> = (f32, f32, f32, &'a [(f32, f32, f32)]);
 
 #[test]
+fn voxel_lighting_fills_faces_turned_from_the_sun_as_studio_does() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    let mut cube = part(PartShape::Block, 0.0, [0.8; 3], 0.0);
+    cube.position = Vec3::new(0.0, 4.0, 0.0);
+    cube.size = Vec3::splat(8.0);
+    let mut scene = voxel_station();
+    scene.parts.truncate(1);
+    scene.parts.push(cube);
+    scene.lighting.sun_direction = Vec3::new(-0.5, 0.866_025_4, 0.0);
+    scene.lighting.sun_color = [1.0; 3];
+    let mut face = |scene: &Scene, out: Vec3| {
+        let at = Vec3::new(0.0, 4.0, 0.0) + out * 4.0;
+        let camera = Camera::look_at(at + out * 8.0 + Vec3::new(0.0, 1.0, 0.0), at);
+        f32::from(middle(&mut r, scene, &camera)[1])
+    };
+    let away = face(&scene, Vec3::X);
+    let edge_on = face(&scene, Vec3::NEG_Z);
+    assert!(away - edge_on > 15.0, "{away} {edge_on}");
+    scene.lighting.sun_shadow_maps = true;
+    let away = face(&scene, Vec3::X);
+    let edge_on = face(&scene, Vec3::NEG_Z);
+    assert!((away - edge_on).abs() < 4.0, "{away} {edge_on}");
+}
+
+#[test]
 fn voxel_sun_shadows_match_studios_on_the_ground() {
     let Ok(mut r) = Renderer::headless() else {
         return;

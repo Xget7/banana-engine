@@ -222,6 +222,14 @@ fn filtered_sun(world: vec3<f32>, n: vec3<f32>, distant: bool) -> f32 {
     return mix(lit, 1.0, smoothstep(reach * 0.8, reach, away));
 }
 
+fn fill_light(world: vec3<f32>, n: vec3<f32>, distant: bool) -> vec3<f32> {
+    let facing = -dot(n, g.sun_dir.xyz);
+    if g.sun_color.w <= 0.0 || facing <= 0.0 {
+        return vec3(0.0);
+    }
+    return vec3(g.sun_color.w * facing * filtered_sun(world, n, distant));
+}
+
 // The sun's light on a surface with normal `n` (shadowed), in light units:
 // `g.sun_color` (0.5 units per Brightness on a white face square to the
 // sun, measured) times the cosine of its angle, as Studio lights
@@ -291,7 +299,7 @@ fn diffuse_light(albedo: vec3<f32>, world: vec3<f32>, n: vec3<f32>, sun: vec3<f3
     let a = ambient_color();
     let covered = sky_covered();
     let sky = mix(covered, sky_light(n), sky_visibility(world, normalize(n)));
-    return albedo * (a * a + sky + local_light(world, n) + sun);
+    return albedo * (a * a + sky + local_light(world, n) + sun + fill_light(world, n, false));
 }
 
 // One trilinear volume read supplies local RGB and sky visibility at
@@ -313,7 +321,8 @@ fn distant_light(albedo: vec3<f32>, world: vec3<f32>, normal: vec3<f32>) -> vec3
     // material's metalness input is a multiplier, not a measured value.
     // Using it without the map would turn foliage into solid metal.
     let reflected = mix(sky_covered(), sky, voxel.a) * 0.04 * g.sky_horizon.w;
-    return fog_units(albedo * (a * a + sky + voxel.rgb + sun) + reflected, world);
+    let fill = fill_light(world, n, true);
+    return fog_units(albedo * (a * a + sky + voxel.rgb + sun + fill) + reflected, world);
 }
 
 // Sun, ambient and fog on an albedo, without highlights (decals), in
@@ -413,7 +422,8 @@ fn shade_pbr(
     let sky_diffuse = mix(covered, sky_light(n), open) * not_metal * (1.0 - sky_f * environment);
     let a = ambient_color();
     let surface = mix(albedo, sky, reflectance);
-    let diffuse = surface * (a * a + sky_diffuse + local_light(world, n) + sun * sun_kept);
+    let fill = fill_light(world, n, false);
+    let diffuse = surface * (a * a + sky_diffuse + local_light(world, n) + sun * sun_kept + fill);
     let reflected = mix(covered, sky, open) * sky_f * environment;
     return fog_units(diffuse + highlight + reflected, world);
 }
