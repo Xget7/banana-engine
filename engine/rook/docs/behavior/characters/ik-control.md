@@ -85,7 +85,7 @@ solver on a consistent rig and checks that a reachable target is reached,
 that an unreachable target stops at full reach, that disabled and zero
 weight keep the pose, that a joint frame with a NaN rotation counts as unturned, and that a zero-length bone writes nothing.
 `crates/rook-engine/src/tests/characters/ik_control.rs` plays a clip under a control and checks that `Weight` blends from the animated pose in every step, that a control with no weight leaves the control below it alone, that a chain runs from hand to arm, and that a rig with no track rests when the control has no weight.
-It also repeats the measured rows of `ik_solve` and `ik_smoothing`, `LookAt`'s hand excepted.
+It also repeats the measured rows of `ik_solve` and `ik_smoothing`.
 The
 unit tests in `api/methods/characters/ik.rs` check the two-bone math:
 lengths kept, reachable, unreachable and inner-circle targets, degenerate
@@ -97,7 +97,6 @@ old rotation to the new one.
 - `SmoothTime` smooths the query results, but the solver uses the raw final
   target.
   So a control at `Weight` 0 does not smooth the animated pose, as Creator Hub says it can.
-- The `LookAt` shares were measured on chains that bend in one plane; a rig's arm, with offset joints and turns about several axes, does not yet match (`studio-queue-5/avatar`, `ik_look_at`).
 - How Studio weighs a `Pole` at `Weight` 0 is not captured.
 - Without a pole, a straight chain has no preferred bend direction, so an
   arbitrary perpendicular is chosen.
