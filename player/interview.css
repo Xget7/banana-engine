@@ -1241,22 +1241,12 @@
   padding: 8px 10px 10px;
   border-radius: 12px;
 }
-#planner .robot-card header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
 #planner .robot-card b {
-  flex: 1;
-  min-width: 0;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--type-label);
-}
-#planner .robot-card button {
-  flex: none;
-  padding: 2px;
 }
 #planner .robot-card p {
   display: flex;
@@ -1414,7 +1404,7 @@
   transform-origin: bottom;
   animation: standing-open 0.16s ease-out;
 }
-#planner .standing[data-leaving="true"] .standing-card {
+#planner :is(.standing[data-leaving="true"] .standing-card, .robot-card[data-leaving="true"]) {
   outline: 2px solid white;
 }
 #planner .standing header {

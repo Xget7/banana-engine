@@ -123,9 +123,10 @@ The [task states](../../player/interview/runtime/crew.js) come from the coordina
 A robot with finished work stands at the nearer side of the work as the creator sees it, facing them.
 There it covers neither the blueprint nor the creator's avatar.
 It waits there under a small pill with its face and a tick.
-One working robot has a grey card with its task on one line, its step and a fold button, and is outlined.
-Its bar shows finished tasks out of all the tasks of the job, and only moves back and forth for a job with one task.
-Every other working robot has a grey pill with its face, its step and the same bar, and pressing it moves the card there.
+A working robot has a grey pill with its face, its step and a bar.
+The bar shows finished tasks out of all the tasks of the job, and only moves back and forth for a job with one task.
+Hovering the robot or its pill opens a card with its task, a field and **Kick**, and the robot stops, turns to the creator and is outlined.
+The card folds 600 ms after the pointer leaves, unless the creator is typing in it.
 Type in the card to ask that robot for a change, which restarts its task with the addition.
 **Kick** cancels the job of that robot, and asks first when other tasks of the job would be lost.
 A robot that asks says so in orange.

@@ -1607,15 +1607,12 @@ function useStanding({ work, crew: team }) {
   const hovered = useRef(false);
   const [open, setOpen] = useState(null);
   const [leaving, setLeaving] = useState(false);
-  const [lead, setLead] = useState(null);
-  const [fold, setFold] = useState(null);
   const held = Map.groupBy(work?.hud ? work.reviews : [], ({ job }) => holder(team, job));
   const found = [...held].map(([role, items]) => ({
     role,
     item: items.find(({ job }) => job === open) ?? items.at(-1),
     count: items.length,
   }));
-  cards.current = found;
   const signs = work?.hud
     ? team.filter(
         (robot) =>
@@ -1624,11 +1621,14 @@ function useStanding({ work, crew: team }) {
           !found.some(({ role }) => role === robot.role),
       )
     : [];
-  const visible = found.map(({ item }) => item.job);
   const busy = signs.filter(({ step }) => step === 'work');
-  const folded = open || (fold && busy.some(({ job }) => job === fold.job));
-  const shown = folded ? null : (busy.find(({ role }) => role === lead) ?? busy[0])?.role;
-  const lit = found.find(({ item }) => item.job === open)?.role ?? shown;
+  // A review opens by its job and a working robot by its role.
+  cards.current = [
+    ...found.map(({ role, item }) => ({ role, key: item.job })),
+    ...busy.map(({ role }) => ({ role, key: role })),
+  ];
+  const visible = cards.current.map(({ key }) => key);
+  const lit = cards.current.find(({ key }) => key === open)?.role;
 
   function put(role) {
     const node = nodes.current.get(role);
@@ -1646,10 +1646,10 @@ function useStanding({ work, crew: team }) {
     else nodes.current.delete(role);
     put(role);
   }
-  function show(job) {
+  function show(key) {
     hovered.current = false;
     setLeaving(false);
-    setOpen(job);
+    setOpen(key);
   }
 
   useEffect(() => {
@@ -1671,39 +1671,39 @@ function useStanding({ work, crew: team }) {
   }, []);
   useLayoutEffect(() => {
     for (const role of nodes.current.keys()) put(role);
-  }, [open, shown, busy.length]);
+  }, [open, busy.length]);
   useEffect(() => {
     document.dispatchEvent(new CustomEvent('banana-lit', { detail: lit }));
   }, [lit]);
   useEffect(() => {
-    setOpen((job) => (visible.includes(job) ? job : null));
+    setOpen((key) => (visible.includes(key) ? key : null));
   }, [visible.join()]);
   useEffect(() => {
     if (!visible.length) return;
     let timer;
     function under({ target, clientX, clientY }) {
-      const card = target.closest?.('.standing');
-      if (card) return card.dataset.job;
+      const card = target.closest?.('.standing, .robot-card, button.robot-sign');
+      if (card) return card.dataset.job ?? card.dataset.role;
       if (target.closest?.('#planner')) return;
       return cards.current.find(({ role }) => {
         const spot = spots.current.get(role);
         if (!spot) return false;
         const down = clientY - spot.y;
         return down >= 0 && down <= spot.height && Math.abs(clientX - spot.x) < spot.height * 0.35;
-      })?.item.job;
+      })?.key;
     }
     function hover(event) {
       const touch = event.type === 'pointerdown' && event.pointerType !== 'mouse';
       if (event.buttons && !touch) return;
-      const job = under(event);
-      if (job) {
+      const key = under(event);
+      if (key) {
         clearTimeout(timer);
         timer = undefined;
-        show(job);
+        show(key);
         hovered.current = !touch;
       } else if (touch) setOpen(null);
       else if (hovered.current && !timer) {
-        if (document.querySelector('.standing :focus-visible')) return;
+        if (document.querySelector(':is(.standing, .robot-card) :focus-visible')) return;
         setLeaving(true);
         timer = setTimeout(() => {
           timer = undefined;
@@ -1724,13 +1724,6 @@ function useStanding({ work, crew: team }) {
     cards: found,
     signs,
     busy: busy.length,
-    shown,
-    follow(role) {
-      setOpen(null);
-      setLead(role);
-      setFold(null);
-    },
-    fold: (job) => setFold({ job }),
     open,
     leaving,
     place,
@@ -1807,6 +1800,16 @@ function Standing({ world, project, composer }) {
     flushSync(() => world.show(job));
     if (event.detail === 0) card.querySelector('.standing-turn').focus();
   }
+  function unfold(event, role) {
+    flushSync(() => world.show(role));
+    if (event.detail === 0) document.querySelector('.robot-card input')?.focus();
+  }
+  function fold(event, role) {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    flushSync(() => world.show(null));
+    document.querySelector(`.robot-sign[data-role="${role}"]`)?.focus();
+  }
   const signs = world.signs.map((robot) => {
     const { role, job, goal, done, total } = robot;
     const name = shortName(project.work.hud.robots, role) ?? role;
@@ -1815,23 +1818,20 @@ function Standing({ world, project, composer }) {
       'data-role': role,
       'data-state': stepState(robot),
     };
-    if (role === world.shown)
+    if (role === world.open)
       return (
         <section
           key={role + ' card'}
           {...place}
           className="robot-card"
           data-shape="card"
+          data-leaving={world.leaving}
           aria-label={name}
+          onKeyDown={(event) => fold(event, role)}
         >
-          <header>
-            <b dir="auto" title={goal}>
-              {goal ?? name}
-            </b>
-            <button type="button" aria-label="Fold" onClick={() => world.fold(job)}>
-              <Icon name="fold" />
-            </button>
-          </header>
+          <b dir="auto" title={goal}>
+            {goal ?? name}
+          </b>
           <p>
             <span>{stepLabel(robot)}</span>
             {total > 1 && (
@@ -1860,7 +1860,7 @@ function Standing({ world, project, composer }) {
           type="button"
           className="robot-sign"
           aria-label={'Show ' + name}
-          onClick={() => world.follow(role)}
+          onClick={(event) => unfold(event, role)}
         >
           <Robot role={role} />
           <span>

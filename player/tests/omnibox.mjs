@@ -404,14 +404,12 @@ try {
     'the request it works on',
   );
   const stepColours = () =>
-    read(
-      "['.team li span[data-state]','.robot-card p span'].map(at=>getComputedStyle(el(at)).color)",
-    );
+    read("['.team li span[data-state]','.robot-sign b'].map(at=>getComputedStyle(el(at)).color)");
   await read(
     "host.progress={step:'thinking'};stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
   );
   await until("el('.team li').innerText.includes('Thinking')", 'a robot that thinks');
-  await until("el('.robot-card')?.offsetHeight>0", 'a card over the thinking robot');
+  await until("el('.robot-sign')?.dataset.found==='true'", 'a sign over the thinking robot');
   const thinking = await stepColours();
   assert.equal(new Set(thinking).size, 1, 'one thinking colour in the list and over the robot');
   await tab.keep('omnibox-thinking');
@@ -426,7 +424,15 @@ try {
   );
   assert.equal(await read("el('form').dataset.interview"), 'thinking');
   assert.equal((await read('rows()'))[0], 'VFX is on it: Make a gem that chimes');
-  await until("el('.robot-card')?.offsetHeight>0", 'a card over the working robot');
+  await until("el('.robot-sign')?.dataset.found==='true'", 'a sign over the working robot');
+  assert.equal(await read("!!el('.robot-card')||!!el('.robot-steer')"), false, 'only its state');
+  assert.equal(await read("el('.robot-sign').innerText.trim()"), 'Writing 12 lines');
+  const point = ([x, y]) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  const outside = [100, 640];
+  await tab.keep('omnibox-robot-state');
+  await point(await middle('.robot-sign'));
+  await until("el('.robot-card')?.dataset.found==='true'", 'its card under the pointer');
+  await tab.keep('omnibox-robot-hover');
   assert.deepEqual(
     await read(
       "[el('.robot-card b').innerText,el('.robot-card p').innerText,el('.robot-card progress').position,el('.crew-count').innerText]",
@@ -434,6 +440,12 @@ try {
     ['Sparkle around the gem', 'Writing 12 lines', -1, '1 robot building'],
     'its work, its step and no invented progress',
   );
+  await wait(1500);
+  const stopped = await middle('.robot-card');
+  await wait(1500);
+  assert.deepEqual(await middle('.robot-card'), stopped, 'the robot waits while its card is open');
+  await point(outside);
+  await until("!el('.robot-card')&&!!el('.robot-sign')", 'back to its state');
   assert.equal(await read("el('.prompt [aria-label=Stop]').offsetHeight>0"), true);
   await arrives('vfx');
   await tab.keep('omnibox-working');
@@ -913,7 +925,9 @@ try {
     stream.show({data:JSON.stringify({build:'active',jobs:host.jobs.map((job,sequence)=>({...job,sequence}))})});
   }`);
   await until("els('.team span[data-state]').length===5", 'five robots at once');
-  await until("els('.robot-sign[data-found=true]').length===3", 'a sign over the other robots');
+  await until("els('.robot-sign[data-found=true]').length===4", 'a sign over each robot');
+  assert.equal(await read("!!el('.robot-card')"), false, 'no card that nobody asked for');
+  await click('.robot-sign[data-role=models]');
   await until("el('.robot-card')?.dataset.found==='true'", 'a card over the first robot');
   await until("el('.crew-count')?.dataset.found==='true'", 'a count over the creator');
   assert.deepEqual(
@@ -963,14 +977,22 @@ try {
     "el('.robot-card input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))",
   );
   await until("requests.at(-1).action==='status'&&!el('.robot-card input').value", 'asked');
+  await point(await middle('.robot-card b'));
+  await read("el('.robot-card input').focus()");
+  await point(outside);
+  await wait(1000);
+  assert.equal(await read("!!el('.robot-card')"), true, 'typing keeps the card');
   assert.deepEqual(await read("requests.findLast(({action})=>action==='correct')"), {
     action: 'correct',
     job: 'team-4',
     task: 'task',
     goal: 'Build part 4' + ' of a long request'.repeat(15) + '\nMake it gold',
   });
-  await click('.robot-card header button');
+  await read(
+    "el('.robot-card input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))",
+  );
   await until("!el('.robot-card')&&els('.robot-sign').length===4", 'folded');
+  assert.equal(await read('document.activeElement.dataset.role'), 'map', 'focus stays with it');
   await outlined('none');
   assert.deepEqual(
     await read(`[
@@ -1182,7 +1204,6 @@ try {
   await read("el('.idea-heading button')?.click()");
   await wait(2500);
   await tab.keep('omnibox-robot-pill');
-  const point = ([x, y]) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   await point(await middle('.standing-pill', 1.8));
   await until("el('.standing .review-card')?.offsetHeight>0", 'the robot opens its card');
   await alone('0 true');

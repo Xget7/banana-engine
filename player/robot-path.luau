@@ -427,6 +427,9 @@ local function travel(model)
         dust.Enabled = false
         debris:AddItem(hatch, 1)
       end
+    elseif step == "work" and model:FindFirstChildOfClass("Highlight") then
+      yaw = toCreator()
+      pose("listen")
     elseif way.Magnitude > 0.05 then
       local speed = math.clamp(way.Magnitude / 2, stroll, pace)
       at += way.Unit * (calm() and way.Magnitude or math.min(way.Magnitude, speed * dt))
