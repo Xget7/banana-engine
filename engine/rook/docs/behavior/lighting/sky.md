@@ -1,47 +1,54 @@
 # The sky over the day
 
-Checked against Studio 0.745 on 2026-11-05.
+Checked against Studio 0.751 on 2026-12-24.
 
-How Studio darkens and tints the sky at dawn and dusk, and how that
-reaches what the sky lights and what reflects it. Measured in
-`version-fee454b8e2094ba9`.
+How Studio darkens and tints the sky over the day, its moon and its stars, and how that reaches what the sky lights and what reflects it.
+What the sky reaches was measured in `version-fee454b8e2094ba9` (Studio 0.745, 2026-11-05).
 
 ## The tint
 
-From 6:30 to 17:30 the skybox draws the same at every time (the default sky still differs from its images, [below](#the-default-sky)).
-Before and after, it is multiplied by a tint that goes by `ClockTime` alone: captures at
-`GeographicLatitude` 0 and 60 (a different sun height at each time) came
-out the same, and a capture 1 s and 6 s after a change were identical, so
-it doesn't fade in. The tint is about the same overhead, 30 degrees up and
-at the horizon (within 0.05), so one color per time describes it.
+Studio multiplies the skybox by a tint of two colors, one low and one high (Confirmed).
+With six black images the sky is black at every hour, and with six white ones it is the tint itself.
+The default sky keeps the same share of its noon look as the white one, within 0.01.
 
-Shares of the noon sky, per channel, read as light units (each pixel
-through the inverse of the default tone curve, [tone
-mapping](tone-mapping.md)), averaged over the three heights, on the
-default sky:
+- The tint goes by `ClockTime` alone: captures at `GeographicLatitude` 0 and 60 came out the same.
+- At a view direction of height `y` it is `mix(low, high, clamp(0.966 y + 0.304))`, in light units (Fitted, within 0.013 of the frame's value over twelve hours).
+- The square root of each color is linear between the hours below (Fitted to 62 hours, within 0.02).
 
-| ClockTime | Tint (R, G, B) |
-|---|---|
-| 6.0 and before | 0 (the night sky) |
-| 6.1 | 0.14, 0.11, 0.09 |
-| 6.2 | 0.28, 0.24, 0.22 |
-| 6.29 | 0.45, 0.41, 0.39 |
-| 6.38 | 0.65, 0.63, 0.61 |
-| 6.44 | 0.82, 0.80, 0.78 |
-| 6.5 to 17.5 | 1 (byte-identical to noon) |
-| 17.62 | 0.72, 0.66, 0.60 |
-| 17.71 | 0.55, 0.45, 0.37 |
-| 17.8 | 0.40, 0.29, 0.21 |
-| 17.9 | 0.25, 0.15, 0.08 |
-| 18.0 | 0.14, 0.06, 0.01 |
-| 18.3 and after | 0 (the night sky) |
+| ClockTime | Low (square root, R G B) | High (square root, R G B) |
+|---|---|---|
+| 0 | 0.095 | 0.195 |
+| 3 | 0.2 | 0.126 |
+| 4 | 0.21, 0.214, 0.28 | 0.1, 0.1, 0.095 |
+| 5 | 0.336, 0.27, 0.293 | 0.17, 0.173, 0.202 |
+| 5.5 | 0.4, 0.3, 0.295 | 0.302, 0.253, 0.11 |
+| 6 | 0.3, 0.2, 0.298 | 0.298, 0.249, 0.105 |
+| 6.5 to 17.5 | 1 | 1 |
+| 18 | 0.4, 0.3, 0.202 | 0.498, 0.298, 0.152 |
+| 18.333 | 0.298, 0.2, 0.298 | 0.1, 0.105, 0.1 |
+| 20 | 0.298, 0.2, 0.298 | 0.13 |
+| 21 | 0.2 | between 20 and 24 |
 
-Dawn stays gray; dusk turns orange as it darkens. After about 18.3 and
-before about 6.0 the clouds are gone and only a dark night gradient shows,
-with a purple glow along the horizon and stars.
+## The moon
 
-Read as squared pixels instead, the zenith and the horizon seemed to take
-different shares; that was the tone curve's toe, not the tint.
+- It is drawn at `GetMoonDirection()`, at every hour, over the sky and under the world (Observed).
+- Studio adds `factor × texel` to the frame, texel as stored, whatever is behind (Confirmed over a black, a white and the default sky).
+- The texture covers a square `MoonAngularSize` degrees across, 11 by default, mirrored left to right (Confirmed).
+- The factor by hour, linear between (Fitted): 0.445 at 0, 0.481 at 3, 0.46 at 5, 0.42 from 5.5 to 6, 0.05 from 6.5 to 17.5, 0.494 at 18.333.
+
+## The stars
+
+- `Sky.StarCount` stars, 3000 without a Sky, lie evenly over the whole sphere, below the horizon too (Observed).
+- Their places are drawn at random each time Studio opens a place, and hold still in the world after that (Observed).
+- Each is a square of 2 by 2 pixels, near white, laid over the sky by its opacity (Observed; blending over is an Inference from how much less they add to a bright sky).
+- Half of them have an opacity under 0.18 and the brightest 0.45 (Fitted).
+- They are at full strength from about 18.8 to 5.2, at 0.37 of it from 17.65 to 6.35, at about 0.25 until 16.5 and from 7.5, and gone between (Fitted; the last two hours are between two captures an hour apart).
+
+Rook scatters its stars by a fixed hash, so they are the same every time.
+`CelestialBodiesShown` false hides the sun, the moon and the stars.
+How an Atmosphere changes the moon and the stars is not measured, and Rook draws them the same under one.
+
+Against Studio, the night sky with its moon and stars is within 2 levels of 255 on average on eight views at ClockTime 17, 17.667, 18.3, 19, 0 and 5.7.
 
 ## The default sky
 
@@ -50,11 +57,9 @@ By day each drawn pixel's sRGB value squared is a line of the image's squared va
 Studio's sky shader (`AdvSkyFS` in `shaders_glsl3.pack`) has that form: it blends a horizon color with the squared skybox by a factor of the direction's height, tints the skybox by a color that also goes by height, and adds a glow around the sun.
 The colors and constants reach it from the program, so Rook takes the slope and offset at nine heights from −0.6 to 1, linear between them, fitted to pictures of the empty sky at ClockTime 14, level and straight up (2026-12-23, Fitted).
 Against Studio the sky is within 0.9 to 1.0 levels out of 255 on average at ClockTime 7, 10, 14 and 17.5, looking level (1.6 straight up, at 14 only), and 0.7 to 1.1 on the four arena cameras, where it was 6 to 10 without.
-These are the measured hours.
-At ClockTime 18.2 Studio draws its night sky, which Rook does not have, and the fit was 0.6 to 1.0 levels worse there than the plain images.
-So Rook uses the fit from 6.5 to 17.5 and fades it out by 18.2 in the evening, and by 5.8 in the morning (Approximation: nothing was measured between these hours, or before 7).
+The same look times the tint is the default sky at every other hour, so Rook applies it all day.
 No sun glow showed.
-Rook applies it to the drawn sky when the place has no Atmosphere and no Sky images of its own (`sky_haze` in `crates/rook-scene/src/lighting/sky.rs`, which also holds the hours).
+Rook applies it to the drawn sky when the place has no Atmosphere and no Sky images of its own (`has_plain_default_sky` in `crates/rook-scene/src/lighting/sky.rs`).
 A default sky under an Atmosphere is not measured and draws as before (Approximation).
 The sky's diffuse light and its reflections still come from the images.
 
@@ -64,7 +69,6 @@ Studio draws a place's own skybox images as light, each texel's sRGB value squar
 In a place with its own Sky, `Brightness` 3 and an Atmosphere of density 0.3 and no `Haze`, texels of 31, 62, 187, 229 and 243 drew 12, 44, 188, 212 and 219, where the curve gives 12, 45, 189, 213 and 220.
 The same pixels came out without the Atmosphere.
 Rook does the same (`own_sky` in `Lighting`); ours lands within 2 levels on the five pictures' sky.
-The moon and the stars are not drawn yet.
 
 ## The sun disc
 
@@ -102,14 +106,9 @@ An Atmosphere's `Density` and `Haze` don't change the factor in Rook (not measur
 
 ## How Rook does it
 
-`sky_tint` in `crates/rook-scene/src/lighting/sky.rs` holds the table and
-interpolates linearly between the measured times (`Lighting::sky_tint`).
-The renderer multiplies the drawn sky by it (`sky.wgsl`), the sky's diffuse
-light and the covered gray by it (`sky_light`, `sky_covered` in
-`lighting.wgsl`), and every reflection of the sky by its square
-(`sky_reflection_tint`: parts through `sky_reflected`, water in
-`water_surface`). It replaced a fitted guess that dimmed the sky by the
-sun's height.
+`sky_tint` in `crates/rook-scene/src/lighting/sky.rs` holds the table (`Lighting::sky_tint`).
+The renderer multiplies the drawn sky by it at the view direction's height (`sky_gradient` in `common.wgsl`), the sky's diffuse light by it at the normal's height, the covered gray by it at the horizon, and every reflection of the sky by its square at the reflected direction's height.
+A white part lit by nothing but the sky at ClockTime 18, 19 and 0 is within 3 levels of Studio on both visible faces.
 
 The drawn sky also takes `ExposureCompensation` in light units, as Studio's
 shaders scale everything; scaling it before the light units made bright
@@ -141,9 +140,3 @@ A Sky with an empty image is not settled: one captured after the images had
 loaded before showed no hole, which may be Studio's cache. Rook treats it as
 an image that won't load (Inference). Studio's sky while images load isn't
 measured; that it's the default sky follows from the failed case (Inference).
-
-## Not done
-
-- The night sky: the dark gradient, its purple horizon glow and the stars
-  (M13 step 1). Rook draws black there.
-- 18.0 to 18.3 wasn't sampled between its ends.
