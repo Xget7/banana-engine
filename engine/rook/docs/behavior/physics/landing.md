@@ -45,6 +45,7 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Each round a body takes one move that satisfies all its contacts, halfway where two opposite ones can't both be, so the order of the contacts doesn't change the result.
   Approximation: it stops after 512 rounds, so a stack of 20 or more parts made inside one another keeps some overlap.
   A part asleep before the step stays where it is if the other one can move.
+  Approximation: Rapier's push within that step still moves it up to 0.02 studs first.
   Later steps leave contacts to Rapier, so a stack that sags under its load is not pushed apart.
   Rapier then goes on easing the rest out, so they end about 0.045 to 0.05 deep, not 0.0508, and can keep up to 0.75 studs/s where nothing pulls them back.
 - Approximation: assemblies held by a joint or constraint, characters, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push; none of them was measured.
