@@ -80,6 +80,11 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     for name in &case.players {
         session.join(name, case.user_id(name))?;
     }
+    if let Some(helper) = &case.server {
+        let script =
+            probe_script(session.server(), false, wrap(helper)).with_context(|| case.id.clone())?;
+        session.server().runtime().run_script(script);
+    }
     let client = match case.input {
         Some(_) => {
             let client = session.client_mut(0).context("the client didn't join")?;
@@ -436,6 +441,26 @@ fn a_case_runs_as_the_script_studio_plays_it_as() {
         let trace = std::fs::read_to_string(trace).unwrap();
         assert_eq!(trace.lines().last(), Some(row));
     }
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_client_case_can_start_its_server_case_in_the_same_session() {
+    let root = std::env::temp_dir().join(format!("rook-pair-{}", std::process::id()));
+    for (side, source) in [
+        ("server", "workspace:SetAttribute(\"Helper\", script.Name)"),
+        (
+            "client",
+            "--! client\n--! with server\nwhile not workspace:GetAttribute(\"Helper\") do task.wait() end\nlog(workspace:GetAttribute(\"Helper\"))",
+        ),
+    ] {
+        let case = root.join(format!("cases/{side}/probes/check.luau"));
+        std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+        std::fs::write(&case, source).unwrap();
+    }
+    run(&root, None, true, false).unwrap();
+    let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
+    assert_eq!(trace.lines().last(), Some("Conformance"));
     std::fs::remove_dir_all(&root).unwrap();
 }
 

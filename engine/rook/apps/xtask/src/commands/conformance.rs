@@ -11,6 +11,8 @@
 //! A case whose source has a `--! client input ...` line runs on the
 //! playtest client instead, with the mouse and keyboard steps it lists
 //! played while it runs (input only reaches clients; see [`client`]).
+//! A `--! with server` line starts the server case of the same name in the
+//! same session first, as a playtest runs both sides of a probe.
 //! A server case with a `--! player` line needs the player a Studio
 //! playtest has; Rook joins one for it.
 //!
@@ -28,6 +30,8 @@ pub(crate) use record::record;
 pub(crate) use run::run;
 
 use std::path::{Path, PathBuf};
+
+use anyhow::Context;
 
 /// Wraps a case. Both sides run exactly this code; Rook's copy reports the
 /// result through `print` with a marker instead of returning it.
@@ -64,6 +68,7 @@ struct Case {
     /// `group/name`.
     id: String,
     source: String,
+    server: Option<String>,
     /// For client cases, the input played while the case runs.
     input: Option<Vec<client::Step>>,
     /// Players joined before the case runs, in order.
@@ -144,9 +149,11 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
         let (players, events, signals) = directives(&id, &with_place)?;
         let settings = settings(&id, &with_place)?;
         let character = with_place.lines().any(|l| l.trim() == "--! character");
+        let server = helper(&dir, &id, &source)?;
         out.push(Case {
             id,
             source,
+            server,
             input,
             players,
             events,
@@ -157,6 +164,17 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
     }
     anyhow::ensure!(!out.is_empty(), "no cases found under {}", dir.display());
     Ok(out)
+}
+
+fn helper(dir: &Path, id: &str, source: &str) -> anyhow::Result<Option<String>> {
+    if !source.lines().any(|l| l.trim() == "--! with server") {
+        return Ok(None);
+    }
+    let name = id
+        .strip_prefix("client/")
+        .with_context(|| format!("{id}: only a client case runs with a server case"))?;
+    let path = dir.join("server").join(format!("{name}.luau"));
+    Ok(Some(fs_err::read_to_string(path)?))
 }
 
 /// Read the `--! players`, `--! at` and `--! signals` lines, and the one
