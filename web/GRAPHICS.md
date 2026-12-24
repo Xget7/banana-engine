@@ -460,3 +460,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Over three alternating pairs on the Mac, the game ran at 96 to 100 percent speed while loading, against 87 to 91 percent before, and the longest step fell from about 280 ms to about 100 ms.
   It also works a cylinder's contacts out again once it has turned, reports no hinges on a destroyed VehicleSeat and hops 4-stud steps in paths.
   Tests of the changed crates, all 23 correct-tier checks and all 4 timed checks pass.
+- Tone curve and terrain color, 2026-12-24: renderer `e779debb73433ac8` and simulation `f48d1cc8f12d5d5e` installed together, built from the tree of 01d4316.
+  The previous files are in `graphics-before-tone`.
+  The default tone curve has the form that Studio's composition shaders take, fitted to white in Studio within 0.42 levels.
+  Terrain color maps round their chroma to 5 bits, which is an inference from pictures: Concrete comes out about 4 levels too green and Rock misses by 3 to 4.
+  CrackedLava glows by its emissive mask.
+  The mean difference from Studio fell from 4.09 to 3.64 levels on the arena in `Soft`, from 4.14 to 3.45 in `Realistic`, from 2.25 to 1.74 over 46 materials and from 3.81 to 3.07 over 16 terrain pictures.
+  Terrain Grass is about a quarter too dark, and uploaded maps are drawn lighter than in Studio, which converts them.
+  A parked car stays still on a large floor, where it drifted up to 2 studs per second.
+  Tests of the changed crates, all 23 correct-tier checks and all 4 timed checks pass.
+  The server timing test `a_flood_of_messages_costs_a_bounded_time` failed once at 506 ms against its 500 ms limit while other builds ran, then passed ten of ten runs at 193 to 338 ms.
