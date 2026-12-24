@@ -1149,12 +1149,12 @@ fn audio_device_input_api() {
     let log = lines(session.server());
     for line in [
         "identity AudioDeviceInput true true",
-        "defaults Enum.AccessModifierType.Deny true false nil 1",
+        "defaults Enum.AccessModifierType.Deny false false nil 1",
         "pins 0 Output",
         "wires 0 0",
         "wires missing false Argument 1 missing or nil",
         "properties Enum.AccessModifierType.Allow true 0 3",
-        "denied Active read true true",
+        "denied Active read true false",
         "denied Active write false The current thread cannot write 'Active' (lacking capability RobloxScript)",
         "denied IsReady false The current thread cannot read 'IsReady' (lacking capability RobloxScript)",
         "denied AccessList read false AccessList is not a valid member of AudioDeviceInput \"AudioDeviceInput\"",
@@ -1178,7 +1178,7 @@ fn audio_device_input_api() {
     let client = session.client(index).unwrap();
     let client_log = lines(client);
     for line in [
-        "client defaults Enum.AccessModifierType.Deny true false 1",
+        "client defaults Enum.AccessModifierType.Deny false false 1",
         "client pins 0 Output",
         "client player true",
         "client access 8,7",

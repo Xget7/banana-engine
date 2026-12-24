@@ -292,7 +292,7 @@ pub(crate) fn not_cloned(class: &str, property: &str) -> bool {
     NOT_CLONED.contains(&(class, property))
 }
 
-static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 21]> = LazyLock::new(|| {
+static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 22]> = LazyLock::new(|| {
     let vector = |x, y, z| Variant::Vector3(Vector3::new(x, y, z));
     [
         (
@@ -364,6 +364,7 @@ static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 21]> = LazyLock::new(
             "Color",
             Variant::Color3(Color3::new(1.0, 1.0, 1.0)),
         ),
+        ("AudioDeviceInput", "Active", Variant::Bool(false)),
     ]
 });
 
