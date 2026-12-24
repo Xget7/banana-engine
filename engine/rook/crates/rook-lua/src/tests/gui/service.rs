@@ -260,3 +260,42 @@ fn core_scripts_hear_gui_service_changes() {
         ]
     );
 }
+
+#[test]
+fn inspecting_a_player_opens_the_menu_until_it_is_closed() {
+    let rt = client_runtime();
+    run_client(
+        &rt,
+        r#"
+        local gs = game:GetService("GuiService")
+        local opened, closed = 0, 0
+        gs.MenuOpened:Connect(function() opened += 1 end)
+        gs.MenuClosed:Connect(function() closed += 1 end)
+        local function step(label, call)
+            call()
+            task.wait()
+            print(label, opened, closed, gs.MenuIsOpen)
+        end
+        step("close nothing", function() gs:CloseInspectMenu() end)
+        step("emotes", function() gs:SetEmotesMenuOpen(true) end)
+        step("inspect", function() gs:InspectPlayerFromUserId(1) end)
+        step("again", function() gs:InspectPlayerFromUserId(1) end)
+        step("close", function() gs:CloseInspectMenu() end)
+        gs:SetInspectMenuEnabled(false)
+        step("disabled", function()
+            gs:InspectPlayerFromHumanoidDescription(Instance.new("HumanoidDescription"), "name")
+        end)
+    "#,
+    );
+    assert_eq!(
+        finish(&rt, 10),
+        [
+            "close nothing 0 0 false",
+            "emotes 0 0 false",
+            "inspect 1 0 true",
+            "again 1 0 true",
+            "close 1 1 false",
+            "disabled 2 1 true",
+        ]
+    );
+}

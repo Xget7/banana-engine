@@ -591,6 +591,14 @@ RobloxScript)`.
 The notification and pause behaviour those flags control
 is not drawn.
 
+With no CoreScript registering them, `SetCore("ResetButtonCallback")` is
+taken and `GetCore("PointsNotificationsActive")` is true, as in a Studio client
+(measured, BE-405).
+
+Either inspect call also sets `MenuIsOpen` and fires `MenuOpened` once, until
+`CloseInspectMenu` clears it and fires `MenuClosed`, whether or not the inspect
+menu is enabled (measured, BE-190).
+
 `InspectPlayerFromUserId(userId)` stores the numeric id and fires
 `InspectPlayerFromUserIdWithCtxRequest(userId, "")` on a client.
 `InspectPlayerFromHumanoidDescription(humanoidDescription, name)`

@@ -6,9 +6,10 @@
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
+use rook_types::Value;
 use rustc_hash::FxHashMap;
 
-use super::RawMethod;
+use super::{RawMethod, mutate};
 use crate::api::instance::{LuaInstance, push_instance};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
@@ -192,6 +193,20 @@ fn get_inspect_menu_enabled(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Out
     Outcome::ret(lua, enabled)
 }
 
+fn set_menu_open(lua: &Lua, this: InstanceId, open: bool) -> ApiResult<()> {
+    let was = with_world(lua, |w| w.dom.bool_property(this, "MenuIsOpen"));
+    if was.unwrap_or(false) == open {
+        return Ok(());
+    }
+    mutate(lua, |w| {
+        w.dom
+            .set_property_by_name(this, "MenuIsOpen", Value::Bool(open))
+    })?;
+    let event = if open { "MenuOpened" } else { "MenuClosed" };
+    fire(lua, &SignalKey::event(this, event), &[]);
+    Ok(())
+}
+
 fn inspect_from_user_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let user_id = a.number(0)? as i64;
     let opened = with_world(lua, |w| {
@@ -202,6 +217,7 @@ fn inspect_from_user_id(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outc
         true
     });
     if opened {
+        set_menu_open(lua, this, true)?;
         let ctx = LuaValue::String(lua.create_string("")?);
         fire(
             lua,
@@ -234,6 +250,7 @@ fn inspect_from_description(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
         true
     });
     if opened {
+        set_menu_open(lua, this, true)?;
         let instance = LuaValue::UserData(push_instance(lua, description)?);
         let name = LuaValue::String(lua.create_string(&name)?);
         fire(
@@ -254,6 +271,7 @@ fn close_inspect_menu(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcom
         true
     });
     if closed {
+        set_menu_open(lua, this, false)?;
         fire(lua, &SignalKey::event(this, "CloseInspectMenuRequest"), &[]);
     }
     Outcome::ret(lua, ())
