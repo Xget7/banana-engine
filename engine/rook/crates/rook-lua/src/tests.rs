@@ -11,14 +11,18 @@ fn run(source: &str, frames: u32) -> Vec<String> {
 
 /// [`run`], as Roblox's own code: a script that came compiled.
 fn run_core(source: &str, frames: u32) -> Vec<String> {
+    run_compiled(source, frames, true)
+}
+
+fn run_compiled(source: &str, frames: u32, core: bool) -> Vec<String> {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let script = rt.world_mut().dom.create_by_name("Script").unwrap();
     let code = mlua::chunk::Compiler::new().compile(source).unwrap();
-    let core = Compiled {
+    let compiled = Compiled {
         code: code.into(),
-        core: true,
+        core,
     };
-    rt.world_mut().bytecode.insert(script, core);
+    rt.world_mut().bytecode.insert(script, compiled);
     assert!(rt.run_script(script));
     finish(&rt, frames)
 }

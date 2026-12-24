@@ -542,3 +542,24 @@ fn misprediction_can_be_read_but_not_connected() {
         ],
     );
 }
+
+#[test]
+fn script_context_error_reports_uncaught_errors_only() {
+    let out = run_compiled(
+        r#"
+        game:GetService("ScriptContext").Error:Connect(function(message, trace, source)
+            print((string.gsub(message, "^[^%s]+:%d+: ", "")), trace ~= "", typeof(source))
+        end)
+        task.spawn(error, "spawned", 0)
+        task.spawn(function() error("level") end)
+        pcall(error, "caught")
+        warn("warned")
+        "#,
+        1,
+        false,
+    );
+    let printed: Vec<_> = (out.iter())
+        .filter(|line| !line.starts_with("ERR") && !line.starts_with("WARN"))
+        .collect();
+    assert_eq!(printed, ["spawned false Instance", "level true Instance"]);
+}

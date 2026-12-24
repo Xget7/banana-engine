@@ -174,11 +174,15 @@ pub(crate) fn stopped_thread(lua: &Lua, thread: &Thread) -> bool {
     if !with_world(lua, |w| w.any_stopped) {
         return false;
     }
+    thread_env(lua, thread).is_some_and(|env| crate::api::scripts::is_stopped_env(lua, env))
+}
+
+pub(crate) fn thread_env(lua: &Lua, thread: &Thread) -> Option<Table> {
     let owner = lua
         .named_registry_value::<Table>("rook.thread_owners")
         .and_then(|t| t.raw_get::<Option<Table>>(thread.clone()));
     if let Ok(Some(env)) = owner {
-        return crate::api::scripts::is_stopped_env(lua, env);
+        return Some(env);
     }
     let base = luau_helper(
         lua,
@@ -197,7 +201,7 @@ pub(crate) fn stopped_thread(lua: &Lua, thread: &Thread) -> bool {
         "#,
     )
     .and_then(|f| f.call::<Option<Function>>(thread.clone()));
-    matches!(base, Ok(Some(f)) if stopped_function(lua, &f))
+    base.ok().flatten()?.environment()
 }
 
 /// The function a Luau chunk returns, loaded once and kept in the registry

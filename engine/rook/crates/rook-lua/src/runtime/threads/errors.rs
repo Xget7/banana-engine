@@ -22,7 +22,38 @@ pub(crate) fn report_error(lua: &Lua, thread: &Thread, e: &mlua::Error) {
     let text = [std::slice::from_ref(&message), &stack].concat().join("\n");
     let source = error_source(&text);
     with_world(lua, |w| w.errors += 1);
+    tell_script_context(lua, thread, &message, &stack);
     crate::api::globals::log_uncaught(lua, thread, &message, stack, text, source);
+}
+
+fn tell_script_context(lua: &Lua, thread: &Thread, message: &str, stack: &[String]) {
+    let heard = with_world(lua, |w| {
+        let service = w.dom.find_service("ScriptContext")?;
+        let key = crate::runtime::signal::SignalKey::event(service, "Error");
+        (w.signals.has_connections(&key) && !w.telling_error).then(|| {
+            w.telling_error = true;
+            key
+        })
+    });
+    let Some(key) = heard else {
+        return;
+    };
+    let script = crate::runtime::threads::thread_env(lua, thread)
+        .and_then(|env| crate::api::scripts::script_of_env(lua, &env))
+        .and_then(|script| crate::api::instance::push_instance(lua, script).ok());
+    let trace: String = (stack.iter())
+        .filter(|line| !matches!(line.as_str(), "Stack Begin" | "Stack End"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    if let (Ok(message), Ok(trace)) = (lua.create_string(message), lua.create_string(&trace)) {
+        let values = [
+            mlua::Value::String(message),
+            mlua::Value::String(trace),
+            script.map_or(mlua::Value::Nil, mlua::Value::UserData),
+        ];
+        crate::runtime::threads::fire(lua, &key, &values);
+    }
+    with_world(lua, |w| w.telling_error = false);
 }
 
 fn framed(lines: Vec<String>) -> Vec<String> {
