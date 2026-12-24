@@ -92,17 +92,11 @@ impl Physics {
             return;
         }
         let walkers: FxHashSet<RigidBodyHandle> = self.humanoid_bodies().collect();
-        let mut before: FxHashMap<RigidBodyHandle, Vector> = self
-            .before_step
-            .iter()
-            .map(|&(body, linear, _)| (body, linear))
-            .collect();
-        before.extend(placed);
         let mut bodies = Vec::new();
         let mut index = FxHashMap::default();
         let mut contacts = Vec::new();
         for pair in self.pairs_of(placed) {
-            let Some(overlap) = self.overlap(pair, placed, &walkers, &before) else {
+            let Some(overlap) = self.overlap(pair, placed, &walkers) else {
                 continue;
             };
             let Overlap {
@@ -112,7 +106,7 @@ impl Physics {
                 dist,
             } = overlap;
             let sides = [0, 1].map(|side| {
-                let handle = handles[side].filter(|&h| self.world.bodies[h].is_dynamic())?;
+                let handle = handles[side].filter(|_| weights[side] > 0.0)?;
                 Some(*index.entry(handle).or_insert_with(|| {
                     bodies.push(handle);
                     bodies.len() - 1
@@ -127,6 +121,22 @@ impl Physics {
         }
         if !contacts.iter().any(|c| c.dist < -SUNK) {
             return;
+        }
+        let mut before: FxHashMap<RigidBodyHandle, Vector> = self
+            .before_step
+            .iter()
+            .map(|&(body, linear, _)| (body, linear))
+            .collect();
+        before.extend(placed);
+        for contact in &mut contacts {
+            let slept =
+                (contact.sides).map(|s| s.is_some_and(|s| !before.contains_key(&bodies[s])));
+            if slept[0] != slept[1] {
+                let still = usize::from(slept[1]);
+                if contact.weights[1 - still] > 0.0 {
+                    contact.weights[still] = 0.0;
+                }
+            }
         }
         let moved = settle(&contacts, bodies.len());
         let fastest = self.world.integration_parameters.max_corrective_velocity();
@@ -172,7 +182,6 @@ impl Physics {
         pair: &ContactPair,
         placed: &FxHashMap<RigidBodyHandle, Vector>,
         walkers: &FxHashSet<RigidBodyHandle>,
-        before: &FxHashMap<RigidBodyHandle, Vector>,
     ) -> Option<Overlap> {
         let co1 = self.world.colliders.get(pair.collider1)?;
         let co2 = self.world.colliders.get(pair.collider2)?;
@@ -197,13 +206,7 @@ impl Physics {
             b.filter(|b| b.is_dynamic() && b.mass() > 0.0)
                 .map_or(0.0, |b| b.mass().powf(BY_MASS))
         };
-        let mut weights = [weight(r1), weight(r2)];
-        let slept = handles.map(|h| h.is_some_and(|h| !before.contains_key(&h)));
-        for side in 0..2 {
-            if slept[side] && !slept[1 - side] && weights[1 - side] > 0.0 {
-                weights[side] = 0.0;
-            }
-        }
+        let weights = [weight(r1), weight(r2)];
         let awake = |b: Option<&RigidBody>| b.is_some_and(|b| b.is_dynamic() && !b.is_sleeping());
         if weights == [0.0, 0.0] || !(awake(r1) || awake(r2)) {
             return None;
