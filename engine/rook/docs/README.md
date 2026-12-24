@@ -177,6 +177,7 @@
     - [Water](behavior/terrain/water.md): shape, waves, color and reflections
     - [Grass](behavior/terrain/grass.md): blades, sway and wind
     - [Collision and queries](behavior/terrain/collision.md)
+    - [Buoyancy](behavior/terrain/buoyancy.md)
     - [The Terrain API](behavior/terrain/api.md)
     - [Material slots](behavior/terrain/material-slots.md): Get, Set and Reset, and what Rook can represent
   - [Model API](behavior/model-api.md): persistent players and legacy identity orientation methods

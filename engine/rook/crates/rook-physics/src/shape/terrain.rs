@@ -28,6 +28,7 @@ use crate::contacts::materials;
 
 #[derive(Default)]
 pub(crate) struct Terrain {
+    pub(crate) wet: crate::buoyancy::Wet,
     /// Workspace's Terrain, which the colliders stand for.
     pub(crate) instance: Option<InstanceId>,
     pieces: FxHashMap<ColliderHandle, TerrainMaterial>,
@@ -35,7 +36,7 @@ pub(crate) struct Terrain {
     chunk_pieces: FxHashMap<glam::IVec3, Vec<ColliderHandle>>,
     /// The voxels, for the queries that test voxels rather than the
     /// surface (`IsRegion3Empty`).
-    grid: Grid,
+    pub(crate) grid: Grid,
     /// Chunks with a surface whose colliders aren't built yet.
     unbuilt: FxHashSet<glam::IVec3>,
     /// The first and last chunk with a surface on each axis.
@@ -143,6 +144,7 @@ impl Physics {
         }
         self.terrain.chunk_pieces.clear();
         self.terrain.grid = Grid::new();
+        self.terrain.wet = Default::default();
         self.terrain.unbuilt.clear();
         self.terrain.extent = None;
         self.terrain.edits.clear();

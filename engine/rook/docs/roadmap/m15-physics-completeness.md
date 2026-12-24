@@ -10,6 +10,6 @@
    AngularVelocity, Plane, Cylindrical, LineForce, NoCollisionConstraint.
    Simulated from the documentation, not yet compared in Studio; AnimationConstraint is left.
    ControllerManager, its controllers and ControllerPartSensor are in the same state ([character controllers](../behavior/physics/character-controllers.md)).
-3. Buoyancy in terrain water, and `Workspace.FluidForces` (aerodynamics).
+3. Buoyancy in terrain water (done, see [buoyancy](../behavior/terrain/buoyancy.md)), and `Workspace.FluidForces` (aerodynamics).
 4. Sleeping and adaptive timestepping as Roblox does them.
 5. A second physics conformance batch, recorded in Studio.

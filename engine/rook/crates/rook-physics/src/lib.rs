@@ -3,6 +3,7 @@
 //! replication puts them. Findings are in `docs/behavior/physics/`.
 
 pub mod assembly;
+mod buoyancy;
 pub mod contacts;
 mod convert;
 mod explosion;

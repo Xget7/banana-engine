@@ -86,6 +86,7 @@ impl Physics {
                 movers::apply(&mut self.world, self.movers.values(), h, &mut self.forced);
             }
             self.steer_managed(h);
+            self.float_bodies(h);
             if !self.stepped.is_empty() {
                 self.step_constraints();
             }

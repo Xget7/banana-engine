@@ -44,7 +44,7 @@ each release says which milestone it finishes (see [CHANGELOG.md](../../CHANGELO
 Studio is the bar. A step is ✅ only when what it covers behaves and
 looks as it does in Studio. Every difference found is either fixed or
 taken over by a named step of another milestone that owns that area:
-lighting in M13; collision shapes, the remaining constraints, buoyancy
+lighting in M13; collision shapes, the remaining constraints
 and timesteps in M15; inert classes in M16. A format an upstream
 crate reads for Rook is owned by that crate, named with its issue or
 PR, and Rook takes it by upgrading rather than writing a parser of its

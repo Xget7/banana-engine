@@ -72,6 +72,7 @@ impl Physics {
                     self.touch.retire(h, part);
                 }
             }
+            self.terrain.wet.forget(c);
             self.terrain.mark_unbuilt(c);
         }
         // Bodies resting on carved terrain fall (Inference).

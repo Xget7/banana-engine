@@ -16,7 +16,7 @@ voxel boxes. Dropped and left 4 seconds:
 | Ball, 1 stud | Lone Grass voxel | 43.831 | 43.333 (its box: 44) | 43.833 |
 | Block 2 × 1 × 2 | Grass slab | 46.495 | 46 | 46.50 |
 | Block 2 × 1 × 2 | Brick slab | 44.495 | 44 | 44.50 |
-| Block 2 × 1 × 2 | Water | 55.80 (floats) | 56 | sinks through |
+| Block 2 × 1 × 2 | Water | 55.80 (floats) | 56 | floats ([buoyancy](buoyancy.md)) |
 
 `Touched` fires with Terrain as the other part, on solid terrain and on
 water. A ball dropped on the slab's sloping edge rolls off.
@@ -94,9 +94,7 @@ stud above the surface the first ray found there.
 
 *Approximations and gaps*:
 
-- Parts don't float: Roblox's water is buoyant (the block above floated
-  0.2 studs below the surface). Left for characters' swimming (M9),
-  which needs the same water volume.
+- Lift and drag in water are in [buoyancy](buoyancy.md).
 - The surface is a shell with no thickness, and Rook doesn't sweep
   moving parts, so a part that moves farther than its own size in one
   240 Hz step can pass through it (Inference that Roblox stops it; not
