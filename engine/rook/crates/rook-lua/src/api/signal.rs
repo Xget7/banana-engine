@@ -2,7 +2,7 @@ use crate::runtime::signal::{ConnectionId, SignalKey, SignalKind};
 use mlua::{Function, Lua, MultiValue, Table, UserData, UserDataFields, Value as LuaValue};
 use rook_dom::InstanceId;
 
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::runtime::world::{Handler, Job};
 
@@ -80,9 +80,13 @@ fn this_signal(args: &mut Vec<LuaValue>, name: &str) -> ApiResult<LSignal> {
         _ => None,
     };
     let sig = sig.ok_or_else(|| {
-        ScriptError(format!(
-            "Expected ':' not '.' calling member function {name}"
-        ))
+        ScriptError(match args.first() {
+            Some(other) => format!(
+                "invalid argument #1 to '{name}' (RBXScriptSignal expected, got {})",
+                type_name(other)
+            ),
+            None => format!("Expected ':' not '.' calling member function {name}"),
+        })
     })?;
     args.remove(0);
     Ok(sig)

@@ -64,7 +64,8 @@ running it immediately as `task.spawn` does (creator-docs `task.defer`).
 so a cancelled `task.defer` or `task.delay` never runs and the thread reads
 `dead` (creator-docs `task.cancel`).
 
-- Cancelling the currently running thread raises an error.
+- Cancelling the currently running thread raises `cannot cancel thread`. The argument errors of
+  `task` and a dot call of `Connect` read as in Studio 0.751 (rows `BE-409`, set `runtime-network`).
 - A thread that cannot be closed, such as one in an error state, raises
   the close error instead of being silently dropped.
 

@@ -237,17 +237,34 @@ fn wait_for_child_infinite_timeout_does_not_resume_early_or_twice() {
     );
 }
 
-/// Confirmed (creator-docs task.cancel): cancelling the currently running
-/// thread is not allowed and raises an error.
 #[test]
-fn cancelling_the_running_thread_errors() {
+fn task_argument_errors_read_as_in_studio() {
     expect(
         r#"
-        local ok = pcall(task.cancel, coroutine.running())
-        print(ok)
+        local event = Instance.new("BindableEvent").Event
+        for _, call in {
+            function() task.spawn() end,
+            function() task.spawn(1) end,
+            function() task.defer(nil) end,
+            function() task.delay(1) end,
+            function() task.cancel() end,
+            function() task.cancel(coroutine.running()) end,
+            function() event.Connect(function() end) end,
+        } do
+            local _, message = pcall(call)
+            print((string.gsub(message, "^[^%s]+:%d+: ", "")))
+        end
         "#,
         1,
-        &["false"],
+        &[
+            "invalid argument #1 to 'spawn' (function or thread expected)",
+            "invalid argument #1 to 'spawn' (function or thread expected)",
+            "invalid argument #1 to 'defer' (function or thread expected)",
+            "invalid argument #2 to 'delay' (function or thread expected)",
+            "missing argument #1 to 'cancel' (thread expected)",
+            "cannot cancel thread",
+            "invalid argument #1 to 'Connect' (RBXScriptSignal expected, got function)",
+        ],
     );
 }
 

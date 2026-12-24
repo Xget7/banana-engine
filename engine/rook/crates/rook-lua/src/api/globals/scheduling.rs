@@ -84,7 +84,11 @@ pub(super) fn thread_arg(lua: &Lua, a: &Args, i: usize) -> ApiResult<Thread> {
     match a.get(i) {
         LuaValue::Function(f) => Ok(crate::runtime::threads::thread_for(lua, f.clone())?),
         LuaValue::Thread(t) => Ok(t.clone()),
-        _ => Err(a.wrong(i, "function or thread")),
+        _ => Err(ScriptError(format!(
+            "invalid argument #{} to '{}' (function or thread expected)",
+            i + 1,
+            a.member().1
+        ))),
     }
 }
 
@@ -149,13 +153,16 @@ pub(super) fn task_delay(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
 
 pub(super) fn task_cancel(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
     let a = Args::new(args, "cancel");
+    if a.len() == 0 {
+        return Err("missing argument #1 to 'cancel' (thread expected)".into());
+    }
     let LuaValue::Thread(thread) = a.get(0).clone() else {
         return Err(a.wrong(0, "thread"));
     };
     // Confirmed (creator-docs task.cancel): the running thread can't be
     // cancelled, and cancelling it raises.
     if thread.to_pointer() == lua.current_thread().to_pointer() {
-        return Err("Cannot cancel a running thread".into());
+        return Err("cannot cancel thread".into());
     }
     // Closing a suspended coroutine stops it for good.
     crate::runtime::threads::cancel(lua, &thread)?;
