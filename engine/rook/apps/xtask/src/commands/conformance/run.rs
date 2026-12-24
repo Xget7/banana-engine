@@ -72,9 +72,13 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
         rook_lua::SignalBehavior::Immediate
     };
     let options = options();
-    let server = place(&options, &case.settings).with_context(|| case.id.clone())?;
+    let mut server =
+        place(&options, case.file.as_deref(), &case.settings).with_context(|| case.id.clone())?;
     server.runtime().world_mut().signal_behavior = behavior;
     server.runtime().world_mut().runs_scripts = true;
+    if case.file.is_some() {
+        server.start();
+    }
     let mut session = Session::new(server, options);
     for name in &case.players {
         session.join(name, case.user_id(name))?;
@@ -179,17 +183,26 @@ fn options() -> Options {
     }
 }
 
-fn place(options: &Options, settings: &[Setting]) -> anyhow::Result<Server> {
+fn place(options: &Options, file: Option<&[u8]>, settings: &[Setting]) -> anyhow::Result<Server> {
     if settings.is_empty() {
-        return Ok(Server::new(options)?);
+        return Ok(match file {
+            Some(bytes) => Server::load_place(bytes, options)?,
+            None => Server::new(options)?,
+        });
     }
     let mut dom = rook_dom::Dom::new();
+    if let Some(bytes) = file {
+        let root = dom.root();
+        rook_formats::into_dom(rook_formats::load(bytes)?.dom, &mut dom, root);
+    }
     for setting in settings {
         apply_setting(&mut dom, setting)?;
     }
     let services = dom.children(dom.root()).to_vec();
-    let saved = rook_formats::save(&rook_formats::from_dom(&dom, &services), Format::Xml)?;
-    Ok(Server::load_place(&saved, options)?)
+    // A place Studio saved holds an asset map in Terrain that no save here writes.
+    let saved =
+        rook_formats::save_with_report(&rook_formats::from_dom(&dom, &services), Format::Xml)?;
+    Ok(Server::load_place(&saved.bytes, options)?)
 }
 
 fn apply_setting(dom: &mut rook_dom::Dom, setting: &Setting) -> anyhow::Result<()> {
@@ -300,7 +313,7 @@ pub(crate) fn run(
             let deferred = case.signals.unwrap_or(false);
             let actual = match run_in_rook(case, deferred, observed_display) {
                 Ok(a) => a,
-                Err(e) => format!("ROOK FAILED: {e}"),
+                Err(e) => format!("ROOK FAILED: {e:#}"),
             };
             let path = observed_path(root, &case.id);
             std::fs::create_dir_all(path.parent().expect("has parent"))?;
@@ -321,7 +334,7 @@ pub(crate) fn run(
         let deferred = expected.lines().any(|l| l.trim() == "-- signals: deferred");
         let actual = match run_in_rook(case, deferred, display) {
             Ok(a) => a,
-            Err(e) => format!("ROOK FAILED: {e}"),
+            Err(e) => format!("ROOK FAILED: {e:#}"),
         };
         // The Studio version line is informational; Rook reports its own API version.
         let (want, got) = (body(expected), body(&actual));
@@ -551,5 +564,39 @@ fn a_client_case_starts_with_its_character_in_the_simulation() {
     run(&root, None, true, false).unwrap();
     let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
     assert_eq!(trace.lines().last(), Some("true true"));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_set_plays_in_the_place_file_it_carries() {
+    let root = std::env::temp_dir().join(format!("rook-place-file-{}", std::process::id()));
+    let case = root.join("cases/client/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! client\ntask.wait(1)\nlocal c = game.Players.LocalPlayer.Character\nlog(c.Humanoid.FloorMaterial.Name, game.StarterPlayer.DevCameraOcclusionMode.Name)",
+    )
+    .unwrap();
+    let mut dom = rook_dom::Dom::new();
+    let scripts = dom.get_service("ServerScriptService").unwrap();
+    let floor = dom.create_by_name("Script").unwrap();
+    let source = "local f = Instance.new(\"Part\") f.Anchored = true f.Size = Vector3.new(80, 1, 80) f.Parent = workspace";
+    dom.set_property_by_name(floor, "Source", Value::String(source.to_owned()))
+        .unwrap();
+    dom.set_parent(floor, Some(scripts)).unwrap();
+    let saved = rook_formats::save(&rook_formats::from_dom(&dom, &[scripts]), Format::Xml).unwrap();
+    std::fs::write(root.join("cases/place.rbxl"), saved).unwrap();
+    for (settings, line) in [
+        ("", "Plastic Zoom"),
+        (
+            "--! set StarterPlayer.DevCameraOcclusionMode Invisicam\n",
+            "Plastic Invisicam",
+        ),
+    ] {
+        std::fs::write(root.join("cases/place.txt"), settings).unwrap();
+        run(&root, None, true, false).unwrap();
+        let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
+        assert_eq!(trace.lines().last(), Some(line));
+    }
     std::fs::remove_dir_all(&root).unwrap();
 }

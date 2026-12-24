@@ -47,6 +47,7 @@ checked against it.
 - `--! set Service.Property Item` sets an enum setting of the place before
   anyone joins, such as `--! set Workspace.FluidForces Experimental`.
 - A set's `cases/place.txt` holds the `--!` lines shared by every case in it.
+- A set's `cases/place.rbxl` is the place file its cases play in, scripts included; without one the world is empty and a character falls.
 - `--! signals deferred` (or `immediate`) picks the signal mode for a case
   that has no Studio expectation yet; an expectation's own header decides
   it otherwise.

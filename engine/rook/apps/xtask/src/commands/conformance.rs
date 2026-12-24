@@ -30,6 +30,7 @@ pub(crate) use record::record;
 pub(crate) use run::run;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::Context;
 
@@ -80,6 +81,8 @@ struct Case {
     signals: Option<bool>,
     character: bool,
     settings: Vec<Setting>,
+    /// The place file the set was captured in, its scripts included.
+    file: Option<Arc<[u8]>>,
 }
 
 struct Setting {
@@ -129,6 +132,11 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e.into()),
     };
+    let file: Option<Arc<[u8]>> = match std::fs::read(dir.join("place.rbxl")) {
+        Ok(bytes) => Some(bytes.into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
     for entry in walkdir::WalkDir::new(&dir).sort_by_file_name() {
         let entry = entry?;
         let path = entry.path();
@@ -160,6 +168,7 @@ fn cases(root: &Path, filter: Option<&str>) -> anyhow::Result<Vec<Case>> {
             signals,
             character,
             settings,
+            file: file.clone(),
         });
     }
     anyhow::ensure!(!out.is_empty(), "no cases found under {}", dir.display());
