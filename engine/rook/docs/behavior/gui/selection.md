@@ -16,6 +16,7 @@ script write passes there), the pick in `rook-gui/src/selection.rs`, and
 From A to B (either may be nil):
 
 1. `SelectionLost` on A, then `SelectionGained` on B.
+   Both pass `Enum.GuiNavigationDirection.None` (measured, BE-405).
 2. The property's change (`GetPropertyChangedSignal`).
 3. `SelectionChanged(amISelected, previous, new)` on A, then on each of
    A's ancestors that is GUI (GuiBase2d, the ScreenGui included), nearest

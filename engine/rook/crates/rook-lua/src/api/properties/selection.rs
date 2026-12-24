@@ -12,6 +12,7 @@ use crate::runtime::ctx::with_world;
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire_with;
 use crate::runtime::world::World;
+use crate::types::enums::enum_item;
 
 /// A selection about to move from `old` to `new`.
 pub(crate) struct Move {
@@ -39,12 +40,16 @@ pub(crate) fn before(lua: &Lua, id: InstanceId, name: &str, value: &Value) -> Op
         return None;
     }
     if let Some(old) = old {
-        fire_on(lua, old, "SelectionLost", Vec::new);
+        fire_on(lua, old, "SelectionLost", || direction(lua));
     }
     if let Some(new) = new {
-        fire_on(lua, new, "SelectionGained", Vec::new);
+        fire_on(lua, new, "SelectionGained", || direction(lua));
     }
     Some(Move { old, new })
+}
+
+fn direction(lua: &Lua) -> Vec<LuaValue> {
+    vec![enum_item(lua, "GuiNavigationDirection", 0).unwrap_or(LuaValue::Nil)]
 }
 
 impl Move {

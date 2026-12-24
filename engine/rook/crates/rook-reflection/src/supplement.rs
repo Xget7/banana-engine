@@ -4,10 +4,22 @@ use rbx_types::{BrickColor, Color3, Content, Enum, Variant, VariantType, Vector3
 
 use crate::database::ClassFlags;
 
-pub(crate) const ENUMS: [(&str, &[(&str, u32)]); 4] = [
+pub(crate) const ENUMS: [(&str, &[(&str, u32)]); 5] = [
     (
         "AvatarSettingsTouchAndQueryDetectionMode",
         &[("UseParts", 0), ("UseCollider", 1), ("UseHitbox", 2)],
+    ),
+    (
+        "GuiNavigationDirection",
+        &[
+            ("None", 0),
+            ("Up", 1),
+            ("Down", 2),
+            ("Left", 3),
+            ("Right", 4),
+            ("Forward", 5),
+            ("Backward", 6),
+        ],
     ),
     (
         "PlayerDeviceTrustLevel",

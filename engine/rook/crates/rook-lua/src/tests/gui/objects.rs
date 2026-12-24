@@ -48,7 +48,10 @@ fn selection_moves_fire_studio_events() {
         local function n(x) return if x then x.Name else "nil" end
         for _, o in { sg, outer, a, inner, b, other, plain } do
             if o:IsA("GuiObject") then
-                o.SelectionGained:Connect(function() table.insert(out, o.Name .. " Gained") end)
+                o.SelectionGained:Connect(function(from)
+                    assert(from == Enum.GuiNavigationDirection.None)
+                    table.insert(out, o.Name .. " Gained")
+                end)
                 o.SelectionLost:Connect(function() table.insert(out, o.Name .. " Lost") end)
             end
             o.SelectionChanged:Connect(function(me, old, new)
