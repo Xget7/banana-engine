@@ -149,7 +149,7 @@ fn members_that_need_a_capability_scripts_never_hold_are_refused_by_name() {
             "The current thread cannot write 'PrioritizeLightingQuality' (lacking capability PluginOrOpenCloud)",
             "The current thread cannot call 'GetR15JointLabels' (lacking capability PluginOrOpenCloud)",
             "The current thread cannot call 'IsEdit' (lacking capability PluginOrOpenCloud)",
-            "The current thread cannot access 'Misprediction' (lacking capability PluginOrOpenCloud)",
+            "Signal Misprediction",
         ],
     );
 }

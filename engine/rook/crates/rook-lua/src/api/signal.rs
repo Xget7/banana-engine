@@ -120,6 +120,14 @@ fn check_side(lua: &Lua, signal: &LSignal) -> ApiResult<()> {
         SignalKind::Event("OnServerEvent") if other_side(false) => Err(ScriptError(
             "OnServerEvent can only be used on the server".into(),
         )),
+        SignalKind::Event("Misprediction")
+            if !crate::api::methods::script_context::may_use_capability(lua) =>
+        {
+            Err(ScriptError(
+                "The current thread cannot connect 'Misprediction' (lacking capability PluginOrOpenCloud)"
+                    .into(),
+            ))
+        }
         _ => Ok(()),
     }
 }

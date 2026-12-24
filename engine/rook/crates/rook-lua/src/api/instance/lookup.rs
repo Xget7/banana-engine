@@ -541,11 +541,15 @@ pub(crate) fn get_member(
             lua, owner, name, preferred,
         )?)),
         Some(Member::Event {
+            name,
             capability: Some(capability),
-            ..
-        }) if !crate::api::methods::script_context::may_use_capability(lua) => Err(ScriptError(
-            format!("The current thread cannot access '{key}' (lacking capability {capability})"),
-        )),
+        }) if name != "Misprediction"
+            && !crate::api::methods::script_context::may_use_capability(lua) =>
+        {
+            Err(ScriptError(format!(
+                "The current thread cannot access '{key}' (lacking capability {capability})"
+            )))
+        }
         Some(Member::Event { name, .. }) => Ok(mlua::IntoLua::into_lua(
             LSignal {
                 instance: id,
