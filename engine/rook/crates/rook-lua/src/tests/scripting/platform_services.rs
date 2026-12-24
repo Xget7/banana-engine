@@ -762,3 +762,205 @@ fn objects_only_roblox_hands_out_cannot_be_made() {
         classes.map(|class| format!("false Unable to create an Instance of type \"{class}\""));
     assert_eq!(run_as(false, &source), expected);
 }
+
+const GALLERY_CALLS: &str = r#"
+    local service = game:GetService("CaptureService")
+    local capture = workspace:FindFirstChildOfClass("Capture")
+    local function show(name, ...) print(name, pcall(service[name], service, ...)) end
+    show("StartUploadCaptureAsync", capture)
+    show("UploadCaptureAsync", capture)
+"#;
+
+fn run_with_a_capture(client: bool, source: &str) -> Vec<String> {
+    let mut dom = Dom::new();
+    let workspace = dom.get_service("Workspace").unwrap();
+    let capture = dom.create_by_name("Capture").unwrap();
+    dom.set_parent(capture, Some(workspace)).unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.world_mut().is_client = client;
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    finish(&rt, 0)
+}
+
+#[test]
+fn uploading_a_capture_needs_permission_and_only_on_a_client() {
+    let names = ["StartUploadCaptureAsync", "UploadCaptureAsync"];
+    assert_eq!(
+        run_with_a_capture(true, GALLERY_CALLS),
+        names.map(|name| format!("{name} true Enum.UploadCaptureResult.NeedPermission nil"))
+    );
+    assert_eq!(
+        run_with_a_capture(false, GALLERY_CALLS),
+        names.map(|name| format!(
+            "{name} false CaptureService:{name} can only be called on the client"
+        ))
+    );
+}
+
+#[test]
+fn uploading_a_capture_checks_its_argument() {
+    let out = run_as(
+        true,
+        r#"
+        local service = game:GetService("CaptureService")
+        for _, name in { "StartUploadCaptureAsync", "UploadCaptureAsync" } do
+            print(pcall(service[name], service))
+            print(pcall(service[name], service, 5))
+        end
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "false Argument 1 missing or nil",
+            "false Unable to cast value to Object",
+        ]
+        .repeat(2)
+    );
+}
+
+#[test]
+fn a_server_cannot_read_the_gallery_or_capture() {
+    let out = run_as(
+        false,
+        r#"
+        local service = game:GetService("CaptureService")
+        local function show(name, ...) print(name, pcall(service[name], service, ...)) end
+        show("ReadCapturesFromGalleryAsync")
+        show("StartVideoCaptureAsync", function() print("called") end)
+        show("StopVideoCapture")
+        show("TakeScreenshotCaptureAsync", function() print("called") end)
+        "#,
+    );
+    assert_eq!(
+        out,
+        [
+            "ReadCapturesFromGalleryAsync",
+            "StartVideoCaptureAsync",
+            "StopVideoCapture",
+            "TakeScreenshotCaptureAsync",
+        ]
+        .map(|name| format!("{name} false CaptureService:{name} can only be called on the client"))
+    );
+}
+
+const SECRETS: &str = r#"
+    local http = game:GetService("HttpService")
+    for _, key in { "missing", "", {}, 5, true, workspace } do
+        print(pcall(http.GetSecret, http, key))
+    end
+    print(pcall(http.GetSecret, http))
+    print(pcall(http.GetSecret, http, nil))
+"#;
+
+#[test]
+fn http_has_no_secrets() {
+    let mut expected = vec!["false Can't find secret with given key"; 6];
+    expected.extend(["false Argument 1 missing or nil"; 2]);
+    for client in [false, true] {
+        assert_eq!(run_as(client, SECRETS), expected);
+    }
+}
+
+const STREAMS: &str = r#"
+    local http = game:GetService("HttpService")
+    local T = Enum.WebStreamClientType
+    local function show(kind, options)
+        print(select(2, pcall(http.CreateWebStreamClient, http, kind, options)))
+    end
+    for _, kind in { T.SSE, T.RawStream } do
+        show(kind, { Url = "" })
+        for _, url in { "ws://example.com", "wss://example.com", "ftp://example.com", "example.com", "ws://127.0.0.1:9" } do
+            show(kind, { Url = url })
+        end
+        show(kind, { Url = "http://127.0.0.1:9" })
+        for _, url in { "http://example.com", "https://example.com", "http://localhost:9" } do
+            show(kind, { Url = url })
+        end
+    end
+    for _, url in { "http://example.com", "https://example.com", "ftp://example.com", "example.com", "", "http://127.0.0.1:9" } do
+        show(T.WebSocket, { Url = url })
+    end
+    for _, url in { "ws://example.com", "wss://example.com", "ws://127.0.0.1:9" } do
+        show(T.WebSocket, { Url = url })
+    end
+    local url = "https://example.com"
+    show(T.SSE, {})
+    show(T.SSE, { Url = 5 })
+    show(T.SSE, { url = url })
+    show(T.SSE, { Url = url, Nope = 1 })
+    show(T.SSE, { Url = url, Method = "POST", Body = "x" })
+    show(T.SSE, { Url = url, Method = "NOPE" })
+    show(T.SSE, { Url = url, Method = 5 })
+    show(T.SSE, { Url = url, Headers = 5 })
+    show(T.SSE, { Url = url, Headers = { A = {} } })
+    show(T.SSE, { Url = url, Method = "GET", Body = "x" })
+    show(0, { Url = url })
+    show("SSE", { Url = url })
+    show(T.SSE, { url })
+    show("Nothing", {})
+    show(T.SSE)
+    show(T.SSE, 5)
+    print(select(2, pcall(http.CreateWebStreamClient, http)))
+"#;
+
+#[test]
+fn a_web_stream_checks_options_then_url_then_permission() {
+    for client in [false, true] {
+        let permission = if client {
+            "Http requests can only be executed by game server"
+        } else {
+            "HTTP requests are not enabled. Enable via Experience Settings"
+        };
+        let private = "Request to private/reserved IP addresses is not allowed";
+        let mut expected = Vec::new();
+        for _ in 0..2 {
+            expected.push("Empty URL");
+            expected.extend(["URL must be http"; 5]);
+            expected.push(private);
+            expected.extend([permission; 3]);
+        }
+        expected.extend(["URL must be ws"; 6]);
+        expected.extend(["HttpService:CreateWebStreamClient is not implemented in Rook yet"; 3]);
+        expected.extend([
+            "Invalid request options",
+            "Variant cast failed",
+            "Unrecognized request option url",
+            "Unrecognized request option Nope",
+            permission,
+            permission,
+            "Invalid request options, Method should be a string",
+            "Invalid request options, Headers should be a table",
+            "Header A must have its value be a string or secret!",
+            "Invalid request options, Body should be empty for 'GET' or 'HEAD' method",
+            permission,
+            permission,
+            "Unable to cast Array to Dictionary",
+            "Unable to cast string to WebStreamClientType",
+            "Argument 2 missing or nil",
+            "Unable to cast double to Dictionary",
+            "Argument 1 missing or nil",
+        ]);
+        assert_eq!(run_as(client, STREAMS), expected);
+    }
+}
+
+#[test]
+fn a_request_checks_its_options_and_address() {
+    let source = r#"
+        local http = game:GetService("HttpService")
+        for _, options in { { Url = "http://127.0.0.1:9" }, {}, { Url = "http://localhost:9" } } do
+            print(select(2, pcall(http.RequestAsync, http, options)))
+        end
+    "#;
+    for client in [false, true] {
+        assert_eq!(
+            run_as(client, source),
+            [
+                "Request to private/reserved IP addresses is not allowed",
+                "Invalid request options",
+                "Http requests are not enabled. Enable via game settings",
+            ]
+        );
+    }
+}

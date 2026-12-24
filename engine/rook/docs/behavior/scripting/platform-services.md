@@ -80,6 +80,23 @@ Runs count them under "Accepted but ignored".
 
 Roblox's own scripts get nil from every member in the offline and dropped lists.
 
+## HTTP secrets, streams and requests
+
+Measured on a server and a client with `HttpEnabled` off, in two equal Studio sessions: `studio-queue-25/http-secrets` and `studio-queue-25/http-streams`.
+
+`HttpService:GetSecret` raises `Can't find secret with given key` for any value but nil, on either side.
+Rook has no secrets store.
+
+`CreateWebStreamClient` checks the options, then the URL, then permission.
+SSE and RawStream take `http` and `https` and refuse a private address.
+WebSocket takes `ws` and `wss`, private addresses and `HttpEnabled` off included.
+Studio returns a `WebStreamClient` there; Rook raises that the method is not implemented (BE-193).
+
+`RequestAsync` shares the option and private address checks.
+Rook's text for its refusal of permission, and for `GetAsync` and `PostAsync`, is unmeasured.
+
+Unmeasured, so Inference: private addresses other than `127.0.0.1`, header values that are numbers, and a `Body` with no `Method`.
+
 ## Members scripts cannot reach
 
 `GenerationService` has seven methods behind the `Assistant` capability, and [member access](member-access.md) refuses them.

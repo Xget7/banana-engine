@@ -19,6 +19,7 @@ fn a_game_script_is_given_no_plugin_services_or_settings() {
             print(name, game:GetService(name), game:FindService(name))
         end
         print(pcall(function() return settings().Studio end))
+        print(pcall(function() return settings() end))
         print(UserSettings().ClassName)
         "#,
         0,
@@ -27,6 +28,7 @@ fn a_game_script_is_given_no_plugin_services_or_settings() {
             "PluginService nil nil",
             "ScriptDebuggerService nil nil",
             "Studio nil nil",
+            "false The current thread cannot call 'settings' (lacking capability Plugin)",
             "false The current thread cannot call 'settings' (lacking capability Plugin)",
             "UserSettings",
         ],
@@ -342,5 +344,55 @@ fn no_studio_test_session_is_running() {
             "false StudioTestService:LeaveTest needs an active multiplayer test, and Rook runs none",
             shared,
         ]
+    );
+}
+
+const ROLLOUTS: &str = r#"
+    local settings = game:FindFirstChildOfClass("PlaceSettings") or game:GetService("PlaceSettings")
+    local function show(name, ...) print(pcall(settings[name], settings, ...)) end
+    show("GetActiveRollouts")
+    show("GetRolloutState", "a")
+    show("GetRolloutState")
+    show("SetRolloutState", "a", true)
+    show("SetRolloutState")
+"#;
+
+#[test]
+fn place_rollouts_refuse_a_game_script_before_reading_arguments() {
+    expect_in_a_place_holding(
+        &["PlaceSettings"],
+        ROLLOUTS,
+        &[
+            "GetActiveRollouts",
+            "GetRolloutState",
+            "GetRolloutState",
+            "SetRolloutState",
+            "SetRolloutState",
+        ]
+        .map(|name| {
+            format!(
+                "false The current thread cannot call '{name}' (lacking capability PluginOrOpenCloud)"
+            )
+        })
+        .each_ref()
+        .map(String::as_str),
+    );
+}
+
+#[test]
+fn the_command_bar_passes_the_rollout_capability_check() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source_in("CommandBar", "CommandBar", ROLLOUTS)
+        .unwrap();
+    assert_eq!(
+        finish(&rt, 0),
+        [
+            "GetActiveRollouts",
+            "GetRolloutState",
+            "GetRolloutState",
+            "SetRolloutState",
+            "SetRolloutState",
+        ]
+        .map(|name| format!("false PlaceSettings:{name} is not implemented in Rook yet"))
     );
 }

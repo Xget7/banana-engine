@@ -8,11 +8,13 @@ use mlua::{IntoLuaMulti, Lua, MultiValue, Table, Value as LuaValue};
 use rook_dom::InstanceId;
 
 use super::RawMethod;
+use super::http_options::{checked_options, has_scheme, refuse_private_address};
 use super::requests::{self as web, WebAnswer, WebRequest};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::runtime::scheduler::Queue;
 use crate::runtime::world::{Job, WaitKind};
+use crate::types::enums::item_name;
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
@@ -28,7 +30,10 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         },
         ("HttpService", "GenerateGUID") => generate_guid,
         ("HttpService", "UrlEncode") => url_encode,
-        ("HttpService", "GetAsync" | "PostAsync" | "RequestAsync") => http_disabled,
+        ("HttpService", "GetAsync" | "PostAsync") => http_disabled,
+        ("HttpService", "RequestAsync") => request_async,
+        ("HttpService", "GetSecret") => get_secret,
+        ("HttpService", "CreateWebStreamClient") => create_web_stream_client,
         ("HttpRbxApiService", "GetAsync") => |l, _, a| {
             let url = api_url(l, &a.string(0)?);
             rbx_api(l, "GET", url, None)
@@ -281,5 +286,51 @@ fn resume_next(lua: &Lua, value: impl IntoLuaMulti) -> ApiResult<Outcome> {
 fn http_disabled(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Err(ScriptError(
         "Http requests are not enabled. Enable via game settings".into(),
+    ))
+}
+
+fn get_secret(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
+    Err(ScriptError("Can't find secret with given key".into()))
+}
+
+fn request_async(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
+    let LuaValue::Table(options) = a.get(0) else {
+        return Err(a.wrong(0, "table"));
+    };
+    let url = checked_options(options)?;
+    refuse_private_address(&url)?;
+    http_disabled(lua, this, a)
+}
+
+fn create_web_stream_client(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
+    let LuaValue::Table(options) = a.get(1) else {
+        return Err(a.wrong(1, "table"));
+    };
+    let url = checked_options(options)?;
+    if item_name(lua, a.get(0), "WebStreamClientType") == Some("WebSocket") {
+        if !has_scheme(&url, &["ws", "wss"]) {
+            return Err(ScriptError("URL must be ws".into()));
+        }
+        return Err(ScriptError(
+            "HttpService:CreateWebStreamClient is not implemented in Rook yet".into(),
+        ));
+    }
+    if url.is_empty() {
+        return Err(ScriptError("Empty URL".into()));
+    }
+    if !has_scheme(&url, &["http", "https"]) {
+        return Err(ScriptError("URL must be http".into()));
+    }
+    refuse_private_address(&url)?;
+    Err(ScriptError(
+        if with_world(lua, |w| w.is_client) {
+            "Http requests can only be executed by game server"
+        } else {
+            "HTTP requests are not enabled. Enable via Experience Settings"
+        }
+        .into(),
     ))
 }

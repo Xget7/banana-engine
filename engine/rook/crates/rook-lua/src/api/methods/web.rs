@@ -15,6 +15,7 @@ mod data_store_files;
 pub(crate) mod data_stores;
 pub(crate) mod filtering;
 pub(crate) mod http;
+mod http_options;
 pub(crate) mod json;
 mod matchmaking;
 mod memory_store_hash;
