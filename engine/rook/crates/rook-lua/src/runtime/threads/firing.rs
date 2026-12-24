@@ -57,6 +57,11 @@ pub(crate) fn fire_with(lua: &Lua, key: &SignalKey, args: impl Fn() -> Vec<LuaVa
 /// before the move's signals when it leaves the DataModel, after them when
 /// it stays (measured; docs/behavior/gui/input.md#textbox).
 pub(crate) fn dispatch(lua: &Lua, start: u64) {
+    let end = with_world(lua, |w| w.dom.journal().end());
+    dispatch_range(lua, start..end);
+}
+
+pub(crate) fn dispatch_range(lua: &Lua, Range { start, end }: Range<u64>) {
     if with_world(lua, |w| w.suppress_signals) {
         with_world(lua, |w| {
             let touched = (w.dom.journal().since(start).iter())
@@ -67,8 +72,7 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
         });
         return;
     }
-    let end = with_world(lua, |w| {
-        let end = w.dom.journal().end();
+    with_world(lua, |w| {
         if let Some(seen) = &mut w.dispatched {
             match seen.last_mut() {
                 Some(last) if last.start <= start && start <= last.end => {
@@ -77,7 +81,6 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
                 _ => seen.push(start..end),
             }
         }
-        end
     });
     fire_entries(lua, std::slice::from_ref(&(start..end)));
 }

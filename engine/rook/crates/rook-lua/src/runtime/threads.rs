@@ -18,7 +18,9 @@ use crate::runtime::ctx::{ApiResult, lua_error_message, with_world};
 use crate::runtime::world::{Handler, Job, MessageType, SignalBehavior, WaitKind};
 
 pub(crate) use errors::report_error;
-pub(crate) use firing::{dispatch, dispatch_unrecorded, fire, fire_change, fire_firing, fire_with};
+pub(crate) use firing::{
+    dispatch, dispatch_range, dispatch_unrecorded, fire, fire_change, fire_firing, fire_with,
+};
 #[allow(unused_imports, reason = "only profiling builds name their zones")]
 pub(crate) use jobs::job_label;
 pub(crate) use jobs::{drain_deferred, run_job};

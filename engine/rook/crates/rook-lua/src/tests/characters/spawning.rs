@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
+use rook_dom::InstanceId;
 use rook_types::Value;
 
 use crate::api::methods::characters::{RigSource, RigType};
 use crate::tests::*;
 
-#[test]
-fn a_load_announces_the_character_first_and_keeps_one_retired_body() {
+fn player_with_a_rig() -> (Runtime, InstanceId) {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let player = {
         let mut w = rt.world_mut();
@@ -31,6 +31,12 @@ fn a_load_announces_the_character_first_and_keeps_one_retired_body() {
         w.dom.set_parent(player, Some(players)).unwrap();
         player
     };
+    (rt, player)
+}
+
+#[test]
+fn a_load_announces_the_character_first_and_keeps_one_retired_body() {
+    let (rt, player) = player_with_a_rig();
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -62,4 +68,23 @@ fn a_load_announces_the_character_first_and_keeps_one_retired_body() {
             "changed",
         ]
     );
+}
+
+#[test]
+fn a_change_made_in_character_added_is_announced_once() {
+    let (rt, player) = player_with_a_rig();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local player = game:GetService("Players"):GetPlayers()[1]
+        player.CharacterAdded:Connect(function(c)
+            c.ChildAdded:Connect(function(child) print("child", child.Name) end)
+            Instance.new("Folder", c)
+        end)
+        "#,
+        None,
+    )
+    .unwrap();
+    rt.load_character(player).unwrap();
+    assert_eq!(finish(&rt, 1), ["child Folder"]);
 }

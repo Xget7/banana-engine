@@ -578,10 +578,11 @@ fn spawn_character_with(
         reset_player_gui(dom, player, first)?;
         Ok(character)
     })?;
-    let start = with_world(lua, |w| w.dom.journal().end());
-    with_world(lua, |w| {
+    let assigned = with_world(lua, |w| -> Result<_, DomError> {
+        let start = w.dom.journal().end();
         w.dom
-            .set_property_by_name(player, "Character", Value::Ref(Some(character.to_ref())))
+            .set_property_by_name(player, "Character", Value::Ref(Some(character.to_ref())))?;
+        Ok(start..w.dom.journal().end())
     })
     .map_err(ScriptError::from)?;
     let ud = push_instance(lua, character)?;
@@ -590,7 +591,7 @@ fn spawn_character_with(
         &SignalKey::event(player, "CharacterAdded"),
         &[LuaValue::UserData(ud)],
     );
-    crate::runtime::threads::dispatch(lua, start);
+    crate::runtime::threads::dispatch_range(lua, assigned);
     mutate(lua, |w| {
         let workspace = w.dom.find_service("Workspace").ok_or(DomError::Stale)?;
         w.dom.set_parent(character, Some(workspace))
