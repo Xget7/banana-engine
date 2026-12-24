@@ -135,6 +135,7 @@ fn jumping_reaches_its_height() {
         h.JumpHeight = 7.2
         local y0, top, states = r.Position.Y, r.Position.Y, {}
         h.StateChanged:Connect(function(_, n) table.insert(states, n.Name) end)
+        h.FreeFalling:Connect(function(on) table.insert(states, "falling=" .. tostring(on)) end)
         h.Jump = true
         for _ = 1, 50 do RunService.Heartbeat:Wait(); top = math.max(top, r.Position.Y) end
         print(("jump %.3f %s %s"):format(top - y0, tostring(h.Jump), table.concat(states, ",")))"#;
@@ -143,7 +144,7 @@ fn jumping_reaches_its_height() {
     assert!(near(rise, 7.52, 0.1), "{out:?}");
     assert!(
         out.iter()
-            .any(|l| l.ends_with("false Jumping,Freefall,Landed,Running")),
+            .any(|l| l.ends_with("false Jumping,falling=true,Freefall,falling=false,falling=true,Landed,falling=false,Running")),
         "{out:?}"
     );
 }

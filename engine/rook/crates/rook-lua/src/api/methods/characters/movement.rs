@@ -574,21 +574,24 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
     let id = r.humanoid;
     for &(old, new) in &r.changes {
         let args = [state_item(lua, old)?, state_item(lua, new)?];
+        let edges = [(old, false), (new, true)];
+        let fire_active = |falling: bool| {
+            for (state, active) in edges {
+                if let Some(event) = active_event(state)
+                    && (event == FALLING) == falling
+                {
+                    fire(
+                        lua,
+                        &SignalKey::event(id, event),
+                        &active_args(lua, id, state, active)?,
+                    );
+                }
+            }
+            mlua::Result::Ok(())
+        };
+        fire_active(true)?;
         fire(lua, &SignalKey::event(id, "StateChanged"), &args);
-        if let Some(event) = active_event(old) {
-            fire(
-                lua,
-                &SignalKey::event(id, event),
-                &active_args(lua, id, old, false)?,
-            );
-        }
-        if let Some(event) = active_event(new) {
-            fire(
-                lua,
-                &SignalKey::event(id, event),
-                &active_args(lua, id, new, true)?,
-            );
-        }
+        fire_active(false)?;
         if speed_event(new).is_some() {
             with_world(lua, |w| w.movement.speeds.remove(&id));
         }
@@ -614,10 +617,12 @@ fn fire_state_events(lua: &Lua, r: &Report) -> mlua::Result<()> {
     Ok(())
 }
 
+const FALLING: &str = "FreeFalling";
+
 fn active_event(state: State) -> Option<&'static str> {
     Some(match state {
         State::Jumping => "Jumping",
-        State::Freefall => "FreeFalling",
+        State::Freefall | State::Landed => FALLING,
         State::FallingDown => "FallingDown",
         State::GettingUp => "GettingUp",
         State::Ragdoll => "Ragdoll",
