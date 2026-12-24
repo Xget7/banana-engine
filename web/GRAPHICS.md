@@ -444,3 +444,13 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The mean difference from Studio on the arena views fell from 4.46 to 4.35 levels in `Soft` and from 4.61 to 4.49 in `Realistic`.
   Hinge and motor surfaces join at any turn about the face normal, as Studio does, so library bike 187733249 keeps its front wheel and drives.
   Tests of the changed crates, all 23 correct-tier checks and all 4 timed checks pass, with a frame at 6.1 ms and `load` at its 90 percent limit.
+- Gamma 2 color maps, 2026-12-23: renderer `9fdb30df9747e8db` and simulation `59f4d409b843db0b` installed together, built from the tree of 5340388.
+  The previous files are in `graphics-before-gamma`.
+  Built-in color maps keep gamma 2 values, average and filter them as stored, and the shader squares the sample, as Studio's shader pack does.
+  This replaces the fitted factors of Ground and CorrodedMetal.
+  The mean difference from Studio is 2.25 levels over 46 material pictures, against 7.27 with no correction, and 3.81 over 16 terrain pictures, against 8.89 in the previous build.
+  On the arena views it fell from 4.35 to 4.09 levels in `Soft` and from 4.49 to 4.14 in `Realistic`.
+  Grass is about 8 levels darker than Studio, cause unknown, and CrackedLava lacks its emissive map.
+  MaterialVariant and SurfaceAppearance maps are still read as sRGB, and the 2022 set is not compared with Studio.
+  Tests of the changed crates and all 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier, with a frame at 5.7 ms.
+  `load` gave 88 percent, under its 90 percent limit.
