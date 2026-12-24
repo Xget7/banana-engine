@@ -739,7 +739,7 @@ fn capitalized_member(lua: &Lua, id: InstanceId, key: &str) -> Option<String> {
 
 /// Properties saying where a part is: reading one brings it to where its
 /// joints hold it (`rook_physics::Physics::settle_joints`).
-const PLACE_READS: [&str; 9] = [
+const PLACE_READS: [&str; 10] = [
     "CFrame",
     "Position",
     "Orientation",
@@ -749,6 +749,7 @@ const PLACE_READS: [&str; 9] = [
     "WorldPosition",
     "WorldOrientation",
     "WorldAxis",
+    "TransformedWorldCFrame",
 ];
 
 /// Bring `part` to where its joints hold it.

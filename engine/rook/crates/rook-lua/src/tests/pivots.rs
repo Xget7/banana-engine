@@ -93,6 +93,25 @@ fn attachment_views_of_cframe() {
 }
 
 #[test]
+fn a_bone_reports_where_its_chain_puts_it() {
+    expect(
+        "local p = Instance.new('Part') p.Position = Vector3.new(10, 0, 0) \
+         local a = Instance.new('Bone', p) a.Position = Vector3.new(0, 2, 0) \
+         local b = Instance.new('Bone', a) b.Position = Vector3.new(0, 3, 0) \
+         print(b.WorldPosition, b.TransformedWorldCFrame.Position) \
+         a.Transform = CFrame.new(1, 0, 0) \
+         print(b.WorldPosition, b.TransformedWorldCFrame.Position) \
+         local s = game:GetService('AssetService') local e = s:CreateEditableMesh() \
+         local v = {} for i, q in {Vector3.zero, Vector3.xAxis, Vector3.yAxis, Vector3.zAxis} do v[i] = e:AddVertex(q) end \
+         e:AddTriangle(v[1], v[3], v[2]) e:AddTriangle(v[1], v[2], v[4]) e:AddTriangle(v[1], v[4], v[3]) e:AddTriangle(v[2], v[3], v[4]) \
+         local m = s:CreateMeshPartAsync(Content.fromObject(e)) m.Size = m.MeshSize * 2 a.Parent = m \
+         print(b.TransformedWorldCFrame.Position)",
+        0,
+        &["10, 5, 0 10, 5, 0", "10, 5, 0 11, 5, 0", "2, 10, 0"],
+    );
+}
+
+#[test]
 fn model_scale_to_scales_about_the_pivot() {
     expect(
         r#"

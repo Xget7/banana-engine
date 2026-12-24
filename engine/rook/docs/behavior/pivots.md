@@ -39,6 +39,8 @@ Measured in Studio 0.751 on 2026-12-22, with every component bit for bit.
   How it writes infinite, tiny and huge ones is not measured; the harness probe `out/relay-coverage/studio-queue-5/avatar`, `non_finite_text`, asks it.
 - An Attachment's or Bone's `CFrame` takes the back vector from its right and
   up ones, whatever was given.
+- A Bone's `TransformedWorldCFrame` follows its chain of Bones, each with its `Transform`, to the part.
+  Under a MeshPart the position in the part is scaled by `Size / MeshSize` (measured on an R15 hand, set `avatars`, case `digits`).
 - `PivotOffset`, `WorldPivot`, a Camera's `CFrame` and a CFrameValue keep what
   they're given.
 - A Motor6D's `Transform` reads back as if stored as a unit quaternion, whatever was given: a shear of 2e-7 reads as a turn of half that, and a zero rotation as a half turn about Z.

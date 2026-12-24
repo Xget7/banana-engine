@@ -5,16 +5,52 @@
 
 use super::*;
 
-/// The Attachment's part's CFrame (the world's origin when it isn't under
-/// a part).
 fn part_frame(w: &World, id: InstanceId) -> CFrame {
     match w.dom.parent(id) {
         Some(p) if w.dom.is_a(p, "BasePart") => cframe(w, p),
+        Some(p) if w.dom.is_a(p, "Attachment") => part_frame(w, p) * cframe(w, p),
         _ => CFrame::IDENTITY,
     }
 }
 
+fn transformed_world(w: &World, id: InstanceId) -> CFrame {
+    let mut pose = CFrame::IDENTITY;
+    let mut at = Some(id);
+    while let Some(current) = at.filter(|&a| w.dom.is_a(a, "Attachment")) {
+        let mut local = cframe(w, current);
+        if w.dom.is_a(current, "Bone")
+            && let Some(transform) = w.dom.cframe_property(current, "Transform")
+        {
+            local = local * transform;
+        }
+        pose = local * pose;
+        at = w.dom.parent(current);
+    }
+    match at.filter(|&p| w.dom.is_a(p, "BasePart")) {
+        Some(part) => {
+            pose.position *= mesh_scale(w, part);
+            cframe(w, part) * pose
+        }
+        None => pose,
+    }
+}
+
+fn mesh_scale(w: &World, part: InstanceId) -> glam::Vec3 {
+    let size = w.dom.vector3_property(part, "Size");
+    match (size, w.dom.vector3_property(part, "InitialSize")) {
+        (Some(size), Some(initial))
+            if w.dom.is_a(part, "MeshPart") && initial.min_element() > 0.0 =>
+        {
+            size / initial
+        }
+        _ => glam::Vec3::ONE,
+    }
+}
+
 pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    if name == "TransformedWorldCFrame" && w.dom.is_a(id, "Bone") {
+        return Some(Value::CFrame(transformed_world(w, id)));
+    }
     let local = cframe(w, id);
     let (c, view) = match name.strip_prefix("World") {
         Some(view) => (part_frame(w, id) * local, view),
