@@ -47,6 +47,13 @@ pub(super) fn read(
         // What moved fires Changed, as a layout in the frame does.
         dispatch(lua, start);
     }
+    if name == "RunService"
+        && c.world.borrow().dom.root() == id
+        && let Some(service) = c.world.borrow().dom.find_service("RunService")
+    {
+        let value = to_lua(lua, &Value::Ref(Some(service.to_ref())), None)?;
+        return Ok((value, false));
+    }
     let (value, plain) = {
         let w = c.world.borrow();
         match prop.and(properties::content_target(&w, id, name)) {

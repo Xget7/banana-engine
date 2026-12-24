@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use rbx_types::{Content, Enum, Variant, VariantType, Vector3};
+use rbx_types::{BrickColor, Color3, Content, Enum, Variant, VariantType, Vector3};
 
 use crate::database::ClassFlags;
 
@@ -278,7 +278,7 @@ pub(crate) fn not_cloned(class: &str, property: &str) -> bool {
     NOT_CLONED.contains(&(class, property))
 }
 
-static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 9]> = LazyLock::new(|| {
+static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 15]> = LazyLock::new(|| {
     let vector = |x, y, z| Variant::Vector3(Vector3::new(x, y, z));
     [
         ("AlignOrientation", "PrimaryAxis", vector(1.0, 0.0, 0.0)),
@@ -294,6 +294,32 @@ static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 9]> = LazyLock::new(|
         ("Terrain", "Decoration", Variant::Bool(false)),
         ("Terrain", "IsSmooth", Variant::Bool(true)),
         ("Workspace", "FilteringEnabled", Variant::Bool(true)),
+        (
+            "IncrementalPatchBuilder",
+            "BuildDebouncePeriod",
+            Variant::Float64(0.1),
+        ),
+        (
+            "IncrementalPatchBuilder",
+            "SerializePatch",
+            Variant::Bool(true),
+        ),
+        ("Selection", "SelectionThickness", Variant::Float32(0.02)),
+        (
+            "SelectionBox",
+            "SurfaceColor",
+            Variant::BrickColor(BrickColor::BrightBlue),
+        ),
+        (
+            "SelectionSphere",
+            "SurfaceColor",
+            Variant::BrickColor(BrickColor::BrightBlue),
+        ),
+        (
+            "Sparkles",
+            "Color",
+            Variant::Color3(Color3::new(1.0, 1.0, 1.0)),
+        ),
     ]
 });
 

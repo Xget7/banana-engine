@@ -287,3 +287,25 @@ fn capabilities_are_an_immutable_set_kept_on_the_instance() {
         ],
     );
 }
+
+#[test]
+fn fresh_instances_and_services_hold_the_defaults_studio_holds() {
+    expect(
+        r#"
+        local builder = game:GetService("IncrementalPatchBuilder")
+        print(string.format("%.2f", builder.BuildDebouncePeriod), builder.SerializePatch)
+        print(string.format("%.2f", game:GetService("Selection").SelectionThickness))
+        print(Instance.new("SelectionBox").SurfaceColor.Name, Instance.new("SelectionSphere").SurfaceColor.Name)
+        print(Instance.new("Sparkles").Color)
+        print(game.RunService == game:GetService("RunService"))
+        "#,
+        0,
+        &[
+            "0.10 true",
+            "0.02",
+            "Bright blue Bright blue",
+            "1, 1, 1",
+            "true",
+        ],
+    );
+}
