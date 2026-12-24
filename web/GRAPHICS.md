@@ -470,3 +470,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A parked car stays still on a large floor, where it drifted up to 2 studs per second.
   Tests of the changed crates, all 23 correct-tier checks and all 4 timed checks pass.
   The server timing test `a_flood_of_messages_costs_a_bounded_time` failed once at 506 ms against its 500 ms limit while other builds ran, then passed ten of ten runs at 193 to 338 ms.
+- Animation loading and seats, 2026-12-24: simulation `7ad1e58132d1bc1f` installed with the unchanged renderer `e779debb73433ac8`, built from the engine tree of 973bd8e.
+  The previous files are in `graphics-before-poses`.
+  A loaded animation's temporary model is discarded without journal entries.
+  Over three alternating pairs on the Mac, the longest step while loading fell from 108 to 115 ms down to 59 to 70 ms, and the game ran at 100 percent speed instead of 96.
+  Signals of a script resumed during content delivery fire once instead of twice.
+  Bodies are no longer held to 400 studs per second, and a rigid aligner still is.
+  `Seat:Sit` seats a Humanoid on a disabled seat.
+  Tests of the changed crates, all 23 correct-tier checks and all 4 timed checks pass.
