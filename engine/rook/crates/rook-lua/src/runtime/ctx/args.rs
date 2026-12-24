@@ -35,6 +35,66 @@ const MEMBERS_NAMING_THE_CLASS: [(&str, &str); 15] = [
     ("TeleportService", "PromptExperienceDetailsAsync"),
 ];
 
+fn declared_function(
+    owner: &str,
+    name: &str,
+) -> Option<&'static rook_reflection::members::Function> {
+    rook_reflection::members()
+        .classes
+        .get(owner)?
+        .functions
+        .iter()
+        .find(|f| f.name == name)
+}
+
+#[derive(Clone, Copy)]
+enum Check {
+    String,
+    Bool,
+    Number,
+    User,
+    Function,
+    Enum(&'static str),
+    Object,
+    NamedClass(&'static str),
+    Present,
+}
+
+pub(crate) struct Prepared(Box<[(Check, bool)]>);
+
+impl Prepared {
+    pub(crate) fn of(owner: &str, name: &str) -> Option<Self> {
+        let function = declared_function(owner, name)?;
+        if function.tags.contains(&Tag::CustomLuaState) {
+            return None;
+        }
+        let names_class = MEMBERS_NAMING_THE_CLASS.contains(&(owner, name));
+        let mut checks = Vec::new();
+        for param in &function.params {
+            let optional = param.ty.nullable || param.default.is_some();
+            let check = match (param.ty.kind, param.ty.name.as_str()) {
+                (TypeKind::Class, class) if names_class => Check::NamedClass(class),
+                (TypeKind::Class, _) => Check::Object,
+                (TypeKind::Enum, name) => Check::Enum(name),
+                (_, "string" | "ContentId") => Check::String,
+                (_, "bool") => Check::Bool,
+                (_, "int" | "int64" | "float" | "double") => Check::Number,
+                (_, "User") => Check::User,
+                (_, "Function") => Check::Function,
+                (_, "Variant" | "Tuple" | "Array" | "Dictionary") => break,
+                _ => {
+                    if !optional {
+                        checks.push((Check::Present, false));
+                    }
+                    break;
+                }
+            };
+            checks.push((check, optional));
+        }
+        (!checks.is_empty()).then(|| Self(checks.into()))
+    }
+}
+
 pub(crate) struct Args {
     vals: Vec<LuaValue>,
     owner: Option<&'static str>,
@@ -272,6 +332,33 @@ impl Args {
         (self.owner.unwrap_or_default(), self.name)
     }
 
+    pub(crate) fn check_prepared(&self, lua: &Lua, prepared: &Prepared) -> ApiResult<()> {
+        for (i, &(check, optional)) in prepared.0.iter().enumerate() {
+            let v = self.get(i);
+            if optional && v.is_nil() {
+                continue;
+            }
+            match (check, v) {
+                (Check::String, LuaValue::String(_))
+                | (Check::Bool, LuaValue::Boolean(_))
+                | (Check::Number | Check::User, LuaValue::Integer(_) | LuaValue::Number(_))
+                | (Check::Function, LuaValue::Function(_)) => {}
+                (Check::Function, LuaValue::Thread(_)) => break,
+                (Check::String, _) => drop(self.string(i)?),
+                (Check::Bool, _) => drop(self.required_bool(i)?),
+                (Check::Number, _) => drop(self.number(i)?),
+                (Check::User, _) => drop(self.user_id(i)?),
+                (Check::Function, _) => drop(self.function(i)?),
+                (Check::Enum(name), _) => drop(self.enum_value(lua, i, name)?),
+                (Check::Object, _) => drop(self.object(i)?),
+                (Check::NamedClass(class), _) => self.check_class(lua, i, class)?,
+                (Check::Present, _) if i >= self.len() => return Err(self.missing(i)),
+                (Check::Present, _) => {}
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn check_declared(&self, lua: &Lua) -> ApiResult<()> {
         let Some(function) = self.function_declared() else {
             return Ok(());
@@ -335,12 +422,7 @@ impl Args {
     }
 
     fn function_declared(&self) -> Option<&'static rook_reflection::members::Function> {
-        rook_reflection::members()
-            .classes
-            .get(self.owner?)?
-            .functions
-            .iter()
-            .find(|f| f.name == self.name)
+        declared_function(self.owner?, self.name)
     }
 
     fn declared(&self, i: usize) -> Option<&'static TypeRef> {

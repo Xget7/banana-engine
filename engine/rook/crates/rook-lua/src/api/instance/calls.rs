@@ -1,5 +1,6 @@
 use super::*;
 use crate::api::sandbox;
+use crate::runtime::ctx::args::Prepared;
 
 #[cfg(test)]
 mod inventory;
@@ -57,6 +58,7 @@ pub(super) fn method_function(
     let owner_class = database().class_by_name(owner).map(|c| c.id);
     let capability = method_capability(owner, name);
     let sandboxed = sandbox::method_capability(owner, name);
+    let declared = Prepared::of(owner, name);
     let f = match native {
         Some(raw) => api_fn(lua, move |lua, args| {
             profiling::scope!("Instance method", &format!("{owner}:{resolved}"));
@@ -64,16 +66,22 @@ pub(super) fn method_function(
             check_method_capability(lua, name, capability)?;
             own_class(lua, this, owner_class, name)?;
             sandbox::check_call(lua, name, sandboxed)?;
+            if let Some(declared) = &declared {
+                args.check_prepared(lua, declared)?;
+            }
             if inert {
                 with_world(lua, |w| w.count_inert(format!("{owner}.{resolved}")));
             }
             raw(lua, this, &args)
         })?,
         None => api_fn(lua, move |lua, args| {
-            let (this, _) = Args::method(args, owner, name)?;
+            let (this, args) = Args::method(args, owner, name)?;
             check_method_capability(lua, name, capability)?;
             own_class(lua, this, owner_class, name)?;
             sandbox::check_call(lua, name, sandboxed)?;
+            if let Some(declared) = &declared {
+                args.check_prepared(lua, declared)?;
+            }
             let class = with_world(lua, |w| {
                 w.count_unimplemented(format!("{owner}.{name}"));
                 w.dom.class_name(this).to_owned()
@@ -131,9 +139,13 @@ fn owned(
     inner: Function,
 ) -> mlua::Result<Function> {
     let owner_class = database().class_by_name(owner).map(|c| c.id);
+    let declared = Prepared::of(owner, name);
     api_fn(lua, move |lua, args| {
-        let (this, _) = Args::method(args.clone(), owner, name)?;
+        let (this, given) = Args::method(args.clone(), owner, name)?;
         own_class(lua, this, owner_class, name)?;
+        if let Some(declared) = &declared {
+            given.check_prepared(lua, declared)?;
+        }
         Ok(Outcome::Call(inner.clone(), args))
     })
 }

@@ -390,16 +390,16 @@ fn the_command_bar_passes_the_rollout_capability_check() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source_in("CommandBar", "CommandBar", ROLLOUTS)
         .unwrap();
+    let unimplemented = |name| format!("false PlaceSettings:{name} is not implemented in Rook yet");
     assert_eq!(
         finish(&rt, 0),
         [
-            "GetActiveRollouts",
-            "GetRolloutState",
-            "GetRolloutState",
-            "SetRolloutState",
-            "SetRolloutState",
+            unimplemented("GetActiveRollouts"),
+            unimplemented("GetRolloutState"),
+            "false Argument 1 missing or nil".into(),
+            unimplemented("SetRolloutState"),
+            "false Argument 1 missing or nil".into(),
         ]
-        .map(|name| format!("false PlaceSettings:{name} is not implemented in Rook yet"))
     );
 }
 

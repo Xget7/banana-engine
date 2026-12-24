@@ -131,3 +131,38 @@ fn a_game_script_may_write_back_what_a_player_already_holds() {
     );
     assert_eq!(out, ["true"]);
 }
+
+#[test]
+fn a_member_refuses_its_declared_arguments_in_order_before_it_runs() {
+    expect(
+        r#"
+        local function try(object, method, ...)
+            local ok, why = pcall(object[method], object, ...)
+            print(ok and "ok" or why)
+        end
+        local folder = Instance.new("Folder")
+        local run = game:GetService("RunService")
+        try(run, "UnbindFromRenderStep")
+        try(run, "BindToRenderStep", "step")
+        try(run, "BindToRenderStep", newproxy())
+        try(folder, "GetAttribute")
+        try(folder, "IsA", newproxy())
+        try(workspace, "Spherecast")
+        try(game:GetService("TweenService"), "Create", folder)
+        try(folder, "SetAttribute", "a")
+        try(Instance.new("Keyframe"), "AddPose", newproxy())
+        "#,
+        0,
+        &[
+            "Argument 1 missing or nil",
+            "Argument 2 missing or nil",
+            "Argument 2 missing or nil",
+            "Argument 1 missing or nil",
+            "ok",
+            "Argument 1 missing or nil",
+            "Argument 2 missing or nil",
+            "ok",
+            "ok",
+        ],
+    );
+}

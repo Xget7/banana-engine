@@ -30,22 +30,28 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
 
 /// The argument, which must be a `class` (Inference: other classes are
 /// refused with the cast error, as for a nil).
-fn child(lua: &Lua, a: &Args, class: &str) -> ApiResult<InstanceId> {
-    a.object_of(lua, 0, class)?
-        .ok_or_else(|| ScriptError("Unable to cast value to Object".into()))
+fn child(lua: &Lua, a: &Args, class: &str) -> ApiResult<Option<InstanceId>> {
+    match a.object(0)? {
+        Some(id) if !with_world(lua, |w| w.dom.is_a(id, class)) => {
+            Err(ScriptError("Unable to cast value to Object".into()))
+        }
+        id => Ok(id),
+    }
 }
 
 fn add(lua: &Lua, this: InstanceId, a: &Args, class: &str) -> ApiResult<Outcome> {
-    let child = child(lua, a, class)?;
-    set_parent(lua, child, Some(this)).map_err(ScriptError::from)?;
+    if let Some(child) = child(lua, a, class)? {
+        set_parent(lua, child, Some(this)).map_err(ScriptError::from)?;
+    }
     Outcome::ret(lua, ())
 }
 
 /// Unparent the argument if it is the receiver's child; otherwise nothing
 /// happens (Inference).
 fn remove(lua: &Lua, this: InstanceId, a: &Args, class: &str) -> ApiResult<Outcome> {
-    let child = child(lua, a, class)?;
-    if with_world(lua, |w| w.dom.parent(child)) == Some(this) {
+    if let Some(child) = child(lua, a, class)?
+        && with_world(lua, |w| w.dom.parent(child)) == Some(this)
+    {
         set_parent(lua, child, None).map_err(ScriptError::from)?;
     }
     Outcome::ret(lua, ())
