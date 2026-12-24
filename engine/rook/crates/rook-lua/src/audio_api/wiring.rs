@@ -3,7 +3,10 @@
 //! disconnection. The rules for which Wires connect are
 //! [`super::connections`]'s.
 
+use std::sync::LazyLock;
+
 use rook_dom::{Change, Dom, InstanceId};
+use rook_reflection::ClassId;
 
 use super::{connections, pins};
 use crate::runtime::world::World;
@@ -48,11 +51,20 @@ pub fn wiring_from(dom: &Dom, wires: &[InstanceId]) -> Vec<Wiring> {
         .collect()
 }
 
-/// Every connected Wire in the DataModel, for a fresh baseline.
+pub(crate) fn wire_class() -> ClassId {
+    static CLASS: LazyLock<ClassId> = LazyLock::new(|| {
+        (rook_reflection::database().class_by_name("Wire"))
+            .expect("Wire")
+            .id
+    });
+    *CLASS
+}
+
 pub fn wiring_now(dom: &Dom) -> Vec<Wiring> {
     rook_types::count!(AudioWiringScans, 1);
-    let wires: Vec<InstanceId> = (dom.descendants(dom.root()).into_iter())
-        .filter(|&id| dom.class_name(id) == "Wire")
+    let root = dom.root();
+    let wires: Vec<InstanceId> = (dom.each_of(wire_class()))
+        .filter(|&id| dom.is_ancestor_of(root, id))
         .collect();
     wiring_from(dom, &wires)
 }
@@ -147,7 +159,29 @@ pub fn take_wiring_changes(w: &World) -> Vec<WiringEvent> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use super::*;
+    use crate::Runtime;
+    use crate::runtime::scheduler::Clock;
+
+    #[test]
+    fn many_scripts_start_in_time_in_a_large_place() {
+        let mut dom = Dom::new();
+        let root = dom.root();
+        for _ in 0..50_000 {
+            let folder = dom.create_by_name("Folder").unwrap();
+            dom.set_parent(folder, Some(root)).unwrap();
+        }
+        let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        let started = Instant::now();
+        for _ in 0..1_000 {
+            rt.run_source("start", "local _ = 1", None).unwrap();
+        }
+        let took = started.elapsed();
+        println!("1,000 scripts started in {took:?}");
+        assert!(took < Duration::from_secs(1), "{took:?}");
+    }
 
     #[test]
     fn diffs_report_disconnects_then_connects_on_both_ends() {

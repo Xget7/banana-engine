@@ -18,6 +18,7 @@ pub use access::{read_access_list, write_access_list};
 pub use curves::{read_curve, write_curve};
 pub(crate) use ranges::clamp;
 pub use streams::Streams;
+pub(crate) use wiring::wire_class;
 pub use wiring::{
     Wiring, WiringEvent, reset_wiring, take_wiring_changes, touches_wiring, wiring_changes,
     wiring_from, wiring_now,

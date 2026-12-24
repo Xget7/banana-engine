@@ -544,6 +544,7 @@ pub(crate) fn spawn_class() -> rook_reflection::ClassId {
 impl World {
     pub fn new(mut dom: Dom, clock: Clock) -> Self {
         dom.track_class(spawn_class());
+        dom.track_class(crate::audio_api::wire_class());
         let custom_events = crate::api::methods::instances::custom_events::tracked(&mut dom);
         let procedural_models = crate::api::methods::procedural_models::tracked(&mut dom);
         let composite_value_curves =
