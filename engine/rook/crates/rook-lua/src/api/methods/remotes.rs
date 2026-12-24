@@ -142,7 +142,7 @@ fn invoke(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
                     .flatten()
                     .filter(|p| with_world(lua, |w| w.dom.is_a(*p, "Player")))
                     .ok_or_else(|| {
-                        ScriptError("InvokeClient: player argument must be a Player object".into())
+                        ScriptError("Argument 1 is invalid: expected 'Player' instance type".into())
                     })?;
                 Ok(RemoteKind::InvokeClient { player, call })
             }
@@ -170,10 +170,19 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
         "reply",
         lua.create_function(
             |lua, (call, ok, rest): (u64, bool, mlua::Variadic<LuaValue>)| {
-                let (ok, args) = match pack(lua, &rest) {
+                let silent = !ok
+                    && matches!(
+                        rest.first(),
+                        Some(LuaValue::Nil | LuaValue::Table(_)) | None
+                    );
+                let sent: &[LuaValue] = if silent { &[] } else { &rest };
+                let (ok, mut args) = match pack(lua, sent) {
                     Ok(args) => (ok, args),
                     Err(e) => (false, vec![NetValue::String(e.0.into_bytes())]),
                 };
+                if silent {
+                    args.push(NetValue::String(Vec::new()));
+                }
                 with_world(lua, |w| {
                     w.push_remote(RemoteMessage {
                         remote: None,

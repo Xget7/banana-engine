@@ -111,7 +111,16 @@ fn check_side(lua: &Lua, signal: &LSignal) -> ApiResult<()> {
             "RenderStepped event can only be used from local scripts".into(),
         ));
     }
-    Ok(())
+    let client = with_world(lua, |w| w.is_client);
+    match signal.kind {
+        SignalKind::Event("OnClientEvent") if !client => Err(ScriptError(
+            "OnClientEvent can only be used on the client".into(),
+        )),
+        SignalKind::Event("OnServerEvent") if client => Err(ScriptError(
+            "OnServerEvent can only be used on the server".into(),
+        )),
+        _ => Ok(()),
+    }
 }
 
 fn connect(lua: &Lua, args: MultiValue, name: &'static str, once: bool) -> ApiResult<Outcome> {
