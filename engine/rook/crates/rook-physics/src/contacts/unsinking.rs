@@ -1,17 +1,73 @@
-use rapier3d::prelude::{Collider, RigidBody, RigidBodyHandle, SolverFlags, Vector};
+use rapier3d::prelude::{Collider, ContactPair, RigidBody, RigidBodyHandle, SolverFlags, Vector};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::Physics;
 
 const SUNK: f32 = 0.05;
+const SWEEPS: usize = 512;
+const SETTLED: f32 = 1e-5;
+const ALONG: f32 = 0.1;
 
-fn weight_on_contact(body: Option<&RigidBody>) -> f32 {
-    body.filter(|b| b.is_dynamic() && b.mass() > 0.0)
-        .map_or(0.0, |b| b.mass().recip())
+struct Sunk {
+    sides: [Option<usize>; 2],
+    weights: [f32; 2],
+    normal: Vector,
+    dist: f32,
 }
 
-fn velocity(body: Option<&RigidBody>) -> Vector {
-    body.map_or(Vector::ZERO, RigidBody::linvel)
+impl Sunk {
+    fn directions(&self) -> impl Iterator<Item = (usize, Vector, f32)> {
+        let total = self.weights[0] + self.weights[1];
+        [-self.normal, self.normal]
+            .into_iter()
+            .zip(self.sides)
+            .zip(self.weights)
+            .filter_map(move |((out, side), weight)| Some((side?, out, weight / total)))
+    }
+
+    fn excess(&self, moved: &[Vector]) -> f32 {
+        let [a, b] = self.sides.map(|s| s.map_or(Vector::ZERO, |s| moved[s]));
+        -(self.dist + (b - a).dot(self.normal)) - SUNK
+    }
+}
+
+fn settle(contacts: &[Sunk], bodies: usize) -> Vec<Vector> {
+    let mut moved = vec![Vector::ZERO; bodies];
+    let mut least = vec![Vector::ZERO; bodies];
+    let mut most = vec![Vector::ZERO; bodies];
+    for _ in 0..SWEEPS {
+        least.fill(Vector::splat(f32::NEG_INFINITY));
+        most.fill(Vector::splat(f32::INFINITY));
+        for contact in contacts {
+            let excess = contact.excess(&moved);
+            for (body, out, share) in contact.directions() {
+                let need = out * excess * share;
+                for k in 0..3 {
+                    if out[k] > ALONG {
+                        least[body][k] = least[body][k].max(need[k]);
+                    } else if out[k] < -ALONG {
+                        most[body][k] = most[body][k].min(need[k]);
+                    }
+                }
+            }
+        }
+        let mut largest: f32 = 0.0;
+        for ((at, low), high) in moved.iter_mut().zip(&least).zip(&most) {
+            for k in 0..3 {
+                let step = if low[k] <= high[k] {
+                    0.0f32.clamp(low[k], high[k])
+                } else {
+                    (low[k] + high[k]) * 0.5
+                };
+                at[k] += step;
+                largest = largest.max(step.abs());
+            }
+        }
+        if largest < SETTLED {
+            break;
+        }
+    }
+    moved
 }
 
 impl Physics {
@@ -27,91 +83,116 @@ impl Physics {
         if placed.is_empty() {
             return;
         }
-        let mut walkers: Option<FxHashSet<RigidBodyHandle>> = None;
-        let mut moves: Vec<(RigidBodyHandle, Vector, Vector)> = Vec::new();
-        let fastest = self.world.integration_parameters.max_corrective_velocity();
+        let walkers: FxHashSet<RigidBodyHandle> = self.humanoid_bodies().collect();
+        let mut bodies = Vec::new();
+        let mut index = FxHashMap::default();
+        let mut contacts = Vec::new();
         for pair in self.world.narrow_phase.contact_pairs() {
-            let sunk = pair.solver_manifolds().iter().any(|m| {
+            let Some((handles, weights, dist, normal)) = self.overlap(pair, placed, &walkers)
+            else {
+                continue;
+            };
+            let sides = [0, 1].map(|side| {
+                let handle = handles[side].filter(|_| weights[side] > 0.0)?;
+                Some(*index.entry(handle).or_insert_with(|| {
+                    bodies.push(handle);
+                    bodies.len() - 1
+                }))
+            });
+            contacts.push(Sunk {
+                sides,
+                weights,
+                normal,
+                dist,
+            });
+        }
+        if !contacts.iter().any(|c| c.dist < -SUNK) {
+            return;
+        }
+        let moved = settle(&contacts, bodies.len());
+        let fastest = self.world.integration_parameters.max_corrective_velocity();
+        let mut before: FxHashMap<RigidBodyHandle, Vector> = self
+            .before_step
+            .iter()
+            .map(|&(body, linear, _)| (body, linear))
+            .collect();
+        before.extend(placed);
+        let mut up = vec![Vector::ZERO; bodies.len()];
+        let mut down = vec![Vector::ZERO; bodies.len()];
+        for contact in contacts.iter().filter(|c| c.dist < -SUNK) {
+            for (body, out, _) in contact.directions() {
+                let handle = bodies[body];
+                let was = before.get(&handle).copied().unwrap_or(Vector::ZERO);
+                let gained = (self.world.bodies[handle].linvel() - was).dot(out);
+                let added = out * gained.clamp(0.0, fastest);
+                up[body] = up[body].max(added);
+                down[body] = down[body].min(added);
+            }
+        }
+        for (i, handle) in bodies.into_iter().enumerate() {
+            let rb = &mut self.world.bodies[handle];
+            rb.set_translation(rb.translation() + moved[i], false);
+            rb.set_linvel(rb.linvel() - up[i] - down[i], false);
+        }
+    }
+
+    fn overlap(
+        &self,
+        pair: &ContactPair,
+        placed: &FxHashMap<RigidBodyHandle, Vector>,
+        walkers: &FxHashSet<RigidBodyHandle>,
+    ) -> Option<([Option<RigidBodyHandle>; 2], [f32; 2], f32, Vector)> {
+        let co1 = self.world.colliders.get(pair.collider1)?;
+        let co2 = self.world.colliders.get(pair.collider2)?;
+        let handles = [co1.parent(), co2.parent()];
+        if handles[0] == handles[1] || !handles.iter().flatten().any(|h| placed.contains_key(h)) {
+            return None;
+        }
+        let plain = |c: &Collider| !c.is_sensor() && c.shape().as_composite_shape().is_none();
+        let terrain = [pair.collider1, pair.collider2]
+            .iter()
+            .any(|&c| self.terrain.material(c).is_some());
+        let joints = &self.world.impulse_joints;
+        let held = handles
+            .iter()
+            .flatten()
+            .any(|&b| walkers.contains(&b) || joints.attached_joints(b).next().is_some());
+        if terrain || held || !plain(co1) || !plain(co2) {
+            return None;
+        }
+        let [r1, r2] = handles.map(|h| h.map(|h| &self.world.bodies[h]));
+        let weight = |b: Option<&RigidBody>| {
+            b.filter(|b| b.is_dynamic() && b.mass() > 0.0)
+                .map_or(0.0, |b| b.mass().recip())
+        };
+        let weights = [weight(r1), weight(r2)];
+        let awake = |b: Option<&RigidBody>| b.is_some_and(|b| b.is_dynamic() && !b.is_sleeping());
+        if weights == [0.0, 0.0] || !(awake(r1) || awake(r2)) {
+            return None;
+        }
+        let at = |body: Option<&RigidBody>, co: &Collider| match (body, co.position_wrt_parent()) {
+            (Some(body), Some(local)) => *body.position() * *local,
+            _ => *co.position(),
+        };
+        let (first, second) = (at(r1, co1), at(r2, co2));
+        let outward = second.translation - first.translation;
+        let (dist, normal) = pair
+            .solver_manifolds()
+            .iter()
+            .filter(|m| {
                 m.data
                     .solver_flags
                     .contains(SolverFlags::COMPUTE_RIGID_IMPULSES)
-                    && m.points.iter().any(|p| p.dist < -SUNK)
-            });
-            if !sunk {
-                continue;
-            }
-            let (c1, c2) = (pair.collider1, pair.collider2);
-            let (Some(co1), Some(co2)) =
-                (self.world.colliders.get(c1), self.world.colliders.get(c2))
-            else {
-                continue;
-            };
-            let plain = |c: &Collider| !c.is_sensor() && c.shape().as_composite_shape().is_none();
-            let terrain =
-                self.terrain.material(c1).is_some() || self.terrain.material(c2).is_some();
-            if terrain || !plain(co1) || !plain(co2) {
-                continue;
-            }
-            let handles = [co1.parent(), co2.parent()];
-            if !handles.iter().flatten().any(|h| placed.contains_key(h)) {
-                continue;
-            }
-            let [r1, r2] = handles.map(|h| h.map(|h| &self.world.bodies[h]));
-            let (w1, w2) = (weight_on_contact(r1), weight_on_contact(r2));
-            let awake =
-                |b: Option<&RigidBody>| b.is_some_and(|b| b.is_dynamic() && !b.is_sleeping());
-            if handles[0] == handles[1] || w1 + w2 == 0.0 || !(awake(r1) || awake(r2)) {
-                continue;
-            }
-            let walkers = walkers.get_or_insert_with(|| self.humanoid_bodies().collect());
-            let joints = &self.world.impulse_joints;
-            if handles
-                .iter()
-                .flatten()
-                .any(|&b| walkers.contains(&b) || joints.attached_joints(b).next().is_some())
-            {
-                continue;
-            }
-            let at =
-                |body: Option<&RigidBody>, co: &Collider| match (body, co.position_wrt_parent()) {
-                    (Some(body), Some(local)) => *body.position() * *local,
-                    _ => *co.position(),
-                };
-            let (first, second) = (at(r1, co1), at(r2, co2));
-            let deepest = pair
-                .solver_manifolds()
-                .iter()
-                .flat_map(|m| {
-                    let normal = m.data.normal;
-                    m.points.iter().map(move |p| {
-                        let dist = (second * p.local_p2 - first * p.local_p1).dot(normal);
-                        (dist, normal)
-                    })
+            })
+            .flat_map(|m| {
+                let normal = m.data.normal;
+                m.points.iter().map(move |p| {
+                    let dist = (second * p.local_p2 - first * p.local_p1).dot(normal);
+                    (dist, normal)
                 })
-                .min_by(|a, b| a.0.total_cmp(&b.0));
-            let outward = second.translation - first.translation;
-            let Some((dist, normal)) = deepest.filter(|(_, normal)| normal.dot(outward) >= 0.0)
-            else {
-                continue;
-            };
-            let part = normal * (-dist - SUNK).max(0.0) / (w1 + w2);
-            let velocity_before = |h: Option<RigidBodyHandle>, now: Option<&RigidBody>| {
-                h.and_then(|h| placed.get(&h).copied())
-                    .unwrap_or_else(|| velocity(now))
-            };
-            let parting = (velocity(r2) - velocity(r1)).dot(normal);
-            let had =
-                (velocity_before(handles[1], r2) - velocity_before(handles[0], r1)).dot(normal);
-            let slow = normal * (parting - had.max(0.0)).clamp(0.0, fastest) / (w1 + w2);
-            moves.extend(handles[0].map(|b| (b, -part * w1, slow * w1)));
-            moves.extend(handles[1].map(|b| (b, part * w2, -slow * w2)));
-        }
-        for (body, by, slowed) in moves {
-            let rb = &mut self.world.bodies[body];
-            if rb.is_dynamic() {
-                rb.set_translation(rb.translation() + by, false);
-                rb.set_linvel(rb.linvel() + slowed, false);
-            }
-        }
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .filter(|(_, normal)| normal.dot(outward) >= 0.0)?;
+        Some((handles, weights, dist, normal))
     }
 }

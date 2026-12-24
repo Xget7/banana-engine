@@ -31,13 +31,16 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 - Anything deeper than 0.05 studs is gone after the first frame, leaving 0.05 and no velocity.
   This held for depths of 0.06 to 16 studs, parts of 0.2 to 32 studs, densities of 0.01 to 100, balls, a part resting on top under gravity, and two free parts.
 - Depths of 0.02 and 0.04 stay as they are.
+- Every contact of a part is resolved together, not added up: a block sunk into four floor tiles and a welded row sunk into one floor rise by the depth less 0.05, a stack of two sunk parts ends with both contacts 0.05 deep, and a part sunk 0.5 and 0.2 into two facing walls ends equally deep in both.
 
 ## In Rook
 
-- On the first step after a body is made or moved by a script, parts more than 0.05 studs into another are moved apart to 0.05, shared by mass, and the speed that step added between them is taken away.
+- On the first step after a body is made or moved by a script, its contacts are solved together until none is more than 0.05 studs deep, shared by mass, and the speed that step added along them is taken away.
+  Each round a body takes one move that satisfies all its contacts, halfway where two opposite ones can't both be, so the order of the contacts doesn't change the result.
+  Approximation: it stops after 512 rounds, so a stack of 20 or more parts made inside one another keeps some overlap.
   A moved part was not measured; only unanchoring into an overlap was (Inference).
   Later steps leave contacts to Rapier, so a stack that sags under its load is not pushed apart.
-  Rapier then goes on easing the rest out, so they end about 0.045 to 0.05 deep, not 0.0508, and can keep up to 0.4 studs/s.
+  Rapier then goes on easing the rest out, so they end about 0.045 to 0.05 deep, not 0.0508, and can keep up to 0.75 studs/s where nothing pulls them back.
 - Approximation: assemblies held by a joint or constraint, characters, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push; none of them was measured.
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
 

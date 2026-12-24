@@ -830,3 +830,56 @@ fn a_deep_overlap_ends_within_a_frame_and_a_shallow_one_stays() {
         assert!(speed < 0.5, "{edge} {depth}: {speed}");
     }
 }
+
+#[test]
+fn several_contacts_on_one_new_body_push_it_once() {
+    let slab = Vec3::new(4.0, 1.0, 4.0);
+    let tiles: Vec<_> = [(-2.0, -2.0), (-2.0, 2.0), (2.0, -2.0), (2.0, 2.0)]
+        .map(|(x, z)| (Vec3::new(x, 0.0, z), slab))
+        .into();
+    let floor = vec![(Vec3::ZERO, Vec3::new(16.0, 1.0, 8.0))];
+    let wall = Vec3::new(2.0, 8.0, 8.0);
+    let walls = vec![(Vec3::X * -2.5, wall), (Vec3::X * 2.8, wall)];
+    let one = vec![(Vec3::Y, Vec3::new(4.0, 2.0, 4.0))];
+    let row: Vec<_> = [-3.0, -1.0, 1.0, 3.0]
+        .map(|x| (Vec3::new(x, 1.0, 0.0), Vec3::splat(2.0)))
+        .into();
+    let beam = vec![(Vec3::ZERO, Vec3::new(4.0, 2.0, 2.0))];
+    let small = vec![(Vec3::ZERO, Vec3::new(8.0, 1.0, 8.0))];
+    let stack: Vec<_> = [1.0, 2.5].map(|y| (Vec3::Y * y, Vec3::splat(2.0))).into();
+    for (name, still, moving, welded, expected) in [
+        ("tiles", tiles, one, false, vec![Vec3::Y * 1.45]),
+        ("welded", floor, row, true, vec![Vec3::new(-3.0, 1.45, 0.0)]),
+        ("walls", walls, beam, false, vec![Vec3::X * 0.15]),
+        (
+            "stack",
+            small,
+            stack,
+            false,
+            vec![Vec3::Y * 1.45, Vec3::Y * 3.4],
+        ),
+    ] {
+        let mut dom = Dom::new();
+        super::aligners::weightless(&mut dom);
+        for (at, size) in still {
+            part(&mut dom, at, size, true);
+        }
+        let parts: Vec<_> = moving
+            .into_iter()
+            .map(|(at, size)| part(&mut dom, at, size, false))
+            .collect();
+        for two in parts.windows(2).filter(|_| welded) {
+            let ends = [
+                ("Part0", Value::Ref(Some(two[0].to_ref()))),
+                ("Part1", Value::Ref(Some(two[1].to_ref()))),
+            ];
+            child(&mut dom, "WeldConstraint", two[0], &ends);
+        }
+        let mut physics = Physics::new();
+        super::run(&mut physics, &mut dom, 1.0 / 60.0);
+        for (&part, expected) in parts.iter().zip(expected) {
+            let at = position(&dom, part);
+            assert!((at - expected).length() < 0.05, "{name}: {at}");
+        }
+    }
+}
