@@ -989,3 +989,24 @@ fn test_skip_text_tags_and_boolean_keys_read_as_in_studio() {
         ],
     );
 }
+
+#[test]
+fn test_service_run_duration_covers_a_yielding_test() {
+    expect_tests(
+        r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest("yields", function(test)
+            task.wait(0.4)
+            test:Check(1, 1)
+        end)
+        local started = time()
+        local result = ts:RunTestsAsync()
+        print(result.Duration > 0.3, result.Duration < time() - started + 0.1)
+        "#,
+        60,
+        &[
+            "1 passed, 0 failed, 0 skipped (1 total) in Xms",
+            "true true",
+        ],
+    );
+}

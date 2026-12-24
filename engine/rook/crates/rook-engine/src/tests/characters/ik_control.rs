@@ -369,10 +369,10 @@ fn a_look_at_chain_shares_the_turn_from_its_root() {
             aim:Destroy()
             return found
         end
-        local function check(found, wanted)
+        local function check(found, wanted, within)
             local shown = {}
             for i, value in wanted do
-                table.insert(shown, math.abs(found[i] - value) < 0.01 and "ok" or string.format("%.3f", found[i]))
+                table.insert(shown, math.abs(found[i] - value) < (within or 0.01) and "ok" or string.format("%.3f", found[i]))
             end
             print(table.concat(shown, " "))
         end
@@ -384,7 +384,7 @@ fn a_look_at_chain_shares_the_turn_from_its_root() {
         check(chain(4, from(3, 90)), { 11.3066, 17.8554, 11.8802 })
         check(chain(4, from(24, 1)), { -29.6364, -37.4156, -17.2611 })
         check(chain(3, Vector3.new(0, 796, -6)), { -9.2175, -8.7141 })
-        check(chain(3, Vector3.new(0, 796, -6), 0.5), { -4.6086, -4.4793 })
+        check(chain(3, Vector3.new(0, 796, -6), 0.5), { -4.6086, -4.4793 }, 2e-4)
         check(chain(4, Vector3.new(0, 796, -6), 0.5), { -1.5772, -2.0736, -1.0188 })
         check(chain(5, Vector3.new(0, 796, -6), 1, 2), { 8.4507, 14.9733, 15.3649, 7.4352 })
         check(chain(3, Vector3.new(0, 798.0005, 6), 1, 1, "Y"), { 90, 90 })

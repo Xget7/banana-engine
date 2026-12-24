@@ -369,16 +369,16 @@ impl EditableMesh {
             }
         }
         let mut survivors: FxHashMap<usize, usize> = FxHashMap::default();
-        let mut merged_to_survivor: BTreeMap<i64, i64> = BTreeMap::new();
+        let mut sizes = vec![0_usize; count];
         let mut replace: FxHashMap<i64, i64> = FxHashMap::default();
+        let mut merged = Vec::new();
         for i in 0..count {
             let root = find(&mut parent, i);
+            sizes[root] += 1;
             let survivor = *survivors.entry(root).or_insert(i);
             if survivor != i {
-                let old = ids[i];
-                let new = ids[survivor];
-                merged_to_survivor.insert(old, new);
-                replace.insert(old, new);
+                replace.insert(ids[i], ids[survivor]);
+                merged.push((root, ids[i], ids[survivor]));
             }
         }
         for face in self.faces.values_mut() {
@@ -388,7 +388,11 @@ impl EditableMesh {
                 }
             }
         }
-        Ok(merged_to_survivor)
+        Ok(merged
+            .into_iter()
+            .filter(|&(root, _, _)| sizes[root] > 2)
+            .map(|(_, old, new)| (old, new))
+            .collect())
     }
 }
 

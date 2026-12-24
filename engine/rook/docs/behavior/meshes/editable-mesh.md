@@ -127,13 +127,14 @@ The exact quad diagonal heuristic is unverified.
 tolerance and keeps the smallest ID in each group.
 Faces keep their corner attribute IDs and take the surviving vertex ID.
 The merged vertices stay in the mesh until `RemoveUnused`.
-The result maps each merged vertex ID, written as a string, to its survivor.
+The result maps each merged vertex ID, written as a string, to its survivor, for groups of three or more vertices only.
+Studio merges a lone pair and lists neither vertex (Studio 0.751.0.7511598, harness `out/relay-coverage/studio-queue-13/reviews`, probe `merge_vertices_order`, and `studio-queue-10/content`, probe `merge_vertices_shape`).
 A negative or non-finite tolerance is an error; tolerance 0 merges
 vertices at exactly equal finite positions.
 
 Which vertices Studio groups together is open.
 Studio does not group by connected component: a line of five vertices one stud apart keeps three of them at tolerance 1.
-Studio also lists nothing for a lone pair that it merges, and Rook lists it.
+Its grouping also depends on where each vertex ID sits along the line (`studio-queue-18/vehicles`, probe `merge_vertices_order`), and no rule tried so far fits all the captured rows.
 
 ## Bones, skinning and FACS poses
 

@@ -632,6 +632,17 @@ impl Limb {
         })
     }
 
+    fn placed(&self) -> Self {
+        let mut placed = self.clone();
+        for held in &mut placed.held {
+            *held = self.base * *held;
+        }
+        placed.wrist = self.base * self.wrist;
+        placed.effector = self.base * self.effector;
+        placed.base = CFrame::IDENTITY;
+        placed
+    }
+
     fn turn(&mut self, dom: &Dom, joint: usize, turn: Quat) {
         let at = pivot(dom, self.joints[joint], self.parts[joint], self.held[joint]).position;
         for held in &mut self.held[joint + 1..] {
@@ -707,12 +718,8 @@ fn solve_control(
             else {
                 return Vec::new();
             };
-            look(
-                dom,
-                &mut solved,
-                (limb.base.inverse() * target).position,
-                weight,
-            );
+            solved = limb.placed();
+            look(dom, &mut solved, target.position, weight);
         }
         _ => {}
     }

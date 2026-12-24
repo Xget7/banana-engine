@@ -1,5 +1,6 @@
 use glam::{Vec2, Vec3};
 use rook_types::{CFrame, Color3};
+use std::collections::BTreeMap;
 
 use super::*;
 
@@ -411,24 +412,25 @@ fn merge_vertices_welds_clusters_and_preserves_corner_attributes() {
     let fb = mesh.add_triangle(b0, b1, b2).unwrap();
     let attrs = mesh.get_face_uvs(fb).unwrap();
     let merged = mesh.merge_vertices(0.01).unwrap();
-    assert_eq!(merged.get(&b0), Some(&a1));
-    assert_eq!(merged.get(&b2), Some(&a2));
-    assert_eq!(merged.get(&b1), None);
+    assert!(merged.is_empty());
     assert_eq!(mesh.get_vertices().len(), 6);
-    assert_eq!(mesh.get_face_vertices(fb).unwrap()[0], a1);
+    assert_eq!(mesh.get_face_vertices(fb).unwrap(), vec![a1, b1, a2]);
     assert_eq!(mesh.get_face_uvs(fb).unwrap(), attrs);
     assert_eq!(mesh.get_adjacent_faces(fa).unwrap(), vec![fb]);
     assert!(mesh.merge_vertices(-0.1).is_err());
     assert!(mesh.merge_vertices(f32::NAN).is_err());
-    // Tolerance 0 only merges exact equal positions.
-    let exact = mesh.add_vertex(Vec3::new(0.0, 0.0, 0.0)).unwrap();
-    let exact_map = mesh.merge_vertices(0.0).unwrap();
-    assert_eq!(exact_map.get(&exact), Some(&a0));
-    assert_eq!(exact_map.get(&b2), Some(&a2));
-    assert_eq!(exact_map.len(), 2);
-    mesh.remove_unused().unwrap();
-    assert_eq!(mesh.get_vertices().len(), 4);
-    assert!(mesh.merge_vertices(0.0).unwrap().is_empty());
+}
+
+#[test]
+fn merge_vertices_lists_only_groups_of_three_or_more() {
+    let mut mesh = EditableMesh::new(false);
+    let mut add = |x: f32| mesh.add_vertex(Vec3::new(x, 0.0, 0.0)).unwrap();
+    let (a, b, c) = (add(0.0), add(0.0), add(0.0));
+    let (d, e) = (add(5.0), add(5.0));
+    let face = mesh.add_triangle(c, e, b).unwrap();
+    let merged = mesh.merge_vertices(0.0).unwrap();
+    assert_eq!(merged, BTreeMap::from([(b, a), (c, a)]));
+    assert_eq!(mesh.get_face_vertices(face).unwrap(), vec![a, d, a]);
 }
 
 #[test]
