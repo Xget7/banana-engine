@@ -25,6 +25,7 @@ pub(crate) struct Managers {
 pub struct Readied {
     pub active: Vec<(InstanceId, bool)>,
     pub sensors: Vec<InstanceId>,
+    pub first: Vec<InstanceId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -220,7 +221,7 @@ impl Physics {
         let first = self.first_sensed(dom);
         if self.managers.ids.is_empty() && self.managers.controllers.is_empty() {
             return Readied {
-                sensors: first,
+                first,
                 ..Readied::default()
             };
         }
@@ -237,14 +238,14 @@ impl Physics {
         });
         let Some(ws) = dom.find_service("Workspace") else {
             return Readied {
-                sensors: first,
+                first,
                 ..Readied::default()
             };
         };
         let mut ids: Vec<InstanceId> = self.managers.ids.iter().copied().collect();
         ids.sort_unstable();
         let mut active = FxHashSet::default();
-        let mut sensors = first;
+        let mut sensors = Vec::new();
         for id in ids {
             match dom.ref_property(id, "ActiveController") {
                 Some(controller) => {
@@ -283,6 +284,7 @@ impl Physics {
         Readied {
             active: changes,
             sensors,
+            first,
         }
     }
 

@@ -363,6 +363,9 @@ impl DataModel {
         for sensor in readied.sensors {
             self.runtime.update_sensor(sensor);
         }
+        for sensor in readied.first {
+            self.runtime.sense_first(sensor);
+        }
         self.runtime.humanoids_stepped(humanoids);
         // Both parts fire, the lower id first (observed: the part made
         // first fired first in Studio; the real order is unknown).

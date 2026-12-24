@@ -84,7 +84,7 @@ fn due(w: &World, id: InstanceId) -> bool {
     }
     let sample = w.sensor_samples.get(&id);
     if w.dom.class_name(id) != "ControllerPartSensor" {
-        return sample.is_some() || !w.physics.has_stepped();
+        return sample.is_some();
     }
     let Some(part) = w.dom.parent(id) else {
         return false;
@@ -95,7 +95,7 @@ fn due(w: &World, id: InstanceId) -> bool {
     let watched = w
         .signals
         .has_connections(&SignalKey::event(id, "OnSensorOutputChanged"));
-    let resting = w.dom.bool_property(part, "Anchored") == Some(true);
+    let resting = !w.is_client && w.dom.bool_property(part, "Anchored") == Some(true);
     sample.search != search(w, id)
         || sample.frame != w.scheduler.frame()
             && !(watched && resting && sample.pose == parent_pose(w, id))
@@ -137,6 +137,15 @@ pub(crate) fn update(lua: &Lua, id: InstanceId) {
     });
     if live && let Err(error) = recompute(lua, id) {
         tracing::warn!("could not update a sensor: {error}");
+    }
+}
+
+pub(crate) fn first(lua: &Lua, id: InstanceId) {
+    let unsensed = with_world(lua, |w| {
+        w.is_client && w.dom.class_name(id) == "ControllerPartSensor"
+    });
+    if !unsensed {
+        update(lua, id);
     }
 }
 

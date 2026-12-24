@@ -29,6 +29,7 @@ fn fluid_force_sensor_sense_and_update_types() {
         p.CFrame = CFrame.new(0, 0, 0)
         p.Parent = workspace
         local sensor = Instance.new("FluidForceSensor", p)
+        sensor:Sense()
         print("defaults", sensor.UpdateType == Enum.SensorUpdateType.OnRead, sensor.Force, sensor.Torque, sensor.CenterOfPressure)
         p.AssemblyLinearVelocity = Vector3.new(10, 0, 0)
         local f = sensor.Force
@@ -161,6 +162,7 @@ fn manual_read_does_not_disable_later_on_read() {
         part.Anchored = true
         part.Size = Vector3.new(2, 2, 2)
         local sensor = Instance.new("FluidForceSensor", part)
+        sensor:Sense()
         sensor.UpdateType = Enum.SensorUpdateType.Manual
         part.AssemblyLinearVelocity = Vector3.new(10, 0, 0)
         sensor:Sense()
@@ -211,6 +213,7 @@ fn fluid_force_sensor_outputs_follow_part_enable_flag_when_workspace_enabled() {
         p.Anchored = true
         p.Size = Vector3.new(2, 2, 2)
         local sensor = Instance.new("FluidForceSensor", p)
+        sensor:Sense()
         p.AssemblyLinearVelocity = Vector3.new(10, 0, 0)
         print("enabled", sensor.Force.X < 0)
         p.EnableFluidForces = false
@@ -252,6 +255,7 @@ fn a_fluid_sensor_moved_off_its_part_keeps_its_outputs() {
         p.Anchored = true
         p.Parent = workspace
         local sensor = Instance.new("FluidForceSensor", p)
+        sensor:Sense()
         p.AssemblyLinearVelocity = Vector3.new(10, 0, 0)
         local force = sensor.Force
         sensor.Parent = workspace
@@ -263,10 +267,7 @@ fn a_fluid_sensor_moved_off_its_part_keeps_its_outputs() {
     );
 }
 
-#[test]
-fn controller_sensor_reads_refresh_as_in_studio() {
-    expect(
-        r#"
+const SENSOR_REFRESH: &str = r#"
         local floor = Instance.new("Part", workspace)
         floor.Anchored = true
         floor.Size = Vector3.new(20, 2, 20)
@@ -297,10 +298,20 @@ fn controller_sensor_reads_refresh_as_in_studio() {
         moved.CFrame += Vector3.new(0, 0.5, 0)
         task.wait()
         print(hits())
-        "#,
-        3,
-        &["-4 -4", "-4 -4", "-6 -4", "-6 -6"],
-    );
+        "#;
+
+#[test]
+fn controller_sensor_reads_refresh_as_in_studio() {
+    for (client, expected) in [
+        (false, ["-4 -4", "-4 -4", "-6 -4", "-6 -6"]),
+        (true, ["-4 -4", "-4 -4", "-6 -6", "-6 -6"]),
+    ] {
+        let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+        rt.world_mut().is_client = client;
+        rt.run_source("Workspace.Script", SENSOR_REFRESH, None)
+            .unwrap();
+        assert_eq!(crate::tests::finish(&rt, 3), expected, "client {client}");
+    }
 }
 
 #[test]
@@ -310,7 +321,6 @@ fn a_fluid_sensor_reads_zero_until_its_first_physics_step() {
     dom.set_property_by_name(ws, "FluidForces", Value::Enum(1))
         .unwrap();
     let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
-    rt.world_mut().physics.step(1.0 / 60.0);
     rt.run_source(
         "Workspace.Script",
         r#"
@@ -329,10 +339,10 @@ fn a_fluid_sensor_reads_zero_until_its_first_physics_step() {
         let mut w = rt.world_mut();
         let w = &mut *w;
         w.physics.sync(&mut w.dom);
-        w.physics.ready_managers(&mut w.dom).sensors
+        w.physics.ready_managers(&mut w.dom).first
     };
     for sensor in sensors {
-        rt.update_sensor(sensor);
+        rt.sense_first(sensor);
     }
     assert_eq!(crate::tests::finish(&rt, 1), ["0", "true"]);
 }

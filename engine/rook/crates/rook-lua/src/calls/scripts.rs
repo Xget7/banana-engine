@@ -91,6 +91,10 @@ impl Runtime {
         self.guarded(|| crate::api::methods::physics::sensors::update(&self.lua, sensor));
     }
 
+    pub fn sense_first(&self, sensor: InstanceId) {
+        self.guarded(|| crate::api::methods::physics::sensors::first(&self.lua, sensor));
+    }
+
     /// Fire signals for journal entries recorded since `start` by code
     /// outside Lua (engine systems).
     pub fn dispatch_since(&self, start: u64) {
