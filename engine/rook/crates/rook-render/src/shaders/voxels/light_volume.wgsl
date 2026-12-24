@@ -53,6 +53,8 @@ const TILE: u32 = 16u;
 @group(0) @binding(10) var<storage, read> soils: array<u32>;
 
 const OPEN: f32 = 2.0;
+const WALL: u32 = 16u;
+const FEWEST: f32 = 0.25 * 10.89;
 
 // The bucket a point's cube hashes to (`renderer/lighting/local.rs`, `bucket`).
 fn bucket(p: vec3<f32>) -> vec2<u32> {
@@ -223,18 +225,29 @@ fn sweep(
     }
 }
 
+fn walls_off(at: vec3<i32>, shift: u32) -> bool {
+    if !is_solid(u32(at.x), u32(at.y), u32(at.z)) {
+        return false;
+    }
+    let i = slot(vec3<u32>(at));
+    let word = shades[i >> 1u] >> ((i & 1u) * 16u);
+    return ((word >> shift) & 31u) >= WALL;
+}
+
 fn walks(start: vec3<i32>, by: vec2<i32>, x_first: bool) -> bool {
     var at = start;
     var left = by;
     while any(left != vec2(0)) {
+        var shift = 10u;
         if left.x != 0 && (x_first || left.y == 0) {
+            shift = 5u;
             at.x += sign(left.x);
             left.x -= sign(left.x);
         } else {
             at.z += sign(left.y);
             left.y -= sign(left.y);
         }
-        if is_solid(u32(at.x), u32(at.y), u32(at.z)) {
+        if walls_off(at, shift) {
             return false;
         }
     }
@@ -284,7 +297,7 @@ fn sky_at(x: u32, y: u32, z: u32) -> f32 {
             }
         }
         if weight > 0.0 {
-            sky = through * sum / weight;
+            sky = through * sum / max(weight, FEWEST);
         }
     }
     carried[at].x = sky;

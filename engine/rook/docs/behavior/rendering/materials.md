@@ -74,13 +74,15 @@ Measured in Studio 0.742 on 2026-10-16, on a white SmoothPlastic 10-stud cube fl
 - Rook's blocking (`renderer/lighting/local/blockers.rs`, `shaders/voxels/light_volume.wgsl`, `sky_visibility` in `lighting.wgsl`; Approximation, fitted): the light voxels (4 studs, around the camera, as local lights use) also carry the sky's light, in their alpha, filled one layer at a time from the top.
   A voxel whose center is inside an opaque part (Transparency under 0.5, `CastShadow` on; its box, at least a voxel thick) stops the sky for the voxels below it.
   A voxel with nothing above it gets all of it.
-  Any other voxel takes the average of the open voxels in the layer above within two voxels each way (the outer ring weighted 0.15), and only of those it can reach along its own layer without crossing a blocked voxel, so no light passes through a wall.
+  Any other voxel takes the average of the open voxels in the layer above within two voxels each way (the outer ring weighted 0.15), and only of those it can reach along its own layer without crossing a wall, so no light passes through one.
+  A blocked voxel is a wall to a step along x or z only where its parts fill at least half of the face that step crosses, so a post or a door jamb stops no light.
+  The average is taken over at least a quarter of the whole neighborhood's weight, so one voxel seen through a window doesn't give a room the whole sky (fitted to the house: with no minimum its inside view is off by 15.30 levels, with a quarter 4.86, with a half 4.71, with all of it 5.25).
   A blocked voxel holds what it would get if it were open, less the share its parts fill, taken as the smallest of their three face coverages, so a 1-stud wall or roof keeps three quarters of the light on its open side.
   The top voxel of a floor at least two voxels thick is stored as the voxel above it, since the faces standing on the floor sample it.
   A surface reads the voxels once, 6 studs out along its normal, as Studio's part shaders (`shaders_glsl3.pack`, `DefaultUnifiedPlastic`, `LightGridSkylightTexture`) do.
   A voxel holding terrain lets through a share of what it would get, by how full of solid terrain it is (`SOIL_SKY`, fitted to the terrain roofs: within 0.03 of each, the water roof and the full one exact).
   On a house with 1-stud walls (Studio pictures of 2026-12-24), this gives Studio's light in the room: bright under the roof and in the corners, then a sharp fall to an even dark (the fill is Rook's, so how Studio fills its grid stays an Inference).
-  An offline copy of the fill gives the captures' shares under roofs 3 to 60 studs up (60: 0.11 under the middle and Studio 0.14).
+  In an offline copy of the fill, under the roofs above the light falls to half 5 to 10 studs inside the edge from 5 to 65 studs below (Studio 3 to 13), and 60 studs below the middle keeps 0.06 to 0.08 (Studio 0.14).
   Beside the tall wall it is worse than the four reads Rook made before: 0.59 at the foot and 0.94 at 2.4 studs, against Studio's 0.50 and 0.62.
   Wedges, balls, cylinders, meshes and unions block their whole box.
   The voxels only reach 128 studs above and below the camera, so a camera far above a roofed room sees it lit.
