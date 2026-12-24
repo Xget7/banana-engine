@@ -217,6 +217,7 @@ redundant_closure_for_method_calls = "warn"
 [profile.dev]
 opt-level = 3
 debug = "line-tables-only"
+lto = "off"
 
 [profile.dev.build-override]
 opt-level = 0
