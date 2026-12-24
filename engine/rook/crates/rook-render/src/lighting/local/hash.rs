@@ -113,7 +113,7 @@ impl GpuLight {
             .max(at - (min + cell - half))
             .max(Vec3::ZERO);
         let error = 8.0 * f32::EPSILON * (at.abs().max_element() + cell + MAX_RANGE);
-        let radius = self.position[3] + SLACK + error;
+        let radius = self.radius() + SLACK + error;
         delta.length_squared() <= radius * radius
     }
 
@@ -132,12 +132,19 @@ impl GpuLight {
         (self.at() - extent, self.at() + extent)
     }
 
-    /// [`GpuLight::lit_box`], padded by [`SLACK`].
+    /// How far the hash lists it: as far as it lights a voxel, or a pixel
+    /// within its Range of it or of its face.
+    fn radius(&self) -> f32 {
+        let side = |v: &[f32; 4]| Vec3::from_slice(&v[..3]).length();
+        self.position[3].max(self.kind[3] + side(&self.face_u) + side(&self.face_v))
+    }
+
+    /// The box of [`GpuLight::radius`], padded by [`SLACK`].
     fn reach(&self) -> Aabb {
-        let (min, max) = self.lit_box();
+        let extent = Vec3::splat(self.radius() + SLACK);
         Aabb {
-            min: min - SLACK,
-            max: max + SLACK,
+            min: self.at() - extent,
+            max: self.at() + extent,
         }
     }
 }
@@ -334,6 +341,8 @@ mod tests {
         assert!(hash.at(Vec3::new(5.0, 5.0, 0.0)).contains(&0));
         assert!(hash.at(Vec3::new(55.0, 0.0, 0.0)).contains(&1));
         assert!(hash.at(Vec3::new(-501.0, 30.0, 20.0)).contains(&2));
+        let long = LightHash::build(&[point(Vec3::ZERO, 120.0)]);
+        assert!(long.at(Vec3::new(118.0, 0.0, 0.0)).contains(&0));
         // A light is listed once per bucket.
         for [start, count] in &hash.buckets {
             let list = &hash.entries[*start as usize..(start + count) as usize];
