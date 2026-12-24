@@ -205,13 +205,35 @@ impl DataModel {
     /// as the lock comes (on each held move, and each client frame once
     /// scripts have set `MouseBehavior`), not where the cursor was when it
     /// came. The engine's alone: a window only reports where its cursor
-    /// is. No signal fires (Inference).
-    pub(crate) fn hold_mouse(&self) {
-        if self.mouse_lock() != crate::MouseLock::Center {
+    /// is, so no signal fires (Inference), but a virtual cursor's is heard
+    /// when the lock takes hold (measured).
+    pub(crate) fn hold_mouse(&mut self) {
+        let held = self.mouse_lock() == crate::MouseLock::Center;
+        let was_held = std::mem::replace(&mut self.input.center_held, held);
+        if !held {
             return;
         }
-        let (vw, vh) = self.input.viewport;
-        self.runtime.world_mut().input.mouse = (vw as f32 / 2.0, vh as f32 / 2.0);
+        let center = self.window_center();
+        self.runtime.world_mut().input.mouse = center;
+        if !was_held {
+            self.hear_virtual_recenter();
+        }
+    }
+
+    fn window_center(&self) -> (f32, f32) {
+        let (width, height) = self.input.viewport;
+        (width as f32 / 2.0, height as f32 / 2.0)
+    }
+
+    fn hear_virtual_recenter(&mut self) {
+        if !self.input.virtual_cursor || self.mouse_lock() != crate::MouseLock::Center {
+            return;
+        }
+        let (x, y) = gui_point(self.window_center());
+        let obj = self.changed_input_object(UserInputType::MouseMovement, (x, y, 0.0), (0.0, 0.0));
+        if let Some(obj) = obj {
+            self.deliver("InputChanged", obj, false);
+        }
     }
 
     pub(super) fn wheel(&mut self, delta: f32) -> bool {
@@ -304,7 +326,9 @@ impl DataModel {
                         self.virtual_move(x, y, jump)
                     }
                     rook_lua::VirtualInputEvent::MouseMotion { dx, dy } => {
-                        self.input(InputEvent::MouseMotion { dx, dy })
+                        let clicks = self.input(InputEvent::MouseMotion { dx, dy });
+                        self.hear_virtual_recenter();
+                        clicks
                     }
                     rook_lua::VirtualInputEvent::MouseButton { button, down } => {
                         self.input(InputEvent::MouseButton { button, down })

@@ -240,6 +240,7 @@ pub(crate) struct InputTracker {
     /// to fire and send to the server.
     virtual_clicks: Vec<ClickEvent>,
     virtual_cursor: bool,
+    center_held: bool,
     virtual_button_at: Option<(f32, f32)>,
     button_delta: (f32, f32),
     /// The DragDetector drag the local cursor is holding.

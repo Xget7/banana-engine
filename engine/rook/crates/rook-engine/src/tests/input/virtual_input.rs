@@ -110,7 +110,9 @@ fn virtual_input_injects_events_into_the_client_pipeline() {
             "mouse begin MouseButton1 40 -8",
             "mouse end MouseButton1",
             "unlocked delta false VirtualInput::SendMouseDelta: cursor is not locked.",
+            "move 0 0",
             "move 3 -2",
+            "move 0 0",
             "wheel 1",
             "pointer 1 0 0 0",
             "wheel 3",
@@ -374,6 +376,27 @@ fn what_appears_under_a_still_virtual_mouse_hears_it_when_it_moves() {
         "#,
     );
     assert_eq!(out, ["rest", "show", "hide", "show", "move", "InputBegan"]);
+}
+
+#[test]
+fn a_locked_virtual_mouse_reports_the_center() {
+    let out = touch_session(
+        r#"
+        uis.InputChanged:Connect(function(input) print(input.Delta.X, input.Delta.Y) end)
+        local function step(label, fn)
+            fn()
+            task.wait(0.05)
+            print(label)
+        end
+        step("moved", function() vi:SendMousePosition(Vector2.new(120, 130)) end)
+        step("locked", function() uis.MouseBehavior = Enum.MouseBehavior.LockCenter end)
+        step("delta", function() vi:SendMouseDelta(Vector2.new(4, 3)) end)
+        "#,
+    );
+    assert_eq!(
+        out,
+        ["0 0", "moved", "0 0", "locked", "4 3", "0 0", "delta"]
+    );
 }
 
 #[test]
