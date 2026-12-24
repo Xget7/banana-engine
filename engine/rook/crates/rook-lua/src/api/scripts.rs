@@ -22,7 +22,24 @@ fn environment(lua: &Lua, script: InstanceId) -> mlua::Result<Table> {
     let env = fresh_environment(lua)?;
     env.raw_set("script", push_instance(lua, script)?)?;
     sandbox::script(lua, &env, script)?;
+    lua.named_registry_value::<Table>("rook.env_scripts")?
+        .raw_set(env.clone(), push_instance(lua, script)?)?;
     Ok(env)
+}
+
+pub(crate) fn script_of_env(lua: &Lua, env: &Table) -> Option<InstanceId> {
+    let owned = lua
+        .named_registry_value::<Table>("rook.env_scripts")
+        .and_then(|t| t.raw_get::<LuaValue>(env))
+        .ok()?;
+    let script = match owned {
+        LuaValue::Nil => env.get::<LuaValue>("script").ok()?,
+        script => script,
+    };
+    match script {
+        LuaValue::UserData(u) => u.borrow::<LuaInstance>().ok().map(|i| i.0),
+        _ => None,
+    }
 }
 
 /// Compile a script's source to run in `env` (once per source, see
@@ -542,7 +559,12 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     // Stopped scripts' environments, and the script environment each thread
     // `task.*` made belongs to (see `threads::thread_for`). Weak, so entries go with
     // what they describe.
-    for key in ["rook.stopped_envs", "rook.thread_owners", "rook.core_envs"] {
+    for key in [
+        "rook.stopped_envs",
+        "rook.thread_owners",
+        "rook.core_envs",
+        "rook.env_scripts",
+    ] {
         let t = lua.create_table()?;
         let mt = lua.create_table()?;
         mt.raw_set("__mode", "k")?;

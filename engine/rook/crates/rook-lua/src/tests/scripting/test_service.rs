@@ -285,6 +285,54 @@ fn test_service_failure_source_is_the_running_script() {
 }
 
 #[test]
+fn test_failure_source_follows_identity_not_the_script_name() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let ws = rt.world_mut().dom.get_service("Workspace").unwrap();
+    let source = r#"
+        local ts = game:GetService("TestService")
+        ts:RegisterTest(script:GetAttribute("Test"), function(test)
+            test:Check(1, 2, "nope")
+        end)
+        local result = ts:RunTestsAsync()
+        for _, failure in result:GetTests()[#result:GetTests()]:GetFailures() do
+            print(script:GetAttribute("Test"), failure:GetSource() == script)
+        end
+    "#;
+    let scripts: Vec<_> = [("Foo.Bar", "dotted"), ("Twin", "first"), ("Twin", "second")]
+        .into_iter()
+        .map(|(name, test)| {
+            let mut world = rt.world_mut();
+            let script = world.dom.create_by_name("Script").unwrap();
+            world.dom.set_name(script, name.to_owned()).unwrap();
+            world.dom.set_parent(script, Some(ws)).unwrap();
+            world
+                .dom
+                .set_property_by_name(script, "Source", rook_types::Value::String(source.into()))
+                .unwrap();
+            world
+                .dom
+                .set_attribute(script, "Test", Some(rook_types::Value::String(test.into())))
+                .unwrap();
+            script
+        })
+        .collect();
+    for script in scripts {
+        assert!(rt.run_script(script));
+        for _ in 0..10 {
+            step(&rt);
+        }
+    }
+    let log: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+    for test in ["dotted", "first", "second"] {
+        let found = log
+            .iter()
+            .filter(|l| l.starts_with(test))
+            .collect::<Vec<_>>();
+        assert_eq!(found, [&format!("{test} true")], "{log:?}");
+    }
+}
+
+#[test]
 fn test_service_refuses_a_second_run_and_a_reset_during_a_run() {
     expect_tests(
         r#"

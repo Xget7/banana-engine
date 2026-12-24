@@ -15,10 +15,7 @@ use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
 
-use super::{
-    END_TEST, MAX_FAILURES, StoredFailure, caller_location, service_id, set_prop, source_instance,
-    state,
-};
+use super::{END_TEST, MAX_FAILURES, StoredFailure, caller_location, service_id, set_prop, state};
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
@@ -63,10 +60,10 @@ fn origin(lua: &Lua, a: &Args, source_index: usize) -> ApiResult<Origin> {
             line,
         });
     }
-    let (source, line) = caller_location(lua);
+    let (source, line, script) = caller_location(lua);
     let line = explicit_line.unwrap_or(line);
     Ok(Origin {
-        source: source.as_deref().and_then(|raw| source_instance(lua, raw)),
+        source: script,
         path: source
             .as_deref()
             .map(|raw| crate::runtime::world::short_source(raw, line.max(0) as usize)),
@@ -411,9 +408,9 @@ mod tests {
                 "0 passed, 1 failed, 0 skipped (1 total) in Xms",
                 "Default/legacy: fatal",
                 "2 fatal",
-                "true kept nil true",
-                "false stopped nil true",
-                "false fatal nil true",
+                "true kept Script true",
+                "false stopped Script true",
+                "false fatal Script true",
             ]
         );
     }
@@ -513,8 +510,8 @@ mod tests {
                 "0 passed, 1 failed, 0 skipped (1 total) in Xms",
                 "Default/legacy: ",
                 "1 Fail 0 0 true",
-                "true kept nil true",
-                "false stopped nil true",
+                "true kept Script true",
+                "false stopped Script true",
             ]
         );
     }

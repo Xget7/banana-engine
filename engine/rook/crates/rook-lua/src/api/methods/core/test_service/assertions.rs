@@ -3,7 +3,7 @@ use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_types::Value;
 
-use super::{RawMethod, caller_location, service_id, source_instance};
+use super::{RawMethod, caller_location, service_id};
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::MessageType;
@@ -44,7 +44,7 @@ fn origin(lua: &Lua, a: &Args, source_index: usize) -> ApiResult<Origin> {
             line: explicit_line,
         });
     }
-    let (source, line) = caller_location(lua);
+    let (source, line, script) = caller_location(lua);
     let line = if explicit_line == 0 {
         line
     } else {
@@ -54,7 +54,7 @@ fn origin(lua: &Lua, a: &Args, source_index: usize) -> ApiResult<Origin> {
         source: source
             .as_deref()
             .map(|raw| crate::runtime::world::short_source(raw, line.max(0) as usize)),
-        script: source.as_deref().and_then(|raw| source_instance(lua, raw)),
+        script,
         line,
     })
 }
@@ -168,12 +168,12 @@ fn checkpoint(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn done(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let (source, line) = caller_location(lua);
+    let (source, line, script) = caller_location(lua);
     let origin = Origin {
         source: source
             .as_deref()
             .map(|raw| crate::runtime::world::short_source(raw, line.max(0) as usize)),
-        script: source.as_deref().and_then(|raw| source_instance(lua, raw)),
+        script,
         line,
     };
     complete(lua, &origin, "");

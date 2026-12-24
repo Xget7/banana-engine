@@ -87,17 +87,22 @@ pub(super) fn cast_message(from: &str, target: &str, pos: usize, method: Option<
 }
 
 pub(crate) fn script_line(lua: &mlua::Lua) -> Option<(String, usize)> {
+    script_frame(lua).map(|(source, line, _)| (source, line))
+}
+
+pub(crate) fn script_frame(lua: &mlua::Lua) -> Option<(String, usize, Option<mlua::Table>)> {
     for level in 1..10 {
         let found = lua.inspect_stack(level, |debug| {
             (
                 debug.source().short_src.map(std::borrow::Cow::into_owned),
                 debug.current_line(),
+                debug.function().environment(),
             )
         })?;
-        if let (Some(source), Some(line)) = found
+        if let (Some(source), Some(line), env) = found
             && !source.starts_with('[')
         {
-            return Some((source, line));
+            return Some((source, line, env));
         }
     }
     None

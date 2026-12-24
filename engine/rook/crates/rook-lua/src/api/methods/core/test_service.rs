@@ -518,23 +518,12 @@ fn reset_registry(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-fn caller_location(lua: &Lua) -> (Option<String>, i32) {
-    crate::runtime::ctx::errors::script_line(lua)
-        .map_or((None, 0), |(source, line)| (Some(source), line as i32))
-}
-
-fn source_instance(lua: &Lua, source: &str) -> Option<InstanceId> {
-    let path = source.strip_prefix('@').unwrap_or(source);
-    if path.starts_with('=') || path.starts_with('[') {
-        return None;
-    }
-    with_world(lua, |world| {
-        let mut current = world.dom.root();
-        for name in path.split('.') {
-            current = world.dom.find_first_child(current, name, false)?;
-        }
-        Some(current)
-    })
+fn caller_location(lua: &Lua) -> (Option<String>, i32, Option<InstanceId>) {
+    let Some((source, line, env)) = crate::runtime::ctx::errors::script_frame(lua) else {
+        return (None, 0, None);
+    };
+    let script = env.and_then(|env| crate::api::scripts::script_of_env(lua, &env));
+    (Some(source), line as i32, script)
 }
 
 fn check_common(lua: &Lua, this: InstanceId, a: &Args, require: bool) -> ApiResult<Outcome> {
@@ -581,7 +570,7 @@ fn check_common(lua: &Lua, this: InstanceId, a: &Args, require: bool) -> ApiResu
         }
     };
     if record {
-        let (source, line) = caller_location(lua);
+        let (_, line, source) = caller_location(lua);
         let failure = create_instance(lua, "TestFailure", "TestFailure")?;
         set_prop(lua, failure, "Message", Value::String(message.clone()))?;
         set_prop(lua, failure, "Matcher", Value::String("equal".to_owned()))?;
@@ -589,7 +578,6 @@ fn check_common(lua: &Lua, this: InstanceId, a: &Args, require: bool) -> ApiResu
         set_prop(lua, failure, "StackTrace", Value::String(String::new()))?;
         let actual = lua.create_registry_value(actual)?;
         let expected = lua.create_registry_value(expected)?;
-        let source = source.as_deref().and_then(|s| source_instance(lua, s));
         let mut state = handle.0.borrow_mut();
         if let Some(current) = state.current.as_mut() {
             current.failures.push(failure);
