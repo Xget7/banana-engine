@@ -87,7 +87,7 @@ impl Physics {
         let mut bodies = Vec::new();
         let mut index = FxHashMap::default();
         let mut contacts = Vec::new();
-        for pair in self.world.narrow_phase.contact_pairs() {
+        for pair in self.pairs_of(placed) {
             let Some((handles, weights, dist, normal)) = self.overlap(pair, placed, &walkers)
             else {
                 continue;
@@ -134,6 +134,24 @@ impl Physics {
             rb.set_translation(rb.translation() + moved[i], false);
             rb.set_linvel(rb.linvel() - up[i] - down[i], false);
         }
+    }
+
+    fn pairs_of<'a>(
+        &'a self,
+        placed: &'a FxHashMap<RigidBodyHandle, Vector>,
+    ) -> impl Iterator<Item = &'a ContactPair> {
+        let colliders = placed
+            .keys()
+            .filter_map(|&body| self.world.bodies.get(body))
+            .flat_map(|body| body.colliders());
+        colliders.flat_map(move |&own| {
+            let pairs = self.world.narrow_phase.contact_pairs_with(own);
+            pairs.filter(move |pair| {
+                let first = self.world.colliders.get(pair.collider1);
+                let parent = first.and_then(Collider::parent);
+                pair.collider1 == own || !parent.is_some_and(|p| placed.contains_key(&p))
+            })
+        })
     }
 
     fn overlap(
