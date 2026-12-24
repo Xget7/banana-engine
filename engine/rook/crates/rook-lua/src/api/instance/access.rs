@@ -72,6 +72,14 @@ pub(super) fn read(
     Ok((value, plain))
 }
 
+/// Whether a remote in the DataModel is on the other side than the one
+/// asked for. Studio lets a script handle either side of one outside it.
+pub(crate) fn on_other_side(lua: &Lua, remote: InstanceId, client: bool) -> bool {
+    with_world(lua, |w| {
+        w.is_client != client && w.dom.is_ancestor_of(w.dom.root(), remote)
+    })
+}
+
 pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) -> ApiResult<()> {
     // Member added after the pinned 0.744 reflection snapshot.
     if key == "ServerRegion" && with_world(lua, |w| w.dom.is_a(id, "DataModel")) {
@@ -90,13 +98,14 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
         Some(Member::Property(p)) => p,
         Some(Member::Callback(name)) => {
             sandbox::check_write(lua, name)?;
-            let client = with_world(lua, |w| w.is_client);
             let side = match name {
-                "OnClientInvoke" if !client => Some("client"),
-                "OnServerInvoke" if client => Some("server"),
+                "OnClientInvoke" => Some("client"),
+                "OnServerInvoke" => Some("server"),
                 _ => None,
             };
-            if let Some(side) = side {
+            if let Some(side) = side
+                && on_other_side(lua, id, side == "client")
+            {
                 return Err(ScriptError(format!(
                     "{name} can only be implemented on the {side}"
                 )));

@@ -34,7 +34,9 @@ use calls::*;
 use key::{Key, id_of};
 use lookup::*;
 
-pub(crate) use access::{describe_property, read_property, reset_target, write_property};
+pub(crate) use access::{
+    describe_property, on_other_side, read_property, reset_target, write_property,
+};
 pub(crate) use key::key_of;
 pub(crate) use lookup::{
     Identity, Member, MemberTable, check_property_capability, check_read_security, find_member,

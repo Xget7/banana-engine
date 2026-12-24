@@ -136,6 +136,9 @@ fn invoke(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
             ("server", true) => Ok(RemoteKind::InvokeServer { call }),
             ("server", false) => Err("InvokeServer can only be called from the client".into()),
             ("client", false) => {
+                if a.rest(2).first().is_none_or(LuaValue::is_nil) {
+                    return Err("Argument 1 missing or nil".into());
+                }
                 let player = a
                     .opt_instance(2)
                     .ok()

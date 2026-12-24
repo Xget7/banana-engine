@@ -2,6 +2,7 @@ use crate::runtime::signal::{ConnectionId, SignalKey, SignalKind};
 use mlua::{Function, Lua, MultiValue, Table, UserData, UserDataFields, Value as LuaValue};
 use rook_dom::InstanceId;
 
+use crate::api::instance::on_other_side;
 use crate::runtime::ctx::args::{Args, type_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::runtime::world::{Handler, Job};
@@ -111,12 +112,12 @@ fn check_side(lua: &Lua, signal: &LSignal) -> ApiResult<()> {
             "RenderStepped event can only be used from local scripts".into(),
         ));
     }
-    let client = with_world(lua, |w| w.is_client);
+    let other_side = |client| on_other_side(lua, signal.instance, client);
     match signal.kind {
-        SignalKind::Event("OnClientEvent") if !client => Err(ScriptError(
+        SignalKind::Event("OnClientEvent") if other_side(true) => Err(ScriptError(
             "OnClientEvent can only be used on the client".into(),
         )),
-        SignalKind::Event("OnServerEvent") if client => Err(ScriptError(
+        SignalKind::Event("OnServerEvent") if other_side(false) => Err(ScriptError(
             "OnServerEvent can only be used on the server".into(),
         )),
         _ => Ok(()),

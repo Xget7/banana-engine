@@ -772,6 +772,9 @@ fn remote_values_refusals_and_queued_events_read_as_in_studio() {
         try(function() rs.Queued.OnClientEvent:Connect(print) end)
         try(function() rs.Ask.OnClientInvoke = print end)
         try(function() rs.Ask:InvokeClient(workspace) end)
+        try(function() rs.Ask:InvokeClient() end)
+        try(function() Instance.new("RemoteEvent").OnClientEvent:Connect(print) end)
+        try(function() Instance.new("RemoteFunction").OnClientInvoke = print end)
         rs.Ask.OnServerInvoke = function(_, what, value)
             if what == "fail" then
                 error(value)
@@ -809,6 +812,8 @@ fn remote_values_refusals_and_queued_events_read_as_in_studio() {
         try(function() rs.Ask.OnClientInvoke = 5 end)
         try(function() rs.Ask.OnServerInvoke = print end)
         try(function() rs.Queued.OnServerEvent:Connect(print) end)
+        try(function() Instance.new("RemoteEvent").OnServerEvent:Connect(print) end)
+        try(function() Instance.new("RemoteFunction").OnServerInvoke = print end)
         task.wait(0.2)
         local seen = {}
         rs.Queued.OnClientEvent:Connect(function(i)
@@ -827,6 +832,9 @@ fn remote_values_refusals_and_queued_events_read_as_in_studio() {
             "false OnClientEvent can only be used on the client",
             "false OnClientInvoke can only be implemented on the client",
             "false Argument 1 is invalid: expected 'Player' instance type",
+            "false Argument 1 missing or nil",
+            "true ",
+            "true ",
         ]
     );
     assert_eq!(
@@ -840,6 +848,8 @@ fn remote_values_refusals_and_queued_events_read_as_in_studio() {
             "true nil",
             "false OnServerInvoke can only be implemented on the server",
             "false OnServerEvent can only be used on the server",
+            "true nil",
+            "true nil",
             "at connect 1 2 3",
         ]
     );
