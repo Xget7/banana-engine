@@ -12,7 +12,7 @@
 // is closest to, and its place on that face's image is measured in studs
 // from the image's top-left corner, from its vertices' points on the box.
 
-import package::common::{Taps, 
+import package::common::{FADE_STUDS, Taps, 
     g, surface_atlas, image_sampler, VertexIn, VertexOut, ShadowIn,
     instance_rotation, world_position, placed, adorn_bits, CAST, NEON, UNLIT, EXACT, MODE_FACE, MODE_TILED,
     MODE_MESH_UV, UPRIGHT, SURFACES_SHIFT, MAPS, GLASS, SLOPED, MAPS_UV, VERTEX_COLORS,
@@ -211,10 +211,9 @@ fn detail_slopes(in: VertexOut, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> 
 }
 
 // Normal maps fade out with depth into the view, gone from
-// `NORMAL_FADE_STUDS`: Studio's part shaders scale the slopes, measured
+// `FADE_STUDS`: Studio's part shaders scale the slopes, measured
 // at docs/behavior/rendering/materials.md#normal-maps. `view` is the
 // point from the camera; the view projection's last row reads its depth.
-const NORMAL_FADE_STUDS: f32 = 1350.0;
 
 fn view_depth(view: vec3<f32>) -> f32 {
     let m = g.view_proj;
@@ -223,7 +222,7 @@ fn view_depth(view: vec3<f32>) -> f32 {
 
 fn faded_normal(t: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
     let depth = view_depth(view);
-    return vec3(t.xy * clamp(1.0 - depth / NORMAL_FADE_STUDS, 0.0, 1.0), t.z);
+    return vec3(t.xy * clamp(1.0 - depth / FADE_STUDS, 0.0, 1.0), t.z);
 }
 
 const UPLOADED: f32 = -2.0;

@@ -1,5 +1,7 @@
 // Bindings and the instance layout shared by every pass.
 
+const FADE_STUDS: f32 = 1350.0;
+
 struct Globals {
     view_proj: mat4x4<f32>,
     camera_pos: vec4<f32>,

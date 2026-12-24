@@ -5,7 +5,7 @@
 // them (`tone.wgsl`).
 
 import package::atmosphere::hazed_air;
-import package::common::{g, sky_cube, brdf_table, image_sampler};
+import package::common::{g, sky_cube, brdf_table, image_sampler, FADE_STUDS};
 
 import package::voxels::lights::{Light, VOXEL};
 
@@ -433,9 +433,10 @@ fn shade_pbr(
     let n = normalize(normal);
     let v = normalize(g.camera_pos.xyz - world);
     let l = g.sun_dir.xyz;
-    let environment = g.sky_horizon.w;
-    let metal = metalness * environment;
+    let metal = metalness * g.sky_horizon.w;
     let not_metal = 1.0 - metal;
+    let depth = (g.view_proj * vec4(world, 1.0)).w;
+    let environment = g.sky_horizon.w * clamp(1.0 - depth / FADE_STUDS, 0.0, 1.0);
     let f0 = mix(vec3(0.04), albedo, metal);
     let r = remapped(roughness);
     let n_v = max(dot(n, v), 1e-4);
