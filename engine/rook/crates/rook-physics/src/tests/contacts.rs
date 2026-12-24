@@ -858,6 +858,31 @@ fn a_deep_overlap_ends_within_a_frame_and_a_shallow_one_stays() {
 }
 
 #[test]
+fn a_part_made_into_a_floor_keeps_the_spin_it_was_given() {
+    for moved in [false, true] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        super::aligners::weightless(&mut dom);
+        let floor = part(&mut dom, Vec3::ZERO, Vec3::new(40.0, 2.0, 40.0), true);
+        let made = Vec3::new(0.0, if moved { 20.0 } else { 1.5 }, 0.0);
+        let block = part(&mut dom, made, Vec3::splat(2.0), false);
+        for one in [floor, block] {
+            custom(&mut dom, one, 1.0, 0.0, 0.0, 100.0, 1.0);
+        }
+        if moved {
+            super::run(&mut physics, &mut dom, 0.1);
+            let into = CFrame::from_position(Vec3::new(0.0, 1.5, 0.0));
+            set(&mut dom, block, "CFrame", Value::CFrame(into));
+        }
+        let spin = Value::Vector3(rook_types::Vector3(Vec3::Y * 5.0));
+        set(&mut dom, block, "AssemblyAngularVelocity", spin);
+        super::run(&mut physics, &mut dom, 1.0 / 30.0);
+        let left = super::movers::spin(&dom, block);
+        assert!((left.y - 5.0).abs() < 0.1, "moved {moved}: {left}");
+    }
+}
+
+#[test]
 fn a_parted_pair_that_comes_apart_meets_again_at_its_faces() {
     let mut dom = Dom::new();
     super::aligners::weightless(&mut dom);

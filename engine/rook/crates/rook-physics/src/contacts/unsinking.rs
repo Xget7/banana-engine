@@ -12,6 +12,7 @@ const ALONG: f32 = 0.1;
 const BY_MASS: f32 = -0.3;
 const KEPT: f32 = 0.01;
 
+pub(crate) type Speeds = FxHashMap<RigidBodyHandle, (Vector, Vector)>;
 pub(crate) type Eased = FxHashMap<ColliderHandle, Vec<(ColliderHandle, f32)>>;
 
 struct Overlap {
@@ -86,15 +87,15 @@ fn settle(contacts: &[Sunk], bodies: usize) -> Vec<Vector> {
 }
 
 impl Physics {
-    pub(crate) fn take_placed(&mut self) -> FxHashMap<RigidBodyHandle, Vector> {
+    pub(crate) fn take_placed(&mut self) -> Speeds {
         let bodies = &self.world.bodies;
         self.placed
             .drain()
-            .filter_map(|h| Some((h, bodies.get(h)?.linvel())))
+            .filter_map(|h| bodies.get(h).map(|b| (h, (b.linvel(), b.angvel()))))
             .collect()
     }
 
-    pub(crate) fn part_sunk_bodies(&mut self, placed: &FxHashMap<RigidBodyHandle, Vector>) {
+    pub(crate) fn part_sunk_bodies(&mut self, placed: &Speeds) {
         let kicked = std::mem::take(&mut self.kicked);
         if !kicked.is_empty() {
             self.take_back(&kicked, &self.speeds_before());
@@ -110,7 +111,8 @@ impl Physics {
                 .into_iter()
                 .flat_map(RigidBody::colliders)
             {
-                for (other, _) in self.eased.remove(collider).unwrap_or_default() {
+                let others = self.eased.get_mut(collider).map(std::mem::take);
+                for (other, _) in others.unwrap_or_default() {
                     if let Some(theirs) = self.eased.get_mut(&other) {
                         theirs.retain(|(c, _)| c != collider);
                     }
@@ -150,9 +152,7 @@ impl Physics {
             return;
         }
         let mut before = self.speeds_before();
-        for (&handle, &linear) in placed {
-            before.entry(handle).or_default().0 = linear;
-        }
+        before.extend(placed);
         for contact in &mut contacts {
             let slept =
                 (contact.sides).map(|s| s.is_some_and(|s| !before.contains_key(&bodies[s])));
@@ -187,18 +187,14 @@ impl Physics {
         self.kicked = pushed;
     }
 
-    fn speeds_before(&self) -> FxHashMap<RigidBodyHandle, (Vector, Vector)> {
+    fn speeds_before(&self) -> Speeds {
         self.before_step
             .iter()
             .map(|&(body, linear, angular)| (body, (linear, angular)))
             .collect()
     }
 
-    fn take_back(
-        &mut self,
-        pushed: &[(RigidBodyHandle, Vector)],
-        before: &FxHashMap<RigidBodyHandle, (Vector, Vector)>,
-    ) {
+    fn take_back(&mut self, pushed: &[(RigidBodyHandle, Vector)], before: &Speeds) {
         let fastest = self.world.integration_parameters.max_corrective_velocity();
         let mut added: FxHashMap<RigidBodyHandle, [Vector; 2]> = FxHashMap::default();
         for &(handle, out) in pushed {
@@ -270,10 +266,7 @@ impl Physics {
         }
     }
 
-    fn pairs_of<'a>(
-        &'a self,
-        placed: &'a FxHashMap<RigidBodyHandle, Vector>,
-    ) -> impl Iterator<Item = &'a ContactPair> {
+    fn pairs_of<'a>(&'a self, placed: &'a Speeds) -> impl Iterator<Item = &'a ContactPair> {
         let colliders = placed
             .keys()
             .filter_map(|&body| self.world.bodies.get(body))
@@ -288,11 +281,7 @@ impl Physics {
         })
     }
 
-    fn overlap(
-        &self,
-        pair: &ContactPair,
-        placed: &FxHashMap<RigidBodyHandle, Vector>,
-    ) -> Option<Overlap> {
+    fn overlap(&self, pair: &ContactPair, placed: &Speeds) -> Option<Overlap> {
         let co1 = self.world.colliders.get(pair.collider1)?;
         let co2 = self.world.colliders.get(pair.collider2)?;
         let handles = [co1.parent(), co2.parent()];
