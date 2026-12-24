@@ -287,9 +287,9 @@ impl InputTracker {
     }
 }
 
-/// A window point in GUI coordinates, below the top bar, as InputObjects
-/// and the Mouse give it (measured: `GetMouseLocation` alone includes
-/// the inset).
+/// A window point in GUI coordinates, below the top bar, as mouse and
+/// touch InputObjects and the Mouse give it (measured: of the pointer,
+/// `GetMouseLocation` alone includes the inset).
 fn gui_point((x, y): (f32, f32)) -> (f32, f32) {
     (x, y - rook_gui::GUI_INSET)
 }

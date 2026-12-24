@@ -97,6 +97,9 @@ Real-mouse hover was not measured, so the pointer above keeps it.
 - A release over no button fires the pressed button's
   `MouseButton1Click`.
 - A button hidden while pressed leaves the release unprocessed.
+- A key's InputObject is at the mouse in window coordinates, the top bar
+  included, unlike the mouse's own. Inference: a real keyboard does the
+  same.
 
 ## The world behind
 

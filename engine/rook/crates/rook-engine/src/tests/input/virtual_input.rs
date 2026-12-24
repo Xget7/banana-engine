@@ -318,6 +318,30 @@ fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
     assert_eq!(out, ["began 120 188", "MouseButton1Click", "began 0 -200"]);
 }
 
+#[test]
+fn a_keys_input_object_is_at_the_mouse_in_window_coordinates() {
+    let out = touch_session(
+        r#"
+        for _, signal in { uis.InputBegan, uis.InputEnded } do
+            signal:Connect(function(input)
+                if input.UserInputType == Enum.UserInputType.Keyboard then
+                    print(input.Position.X, input.Position.Y)
+                end
+            end)
+        end
+        for _, at in { Vector2.new(120, 130), Vector2.new(20, 0) } do
+            vi:SendMousePosition(at)
+            task.wait(0.05)
+            for _, down in { true, false } do
+                vi:SendKey(down, Enum.KeyCode.J)
+                task.wait(0.05)
+            end
+        end
+        "#,
+    );
+    assert_eq!(out, ["120 188", "120 188", "20 58", "20 58"]);
+}
+
 const TOUCH: &str = r#"
     local uis = game:GetService("UserInputService")
     local vi = uis:CreateVirtualInput()
