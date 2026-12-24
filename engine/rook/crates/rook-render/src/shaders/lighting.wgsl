@@ -70,8 +70,6 @@ fn local_light(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     return textureSampleLevel(light_voxels, light_sampler, at.xyz, 0.0).rgb;
 }
 
-// How far across the surface `sky_visibility` spreads its samples, in
-// studs (fitted).
 const SKY_SPREAD: f32 = 3.0;
 
 // The voxels' share of the sky's light at `p`, blended trilinearly; all of
@@ -84,22 +82,11 @@ fn sky_voxel(p: vec3<f32>) -> f32 {
     @if(sky_sampling) return select(1.0, sky, at.w > 0.0);
 }
 
-// How much of the sky's diffuse light reaches a surface at `world` facing
-// `n` (unit), past the roofs and walls that block it: the voxels around
-// the point 6 studs out along the normal, as for local lights, averaged
-// over four points 3 studs apart across the surface (Studio's shadows of
-// the sky are softer than one voxel blend; fitted, docs/behavior/
-// materials.md, "The sky's diffuse light").
 fn sky_visibility(world: vec3<f32>, n: vec3<f32>) -> f32 {
     if light_volume.size.w == 0.0 {
         return 1.0;
     }
-    let q = world + n * VOXEL_OFFSET;
-    let t = normalize(cross(n, select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(n.y) > 0.9)));
-    let b = cross(n, t);
-    let s = SKY_SPREAD;
-    return 0.25 * (sky_voxel(q + (t + b) * s) + sky_voxel(q + (t - b) * s)
-        + sky_voxel(q - (t + b) * s) + sky_voxel(q - (t - b) * s));
+    return sky_voxel(world + n * VOXEL_OFFSET);
 }
 
 // The sky's share where Studio's mirrors read it, the voxel 6 studs out,

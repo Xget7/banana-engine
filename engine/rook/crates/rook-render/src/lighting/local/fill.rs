@@ -294,12 +294,11 @@ impl GpuLights {
         };
         // The terrain goes up only while the sun or the sky reads it, so a
         // reader that just came takes it whole.
-        let sun_came = sun.is_some() && self.sun.is_none();
         let soil_read = sky || sun.is_some();
         let soil_came = soil_read && !self.sky && self.sun.is_none();
         let mut touched = Touched::default();
         let mut roofs = Vec::new();
-        if solid && (blocked || !centered || soil_came || sun_came) {
+        if solid && (blocked || !centered || soil_came) {
             match self.blockers.mark(low, size) {
                 Some(marked) => {
                     if sky {
@@ -329,15 +328,11 @@ impl GpuLights {
                         queue.write_buffer(&self.sky_buffers.solid, at, bytemuck::cast_slice(bits));
                         if soil_read && !soil_came {
                             bytes(&self.sky_buffers.soils, marked.soils, run);
-                        }
-                        if sun.is_some() && !sun_came {
                             shade(run);
                         }
                     }
                     if soil_came {
                         bytes(&self.sky_buffers.soils, marked.soils, &every);
-                    }
-                    if sun_came {
                         shade(&every);
                     }
                     touched = marked.touched;

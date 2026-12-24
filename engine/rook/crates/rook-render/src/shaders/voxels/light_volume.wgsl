@@ -223,16 +223,33 @@ fn sweep(
     }
 }
 
-// How much of the sky's light reaches voxel (x, y, z), as Studio's voxels
-// carry it (fitted to Studio 0.742 under roofs and beside walls,
-// docs/behavior/rendering/materials.md, "The sky's diffuse light"): all of it where
-// nothing blocks the column above, none in a blocked voxel (but a thick
-// floor's top one is sampled as the voxel above it), and elsewhere
-// the open voxels of the layer above within two voxels each way,
-// averaged (the outer ring at 0.15). So light spreads in under a roof
-// from its edges, further the deeper it goes. A voxel holding terrain
-// lets its share through (`SOIL_SKY`) of what comes from above. Above and
-// around the volume is open sky.
+fn walks(start: vec3<i32>, by: vec2<i32>, x_first: bool) -> bool {
+    var at = start;
+    var left = by;
+    while any(left != vec2(0)) {
+        if left.x != 0 && (x_first || left.y == 0) {
+            at.x += sign(left.x);
+            left.x -= sign(left.x);
+        } else {
+            at.z += sign(left.y);
+            left.y -= sign(left.y);
+        }
+        if is_solid(u32(at.x), u32(at.y), u32(at.z)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn reaches(start: vec3<i32>, by: vec2<i32>) -> bool {
+    return walks(start, by, true) || walks(start, by, false);
+}
+
+fn covered(i: u32) -> f32 {
+    let word = shades[i >> 1u] >> ((i & 1u) * 16u);
+    return f32(min(word & 31u, min((word >> 5u) & 31u, (word >> 10u) & 31u))) / 31.0;
+}
+
 fn sky_at(x: u32, y: u32, z: u32) -> f32 {
     let nx = params.size.y;
     let nz = params.size.w;
@@ -246,9 +263,9 @@ fn sky_at(x: u32, y: u32, z: u32) -> f32 {
         return 1.0;
     }
     var sky = 0.0;
-    if !here && open {
+    if open {
         sky = through;
-    } else if !here {
+    } else {
         var sum = 0.0;
         var weight = 0.0;
         for (var dz = -2; dz <= 2; dz++) {
@@ -259,7 +276,8 @@ fn sky_at(x: u32, y: u32, z: u32) -> f32 {
                 if px < 0 || pz < 0 || px >= i32(nx) || pz >= i32(nz) {
                     sum += w;
                     weight += w;
-                } else if !is_solid(u32(px), y + 1u, u32(pz)) {
+                } else if !is_solid(u32(px), y + 1u, u32(pz))
+                    && reaches(vec3<i32>(vec3(x, y, z)), vec2(dx, dz)) {
                     sum += w * min(carried[slot(vec3(u32(px), y + 1u, u32(pz)))].x, 1.0);
                     weight += w;
                 }
@@ -270,10 +288,13 @@ fn sky_at(x: u32, y: u32, z: u32) -> f32 {
         }
     }
     carried[at].x = sky;
-    if here && (top || !is_solid(x, y + 1u, z)) && (y == 0u || is_solid(x, y - 1u, z)) {
+    if !here {
+        return sky;
+    }
+    if (top || !is_solid(x, y + 1u, z)) && (y == 0u || is_solid(x, y - 1u, z)) {
         return select(min(carried[slot(vec3(x, y + 1u, z))].x, 1.0), 1.0, top);
     }
-    return sky;
+    return sky * (1.0 - covered(at));
 }
 
 @compute @workgroup_size(8, 8, 1)
