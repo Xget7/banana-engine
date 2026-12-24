@@ -9,8 +9,8 @@ the measurements stand for "what an archive place gets".
 
 ## How Studio draws them
 
-**Voxels, not per-pixel lights** (Confirmed: Studio's shaders and
-screenshots). Studio's D3D11 shaders have two paths for local lights: a
+**Voxels in a place without `Technology`** (Confirmed: Studio's shaders and
+screenshots; `LightingStyle = Realistic` is [per pixel](#realistic-lamps-per-pixel)). Studio's D3D11 shaders have two paths for local lights: a
 forward path (froxel light lists, `LightRenderGPU`, a smooth
 `110 / (d² + 110)` falloff with a smoothstep to the range) for lights near
 the camera, and a voxel light grid (`LightMapTexture`, 4-stud voxels filled
@@ -70,6 +70,45 @@ by the cosine out to 45° past half its Angle. Studio's forward path
 measures from the nearest point of the face (`axisU`/`axisV` in
 `LightRenderGPU`), but in the voxel grid that fitted worse than the
 center.
+
+## Realistic lamps, per pixel
+
+Measured against Studio on 2026-12-24 on a house with a pendant PointLight (Brightness 0.7, Range 18) and two porch lanterns (Brightness 0.6, Range 9), all with `Shadows` off, four views in Soft and in Realistic.
+
+A place is Realistic when its saved `LightingStyle` is Realistic, or its `Technology` is Future.
+In such a place every light with `Shadows` off leaves the voxels and is lit in the surface shader.
+Soft keeps the voxel grid, and its pictures are the same to the pixel as before this path existed.
+
+What Studio's Realistic pictures show and Soft's don't (Observed):
+
+- A highlight of each lamp on the floor boards, ceiling, beams and porch ceiling.
+- Faces turned away from a lamp are much darker: the far side of a figure, chair backs, beam sides.
+- Dark lines at the joints between floor boards.
+The boards there are separate parts 0.03 studs apart, and the lines are the side faces in the gaps, which face away from the lamp.
+No separate term draws them.
+
+The GLSL shader pack (`shaders_glsl3.pack`) has no per-pixel local light: its part shaders read only the voxel grid.
+The D3D11 path's `110 / (d² + 110)` falloff, described above, did not match these pictures.
+Rook's model is therefore **fitted** to the pictures, in `lamps_at` (`shaders/lighting.wgsl`):
+
+- Light = Color² × Brightness × max(N·L, 0) × (1 − smoothstep(0.7, 1, d / Range)), added to the diffuse light with a scale of 1.
+The falloff, its 0.7 start and the scale are fitted.
+- The highlight is the sun's, from Studio's sun formula in that shader pack, times the light above (Inference for lamps).
+- The diffuse light keeps the same share as under the sun, what the metal and the Fresnel reflection don't take (Inference for lamps).
+
+With no lamps in the place, the fit's mean error over the four views was 31 levels of 255, and with the model above 3.6 offline.
+
+Not confirmed by any Studio picture (Inference):
+
+- A SpotLight's cone is faded from its edge to its axis, by the cosine, with the light at the part's center.
+- A SurfaceLight is measured from its face's center, with the same fade over its Angle.
+
+Not done:
+
+- A light with `Shadows` stays on the voxel path in Realistic, so it has no highlight, no dependence on the face's direction and only the voxel shadow.
+- A pixel reads at most 64 lights from its cell's bucket.
+
+Under the porch roof, what differed between the two pictures were the lamps: with this model the porch floor, ceiling and step match (Observed).
 
 ## Shadows
 

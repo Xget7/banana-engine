@@ -257,6 +257,7 @@ impl Renderer {
             camera,
             l.environment_diffuse > 0.0,
             voxel_sun,
+            l.pixel_lights,
         );
         stage(&mut times.lights);
         self.update_sky_cube(&mut encoder);

@@ -60,7 +60,8 @@ pub(super) struct SkyBuffers {
 pub(super) struct VolumeUniform {
     pub(super) origin: [f32; 4],
     pub(super) size: [f32; 4],
-    /// x: 1 when the sun voxels hold how much of the sun reaches them.
+    /// x: 1 when the sun voxels hold how much of the sun reaches them;
+    /// y: 1 when surfaces take the lights per pixel; z, w: the hash.
     pub(super) sun: [f32; 4],
     /// xyz: where voxel (0, 0, 0) is kept ([`FillParams::ring`]).
     pub(super) ring: [f32; 4],
@@ -131,7 +132,8 @@ pub(super) fn group_entries<'a>(
     volume: &'a wgpu::Buffer,
     [voxels, sun_voxels]: [&'a wgpu::TextureView; 2],
     sampler: &'a wgpu::Sampler,
-) -> [wgpu::BindGroupEntry<'a>; 4] {
+    [lights, buckets, listed]: [&'a wgpu::Buffer; 3],
+) -> [wgpu::BindGroupEntry<'a>; 7] {
     [
         wgpu::BindGroupEntry {
             binding: 0,
@@ -148,6 +150,18 @@ pub(super) fn group_entries<'a>(
         wgpu::BindGroupEntry {
             binding: 3,
             resource: wgpu::BindingResource::TextureView(sun_voxels),
+        },
+        wgpu::BindGroupEntry {
+            binding: 9,
+            resource: lights.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 10,
+            resource: buckets.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 11,
+            resource: listed.as_entire_binding(),
         },
     ]
 }
@@ -365,20 +379,27 @@ impl GpuLights {
         };
         let volume = uniform("rook light volume", std::mem::size_of::<VolumeUniform>());
         let params = uniform("rook light volume fill", std::mem::size_of::<FillParams>());
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("rook light volume"),
-            layout: &layout,
-            entries: &group_entries(&volume, [&voxels, &sun_voxels], &sampler),
-        });
+
         // Zeroed: `origin.w`, `size.w` and `sun.x` 0 say there's no volume.
         let no_volume = uniform("rook no light volume", std::mem::size_of::<VolumeUniform>());
-        let unlit = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("rook no light volume"),
-            layout: &layout,
-            entries: &group_entries(&no_volume, [&voxels, &sun_voxels], &sampler),
-        });
         let hash = LightHash::build(&[]);
         let (light_buffer, bucket_buffer, entry_buffer) = buffers(device, &[], &hash);
+        let [bind_group, unlit] = [
+            ("rook light volume", &volume),
+            ("rook no light volume", &no_volume),
+        ]
+        .map(|(label, at)| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some(label),
+                layout: &layout,
+                entries: &group_entries(
+                    at,
+                    [&voxels, &sun_voxels],
+                    &sampler,
+                    [&light_buffer, &bucket_buffer, &entry_buffer],
+                ),
+            })
+        });
         let sky_buffers = SkyBuffers::new(device);
         let fill_group = fill_group(
             device,
@@ -415,6 +436,7 @@ impl GpuLights {
                 lights: Vec::new(),
             },
             sky: false,
+            pixel: false,
             shadows: false,
             sun: None,
             marked: false,
@@ -425,8 +447,9 @@ impl GpuLights {
 
     /// The light group's layout entries (bindings 0 to 3), which other
     /// groups bound in its place (the world GUI's) start with.
-    pub(crate) fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 4] {
+    pub(crate) fn layout_entries() -> [wgpu::BindGroupLayoutEntry; 7] {
         let fragment = wgpu::ShaderStages::FRAGMENT;
+        let read = wgpu::BufferBindingType::Storage { read_only: true };
         [
             buffer_entry(0, wgpu::BufferBindingType::Uniform, fragment),
             wgpu::BindGroupLayoutEntry {
@@ -455,16 +478,20 @@ impl GpuLights {
                 },
                 count: None,
             },
+            buffer_entry(9, read, fragment),
+            buffer_entry(10, read, fragment),
+            buffer_entry(11, read, fragment),
         ]
     }
 
     /// The light group's resources, at [`GpuLights::layout_entries`]'s
     /// bindings.
-    pub(crate) fn entries(&self) -> [wgpu::BindGroupEntry<'_>; 4] {
+    pub(crate) fn entries(&self) -> [wgpu::BindGroupEntry<'_>; 7] {
         group_entries(
             &self.volume,
             [&self.voxels, &self.sun_voxels],
             &self.sampler,
+            [&self.light_buffer, &self.bucket_buffer, &self.entry_buffer],
         )
     }
 

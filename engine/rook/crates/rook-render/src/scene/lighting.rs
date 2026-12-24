@@ -48,6 +48,8 @@ pub struct Lighting {
     /// `Lighting.GlobalShadows`: false draws no shadows at all.
     pub global_shadows: bool,
     pub sun_shadow_maps: bool,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub pixel_lights: bool,
     /// `Lighting.EnvironmentSpecularScale`, 0 to 1: how much parts reflect
     /// the sky, and how far metals trade their diffuse light for it.
     pub environment_specular: f32,
@@ -145,6 +147,7 @@ impl Default for Lighting {
             skybox: None,
             global_shadows: true,
             sun_shadow_maps: false,
+            pixel_lights: false,
             environment_specular: 0.0,
             environment_diffuse: 0.0,
             exposure: 1.0,

@@ -74,7 +74,7 @@ impl GpuLight {
             position: [light.position.x, light.position.y, light.position.z, reach],
             color: [c[0] * b, c[1] * b, c[2] * b, slope],
             direction: [direction.x, direction.y, direction.z, cone],
-            kind: [kind, ramp, f32::from(u8::from(light.shadows)), 0.0],
+            kind: [kind, ramp, f32::from(u8::from(light.shadows)), range],
             part_min: light.part.0.extend(0.0).to_array(),
             part_max: light.part.1.extend(0.0).to_array(),
         }

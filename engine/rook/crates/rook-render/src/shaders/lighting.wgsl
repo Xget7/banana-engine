@@ -7,7 +7,7 @@
 import package::atmosphere::hazed_air;
 import package::common::{g, sky_cube, brdf_table, image_sampler};
 
-import package::voxels::lights::VOXEL;
+import package::voxels::lights::{Light, VOXEL};
 
 @group(1) @binding(0) var shadow_map: texture_depth_2d_array;
 @group(1) @binding(1) var shadow_sampler: sampler_comparison;
@@ -35,6 +35,64 @@ struct LightVolume {
 @group(3) @binding(1) var light_voxels: texture_3d<f32>;
 @group(3) @binding(2) var light_sampler: sampler;
 @group(3) @binding(3) var sun_voxels: texture_3d<f32>;
+@group(3) @binding(9) var<storage, read> lamps: array<Light>;
+@group(3) @binding(10) var<storage, read> lamp_buckets: array<vec2<u32>>;
+@group(3) @binding(11) var<storage, read> lamp_entries: array<u32>;
+
+const LAMPS_PER_PIXEL: u32 = 64u;
+
+struct Lamps {
+    diffuse: vec3<f32>,
+    highlight: vec3<f32>,
+};
+
+fn lamps_at(
+    world: vec3<f32>,
+    n: vec3<f32>,
+    v: vec3<f32>,
+    f0: vec3<f32>,
+    roughness: f32,
+    kept: f32,
+    environment: f32,
+) -> Lamps {
+    var sum = Lamps(vec3(0.0), vec3(0.0));
+    if light_volume.sun.y == 0.0 {
+        return sum;
+    }
+    let c = vec3<i32>(floor(world / light_volume.sun.z));
+    let h = (u32(c.x) * 73856093u) ^ (u32(c.y) * 19349663u) ^ (u32(c.z) * 83492791u);
+    let range = lamp_buckets[h & u32(light_volume.sun.w)];
+    for (var i = 0u; i < min(range.y, LAMPS_PER_PIXEL); i++) {
+        let light = lamps[lamp_entries[range.x + i]];
+        let to = light.position.xyz - world;
+        let d = length(to);
+        if light.kind.z > 0.5 || d >= light.kind.w {
+            continue;
+        }
+        let l = to / max(d, 1e-4);
+        var share = max(dot(n, l), 0.0) * (1.0 - smoothstep(0.7, 1.0, d / light.kind.w));
+        if light.kind.x > 0.5 {
+            let w = light.direction.w;
+            let edge = select(inverseSqrt(1.0 + w * w), w, light.kind.x > 1.5);
+            share *= clamp((dot(-l, light.direction.xyz) - edge) / max(1.0 - edge, 1e-4), 0.0, 1.0);
+        }
+        if share <= 0.0 {
+            continue;
+        }
+        let half_way = normalize(l + v);
+        let l_h = max(dot(l, half_way), 0.0);
+        let f = f0 + (1.0 - f0) * pow(1.0 - l_h, 5.0);
+        let lit = light.color.rgb * share;
+        sum.diffuse += lit * kept * (1.0 - f * environment);
+        sum.highlight += sun_highlight(f0, roughness, max(dot(n, half_way), 1e-3), l_h) * lit;
+    }
+    return sum;
+}
+
+fn lamp_light(world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let v = normalize(g.camera_pos.xyz - world);
+    return lamps_at(world, n, v, vec3(0.04), 1.0, 1.0, g.sky_horizon.w).diffuse;
+}
 
 // How far out along the normal a surface reads the voxels (Studio's
 // shaders).
@@ -280,7 +338,8 @@ fn diffuse_light(albedo: vec3<f32>, world: vec3<f32>, n: vec3<f32>, sun: vec3<f3
     let a = ambient_color();
     let covered = sky_covered();
     let sky = mix(covered, sky_light(n), sky_visibility(world, normalize(n)));
-    return albedo * (a * a + sky + local_light(world, n) + sun + fill_light(world, n, false));
+    let local = local_light(world, n) + lamp_light(world, normalize(n));
+    return albedo * (a * a + sky + local + sun + fill_light(world, n, false));
 }
 
 // One trilinear volume read supplies local RGB and sky visibility at
@@ -303,7 +362,8 @@ fn distant_light(albedo: vec3<f32>, world: vec3<f32>, normal: vec3<f32>) -> vec3
     // Using it without the map would turn foliage into solid metal.
     let reflected = mix(sky_covered(), sky, voxel.a) * 0.04 * g.sky_horizon.w;
     let fill = fill_light(world, n, true);
-    return fog_units(albedo * (a * a + sky + voxel.rgb + sun + fill) + reflected, world);
+    let local = voxel.rgb + lamp_light(world, n);
+    return fog_units(albedo * (a * a + sky + local + sun + fill) + reflected, world);
 }
 
 // The sun's highlight on a surface of reflectance `f0` at the given
@@ -398,9 +458,11 @@ fn shade_pbr(
     let a = ambient_color();
     let surface = mix(albedo, sky, reflectance);
     let fill = fill_light(world, n, false);
-    let diffuse = surface * (a * a + sky_diffuse + local_light(world, n) + sun * sun_kept + fill + glow);
+    let lit = lamps_at(world, n, v, f0, roughness, not_metal, environment);
+    let local = local_light(world, n) + lit.diffuse;
+    let diffuse = surface * (a * a + sky_diffuse + local + sun * sun_kept + fill + glow);
     let reflected = mix(covered, sky, open) * sky_f * environment;
-    return fog_units(diffuse + highlight + reflected, world);
+    return fog_units(diffuse + highlight + lit.highlight + reflected, world);
 }
 
 // What Glass works out at each vertex of `normal` at `world`, as Studio's

@@ -265,6 +265,7 @@ impl GpuLights {
         camera: &Camera,
         sky: bool,
         sun: Option<Vec3>,
+        pixel: bool,
     ) {
         let size = IVec3::new(VOLUME[0] as i32, VOLUME[1] as i32, VOLUME[2] as i32);
         let dims = size.as_vec3();
@@ -282,7 +283,13 @@ impl GpuLights {
         };
         self.filled = 0;
         self.swept = 0;
-        if self.dirty.is_empty() && centered && !blocked && sky == self.sky && sun_kept {
+        if self.dirty.is_empty()
+            && centered
+            && !blocked
+            && sky == self.sky
+            && pixel == self.pixel
+            && sun_kept
+        {
             return;
         }
         profiling::scope!("GpuLights::fill");
@@ -341,7 +348,12 @@ impl GpuLights {
                 // where it was, the blockers there still on the GPU, and
                 // is filled there only if something else changed.
                 None => match kept {
-                    Some(kept) if !self.dirty.is_empty() || sky != self.sky || !sun_kept => {
+                    Some(kept)
+                        if !self.dirty.is_empty()
+                            || sky != self.sky
+                            || pixel != self.pixel
+                            || !sun_kept =>
+                    {
                         low = kept;
                     }
                     _ => return,
@@ -353,12 +365,14 @@ impl GpuLights {
         let whole = self.dirty.all
             || kept.is_none()
             || sky != self.sky
+            || pixel != self.pixel
             || solid != self.marked
             || matches!(touched, Touched::All);
         let dirty = std::mem::take(&mut self.dirty);
         self.marked = solid;
         self.origin = Some(origin);
         self.sky = sky;
+        self.pixel = pixel;
         self.sun = sun;
         let lit = !self.lights.is_empty();
         queue.write_buffer(
@@ -367,7 +381,12 @@ impl GpuLights {
             bytemuck::bytes_of(&VolumeUniform {
                 origin: [origin.x, origin.y, origin.z, f32::from(u8::from(lit))],
                 size: [dims.x, dims.y, dims.z, f32::from(u8::from(sky))],
-                sun: [f32::from(u8::from(sun.is_some())), 0.0, 0.0, 0.0],
+                sun: [
+                    f32::from(u8::from(sun.is_some())),
+                    f32::from(u8::from(pixel)),
+                    self.hash.cell,
+                    (self.hash.buckets.len() - 1) as f32,
+                ],
                 ring: ring.as_vec3().extend(0.0).to_array(),
             }),
         );
@@ -477,7 +496,7 @@ impl GpuLights {
                     VOLUME[1],
                     VOLUME[2],
                 ],
-                ring: ring.as_uvec3().extend(0).to_array(),
+                ring: ring.as_uvec3().extend(u32::from(pixel)).to_array(),
                 flags: [
                     u32::from(lit),
                     u32::from(sky),

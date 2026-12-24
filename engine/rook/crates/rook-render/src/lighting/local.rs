@@ -92,6 +92,7 @@ pub(crate) struct GpuLights {
     dirty: Dirty,
     /// The voxels hold the sky's light.
     sky: bool,
+    pixel: bool,
     /// Some light has `Shadows`.
     shadows: bool,
     /// The sun (towards it) the voxels were filled with, if they hold its

@@ -57,6 +57,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
         l.shadow_softness = softness.clamp(0.0, 1.0);
     }
     l.sun_shadow_maps = sun_shadow_maps(dom, id);
+    l.pixel_lights = realistic(dom, id);
     l.air = air(dom, id);
     // Observed in Studio 0.742: a place saved without it reads 0, and at 0
     // nothing reflects the sky (docs/behavior/rendering/materials.md).
@@ -89,23 +90,29 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     l
 }
 
-fn sun_shadow_maps(dom: &Dom, lighting: InstanceId) -> bool {
-    let saved = |name| {
-        dom.property_id(lighting, name)
-            .is_some_and(|property| dom.is_set(lighting, property))
-    };
-    let technology = dom.enum_item_property(lighting, "Technology");
-    let realistic = if saved("LightingStyle") {
+fn saved(dom: &Dom, lighting: InstanceId, name: &str) -> bool {
+    dom.property_id(lighting, name)
+        .is_some_and(|property| dom.is_set(lighting, property))
+}
+
+fn realistic(dom: &Dom, lighting: InstanceId) -> bool {
+    if saved(dom, lighting, "LightingStyle") {
         dom.enum_item_property(lighting, "LightingStyle") == Some("Realistic")
     } else {
-        technology == Some("Future")
-    };
-    let quality = if saved("PrioritizeLightingQuality") {
+        dom.enum_item_property(lighting, "Technology") == Some("Future")
+    }
+}
+
+fn sun_shadow_maps(dom: &Dom, lighting: InstanceId) -> bool {
+    let quality = if saved(dom, lighting, "PrioritizeLightingQuality") {
         dom.bool_property(lighting, "PrioritizeLightingQuality") == Some(true)
     } else {
-        matches!(technology, Some("ShadowMap" | "Future"))
+        matches!(
+            dom.enum_item_property(lighting, "Technology"),
+            Some("ShadowMap" | "Future")
+        )
     };
-    realistic || quality
+    realistic(dom, lighting) || quality
 }
 
 /// The tone curve of the first enabled ColorGradingEffect in Lighting

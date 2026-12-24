@@ -108,6 +108,11 @@ impl GpuLights {
             &self.sky_buffers,
             [&self.voxels, &self.sun_voxels],
         );
+        self.bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("rook light volume"),
+            layout: &self.layout,
+            entries: &self.entries(),
+        });
     }
 
     /// Forget the parts blocking light (the scene is replaced).
