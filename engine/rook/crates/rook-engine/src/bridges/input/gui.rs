@@ -175,10 +175,7 @@ impl DataModel {
     /// `MouseLeave`, `InputEnded` and `GuiState` on what it left, then
     /// `MouseEnter`, `InputBegan` and `GuiState` on what it entered, or,
     /// when the mouse `moved`, `MouseMoved` and `InputChanged` on what it
-    /// stayed over. Returns what's under it. Measured with a virtual
-    /// mouse: what a UIDragDetector drags stays under it while it follows,
-    /// and a cursor that isn't `heard` (a button jumping it) tells no
-    /// InputObject anything.
+    /// stayed over. Returns what's under it.
     fn update_hover(
         &mut self,
         obj: Option<InstanceId>,

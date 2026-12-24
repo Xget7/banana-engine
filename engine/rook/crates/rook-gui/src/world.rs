@@ -23,9 +23,6 @@ pub(crate) fn is_world_gui(dom: &Dom, id: InstanceId) -> bool {
     matches!(dom.class_name(id), "SurfaceGui" | "BillboardGui")
 }
 
-/// Whether a client lays `id` out wherever the screens don't reach: a
-/// world GUI, or a ScreenGui in Workspace, which draws nothing (measured:
-/// its frames still tell of a turn).
 pub(crate) fn laid_apart(dom: &Dom, id: InstanceId) -> bool {
     is_world_gui(dom, id)
         || dom.class_name(id) == "ScreenGui"

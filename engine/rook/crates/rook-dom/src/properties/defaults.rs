@@ -42,7 +42,6 @@ impl Dom {
 /// the property. Ones it leaves out come from the Studio sweep
 /// ([`studio_defaults`]).
 const DEFAULTS: &[(&str, &str, Value)] = &[
-    // Measured: a grid that has placed nothing reads its default CellSize.
     (
         "UIGridLayout",
         "AbsoluteCellSize",

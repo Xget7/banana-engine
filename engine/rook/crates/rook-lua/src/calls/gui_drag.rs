@@ -17,7 +17,6 @@ impl Runtime {
         })
     }
 
-    /// What a UIDragDetector is dragging.
     pub fn gui_dragged(&self) -> Option<InstanceId> {
         self.world().drag_detectors.dragged()
     }

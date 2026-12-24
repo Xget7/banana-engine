@@ -51,8 +51,6 @@ fn register_get_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     register(lua, "get_core", a)
 }
 
-/// The name to look up. Measured: one that doesn't cast reads as `nil` on
-/// a client, and on a server is `None`, where no CoreScript answers.
 fn core_name(lua: &Lua, a: &Args) -> ApiResult<Option<String>> {
     if !a.get(0).is_nil() && cast_name(a.get(0)) == "null" {
         return Ok(with_world(lua, |w| w.is_client).then(|| "nil".into()));

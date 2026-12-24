@@ -113,6 +113,8 @@ LayoutOrder, or Name by bytes (`Z` before `a`); ties keep child order.
   `FillDirectionMaxCells` when it's set); lines follow across. The block
   of cells is aligned as a whole, and `StartCorner` mirrors the order
   inside it. `AbsoluteCellCount` is (columns, rows).
+  A grid that has placed nothing reads 100, 100 as its `AbsoluteCellSize`
+  (measured).
 
 ### AutomaticSize
 

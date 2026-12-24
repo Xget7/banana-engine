@@ -195,7 +195,6 @@ fn translator_for_player_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<
     new_translator(lua, None, LOCALE)
 }
 
-/// Measured: a locale that doesn't cast leaves the caller waiting.
 fn translator_for_locale(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if !a.get(0).is_nil() && cast_name(a.get(0)) == "null" {
         return Ok(Outcome::Yield);
