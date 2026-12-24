@@ -81,7 +81,10 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     }
     let mut session = Session::new(server, options);
     for name in &case.players {
-        session.join(name, case.user_id(name))?;
+        let index = session.join(name, case.user_id(name))?;
+        if let Some(player) = session.player(index) {
+            session.server().runtime().player_loaded(player);
+        }
     }
     if let Some(helper) = &case.server {
         let script =
@@ -532,6 +535,22 @@ fn a_set_carries_its_place_settings_and_player() {
     )
     .unwrap();
     assert_eq!(observed(), "1 true");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_server_case_starts_after_its_players_have_loaded() {
+    let root = std::env::temp_dir().join(format!("rook-loaded-{}", std::process::id()));
+    let case = root.join("cases/server/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! player\nlog(game.Players:GetPlayers()[1].Presence.Name)",
+    )
+    .unwrap();
+    run(&root, None, true, false).unwrap();
+    let trace = std::fs::read_to_string(observed_path(&root, "server/probes/check")).unwrap();
+    assert_eq!(trace.lines().last(), Some("Connected"));
     std::fs::remove_dir_all(&root).unwrap();
 }
 
