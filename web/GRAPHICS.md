@@ -541,3 +541,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A pair being separated keeps its own depth and stops where Studio stops, two overlapping characters part, and the parts keep their spin.
   The move is shared by mass to the power -0.3, and a sleeping partner stays where it is.
   Over 105 saved Studio sets three rows got worse, in BE-004 and the resting overlap, by rounding far from the origin, and the house picture is identical.
+- Shadows of Realistic lamps, 2026-12-24: renderer `25db28b00bea727d` installed, built from the engine tree of 6a60d49.
+  The simulation stays `adbf943c3ffc7c4d`, and the previous files are in `graphics-before-lamp-shadows`.
+  With `LightingStyle` Realistic, the 8 lamps with `Shadows` on nearest the camera cast shadows with a hard edge, as Studio's PointLight does.
+  Mean error against Studio's two pictures of a PointLight beside a post, out of 255: 4.7 instead of 50.2 and 2.0 instead of 32.5.
+  A shadowed SpotLight or SurfaceLight has no Studio picture yet, and the limit of 8 is Rook's own choice.
+  The house with 8 such lamps and a room of many parts with 8 lamps and turning casters stay at 58 to 60 frames a second, and a house without them draws the identical picture.
