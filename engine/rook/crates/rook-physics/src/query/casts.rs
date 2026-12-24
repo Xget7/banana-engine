@@ -4,6 +4,8 @@
 use super::*;
 use glam::Mat3;
 
+const APART: f32 = 5e-3;
+
 impl Physics {
     /// The first part along a ray from `origin` covering `direction` (its
     /// length is the maximum distance, up to [`MAX_RAY_LENGTH`]).
@@ -194,6 +196,13 @@ impl Physics {
                 }
                 best?
             };
+        let position = if self.terrain.material(h).is_some() {
+            cast.under_centre(distance, position, normal)
+                .filter(|&under| self.on_terrain(under))
+                .unwrap_or(position)
+        } else {
+            position
+        };
         let part = *self.colliders.get(&h)?;
         Some(Hit {
             part,
@@ -202,6 +211,16 @@ impl Physics {
             distance,
             material: self.material_of(dom, h, part),
         })
+    }
+
+    fn on_terrain(&self, point: Vec3) -> bool {
+        let near = Aabb::new(point - Vec3::splat(APART), point + Vec3::splat(APART));
+        (self.world.query_pipeline())
+            .intersect_aabb_conservative(near)
+            .any(|(h, co)| {
+                self.terrain.material(h).is_some()
+                    && co.shape().distance_to_point(co.position(), point, false) <= APART
+            })
     }
 
     pub(super) fn prepare_sweep(&mut self, dom: &Dom, sweep: &Sweep) -> Option<PreparedSweep> {
@@ -350,7 +369,6 @@ impl PreparedSweep {
         point: Vec3,
         normal: Vec3,
     ) -> (f32, Vec3, Vec3) {
-        const APART: f32 = 5e-3;
         const FARTHEST: f32 = 0.05;
         if other.as_support_map().is_none() {
             let mut local = pose.inverse_transform_point(point);
@@ -367,6 +385,12 @@ impl PreparedSweep {
         self.meet(pose, other, t + FARTHEST)
             .filter(|(met, ..)| (met - t).abs() <= FARTHEST)
             .unwrap_or((t, point, normal))
+    }
+
+    fn under_centre(&self, t: f32, point: Vec3, normal: Vec3) -> Option<Vec3> {
+        let at = Pose::from_translation(self.dir * t) * self.start;
+        let under = at.translation - normal * (at.translation - point).dot(normal);
+        (self.shape.distance_to_point(&at, under, true) <= self.margin + APART).then_some(under)
     }
 
     fn meet(&self, pose: &Pose, other: &dyn Shape, reach: f32) -> Option<(f32, Vec3, Vec3)> {

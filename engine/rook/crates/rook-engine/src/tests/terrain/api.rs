@@ -272,3 +272,29 @@ fn voxel_calls_answer_as_studio_does() {
         ]
     );
 }
+
+#[test]
+fn casts_on_flat_terrain_report_the_middle_of_the_contact() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    s.start();
+    s.run_extra_script("workspace.Terrain:FillBlock(CFrame.new(0, 0, 0), Vector3.new(32, 8, 32), Enum.Material.Grass)")
+        .unwrap();
+    s.step();
+    s.step();
+    s.run_extra_script(
+        r#"
+        local from, down = CFrame.new(2, 20, 2), Vector3.new(0, -40, 0)
+        local turned = workspace:Blockcast(from * CFrame.Angles(0, 0, math.rad(45)), Vector3.new(4, 4, 4), down)
+        print(turned.Position.X, turned.Position.Z)
+        local tool = Instance.new("WedgePart")
+        tool.Size = Vector3.new(4, 4, 4)
+        tool.Anchored = true
+        tool.CFrame = from
+        tool.Parent = workspace
+        local wedge = workspace:Shapecast(tool, down)
+        print(wedge.Position.X, wedge.Position.Z, wedge.Normal.Y)
+        "#,
+    )
+    .unwrap();
+    assert_eq!(lines(&s), ["2 2", "2 2 1"]);
+}
