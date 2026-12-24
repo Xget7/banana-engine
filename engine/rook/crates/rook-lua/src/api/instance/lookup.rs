@@ -680,6 +680,7 @@ pub(crate) fn check_property_capability(
 
 pub(super) fn refused_capability(p: PropInfo, security: Security) -> &'static str {
     p.required_capability
+        .or(p.write_capability)
         .filter(|&c| c == Capability::PluginOrOpenCloud.name())
         .unwrap_or_else(|| security.capability())
 }

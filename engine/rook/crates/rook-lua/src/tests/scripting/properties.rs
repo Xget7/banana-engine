@@ -119,6 +119,10 @@ fn members_that_need_a_capability_scripts_never_hold_are_refused_by_name() {
         report(workspace, "StreamingMinRadius", 64)
         report(workspace, "NextGenerationPhysicsSolver", 1)
         report(game:GetService("Players"), "BanningEnabled", true)
+        local decal = Instance.new("Decal")
+        report(decal, "NormalMap", "x")
+        report(decal, "NormalMapContent", Content.none)
+        report(Instance.new("SurfaceAppearance"), "NormalMap", "x")
         report(workspace, "LuauTypeCheckMode", 1)
         report(Instance.new("Model"), "LevelOfDetail", 1)
         report(Instance.new("VideoFrame"), "MaximumResolution", 1)
@@ -137,6 +141,12 @@ fn members_that_need_a_capability_scripts_never_hold_are_refused_by_name() {
             "The current thread cannot write 'NextGenerationPhysicsSolver' (lacking capability PluginOrOpenCloud)",
             "The current thread cannot read 'BanningEnabled' (lacking capability PluginOrOpenCloud)",
             "The current thread cannot write 'BanningEnabled' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot read 'NormalMap' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot write 'NormalMap' (lacking capability PluginOrOpenCloud)",
+            "Content{SourceType=None}",
+            "The current thread cannot write 'NormalMapContent' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot read 'NormalMap' (lacking capability Plugin)",
+            "The current thread cannot write 'NormalMap' (lacking capability Plugin)",
             "The current thread cannot read 'LuauTypeCheckMode' (lacking capability PluginOrOpenCloud)",
             "The current thread cannot write 'LuauTypeCheckMode' (lacking capability PluginOrOpenCloud)",
             "The current thread cannot read 'LevelOfDetail' (lacking capability PluginOrOpenCloud)",

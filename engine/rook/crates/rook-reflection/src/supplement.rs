@@ -149,7 +149,8 @@ pub const UNTYPED_PROPERTIES: [Untyped; 11] = [
     },
 ];
 
-pub(crate) const PLUGIN_PROPERTIES: [(&str, &[&str]); 3] = [
+pub(crate) const PLUGIN_PROPERTIES: [(&str, &[&str]); 4] = [
+    ("Decal", &["MetalnessMap", "NormalMap", "RoughnessMap"]),
     ("Players", &["BanningEnabled", "UseStrafingAnimations"]),
     ("StarterGui", &["VirtualCursorMode"]),
     (
@@ -299,7 +300,17 @@ static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 9]> = LazyLock::new(|
 pub(crate) const NOT_MEMBERS: [(&str, &str); 2] =
     [("Model", "Scale"), ("Terrain", "MaterialColors")];
 
-pub(crate) const WRITE_CAPABILITIES: [(&str, &[&str], &str); 7] = [
+pub(crate) const WRITE_CAPABILITIES: [(&str, &[&str], &str); 8] = [
+    (
+        "Decal",
+        &[
+            "EmissiveMaskContent",
+            "MetalnessMapContent",
+            "NormalMapContent",
+            "RoughnessMapContent",
+        ],
+        "PluginOrOpenCloud",
+    ),
     (
         "BaseWrap",
         &[
