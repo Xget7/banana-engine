@@ -691,3 +691,36 @@ fn a_winch_closes_on_its_target_by_its_responsiveness_up_to_its_speed() {
         assert!((now - at).abs() < 0.05, "{sharp}: {now}");
     }
 }
+
+#[test]
+fn a_joint_holds_a_load_out_on_its_arm_up_to_its_torque_limit() {
+    let ball = |torque| vec![num("MaxFrictionTorqueXml", torque)];
+    let hinge = |torque| vec![("ActuatorType", MOTOR), num("MotorMaxTorque", torque)];
+    let flat = CFrame {
+        position: Vec3::ZERO,
+        rotation: glam::Mat3::from_cols(Vec3::Z, Vec3::Y, Vec3::NEG_X),
+    };
+    for (class, props, axes, holds) in [
+        ("BallSocketConstraint", ball(1e6), CFrame::IDENTITY, true),
+        ("BallSocketConstraint", ball(1.0), CFrame::IDENTITY, false),
+        ("HingeConstraint", hinge(1e6), flat, true),
+        ("HingeConstraint", hinge(1.0), flat, false),
+    ] {
+        let mut dom = Dom::new();
+        let base = post(&mut dom, AT);
+        let load = block(&mut dom, AT + Vec3::X * 3.0, false);
+        let a0 = attachment(&mut dom, base, axes);
+        let arm = CFrame {
+            position: Vec3::X * -3.0,
+            ..axes
+        };
+        let a1 = attachment(&mut dom, load, arm);
+        let id = constrain(&mut dom, class, a0, Some(a1), &props);
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 4.0);
+        let sank = AT.y - position(&dom, load).y;
+        assert_eq!(sank < 0.05, holds, "{class} {holds}: {sank}");
+        let carried = physics.constraint_debug(id, 1).0.y.abs();
+        assert!(!holds || (carried - MASS * G).abs() < 10.0, "{carried}");
+    }
+}

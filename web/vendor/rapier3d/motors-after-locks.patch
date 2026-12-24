@@ -1,0 +1,194 @@
+diff --git a/src/dynamics/solver/joint_constraint/joint_constraint_helper.rs b/src/dynamics/solver/joint_constraint/joint_constraint_helper.rs
+index d1e4123..704ef86 100644
+--- a/src/dynamics/solver/joint_constraint/joint_constraint_helper.rs
++++ b/src/dynamics/solver/joint_constraint/joint_constraint_helper.rs
+@@ -8,7 +8,7 @@ use crate::dynamics::solver::joint_constraint::joint_velocity_constraint::{
+     JointConstraint, WritebackId,
+ };
+ use crate::dynamics::{IntegrationParameters, JointIndex};
+-use crate::math::{DIM, Real};
++use crate::math::{DIM, Real, SPATIAL_DIM};
+ use crate::utils;
+ #[cfg(feature = "dim3")]
+ use crate::utils::OrthonormalBasis;
+@@ -279,6 +279,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
+             rhs,
+             rhs_wo_bias,
+             writeback_id,
++            lock_shares: [N::zero(); SPATIAL_DIM],
+         }
+     }
+ 
+@@ -405,6 +406,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
+             rhs: rhs_wo_bias,
+             rhs_wo_bias,
+             writeback_id,
++            lock_shares: [N::zero(); SPATIAL_DIM],
+         }
+     }
+ 
+@@ -454,6 +456,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
+             rhs: rhs_wo_bias + rhs_bias,
+             rhs_wo_bias,
+             writeback_id,
++            lock_shares: [N::zero(); SPATIAL_DIM],
+         }
+     }
+ 
+@@ -560,6 +563,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
+             rhs: rhs_wo_bias + rhs_bias,
+             rhs_wo_bias,
+             writeback_id,
++            lock_shares: [N::zero(); SPATIAL_DIM],
+         }
+     }
+ 
+@@ -622,6 +626,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
+             rhs: rhs_wo_bias,
+             rhs_wo_bias,
+             writeback_id,
++            lock_shares: [N::zero(); SPATIAL_DIM],
+         }
+     }
+ 
+@@ -669,6 +674,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
+             rhs: rhs_wo_bias + rhs_bias,
+             rhs_wo_bias,
+             writeback_id,
++            lock_shares: [N::zero(); SPATIAL_DIM],
+         }
+     }
+ 
+@@ -715,6 +721,12 @@ impl<N: ScalarType> JointConstraintHelper<N> {
+                 c_i.ii_ang_jac2 -= c_j.ii_ang_jac2 * coeff;
+                 c_i.rhs_wo_bias -= c_j.rhs_wo_bias * coeff;
+                 c_i.rhs -= c_j.rhs * coeff;
++
++                if let WritebackId::Dof(dof) = c_j.writeback_id {
++                    if c_i.impulse_bounds != [-N::splat(Real::MAX), N::splat(Real::MAX)] {
++                        c_i.lock_shares[dof] -= coeff;
++                    }
++                }
+             }
+         }
+     }
+@@ -785,6 +797,7 @@ impl JointConstraintHelper<Real> {
+             rhs: rhs_wo_bias + rhs_bias,
+             rhs_wo_bias,
+             writeback_id,
++            lock_shares: [0.0; SPATIAL_DIM],
+         }
+     }
+ }
+diff --git a/src/dynamics/solver/joint_constraint/joint_velocity_constraint.rs b/src/dynamics/solver/joint_constraint/joint_velocity_constraint.rs
+index 1c47839..6b9dbdd 100644
+--- a/src/dynamics/solver/joint_constraint/joint_velocity_constraint.rs
++++ b/src/dynamics/solver/joint_constraint/joint_velocity_constraint.rs
+@@ -91,6 +91,7 @@ pub struct JointConstraint<N: ScalarType, const LANES: usize> {
+     pub im2: N::Vector,
+ 
+     pub writeback_id: WritebackId,
++    pub lock_shares: [N; SPATIAL_DIM],
+ }
+ 
+ impl<N: ScalarType, const LANES: usize> JointConstraint<N, LANES> {
+@@ -187,6 +188,37 @@ impl JointConstraint<Real, 1> {
+         );
+ 
+         let start = len;
++        for i in DIM..SPATIAL_DIM {
++            if locked_axes & (1 << i) != 0 {
++                out[len] = builder.lock_angular(
++                    params,
++                    [joint_id],
++                    body1,
++                    body2,
++                    i - DIM,
++                    WritebackId::Dof(i),
++                    erp_inv_dt,
++                    cfm_coeff,
++                );
++                len += 1;
++            }
++        }
++        for i in 0..DIM {
++            if locked_axes & (1 << i) != 0 {
++                out[len] = builder.lock_linear(
++                    params,
++                    [joint_id],
++                    body1,
++                    body2,
++                    i,
++                    WritebackId::Dof(i),
++                    erp_inv_dt,
++                    cfm_coeff,
++                );
++                len += 1;
++            }
++        }
++
+         for i in DIM..SPATIAL_DIM {
+             if (motor_axes & !coupled_axes) & (1 << i) != 0 {
+                 out[len] = builder.motor_angular(
+@@ -249,40 +281,6 @@ impl JointConstraint<Real, 1> {
+             len += 1;
+         }
+ 
+-        JointConstraintHelper::finalize_constraints(&mut out[start..len]);
+-
+-        let start = len;
+-        for i in DIM..SPATIAL_DIM {
+-            if locked_axes & (1 << i) != 0 {
+-                out[len] = builder.lock_angular(
+-                    params,
+-                    [joint_id],
+-                    body1,
+-                    body2,
+-                    i - DIM,
+-                    WritebackId::Dof(i),
+-                    erp_inv_dt,
+-                    cfm_coeff,
+-                );
+-                len += 1;
+-            }
+-        }
+-        for i in 0..DIM {
+-            if locked_axes & (1 << i) != 0 {
+-                out[len] = builder.lock_linear(
+-                    params,
+-                    [joint_id],
+-                    body1,
+-                    body2,
+-                    i,
+-                    WritebackId::Dof(i),
+-                    erp_inv_dt,
+-                    cfm_coeff,
+-                );
+-                len += 1;
+-            }
+-        }
+-
+         for i in DIM..SPATIAL_DIM {
+             if (limit_axes & !coupled_axes) & (1 << i) != 0 {
+                 out[len] = builder.limit_angular(
+@@ -385,6 +383,9 @@ impl JointConstraint<Real, 1> {
+             WritebackId::Motor(i) => joint.data.motors[i].impulse = self.impulse,
+             WritebackId::Friction(_) => {}
+         }
++        for (dof, share) in self.lock_shares.iter().enumerate() {
++            joint.impulses[dof] += *share * self.impulse;
++        }
+     }
+ }
+ 
+@@ -538,6 +539,10 @@ impl JointConstraint<SimdReal, SIMD_WIDTH> {
+                 WritebackId::Motor(i) => joint.data.motors[i].impulse = impulses[ii],
+                 WritebackId::Friction(_) => {}
+             }
++            for (dof, share) in self.lock_shares.iter().enumerate() {
++                let share: [Real; SIMD_WIDTH] = (*share).into();
++                joint.impulses[dof] += share[ii] * impulses[ii];
++            }
+         }
+     }
+ }

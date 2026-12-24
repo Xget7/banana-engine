@@ -293,3 +293,6 @@ inherits = "release"
 lto = "fat"
 codegen-units = 1
 
+
+[patch.crates-io]
+rapier3d = { path = "../../web/vendor/rapier3d" }

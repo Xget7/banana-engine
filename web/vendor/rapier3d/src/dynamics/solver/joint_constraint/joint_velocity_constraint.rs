@@ -91,6 +91,7 @@ pub struct JointConstraint<N: ScalarType, const LANES: usize> {
     pub im2: N::Vector,
 
     pub writeback_id: WritebackId,
+    pub lock_shares: [N; SPATIAL_DIM],
 }
 
 impl<N: ScalarType, const LANES: usize> JointConstraint<N, LANES> {
@@ -188,6 +189,37 @@ impl JointConstraint<Real, 1> {
 
         let start = len;
         for i in DIM..SPATIAL_DIM {
+            if locked_axes & (1 << i) != 0 {
+                out[len] = builder.lock_angular(
+                    params,
+                    [joint_id],
+                    body1,
+                    body2,
+                    i - DIM,
+                    WritebackId::Dof(i),
+                    erp_inv_dt,
+                    cfm_coeff,
+                );
+                len += 1;
+            }
+        }
+        for i in 0..DIM {
+            if locked_axes & (1 << i) != 0 {
+                out[len] = builder.lock_linear(
+                    params,
+                    [joint_id],
+                    body1,
+                    body2,
+                    i,
+                    WritebackId::Dof(i),
+                    erp_inv_dt,
+                    cfm_coeff,
+                );
+                len += 1;
+            }
+        }
+
+        for i in DIM..SPATIAL_DIM {
             if (motor_axes & !coupled_axes) & (1 << i) != 0 {
                 out[len] = builder.motor_angular(
                     [joint_id],
@@ -247,40 +279,6 @@ impl JointConstraint<Real, 1> {
                 WritebackId::Motor(first_coupled_lin_axis_id),
             );
             len += 1;
-        }
-
-        JointConstraintHelper::finalize_constraints(&mut out[start..len]);
-
-        let start = len;
-        for i in DIM..SPATIAL_DIM {
-            if locked_axes & (1 << i) != 0 {
-                out[len] = builder.lock_angular(
-                    params,
-                    [joint_id],
-                    body1,
-                    body2,
-                    i - DIM,
-                    WritebackId::Dof(i),
-                    erp_inv_dt,
-                    cfm_coeff,
-                );
-                len += 1;
-            }
-        }
-        for i in 0..DIM {
-            if locked_axes & (1 << i) != 0 {
-                out[len] = builder.lock_linear(
-                    params,
-                    [joint_id],
-                    body1,
-                    body2,
-                    i,
-                    WritebackId::Dof(i),
-                    erp_inv_dt,
-                    cfm_coeff,
-                );
-                len += 1;
-            }
         }
 
         for i in DIM..SPATIAL_DIM {
@@ -384,6 +382,9 @@ impl JointConstraint<Real, 1> {
             WritebackId::Limit(i) => joint.data.limits[i].impulse = self.impulse,
             WritebackId::Motor(i) => joint.data.motors[i].impulse = self.impulse,
             WritebackId::Friction(_) => {}
+        }
+        for (dof, share) in self.lock_shares.iter().enumerate() {
+            joint.impulses[dof] += *share * self.impulse;
         }
     }
 }
@@ -537,6 +538,10 @@ impl JointConstraint<SimdReal, SIMD_WIDTH> {
                 WritebackId::Limit(i) => joint.data.limits[i].impulse = impulses[ii],
                 WritebackId::Motor(i) => joint.data.motors[i].impulse = impulses[ii],
                 WritebackId::Friction(_) => {}
+            }
+            for (dof, share) in self.lock_shares.iter().enumerate() {
+                let share: [Real; SIMD_WIDTH] = (*share).into();
+                joint.impulses[dof] += share[ii] * impulses[ii];
             }
         }
     }

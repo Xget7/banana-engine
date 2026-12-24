@@ -8,7 +8,7 @@ use crate::dynamics::solver::joint_constraint::joint_velocity_constraint::{
     JointConstraint, WritebackId,
 };
 use crate::dynamics::{IntegrationParameters, JointIndex};
-use crate::math::{DIM, Real};
+use crate::math::{DIM, Real, SPATIAL_DIM};
 use crate::utils;
 #[cfg(feature = "dim3")]
 use crate::utils::OrthonormalBasis;
@@ -279,6 +279,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             rhs,
             rhs_wo_bias,
             writeback_id,
+            lock_shares: [N::zero(); SPATIAL_DIM],
         }
     }
 
@@ -405,6 +406,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             rhs: rhs_wo_bias,
             rhs_wo_bias,
             writeback_id,
+            lock_shares: [N::zero(); SPATIAL_DIM],
         }
     }
 
@@ -454,6 +456,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             rhs: rhs_wo_bias + rhs_bias,
             rhs_wo_bias,
             writeback_id,
+            lock_shares: [N::zero(); SPATIAL_DIM],
         }
     }
 
@@ -560,6 +563,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             rhs: rhs_wo_bias + rhs_bias,
             rhs_wo_bias,
             writeback_id,
+            lock_shares: [N::zero(); SPATIAL_DIM],
         }
     }
 
@@ -622,6 +626,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             rhs: rhs_wo_bias,
             rhs_wo_bias,
             writeback_id,
+            lock_shares: [N::zero(); SPATIAL_DIM],
         }
     }
 
@@ -669,6 +674,7 @@ impl<N: ScalarType> JointConstraintHelper<N> {
             rhs: rhs_wo_bias + rhs_bias,
             rhs_wo_bias,
             writeback_id,
+            lock_shares: [N::zero(); SPATIAL_DIM],
         }
     }
 
@@ -715,6 +721,12 @@ impl<N: ScalarType> JointConstraintHelper<N> {
                 c_i.ii_ang_jac2 -= c_j.ii_ang_jac2 * coeff;
                 c_i.rhs_wo_bias -= c_j.rhs_wo_bias * coeff;
                 c_i.rhs -= c_j.rhs * coeff;
+
+                if let WritebackId::Dof(dof) = c_j.writeback_id {
+                    if c_i.impulse_bounds != [-N::splat(Real::MAX), N::splat(Real::MAX)] {
+                        c_i.lock_shares[dof] -= coeff;
+                    }
+                }
             }
         }
     }
@@ -785,6 +797,7 @@ impl JointConstraintHelper<Real> {
             rhs: rhs_wo_bias + rhs_bias,
             rhs_wo_bias,
             writeback_id,
+            lock_shares: [0.0; SPATIAL_DIM],
         }
     }
 }
