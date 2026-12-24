@@ -598,6 +598,48 @@ fn referent(w: &World, value: &Value, classes: &[&str]) -> Option<(InstanceId, b
     ))
 }
 
+const CALLBACK_SIDES: &[(&str, &str, bool, &str)] = &[
+    (
+        "MarketplaceService",
+        "ProcessReceipt",
+        false,
+        "Can only register ProcessReceipt callback on server",
+    ),
+    (
+        "SocialService",
+        "OnCallInviteInvoked",
+        false,
+        "SocialService:OnCallInviteInvoked Must be set from a server script",
+    ),
+    (
+        "TextChatService",
+        "OnBubbleAdded",
+        true,
+        "TextChatService.OnBubbleAdded can only be implemented on the client",
+    ),
+    (
+        "TextChatService",
+        "OnChatWindowAdded",
+        true,
+        "TextChatService.OnChatWindowAdded can only be implemented on the client",
+    ),
+    (
+        "TextChatService",
+        "OnIncomingMessage",
+        true,
+        "TextChatService.OnIncomingMessage can only be implemented on the client",
+    ),
+];
+
+pub(crate) fn wrong_side(w: &World, id: InstanceId, name: &str) -> Option<&'static str> {
+    CALLBACK_SIDES
+        .iter()
+        .find(|(class, callback, client, _)| {
+            *callback == name && *client != w.is_client && w.dom.is_a(id, class)
+        })
+        .map(|&(.., refusal)| refusal)
+}
+
 fn each(v: Vec3, f: impl Fn(f64) -> f64) -> Vec3 {
     let f = |x: f32| f(f64::from(x)) as f32;
     Vec3::new(f(v.x), f(v.y), f(v.z))

@@ -117,6 +117,10 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
                     "{name} can only be implemented on the {side}"
                 )));
             }
+            if let Some(refusal) = with_world(lua, |w| properties::bounds::wrong_side(w, id, name))
+            {
+                return Err(ScriptError(refusal.into()));
+            }
             if name == "OnClose"
                 && !value.is_nil()
                 && methods::instances::bindables::get_callback(lua, id, name)?.is_some()

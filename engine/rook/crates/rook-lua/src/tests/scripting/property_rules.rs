@@ -467,6 +467,8 @@ fn writes_are_bounded_dropped_or_refused_as_studio_probes_show() {
             box.CursorPosition = at
             print(box.CursorPosition)
         end
+        local sided, why = pcall(function() game:GetService("TextChatService").OnBubbleAdded = print end)
+        print(sided, (why:gsub("^.-:%d+: ", "")))
         "#,
         0,
         &[
@@ -489,6 +491,7 @@ fn writes_are_bounded_dropped_or_refused_as_studio_probes_show() {
             "-1",
             "2",
             "6",
+            "false TextChatService.OnBubbleAdded can only be implemented on the client",
         ],
     );
 }
