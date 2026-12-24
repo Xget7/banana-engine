@@ -14,7 +14,7 @@ pub use recipe::build_recipe;
 pub(crate) use recipe::recipe;
 
 use crate::MaterialMap;
-use crate::decode::image::{Encoding, Image, ImageError, ImageFormat, MAX_SIZE, plain_mips};
+use crate::decode::image::{Encoding, Image, ImageError, ImageFormat, MAX_SIZE, stored_mips};
 
 /// Each textured material's pack in the legacy set, and the pack its normal
 /// map comes from when it isn't the same one.
@@ -230,7 +230,7 @@ pub fn build(
     let mut image = Image::from_rgba(rgba, format, MAX_SIZE)?;
     if color {
         let level0 = image.mips.swap_remove(0);
-        image.mips = plain_mips(level0, image.width, image.height);
+        image.mips = stored_mips(level0, image.width, image.height, false);
         image.stored_values = true;
     }
     let encoding = match map {
@@ -270,6 +270,14 @@ fn packed(
         }
     }
     Ok((rgba, format))
+}
+
+pub(crate) fn in_terrain_atlas(pack: u64, map: MaterialMap) -> bool {
+    map == MaterialMap::TerrainColor && LEGACY.iter().any(|&(_, main, _)| main == pack)
+}
+
+pub(crate) fn atlas_tile(image: &Image) -> Image {
+    image.from_level(256)
 }
 
 /// Every pack id in the tables (tests and tools).
@@ -402,7 +410,7 @@ mod tests {
     }
 
     #[test]
-    fn color_map_mips_do_not_weigh_color_by_the_tint_mask() {
+    fn color_map_mips_average_light_and_ignore_the_tint_mask() {
         let img = ::image::RgbaImage::from_fn(8, 8, |x, _| {
             ::image::Rgba(if x % 2 == 0 {
                 [255, 255, 255, 255]
@@ -418,7 +426,7 @@ mod tests {
         .unwrap();
         let built = build(MaterialMap::Color, &png, None, None, true).unwrap();
         let small = built.decompressed(4).mips[0][..4].to_vec();
-        assert!(small[0].abs_diff(128) <= 8 && small[3].abs_diff(128) <= 8);
+        assert!(small[0].abs_diff(180) <= 8 && small[3].abs_diff(128) <= 8);
     }
 
     #[test]
@@ -436,5 +444,27 @@ mod tests {
         let opaque = build(MaterialMap::Color, &png, None, None, false).unwrap();
         assert!(!opaque.translucent);
         assert_eq!(opaque.encoding, Encoding::Bc1);
+    }
+}
+
+#[cfg(test)]
+mod atlas_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_terrain_colors_are_kept_at_the_atlas_tile() {
+        let img = ::image::RgbaImage::from_pixel(1024, 1024, ::image::Rgba([90, 120, 60, 255]));
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, ::image::ImageFormat::Png).unwrap();
+        let png = png.into_inner();
+        let grass = 7547169285;
+        assert!(in_terrain_atlas(grass, MaterialMap::TerrainColor));
+        assert!(!in_terrain_atlas(grass, MaterialMap::Color));
+        assert!(!in_terrain_atlas(1, MaterialMap::TerrainColor));
+        for (tiled, side) in [(true, 256), (false, 1024)] {
+            let input = recipe::recipe(MaterialMap::TerrainColor, false, tiled, &png, None, None);
+            let built = build_recipe(&input).unwrap();
+            assert_eq!((built.width, built.height), (side, side));
+        }
     }
 }

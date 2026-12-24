@@ -65,12 +65,14 @@ impl Resolver {
         };
         let metalness = extra(pack.metalness)?;
         let emissive = extra(pack.emissive)?;
+        let tiled = materials::in_terrain_atlas(pack_id, map);
         #[cfg(target_os = "emscripten")]
         if _want == Want::Image && web::asynchronous() {
             let mut pending = image;
             pending.bytes = materials::recipe(
                 map,
                 pack.tint_mask,
+                tiled,
                 &pending.bytes,
                 metalness.as_ref().map(|m| &*m.bytes),
                 emissive.as_ref().map(|e| &*e.bytes),
@@ -87,6 +89,11 @@ impl Resolver {
             pack.tint_mask,
         )
         .map_err(|e| Failure::new(FailureKind::Invalid, e.to_string()))?;
+        let decoded = if tiled {
+            materials::atlas_tile(&decoded)
+        } else {
+            decoded
+        };
         Ok(image.material_image(pack_id, map, Arc::new(decoded)))
     }
 

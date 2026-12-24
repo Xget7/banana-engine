@@ -18,7 +18,8 @@ pub(crate) mod ktx2;
 mod mips;
 
 pub use blocks::Encoding;
-pub use mips::{mips, plain_mips};
+pub use mips::mips;
+pub(crate) use mips::stored_mips;
 
 use std::io::Cursor;
 
@@ -175,7 +176,7 @@ impl Image {
                 *value = kept[usize::from(*value)];
             }
         }
-        image.mips = mips(level0, image.width, image.height);
+        image.mips = stored_mips(level0, image.width, image.height, true);
         image.stored_values = true;
         Ok(image)
     }

@@ -161,7 +161,10 @@ The exact conversion Roblox makes is not known (Inference), and the built maps w
 It is the same rule for every material and there is no factor per material.
 It darkens a map by about 8% around mid gray and by 1 to 3% near white, so it shows on Ground, Granite, Fabric, CrackedLava and CorrodedMetal far more than on Concrete or Sand, and not at all on a material without a map.
 The converted values are kept in a format the GPU does not decode, so mips and filtering work on them and the shader squares the result, as Studio's does (the far sample, terrain's recolor and tint, and the blend of detiled copies included).
-Their mips are plain averages: the alpha of a color map is a tint mask, not coverage, so it does not weigh the color (Inference: CrackedLava's slab at 90 studs drew (51, 57, 60) with weighted mips and (44, 46, 48) without, and Studio's draws (43, 45, 48)).
+Their mips average the light, not the stored values: each level's value is the root of the mean of the squares below it (Inference, from pictures; 2026-12-24).
+A white Grass part slab seen from the board's distance drew (130, 130, 123) in Studio, (119, 119, 111) with plain averages of the stored values and (133, 133, 126) with these (computed from the slab's mean).
+The six other white slabs checked have little contrast and move by 2 levels at most.
+A built-in map's alpha is a tint mask, not coverage, so it does not weigh the color (Inference: CrackedLava's slab at 90 studs drew (51, 57, 60) with weighted mips and (44, 46, 48) without, and Studio's draws (43, 45, 48)).
 A MaterialVariant's and a SurfaceAppearance's color maps are converted the same way ([overrides](#materialvariant-and-materialservice-overrides)).
 
 Against Studio 0.743's pictures, straight down (2026-12-23), as the mean difference of the pictures' central color in levels:
