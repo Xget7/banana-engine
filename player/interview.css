@@ -1922,8 +1922,9 @@ body.immersive #planner .point-card {
 }
 #planner .point-head > svg {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
   color: var(--point);
 }
 #planner .point-head span {
