@@ -52,6 +52,7 @@ Read from Studio's surface shaders (`shaders_glsl3.pack`, 0.743, Inference until
 - **Diffuse light.** Ambient and local lights light the albedo whole; the sky's diffuse light is scaled by (1 − metal) × (1 − that reflection × `EnvironmentSpecularScale`), the sun's by (1 − metal) × (1 − its highlight's Fresnel × `EnvironmentSpecularScale`).
 - **The reflection fades with depth**: Studio's part shaders (`shaders_glsl3.pack`) scale `EnvironmentSpecularScale` by clamp(1 - depth × `CB0[28].y`), depth into the view, for the reflection and for the share it takes from the diffuse light.
   It is the constant their normal maps fade by (below), so Rook ends both at 1350 studs (`FADE_STUDS`).
+  With the fade, the near ground in the far views still draws about 4 levels darker than Studio (not explained).
   Against the far Studio captures of 2026-12-24 the error fell (1.70 to 1.13 without an Atmosphere) and no view got worse.
 - **Where the sky is blocked** Studio blends towards an indoor cube (`PrefilteredEnvIndoorTexture`) by its sky-light grid. What that cube holds isn't measured: Rook blends towards the covered sky light ([The sky's diffuse light](#the-skys-diffuse-light); Approximation).
 - **No tint by direction.** Studio multiplies the cube by a blend of two colors by the reflected direction's height (`SkyGradientTop`/`Bottom`). Under an all-white Sky (Brightness 0, Ambient 128, both environment scales 0) a black Plastic ball at Reflectance 1 drew 130 everywhere, top to bottom, and a white Plastic block beside it 132: the blend is white without Atmosphere.

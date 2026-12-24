@@ -109,6 +109,13 @@ Not confirmed by any Studio picture (Inference):
 - A SpotLight whose part is bigger than a stud: both pictures' lamps are 1-stud invisible parts.
 - A SurfaceLight on a part that isn't a box: the face is taken as a rectangle of the part's size.
 
+The sixteen pictures of one lamp in a dark room (2026-12-24, Studio 0.751, both environment scales 0), against the model above:
+
+- On the wall, which a PointLight meets nearly head on, its falloff matches within 0.05 of the light.
+On the floor past 0.85 of Range, which it grazes, Studio draws up to 0.1 more, on SmoothPlastic, Metal and WoodPlanks alike (not explained).
+- Within about 10 studs of a PointLight, Studio's SmoothPlastic floor draws much more light than Rook's, the same from both cameras, and its Metal and WoodPlanks floors don't (not explained).
+- A stronger or sharper highlight brought some pixels closer and the whole views further, so the highlight is unchanged for every material.
+
 Not done:
 
 - A light with `Shadows` stays on the voxel path in Realistic, so it has no highlight, no dependence on the face's direction and only the voxel shadow.
