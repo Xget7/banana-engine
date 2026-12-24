@@ -216,13 +216,13 @@ mod tests {
                 for _, o in list do table.insert(out, o.Name) end
                 return table.concat(out, " ")
             end
-            print("first", names(first:GetGuiObjectsAtPosition(20, 20)))
-            print("second", names(second:GetGuiObjectsAtPosition(20, 20)))
+            print("first", names(first:GetGuiObjectsAtPosition(20, 78)))
+            print("second", names(second:GetGuiObjectsAtPosition(20, 78)))
             print("starter", names(starter:GetGuiObjectsAtPosition(20, 20)))
-            print("off", names(off:GetGuiObjectsAtPosition(20, 20)))
+            print("off", names(off:GetGuiObjectsAtPosition(20, 78)))
             print("outside", names(first:GetGuiObjectsAtPosition(500, 500)))
             first.Enabled = false
-            print("disabled", names(first:GetGuiObjectsAtPosition(20, 20)))
+            print("disabled", names(first:GetGuiObjectsAtPosition(20, 78)))
             "#,
         );
         assert_eq!(
@@ -233,7 +233,7 @@ mod tests {
                 "starter over top low",
                 "off ",
                 "outside ",
-                "disabled ",
+                "disabled top low",
             ]
         );
     }
@@ -293,7 +293,7 @@ mod tests {
             end
             local screen, b = button(gui)
             local otherScreen, otherButton = button(other)
-            print(#gui:GetGuiObjectsAtPosition(10, 10), #screen:GetGuiObjectsAtPosition(10, 10), #other:GetGuiObjectsAtPosition(10, 10), #otherScreen:GetGuiObjectsAtPosition(10, 10))
+            print(#gui:GetGuiObjectsAtPosition(10, 10), #screen:GetGuiObjectsAtPosition(10, 68), #other:GetGuiObjectsAtPosition(10, 10), #otherScreen:GetGuiObjectsAtPosition(10, 68))
             print(gui:GetGuiObjectsAtPosition(10, 10)[1] == b, other:GetGuiObjectsAtPosition(10, 10)[1] == otherButton)
             "#,
         );

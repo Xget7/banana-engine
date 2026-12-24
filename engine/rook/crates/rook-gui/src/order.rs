@@ -25,12 +25,12 @@ pub(crate) fn screens(dom: &Dom) -> Vec<InstanceId> {
     screens
 }
 
-/// The LayerCollectors that show under `holder` (a BasePlayerGui, or a
-/// LayerCollector itself), bottom first, each an isolated root: by
-/// `DisplayOrder`, later ones on top on a tie.
+/// The LayerCollectors that show under `holder` (a BasePlayerGui), bottom
+/// first, each an isolated root: by `DisplayOrder`, later ones on top on
+/// a tie. A LayerCollector as `holder` is its own root, shown or not.
 pub(crate) fn collectors(dom: &Dom, holder: InstanceId) -> Vec<InstanceId> {
     if dom.is_a(holder, "LayerCollector") {
-        return shown(dom, holder).then_some(holder).into_iter().collect();
+        return vec![holder];
     }
     ordered(dom, holder, |id| dom.is_a(id, "LayerCollector"))
 }
