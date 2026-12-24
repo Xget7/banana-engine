@@ -207,6 +207,7 @@ impl Instance {
                 }
             }
             Layer::Image { placement, .. } => {
+                material[1] = p.material.shading(p.material_set).roughness;
                 let (mode, face) = match placement {
                     ImagePlacement::Face(face) => (MODE_FACE, face.index() as u32),
                     ImagePlacement::Tiled(face, t) => {

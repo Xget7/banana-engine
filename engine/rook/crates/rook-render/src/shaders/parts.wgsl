@@ -23,7 +23,7 @@ import package::images::{
     sample_image, image_size, sample_map, sample_taps, normal_taps, IMAGE, COLOR_MAP, ROUGHNESS_MAP,
     METALNESS_MAP, DETAIL_NORMAL_MAP,
 };
-import package::lighting::{shade, shade_pbr, shade_glass, glass_vertex, fog_units, distant_light};
+import package::lighting::{shade_pbr, shade_glass, glass_vertex, fog_units, distant_light};
 import package::tone::{albedo_units, frame, frame_of, linear_to_srgb, srgb_to_linear};
 import package::terrain::{
     terrain_motion, terrain_position, terrain_share, water_surface, recolor, blade_surface,
@@ -688,5 +688,9 @@ fn fs_layer(in: VertexOut) -> @location(0) vec4<f32> {
     }
     let texel = sample_map(in.images, IMAGE, uv, dx, dy);
     let alpha = texel.a * in.color.a;
-    return vec4(frame(shade(albedo_units(texel.rgb * in.color.rgb), in.world, in.normal)), alpha);
+    let lit = shade_pbr(
+        albedo_units(texel.rgb * in.color.rgb), in.world, in.normal,
+        in.material.y, in.material.z, 0.0, vec3(0.0),
+    );
+    return vec4(frame(lit), alpha);
 }

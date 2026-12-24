@@ -318,13 +318,6 @@ fn distant_light(albedo: vec3<f32>, world: vec3<f32>, normal: vec3<f32>) -> vec3
     return fog_units(albedo * (a * a + sky + voxel.rgb + sun + fill) + reflected, world);
 }
 
-// Sun, ambient and fog on an albedo, without highlights (decals), in
-// light units.
-fn shade(albedo: vec3<f32>, world: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
-    let n = normalize(normal);
-    return fog_units(diffuse_light(albedo, world, n, sun_light(world, n)), world);
-}
-
 // The sun's highlight on a surface of reflectance `f0` at the given
 // cosines, per unit of the sun's light on it (its cosine already in):
 // Studio's surface shaders' own distribution (`shaders_glsl3.pack`, 0.743:

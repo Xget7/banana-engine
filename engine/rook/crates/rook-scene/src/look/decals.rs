@@ -88,7 +88,10 @@ impl SceneCache {
                 transparency: super::transparency(dom, child),
                 texture: None,
                 surfaces: [None; 6],
-                material: Material::SmoothPlastic,
+                material: match part.material {
+                    Material::SmoothPlastic => Material::SmoothPlastic,
+                    _ => Material::Plastic,
+                },
                 maps: MaterialMaps::NONE,
                 double_sided: false,
                 layer: Layer::Image {

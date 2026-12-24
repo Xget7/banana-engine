@@ -39,6 +39,9 @@ Measured on a row of red (196, 40, 28) balls and blocks, one per material, under
 - Rook's model (`shaders/lighting.wgsl`, `shade_pbr`) is Studio's surface shaders' sum, in light units ([the sun](../lighting/sun.md)): see [Reflections](#reflections).
 - Neon draws brighter and more saturated than its Color: see [Neon](#neon-glass-and-forcefield).
 - Reflectance: see [Reflections](#reflections).
+- **Decals and Textures are lit like a surface** (Confirmed, 2026-12-24): a black SpawnLocation decal and a black grid Texture in the lighting scene reflect the sky and the sun in Studio.
+  Rook lights them as it lights parts (`fs_layer` in `shaders/parts.wgsl`), with the roughness of SmoothPlastic on a SmoothPlastic part and of Plastic on any other (Inference: only Plastic was measured).
+  That took the mean error over eleven pictures of the scene from 3.29 to 1.80 levels.
 
 ## Reflections
 
