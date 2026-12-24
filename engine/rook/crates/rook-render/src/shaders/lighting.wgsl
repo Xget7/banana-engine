@@ -40,6 +40,8 @@ struct LightVolume {
 @group(3) @binding(11) var<storage, read> lamp_entries: array<u32>;
 
 const LAMPS_PER_PIXEL: u32 = 64u;
+const SPOT_GAIN: f32 = 0.395;
+const SPOT_BEND: f32 = 1.254;
 
 struct Lamps {
     diffuse: vec3<f32>,
@@ -73,8 +75,10 @@ fn lamps_at(
         var share = max(dot(n, l), 0.0) * (1.0 - smoothstep(0.7, 1.0, d / light.kind.w));
         if light.kind.x > 0.5 {
             let w = light.direction.w;
-            let edge = select(inverseSqrt(1.0 + w * w), w, light.kind.x > 1.5);
-            share *= clamp((dot(-l, light.direction.xyz) - edge) / max(1.0 - edge, 1e-4), 0.0, 1.0);
+            let surface = light.kind.x > 1.5;
+            let edge = select(inverseSqrt(1.0 + w * w), w, surface);
+            let cone = clamp((dot(-l, light.direction.xyz) - edge) / max(1.0 - edge, 1e-4), 0.0, 1.0);
+            share *= select(SPOT_GAIN * cone / (SPOT_BEND - cone), cone, surface);
         }
         if share <= 0.0 {
             continue;

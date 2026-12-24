@@ -95,12 +95,15 @@ Rook's model is therefore **fitted** to the pictures, in `lamps_at` (`shaders/li
 The falloff, its 0.7 start and the scale are fitted.
 - The highlight is the sun's, from Studio's sun formula in that shader pack, times the light above (Inference for lamps).
 - The diffuse light keeps the same share as under the sun, what the metal and the Fresnel reflection don't take (Inference for lamps).
+- A SpotLight is multiplied by 0.395 c / (1.254 − c), where c = (cos θ − cos(Angle / 2)) / (1 − cos(Angle / 2)) and θ is the angle off its axis (**fitted**).
+Studio's pictures at Angle 60 and 120 draw the same curve of c.
+On the axis that is 1.55 times a PointLight of the same Brightness.
 
 With no lamps in the place, the fit's mean error over the four views was 31 levels of 255, and with the model above 3.6 offline.
 
 Not confirmed by any Studio picture (Inference):
 
-- A SpotLight's cone is faded from its edge to its axis, by the cosine, with the light at the part's center.
+- A SpotLight whose part is bigger than a stud: both pictures' lamps are 1-stud invisible parts.
 - A SurfaceLight is measured from its face's center, with the same fade over its Angle.
 
 Not done:
