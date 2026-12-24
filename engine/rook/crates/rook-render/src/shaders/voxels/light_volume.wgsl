@@ -226,7 +226,8 @@ fn sweep(
 // How much of the sky's light reaches voxel (x, y, z), as Studio's voxels
 // carry it (fitted to Studio 0.742 under roofs and beside walls,
 // docs/behavior/rendering/materials.md, "The sky's diffuse light"): all of it where
-// nothing blocks the column above, none in a blocked voxel, and elsewhere
+// nothing blocks the column above, none in a blocked voxel (but a thick
+// floor's top one is sampled as the voxel above it), and elsewhere
 // the open voxels of the layer above within two voxels each way,
 // averaged (the outer ring at 0.15). So light spreads in under a roof
 // from its edges, further the deeper it goes. A voxel holding terrain
@@ -269,6 +270,9 @@ fn sky_at(x: u32, y: u32, z: u32) -> f32 {
         }
     }
     carried[at].x = sky;
+    if here && (top || !is_solid(x, y + 1u, z)) && (y == 0u || is_solid(x, y - 1u, z)) {
+        return select(min(carried[slot(vec3(x, y + 1u, z))].x, 1.0), 1.0, top);
+    }
     return sky;
 }
 
