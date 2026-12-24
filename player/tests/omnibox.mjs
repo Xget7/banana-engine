@@ -135,7 +135,7 @@ const host = `
   window.fetch=async (url,opts)=>{
     if(url!=='/api/turn')return nativeFetch(url,opts);
     const request=JSON.parse(opts.body);
-    if(request.action==='live') { lives++; return Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,units:host.units,stuck:host.stuck,hud:hud()}); }
+    if(request.action==='live') { lives++; return Response.json({revision:host.revision,undo:host.undo,reviews:host.reviews,drafts:host.drafts,units:host.units,stuck:host.stuck,hud:hud()}); }
     if(request.action==='model')return new Response(${JSON.stringify(model)});
     requests.push(request);
     if(request.action==='status')return Response.json({jobs:host.jobs});
@@ -1168,6 +1168,22 @@ try {
     [true, false, true],
     'names fit and no goal fills a row',
   );
+  const pictured = () =>
+    read(
+      "[...el('.robot-preview').querySelectorAll('small,b')].map(part=>part.innerText).concat(els('.robot-preview img').length)",
+    );
+  assert.equal(await read("!!el('.robot-preview')"), false, 'no preview without a draft');
+  await read("host.drafts=[{job:'team-4'}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await until("!!el('.robot-preview')", 'a draft shows the map preview');
+  const planned = await pictured();
+  assert.equal(planned[0], 'Map preview');
+  assert.equal(planned[2], 0, 'no picture before a real one');
+  await read(
+    "host.drafts=[{job:'team-4',photos:[{url:'/favicon.ico',width:152,height:85}]}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
+  await until("els('.robot-preview img').length===1", 'a real photo appears');
+  await read("host.drafts=undefined;stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await until("!el('.robot-preview')", 'the preview leaves with the draft');
   const kicks = () =>
     read("requests.filter(({action})=>action==='cancel').map(({job})=>job).join()");
   const before = await kicks();

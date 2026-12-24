@@ -85,6 +85,7 @@ Press Escape or F8 to restore the editor.
 Each build starts from a request in the composer when a [control adapter](../../player/README.md#optional-ai-control-adapter) is connected, or from [Import 3D](studio-models.md).
 Without an adapter, the composer opens the interview and nothing is built.
 Point (Q) selects one flat surface.
+With a live composer it opens a card at that place with its own input and ideas.
 Many (M) selects two sites at least eight studs apart.
 Clear or Escape discards the selection.
 

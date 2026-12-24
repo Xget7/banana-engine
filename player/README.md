@@ -123,6 +123,8 @@ Its `area`, a `center` and `size` in studs, keeps the robot around what it build
 Without an area the robot uses the blueprint of its job, and walks the world only when neither exists.
 
 The editor reads `status` every two seconds while a robot works.
+A draft may carry `photos`, each with a local `url`, `width` and `height`, and the editor shows them over the building robot.
+A unit may carry `at`, the time it was accepted in milliseconds, and the sidebar shows its age.
 
 The [Harness adapter](https://github.com/Xget7/banana-harness/blob/main/control/README.md#run-a-local-interview) owns routing, model calls and credentials.
 Worker controls require a separate [coordinator connection](https://github.com/Xget7/banana-harness/blob/main/control/README.md#attach-a-workflow).

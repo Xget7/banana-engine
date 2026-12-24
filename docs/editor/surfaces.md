@@ -9,7 +9,7 @@
 | [Design](clearview.md#design) | Game decisions | Inline edit and progression preview | Save, Cancel and Undo |
 | Job | Job name and state | Robots grouped by task | Job menu |
 | Robot | Role portrait and task state | Goal and open questions | Open card, Check logs and Teleport |
-| Robot in the world | Outfit and action | Route pads and repair lights | None |
+| Robot in the world | Step and progress | Outfit, action, route pads and repair lights | Ask Robot and Kick on the opened card |
 | Game toolbar | Freeze Game and Export | Place or brief download | Drag grip |
 | To-do board | One page heading and add action | Stage names and counts | Filters and view switch |
 | Task card | Title | Owner and steps | Queued state and action menu |
@@ -27,7 +27,9 @@ Attach the workspace to the left edge for the full viewport height.
 Give each robot role a distinct portrait, rendered from the same outfit it wears in the world.
 Keep a robot in the list and in the world from the start of its job until the creator decides on it.
 Keep the Interviewer there from the message until somebody builds it, also while his question is open.
-Put the accepted work above the robots as numbered versions, newest first, one line each with **Undo** on the newest.
+Put the accepted work in a project card above the robots, as numbered versions from the newest down to the starting place.
+Keep older versions behind a fold and **Undo** on the newest.
+Show a version's age only when the host reports it.
 Let the robots panel fill the height down to the project tools.
 Group the robots under the creator's own words for the request, in one line with the count of finished tasks or of robots.
 Leave that line out when the editor does not know those words, and never show a builder's internal goal there.
@@ -50,7 +52,7 @@ Keep long titles readable in details and let secondary controls collapse before 
 Treat the **prompt card** as the reference for every floating editor panel.
 Use its shared surface in [planner.css](../../player/planner.css) for the composer, visual picker and model menu.
 Use the graphite background at 90% opacity, a 20 px radius and a 6 px translucent ring around the chat.
-Keep the send button muted while the input is empty.
+Keep the send button yellow with a dark arrow, also while the input is empty.
 Use one composer for the opening idea, questions, errors and follow-ups.
 Name the robots on a request in its chat row, as in "VFX is on it", with the first one's face on the corner of the planner's.
 Ask one question at a time as a robot message in the chat, with its example answers as buttons in the composer.
@@ -71,7 +73,13 @@ Clicking an object adds it and clicking it again takes it out, until Escape, **M
 Show the picked objects above the toolbar, where each can be removed, and outline them in the scene.
 Return them with the draft when sending fails.
 A click on any piece picks the whole object it belongs to.
-Point and Prompt also takes a place on the ground when the adapter reports `hud.omnibox.spots`, and marks it until the message leaves.
+Point and Prompt also takes a place on the ground when the adapter reports `hud.omnibox.spots`.
+A picked object or place opens a card that follows it in the world, under a row of ideas and above a light beam with a ring on the ground.
+The card names what was clicked and keeps its own draft, so the composer and its draft stay usable.
+Choosing an idea fills the card's input.
+Sending closes the card and keeps the chat over the composer, with the name of the pointed object under the message.
+The close button and Escape remove the card and the beam.
+Keep the card inside the window and clear of the composer.
 Many and the answer to **Which one?** take objects only.
 Attach images and pasted images work when the adapter reports `hud.omnibox.images`, the most images one message can carry.
 Scale each image to at most 1536 px, send it as JPEG and show it above the toolbar until the message leaves.
@@ -114,6 +122,10 @@ It tries the creator's side of an object first.
 It stays within the built area, on ground it can walk, off water and clear of the creator and the other robots.
 It leaves nothing on the ground.
 The interviewer arrives as soon as a message is sent.
+A small label over each robot shows its picture, its step and a thin progress bar.
+Pointing at it opens a card with the task, the step, **Ask Robot...**, **Kick** and a row for feedback.
+While the map robot builds, two cards of one width show what it is doing and a picture of the result.
+Show that picture and the opened card's photos only when real photos exist.
 A robot that asks or listens walks up to the creator and waits there calmly.
 A queued or idle robot stays out of the scene.
 The walk shows activity and never claims completion or where a change will land.
