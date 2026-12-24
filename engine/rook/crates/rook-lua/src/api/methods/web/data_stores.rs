@@ -189,8 +189,8 @@ struct UpdateSubscription {
 
 #[derive(Debug)]
 struct Usage {
-    level: f64,
-    time: f64,
+    level: f32,
+    ticks: u64,
 }
 
 #[derive(Debug)]
@@ -207,6 +207,7 @@ struct DataStores {
     next_version: u64,
     rate_limits: FxHashMap<u32, (i64, i64)>,
     usage: FxHashMap<u32, Usage>,
+    budget_clock: Option<f64>,
     base_epoch_ms: i64,
     last_timestamp_ms: i64,
     folder: Option<Rc<data_store_files::Folder>>,
@@ -243,6 +244,7 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
         next_version: 0,
         rate_limits: FxHashMap::default(),
         usage: FxHashMap::default(),
+        budget_clock: None,
         base_epoch_ms: epoch,
         last_timestamp_ms: epoch,
         folder: None,
@@ -806,7 +808,7 @@ fn value_info_outcome(
     Outcome::ret(lua, (value, info))
 }
 
-fn startup_budget(request_type: u32) -> f64 {
+fn startup_budget(request_type: u32) -> f32 {
     match request_type {
         0 | 1 | 2 | 9 | 10 | 12 | 13 => 580.0,
         4 | 14 | 16 => 110.0,
@@ -823,20 +825,23 @@ fn settle(state: &mut DataStores, request_type: u32, players: i64, now: f64) -> 
         .copied()
         .unwrap_or_else(|| default_limit(request_type));
     let rate = base + per_player * players;
+    let since = now - *state.budget_clock.get_or_insert(now);
+    let ticks = (since + 1e-6).floor() as u64;
     let usage = state.usage.entry(request_type).or_insert(Usage {
         level: startup_budget(request_type),
-        time: 0.0,
+        ticks: 0,
     });
-    if now > usage.time {
-        if request_type != 5 {
-            usage.level = if rate == 0 {
-                0.0
-            } else {
-                usage.level + rate as f64 * (now - usage.time) / 60.0
-            };
+    for _ in usage.ticks..ticks {
+        if request_type == 5 {
+            break;
         }
-        usage.time = now;
+        usage.level = if rate == 0 {
+            0.0
+        } else {
+            usage.level + rate as f32 / 60.0
+        };
     }
+    usage.ticks = ticks;
     usage
 }
 

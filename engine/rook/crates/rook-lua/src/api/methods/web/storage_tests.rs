@@ -275,7 +275,9 @@ fn data_store_rate_limits_and_budgets() {
         service:SetRateLimitForRequestType(readType, 600, 0)
         service:SetRateLimitForRequestType(listType, 0, 0)
         print(budget("StandardRead"), budget("StandardList"))
-        task.wait(1.05)
+        task.wait(0.5)
+        print(budget("StandardRead"), budget("StandardList"))
+        task.wait(1)
         print(budget("StandardRead"), budget("StandardWrite"), budget("StandardList"), budget("OnUpdate"))
         pcall(function() store:GetAsync("missing") end)
         store:SetAsync("k", 1)
@@ -298,9 +300,10 @@ fn data_store_rate_limits_and_budgets() {
             print("invalid", passed)
         end
         "#,
-        90,
+        120,
         &[
             "580 110 34 17",
+            "580 34",
             "580 34",
             "590 581 0 17",
             "589 580",
