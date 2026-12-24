@@ -1,4 +1,4 @@
-import package::common::g;
+import package::common::{g, sky_gradient};
 
 const GLARE_FALLOFF: vec3<f32> = vec3(5.4, 4.86, 3.9);
 
@@ -14,7 +14,7 @@ fn hazed_air(d: vec3<f32>, sky: vec3<f32>) -> vec3<f32> {
     let z = g.sky_irradiance[select(5u, 4u, d.z >= 0.0)].rgb;
     let towards_sun = 0.5 + 0.5 * dot(d, g.sun_dir.xyz);
     let glare = clamp(pow(vec3(towards_sun), GLARE_FALLOFF) * (1.0 - seen), vec3(0.0), vec3(1.0));
-    let air = (x * w.x + y * w.y + z * w.z) * g.fog_color.rgb * g.sky_tint.rgb
+    let air = (x * w.x + y * w.y + z * w.z) * g.fog_color.rgb * sky_gradient(d.y)
         + g.sun_color.rgb * glare * g.sky_irradiance[1].w;
     return mix(air, sky, seen);
 }

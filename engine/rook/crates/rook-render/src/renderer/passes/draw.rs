@@ -374,7 +374,8 @@ impl Renderer {
         shadow: Option<Cascades>,
     ) -> Globals {
         let l = self.lighting;
-        for hash in (l.skybox.into_iter().flatten()).chain(l.sun_disc.map(|d| d.0)) {
+        let discs = (l.sun_disc.map(|d| d.0).into_iter()).chain(l.moon.map(|moon| moon.image));
+        for hash in (l.skybox.into_iter().flatten()).chain(discs) {
             if self.images.contains(&hash) {
                 self.ensure_group(lone_image(Some(hash)));
             }
@@ -390,6 +391,11 @@ impl Renderer {
             sun_half_width = (degrees.to_radians() * 0.5).tan();
         }
         let rgb = |c: [f32; 3], w: f32| [c[0], c[1], c[2], w];
+        let mut moon = [0.0; 4];
+        if let Some(m) = l.moon {
+            sky_images[1][3] = self.image_slots(&lone_image(Some(m.image)))[0];
+            moon = rgb(m.direction.to_array(), (m.degrees.to_radians() * 0.5).tan());
+        }
         let globals = Globals {
             sun_dir: rgb(sun.to_array(), sun_half_width),
             sun_color: rgb(l.sun_color, if l.air.is_some() { SUN_IN_AIR } else { SUN }),
@@ -400,6 +406,13 @@ impl Renderer {
             },
             ambient: rgb(l.ambient, 0.0),
             outdoor_ambient: rgb(l.outdoor_ambient, 0.0),
+            moon,
+            night: [
+                l.moon.map_or(0.0, |moon| moon.brightness),
+                l.stars.opacity,
+                0.0,
+                0.0,
+            ],
             fog_color: l.air.map_or_else(
                 || rgb(l.fog_color, 0.0),
                 |air| rgb(air.color.map(|c| c * c), air.extinction()),
@@ -420,7 +433,8 @@ impl Renderer {
             sky_top: rgb(l.sky_top, l.environment_diffuse),
             sky_horizon: rgb(l.sky_horizon, l.environment_specular),
             sky_bottom: rgb(l.sky_bottom, f32::from(u8::from(l.own_sky))),
-            sky_tint: rgb(l.sky_tint, l.sky_haze),
+            sky_tint: rgb(l.sky_tint.low, l.sky_haze),
+            sky_tint_high: rgb(l.sky_tint.high, 0.0),
             sky_irradiance: {
                 let mut light = l
                     .sky_irradiance
@@ -591,7 +605,9 @@ impl Renderer {
         // any of them draws.
         pass.set_bind_group(2, self.group(&lone_image(None)), &[]);
         self.record_sky(&mut pass);
-        self.record_sun(&mut pass);
+        self.record_stars(&mut pass);
+        self.record_disc(&mut pass, self.lighting.sun_disc.map(|sun| sun.0), 6);
+        self.record_disc(&mut pass, self.lighting.moon.map(|moon| moon.image), 7);
         let mut drawn = 0;
         self.record(&self.world, &mut pass, runs, start, |pass, canvases| {
             self.gui.record_world(pass, &world_gui[drawn..canvases]);
@@ -1057,8 +1073,20 @@ impl Renderer {
         );
     }
 
-    fn record_sun(&self, pass: &mut wgpu::RenderPass<'_>) {
-        let Some((hash, _)) = self.lighting.sun_disc else {
+    fn record_stars(&self, pass: &mut wgpu::RenderPass<'_>) {
+        let stars = self.lighting.stars;
+        if stars.count == 0 || stars.opacity <= 0.0 {
+            return;
+        }
+        if let ImageBinding::Sets(_) = &self.image_binding {
+            pass.set_bind_group(2, self.group(&lone_image(None)), &[]);
+        }
+        pass.set_pipeline(&self.pipelines.stars);
+        pass.draw(0..4, 0..stars.count);
+    }
+
+    fn record_disc(&self, pass: &mut wgpu::RenderPass<'_>, image: Option<ImageHash>, slot: u32) {
+        let Some(hash) = image else {
             return;
         };
         if !self.images.contains(&hash) {
@@ -1070,8 +1098,8 @@ impl Renderer {
             };
             pass.set_bind_group(2, group, &[]);
         }
-        pass.set_pipeline(&self.pipelines.sun);
-        pass.draw(0..3, 6..7);
+        pass.set_pipeline(&self.pipelines.disc);
+        pass.draw(0..3, slot..slot + 1);
     }
 
     /// The skybox, once all six images are up; otherwise the plain sky

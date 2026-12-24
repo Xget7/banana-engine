@@ -37,10 +37,7 @@ pub struct Lighting {
     pub sky_horizon: [f32; 3],
     /// The sky below the horizon (the skybox's Down image).
     pub sky_bottom: [f32; 3],
-    /// How the time of day tints the sky, per channel of light units: the
-    /// sky is drawn and lights surfaces at this, and its reflections take
-    /// it twice (docs/behavior/lighting/sky.md). 1 by day, 0 at night.
-    pub sky_tint: [f32; 3],
+    pub sky_tint: SkyTint,
     /// The skybox's six images, in [`SKYBOX_FACES`] order (Up, Back,
     /// Front, Left, Right, Down), drawn behind everything once all six
     /// are in [`Scene::images`]; `None` draws the plain sky color.
@@ -74,6 +71,44 @@ pub struct Lighting {
     pub air: Option<Air>,
     #[cfg_attr(feature = "serde", serde(default))]
     pub sun_disc: Option<(ImageHash, f32)>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub moon: Option<Moon>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub stars: Stars,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct SkyTint {
+    pub low: [f32; 3],
+    pub high: [f32; 3],
+}
+
+impl SkyTint {
+    pub const DAY: Self = Self::even([1.0; 3]);
+
+    pub const fn even(tint: [f32; 3]) -> Self {
+        Self {
+            low: tint,
+            high: tint,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Moon {
+    pub image: ImageHash,
+    pub degrees: f32,
+    pub direction: Vec3,
+    pub brightness: f32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Stars {
+    pub count: u32,
+    pub opacity: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -138,12 +173,14 @@ impl Default for Lighting {
             sky_top: [0.36, 0.56, 0.86],
             sky_horizon: [0.75, 0.84, 0.95],
             sky_bottom: [0.75, 0.84, 0.95],
-            sky_tint: [1.0; 3],
+            sky_tint: SkyTint::DAY,
             sky_haze: 0.0,
             own_sky: false,
             sky_irradiance: None,
             air: None,
             sun_disc: None,
+            moon: None,
+            stars: Stars::default(),
             skybox: None,
             global_shadows: true,
             sun_shadow_maps: false,

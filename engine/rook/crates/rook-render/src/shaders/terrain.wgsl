@@ -195,7 +195,8 @@ fn water_surface(in: VertexOut, dp_x: vec3<f32>, dp_y: vec3<f32>) -> vec4<f32> {
     // it), as the time of day leaves it, only as far as the sky reaches
     // here, and a tenth of the local lights. The exposure comes with the
     // rest in `fog_units`.
-    let sky = albedo_units(sky_toward(normalize(reflect(-v, mirror)))) * sky_reflection_tint()
+    let toward_sky = normalize(reflect(-v, mirror));
+    let sky = albedo_units(sky_toward(toward_sky)) * sky_reflection_tint(toward_sky)
         * sky_visibility(in.world, up) + 0.1 * local_light(in.world, up);
     var c = mix(body, sky, reflected);
     if g.sun_dir.y > 0.0 {

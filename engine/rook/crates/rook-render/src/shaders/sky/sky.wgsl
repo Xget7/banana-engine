@@ -2,9 +2,11 @@
 // at the far plane.
 
 import package::atmosphere::hazed_air;
-import package::common::g;
+import package::common::{g, sky_gradient};
 import package::tone::{albedo_units, frame, light_units3, linear_to_srgb, srgb_to_linear};
 import package::images::{sample_sky, sky_uv};
+
+const MOON: u32 = 7u;
 
 struct SkyOut {
     @builtin(position) clip: vec4<f32>,
@@ -57,7 +59,7 @@ fn hazed(c: vec3<f32>, y: f32) -> vec3<f32> {
 
 // One skybox image: the pixels whose direction is closest to its face's,
 // mapped straight onto the cube face (unlit and unfogged), tinted for the
-// time of day (`g.sky_tint`) and scaled by the exposure in light units, as
+// time of day (`sky_gradient`) and scaled by the exposure in light units, as
 // Studio's shaders scale everything.
 @fragment
 fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
@@ -78,29 +80,77 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         }
         units = light_units3(light);
     }
-    return vec4(frame(hazed_air(d, units * g.sky_tint.rgb) * g.fog_range.z), 1.0);
+    return vec4(frame(hazed_air(d, units * sky_gradient(d.y)) * g.fog_range.z), 1.0);
 }
 
 // The plain sky, before the skybox's images are up (or without any): its
 // color at the horizon over the whole screen.
 @fragment
 fn fs_plain_sky(in: SkyOut) -> @location(0) vec4<f32> {
-    return vec4(frame(light_units3(srgb_to_linear(g.sky_horizon.rgb)) * g.fog_range.z * g.sky_tint.rgb), 1.0);
+    let p = g.sky_from_clip * vec4(in.ndc, 1.0, 1.0);
+    let tint = sky_gradient(normalize(p.xyz / p.w).y);
+    return vec4(frame(light_units3(srgb_to_linear(g.sky_horizon.rgb)) * g.fog_range.z * tint), 1.0);
 }
 
 @fragment
-fn fs_sun(in: SkyOut) -> @location(0) vec4<f32> {
+fn fs_disc(in: SkyOut) -> @location(0) vec4<f32> {
     let p = g.sky_from_clip * vec4(in.ndc, 1.0, 1.0);
     let d = normalize(p.xyz / p.w);
-    let sun = g.sun_dir.xyz;
-    let aside = select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(sun.y) > 0.99);
-    let right = normalize(cross(sun, aside));
-    let up = cross(right, sun);
-    let along = dot(d, sun);
-    let at = vec2(dot(d, right), -dot(d, up)) / (max(along, 1e-4) * g.sun_dir.w * 2.0) + 0.5;
-    let texel = sample_sky(6u, at);
+    let is_moon = in.face == MOON;
+    let disc = select(g.sun_dir, g.moon, is_moon);
+    let aside = select(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), abs(disc.y) > 0.99);
+    let right = normalize(cross(disc.xyz, aside)) * select(1.0, -1.0, is_moon);
+    let up = normalize(aside - disc.xyz * dot(aside, disc.xyz));
+    let along = dot(d, disc.xyz);
+    let at = vec2(dot(d, right), -dot(d, up)) / (max(along, 1e-4) * disc.w * 2.0) + 0.5;
+    let texel = sample_sky(in.face, at);
     if along <= 0.0 || any(at < vec2(0.0)) || any(at > vec2(1.0)) {
         discard;
     }
-    return vec4(linear_to_srgb(texel.rgb) * texel.a * g.sun_color.w * sqrt(g.fog_range.z), 0.0);
+    let brightness = select(g.sun_color.w, g.night.x, is_moon);
+    return vec4(linear_to_srgb(texel.rgb) * texel.a * brightness * sqrt(g.fog_range.z), 0.0);
+}
+
+struct StarOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) @interpolate(flat) color: vec4<f32>,
+};
+
+fn scrambled(seed: u32) -> u32 {
+    let state = seed * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+fn random(seed: u32) -> f32 {
+    return f32(scrambled(seed) >> 8u) / 16777216.0;
+}
+
+@vertex
+fn vs_star(@builtin(vertex_index) i: u32, @builtin(instance_index) star: u32) -> StarOut {
+    let seed = star * 6u;
+    let y = 2.0 * random(seed) - 1.0;
+    let turn = 6.2831853 * random(seed + 1u);
+    let across = sqrt(1.0 - y * y);
+    let clip = g.view_proj * vec4(across * cos(turn), y, across * sin(turn), 0.0);
+    var out: StarOut;
+    out.clip = vec4(2.0, 2.0, 0.0, 1.0);
+    if clip.w <= 0.0 {
+        return out;
+    }
+    let m = g.view_proj;
+    let scale = vec2(length(vec3(m[0].x, m[1].x, m[2].x)), length(vec3(m[0].y, m[1].y, m[2].y)));
+    let pixel = scale * g.fog_range.w;
+    let middle = round((clip.xy / clip.w + 1.0) / pixel) * pixel - 1.0;
+    let corner = vec2(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0;
+    out.clip = vec4(middle + corner * pixel, 0.0, 1.0);
+    let rank = random(seed + 2u);
+    let faint = vec3(random(seed + 3u), random(seed + 4u), random(seed + 5u));
+    out.color = vec4(1.0 - 0.3 * faint * faint * faint, (0.065 + 0.18 * rank + 0.2 * rank * rank * rank) * g.night.y);
+    return out;
+}
+
+@fragment
+fn fs_star(in: StarOut) -> @location(0) vec4<f32> {
+    return vec4(in.color.rgb * sqrt(g.fog_range.z), in.color.a);
 }

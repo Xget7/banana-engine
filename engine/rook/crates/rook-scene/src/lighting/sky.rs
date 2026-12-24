@@ -1,5 +1,6 @@
 use super::*;
-use rook_render::{Air, SKYBOX_FACES};
+use rook_render::{Air, Moon, SKYBOX_FACES, SkyTint, Stars};
+use rook_types::Value;
 
 /// The skybox images of a Sky, in the order Up, Back, Front, Left, Right,
 /// Down (`rook_render::SKYBOX_FACES`): (`Content` property, legacy name).
@@ -26,6 +27,8 @@ pub(super) const DEFAULT_SKYBOX: [&str; 6] = [
 ];
 
 const DEFAULT_SUN: &str = "rbxasset://sky/sun.jpg";
+const DEFAULT_MOON: &str = "rbxasset://sky/moon.jpg";
+const DEFAULT_STARS: i32 = 3000;
 
 fn has_own_sky(dom: &Dom, lighting: InstanceId) -> bool {
     dom.children(lighting)
@@ -64,51 +67,91 @@ pub(super) fn air(dom: &Dom, lighting: InstanceId) -> Option<Air> {
     })
 }
 
-pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId, hours: f32) -> f32 {
+pub(super) fn has_plain_default_sky(dom: &Dom, lighting: InstanceId) -> bool {
     let children = dom.children(lighting);
     let atmosphere = children.iter().any(|&c| dom.class_name(c) == "Atmosphere");
-    if atmosphere || has_own_sky(dom, lighting) {
-        return 0.0;
-    }
-    let from_noon = (hours.rem_euclid(24.0) - 12.0).abs();
-    ((62.0 - 10.0 * from_noon) / 7.0).clamp(0.0, 1.0)
+    !atmosphere && !has_own_sky(dom, lighting)
 }
 
-/// The time of day's tint on the sky, per channel of light units, at
-/// `ClockTime` `hours` (`Lighting::sky_tint`): 1 from 6:30 to 17:30, rising
-/// at dawn through gray and falling at dusk through orange, 0 in the night.
-/// Measured in Studio 0.745 on the default sky at the zenith, 30 degrees up
-/// and the horizon, which all take the same share within 0.05, and the same
-/// at latitudes 0 and 60, so it goes by the clock, not the sun's height
-/// (docs/behavior/lighting/sky.md). Linear between the measured times.
-pub(super) fn sky_tint(hours: f32) -> [f32; 3] {
-    const TINTS: [(f32, [f32; 3]); 15] = [
-        (6.0, [0.0, 0.0, 0.0]),
-        (6.1, [0.14, 0.11, 0.09]),
-        (6.2, [0.28, 0.24, 0.22]),
-        (6.29, [0.45, 0.41, 0.39]),
-        (6.38, [0.65, 0.63, 0.61]),
-        (6.44, [0.82, 0.80, 0.78]),
-        (6.5, [1.0, 1.0, 1.0]),
-        (17.5, [1.0, 1.0, 1.0]),
-        (17.62, [0.72, 0.66, 0.60]),
-        (17.71, [0.55, 0.45, 0.37]),
-        (17.8, [0.40, 0.29, 0.21]),
-        (17.9, [0.25, 0.15, 0.08]),
-        (18.0, [0.14, 0.06, 0.01]),
-        (18.3, [0.0, 0.0, 0.0]),
-        (24.0, [0.0, 0.0, 0.0]),
-    ];
+fn at_hour<const N: usize>(table: &[(f32, [f32; N])], hours: f32) -> [f32; N] {
     let h = hours.rem_euclid(24.0);
-    let Some(i) = TINTS.iter().position(|&(at, _)| at > h) else {
-        return [0.0; 3];
-    };
-    if i == 0 {
-        return [0.0; 3];
-    }
-    let ((h0, a), (h1, b)) = (TINTS[i - 1], TINTS[i]);
+    let next = table.partition_point(|&(at, _)| at <= h);
+    let ((h0, a), (h1, b)) = (table[next - 1], table[next]);
     let t = (h - h0) / (h1 - h0);
-    [0, 1, 2].map(|c| a[c] + (b[c] - a[c]) * t)
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+const DUSK_END: f32 = 18.0 + 1.0 / 3.0;
+
+pub(super) fn sky_tint(hours: f32) -> SkyTint {
+    const LOW: [(f32, [f32; 3]); 13] = [
+        (0.0, [0.095, 0.095, 0.095]),
+        (3.0, [0.2, 0.2, 0.2]),
+        (4.0, [0.21, 0.214, 0.28]),
+        (5.0, [0.336, 0.27, 0.293]),
+        (5.5, [0.4, 0.3, 0.295]),
+        (6.0, [0.3, 0.2, 0.298]),
+        (6.5, [1.0; 3]),
+        (17.5, [1.0; 3]),
+        (18.0, [0.4, 0.3, 0.202]),
+        (DUSK_END, [0.298, 0.2, 0.298]),
+        (20.0, [0.298, 0.2, 0.298]),
+        (21.0, [0.2, 0.2, 0.2]),
+        (24.0, [0.095, 0.095, 0.095]),
+    ];
+    const HIGH: [(f32, [f32; 3]); 12] = [
+        (0.0, [0.195, 0.195, 0.195]),
+        (3.0, [0.126, 0.126, 0.126]),
+        (4.0, [0.1, 0.1, 0.095]),
+        (5.0, [0.17, 0.173, 0.202]),
+        (5.5, [0.302, 0.253, 0.11]),
+        (6.0, [0.298, 0.249, 0.105]),
+        (6.5, [1.0; 3]),
+        (17.5, [1.0; 3]),
+        (18.0, [0.498, 0.298, 0.152]),
+        (DUSK_END, [0.1, 0.105, 0.1]),
+        (20.0, [0.13, 0.13, 0.13]),
+        (24.0, [0.195, 0.195, 0.195]),
+    ];
+    SkyTint {
+        low: at_hour(&LOW, hours).map(|c| c * c),
+        high: at_hour(&HIGH, hours).map(|c| c * c),
+    }
+}
+
+fn moon_brightness(hours: f32) -> f32 {
+    const TABLE: [(f32, [f32; 1]); 9] = [
+        (0.0, [0.445]),
+        (3.0, [0.481]),
+        (5.0, [0.46]),
+        (5.5, [0.42]),
+        (6.0, [0.42]),
+        (6.5, [0.05]),
+        (17.5, [0.05]),
+        (DUSK_END, [0.494]),
+        (24.0, [0.445]),
+    ];
+    at_hour(&TABLE, hours)[0]
+}
+
+fn star_opacity(hours: f32) -> f32 {
+    let from_noon = (hours.rem_euclid(24.0) - 12.0).abs();
+    match from_noon {
+        h if h > 6.82 => 1.0,
+        h if h > 5.65 => 0.37,
+        h if h > 4.5 => 0.25,
+        _ => 0.0,
+    }
+}
+
+fn star_count(dom: &Dom, sky: InstanceId) -> i32 {
+    let count = dom
+        .property_id(sky, "StarCount")
+        .and_then(|id| dom.property(sky, id));
+    match count {
+        Some(Value::Int32(count)) => count,
+        _ => DEFAULT_STARS,
+    }
 }
 
 enum Faces {
@@ -149,8 +192,8 @@ impl SceneCache {
     /// (docs/behavior/lighting/sky.md#a-sky-that-wont-load). The images are
     /// drawn behind everything and reflected by parts, and the plain sky
     /// colors become their averages (the Up image above, the four sides at
-    /// the horizon, the Down image below). The moon, the stars and
-    /// `SkyboxOrientation` aren't drawn yet.
+    /// the horizon, the Down image below). `SkyboxOrientation` isn't drawn
+    /// yet.
     pub(super) fn sky(&mut self, dom: &Dom, l: &mut Lighting) {
         let lighting = dom.find_service("Lighting");
         let sky = lighting.and_then(|id| {
@@ -164,7 +207,9 @@ impl SceneCache {
             Some(ready @ Faces::Ready(..)) => (ready, true),
             _ => (self.sky_faces(&DEFAULT_SKYBOX.map(str::to_owned)), false),
         };
-        l.sun_disc = lighting.and_then(|lighting| self.sun_disc(dom, lighting, sky));
+        if let Some(lighting) = lighting {
+            self.celestial_bodies(dom, lighting, sky, l);
+        }
         let Faces::Ready(hashes, averages, lobes) = faces else {
             return;
         };
@@ -180,24 +225,54 @@ impl SceneCache {
         l.own_sky = own && lighting.is_some_and(|id| has_own_sky(dom, id));
     }
 
-    fn sun_disc(
+    fn celestial_bodies(
         &mut self,
         dom: &Dom,
         lighting: InstanceId,
         sky: Option<InstanceId>,
+        l: &mut Lighting,
+    ) {
+        (l.sun_disc, l.moon, l.stars) = (None, None, Stars::default());
+        if sky.and_then(|sky| dom.bool_property(sky, "CelestialBodiesShown")) == Some(false) {
+            return;
+        }
+        let hours = dom.clock(lighting).hours() as f32;
+        let sun = dom.sun_direction(lighting);
+        if sun.y > 0.0 {
+            let texture = ["SunTextureContent", "SunTextureId"];
+            l.sun_disc = self.disc(dom, sky, texture, DEFAULT_SUN, ("SunAngularSize", 21.0));
+        }
+        let texture = ["MoonTextureContent", "MoonTextureId"];
+        l.moon = self
+            .disc(dom, sky, texture, DEFAULT_MOON, ("MoonAngularSize", 11.0))
+            .map(|(image, degrees)| Moon {
+                image,
+                degrees,
+                direction: rook_types::moon_direction(sun),
+                brightness: moon_brightness(hours),
+            });
+        let count = sky.map_or(DEFAULT_STARS, |sky| star_count(dom, sky));
+        l.stars = Stars {
+            count: count.clamp(0, 5000) as u32,
+            opacity: star_opacity(hours),
+        };
+    }
+
+    fn disc(
+        &mut self,
+        dom: &Dom,
+        sky: Option<InstanceId>,
+        texture: [&str; 2],
+        default: &str,
+        (size, unset): (&str, f32),
     ) -> Option<(ImageHash, f32)> {
         let size = sky
-            .and_then(|sky| dom.float_property(sky, "SunAngularSize"))
-            .unwrap_or(21.0);
-        let shown =
-            sky.and_then(|sky| dom.bool_property(sky, "CelestialBodiesShown")) != Some(false);
-        if !shown || size.is_nan() || size <= 0.0 || dom.sun_direction(lighting).y <= 0.0 {
+            .and_then(|sky| dom.float_property(sky, size))
+            .unwrap_or(unset);
+        if size.is_nan() || size <= 0.0 {
             return None;
         }
-        let url = sky.map_or_else(
-            || DEFAULT_SUN.to_owned(),
-            |sky| content_url(dom, sky, &["SunTextureContent", "SunTextureId"]),
-        );
+        let url = sky.map_or_else(|| default.to_owned(), |sky| content_url(dom, sky, &texture));
         let r = ContentRef::parse(&url)?;
         match self.files.state(&r, Want::Image, 0.0) {
             FileState::Loaded(hash) => {
@@ -252,20 +327,7 @@ impl SceneCache {
 
 #[cfg(test)]
 mod tests {
-    use rook_types::Value;
-
     use super::*;
-
-    #[test]
-    fn the_sky_is_untinted_by_day_and_black_at_night() {
-        assert_eq!(sky_tint(14.0), [1.0; 3]);
-        assert_eq!(sky_tint(6.5), [1.0; 3]);
-        assert_eq!(sky_tint(17.5), [1.0; 3]);
-        assert_eq!(sky_tint(0.0), [0.0; 3]);
-        assert_eq!(sky_tint(5.0), [0.0; 3]);
-        assert_eq!(sky_tint(20.0), [0.0; 3]);
-        assert_eq!(sky_tint(38.0), [1.0; 3]);
-    }
 
     const FACES: [&str; 6] = [
         "rbxassetid://1",
@@ -368,6 +430,35 @@ mod tests {
         assert_eq!(l.sun_disc, None);
     }
 
+    #[test]
+    fn the_moon_and_the_stars_are_the_skys_own_and_hide_with_the_sun() {
+        let (mut dom, mut cache) = place_with_sky("moon", &FACES);
+        let lighting = dom.find_service("Lighting").unwrap();
+        let sky = dom.children(lighting)[0];
+        let content = rook_types::Content::from_uri(FACES[0].to_owned());
+        for (name, value) in [
+            ("MoonTextureContent", Value::Content(content)),
+            ("MoonAngularSize", Value::Float32(30.0)),
+            ("StarCount", Value::Int32(500)),
+        ] {
+            dom.set_property_by_name(sky, name, value).unwrap();
+        }
+        dom.set_property_by_name(lighting, "TimeOfDay", Value::String("00:00:00".into()))
+            .unwrap();
+        let mut l = super::super::lighting(&dom);
+        cache.sky(&dom, &mut l);
+        cache.poll_files(&dom, true);
+        cache.sky(&dom, &mut l);
+        let moon = l.moon.unwrap();
+        assert_eq!(moon.degrees, 30.0);
+        assert!(moon.direction.y > 0.9);
+        assert_eq!((l.stars.count, l.stars.opacity), (500, 1.0));
+        dom.set_property_by_name(sky, "CelestialBodiesShown", Value::Bool(false))
+            .unwrap();
+        cache.sky(&dom, &mut l);
+        assert_eq!((l.moon, l.stars), (None, Stars::default()));
+    }
+
     /// Measured in Studio: one image that won't load gives the default sky
     /// on every side.
     #[test]
@@ -377,16 +468,30 @@ mod tests {
         assert!(!cache.scene.lighting.own_sky);
     }
 
-    /// Studio's sky at the measured times.
     #[test]
-    fn the_tint_follows_studio_at_dawn_and_dusk() {
-        for (hours, studio) in [(6.29, [0.45, 0.41, 0.39]), (17.8, [0.40, 0.29, 0.21])] {
-            let t = sky_tint(hours);
-            for c in 0..3 {
-                assert!((t[c] - studio[c]).abs() < 1e-4, "{hours}: {t:?}");
+    fn the_sky_tint_follows_studio_over_the_day() {
+        let measured = [
+            (0.0, [0.009, 0.009, 0.009], [0.038, 0.038, 0.038]),
+            (4.5, [0.075, 0.058, 0.084], [0.018, 0.018, 0.022]),
+            (5.7, [0.13, 0.068, 0.09], [0.091, 0.063, 0.011]),
+            (6.25, [0.426, 0.363, 0.427], [0.427, 0.395, 0.313]),
+            (6.6, [1.0; 3], [1.0; 3]),
+            (17.4, [1.0; 3], [1.0; 3]),
+            (17.8, [0.419, 0.341, 0.277], [0.486, 0.341, 0.241]),
+            (18.2, [0.116, 0.059, 0.067], [0.069, 0.033, 0.015]),
+            (19.0, [0.089, 0.04, 0.089], [0.011, 0.012, 0.012]),
+            (20.5, [0.061, 0.04, 0.063], [0.02, 0.02, 0.02]),
+            (23.0, [0.017, 0.017, 0.017], [0.033, 0.033, 0.033]),
+        ];
+        for (hours, low, high) in measured {
+            let tint = sky_tint(hours);
+            for (ours, studio) in [(tint.low, low), (tint.high, high)] {
+                for c in 0..3 {
+                    let off = (ours[c].sqrt() - f32::sqrt(studio[c])).abs();
+                    assert!(off < 0.02, "{hours}: {ours:?} for {studio:?}");
+                }
             }
         }
-        let between = sky_tint(6.25);
-        assert!(between[0] > 0.28 && between[0] < 0.45, "{between:?}");
+        assert_eq!(sky_tint(38.0), SkyTint::DAY);
     }
 }

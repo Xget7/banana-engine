@@ -47,7 +47,7 @@ fn a_night_sky_draws_lights_and_reflects_nothing() {
                 sun_color: [0.0; 3],
                 environment_diffuse: 1.0,
                 environment_specular: 1.0,
-                sky_tint: tint,
+                sky_tint: SkyTint::even(tint),
                 ..Lighting::default()
             },
             ..Scene::default()
@@ -66,6 +66,37 @@ fn a_night_sky_draws_lights_and_reflects_nothing() {
             "part {part:?} at tint {tint:?}"
         );
     }
+}
+
+#[test]
+fn stars_are_squares_of_two_pixels() {
+    let Ok(mut r) = Renderer::headless() else {
+        return;
+    };
+    r.set_scene(&Scene {
+        lighting: Lighting {
+            sky_tint: SkyTint::even([0.0; 3]),
+            stars: Stars {
+                count: 200,
+                opacity: 1.0,
+            },
+            ..Lighting::default()
+        },
+        ..Scene::default()
+    });
+    let camera = Camera::look_at(Vec3::ZERO, Vec3::new(1.0, 0.4, 0.3));
+    let image = r.render_to_image(256, 192, &camera).unwrap();
+    let lit = |x: usize, y: usize| image[(y * 256 + x) * 4 + 1] > 0;
+    let mut squares = 0;
+    for y in 1..190 {
+        for x in 1..254 {
+            if lit(x, y) && !lit(x - 1, y) && !lit(x, y - 1) && !lit(x - 1, y - 1) {
+                assert!(lit(x + 1, y) && lit(x, y + 1) && lit(x + 1, y + 1));
+                squares += 1;
+            }
+        }
+    }
+    assert!((8..60).contains(&squares), "{squares}");
 }
 
 #[test]

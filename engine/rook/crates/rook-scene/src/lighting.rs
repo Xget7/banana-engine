@@ -7,7 +7,7 @@ pub(super) use local::LightCache;
 pub(crate) use post::post_effects;
 
 use super::*;
-use sky::{air, sky_haze, sky_tint};
+use sky::{air, has_plain_default_sky, sky_tint};
 use sun::{fill_light, shift_tint, sun_and_moon};
 
 pub(super) fn lighting(dom: &Dom) -> Lighting {
@@ -85,7 +85,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     l.tonemapper = tonemapper(dom, id);
     let hours = dom.clock(id).hours() as f32;
     l.sky_tint = sky_tint(hours);
-    l.sky_haze = sky_haze(dom, id, hours);
+    l.sky_haze = f32::from(u8::from(has_plain_default_sky(dom, id)));
     l.sky_bottom = l.sky_horizon;
     l
 }

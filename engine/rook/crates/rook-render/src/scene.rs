@@ -21,7 +21,9 @@ pub use emitters::{
     Curve, Emitter, EmitterLook, EmitterShape, Flipbook, FlipbookMode, InOut, Orientation,
     Sequence, Spawn,
 };
-pub use lighting::{Air, LightShape, Lighting, LocalLight, SKYBOX_FACES, Tonemapper};
+pub use lighting::{
+    Air, LightShape, Lighting, LocalLight, Moon, SKYBOX_FACES, SkyTint, Stars, Tonemapper,
+};
 pub use post::{Bloom, ColorCorrection, DepthOfField, GraphicsQuality, PostEffects, SunRays};
 pub use ribbons::{Anchor, Beam, FloorWire, RibbonLook, TextureMode, Trail};
 pub use terrain::{TerrainLook, TerrainVoxels};

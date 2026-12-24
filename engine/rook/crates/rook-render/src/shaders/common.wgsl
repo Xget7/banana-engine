@@ -42,15 +42,20 @@ struct Globals {
     sky_horizon: vec4<f32>,
     sky_bottom: vec4<f32>,
     sky_irradiance: array<vec4<f32>, 6>,
-    // The time of day's tint on the sky, per channel of light units
-    // (`Lighting::sky_tint`): the sky is drawn at it, reflected at its
-    // square.
     sky_tint: vec4<f32>,
+    sky_tint_high: vec4<f32>,
+    moon: vec4<f32>,
+    night: vec4<f32>,
     // Each skybox image's slot in the image table, when there is one.
     sky_images: array<vec4<u32>, 2>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
+
+fn sky_gradient(height: f32) -> vec3<f32> {
+    return mix(g.sky_tint.rgb, g.sky_tint_high.rgb, saturate(0.966 * height + 0.304));
+}
+
 // The surface patterns (studs, lattice, inlet, universal), one per layer.
 @group(1) @binding(2) var surface_atlas: texture_2d_array<f32>;
 // Linear, mipmapped, repeating: images and the surface patterns.

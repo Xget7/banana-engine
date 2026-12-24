@@ -5,7 +5,7 @@
 // them (`tone.wgsl`).
 
 import package::atmosphere::hazed_air;
-import package::common::{g, sky_cube, brdf_table, image_sampler, FADE_STUDS};
+import package::common::{sky_gradient, g, sky_cube, brdf_table, image_sampler, FADE_STUDS};
 
 import package::voxels::lights::{Light, VOXEL};
 
@@ -383,7 +383,7 @@ const SKY_COVERED: f32 = 0.04;
 
 // The sky's diffuse light on a surface facing `n`, as Studio lights with
 // EnvironmentDiffuseScale (`g.sky_top.w`) and the time of day's tint
-// (`g.sky_tint`): six irradiances, one per axis, blended by the normal's
+// (`sky_gradient`): six irradiances, one per axis, blended by the normal's
 // squares as the ambient cube in Studio's part shaders is.
 fn sky_light(n: vec3<f32>) -> vec3<f32> {
     let u = normalize(n);
@@ -391,12 +391,12 @@ fn sky_light(n: vec3<f32>) -> vec3<f32> {
     let x = g.sky_irradiance[select(1u, 0u, u.x >= 0.0)].rgb;
     let y = g.sky_irradiance[select(3u, 2u, u.y >= 0.0)].rgb;
     let z = g.sky_irradiance[select(5u, 4u, u.z >= 0.0)].rgb;
-    return (x * w.x + y * w.y + z * w.z) * g.sky_top.w * g.sky_tint.rgb;
+    return (x * w.x + y * w.y + z * w.z) * g.sky_top.w * sky_gradient(u.y);
 }
 
 // The sky's light left where none of it reaches (`SKY_COVERED`).
 fn sky_covered() -> vec3<f32> {
-    return SKY_COVERED * g.sky_top.w * g.sky_tint.rgb;
+    return SKY_COVERED * g.sky_top.w * sky_gradient(0.0);
 }
 
 // What the time of day leaves of the sky's reflections: its tint twice,
@@ -404,8 +404,9 @@ fn sky_covered() -> vec3<f32> {
 // that by the sky's gradient again (measured at ClockTime 6.29 and 6.38:
 // water and a Reflectance 1 part keep the square of the drawn sky's share;
 // docs/behavior/lighting/sky.md).
-fn sky_reflection_tint() -> vec3<f32> {
-    return g.sky_tint.rgb * g.sky_tint.rgb;
+fn sky_reflection_tint(d: vec3<f32>) -> vec3<f32> {
+    let tint = sky_gradient(d.y);
+    return tint * tint;
 }
 
 // The diffuse light off a surface of color `albedo` at `world` facing
@@ -471,7 +472,7 @@ fn remapped(roughness: f32) -> f32 {
 // (0 sharp to 5, Studio's 5 x remapped roughness), as the time of day
 // leaves it (`sky_reflection_tint`).
 fn sky_reflected(d: vec3<f32>, level: f32) -> vec3<f32> {
-    return textureSampleLevel(sky_cube, image_sampler, d, level).rgb * sky_reflection_tint();
+    return textureSampleLevel(sky_cube, image_sampler, d, level).rgb * sky_reflection_tint(d);
 }
 
 // How much of the sky a surface of reflectance `f0` reflects at remapped

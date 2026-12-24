@@ -99,7 +99,8 @@ pub(crate) struct Pipelines {
     pub(crate) sky: wgpu::RenderPipeline,
     /// The plain sky color, before (or without) the skybox.
     pub(crate) plain_sky: wgpu::RenderPipeline,
-    pub(crate) sun: wgpu::RenderPipeline,
+    pub(crate) disc: wgpu::RenderPipeline,
+    pub(crate) stars: wgpu::RenderPipeline,
     /// Emitters' particles, over everything.
     pub(crate) particles: wgpu::RenderPipeline,
     /// Beams and Trails, before the particles.
@@ -491,17 +492,21 @@ impl Pipelines {
         // The skybox: one full-screen triangle per image, each keeping the
         // pixels whose direction its face covers; nothing written to depth,
         // so everything draws over it.
-        let sky_pipeline = |fragment, blend| {
+        let whole_screen = ("vs_sky", wgpu::PrimitiveTopology::TriangleList);
+        let sky_pipeline = |(vertex, topology), fragment, blend| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("rook sky"),
                 layout: Some(&pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &sky_shader,
-                    entry_point: Some("vs_sky"),
+                    entry_point: Some(vertex),
                     compilation_options: Default::default(),
                     buffers: &[],
                 },
-                primitive: Default::default(),
+                primitive: wgpu::PrimitiveState {
+                    topology,
+                    ..Default::default()
+                },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: depth_format,
                     depth_write_enabled: Some(false),
@@ -552,9 +557,14 @@ impl Pipelines {
             layer: layer_pipeline,
             over,
             on_top,
-            sky: sky_pipeline("fs_sky", None),
-            plain_sky: sky_pipeline("fs_plain_sky", None),
-            sun: sky_pipeline("fs_sun", Some(additive)),
+            sky: sky_pipeline(whole_screen, "fs_sky", None),
+            plain_sky: sky_pipeline(whole_screen, "fs_plain_sky", None),
+            disc: sky_pipeline(whole_screen, "fs_disc", Some(additive)),
+            stars: sky_pipeline(
+                ("vs_star", wgpu::PrimitiveTopology::TriangleStrip),
+                "fs_star",
+                Some(wgpu::BlendState::ALPHA_BLENDING),
+            ),
         }
     }
 }
