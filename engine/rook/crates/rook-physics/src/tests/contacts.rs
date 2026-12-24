@@ -722,3 +722,42 @@ fn collision_summaries_include_terrain_contacts() {
     assert!(max_area > 0.1, "{max_area} from {all:?}");
     assert!(position(&dom, block).y > 46.0);
 }
+
+#[test]
+fn a_cylinder_at_rest_on_a_flat_floor_stays_there() {
+    for (size, x) in [
+        (Vec3::new(1.0, 4.0, 4.0), 0.0f32),
+        (Vec3::new(1.0, 2.0, 2.0), 3.3),
+        (Vec3::new(1.0, 6.0, 6.0), 0.0),
+        (Vec3::new(4.0, 4.0, 4.0), 3.3),
+    ] {
+        let mut dom = Dom::new();
+        let mut physics = Physics::new();
+        part(
+            &mut dom,
+            Vec3::new(0.0, -0.5, 0.0),
+            Vec3::new(400.0, 1.0, 400.0),
+            true,
+        );
+        let start = Vec3::new(x, size.y * 0.5, x * 2.0);
+        let p = part(&mut dom, start, size, false);
+        let shapes = dom.database().enum_by_name("PartType").unwrap();
+        let cylinder = shapes
+            .items
+            .iter()
+            .find(|(n, _)| *n == "Cylinder")
+            .unwrap()
+            .1;
+        set(&mut dom, p, "Shape", Value::Enum(cylinder));
+        run(&mut physics, &mut dom, 3.0);
+        let speed = dom
+            .vector3_property(p, "AssemblyLinearVelocity")
+            .map_or(0.0, Vec3::length);
+        let at = dom.cframe_property(p, "CFrame").unwrap().position;
+        let drift = Vec3::new(at.x - start.x, 0.0, at.z - start.z).length();
+        assert!(
+            speed < 0.0005 && drift < 0.05,
+            "{size} at {x}: speed {speed}, drift {drift}"
+        );
+    }
+}

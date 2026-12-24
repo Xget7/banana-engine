@@ -437,7 +437,9 @@ impl Physics {
         } else {
             contacts::hooks_for(c.user_data, body)
         };
-        if (self.colliders.get(&collider)).is_some_and(|&part| self.passing.holds(part)) {
+        if c.shape().as_cylinder().is_some()
+            || (self.colliders.get(&collider)).is_some_and(|&part| self.passing.holds(part))
+        {
             hooks |= ActiveHooks::FILTER_CONTACT_PAIRS;
         }
         if let Some(c) = self.world.colliders.get_mut(collider) {

@@ -38,6 +38,12 @@ amount, server-owned.
   only bodies gravity alone moved over the last step have the hook. A body
   landing is one of those, one resting or driving along isn't, and the
   same places then showed no change over three rounds.
+- Rapier keeps a contact's points while the shapes barely move, so a
+  rolling cylinder's points trailed its axle and pushed it on: one lying on
+  a flat floor picked up 1 stud/s^2, where Studio's stays at rest
+  (`studio-queue-21/seatopen`, the `rest` rows).
+  A pair with a cylinder is worked out again once the two turn against each
+  other, and a cylinder's collider has a hook so Rapier never recycles it.
 - Approximation: a body a force or mover pushes in the air isn't noticed,
   and lands as Rapier has it.
 - Rapier stops every overlap at once, and extends a contact in a straight

@@ -2,6 +2,7 @@ pub mod groups;
 pub mod materials;
 mod mixing;
 mod passing;
+mod rolling;
 mod summaries;
 mod touches;
 
@@ -15,6 +16,7 @@ use crate::contacts::materials::{Properties, mix};
 
 pub(crate) use mixing::{Mixer, friction, hooks_for, pack, pack_velocity, unpack_velocity};
 pub(crate) use passing::Passing;
+pub(crate) use rolling::Rolling;
 pub use summaries::CollisionSummary;
 pub use touches::Touch;
 pub(crate) use touches::{Collector, Tracker};
