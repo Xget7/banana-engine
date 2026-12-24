@@ -374,3 +374,19 @@ fn callbacks_and_close_bindings_answer_as_studio_does() {
         ],
     );
 }
+
+#[test]
+fn a_fresh_player_gui_follows_the_sensor_in_landscape() {
+    let mut dom = Dom::new();
+    let workspace = dom.get_service("Workspace").unwrap();
+    let gui = dom.create_by_name("PlayerGui").unwrap();
+    dom.set_parent(gui, Some(workspace)).unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        "local gui = workspace.PlayerGui print(gui.ScreenOrientation.Name, gui.CurrentScreenOrientation.Name)",
+        None,
+    )
+    .unwrap();
+    assert_eq!(finish(&rt, 0), ["LandscapeSensor LandscapeLeft"]);
+}

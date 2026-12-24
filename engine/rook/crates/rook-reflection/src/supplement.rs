@@ -278,7 +278,7 @@ pub(crate) fn not_cloned(class: &str, property: &str) -> bool {
     NOT_CLONED.contains(&(class, property))
 }
 
-static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 15]> = LazyLock::new(|| {
+static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 16]> = LazyLock::new(|| {
     let vector = |x, y, z| Variant::Vector3(Vector3::new(x, y, z));
     [
         ("AlignOrientation", "PrimaryAxis", vector(1.0, 0.0, 0.0)),
@@ -304,6 +304,7 @@ static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 15]> = LazyLock::new(
             "SerializePatch",
             Variant::Bool(true),
         ),
+        ("PlayerGui", "ScreenOrientation", Variant::Enum(Enum::from_u32(2))),
         ("Selection", "SelectionThickness", Variant::Float32(0.02)),
         (
             "SelectionBox",
