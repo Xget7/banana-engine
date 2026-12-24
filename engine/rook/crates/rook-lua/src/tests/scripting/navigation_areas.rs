@@ -223,7 +223,7 @@ fn pass_through_opens_a_solid_part_and_the_parts_it_encloses() {
         assert(labels(reaches(west, east)).Door)
         fails(west, east, { Costs = { Door = math.huge } })
         around.Position += Vector3.new(0, 0, 12)
-        fails(west, east)
+        assert(math.abs(crossing(reaches(west, east), 0) - 12) < 3)
         "#,
     );
 }

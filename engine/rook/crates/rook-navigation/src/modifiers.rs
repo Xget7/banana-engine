@@ -10,7 +10,7 @@ use super::geometry::{NavigationRegion, SnapshotPart, lies_on};
 use super::mesh::TILE;
 
 const CLASS: &str = "PathfindingModifier";
-const ENCLOSED: f32 = 1.0;
+pub(super) const ENCLOSED: f32 = 1.0;
 
 #[derive(Clone, Debug)]
 pub(super) struct Modifier {
@@ -201,6 +201,10 @@ impl Modifier {
     fn priority(&self) -> f32 {
         let volume = (self.part.hi - self.part.lo).element_product();
         if self.solid { volume } else { -volume }
+    }
+
+    pub(super) fn opening(&self) -> Option<&SnapshotPart> {
+        self.passes.then_some(&self.part)
     }
 
     pub(super) fn passes(&self, part: InstanceId) -> bool {

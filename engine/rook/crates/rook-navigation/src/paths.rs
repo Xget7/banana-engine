@@ -777,4 +777,46 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_pass_through_volume_is_cut_out_of_any_part_reaching_over_its_bottom() {
+        let base = Vec3::new(-4400.0, 900.0, -4000.0);
+        for (bottom, crosses) in [(-1.0, true), (-3.0, false)] {
+            let mut dom = Dom::new();
+            part(
+                &mut dom,
+                base + Vec3::new(0.0, -3.0, 0.0),
+                Vec3::new(80.0, 6.0, 24.0),
+            );
+            let zone = part(
+                &mut dom,
+                base + Vec3::new(0.0, (20.0 + bottom) / 2.0, 0.0),
+                Vec3::new(12.0, 20.0 - bottom, 26.0),
+            );
+            dom.set_property_by_name(zone, "CanCollide", Value::Bool(false))
+                .unwrap();
+            let modifier = dom.create_by_name("PathfindingModifier").unwrap();
+            dom.set_property_by_name(modifier, "PassThrough", Value::Bool(true))
+                .unwrap();
+            dom.set_parent(modifier, Some(zone)).unwrap();
+            let mut navigation = Navigation::default();
+            let agent = Agent {
+                can_jump: false,
+                ..Agent::default()
+            };
+            let path = navigation.create(&mut dom, agent).unwrap();
+            let mut physics = Physics::new();
+            navigation
+                .compute(
+                    path,
+                    base + Vec3::new(-25.0, 0.0, 0.5),
+                    base + Vec3::new(25.0, 0.0, 0.5),
+                    &mut dom,
+                    &mut physics,
+                    |_| true,
+                )
+                .unwrap();
+            assert_eq!(!navigation.waypoints(path).is_empty(), crosses, "{bottom}");
+        }
+    }
 }

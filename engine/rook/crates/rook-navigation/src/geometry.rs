@@ -445,6 +445,72 @@ impl SnapshotPart {
         }
     }
 
+    fn upright_block(&self) -> bool {
+        self.is_part
+            && self.shape == PartShape::Block
+            && self.cframe == { CFrame::from_position(self.cframe.position) }
+    }
+
+    fn piece(&self, lo: Vec3, hi: Vec3) -> Self {
+        let center = (lo + hi) * 0.5;
+        let size = hi - lo;
+        let half = size.xz() * 0.5;
+        let flat = Rect {
+            lo: center.xz() - half,
+            hi: center.xz() + half,
+        };
+        Self {
+            cframe: CFrame::from_position(center),
+            raw_size: Some(size),
+            box_size: Some(size),
+            lo,
+            hi,
+            surface: self.surface.map(|_| Surface {
+                axis: Vec2::X,
+                area: flat,
+                top: hi.y,
+                anchor: center.xz(),
+                local: Rect {
+                    lo: -half,
+                    hi: half,
+                },
+            }),
+            footprint: self
+                .footprint
+                .map(|_| footprint::Footprint::upright(center.xz(), half)),
+            settled: center + (self.settled - self.cframe.position),
+            ..*self
+        }
+    }
+
+    fn without(&self, hole: &Self) -> Option<Vec<Self>> {
+        let apart = self.lo.cmpge(hole.hi).any() || hole.lo.cmpge(self.hi).any();
+        if apart
+            || self.hi.y <= hole.lo.y + modifiers::ENCLOSED
+            || !self.upright_block()
+            || !hole.upright_block()
+        {
+            return None;
+        }
+        let (mut lo, mut hi) = (self.lo, self.hi);
+        let mut pieces = Vec::new();
+        for axis in [1, 0, 2] {
+            if lo[axis] < hole.lo[axis] {
+                let mut top = hi;
+                top[axis] = hole.lo[axis];
+                pieces.push(self.piece(lo, top));
+                lo[axis] = hole.lo[axis];
+            }
+            if hole.hi[axis] < hi[axis] {
+                let mut bottom = lo;
+                bottom[axis] = hole.hi[axis];
+                pieces.push(self.piece(bottom, hi));
+                hi[axis] = hole.hi[axis];
+            }
+        }
+        Some(pieces)
+    }
+
     pub(super) fn boxed(&self) -> Option<(Vec3, Vec3)> {
         self.has_box.then_some((self.lo, self.hi))
     }
@@ -730,6 +796,12 @@ impl NavSnapshot {
                     .iter()
                     .any(|modifier| modifier.passes(part.id) || modifier.encloses(part.lo, part.hi))
             });
+            for hole in modifiers.iter().filter_map(Modifier::opening) {
+                parts = parts
+                    .into_iter()
+                    .flat_map(|part| part.without(hole).unwrap_or_else(|| vec![part]))
+                    .collect();
+            }
         }
         Self {
             parts,
@@ -875,7 +947,7 @@ impl NavSnapshot {
             view.parts.retain(|known| known.id != part.id);
             view.parts.push(part.walled(agent.height));
         }
-        view.parts.sort_unstable_by_key(|part| part.id);
+        view.parts.sort_by_key(|part| part.id);
         Cow::Owned(view)
     }
 
@@ -897,8 +969,10 @@ impl NavSnapshot {
     }
 
     pub(super) fn bounds_of(&self, id: InstanceId) -> Option<(Vec3, Vec3)> {
-        let index = self.parts.binary_search_by_key(&id, |part| part.id).ok()?;
-        Some((self.parts[index].lo, self.parts[index].hi))
+        self.pieces(id)
+            .iter()
+            .map(|part| (part.lo, part.hi))
+            .reduce(|(lo, hi), (other_lo, other_hi)| (lo.min(other_lo), hi.max(other_hi)))
     }
 
     pub(super) fn remove(&mut self, id: InstanceId) {
@@ -907,14 +981,19 @@ impl NavSnapshot {
 
     pub(super) fn settle(&mut self, previous: &Self, threshold: f32) {
         for part in &mut self.parts {
-            let Ok(index) = previous.parts.binary_search_by_key(&part.id, |old| old.id) else {
-                continue;
-            };
-            let old = &previous.parts[index];
-            if old.moved && part.same_configuration(old) && part.drift(old) < threshold {
+            let kept = previous.pieces(part.id).iter().find(|old| {
+                old.moved && part.same_configuration(old) && part.drift(old) < threshold
+            });
+            if let Some(old) = kept {
                 part.settled = old.settled;
             }
         }
+    }
+
+    fn pieces(&self, id: InstanceId) -> &[SnapshotPart] {
+        let from = self.parts.partition_point(|part| part.id < id);
+        let count = self.parts[from..].partition_point(|part| part.id == id);
+        &self.parts[from..from + count]
     }
 
     pub(super) fn since_region(&self, previous: &Self, region: NavigationRegion) -> WorldChange {
@@ -971,7 +1050,7 @@ impl NavSnapshot {
                     .copied(),
             )
             .collect();
-        parts.sort_unstable_by_key(|part| part.id);
+        parts.sort_by_key(|part| part.id);
         Self {
             parts,
             modifiers: current.modifiers.clone(),

@@ -55,6 +55,15 @@ impl Footprint {
         })
     }
 
+    pub(in super::super) fn upright(center: Vec2, half: Vec2) -> Self {
+        Self {
+            axis: Vec2::X,
+            center,
+            half,
+            origin: center,
+        }
+    }
+
     pub(in super::super) fn contains_strict(self, point: Vec2) -> bool {
         let q = project(self.axis, point);
         let lo = self.center - self.half;
