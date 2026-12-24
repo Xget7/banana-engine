@@ -1,7 +1,7 @@
 # AnimationConstraint joints
 
 Design for joining character rigs with AnimationConstraints, for BE-107 and BE-194.
-Not started: the captures show which joints Studio makes, but not how its physics treats them.
+Rook holds an enabled AnimationConstraint rigidly ([movers](../behavior/physics/movers.md)); the aliases, the animator, the rig builders and the limp joint are not started.
 
 ## What is known
 
@@ -17,12 +17,12 @@ Documented on Creator Hub (snapshot 2026-12-18T21:25:37Z, `AnimationConstraint.m
 
 - It is a Constraint between `Attachment0` and `Attachment1`.
   `Part0`, `Part1`, `C0` and `C1` are read-only aliases of the attachments' parents and CFrames.
-- With `IsKinematic` true, the default, the parts follow `Transform` exactly and take no part in the simulation, as with a Motor6D.
+- With `IsKinematic` true (documented as the default; Studio 0.751.0.7511598 reads false on a new one), the parts follow `Transform` exactly and take no part in the simulation, as with a Motor6D.
 - With `IsKinematic` false, forces and torques up to `MaxForce` and `MaxTorque` pull the parts, shaped by the strength and damping properties.
 - `Transform` applies in a batch after `PreSimulation`.
 - `IsA("Motor6D")` is false.
 
-In Rook an AnimationConstraint reads `Part0` and `Part1` as nil, `C0` and `C1` as identity and `IsKinematic` as false, and holds nothing.
+In Rook an AnimationConstraint reads `Part0` and `Part1` as nil, `C0` and `C1` as identity and `IsKinematic` as false.
 
 ## Why it is not a contained change
 

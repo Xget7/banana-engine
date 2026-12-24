@@ -38,6 +38,7 @@ pub enum JointKind {
     /// RotateV and RotateP are driven ([`hinge_drive`]).
     Hinge,
     Rigid,
+    Animation,
 }
 
 impl JointKind {
@@ -49,6 +50,7 @@ impl JointKind {
             "WeldConstraint" => Self::WeldConstraint,
             "Rotate" | "RotateP" | "RotateV" => Self::Hinge,
             "RigidConstraint" => Self::Rigid,
+            "AnimationConstraint" => Self::Animation,
             _ => return None,
         })
     }
@@ -56,6 +58,10 @@ impl JointKind {
     /// Whether the joint makes its parts one assembly.
     pub fn is_rigid(self) -> bool {
         self != Self::Hinge
+    }
+
+    fn holds_attachments(self) -> bool {
+        matches!(self, Self::Rigid | Self::Animation)
     }
 }
 
@@ -84,7 +90,7 @@ pub fn is_joint(dom: &Dom, id: InstanceId) -> bool {
 
 /// `Part0` and `Part1`, whether or not the joint is active.
 pub fn endpoints(dom: &Dom, id: InstanceId) -> [Option<InstanceId>; 2] {
-    if JointKind::of(dom.class_name(id)) == Some(JointKind::Rigid) {
+    if JointKind::of(dom.class_name(id)).is_some_and(JointKind::holds_attachments) {
         return held_by(dom, id).map(|held| held.map(|(part, _)| part));
     }
     [dom.ref_property(id, "Part0"), dom.ref_property(id, "Part1")]
@@ -114,7 +120,8 @@ pub(crate) fn rigid_holders(dom: &Dom, attachment: InstanceId) -> Vec<InstanceId
     let mut todo = vec![attachment];
     while let Some(at) = todo.pop() {
         for &(holder, _) in dom.referrers(at) {
-            if dom.class_name(holder) == "RigidConstraint" && !out.contains(&holder) {
+            let kind = JointKind::of(dom.class_name(holder));
+            if kind.is_some_and(JointKind::holds_attachments) && !out.contains(&holder) {
                 out.push(holder);
             }
         }
@@ -146,7 +153,7 @@ pub fn active_joint(dom: &Dom, id: InstanceId) -> Option<Joint> {
         return None;
     }
     let placed = in_ws(id)
-        || (!matches!(kind, JointKind::WeldConstraint | JointKind::Rigid)
+        || (!(kind == JointKind::WeldConstraint || kind.holds_attachments())
             && dom
                 .find_service("JointsService")
                 .is_some_and(|js| dom.is_ancestor_of(js, id)));
@@ -262,9 +269,13 @@ pub fn offset(dom: &Dom, j: &Joint) -> CFrame {
         }
         .unwrap_or_else(|| relative_pose(dom, j.part0, j.part1));
     }
-    if j.kind == JointKind::Rigid {
+    if j.kind.holds_attachments() {
         let [f0, f1] = held_by(dom, j.id).map(|h| h.map_or(CFrame::IDENTITY, |(_, f)| f));
-        return f0 * f1.inverse();
+        let pose = match j.kind {
+            JointKind::Animation => posed_frame(dom, j.id),
+            _ => CFrame::IDENTITY,
+        };
+        return f0 * pose * f1.inverse();
     }
     placing_frame(dom, j.id, "C0") * middle(dom, j) * placing_frame(dom, j.id, "C1").inverse()
 }

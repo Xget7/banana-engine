@@ -304,6 +304,30 @@ fn a_rigid_constraint_moves_its_part_when_a_script_reads_it() {
 }
 
 #[test]
+fn an_animation_constraint_holds_its_part_at_its_transform() {
+    let cases = [
+        (CFrame::IDENTITY, Vec3::new(3.0, 0.0, 0.0)),
+        (
+            CFrame::from_position(Vec3::Y * 2.0),
+            Vec3::new(3.0, 2.0, 0.0),
+        ),
+    ];
+    for (transform, offset) in cases {
+        let mut dom = Dom::new();
+        let one = block(&mut dom, AT, true);
+        let two = cube(&mut dom, 7.0);
+        let a0 = attachment(&mut dom, one, CFrame::from_position(Vec3::X * 3.0));
+        let a1 = attachment(&mut dom, two, CFrame::IDENTITY);
+        let held = constrain(&mut dom, "AnimationConstraint", a0, Some(a1), &[]);
+        set(&mut dom, held, "Transform", Value::CFrame(transform));
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.25);
+        let here = position(&dom, two);
+        assert!((here - (AT + offset)).length() < 0.001, "{here}");
+    }
+}
+
+#[test]
 fn a_rigid_constraint_holds_a_part_to_a_bone() {
     let mut dom = Dom::new();
     let one = block(&mut dom, AT, true);

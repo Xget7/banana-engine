@@ -143,7 +143,9 @@ Inference:
 The queued probes `angular_velocity`, `forces` and `springs` cover the pull and the spin.
 The torsion rows of `springs` tilt the arm across the axis the spring leaves free, so they measure its torque.
 
-AnimationConstraint is not simulated: a model that has one loads, and the constraint does nothing.
+An enabled AnimationConstraint holds its parts in one assembly, with `Attachment0.CFrame * Transform` on `Attachment1.CFrame`.
+Studio held a part this way with `IsKinematic` false, its default, without sag (measured, set `avatars`, case `digits`).
+`IsKinematic`, `MaxForce`, `MaxTorque` and the strength and damping properties change nothing in Rook: a limp or soft joint is not simulated.
 
 Automated coverage: `rook-physics` tests `powered`, `aligners` and `places`.
 
