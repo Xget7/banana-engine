@@ -497,3 +497,31 @@ fn connect_takes_nil_and_a_number_and_refuses_other_values() {
         &["true", "true", "false"],
     );
 }
+
+#[test]
+fn a_constrained_value_clamps_a_write_and_reports_the_value_once() {
+    expect(
+        r#"
+        for _, class in { "IntConstrainedValue", "DoubleConstrainedValue" } do
+            local value = Instance.new(class)
+            value.MinValue, value.MaxValue = 0, 10
+            value.Parent = workspace
+            value.Changed:Connect(function(new) print("changed", new) end)
+            value:GetPropertyChangedSignal("Value"):Connect(function() print("value") end)
+            value:GetPropertyChangedSignal("ConstrainedValue"):Connect(function() print("stored") end)
+            value.Value = 20
+            value.MaxValue = 5
+            print(value.Value, value.ConstrainedValue)
+        end
+        "#,
+        1,
+        &[
+            "changed 10",
+            "value",
+            "10 10",
+            "changed 10",
+            "value",
+            "10 10",
+        ],
+    );
+}

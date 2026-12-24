@@ -94,6 +94,9 @@ pub(super) fn property_changed_signal(lua: &Lua, this: InstanceId, a: &Args) -> 
     check_read_security(&name, property, identity)?;
     check_property_capability(lua, &name, property, false)?;
     let pid = with_world(lua, |w| {
+        if name == "ConstrainedValue" && crate::api::properties::is_constrained(&w.dom, this) {
+            return w.dom.property_id(this, "Value");
+        }
         crate::api::properties::stored_property(w, this, &name)
     })
     .ok_or_else(|| ScriptError(format!("{name} is not a valid property name.")))?;

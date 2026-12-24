@@ -38,7 +38,7 @@ pub(crate) use text::{text_bounds_font, text_bounds_size};
 pub(crate) use views::referent_class;
 use views::{BRICK_COLOR_OF, SAME_AS, is_text_object, view};
 pub(crate) use views::{
-    changed_name, content_target, content_value, content_view, stored_property,
+    changed_name, content_target, content_value, content_view, stored_property, view_name,
 };
 
 const TERRAIN_LIMIT: i16 = 32000;
@@ -93,6 +93,10 @@ pub(crate) fn rejected(
         return Some(e);
     }
     views::wrong_ref_class(w, id, name, written, value)
+}
+
+pub(crate) fn is_constrained(dom: &Dom, id: InstanceId) -> bool {
+    dom.is_a(id, "IntConstrainedValue") || dom.is_a(id, "DoubleConstrainedValue")
 }
 
 fn humanoid_bound(
@@ -470,6 +474,24 @@ pub(crate) fn set(
     }
     if let Some(done) = crate::audio_api::clamp(w, id, name, value) {
         return Some(done);
+    }
+    if matches!(name, "Value" | "ConstrainedValue")
+        && is_constrained(&w.dom, id)
+        && let Some(number) = value.as_number()
+    {
+        let bound = |name| {
+            let property = w.dom.property_id(id, name)?;
+            w.dom.property(id, property)?.as_number()
+        };
+        let number = bound("MaxValue").map_or(number, |max| number.min(max));
+        let number = bound("MinValue").map_or(number, |min| number.max(min));
+        let clamped = match value {
+            Value::Int32(_) => Value::Int32(number as i32),
+            Value::Int64(_) => Value::Int64(number as i64),
+            Value::Float32(_) => Value::Float32(number as f32),
+            _ => Value::Float64(number),
+        };
+        return Some(set_named(w, id, "ConstrainedValue", clamped));
     }
     if w.dom.is_a(id, "Humanoid")
         && let Some(number) = value.as_number()

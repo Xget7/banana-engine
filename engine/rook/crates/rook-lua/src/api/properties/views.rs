@@ -142,13 +142,18 @@ pub(crate) fn stored_property(w: &World, id: InstanceId, name: &str) -> Option<P
 /// The name `Changed` gives a stored property scripts can't see
 /// (`Health_XML` changes as `Health`).
 pub(crate) fn changed_name(w: &World, id: InstanceId, stored: &'static str) -> &'static str {
+    view_name(&w.dom, id, stored)
+}
+
+pub(crate) fn view_name(dom: &rook_dom::Dom, id: InstanceId, stored: &'static str) -> &'static str {
     SAME_AS
         .iter()
-        .find(|(class, _, target)| *target == stored && w.dom.is_a(id, class))
+        .find(|(class, _, target)| *target == stored && dom.is_a(id, class))
         .filter(|_| {
-            w.dom.property_id(id, stored).is_some_and(|p| {
-                w.dom.database().property(p).scriptability == rook_reflection::Scriptability::None
-            })
+            super::is_constrained(dom, id)
+                || dom.property_id(id, stored).is_some_and(|p| {
+                    dom.database().property(p).scriptability == rook_reflection::Scriptability::None
+                })
         })
         .map_or(stored, |(_, view, _)| *view)
 }
