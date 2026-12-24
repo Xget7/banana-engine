@@ -116,6 +116,23 @@ applies a weighted tint, each from a uniform array that
 `MaterialColors` takes below (Inference: the array's source isn't in the
 pack).
 
+*The stored chroma has 5 bits* (Inference, from pictures; 2026-12-23). A
+neutral texel has no exact code in 5 bits: 0.5 stores as 16/31, so Studio's
+terrain reads greener and less blue than its color maps, and the excess turns
+and scales with `MaterialColors`. A legacy Pavement block under three colors
+(148, 148, 140), (144, 144, 152) and (150, 150, 134) had G - (R + B) / 2 of
+8.3, -8.4 and 16.7 in Studio; 5-bit chroma predicts 7.8, -8.0 and 15.5, the
+maps as they are 2.9, -2.9 and 5.7. Gray colors drew neutral. Over the seven
+default-colored blocks and these pictures the mean error of that difference
+falls from 2.45 to 1.17 levels. It does not hold everywhere: Concrete comes
+out 4 levels greener than Studio's, and Rock misses by 3 to 4 levels where
+the maps as they are miss by 2. That the atlas is a block format with 5:6:5
+colors, luma in the 6 bits, is the Inference.
+
+Rook rounds the chroma of a terrain color map to 5 bits when it builds it
+(`round_chroma` in `rook-content`'s `materials.rs`), before the mips.
+Parts keep theirs, also where a 2022 pack serves both.
+
 *What it does with the legacy textures* (Confirmed): each texel (sRGB, 0
 to 1) is moved in YCoCg by how the color differs from the material's
 legacy default color (`FStringTerrainColorTable`'s `baseColorsPre2022`):

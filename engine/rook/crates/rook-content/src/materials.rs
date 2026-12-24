@@ -181,6 +181,15 @@ fn gamma2(srgb: usize) -> u8 {
     (linear.sqrt() * 255.0).round() as u8
 }
 
+fn round_chroma(rgb: [u8; 3]) -> [u8; 3] {
+    let [r, g, b] = rgb.map(|v| f32::from(v) / 255.0);
+    let five_bit = |v: f32| (((v + 0.5) * 255.0).round() * 31.0 / 255.0).round() / 31.0 - 0.5;
+    let y = (r + 2.0 * g + b) / 4.0;
+    let co = five_bit((r - b) / 2.0);
+    let cg = five_bit((2.0 * g - r - b) / 4.0);
+    [y + co - cg, y + cg, y - co - cg].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
 /// A material map from its image files, block-compressed at its full size
 /// (Roblox's are 1024 × 1024): the color map as BC1 (BC3 where it has
 /// alpha), the normal maps as BC5 (BC1 and quick BC7 flatten their finest
@@ -197,7 +206,8 @@ pub fn build(
     tint_mask: bool,
 ) -> Result<Image, ImageError> {
     let (mut rgba, format) = packed(map, main, metalness)?;
-    if map == MaterialMap::Color {
+    let color = matches!(map, MaterialMap::Color | MaterialMap::TerrainColor);
+    if color {
         let kept: [u8; 256] = std::array::from_fn(gamma2);
         for p in rgba.pixels_mut() {
             for value in &mut p.0[..3] {
@@ -205,20 +215,25 @@ pub fn build(
             }
         }
     }
-    if map == MaterialMap::Color && !tint_mask {
+    if map == MaterialMap::TerrainColor {
+        for p in rgba.pixels_mut() {
+            [p[0], p[1], p[2]] = round_chroma([p[0], p[1], p[2]]);
+        }
+    }
+    if color && !tint_mask {
         for p in rgba.pixels_mut() {
             p[3] = 255;
         }
     }
     let mut image = Image::from_rgba(rgba, format, MAX_SIZE)?;
-    if map == MaterialMap::Color {
+    if color {
         let level0 = image.mips.swap_remove(0);
         image.mips = plain_mips(level0, image.width, image.height);
         image.stored_values = true;
     }
     let encoding = match map {
-        MaterialMap::Color if image.translucent => Encoding::Bc3,
-        MaterialMap::Color => Encoding::Bc1,
+        MaterialMap::Color | MaterialMap::TerrainColor if image.translucent => Encoding::Bc3,
+        MaterialMap::Color | MaterialMap::TerrainColor => Encoding::Bc1,
         MaterialMap::Normal | MaterialMap::DetailNormal => Encoding::Bc5,
         MaterialMap::RoughnessMetalness => Encoding::Bc7,
     };
@@ -287,6 +302,11 @@ mod tests {
         let wood = b"<roblox><alphamode>1</alphamode><color>7547190453</color></roblox>";
         assert!(!TexturePack::parse(wood).unwrap().tint_mask);
         assert_eq!(TexturePack::parse(b"\x89PNG"), None);
+    }
+
+    #[test]
+    fn terrain_color_chroma_has_no_exact_zero_in_five_bits() {
+        assert_eq!(round_chroma([128, 128, 128]), [128, 132, 120]);
     }
 
     #[test]

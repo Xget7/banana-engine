@@ -53,7 +53,7 @@ impl Resolver {
         let pack = TexturePack::parse(&pack.bytes)
             .ok_or_else(|| Failure::new(FailureKind::Invalid, "not a TexturePack"))?;
         let main = match map {
-            MaterialMap::Color => pack.color,
+            MaterialMap::Color | MaterialMap::TerrainColor => pack.color,
             MaterialMap::Normal | MaterialMap::DetailNormal => pack.normal,
             MaterialMap::RoughnessMetalness => pack.roughness,
         }

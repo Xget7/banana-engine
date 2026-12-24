@@ -52,14 +52,16 @@ pub enum MaterialMap {
     RoughnessMetalness = 2,
     /// A finer normal map laid over `Normal`, in the same layout.
     DetailNormal = 3,
+    TerrainColor = 4,
 }
 
 impl MaterialMap {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Color,
         Self::Normal,
         Self::RoughnessMetalness,
         Self::DetailNormal,
+        Self::TerrainColor,
     ];
 
     pub fn name(self) -> &'static str {
@@ -68,6 +70,7 @@ impl MaterialMap {
             Self::Normal => "normal",
             Self::RoughnessMetalness => "roughness-metalness",
             Self::DetailNormal => "detail-normal",
+            Self::TerrainColor => "terrain-color",
         }
     }
 }
