@@ -15,6 +15,31 @@ use crate::api::methods::web::requests::{self as web, WebRequest};
 use crate::runtime::ctx::args::{Args, cast_error};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
+pub(super) fn unavailable(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
+    let (owner, name) = a.member();
+    let class = with_world(lua, |w| {
+        w.count_unimplemented(format!("{owner}.{name}"));
+        w.dom.class_name(this).to_owned()
+    });
+    if crate::api::scripts::caller_is_core(lua) {
+        return Outcome::ret(lua, ());
+    }
+    Err(ScriptError(format!(
+        "{class}:{name} is not implemented in Rook yet"
+    )))
+}
+
+pub(super) fn outfits(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
+    Err(ScriptError(if with_world(lua, |w| w.is_client) {
+        "Permission must be obtained with PromptAllowInventoryReadAccess before calling this method"
+            .into()
+    } else {
+        "This method can only be called on the client".into()
+    }))
+}
+
 fn model_instance(lua: &Lua, model: InstanceId) -> Result<MultiValue, String> {
     let ud = push_instance(lua, model).map_err(|e| e.to_string())?;
     Ok(MultiValue::from_vec(vec![LuaValue::UserData(ud)]))
@@ -46,7 +71,9 @@ fn model_from_avatar(lua: &Lua, avatar: &appearance::Avatar) -> Result<InstanceI
 pub(super) fn create_from_description(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let description = a.instance(0)?;
     if !with_world(lua, |w| w.dom.is_a(description, "HumanoidDescription")) {
-        return Err(a.wrong(0, "HumanoidDescription"));
+        return Err(ScriptError(
+            "Argument 1 is invalid: expected 'HumanoidDescription' instance type".into(),
+        ));
     }
     let rig_value = a.enum_value(lua, 1, "HumanoidRigType")?;
     let rig = match rig_value {
@@ -230,7 +257,7 @@ fn user_ids(config: &Table) -> ApiResult<()> {
     let value = config.raw_get::<LuaValue>("UserIds")?;
     let LuaValue::Table(list) = value else {
         return Err(ScriptError(
-            "UserIds must be an array of 1 to 50 positive user ids".into(),
+            "Config must contain field UserIds with type array".into(),
         ));
     };
     let ids: Vec<f64> = list
@@ -292,9 +319,17 @@ fn validate_ban(config: &Table) -> ApiResult<()> {
 }
 
 fn validate_unban(config: &Table) -> ApiResult<()> {
-    user_ids(config)?;
-    let _ = optional_bool(config, "ApplyToUniverse", false)?;
-    Ok(())
+    let listed = matches!(config.raw_get::<LuaValue>("UserIds")?, LuaValue::Table(_));
+    let universe = matches!(
+        config.raw_get::<LuaValue>("ApplyToUniverse")?,
+        LuaValue::Boolean(_)
+    );
+    if listed && !universe {
+        return Err(ScriptError(
+            "Config must contain field ApplyToUniverse with type boolean".into(),
+        ));
+    }
+    user_ids(config)
 }
 
 fn banning_enabled(lua: &Lua) -> bool {
@@ -310,6 +345,7 @@ fn banning_enabled(lua: &Lua) -> bool {
 /// config, requires `BanningEnabled`, then fails offline because banning
 /// lives in Roblox's backend. No ban is faked.
 pub(super) fn ban(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
     server_only(lua, "BanAsync")?;
     let config = config_table(a)?;
     validate_ban(&config)?;
@@ -322,6 +358,7 @@ pub(super) fn ban(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 pub(super) fn unban(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
     server_only(lua, "UnbanAsync")?;
     let config = config_table(a)?;
     validate_unban(&config)?;
@@ -336,8 +373,8 @@ pub(super) fn unban(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 /// `Players:GetBanHistoryAsync(userId)`: server-only, requires
 /// `BanningEnabled`, then fails offline without a backend.
 pub(super) fn ban_history(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
     server_only(lua, "GetBanHistoryAsync")?;
-    let _ = a.number(0)?;
     if !banning_enabled(lua) {
         return Err(ScriptError(
             "Banning is not enabled for this experience".into(),

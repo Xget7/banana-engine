@@ -90,6 +90,13 @@ impl Setting {
         }
     }
 
+    pub(super) fn whole(self) -> Option<i64> {
+        match self {
+            Self::Id(id) => Some(id),
+            _ => None,
+        }
+    }
+
     pub(super) fn asset(self) -> Option<i64> {
         match self {
             Self::Id(id) if id >= -1 => Some(id),
@@ -104,6 +111,10 @@ fn properties(class: &str) -> impl Iterator<Item = &'static Property> {
         .into_iter()
         .flat_map(|c| &c.own_properties)
         .map(|&id| db.property(id))
+}
+
+pub(super) fn has_property(class: &str, name: &str) -> bool {
+    properties(class).any(|p| p.name == name)
 }
 
 fn problem<C: Category>(name: &str) -> String {

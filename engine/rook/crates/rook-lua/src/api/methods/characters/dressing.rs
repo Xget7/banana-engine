@@ -27,6 +27,7 @@ pub(crate) struct Looks {
     /// Client provenance is distinct from network ownership. A client may
     /// simulate a server character but may not apply avatar rules to it.
     pub(crate) client_humanoids: FxHashSet<InstanceId>,
+    pub(crate) retired: FxHashMap<InstanceId, InstanceId>,
     pub(super) colliders: FxHashMap<InstanceId, super::avatar_rules::Applied>,
     pub(super) death_rules: FxHashMap<InstanceId, super::avatar_rules::DeathRules>,
     next: u64,

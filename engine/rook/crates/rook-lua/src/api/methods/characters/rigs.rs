@@ -95,6 +95,10 @@ fn body_with_choice(
                 (RigType::R15, Some(source)) => (source.0)(&mut w.dom, RigType::R15),
                 _ => None,
             };
+            if let Some(head) = built.and_then(|m| w.dom.find_first_child(m, "Head", false)) {
+                w.dom
+                    .set_property_by_name(head, "CanCollide", Value::Bool(false))?;
+            }
             let model = match built {
                 Some(model) => model,
                 // Without the R15 file the body is R6, which needs no file.

@@ -421,3 +421,33 @@ fn a_reset_puts_a_fresh_accessory_on_and_keeps_it() {
         &["1 true nil"],
     );
 }
+
+#[test]
+fn a_description_needs_a_root_on_r15_and_an_unapplied_makeup_layer_has_no_decal() {
+    expect(
+        r#"
+        local model = Instance.new("Model")
+        local head = Instance.new("Part")
+        head.Name = "Head"
+        head.Parent = model
+        local humanoid = Instance.new("Humanoid")
+        humanoid.RigType = Enum.HumanoidRigType.R15
+        humanoid.RequiresNeck = false
+        humanoid.Parent = model
+        model.Parent = workspace
+        local description = Instance.new("HumanoidDescription")
+        description.Parent = humanoid
+        local layer = Instance.new("MakeupDescription")
+        layer.Parent = description
+        print(select(2, pcall(function() return layer:GetAppliedInstance() end)))
+        print(select(2, pcall(humanoid.ApplyDescriptionAsync, humanoid, description)))
+        print(#humanoid:GetAppliedDescription():GetChildren())
+        "#,
+        0,
+        &[
+            "MakeupDescription's does not contain a MakeupDecal. Is this Makeup Descriptor parented correctly or did you ApplyDescription()?",
+            "Humanoid::ApplyDescription() Humanoid has no HumanoidRootPart",
+            "1",
+        ],
+    );
+}

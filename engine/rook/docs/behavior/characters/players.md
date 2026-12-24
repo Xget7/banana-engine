@@ -209,9 +209,8 @@ available`).
 Changing the result does not affect later calls, and later
 camera changes are read on the next call.
 
-On a server the method raises `Player:GetCameraState() is not available
-on the server because Rook does not replicate client camera state`; it
-never invents an identity CFrame or zero fields.
+On a server with Server Authority the method returns a table, as Studio does.
+Rook does not replicate client camera state, so the table holds an identity CFrame, a field of view of 70 and a viewport of 1 by 1.
 The method has no
 stored per-player state to clean up on leave or rejoin; a reconnected
 client reads its own current camera.
@@ -219,7 +218,7 @@ Client camera state, LocalPlayer
 restriction, two-client isolation, leave and rejoin are covered by
 `rook-engine` test `get_camera_state_returns_local_camera_on_clients_and_denies_server_and_other_players`
 and `rook-lua` tests `player_get_camera_state_returns_local_camera_state_and_denies_other_players`
-and `player_get_camera_state_requires_server_authority_and_reports_server_and_camera_gaps`.
+and `player_get_camera_state_requires_server_authority_and_a_server_reads_a_table`.
 
 Limits: server-side replicated camera state, Server Authority mode
 behavior, exact Studio LocalPlayer error wording and real client
@@ -246,10 +245,7 @@ null, has Yields, Security None and Capabilities AvatarAppearance/Players.
 
 The method validates its argument before client authorization.
 Missing
-or nil raises `Argument 1 missing or nil`; a non-table non-Instance value
-raises `Invalid AvatarRules tree`; an Instance that is not an
-`AvatarRules` raises `Argument 1 is invalid: expected 'AvatarRules'
-instance type`. Tables and `AvatarRules` instances must contain at least
+or nil raises `Argument 1 missing or nil`; a value that is neither a table nor an `AvatarRules` raises `Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one`. Tables and `AvatarRules` instances must contain at least
 one category object and at most one of each category, no unknown
 children, no children inside category objects, and valid property names
 and enum values.
@@ -271,7 +267,8 @@ It yields only when an override names an asset that has to be loaded.
 
 ### Asset overrides
 
-An override of `-1` keeps the player's item, `0` removes it and a positive id replaces it.
+An accessory override of `-1` keeps the player's item, `0` removes it and a positive id replaces it.
+A clothing override of `0` or less changes nothing; a positive one replaces its slot and takes off the other clothing (measured in Studio 0.751.0.7511598).
 The class reference gives `-1` as the default of all 26 override properties, while the pinned 0.744 database holds `0` for them.
 Neither loading nor saving keeps these properties, so Rook reads the pinned value as a missing one and returns `-1` (`rook-reflection/src/supplement.rs`).
 An R6 character takes only the classic shirt, pants and T-shirt overrides.
@@ -287,7 +284,7 @@ Layered accessories are outside this limit.
 
 ### Rejected settings
 
-`AvatarAnimationRules`, `ClothingMode.CustomLimit`, the `PreviewScale` and `PreviewRemove` limit methods, the deprecated `Custom*` settings and every `AvatarBodyRules` property other than `AvatarType` raise an error that names each one.
+`AvatarAnimationRules`, the `PreviewScale` and `PreviewRemove` limit methods, the deprecated `Custom*` settings and every `AvatarBodyRules` property other than `AvatarType` raise an error that names each one.
 A rejected tree changes nothing on the character.
 These rejections are local limits, not Studio behavior.
 

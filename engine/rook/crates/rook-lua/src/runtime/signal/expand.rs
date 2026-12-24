@@ -196,6 +196,11 @@ pub(crate) fn expand<H: Clone>(
         collections,
         out: lighting.into_iter().map(Step::Fire).collect(),
     };
+    let team = matches!(change, Change::Property { property, .. }
+        if dom.database().property(*property).name == "Team");
+    if team {
+        team_changed(change, dom, &mut steps);
+    }
     match change {
         Change::Created(_)
         | Change::Destroyed(_)
@@ -332,7 +337,9 @@ pub(crate) fn expand<H: Clone>(
             }
         }
     }
-    team_changed(change, dom, &mut steps);
+    if !team {
+        team_changed(change, dom, &mut steps);
+    }
     steps.out
 }
 

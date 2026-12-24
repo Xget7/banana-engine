@@ -79,7 +79,7 @@ fn players_model_and_web_members_validate_and_answer_offline() {
             "model Model true true true HumanoidRootPart true false",
             "deprecated Model true",
             "model15 Model true",
-            "badDesc false invalid argument #1 to 'CreateHumanoidModelFromDescriptionAsync' (HumanoidDescription expected, got Instance)",
+            "badDesc false Argument 1 is invalid: expected 'HumanoidDescription' instance type",
             "badRig false Unable to cast double to HumanoidRigType",
             "badRigMissing false Argument 2 missing or nil",
             "badAssetVerify false Unable to cast double to AssetTypeVerification",
@@ -103,7 +103,7 @@ fn players_model_and_web_members_validate_and_answer_offline() {
             "badProfile false Unable to cast string to User",
             "missingProfile false Argument 1 missing or nil",
             "banNil false Argument 1 missing or nil",
-            "banMissing false UserIds must be an array of 1 to 50 positive user ids",
+            "banMissing false Config must contain field UserIds with type array",
             "banIds false UserIds must be an array of 1 to 50 positive user ids",
             "banDuration false Duration must be -1 or a positive integer",
             "banReason false DisplayReason must be a string of at most 400 characters",
@@ -112,9 +112,9 @@ fn players_model_and_web_members_validate_and_answer_offline() {
             "banDurationFrac false Duration must be -1 or a positive integer",
             "banBool false ApplyToUniverse must be a boolean",
             "banDisabled false HttpError: ConnectFail",
-            "unbanBad false UserIds must be an array of 1 to 50 positive user ids",
+            "unbanBad false Config must contain field ApplyToUniverse with type boolean",
             "unbanDisabled false HttpError: ConnectFail",
-            "unbanBool false ApplyToUniverse must be a boolean",
+            "unbanBool false Config must contain field ApplyToUniverse with type boolean",
             "unbanMissing false Argument 1 missing or nil",
             "historyBad false Unable to cast string to User",
             "historyMissing false Argument 1 missing or nil",
@@ -133,8 +133,10 @@ fn players_server_only_members_error_on_a_client() {
         r#"
         local Players = game:GetService("Players")
         print("ban", pcall(function() return Players:BanAsync({UserIds = {1}, Duration = 5, DisplayReason = "x", PrivateReason = "y"}) end))
-        print("unban", pcall(function() return Players:UnbanAsync({UserIds = {1}}) end))
+        print("unban", pcall(function() return Players:UnbanAsync({UserIds = {1}, ApplyToUniverse = true}) end))
         print("history", pcall(function() return Players:GetBanHistoryAsync(1) end))
+        print("historyText", pcall(function() return Players:GetBanHistoryAsync("x") end))
+        print("unbanText", pcall(function() return Players:UnbanAsync("x") end))
         print("profileMissing", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync() end))
         print("profileNil", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync(nil) end))
         print("profileBad", pcall(function() return Players:GetProfileConfigurationFromUserIdAsync("x") end))
@@ -153,6 +155,8 @@ fn players_server_only_members_error_on_a_client() {
             "ban false Players:BanAsync() can only be called by the backend server",
             "unban false Players:UnbanAsync() can only be called by the backend server",
             "history false Players:GetBanHistoryAsync() can only be called by the backend server",
+            "historyText false Unable to cast string to User",
+            "unbanText false Unable to cast string to Dictionary",
             "profileMissing false Argument 1 missing or nil",
             "profileNil false Argument 1 missing or nil",
             "profileBad false Unable to cast string to User",
@@ -207,7 +211,7 @@ fn players_ban_api_reports_disabled_banning() {
         r#"
         local Players = game:GetService("Players")
         print("ban", pcall(function() return Players:BanAsync({UserIds = {1}, Duration = 5, DisplayReason = "x", PrivateReason = "y"}) end))
-        print("unban", pcall(function() return Players:UnbanAsync({UserIds = {1}}) end))
+        print("unban", pcall(function() return Players:UnbanAsync({UserIds = {1}, ApplyToUniverse = true}) end))
         print("history", pcall(function() return Players:GetBanHistoryAsync(1) end))
         "#,
         None,
@@ -314,7 +318,7 @@ fn player_get_camera_state_returns_local_camera_state_and_denies_other_players()
 }
 
 #[test]
-fn player_get_camera_state_requires_server_authority_and_reports_server_and_camera_gaps() {
+fn player_get_camera_state_requires_server_authority_and_a_server_reads_a_table() {
     let automatic = camera_client_runtime(false, (800.0, 600.0), true);
     automatic
         .run_source(
@@ -363,17 +367,12 @@ fn player_get_camera_state_requires_server_authority_and_reports_server_and_came
             "Workspace.Script",
             r#"
             local p = game:GetService("Players"):GetPlayers()[1]
-            print("server", pcall(function() return p:GetCameraState() end))
+            print("server", pcall(function() return typeof(p:GetCameraState()) end))
             "#,
             None,
         )
         .unwrap();
-    assert_eq!(
-        finish(&server, 0),
-        [
-            "server false Player:GetCameraState() is not available on the server because Rook does not replicate client camera state"
-        ]
-    );
+    assert_eq!(finish(&server, 0), ["server true table"]);
 }
 
 #[test]
@@ -445,23 +444,23 @@ fn player_load_character_with_avatar_rules_validates_tables_instances_and_denies
         [
             "missing false Argument 1 missing or nil",
             "nil false Argument 1 missing or nil",
-            "number false Invalid AvatarRules tree",
-            "part false Argument 1 is invalid: expected 'AvatarRules' instance type",
-            "rootMissing false Expected AvatarRules table",
-            "rootWrong false Expected AvatarRules table",
-            "empty false Expected at least one AvatarRules category",
-            "unknown false Invalid or unsupported rule Bogus",
-            "bodyBad false Invalid or unsupported AvatarBodyRules.AvatarType",
+            "number false Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one",
+            "part false Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one",
+            "rootMissing false Player::LoadCharacterWithAvatarRulesAsync(): avatarRules table expected a table with an 'AvatarRules' key naming at least one rules category",
+            "rootWrong false Player::LoadCharacterWithAvatarRulesAsync(): avatarRules table 'AvatarRules' must be a table naming at least one rules category",
+            "empty false Player::LoadCharacterWithAvatarRulesAsync(): avatarRules table 'AvatarRules' must be a table naming at least one rules category",
+            "unknown false Player::LoadCharacterWithAvatarRulesAsync(): avatarRules table 'Bogus' is not a rules category; AvatarRules accepts only AvatarAbilityRules, AvatarAccessoryRules, AvatarAnimationRules, AvatarBodyRules, AvatarClothingRules, AvatarCollisionRules",
+            "bodyBad false Player::LoadCharacterWithAvatarRulesAsync(): avatarRules table AvatarBodyRules.AvatarType expects an Enum.GameAvatarType value, got the unknown name \"Bogus\"",
             "bodyProp false Invalid or unsupported AvatarBodyRules.BuildMode",
             "anim false Unsupported AvatarRules category AvatarAnimationRules",
             "validTable false LoadCharacter can only be called by the backend server",
-            "emptyInstance false Expected at least one AvatarRules category",
+            "emptyInstance false Player::LoadCharacterWithAvatarRulesAsync() got invalid avatarRules: AvatarRules carries no sub-rules children, so it would apply nothing",
             "validInstance false LoadCharacter can only be called by the backend server",
             "duplicate false Duplicate AvatarRules category AvatarCollisionRules",
             "categoryChild false AvatarRules category AvatarCollisionRules cannot have children",
             "bodyInstance false LoadCharacter can only be called by the backend server",
             "bodyInstanceProp false Invalid or unsupported AvatarBodyRules.ScaleMode",
-            "folder false Argument 1 is invalid: expected 'AvatarRules' instance type",
+            "folder false Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one",
         ]
     );
 }
@@ -659,6 +658,48 @@ fn body_colors_paint_when_parented_into_a_rig_and_when_written() {
             "1.000000 0.000000 0.000000",
             "0.000000 0.000000 1.000000",
             "1.000000 0.000000 0.000000",
+        ],
+    );
+}
+
+#[test]
+fn members_rook_lacks_check_their_arguments_before_they_refuse() {
+    expect(
+        r#"
+        local Players = game:GetService("Players")
+        local player = Instance.new("Player")
+        player.Parent = Players
+        local Editor = game:GetService("AvatarEditorService")
+        local part = Instance.new("Part")
+        for _, call in {
+            {player.IsInGroupAsync, player},
+            {player.IsInGroupAsync, player, "x"},
+            {player.IsFriendsWithAsync, player, {}},
+            {player.GetFriendsOnlineAsync, player, "x"},
+            {player.LoadCharacterAppearance, player, "x"},
+            {Editor.GetItemDetails, Editor, true},
+            {Editor.GetOutfits, Editor, true},
+            {Editor.GetOutfits, Editor},
+            {Editor.ConformToAvatarRules, Editor, true},
+            {Players.UnbanAsync, Players, {UserIds = 1}},
+            {Players.CreateHumanoidModelFromDescription, Players, part, Enum.HumanoidRigType.R6},
+        } do
+            print(select(2, pcall(table.unpack(call))))
+        end
+        "#,
+        0,
+        &[
+            "Argument 1 missing or nil",
+            "Unable to cast string to int64",
+            "Unable to cast Array to User",
+            "Unable to cast string to int",
+            "Unable to cast value to Object",
+            "Argument 2 missing or nil",
+            "Unable to cast bool to OutfitSource",
+            "This method can only be called on the client",
+            "Unable to cast value to Object",
+            "Config must contain field UserIds with type array",
+            "Argument 1 is invalid: expected 'HumanoidDescription' instance type",
         ],
     );
 }

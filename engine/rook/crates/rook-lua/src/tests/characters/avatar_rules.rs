@@ -179,12 +179,10 @@ fn a_refused_rule_is_named_as_scripts_write_it() {
     expect_rules(
         r#"
         local _, h = body()
-        local root = tree("AvatarClothingRules", {LeftShoeAccessoryOverride = -7, ClassicPantsOverride = -7})
+        local root = tree("AvatarClothingRules", {LeftShoeAccessoryOverride = -7, LimitBounds = Vector3.new(-1, 0, 0)})
         print(pcall(h.ApplyAvatarRulesAsync, h, root))
         "#,
-        &[
-            "false Invalid or unsupported AvatarClothingRules.ClassicPantsOverride, Invalid or unsupported AvatarClothingRules.LeftShoeAccessoryOverride",
-        ],
+        &["false Invalid or unsupported AvatarClothingRules.LimitBounds"],
     );
 }
 
@@ -304,7 +302,7 @@ fn shrinking_an_accessory_whose_weld_has_no_position_keeps_the_handle_in_the_wor
 }
 
 #[test]
-fn overrides_with_nothing_empty_their_slot() {
+fn a_clothing_override_of_zero_keeps_all_and_an_asset_strips_the_rest() {
     expect_rules(
         r#"
         local function dressed(rigType)
@@ -339,14 +337,21 @@ fn overrides_with_nothing_empty_their_slot() {
         print(worn(n))
         k:ApplyAvatarRulesAsync()
         print(worn(n))
+        for _, field in {"ClassicPantsOverride", "LeftShoeAccessoryOverride"} do
+            local o, p = dressed()
+            task.spawn(p.ApplyAvatarRulesAsync, p, tree("AvatarClothingRules", {[field] = 123}))
+            print(worn(o))
+        end
         "#,
         &[
             "true nil",
-            "Pants ShirtGraphic Hair Jacket",
+            "Shirt Pants ShirtGraphic Hair Jacket Shoe",
             "true nil",
-            "Pants ShirtGraphic Hat Hair Jacket Shoe",
-            "Shirt Hat Hair Shoe",
-            "Shirt Hat Hair Shoe",
+            "Shirt Pants ShirtGraphic Hat Hair Jacket Shoe",
+            "Shirt Pants ShirtGraphic Hat Hair Jacket Shoe",
+            "Shirt Pants ShirtGraphic Hat Hair Jacket Shoe",
+            "Pants Hat Hair",
+            "Hat Hair",
         ],
     );
 }
@@ -400,12 +405,12 @@ fn invalid_rules_report_every_problem_and_change_nothing() {
         print(m:FindFirstChild("Hat") ~= nil)
         "#,
         &[
-            "false Invalid or unsupported AvatarAccessoryRules.EnableSound, Invalid or unsupported AvatarAccessoryRules.HairAccessoryOverride, Invalid or unsupported AvatarAccessoryRules.LimitBounds, Invalid or unsupported AvatarAccessoryRules.LimitMethod, Invalid or unsupported AvatarClothingRules.ClothingMode, Invalid or unsupported AvatarClothingRules.JacketAccessoryOverride",
+            "false Invalid or unsupported AvatarAccessoryRules.EnableSound, Invalid or unsupported AvatarAccessoryRules.HairAccessoryOverride, Invalid or unsupported AvatarAccessoryRules.LimitBounds, Invalid or unsupported AvatarAccessoryRules.LimitMethod, Invalid or unsupported AvatarClothingRules.JacketAccessoryOverride",
             "true true",
             "false Unsupported AvatarRules category AvatarAnimationRules",
             "false Humanoid::ApplyAvatarRulesAsync(): avatarRules table 'AvatarRules' must be a table naming at least one rules category",
             "true Enum.HumanoidRigType.R15",
-            "false Invalid or unsupported AvatarClothingRules.ClothingMode",
+            "true",
             "false AvatarRules category AvatarAccessoryRules cannot have children",
             "true",
         ],

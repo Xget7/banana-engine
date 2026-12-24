@@ -200,12 +200,11 @@ pub(crate) fn join_team(
     player: InstanceId,
     team: Option<InstanceId>,
 ) -> Result<(), DomError> {
-    dom.set_property_by_name(player, "Team", Value::Ref(team.map(InstanceId::to_ref)))?;
-    dom.set_property_by_name(player, "Neutral", Value::Bool(team.is_none()))?;
     if let Some(color) = team.and_then(|t| dom.brick_color_property(t, "TeamColor")) {
         dom.set_property_by_name(player, "TeamColor", Value::BrickColor(color))?;
     }
-    Ok(())
+    dom.set_property_by_name(player, "Neutral", Value::Bool(team.is_none()))?;
+    dom.set_property_by_name(player, "Team", Value::Ref(team.map(InstanceId::to_ref)))
 }
 
 /// Set a player's `TeamColor`: it joins the first team of that color, or
@@ -215,11 +214,12 @@ pub(crate) fn take_color(
     player: InstanceId,
     color: BrickColor,
 ) -> Result<(), DomError> {
-    match team_of_color(dom, color) {
+    let team = team_of_color(dom, color);
+    dom.set_property_by_name(player, "TeamColor", Value::BrickColor(color))?;
+    match team {
         Some(team) => join_team(dom, player, Some(team)),
         None => dom.set_property_by_name(player, "Team", Value::Ref(None)),
-    }?;
-    dom.set_property_by_name(player, "TeamColor", Value::BrickColor(color))
+    }
 }
 
 /// Set a player's `Neutral`: true leaves its team; false (measured) joins

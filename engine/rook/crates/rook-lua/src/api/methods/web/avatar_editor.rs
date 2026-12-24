@@ -172,12 +172,6 @@ fn default_clothing(is_client: bool) -> (i64, i64) {
 
 fn description_arg(lua: &Lua, a: &Args) -> ApiResult<InstanceId> {
     let value = a.get(0);
-    if value.is_nil() {
-        return Err(a.missing(0));
-    }
-    if !matches!(value, mlua::Value::UserData(_)) {
-        return Err(cast_error(value, "HumanoidDescription"));
-    }
     let id = a.instance(0)?;
     if with_world(lua, |w| w.dom.is_a(id, "HumanoidDescription")) {
         Ok(id)

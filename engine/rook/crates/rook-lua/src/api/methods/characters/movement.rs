@@ -299,10 +299,7 @@ fn intended_direction(
 
 fn get_move_velocity(lua: &Lua, h: InstanceId, _: &Args) -> ApiResult<Outcome> {
     let velocity = with_world(lua, |w| {
-        let origin = super::humanoid_root(&w.dom, h)
-            .and_then(|root| w.dom.cframe_property(root, "CFrame"))
-            .map(|cf| cf.position);
-        intended_direction(&w.dom, h, origin, w.movement.walks.get(&h)) * walk_speed(&w.dom, h)
+        intended_direction(&w.dom, h, None, None) * walk_speed(&w.dom, h)
     });
     Outcome::ret(lua, vector3_to_lua(Vector3(velocity)))
 }

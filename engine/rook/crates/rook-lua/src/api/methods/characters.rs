@@ -97,7 +97,48 @@ pub fn humanoid_of_root(dom: &rook_dom::Dom, part: InstanceId) -> Option<Instanc
     (root_part(dom, model) == Some(part)).then_some(humanoid)
 }
 
+pub(crate) fn only_checks_arguments(owner: &str, name: &str) -> bool {
+    let name = name.strip_suffix("Async").unwrap_or(name);
+    match owner {
+        "Player" => matches!(
+            name,
+            "IsInGroup"
+                | "GetRankInGroup"
+                | "GetRoleInGroup"
+                | "IsFriendsWith"
+                | "IsBestFriendsWith"
+                | "GetFriendsOnline"
+                | "LoadCharacterAppearance"
+        ),
+        "AvatarEditorService" => matches!(
+            name,
+            "GetBatchItemDetails"
+                | "GetItemDetails"
+                | "GetBundlesByAssetId"
+                | "GetFavorite"
+                | "GetOutfitDetails"
+                | "GetInventory"
+                | "GetRecommendedAssets"
+                | "GetRecommendedBundles"
+                | "SearchCatalog"
+                | "PromptCreateOutfit"
+                | "PromptDeleteOutfit"
+                | "PromptRenameOutfit"
+                | "PromptSaveAvatar"
+                | "PromptSetFavorite"
+                | "PromptUpdateOutfit"
+        ),
+        _ => false,
+    }
+}
+
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
+    if only_checks_arguments(owner, name) {
+        return Some(players_api::unavailable);
+    }
+    if owner == "AvatarEditorService" && matches!(name, "GetOutfits" | "GetOutfitsAsync") {
+        return Some(players_api::outfits);
+    }
     if let Some(m) = ik::native(owner, name) {
         return Some(m);
     }
@@ -464,6 +505,14 @@ fn spawn_character_with(
     rules: Option<player_rules::SpawnRules>,
     thread: Option<mlua::Thread>,
 ) -> ApiResult<(InstanceId, bool)> {
+    if let Some(previous) = with_world(lua, |w| w.looks.retired.remove(&player)) {
+        mutate(lua, |w| {
+            if w.dom.is_destroyed(previous) {
+                return Ok(());
+            }
+            w.dom.destroy(previous)
+        })?;
+    }
     let old = with_world(lua, |w| w.dom.ref_property(player, "Character"));
     if let Some(old) = old {
         let ud = push_instance(lua, old)?;
@@ -533,15 +582,21 @@ fn spawn_character_with(
         let dom = &mut w.dom;
         refill_backpack(dom, player, first)?;
         reset_player_gui(dom, player, first)?;
-        dom.set_property_by_name(player, "Character", Value::Ref(Some(character.to_ref())))?;
         Ok(character)
     })?;
+    let start = with_world(lua, |w| w.dom.journal().end());
+    with_world(lua, |w| {
+        w.dom
+            .set_property_by_name(player, "Character", Value::Ref(Some(character.to_ref())))
+    })
+    .map_err(ScriptError::from)?;
     let ud = push_instance(lua, character)?;
     fire(
         lua,
         &SignalKey::event(player, "CharacterAdded"),
         &[LuaValue::UserData(ud)],
     );
+    crate::runtime::threads::dispatch(lua, start);
     mutate(lua, |w| {
         let workspace = w.dom.find_service("Workspace").ok_or(DomError::Stale)?;
         w.dom.set_parent(character, Some(workspace))
@@ -554,12 +609,7 @@ fn spawn_character_with(
         }
     };
     if let Some(old) = old {
-        mutate(lua, |w| {
-            if w.dom.is_destroyed(old) {
-                return Ok(());
-            }
-            w.dom.destroy(old)
-        })?;
+        with_world(lua, |w| w.looks.retired.insert(player, old));
     }
     Ok((character, done))
 }

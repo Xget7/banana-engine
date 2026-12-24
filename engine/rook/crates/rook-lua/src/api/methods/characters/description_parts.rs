@@ -251,16 +251,21 @@ pub(super) fn get_applied_instance(lua: &Lua, this: InstanceId, _: &Args) -> Api
                 "{class} is not a child of an applied HumanoidDescription"
             )));
         }
-        let Some(instance) = w.looks.applied_children.get(&this).copied() else {
-            return Err(ScriptError(format!(
-                "No applied instance was found for this {class}"
-            )));
+        let instance = w
+            .looks
+            .applied_children
+            .get(&this)
+            .copied()
+            .filter(|&i| !dom.is_destroyed(i) && dom.parent(i).is_some());
+        let Some(instance) = instance else {
+            return Err(ScriptError(if class == "MakeupDescription" {
+                "MakeupDescription's does not contain a MakeupDecal. Is this Makeup Descriptor \
+                 parented correctly or did you ApplyDescription()?"
+                    .into()
+            } else {
+                format!("No applied instance was found for this {class}")
+            }));
         };
-        if dom.is_destroyed(instance) || dom.parent(instance).is_none() {
-            return Err(ScriptError(format!(
-                "No applied instance was found for this {class}"
-            )));
-        }
         Ok(Some(instance))
     });
     match found {

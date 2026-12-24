@@ -32,7 +32,9 @@ fn route(kind: &str, member: Option<&Member>) -> &'static str {
             let resolved = native_name(owner, name, *preferred);
             if methods::is_inert(owner, &resolved) {
                 "inert"
-            } else if methods::native(owner, &resolved).is_some() {
+            } else if methods::native(owner, &resolved).is_some()
+                && !methods::characters::only_checks_arguments(owner, &resolved)
+            {
                 "native"
             } else {
                 "unimplemented"

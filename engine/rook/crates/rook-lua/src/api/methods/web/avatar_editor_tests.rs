@@ -113,7 +113,7 @@ fn conform_rejects_missing_and_non_description_arguments() {
             "false Argument 1 missing or nil",
             "false Argument 1 missing or nil",
             "false Unable to cast Instance to HumanoidDescription",
-            "false Unable to cast string to HumanoidDescription",
+            "false Unable to cast value to Object",
         ],
     );
 }

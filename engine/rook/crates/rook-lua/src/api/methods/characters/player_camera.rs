@@ -67,9 +67,11 @@ pub(super) fn get_camera_state(lua: &Lua, this: InstanceId, _: &Args) -> ApiResu
                 viewport,
             })
         } else {
-            Err(ScriptError(
-                "Player:GetCameraState() is not available on the server because Rook does not replicate client camera state".into(),
-            ))
+            Ok(CameraState {
+                cframe: CFrame::IDENTITY,
+                fov: 70.0,
+                viewport: Vector2::ONE,
+            })
         }
     })?;
     let table = lua.create_table()?;

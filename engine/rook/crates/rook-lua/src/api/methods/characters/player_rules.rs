@@ -13,6 +13,12 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 use crate::types::enums::item_name;
 
+const LOAD: &str = "Player::LoadCharacterWithAvatarRulesAsync()";
+const NOT_RULES: &str =
+    "Argument 1 is invalid: expected an 'AvatarRules' instance or a table describing one";
+const CATEGORIES: &str = "AvatarAbilityRules, AvatarAccessoryRules, AvatarAnimationRules, \
+     AvatarBodyRules, AvatarClothingRules, AvatarCollisionRules";
+
 #[derive(Clone, Copy)]
 pub(super) struct SpawnRules {
     pub(super) rig: RigChoice,
@@ -54,7 +60,7 @@ pub(super) fn load_character_with_avatar_rules(
     this: InstanceId,
     a: &Args,
 ) -> ApiResult<Outcome> {
-    let parsed = parse_rules(lua, a)?;
+    let parsed = parse_rules(lua, a, LOAD)?;
     if with_world(lua, |w| w.is_client) {
         return Err(ScriptError(
             "LoadCharacter can only be called by the backend server".into(),
@@ -96,15 +102,15 @@ fn rules_apply(w: &crate::runtime::world::World, player: InstanceId) -> bool {
     dom.bool_property(player, "CanLoadCharacterAppearance") != Some(false)
 }
 
-pub(super) fn parse_rules(lua: &Lua, a: &Args) -> ApiResult<SpawnRules> {
+pub(super) fn parse_rules(lua: &Lua, a: &Args, method: &str) -> ApiResult<SpawnRules> {
     match a.get(0) {
         LuaValue::Nil => Err(a.missing(0)),
-        LuaValue::Table(table) => parse_table(lua, table),
+        LuaValue::Table(table) => parse_table(lua, table, method),
         LuaValue::UserData(_) => {
             let id = a.instance(0)?;
-            parse_instance(lua, id)
+            parse_instance(lua, id, method)
         }
-        _ => Err(ScriptError("Invalid AvatarRules tree".into())),
+        _ => Err(ScriptError(NOT_RULES.into())),
     }
 }
 
@@ -117,7 +123,7 @@ fn body_rig(lua: &Lua, value: &LuaValue) -> Option<RigChoice> {
     }
 }
 
-fn parse_body_table(lua: &Lua, table: &Table, errors: &mut Vec<String>) -> RigChoice {
+fn parse_body_table(lua: &Lua, table: &Table, method: &str, errors: &mut Vec<String>) -> RigChoice {
     let mut rig = RigChoice::Fixed(RigType::R15);
     for pair in table.pairs::<LuaValue, LuaValue>() {
         let Ok((name, value)) = pair else {
@@ -127,17 +133,33 @@ fn parse_body_table(lua: &Lua, table: &Table, errors: &mut Vec<String>) -> RigCh
         if key == "AvatarType" {
             match body_rig(lua, &value) {
                 Some(choice) => rig = choice,
-                None => errors.push("Invalid or unsupported AvatarBodyRules.AvatarType".into()),
+                None => errors.push(value.as_string().map_or_else(
+                    || "Invalid or unsupported AvatarBodyRules.AvatarType".into(),
+                    |name| {
+                        format!(
+                            "{method}: avatarRules table AvatarBodyRules.AvatarType expects an \
+                             Enum.GameAvatarType value, got the unknown name \"{}\"",
+                            name.to_string_lossy()
+                        )
+                    },
+                )),
             }
         } else {
-            errors.push(format!("Invalid or unsupported AvatarBodyRules.{key}"));
+            errors.push(if rule_settings::has_property("AvatarBodyRules", &key) {
+                format!("Invalid or unsupported AvatarBodyRules.{key}")
+            } else {
+                format!(
+                    "{method}: avatarRules table AvatarBodyRules.{key} is not a property of \
+                     AvatarBodyRules"
+                )
+            });
         }
     }
     rig
 }
 
-fn parse_table(lua: &Lua, table: &Table) -> ApiResult<SpawnRules> {
-    let mut errors = Vec::new();
+fn parse_table(lua: &Lua, table: &Table, method: &str) -> ApiResult<SpawnRules> {
+    let mut unknown = Vec::new();
     let mut rules_table = None;
     let mut saw_rules = false;
     for pair in table.pairs::<LuaValue, LuaValue>() {
@@ -145,30 +167,45 @@ fn parse_table(lua: &Lua, table: &Table) -> ApiResult<SpawnRules> {
         let label = key_label(&name);
         if label == "AvatarRules" {
             saw_rules = true;
-            match value {
-                LuaValue::Table(child) => rules_table = Some(child),
-                _ => errors.push("Expected AvatarRules table".into()),
+            if let LuaValue::Table(child) = value {
+                rules_table = Some(child).filter(|c| !c.is_empty());
             }
         } else {
-            errors.push(format!("Invalid or unsupported rule {label}"));
+            unknown.push(format!(
+                "{method}: avatarRules table '{label}' is not expected at the top level, which \
+                 holds only an 'AvatarRules' key"
+            ));
         }
     }
-    let Some(rules_table) = rules_table else {
-        if !saw_rules {
-            errors.push("Expected AvatarRules table".into());
-        }
-        errors.sort();
-        return Err(ScriptError(errors.join(", ")));
+    unknown.sort();
+    if !saw_rules {
+        unknown.push(if unknown.is_empty() {
+            format!(
+                "{method}: avatarRules table expected a table with an 'AvatarRules' key naming at \
+                 least one rules category"
+            )
+        } else {
+            format!("{method}: avatarRules table has no 'AvatarRules' key")
+        });
+    } else if rules_table.is_none() {
+        unknown.push(format!(
+            "{method}: avatarRules table 'AvatarRules' must be a table naming at least one rules \
+             category"
+        ));
+    }
+    let Some(rules_table) = rules_table.filter(|_| unknown.is_empty()) else {
+        return Err(ScriptError(unknown.join("\n")));
     };
+    let mut errors = Vec::new();
     let mut rules = SpawnRules::default();
-    let mut saw_any = false;
     for pair in rules_table.pairs::<LuaValue, LuaValue>() {
         let (name, value) = pair?;
         let label = key_label(&name);
-        saw_any = true;
         match label.as_str() {
             "AvatarBodyRules" => match value {
-                LuaValue::Table(child) => rules.rig = parse_body_table(lua, &child, &mut errors),
+                LuaValue::Table(child) => {
+                    rules.rig = parse_body_table(lua, &child, method, &mut errors);
+                }
                 _ => errors.push("Expected AvatarBodyRules table".into()),
             },
             "AvatarCollisionRules" => {
@@ -183,11 +220,11 @@ fn parse_table(lua: &Lua, table: &Table) -> ApiResult<SpawnRules> {
             "AvatarAnimationRules" => {
                 errors.push(format!("Unsupported AvatarRules category {label}"));
             }
-            _ => errors.push(format!("Invalid or unsupported rule {label}")),
+            _ => errors.push(format!(
+                "{method}: avatarRules table '{label}' is not a rules category; AvatarRules \
+                 accepts only {CATEGORIES}"
+            )),
         }
-    }
-    if !saw_any {
-        errors.push("Expected at least one AvatarRules category".into());
     }
     if !errors.is_empty() {
         errors.sort();
@@ -209,23 +246,24 @@ fn category_table<C: Category>(
     }
 }
 
-fn parse_instance(lua: &Lua, id: InstanceId) -> ApiResult<SpawnRules> {
-    let result = with_world(lua, |w| parse_instance_dom(&w.dom, id));
+fn parse_instance(lua: &Lua, id: InstanceId, method: &str) -> ApiResult<SpawnRules> {
+    let result = with_world(lua, |w| parse_instance_dom(&w.dom, id, method));
     result.map_err(|mut errors| {
         errors.sort();
         ScriptError(errors.join(", "))
     })
 }
 
-fn parse_instance_dom(dom: &Dom, id: InstanceId) -> Result<SpawnRules, Vec<String>> {
+fn parse_instance_dom(dom: &Dom, id: InstanceId, method: &str) -> Result<SpawnRules, Vec<String>> {
     if !dom.is_a(id, "AvatarRules") {
-        return Err(vec![
-            "Argument 1 is invalid: expected 'AvatarRules' instance type".into(),
-        ]);
+        return Err(vec![NOT_RULES.into()]);
     }
     let children = dom.children(id);
     if children.is_empty() {
-        return Err(vec!["Expected at least one AvatarRules category".into()]);
+        return Err(vec![format!(
+            "{method} got invalid avatarRules: AvatarRules carries no sub-rules children, so it \
+             would apply nothing"
+        )]);
     }
     let mut errors = Vec::new();
     let mut seen: Vec<String> = Vec::new();

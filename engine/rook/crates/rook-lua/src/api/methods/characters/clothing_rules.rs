@@ -39,12 +39,14 @@ impl Category for ClothingRules {
 
     fn read(&mut self, name: &str, setting: Setting) -> Option<()> {
         if let Some(i) = CLASSIC.iter().position(|(n, _)| *n == name) {
-            self.classic[i] = setting.asset()?;
+            self.classic[i] = setting.whole()?;
         } else if let Some(i) = LAYERED.iter().position(|n| *n == name) {
-            self.layered[i] = setting.asset()?;
+            self.layered[i] = setting.whole()?;
         } else {
             match name {
-                "ClothingMode" => (setting.item()? == "PlayerChoice").then_some(())?,
+                "ClothingMode" => {
+                    matches!(setting.item()?, "PlayerChoice" | "CustomLimit").then_some(())?;
+                }
                 "LimitBounds" => _ = setting.percentages()?,
                 _ => return None,
             }
@@ -63,6 +65,20 @@ impl ClothingRules {
             .zip(self.layered)
             .map(|(i, id)| (Slot::Layered(i), id))
             .filter(move |_| r15);
-        classic.chain(layered).filter(|&(_, id)| id >= 0)
+        classic.chain(layered).filter(|&(_, id)| id > 0)
+    }
+
+    pub(super) fn stripped(&self, r15: bool) -> impl Iterator<Item = Slot> {
+        let replaces = self.overrides(r15).next().is_some();
+        let classic = CLASSIC
+            .iter()
+            .zip(self.classic)
+            .filter(|&(_, id)| id <= 0)
+            .map(|((_, slot), _)| *slot);
+        let layered = (0u8..)
+            .zip(self.layered)
+            .filter(move |&(_, id)| r15 && id <= 0)
+            .map(|(i, _)| Slot::Layered(i));
+        classic.chain(layered).filter(move |_| replaces)
     }
 }

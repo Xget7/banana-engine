@@ -628,7 +628,7 @@ fn all_humanoid_calls_reach_their_own_validation() {
 }
 
 #[test]
-fn actual_velocity_uses_the_root_and_intent_tracks_a_moving_goal() {
+fn actual_velocity_uses_the_root_and_a_walk_is_no_move_velocity() {
     expect_rigs(
         r#"
         local m, h, p = rig(Enum.HumanoidRigType.R15, {"HumanoidRootPart"})
@@ -644,7 +644,7 @@ fn actual_velocity_uses_the_root_and_intent_tracks_a_moving_goal() {
         root:Destroy()
         print(h:GetRelativeVelocityAtFloor())
         "#,
-        &["0, 0, 16 -1, 3, 2", "16, 0, 0 -1, 3, 2", "0, 0, 0"],
+        &["0, 0, 0 -1, 3, 2", "0, 0, 0 -1, 3, 2", "0, 0, 0"],
     );
 }
 

@@ -139,7 +139,7 @@ pub(super) fn apply(lua: &Lua, h: InstanceId, a: &Args) -> ApiResult<Outcome> {
         LuaValue::Nil => SpawnRules::default(),
         rules => {
             check_rules(lua, a, rules)?;
-            player_rules::parse_rules(lua, a)?
+            player_rules::parse_rules(lua, a, "Humanoid::ApplyAvatarRulesAsync()")?
         }
     };
     let missing = mutate(lua, |w| {
@@ -184,6 +184,9 @@ fn replace_worn(
     r15: bool,
 ) -> Result<Vec<(Slot, i64)>, DomError> {
     let mut missing = Vec::new();
+    for slot in rules.clothing.stripped(r15) {
+        wearing::take_off(&mut w.dom, character, slot, None)?;
+    }
     for (slot, id) in rules.overrides(r15) {
         let dom = &mut w.dom;
         let kept = w.looks.put_on.get(&character).and_then(|worn| {
@@ -193,7 +196,9 @@ fn replace_worn(
                 })
                 .map(|&(_, _, instance)| instance)
         });
-        wearing::take_off(dom, character, slot, kept)?;
+        if !matches!(slot, Slot::SHIRT | Slot::PANTS | Slot::GRAPHIC) {
+            wearing::take_off(dom, character, slot, kept)?;
+        }
         if id > 0 && kept.is_none() {
             missing.push((slot, id));
         }

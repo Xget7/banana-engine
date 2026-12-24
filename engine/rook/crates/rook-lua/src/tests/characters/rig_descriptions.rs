@@ -73,7 +73,7 @@ fn humanoid_rig_description_joint_names_and_lookup() {
             "badType true nil",
             "fresh Root Root RightHip",
             "cleared nil nil",
-            "destroyed nil nil",
+            "destroyed Motor6D Motor6D",
         ],
     );
 }

@@ -963,6 +963,19 @@ fn apply(lua: &Lua, this: InstanceId, a: &Args, reset: bool) -> ApiResult<Outcom
             "Humanoid::ApplyDescription() can only be called by the backend server".into(),
         ));
     }
+    let rootless = with_world(lua, |w| {
+        let dom = &w.dom;
+        dom.enum_item_property(this, "RigType") == Some("R15")
+            && dom.parent(this).is_some_and(|model| {
+                dom.find_first_child(model, "HumanoidRootPart", false)
+                    .is_none()
+            })
+    });
+    if rootless {
+        return Err(ScriptError(
+            "Humanoid::ApplyDescription() Humanoid has no HumanoidRootPart".into(),
+        ));
+    }
     let load = mutate(lua, |w| {
         let dom = &mut w.dom;
         let Some(model) = dom.parent(this) else {

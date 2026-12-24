@@ -220,7 +220,7 @@ The finger defaults and the `SetJoint` denial were compared with Studio 0.751.0.
 
 - `HumanoidRigDescription:GetJointNames()` returns a fresh array of the 22 standard joint names in hierarchy order: Root, Waist, Spine, Chest, Neck, HeadBase, LeftClavicle, LeftShoulder, LeftElbow, LeftWrist, RightClavicle, RightShoulder, RightElbow, RightWrist, LeftHip, LeftKnee, LeftAnkle, LeftToeBase, RightHip, RightKnee, RightAnkle, RightToeBase.
 - `GetR15JointNames()` returns the 15 names Root, Waist, Neck, LeftShoulder, LeftElbow, LeftWrist, RightShoulder, RightElbow, RightWrist, LeftHip, LeftKnee, LeftAnkle, RightHip, RightKnee, RightAnkle; `GetR6JointNames()` returns the 6 names Root, Neck, LeftShoulder, RightShoulder, LeftHip, RightHip.
-- `GetJointFromName(name)` matches standard joint names and R15 body part names case-insensitively and returns the mapped joint reference, or nil when unmapped, cleared or destroyed; a missing or non-string argument raises the usual argument errors.
+- `GetJointFromName(name)` matches standard joint names and R15 body part names case-insensitively and returns the mapped joint reference, or nil when unmapped or cleared; a destroyed joint is still returned (measured in Studio 0.751.0.7511598); a missing or non-string argument raises the usual argument errors.
   The docs name `LeftLowerLeg` as a body part example; the full body-part mapping (LowerTorso to Root, UpperTorso to Waist, Head to Neck, each limb part to the joint that moves it) is Inference.
 - `DigitsRigDescription:GetFingerControl(fingerIndex)` returns the stored control vector for finger 1 to 5 (Thumb, Index, Middle, Ring, Pinky): X extension in `[0, 1]`, Y lateral in `[-1, 1]`, Z axial in `[-1, 1]`.
   A new description starts every finger at `(0, 0, 0)` (measured); controls are runtime state on the instance and are not serialized or replicated.
@@ -247,7 +247,7 @@ Reached by game scripts (Security None), implemented:
 - `DigitsRigDescription:SetJoint(label, joint)` sets `Thumb1-3`, `Index1-3`, `Middle1-3`, `Ring1-3` or `Pinky1-3` the same way.
 - The label argument is a `RigLabel` EnumItem, its number or its name.
   A wrong EnumItem or a non-enum value casts like any enum argument (`Unable to cast Material to RigLabel`, `Unable to cast Array to RigLabel`); a missing one is `Argument 1 missing or nil`.
-- Inference: each label maps to the property of the same name, and the no-op for labels that don't belong to the class is not measured against Roblox. `GetJointFromName` still filters a destroyed joint; that is not measured against Roblox.
+- Inference: each label maps to the property of the same name, and the no-op for labels that don't belong to the class is not measured against Roblox.
 
 Denied to game scripts (RobloxScriptSecurity), answered with `The current thread cannot call '<name>' (lacking capability RobloxScript)` and deliberately not implemented:
 

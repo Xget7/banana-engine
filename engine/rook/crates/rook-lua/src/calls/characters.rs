@@ -145,6 +145,10 @@ impl Runtime {
                         self.destroy(c);
                     }
                 }
+                let retired = self.world_mut().looks.retired.remove(&player);
+                if let Some(old) = retired.filter(|&c| !self.world().dom.is_destroyed(c)) {
+                    self.destroy(old);
+                }
                 if !self.world().dom.is_destroyed(player) {
                     self.destroy(player);
                 }

@@ -103,3 +103,46 @@ fn rebalance_teams_leaves_a_client_players_local_teams_alone_without_error() {
     .unwrap();
     assert_eq!(finish(&rt, 0), ["no teams", "empty", "counts 0 0"]);
 }
+
+#[test]
+fn a_team_change_fires_color_neutral_and_the_teams_before_team() {
+    expect(
+        r#"
+        local Teams = game:GetService("Teams")
+        local player = Instance.new("Player")
+        player.Parent = game:GetService("Players")
+        local heard = {}
+        for _, name in {"Red", "Blue"} do
+            local team = Instance.new("Team")
+            team.Name = name
+            team.TeamColor = BrickColor.new("Bright " .. string.lower(name))
+            team.AutoAssignable = false
+            team.PlayerAdded:Connect(function() table.insert(heard, name .. "+") end)
+            team.PlayerRemoved:Connect(function() table.insert(heard, name .. "-") end)
+            team.Parent = Teams
+        end
+        for _, property in {"Team", "TeamColor", "Neutral"} do
+            player:GetPropertyChangedSignal(property):Connect(function() table.insert(heard, property) end)
+        end
+        local function step(change)
+            table.clear(heard)
+            change()
+            task.wait()
+            print(table.concat(heard, " "))
+        end
+        step(function() player.Team = Teams.Red end)
+        step(function() player.Team = Teams.Blue end)
+        step(function() player.TeamColor = BrickColor.new("Bright red") end)
+        step(function() player.TeamColor = BrickColor.new("Lime green") end)
+        step(function() player.Team = Teams.Red end)
+        "#,
+        10,
+        &[
+            "TeamColor Neutral Red+ Team",
+            "TeamColor Red- Blue+ Team",
+            "TeamColor Blue- Red+ Team",
+            "TeamColor Red- Team",
+            "TeamColor Red+ Team",
+        ],
+    );
+}

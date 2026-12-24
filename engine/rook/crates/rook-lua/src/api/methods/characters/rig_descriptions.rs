@@ -138,13 +138,8 @@ pub(super) fn humanoid_joint_from_name(
     a: &Args,
 ) -> ApiResult<Outcome> {
     let name = a.string(0)?;
-    let found = joint_property(&name).and_then(|prop| {
-        with_world(lua, |w| {
-            w.dom
-                .ref_property(this, prop)
-                .filter(|&id| !w.dom.is_destroyed(id))
-        })
-    });
+    let found =
+        joint_property(&name).and_then(|prop| with_world(lua, |w| w.dom.ref_property(this, prop)));
     ret_instance(lua, found)
 }
 

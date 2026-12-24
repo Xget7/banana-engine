@@ -10,6 +10,7 @@ mod player_view;
 mod players_api;
 mod rig_descriptions;
 mod skateboard;
+mod spawning;
 mod starter_player;
 mod teams;
 mod tools;
