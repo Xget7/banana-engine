@@ -40,6 +40,7 @@ pub(super) const SAME_AS: &[(&str, &str, &str)] = &[
     // The older name of an AudioPlayer's asset (creator-docs
     // AudioPlayer.AssetId, deprecated for Asset); files save Asset.
     ("AudioPlayer", "AssetId", "Asset"),
+    ("AudioSearchParams", "AudioSubtype", "AudioSubType"),
 ];
 
 /// BrickColor views of Color3 properties: reads give the nearest

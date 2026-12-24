@@ -519,6 +519,9 @@ Q 0.1 to 10.
 AudioReverb, AudioEcho, AudioChorus, AudioFlanger, AudioCompressor,
 AudioFilter and AudioLimiter are in `rook-lua`'s `audio/ranges.rs`.
 
+`AudioSearchParams.AudioSubtype` is the deprecated name of `AudioSubType` (creator-docs), and each reads and writes the other.
+Measured in Studio 0.751.
+
 The script-visible rules are the conformance case `content/audio_api`
 (recorded in Studio).
 The engine test `tests/audio/audio_api.rs` checks

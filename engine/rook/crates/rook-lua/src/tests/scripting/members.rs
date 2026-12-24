@@ -128,7 +128,7 @@ fn legacy_enum_names_resolve() {
 /// `AudioPlayer.AssetId` is `Asset` by its older name: each reads and
 /// writes the other (measured in Studio 0.748, a number included).
 #[test]
-fn audio_player_asset_id_is_asset() {
+fn deprecated_audio_names_read_and_write_their_replacements() {
     expect(
         r#"
         local a = Instance.new("AudioPlayer")
@@ -138,6 +138,11 @@ fn audio_player_asset_id_is_asset() {
         print(a.Asset)
         a.AssetId = 5
         print(a.Asset, typeof(a.AssetId))
+        local s = Instance.new("AudioSearchParams")
+        s.AudioSubType = Enum.AudioSubType.SoundEffect
+        print(s.AudioSubtype)
+        s.AudioSubtype = Enum.AudioSubType.Music
+        print(s.AudioSubType)
         a:GetPropertyChangedSignal("AssetId"):Connect(function() print("AssetId changed") end)
         a.Asset = "rbxassetid://789"
         "#,
@@ -146,6 +151,8 @@ fn audio_player_asset_id_is_asset() {
             "rbxassetid://123",
             "rbxassetid://456",
             "5 string",
+            "Enum.AudioSubType.SoundEffect",
+            "Enum.AudioSubType.Music",
             "AssetId changed",
         ],
     );

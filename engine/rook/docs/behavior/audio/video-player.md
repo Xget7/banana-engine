@@ -26,7 +26,7 @@ Creator Hub documents the members below; the pinned reflection database (`member
 | `IsLoaded`, `IsPlaying` | Read-only to scripts. `IsLoaded` is true once the content is ready; `IsPlaying` says whether it plays. |
 | `Looping`, `PlaybackSpeed`, `Volume`, `VideoContent`, `TimePosition` | Read-write. `PlaybackSpeed` is 0 to 1 and `Volume` 0 to 3 (creator-docs). |
 | `Resolution`, `TimeLength` | Read-only: the source resolution and length in seconds, 0 until loaded. |
-| `MaximumResolution` | Hidden, `VideoSampleSize`. Not implemented beyond the stored property. |
+| `MaximumResolution` | Hidden, `VideoSampleSize`; game scripts can neither read nor write it ("lacking capability InternalTest"). Not implemented beyond the stored property. |
 | `AutoLoadInStudio`, `AutoPlayInStudio` | Not available to ordinary scripts: reading raises "not a valid member" (Recorded in Rook; the reflection database gives the write `RobloxScriptSecurity`). |
 
 ## Offline lifecycle
