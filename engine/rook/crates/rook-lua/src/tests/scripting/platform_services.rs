@@ -279,6 +279,20 @@ fn captures_say_rook_has_no_screen_capture() {
 }
 
 const REFUSALS: &[(&str, &str, &str, &str, &str)] = &[
+    (
+        "client",
+        "ModerationService",
+        "BindReviewableContentEventProcessor",
+        "1, function() end",
+        "false BindReviewableContentEventProcessor() may only be called on the server",
+    ),
+    (
+        "server",
+        "SocialService",
+        "PromptGameInvite",
+        "Instance.new('Folder')",
+        "false SocialService:PromptGameInvite First argument should be a Player instance.",
+    ),
     ("client", "BadgeService", "AwardBadge", "1, 2", "true false"),
     (
         "client",
@@ -929,7 +943,7 @@ fn review_processors_bind_on_the_server_and_other_content_has_no_key() {
     );
     assert_eq!(
         run_as(true, MODERATION),
-        ["ModerationService:BindReviewableContentEventProcessor can only be called on the server"]
+        ["BindReviewableContentEventProcessor() may only be called on the server"]
     );
 }
 
@@ -1029,6 +1043,20 @@ fn assistant_generation_members_are_refused_by_capability() {
         names.map(|name| format!(
             "false The current thread cannot call '{name}' (lacking capability Assistant)"
         ))
+    );
+}
+
+#[test]
+fn a_member_behind_a_capability_says_so_before_it_looks_at_its_receiver() {
+    let out = run_as(
+        false,
+        "print(pcall(function() return game:GetService('GenerationService').GetGenerationBalanceAsync(workspace) end))",
+    );
+    assert_eq!(
+        out,
+        [
+            "false The current thread cannot call 'GetGenerationBalanceAsync' (lacking capability Assistant)"
+        ]
     );
 }
 

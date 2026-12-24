@@ -472,7 +472,7 @@ fn can_invite(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn prompt_game_invite(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    if !caller_is_core(lua) && on_client(lua) {
+    if !caller_is_core(lua) {
         a.check_declared(lua)?;
         let not_a_player = a
             .object(0)?

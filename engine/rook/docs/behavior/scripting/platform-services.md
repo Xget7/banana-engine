@@ -34,6 +34,8 @@ A side refusal has the text Studio gives for that member (`SIDE_TEXTS` in `api/m
 
 A refused prompt fires none of its finished events.
 
+Studio sent `RemoveItemAsync` with a table to Roblox and raised the web answer (`HTTP 400` or `403`); Rook raises the offline error.
+
 ## Members with an answer
 
 | Member | Rook's answer | Source |
@@ -46,7 +48,7 @@ A refused prompt fires none of its finished events.
 | `CaptureService:StartVideoCaptureAsync` on the server | Never returns | Studio |
 | `CaptureService:TakeScreenshotCaptureAsync` on the server | Returns, and the callback never runs | Studio |
 | `TeleportService` with place id 0 | On a client, or for the methods a server cannot use it with, the text Studio raises; on the server `Teleport` and `TeleportToSpawnByName` return, and `ReserveServer` gives a new code and an empty private server id | Studio |
-| `SocialService:CanSendCallInviteAsync`, `CanSendGameInviteAsync`, `PromptGameInvite` | A client may name only the local player, or any Player for the prompt; a server cannot ask `CanSendGameInviteAsync` | Studio |
+| `SocialService:CanSendCallInviteAsync`, `CanSendGameInviteAsync`, `PromptGameInvite` | A client may name only the local player, or any Player for the prompt; a server cannot ask `CanSendGameInviteAsync`, and `PromptGameInvite` refuses a non-Player there too | Studio |
 | `AdService:GetAdAvailabilityNowAsync` | On a client, `AdAvailabilityResult` is `NoFill` | Inference: the item for no ad to show |
 | `AdService:ShowRewardedVideoAdAsync` | On the server, `ShowAdResult.AdNotReady` | Inference from the item's description |
 | `AnalyticsService:GetPlayerSegmentsAsync` | On the server, `HasData` is false and every segment is `Unknown` | Creator Hub |
@@ -120,7 +122,7 @@ With an endpoint, `GetTranslationForLocale(locale)` and `GetTranslations()` give
 
 ## Not measured
 
-- The side refusal of `CanSendCallInviteAsync` on a server.
+- What `CanSendCallInviteAsync` answers on a server: Studio's session ends during the call.
 - The offline texts: Studio reaches Roblox for those calls.
 - The message `Error` carries, and whether `Close` fires `Closed` on an open stream.
 - Whether `RegisterAdOpportunityAsync` raises for an instance that is not a GuiButton.

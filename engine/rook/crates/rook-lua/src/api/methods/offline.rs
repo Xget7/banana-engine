@@ -67,6 +67,10 @@ const SIDE_TEXTS: &[(&str, &str)] = &[
         "Can only call GetSubscriptionProductInfoAsync from Script with RunContext = Client",
     ),
     (
+        "ModerationService:BindReviewableContentEventProcessor",
+        "BindReviewableContentEventProcessor() may only be called on the server",
+    ),
+    (
         "ModerationService:CreateReviewableContentAsync",
         "CreateReviewableContentAsync() can only be called on the server",
     ),
