@@ -483,3 +483,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The simulation carries every engine commit since 99ae0c7.
   Tests of nine crates, clippy, docs, all 23 correct-tier checks and all 4 timed checks pass, and two bikes drive.
   Playback and loop regions of a Sound have no Studio capture yet.
+- Spawn fall, test source and waveform fixes, 2026-12-24: simulation `631c9f5a4eb57b70` and renderer `0715fb273e1176df` installed together, both built from 725ec84.
+  The previous files are in `graphics-before-spawnfall`.
+  Against Studio captures of avatar states, physics, services, meshes and sounds, no row got worse: limb collision states differ in 7 rows instead of 9 on each side, and waveforms in 2 instead of 5.
+  Tests of nine crates, clippy, docs, all 23 correct-tier checks and all 4 timed checks pass, and two bikes drive.
