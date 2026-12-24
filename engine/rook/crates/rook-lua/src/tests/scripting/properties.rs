@@ -344,3 +344,33 @@ fn a_newproxy_name_or_tag_reads_as_nil() {
         ],
     );
 }
+
+#[test]
+fn callbacks_and_close_bindings_answer_as_studio_does() {
+    let source = r#"
+        local run = game:GetService("RunService")
+        local function report(call)
+            local ok, message = pcall(call)
+            print(ok, ok and "" or (string.gsub(message, "^[^%s]+:%d+: ", "")))
+        end
+        report(function() Instance.new("BindableFunction").OnInvoke = 5 end)
+        game.OnClose = function() end
+        report(function() game.OnClose = 5 end)
+        report(function() game:BindToClose(newproxy()) end)
+        report(function() run:BindToRenderStep() end)
+        report(function() run:BindToRenderStep("a") end)
+        report(function() run:UnbindFromRenderStep() end)
+        "#;
+    expect(
+        source,
+        0,
+        &[
+            "true ",
+            "false OnClose is already set",
+            "true ",
+            "false Argument 1 missing or nil",
+            "false Argument 2 missing or nil",
+            "false Argument 1 missing or nil",
+        ],
+    );
+}

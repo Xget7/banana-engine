@@ -210,6 +210,15 @@ pub(super) fn server_time_now(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<O
 
 /// Stored for the engine to call at shutdown.
 pub(super) fn bind_to_close(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let given = crate::runtime::ctx::args::type_name(a.get(0));
+    if a.len() > 0 && matches!(given.as_str(), "nil" | "userdata") {
+        if with_world(lua, |w| w.is_client) {
+            return Err(ScriptError(
+                "BindToClose can only be called on the server.".into(),
+            ));
+        }
+        return Outcome::ret(lua, ());
+    }
     let f = a.function(0)?;
     let list: mlua::Table =
         match lua.named_registry_value::<Option<mlua::Table>>("rook.bind_to_close")? {
@@ -272,11 +281,16 @@ pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     match (owner, name) {
         // `luau/render_step.luau`, which the engine steps each frame.
         ("RunService", "BindToRenderStep") => Some(
-            "local r = (...).render_step return function(_, name, priority, fn) r.bind(name, priority, fn) end",
+            "local r = (...).render_step return function(_, ...) \
+             local n = select('#', ...) \
+             if n < 2 then error('Argument ' .. n + 1 .. ' missing or nil', 0) end \
+             r.bind(...) end",
         ),
-        ("RunService", "UnbindFromRenderStep") => {
-            Some("local r = (...).render_step return function(_, name) r.unbind(name) end")
-        }
+        ("RunService", "UnbindFromRenderStep") => Some(
+            "local r = (...).render_step return function(_, ...) \
+                 if select('#', ...) == 0 then error('Argument 1 missing or nil', 0) end \
+                 r.unbind(...) end",
+        ),
         _ => None,
     }
 }

@@ -117,16 +117,15 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
                     "{name} can only be implemented on the {side}"
                 )));
             }
+            if name == "OnClose"
+                && !value.is_nil()
+                && methods::instances::bindables::get_callback(lua, id, name)?.is_some()
+            {
+                return Err(ScriptError("OnClose is already set".into()));
+            }
             let f = match value {
                 LuaValue::Function(f) => Some(f),
-                LuaValue::Nil => None,
-                _ if matches!(name, "OnClientInvoke" | "OnServerInvoke") => None,
-                _ => {
-                    return Err(ScriptError(format!(
-                        "Unable to assign property {key}. Function expected, got {}",
-                        crate::runtime::ctx::args::type_name(&value)
-                    )));
-                }
+                _ => None,
             };
             methods::instances::bindables::set_callback(lua, id, name, f)?;
             return Ok(());
