@@ -15,10 +15,9 @@ measured twice.
 
 1. **The sun, moon and stars**, `SkyboxOrientation`, Atmosphere and
    Clouds.
-   - *Scope*: the night sky Rook draws black today (Studio's dark
-     gradient, its purple horizon glow and the stars,
-     [sky](../behavior/lighting/sky.md#not-done)); `CelestialBodiesShown`,
-     `StarCount`, `SunTextureId`, `MoonTextureId`, `SunAngularSize`,
+   - *Done*: the default sky's colors by the hour, the moon and the stars
+     ([sky](../behavior/lighting/sky.md)).
+   - *Scope*: `SunTextureId`, `MoonTextureId`, `SunAngularSize`,
      `MoonAngularSize`; Atmosphere's `Density`, `Offset`, `Color`,
      `Decay`, `Glare` and `Haze` over parts, terrain and the sky; Clouds'
      `Cover`, `Density` and `Color` and their drift with `GlobalWind`.

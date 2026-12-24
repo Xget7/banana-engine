@@ -574,3 +574,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The renderer stays `e3925cdd132fd895`, and the previous files are in `graphics-before-batch12`.
   A moving and spinning cylinder is pushed and slowed by air as in Studio, a layout's custom sort asks its function in Studio's order, a server lays out its GUI only when a script reads it, and `ScriptContext.Error`, `ItemChanged`, `TagAdded` and `TagRemoved` fire.
   No ticket got worse over 120 saved Studio sets, the porch picture is identical and `check.mjs --tier correct` passes 23 of 23.
+- Night sky and soft lamp shadows, 2026-12-24: simulation `881c2015cdd14758` and renderer `a7832348762ed485` installed, built from the engine tree of 861e9e33.
+  The previous files are in `graphics-before-batch13`.
+  The default sky takes Studio's two colors for each hour and draws the moon and the stars; the night views differ from Studio's by 1 to 2 levels out of 255 on average.
+  With `LightingStyle` Realistic, up to 32 lamps cast shadows, with soft edges.
+  Mean error on three Glasswake views at 17:40, per color channel: 6, 7, 7 instead of 8, 9, 9; 10, 10, 9 instead of 12, 13, 11; 5, 6, 6 instead of 11, 13, 10.
+  A camera that a script holds still is drawn where the script put it.
+  Glasswake with its lamps on runs at 60 fps, and Clearview over 240 steps, three alternating runs each, at 23.5 fps on average against 24.7, inside the spread between runs.
+  No ticket got worse over 125 saved Studio sets, and `check.mjs --tier correct` passes 23 of 23.
