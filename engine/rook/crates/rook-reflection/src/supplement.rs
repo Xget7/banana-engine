@@ -267,7 +267,11 @@ pub(crate) const MEMBERS: &str = r#"{
 static NOT_OVERRIDDEN: Variant = Variant::Int64(-1);
 static AUTO_PLAY: Variant = Variant::Bool(true);
 
-const NOT_CLONED: [(&str, &str); 1] = [("AudioDeviceInput", "AccessList")];
+const NOT_CLONED: [(&str, &str); 3] = [
+    ("AudioDeviceInput", "AccessList"),
+    ("AudioPlayer", "IsPlaying"),
+    ("AudioPlayer", "IsReady"),
+];
 
 pub(crate) fn not_cloned(class: &str, property: &str) -> bool {
     NOT_CLONED.contains(&(class, property))

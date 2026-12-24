@@ -252,3 +252,19 @@ fn sound_play_starts_inside_an_enabled_playback_region() {
         &["2 8  3 4  false", "0", "2", "5"],
     );
 }
+
+#[test]
+fn a_cloned_audio_player_is_neither_playing_nor_ready() {
+    expect(
+        r#"
+        local p = Instance.new("AudioPlayer")
+        p.Parent = workspace
+        p.TimePosition = 2
+        p:Play()
+        local c = p:Clone()
+        print(p.IsPlaying, c.IsPlaying, c.IsReady, c.TimePosition)
+        "#,
+        0,
+        &["true false false 2"],
+    );
+}

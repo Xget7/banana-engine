@@ -61,6 +61,7 @@ AudioDistortion at `Level` 1 (about 0.967 rms).
   `TimePosition` 0. `Looping` wraps and fires `Looped`.
   Speed 2 moves
   2.03 s in a second; speed 0 holds.
+- A clone of a playing player is neither playing nor ready, and keeps its `TimePosition` (measured 0.751, set `media-animation`).
 - `Play(atTime)` and `Stop(atTime)` on a server error
   "AudioPlayer:Play(atTime) cannot be used on the server", and `Cancel`
   returns false.
@@ -224,8 +225,8 @@ pin; `GetInputPins` returns `Input`, `GetOutputPins` is empty, and
 `Unable to assign property TimeLength. Property is read only`.
 `Layout` reads and writes an `Enum.AudioChannelLayout` and starts as `Stereo` (creator-docs; the pinned 0.744 reflection predates it).
 Creator-docs also declare `TimeLength` ReadWrite, while the pinned reflection marks it read only, which Rook keeps.
-`CanRecordAsync` returns false, `RecordAsync` raises
-`AudioRecorder is not enabled yet` (measured 0.751 with a bad or missing callback) and leaves
+`CanRecordAsync` and `RecordAsync` raise
+`AudioRecorder is not enabled yet` (measured 0.751, `RecordAsync` with a bad or missing callback) and leave
 `IsRecording` false, `Stop` and `Clear` return nil without changing state,
 and `GetTemporaryContent` returns `Content.none` (SourceType None).
 No

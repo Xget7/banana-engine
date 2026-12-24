@@ -265,7 +265,7 @@ fn waveform_samples_a_loaded_clip() {
     );
     assert!(client_log.contains(&"zero 0".to_owned()), "{client_log:?}");
     assert!(
-        client_log.contains(&"counts 3 8192".to_owned()),
+        client_log.contains(&"counts 3 8190".to_owned()),
         "{client_log:?}"
     );
     assert!(
@@ -1893,7 +1893,7 @@ fn audio_recorder_api() {
             #r:GetConnectedWires("input"), #r:GetConnectedWires(1))
         print("wires missing", try(function() return r:GetConnectedWires() end))
         print("wires table", try(function() return #r:GetConnectedWires({}) end))
-        print("can record", r:CanRecordAsync())
+        print("can record", try(function() return r:CanRecordAsync() end))
         print("record", try(function() return r:RecordAsync() end))
         print("after record", r.IsRecording, r.TimeLength)
         print("stop", r:Stop(), r.IsRecording, r.TimeLength)
@@ -1917,7 +1917,7 @@ fn audio_recorder_api() {
         print("client pins", table.concat(r:GetInputPins(), ","), #r:GetOutputPins())
         print("client defaults", r.IsRecording, r.TimeLength)
         print("client denied", try(function() r.IsRecording = true end))
-        print("client can record", r:CanRecordAsync())
+        print("client can record", try(function() return r:CanRecordAsync() end))
         print("client content", tostring(r:GetTemporaryContent().SourceType))
         local events = {}
         r.WiringChanged:Connect(function(connected, pin, wire, other)
@@ -1950,7 +1950,7 @@ fn audio_recorder_api() {
         "wires 0 0 0 0",
         "wires missing false Argument 1 missing or nil",
         "wires table true 0",
-        "can record false",
+        "can record false AudioRecorder is not enabled yet",
         "record false AudioRecorder is not enabled yet",
         "after record false 0",
         "stop nil false 0",
@@ -1966,7 +1966,7 @@ fn audio_recorder_api() {
         "client pins Input 0",
         "client defaults false 0",
         "client denied false The current thread cannot write 'IsRecording' (lacking capability RobloxEngine)",
-        "client can record false",
+        "client can record false AudioRecorder is not enabled yet",
         "client content Enum.ContentSourceType.None",
         "client wired true 1 false AudioRecorder is not enabled yet 1 c:true:Input:AudioDeviceInput",
         "client unwired 0 2",

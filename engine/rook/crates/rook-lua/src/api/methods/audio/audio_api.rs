@@ -418,10 +418,6 @@ pub(super) fn set_user_id_access_list(lua: &Lua, this: InstanceId, a: &Args) -> 
     Outcome::ret(lua, ())
 }
 
-pub(super) fn recorder_can_record(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    Outcome::ret(lua, false)
-}
-
 pub(super) fn recorder_stop(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
@@ -486,8 +482,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("AudioFilter", "GetGainAt") => get_gain_at,
         ("AudioDeviceInput", "GetUserIdAccessList") => get_user_id_access_list,
         ("AudioDeviceInput", "SetUserIdAccessList") => set_user_id_access_list,
-        ("AudioRecorder", "CanRecordAsync") => recorder_can_record,
-        ("AudioRecorder", "RecordAsync" | "GetUnrecordableInstancesAsync") => recorder_disabled,
+        ("AudioRecorder", "CanRecordAsync" | "RecordAsync" | "GetUnrecordableInstancesAsync") => {
+            recorder_disabled
+        }
         ("AudioRecorder", "Stop") => recorder_stop,
         ("AudioRecorder", "Clear") => recorder_clear,
         ("AudioRecorder", "GetTemporaryContent") => recorder_temporary_content,
