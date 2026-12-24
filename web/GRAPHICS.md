@@ -505,3 +505,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The lamp formula is fitted to those pictures, and spot and surface lights have none yet.
   Lamps that cast shadows still use the voxels, and a wide panel inside the plain house is lighter than Studio's.
   The starter world now has the sun, sky, haze, bloom and Realistic style of that house.
+- Studio parity fixes, 2026-12-24: simulation `d87761b4b61438e2` and renderer `ceb9a80d102cb06a` installed together, built from the engine tree of 8b73f6d.
+  The previous files are in `graphics-before-parity`.
+  Unanchored parts float in Terrain water, a spinning ball curves, EditableImage mixes pixels with Studio's arithmetic, clients build R15 rigs, and paths, scrolling under a UIScale, virtual clicks, waveforms and AudioPlayer AutoPlay follow Studio.
+  No ticket got worse over 93 saved Studio sets.
+  Tests of the changed crates, the timing tests, lint and the correct-tier browser checks pass, and a furnished house opens and draws right.
