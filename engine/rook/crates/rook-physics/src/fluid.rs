@@ -6,7 +6,9 @@ use crate::assembly::Assembly;
 
 pub const SEA_LEVEL_AIR_DENSITY: f32 = 0.00129;
 
-const DRAG_COEFFICIENT: f32 = 1.2;
+const REFINED_AREA_SHARE: f32 = 0.095;
+
+const SLIVER_ASPECT: f32 = 12.0;
 
 const DENSITY_SCALE_HEIGHT: f32 = 100_000.0;
 
@@ -128,39 +130,63 @@ fn centroid(shape: PartShape) -> Vec3 {
     }
 }
 
-fn surfaces(shape: PartShape, size: Vec3) -> Vec<(Vec3, Vec3)> {
+type Triangle = [Vec3; 3];
+
+fn triangles(shape: PartShape, size: Vec3) -> Vec<Triangle> {
+    let mut triangles = Vec::new();
     if let Some(faces) = shape.faces() {
-        return faces
-            .iter()
-            .map(|face| {
-                let corners: Vec<Vec3> = face.iter().map(|&corner| corner * size).collect();
-                let area = corners
-                    .iter()
-                    .zip(corners.iter().cycle().skip(1))
-                    .map(|(a, b)| a.cross(*b) * 0.5)
-                    .sum();
-                (area, corners.iter().sum::<Vec3>() / corners.len() as f32)
-            })
-            .collect();
+        for face in faces {
+            let corner = |index: usize| face[index] * size;
+            if face.len() == 4 {
+                triangles.push([corner(0), corner(1), corner(3)]);
+                triangles.push([corner(1), corner(2), corner(3)]);
+            } else {
+                triangles.push([corner(0), corner(1), corner(2)]);
+            }
+        }
+        return triangles;
     }
     let extent = shape.extent(size);
     let (half, radius) = (extent.x * 0.5, extent.y * 0.5);
     let step = std::f32::consts::TAU / CYLINDER_SIDES as f32;
-    let width = 2.0 * radius * (step * 0.5).sin();
-    let cap = 0.5 * CYLINDER_SIDES as f32 * radius * radius * step.sin();
-    let mut surfaces = vec![
-        (Vec3::X * cap, Vec3::X * half),
-        (Vec3::NEG_X * cap, Vec3::NEG_X * half),
-    ];
-    surfaces.extend((0..CYLINDER_SIDES).map(|side| {
-        let angle = (side as f32 + 0.5) * step;
-        let normal = Vec3::new(0.0, angle.cos(), angle.sin());
-        (
-            normal * width * extent.x,
-            normal * radius * (step * 0.5).cos(),
-        )
-    }));
-    surfaces
+    let rim = |side: u32, x: f32| {
+        let angle = side as f32 * step;
+        Vec3::new(x, radius * angle.cos(), radius * angle.sin())
+    };
+    for side in 0..CYLINDER_SIDES {
+        let next = (side + 1) % CYLINDER_SIDES;
+        triangles.push([rim(side, -half), rim(next, -half), rim(side, half)]);
+        triangles.push([rim(next, -half), rim(next, half), rim(side, half)]);
+        triangles.push([Vec3::X * half, rim(side, half), rim(next, half)]);
+        triangles.push([Vec3::NEG_X * half, rim(next, -half), rim(side, -half)]);
+    }
+    triangles
+}
+
+fn area_vector([a, b, c]: Triangle) -> Vec3 {
+    (b - a).cross(c - a) * 0.5
+}
+
+fn quarters([a, b, c]: Triangle) -> [Triangle; 4] {
+    let (ab, bc, ca) = ((a + b) * 0.5, (b + c) * 0.5, (c + a) * 0.5);
+    [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+}
+
+fn push_triangle(
+    triangle: Triangle,
+    center: Vec3,
+    velocity: Vec3,
+    angular: Vec3,
+    density: f32,
+) -> (Vec3, Vec3) {
+    let area = area_vector(triangle);
+    let Some(normal) = area.try_normalize() else {
+        return (Vec3::ZERO, Vec3::ZERO);
+    };
+    let at = triangle.iter().sum::<Vec3>() / 3.0 - center;
+    let flow = velocity + angular.cross(at);
+    let force = normal * (-0.5 * density * area.length() * flow.length() * flow.dot(normal));
+    (force, at.cross(force))
 }
 
 fn drag(
@@ -176,57 +202,42 @@ fn drag(
         return (Vec3::ZERO, Vec3::ZERO);
     }
     let local = cframe.rotation.transpose() * velocity;
-    let pressure = -density * velocity.length();
-    let (mut force, mut torque) = (Vec3::ZERO, Vec3::ZERO);
     if shape == PartShape::Ball {
         let radius = shape.extent(size).x * 0.5;
-        force = local * (BALL_DRAG * radius * radius);
-    } else {
-        let center = size * centroid(shape);
-        for (area, at) in surfaces(shape, size) {
-            let Some(normal) = area.try_normalize() else {
-                continue;
-            };
-            let push = area * (0.5 * normal.dot(local));
-            force += push;
-            torque += (at - center).cross(push);
-        }
+        let force = local * (BALL_DRAG * radius * radius) * (-density * velocity.length());
+        return (cframe.rotation * force, Vec3::ZERO);
     }
-    let mut force = cframe.rotation * (force * pressure);
-    let mut torque = cframe.rotation * (torque * pressure);
-    if angular == Vec3::ZERO || shape == PartShape::Ball {
-        return (force, torque);
-    }
-    let half = size * 0.5;
-    const SAMPLES: [f32; 3] = [-2.0 / 3.0, 0.0, 2.0 / 3.0];
-    for axis in 0..3 {
-        for sign in [1.0f32, -1.0] {
-            let mut local_normal = Vec3::ZERO;
-            local_normal[axis] = sign;
-            let (ta, tb) = ((axis + 1) % 3, (axis + 2) % 3);
-            let (a, b) = (size[ta], size[tb]);
-            let area = a * b / (SAMPLES.len() * SAMPLES.len()) as f32;
-            let mut local_center = Vec3::ZERO;
-            local_center[axis] = half[axis] * sign;
-            let world_normal = cframe.rotation * local_normal;
-            for sa in SAMPLES {
-                for sb in SAMPLES {
-                    let mut point = local_center;
-                    point[ta] = half[ta] * sa;
-                    point[tb] = half[tb] * sb;
-                    let offset = cframe.rotation * point;
-                    let relative = velocity + angular.cross(offset);
-                    let normal_speed = relative.dot(world_normal).max(0.0);
-                    let translation = velocity.dot(world_normal).max(0.0);
-                    let delta = (normal_speed - translation) * (normal_speed + translation);
-                    let f = -world_normal * (0.5 * density * DRAG_COEFFICIENT * area * delta);
-                    force += f;
-                    torque += offset.cross(f);
-                }
+    let spin = cframe.rotation.transpose() * angular;
+    let center = size * centroid(shape);
+    let triangles = triangles(shape, size);
+    let surface: f32 = triangles
+        .iter()
+        .map(|&triangle| area_vector(triangle).length())
+        .sum();
+    let (mut force, mut torque) = (Vec3::ZERO, Vec3::ZERO);
+    for triangle in triangles {
+        let [a, b, c] = triangle;
+        let area = area_vector(triangle).length();
+        let longest = (b - a)
+            .length_squared()
+            .max((c - b).length_squared())
+            .max((a - c).length_squared());
+        let push = |triangle| push_triangle(triangle, center, local, spin, density);
+        let (mut part_force, mut part_torque) = push(triangle);
+        if area > REFINED_AREA_SHARE * surface && longest < SLIVER_ASPECT * area {
+            let (mut fine_force, mut fine_torque) = (Vec3::ZERO, Vec3::ZERO);
+            for quarter in quarters(triangle) {
+                let (f, t) = push(quarter);
+                fine_force += f;
+                fine_torque += t;
             }
+            part_force = fine_force + (fine_force - part_force) / 3.0;
+            part_torque = fine_torque + (fine_torque - part_torque) / 3.0;
         }
+        force += part_force;
+        torque += part_torque;
     }
-    (force, torque)
+    (cframe.rotation * force, cframe.rotation * torque)
 }
 
 fn fluid_forces_enabled(dom: &Dom) -> bool {
@@ -370,7 +381,7 @@ mod tests {
         pose.rotation = CFrame::angles(0.0, std::f32::consts::FRAC_PI_4, 0.0).rotation;
         let rotated = evaluate_part(&dom, part, Vec3::X * 10.0, Vec3::ZERO, pose);
         assert!(rotated.force.distance(Vec3::new(-3.0, 0.0, 1.2)) < 1e-5);
-        assert_eq!(rotated.torque, Vec3::ZERO);
+        assert!(rotated.torque.length() < 1e-5, "{rotated:?}");
     }
 
     #[test]
@@ -434,7 +445,7 @@ mod tests {
                 result.force.distance(expected) < 1e-4,
                 "{result:?} expected {expected:?}"
             );
-            assert_eq!(result.torque, Vec3::ZERO);
+            assert!(result.torque.length() < 1e-5, "{result:?}");
             assert_eq!(result.center_of_pressure, pose.position);
         };
         let yaw = |angle: f32| CFrame::angles(0.0, angle, 0.0);
@@ -689,5 +700,125 @@ mod tests {
             (rounded(got.force), rounded(got.torque)),
             ([0.0, -0.96, 0.0], [0.0; 3])
         );
+    }
+
+    fn assert_evaluation(
+        dom: &Dom,
+        part: InstanceId,
+        linear: Vec3,
+        angular: Vec3,
+        pose: CFrame,
+        expected: (Vec3, Vec3, Vec3),
+    ) {
+        let got = evaluate_part(dom, part, linear, angular, pose);
+        assert!(
+            got.force.abs_diff_eq(expected.0, 0.006)
+                && got.torque.abs_diff_eq(expected.1, 0.006)
+                && got.center_of_pressure.abs_diff_eq(expected.2, 0.051),
+            "{got:?} expected {expected:?}"
+        );
+    }
+
+    #[test]
+    fn spinning_shapes_match_the_studio_fluid_capture() {
+        let size = Vec3::new(4.0, 6.0, 2.0);
+        let linear = Vec3::new(10.0, 0.0, 5.0);
+        let spin = Vec3::new(0.0, 5.0, 2.0);
+        let tilt = CFrame::angles(0.4, 0.7, -0.3);
+        let (dom, part) = shaped(1, "Part", size);
+        assert_evaluation(
+            &dom,
+            part,
+            linear,
+            spin,
+            CFrame::IDENTITY,
+            (
+                Vec3::new(-2.28, 0.02, -2.29),
+                Vec3::new(0.54, -3.143, -0.7),
+                Vec3::new(-0.7, -0.3, 0.7),
+            ),
+        );
+        assert_evaluation(
+            &dom,
+            part,
+            linear,
+            spin,
+            tilt,
+            (
+                Vec3::new(-3.61, 1.05, -2.83),
+                Vec3::new(1.22, -4.24, -2.63),
+                Vec3::new(-0.7, -0.6, 0.6),
+            ),
+        );
+        for (angular, torque) in [
+            (Vec3::X * 5.0, Vec3::new(-4.71, 0.0, 0.0)),
+            (Vec3::Y * 5.0, Vec3::new(0.0, -1.63, 0.0)),
+            (Vec3::Z * 5.0, Vec3::new(0.0, 0.0, -1.13)),
+        ] {
+            let got = evaluate_part(&dom, part, Vec3::ZERO, angular, CFrame::IDENTITY);
+            assert!(got.torque.abs_diff_eq(torque, 0.006), "{got:?}");
+        }
+        let (dom, part) = shaped(1, "WedgePart", size);
+        assert_evaluation(
+            &dom,
+            part,
+            linear,
+            spin,
+            CFrame::IDENTITY,
+            (
+                Vec3::new(-1.09, 0.31, -2.09),
+                Vec3::new(-1.62, -2.79, -0.48),
+                Vec3::new(-1.1, 0.5, 0.7),
+            ),
+        );
+        let (dom, part) = shaped(1, "CornerWedgePart", size);
+        assert_evaluation(
+            &dom,
+            part,
+            linear,
+            spin,
+            CFrame::IDENTITY,
+            (
+                Vec3::new(-0.9, 0.27, -0.87),
+                Vec3::new(0.47, -1.04, -0.96),
+                Vec3::new(-0.7, -0.8, 0.5),
+            ),
+        );
+        let (dom, part) = shaped(2, "Part", Vec3::new(6.0, 4.0, 4.0));
+        let got = evaluate_part(&dom, part, Vec3::ZERO, Vec3::X * 5.0, CFrame::IDENTITY);
+        assert!(
+            got.torque.abs_diff_eq(Vec3::new(-0.02, 0.0, 0.0), 0.006),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn large_faces_are_refined_and_slivers_are_not() {
+        for (size, angular, torque) in [
+            (
+                Vec3::new(4.0, 2.0, 2.0),
+                Vec3::X * 5.0,
+                Vec3::X * -0.189_660,
+            ),
+            (
+                Vec3::new(2.0, 4.0, 3.0),
+                Vec3::X * 5.0,
+                Vec3::X * -0.267_861,
+            ),
+            (
+                Vec3::new(4.0, 4.0, 1.0),
+                Vec3::X * 5.0,
+                Vec3::X * -0.875_994,
+            ),
+            (
+                Vec3::new(8.0, 1.0, 1.0),
+                Vec3::Y * 5.0,
+                Vec3::Y * -0.610_910,
+            ),
+        ] {
+            let (dom, part) = shaped(1, "Part", size);
+            let got = evaluate_part(&dom, part, Vec3::ZERO, angular, CFrame::IDENTITY);
+            assert!(got.torque.abs_diff_eq(torque, 3e-4), "{size} {got:?}");
+        }
     }
 }

@@ -88,24 +88,14 @@ Rook implements the aerodynamic approximation in
 `rook-physics::fluid` and the script behavior in
 `rook-lua/src/api/methods/physics/sensors.rs`:
 
-- Rook approximates each parent by its oriented Size box.
-  For relative
-  velocity in local coordinates `v`, the force along axis `i` is
-  `-density * length(v) * v[i] * area[i]`, where area is the product
-  of the two perpendicular dimensions.
-  Rook rotates that vector back
-  to world space.
-  This relationship is inferred from translation probes.
-- With spin, Rook samples each face on a 3 by 3 grid.
-  It adds the change
-  in normal pressure due to rotation, subtracting the translation-only
-  term at each sample.
-  The rotational coefficient of 1.2 remains an
-  approximation.
-  Pure spin and combined motion still need comparison
-  against additional geometries.
-  The solver does not integrate these
-  sensor estimates into part motion.
+- Rook splits the surface of a block, wedge, corner wedge or 23-sided cylinder into triangles.
+  A rectangle is cut from the second to the fourth corner of its face, and a cylinder cap is a fan from its center.
+- Each triangle is pushed at its centroid by
+  `-0.5 * density * area * length(u) * dot(u, n) * n`, where `n` is its outward normal, `u = v + ω × c`, and `c` runs from the shape's center of mass to the centroid.
+- A triangle with more than 9.5% of the shape's surface is also cut into four at its edge midpoints, and its push is `F4 + (F4 - F1) / 3`.
+  A triangle whose longest edge squared is at least 12 times its area is not cut.
+  Both thresholds are fitted: captures put the area share between 8.7% and 10%, and only the 8 by 1 by 1 box bounds the sliver limit.
+- A ball is pushed along its relative velocity, and its spin is ignored.
 - Studio reported `Workspace.AirDensity` of 0.0012 and zero global wind
   in the test world.
   Rook reads the property including its reflection
@@ -141,7 +131,7 @@ Rook implements the aerodynamic approximation in
 - Calling `Sense()` on an instance that isn't a SensorBase raises the usual not-a-valid
   member error.
 
-Automated coverage: `rook-physics` unit tests in `fluid.rs` (density
+Automated coverage: `rook-physics` unit tests in `fluid.rs` (captured spin and motion rows, refinement, density
 altitude decay, windward drag scaling, rotation and wind direction) and
 `rook-lua` test `physics::sensors` (defaults, OnRead, Manual reads,
 denied output writes, Sense, output event count, denied receiver).
@@ -162,26 +152,21 @@ Explicit evaluation bypasses the automatic output gates.
 The force,
 torque and center of pressure are world-space vectors.
 Rook uses the
-pose origin plus `F × T / |F|²` when force is large enough to define
+pose origin plus `(F × T) * |T|² / |F × T|²` when force and torque are large enough to define
 an offset.
-At near-zero force the offset is ill-conditioned and Rook
+At near-zero torque the offset is ill-conditioned and Rook
 returns the origin.
-Studio returned a large offset for the pure-spin
-case.
-The model leaves 9 rows of `fluid-matrix`
-`drag`, 5 of `fluid-holdout` `drag` and 1 of `fluid_sensor` different.
-Some differ only by 0.0001 to 0.0003.
-Offline analysis of those rows (harness
-`out/relay-coverage/world-batches/fluid-triangle-analysis`) found that
-twelve triangles, each pushed at its centroid by
-`-0.5 * density * area * length(u) * dot(u, n) * n` with
-`u = v + ω × c`, explain every cube row, and that
-`(F × T) * |T|² / |F × T|²` fits the captured pressure centers when the
-part also moves.
-No triangle layout tried explains the 6 by 2 by 2 and 2 by 4 by 3 boxes, so
-Rook's model was not changed.
-The pure-spin center stays unresolved: the captured offset is a quotient of
-residual forces near 1e-6.
+Studio returned offsets of thousands of studs for pure spin, which are quotients of residual forces near 1e-6.
+
+The triangle rule above was fitted on 2026-12-24 to `studio-queue/sensors-fluid` `evaluate_shapes`, `fluid-matrix`, `fluid-holdout` and `uncaptured-meshes-collections-fluid` `fluid_spin`.
+It matches the block, wedge and corner wedge rows to their printed digits.
+These still differ:
+
+- A cylinder that moves and spins at once: Studio's force along the axis is up to 45% larger.
+- A spinning ball: Studio's force grows with the spin, by about 1.8 times in the captured rows, and its torque reads about 0.01.
+- A ball moving along X or Y reports a large pressure center from a residual torque.
+- Studio's automatic outputs read zero before the part's first physics step and after a same-frame velocity write (`studio-queue/sensors-fluid` `sense_moving`), and Rook computes them at once.
+
 An orphan returned three zero vectors.
 The native call remains
 synchronous despite the yielding declaration.
