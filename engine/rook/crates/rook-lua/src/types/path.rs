@@ -12,6 +12,7 @@ use rook_types::Vector3;
 
 use crate::runtime::ctx::args::type_name;
 use crate::runtime::ctx::convert::{from_lua_vector, lua_vector};
+use crate::runtime::ctx::errors::script_line;
 use crate::types::enums::push_item;
 
 /// The action's enum (`Enum.PathWaypointAction`).
@@ -101,8 +102,10 @@ fn path_waypoint_new(lua: &Lua, args: MultiValue) -> mlua::Result<LPathWaypoint>
         Some(LuaValue::Vector(v)) => from_lua_vector(*v),
         None | Some(LuaValue::Nil) => Vector3::ZERO,
         Some(other) => {
+            let place = script_line(lua)
+                .map_or_else(String::new, |(source, line)| format!("{source}:{line}: "));
             return Err(crate::types::err(format!(
-                "invalid argument #1 to 'new' (Vector3 expected, got {})",
+                "{place}invalid argument #1 to 'new' (Vector3 expected, got {})",
                 type_name(other)
             )));
         }
