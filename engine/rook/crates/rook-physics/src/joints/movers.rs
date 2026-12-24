@@ -309,14 +309,12 @@ impl Mover {
                     } else {
                         Goal::Frame(other()?)
                     },
-                    // The names AlignType's items had before AllAxes
-                    // existed applied only with PrimaryAxisOnly.
                     axes: match dom.enum_item_property(id, "AlignType") {
                         Some("PrimaryAxisParallel") => Axes::Parallel,
                         Some("PrimaryAxisPerpendicular") => Axes::Perpendicular,
-                        Some("Parallel") if flag("PrimaryAxisOnly") => Axes::Parallel,
                         Some("Perpendicular") if flag("PrimaryAxisOnly") => Axes::Perpendicular,
                         Some("PrimaryAxisLookAt") if one => Axes::LookAt(vector("LookAtPosition")),
+                        _ if flag("PrimaryAxisOnly") => Axes::Parallel,
                         _ => Axes::All,
                     },
                     reaction: flag("ReactionTorqueEnabled"),

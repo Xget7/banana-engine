@@ -112,7 +112,8 @@ Approximation, Rook's reading where the documentation is silent:
   Rook keeps its jump, as no rule for these numbers is known.
 - Relative to another assembly, an aligner follows that assembly's velocity as well as its place, so it doesn't trail behind a moving goal.
 - Parallel means the same direction, not the opposite one.
-- AlignOrientation's legacy `PrimaryAxisOnly` reads as PrimaryAxisParallel.
+- AlignOrientation's legacy `PrimaryAxisOnly` reads as PrimaryAxisParallel, also with `AlignType` at `AllAxes`: the primary axis turns the shortest way and the roll stays (`align_orientation`).
+  Under `AlignType` `Perpendicular` it reads as PrimaryAxisPerpendicular.
 - LinearVelocity sets the velocity of the assembly's center of mass, not that of the attachment's point, and relative to `Attachment1` the velocity asked is on top of that assembly's own.
 - An aligner farther than 0.01 studs or radians from its goal keeps its assembly awake, so one something blocks never sleeps; at its goal the assembly sleeps like any resting one.
   A LinearVelocity keeps its assembly awake with any nonzero target, like BodyVelocity.

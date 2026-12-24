@@ -754,3 +754,26 @@ fn align_orientation_arrives_sooner_the_more_responsive_and_stays() {
     );
     assert!(fast.is_some());
 }
+
+#[test]
+fn primary_axis_only_leaves_the_roll_about_the_primary_axis() {
+    let goal = CFrame::angles(0.7, 0.9, 0.0);
+    for (only, rolls) in [(false, true), (true, false)] {
+        let mut dom = Dom::new();
+        weightless(&mut dom);
+        let free = cube(&mut dom, 0.0);
+        let a0 = attachment(&mut dom, free, CFrame::IDENTITY);
+        let props = [
+            ("Mode", Value::Enum(0)),
+            ("CFrame", Value::CFrame(goal)),
+            ("RigidityEnabled", Value::Bool(true)),
+            ("PrimaryAxisOnly", Value::Bool(only)),
+        ];
+        constrain(&mut dom, "AlignOrientation", a0, None, &props);
+        run(&mut Physics::new(), &mut dom, 0.5);
+        let at = rotation(&dom, free);
+        assert!((at.x_axis - goal.rotation.x_axis).length() < 0.02, "{at}");
+        let up = (at.y_axis - goal.rotation.y_axis).length();
+        assert_eq!(up < 0.02, rolls, "{only}: {up}");
+    }
+}
