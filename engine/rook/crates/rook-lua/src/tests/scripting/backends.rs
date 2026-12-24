@@ -35,7 +35,7 @@ const AVATARS: &str = r#"
     root.Name = "HumanoidRootPart"
     local function show(name, ...)
         local ok, message = pcall(service[name], service, ...)
-        print(ok, (string.gsub(message, "^AvatarCreationService:", "")))
+        print(ok, (string.gsub(tostring(message), "^AvatarCreationService:", "")))
     end
     show("AutoSetupAvatarAsync", player, { Body = model, Accessories = {} })
     show("GenerateAvatar2DPreviewAsync", { SessionId = "a", FileId = "b" })
@@ -68,7 +68,7 @@ fn avatar_creation_fails_instead_of_inventing_an_avatar() {
             ("GetValidationRules", ""),
             ("LoadAvatar2DPreviewAsync", "client"),
             ("LoadGeneratedAvatarAsync", ""),
-            ("PrepareAvatarForPreviewAsync", "rook"),
+            ("PrepareAvatarForPreviewAsync", "prepared"),
             ("PromptCreateAvatarAssetAsync", ""),
             ("PromptCreateAvatarAsync", ""),
             ("PromptCreateMakeupAsync", "server"),
@@ -82,7 +82,7 @@ fn avatar_creation_fails_instead_of_inventing_an_avatar() {
         .map(|(name, side)| match side {
             "server" if client => server(name),
             "client" if !client => format!("false {name} can only be called on the client"),
-            "rook" => format!("false {name} is not implemented in Rook yet"),
+            "prepared" => "true nil".to_owned(),
             _ => offline(name),
         })
         .collect()

@@ -906,6 +906,42 @@ fn load_character_removing_and_added_reach_the_client_once() {
 }
 
 #[test]
+fn a_replaced_character_is_destroyed_only_after_the_new_one_is_in() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Order",
+        r#"
+        local p = game:GetService("Players").PlayerAdded:Wait()
+        local first = p.Character or p.CharacterAdded:Wait()
+        task.wait(0.2)
+        first.Destroying:Connect(function() print("destroying", p.Character == first) end)
+        first.AncestryChanged:Connect(function(_, parent) print("ancestry", parent) end)
+        p.CharacterRemoving:Connect(function(c) print("removing", c == first, c.Parent) end)
+        p.CharacterAdded:Connect(function(c) print("added", c ~= first, p.Character == c, c.Parent) end)
+        p:LoadCharacter()
+        print("loaded", first.Parent)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.join("A", 1).unwrap();
+    session.run_for(0.6);
+    assert_eq!(
+        lines(session.server()),
+        [
+            "removing true Workspace",
+            "ancestry nil",
+            "added true true nil",
+            "destroying false",
+            "loaded nil"
+        ]
+    );
+}
+
+#[test]
 fn losing_the_head_kills_and_a_respawn_replaces_the_backpack() {
     let mut server = Server::new(&Options::default()).unwrap();
     add_script(

@@ -452,9 +452,11 @@ These cases still differ:
 
 ### Modifiers and links, 2026-12-22
 
-No Studio session has recorded a path with a PathfindingModifier or a PathfindingLink.
-These rules come from the Creator Hub.
-The uncaptured probes are in `out/relay-coverage/be002-links/probes` in Banana Harness.
+Studio captures of modifiers and links are in `studio-queue-2/instance-services` (`pathfinding_effect`, `pathfinding_properties`) and `studio-queue-17` (`area_faces`).
+The rules below come from the Creator Hub unless they say they are measured.
+Studio walks a link both ways, only forward when `IsBidirectional` is off, puts one `Custom` waypoint with the link's label on the path, and finds no path for a dear link or a link without an end (measured, `pathfinding_effect`).
+In the same set Studio finds no path through a `PassThrough` wall where Rook finds one, which is still open.
+`PathfindingService.EmptyCutoff` accepts a write of a number or a string and still reads 0 (measured, `pathfinding_properties`).
 
 - The area a modifier labels costs the label's entry in `Costs` per stud, whatever material lies under it.
 - An entry of `math.huge` closes the area.

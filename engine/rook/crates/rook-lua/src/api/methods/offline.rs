@@ -152,9 +152,7 @@ fn prepare_avatar(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     if !has_root {
         return Err(ScriptError("Humanoid has no HumanoidRootPart.".into()));
     }
-    Err(ScriptError(format!(
-        "{member} is not implemented in Rook yet"
-    )))
+    Outcome::ret(lua, ())
 }
 
 fn is_voice_enabled(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {

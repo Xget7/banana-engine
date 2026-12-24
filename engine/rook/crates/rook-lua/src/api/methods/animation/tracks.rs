@@ -205,28 +205,25 @@ fn parameter_value(lua: &Lua, key: &ParameterKey, a: &Args) -> ApiResult<Option<
     })
 }
 
-fn get_target_names(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let names = with_track(lua, this, |t| t.target_names()).unwrap_or_default();
-    let table = lua.create_table()?;
-    for name in names {
-        table.push(name)?;
-    }
-    Outcome::ret(lua, table)
+fn unavailable(method: &str) -> ApiResult<Outcome> {
+    Err(ScriptError(format!(
+        "AnimationTrack:{method} is not available yet!"
+    )))
 }
 
-fn get_target_instance(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
-    match with_track(lua, this, |t| t.target(&name)).flatten() {
-        Some(target) => Outcome::ret(lua, push_instance(lua, target)?),
-        None => Outcome::ret(lua, LuaValue::Nil),
-    }
+fn get_target_names(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    unavailable("GetTargetNames")
 }
 
-fn set_target_instance(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
-    let target = a.object(1)?;
-    with_track(lua, this, |t| t.set_target(name, target));
-    Outcome::ret(lua, ())
+fn get_target_instance(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.string(0)?;
+    unavailable("GetTargetInstance")
+}
+
+fn set_target_instance(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.string(0)?;
+    a.object(1)?;
+    unavailable("SetTargetInstance")
 }
 
 /// Fire what the tracks reached this step, in order.

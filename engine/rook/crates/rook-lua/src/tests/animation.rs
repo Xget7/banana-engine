@@ -1732,3 +1732,38 @@ fn a_clip_registered_this_frame_has_no_length_until_the_next_unless_played() {
     .unwrap();
     assert_eq!(finish(&rt, 5), ["0", "1 1", "1.5"]);
 }
+
+#[test]
+fn track_target_members_check_their_arguments_then_refuse_as_studio_does() {
+    expect(
+        &rig(r#"
+            local track = humanoid:LoadAnimation(sequence(true))
+            local function say(name, ...)
+                print(select(2, pcall(track[name], track, ...)))
+            end
+            say("GetTargetNames")
+            say("GetTargetInstance", "Arm")
+            say("GetTargetInstance", 5)
+            say("GetTargetInstance", {})
+            say("GetTargetInstance")
+            say("SetTargetInstance", "Arm", torso)
+            say("SetTargetInstance", "Arm", nil)
+            say("SetTargetInstance", "Arm", "Spare")
+            say("SetTargetInstance", "Arm")
+            say("SetTargetInstance")
+        "#),
+        1,
+        &[
+            "AnimationTrack:GetTargetNames is not available yet!",
+            "AnimationTrack:GetTargetInstance is not available yet!",
+            "AnimationTrack:GetTargetInstance is not available yet!",
+            "AnimationTrack:GetTargetInstance is not available yet!",
+            "Argument 1 missing or nil",
+            "AnimationTrack:SetTargetInstance is not available yet!",
+            "AnimationTrack:SetTargetInstance is not available yet!",
+            "Unable to cast value to Object",
+            "Argument 2 missing or nil",
+            "Argument 1 missing or nil",
+        ],
+    );
+}

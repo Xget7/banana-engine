@@ -103,6 +103,9 @@ Rook repeated those observations in the WASM client and server.
 This check does not cover joint breakage on death, regeneration or a
 client changing health locally.
 
+A respawn fires `CharacterRemoving` with the old character still in Workspace, then unparents it, and destroys it only after the new one is in (measured, `studio-queue-15/sounds`, `respawn_cleanup`: `Destroying` never fires before `AncestryChanged`, and it sees another `Player.Character`).
+Studio's two sessions differ on how late `Destroying` fires, so Rook takes the earlier of the two, at the end of the spawn.
+
 ### Joint release on death
 
 On 2026-12-21, two runs per case in Studio 0.751.0.7511598 showed that

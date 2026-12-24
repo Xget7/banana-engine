@@ -4,8 +4,6 @@
 //!
 //! [`Track::advance`] returns the events to fire.
 
-use std::collections::BTreeMap;
-
 use mlua::Value as LuaValue;
 use rook_dom::InstanceId;
 use rustc_hash::FxHashMap;
@@ -105,7 +103,6 @@ pub(crate) struct Track {
     /// `GetParameter`. Nothing consumes them: Rook reads KeyframeSequences,
     /// never an animation graph (docs/behavior/characters/animation.md#tracks).
     parameters: FxHashMap<ParameterKey, LuaValue>,
-    targets: BTreeMap<String, InstanceId>,
 }
 
 impl Track {
@@ -136,7 +133,6 @@ impl Track {
             },
             play_fade: DEFAULT_FADE,
             parameters: FxHashMap::default(),
-            targets: BTreeMap::new(),
         }
     }
 
@@ -214,34 +210,6 @@ impl Track {
 
     pub(crate) fn set_parameter(&mut self, key: ParameterKey, value: LuaValue) {
         self.parameters.insert(key, value);
-    }
-
-    pub(crate) fn target(&self, name: &str) -> Option<InstanceId> {
-        self.targets.get(name).copied()
-    }
-
-    pub(crate) fn target_names(&self) -> Vec<String> {
-        self.targets.keys().cloned().collect()
-    }
-
-    pub(crate) fn set_target(&mut self, name: String, target: Option<InstanceId>) {
-        match target {
-            Some(target) => {
-                self.targets.insert(name, target);
-            }
-            None => {
-                self.targets.remove(&name);
-            }
-        }
-    }
-
-    /// Whether a clip's named side of a joint is `part`: a target set for
-    /// the name stands in for it, otherwise the name is the part's.
-    pub(crate) fn matches_part(&self, name: &str, part: InstanceId, part_name: &str) -> bool {
-        match self.targets.get(name) {
-            Some(&target) => target == part,
-            None => name == part_name,
-        }
     }
 
     /// Set `TimePosition`, kept within the clip (Inference).

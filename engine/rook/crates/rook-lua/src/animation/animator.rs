@@ -83,10 +83,8 @@ pub(crate) fn joint_pose(
                     return None;
                 }
                 let clip = a.clip(track.clip)?;
-                let curve = (clip.curves.iter()).find(|c| {
-                    track.matches_part(&c.part0, part0, part0_name)
-                        && track.matches_part(&c.part1, part1, part1_name)
-                })?;
+                let curve = (clip.curves.iter())
+                    .find(|c| c.part0 == part0_name && c.part1 == part1_name)?;
                 let ahead = if track.moved {
                     advance * track.speed
                 } else {

@@ -442,6 +442,9 @@ pub(crate) fn set(
         let kept = Value::String(worn::without_repeats(list));
         return Some(set_named(w, id, name, kept));
     }
+    if name == "EmptyCutoff" && w.dom.is_a(id, "PathfindingService") {
+        return Some(Ok(()));
+    }
     if w.dom.is_a(id, "Sound") {
         return set_sound(w, id, name, value);
     }

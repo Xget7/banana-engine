@@ -105,6 +105,10 @@ fn a_game_script_is_given_no_place_settings_custom_log_or_their_instances() {
         local model = Instance.new("Model")
         Instance.new("Humanoid", model)
         print(select(2, pcall(service.PrepareAvatarForPreviewAsync, service, model)))
+        local root = Instance.new("Part", model)
+        root.Name = "HumanoidRootPart"
+        print(pcall(service.PrepareAvatarForPreviewAsync, service, model))
+        print(#model:GetDescendants())
         "#,
         0,
         &[
@@ -114,6 +118,8 @@ fn a_game_script_is_given_no_place_settings_custom_log_or_their_instances() {
             "Argument 1 is invalid: expected 'Model' instance type",
             "AvatarCreationService:PrepareAvatarForPreviewAsync - Humanoid not found in model.",
             "Humanoid has no HumanoidRootPart.",
+            "true",
+            "2",
         ],
     );
 }

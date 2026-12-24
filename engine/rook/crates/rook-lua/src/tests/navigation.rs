@@ -50,3 +50,18 @@ fn scene(prelude: &str, script: &str, frames: u32) {
     let out = run(prelude, script, frames);
     assert_eq!(out, ["done"], "\nscript:\n{script}");
 }
+
+#[test]
+fn empty_cutoff_accepts_writes_and_still_reads_zero() {
+    super::expect(
+        r#"
+        local service = game:GetService("PathfindingService")
+        print(service.EmptyCutoff)
+        for _, value in { 0.5, -1, 100, "abc" } do
+            print(pcall(function() service.EmptyCutoff = value end), service.EmptyCutoff)
+        end
+        "#,
+        0,
+        &["0", "true 0", "true 0", "true 0", "true 0"],
+    );
+}

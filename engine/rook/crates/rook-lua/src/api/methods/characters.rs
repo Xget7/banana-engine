@@ -472,7 +472,12 @@ fn spawn_character_with(
             &SignalKey::event(player, "CharacterRemoving"),
             &[LuaValue::UserData(ud)],
         );
-        mutate(lua, |w| w.dom.destroy(old))?;
+        mutate(lua, |w| {
+            if w.dom.is_destroyed(old) {
+                return Ok(());
+            }
+            w.dom.set_parent(old, None)
+        })?;
     }
     let character = mutate(lua, |w| {
         let first = w.spawned.insert(player);
@@ -548,6 +553,14 @@ fn spawn_character_with(
             true
         }
     };
+    if let Some(old) = old {
+        mutate(lua, |w| {
+            if w.dom.is_destroyed(old) {
+                return Ok(());
+            }
+            w.dom.destroy(old)
+        })?;
+    }
     Ok((character, done))
 }
 
