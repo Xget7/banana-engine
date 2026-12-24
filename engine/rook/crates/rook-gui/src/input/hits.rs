@@ -7,7 +7,7 @@ use rook_dom::{Dom, InstanceId};
 use rook_types::Viewer;
 
 use crate::Gui;
-use crate::layout::GUI_INSET;
+use crate::layout::{self, GUI_INSET};
 use crate::order::{self, Clip, Stacked};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,8 +60,9 @@ impl Gui {
     /// `GetGuiObjectsAtPosition` lists. A BasePlayerGui searches its
     /// shown LayerCollectors, each root isolated, in GUI coordinates.
     /// Measured: a ScreenGui searches itself, enabled or not, in window
-    /// coordinates.
-    pub fn objects_at_in(&self, dom: &Dom, root: InstanceId, at: Vec2) -> Vec<InstanceId> {
+    /// coordinates, and an object hidden since the last layout is still
+    /// listed, so a ScreenGui the screen draws is read from its stack.
+    pub fn objects_at_in(&mut self, dom: &Dom, root: InstanceId, at: Vec2) -> Vec<InstanceId> {
         let at = if dom.is_a(root, "ScreenGui") {
             at - Vec2::new(0.0, GUI_INSET)
         } else {
@@ -69,8 +70,15 @@ impl Gui {
         };
         let mut out = Vec::new();
         for root in order::collectors(dom, root).iter().rev() {
-            let stack = order::stack(dom, &self.layout, *root, Clip::NONE);
-            out.extend(top_first(&stack, at));
+            match self.screen.stack_of(dom, &self.layout, *root) {
+                Some(stack) => out.extend(
+                    top_first(stack, at).filter(|&id| layout::top_of(dom, id) == Some(*root)),
+                ),
+                None => {
+                    let stack = order::stack(dom, &self.layout, *root, Clip::NONE);
+                    out.extend(top_first(&stack, at));
+                }
+            }
         }
         out
     }

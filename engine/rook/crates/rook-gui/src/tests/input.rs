@@ -116,13 +116,29 @@ fn a_collector_leaves_out_hidden_and_outside_objects() {
         &[("Enabled", Value::Bool(false))],
     );
     let unshown = button(&mut dom, off, (10, 10), &[]);
-    let gui = laid_out(&mut dom);
+    let mut gui = laid_out(&mut dom);
     let at = Vec2::new(20.0, 20.0);
     let window = at + Vec2::new(0.0, crate::layout::GUI_INSET);
     assert_eq!(gui.objects_at_in(&dom, screen, window), [shown]);
     assert_eq!(gui.objects_at_in(&dom, off, window), [unshown]);
     assert_eq!(gui.objects_at_in(&dom, player_gui, at), [shown]);
     assert_eq!(gui.objects_at_in(&dom, screen, Vec2::new(500.0, 500.0)), []);
+}
+
+#[test]
+fn a_collector_lists_what_was_visible_at_the_last_layout() {
+    let (mut dom, player_gui) = client();
+    let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
+    let b = button(&mut dom, screen, (10, 10), &[]);
+    let mut gui = laid_out(&mut dom);
+    let window = Vec2::new(20.0, 20.0 + crate::layout::GUI_INSET);
+    assert_eq!(gui.objects_at_in(&dom, screen, window), [b]);
+    for (visible, stale, laid) in [(false, vec![b], vec![]), (true, vec![], vec![b])] {
+        set(&mut dom, b, "Visible", Value::Bool(visible));
+        assert_eq!(gui.objects_at_in(&dom, screen, window), stale);
+        gui.sync(&mut dom);
+        assert_eq!(gui.objects_at_in(&dom, screen, window), laid);
+    }
 }
 
 #[test]

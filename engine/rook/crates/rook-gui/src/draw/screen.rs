@@ -117,6 +117,21 @@ impl Screen {
         collectors.iter().map(|c| &c.stack[..])
     }
 
+    /// The stack of `root`, if the screen draws it.
+    pub(crate) fn stack_of(
+        &mut self,
+        dom: &Dom,
+        layout: &Layout,
+        root: InstanceId,
+    ) -> Option<&[Stacked]> {
+        self.apply(dom, layout);
+        let collectors = self.collectors.as_deref()?;
+        collectors
+            .iter()
+            .find(|c| c.root == root)
+            .map(|c| &c.stack[..])
+    }
+
     /// The Hints and Messages among `messages` that show, then the pieces
     /// the local player's ScreenGuis draw over them (measured: every
     /// ScreenGui, the top bar's too, whatever its DisplayOrder), bottom

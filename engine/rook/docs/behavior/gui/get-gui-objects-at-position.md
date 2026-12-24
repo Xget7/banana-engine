@@ -7,6 +7,7 @@ Checked against Studio 0.743 on 2026-10-22 for `PlayerGui` (see [GUI input](inpu
 - **Access**: `Security: None`, `Capabilities: UI`, thread safety Unsafe (creator-docs).
 - **Coordinates**: GUI pixels below the top bar for the BasePlayerGuis ([coordinates](input.md#coordinates)), and window pixels, the top bar included, for a ScreenGui asked directly, whatever its insets (measured in Studio 0.751.0.7511598 on 2026-12-24, probe set `interface-input/input2`).
   On another LayerCollector they are that collector's own canvas coordinates.
+- **As of the last layout**: an object hidden since is still listed (measured), while a ScreenGui disabled since is left out of a BasePlayerGui's list at once.
 - **Root**: on a LayerCollector the search is that collector alone; on a BasePlayerGui it is every shown LayerCollector under it, through Folders.
   A disabled LayerCollector adds nothing to a BasePlayerGui's list, and asked directly it still lists the objects it had laid out (measured).
 - **Isolated roots**: `ZIndex` orders objects only within one LayerCollector.
