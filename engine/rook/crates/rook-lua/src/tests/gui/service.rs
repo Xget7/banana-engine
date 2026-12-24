@@ -10,9 +10,6 @@ use rook_dom::Dom;
 fn client_runtime() -> Runtime {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.world_mut().is_client = true;
-    rt.world_mut().fast_flags = std::sync::Arc::new(
-        std::iter::once(("RookNotifications".to_string(), "true".to_string())).collect(),
-    );
     rt
 }
 
@@ -176,82 +173,30 @@ fn inspect_and_selection_state_is_client_local_and_cleans_up() {
     );
 }
 
-/// The notification's fields are copied into the client's state, not
-/// read from the caller's table later, and its OnActivated callbacks are
-/// kept for the notification UI.
 #[test]
-fn notification_info_is_copied_and_kept_until_dismissed() {
-    let rt = client_runtime();
-    run_client(
-        &rt,
-        r#"
-        local gs = game:GetService("GuiService")
-        local info = {
-            Title = "Hello",
-            Text = "Body",
-            Icon = "rbxassetid://7",
-            Buttons = {
-                { Text = "OK", OnActivated = function() end },
-                { Text = "Cancel" },
-            },
-            OnDisplay = function() end,
-        }
-        shared.id = gs:SendNotification(info)
-        info.Title = "Changed"
-        info.Buttons[1].Text = "Changed"
-    "#,
-    );
-    {
-        let w = rt.world();
-        let state = &w.gui_service;
-        assert_eq!(state.notifications.len(), 1);
-        let n = &state.notifications[0];
-        assert_eq!(n.id, "notification-1");
-        assert_eq!(n.title, "Hello");
-        assert_eq!(n.text, "Body");
-        assert_eq!(n.icon, "rbxassetid://7");
-        assert_eq!(n.buttons.len(), 2);
-        assert_eq!(n.buttons[0].text, "OK");
-        assert!(n.buttons[0].on_activated.is_some());
-        assert_eq!(n.buttons[1].text, "Cancel");
-        assert!(n.buttons[1].on_activated.is_none());
-        assert!(n.on_display.is_some());
-        assert!(n.on_dismiss.is_none());
-    }
-    run_client(
-        &rt,
-        r#"game:GetService("GuiService"):DismissNotification("notification-1")"#,
-    );
-    assert!(rt.world().gui_service.notifications.is_empty());
-}
-
-#[test]
-fn notifications_are_not_yet_enabled_for_game_scripts() {
-    let rt = client_runtime();
-    rt.world_mut().fast_flags = Default::default();
-    run_client(
-        &rt,
-        r#"
+fn notifications_are_not_yet_enabled() {
+    let calls = r#"
         local gs = game:GetService("GuiService")
         for _, call in {
-            function() gs:SendNotification({ Title = 5 }) end,
-            function() gs:DismissNotification(5) end,
+            function() gs:SendNotification({ Title = "Hello", OnDisplay = print }) end,
+            function() gs:DismissNotification("notification-1") end,
             function() gs:SendNotification("abc") end,
             function() gs:DismissNotification() end,
         } do
             print(select(2, pcall(call)))
         end
-        "#,
-    );
-    assert_eq!(
-        finish(&rt, 0),
-        [
-            "GuiService:SendNotification is not yet enabled!",
-            "GuiService:DismissNotification is not yet enabled!",
-            "Unable to cast string to Dictionary",
-            "Argument 1 missing or nil",
-        ]
-    );
+        "#;
+    let expected = [
+        "GuiService:SendNotification is not yet enabled!",
+        "GuiService:DismissNotification is not yet enabled!",
+        "Unable to cast string to Dictionary",
+        "Argument 1 missing or nil",
+    ];
+    let rt = client_runtime();
+    run_client(&rt, calls);
+    assert_eq!(finish(&rt, 1), expected);
+    assert_eq!(client_core(calls, 1), expected);
+    expect(calls, 0, &expected);
 }
 
 #[test]

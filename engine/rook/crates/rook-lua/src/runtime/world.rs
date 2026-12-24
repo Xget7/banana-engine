@@ -326,6 +326,8 @@ pub struct World {
     pub web: crate::api::methods::web::requests::WebRequests,
     /// What each TextFilterResult holds.
     pub(crate) filter_results: FxHashMap<InstanceId, crate::api::methods::web::filtering::Filtered>,
+    pub(crate) translated_results:
+        FxHashMap<InstanceId, crate::api::methods::web::filtering::Translated>,
     /// The physics world. Scripts query it (raycasts, regions), which
     /// brings it up to date with the DOM first, so it lives here with the
     /// DOM. Each side steps what it owns (`characters::ownership`).
@@ -570,6 +572,7 @@ impl World {
             assets: Default::default(),
             web: Default::default(),
             filter_results: FxHashMap::default(),
+            translated_results: FxHashMap::default(),
             physics: rook_physics::Physics::new(),
             gui: rook_gui::Gui::default(),
             drag_detectors: Default::default(),
@@ -776,6 +779,7 @@ impl World {
             )
             .chain(self.tool_activations.iter().map(|a| a.tool))
             .chain(self.prompts.held())
+            .chain(self.translated_results.values().map(|t| t.source))
             .chain(self.movement.held())
             .chain(
                 self.gui_service
@@ -798,6 +802,7 @@ impl World {
     pub(crate) fn forget_keeping_scripts(&mut self, id: InstanceId) {
         self.listings.remove(&id);
         self.filter_results.remove(&id);
+        self.translated_results.remove(&id);
         self.prompts.forget(id);
         self.modules.results.remove(&id);
         self.modules.loading.remove(&id);

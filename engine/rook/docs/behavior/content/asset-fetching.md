@@ -517,22 +517,25 @@ by the renderer, sounds or other engine systems does not update these
 statuses, unlike Studio, where any fetch does (see
 [materials](../rendering/materials.md)).
 
-*Encryption keys.* `RegisterEncryptedAsset(assetId, encryptionKey)` keeps a key
-for one content string and `UnregisterEncryptedAsset(assetId)` removes it (no
-effect when none is registered). `ListEncryptedAssets()` returns the strings
-with a key, in sorted order. `RegisterDefaultEncryptionKey(encryptionKey)`
-sets the fallback key and `UnregisterDefaultEncryptionKey()` removes it.
-`RegisterSessionEncryptedAsset(contentId, sessionKey)` and
-`RegisterDefaultSessionKey(sessionKey)` decrypt `sessionKey` with the client's
-session key (the in-process key `NetworkServer:EncryptStringForPlayerId`
-shares, see [NetworkServer](../scripting/network-server.md)) and then register
-it like the plaintext forms; undecryptable input, or a server with no session
-key, raises an error.
-Registering an asset whose string is not an asset id
-(`rbxassetid://` or a legacy `asset/?id=` URL) raises an error too.
-Rook does
-not decrypt any content when it loads it, so the keys are kept but no fetched
-asset uses them yet: only the registration list is observable.
+*Encryption keys.* Compared with Studio on 2026-12-22 (two client and two
+server runs of the `content_local` probe, made-up ids and keys).
+`RegisterEncryptedAsset(assetId, encryptionKey)` accepts any content string,
+including an `rbxasset://` path, and a number as the key.
+A number as the id is `Unable to cast double to ContentId` and a missing key
+is `Argument 2 missing or nil`.
+`ListEncryptedAssets()` stays empty after a successful registration.
+`RegisterDefaultSessionKey(sessionKey)` and
+`RegisterSessionEncryptedAsset(contentId, sessionKey)` return without error
+for a string that is not a real session key, a table or a number.
+Rook keeps a key per content string and the fallback key that
+`RegisterDefaultEncryptionKey` sets. A session key is kept only when it
+decrypts with the client's session key (the in-process key
+`NetworkServer:EncryptStringForPlayerId` shares, see
+[NetworkServer](../scripting/network-server.md)), and is otherwise dropped
+(Inference: the probe had no real session key).
+Rook does not decrypt any content when it loads it, so no kept key changes a
+fetch, and a registration is not evidence that Studio decrypts or loads
+anything.
 
 *Preload.* `ContentProvider:Preload(contentId)` is deprecated.
 Rook queues the
@@ -543,7 +546,4 @@ The loader finishes on its own threads, so completion is observed
 through `RequestQueueSize` reaching 0 or the status leaving `Loading`, never
 through a fixed delay.
 
-The exact Studio error texts for invalid ids and session keys, whether
-`ListEncryptedAssets` returns strings, numbers or canonicalized ids, and
-whether `Preload` behaves as `PreloadAsync` does on a server are Inference.
-A registration is not evidence that Studio decrypts or loads anything.
+Whether `Preload` behaves as `PreloadAsync` does on a server is Inference.

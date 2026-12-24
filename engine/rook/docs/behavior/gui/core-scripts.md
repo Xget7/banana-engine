@@ -555,8 +555,9 @@ LocalizationTables and Translators, `DateTime`, `settings()` and
 
 ## GuiService state, notifications and selection groups
 
-Not yet checked against Studio: written on 2026-12-18 from the local
-Creator Hub snapshot (2026-12-18T01:11:29Z) and Rook's tests.
+Written on 2026-12-18 from the local Creator Hub snapshot
+(2026-12-18T01:11:29Z) and Rook's tests; only the parts that say so are
+compared with Studio.
 
 `GuiService`'s native client UI state lives per client DataModel in
 `rook-lua`'s `api/methods/gui/service.rs` (`World.gui_service`).
@@ -607,44 +608,12 @@ not drawn yet.
 
 ### Notifications
 
-An offline Studio answers game scripts `GuiService:SendNotification is not yet enabled!` and `GuiService:DismissNotification is not yet enabled!` after the argument type checks, and so does Rook.
-CoreScripts, and every script when the fast flag `RookNotifications` is on, get the behavior below.
-The flag's name is Rook's.
-
-`SendNotification(notificationInfo)` copies the definition into a
-client's queue and returns a non-empty id (`notification-1`,
-`notification-2`, ... in that client; the format is Rook's own, since
-creator-docs only promises a unique string).
-Recognized fields are
-`Title`, `Text`, `Icon`, `Buttons` (array tables with `Text` and an
-optional `OnActivated` function), `OnDisplay` and `OnDismiss`.
-Missing
-optional fields are empty strings or none; malformed field types raise
-errors such as `Title must be a string, got number`, `Buttons[1] must be
-a table` and `OnDisplay must be a function, got string` (Inference:
-creator-docs declare the field types but not their error text).
-`ButtonType` is not in the 2026-12-18 enum snapshot and is ignored until
-a notification UI renders it.
-
-`OnDisplay` is scheduled for the next task turn, after
-`SendNotification` has returned the id, so a closure may read the id it
-is named with.
-Dismissing the notification before that turn skips
-`OnDisplay`; the callback runs at most once. `DismissNotification(id)`
-removes the matching notification, starts its `OnDismiss` callback in a
-new Luau thread and returns true; a repeated id or unknown id returns
-false and starts nothing.
-On a server `SendNotification` still checks its
-table and returns `""` because there is no notification UI to queue
-into, and `DismissNotification` returns false.
-Notification callbacks and
-the queue stay in that client's `World`; they are not replicated.
-
-The notification toast, buttons and hit-testing are not drawn or exposed
-yet, so `Buttons[].OnActivated` is stored but cannot be invoked from
-input.
-That needs a measured notice layout and an input path; a handler
-that only stores the callback would not count as verified.
+Compared with Studio on 2026-12-22 (probe `notifications`, client and
+server). `GuiService:SendNotification` and
+`GuiService:DismissNotification` check their argument types and then raise
+`GuiService:SendNotification is not yet enabled!` or
+`GuiService:DismissNotification is not yet enabled!`, and so does Rook.
+Nothing is queued and no callback in the table runs.
 
 ### Selection groups
 
@@ -747,25 +716,23 @@ listed method except `GetInspectMenuEnabled` raised
 `out/be190-before.log`).
 After the change:
 
-- `cargo test -p rook-engine tests::gui::gui_service` passed 6 tests:
-  state defaults, validation and per-client/server isolation;
-  notification display, dismissal, cancellation, malformed input and
-  per-client isolation; inspect argument validation and denied
+- `cargo test -p rook-engine tests::gui::gui_service` passed 6 tests,
+  before the notification lifecycle and its 2 tests were removed:
+  state defaults, validation and per-client/server isolation; inspect argument validation and denied
   RobloxScript events; selection-group argument validation; and two
   viewport sizes (320x600 and 1920x1080) where a ScreenGui under
   `PlayerGui` kept the same absolute bounds and TextBox focus while every
   GuiService call and callback ran.
 - `cargo test -p rook-lua tests::gui::service` passed 3 tests: client
-  state and cleanup after destruction/collection, notification field
-  copying and button callback retention, and a compiled CoreScript
+  state and cleanup after destruction/collection, and a compiled CoreScript
   receiving the change and request events.
 - `cargo test -p rook-lua tests::scripting::members` keeps the
   unimplemented-member accounting and the inert-member documentation
   check passing.
 
 Limits: the behavior is grounded in creator-docs and `members.json`, not
-measured in Studio; native inspect, emotes, notification and paused
-windows are not drawn; OnActivated button activation and selection-group
+measured in Studio; native inspect, emotes and paused
+windows are not drawn; selection-group
 navigation await a native UI/input path; Studio comparison is pending.
 Next tests: compare these defaults, errors, event order and callback
 timing against Studio 0.749+ on a client and server; measure native toast

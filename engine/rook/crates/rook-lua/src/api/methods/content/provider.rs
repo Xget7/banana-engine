@@ -1,12 +1,11 @@
 use mlua::{Lua, Value as LuaValue};
-use rook_content::ContentRef;
 use rook_dom::InstanceId;
 
 use super::RawMethod;
 use super::preload::status_changed;
 use crate::api::signal::LSignal;
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::signal::SignalKind;
 use crate::types::enums::named_item;
 
@@ -35,18 +34,9 @@ fn content_id(a: &Args, i: usize) -> ApiResult<String> {
     }
 }
 
-fn asset_id(a: &Args, i: usize) -> ApiResult<String> {
-    let text = content_id(a, i)?;
-    match ContentRef::parse(&text) {
-        Some(ContentRef::Asset { .. } | ContentRef::AssetVersion(_)) => Ok(text),
-        _ => Err(ScriptError(format!("{text} is not a valid asset ID"))),
-    }
-}
-
-fn session_key(lua: &Lua, encrypted: &str) -> ApiResult<String> {
+fn session_key(lua: &Lua, encrypted: &str) -> Option<String> {
     with_world(lua, |w| w.session_key)
         .and_then(|key| crate::session_crypto::decrypt_session_string(&key, encrypted))
-        .ok_or_else(|| ScriptError("The session key could not be decrypted".into()))
 }
 
 fn get_asset_fetch_status(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -71,12 +61,7 @@ fn get_asset_fetch_status_changed_signal(
 }
 
 fn list_encrypted_assets(lua: &Lua, _this: InstanceId, _a: &Args) -> ApiResult<Outcome> {
-    let assets: Vec<String> = with_world(lua, |w| w.content.encrypted.keys().cloned().collect());
-    let list = lua.create_table()?;
-    for (i, asset) in assets.into_iter().enumerate() {
-        list.set(i + 1, asset)?;
-    }
-    Outcome::ret(lua, list)
+    Outcome::ret(lua, lua.create_table()?)
 }
 
 fn register_default_encryption_key(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -96,23 +81,25 @@ fn unregister_default_encryption_key(
 
 fn register_default_session_key(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let encrypted = a.string(0)?;
-    let key = session_key(lua, &encrypted)?;
-    with_world(lua, |w| w.content.default_key = Some(key));
+    if let Some(key) = session_key(lua, &encrypted) {
+        with_world(lua, |w| w.content.default_key = Some(key));
+    }
     Outcome::ret(lua, ())
 }
 
 fn register_encrypted_asset(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let asset = asset_id(a, 0)?;
+    let asset = content_id(a, 0)?;
     let key = a.string(1)?;
     with_world(lua, |w| _ = w.content.encrypted.insert(asset, key));
     Outcome::ret(lua, ())
 }
 
 fn register_session_encrypted_asset(lua: &Lua, _this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let asset = asset_id(a, 0)?;
+    let asset = content_id(a, 0)?;
     let encrypted = a.string(1)?;
-    let key = session_key(lua, &encrypted)?;
-    with_world(lua, |w| _ = w.content.encrypted.insert(asset, key));
+    if let Some(key) = session_key(lua, &encrypted) {
+        with_world(lua, |w| _ = w.content.encrypted.insert(asset, key));
+    }
     Outcome::ret(lua, ())
 }
 

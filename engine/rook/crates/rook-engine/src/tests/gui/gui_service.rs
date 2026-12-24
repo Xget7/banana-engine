@@ -6,18 +6,6 @@ fn run_lines(dm: &mut Server, source: &str, seconds: f64) -> Vec<String> {
     lines(dm)
 }
 
-fn allow_notifications(dm: &DataModel) {
-    dm.runtime().world_mut().fast_flags = std::sync::Arc::new(
-        std::iter::once(("RookNotifications".to_string(), "true".to_string())).collect(),
-    );
-}
-
-fn notifying_client() -> DataModel {
-    let client = DataModel::new_client(&Options::default()).unwrap();
-    allow_notifications(&client);
-    client
-}
-
 /// Per-client getters and setters start at Studio's documented defaults,
 /// accept valid toggles, reject bad arguments and don't leak between
 /// worlds or from the server.
@@ -107,182 +95,13 @@ fn gui_service_state_defaults_validate_and_isolate() {
     );
 }
 
-/// Notifications get an id on the client, call OnDisplay on the next task
-/// turn so it can read the id, call OnDismiss once, and ignore malformed
-/// definitions without queueing anything.
-#[test]
-fn notifications_display_dismiss_once_and_reject_bad_input() {
-    let mut client = notifying_client();
-    let out = run_lines(
-        &mut client,
-        r#"
-        local gs = game:GetService("GuiService")
-        local log = {}
-        local id
-        id = gs:SendNotification({
-            Title = "Hello",
-            Text = "Body",
-            Icon = "rbxassetid://1",
-            Buttons = {
-                { Text = "OK", OnActivated = function() table.insert(log, "click") end },
-            },
-            OnDisplay = function() table.insert(log, "display:" .. tostring(id)) end,
-            OnDismiss = function() table.insert(log, "dismiss:" .. tostring(id)) end,
-        })
-        print("returned", type(id), #id > 0, id)
-        print("before wait", #log)
-        task.wait()
-        print("after wait", #log, log[1])
-        id2 = id
-        table.insert(log, "before dismiss")
-        print("dismiss", gs:DismissNotification(id), log[#log - 1], log[#log])
-        print("again", gs:DismissNotification(id))
-        print("unknown", gs:DismissNotification("nope"))
-        local second = gs:SendNotification({})
-        print("second", second ~= id, #second > 0)
-        print("dismiss second", gs:DismissNotification(second))
-        local cancelled_log = {}
-        local cancelled = gs:SendNotification({
-            OnDisplay = function() table.insert(cancelled_log, "display") end,
-            OnDismiss = function() table.insert(cancelled_log, "dismiss") end,
-        })
-        print("cancel", gs:DismissNotification(cancelled), table.concat(cancelled_log, ","))
-        task.wait()
-        print("cancel after", table.concat(cancelled_log, ","))
-        local bad = {
-            { "not a table", function() return gs:SendNotification("x") end },
-            { "missing", function() return gs:SendNotification() end },
-            { "bad title", function() return gs:SendNotification({ Title = 5 }) end },
-            { "bad icon", function() return gs:SendNotification({ Icon = {} }) end },
-            { "bad display", function() return gs:SendNotification({ OnDisplay = "x" }) end },
-            { "bad dismiss", function() return gs:SendNotification({ OnDismiss = 5 }) end },
-            { "bad buttons", function() return gs:SendNotification({ Buttons = "x" }) end },
-            { "bad button", function() return gs:SendNotification({ Buttons = { 5 } }) end },
-            { "bad activated", function() return gs:SendNotification({ Buttons = { { Text = "x", OnActivated = 5 } } }) end },
-            { "bad id", function() return gs:DismissNotification(true) end },
-            { "no id", function() return gs:DismissNotification() end },
-        }
-        for _, c in bad do
-            local ok, err = pcall(c[2])
-            print(c[1], ok, err)
-        end
-        print("final", #log)
-        "#,
-        0.1,
-    );
-    assert_eq!(
-        out,
-        [
-            "returned string true notification-1",
-            "before wait 0",
-            "after wait 1 display:notification-1",
-            "dismiss true before dismiss dismiss:notification-1",
-            "again false",
-            "unknown false",
-            "second true true",
-            "dismiss second true",
-            "cancel true dismiss",
-            "cancel after dismiss",
-            "not a table false Unable to cast string to Dictionary",
-            "missing false Argument 1 missing or nil",
-            "bad title false Title must be a string, got number",
-            "bad icon false Icon must be a string, got table",
-            "bad display false OnDisplay must be a function, got string",
-            "bad dismiss false OnDismiss must be a function, got number",
-            "bad buttons false Buttons must be an array, got string",
-            "bad button false Buttons[1] must be a table",
-            "bad activated false OnActivated must be a function, got number",
-            "bad id true false",
-            "no id false Argument 1 missing or nil",
-            "final 3",
-        ]
-    );
-}
-
-/// A server has no notification UI: definitions are still checked, and
-/// valid calls report that nothing could be queued; notification state
-/// is local to each client.
-#[test]
-fn notifications_are_local_to_a_client() {
-    let mut first = notifying_client();
-    let mut second = notifying_client();
-    let mut server = Server::new(&Options::default()).unwrap();
-    allow_notifications(&server);
-    let first_out = run_lines(
-        &mut first,
-        r#"
-        local gs = game:GetService("GuiService")
-        local log = {}
-        local id = gs:SendNotification({
-            Title = "Hi",
-            OnDisplay = function() table.insert(log, "display") end,
-            OnDismiss = function() table.insert(log, "dismiss") end,
-        })
-        task.wait()
-        print("first", id, table.concat(log, ","))
-        "#,
-        0.05,
-    );
-    assert_eq!(first_out, ["first notification-1 display"]);
-    let second_out = run_lines(
-        &mut second,
-        r#"
-        local gs = game:GetService("GuiService")
-        print("other dismiss", gs:DismissNotification("notification-1"))
-        local log = {}
-        local id = gs:SendNotification({ OnDisplay = function() table.insert(log, "other display") end })
-        task.wait()
-        print("other", id, table.concat(log, ","), gs:DismissNotification("notification-2"))
-        "#,
-        0.05,
-    );
-    assert_eq!(
-        second_out,
-        [
-            "other dismiss false",
-            "other notification-1 other display false"
-        ]
-    );
-    assert_eq!(
-        run_lines(
-            &mut server,
-            r#"
-            local gs = game:GetService("GuiService")
-            local log = {}
-            local id = gs:SendNotification({ OnDisplay = function() table.insert(log, "server display") end })
-            task.wait()
-            print("server", id, #id, #log, gs:DismissNotification("notification-1"))
-            local ok, err = pcall(function() gs:SendNotification({ OnDisplay = 5 }) end)
-            print("server bad", ok, err)
-            "#,
-            0.05,
-        ),
-        [
-            "server  0 0 false",
-            "server bad false OnDisplay must be a function, got number"
-        ]
-    );
-    let still_first = run_lines(
-        &mut first,
-        r#"
-        local gs = game:GetService("GuiService")
-        local log = {}
-        gs:SendNotification({ OnDisplay = function() table.insert(log, "other") end })
-        task.wait()
-        print("still", gs:DismissNotification("notification-1"), table.concat(log, ","))
-        "#,
-        0.05,
-    );
-    assert_eq!(still_first, ["still true other"]);
-}
-
 /// Inspect-menu calls validate their arguments, stay local to clients and
 /// drive the events Roblox's own CoreScripts can listen for. The internal
 /// state is checked in `rook-lua`'s `gui::service` tests; here the game
 /// script sees the calls and denials.
 #[test]
 fn inspect_menu_calls_validate_arguments() {
-    let mut client = notifying_client();
+    let mut client = DataModel::new_client(&Options::default()).unwrap();
     let out = run_lines(
         &mut client,
         r#"
@@ -344,7 +163,7 @@ fn inspect_menu_calls_validate_arguments() {
 /// AddSelectionTuple, and tolerate removing an unknown group.
 #[test]
 fn selection_group_calls_validate_arguments() {
-    let mut client = notifying_client();
+    let mut client = DataModel::new_client(&Options::default()).unwrap();
     let out = run_lines(
         &mut client,
         r#"
@@ -452,18 +271,10 @@ fn gui_service_calls_keep_layout_and_focus_on_two_viewports() {
         box:CaptureFocus()
         assert(box:IsFocused() and uis:GetFocusedTextBox() == box)
         local before = { frame.AbsolutePosition, frame.AbsoluteSize, box.AbsolutePosition, box.AbsoluteSize }
-        local events = {}
         task.wait(0.2)
         gs:SetEmotesMenuOpen(true)
         gs:SetInspectMenuEnabled(false)
         gs:SetGameplayPausedNotificationEnabled(false)
-        local id
-        id = gs:SendNotification({
-            Title = "Hello",
-            Text = "World",
-            OnDisplay = function() table.insert(events, "display:" .. id) end,
-            OnDismiss = function() table.insert(events, "dismiss:" .. id) end,
-        })
         gs:AddSelectionParent("menu", screen)
         gs:AddSelectionTuple("row", box)
         gs:InspectPlayerFromUserId(player.UserId)
@@ -476,8 +287,6 @@ fn gui_service_calls_keep_layout_and_focus_on_two_viewports() {
         print("layout", frame.AbsolutePosition, frame.AbsoluteSize, same)
         print("focus", box:IsFocused(), uis:GetFocusedTextBox() == box)
         print("state", gs:GetEmotesMenuOpen(), gs:GetGameplayPausedNotificationEnabled(), gs:GetInspectMenuEnabled())
-        print("notify", id, table.concat(events, ","))
-        print("dismiss", gs:DismissNotification(id), gs:DismissNotification(id), table.concat(events, ","))
         box:ReleaseFocus()
         print("released", uis:GetFocusedTextBox() == nil)
         "#,
@@ -486,9 +295,6 @@ fn gui_service_calls_keep_layout_and_focus_on_two_viewports() {
     let mut session = Session::new(server, Options::default());
     let small = session.join("Small", 1).unwrap();
     let large = session.join("Large", 2).unwrap();
-    for index in [small, large] {
-        allow_notifications(session.client(index).unwrap());
-    }
     session.client_mut(small).unwrap().set_viewport(320, 600);
     session.client_mut(large).unwrap().set_viewport(1920, 1080);
     session.run_for(0.6);
@@ -498,8 +304,6 @@ fn gui_service_calls_keep_layout_and_focus_on_two_viewports() {
             "layout 80, 271 160, 135.5 true",
             "focus true true",
             "state true false false",
-            "notify notification-1 display:notification-1",
-            "dismiss true false display:notification-1,dismiss:notification-1",
             "released true",
         ]
     );
@@ -509,8 +313,6 @@ fn gui_service_calls_keep_layout_and_focus_on_two_viewports() {
             "layout 480, 511 960, 255.5 true",
             "focus true true",
             "state true false false",
-            "notify notification-1 display:notification-1",
-            "dismiss true false display:notification-1,dismiss:notification-1",
             "released true",
         ]
     );

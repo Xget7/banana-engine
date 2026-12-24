@@ -49,7 +49,7 @@ fn fetch_status_and_signal_follow_preload_delivery() {
 }
 
 #[test]
-fn encryption_registry_lists_registered_assets() {
+fn encryption_keys_are_accepted_and_never_listed() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     rt.run_source(
         "ServerScriptService.Test",
@@ -59,14 +59,12 @@ fn encryption_registry_lists_registered_assets() {
         cp:RegisterEncryptedAsset("rbxassetid://100", "k1")
         cp:RegisterEncryptedAsset("http://www.roblox.com/asset/?id=50", "k2")
         cp:RegisterEncryptedAsset("rbxassetid://100", "k3")
-        local list = cp:ListEncryptedAssets()
-        print("list", #list, table.concat(list, " "))
+        print("list", #cp:ListEncryptedAssets())
         cp:UnregisterEncryptedAsset("rbxassetid://100")
-        print("after", table.concat(cp:ListEncryptedAssets(), " "))
         cp:UnregisterEncryptedAsset("rbxassetid://999")
-        print("none", table.concat(cp:ListEncryptedAssets(), " "))
         cp:RegisterDefaultEncryptionKey("default")
-        print("bad id", pcall(cp.RegisterEncryptedAsset, cp, "rbxasset://textures/face.png", "k"))
+        print("local path", pcall(cp.RegisterEncryptedAsset, cp, "rbxasset://textures/face.png", "k"))
+        print("number key", pcall(cp.RegisterEncryptedAsset, cp, "rbxassetid://1", 5))
         print("bad type", pcall(cp.RegisterEncryptedAsset, cp, 5, "k"))
         print("missing key", pcall(cp.RegisterEncryptedAsset, cp, "rbxassetid://1"))
         print("bad unregister", pcall(cp.UnregisterEncryptedAsset, cp, {}))
@@ -79,16 +77,25 @@ fn encryption_registry_lists_registered_assets() {
         finish(&rt, 0),
         [
             "empty 0",
-            "list 2 http://www.roblox.com/asset/?id=50 rbxassetid://100",
-            "after http://www.roblox.com/asset/?id=50",
-            "none http://www.roblox.com/asset/?id=50",
-            "bad id false rbxasset://textures/face.png is not a valid asset ID",
+            "list 0",
+            "local path true",
+            "number key true",
             "bad type false Unable to cast double to ContentId",
             "missing key false Argument 2 missing or nil",
             "bad unregister false Unable to cast Array to ContentId",
             "bad status false Unable to cast Array to ContentId",
         ]
     );
+    {
+        let w = rt.world();
+        let keys = &w.content.encrypted;
+        assert_eq!(
+            keys.get("http://www.roblox.com/asset/?id=50")
+                .map(String::as_str),
+            Some("k2")
+        );
+        assert!(!keys.contains_key("rbxassetid://100"));
+    }
     assert_eq!(rt.world().content.default_key.as_deref(), Some("default"));
     rt.run_source(
         "ServerScriptService.Test",
@@ -101,7 +108,7 @@ fn encryption_registry_lists_registered_assets() {
 }
 
 #[test]
-fn session_keys_decrypt_with_this_clients_key_only() {
+fn undecryptable_session_keys_are_dropped_silently() {
     let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
     let key = crate::new_session_key(7);
     rt.world_mut().session_key = Some(key);
@@ -116,10 +123,11 @@ fn session_keys_decrypt_with_this_clients_key_only() {
             cp:RegisterEncryptedAsset("rbxassetid://7", "plain")
             cp:RegisterSessionEncryptedAsset("rbxassetid://8", "{asset_key}")
             cp:RegisterDefaultSessionKey("{fallback}")
-            print("list", table.concat(cp:ListEncryptedAssets(), " "))
+            print("list", #cp:ListEncryptedAssets())
             print("wrong key", pcall(cp.RegisterDefaultSessionKey, cp, "{other}"))
             print("bad session", pcall(cp.RegisterDefaultSessionKey, cp, "not base64!"))
             print("bad type", pcall(cp.RegisterDefaultSessionKey, cp, {{}}))
+            print("asset", pcall(cp.RegisterSessionEncryptedAsset, cp, "rbxassetid://9", 5))
             "#,
         ),
         None,
@@ -128,12 +136,14 @@ fn session_keys_decrypt_with_this_clients_key_only() {
     assert_eq!(
         finish(&rt, 0),
         [
-            "list rbxassetid://7 rbxassetid://8",
-            "wrong key false The session key could not be decrypted",
-            "bad session false The session key could not be decrypted",
-            "bad type false The session key could not be decrypted",
+            "list 0",
+            "wrong key true",
+            "bad session true",
+            "bad type true",
+            "asset true",
         ]
     );
+    assert!(!rt.world().content.encrypted.contains_key("rbxassetid://9"));
     assert_eq!(
         rt.world()
             .content
@@ -152,10 +162,7 @@ fn session_keys_decrypt_with_this_clients_key_only() {
             None,
         )
         .unwrap();
-    assert_eq!(
-        finish(&server, 0),
-        ["no session false The session key could not be decrypted"]
-    );
+    assert_eq!(finish(&server, 0), ["no session true"]);
 }
 
 #[test]

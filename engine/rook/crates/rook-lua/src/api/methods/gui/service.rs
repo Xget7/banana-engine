@@ -1,27 +1,23 @@
 //! GuiService's native client UI state and callbacks, offline: the
-//! avatar inspect menu, notifications, the emotes menu, the gameplay
+//! avatar inspect menu, the emotes menu, the gameplay
 //! paused notification setting and selection groups. Roblox's native
 //! front end isn't drawn here; state and the events Roblox's CoreScripts
 //! listen for are kept per client DataModel.
 
-use mlua::{Function, Lua, MultiValue, Table, Value as LuaValue};
+use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rustc_hash::FxHashMap;
 
 use super::RawMethod;
 use crate::api::instance::{LuaInstance, push_instance};
-use crate::api::scripts::caller_is_core;
-use crate::runtime::ctx::args::{Args, type_name};
+use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
-use crate::runtime::scheduler::Queue;
 use crate::runtime::signal::SignalKey;
-use crate::runtime::threads::{fire, spawn};
-use crate::runtime::world::{Job, MessageType};
+use crate::runtime::threads::fire;
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("GuiService", "CloseInspectMenu") => close_inspect_menu,
-        ("GuiService", "DismissNotification") => dismiss_notification,
         ("GuiService", "GetEmotesMenuOpen") => get_emotes_menu_open,
         ("GuiService", "GetGameplayPausedNotificationEnabled") => {
             get_gameplay_paused_notification_enabled
@@ -29,7 +25,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("GuiService", "GetInspectMenuEnabled") => get_inspect_menu_enabled,
         ("GuiService", "InspectPlayerFromHumanoidDescription") => inspect_from_description,
         ("GuiService", "InspectPlayerFromUserId") => inspect_from_user_id,
-        ("GuiService", "SendNotification") => send_notification,
+        ("GuiService", "DismissNotification" | "SendNotification") => notifications_disabled,
         ("GuiService", "SetEmotesMenuOpen") => set_emotes_menu_open,
         ("GuiService", "SetGameplayPausedNotificationEnabled") => {
             set_gameplay_paused_notification_enabled
@@ -40,25 +36,6 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("GuiService", "RemoveSelectionGroup") => remove_selection_group,
         _ => return None,
     })
-}
-
-#[derive(Debug)]
-#[allow(dead_code, reason = "kept for the notification UI and its tests")]
-pub(crate) struct Button {
-    pub(crate) text: String,
-    pub(crate) on_activated: Option<Function>,
-}
-
-#[derive(Debug)]
-#[allow(dead_code, reason = "kept for the notification UI and its tests")]
-pub(crate) struct Notification {
-    pub(crate) id: String,
-    pub(crate) title: String,
-    pub(crate) text: String,
-    pub(crate) icon: String,
-    pub(crate) buttons: Vec<Button>,
-    pub(crate) on_display: Option<Function>,
-    pub(crate) on_dismiss: Option<Function>,
 }
 
 #[derive(Debug)]
@@ -77,8 +54,6 @@ pub(crate) enum SelectionGroup {
 /// The native UI state of one client DataModel.
 #[derive(Debug)]
 pub(crate) struct State {
-    pub(crate) notifications: Vec<Notification>,
-    next_notification: u64,
     pub(crate) emotes_menu_open: bool,
     pub(crate) gameplay_paused_notification_enabled: bool,
     pub(crate) inspect_menu_enabled: bool,
@@ -89,8 +64,6 @@ pub(crate) struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            notifications: Vec::new(),
-            next_notification: 0,
             emotes_menu_open: false,
             gameplay_paused_notification_enabled: true,
             inspect_menu_enabled: true,
@@ -101,19 +74,6 @@ impl Default for State {
 }
 
 impl State {
-    fn queue(&mut self, mut notification: Notification) -> String {
-        self.next_notification += 1;
-        let id = format!("notification-{}", self.next_notification);
-        notification.id = id.clone();
-        self.notifications.push(notification);
-        id
-    }
-
-    fn dismiss(&mut self, id: &str) -> Option<Notification> {
-        let index = self.notifications.iter().position(|n| n.id == id)?;
-        Some(self.notifications.remove(index))
-    }
-
     /// Instances UI state still references, which must stay alive until
     /// the state drops them.
     pub(crate) fn held(&self) -> Vec<InstanceId> {
@@ -145,84 +105,6 @@ impl State {
             self.inspect_menu = None;
         }
     }
-}
-
-fn string_field(table: &Table, key: &str) -> Result<String, ScriptError> {
-    match table
-        .raw_get::<LuaValue>(key)
-        .map_err(|e| ScriptError(e.to_string()))?
-    {
-        LuaValue::Nil => Ok(String::new()),
-        LuaValue::String(s) => Ok(s.to_string_lossy()),
-        other => Err(ScriptError(format!(
-            "{key} must be a string, got {}",
-            type_name(&other)
-        ))),
-    }
-}
-
-fn callback_field(table: &Table, key: &str) -> Result<Option<Function>, ScriptError> {
-    match table
-        .raw_get::<LuaValue>(key)
-        .map_err(|e| ScriptError(e.to_string()))?
-    {
-        LuaValue::Nil => Ok(None),
-        LuaValue::Function(f) => Ok(Some(f)),
-        other => Err(ScriptError(format!(
-            "{key} must be a function, got {}",
-            type_name(&other)
-        ))),
-    }
-}
-
-fn parse_notification(table: &Table) -> Result<Notification, ScriptError> {
-    let title = string_field(table, "Title")?;
-    let text = string_field(table, "Text")?;
-    let icon = string_field(table, "Icon")?;
-    let on_display = callback_field(table, "OnDisplay")?;
-    let on_dismiss = callback_field(table, "OnDismiss")?;
-    let buttons = match table
-        .raw_get::<LuaValue>("Buttons")
-        .map_err(|e| ScriptError(e.to_string()))?
-    {
-        LuaValue::Nil => Vec::new(),
-        LuaValue::Table(list) => {
-            let mut buttons = Vec::new();
-            for index in 1..=list.raw_len() {
-                let LuaValue::Table(entry) = list
-                    .raw_get::<LuaValue>(index)
-                    .map_err(|e| ScriptError(e.to_string()))?
-                else {
-                    return Err(ScriptError(format!("Buttons[{index}] must be a table")));
-                };
-                buttons.push(Button {
-                    text: string_field(&entry, "Text")?,
-                    on_activated: callback_field(&entry, "OnActivated")?,
-                });
-            }
-            buttons
-        }
-        other => {
-            return Err(ScriptError(format!(
-                "Buttons must be an array, got {}",
-                type_name(&other)
-            )));
-        }
-    };
-    Ok(Notification {
-        id: String::new(),
-        title,
-        text,
-        icon,
-        buttons,
-        on_display,
-        on_dismiss,
-    })
-}
-
-fn call_callback(lua: &Lua, callback: Function, args: Vec<LuaValue>) -> ApiResult<()> {
-    spawn(lua, callback, MultiValue::from_vec(args)).map_err(|e| ScriptError(e.to_string()))?;
-    Ok(())
 }
 
 fn live_instance(lua: &Lua, a: &Args, i: usize, what: &str) -> ApiResult<InstanceId> {
@@ -377,96 +259,10 @@ fn close_inspect_menu(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcom
     Outcome::ret(lua, ())
 }
 
-fn schedule_display(lua: &Lua, id: &str) -> ApiResult<()> {
-    let id = id.to_owned();
-    let display: Function = lua
-        .create_function(move |lua, ()| {
-            let callback = with_world(lua, |w| {
-                w.gui_service
-                    .notifications
-                    .iter_mut()
-                    .find(|n| n.id == id)
-                    .and_then(|n| n.on_display.take())
-            });
-            if let Some(callback) = callback
-                && let Err(e) = spawn(lua, callback, ())
-            {
-                with_world(lua, |w| {
-                    w.push_log(
-                        MessageType::Error,
-                        crate::runtime::ctx::lua_error_message(&e),
-                    )
-                });
-            }
-            Ok(())
-        })
-        .map_err(|e| ScriptError(e.to_string()))?;
-    with_world(lua, |w| {
-        w.scheduler.schedule(
-            Queue::Task,
-            0.0,
-            Job::Call {
-                func: display,
-                args: Vec::new(),
-                legacy_since: None,
-            },
-        );
-    });
-    Ok(())
-}
-
-const NOTIFICATIONS_FLAG: &str = "RookNotifications";
-
-fn require_notifications(lua: &Lua, a: &Args) -> ApiResult<()> {
+fn notifications_disabled(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     a.check_declared(lua)?;
-    let on = with_world(lua, |w| {
-        w.fast_flags
-            .get(NOTIFICATIONS_FLAG)
-            .is_some_and(|value| value.eq_ignore_ascii_case("true"))
-    });
-    if on || caller_is_core(lua) {
-        return Ok(());
-    }
     let (owner, name) = a.member();
     Err(ScriptError(format!("{owner}:{name} is not yet enabled!")))
-}
-
-fn send_notification(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    require_notifications(lua, a)?;
-    let LuaValue::Table(info) = a.get(0) else {
-        return Err(a.wrong(0, "table"));
-    };
-    let notification = parse_notification(info)?;
-    let has_display = notification.on_display.is_some();
-    let queued = with_world(lua, |w| {
-        w.is_client.then(|| w.gui_service.queue(notification))
-    });
-    let Some(id) = queued else {
-        return Outcome::ret(lua, String::new());
-    };
-    if has_display {
-        schedule_display(lua, &id)?;
-    }
-    Outcome::ret(lua, id)
-}
-
-fn dismiss_notification(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    require_notifications(lua, a)?;
-    let id = a.string(0)?;
-    let dismissed = with_world(lua, |w| {
-        if w.is_client {
-            w.gui_service.dismiss(&id)
-        } else {
-            None
-        }
-    });
-    let Some(notification) = dismissed else {
-        return Outcome::ret(lua, false);
-    };
-    if let Some(callback) = notification.on_dismiss {
-        call_callback(lua, callback, Vec::new())?;
-    }
-    Outcome::ret(lua, true)
 }
 
 fn add_selection_parent(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {

@@ -101,7 +101,11 @@ Unmeasured, so Inference: private addresses other than `127.0.0.1`, header value
 
 `GenerationService` has seven methods behind the `Assistant` capability, and [member access](member-access.md) refuses them.
 `AdPortal.PortalInvalidReason` is `NotScriptable` in the dump, so it is not a valid member.
-`Capture`, `MLSession`, `OpenCloudApiV1`, `TextFilterTranslatedResult` and `WebStreamClient` cannot be created, and nothing in Rook returns one.
+`Capture`, `MLSession`, `OpenCloudApiV1`, `TextFilterTranslatedResult` and `WebStreamClient` cannot be created.
+`TextService:FilterAndTranslateStringAsync(text, fromUserId, targetLocales, textContext)` returns a `TextFilterTranslatedResult`; nothing in Rook returns the others.
+Its `SourceText` is the text as `FilterStringAsync` would filter it: unchanged offline, or the `textfilter` endpoint's answer when one is configured (see [web endpoints](../../design/web-endpoints.md)).
+Rook has no translator, so `GetTranslationForLocale(locale)` and `GetTranslations()` give that same text for each requested locale, and `GetTranslationForLocale` is nil for any other.
+Argument errors, the nil for an unrequested locale and the offline pass-through are Inference; none of this is compared with Studio.
 `Capture.CaptureTime` is newer than the dump and is missing.
 `IntegrityService` is newer than the dump too: `GetService` answers it under the name `Instance`, with no members (measured).
 
