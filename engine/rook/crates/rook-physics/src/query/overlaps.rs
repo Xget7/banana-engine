@@ -217,6 +217,7 @@ impl Physics {
         // Only a piece of terrain around it that it doesn't touch asks
         // whether it's inside, which looks up from it.
         if let Some(terrain) = buried_in
+            && others.is_some()
             && self.inside_terrain(center)
         {
             found.push(terrain);

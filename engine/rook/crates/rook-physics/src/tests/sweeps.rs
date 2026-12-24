@@ -807,6 +807,34 @@ fn growing_casts_meet_terrain() {
 }
 
 #[test]
+fn a_part_buried_in_terrain_is_listed_only_if_it_collides() {
+    use glam::IVec3;
+    use rook_terrain::{Grid, TerrainMaterial, Voxel};
+    let mut grid = Grid::new();
+    for x in 17..=32 {
+        for y in 7..=10 {
+            for z in -8..=7 {
+                grid.set(IVec3::new(x, y, z), Voxel::new(TerrainMaterial::Grass, 255));
+            }
+        }
+    }
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    let terrain = dom.create_by_name("Terrain").unwrap();
+    let bytes = Value::BinaryString(BinaryString::from(grid.encode()));
+    set(&mut dom, terrain, "SmoothGrid", bytes);
+    dom.set_parent(terrain, Some(ws)).unwrap();
+    let buried = block(&mut dom, Vec3::new(98.0, 36.0, 2.0), true);
+    let mut physics = Physics::new();
+    assert_eq!(
+        physics.touching_parts(&mut dom, buried, false),
+        vec![terrain]
+    );
+    set(&mut dom, buried, "CanCollide", Value::Bool(false));
+    assert!(physics.touching_parts(&mut dom, buried, false).is_empty());
+}
+
+#[test]
 fn contact_depth_is_measured_across_shapes_and_turns() {
     let mut rng = Rng(3);
     for n in 0..240 {
