@@ -8,6 +8,13 @@ const SWEEPS: usize = 512;
 const SETTLED: f32 = 1e-5;
 const ALONG: f32 = 0.1;
 
+struct Overlap {
+    handles: [Option<RigidBodyHandle>; 2],
+    weights: [f32; 2],
+    normal: Vector,
+    dist: f32,
+}
+
 struct Sunk {
     sides: [Option<usize>; 2],
     weights: [f32; 2],
@@ -88,10 +95,15 @@ impl Physics {
         let mut index = FxHashMap::default();
         let mut contacts = Vec::new();
         for pair in self.pairs_of(placed) {
-            let Some((handles, weights, dist, normal)) = self.overlap(pair, placed, &walkers)
-            else {
+            let Some(overlap) = self.overlap(pair, placed, &walkers) else {
                 continue;
             };
+            let Overlap {
+                handles,
+                weights,
+                normal,
+                dist,
+            } = overlap;
             let sides = [0, 1].map(|side| {
                 let handle = handles[side].filter(|_| weights[side] > 0.0)?;
                 Some(*index.entry(handle).or_insert_with(|| {
@@ -143,7 +155,7 @@ impl Physics {
         let colliders = placed
             .keys()
             .filter_map(|&body| self.world.bodies.get(body))
-            .flat_map(|body| body.colliders());
+            .flat_map(RigidBody::colliders);
         colliders.flat_map(move |&own| {
             let pairs = self.world.narrow_phase.contact_pairs_with(own);
             pairs.filter(move |pair| {
@@ -159,7 +171,7 @@ impl Physics {
         pair: &ContactPair,
         placed: &FxHashMap<RigidBodyHandle, Vector>,
         walkers: &FxHashSet<RigidBodyHandle>,
-    ) -> Option<([Option<RigidBodyHandle>; 2], [f32; 2], f32, Vector)> {
+    ) -> Option<Overlap> {
         let co1 = self.world.colliders.get(pair.collider1)?;
         let co2 = self.world.colliders.get(pair.collider2)?;
         let handles = [co1.parent(), co2.parent()];
@@ -211,6 +223,11 @@ impl Physics {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .filter(|(_, normal)| normal.dot(outward) >= 0.0)?;
-        Some((handles, weights, dist, normal))
+        Some(Overlap {
+            handles,
+            weights,
+            normal,
+            dist,
+        })
     }
 }
