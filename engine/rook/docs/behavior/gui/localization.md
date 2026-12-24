@@ -101,6 +101,8 @@ Not yet checked against Studio: written on 2026-12-19 from creator-docs [Localiz
 `SetContents` refuses text that is not JSON with `JSON parse error: Unspecific syntax error.`, and an entry without `values` with `Entry does not have "values"` (measured, BE-410).
 
 `GetEntries`, `SetEntries`, `GetContents`, `SetContents` and `GetTranslator` were already handled; the entry methods below were added.
+`LocalizationService:GetTranslatorForPlayer` without a player errors `Player cannot be nil`, its `Async` form `Argument 1 is invalid: expected 'Instance' instance type`, and `GetTranslatorForLocaleAsync` never returns for a locale that does not cast.
+`FormatByKey` with a key no table has errors `Key <key> not found for locale <locale>` (all measured, BE-405 and BE-409).
 
 Entries are identified by the (`Key`, `Source`, `Context`) triple: a non-empty `Key` identifies an entry alone, otherwise `Source` and `Context` together do.
 Locale ids are canonicalized for comparison and storage (lower case, `_` read as `-`), so `"FR-fr"` and `"fr-FR"` name the same translation.

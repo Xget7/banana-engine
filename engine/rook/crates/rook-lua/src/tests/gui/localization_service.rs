@@ -123,3 +123,36 @@ fn localization_service_table_entries_and_country_region() {
         ]
     );
 }
+
+#[test]
+fn translator_calls_refuse_what_studio_refuses() {
+    let out = run_with_player(
+        true,
+        r#"
+        local ls = game:GetService("LocalizationService")
+        for _, row in {
+            { "player", function() return ls:GetTranslatorForPlayer() end },
+            { "player cast", function() return ls:GetTranslatorForPlayer(newproxy()) end },
+            { "async", function() return ls:GetTranslatorForPlayerAsync() end },
+            { "async cast", function() return ls:GetTranslatorForPlayerAsync(newproxy()) end },
+            { "key", function() return ls:GetTranslatorForPlayer(shared.player):FormatByKey("k") end },
+        } do
+            print(row[1], select(2, pcall(row[2])))
+        end
+        local waiting = task.spawn(function() ls:GetTranslatorForLocaleAsync(newproxy()) end)
+        print("locale cast", coroutine.status(waiting))
+        "#,
+        3,
+    );
+    assert_eq!(
+        out,
+        [
+            "player Argument 1 missing or nil",
+            "player cast Player cannot be nil",
+            "async Argument 1 missing or nil",
+            "async cast Argument 1 is invalid: expected 'Instance' instance type",
+            "key Key k not found for locale en-us",
+            "locale cast suspended",
+        ]
+    );
+}

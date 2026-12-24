@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{RawMethod, mutate, ret_instances};
 use crate::api::instance::push_instance;
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, cast_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 /// The locale Rook runs in: Roblox's `en-us`.
@@ -39,9 +39,8 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("LocalizationTable", "GetString") => get_string,
         ("Translator", "FormatByKey") => format_by_key,
         ("Translator", "Translate" | "RobloxOnlyTranslate") => translate,
-        ("LocalizationService", "GetTranslatorForPlayer" | "GetTranslatorForPlayerAsync") => {
-            translator_for_player
-        }
+        ("LocalizationService", "GetTranslatorForPlayer") => translator_for_player,
+        ("LocalizationService", "GetTranslatorForPlayerAsync") => translator_for_player_async,
         ("LocalizationService", "GetTranslatorForLocaleAsync") => translator_for_locale,
         ("LocalizationService", "GetCorescriptLocalizations") => corescript_localizations,
         ("LocalizationService", "GetTableEntries") => get_table_entries,
@@ -180,11 +179,27 @@ fn get_translator(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     new_translator(lua, Some(this), &locale)
 }
 
-fn translator_for_player(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+fn translator_for_player(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if a.object(0)?.is_none() {
+        return Err(ScriptError("Player cannot be nil".into()));
+    }
     new_translator(lua, None, LOCALE)
 }
 
+fn translator_for_player_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if a.object(0)?.is_none() {
+        return Err(ScriptError(
+            "Argument 1 is invalid: expected 'Instance' instance type".into(),
+        ));
+    }
+    new_translator(lua, None, LOCALE)
+}
+
+/// Measured: a locale that doesn't cast leaves the caller waiting.
 fn translator_for_locale(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !a.get(0).is_nil() && cast_name(a.get(0)) == "null" {
+        return Ok(Outcome::Yield);
+    }
     new_translator(lua, None, &a.string(0)?)
 }
 
@@ -724,7 +739,7 @@ fn format_by_key(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     });
     let Some(text) = text else {
         return Err(ScriptError(format!(
-            "Translator.FormatByKey failed to find a translation for key {key} in locale {locale}"
+            "Key {key} not found for locale {locale}"
         )));
     };
     let args = match a.get(1) {
