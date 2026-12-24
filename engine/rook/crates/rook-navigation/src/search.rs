@@ -42,7 +42,11 @@ pub(super) fn find_path_snapshot(
     agent: &Agent,
     tallest: f32,
 ) -> Option<Route> {
-    if !start.is_finite() || !finish.is_finite() || start.distance(finish) > MAX_DISTANCE {
+    if !start.is_finite()
+        || !finish.is_finite()
+        || start == finish
+        || start.distance(finish) > MAX_DISTANCE
+    {
         return None;
     }
     let grounded = Agent {

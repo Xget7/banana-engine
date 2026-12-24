@@ -397,11 +397,11 @@ fn middle_segment_events_survive_changes_and_cleanup() {
 }
 
 #[test]
-fn a_path_to_the_same_point_is_trivial() {
+fn a_path_to_the_same_point_has_no_route() {
     scene(
         r#"
         floor()
-        assert(#route(path, start, start) == 1)
+        noPath(path, start, start)
     "#,
     );
 }
