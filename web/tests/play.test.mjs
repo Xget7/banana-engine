@@ -29,7 +29,17 @@ beforeEach(() => {
 
 async function open(
   query,
-  { stepMs = 2, drawMs = 2, firstMs = 0, backlogged = () => false, onDraw, user, place } = {},
+  {
+    stepMs = 2,
+    drawMs = 2,
+    firstMs = 0,
+    backlogged = () => false,
+    onDraw,
+    user,
+    place,
+    dpr = 1,
+    cssHeight = 540,
+  } = {},
 ) {
   clock = 1000;
   // What happened, in order: `ask`, `input` and `draw` (or `stage`), each with the game step it belongs to.
@@ -59,8 +69,16 @@ async function open(
     width: 960,
     height: 540,
     clientWidth: 960,
-    clientHeight: 540,
+    clientHeight: Math.round(cssHeight),
   });
+  const sent = [];
+  let observed;
+  const resize = (height, ratio) => {
+    globalThis.devicePixelRatio = ratio;
+    canvas.clientHeight = Math.round(height);
+    const box = { inlineSize: 960 * ratio, blockSize: Math.round(height * ratio) };
+    observed([{ devicePixelContentBoxSize: [box] }]);
+  };
   const take = (kind) => (bytes, time) => {
     const step = new Uint32Array(bytes.buffer)[0];
     const entry = { kind, step, time };
@@ -76,7 +94,7 @@ async function open(
     hint: { ...element(), textContent: '' },
     innerWidth: 960,
     innerHeight: 540,
-    devicePixelRatio: 1,
+    devicePixelRatio: dpr,
     document: {
       hidden: false,
       hasFocus: () => true,
@@ -100,6 +118,9 @@ async function open(
       requestDevice() {}
     },
     ResizeObserver: class {
+      constructor(seen) {
+        observed = seen;
+      }
       observe() {}
     },
     requestAnimationFrame: (tick) => {
@@ -137,6 +158,7 @@ async function open(
   };
   const worker = {
     postMessage(message) {
+      if (message.density !== undefined) sent.push(message.density);
       if (message.query) return deliver(0);
       if (!message.advance) {
         log.push({ kind: 'input', step: simulated, message });
@@ -175,7 +197,18 @@ async function open(
     await new Promise(setImmediate);
   };
   const of = (...kinds) => log.filter(({ kind }) => kinds.includes(kind));
-  return { run, log, of, trips, reports, warning, content, load: globalThis.rookLoad };
+  return {
+    run,
+    log,
+    of,
+    trips,
+    reports,
+    warning,
+    content,
+    resize,
+    sent,
+    load: globalThis.rookLoad,
+  };
 }
 
 // Whether a batch was ever asked for before the packet of the one before it was drawn.
@@ -194,6 +227,15 @@ const attributed = (game) => {
   if (atReady)
     assert.equal(game.of('draw').find(({ step }) => step === atReady.step)?.done, readyMs);
 };
+
+test('the game is told the display density, whatever fraction of a pixel the canvas is tall', async () => {
+  const game = await open('play', { dpr: 1.25, cssHeight: 600.6 });
+  await game.run(100);
+  game.resize(720.8, 1.25);
+  game.resize(600.6, 1.5);
+  game.resize(450.4, 2);
+  assert.deepEqual(game.sent, [1.25, 1.25, 1.5, 2]);
+});
 
 test('ordinary play enables interactive rendering for profiles and places without an add-on', async () => {
   for (const [query, identity, sharp] of [

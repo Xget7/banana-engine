@@ -49,8 +49,8 @@ export async function play(worker, result, report, query, user, place, addon = {
     canvas.width = box?.inlineSize || Math.round(gui[0] * devicePixelRatio);
     canvas.height = box?.blockSize || Math.round(gui[1] * devicePixelRatio);
   };
-  // The display's pixels to each GUI pixel, for the game's text: the canvas's own, which the view draws the GUI at.
-  const density = () => canvas.height / gui[1];
+  // The display's pixels to each GUI pixel, for the game's text.
+  const density = () => devicePixelRatio;
   fit();
   const draw = await import('./draw.js');
   await draw.default();
