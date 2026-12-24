@@ -97,9 +97,9 @@ impl LCatalogSearchParams {
         Ok(match key {
             "SearchKeyword" => LuaValue::String(lua.create_string(&self.keyword)?),
             "CreatorName" => LuaValue::String(lua.create_string(&self.creator)?),
-            "MinPrice" => LuaValue::Integer(self.min_price),
-            "MaxPrice" => LuaValue::Integer(self.max_price),
-            "Limit" => LuaValue::Integer(self.limit),
+            "MinPrice" => LuaValue::Number(self.min_price as f64),
+            "MaxPrice" => LuaValue::Number(self.max_price as f64),
+            "Limit" => LuaValue::Number(self.limit as f64),
             "IncludeOffSale" => LuaValue::Boolean(self.off_sale),
             "SortType" => named_item(lua, "CatalogSortType", self.sort)?,
             "SortAggregation" => named_item(lua, "CatalogSortAggregation", self.aggregation)?,

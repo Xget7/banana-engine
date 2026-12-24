@@ -98,7 +98,7 @@ fn the_sun_is_colored_by_the_hour_and_gives_way_to_the_moon_as_in_studio() {
             seconds / 60 % 60,
             seconds % 60
         );
-        dom.set_property_by_name(id, "TimeOfDay", Value::String(time.into()))
+        dom.set_property_by_name(id, "TimeOfDay", Value::String(time))
             .unwrap();
         dom.set_property_by_name(id, "GeographicLatitude", Value::Float32(latitude))
             .unwrap();
