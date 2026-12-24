@@ -29,12 +29,14 @@ Anything matching no row is counted under `Unclassified`.
 
 ### GetScriptMemoryAsync
 
-`ScriptMemory`, with `Size` the total bytes of script code in the DataModel.
+`ScriptMemory`, with `Size` the bytes the listed scripts hold: their code and their Luau heap.
 Every `LuaSourceContainer` descendant of the DataModel is grouped by the first segment of its dotted full name, then into `ModuleScripts` (anything that is a `ModuleScript`) or `Scripts`.
 A script with no code is left out: Studio did not list a ModuleScript and a Script made by `Instance.new`, never given a Source and never run (measured).
 Whether Studio lists a script that has a Source but never ran is not measured, so Rook lists it.
 A leaf's `Size` is the length of the bytecode Rook runs when the script came compiled, otherwise the byte length of its `Source`.
-This is the code memory Rook keeps per script, not a Luau VM heap attribution: one Lua state serves every script, so per-script heap use cannot be separated offline.
+A running script's heap is added to its leaf, counted by the Luau memory category its threads inherit, after a full collection, so it rises and falls with what the script holds (measured, `sweep-rules-services` and `sweep-rules2-memory`).
+A required module's allocations count for the script that required it, a signal handler's thread may count for none, and past 254 scripts the rest share the unlisted heap.
+Byte totals do not match Studio's, and Studio also lists its own `Chat` scripts.
 
 ### GetAnimationMemoryAsync
 
@@ -93,9 +95,6 @@ Hidden properties stay hidden from scripts: the measurement reads local DOM cont
 
 A game script cannot write the `Source` of a Script or a ModuleScript: it raises `The current thread cannot write 'Source' (lacking capability PluginOrOpenCloud)` (measured in Studio 0.751 on the server and a client).
 Inference: a LocalScript, which inherits the property, refuses it the same way.
-
-One measured difference remains.
-Studio's `GetScriptMemoryAsync` total grew between two calls although neither new script was listed, so it counts more than the listed code; Rook's total is the sum of its entries and stayed the same.
 
 Studio kept two more children at the root in every state of `animation_clip_memory`, with no animation of the probe running.
 What they are is not measured, so Rook has none; the harness probe `out/relay-coverage/studio-queue-5/avatar`, `clip_length_and_roots`, asks it.

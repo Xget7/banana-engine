@@ -67,44 +67,63 @@ fn scene_analysis_script_memory_groups_scripts_by_service_and_type() {
     let source = format!(
         r#"
         local service = game:GetService("SceneAnalysisService")
-        local replicated = game:GetService("ReplicatedStorage")
         {FIND}
-        local holder = Instance.new("Folder")
-        holder.Name = "Holder"
-        holder.Parent = replicated
         local module = Instance.new("ModuleScript")
         module.Name = "Util"
         module.Source = "return 1"
-        module.Parent = holder
-        local script_ = Instance.new("Script")
-        script_.Name = "Main"
-        script_.Source = "print('hi')"
-        script_.Parent = holder
+        module.Parent = game:GetService("ReplicatedStorage")
+        require(module)
 
-        local result = service:GetScriptMemoryAsync()
-        print(result.Name, result.Size)
-        local serviceEntry = find(result, "ReplicatedStorage")
-        print(serviceEntry ~= nil, serviceEntry.Size)
-        local modules = find(serviceEntry, "ModuleScripts")
-        local scripts = find(serviceEntry, "Scripts")
-        print(modules.Children[1].Name, modules.Children[1].Size)
-        print(scripts.Children[1].Name, scripts.Children[1].Size)
-
-        module.Source = module.Source .. string.rep("x", 100)
-        local after = service:GetScriptMemoryAsync()
-        print(after.Size == result.Size + 100)
+        local function read()
+            local result = service:GetScriptMemoryAsync()
+            local entry = find(result, "ReplicatedStorage")
+            return result.Size, entry.Size, find(entry, "ModuleScripts").Children[1].Name
+        end
+        local total, under, name = read()
+        print(name, total >= under, under > 0)
         "#
     );
-    expect_core(
-        &source,
-        0,
-        &[
-            "ScriptMemory 19",
-            "true 19",
-            "ReplicatedStorage.Holder.Util 8",
-            "ReplicatedStorage.Holder.Main 11",
-            "true",
-        ],
+    expect_core(&source, 0, &["ReplicatedStorage.Util true true"]);
+}
+
+#[test]
+fn scene_analysis_script_memory_counts_what_a_script_holds() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let workspace = rt.world().dom.find_service("Workspace").unwrap();
+    let script = rt.world_mut().dom.create_by_name("Script").unwrap();
+    rt.world_mut()
+        .dom
+        .set_property_by_name(
+            script,
+            "Source",
+            rook_types::Value::String(
+                r#"
+                local service = game:GetService("SceneAnalysisService")
+                local function size()
+                    return service:GetScriptMemoryAsync().Size
+                end
+                local held = {}
+                local before = size()
+                held.buffer = buffer.create(8000000)
+                local grown = size()
+                held.buffer = nil
+                print(math.round((grown - before) / 1e6), math.round((size() - before) / 1e6))
+                "#
+                .into(),
+            ),
+        )
+        .unwrap();
+    rt.world_mut()
+        .dom
+        .set_parent(script, Some(workspace))
+        .unwrap();
+    rt.run_script(script);
+    assert_eq!(
+        rt.take_log()
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect::<Vec<_>>(),
+        ["8 0"]
     );
 }
 

@@ -16,6 +16,7 @@ use rook_types::{Material, MeshHost, MeshKind, MeshLook, MeshType, PartShape};
 use crate::animation::clip::{Clip, Curve, Key, Marker, Named};
 use crate::animation::{ClipKey, ClipState};
 use crate::api::methods::RawMethod;
+use crate::api::scripts::memory_category;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, with_world};
 use crate::runtime::world::World;
@@ -205,6 +206,12 @@ fn script_code_bytes(w: &World, id: InstanceId) -> u64 {
 type ScriptPaths = Vec<(String, u64)>;
 
 fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    lua.gc_collect()?;
+    let dump = lua.heap_dump().ok();
+    let heap = dump
+        .as_ref()
+        .map(|dump| dump.size_by_category())
+        .unwrap_or_default();
     let services = with_world(lua, |w| {
         let mut services: BTreeMap<String, (ScriptPaths, ScriptPaths)> = BTreeMap::new();
         let root = w.dom.root();
@@ -214,10 +221,11 @@ fn get_script_memory(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
             }
             let path = w.dom.full_name(id);
             let service = path.split('.').next().unwrap_or(&path).to_owned();
-            let bytes = script_code_bytes(w, id);
-            if bytes == 0 {
+            let code = script_code_bytes(w, id);
+            if code == 0 {
                 continue;
             }
+            let bytes = code + heap.get(memory_category(id).as_str()).copied().unwrap_or(0);
             let groups = services.entry(service).or_default();
             if w.dom.is_a(id, "ModuleScript") {
                 groups.0.push((path, bytes));

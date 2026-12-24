@@ -140,7 +140,10 @@ pub(crate) fn run_script(lua: &Lua, id: InstanceId) -> bool {
             return false;
         }
     };
-    match lua.create_thread(func) {
+    let _ = lua.set_memory_category(&memory_category(id));
+    let thread = lua.create_thread(func);
+    let _ = lua.set_memory_category("main");
+    match thread {
         Ok(thread) => {
             with_world(lua, |w| w.started.insert(id, env));
             crate::runtime::threads::resume(lua, &thread, ());
@@ -148,6 +151,14 @@ pub(crate) fn run_script(lua: &Lua, id: InstanceId) -> bool {
         }
         Err(_) => false,
     }
+}
+
+pub(crate) fn memory_category(id: InstanceId) -> String {
+    let digits: String = format!("{id:?}")
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect();
+    format!("script-{digits}")
 }
 
 /// Stop a running Script: its threads, delayed calls and connections never
