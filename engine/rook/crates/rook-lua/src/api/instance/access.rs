@@ -146,6 +146,9 @@ pub(crate) fn set_member(lua: &Lua, id: InstanceId, key: &str, value: LuaValue) 
         _ => return Err(not_a_member(lua, id, key)),
     };
     if let Some(refused) = refused_write(lua, id, p.name) {
+        if p.name != "MaxItems" && super::lookup::get_member(lua, id, key)?.0 == value {
+            return Ok(());
+        }
         if p.name == "DisplayName" {
             convert(lua, id, p.name, key, &value).map_err(|e| e.under(key))?;
         }

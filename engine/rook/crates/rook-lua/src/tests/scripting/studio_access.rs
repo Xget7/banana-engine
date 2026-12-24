@@ -64,6 +64,8 @@ fn services_and_classes_refuse_as_studio_does() {
             try(function() return game:GetService(spec[1]):FindFirstChildOfClass(spec[2]) end)
         end
         try(function() return workspace:FindFirstDescendant("Terrain") end)
+        try(function() return workspace:FindFirstDescendant() end)
+        try(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"].ClassName end)
         "#,
         0,
         &[
@@ -81,6 +83,8 @@ fn services_and_classes_refuse_as_studio_does() {
             "StatsItem PerformanceStats",
             "MemStorageConnection MemStorageConnection",
             "FindFirstDescendant is not enabled",
+            "Argument 1 missing or nil",
+            "RunningAverageItemInt",
         ],
     );
 }
@@ -110,4 +114,20 @@ fn members_check_their_receiver_and_studio_security() {
             "The current thread cannot access 'DebrisService MaxItems is restricted' (lacking capability LocalUser)",
         ],
     );
+}
+
+#[test]
+fn a_game_script_may_write_back_what_a_player_already_holds() {
+    let out = crate::tests::run_with_player(
+        false,
+        r#"
+        local player = shared.player
+        print(pcall(function()
+            player.UserId = player.UserId
+            player.DisplayName = player.DisplayName
+        end))
+        "#,
+        0,
+    );
+    assert_eq!(out, ["true"]);
 }
