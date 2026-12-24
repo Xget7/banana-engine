@@ -7,6 +7,7 @@
 //! can run on different threads. New subtrees are built detached and
 //! parented last, so the client sees them arrive at once.
 
+mod refs;
 mod replicator;
 mod sink;
 mod source;

@@ -1,5 +1,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::refs::Refs;
 use super::*;
 
 /// The client half: which client instance copies which server one.
@@ -13,9 +14,7 @@ pub struct Sink {
     /// holding them. A script may set a reference before parenting its
     /// target (`Player.Character` is set before the character enters
     /// Workspace): that one is nil until the target arrives.
-    refs: FxHashMap<(InstanceId, PropertyId), InstanceId>,
-    /// The same references by server target.
-    refs_for: FxHashMap<InstanceId, FxHashSet<(InstanceId, PropertyId)>>,
+    refs: Refs,
     /// Server instances mapped during the current call, whose references
     /// resolve at its end.
     arrived: Vec<InstanceId>,
@@ -51,20 +50,9 @@ impl Sink {
     fn map(&mut self, server: InstanceId, client: InstanceId) {
         self.to_client.insert(server, client);
         self.to_server.insert(client, server);
-        if self.refs_for.contains_key(&server) {
+        if self.refs.has_target(server) {
             self.arrived.push(server);
         }
-    }
-
-    fn unregister_ref(&mut self, key: (InstanceId, PropertyId)) -> Option<InstanceId> {
-        let old = self.refs.remove(&key)?;
-        if let Some(set) = self.refs_for.get_mut(&old) {
-            set.remove(&key);
-            if set.is_empty() {
-                self.refs_for.remove(&old);
-            }
-        }
-        Some(old)
     }
 
     /// Store a property's value on a client instance, through the
@@ -79,12 +67,11 @@ impl Sink {
         journaled: bool,
     ) {
         let key = (cid, property);
-        self.unregister_ref(key);
+        self.refs.remove(key);
         let value = match value {
             Value::Ref(Some(target)) => {
                 let target = InstanceId::from_ref(*target);
                 self.refs.insert(key, target);
-                self.refs_for.entry(target).or_default().insert(key);
                 Value::Ref(self.client_id(target).map(InstanceId::to_ref))
             }
             other => self.to_client_value(other),
@@ -103,14 +90,11 @@ impl Sink {
 
     fn resolve_arrived(&mut self, client: &mut Dom, journaled: bool) {
         for server in std::mem::take(&mut self.arrived) {
-            let Some(keys) = self.refs_for.get(&server).cloned() else {
-                continue;
-            };
             let Some(target) = self.client_id(server) else {
                 continue;
             };
-            for key @ (cid, property) in keys {
-                if self.refs.get(&key) != Some(&server) || client.is_destroyed(cid) {
+            for (cid, property) in self.refs.to(server) {
+                if client.is_destroyed(cid) {
                     continue;
                 }
                 // Only a reference the server left nil follows the target
@@ -130,12 +114,6 @@ impl Sink {
         }
     }
 
-    fn drop_refs_to(&mut self, target: InstanceId) {
-        for key in self.refs_for.remove(&target).into_iter().flatten() {
-            self.refs.remove(&key);
-        }
-    }
-
     /// The client freed `client`, a copy it destroyed itself: what the
     /// server later says of the original no longer reaches its slot,
     /// which a new instance may take. References held by it or pointing
@@ -144,27 +122,15 @@ impl Sink {
         self.offered.remove(&freed);
         if let Some(server) = self.hidden_copies.remove(&freed) {
             self.hidden.remove(&server);
-            self.drop_refs_to(server);
+            self.refs.drop_target(server);
         }
         let server = self.to_server.remove(&freed);
         if let Some(s) = &server {
             self.to_client.remove(s);
         }
-        self.drop_held(&FxHashSet::from_iter([freed]));
+        self.refs.drop_holder(freed);
         if let Some(server) = server {
-            self.drop_refs_to(server);
-        }
-    }
-
-    fn drop_held(&mut self, holders: &FxHashSet<InstanceId>) {
-        let held: Vec<_> = self
-            .refs
-            .keys()
-            .filter(|(cid, _)| holders.contains(cid))
-            .copied()
-            .collect();
-        for key in held {
-            self.unregister_ref(key);
+            self.refs.drop_target(server);
         }
     }
 
@@ -174,14 +140,16 @@ impl Sink {
         for &c in &gone {
             if let Some(s) = self.to_server.remove(&c) {
                 self.to_client.remove(&s);
-                self.drop_refs_to(s);
+                self.refs.drop_target(s);
             }
             if let Some(s) = self.hidden_copies.remove(&c) {
                 self.hidden.remove(&s);
-                self.drop_refs_to(s);
+                self.refs.drop_target(s);
             }
         }
-        self.drop_held(&gone);
+        for &c in &gone {
+            self.refs.drop_holder(c);
+        }
     }
 
     fn hide_subtree(&mut self, client: &Dom, root: InstanceId) {
@@ -194,7 +162,9 @@ impl Sink {
                 self.hidden_copies.insert(c, s);
             }
         }
-        self.drop_held(&gone);
+        for &c in &gone {
+            self.refs.drop_holder(c);
+        }
     }
 
     fn recall(&mut self, client: &Dom, server: InstanceId) -> Option<InstanceId> {
@@ -208,7 +178,7 @@ impl Sink {
     }
 
     fn destroy_hidden(&mut self, client: &mut Dom, server: InstanceId) {
-        self.drop_refs_to(server);
+        self.refs.drop_target(server);
         let Some(c) = self.hidden.remove(&server) else {
             return;
         };
@@ -255,14 +225,11 @@ impl Sink {
                 continue;
             };
             let key = (*id, *property);
-            if self.refs.contains_key(&key) {
-                self.unregister_ref(key);
-            }
+            self.refs.remove(key);
             if let Some(Value::Ref(Some(target))) = client.property(*id, *property)
                 && let Some(&server) = self.to_server.get(&InstanceId::from_ref(target))
             {
                 self.refs.insert(key, server);
-                self.refs_for.entry(server).or_default().insert(key);
             }
         }
         self.cursor = end;
@@ -465,7 +432,7 @@ impl Sink {
             .filter(|p| node.properties.iter().all(|(sent, _)| sent != p))
             .collect();
         for property in unsent {
-            self.unregister_ref((cid, property));
+            self.refs.remove((cid, property));
             let result = client.reset_property(cid, property);
             warn_failed(result, client, cid, "resetting a property");
         }

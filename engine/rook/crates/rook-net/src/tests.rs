@@ -1079,3 +1079,31 @@ fn sandbox_marks_reach_clients_and_follow_scripts_that_leave() {
         assert_eq!(client.sandbox_grant(id), Some(0));
     }
 }
+
+#[test]
+fn a_client_frees_many_copies_in_time_in_a_place_full_of_references() {
+    let (mut server, mut client, _) = setup();
+    let ws = server.find_service("Workspace").unwrap();
+    let target = part(&mut server, "Target", ws);
+    let holders = Vec::from_iter((0..40_000).map(|_| {
+        let holder = server.create_by_name("ObjectValue").unwrap();
+        server
+            .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
+            .unwrap();
+        server.set_parent(holder, Some(ws)).unwrap();
+        holder
+    }));
+    let mut sink = Sink::new();
+    sink.snapshot(&Source::new(None).snapshot(&server), &mut client);
+    let freed = Vec::from_iter(holders[..5_000].iter().map(|&h| sink.client_id(h).unwrap()));
+
+    let started = std::time::Instant::now();
+    for id in freed {
+        sink.forget(id);
+    }
+    let took = started.elapsed();
+    println!("5,000 copies forgotten in {took:?}");
+    assert!(took < std::time::Duration::from_millis(500), "{took:?}");
+    assert_eq!(sink.client_id(holders[0]), None);
+    assert!(sink.client_id(holders[5_000]).is_some());
+}
