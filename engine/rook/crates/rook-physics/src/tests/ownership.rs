@@ -84,6 +84,18 @@ fn only_the_simulating_side_counts_a_character_and_its_handles_as_awake() {
     assert_eq!(server.awake_parts(), 0);
 }
 
+#[test]
+fn a_client_counts_a_replicated_part_only_while_its_own_part_touches_it() {
+    for (above, awake) in [(40.0, 1), (0.5, 2)] {
+        let mut dom = Dom::new();
+        let (model, _) = owned_block(&mut dom, Vec3::new(0.0, 100.0 + above, 0.0));
+        block(&mut dom, Vec3::new(0.0, 100.0, 0.0), false);
+        let mut client = Physics::with_authority(Authority::Only(vec![model]));
+        run(&mut client, &mut dom, 0.05);
+        assert_eq!(client.awake_parts(), awake, "{above} studs above");
+    }
+}
+
 /// A server frame's updates write back only the assemblies they moved:
 /// the others' parts already show where they are.
 #[test]

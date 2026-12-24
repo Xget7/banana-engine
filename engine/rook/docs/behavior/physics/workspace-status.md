@@ -12,8 +12,12 @@ The native runner uses an isolated fixture without the full Glasswake map.
   assemblies its own world simulates whose Rapier body is awake; anchored
   parts, sleeping assemblies, parts outside Workspace and parts in a
   WorldModel are not counted.
-  Approximation: a server's remote-owned
-  assemblies are excluded instead of reflecting the owner's simulation.
+  An assembly another machine simulates counts only while an awake part
+  this world simulates touches it: a client counts no replicated part that
+  is apart from its own (Studio 0.751, set `physics-awake-replicated`).
+  Approximations: a server's remote-owned assemblies don't reflect the
+  owner's simulation, and touching isn't followed from one remote assembly
+  to the next.
 - `GetPhysicsThrottling(): int` returns a percentage from 0 to 100.
   Both server and client reported 100 twice in Studio.
   Rook models

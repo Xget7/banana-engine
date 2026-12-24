@@ -535,23 +535,47 @@ impl Physics {
     }
 
     /// `Workspace:GetNumAwakeParts()`: the parts of unanchored assemblies
-    /// this world simulates whose Rapier body is awake. A static part or
-    /// one another machine simulates isn't counted. Approximation: only
-    /// the locally simulated bodies' sleep state is used.
+    /// this world simulates whose Rapier body is awake, and of those another
+    /// machine simulates that one of them touches (Studio 0.751). Approximation:
+    /// touching isn't followed from one remote assembly to the next.
     pub fn awake_parts(&self) -> usize {
         self.bodies
             .iter()
             .filter(|(handle, body)| {
                 !body.asm.anchored
-                    && !body.remote
-                    && self
-                        .world
-                        .bodies
-                        .get(**handle)
-                        .is_some_and(|rb| rb.is_dynamic() && !rb.is_sleeping())
+                    && if body.remote {
+                        self.touched_by_awake(body)
+                    } else {
+                        self.simulated_awake(**handle)
+                    }
             })
             .map(|(_, body)| body.asm.members.len())
             .sum()
+    }
+
+    fn simulated_awake(&self, handle: RigidBodyHandle) -> bool {
+        self.bodies.get(&handle).is_some_and(|b| !b.remote)
+            && self
+                .world
+                .bodies
+                .get(handle)
+                .is_some_and(|rb| rb.is_dynamic() && !rb.is_sleeping())
+    }
+
+    fn touched_by_awake(&self, body: &Body) -> bool {
+        (body.colliders.iter().flatten()).any(|&(own, _)| {
+            (self.world.narrow_phase.contact_pairs_with(own))
+                .filter(|pair| pair.has_any_active_contact())
+                .filter_map(|pair| {
+                    let other = if pair.collider1 == own {
+                        pair.collider2
+                    } else {
+                        pair.collider1
+                    };
+                    self.world.colliders.get(other)?.parent()
+                })
+                .any(|handle| self.simulated_awake(handle))
+        })
     }
 
     /// `Workspace:GetRealPhysicsFPS()`: frames per second averaged over
