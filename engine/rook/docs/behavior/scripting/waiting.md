@@ -37,6 +37,7 @@ Rook does the same for `PreAnimation` and `PreSimulation`, which are parts of th
 
 `Connect`, `Once` and `Wait` on `RunService.RenderStepped` raise `RenderStepped event can only be used from local scripts` on the server, while `BindToRenderStep` succeeds there (`BindToRenderStep` measured in the harness's `out/relay-coverage/qual20-tweens/clock-extra`, the rest in `message-phase`).
 `Connect` and `Once` on `PreRender` succeed on the server, where it never fires.
+`Connect` takes nil or a number for the function and raises for other values (Studio 0.751, set `runtime-network`, rows `BE-409 connect nothing` and `connect number`).
 `ConnectParallel` on either signal, on both sides, raises `Event.ConnectParallel: The calling script must be rooted under an Actor.` for a script outside an Actor.
 
 Studio does not resume `wait`, `delay` and `spawn` threads at one fixed point.

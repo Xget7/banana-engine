@@ -483,3 +483,17 @@ fn preparing_an_avatar_adds_the_collision_constraints_studio_adds() {
         ],
     );
 }
+
+#[test]
+fn connect_takes_nil_and_a_number_and_refuses_other_values() {
+    expect(
+        r#"
+        local event = Instance.new("BindableEvent").Event
+        print((pcall(event.Connect, event)))
+        print((pcall(event.Connect, event, 1)))
+        print((pcall(event.Connect, event, "text")))
+        "#,
+        0,
+        &["true", "true", "false"],
+    );
+}

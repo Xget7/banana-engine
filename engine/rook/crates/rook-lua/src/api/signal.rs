@@ -119,10 +119,16 @@ fn connect(lua: &Lua, args: MultiValue, name: &'static str, once: bool) -> ApiRe
         ));
     }
     check_side(lua, &sig)?;
-    let args = Args::new(MultiValue::from_vec(v), name);
-    let func = args.function(0).map_err(|_| {
-        ScriptError("Attempt to connect failed: Passed value is not a function".into())
-    })?;
+    let func = match v.first() {
+        None | Some(LuaValue::Nil | LuaValue::Integer(_) | LuaValue::Number(_)) => lua
+            .create_function(|_, _: MultiValue| Ok(()))
+            .map_err(|e| ScriptError(crate::runtime::ctx::lua_error_message(&e)))?,
+        _ => Args::new(MultiValue::from_vec(v), name)
+            .function(0)
+            .map_err(|_| {
+                ScriptError("Attempt to connect failed: Passed value is not a function".into())
+            })?,
+    };
     let id = with_world(lua, |w| {
         w.signals
             .connect_in(&w.dom, sig.key(), Handler::Call(func), once)
