@@ -31,7 +31,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, lua_error_message, wi
 use crate::runtime::threads::spawn;
 use crate::runtime::world::MessageType;
 
-const CLIENT_DENIED: &str = "InvalidClientAccess: DataStoreService must be called from server.";
+pub(super) const CLIENT_DENIED: &str = "DataStore can't be accessed from client";
 const MAX_VALUE_BYTES: usize = 4 * 1024 * 1024;
 const VERSION_RETENTION_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 const MAX_UPDATE_ATTEMPTS: usize = 6;
@@ -287,13 +287,13 @@ fn view_for(lua: &Lua, this: InstanceId) -> ApiResult<DataStoreView> {
 }
 
 fn validate_store_name(name: &str) -> ApiResult<()> {
-    let count = name.chars().count();
-    if count == 0 || count > MAX_STORE_NAME {
-        return Err(ScriptError(
+    match name.chars().count() {
+        0 => Err(ScriptError(
             "InvalidRequest: Data store name must be between 1 and 50 characters.".into(),
-        ));
+        )),
+        count if count > MAX_STORE_NAME => Err(ScriptError("DataStore name is too long".into())),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 fn validate_scope(scope: &str) -> ApiResult<()> {
@@ -1570,7 +1570,6 @@ fn max_base_limit(request_type: u32) -> Option<(i64, i64)> {
 }
 
 fn request_budget(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, CLIENT_DENIED)?;
     let request_type = a.enum_value(lua, 0, "DataStoreRequestType")?;
     let handle = state(lua)?;
     let players = player_count(lua);
@@ -1597,29 +1596,32 @@ fn request_budget(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn set_rate_limit(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, CLIENT_DENIED)?;
     let request_type = a.enum_value(lua, 0, "DataStoreRequestType")?;
     let base_limit = int_arg(a, 1)?;
     let per_player_limit = int_arg(a, 2)?;
+    let type_name =
+        crate::types::enums::item_name(lua, a.get(0), "DataStoreRequestType").unwrap_or_default();
     if matches!(request_type, 2 | 5) {
-        return Err(ScriptError(
-            "InvalidRequest: UpdateAsync and OnUpdate rate limits cannot be configured.".into(),
-        ));
+        return Err(ScriptError(format!(
+            "SetRateLimitForRequestType: Does not apply to DataStoreRequestType.{type_name}."
+        )));
     }
     let Some((max_base, max_per_player)) = max_base_limit(request_type) else {
         return Err(ScriptError(
             "InvalidRequest: Unknown DataStoreRequestType.".into(),
         ));
     };
-    if base_limit < 0
-        || base_limit > max_base
-        || per_player_limit < 0
-        || per_player_limit > max_per_player
-    {
+    if !(0..=max_base).contains(&base_limit) {
         return Err(ScriptError(format!(
-            "InvalidRequest: baseLimit must be 0..{max_base} and perPlayerLimit must be 0..{max_per_player}."
+            "SetRateLimitForRequestType: proposed base limit {base_limit} for DataStoreRequestType.{type_name} is out of range [0, {max_base}]."
         )));
     }
+    if !(0..=max_per_player).contains(&per_player_limit) {
+        return Err(ScriptError(format!(
+            "InvalidRequest: perPlayerLimit must be 0..{max_per_player}."
+        )));
+    }
+    ensure_server(lua, CLIENT_DENIED)?;
     let handle = state(lua)?;
     handle
         .0

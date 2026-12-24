@@ -7,6 +7,7 @@ use rook_dom::InstanceId;
 use rook_types::Value;
 use serde_json::Value as Json;
 
+use super::data_stores::CLIENT_DENIED as DATASTORE_CLIENT_DENIED;
 use super::storage_value::json_to_lua;
 use crate::api::instance::push_instance;
 use crate::api::methods::RawMethod;
@@ -15,8 +16,6 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 const MEMORY_CLIENT_DENIED: &str =
     "InvalidClientAccess: MemoryStoreService must be called from server.";
-const DATASTORE_CLIENT_DENIED: &str =
-    "InvalidClientAccess: DataStoreService must be called from server.";
 
 #[derive(Debug, Clone)]
 pub(crate) enum PageItem {
@@ -300,12 +299,13 @@ fn advance_page(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     ensure_server(lua, &class)?;
     let (finished, cursor) = with_world(lua, |world| {
         let listing = world.listings.get_mut(&this)?;
-        if !listing.is_finished() {
-            listing.offset = listing.end();
+        if listing.is_finished() {
+            return Some(Err(ScriptError("No pages to advance to".into())));
         }
-        Some((listing.is_finished(), listing.cursor()))
+        listing.offset = listing.end();
+        Some(Ok((listing.is_finished(), listing.cursor())))
     })
-    .ok_or_else(missing_listing)?;
+    .ok_or_else(missing_listing)??;
     set_page_properties(lua, this, finished, &cursor)?;
     Outcome::ret(lua, ())
 }

@@ -70,7 +70,7 @@ fn hash_map_roundtrip_copy_isolation_and_pages() {
         print(pages.IsFinished, #pages:GetCurrentPage())
         pages:AdvanceToNextPageAsync()
         print(pages.IsFinished, #pages:GetCurrentPage())
-        pages:AdvanceToNextPageAsync()
+        print(pcall(pages.AdvanceToNextPageAsync, pages))
         print(pages.IsFinished, #pages:GetCurrentPage())
         paged:RemoveAsync("k1")
         print(paged:GetAsync("k1"))
@@ -89,6 +89,7 @@ fn hash_map_roundtrip_copy_isolation_and_pages() {
             "1",
             "false 2",
             "true 1",
+            "false No pages to advance to",
             "true 1",
             "nil",
             "true 4",

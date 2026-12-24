@@ -108,7 +108,6 @@ fn data_store_methods_deny_client_calls() {
             function() service:GetOrderedDataStore("client") end,
             function() service:ListDataStoresAsync() end,
             function() service:SetRateLimitForRequestType(Enum.DataStoreRequestType.StandardRead, 1, 0) end,
-            function() service:GetRequestBudgetForRequestType(Enum.DataStoreRequestType.StandardRead) end,
             function() datastore_guard_store:GetAsync("k") end,
             function() datastore_guard_store:SetAsync("k", 2) end,
             function() datastore_guard_store:UpdateAsync("k", function(v) return v end) end,
@@ -128,13 +127,85 @@ fn data_store_methods_deny_client_calls() {
         }
         for _, call in calls do
             local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "must be called from server.", 1, true) ~= nil)
+            print(ok, string.find(tostring(e), "DataStore can't be accessed from client", 1, true) ~= nil)
         end
         "#,
     )
     .unwrap();
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
-    assert_eq!(out, vec!["false true"; 22]);
+    assert_eq!(out, vec!["false true"; 21]);
+}
+
+#[test]
+fn refusals_use_studio_texts() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    for (client, call, expected) in [
+        (
+            false,
+            r#"game:GetService("DataStoreService"):GetDataStore(string.rep("n", 51))"#,
+            "false DataStore name is too long",
+        ),
+        (
+            false,
+            r#"game:GetService("DataStoreService"):SetRateLimitForRequestType(Enum.DataStoreRequestType.UpdateAsync, 10, 1)"#,
+            "false SetRateLimitForRequestType: Does not apply to DataStoreRequestType.UpdateAsync.",
+        ),
+        (
+            true,
+            r#"game:GetService("DataStoreService"):SetRateLimitForRequestType(Enum.DataStoreRequestType.GetAsync, 100, 10)"#,
+            "false SetRateLimitForRequestType: proposed base limit 100 for DataStoreRequestType.GetAsync is out of range [0, 60].",
+        ),
+        (
+            true,
+            r#"game:GetService("DataStoreService"):SetRateLimitForRequestType(Enum.DataStoreRequestType.GetAsync, 60, 10)"#,
+            "false DataStore can't be accessed from client",
+        ),
+        (
+            true,
+            r#"return game:GetService("DataStoreService"):GetRequestBudgetForRequestType(Enum.DataStoreRequestType.GetAsync) > 0"#,
+            "true true",
+        ),
+        (
+            true,
+            r#"game:GetService("MessagingService"):PublishAsync("t", 1)"#,
+            "false MessagingService can only be executed by game server",
+        ),
+        (
+            false,
+            r#"game:GetService("MessagingService"):PublishAsync(string.rep("t", 81), 1)"#,
+            "false MessagingService: Topic names cannot be more than 80 characters.",
+        ),
+        (
+            true,
+            r#"game:GetService("ConfigService"):GetConfigForPlayerAsync(nil)"#,
+            "false ConfigService is only available in the game server.",
+        ),
+        (
+            false,
+            r#"game:GetService("ConfigService"):GetConfigForPlayerAsync(Instance.new("Folder"))"#,
+            "false Argument 1 is invalid: expected 'Player' instance type",
+        ),
+        (
+            false,
+            r#"local pages = game:GetService("MemoryStoreService"):GetHashMap("m"):ListItemsAsync(1)
+            pages:AdvanceToNextPageAsync()"#,
+            "false No pages to advance to",
+        ),
+    ] {
+        rt.world_mut().is_client = client;
+        rt.take_log();
+        rt.run_source(
+            "Workspace.Script",
+            &format!(
+                r#"local ok, result = pcall(function() {call} end)
+                print(ok, (string.gsub(tostring(result), "^[^ ]+:%d+: ", "")))"#
+            ),
+            None,
+        )
+        .unwrap();
+        let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
+        assert_eq!(out, [expected], "{call}");
+    }
 }
 
 #[test]
@@ -160,7 +231,7 @@ fn list_data_stores_prefix_pages_info_and_cursor() {
         pages:AdvanceToNextPageAsync()
         local second = pages:GetCurrentPage()
         print(pages.IsFinished, #second, second[1].DataStoreName, pages.Cursor == "")
-        pages:AdvanceToNextPageAsync()
+        print(pcall(pages.AdvanceToNextPageAsync, pages))
         print(pages.IsFinished, #pages:GetCurrentPage(), pages.Cursor == "")
         local all = service:ListDataStoresAsync()
         local names = {}
@@ -179,6 +250,7 @@ fn list_data_stores_prefix_pages_info_and_cursor() {
             "Beta true true",
             "1 Beta_Alt",
             "true 1 Beta_Alt true",
+            "false No pages to advance to",
             "true 1 true",
             "Beta,Beta_Alt,Zeta 3",
             "true 0",
@@ -656,7 +728,7 @@ fn messaging_methods_deny_client_calls() {
             function() messaging_guard_service:SubscribeAsync("topic", function() end) end,
         } do
             local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "must be called from server.", 1, true) ~= nil)
+            print(ok, string.find(tostring(e), "can only be executed by game server", 1, true) ~= nil)
         end
         "#,
     )

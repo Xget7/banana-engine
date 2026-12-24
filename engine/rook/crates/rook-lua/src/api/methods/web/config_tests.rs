@@ -192,7 +192,7 @@ fn config_methods_deny_client_calls() {
         }
         for _, call in calls do
             local ok, e = pcall(call)
-            print(ok, string.find(tostring(e), "must be called from server.", 1, true) ~= nil)
+            print(ok, string.find(tostring(e), "is only available in the game server.", 1, true) ~= nil)
         end
         "#,
     )
@@ -201,7 +201,7 @@ fn config_methods_deny_client_calls() {
     assert_eq!(
         out,
         [
-            "false false",
+            "false true",
             "false true",
             "true false",
             "true false",

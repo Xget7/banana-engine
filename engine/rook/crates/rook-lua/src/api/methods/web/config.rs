@@ -28,7 +28,7 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::{SignalKey, SignalKind};
 use crate::runtime::threads::fire;
 
-const CLIENT_DENIED: &str = "InvalidClientAccess: ConfigService must be called from server.";
+const CLIENT_DENIED: &str = "ConfigService is only available in the game server.";
 const MAX_KEY_CHARS: usize = 256;
 const MAX_VALUE_CHARS: usize = 100_000;
 
@@ -158,7 +158,7 @@ fn create_snapshot(lua: &Lua, handle: &StateHandle) -> ApiResult<Outcome> {
 }
 
 fn get_config_async(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ensure_server(lua, "ConfigService is only available in the game server.")?;
+    ensure_server(lua, CLIENT_DENIED)?;
     let handle = state(lua)?;
     create_snapshot(lua, &handle)
 }
@@ -169,7 +169,7 @@ fn get_config_for_player_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<
     let is_player = with_world(lua, |world| world.dom.is_a(player, "Player"));
     if !is_player {
         return Err(ScriptError(
-            "Parameter 1 must be Player in GetConfigForPlayerAsync.".into(),
+            "Argument 1 is invalid: expected 'Player' instance type".into(),
         ));
     }
     let handle = state(lua)?;

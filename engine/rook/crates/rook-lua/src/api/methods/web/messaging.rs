@@ -20,7 +20,7 @@ use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::Job;
 
-const CLIENT_DENIED: &str = "InvalidClientAccess: MessagingService must be called from server.";
+const CLIENT_DENIED: &str = "MessagingService can only be executed by game server";
 const MAX_TOPIC_CHARS: usize = 80;
 const MAX_MESSAGE_BYTES: usize = 1024;
 
@@ -69,7 +69,12 @@ fn state(lua: &Lua) -> ApiResult<StateHandle> {
 fn topic_arg(a: &Args, index: usize) -> ApiResult<String> {
     let topic = a.string(index)?;
     let length = topic.chars().count();
-    if length == 0 || length > MAX_TOPIC_CHARS {
+    if length > MAX_TOPIC_CHARS {
+        return Err(ScriptError(format!(
+            "MessagingService: Topic names cannot be more than {MAX_TOPIC_CHARS} characters."
+        )));
+    }
+    if length == 0 {
         return Err(ScriptError(
             "InvalidRequest: topic must be between 1 and 80 characters.".into(),
         ));

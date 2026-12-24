@@ -892,7 +892,7 @@ fn keyframe_sequence_provider_pages_are_empty_and_finished() {
             local provider = game:GetService("KeyframeSequenceProvider")
             local p = provider:GetAnimations(1)
             print(p.ClassName, p:IsA("Pages"), p:IsA("InventoryPages"), p.IsFinished, #p:GetCurrentPage())
-            p:AdvanceToNextPageAsync()
+            print(pcall(p.AdvanceToNextPageAsync, p))
             print(p.IsFinished, #p:GetCurrentPage())
             local q = provider:GetAnimationsAsync(1)
             print(q.ClassName, q.IsFinished, #q:GetCurrentPage())
@@ -907,6 +907,7 @@ fn keyframe_sequence_provider_pages_are_empty_and_finished() {
         0,
         &[
             "InventoryPages true true true 0",
+            "false No pages to advance to",
             "true 0",
             "InventoryPages true 0",
             "false Argument 1 missing or nil",
@@ -1290,7 +1291,7 @@ fn animation_clip_provider_pages_are_empty_and_finished() {
             local provider = game:GetService("AnimationClipProvider")
             local p = provider:GetAnimations(1)
             print(p.ClassName, p:IsA("Pages"), p:IsA("InventoryPages"), p.IsFinished, #p:GetCurrentPage())
-            p:AdvanceToNextPageAsync()
+            print(pcall(p.AdvanceToNextPageAsync, p))
             print(p.IsFinished, #p:GetCurrentPage())
             local q = provider:GetAnimationsAsync(1)
             print(q.ClassName, q.IsFinished, #q:GetCurrentPage())
@@ -1307,6 +1308,7 @@ fn animation_clip_provider_pages_are_empty_and_finished() {
         0,
         &[
             "InventoryPages true true true 0",
+            "false No pages to advance to",
             "true 0",
             "InventoryPages true 0",
             "false Argument 1 missing or nil",

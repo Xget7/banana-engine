@@ -45,7 +45,7 @@ fn players_model_and_web_members_validate_and_answer_offline() {
 
         local fp = Players:GetFriendsAsync(1)
         print("friends", fp.ClassName, fp:IsA("Pages"), fp.IsFinished, #fp:GetCurrentPage())
-        fp:AdvanceToNextPageAsync()
+        print(pcall(fp.AdvanceToNextPageAsync, fp))
         print("friends2", #fp:GetCurrentPage(), fp.IsFinished)
         print("badFriends", pcall(function() return Players:GetFriendsAsync({}) end))
         print("missingFriends", pcall(function() return Players:GetFriendsAsync() end))
@@ -95,6 +95,7 @@ fn players_model_and_web_members_validate_and_answer_offline() {
             "badAppearance false Argument 1 missing or nil",
             "wrongAppearance false Unable to cast Array to User",
             "friends FriendPages true true 0",
+            "false No pages to advance to",
             "friends2 0 true",
             "badFriends false Unable to cast Array to User",
             "missingFriends false Argument 1 missing or nil",

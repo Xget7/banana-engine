@@ -1075,7 +1075,7 @@ fn players_web_members_ask_their_endpoints() {
         local fp = Players:GetFriendsAsync(5)
         local page = fp:GetCurrentPage()
         print("friends", fp.ClassName, fp.IsFinished, #page, page[1].Id, page[1].Username, page[1].DisplayName)
-        fp:AdvanceToNextPageAsync()
+        print(pcall(fp.AdvanceToNextPageAsync, fp))
         print("friendsNext", #fp:GetCurrentPage(), fp.IsFinished)
         local pc = Players:GetProfileConfigurationFromUserIdAsync(5)
         print("profile", pc.BackgroundAssetId, pc.FrameAssetId)
@@ -1095,6 +1095,7 @@ fn players_web_members_ask_their_endpoints() {
         out,
         [
             "friends FriendPages true 1 7 Bo Bo B",
+            "false No pages to advance to",
             "friendsNext 1 true",
             "profile 111 222",
             "outfit HumanoidDescription 9001 1.05 0.90",
