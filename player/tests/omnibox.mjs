@@ -688,7 +688,10 @@ try {
   await wait(300);
   const named = () => read("el('.point-head span')?.innerText.trim() ?? null");
   const carded = (name, what) =>
-    until(`el('.point-card[data-found] .point-head span')?.innerText.trim()===${JSON.stringify(name)}`, what);
+    until(
+      `el('.point-card[data-found] .point-head span')?.innerText.trim()===${JSON.stringify(name)}`,
+      what,
+    );
   const written = () => read("el('.point-card input').value");
   const dismiss = async () => {
     await click('.point-head button');
@@ -707,7 +710,9 @@ try {
   assert.ok(await read("document.activeElement===el('.point-card input')"), 'ready to type');
   assert.equal(await written(), '');
   assert.equal(await read("el('.prompt textarea').value"), 'a draft of its own');
-  await read("els('.point-ideas button').find(button=>button.innerText.trim()==='Raise a hill').click()");
+  await read(
+    "els('.point-ideas button').find(button=>button.innerText.trim()==='Raise a hill').click()",
+  );
   assert.equal(await written(), 'Raise a hill', 'a suggestion fills the input');
   assert.equal(await read("el('.prompt textarea').value"), 'a draft of its own');
   const covered = await read(
@@ -1173,7 +1178,9 @@ try {
       "[...el('.robot-preview').querySelectorAll('small,b')].map(part=>part.innerText).concat(els('.robot-preview img').length)",
     );
   assert.equal(await read("!!el('.robot-preview')"), false, 'no preview without a draft');
-  await read("host.drafts=[{job:'team-4'}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})");
+  await read(
+    "host.drafts=[{job:'team-4'}];stream.show({data:JSON.stringify({build:'idle',jobs:[]})})",
+  );
   await until("!!el('.robot-preview')", 'a draft shows the map preview');
   const planned = await pictured();
   assert.equal(planned[0], 'Map preview');

@@ -3531,9 +3531,7 @@ function Composer({
           </div>
         </div>
       </form>
-      {aimed && (
-        <PointCard target={aimed} send={sendAimed} close={() => setAimed(null)} />
-      )}
+      {aimed && <PointCard target={aimed} send={sendAimed} close={() => setAimed(null)} />}
       {design && card?.brief && (
         <Design
           card={card}

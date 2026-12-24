@@ -84,10 +84,7 @@ function Ideas({ choose }) {
 
 function stand(node, spot) {
   const { offsetWidth: width, offsetHeight: height } = node;
-  const left = Math.max(
-    spot.left + gap,
-    Math.min(spot.x - width / 2, spot.right - width - gap),
-  );
+  const left = Math.max(spot.left + gap, Math.min(spot.x - width / 2, spot.right - width - gap));
   let top = Math.max(gap, Math.min(spot.y - lift, innerHeight - gap) - height);
   for (const part of document.querySelectorAll('#planner form, #planner .chat-history')) {
     const box = part.getBoundingClientRect();
