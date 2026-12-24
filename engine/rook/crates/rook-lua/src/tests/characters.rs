@@ -2,6 +2,7 @@
 //! and Tools.
 
 mod accessories;
+mod avatar_editor;
 mod avatar_rules;
 mod descriptions;
 mod humanoid;
