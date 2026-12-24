@@ -384,6 +384,15 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
             legs.push((None, leg));
             stop = before;
         }
+        let departs = legs.last().is_some_and(|(_, leg)| leg.points.len() > 1);
+        if departs
+            && let Some((Some(_), leg)) = legs.first_mut()
+            && let [end] = leg.points[..]
+        {
+            leg.points.push(end);
+            leg.supports.extend_from_within(..);
+            leg.actions.push(Action::Walk);
+        }
         let mut route = Route {
             points: Vec::new(),
             supports: Vec::new(),
@@ -400,5 +409,67 @@ impl<F: Fn(Vec3, Vec3) -> Option<Route>> Router<'_, F> {
         }
         route.cost = super::search::path_length(&route.points);
         (route.points.len() <= MAX_WAYPOINTS).then_some(route)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::Vec3;
+    use rook_dom::{Dom, InstanceId};
+    use rook_physics::Physics;
+    use rook_types::{CFrame, Value, Vector3};
+
+    use crate::{Action, Agent, search};
+
+    fn create(dom: &mut Dom, class: &str, parent: InstanceId, at: Vec3) -> InstanceId {
+        let id = dom.create_by_name(class).unwrap();
+        dom.set_property_by_name(id, "CFrame", Value::CFrame(CFrame::from_position(at)))
+            .unwrap();
+        dom.set_parent(id, Some(parent)).unwrap();
+        id
+    }
+
+    #[test]
+    fn a_finish_on_a_link_end_follows_the_custom_waypoint_with_a_walk() {
+        let mut dom = Dom::new();
+        let workspace = dom.get_service("Workspace").unwrap();
+        super::track(&mut dom);
+        let link = dom.create_by_name("PathfindingLink").unwrap();
+        for (x, name) in [(-40.0, "Attachment0"), (40.0, "Attachment1")] {
+            let floor = create(&mut dom, "Part", workspace, Vec3::new(x, -1.0, 0.0));
+            let size = Value::Vector3(Vector3(Vec3::new(30.0, 2.0, 24.0)));
+            dom.set_property_by_name(floor, "Size", size).unwrap();
+            dom.set_property_by_name(floor, "Anchored", Value::Bool(true))
+                .unwrap();
+            let offset = Vec3::new(-x / 4.0, 1.0, 0.5);
+            let end = create(&mut dom, "Attachment", floor, offset);
+            dom.set_property_by_name(link, name, Value::Ref(Some(end.to_ref())))
+                .unwrap();
+        }
+        dom.set_parent(link, Some(workspace)).unwrap();
+        let agent = Agent {
+            can_jump: false,
+            waypoint_spacing: 8.0,
+            ..Agent::default()
+        };
+        let (start, finish) = (Vec3::new(-50.0, 0.0, 0.5), Vec3::new(30.0, 0.0, 0.5));
+        let route =
+            search::find_path(&dom, &mut Physics::new(), start, finish, &agent).expect("a route");
+        let found: Vec<_> = route
+            .points
+            .iter()
+            .map(|point| point.x)
+            .zip(route.actions.iter().map(|a| matches!(a, Action::Custom(_))))
+            .collect();
+        let walk = |x| (x, false);
+        let expected = [
+            walk(-50.0),
+            walk(-42.0),
+            walk(-34.0),
+            walk(-30.0),
+            (30.0, true),
+            walk(30.0),
+        ];
+        assert_eq!(found, expected);
     }
 }
