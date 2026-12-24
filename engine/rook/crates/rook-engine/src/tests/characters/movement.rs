@@ -501,6 +501,46 @@ fn a_standing_humanoid_damps_a_torque_about_the_vertical() {
     }
 }
 
+#[test]
+fn an_r6_body_stands_on_the_legs_it_has() {
+    let setup = r#"for i, legs in { 0, 2 } do
+            local model = Instance.new("Model")
+            local root = Instance.new("Part")
+            root.Name, root.Size = "HumanoidRootPart", Vector3.new(2, 2, 1)
+            root.Position = Vector3.new(20 * i, 6, 0)
+            root.Parent = model
+            if legs > 0 then
+                local leg = Instance.new("Part")
+                leg.Name, leg.Size = "Left Leg", Vector3.new(1, legs, 1)
+                leg.CanCollide, leg.Massless = false, true
+                leg.Position = root.Position - Vector3.new(0, 2, 0)
+                leg.Parent = model
+                local weld = Instance.new("WeldConstraint")
+                weld.Part0, weld.Part1, weld.Parent = root, leg, root
+            end
+            local h = Instance.new("Humanoid")
+            h.RigType, h.HipHeight, h.RequiresNeck = Enum.HumanoidRigType.R6, 0.5, false
+            h.Parent = model
+            model.Parent = workspace
+            root:SetNetworkOwner(nil)
+            task.delay(2, function() print(("legs %d %.1f"):format(legs, root.Position.Y)) end)
+        end"#;
+    let mut server = Server::new(&Options::default()).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Setup",
+        &format!("{FLOOR}\n{setup}"),
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    session.run_for(3.0);
+    let out = lines(session.server());
+    for line in ["legs 0 1.5", "legs 2 3.5"] {
+        assert!(out.iter().any(|l| l == line), "{line}: {out:?}");
+    }
+}
+
 /// Before a character spawns, a client with a camera script is drawn from
 /// its camera, Fixed where the client made it (measured in Studio:
 /// 12.5 studs back from a Focus at (0, 0, -5), 45° down), not from the

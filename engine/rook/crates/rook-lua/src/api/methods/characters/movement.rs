@@ -270,7 +270,7 @@ pub(super) fn standing_height(
     } else {
         dom.find_first_child(model, "Left Leg", false)
             .and_then(|l| dom.vector3_property(l, "Size"))
-            .map_or(2.0, |s| s.y)
+            .map_or(0.0, |s| s.y)
     };
     hip + root_size.y * 0.5 + legs
 }
