@@ -520,6 +520,8 @@ These rules are inferred from saved Studio waypoints.
 | Climb onto a top | 2 to 6 studs up | 2.75 |
 | Come down from a top | 2 to 6 studs down | 5 |
 
+- A start or finish inside a box, or on top of it, leads to the floor around it by a jump when the box stands on that floor and its top is at most 6 studs up.
+  Rook does this only for an agent without `Costs`.
 - A climb needs the top to continue on both sides of its lane.
 - A part over the top closes a climb unless its underside is at least `AgentHeight` plus 7 studs above the floor the climb starts from.
 - An agent can walk off a top 2 studs high where it meets a 64-stud tile seam.

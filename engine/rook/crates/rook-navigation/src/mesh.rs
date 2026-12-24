@@ -375,7 +375,15 @@ impl Scene {
             Attempt::Blocked
         };
         let strides = self.strides(&reached, &storey.level);
-        if to.1 != top && !(strides && (to.1 - top).abs() == leaps::SEAM_STEP) {
+        let drops = jumps
+            && agent.costs.is_empty()
+            && (to.1 - top).abs() <= JUMP_RISE
+            && self.stacked(
+                if to.1 > top { finish } else { start },
+                top.max(to.1),
+                top.min(to.1),
+            );
+        if to.1 != top && !drops && !(strides && (to.1 - top).abs() == leaps::SEAM_STEP) {
             return no_route;
         }
         let radius = if agent.radius_explicit {
@@ -421,6 +429,13 @@ impl Scene {
             storeys: [0, 0],
         };
         Attempt::Found(vec![leg], vec![storey])
+    }
+
+    fn stacked(&self, query: Vec3, high: i32, low: i32) -> bool {
+        let cell = IVec2::new(query.x.floor() as i32, query.z.floor() as i32);
+        self.blocks
+            .iter()
+            .any(|block| block.top == high && block.bottom <= low && block.covers(cell))
     }
 
     fn uneven(&self, storey: &Storey, reached: &Grid<bool>) -> bool {
@@ -745,4 +760,58 @@ fn flood(level: &Level, reached: &mut Grid<bool>, start: IVec2) -> Vec<IVec2> {
         }
     }
     cells
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::Vec3;
+    use rook_dom::Dom;
+    use rook_physics::Physics;
+    use rook_types::{CFrame, Value, Vector3};
+
+    use crate::{Action, Agent, search};
+
+    fn block(dom: &mut Dom, center: Vec3, size: Vec3) {
+        let workspace = dom.get_service("Workspace").unwrap();
+        let id = dom.create_by_name("Part").unwrap();
+        dom.set_property_by_name(id, "CFrame", Value::CFrame(CFrame::from_position(center)))
+            .unwrap();
+        dom.set_property_by_name(id, "Size", Value::Vector3(Vector3(size)))
+            .unwrap();
+        dom.set_property_by_name(id, "Anchored", Value::Bool(true))
+            .unwrap();
+        dom.set_parent(id, Some(workspace)).unwrap();
+    }
+
+    #[test]
+    fn a_start_or_finish_inside_a_box_is_on_its_top_and_jumps_down() {
+        let base = Vec3::new(-4400.0, 900.0, -4000.0);
+        let at = |x, y, z| base + Vec3::new(x, y, z);
+        let mut dom = Dom::new();
+        block(&mut dom, at(0.0, -0.5, 0.0), Vec3::new(60.0, 1.0, 40.0));
+        block(&mut dom, at(-20.0, 3.0, 0.0), Vec3::new(4.0, 6.0, 4.0));
+        let (inside, open) = (at(-20.0, 0.0, 0.0), at(20.0, 0.0, 0.0));
+        let down = [
+            (at(-20.0, 6.0, 0.0), Action::Walk),
+            (at(-19.0, 6.0, 0.5), Action::Walk),
+            (at(-16.0, 0.0, 0.5), Action::Jump),
+            (open, Action::Walk),
+        ];
+        let up = [
+            (open, Action::Walk),
+            (at(-16.0, 0.0, 0.5), Action::Walk),
+            (at(-19.0, 6.0, 0.5), Action::Jump),
+            (at(-20.0, 6.0, 0.0), Action::Walk),
+        ];
+        let agent = Agent {
+            waypoint_spacing: f32::INFINITY,
+            ..Agent::default()
+        };
+        for (from, to, expected) in [(inside, open, down), (open, inside, up)] {
+            let route =
+                search::find_path(&dom, &mut Physics::new(), from, to, &agent).expect("a route");
+            let found: Vec<_> = route.points.into_iter().zip(route.actions).collect();
+            assert_eq!(found, expected);
+        }
+    }
 }
