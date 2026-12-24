@@ -529,7 +529,8 @@ These rules are inferred from saved Studio waypoints.
 - Equal routes are settled by a binary heap like Detour's, with hops linked before climbs.
 
 The saved rows accept a hop cost above 3.75 and below 4.5, a climb cost of 2.75 to 3 and a descent cost above 3.75.
-A 4-stud step 2 studs high is hopped inside a 64-stud tile only with a descent cost of about 5 (`studio-queue-22/lanesweep` and `studio-queue-21/mixed`, 2026-12-23: 4.75 still climbs over it, 5 to 5.5 hop).
+The descent cost of 5 per stud is fitted: 5 to 5.5 hop a 4-stud step 2 studs high inside a 64-stud tile, and 4.75 still climbs over it (`studio-queue-22/lanesweep` and `studio-queue-21/mixed`, 2026-12-23).
+It made one path worse: in `edge_wide2high2back` (`studio-queue-22/lanesweep`) Rook now hops a step at a tile edge that Studio climbs.
 One provisional row, `post-inside-back`, rejects 4.05, but only through a tie between mirrored lanes.
 
 | Saved Studio set | Paths per side | Matching before | Matching with links |
