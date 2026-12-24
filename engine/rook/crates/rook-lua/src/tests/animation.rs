@@ -1853,3 +1853,24 @@ fn a_marker_signal_is_named_after_its_marker() {
         &["Signal hitReached", "Signal nilReached"],
     );
 }
+
+#[test]
+fn a_track_with_no_length_keeps_a_written_time_position() {
+    expect(
+        r#"
+            local provider = game:GetService("AnimationClipProvider")
+            local sequence = Instance.new("KeyframeSequence")
+            Instance.new("Keyframe", sequence)
+            local registered = Instance.new("Animation")
+            registered.AnimationId = provider:RegisterAnimationClip(sequence)
+            local animator = Instance.new("Animator")
+            for _, animation in { Instance.new("Animation"), registered } do
+                local track = animator:LoadAnimation(animation)
+                track.TimePosition = 1
+                print(track.TimePosition)
+            end
+        "#,
+        1,
+        &["1", "1"],
+    );
+}

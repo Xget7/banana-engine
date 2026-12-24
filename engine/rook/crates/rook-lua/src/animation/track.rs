@@ -235,7 +235,10 @@ impl Track {
 
     /// Set `TimePosition`, kept within the clip (Inference).
     pub(crate) fn seek(&mut self, time: f64, clip: Option<&Clip>) {
-        let length = clip.map_or(0.0, |c| c.length);
+        let length = clip
+            .map(|c| c.length)
+            .filter(|&length| length > 0.0)
+            .unwrap_or(f64::INFINITY);
         self.fresh = false;
         self.time = time.clamp(0.0, length);
     }
