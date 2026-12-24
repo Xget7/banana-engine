@@ -7,22 +7,21 @@ use rook_dom::{Dom, InstanceId};
 
 use crate::Gui;
 
-/// One child a custom sort function compares: its instance, name and
-/// LayoutOrder, the automatic re-sort triggers besides being added or
-/// removed.
+/// One child a custom sort function compares.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CustomSortChild {
     pub id: InstanceId,
     pub name: String,
-    pub layout_order: i64,
 }
 
-/// What a custom sort depends on: the layout's SortOrder and its visible
-/// GUI children through Folders, in child order.
+/// What a custom sort sees: the layout's SortOrder, its visible GUI
+/// children through Folders in child order, and `members`, the hidden ones
+/// too, whose growth is what sorts again.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CustomSortInput {
     pub order: Option<&'static str>,
     pub children: Vec<CustomSortChild>,
+    pub members: Vec<InstanceId>,
 }
 
 impl Gui {
@@ -30,21 +29,23 @@ impl Gui {
     /// Folders and the layout's SortOrder), to tell when to call the
     /// script's sort function again.
     pub fn custom_sort_input(&self, dom: &Dom, layout: InstanceId) -> CustomSortInput {
-        let children = dom
+        let members = dom
             .parent(layout)
             .map(|parent| gui_children(dom, parent))
-            .unwrap_or_default()
-            .into_iter()
+            .unwrap_or_default();
+        let children = members
+            .iter()
+            .copied()
             .filter(|&id| visible(dom, id))
             .map(|id| CustomSortChild {
                 id,
                 name: dom.name(id).to_owned(),
-                layout_order: dom.number_property(id, "LayoutOrder").unwrap_or(0.0) as i64,
             })
             .collect();
         CustomSortInput {
             order: dom.enum_item_property(layout, "SortOrder"),
             children,
+            members,
         }
     }
 

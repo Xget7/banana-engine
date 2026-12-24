@@ -18,14 +18,14 @@ use crate::runtime::world::World;
 #[derive(Debug)]
 struct LayoutSort {
     function: Option<Function>,
-    /// The input the stored order was computed from.
-    applied: Option<CustomSortInput>,
-    /// Recompute even if the input matches: a new function or ApplyLayout.
+    /// The GUI children last seen; one not among them sorts again.
+    seen: Vec<InstanceId>,
+    /// Sort though no child was added: a function not yet called.
     force: bool,
     kept: Vec<InstanceId>,
 }
 
-/// Per layout: the script's sort function and the input last sorted.
+/// Per layout: the script's sort function and the children it has seen.
 #[derive(Debug, Default)]
 pub(crate) struct LayoutSorts {
     layouts: FxHashMap<InstanceId, LayoutSort>,
@@ -112,13 +112,15 @@ fn set_custom_sort_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
     let clears = function.is_none();
     let (cleared, custom) = with_world(lua, |w| {
         let custom = sorts_custom(w, this);
+        let members = w.gui.custom_sort_input(&w.dom, this).members;
         let state = w.layout_sorts.layouts.entry(this).or_insert(LayoutSort {
             function: None,
-            applied: None,
+            seen: Vec::new(),
             force: false,
             kept: Vec::new(),
         });
-        state.force = !clears;
+        state.seen = members;
+        state.force = custom && !clears;
         let before = std::mem::replace(&mut state.function, function);
         (clears && before.is_some(), custom)
     });
@@ -164,11 +166,11 @@ fn apply_layout(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
 
-/// Recompute custom orders that changed since last sorted, calling each
-/// script's sort function with its visible GUI children; `Some(layout)`
-/// with `force` sorts just that layout even if its input is unchanged
-/// (`ApplyLayout` after the function's captured state changed). Returns
-/// the text of an error a sort function raised.
+/// Sort the custom orders a child was added to, calling each script's sort
+/// function with the visible GUI children; `Some(layout)` with `force`
+/// sorts just that layout anyway (`ApplyLayout`). Measured: switching
+/// SortOrder to Custom or changing, hiding or removing a child calls
+/// nothing. Returns the text of an error a sort function raised.
 pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Option<String> {
     if with_world(lua, |w| w.layout_sorts.busy) {
         return None;
@@ -189,14 +191,15 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Optio
             if w.dom.get(id).is_none() || w.dom.is_destroyed(id) {
                 return None;
             }
-            let state = w.layout_sorts.layouts.get(&id)?;
-            let function = state.function.clone()?;
             let input = w.gui.custom_sort_input(&w.dom, id);
+            let state = w.layout_sorts.layouts.get_mut(&id)?;
+            let added = input.members.iter().any(|id| !state.seen.contains(id));
+            state.seen.clone_from(&input.members);
+            let function = state.function.clone()?;
             if input.order != Some("Custom") {
                 return None;
             }
-            let forced = state.force || (force && only == Some(id));
-            let needs = forced || state.applied.as_ref() != Some(&input);
+            let needs = added || state.force || (force && only == Some(id));
             Some((input, function, needs))
         }) else {
             continue;
@@ -217,7 +220,6 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Optio
             w.gui.set_custom_order(id, Some(order));
             if let Some(state) = w.layout_sorts.layouts.get_mut(&id) {
                 state.kept = order_kept;
-                state.applied = Some(input);
                 state.force = false;
             }
         });

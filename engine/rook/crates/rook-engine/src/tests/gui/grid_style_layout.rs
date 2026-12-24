@@ -119,8 +119,8 @@ fn layout_session() -> (Session, usize, usize) {
 /// UIGridStyleLayout's custom sort and ApplyLayout across two viewports:
 /// bounds follow cell scale and panel size, the callback receives child
 /// instances, ApplyLayout re-sorts changed captured state synchronously and
-/// fires Changed, automatic child or Name changes re-sort, hidden children
-/// keep their place and TextBox focus stays put.
+/// fires Changed, an added child re-sorts and a Name change doesn't, hidden
+/// children keep their place and TextBox focus stays put.
 #[test]
 fn custom_sort_apply_and_lifecycle_match_on_two_viewports() {
     let (session, small, large) = layout_session();
@@ -133,7 +133,7 @@ fn custom_sort_apply_and_lifecycle_match_on_two_viewports() {
             "initial A@0,45/40,40 B@50,0/40,40 C@0,0/40,40 90,85 true true",
             "apply A@0,0/40,40 B@50,0/40,40 C@0,45/40,40 true true true true",
             "idle true A@0,0/40,40 B@50,0/40,40 C@0,45/40,40",
-            "rename A@0,0/40,40 D@0,45/40,40 C@50,0/40,40 true",
+            "rename A@0,0/40,40 D@50,0/40,40 C@0,45/40,40 false",
             "added A@50,0/40,40 D@50,45/40,40 C@0,45/40,40 0@0,0/40,40 0 true",
             "hidden A@50,0/40,40 D@50,45/40,40 C@0,45/40,40 0@0,0/40,40 true 50,45",
             "shown A@50,0/40,40 D@50,45/40,40 C@0,45/40,40 0@0,0/40,40",
@@ -149,7 +149,7 @@ fn custom_sort_apply_and_lifecycle_match_on_two_viewports() {
             "initial A@0,45/240,40 B@250,0/240,40 C@0,0/240,40 490,85 true true",
             "apply A@0,0/240,40 B@250,0/240,40 C@0,45/240,40 true true true true",
             "idle true A@0,0/240,40 B@250,0/240,40 C@0,45/240,40",
-            "rename A@0,0/240,40 D@0,45/240,40 C@250,0/240,40 true",
+            "rename A@0,0/240,40 D@250,0/240,40 C@0,45/240,40 false",
             "added A@250,0/240,40 D@250,45/240,40 C@0,45/240,40 0@0,0/240,40 0 true",
             "hidden A@250,0/240,40 D@250,45/240,40 C@0,45/240,40 0@0,0/240,40 true 250,45",
             "shown A@250,0/240,40 D@250,45/240,40 C@0,45/240,40 0@0,0/240,40",

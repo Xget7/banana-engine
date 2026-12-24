@@ -180,11 +180,9 @@ The children are merged in neighbouring runs from `GetChildren` order, asking
 whether the later one goes first, which gives Studio's orders for callbacks
 that are not consistent: always true reverses them, always false keeps them
 (measured 2026-12-24, BE-283).
-The input is the visible children in child
-order with their Name and LayoutOrder plus the layout's SortOrder, so
-adding or removing a child or changing a child's Name, LayoutOrder or
-Visible re-sorts on the next layout pass without calling the callback
-again while the input is unchanged.
+Under `Custom` the function is called again only when the layout gains a GUI child (measured 2026-12-24, BE-283).
+Switching `SortOrder` to `Custom`, and renaming, reordering, hiding, showing or removing a child, call nothing, and the children keep their last order.
+Before the first sort Studio's order differs between runs, and Rook keeps child order.
 The stored order is sorted before
 layout in `rook-gui` (`layout/sorts.rs`), with the same arrangement code
 as Name and LayoutOrder sorting.

@@ -223,3 +223,60 @@ fn custom_sorting_clears_on_nil_and_keeps_the_last_order() {
         ],
     );
 }
+
+#[test]
+fn a_custom_sort_runs_again_only_for_an_added_child_or_apply_layout() {
+    expect(
+        r#"
+        local holder = Instance.new("Frame")
+        local layout = Instance.new("UIListLayout", holder)
+        local function add(name, order)
+            local frame = Instance.new("Frame")
+            frame.Name, frame.LayoutOrder, frame.Size = name, order, UDim2.fromOffset(100, 20)
+            frame.Parent = holder
+            return frame
+        end
+        local a, b = add("A", 1), add("B", 2)
+        local calls = 0
+        layout:SetCustomSortFunction(function(x, y)
+            calls += 1
+            return x.LayoutOrder > y.LayoutOrder
+        end)
+        local function step(label)
+            local y = a.AbsolutePosition.Y
+            print(label, calls > 0, y)
+            calls = 0
+        end
+        step("set")
+        layout.SortOrder = Enum.SortOrder.Custom
+        step("switched")
+        b.LayoutOrder = 3
+        step("reordered")
+        add("C", 0)
+        step("added")
+        a.LayoutOrder = 9
+        a.Name = "Z"
+        step("changed")
+        b.Visible = false
+        step("hidden")
+        b.Visible = true
+        step("shown")
+        b.Parent = nil
+        step("removed")
+        layout:ApplyLayout()
+        step("applied")
+        "#,
+        0,
+        &[
+            "set false 0",
+            "switched false 0",
+            "reordered false 0",
+            "added true 20",
+            "changed false 20",
+            "hidden false 0",
+            "shown false 20",
+            "removed false 0",
+            "applied true 0",
+        ],
+    );
+}
