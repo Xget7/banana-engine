@@ -369,7 +369,7 @@ static OBSERVED_DEFAULTS: LazyLock<[(&str, &str, Variant); 21]> = LazyLock::new(
 pub(crate) const NOT_MEMBERS: [(&str, &str); 2] =
     [("Model", "Scale"), ("Terrain", "MaterialColors")];
 
-pub(crate) const WRITE_CAPABILITIES: [(&str, &[&str], &str); 8] = [
+pub(crate) const WRITE_CAPABILITIES: [(&str, &[&str], &str); 13] = [
     (
         "Decal",
         &[
@@ -407,6 +407,31 @@ pub(crate) const WRITE_CAPABILITIES: [(&str, &[&str], &str); 8] = [
         "PluginOrOpenCloud",
     ),
     ("Workspace", &["AuthorityMode"], "PluginOrOpenCloud"),
+    ("Chat", &["LoadDefaultChat"], "PluginOrOpenCloud"),
+    (
+        "SoundService",
+        &["DefaultListenerLocation"],
+        "PluginOrOpenCloud",
+    ),
+    (
+        "StarterPlayer",
+        &["CreateDefaultPlayerModule"],
+        "PluginOrOpenCloud",
+    ),
+    (
+        "TextChatService",
+        &[
+            "ChatTranslationEnabled",
+            "CreateDefaultCommands",
+            "CreateDefaultTextChannels",
+        ],
+        "PluginOrOpenCloud",
+    ),
+    (
+        "VoiceChatService",
+        &["DefaultDistanceAttenuation"],
+        "PluginOrOpenCloud",
+    ),
     ("Player", &["Presence"], "RobloxEngine"),
     ("Humanoid", &["UsesAvatarCollider"], "NotAccessible"),
 ];

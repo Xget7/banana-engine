@@ -128,6 +128,8 @@ fn members_that_need_a_capability_scripts_never_hold_are_refused_by_name() {
         report(Instance.new("VideoFrame"), "MaximumResolution", 1)
         report(workspace, "FallHeightEnabled", false)
         report(game:GetService("Lighting"), "PrioritizeLightingQuality", false)
+        report(game:GetService("SoundService"), "DefaultListenerLocation", nil)
+        report(game:GetService("Chat"), "LoadDefaultChat", false)
         local rig = Instance.new("HumanoidRigDescription")
         print(select(2, pcall(function() return rig:GetR15JointLabels() end)))
         print(select(2, pcall(function() return game:GetService("RunService"):IsEdit() end)))
@@ -157,6 +159,10 @@ fn members_that_need_a_capability_scripts_never_hold_are_refused_by_name() {
             "The current thread cannot write 'FallHeightEnabled' (lacking capability PluginOrOpenCloud)",
             "false",
             "The current thread cannot write 'PrioritizeLightingQuality' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot read 'DefaultListenerLocation' (lacking capability PluginOrOpenCloud)",
+            "The current thread cannot write 'DefaultListenerLocation' (lacking capability PluginOrOpenCloud)",
+            "true",
+            "The current thread cannot write 'LoadDefaultChat' (lacking capability PluginOrOpenCloud)",
             "The current thread cannot call 'GetR15JointLabels' (lacking capability PluginOrOpenCloud)",
             "The current thread cannot call 'IsEdit' (lacking capability PluginOrOpenCloud)",
             "Signal Misprediction",
