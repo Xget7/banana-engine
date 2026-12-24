@@ -454,3 +454,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   MaterialVariant and SurfaceAppearance maps are still read as sRGB, and the 2022 set is not compared with Studio.
   Tests of the changed crates and all 23 correct-tier checks pass, and `sound`, `look` and `perf` pass in the timed tier, with a frame at 5.7 ms.
   `load` gave 88 percent, under its 90 percent limit.
+- Load stall, 2026-12-23: simulation `954f19839b4889b9` installed with the unchanged renderer `9fdb30df9747e8db`, built from the tree of ecf7adc.
+  The previous files are in `graphics-before-load`.
+  A restyle rescans the audio Wires only when a write touches them, instead of on every write.
+  Over three alternating pairs on the Mac, the game ran at 96 to 100 percent speed while loading, against 87 to 91 percent before, and the longest step fell from about 280 ms to about 100 ms.
+  It also works a cylinder's contacts out again once it has turned, reports no hinges on a destroyed VehicleSeat and hops 4-stud steps in paths.
+  Tests of the changed crates, all 23 correct-tier checks and all 4 timed checks pass.
