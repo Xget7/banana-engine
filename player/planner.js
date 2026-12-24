@@ -208,6 +208,15 @@ export const paths = {
   sfx: 'M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11',
   animation: 'M14 5a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM5 9l5 1 4-1 4-3M12 10l-1 5-5 5M11 15l4 2 1 5',
   map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15',
+  house: 'M4 11 12 4l8 7v9h-16zM9.5 20v-6h5v6',
+  path: 'M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm12-10a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7',
+  fence: 'M5 21V7l2-3 2 3v14m6 0V7l2-3 2 3v14M3 10h18M3 16h18',
+  hill: 'M2 19 9 7l4 7 3-4 6 9zM9 11l-2 2',
+  pond: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z',
+  lamp: 'M12 21V9m-4 12h8M8 9h8l-1-5H9z',
+  bench: 'M4 13h16M5 9h14M6 9v10m12-10v10M4 16h16',
+  fire: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 2.5-5 0 2 1 3 2 3 1-3 0-6 1.5-9Z',
+  tower: 'M7 21 9 9h6l2 12M7 9h10M8 9V4h8v5M10 15h4',
   pin: 'M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
 };
 const mark = '<img src="./banana.svg" alt="" width="22" height="22" draggable="false">';
@@ -418,6 +427,7 @@ function planner(
     ground = false,
     marks = '';
   const asked = new Set();
+  const names = new Map();
   let previewing = false;
   function aim(...args) {
     worker.postMessage({
@@ -431,6 +441,12 @@ function planner(
     worker.postMessage({
       server: false,
       script: `game:GetService("ReplicatedStorage").CityMarks:Fire(${marks})`,
+    });
+  });
+  root.addEventListener('banana-beacon', ({ detail }) => {
+    worker.postMessage({
+      server: false,
+      script: `game:GetService("ReplicatedStorage").CityBeacon:Fire(${detail ?? ''})`,
     });
   });
   function preview() {
@@ -524,6 +540,7 @@ function planner(
         return;
       }
       if (e.repeat) return;
+      if (e.key === 'Escape' && e.target.closest?.('.point-card')) return;
       if (e.key === 'Escape' && root.querySelector('.worker-hover, .chat-popover')) return;
       if (e.key === 'Escape' && root.querySelector('.export-menu[open]')) {
         e.preventDefault();
@@ -578,7 +595,10 @@ function planner(
       e.preventDefault();
       e.stopImmediatePropagation();
       if (interview.targeting) {
-        if (next === 1) setSelecting(!selecting);
+        if (next === 1) {
+          if (selecting) setSelecting(false);
+          else interview.point();
+        }
         else if (many) setSelecting(false);
         else interview.gather();
         return;
@@ -716,6 +736,26 @@ function planner(
           continue;
         }
       }
+      const named = line.match(/^client Output CITY_NAMED (\d+) (.+)$/);
+      if (named) {
+        names.set(+named[1], named[2]);
+        continue;
+      }
+      const seen = line.match(/^client Output CITY_SPOT (\d+) (-?\d+) (-?\d+)$/);
+      if (seen) {
+        const box = canvas.getBoundingClientRect();
+        const scale = box.width / viewport()[0];
+        const spot = {
+          x: box.left + seen[2] * scale,
+          y: box.top + seen[3] * scale,
+          left: box.left,
+          right: box.right,
+        };
+        document.dispatchEvent(
+          new CustomEvent('banana-aim', { detail: { id: +seen[1], spot } }),
+        );
+        continue;
+      }
       const object = line.match(/^client Output CITY_OBJECT (\d+) (.+)$/);
       if (object) {
         const id = +object[1];
@@ -735,7 +775,7 @@ function planner(
         const spot = hit[2].split(' ').map(Number);
         if (ground && spot.length === 3 && spot.every(Number.isFinite)) {
           setSelecting(false);
-          interview.place(spot, +hit[1]);
+          interview.place(spot, +hit[1], names.get(+hit[1]) ?? 'Ground');
           continue;
         }
         picking = false;

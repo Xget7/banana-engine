@@ -8,7 +8,10 @@ aim.Parent = game:GetService("ReplicatedStorage")
 local mark = Instance.new("BindableEvent")
 mark.Name = "CityMarks"
 mark.Parent = aim.Parent
-local found, marks = {}, {}
+local beacon = Instance.new("BindableEvent")
+beacon.Name = "CityBeacon"
+beacon.Parent = aim.Parent
+local found, marks, spots = {}, {}, {}
 local disk
 mark.Event:Connect(function(...)
   for _, outline in marks do
@@ -17,13 +20,7 @@ mark.Event:Connect(function(...)
   marks = {}
   for _, id in { ... } do
     local object = found[id]
-    if typeof(object) == "CFrame" then
-      local spot = disk("PointSpot", Color3.fromRGB(255, 255, 255))
-      spot.Size = Vector3.new(0.05, 3, 3)
-      spot.CFrame = object
-      spot.Parent = workspace
-      table.insert(marks, spot)
-    elseif object and object.Parent then
+    if object and object.Parent then
       local outline = Instance.new("Highlight")
       outline.Adornee = object
       outline.FillColor = Color3.fromRGB(255, 255, 255)
@@ -180,16 +177,103 @@ aim.Event:Connect(function(id, x, y)
   local hit = cast(x, y)
   local result = "miss"
   if hit then
+    spots[id] = CFrame.fromMatrix(
+      hit.Position,
+      hit.Normal,
+      (math.abs(hit.Normal.Y) > 0.95 and Vector3.zAxis or Vector3.yAxis):Cross(hit.Normal).Unit
+    )
+    print("CITY_NAMED " .. id .. " " .. hit.Instance.Name)
     local object = builtObject(hit.Instance)
     if object then
       found[id] = object
       print("CITY_OBJECT " .. id .. " Workspace/" .. object.Name)
     end
     local p = hit.Position
-    if not object and grounding and flat(hit.Normal) then
-      found[id] = CFrame.fromMatrix(p, hit.Normal, Vector3.zAxis:Cross(hit.Normal).Unit)
-    end
     result = flat(hit.Normal) and string.format("%.4f %.4f %.4f", p.X, p.Y, p.Z) or "steep"
   end
   print("CITY_POINT " .. id .. " " .. result)
+end)
+
+local shown
+local function clear()
+  if not shown then
+    return
+  end
+  frames:UnbindFromRenderStep("CityBeacon")
+  shown:Destroy()
+  shown = nil
+end
+local function column(anchor, low, high, color, opacity)
+  local line = Instance.new("Beam")
+  line.FaceCamera = true
+  line.LightEmission = 1
+  line.Color = ColorSequence.new(color)
+  line.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 1 - opacity),
+    NumberSequenceKeypoint.new(0.7, 1 - opacity),
+    NumberSequenceKeypoint.new(1, 1),
+  })
+  line.Attachment0 = low
+  line.Attachment1 = high
+  line.Parent = anchor
+  return line
+end
+beacon.Event:Connect(function(id)
+  clear()
+  local frame = id and spots[id]
+  if not frame then
+    return
+  end
+  local model = Instance.new("Model")
+  model.Name = "PointBeacon"
+  local anchor = disk("Foot", white)
+  anchor.Transparency = 1
+  anchor.Size = Vector3.one * 0.05
+  anchor.CFrame = CFrame.new(frame.Position)
+  anchor.Parent = model
+  local low = Instance.new("Attachment")
+  low.Parent = anchor
+  local high = Instance.new("Attachment")
+  high.Position = Vector3.new(0, 400, 0)
+  high.Parent = anchor
+  local lines = {
+    { column(anchor, low, high, Color3.fromRGB(176, 232, 60), 0.18), 32 },
+    { column(anchor, low, high, Color3.fromRGB(214, 255, 72), 0.6), 14 },
+    { column(anchor, low, high, Color3.fromRGB(255, 255, 250), 1), 6 },
+  }
+  local rings = {}
+  for index, ring in { { white, 22 }, { Color3.fromRGB(70, 74, 84), 16 }, { white, 10 } } do
+    local part = disk("Ring", ring[1])
+    part.CFrame = frame * CFrame.new(0.02 * index, 0, 0)
+    part.Parent = model
+    rings[index] = { part, ring[2] }
+  end
+  model.Parent = workspace
+  shown = model
+  local said
+  frames:BindToRenderStep("CityBeacon", Enum.RenderPriority.Last.Value, function()
+    local camera = workspace.CurrentCamera
+    local view = camera.ViewportSize
+    local pixel = 2 * math.tan(math.rad(camera.FieldOfView) / 2) / view.Y
+      * (camera.CFrame.Position - frame.Position).Magnitude
+    local look = camera.CFrame.LookVector
+    local depth = math.max((frame.Position - camera.CFrame.Position):Dot(look), 0.1)
+    local height = look.Y < 0 and math.min(400, depth * 0.9 / -look.Y) or 400
+    local taper = math.clamp((depth + height * look.Y) / depth, 0.05, 3)
+    high.Position = Vector3.new(0, height, 0)
+    for _, line in lines do
+      line[1].Width0 = line[2] * pixel
+      line[1].Width1 = line[2] * pixel * taper
+    end
+    for _, ring in rings do
+      ring[1].Size = Vector3.new(0.03, ring[2] * pixel, ring[2] * pixel)
+    end
+    local point = camera:WorldToViewportPoint(frame.Position)
+    local seen = point.Z > 0 and string.format("%.0f %.0f", point.X, point.Y)
+      or string.format("%.0f %.0f", point.X < view.X / 2 and view.X or 0, view.Y)
+    if seen ~= said then
+      said = seen
+      print("CITY_SPOT " .. id .. " " .. seen)
+    end
+  end)
 end)

@@ -10,7 +10,9 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { paths, attach as start } from '../planner.js';
+import { attach as start } from '../planner.js';
+import { Icon } from './icon.jsx';
+import { PointCard } from './point.jsx';
 import {
   buildArea,
   building,
@@ -36,22 +38,6 @@ import {
 import { revise, sections } from './runtime/sections.js';
 import { approve, draw, hud, live, mountUnits, roles, undo, workflow } from './runtime/workflow.js';
 import { asSketch, remember, request, saved, signIn, takeDraft, validCard } from './runtime.js';
-
-function Icon({ name }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={name === 'grip' ? 3 : 1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d={paths[name]} />
-    </svg>
-  );
-}
 
 function Action({ name, label, className, onClick }) {
   return (
@@ -1370,7 +1356,7 @@ function CameraBadge() {
 
 function elapsed(sentAt, now) {
   const minutes = Math.floor((now - sentAt) / 60000);
-  if (minutes < 1) return 'Just now';
+  if (minutes < 1) return 'just now';
   if (minutes < 60) return minutes + ' min ago';
   if (minutes < 1440) return Math.floor(minutes / 60) + ' hr ago';
   const days = Math.floor(minutes / 1440);
@@ -1420,7 +1406,7 @@ function CreatorMessage({ turn, player, now }) {
         )}
         {target && (
           <span className="chat-target" title={target}>
-            <Icon name="pin" />
+            <Icon name="point" />
             <span>
               At <bdi>{target}</bdi>
             </span>
@@ -2391,7 +2377,6 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     setPicked([]);
     aimAtObjects(false);
   }
-  useEffect(() => markObjects(picked.flatMap(({ mark }) => mark ?? [])), [picked]);
 
   function dismiss() {
     setQueued([]);
@@ -2445,13 +2430,14 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     images,
     model,
     typed,
+    aside,
   }) {
     const turn = crypto.randomUUID();
     const before = project.current();
     const waiting = targets[0]?.job;
     const correction = [targets[0]?.said, message].filter(Boolean).join('\n');
     const at = targets.map(({ label }) => label).join(', ');
-    const asker = pending?.askedBy;
+    const asker = aside ? undefined : pending?.askedBy;
     latestTurn.current = turn;
     log({
       id: turn,
@@ -2462,7 +2448,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       asker,
       pending: true,
     });
-    clear();
+    if (!aside) clear();
     dismiss();
     setIssue('');
     setAsking((count) => count + 1);
@@ -2507,6 +2493,7 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
       setPicked([{ ...targets[0], said: correction }]);
     if (!failure) return true;
     setIssue(failure);
+    if (aside) return false;
     if (typed && restore(shown, false, images)) {
       // Without its screen, a revision is an ordinary request again.
       setChip(gone && using === 'game-ui' ? null : using);
@@ -2597,8 +2584,8 @@ function useOmnibox({ project, log, patch, restore, setIssue, showBrief }) {
     answer,
     take,
     pick,
-    place: (spot, mark) => setPicked([{ spot, label: 'Ground', mark }]),
     point,
+    send,
     gather: most < 2 || question?.candidates ? undefined : gather,
     stop,
     retry,
@@ -2672,6 +2659,7 @@ function Composer({
   const [images, setImages] = useState([]);
   const chooser = useRef(null);
   const omni = !!project.work?.hud && !busy && card?.move !== 'ask';
+  const [aimed, setAimed] = useState(null);
   const omnibox = useOmnibox({
     project,
     log: logTurn,
@@ -2696,6 +2684,12 @@ function Composer({
   const correcting = omni && !!omnibox.picked[0]?.job;
   const imageLimit = (omni && !screen && !correcting && omnibox.hud.omnibox.images) || 0;
   const attached = imageLimit ? images : [];
+  const held = omnibox.picked.flatMap(({ mark }) => mark ?? []);
+  const marked = [...held, ...(aimed?.path ? [aimed.mark] : [])];
+  useEffect(() => markObjects(marked), [marked.join()]);
+  useEffect(() => {
+    if (!omni) setAimed(null);
+  }, [omni]);
   const pending = useRef(null),
     history = useRef([]);
   const active = omni || expanded || !card;
@@ -2707,9 +2701,7 @@ function Composer({
       ? question
         ? 'Your answer'
         : omnibox.picked.length
-          ? omnibox.picked[0].spot
-            ? 'What goes here?'
-            : 'What should change?'
+          ? 'What should change?'
           : omnibox.hud.omnibox.placeholder
       : asking
         ? 'Your answer'
@@ -2758,7 +2750,7 @@ function Composer({
         if (event.key !== 'Escape') return;
         (active ? answer : input).current.focus({ preventScroll: true });
       } else if (
-        event.target.closest('.chat-popover,.visuals,.chat-stack,.idea-picker') ||
+        event.target.closest('.chat-popover,.visuals,.chat-stack,.idea-picker,.point-card') ||
         (popup === 'history' && event.target.closest('#planner .prompt'))
       )
         return;
@@ -3093,6 +3085,11 @@ function Composer({
       setAiming(on);
       if (on) setPopup(null);
     },
+    point() {
+      if (screen) return;
+      setIssue('');
+      omnibox.point();
+    },
     gather() {
       if (screen) return;
       setIssue('');
@@ -3100,14 +3097,15 @@ function Composer({
     },
     pick(path, mark) {
       setIssue('');
+      if (omni && !screen && aiming !== 'many' && !question?.candidates && !omnibox.chip)
+        return setAimed({ path, label: targetName(path), mark });
       const answered = omnibox.pick(path, mark, aiming === 'many');
       if (answered) setPopup('history');
       focusAnswer();
     },
-    place(spot, mark) {
+    place(spot, mark, label) {
       setIssue('');
-      omnibox.place(spot, mark);
-      focusAnswer();
+      setAimed({ spot, label, mark });
     },
     report: setIssue,
     draft(text) {
@@ -3149,6 +3147,13 @@ function Composer({
       if (!card && !busy && !answer.current.value.trim()) setPopup('ideas');
     },
   }));
+  async function sendAimed(message) {
+    const target = aimed;
+    setAimed(null);
+    setPopup('history');
+    const sent = await omnibox.send({ message, targets: [target], aside: true });
+    if (sent === false) setAimed((next) => next ?? { ...target, draft: message });
+  }
   function insertStarter(idea) {
     const field = answer.current;
     if (!field.value.trim() && !busy && (omni || !card)) {
@@ -3552,6 +3557,9 @@ function Composer({
           </div>
         </div>
       </form>
+      {aimed && (
+        <PointCard target={aimed} send={sendAimed} close={() => setAimed(null)} />
+      )}
       {design && card?.brief && (
         <Design
           card={card}
@@ -3660,9 +3668,10 @@ function mount(units, root, beforeOpen, freeze, localWorld) {
       return ref.current.idle;
     },
     selecting: (on) => ref.current.selecting(on),
+    point: () => ref.current.point(),
     gather: () => ref.current.gather(),
     pick: (path, mark) => ref.current.pick(path, mark),
-    place: (spot, mark) => ref.current.place(spot, mark),
+    place: (spot, mark, label) => ref.current.place(spot, mark, label),
     report: (message) => ref.current.report(message),
     draft: (text) => ref.current.draft(text),
   };

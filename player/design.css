@@ -25,6 +25,7 @@
   --primary-ink: #151618;
   --primary-hover: #e6e6e7;
   --banana-ink: var(--graphite);
+  --point: #ecfd45;
   --motion-fast: 140ms;
   --motion-panel: 200ms;
   --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);

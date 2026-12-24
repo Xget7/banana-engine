@@ -1613,3 +1613,188 @@
     display: none;
   }
 }
+#planner .point-card {
+  position: fixed;
+  z-index: 6;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  width: min(320px, calc(100vw - 16px));
+  pointer-events: auto;
+  color: white;
+}
+#planner .point-card:not([data-found="true"]) {
+  opacity: 0;
+}
+body.immersive #planner .point-card {
+  display: none;
+}
+#planner .point-ideas {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, black 30px, black calc(100% - 30px), transparent);
+}
+#planner .point-ideas button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px 0 4px;
+  border: 1px solid #ffffff14;
+  border-radius: 99px;
+  background: #2c2e33eb;
+  color: #f1f2f4;
+  font: var(--type-meta);
+  white-space: nowrap;
+}
+#planner .point-ideas button:hover {
+  background: #44474f;
+}
+#planner .point-ideas span {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff14;
+}
+#planner .point-ideas svg {
+  width: 12px;
+  height: 12px;
+}
+#planner .point-box {
+  display: grid;
+  gap: 12px;
+  height: 90px;
+  padding: 13px 13px 13px 16px;
+  border: 1px solid #ffffff40;
+  border-radius: 13px;
+  background: #33363df0;
+  backdrop-filter: blur(14px);
+  box-shadow:
+    0 0 0 4px #e4e7f024,
+    0 14px 34px #00000052;
+}
+#planner .point-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  color: #cfd1d6;
+  font: var(--type-meta);
+}
+#planner .point-head > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--point);
+}
+#planner .point-head span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#planner .point-head button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 24px;
+  margin-right: -1px;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  color: white;
+}
+#planner .point-head button svg {
+  width: 13px;
+  height: 13px;
+}
+#planner .point-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#planner .point-row input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: white;
+  font: var(--type-input);
+  caret-color: white;
+  cursor: text;
+  outline: none;
+}
+#planner .point-row button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 9px;
+  background: var(--point);
+  color: #16181b;
+}
+#planner .point-row button:disabled {
+  opacity: 0.55;
+}
+#planner .point-row button svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+#planner .point-box:focus-within {
+  border-color: #ffffff5c;
+}
+#planner .point-card button:focus-visible {
+  outline: 2px solid var(--point);
+  outline-offset: 1px;
+}
+#planner .point-ideas button:focus-visible {
+  outline-offset: -2px;
+}
+#planner .interviewing .prompt .go {
+  background: var(--point);
+  color: #16181b;
+}
+#planner .interviewing .prompt .go:enabled:hover {
+  background: #f4ff7c;
+}
+#planner .chat-turn > * {
+  background: #34363aed;
+  border-color: #ffffff14;
+}
+#planner .chat-dots i {
+  width: 5px;
+  height: 5px;
+  background: #9be23c;
+}
+#planner .chat-copy {
+  opacity: 0;
+}
+#planner .creator-message:is(:hover, :focus-within) .chat-copy {
+  opacity: 1;
+}
+#planner form .lift[aria-expanded="true"] {
+  opacity: 0;
+}
+#planner .chat-stack:is(:hover, :focus-within) .lift[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  #planner .chat-copy,
+  #planner form .lift[aria-expanded="true"] {
+    opacity: 1;
+  }
+}

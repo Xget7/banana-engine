@@ -657,7 +657,7 @@ try {
           if item:IsA("Highlight") then table.insert(marked,table.find(roots,item.Adornee) or 0) end
         end
         table.sort(marked)
-        local data=game.HttpService:JSONEncode({at=at,marked=table.concat(marked,","),spot=workspace:FindFirstChild("PointSpot")~=nil,slope=slope and slope.Normal.Y,rim=rim and (rim.Color.G<0.5 and "red" or "white")})
+        local data=game.HttpService:JSONEncode({at=at,marked=table.concat(marked,","),spot=workspace:FindFirstChild("PointBeacon")~=nil,slope=slope and slope.Normal.Y,rim=rim and (rim.Color.G<0.5 and "red" or "white")})
         if previous~=data then print("AIM "..data) previous=data end
       end)`,
     })})`,
@@ -685,52 +685,92 @@ try {
   await click('.chat-tag');
   await until("!el('.chat-tag')", 'pointing ends');
   await wait(300);
+  const named = () => read("el('.point-head span')?.innerText.trim() ?? null");
+  const carded = (name, what) =>
+    until(`el('.point-card[data-found] .point-head span')?.innerText.trim()===${JSON.stringify(name)}`, what);
+  const written = () => read("el('.point-card input').value");
+  const dismiss = async () => {
+    await click('.point-head button');
+    await until("!el('.point-card')&&!aim.spot", 'the card and its beam go away');
+  };
+  const escape = async () => {
+    for (const type of ['keyDown', 'keyUp'])
+      await send('Input.dispatchKeyEvent', { type, code: 'Escape', key: 'Escape' });
+  };
+  await read("el('.prompt textarea').value='a draft of its own'");
   await click('.idea-picker');
   await click('.add-menu button');
   await pick(2, 'white');
-  await until("el('.chat-tag')?.innerText.trim()==='Ground'", 'the ground is picked');
-  await until('aim.spot', 'the place stays marked', 5000);
-  assert.equal(await read("el('.prompt textarea').placeholder"), 'What goes here?');
+  await carded('At Baseplate', 'the clicked thing is named');
+  await until('aim.spot', 'a beam stands at the place', 5000);
+  assert.ok(await read("document.activeElement===el('.point-card input')"), 'ready to type');
+  assert.equal(await written(), '');
+  assert.equal(await read("el('.prompt textarea').value"), 'a draft of its own');
+  await read("els('.point-ideas button').find(button=>button.innerText.trim()==='Raise a hill').click()");
+  assert.equal(await written(), 'Raise a hill', 'a suggestion fills the input');
+  assert.equal(await read("el('.prompt textarea').value"), 'a draft of its own');
+  const covered = await read(
+    "{const a=el('.point-card').getBoundingClientRect(),b=el('form').getBoundingClientRect();[a.left>=0&&a.right<=innerWidth&&a.top>=0,a.bottom<=b.top||a.right<=b.left||a.left>=b.right]}",
+  );
+  assert.deepEqual(covered, [true, true], 'inside the window and clear of the composer');
   await tab.keep('omnibox-ground');
+  await escape();
+  await until("!el('.point-card')&&!aim.spot", 'Escape closes the card');
+  await click('.idea-picker');
+  await click('.add-menu button');
+  await pick(2, 'white');
+  await carded('At Baseplate', 'pointed again');
+  await dismiss();
   const terrain = (script) =>
     read(`scene.postMessage(${JSON.stringify({ server: true, script })})`);
   await terrain(
     'workspace.Terrain:FillBlock(CFrame.new(-9,0,-16)*CFrame.Angles(math.rad(42),0,0),Vector3.new(12,12,12),Enum.Material.Grass)',
   );
   await until('aim.slope>0.55&&aim.slope<0.83', 'a hillside', 10000);
-  await click('.chat-tag');
   await click('.idea-picker');
   await click('.add-menu button');
   await pick(4, 'white');
-  await until("el('.chat-tag')?.innerText.trim()==='Ground'&&aim.spot", 'the hillside is picked');
+  await carded('At Terrain', 'the hillside is picked');
   await tab.keep('omnibox-hillside');
+  await dismiss();
   await terrain('workspace.Terrain:Clear()');
   await until('aim.slope===undefined', 'the hill is gone', 10000);
-  await click('.chat-tag');
   await click('.idea-picker');
   await click('.add-menu button');
   await pick(2, 'white');
-  await until("el('.chat-tag')?.innerText.trim()==='Ground'", 'the ground is picked again');
-  await say('Put trees here');
+  await carded('At Baseplate', 'the ground is picked again');
+  const note = async (text) => {
+    await read("el('.point-card input').select()");
+    await send('Input.insertText', { text });
+    await click('.point-row button');
+  };
+  await note('Put trees here');
+  await until("!el('.point-card')&&!aim.spot", 'sent, and the card goes away');
+  assert.equal(await read("el('.prompt textarea').value"), 'a draft of its own');
+  await read("el('.prompt textarea').value=''");
   await until("rows()[0]==='Ready to review Put trees here'", 'built there');
   const { spot, ...trees } = await last();
   assert.deepEqual(trees, { action: 'omnibox', message: 'Put trees here', chip: null });
   assert.ok(Math.hypot(spot[0] + 7, spot[1], spot[2] + 10) < 0.5, spot.join());
   assert.equal(
     await read("el('.chat-turn:last-child .chat-target').innerText.trim()"),
-    'At Ground',
+    'At Baseplate',
   );
-  await until('!aim.spot', 'the mark goes away', 5000);
+  assert.ok(await read("els('.chat-turn').some(row=>row.offsetHeight>0)"), 'the chat stays');
   await decide('Reject');
   await until("rows()[0].startsWith('Removed')", 'discarded');
 
   await click('.idea-picker');
   await click('.add-menu button');
   await pick(1, 'white');
-  await until("el('.chat-tag')?.innerText.trim()==='Post'", 'picked');
+  await carded('At Post', 'picked');
   assert.equal(await read("el('.idea-copy [role=alert]')"), null);
+  assert.equal(await named(), 'At Post');
   await tab.keep('omnibox-target');
-  await say('Paint this blue');
+  await read("el('.point-card input').focus()");
+  await send('Input.insertText', { text: 'Paint this blue' });
+  for (const type of ['keyDown', 'keyUp'])
+    await send('Input.dispatchKeyEvent', { type, code: 'Enter', key: 'Enter', text: '\r' });
   await until("rows()[0]==='Ready to review Paint this blue'", 'painted');
   assert.deepEqual(await last(), {
     action: 'omnibox',
