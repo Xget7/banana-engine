@@ -35,6 +35,7 @@ A side refusal has the text Studio gives for that member (`SIDE_TEXTS` in `api/m
 A refused prompt fires none of its finished events.
 
 Studio sent `RemoveItemAsync` with a table to Roblox and raised the web answer (`HTTP 400` or `403`); Rook raises the offline error.
+Studio's server answered `HTTP 403 (Forbidden)` to `GetPlayerPlaceInstanceAsync` for user 0, which is Roblox's web answer; Rook raises the offline error.
 
 ## Members with an answer
 
