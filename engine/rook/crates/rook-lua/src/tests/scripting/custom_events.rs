@@ -83,7 +83,7 @@ fn moving_source_disconnects_the_old_event_and_connects_the_new_one() {
             "r.conn b",
             "b.disc r",
             "r.disc b",
-            "attached 0 0 true",
+            "attached 0 0 false",
             "a.conn r",
             "r.conn a",
             "attached2 1 0 true",

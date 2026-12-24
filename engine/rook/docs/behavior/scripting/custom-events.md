@@ -39,7 +39,7 @@ event, or is destroyed.
 
 ## CustomEventReceiver
 
-The ReadWrite `Source` property takes any Instance.
+The ReadWrite `Source` property takes a `CustomEvent`; any other Instance leaves it nil, without an error (measured in Studio 0.751).
 Assigning a live
 `CustomEvent` attaches the receiver and fires the new event's
 `ReceiverConnected(receiver)` followed by the receiver's

@@ -28,7 +28,9 @@ fn reads_lay_out_and_fire_changed() {
 /// object and up from the new one, each GUI object once (Studio's log).
 #[test]
 fn selection_moves_fire_studio_events() {
-    expect(
+    expect_holding(
+        "PlayerGui",
+        "Workspace",
         r#"
         local GS = game:GetService("GuiService")
         local function new(class, name, parent)
@@ -37,7 +39,7 @@ fn selection_moves_fire_studio_events() {
             o.Parent = parent
             return o
         end
-        local sg = new("ScreenGui", "G", nil)
+        local sg = new("ScreenGui", "G", workspace:FindFirstChild("P"))
         local outer = new("Frame", "Outer", sg)
         local a = new("TextButton", "A", outer)
         local inner = new("Frame", "Inner", outer)

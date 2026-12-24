@@ -205,6 +205,6 @@ fn accessory_lists_keep_each_id_once() {
         print(d.HairAccessory, d.HatAccessory, d.NeckAccessory)
         "#,
         0,
-        &["10,11 1, 2 7"],
+        &["10,11 1,2 7"],
     );
 }

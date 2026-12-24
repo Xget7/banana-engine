@@ -77,6 +77,17 @@ fn expect(source: &str, frames: u32, lines: &[&str]) {
     assert_eq!(out, lines, "\nsource:\n{source}");
 }
 
+fn expect_holding(class: &str, service: &str, source: &str, frames: u32, lines: &[&str]) {
+    let mut dom = Dom::new();
+    let parent = dom.get_service(service).unwrap();
+    let held = dom.create_by_name(class).unwrap();
+    dom.set_name(held, "P".into()).unwrap();
+    dom.set_parent(held, Some(parent)).unwrap();
+    let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source("Workspace.Script", source, None).unwrap();
+    assert_eq!(finish(&rt, frames), lines, "\nsource:\n{source}");
+}
+
 fn expect_core(source: &str, frames: u32, lines: &[&str]) {
     let out = run_core(source, frames);
     assert_eq!(out, lines, "\nsource:\n{source}");

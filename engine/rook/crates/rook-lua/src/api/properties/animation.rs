@@ -43,6 +43,9 @@ pub(super) fn set(
     match (name, value) {
         ("Looped", Value::Bool(b)) => track.looped = Some(*b),
         ("Priority", Value::Enum(p)) => track.priority = Some(*p),
+        ("TimePosition", v) if clip.as_deref().is_none_or(|c| c.length <= 0.0) => {
+            track.time = v.as_number()?.max(0.0);
+        }
         ("TimePosition", v) => track.seek(v.as_number()?, clip.as_deref()),
         _ => return None,
     }

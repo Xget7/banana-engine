@@ -185,6 +185,9 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     {
         return Some(v);
     }
+    if name == "OrthographicSize" && dom.class_name(id) == "Camera" {
+        return Some(Value::Float32(35.0));
+    }
     if name == "FixedSize" && dom.is_a(id, "EditableMesh") {
         return Some(Value::Bool(
             dom.editable_mesh(id)
@@ -446,7 +449,14 @@ pub(crate) fn set(
         && let Value::String(list) = value
         && worn::ACCESSORY_SLOTS.iter().any(|&(slot, ..)| slot == name)
     {
-        let kept = Value::String(worn::without_repeats(list));
+        let ids: Vec<String> = list
+            .split(',')
+            .filter_map(|token| token.trim().parse::<f64>().ok())
+            .map(|id| id as i64)
+            .filter(|&id| id > 0)
+            .map(|id| id.to_string())
+            .collect();
+        let kept = Value::String(worn::without_repeats(&ids.join(",")));
         return Some(set_named(w, id, name, kept));
     }
     if name == "EmptyCutoff" && w.dom.is_a(id, "PathfindingService") {

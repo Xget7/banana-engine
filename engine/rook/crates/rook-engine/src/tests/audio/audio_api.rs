@@ -990,7 +990,7 @@ fn sound_service_api() {
     for line in [
         "identity SoundService true true SoundService",
         "defaults Enum.ReverbType.NoReverb true 1 3.33 1 false Enum.ListenerType.Camera 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 nil Enum.RolloutState.Default",
-        "set false Enum.ReverbType.Cave false 2 4 0 Enum.ListenerType.CFrame 1, 2, 3, 1, 0, 0, 0, 1, 0, 0, 0, 1 true",
+        "set false Enum.ReverbType.Cave false 2 4 0.0010000000474974513 Enum.ListenerType.CFrame 1, 2, 3, 1, 0, 0, 0, 1, 0, 0, 0, 1 true",
         "denied read Volumetric false VolumetricAudio is not a valid member of SoundService \"SoundService\"",
         "denied write Volumetric false VolumetricAudio is not a valid member of SoundService \"SoundService\"",
         "restricted DefaultListenerLocation false The current thread cannot read 'DefaultListenerLocation' (lacking capability Plugin)",
