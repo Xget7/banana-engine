@@ -12,6 +12,8 @@ use super::*;
 /// FloorMaterial kept the floor's until about 2.5 studs into a jump).
 pub(super) const REACH: f32 = 2.5;
 
+const RESTING_SINK: f32 = 0.05;
+
 impl Physics {
     pub(super) fn sense_floor(
         &self,
@@ -26,6 +28,8 @@ impl Physics {
         // off it.
         let start = if c.state == State::GettingUp || c.rising {
             0.0
+        } else if drive.standing_height > half.y {
+            half.y - RESTING_SINK
         } else {
             half.y
         };

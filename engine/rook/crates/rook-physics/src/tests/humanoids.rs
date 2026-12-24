@@ -159,6 +159,28 @@ fn a_new_humanoid_in_the_air_falls_on_its_eighth_frame() {
     assert_eq!(states[7], State::Freefall);
 }
 
+fn cube_rig(dom: &mut Dom, physics: &mut Physics, hip: f32, above: f32) -> Drive {
+    let mut drive = standing(dom, physics);
+    let ws = dom.get_service("Workspace").unwrap();
+    let model = child(dom, "Model", ws, &[]);
+    drive.humanoid = child(dom, "Humanoid", model, &[]);
+    drive.root_size = Vec3::ONE;
+    drive.standing_height = 0.5 + hip;
+    drive.root = part(dom, Vec3::new(5.0, 0.5 + above, 0.0), Vec3::ONE, false);
+    dom.set_parent(drive.root, Some(model)).unwrap();
+    drive
+}
+
+#[test]
+fn a_root_resting_on_the_floor_rises_to_its_hip_height() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let drive = cube_rig(&mut dom, &mut physics, 0.2, 0.5);
+    frames(&mut dom, &mut physics, &drive, 60);
+    assert_eq!(physics.humanoid_state(drive.humanoid), Some(State::Running));
+    assert!(near(position(&dom, drive.root).y, 1.2, 0.05));
+}
+
 #[test]
 fn a_new_humanoid_falling_toward_a_floor_is_not_held_up_by_it_early() {
     let mut dom = Dom::new();
