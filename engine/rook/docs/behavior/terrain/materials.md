@@ -108,10 +108,13 @@ pairs a texel in the default color with the same texel in the others.
 
 *Where Studio does it* (Studio's own shaders): the terrain shader
 (`SmoothClusterFSUnified` in the install's `shaders_glsl3.pack`, plain
-GLSL) takes the albedo already colored from a texture array, stored as
-YCoCg (luma in green, Co and Cg in red and blue biased by 0.5) and squared
-after decoding. No shader in the packs applies `MaterialColors`, so
-Studio colors the textures when it builds that array.
+GLSL) reads the albedo from a texture array stored as YCoCg (luma in
+green, Co and Cg in red and blue biased by 0.5) and squares it after
+decoding. Before that it scales the luma, turns and scales the chroma and
+applies a weighted tint, each from a uniform array that
+`SmoothClusterVSUnified` indexes by material. That is the form
+`MaterialColors` takes below (Inference: the array's source isn't in the
+pack).
 
 *What it does with the legacy textures* (Confirmed): each texel (sRGB, 0
 to 1) is moved in YCoCg by how the color differs from the material's
