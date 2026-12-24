@@ -171,6 +171,7 @@ Against Studio 0.743's pictures, straight down (2026-12-23), as the mean differe
 | 46 part slabs | 7.3 | 3.0 | 2.3 |
 | 16 terrain blocks (legacy set) | 8.9 | 3.4 | 3.8 |
 
+- **Ten-stud slab means don't compare directly** (2026-12-23). Studio starts each part's textures at a random place (below), so a picture from 10 studs shows other texels than ours. After shifting ours to match (correlation 0.92 to 0.98) and allowing for the tone curve's difference on flat parts (about 3 levels darker in Studio below 135), Fabric, Pavement and Pebble agree within 1 level, and DiamondPlate within 3.3. Granite's speckle doesn't match at 10 studs; at 90 it agrees within 3. The sky table (`brdfLUT`) can't account for a difference in these pictures, since `EnvironmentSpecularScale` is 0 in them.
 - **Grass is the exception** (not explained). The white Grass slab on the material board drew (128, 128, 121) before and draws (122, 122, 114), where Studio's is (130, 130, 123). `DefaultUnifiedWangFS` reads and squares its color map as the plain path does, so the shader does not explain it.
 - **Terrain's CrackedLava** draws darker than Studio's in red. Studio's pack also names an emissive map, which Rook does not draw; that this is the cause is an Inference.
 - **The 2022 set is unconfirmed**: Studio refuses `MaterialService.Use2022Materials` to scripts, so no pictures of it were taken. It is converted the same way.
