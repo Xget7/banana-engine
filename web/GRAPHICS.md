@@ -510,3 +510,11 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Unanchored parts float in Terrain water, a spinning ball curves, EditableImage mixes pixels with Studio's arithmetic, clients build R15 rigs, and paths, scrolling under a UIScale, virtual clicks, waveforms and AudioPlayer AutoPlay follow Studio.
   No ticket got worse over 93 saved Studio sets.
   Tests of the changed crates, the timing tests, lint and the correct-tier browser checks pass, and a furnished house opens and draws right.
+- Sky light in a house, far ground and more Studio parity, 2026-12-24: simulation `c4b0f535aee6ed67` and renderer `55215a8a6c914911` installed together, built from the engine tree of 03eda6d.
+  The previous files are in `graphics-before-sky`.
+  Posts and door jambs no longer stop the sky's light, and a wall seen through one window takes less of it; the quarter weight is fitted to the house pictures.
+  The sky's reflection fades with depth, as Studio's part shaders do.
+  Mean error against Studio's pictures, out of 255: plain house inside 4.88 instead of 9.60, its porch 2.42 instead of 3.00, far ground 1.13 instead of 1.70.
+  Beams are still darker than Studio's, the near ground is about 4 levels darker in far views, and the light under the middle of a roof 60 studs up fell to 0.06 where Studio measures 0.14.
+  A client keeps its copy of an instance that leaves its view, a key's InputObject has the mouse position, and a ScreenGui lists its objects by their visibility at the last layout.
+  No ticket got worse over 98 saved Studio sets.
