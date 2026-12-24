@@ -4,12 +4,13 @@ const taskSteps = {
   waiting: 'asks',
   verified: 'check',
 };
-const urgency = ['done', 'stuck', 'review', 'check', 'queue', 'work', 'asks'];
-const agentSteps = { working: 'work', queued: 'queue', asking: 'asks' };
+const urgency = ['done', 'stuck', 'review', 'check', 'queue', 'work', 'playtesting', 'asks'];
+const agentSteps = { working: 'work', queued: 'queue', asking: 'asks', playtesting: 'playtesting' };
 
 const finishes = { done: 'passed', stuck: 'stuck' };
 
 const labels = {
+  playtesting: "I'm playtesting the game",
   asks: 'Needs you',
   review: 'Ready for review',
   queue: 'Up next',
@@ -17,10 +18,11 @@ const labels = {
 };
 // The scene has no pose of its own for a robot between two steps.
 const poses = { queue: 'greet', check: 'greet' };
-export const working = ({ step }) => step === 'work' || step === 'asks';
+export const building = ({ step }) => step === 'work' || step === 'playtesting';
+export const working = (robot) => building(robot) || robot.step === 'asks';
 // A robot with a job stays until its work changes the world. Without one it only holds a place.
 export const present = ({ step, job }) =>
-  step === 'work' || (poses[step] ? !!job : Object.hasOwn(labels, step));
+  building({ step }) || (poses[step] ? !!job : Object.hasOwn(labels, step));
 export function stepState({ step, attempt, progress }) {
   if (step !== 'work') return step;
   if (attempt > 1) return 'repair';
@@ -78,8 +80,8 @@ export function crew(jobs = [], activity, agents = [], reviews = []) {
         });
     }
   }
-  for (const { role, state } of agents) {
-    const step = agentSteps[state];
+  for (const { role, state, step: doing } of agents) {
+    const step = agentSteps[doing === 'playtesting' ? doing : state];
     const last = found.get(role);
     if (!step) continue;
     if (!last || last.ended) found.set(role, { role, step, attempt: 1 });
@@ -101,6 +103,18 @@ export function crew(jobs = [], activity, agents = [], reviews = []) {
     team.push({ role: carrier, step: 'review', attempt: 1, job: carried.job });
   }
   return team;
+}
+
+const triple = (value) =>
+  Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+
+export function buildArea(area, box) {
+  if (triple(area?.center) && triple(area.size)) {
+    const [x, y, z] = area.center;
+    const [width, height, depth] = area.size;
+    return { center: [x, y - height / 2, z], size: [width, depth] };
+  }
+  return { center: box?.center, size: box?.size };
 }
 
 export function crewOrders(scene, next) {

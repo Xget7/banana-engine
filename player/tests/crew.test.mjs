@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { crew, crewOrders, stepLabel, stepState } from '../interview/runtime/crew.js';
+import { buildArea, crew, crewOrders, stepLabel, stepState } from '../interview/runtime/crew.js';
 
 const job = (id, state, ...tasks) => ({
   id,
@@ -183,6 +183,50 @@ test('thinking has a state of its own', () => {
   assert.equal(state(), 'work');
   assert.equal(state({ step: 'thinking' }, 2), 'repair');
   assert.equal(state({ step: 'thinking' }, 1, 'asks'), 'asks');
+});
+
+test('a robot that playtests says so and holds the console in the scene', () => {
+  const jobs = [job('a', 'running', ['models', 'running'])];
+  for (const agent of [
+    { role: 'models', state: 'playtesting' },
+    { role: 'models', state: 'working', step: 'playtesting' },
+  ]) {
+    const [robot] = crew(jobs, undefined, [agent]);
+    assert.deepEqual([robot.step, robot.job], ['playtesting', 'a']);
+    assert.equal(stepLabel(robot), "I'm playtesting the game");
+    assert.equal(stepState(robot), 'playtesting');
+    const scene = new Map();
+    assert.deepEqual(crewOrders(scene, [robot]), [['step', 'models', 'playtesting', 1]]);
+    assert.deepEqual(crewOrders(scene, [{ ...robot, step: 'work' }]), [
+      ['step', 'models', 'work', 1],
+    ]);
+  }
+  assert.deepEqual(step([], undefined, [{ role: 'testing', state: 'playtesting' }]), {
+    testing: 'playtesting',
+  });
+});
+
+test('a robot works around the place it builds on', () => {
+  const area = { center: [40, 6, -20], size: [12, 10, 8] };
+  const ground = { center: [40, 1, -20], size: [12, 8] };
+  const blueprint = { center: [4, 0, -9], size: [6, 2] };
+  assert.deepEqual(buildArea(area, blueprint), ground);
+  assert.deepEqual(buildArea(undefined, blueprint), blueprint);
+  assert.deepEqual(buildArea({ center: [1, 2], size: [1, 1, 1] }, blueprint), blueprint);
+  assert.deepEqual(buildArea(), { center: undefined, size: undefined });
+  for (const step of ['work', 'playtesting']) {
+    const robot = { role: 'models', step, attempt: 1 };
+    const scene = new Map();
+    assert.deepEqual(crewOrders(scene, [{ ...robot, ...buildArea() }]), [
+      ['step', 'models', step, 1],
+    ]);
+    const placed = [
+      ['step', 'models', step, 1],
+      ['post', 'models', 40, 1, -20, 12, 8],
+    ];
+    assert.deepEqual(crewOrders(scene, [{ ...robot, ...buildArea(area) }]), placed);
+    assert.deepEqual(crewOrders(scene, [{ ...robot, ...buildArea(area) }]), []);
+  }
 });
 
 test('planned work has a short name and a direct request has none', () => {

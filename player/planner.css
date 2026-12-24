@@ -458,7 +458,7 @@
   border-radius: 50%;
   background: currentColor;
 }
-#planner .team span[data-state="work"] {
+#planner .team span[data-state]:is([data-state="work"], [data-state="playtesting"]) {
   color: var(--state-work);
 }
 #planner .team span[data-state="think"] {

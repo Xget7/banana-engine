@@ -20,10 +20,10 @@ const host = `
     close() {}
   };
   const labels={interviewer:'Game Interviewer',planner:'Build Planner',models:'3D Models Specialist',
-    vfx:'VFX Specialist',narrator:'Story Narrator'};
+    vfx:'VFX Specialist',narrator:'Story Narrator',ui:'UI Specialist'};
   window.host={reviews:[],roster:{version:1,phase:'idle',agents:[]},pending:undefined};
   window.tell=(phase,states={},version=host.roster.version+1)=>{
-    const agents=Object.entries(states).map(([role,state])=>({role,label:labels[role],state}));
+    const agents=Object.entries(states).map(([role,told])=>({role,label:labels[role],...(told.state?told:{state:told})}));
     const [asker]=agents.filter(({state})=>state==='asking');
     const roster={version,phase,agents,...(asker&&{askedBy:asker.role})};
     if(version>host.roster.version)host.roster=roster;
@@ -105,6 +105,42 @@ try {
     }
     assert.equal(await world(), expected);
   };
+  const follow = async (role, area) => {
+    await read('delete window.crew');
+    await luau(`
+      local robot = workspace.CityRobots:WaitForChild("${role}")
+      local root = robot:WaitForChild("HumanoidRootPart")
+      local center = Vector3.new(${area.center.join()})
+      local size = Vector3.new(${area.size.join()})
+      local function beyond()
+        local off = root.Position - center
+        return math.max(math.abs(off.X) - size.X / 2, math.abs(off.Z) - size.Z / 2)
+      end
+      local began = os.clock()
+      repeat
+        task.wait()
+      until robot:GetAttribute("Pose") and beyond() <= 3.6 or os.clock() - began > 15
+      local start, out, moved = root.Position, -math.huge, 0
+      began = os.clock()
+      while os.clock() - began < 10 do
+        out = math.max(out, beyond())
+        moved = math.max(moved, (root.Position - start).Magnitude)
+        task.wait()
+      end
+      local parts = 0
+      for _, part in robot.UpperTorso:GetChildren() do
+        parts += part.Name == "Console" and 1 or 0
+      end
+      print(string.format("CREW %.2f %.2f %d %s", out, moved, parts, robot:GetAttribute("Step")))
+    `);
+    await until('!!window.crew', role + ' in its area', 30000);
+    const [out, moved, parts, step] = (await read('window.crew')).split(' ');
+    return { out: Number(out), moved: Number(moved), parts: Number(parts), step };
+  };
+  const stays = ({ out, moved }) => {
+    assert.ok(out <= 3.6, `the robot leaves the place it builds on by ${out} studs`);
+    assert.ok(moved > 2, `the robot walks around its work: ${moved}`);
+  };
   await tab.playable();
   await until("!!el('.visuals')", 'one composer for every request');
   await luau(`
@@ -165,6 +201,38 @@ try {
   await read("tell('planning',{planner:'working'},2)");
   await wait(300);
   assert.equal((await read('shown()')).rail.join(), 'vfx Working,models Working', 'old news');
+  const area = { center: [60, 5, -50], size: [10, 10, 8] };
+  const told = (state) => JSON.stringify({ state, area });
+  await read(`tell('building',{models:${told('working')}})`);
+  const built = await follow('models', area);
+  stays(built);
+  assert.deepEqual([built.step, built.parts], ['work', 0], 'no console while it builds');
+  await read(`tell('building',{models:${told('playtesting')},ui:${told('working')}})`);
+  await until(
+    `shown().rail.join()==="models I'm playtesting the game,ui Working"`,
+    'the robot says that it playtests',
+  );
+  await until("el('.robot-sign[data-role=models]')?.dataset.found==='true'", 'its sign');
+  const [played, joined] = [await follow('models', area), await follow('ui', area)];
+  stays(played);
+  stays(joined);
+  assert.equal(played.step, 'playtesting');
+  assert.ok(played.parts > 5, 'a console in its hands');
+  await read("el('.robot-sign[data-role=models]').click()");
+  await until(
+    `el('.robot-card[data-role=models] p')?.innerText.trim()==="I'm playtesting the game"`,
+    'the same on its card',
+  );
+  await tab.keep('roster-playtesting');
+  await read(
+    "el('.robot-card').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))",
+  );
+  await until("!el('.robot-card')", 'folded');
+  await read(`tell('building',{models:${told('working')}})`);
+  await stands('models work');
+  const after = await follow('models', area);
+  stays(after);
+  assert.equal(after.parts, 0, 'the console goes away with the playtest');
   await read("tell('building',{narrator:'working'})");
   await until("shown().rail.join()==='narrator Working'", 'a robot this editor never heard of');
   assert.equal(

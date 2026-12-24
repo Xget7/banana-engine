@@ -60,6 +60,7 @@ A still replaces the clip if the browser cannot play it.
 `CHECK_VISUALS=1 node player/tests/interview.mjs` checks playback and reduced motion with the complete set.
 
 `node player/tests/preview-robots.mjs journey` films three specialists on their routes into `out/robots/`.
+`playtest` films a robot playing its build on a small console.
 `hello` films the first reply and `review` a finished job waiting for the creator.
 `trouble`, `desk` and `later` film a failed task, the planning roles and the roles without a connected specialist.
 `portraits` renders `player/robot-faces.webp`, the sidebar and chat faces, and also needs cwebp.
@@ -116,6 +117,10 @@ Without it, the editor keeps the interview.
 | `model` | Name and effort of the model in use, beside the send button |
 | `omnibox` | Placeholder and the open question, as choices or a pick in the 3D view. A plan with nothing built offers `Build it`. |
 | `todo` | Queued work and open decisions on the To-do board |
+
+A roster agent in the `playtesting` state holds a small console.
+Its `area`, a `center` and `size` in studs, keeps the robot around what it builds.
+Without an area the robot uses the blueprint of its job, and walks the world only when neither exists.
 
 The editor reads `status` every two seconds while a robot works.
 

@@ -1459,6 +1459,9 @@
   white-space: nowrap;
   font: var(--type-status);
 }
+#planner .robot-sign[data-state="playtesting"] b {
+  max-width: none;
+}
 #planner .robot-sign[data-state="think"] b {
   color: var(--state-think);
 }

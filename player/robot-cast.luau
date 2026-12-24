@@ -566,7 +566,33 @@ local function loop(length, a, b)
   last.at = length
   return sequence({ a, b, last })
 end
+local function gaming(length, legs)
+  local function hold(way)
+    return {
+      UpperTorso = turn(-3, 0, way * 2),
+      Head = turn(-16, 0, way * 5),
+      RightUpperArm = turn(24 + way * 2),
+      RightLowerArm = turn(68 + way * 3, 0, -34),
+      LeftUpperArm = turn(24 - way * 2),
+      LeftLowerArm = turn(68 - way * 3, 0, 34),
+    }
+  end
+  local a, b = hold(1), hold(-1)
+  if legs then
+    a.RightUpperLeg, a.RightLowerLeg = turn(28), turn(-10)
+    a.LeftUpperLeg, a.LeftLowerLeg = turn(-24), turn(-26)
+    b.RightUpperLeg, b.RightLowerLeg = turn(-24), turn(-26)
+    b.LeftUpperLeg, b.LeftLowerLeg = turn(28), turn(-10)
+  end
+  return loop(length, a, b)
+end
 local moves = {
+  playtest = function()
+    return gaming(0.6)
+  end,
+  playwalk = function()
+    return gaming(0.7, true)
+  end,
   walk = function()
     return loop(0.7, {
       UpperTorso = turn(-5, 7),
@@ -908,6 +934,35 @@ local clips: { [string]: any } = {
   end,
 }
 
+local function console(chest)
+  local body = CF(0, -0.18, -1.32) * turn(4)
+  local function add(size, x, y, z, color, glow, shape, spin)
+    local offset = body * CF(x, y, z)
+    attach(chest, size, spin and offset * spin or offset, color, glow, shape).Name = "Console"
+  end
+  local upright = turn(0, 0, 90)
+  add(V(1.7, 0.24, 0.84), 0, 0, 0, rgb(58, 64, 84))
+  for _, side in { -1, 1 } do
+    add(V(0.24, 0.84, 0.84), side * 0.85, 0, 0, rgb(58, 64, 84), false, tube, upright)
+  end
+  add(V(0.86, 0.04, 0.66), 0, 0.13, 0, rgb(8, 10, 16))
+  add(V(0.74, 0.04, 0.54), 0, 0.15, 0, cyan, true)
+  add(V(0.16, 0.04, 0.16), -0.16, 0.18, 0.08, white, true)
+  add(V(0.24, 0.04, 0.1), 0.16, 0.18, -0.1, gold, true)
+  add(V(0.34, 0.08, 0.11), -0.74, 0.15, 0, white)
+  add(V(0.11, 0.08, 0.34), -0.74, 0.15, 0, white)
+  local buttons = {
+    { 0, -0.14, rgb(255, 196, 48) },
+    { 0.14, 0, rgb(255, 92, 88) },
+    { 0, 0.14, rgb(54, 208, 92) },
+    { -0.14, 0, rgb(64, 160, 255) },
+  }
+  for _, button in buttons do
+    local x, z, color = button[1], button[2], button[3]
+    add(V(0.08, 0.13, 0.13), 0.74 + x, 0.15, z, color, true, tube, upright)
+  end
+end
+
 local robots = {}
 local function dress(model, look)
   local head = model:WaitForChild("Head")
@@ -959,7 +1014,9 @@ local states = { ready = "idle", waiting = "wave", done = "dance", stub = "sleep
 local function equip(robot, name)
   local look, held = robot.look, robot.held
   local tool = look.tools and look.tools[name] or look.tool
-  if name == "carry" or name == "point" or look.bare and look.bare[name] then
+  if robot.model:GetAttribute("Step") == "playtesting" then
+    tool = console
+  elseif name == "carry" or name == "point" or look.bare and look.bare[name] then
     tool = nil
   end
   if tool == held.tool then
@@ -970,10 +1027,11 @@ local function equip(robot, name)
   end
   held.tool, held.parts = tool, {}
   if tool then
-    local hand = robot.model:WaitForChild("RightHand")
-    tool(hand)
-    for _, part in hand:GetChildren() do
-      if part.Name == "Robot" then
+    local limb = robot.model:WaitForChild(tool == console and "UpperTorso" or "RightHand")
+    local before = #limb:GetChildren()
+    tool(limb)
+    for i, part in limb:GetChildren() do
+      if i > before then
         table.insert(held.parts, part)
       end
     end
@@ -994,11 +1052,14 @@ local function act(robot)
         or robot.look.light
     end
   end
-  if not name or name == robot.name then
+  if not name then
+    return
+  end
+  equip(robot, name)
+  if name == robot.name then
     return
   end
   robot.name = name
-  equip(robot, name)
   if robot.track then
     robot.track:Stop(0.25)
   end

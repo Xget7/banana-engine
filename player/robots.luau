@@ -6,7 +6,7 @@ local crew = Instance.new("Folder")
 crew.Name = "CityRobots"
 crew.Parent = workspace
 local states = { ready = true, working = true, waiting = true, done = true, stub = true }
-local steps = { greet = true, work = true, asks = true, review = true }
+local steps = { greet = true, work = true, playtesting = true, asks = true, review = true }
 local finishes = {
   passed = { { 0, "check" }, { 4, "done" }, { 10 } },
   accepted = { { 0, "done" }, { 5, "home" }, { 9 } },

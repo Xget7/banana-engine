@@ -233,6 +233,53 @@ local function wander(model, at, last)
   return at, nil, last
 end
 
+local margin = 3
+local function footprint(model)
+  local center = model:GetAttribute("Center")
+  return center and { center = center, size = model:GetAttribute("Size") or V(8, 0, 8) }
+end
+local function within(area, place)
+  local off = place - area.center
+  local slack = margin + 0.5
+  return math.abs(off.X) <= area.size.X / 2 + slack and math.abs(off.Z) <= area.size.Z / 2 + slack
+end
+local function patrol(model, at, area)
+  ignoreActors()
+  local center = area.center
+  local wide, long = area.size.X / 2 + margin, area.size.Z / 2 + margin
+  local arrived = within(area, at)
+  local away = (arrived and at or creator() or at) - center
+  local base = math.atan2(away.X / wide, away.Z / long)
+  local arc = math.min(1.4, 24 / math.max(wide, long))
+  local roomy = math.min(area.size.X, area.size.Z) > 16
+  local function edge(angle)
+    local x, z = math.sin(angle), math.cos(angle)
+    local out = 1 / math.max(math.abs(x), math.abs(z))
+    if arrived and roomy then
+      out *= dice:NextNumber(0.4, 1)
+    end
+    return center + V(x * out * wide, 0, z * out * long)
+  end
+  local function floorAt(place)
+    return ground(place, climb, climb) or ground(place, 60, 200)
+  end
+  for try = 1, 12 do
+    local way = try % 2 == 0 and 1 or -1
+    local turned = arrived and dice:NextNumber(0.4, 1) * arc or math.pi / 2 - (try - 1) // 2 * 0.3
+    local place = edge(base + way * turned)
+    local floor = free(model, place)
+      and (arrived and walkable(at, place) or not arrived and floorAt(place))
+    if floor then
+      return floor, arrived
+    end
+  end
+  if arrived then
+    return at, true
+  end
+  local place = edge(base + math.pi / 2)
+  return floorAt(place) or place, false
+end
+
 local function approach(model, at)
   local person = creator()
   local away = person and (at - person) * level
@@ -277,6 +324,9 @@ local function travel(model)
   local pace, walk = stroll, "walk"
   local seen, greeted
 
+  local function building()
+    return step == "work" or step == "playtesting"
+  end
   local function calm()
     return crew:GetAttribute("Calm")
   end
@@ -306,10 +356,30 @@ local function travel(model)
   local function aim()
     clock = 0
     pace, walk = stroll, "walk"
-    if step == "work" then
-      local act = trade.acts[turns % #trade.acts + 1]
+    if building() then
+      local testing = step == "playtesting"
+      local act = testing and "playtest" or trade.acts[turns % #trade.acts + 1]
       local before = trade.acts[(turns - 1) % #trade.acts + 1]
       turns += 1
+      walk = testing and "playwalk" or before == "lift" and "carry" or "walk"
+      local area = footprint(model)
+      if area then
+        local arrived = within(area, at)
+        if arrived and calm() then
+          goal = at
+        else
+          goal, arrived = patrol(model, at, area)
+        end
+        pace = arrived and stroll or hurry
+        local way = (area.center - goal) * level
+        local ahead = way.Magnitude > 0.1 and facing(way) or yaw
+        plan = { { pose = act, yaw = ahead, time = dice:NextNumber(2.8, 4.4) } }
+        if arrived and not testing then
+          table.insert(plan, 1, { pose = "point", yaw = ahead, time = dice:NextNumber(1.6, 2.6) })
+        end
+        claims[model] = goal
+        return
+      end
       if turns == 1 or calm() then
         goal = at
         plan = { { pose = act, time = 2.4 } }
@@ -319,9 +389,8 @@ local function travel(model)
       goal, target, seen = wander(model, at, seen)
       local way = target and (target - goal) * level
       local ahead = way and way.Magnitude > 0.1 and facing(way) or nil
-      walk = before == "lift" and "carry" or "walk"
       plan = {
-        { pose = "point", yaw = ahead, time = dice:NextNumber(1.6, 2.6) },
+        { pose = testing and act or "point", yaw = ahead, time = dice:NextNumber(1.6, 2.6) },
         { pose = act, yaw = ahead, time = dice:NextNumber(2.8, 4.4) },
       }
     elseif step == "review" then
@@ -366,7 +435,8 @@ local function travel(model)
   model:GetAttributeChangedSignal("Attempt"):Connect(change)
   for _, name in { "Center", "Size" } do
     model:GetAttributeChangedSignal(name):Connect(function()
-      if step == "review" then
+      local area = building() and footprint(model)
+      if step == "review" or area and not within(area, goal) then
         aim()
       end
     end)
@@ -427,13 +497,13 @@ local function travel(model)
         dust.Enabled = false
         debris:AddItem(hatch, 1)
       end
-    elseif step == "work" and model:FindFirstChildOfClass("Highlight") then
+    elseif building() and model:FindFirstChildOfClass("Highlight") then
       yaw = toCreator()
-      pose("listen")
+      pose(step == "work" and "listen" or "playtest")
     elseif way.Magnitude > 0.05 then
       local speed = math.clamp(way.Magnitude / 2, stroll, pace)
       at += way.Unit * (calm() and way.Magnitude or math.min(way.Magnitude, speed * dt))
-      local above = step == "work" and climb or math.max(goal.Y - at.Y, 0) + climb
+      local above = building() and pace == stroll and climb or math.max(goal.Y - at.Y, 0) + climb
       local floor = ground(at, above, 60)
       local rise = (floor and floor.Y or goal.Y) - at.Y
       at += V(0, calm() and rise or math.clamp(rise, -16 * dt, 16 * dt), 0)

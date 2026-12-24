@@ -11,7 +11,17 @@ import {
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { paths, attach as start } from '../planner.js';
-import { carrier, crew, holder, present, stepLabel, stepState, working } from './runtime/crew.js';
+import {
+  buildArea,
+  building,
+  carrier,
+  crew,
+  holder,
+  present,
+  stepLabel,
+  stepState,
+  working,
+} from './runtime/crew.js';
 import { imageTypes, pastedImages, readImage } from './runtime/images.js';
 import {
   aimAtObjects,
@@ -754,6 +764,7 @@ function useLiveWork() {
   }, []);
   const robots = work?.hud?.robots;
   const reviews = work?.reviews;
+  const drafts = work?.drafts;
   const team = useMemo(() => {
     const found = crew(jobs, activity, roster?.agents, robots && reviews);
     const known = started.current;
@@ -779,8 +790,10 @@ function useLiveWork() {
         task,
         done: finished({ tasks }),
         total: tasks.length,
-        center: review?.center,
-        size: review?.size,
+        ...buildArea(
+          building({ step }) && agent?.area,
+          review ?? drafts?.find((item) => job && item.job === job),
+        ),
         ...(step === 'review' && review?.title && { work: review.title }),
         ...(step === 'work' && {
           progress: robot?.progress,
@@ -792,7 +805,7 @@ function useLiveWork() {
       since: known.get(robot.role),
       ...reported(robot),
     }));
-  }, [jobs, activity, robots, roster, reviews, asked]);
+  }, [jobs, activity, robots, roster, reviews, drafts, asked]);
   const stopped = work?.stuck;
   const stuck = useMemo(() => {
     const roles = new Map(
@@ -1683,7 +1696,7 @@ function useStanding({ work, crew: team }) {
           !found.some(({ role }) => role === robot.role),
       )
     : [];
-  const busy = signs.filter(({ step }) => step === 'work');
+  const busy = signs.filter(building);
   // A review opens by its job and a working robot by its role.
   cards.current = [
     ...found.map(({ role, item }) => ({ role, key: item.job })),
@@ -1914,7 +1927,7 @@ function Standing({ world, project, composer }) {
           )}
         </section>
       );
-    if (robot.step === 'work')
+    if (building(robot))
       return (
         <button
           key={role}
@@ -1936,7 +1949,6 @@ function Standing({ world, project, composer }) {
         <Robot role={role} />
         <span>
           <b>{stepLabel(robot)}</b>
-          {robot.step === 'work' && <Progress />}
         </span>
       </span>
     );
@@ -3184,13 +3196,11 @@ function Composer({
           flip={flip}
           stateOf={project.stateOf}
           answers={omnibox.answers}
-          workers={project.crew
-            .filter(({ step }) => step === 'work')
-            .map(({ role, job }) => ({
-              role,
-              job,
-              name: project.nameOf(role) ?? role,
-            }))}
+          workers={project.crew.filter(building).map(({ role, job }) => ({
+            role,
+            job,
+            name: project.nameOf(role) ?? role,
+          }))}
           nameOf={project.nameOf}
         />
         <output aria-live="polite" />

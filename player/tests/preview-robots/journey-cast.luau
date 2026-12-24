@@ -11,6 +11,7 @@ end
 local script = {
   roam = { { 0, "work" } },
   close = { { 0, "work" } },
+  playtest = { { 0, "playtesting" } },
   hello = { { 0, "greet" }, { 6, "home" } },
   review = { { 0, "work" }, { 3, "review" } },
   passed = { { 0, "work" }, { 11, "leave" } },
@@ -26,6 +27,9 @@ for _, beat in script[ending] do
         commands:Fire("leave", role, ending)
       else
         commands:Fire("step", role, beat[2], beat[3] or 1)
+        if ending == "playtest" then
+          commands:Fire("post", role, -6, 0, -36, 10, 8)
+        end
       end
     end
   end)

@@ -20,4 +20,12 @@ if ending == "close" then
       CFrame.lookAt(lead.Position + Vector3.new(9, 6, 9), lead.Position + Vector3.new(0, 0.5, 0))
   end)
 end
+if ending == "playtest" then
+  local root = crew:FindFirstChild(roles[1]).HumanoidRootPart
+  camera.FieldOfView = 40
+  game:GetService("RunService").RenderStepped:Connect(function()
+    local at = root.Position
+    camera.CFrame = CFrame.lookAt((root.CFrame * CFrame.new(4, 3.5, -9)).Position, at)
+  end)
+end
 print("STAGE READY", #roles)

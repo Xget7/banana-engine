@@ -14,6 +14,7 @@ const crews = {
   trouble: ['gameplay'],
   hello: ['interviewer'],
   review: ['models'],
+  playtest: ['models'],
   desk: ['interviewer', 'designer', 'planner'],
   later: ['map', 'sfx', 'animation', 'testing'],
 };
@@ -31,6 +32,7 @@ const ending =
     review: 'review',
     roam: 'roam',
     close: 'close',
+    playtest: 'playtest',
   }[state] ?? 'passed';
 const roles =
   crew && `local roles = {${crew.map((role) => `"${role}"`)}}\nlocal ending = "${ending}"\n`;
