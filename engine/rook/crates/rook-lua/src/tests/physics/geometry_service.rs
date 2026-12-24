@@ -1880,6 +1880,7 @@ fn a_client_may_not_call_the_base_part_methods() {
         main.Parent = workspace
         for _, name in {"UnionAsync", "IntersectAsync", "SubtractAsync"} do
             print(pcall(main[name], main, {main:Clone()}))
+            print(pcall(main[name], main))
         end
         "#,
         None,
@@ -1888,7 +1889,11 @@ fn a_client_may_not_call_the_base_part_methods() {
     let out: Vec<String> = rt.take_log().into_iter().map(|e| e.message).collect();
     assert_eq!(
         out,
-        ["false CSG API can only be called from the Server."; 3]
+        [
+            "false CSG API can only be called from the Server.",
+            "false Argument 1 missing or nil",
+        ]
+        .repeat(3)
     );
 }
 

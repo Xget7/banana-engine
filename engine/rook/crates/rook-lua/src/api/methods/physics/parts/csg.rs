@@ -11,13 +11,13 @@ use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
 fn boolean(lua: &Lua, this: InstanceId, a: &Args, kind: BooleanKind) -> ApiResult<Outcome> {
     let method = kind.method();
+    if a.get(0).is_nil() {
+        return Err(a.missing(0));
+    }
     if with_world(lua, |w| w.is_client) {
         return Err(ScriptError(
             "CSG API can only be called from the Server.".into(),
         ));
-    }
-    if a.get(0).is_nil() {
-        return Err(a.missing(0));
     }
     let others = a.instances(0)?;
     if others.is_empty() {
