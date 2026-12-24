@@ -91,6 +91,8 @@ Measured with `UserInputService:CreateVirtualInput` in Studio
 Real-mouse hover was not measured, so the pointer above keeps it.
 
 - A virtual cursor fires no `MouseEnter` or `MouseLeave`.
+- A GUI object that appears, moves or goes under a still virtual cursor hears
+  nothing until the cursor moves (measured, `interface-input/pointer-clean`).
 - A button sent away from the cursor jumps there: nothing hears
   `InputChanged`, and the button's InputObject carries the way from the
   last virtual button (from the cursor, for the first) as its `Delta`.

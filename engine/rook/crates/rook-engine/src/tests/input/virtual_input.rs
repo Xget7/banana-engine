@@ -353,6 +353,30 @@ fn what_is_dragged_stays_under_a_virtual_mouse() {
 }
 
 #[test]
+fn what_appears_under_a_still_virtual_mouse_hears_it_when_it_moves() {
+    let out = touch_session(
+        r#"
+        for _, name in { "InputBegan", "InputChanged", "InputEnded" } do
+            button[name]:Connect(function() print(name) end)
+        end
+        local function step(label, fn)
+            print(label)
+            fn()
+            task.wait(0.05)
+        end
+        local function to(x) vi:SendMousePosition(Vector2.new(x, 130)) end
+        button.Visible = false
+        step("rest", function() to(120) end)
+        step("show", function() button.Visible = true end)
+        step("hide", function() button.Visible = false end)
+        step("show", function() button.Visible = true end)
+        step("move", function() to(122) end)
+        "#,
+    );
+    assert_eq!(out, ["rest", "show", "hide", "show", "move", "InputBegan"]);
+}
+
+#[test]
 fn a_keys_input_object_is_at_the_mouse_in_window_coordinates() {
     let out = touch_session(
         r#"

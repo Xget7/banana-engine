@@ -222,7 +222,7 @@ impl DataModel {
     /// if it had moved there (Inference: Roblox checks each frame).
     pub(crate) fn refresh_gui_hover(&mut self) {
         let generation = self.runtime.world().gui.hit_generation();
-        if generation == self.input.gui.hover_generation {
+        if generation == self.input.gui.hover_generation || self.input.virtual_cursor {
             return;
         }
         let obj = self.input.mouse_movement;
