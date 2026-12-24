@@ -63,6 +63,10 @@ impl Gui {
         self.resize_world(dom, None);
     }
 
+    pub fn hold_until_read(&mut self, hold: bool) {
+        self.hold_unread = hold;
+    }
+
     /// Bring up to date what reading `id`'s layout outputs depends on: its
     /// own tree, laid out again where it changed, or whole when the screen
     /// changed size or it isn't on one and hasn't been laid out yet, as
@@ -74,6 +78,7 @@ impl Gui {
         let Some(top) = layout::top_of(dom, id) else {
             return;
         };
+        let first_read = self.hold_unread && self.read.insert(top);
         self.sort_pending(dom);
         let pending = self.pending.remove(&Some(top));
         let stale = self.stale && !self.fresh.contains(&top);
@@ -96,6 +101,9 @@ impl Gui {
         }
         if let Some(pending) = pending {
             self.lay_out_pending(dom, pending);
+        }
+        if first_read {
+            self.write_trees(dom, &[top]);
         }
         self.resize_world(dom, Some(top));
     }
@@ -351,9 +359,13 @@ impl Gui {
                 } else {
                     (at, size)
                 };
-                let _ = dom.set_property_by_name(id, "AbsolutePosition", v2(at));
-                let _ = dom.set_property_by_name(id, "AbsoluteSize", v2(size));
-                let _ = dom.set_property_by_name(id, "AbsoluteRotation", Value::Float32(turn));
+                let held = self.hold_unread
+                    && layout::top_of(dom, id).is_none_or(|top| !self.read.contains(&top));
+                if !held {
+                    let _ = dom.set_property_by_name(id, "AbsolutePosition", v2(at));
+                    let _ = dom.set_property_by_name(id, "AbsoluteSize", v2(size));
+                    let _ = dom.set_property_by_name(id, "AbsoluteRotation", Value::Float32(turn));
+                }
                 if draw::is_image(dom, id) {
                     self.images.refresh_refs(dom, id);
                     // A client asks for every image object's images, shown

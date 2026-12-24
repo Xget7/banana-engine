@@ -1,7 +1,11 @@
 //! A client's per-frame work scripts see: render-step bindings, cameras,
 //! StyleSheets, GUI layout, the names over heads and teams.
 
+use rook_dom::InstanceId;
+
 use crate::Runtime;
+use crate::api::properties::stored_property;
+use crate::runtime::world::World;
 
 impl Runtime {
     /// Move interpolating cameras and keep a Scriptable camera's Focus
@@ -50,6 +54,12 @@ impl Runtime {
             let w = &mut *w;
             let start = w.dom.journal().end();
             w.gui.set_time(w.scheduler.now());
+            w.gui.hold_until_read(!w.is_client);
+            if !w.is_client {
+                for id in listened_layout(w) {
+                    w.gui.sync_for(&mut w.dom, id);
+                }
+            }
             w.gui.sync(&mut w.dom);
             start
         };
@@ -84,4 +94,15 @@ impl Runtime {
         };
         self.dispatch_since(start);
     }
+}
+
+fn listened_layout(w: &World) -> Vec<InstanceId> {
+    (w.signals.connected_properties())
+        .filter(|&(id, property)| {
+            ["AbsolutePosition", "AbsoluteSize", "AbsoluteRotation"]
+                .iter()
+                .any(|name| stored_property(w, id, name) == Some(property))
+        })
+        .map(|(id, _)| id)
+        .collect()
 }

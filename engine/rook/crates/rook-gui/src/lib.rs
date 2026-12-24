@@ -95,6 +95,8 @@ pub struct Gui {
     /// While `stale`, the trees a script's read laid out on their own
     /// since: the frame's layout keeps them as they are.
     fresh: FxHashSet<InstanceId>,
+    hold_unread: bool,
+    read: FxHashSet<InstanceId>,
     /// GUI that moved in the tree since the last layout.
     moved: Vec<Moved>,
     /// Objects changed since the last layout; their trees lay out again.
@@ -187,6 +189,8 @@ impl Default for Gui {
             cursor: 0,
             stale: true,
             fresh: FxHashSet::default(),
+            hold_unread: false,
+            read: FxHashSet::default(),
             moved: Vec::new(),
             changed: FxHashSet::default(),
             shifted: FxHashSet::default(),
