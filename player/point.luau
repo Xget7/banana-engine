@@ -11,7 +11,7 @@ mark.Parent = aim.Parent
 local beacon = Instance.new("BindableEvent")
 beacon.Name = "CityBeacon"
 beacon.Parent = aim.Parent
-local found, marks, spots = {}, {}, {}
+local found, marks, spots, placed = {}, {}, {}, {}
 local disk
 mark.Event:Connect(function(...)
   for _, outline in marks do
@@ -186,6 +186,10 @@ aim.Event:Connect(function(id, x, y)
       hit.Normal,
       (math.abs(hit.Normal.Y) > 0.95 and Vector3.zAxis or Vector3.yAxis):Cross(hit.Normal).Unit
     )
+    table.insert(placed, id)
+    if #placed > 8 then
+      spots[table.remove(placed, 1)] = nil
+    end
     print("CITY_NAMED " .. id .. " " .. oneLine(hit.Instance.Name))
     local object = builtObject(hit.Instance)
     if object then

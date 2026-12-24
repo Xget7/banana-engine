@@ -429,7 +429,7 @@ function planner(
     ground = false,
     marks = '';
   const asked = new Set();
-  const names = new Map();
+  let hovered;
   let previewing = false;
   function aim(...args) {
     worker.postMessage({
@@ -600,8 +600,7 @@ function planner(
         if (next === 1) {
           if (selecting) setSelecting(false);
           else interview.point();
-        }
-        else if (many) setSelecting(false);
+        } else if (many) setSelecting(false);
         else interview.gather();
         return;
       }
@@ -740,7 +739,7 @@ function planner(
       }
       const named = line.match(/^client Output CITY_NAMED (\d+) (.+)$/);
       if (named) {
-        names.set(+named[1], named[2]);
+        hovered = { id: +named[1], name: named[2] };
         continue;
       }
       const seen = line.match(/^client Output CITY_SPOT (\d+) (-?\d+) (-?\d+)$/);
@@ -753,9 +752,7 @@ function planner(
           left: box.left,
           right: box.right,
         };
-        document.dispatchEvent(
-          new CustomEvent('banana-aim', { detail: { id: +seen[1], spot } }),
-        );
+        document.dispatchEvent(new CustomEvent('banana-aim', { detail: { id: +seen[1], spot } }));
         continue;
       }
       const object = line.match(/^client Output CITY_OBJECT (\d+) (.+)$/);
@@ -777,7 +774,7 @@ function planner(
         const spot = hit[2].split(' ').map(Number);
         if (ground && spot.length === 3 && spot.every(Number.isFinite)) {
           setSelecting(false);
-          interview.place(spot, +hit[1], names.get(+hit[1]) ?? 'Ground');
+          interview.place(spot, +hit[1], hovered?.id === +hit[1] ? hovered.name : 'Ground');
           continue;
         }
         picking = false;

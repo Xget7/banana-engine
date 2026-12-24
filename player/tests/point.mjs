@@ -131,6 +131,19 @@ try {
     ],
     'a name stays on its line',
   );
+  await run(`
+    local aim=game:GetService("ReplicatedStorage").CityPoint
+    local shine=game:GetService("ReplicatedStorage").CityBeacon
+    for id=902,911 do aim:Fire(id,${await read('aim.top')}) end
+    shine:Fire(902)
+    local old=workspace:FindFirstChild("PointBeacon")~=nil
+    shine:Fire(911)
+    local new=workspace:FindFirstChild("PointBeacon")~=nil
+    shine:Fire()
+    print("CITY_KEPT "..tostring(old).." "..tostring(new))
+  `);
+  await until("city.some(line=>line.includes('CITY_KEPT'))", 'old places are let go', 4000);
+  assert(await read("city.includes('client Output CITY_KEPT false true')"));
   assert.deepEqual(tab.complaints, []);
   console.log('PASS hand beam, wall rejection, elevated contact, cancellation and clear');
 } finally {
