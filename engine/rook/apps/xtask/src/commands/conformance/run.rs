@@ -15,6 +15,7 @@ type Display = (u32, u32, f32);
 const DEFAULT_VIEWPORT: Display = (800, 600, 1.0);
 const CAPTURED_DISPLAY: &str = "display.txt";
 const CHARACTER_FRAMES: usize = 300;
+const FIRST_RUN: &str = "local __first = not shared.__conformance shared.__conformance = true ";
 const FIXED_CLOCK: &str = "local os = setmetatable({}, {__index = os}) do local real, frame, mark, last = getmetatable(os).__index.clock, -1, 0, 0 os.clock = function() local now = time() if now ~= frame then frame, mark = now, real() end last = math.max(last, now + real() - mark) return last end end ";
 
 fn captured_display(root: &Path) -> anyhow::Result<Display> {
@@ -104,9 +105,10 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
         }
     };
     let source = wrap(&format!("{FIXED_CLOCK}{}", case.source));
+    let source = format!("{FIRST_RUN}{source}");
     let source = match source.rfind("return \"-- studio") {
         Some(i) => format!(
-            "{}print(\"{MARKER}\" .. {})",
+            "{}if __first then print(\"{MARKER}\" .. {}) end",
             &source[..i],
             &source[i + 7..]
         ),
@@ -452,7 +454,7 @@ fn a_client_case_can_start_its_server_case_in_the_same_session() {
     for (side, source) in [
         (
             "server",
-            "if script.Name == \"Other\" then workspace:SetAttribute(\"Helper\", script.Name) return end\nlocal other = script:Clone()\nother.Name = \"Other\"\nother.Parent = script.Parent",
+            "if script.Name == \"Other\" then workspace:SetAttribute(\"Helper\", script.Name) return end\nlocal other = script:Clone()\nother.Name = \"Other\"\nother.Parent = script.Parent\nlog(\"cloned\")",
         ),
         (
             "client",
@@ -466,6 +468,22 @@ fn a_client_case_can_start_its_server_case_in_the_same_session() {
     run(&root, None, true, false).unwrap();
     let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
     assert_eq!(trace.lines().last(), Some("Other"));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_copy_of_the_case_script_does_not_end_the_case() {
+    let root = std::env::temp_dir().join(format!("rook-copy-{}", std::process::id()));
+    let case = root.join("cases/server/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "if script.Name == \"Copy\" then return end\nlocal copy = script:Clone()\ncopy.Name = \"Copy\"\ncopy.Parent = script.Parent\ntask.wait()\nlog(\"original\")",
+    )
+    .unwrap();
+    run(&root, None, true, false).unwrap();
+    let trace = std::fs::read_to_string(observed_path(&root, "server/probes/check")).unwrap();
+    assert_eq!(trace.lines().last(), Some("original"));
     std::fs::remove_dir_all(&root).unwrap();
 }
 
