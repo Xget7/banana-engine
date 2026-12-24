@@ -35,6 +35,8 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         "CreateEditableImageAsync" => create_editable_image_async,
         "CreateEditableMesh" => create_editable_mesh,
         "CreateEditableMeshAsync" => create_editable_mesh_async,
+        "CreatePlatformContentAsync" => create_platform_content_async,
+        "GetComposedDecalLayers" => get_composed_decal_layers,
         "CreateMeshPartAsync" => create_mesh_part_async,
         "CreatePlaceAsync" => create_place_async,
         "CreatePlaceInPlayerInventoryAsync" => create_place_in_inventory,
@@ -205,7 +207,8 @@ fn image_from_content(lua: &Lua, content: &LContent) -> ApiResult<EditableImage>
             if w.dom.get(id).is_none() || w.dom.is_destroyed(id) || !w.dom.is_a(id, "EditableImage")
             {
                 return Err(ScriptError(
-                    "Content object does not name a live EditableImage".into(),
+                    "AssetService:CreateEditableImageAsync: Object is expected to be an EditableImage"
+                        .into(),
                 ));
             }
             w.dom
@@ -214,7 +217,7 @@ fn image_from_content(lua: &Lua, content: &LContent) -> ApiResult<EditableImage>
                 .ok_or_else(|| ScriptError("EditableImage has been destroyed".into()))
         });
     }
-    Err(ScriptError("Content has no image to copy".into()))
+    Err(ScriptError("Failed to load texture".into()))
 }
 
 fn is_image_content(lua: &Lua, content: &LContent) -> bool {
@@ -254,13 +257,13 @@ fn is_content_uri(content: &LContent) -> bool {
             .is_some_and(|uri| uri.starts_with(OPAQUE_CONTENT_PREFIX))
 }
 
-fn new_instance(lua: &Lua, class: &str) -> ApiResult<InstanceId> {
-    mutate(lua, |w| w.dom.create_by_name(class))
-}
-
 fn create_editable_mesh(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let _ = options_arg(a, 0)?;
-    let id = new_instance(lua, "EditableMesh")?;
+    let id = mutate(lua, |w| {
+        let id = w.dom.create_by_name("EditableMesh")?;
+        w.dom.editable_mesh_mut(id)?;
+        Ok(id)
+    })?;
     ret_instance(lua, Some(id))
 }
 
@@ -347,6 +350,11 @@ fn valid_mesh_content(lua: &Lua, content: &LContent) -> ApiResult<()> {
     if let Some(reference) = content.0.as_object() {
         let id = object_id(&reference)
             .ok_or_else(|| ScriptError("Mesh content must reference an EditableMesh".into()))?;
+        if with_world(lua, |w| {
+            w.dom.get(id).is_some() && w.dom.is_destroyed(id) && w.dom.is_a(id, "EditableMesh")
+        }) {
+            return Err(faceless_mesh());
+        }
         if !live_instance(lua, id, "EditableMesh") {
             return Err(ScriptError(
                 "Mesh content must reference an EditableMesh".into(),
@@ -355,6 +363,12 @@ fn valid_mesh_content(lua: &Lua, content: &LContent) -> ApiResult<()> {
         return Ok(());
     }
     Err(ScriptError("Mesh content must not be empty".into()))
+}
+
+fn faceless_mesh() -> ScriptError {
+    ScriptError(
+        "Invalid mesh. Cannot create a MeshPart from an empty mesh. Mesh has no faces.".into(),
+    )
 }
 
 fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -392,9 +406,7 @@ fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
             .is_some_and(|mesh| mesh.face_ids().next().is_none())
     });
     if faceless {
-        return Err(ScriptError(
-            "Invalid mesh. Cannot create a MeshPart from an empty mesh. Mesh has no faces.".into(),
-        ));
+        return Err(faceless_mesh());
     }
     let id = mutate(lua, |w| mesh_part::create(w, content.0, &fidelities))?;
     ret_instance(lua, Some(id))
@@ -403,17 +415,13 @@ fn create_mesh_part_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
 fn create_data_model_content_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let content = content_arg(a, 0)?;
     let _ = options_arg(a, 1)?;
-    let snapshot = if let Some(uri) = content.0.as_uri() {
-        let id = opaque_id(uri).ok_or_else(|| {
-            ScriptError("Content must hold an EditableMesh or EditableImage".into())
-        })?;
-        with_world(lua, |w| {
-            w.dom
-                .opaque_content(id)
-                .cloned()
-                .ok_or_else(|| ScriptError("Opaque content is not held by this DataModel".into()))
-        })?
-    } else if let Some(reference) = content.0.as_object() {
+    let unsupported = || {
+        ScriptError(
+            "The input content type is not supported by AssetService::CreateDataModelContentAsync yet!"
+                .into(),
+        )
+    };
+    let snapshot = if let Some(reference) = content.0.as_object() {
         let id = object_id(&reference).ok_or_else(|| {
             ScriptError("Content must hold an EditableMesh or EditableImage".into())
         })?;
@@ -442,9 +450,7 @@ fn create_data_model_content_async(lua: &Lua, _: InstanceId, a: &Args) -> ApiRes
             ))
         })?
     } else {
-        return Err(ScriptError(
-            "Content must hold an EditableMesh or EditableImage".into(),
-        ));
+        return Err(unsupported());
     };
     let opaque = mutate(lua, |w| Ok(w.dom.store_opaque_content(snapshot)))?;
     let success = crate::types::enums::enum_item(lua, "CreateContentResult", 1)?;
@@ -706,7 +712,9 @@ fn get_asset_ids_for_package(_lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<O
 }
 
 fn get_audio_metadata_async(_lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let list = dict_arg(a, 0)?;
+    let LuaValue::Table(list) = a.get(0) else {
+        return Err(a.cast_error(0, "Array"));
+    };
     let len = list.raw_len();
     if len > 30 {
         return Err(ScriptError(
@@ -720,6 +728,14 @@ fn get_audio_metadata_async(_lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Ou
         let _ = number_of(&v).ok_or_else(|| cast_error(&v, "int64"))?;
     }
     Err(offline("GetAudioMetadataAsync"))
+}
+
+fn create_platform_content_async(_lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Err(offline("CreatePlatformContentAsync"))
+}
+
+fn get_composed_decal_layers(_lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Err(offline("GetComposedDecalLayers"))
 }
 
 fn get_bundle_details_async(_lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {

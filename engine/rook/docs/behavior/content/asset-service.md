@@ -11,6 +11,7 @@ Rook implements AssetService as a local service.
 Creating editable objects never reads the network, and the web-backed
 methods fail with `AssetService:<name> requires Roblox web services and is
 not available offline`.
+`CreatePlatformContentAsync` and `GetComposedDecalLayers` are members (measured) and fail that way.
 Meshes still neither draw nor collide through MeshParts.
 A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws that local image incrementally on its part, and an ImageLabel or ImageButton whose `ImageContent`, `HoverImageContent` or `PressedImageContent` holds one draws it in the GUI (see [editable-image.md](../meshes/editable-image.md#drawing-local-images-on-parts)).
 
@@ -35,9 +36,11 @@ A Decal or Texture whose `TextureContent` holds an `EditableImage` object draws 
   from object or opaque `Content`; the size stays the source's size
   (the Creator Hub exposes no image options).
   URI image content fails offline.
+  Empty content raises `Failed to load texture` and another object `AssetService:CreateEditableImageAsync: Object is expected to be an EditableImage` (measured).
 - `CreateDataModelContentAsync(content, options?)` snapshots an
   `EditableMesh` or `EditableImage` wrapped by `Content` and returns
   `(Enum.CreateContentResult.Success, opaqueContent)`.
+  Empty, URI and opaque content raise `The input content type is not supported by AssetService::CreateDataModelContentAsync yet!` (measured for empty and opaque).
   The opaque content reports `SourceType` `Opaque` with `Uri` and
   `Object` nil, keeps a copy isolated from later edits, and is held by
   the DataModel.

@@ -1,4 +1,7 @@
+use crate::Runtime;
+use crate::runtime::scheduler::Clock;
 use crate::tests::*;
+use rook_dom::Dom;
 
 #[test]
 fn create_and_copy_editable_meshes_and_images() {
@@ -339,6 +342,37 @@ fn web_backed_members_fail_clearly_offline() {
             "prompt false",
             "promptvideo false",
             "invalid rejected true",
+        ],
+    );
+}
+
+#[test]
+fn refusals_read_as_studio_words_them() {
+    expect(
+        r#"
+        local service = game:GetService("AssetService")
+        local mesh = service:CreateEditableMesh()
+        local content = Content.fromObject(mesh)
+        for _, call in {
+            { "CreateDataModelContentAsync", Content.none },
+            { "CreateEditableImageAsync", Content.none },
+            { "CreateEditableImageAsync", content },
+            { "GetAudioMetadataAsync", 5 },
+        } do
+            print(select(2, pcall(service[call[1]], service, call[2])))
+        end
+        mesh:Destroy()
+        print(select(2, pcall(service.CreateMeshPartAsync, service, content)))
+        print(type(service.CreatePlatformContentAsync), type(service.GetComposedDecalLayers))
+        "#,
+        0,
+        &[
+            "The input content type is not supported by AssetService::CreateDataModelContentAsync yet!",
+            "Failed to load texture",
+            "AssetService:CreateEditableImageAsync: Object is expected to be an EditableImage",
+            "Unable to cast double to Array",
+            "Invalid mesh. Cannot create a MeshPart from an empty mesh. Mesh has no faces.",
+            "function function",
         ],
     );
 }

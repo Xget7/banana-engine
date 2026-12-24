@@ -166,6 +166,12 @@ pub(crate) const PLUGIN_PROPERTIES: [(&str, &[&str]); 3] = [
 ];
 
 pub(crate) const MEMBERS: &str = r#"{
+    "AssetService": {
+        "functions": [
+            {"name": "CreatePlatformContentAsync", "returns": ["g:Variant"]},
+            {"name": "GetComposedDecalLayers", "returns": ["g:Array"]}
+        ]
+    },
     "AnimationPlayer": {
         "functions": [
             {"name": "GetParameter", "params": [["name", "p:string"]], "returns": ["g:Variant"]},
