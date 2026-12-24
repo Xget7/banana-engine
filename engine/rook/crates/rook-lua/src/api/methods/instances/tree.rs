@@ -59,7 +59,7 @@ pub(super) fn is_a(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> 
 }
 
 pub(super) fn property_changed_signal(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = super::attributes::name_argument(a, 0)?;
     let (member, identity) = find_member(lua, this, &name, false);
     if let Some(Member::Untyped {
         read_only: true, ..

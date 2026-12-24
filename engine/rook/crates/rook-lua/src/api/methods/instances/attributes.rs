@@ -10,6 +10,13 @@ use crate::runtime::ctx::convert::to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKind;
 
+pub(super) fn name_argument(a: &Args, i: usize) -> ApiResult<String> {
+    if crate::runtime::ctx::args::type_name(a.get(i)) == "userdata" {
+        return Ok("nil".into());
+    }
+    a.string(i)
+}
+
 pub(super) fn get_attribute(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let value = with_world(lua, |w| w.dom.attribute(this, &name).cloned());
@@ -80,7 +87,7 @@ pub(crate) fn attribute_value(v: &LuaValue) -> ApiResult<Option<Value>> {
 }
 
 pub(super) fn set_attribute(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = name_argument(a, 0)?;
     if !valid_attribute_name(&name) {
         return Err(ScriptError(format!(
             "Attribute name \"{name}\" is not valid"
@@ -115,7 +122,7 @@ pub(super) fn attribute_changed_signal(
     this: InstanceId,
     a: &Args,
 ) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = name_argument(a, 0)?;
     Outcome::ret(
         lua,
         LSignal {
@@ -126,19 +133,19 @@ pub(super) fn attribute_changed_signal(
 }
 
 pub(super) fn add_tag(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let tag = a.string(0)?;
+    let tag = name_argument(a, 0)?;
     mutate(lua, |w| w.dom.add_tag(this, &tag))?;
     Outcome::ret(lua, ())
 }
 
 pub(super) fn remove_tag(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let tag = a.string(0)?;
+    let tag = name_argument(a, 0)?;
     mutate(lua, |w| w.dom.remove_tag(this, &tag))?;
     Outcome::ret(lua, ())
 }
 
 pub(super) fn has_tag(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let tag = a.string(0)?;
+    let tag = name_argument(a, 0)?;
     Outcome::ret(lua, with_world(lua, |w| w.dom.has_tag(this, &tag)))
 }
 
@@ -171,7 +178,11 @@ pub(super) fn collection_tag(
     null: NullTags,
 ) -> ApiResult<Outcome> {
     let rest = a.shifted(1);
+    let proxy = crate::runtime::ctx::args::type_name(a.get(0)) == "userdata";
     let Some(instance) = a.object(0)? else {
+        if proxy && matches!(null, NullTags::Nothing) {
+            return Outcome::ret(lua, ());
+        }
         return match null {
             NullTags::Empty => Outcome::ret(lua, lua.create_table()?),
             _ if rest.len() == 0 => Err(rest.missing(0)),
@@ -184,7 +195,7 @@ pub(super) fn collection_tag(
 
 /// Every instance in the DataModel with `tag`.
 pub(super) fn get_tagged(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let tag = a.string(0)?;
+    let tag = name_argument(a, 0)?;
     let found = with_world(lua, |w| w.dom.tagged(&tag));
     ret_instances(lua, &found)
 }
@@ -192,7 +203,7 @@ pub(super) fn get_tagged(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
 /// `GetInstanceAddedSignal` (`added`) or `GetInstanceRemovedSignal`
 /// (conformance case `signals/tag_signals`).
 pub(super) fn tag_signal(lua: &Lua, a: &Args, added: bool) -> ApiResult<Outcome> {
-    let tag = a.string(0)?;
+    let tag = name_argument(a, 0)?;
     if tag.is_empty() {
         let method = if added { "Added" } else { "Removed" };
         return Err(ScriptError(format!(

@@ -309,3 +309,38 @@ fn fresh_instances_and_services_hold_the_defaults_studio_holds() {
         ],
     );
 }
+
+#[test]
+fn a_newproxy_name_or_tag_reads_as_nil() {
+    expect(
+        r#"
+        local bad = newproxy()
+        local tags = game:GetService("CollectionService")
+        local folder = Instance.new("Folder")
+        folder.Parent = workspace
+        local function report(call)
+            local ok, value = pcall(call)
+            print(ok, ok and tostring(value) or (string.gsub(value, "^[^%s]+:%d+: ", "")))
+        end
+        report(function() return folder:SetAttribute(bad) end)
+        report(function() return folder:GetAttributeChangedSignal(bad) end)
+        report(function() return folder:GetPropertyChangedSignal(bad) end)
+        report(function() return tags:GetInstanceAddedSignal(bad) end)
+        report(function() return tags:GetInstanceRemovedSignal(bad) end)
+        report(function() folder:AddTag(bad) return #tags:GetTagged(bad) end)
+        report(function() return tags:AddTag(bad) end)
+        report(function() return tags:RemoveTag(bad) end)
+        "#,
+        0,
+        &[
+            "true nil",
+            "true Signal nilAttributeChanged",
+            "false nil is not a valid property name.",
+            "true Signal nilInstanceAdded",
+            "true Signal nilInstanceRemoved",
+            "true 1",
+            "true nil",
+            "true nil",
+        ],
+    );
+}

@@ -29,7 +29,7 @@ impl LSignal {
             SignalKind::Event(n) => (*n).to_owned(),
             SignalKind::Property(_) => "PropertyChangedSignal".to_owned(),
             SignalKind::StyledProperty(_) => "StyledPropertyChangedSignal".to_owned(),
-            SignalKind::Attribute(_) => "AttributeChangedSignal".to_owned(),
+            SignalKind::Attribute(name) => format!("{name}AttributeChanged"),
             SignalKind::Tag { tag, added: true } => format!("{tag}InstanceAdded"),
             SignalKind::Tag { tag, added: false } => format!("{tag}InstanceRemoved"),
             SignalKind::Marker(_) => "KeyframeMarkerReached".to_owned(),
