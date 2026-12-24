@@ -189,3 +189,30 @@ fn layout_node_tree_is_for_core_scripts() {
         ]
     );
 }
+
+#[test]
+fn a_core_name_that_does_not_cast() {
+    let calls = r#"
+        local sg = game:GetService("StarterGui")
+        for _, name in { "SetCore", "GetCore" } do
+            local ok, out
+            local thread = task.spawn(function() ok, out = pcall(sg[name], sg, newproxy()) end)
+            print(name, coroutine.status(thread), ok, out)
+        end
+    "#;
+    for (client, expected) in [
+        (
+            true,
+            [
+                "SetCore dead false SetCore: nil has not been registered by the CoreScripts",
+                "GetCore dead false GetCore: nil has not been registered by the CoreScripts",
+            ],
+        ),
+        (
+            false,
+            ["SetCore dead true nil", "GetCore suspended nil nil"],
+        ),
+    ] {
+        assert_eq!(run_with_player(client, calls, 1), expected);
+    }
+}

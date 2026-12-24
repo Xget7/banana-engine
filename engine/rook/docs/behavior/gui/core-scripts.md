@@ -671,6 +671,9 @@ register handlers that `SetCore`/`GetCore` call.
 An unregistered name
 raises `SetCore: <name> has not been registered by the CoreScripts` or
 `GetCore: <name> has not been registered by the CoreScripts`.
+A name that does not cast, such as `newproxy()`, reads as `nil` on a
+client; on a server `SetCore` returns and `GetCore` never does (measured,
+BE-405).
 `GetCoreGuiEnabled` starts true for each `Enum.CoreGuiType`;
 `SetCoreGuiEnabled` disables or enables one kind, or all kinds for `All`,
 and fires the RobloxScriptSecurity `CoreGuiChangedSignal(coreGuiType,

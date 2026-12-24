@@ -7,7 +7,7 @@ use mlua::{Function, Lua, MultiValue, Table, Value as LuaValue};
 use rook_dom::InstanceId;
 
 use super::RawMethod;
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, cast_name};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKey;
 use crate::runtime::threads::fire;
@@ -51,11 +51,22 @@ fn register_get_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     register(lua, "get_core", a)
 }
 
+/// The name to look up. Measured: one that doesn't cast reads as `nil` on
+/// a client, and on a server is `None`, where no CoreScript answers.
+fn core_name(lua: &Lua, a: &Args) -> ApiResult<Option<String>> {
+    if !a.get(0).is_nil() && cast_name(a.get(0)) == "null" {
+        return Ok(with_world(lua, |w| w.is_client).then(|| "nil".into()));
+    }
+    a.string(0).map(Some)
+}
+
 /// Confirmed: creator-docs StarterGui:SetCore; a name no CoreScript
 /// registered (yet) is an error with this text (Inference from the
 /// CoreScripts' retry loops, which match on it).
 fn set_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let Some(name) = core_name(lua, a)? else {
+        return Outcome::ret(lua, ());
+    };
     let Some(f) = registered(lua, "set_core")?.raw_get::<Option<Function>>(name.as_str())? else {
         if name == "ResetButtonCallback" {
             return Outcome::ret(lua, ());
@@ -71,7 +82,9 @@ fn set_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn get_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let Some(name) = core_name(lua, a)? else {
+        return Ok(Outcome::Yield);
+    };
     let Some(f) = registered(lua, "get_core")?.raw_get::<Option<Function>>(name.as_str())? else {
         if name == "PointsNotificationsActive" {
             return Outcome::ret(lua, true);
