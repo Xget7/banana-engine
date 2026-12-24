@@ -76,7 +76,7 @@ pub fn root(dom: &mut Dom) -> InstanceId {
     let id = dom
         .create_by_name("UserSettings")
         .expect("UserSettings class");
-    dom.set_name(id, "UserSettings".into())
+    dom.set_name(id, "GlobalBasicSettings".into())
         .expect("just created");
     id
 }
