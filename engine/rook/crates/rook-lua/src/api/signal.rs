@@ -159,7 +159,7 @@ fn disconnect(lua: &Lua, args: MultiValue) -> ApiResult<Outcome> {
         w.scheduler.cancel_deferred(|j| {
             matches!(
                 j,
-                Job::Fire { connection, .. } | Job::ActorMessage { connection, .. }
+                Job::Fire { connection, .. }
                     if *connection == conn.0
             )
         });

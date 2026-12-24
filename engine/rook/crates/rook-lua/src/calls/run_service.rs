@@ -27,5 +27,6 @@ impl Runtime {
             self.fire_event(service, "Heartbeat", dt);
         }
         self.deliver_messages();
+        self.guarded(|| crate::api::methods::actors::deliver(&self.lua));
     }
 }

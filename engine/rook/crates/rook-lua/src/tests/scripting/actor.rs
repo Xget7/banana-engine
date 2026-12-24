@@ -45,34 +45,35 @@ fn actor_messages_deliver_serially_and_parallel_with_async_order() {
         actor:SendMessage("Other")
         actor:SendMessage("Silent", "ignored")
         print("after send", #log)
-        task.wait()
+        task.defer(function()
+            print("after defer", #log)
+        end)
+        task.wait(0.1)
         print("after wait", #log)
         c1:Disconnect()
         actor:SendMessage("Greeting", "Second")
-        task.wait()
+        task.wait(0.1)
         print("after disconnect", #log, c1.Connected, c2.Connected)
         "##,
     );
-    // The script ran to its first task.wait; draining the initial deferred
-    // queue delivered the messages queued by the script.
-    let first = log_of(&rt);
+    for _ in 0..20 {
+        step(&rt);
+    }
     assert_eq!(
-        first,
+        log_of(&rt),
         [
             "actor true Instance",
             "connected true true true RBXScriptConnection",
             "after send 0",
+            "after defer 0",
             "serial Hello 7",
-            "parallel Hello",
             "other 0",
+            "parallel Hello",
+            "after wait 1",
+            "parallel Second",
+            "after disconnect 1 false true",
         ]
     );
-    step(&rt);
-    let second = log_of(&rt);
-    assert_eq!(second, ["after wait 1", "parallel Second"]);
-    step(&rt);
-    let third = log_of(&rt);
-    assert_eq!(third, ["after disconnect 1 false true"]);
 }
 
 /// Message arguments are copied at send time, separately for each binding,
@@ -91,13 +92,14 @@ fn actor_message_arguments_are_copied_per_binding() {
             print("two", t.value)
         end)
         actor:SendMessage("Copy", shared)
-        task.wait()
+        task.wait(0.1)
         print("sender", shared.value)
         "#,
     );
-    assert_eq!(log_of(&rt), ["one 1", "two 1"]);
-    step(&rt);
-    assert_eq!(log_of(&rt), ["sender 1"]);
+    for _ in 0..8 {
+        step(&rt);
+    }
+    assert_eq!(log_of(&rt), ["one 1", "two 1", "sender 1"]);
 }
 
 /// `Instance:GetActor` returns the Actor itself or its closest ancestor.
@@ -123,7 +125,7 @@ fn get_actor_finds_actor_and_nearest_ancestor() {
 }
 
 /// Binding and sending validate arguments, reject scripts outside the
-/// Actor's own subtree, and refuse functions or cyclic tables in messages.
+/// Actor's own subtree, and refuse cyclic tables in messages.
 #[test]
 fn actor_argument_and_access_errors() {
     let rt = actor_runtime(
@@ -164,8 +166,8 @@ fn actor_argument_and_access_errors() {
             "parallel bad fn false Unable to cast string to Function",
             "send missing topic false Argument 1 missing or nil",
             "send bad topic true nil",
-            "send function false Functions cannot be sent in Actor messages",
-            "send nested function false Functions cannot be sent in Actor messages",
+            "send function true nil",
+            "send nested function true nil",
             "send cyclic false tables cannot be cyclic",
         ]
     );
@@ -208,7 +210,7 @@ fn actor_cleanup_on_disconnect_and_destroy() {
         "#,
     );
     // The script finished. Bindings stay alive; sending from another script
-    // queues work drained after that script runs.
+    // queues the message for the next frame.
     rt.run_source(
         "Workspace.Sender",
         r#"
@@ -219,6 +221,7 @@ fn actor_cleanup_on_disconnect_and_destroy() {
         None,
     )
     .unwrap();
+    step(&rt);
     assert_eq!(log_of(&rt), ["queued", "delivered"]);
 
     // Destroying the Actor stops its binding immediately and suppresses a
@@ -234,5 +237,6 @@ fn actor_cleanup_on_disconnect_and_destroy() {
         None,
     )
     .unwrap();
+    step(&rt);
     assert_eq!(log_of(&rt), ["destroyed"]);
 }

@@ -11,6 +11,10 @@ From a script that is not under the Actor:
 - `BindToMessage` raises `Calling BindToMessage on an Actor is only allowed in scripts that are a descendent of that Actor`.
 - `BindToMessageParallel` raises the same text with its own name.
 
+A message reaches its bindings after the deferred queue has run, every serial binding before every parallel one, and a function in it arrives as itself (Studio 0.751, set `scripts`, rows `BE-122`).
+The two rows that print that function differ in its address only.
+Rook delivers it after that frame's `Heartbeat`; the exact point in Studio's frame is not measured.
+
 ## Styled properties
 
 For a property the class does not have:
