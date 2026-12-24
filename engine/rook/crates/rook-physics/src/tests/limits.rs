@@ -681,6 +681,7 @@ fn a_winch_closes_on_its_target_by_its_responsiveness_up_to_its_speed() {
         (20.0, 4.0, 2.0, 45.0, 1.0, 18.0),
         (8.0, 7.0, 8.0, 45.0, 0.5, 7.41),
         (10.0, 4.0, 2.0, 5.0, 1.0, 9.85),
+        (8.0, 7.0, 8.0, 1e4, 0.5, 7.0),
     ] {
         let mut props = winch(length, target, speed, 1e6).to_vec();
         props.push(num("WinchResponsiveness", sharp));

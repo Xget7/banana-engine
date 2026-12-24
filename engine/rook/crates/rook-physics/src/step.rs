@@ -572,7 +572,7 @@ fn reel(dom: &mut Dom, id: InstanceId, dt: f32) -> bool {
     let (length, target) = (number("Length"), number("WinchTarget").max(0.0));
     let most = number("WinchSpeed").max(0.0) * dt;
     let sharp = number("WinchResponsiveness").max(0.0) / STEP_HZ as f32;
-    let closes = 0.25 * sharp * sharp / (1.0 + sharp);
+    let closes = (0.25 * sharp * sharp / (1.0 + sharp)).min(1.0);
     let left = (target - length) * (1.0 - closes).powf(dt * STEP_HZ as f32);
     let next = if left.abs() < WINCH_ARRIVED {
         target
