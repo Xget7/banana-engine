@@ -22,6 +22,7 @@ struct LayoutSort {
     applied: Option<CustomSortInput>,
     /// Recompute even if the input matches: a new function or ApplyLayout.
     force: bool,
+    kept: Vec<InstanceId>,
 }
 
 /// Per layout: the script's sort function and the input last sorted.
@@ -134,6 +135,7 @@ fn set_custom_sort_function(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<
             function: None,
             applied: None,
             force: false,
+            kept: Vec::new(),
         });
         state.force = !clears;
         let before = std::mem::replace(&mut state.function, function);
@@ -225,13 +227,15 @@ pub(crate) fn refresh(lua: &Lua, only: Option<InstanceId>, force: bool) -> Optio
             Ok(Sorted::Order(ids)) => ids,
             Ok(Sorted::Raised(message)) => {
                 failure = Some(message);
-                name_order(&input)
+                kept_order(lua, id, &input)
             }
             Ok(Sorted::Inconsistent) | Err(_) => name_order(&input),
         };
+        let order_kept = order.clone();
         with_world(lua, |w| {
             w.gui.set_custom_order(id, Some(order));
             if let Some(state) = w.layout_sorts.layouts.get_mut(&id) {
+                state.kept = order_kept;
                 state.applied = Some(input);
                 state.force = false;
             }
@@ -272,6 +276,23 @@ fn try_sort(lua: &Lua, input: &CustomSortInput, function: &Function) -> mlua::Re
         return Ok(Sorted::Inconsistent);
     }
     Ok(Sorted::Order(ids))
+}
+
+fn kept_order(lua: &Lua, layout: InstanceId, input: &CustomSortInput) -> Vec<InstanceId> {
+    let mut order = with_world(lua, |w| {
+        w.layout_sorts
+            .layouts
+            .get(&layout)
+            .map(|state| state.kept.clone())
+            .unwrap_or_default()
+    });
+    order.retain(|&id| input.children.iter().any(|child| child.id == id));
+    for id in name_order(input) {
+        if !order.contains(&id) {
+            order.push(id);
+        }
+    }
+    order
 }
 
 fn name_order(input: &CustomSortInput) -> Vec<InstanceId> {

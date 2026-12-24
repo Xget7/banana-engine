@@ -165,7 +165,8 @@ It raises `Empty sort function` only when a function was set and `SortOrder` is 
 With no function set, `ApplyLayout` raises `Empty sort function` under Custom (measured).
 Setting a function under Custom sorts at once.
 A callback that raises makes that call raise `Custom sort callback generated an error: <message>` (measured).
-Rook then orders the children by Name, and `ApplyLayout` raises the same text (Inference).
+The children keep the last custom order, a child added meanwhile goes last, and `ApplyLayout` raises the same text (measured, `studio-queue-5/input/custom_sort_errors`).
+With no earlier order Rook sorts by Name (Inference).
 The order an inconsistent callback gives differed between the two Studio sessions, so Rook doesn't copy it.
 The input is the visible children in child
 order with their Name and LayoutOrder plus the layout's SortOrder, so
