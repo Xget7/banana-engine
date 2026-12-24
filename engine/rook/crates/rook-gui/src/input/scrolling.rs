@@ -32,7 +32,7 @@ pub struct BarDrag {
     axis: usize,
     from_mouse: f32,
     from_position: Vec2,
-    /// Canvas pixels per pixel the mouse moves.
+    /// `CanvasPosition` per screen pixel the mouse moves.
     rate: f32,
 }
 
@@ -132,7 +132,8 @@ impl Gui {
         let placed = self.layout.placed.get(&frame)?;
         let local = placed.local_point(at);
         let axis = scroll.thumb_at(local)?;
-        // Measured: the canvas moves canvas ÷ window pixels per pixel.
+        // Measured: `CanvasPosition` moves canvas ÷ window per screen
+        // pixel the mouse moves, at any UIScale.
         let rate = scroll.canvas[axis] / scroll.window[axis].max(1.0);
         Some(BarDrag {
             frame,
@@ -148,7 +149,7 @@ impl Gui {
     pub fn drag_bar(&self, drag: &BarDrag, at: Vec2) -> Option<Vec2> {
         let scroll = self.layout.scrolls.get(&drag.frame)?;
         let placed = self.layout.placed.get(&drag.frame)?;
-        let moved = placed.local_point(at)[drag.axis] - drag.from_mouse;
+        let moved = (placed.local_point(at)[drag.axis] - drag.from_mouse) * placed.scale;
         let mut position = drag.from_position;
         position[drag.axis] =
             (position[drag.axis] + moved * drag.rate).clamp(0.0, scroll.reach()[drag.axis]);

@@ -64,6 +64,14 @@ rounded in their inner halves) as `TopImage`, `MidImage` and
   kept within what the canvas was then. A canvas that shrinks pulls it
   back at a later layout (Studio does so a frame or two later; Rook at the
   next layout). ScrollingDirection doesn't keep it from moving.
+- **UIScales** leave `CanvasPosition` in screen pixels, while
+  `CanvasSize` and the window scale: under 1.5 a 300 × 600 canvas in a
+  200 × 150 frame ends at (168, 693), a wheel notch still moves 100, a
+  child moves 100 on screen for `CanvasPosition` (0, 100), and a bar
+  dragged 10 screen pixels moves it 43.48, canvas ÷ window as without a
+  scale. Measured in Studio 0.751.0.7511598 on 2026-12-24 (probe set
+  `interface-input/scroll`): scales 0.5, 1 and 1.5 on the parent, 1.5 on
+  the frame itself, and 0.5 inside 1.5.
 - Not yet: scrolling by touch or dragging a canvas directly, and
   `ElasticBehavior`, which only shows while scrolling.
 

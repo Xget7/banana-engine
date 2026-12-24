@@ -455,25 +455,37 @@ fn nested_scrolling_frames_clip_to_both_windows() {
 }
 
 #[test]
-fn a_scaled_scrolling_frames_bar_drags_where_it_draws() {
-    let (mut dom, player_gui) = client();
-    let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
-    let f = child(
-        &mut dom,
-        "ScrollingFrame",
-        screen,
-        &[
-            ("Size", udim2(0.0, 200, 0.0, 100)),
-            ("CanvasSize", udim2(0.0, 300, 0.0, 400)),
-            ("BorderSizePixel", Value::Int32(0)),
-        ],
-    );
-    child(&mut dom, "UIScale", f, &[("Scale", Value::Float32(2.0))]);
-    let gui = laid_out(&mut dom);
-    let drag = gui
-        .grab_bar(f, Vec2::new(189.0, 1.0) * 2.0)
-        .expect("on the thumb");
-    let to = gui.drag_bar(&drag, Vec2::new(189.0, 21.0) * 2.0).unwrap();
-    assert!((to.y - 20.0 * 400.0 / 88.0).abs() < 1e-3, "{to}");
-    assert_eq!(to.x, 0.0);
+fn canvas_position_is_in_screen_pixels_under_a_ui_scale() {
+    for k in [0.5, 1.0, 2.0] {
+        let (mut dom, player_gui) = client();
+        let screen = child(&mut dom, "ScreenGui", player_gui, &[]);
+        let f = child(
+            &mut dom,
+            "ScrollingFrame",
+            screen,
+            &[
+                ("Size", udim2(0.0, 200, 0.0, 100)),
+                ("CanvasSize", udim2(0.0, 300, 0.0, 400)),
+                ("BorderSizePixel", Value::Int32(0)),
+                ("CanvasPosition", v2(0.0, 10.6)),
+            ],
+        );
+        let c = child(&mut dom, "Frame", f, &[("Size", udim2(0.0, 50, 0.0, 50))]);
+        child(&mut dom, "UIScale", f, &[("Scale", Value::Float32(k))]);
+        let mut gui = laid_out(&mut dom);
+        assert_eq!(vec2_of(&dom, c, "AbsolutePosition").y, -11.0, "{k}");
+
+        let drag = gui
+            .grab_bar(f, Vec2::new(189.0, 10.0) * k)
+            .expect("on the thumb");
+        let to = gui
+            .drag_bar(&drag, Vec2::new(189.0 * k, 10.0 * k + 5.0))
+            .unwrap();
+        assert!((to.y - 10.6 - 5.0 * 400.0 / 88.0).abs() < 1e-3, "{k}: {to}");
+
+        gui.set_canvas_position(&mut dom, f, Vec2::splat(5000.0))
+            .unwrap();
+        let end = Vec2::new(112.0, 312.0) * k;
+        assert_eq!(vec2_of(&dom, f, "CanvasPosition"), end, "{k}");
+    }
 }

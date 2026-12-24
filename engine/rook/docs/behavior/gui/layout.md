@@ -318,14 +318,14 @@ Checked against Rook's own tests, not Studio: 2026-12-20, BE-028.
 - **Hit targets follow the clip**: a child scrolled past the window is not under the cursor even inside the frame's rectangle, and a child in the window is.
 - **ScrollingFrames nest**: a 100 x 100 one at (50, 50) in a 200 x 100 one, scaled 2, clips what it holds to [50, 50, 188, 88], both windows.
   Either `CanvasPosition` moves the inner window, and the intersection is still the outer's. `ClipsDescendants` off on the inner leaves only the outer's window, and a turned outer turns clipping off entirely.
-- **A scaled ScrollingFrame's thumb** is grabbed and dragged where it draws, in its own pixels: 20 local pixels down a 400-high canvas in an 88-high window move `CanvasPosition` 90.91.
+- **A scaled ScrollingFrame's thumb** is grabbed where it draws, and [`CanvasPosition` is in screen pixels](scrolling.md).
 
-Code: `rook-gui`'s `layout/pass.rs` (`Placed`, `screen_point`, `local_point`), `layout/scrolling.rs`, `order.rs` (`inside`) and `input/hits.rs`; tests `nested_ui_scales_clip_a_scrolling_frame_at_two_viewports`, `nested_scrolling_frames_clip_to_both_windows` and `a_scaled_scrolling_frames_bar_drags_where_it_draws` in `rook-gui/src/tests/scrolling.rs`.
+Code: `rook-gui`'s `layout/pass.rs` (`Placed`, `screen_point`, `local_point`), `layout/scrolling.rs`, `order.rs` (`inside`) and `input/hits.rs`; tests `nested_ui_scales_clip_a_scrolling_frame_at_two_viewports`, `nested_scrolling_frames_clip_to_both_windows` and `canvas_position_is_in_screen_pixels_under_a_ui_scale` in `rook-gui/src/tests/scrolling.rs`.
 
 Evidence: `cargo test -p rook-gui tests::scrolling` passed 13 tests on 2026-12-20, at 400 x 400 and 800 x 600 windows.
 It ran in a private copy of the checkout, sharing the target directory, because concurrent sessions' edits to `rook-lua` did not compile in the shared one; the same test code is in the shared checkout.
 No defect was found in this focus.
 
 Limits: these are Rook's model values, not Studio measurements.
-The clip of a scaled ScrollingFrame, the fractional-pixel rounding of `CanvasPosition` under a fractional UIScale, and hit targets at other window sizes are Inference until compared in Studio.
+The clip of a scaled ScrollingFrame and hit targets at other window sizes are Inference until compared in Studio.
 Studio comparison stays open.

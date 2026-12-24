@@ -7,7 +7,8 @@ use rook_dom::{Dom, InstanceId};
 
 use super::{Pass, Placed, arranger, gui_children, padding, resolve, visible};
 
-/// A ScrollingFrame as laid out, in its own pixels (before UIScales).
+/// A ScrollingFrame as laid out, in its own pixels (before UIScales),
+/// but for `position` and `reach`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Scroll {
     /// `AbsoluteCanvasSize`.
@@ -16,8 +17,11 @@ pub(crate) struct Scroll {
     /// frame.
     pub(crate) window: Vec2,
     pub(crate) window_at: Vec2,
-    /// `CanvasPosition`, kept within the canvas.
+    /// `CanvasPosition`, kept within the canvas. Measured: in screen
+    /// pixels, so under a UIScale it is not in the units of `canvas`.
     pub(crate) position: Vec2,
+    /// The UIScales over its pixels.
+    pub(crate) scale: f32,
     /// Whether the vertical and the horizontal bar show.
     pub(crate) vertical: bool,
     pub(crate) horizontal: bool,
@@ -34,11 +38,11 @@ impl Scroll {
     /// Where the canvas's top left is in the frame: measured, children
     /// land on whole pixels (a `CanvasPosition` of 10.6 moved them 11).
     pub(crate) fn origin(&self) -> Vec2 {
-        self.shift - self.position.round()
+        self.shift - self.position.round() / self.scale.max(f32::EPSILON)
     }
 
     pub(crate) fn reach(&self) -> Vec2 {
-        (self.canvas - self.window).max(Vec2::ZERO)
+        ((self.canvas - self.window) * self.scale).max(Vec2::ZERO)
     }
 
     /// Where the thumb of the bar along `axis` (0 across, 1 down) starts
@@ -96,14 +100,14 @@ pub(super) fn lay_out(pass: &mut Pass<'_>, id: InstanceId, at: Placed, area: Vec
     );
     let wanted = wanted.max(Vec2::ZERO);
     let kids = gui_children(dom, id);
-    let mut scroll = settings.scroll(at.local, wanted);
+    let mut scroll = settings.scroll(at, wanted);
     place(pass, id, at, &kids, &scroll);
     if settings.automatic != Vec2::ZERO {
         // Measured: the canvas grows to what its visible descendants
         // reach, never below `CanvasSize`.
         let content =
             wanted + (reached(pass, id, at, &scroll) - wanted).max(Vec2::ZERO) * settings.automatic;
-        let grown = settings.scroll(at.local, content);
+        let grown = settings.scroll(at, content);
         if grown != scroll {
             scroll = grown;
             place(pass, id, at, &kids, &scroll);
@@ -191,9 +195,10 @@ impl Settings {
         }
     }
 
-    /// The frame of `size` scrolling `content` (`CanvasSize`, grown by
+    /// The frame placed `at` scrolling `content` (`CanvasSize`, grown by
     /// `AutomaticCanvasSize`).
-    fn scroll(&self, size: Vec2, content: Vec2) -> Scroll {
+    fn scroll(&self, at: Placed, content: Vec2) -> Scroll {
+        let size = at.local;
         // Measured: a bar shows when the content is bigger than the window
         // that way, the other bar taking its room; it takes its thickness
         // and the border's width from the window.
@@ -226,6 +231,7 @@ impl Settings {
             window,
             window_at: Vec2::new(if left { room } else { 0.0 }, 0.0),
             position: Vec2::ZERO,
+            scale: at.scale,
             vertical,
             horizontal,
             thickness: self.thickness,
