@@ -1,0 +1,32 @@
+# DataStore request budgets
+
+Measured in Studio 0.751.0.7511598 with one player and no request sent.
+None of this is a result from a live Roblox server.
+
+## Rule
+
+Each request type starts with a stock of requests and refills without a
+one-minute window, at the documented rate of `base + perPlayer * players`
+requests per minute.
+
+| Types | Start |
+| --- | --- |
+| Get, set, update, remove, standard read, write and remove, ordered read | 580 |
+| Sorted set, ordered write and remove | 110 |
+| Sorted get, list, version read and removal | 34 |
+| `OnUpdate`, which does not refill | 17 |
+
+A limit of zero empties the budget at the next refill.
+
+## Cap
+
+No cap was seen.
+`StandardRead` reached 911 after 201 seconds at 100 a minute, and 3913 after
+20 seconds with the limit at 10000 a minute, the highest Studio accepts.
+Rook therefore keeps no cap.
+
+## Unmeasured
+
+- How the start depends on the number of players, including none.
+- A cap above the values reached.
+- Budgets in a published place after real requests.
