@@ -3,9 +3,7 @@
 //! Following creator-docs "Remote events and callbacks" (argument limits):
 //! tables are copied (no metatables; functions and other non-transferable
 //! values become nil), instances arrive as the receiver's copy or nil if the
-//! receiver can't see them, and datatypes are copied by value. Mixed tables
-//! keep their entries but Roblox's exact key conversion rules are
-//! Inference.
+//! receiver can't see them, and datatypes are copied by value.
 
 use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
@@ -101,13 +99,17 @@ fn own_size(value: &NetValue) -> usize {
 pub(crate) fn pack(lua: &Lua, values: &[LuaValue]) -> ApiResult<Vec<NetValue>> {
     let limit = with_world(lua, |w| w.message_limit);
     let mut left = limit;
+    let mut above = Vec::new();
     let packed: Vec<_> = (values.iter())
-        .map(|v| to_net(v, 0, &mut left))
-        .collect::<Option<_>>()
-        .ok_or_else(|| {
-            ScriptError(format!(
-                "Remote payload is too large: the limit is {limit} bytes"
-            ))
+        .map(|v| to_net(v, &mut above, &mut left))
+        .collect::<Result<_, _>>()
+        .map_err(|refused| {
+            ScriptError(match refused {
+                Refused::Cyclic => "tables cannot be cyclic".into(),
+                Refused::TooLarge => {
+                    format!("Remote payload is too large: the limit is {limit} bytes")
+                }
+            })
         })?;
     let waiting = with_world(lua, |w| {
         w.outbox_bytes += limit - left + std::mem::size_of::<RemoteMessage>();
@@ -122,28 +124,78 @@ pub(crate) fn pack(lua: &Lua, values: &[LuaValue]) -> ApiResult<Vec<NetValue>> {
     Ok(packed)
 }
 
-fn to_net(v: &LuaValue, depth: u32, left: &mut usize) -> Option<NetValue> {
-    let value = match v {
-        LuaValue::String(s) if s.as_bytes().len() > *left => return None,
-        LuaValue::Buffer(b) if b.len() > *left => return None,
-        LuaValue::Table(t) if depth < MAX_DEPTH => return table(t, depth, left),
-        other => plain(other),
-    };
-    *left = left.checked_sub(own_size(&value))?;
-    Some(value)
+enum Refused {
+    TooLarge,
+    Cyclic,
 }
 
-fn table(t: &mlua::Table, depth: u32, left: &mut usize) -> Option<NetValue> {
-    *left = left.checked_sub(HEADER)?;
+fn to_net(
+    v: &LuaValue,
+    above: &mut Vec<*const std::ffi::c_void>,
+    left: &mut usize,
+) -> Result<NetValue, Refused> {
+    let value = match v {
+        LuaValue::String(s) if s.as_bytes().len() > *left => return Err(Refused::TooLarge),
+        LuaValue::Buffer(b) if b.len() > *left => return Err(Refused::TooLarge),
+        LuaValue::Table(t) if above.contains(&t.to_pointer()) => return Err(Refused::Cyclic),
+        LuaValue::Table(t) if (above.len() as u32) < MAX_DEPTH => {
+            above.push(t.to_pointer());
+            let copied = table(t, above, left);
+            above.pop();
+            return copied;
+        }
+        other => plain(other),
+    };
+    spend(left, own_size(&value))?;
+    Ok(value)
+}
+
+fn spend(left: &mut usize, bytes: usize) -> Result<(), Refused> {
+    *left = left.checked_sub(bytes).ok_or(Refused::TooLarge)?;
+    Ok(())
+}
+
+fn table(
+    t: &mlua::Table,
+    above: &mut Vec<*const std::ffi::c_void>,
+    left: &mut usize,
+) -> Result<NetValue, Refused> {
+    spend(left, HEADER)?;
     let mut entries = Vec::new();
-    for (k, v) in (t.clone().pairs::<LuaValue, LuaValue>()).filter_map(Result::ok) {
-        let k = to_net(&k, depth + 1, left)?;
-        let v = to_net(&v, depth + 1, left)?;
+    let mut keep = |k: NetValue, v: &LuaValue, left: &mut usize| {
+        let v = to_net(v, above, left)?;
         if k != NetValue::Nil && v != NetValue::Nil {
             entries.push((k, v));
         }
+        Ok(())
+    };
+    if t.raw_get::<LuaValue>(1).is_ok_and(|first| !first.is_nil()) {
+        for i in 1..=t.raw_len() {
+            let v = t.raw_get::<LuaValue>(i).unwrap_or(LuaValue::Nil);
+            if !v.is_nil() {
+                spend(left, NUMBER)?;
+                keep(NetValue::Number(i as f64), &v, left)?;
+            }
+        }
+    } else {
+        for (k, v) in (t.clone().pairs::<LuaValue, LuaValue>()).filter_map(Result::ok) {
+            let k = match &k {
+                LuaValue::Integer(_) | LuaValue::Number(_) => string_key(k.to_string()),
+                LuaValue::Table(key) => string_key(Ok(format!(
+                    "<Table> (table: 0x{:016x})",
+                    key.to_pointer() as usize
+                ))),
+                other => plain(other),
+            };
+            spend(left, own_size(&k))?;
+            keep(k, &v, left)?;
+        }
     }
-    Some(NetValue::Table(entries))
+    Ok(NetValue::Table(entries))
+}
+
+fn string_key(text: mlua::Result<String>) -> NetValue {
+    text.map_or(NetValue::Nil, |text| NetValue::String(text.into_bytes()))
 }
 
 fn plain(v: &LuaValue) -> NetValue {
