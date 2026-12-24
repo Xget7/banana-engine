@@ -27,35 +27,32 @@ fn albedo_units(linear: vec3<f32>) -> vec3<f32> {
 const FRAME_LIGHT: f32 = 4.0;
 
 // The default tone curve (`ColorGradingEffect.TonemapperPreset` Default, and
-// places without one): light units to the linear light an sRGB target turns
-// into Studio's pixels. Measured on white SmoothPlastic: Ambient 32, 64, 96,
-// 128, 160, 192 and 255 gray drew 14, 47, 91, 134, 166, 193 and 224, brighter
-// lights up to 253; black Decals over Neon at each Transparency land on it
-// within 4 levels.
-const CURVE_IN = array<f32, 11>(0.0, 0.0156, 0.0625, 0.141, 0.25, 0.393, 0.567, 1.0, 2.24, 3.5, 8.0);
-const CURVE_OUT = array<f32, 11>(0.0, 0.00437, 0.0284, 0.104, 0.239, 0.381, 0.533, 0.745, 0.939, 0.982, 1.0);
-
-// Piecewise linear through (`xs`, `ys`), flat past either end: `ys[0]`
-// with each segment's rise over the part of it below `v` added. No search
-// and no branch, so with the points constant it is ten multiply-adds a
-// channel, the same for every pixel.
-fn through(v: vec3<f32>, xs: array<f32, 11>, ys: array<f32, 11>) -> vec3<f32> {
-    var out = vec3(ys[0]);
-    for (var i = 0; i < 10; i++) {
-        let run = xs[i + 1] - xs[i];
-        out += (ys[i + 1] - ys[i]) / run * clamp(v - xs[i], vec3(0.0), vec3(run));
-    }
-    return out;
-}
+// places without one), from light units to Studio's pixel:
+// e (x^2 + B x) / (x^2 + C x + D), the form its composition shaders in
+// `shaders_glsl3.pack` take, with the four numbers fitted to white
+// SmoothPlastic in Studio. Returned as the linear light an sRGB target turns
+// into that pixel.
+const CURVE_E: f32 = 0.9923;
+const CURVE_B: f32 = 1.4631;
+const CURVE_C: f32 = 1.354;
+const CURVE_D: f32 = 0.4263;
+const CURVE_END: f32 = 8.0;
 
 fn studio_light3(v: vec3<f32>) -> vec3<f32> {
-    return through(v, CURVE_IN, CURVE_OUT);
+    let x = clamp(v, vec3(0.0), vec3(CURVE_END));
+    let pixel = CURVE_E * x * (x + CURVE_B) / (x * (x + CURVE_C) + CURVE_D);
+    return srgb_to_linear(min(pixel, vec3(1.0)));
 }
 
-// The light units the default curve draws as linear light `v`: how Rook's
-// looks fitted to Studio's pixels reach the frame.
+// The light units the default curve draws as linear light `v`, at most what
+// the frame keeps: how Rook's looks fitted to Studio's pixels reach the frame.
 fn light_units3(v: vec3<f32>) -> vec3<f32> {
-    return through(v, CURVE_OUT, CURVE_IN);
+    let top = studio_light3(vec3(FRAME_LIGHT));
+    let y = linear_to_srgb(clamp(v, vec3(0.0), top));
+    let a = CURVE_E - y;
+    let b = CURVE_E * CURVE_B - y * CURVE_C;
+    let c = y * CURVE_D;
+    return 2.0 * c / (b + sqrt(max(b * b + 4.0 * a * c, vec3(0.0))));
 }
 
 // Light units as the frame holds them.

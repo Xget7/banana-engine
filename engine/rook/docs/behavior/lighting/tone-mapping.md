@@ -18,14 +18,22 @@ number below fits this model.)
 
 ## The frame model
 
-- **Default curve**: the Ambient ramp measured on white SmoothPlastic in
-  a place without a ColorGradingEffect ([lights](local-lights.md#how-studio-draws-them):
-  0.25 units draw 134, 1 unit 224, 3.5 units 253). Black Decals over white
-  Neon decode to 4T² units at Transparency T, and the curve gives 9, 35,
-  99, 160, 199, 224 and 243 for T = 0.05 to 0.7, against Studio's 8, 31,
-  97, 158, 199, 223 and 245. Lavender Neon (0.38 units) at T = 0.2 and 0.5
-  gives 12 and 68 (Studio 12 and 67). Places without a ColorGradingEffect
-  get this curve.
+- **Default curve**: from light units *x* to the screen's pixel,
+  *e* (*x*² + *B x*) / (*x*² + *C x* + *D*), with *e* = 0.9923, *B* = 1.4631,
+  *C* = 1.354 and *D* = 0.4263. The form is Studio's composition shaders'
+  (`ImageProcessBlurFXCompositionFS`: the frame decoded, then that ratio,
+  then a color matrix). Its numbers come from the program, so they are
+  fitted (2026-12-23): a white SmoothPlastic slab seen straight down under
+  Brightness 0, with Ambient = OutdoorAmbient gray at 16, 32, 48, 64, 96,
+  128, 160, 192, 224 and 255, and 255 again at ExposureCompensation 1 and 2,
+  drew 3, 13, 28, 47, 90, 132, 166, 192, 211, 224, 246 and 253, each within
+  0.42 of the fit. The black Decals over white Neon below (4T² units at
+  Transparency T) land within 1 level for T = 0.05 to 0.7, lavender Neon
+  (0.38 units) at T = 0.2 and 0.5 draws 13 and 66 (Studio 12 and 67), and a
+  white slab under the sun draws 204 (Studio 205). Places without a
+  ColorGradingEffect get this curve. An earlier Rook curve, a table of
+  Studio 0.742's pixels, was up to 4 levels brighter in the darks and 3
+  darker near the top.
 - **Retro**: no curve; the pixel is the light's square root, so black
   Decals over white Neon draw 510 × T until they clip, as measured.
 - **Neon** glows at 13.6 × c⁴ units per channel (c its sRGB color, 0 to
@@ -35,10 +43,10 @@ number below fits this model.)
   Transparency of a capped color to draw the same (the 1.4 below).
   Colors from about 188 up all reach the cap.
 - **Ambient**: white SmoothPlastic (248) under Ambient 80 is 0.093 units:
-  66 under the default curve and 79 under Retro, as Studio drew both.
+  65 under the default curve (Studio 66) and 79 under Retro.
 - **ExposureCompensation** scales light units before the curve: Ambient
-  175 on white is 0.47 units (177; Studio 179), and −0.6 takes it to 0.31
-  (148; Studio 148).
+  175 on white is 0.47 units (175; Studio 179), and −0.6 takes it to 0.31
+  (144; Studio 148).
 
 ## Findings
 
@@ -154,7 +162,8 @@ The main pass draws into a frame (`renderer/passes/tonemap.rs`, Rgba16Float to
 avoid the 8-bit frame's banding) holding Studio's encoding, `frame` in
 `shaders/tone.wgsl`, and every pipeline blends there as before. The tone
 pass then decodes it and applies the default curve or Retro's, from the
-first enabled ColorGradingEffect in Lighting.
+first enabled ColorGradingEffect in Lighting. The default curve's color
+matrix is not applied.
 
 Light adds up in light units (`diffuse_light` in `shaders/lighting.wgsl`):
 the ambient as its color squared, the sky's diffuse light and the local
@@ -170,11 +179,8 @@ glint is in light units but unmeasured (as bright as the sun's light on a
 face square to it). Glass's filter is a scale on the light, before the
 curve.
 
-Against the table above (`rook-player --screenshot` of a test place with
-black parts at each Transparency over Neon, which blend as Decals do),
-Rook lands within 6 levels everywhere under the default curve (white Neon
-9, 35, 100, 160, 199, 224, 243, 253; gray 128 and lavender within 6), and
-Retro's uncovered Neon draws Studio's 237 and 159. Rook's old linear fog lifted
+Against the table above, the default curve's formula gives white Neon under
+black Decals within 1 level. Retro's uncovered Neon draws Studio's 237 and 159. Rook's old linear fog lifted
 near-black see-through covers by up to 5 levels with Roblox's defaults
 (FogStart 0, FogEnd 100000); the fog below tints less at a given
 distance.
