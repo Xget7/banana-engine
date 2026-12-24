@@ -44,12 +44,8 @@ impl Region {
         }
     }
 
-    pub fn boundary(&self, position: f64, looped: bool) -> f64 {
-        if looped && position < self.loop_end {
-            self.loop_end
-        } else {
-            self.end
-        }
+    pub fn boundary(&self, looped: bool) -> f64 {
+        if looped { self.loop_end } else { self.end }
     }
 
     pub fn wrap(&self, position: f64, boundary: f64) -> Option<f64> {
@@ -84,13 +80,12 @@ mod tests {
     }
 
     #[test]
-    fn a_position_past_the_loop_runs_to_the_end_before_wrapping() {
+    fn a_loop_ends_at_its_region_and_wraps_a_position_past_it_by_its_length() {
         let region = Region::new(10.0, (2.0, 8.0), (3.0, 5.0));
-        assert_eq!(region.boundary(4.0, true), 5.0);
-        assert_eq!(region.boundary(4.0, false), 8.0);
-        assert_eq!(region.boundary(6.0, true), 8.0);
+        assert_eq!(region.boundary(true), 5.0);
+        assert_eq!(region.boundary(false), 8.0);
         assert_eq!(region.wrap(5.5, 5.0), Some(3.5));
-        assert_eq!(region.wrap(10.5, 8.0), Some(3.5));
+        assert_eq!(region.wrap(7.5, 5.0), Some(3.5));
         assert_eq!(Region::whole(0.0).wrap(1.0, 0.0), None);
     }
 }

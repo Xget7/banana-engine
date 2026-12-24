@@ -108,11 +108,13 @@ legacy sounds are those assets' current versions (Approximation).
 - Changing `SoundId` makes the sound unloaded until the new file arrives
   (Inference).
 
-*Regions*: with `PlaybackRegionsEnabled`, a Sound plays only inside `PlaybackRegion` and a `Looped` one repeats `LoopRegion` (Creator Hub).
+*Regions*: with `PlaybackRegionsEnabled`, a Sound plays only inside `PlaybackRegion` and a `Looped` one repeats `LoopRegion` (measured on both sides, two Studio sessions of `studio-queue-26/sound-regions`).
 
-- `Play` starts no earlier than `PlaybackRegion.Min`, and the sound ends at `Max` or at `TimeLength`, whichever is first.
-- `LoopRegion` is kept inside `PlaybackRegion`. A region whose two ends are equal is inactive.
-- The first pass runs from the start of `PlaybackRegion` to the end of `LoopRegion`, and a seek past `LoopRegion` runs to the end of `PlaybackRegion` before looping; `DidLoop` counts each wrap (Inference).
+- `Play` starts no earlier than `PlaybackRegion.Min`, and the sound ends at `Max` or at `TimeLength`, whichever is first. A `TimePosition` set below `Min` plays from `Min`, and one past `Max` ends the sound.
+- `LoopRegion` is kept inside `PlaybackRegion`. One whose two ends are equal, or that lies wholly outside, leaves the whole `PlaybackRegion` looping. A `PlaybackRegion` whose two ends are equal is the whole sound.
+- The first pass runs from the start of `PlaybackRegion` to the end of `LoopRegion`.
+- A seek past `LoopRegion` wraps into it at once, by the region's length: with a loop from 0.4 to 0.6, a seek to 0.7 goes on from 0.5. `DidLoop` counts that wrap as well.
+- Turning `Looped` off mid-loop plays on to the end of `PlaybackRegion`.
 - AudioPlayer's two regions don't change playback yet.
 
 *Time* (Rook): `TimePosition` moves by the frame's time times

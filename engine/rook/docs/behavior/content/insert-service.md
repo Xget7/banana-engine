@@ -43,7 +43,8 @@ Offline they validate their arguments and then raise
 Rook returns no invented catalog page, set list or version number.
 
 `ApproveAssetId` and `ApproveAssetVersionId` take an int64 and change nothing: the Creator Hub deprecates both and says calling them has no effect.
-A missing id or one that isn't a number raises, as `LoadAssetVersion` does (Inference).
+A missing id raises `Argument 1 missing or nil`, and a table, Vector3, function or Instance raises `Unable to cast <type> to int64`; `true` is taken (measured, both Studio sessions of `studio-queue-26/insert-approve`).
+A string that isn't a number raises too (Inference).
 
 ## Limits
 

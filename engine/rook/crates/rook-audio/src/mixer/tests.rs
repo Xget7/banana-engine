@@ -270,12 +270,12 @@ fn the_same_version_moves_only_gains() {
 #[test]
 fn a_region_bounds_play_and_a_loop_region_repeats() {
     let audio = audio(100, &[0, 100, 200, 300, 400, 500, 600, 700, 800, 900]);
-    let heard = |region, looped| {
+    let heard_from = |at, region, looped| {
         let mut m = Mixer::new(100);
         m.sync(&only(vec![Play {
             region: Some(region),
             looped,
-            ..play(&audio, 0.0)
+            ..play(&audio, at)
         }]));
         let mut out = [0.0; 20];
         m.mix(&mut out, 2);
@@ -283,6 +283,7 @@ fn a_region_bounds_play_and_a_loop_region_repeats() {
             .map(|f| (f[0] * 32768.0).round() as i32)
             .collect::<Vec<_>>()
     };
+    let heard = |region, looped| heard_from(0.0, region, looped);
     let region = Region::new(0.1, (0.02, 0.08), (0.0, 0.0));
     assert_eq!(
         heard(region, false),
@@ -292,5 +293,9 @@ fn a_region_bounds_play_and_a_loop_region_repeats() {
     assert_eq!(
         heard(region, true),
         [100, 200, 300, 400, 300, 400, 300, 400, 300, 400]
+    );
+    assert_eq!(
+        heard_from(0.06, region, true),
+        [400, 300, 400, 300, 400, 300, 400, 300, 400, 300]
     );
 }

@@ -99,13 +99,12 @@ impl<K> Voice<K> {
         let wraps = self.looped && step > 0.0;
         self.cursor = self.cursor.max(region.start);
         for frame in out.iter_mut() {
-            let mut bound = region.boundary(self.cursor, self.looped).min(end);
+            let bound = region.boundary(self.looped).min(end);
             if self.cursor >= bound {
                 let Some(back) = region.wrap(self.cursor, bound).filter(|_| wraps) else {
                     return false;
                 };
                 self.cursor = back;
-                bound = region.boundary(back, true).min(end);
             }
             let i = self.cursor as usize;
             let next = if ((i + 1) as f64) < bound {

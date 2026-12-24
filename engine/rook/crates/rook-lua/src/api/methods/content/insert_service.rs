@@ -54,7 +54,9 @@ fn int64_arg(a: &Args, i: usize) -> ApiResult<i64> {
 }
 
 fn approve(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    int64_arg(a, 0)?;
+    if !matches!(a.get(0), LuaValue::Boolean(_)) {
+        int64_arg(a, 0)?;
+    }
     Outcome::ret(lua, ())
 }
 
@@ -450,6 +452,7 @@ mod tests {
                 print(pcall(insert[name], insert))
                 print(pcall(insert[name], insert, "x"))
                 print(pcall(insert[name], insert, {}))
+                print(pcall(insert[name], insert, true))
             end
             "##);
         let one = [
@@ -457,6 +460,7 @@ mod tests {
             "false Argument 1 missing or nil",
             "false Unable to cast string to int64",
             "false Unable to cast Array to int64",
+            "true",
         ];
         assert_eq!(out, [one, one].concat());
     }

@@ -210,7 +210,7 @@ impl DataModel {
                     .number_property(id, "TimePosition")
                     .unwrap_or(0.0)
                     .max(region.start);
-                let bound = region.boundary(before, looped);
+                let bound = region.boundary(looped);
                 let mut t = before + dt * speed;
                 if client {
                     let hearing = self.sounds.hearing.borrow();

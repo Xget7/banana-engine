@@ -340,6 +340,32 @@ fn an_unheard_server_keeps_nothing_stale() {
 }
 
 #[test]
+fn a_seek_past_the_loop_region_wraps_into_it_at_once() {
+    let options = tone_options("sound-region-seek");
+    let mut server = DataModel::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Seek",
+        r#"
+        local s = Instance.new('Sound') s.SoundId = 'rbxasset://sounds/tone.wav'
+        s.PlaybackRegionsEnabled = true s.PlaybackRegion = NumberRange.new(0, 1)
+        s.LoopRegion = NumberRange.new(0.25, 0.5) s.Looped = true s.Parent = workspace
+        task.wait(0.2)
+        s:Play()
+        s.DidLoop:Once(function(_, count)
+            print('loop', count, s.TimePosition >= 0.375 and s.TimePosition < 0.4)
+        end)
+        s.TimePosition = 0.625
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.run_for(0.5);
+    assert_eq!(lines(session.server()), ["loop 1 true"]);
+}
+
+#[test]
 fn playback_and_loop_regions_bound_the_clock() {
     let options = tone_options("sound-regions");
     let mut server = DataModel::new(&options).unwrap();
