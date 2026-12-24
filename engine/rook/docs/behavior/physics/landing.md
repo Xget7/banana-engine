@@ -44,6 +44,10 @@ amount, server-owned.
   (`studio-queue-21/seatopen`, the `rest` rows).
   A pair with a cylinder is worked out again once the two turn against each
   other, and a cylinder's collider has a hook so Rapier never recycles it.
+- Parry's search for the nearest points loses precision on a large box: on a
+  60 by 1200 floor its normal tilted up to 4 degrees now and then, which
+  kicked a resting wheel along. A cylinder lying over a box's face, wholly
+  within its edges, has its two contacts worked out directly instead.
 - Approximation: a body a force or mover pushes in the air isn't noticed,
   and lands as Rapier has it.
 - Rapier stops every overlap at once, and extends a contact in a straight

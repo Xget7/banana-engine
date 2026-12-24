@@ -1,7 +1,7 @@
 //! Materials, collision groups and touches. Expected values were observed
 //! in Studio 0.742.
 
-use glam::Vec3;
+use glam::{Mat3, Vec3};
 use rook_dom::{Dom, InstanceId};
 use rook_types::{CFrame, CustomPhysicalProperties, PhysicalProperties, Value};
 
@@ -760,4 +760,50 @@ fn a_cylinder_at_rest_on_a_flat_floor_stays_there() {
             "{size} at {x}: speed {speed}, drift {drift}"
         );
     }
+}
+
+#[test]
+fn free_wheels_stay_still_on_a_long_floor() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    part(
+        &mut dom,
+        Vec3::new(0.0, -0.5, 0.0),
+        Vec3::new(60.0, 1.0, 1200.0),
+        true,
+    );
+    let at = Vec3::new(0.0, 2.0, 0.0);
+    let chassis = part(&mut dom, at, Vec3::new(4.0, 1.0, 14.0), false);
+    let shapes = dom.database().enum_by_name("PartType").unwrap();
+    let cylinder = shapes
+        .items
+        .iter()
+        .find(|(n, _)| *n == "Cylinder")
+        .unwrap()
+        .1;
+    let along = |position| CFrame {
+        position,
+        rotation: Mat3::from_rotation_y(std::f32::consts::FRAC_PI_2),
+    };
+    for (x, z) in [(-1.0, -6.0), (1.0, -6.0), (-1.0, 6.0), (1.0, 6.0)] {
+        let place = at + Vec3::new(3.5 * x, 0.0, z);
+        let wheel = part(&mut dom, place, Vec3::new(1.0, 4.0, 4.0), false);
+        set(&mut dom, wheel, "Shape", Value::Enum(cylinder));
+        child(
+            &mut dom,
+            "Rotate",
+            chassis,
+            &[
+                ("Part0", Value::Ref(Some(chassis.to_ref()))),
+                ("Part1", Value::Ref(Some(wheel.to_ref()))),
+                ("C0", Value::CFrame(along(Vec3::new(3.0 * x, 0.0, z)))),
+                ("C1", Value::CFrame(along(Vec3::new(-0.5 * x, 0.0, 0.0)))),
+            ],
+        );
+    }
+    run(&mut physics, &mut dom, 8.0);
+    let speed = dom
+        .vector3_property(chassis, "AssemblyLinearVelocity")
+        .map_or(0.0, Vec3::length);
+    assert!(speed < 0.0005, "{speed}");
 }

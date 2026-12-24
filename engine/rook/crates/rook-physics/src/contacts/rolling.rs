@@ -4,10 +4,13 @@ use rapier3d::parry::query::{
     NonlinearRigidMotion, PersistentQueryDispatcher, QueryDispatcher, ShapeCastHit,
     ShapeCastOptions, ShapeDistance, ShapeIntersection, Unsupported,
 };
-use rapier3d::parry::shape::Shape;
-use rapier3d::prelude::{ContactData, ContactManifoldData, Pose, Real, ShapeType, Vector};
+use rapier3d::parry::shape::{Cuboid, Cylinder, PackedFeatureId, Shape};
+use rapier3d::prelude::{
+    ContactData, ContactManifoldData, Pose, Real, ShapeType, TrackedContact, Vector,
+};
 
 const TURNED: Real = 1.0e-5;
+const ROLLING: Real = 0.1;
 
 pub(crate) struct Rolling;
 
@@ -28,6 +31,83 @@ fn refresh_if_turned(pos12: &Pose, manifold: &mut Manifold) {
     if (manifold.local_n1 + normal2).length_squared() > TURNED * TURNED {
         manifold.mark_shapes_deformed();
     }
+}
+
+fn on_a_face(pos12: &Pose, cuboid: &Cuboid, cylinder: &Cylinder) -> Option<(Vector, [Vector; 2])> {
+    let centre = pos12.translation;
+    let axle = pos12.rotation * Vector::Y;
+    let half = cuboid.half_extents;
+    let reach = axle.abs() * cylinder.half_height
+        + (Vector::ONE - axle * axle)
+            .max(Vector::ZERO)
+            .map(Real::sqrt)
+            * cylinder.radius;
+    let face = (0..3).find(|&k| {
+        let inside = |i: usize| i == k || centre[i].abs() + reach[i] <= half[i];
+        centre[k].abs() > half[k] && inside(0) && inside(1) && inside(2)
+    })?;
+    let normal = Vector::AXES[face] * centre[face].signum();
+    let along = normal.dot(axle);
+    if along.abs() > ROLLING {
+        return None;
+    }
+    let down = (axle * along - normal).normalize() * cylinder.radius;
+    let ends = [-1.0, 1.0].map(|end| centre + axle * (end * cylinder.half_height) + down);
+    Some((normal, ends))
+}
+
+fn roll_on_a_face(
+    pos12: &Pose,
+    g1: &dyn Shape,
+    g2: &dyn Shape,
+    prediction: Real,
+    manifolds: &mut Vec<Manifold>,
+) -> bool {
+    let (cuboid, cylinder, flipped) = match (g1.as_cuboid(), g2.as_cuboid()) {
+        (Some(cuboid), None) => (cuboid, g2.as_cylinder(), false),
+        (None, Some(cuboid)) => (cuboid, g1.as_cylinder(), true),
+        _ => return false,
+    };
+    let Some(cylinder) = cylinder else {
+        return false;
+    };
+    let from_cuboid = if flipped { pos12.inverse() } else { *pos12 };
+    let Some((normal, ends)) = on_a_face(&from_cuboid, cuboid, cylinder) else {
+        return false;
+    };
+    if manifolds.is_empty() {
+        manifolds.push(Manifold::new());
+    }
+    manifolds.truncate(1);
+    let manifold = &mut manifolds[0];
+    let old = manifold.points.clone();
+    manifold.clear();
+    let face = cuboid.half_extents.dot(normal.abs());
+    let on_cylinder = from_cuboid.inverse();
+    let other = on_cylinder.rotation * -normal;
+    for (id, end) in ends.into_iter().enumerate() {
+        let dist = end.dot(normal) - face;
+        if dist > prediction {
+            continue;
+        }
+        let (flat, round) = (end - normal * dist, on_cylinder * end);
+        let feature = PackedFeatureId::vertex(id as u32);
+        let (p1, p2) = if flipped {
+            (round, flat)
+        } else {
+            (flat, round)
+        };
+        manifold
+            .points
+            .push(TrackedContact::new(p1, p2, feature, feature, dist));
+    }
+    (manifold.local_n1, manifold.local_n2) = if flipped {
+        (other, normal)
+    } else {
+        (normal, other)
+    };
+    manifold.match_contacts(&old);
+    true
 }
 
 impl QueryDispatcher for Rolling {
@@ -112,6 +192,9 @@ impl PersistentQueryDispatcher<ContactManifoldData, ContactData> for Rolling {
         manifolds: &mut Vec<Manifold>,
         workspace: &mut Option<ContactManifoldsWorkspace>,
     ) -> Result<(), Unsupported> {
+        if roll_on_a_face(pos12, g1, g2, prediction, manifolds) {
+            return Ok(());
+        }
         if rolls(g1, g2) {
             manifolds
                 .iter_mut()
