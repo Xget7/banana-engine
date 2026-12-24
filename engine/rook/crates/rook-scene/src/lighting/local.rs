@@ -47,10 +47,20 @@ fn light(dom: &Dom, id: InstanceId) -> Option<LocalLight> {
         "SurfaceLight" => {
             // From the center of the part's face.
             let n = face.normal();
-            let out = n * n.abs().dot(size * 0.5);
+            let half = size * 0.5;
+            let out = n * n.abs().dot(half);
+            let sides = match n.abs().max_position() {
+                0 => [Vec3::Y * half.y, Vec3::Z * half.z],
+                1 => [Vec3::X * half.x, Vec3::Z * half.z],
+                _ => [Vec3::X * half.x, Vec3::Y * half.y],
+            };
             (
                 cf.position + cf.rotation * out,
-                LightShape::Surface { direction, angle },
+                LightShape::Surface {
+                    direction,
+                    angle,
+                    face: sides.map(|side| cf.rotation * side),
+                },
             )
         }
         _ => return None,

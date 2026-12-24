@@ -175,6 +175,8 @@ pub(super) fn light_bytes(lights: &[GpuLight]) -> &[u8] {
         kind: [0.0; 4],
         part_min: [0.0; 4],
         part_max: [0.0; 4],
+        face_u: [0.0; 4],
+        face_v: [0.0; 4],
     }];
     if lights.is_empty() {
         bytemuck::cast_slice(&NONE)

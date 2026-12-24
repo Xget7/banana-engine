@@ -16,6 +16,10 @@ struct Light {
     // xyz: the box of the part it hangs from, which doesn't block it.
     part_min: vec4<f32>,
     part_max: vec4<f32>,
+    // xyz: half a side of a surface light's face.
+    face_u: vec4<f32>,
+    // xyz: half its other side; w: the cosine of half its Angle.
+    face_v: vec4<f32>,
 };
 
 // Studio's light voxels, in studs, centered at 4k + 2.

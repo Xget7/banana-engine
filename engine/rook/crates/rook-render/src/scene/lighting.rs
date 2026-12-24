@@ -166,10 +166,14 @@ pub enum LightShape {
     /// A SpotLight: a cone `angle` degrees across (`SpotLight.Angle`, 0 to
     /// 180) around `direction` (unit, the face it shines from).
     Spot { direction: Vec3, angle: f32 },
-    /// A SurfaceLight: from the center of a face of its part (`position`),
-    /// over a cone `angle` degrees across around `direction` (unit, the
-    /// face's normal).
-    Surface { direction: Vec3, angle: f32 },
+    /// A SurfaceLight: from a face of its part, centered at `position` with
+    /// half sides `face`, over a cone `angle` degrees across around
+    /// `direction` (unit, the face's normal).
+    Surface {
+        direction: Vec3,
+        angle: f32,
+        face: [Vec3; 2],
+    },
 }
 
 /// A PointLight, SpotLight or SurfaceLight, placed in the world

@@ -98,13 +98,16 @@ The falloff, its 0.7 start and the scale are fitted.
 - A SpotLight is multiplied by 0.395 c / (1.254 − c), where c = (cos θ − cos(Angle / 2)) / (1 − cos(Angle / 2)) and θ is the angle off its axis (**fitted**).
 Studio's pictures at Angle 60 and 120 draw the same curve of c.
 On the axis that is 1.55 times a PointLight of the same Brightness.
+- A SurfaceLight is measured from the nearest point of its face, for its distance, its angle to the surface and θ.
+It is multiplied by 0.542 c / (1.173 − c), with c as for a SpotLight (**fitted** to Angle 90 and 180).
+The face itself is lit as on its axis.
 
 With no lamps in the place, the fit's mean error over the four views was 31 levels of 255, and with the model above 3.6 offline.
 
 Not confirmed by any Studio picture (Inference):
 
 - A SpotLight whose part is bigger than a stud: both pictures' lamps are 1-stud invisible parts.
-- A SurfaceLight is measured from its face's center, with the same fade over its Angle.
+- A SurfaceLight on a part that isn't a box: the face is taken as a rectangle of the part's size.
 
 Not done:
 

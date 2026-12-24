@@ -42,11 +42,18 @@ struct LightVolume {
 const LAMPS_PER_PIXEL: u32 = 64u;
 const SPOT_GAIN: f32 = 0.395;
 const SPOT_BEND: f32 = 1.254;
+const SURFACE_GAIN: f32 = 0.542;
+const SURFACE_BEND: f32 = 1.173;
+const ON_FACE: f32 = 0.1;
 
 struct Lamps {
     diffuse: vec3<f32>,
     highlight: vec3<f32>,
 };
+
+fn near_side(half: vec3<f32>, out: vec3<f32>) -> vec3<f32> {
+    return half * clamp(dot(out, half) / max(dot(half, half), 1e-6), -1.0, 1.0);
+}
 
 fn lamps_at(
     world: vec3<f32>,
@@ -66,19 +73,29 @@ fn lamps_at(
     let range = lamp_buckets[h & u32(light_volume.sun.w)];
     for (var i = 0u; i < min(range.y, LAMPS_PER_PIXEL); i++) {
         let light = lamps[lamp_entries[range.x + i]];
-        let to = light.position.xyz - world;
+        let surface = light.kind.x > 1.5;
+        var to = light.position.xyz - world;
+        if surface {
+            to += near_side(light.face_u.xyz, -to) + near_side(light.face_v.xyz, -to);
+        }
         let d = length(to);
         if light.kind.z > 0.5 || d >= light.kind.w {
             continue;
         }
-        let l = to / max(d, 1e-4);
+        let on_face = surface && d < ON_FACE;
+        var l = to / max(d, 1e-4);
+        if on_face {
+            l = light.direction.xyz;
+        }
         var share = max(dot(n, l), 0.0) * (1.0 - smoothstep(0.7, 1.0, d / light.kind.w));
         if light.kind.x > 0.5 {
             let w = light.direction.w;
-            let surface = light.kind.x > 1.5;
-            let edge = select(inverseSqrt(1.0 + w * w), w, surface);
-            let cone = clamp((dot(-l, light.direction.xyz) - edge) / max(1.0 - edge, 1e-4), 0.0, 1.0);
-            share *= select(SPOT_GAIN * cone / (SPOT_BEND - cone), cone, surface);
+            let edge = select(inverseSqrt(1.0 + w * w), light.face_v.w, surface);
+            let along = select(dot(-l, light.direction.xyz), 1.0, on_face);
+            let cone = clamp((along - edge) / max(1.0 - edge, 1e-4), 0.0, 1.0);
+            let gain = select(SPOT_GAIN, SURFACE_GAIN, surface);
+            let bend = select(SPOT_BEND, SURFACE_BEND, surface);
+            share *= gain * cone / (bend - cone);
         }
         if share <= 0.0 {
             continue;

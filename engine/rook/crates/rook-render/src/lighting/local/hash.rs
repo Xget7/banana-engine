@@ -33,6 +33,10 @@ pub(crate) struct GpuLight {
     pub(super) part_min: [f32; 4],
     /// xyz: that box's high corner.
     pub(super) part_max: [f32; 4],
+    /// xyz: half a side of a surface light's face.
+    pub(super) face_u: [f32; 4],
+    /// xyz: half its other side; w: the cosine of half its Angle.
+    pub(super) face_v: [f32; 4],
 }
 
 impl GpuLight {
@@ -61,7 +65,9 @@ impl GpuLight {
             // Fitted: a surface light shines from its face's center, its
             // cone fading by the cosine out to 45 degrees past half its
             // Angle (at Angle 90, the cosine itself).
-            LightShape::Surface { direction, angle } => (
+            LightShape::Surface {
+                direction, angle, ..
+            } => (
                 direction,
                 (half_angle(angle) + 45f32.to_radians())
                     .min(std::f32::consts::PI)
@@ -70,6 +76,10 @@ impl GpuLight {
                 0.0,
             ),
         };
+        let (face, open) = match light.shape {
+            LightShape::Surface { angle, face, .. } => (face, half_angle(angle).cos()),
+            _ => ([Vec3::ZERO; 2], 0.0),
+        };
         Self {
             position: [light.position.x, light.position.y, light.position.z, reach],
             color: [c[0] * b, c[1] * b, c[2] * b, slope],
@@ -77,6 +87,8 @@ impl GpuLight {
             kind: [kind, ramp, f32::from(u8::from(light.shadows)), range],
             part_min: light.part.0.extend(0.0).to_array(),
             part_max: light.part.1.extend(0.0).to_array(),
+            face_u: face[0].extend(0.0).to_array(),
+            face_v: face[1].extend(open).to_array(),
         }
     }
 
