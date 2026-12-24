@@ -520,7 +520,7 @@ fn a_set_carries_its_place_settings_and_player() {
     std::fs::create_dir_all(case.parent().unwrap()).unwrap();
     std::fs::write(
         &case,
-        "local part = Instance.new(\"Part\", workspace)\npart.Anchored = true\nlocal sensor = Instance.new(\"FluidForceSensor\", part)\npart.AssemblyLinearVelocity = Vector3.new(10, 0, 0)\nlog(#game.Players:GetPlayers(), sensor.Force.X < 0)",
+        "local part = Instance.new(\"Part\", workspace)\npart.Anchored = true\nlocal sensor = Instance.new(\"FluidForceSensor\", part)\npart.AssemblyLinearVelocity = Vector3.new(10, 0, 0)\ntask.wait()\nlog(#game.Players:GetPlayers(), sensor.Force.X < 0)",
     )
     .unwrap();
     let observed = || {
