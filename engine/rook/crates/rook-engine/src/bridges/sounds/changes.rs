@@ -35,6 +35,9 @@ impl DataModel {
                         if ids.content.contains(property) {
                             sounds.dirty.insert(*id);
                         }
+                        if ids.autoplay.contains(property) && sounds.entered.contains(id) {
+                            sounds.seen_players.insert(*id);
+                        }
                         if ids.clock.contains(property) {
                             let n = sounds.seeks.entry(*id).or_default();
                             *n = n.wrapping_add(1);
@@ -48,9 +51,17 @@ impl DataModel {
                         sounds.forget(*id);
                         collected.push(*id);
                     }
-                    Change::Reparented { subtree, .. } => {
+                    Change::Reparented {
+                        subtree,
+                        new_ancestors,
+                        ..
+                    } => {
                         let moved = subtree.iter().filter(|&&i| is_sound(dom, i));
-                        sounds.dirty.extend(moved);
+                        sounds.dirty.extend(moved.clone());
+                        if new_ancestors.contains(&dom.root()) {
+                            let players = moved.filter(|&&i| is_player(dom, i));
+                            sounds.entered.extend(players);
+                        }
                     }
                     _ => {}
                 }
@@ -72,9 +83,8 @@ impl DataModel {
     /// `PlayOnRemove` (all observed in Studio, except `PlayOnRemove`,
     /// creator-docs). AudioPlayers load the same way, but one with
     /// `AutoLoad` off only once it plays (observed), and one with
-    /// `AutoPlay` plays the first time it enters the DataModel, except on a
-    /// client, where players arrive by replication (creator-docs; a
-    /// client's own players are taken to arrive that way too, Inference).
+    /// `AutoPlay` already set plays the first time it enters the DataModel,
+    /// a client's own players included but not replicated ones.
     pub(crate) fn apply_sound_changes(&mut self, events: &mut Vec<SoundEvent>) -> Vec<ContentRef> {
         let mut wanted = self.play_local_sounds();
         if self.sounds.dirty.is_empty() {
@@ -88,6 +98,7 @@ impl DataModel {
         let mut dirty: Vec<_> = sounds.dirty.drain().collect();
         let mut waveforms: Vec<(InstanceId, Option<Arc<Audio>>)> = Vec::new();
         dirty.sort();
+        sounds.entered.clear();
         for id in dirty {
             if !dom.is_ancestor_of(root, id) {
                 if let Some(audio) = sounds.audio(id).cloned()
@@ -110,8 +121,9 @@ impl DataModel {
                 continue;
             }
             if is_player(dom, id) {
+                let own = !client || dom.get(id).is_some_and(|i| !i.is_replicated());
                 if sounds.seen_players.insert(id)
-                    && !client
+                    && own
                     && dom.bool_property(id, "AutoPlay").unwrap_or(false)
                 {
                     rook_dom::ignore_stale(dom.set_property_by_name(

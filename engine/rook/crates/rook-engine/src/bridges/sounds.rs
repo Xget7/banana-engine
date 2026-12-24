@@ -70,6 +70,7 @@ pub(crate) struct Sounds {
     local: Vec<(InstanceId, ContentRef)>,
     /// AudioPlayers already seen, so `AutoPlay` plays each once.
     seen_players: FxHashSet<InstanceId>,
+    entered: FxHashSet<InstanceId>,
     /// Whether this client has made its default AudioListener.
     default_listener: bool,
     /// On clients with AudioAnalyzers: the graph rendered to measure them.
@@ -88,6 +89,7 @@ impl Sounds {
         self.levels.remove(&id);
         self.local.retain(|(l, _)| *l != id);
         self.seen_players.remove(&id);
+        self.entered.remove(&id);
     }
 }
 
@@ -138,6 +140,7 @@ impl Sounds {
 struct SoundProps {
     content: Vec<rook_reflection::PropertyId>,
     playing: Vec<rook_reflection::PropertyId>,
+    autoplay: Vec<rook_reflection::PropertyId>,
     /// Where a sound is in its file, and whether it plays.
     clock: Vec<rook_reflection::PropertyId>,
 }
@@ -164,6 +167,7 @@ impl SoundProps {
             SoundProps {
                 content,
                 playing,
+                autoplay: find("AudioPlayer", &["AutoPlay"]),
                 clock,
             }
         });

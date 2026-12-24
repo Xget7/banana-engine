@@ -135,6 +135,41 @@ fn channel_splitter_into_mixer() {
     }));
 }
 
+#[test]
+fn autoplay_starts_a_player_that_enters_the_data_model_with_it_set() {
+    let options = tone_options("audio-autoplay");
+    let mut server = DataModel::new(&options).unwrap();
+    let first = service(&server, "ReplicatedFirst");
+    let script = r#"
+        local side = game:GetService('RunService'):IsServer() and 'server' or 'client'
+        local function make(early)
+            local p = Instance.new('AudioPlayer')
+            p.Asset = 'rbxasset://sounds/tone.wav'
+            p.Looping = true
+            if early then p.AutoPlay = true end
+            p.Parent = workspace
+            p.AutoPlay = true
+            return p
+        end
+        local before, after = make(true), make(false)
+        task.wait(0.3)
+        print(side, before.IsPlaying, after.IsPlaying)
+        "#;
+    add_script(&server, "ServerScriptService", "Auto", script);
+    add_under(&server, first, "LocalScript", "AutoClient", script);
+    server.start();
+    let mut session = Session::new(server, options);
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(1.0);
+    for (model, line) in [
+        (session.server(), "server true false"),
+        (session.client(index).unwrap(), "client true false"),
+    ] {
+        let log = lines(model);
+        assert!(log.contains(&line.to_owned()), "{line}: {log:?}");
+    }
+}
+
 /// `AudioPlayer:GetWaveformAsync`: a loaded clip's waveform sampled over a
 /// `NumberRange`, on a server and a client; unloaded or failed clips give
 /// an empty table, and bad arguments or a player outside the DataModel raise.
