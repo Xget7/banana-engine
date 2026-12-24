@@ -55,8 +55,16 @@ At ClockTime 18.2 Studio draws its night sky, which Rook does not have, and the 
 So Rook uses the fit from 6.5 to 17.5 and fades it out by 18.2 in the evening, and by 5.8 in the morning (Approximation: nothing was measured between these hours, or before 7).
 No sun glow showed.
 Rook applies it to the drawn sky when the place has no Atmosphere and no Sky images of its own (`sky_haze` in `crates/rook-scene/src/lighting/sky.rs`, which also holds the hours).
-A place's own Sky and an Atmosphere are not measured and draw as before (Approximation).
+A default sky under an Atmosphere is not measured and draws as before (Approximation).
 The sky's diffuse light and its reflections still come from the images.
+
+## A place's own Sky
+
+Studio draws a place's own skybox images as light, each texel's sRGB value squared, through the tone curve like any surface (Confirmed, 2026-12-24).
+In a place with its own Sky, `Brightness` 3 and an Atmosphere of density 0.3 and no `Haze`, texels of 31, 62, 187, 229 and 243 drew 12, 44, 188, 212 and 219, where the curve gives 12, 45, 189, 213 and 220.
+The same pixels came out without the Atmosphere.
+Rook does the same (`own_sky` in `Lighting`); ours lands within 2 levels on the five pictures' sky.
+The sun disc and the moon are not drawn yet.
 
 ## What it reaches
 

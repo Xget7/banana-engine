@@ -24,10 +24,8 @@ pub(super) const DEFAULT_SKYBOX: [&str; 6] = [
     "rbxasset://textures/sky/sky512_dn.tex",
 ];
 
-pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId, hours: f32) -> f32 {
-    let children = dom.children(lighting);
-    let atmosphere = children.iter().any(|&c| dom.class_name(c) == "Atmosphere");
-    let own_sky = children
+fn has_own_sky(dom: &Dom, lighting: InstanceId) -> bool {
+    dom.children(lighting)
         .iter()
         .copied()
         .find(|&c| dom.class_name(c) == "Sky")
@@ -36,8 +34,13 @@ pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId, hours: f32) -> f32 {
                 .iter()
                 .zip(DEFAULT_SKYBOX)
                 .any(|(names, default)| content_url(dom, sky, &[names.0, names.1]) != default)
-        });
-    if atmosphere || own_sky {
+        })
+}
+
+pub(super) fn sky_haze(dom: &Dom, lighting: InstanceId, hours: f32) -> f32 {
+    let children = dom.children(lighting);
+    let atmosphere = children.iter().any(|&c| dom.class_name(c) == "Atmosphere");
+    if atmosphere || has_own_sky(dom, lighting) {
         return 0.0;
     }
     let from_noon = (hours.rem_euclid(24.0) - 12.0).abs();
@@ -99,16 +102,17 @@ impl SceneCache {
     /// the horizon, the Down image below). The sun, moon and stars, and
     /// `SkyboxOrientation`, aren't drawn yet.
     pub(super) fn sky(&mut self, dom: &Dom, l: &mut Lighting) {
-        let sky = dom.find_service("Lighting").and_then(|id| {
+        let lighting = dom.find_service("Lighting");
+        let sky = lighting.and_then(|id| {
             dom.children(id)
                 .iter()
                 .copied()
                 .find(|&c| dom.class_name(c) == "Sky")
         });
         let place = sky.map(|sky| SKYBOX.map(|names| content_url(dom, sky, &[names.0, names.1])));
-        let faces = match place.map(|urls| self.sky_faces(&urls)) {
-            Some(ready @ Faces::Ready(..)) => ready,
-            _ => self.sky_faces(&DEFAULT_SKYBOX.map(str::to_owned)),
+        let (faces, own) = match place.map(|urls| self.sky_faces(&urls)) {
+            Some(ready @ Faces::Ready(..)) => (ready, true),
+            _ => (self.sky_faces(&DEFAULT_SKYBOX.map(str::to_owned)), false),
         };
         let Faces::Ready(hashes, averages) = faces else {
             return;
@@ -121,6 +125,7 @@ impl SceneCache {
         l.sky_horizon = mean(&averages[1..5]);
         l.sky_bottom = averages[5];
         l.skybox = hashes.try_into().ok();
+        l.own_sky = own && lighting.is_some_and(|id| has_own_sky(dom, id));
     }
 
     fn sky_faces(&mut self, urls: &[String; 6]) -> Faces {
@@ -248,6 +253,7 @@ mod tests {
     fn a_sky_with_all_its_images_draws_them() {
         let (dom, mut cache) = place_with_sky("whole", &FACES);
         assert!((settled_gray(&dom, &mut cache) - 100.0 / 255.0).abs() < 0.01);
+        assert!(cache.scene.lighting.own_sky);
     }
 
     /// Measured in Studio: one image that won't load gives the default sky
@@ -256,6 +262,7 @@ mod tests {
     fn a_sky_missing_an_image_draws_the_default_sky() {
         let (dom, mut cache) = place_with_sky("missing", &FACES[1..]);
         assert!((settled_gray(&dom, &mut cache) - 200.0 / 255.0).abs() < 0.01);
+        assert!(!cache.scene.lighting.own_sky);
     }
 
     /// Studio's sky at the measured times.

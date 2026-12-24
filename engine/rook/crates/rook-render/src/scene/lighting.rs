@@ -61,9 +61,11 @@ pub struct Lighting {
     /// (`ColorGradingEffect.TonemapperPreset`).
     pub tonemapper: Tonemapper,
     pub sky_haze: f32,
-    /// Authored penumbra, 0 to 1. Keep last for older scene packets.
+    /// Authored penumbra, 0 to 1.
     #[cfg_attr(feature = "serde", serde(default = "default_softness"))]
     pub shadow_softness: f32,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub own_sky: bool,
 }
 
 /// `ColorGradingEffect.TonemapperPreset`: how light becomes the screen's
@@ -107,6 +109,7 @@ impl Default for Lighting {
             sky_bottom: [0.75, 0.84, 0.95],
             sky_tint: [1.0; 3],
             sky_haze: 0.0,
+            own_sky: false,
             skybox: None,
             global_shadows: true,
             sun_shadow_maps: false,
