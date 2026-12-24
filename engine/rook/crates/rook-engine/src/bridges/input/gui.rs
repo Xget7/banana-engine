@@ -175,9 +175,24 @@ impl DataModel {
     /// `MouseLeave`, `InputEnded` and `GuiState` on what it left, then
     /// `MouseEnter`, `InputBegan` and `GuiState` on what it entered, or,
     /// when the mouse `moved`, `MouseMoved` and `InputChanged` on what it
-    /// stayed over. Returns what's under it.
-    fn update_hover(&mut self, obj: Option<InstanceId>, moved: bool) -> Vec<InstanceId> {
-        let hits = self.gui_hits();
+    /// stayed over. Returns what's under it. Measured with a virtual
+    /// mouse: what a UIDragDetector drags stays under it while it follows,
+    /// and a cursor that isn't `heard` (a button jumping it) tells no
+    /// InputObject anything.
+    fn update_hover(
+        &mut self,
+        obj: Option<InstanceId>,
+        moved: bool,
+        heard: bool,
+    ) -> Vec<InstanceId> {
+        let mut hits = self.gui_hits();
+        if let Some(dragged) = self.runtime.gui_dragged()
+            && self.input.gui.hovered.contains(&dragged)
+            && !hits.contains(&dragged)
+        {
+            hits.insert(0, dragged);
+        }
+        let obj = obj.filter(|_| heard);
         self.input.gui.hover_generation = self.runtime.world().gui.hit_generation();
         let old = std::mem::replace(&mut self.input.gui.hovered, hits.clone());
         let at = self.window_point();
@@ -198,7 +213,7 @@ impl DataModel {
                 }
                 self.fire_object_input(id, "InputBegan", obj);
                 self.update_gui_state(id);
-            } else if moved {
+            } else if moved && heard {
                 self.fire(id, "MouseMoved", at);
                 self.fire_object_input(id, "InputChanged", obj);
             }
@@ -214,13 +229,13 @@ impl DataModel {
             return;
         }
         let obj = self.input.mouse_movement;
-        self.update_hover(obj, false);
+        self.update_hover(obj, false, true);
     }
 
     /// The cursor moved: what it's over, then a held bar dragging its
     /// canvas, all before UserInputService's event.
-    pub(super) fn gui_move(&mut self, obj: Option<InstanceId>) -> bool {
-        let hits = self.update_hover(obj, true);
+    pub(super) fn gui_move(&mut self, obj: Option<InstanceId>, heard: bool) -> bool {
+        let hits = self.update_hover(obj, true, heard);
         let mouse = self.runtime.world().input.mouse;
         if self.runtime.gui_drag_move(mouse) {
             return true;

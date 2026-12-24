@@ -17,6 +17,11 @@ impl Runtime {
         })
     }
 
+    /// What a UIDragDetector is dragging.
+    pub fn gui_dragged(&self) -> Option<InstanceId> {
+        self.world().drag_detectors.dragged()
+    }
+
     /// Move the active UIDragDetector drag to the window point.
     pub fn gui_drag_move(&self, at: (f32, f32)) -> bool {
         self.guarded(|| {

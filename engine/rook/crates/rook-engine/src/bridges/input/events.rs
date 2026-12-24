@@ -170,7 +170,7 @@ impl DataModel {
         let (gx, gy) = gui_point((x, y));
         let obj =
             self.changed_input_object(UserInputType::MouseMovement, (gx, gy, 0.0), (0.0, 0.0));
-        let mut processed = self.gui_move(obj);
+        let mut processed = self.gui_move(obj, heard);
         if let Some(obj) = obj.filter(|_| heard) {
             processed = self.deliver("InputChanged", obj, processed);
         }

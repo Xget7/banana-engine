@@ -94,6 +94,9 @@ Real-mouse hover was not measured, so the pointer above keeps it.
 - A button sent away from the cursor jumps there: nothing hears
   `InputChanged`, and the button's InputObject carries the way from the
   last virtual button (from the cursor, for the first) as its `Delta`.
+- Nor do GUI objects: one a button jumps onto gets no `InputBegan` for
+  the mouse's movement, and one a `UIDragDetector` drags gets none again
+  while it follows the pointer (measured, BE-282).
 - A release over no button fires the pressed button's
   `MouseButton1Click`.
 - A button hidden while pressed leaves the release unprocessed.
@@ -265,6 +268,8 @@ Vector2 is `Variant cast failed` (measured, BE-297).
 ## UI drag detectors
 
 Measured 2026-12-24 in Studio with a virtual mouse (BE-282).
+Studio's default chat window, at the top left, takes a press under it;
+Rook draws none, so probes turn `Enum.CoreGuiType.Chat` off.
 
 `UIDragDetector:GetReferencePosition()` returns the `Position` of the live
 `ReferenceUIInstance` when it is set to a GuiObject, otherwise that of the

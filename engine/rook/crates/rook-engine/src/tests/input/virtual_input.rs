@@ -316,6 +316,9 @@ fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
             button[name]:Connect(function() print(name) end)
         end
         uis.InputBegan:Connect(function(input) print("began", input.Delta.X, input.Delta.Y) end)
+        button.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseMovement then print("hover") end
+        end)
         local inside, outside = Vector2.new(120, 130), Vector2.new(120, 330)
         local function press(at, down)
             vi:SendMouseButton(at, Enum.UserInputType.MouseButton1, down)
@@ -327,6 +330,26 @@ fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
         "#,
     );
     assert_eq!(out, ["began 120 188", "MouseButton1Click", "began 0 -200"]);
+}
+
+#[test]
+fn what_is_dragged_stays_under_a_virtual_mouse() {
+    let out = touch_session(
+        r#"
+        Instance.new("UIDragDetector", button)
+        button.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseMovement then print("hover") end
+        end)
+        local function step(send)
+            send()
+            task.wait(0.05)
+        end
+        step(function() vi:SendMousePosition(Vector2.new(120, 130)) end)
+        step(function() vi:SendMouseButton(Vector2.new(120, 130), Enum.UserInputType.MouseButton1, true) end)
+        step(function() vi:SendMousePosition(Vector2.new(320, 330)) end)
+        "#,
+    );
+    assert_eq!(out, ["hover"]);
 }
 
 #[test]

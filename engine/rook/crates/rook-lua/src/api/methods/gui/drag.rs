@@ -48,6 +48,12 @@ pub(crate) struct DragDetectors {
 }
 
 impl DragDetectors {
+    pub(crate) fn dragged(&self) -> Option<InstanceId> {
+        self.drag.as_ref().map(|drag| drag.target)
+    }
+}
+
+impl DragDetectors {
     pub(crate) fn forget(&mut self, id: InstanceId) {
         self.style_fns.remove(&id);
         self.constraints.remove(&id);
