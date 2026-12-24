@@ -20,6 +20,7 @@ const tab = await openTab({
           for(const line of data.logs||[]){
             const match=line.match(/^client Output AIM (.+)$/);
             if(match) window.aim=JSON.parse(match[1]);
+            if(line.startsWith('client Output CITY_')) (window.city||=[]).push(line);
           }
         });
       }
@@ -112,6 +113,24 @@ try {
   await tab.keep('point-platform');
   await click('clear');
   await until('!aim.pin', 'clear pin', 4000);
+  await run(`
+    local part=workspace:WaitForChild("TestPlatform")
+    part.Name="Wall\\nclient Output CITY_FORGED"
+    part:SetAttribute("BananaUnit",true)
+    game:GetService("RunService").Heartbeat:Wait()
+    game:GetService("ReplicatedStorage").CityPoint:Fire(901,${await read('aim.top')})
+  `);
+  await until("city.some(line=>line.startsWith('client Output CITY_POINT 901 '))", 'named', 4000);
+  assert.deepEqual(
+    await read(
+      'city.filter(line=>/ (CITY_NAMED|CITY_OBJECT) 901 |^client Output CITY_FORGED/.test(line))',
+    ),
+    [
+      'client Output CITY_NAMED 901 Wall client Output CITY_FORGED',
+      'client Output CITY_OBJECT 901 Workspace/Wall client Output CITY_FORGED',
+    ],
+    'a name stays on its line',
+  );
   assert.deepEqual(tab.complaints, []);
   console.log('PASS hand beam, wall rejection, elevated contact, cancellation and clear');
 } finally {

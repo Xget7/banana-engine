@@ -51,6 +51,10 @@ local function cast(x, y)
   return workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
 end
 
+local function oneLine(name)
+  return (string.gsub(name, "%c", " "))
+end
+
 local function builtObject(part)
   local object = part
   while object.Parent and object.Parent ~= workspace do
@@ -182,11 +186,11 @@ aim.Event:Connect(function(id, x, y)
       hit.Normal,
       (math.abs(hit.Normal.Y) > 0.95 and Vector3.zAxis or Vector3.yAxis):Cross(hit.Normal).Unit
     )
-    print("CITY_NAMED " .. id .. " " .. hit.Instance.Name)
+    print("CITY_NAMED " .. id .. " " .. oneLine(hit.Instance.Name))
     local object = builtObject(hit.Instance)
     if object then
       found[id] = object
-      print("CITY_OBJECT " .. id .. " Workspace/" .. object.Name)
+      print("CITY_OBJECT " .. id .. " Workspace/" .. oneLine(object.Name))
     end
     local p = hit.Position
     result = flat(hit.Normal) and string.format("%.4f %.4f %.4f", p.X, p.Y, p.Z) or "steep"
