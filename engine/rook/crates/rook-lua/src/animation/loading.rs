@@ -236,6 +236,9 @@ pub(crate) fn loaded(
     }
     animations.clips.insert(ClipKey::Asset(id), state);
     if let Some(m) = model {
+        let journaled = dom.journal().is_enabled();
+        dom.journal_mut().set_enabled(false);
         rook_dom::ignore_stale(dom.destroy(m));
+        dom.journal_mut().set_enabled(journaled);
     }
 }
