@@ -152,3 +152,80 @@ fn video_player_pins_wiring_lifecycle_and_state() {
         ],
     );
 }
+
+#[test]
+fn styled_writes_leave_the_wires_unscanned() {
+    use rook_types::counters::{Counter, ENABLED, take_local};
+    const { assert!(ENABLED) };
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local gui = Instance.new("ScreenGui")
+        local frame = Instance.new("Frame", gui)
+        local sheet = Instance.new("StyleSheet")
+        local rule = Instance.new("StyleRule", sheet)
+        rule.Selector = "Frame"
+        rule:SetProperties({ BackgroundTransparency = 0.25, ZIndex = 3 })
+        local link = Instance.new("StyleLink", gui)
+        link.StyleSheet = sheet
+        frame.BackgroundTransparency = 0.75
+        task.wait()
+        frame:ResetPropertyToDefault("BackgroundTransparency")
+        print("reset", frame:GetStyled("BackgroundTransparency"))
+        rule:SetProperties({ ZIndex = 5 })
+        task.wait()
+        print("restyled", frame:GetStyled("ZIndex"))
+        "#,
+        None,
+    )
+    .unwrap();
+    take_local();
+    assert_eq!(finish(&rt, 3), ["reset 0.25", "restyled 5"]);
+    assert_eq!(take_local()[Counter::AudioWiringScans], 0);
+}
+
+#[test]
+fn wires_changed_during_a_suppressed_restyle_update_the_wiring() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    let [player, first, second, wire] = {
+        let mut w = rt.world_mut();
+        let root = w.dom.root();
+        let made = ["AudioPlayer", "AudioEmitter", "AudioEmitter", "Wire"]
+            .map(|class| w.dom.create_by_name(class).unwrap());
+        for &id in &made[..3] {
+            w.dom.set_parent(id, Some(root)).unwrap();
+        }
+        made
+    };
+    let suppressed = |change: &dyn Fn(&mut Dom)| {
+        let start = {
+            let mut w = rt.world_mut();
+            w.suppress_signals = true;
+            let start = w.dom.journal().end();
+            change(&mut w.dom);
+            start
+        };
+        crate::runtime::threads::dispatch(rt.lua(), start);
+        let mut w = rt.world_mut();
+        w.suppress_signals = false;
+        let wiring = w.audio.wiring.borrow().clone().unwrap();
+        (wiring.iter())
+            .map(|c| (c.wire, c.from, c.to))
+            .collect::<Vec<_>>()
+    };
+    let point = |dom: &mut Dom, property: &str, at| {
+        dom.set_property_by_name(wire, property, rook_types::Value::Ref(Some(at)))
+            .unwrap();
+    };
+    let added = suppressed(&|dom| {
+        point(dom, "SourceInstance", player.to_ref());
+        point(dom, "TargetInstance", first.to_ref());
+        dom.set_parent(wire, Some(dom.root())).unwrap();
+    });
+    assert_eq!(added, [(wire, player, first)]);
+    let reconnected = suppressed(&|dom| point(dom, "TargetInstance", second.to_ref()));
+    assert_eq!(reconnected, [(wire, player, second)]);
+    let removed = suppressed(&|dom| dom.set_parent(wire, None).unwrap());
+    assert_eq!(removed, []);
+}

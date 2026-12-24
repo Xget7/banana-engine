@@ -50,6 +50,7 @@ pub fn wiring_from(dom: &Dom, wires: &[InstanceId]) -> Vec<Wiring> {
 
 /// Every connected Wire in the DataModel, for a fresh baseline.
 pub fn wiring_now(dom: &Dom) -> Vec<Wiring> {
+    rook_types::count!(AudioWiringScans, 1);
     let wires: Vec<InstanceId> = (dom.descendants(dom.root()).into_iter())
         .filter(|&id| dom.class_name(id) == "Wire")
         .collect();

@@ -152,6 +152,7 @@ counters! {
     SoundsUpdated: Touched, "audio: sounds updated";
     SoundsChanged: Changed, "audio: sounds changed";
     Sounds: Size, "audio: sounds";
+    AudioWiringScans: Info, "audio: wiring scans";
 
     /// Particles moved on (`rook-render`): only emitters in view step.
     ParticlesStepped: Touched, "particles: stepped";
