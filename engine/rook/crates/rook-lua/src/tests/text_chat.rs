@@ -49,7 +49,6 @@ fn direct_chat_lists_only_users_in_the_server() {
         end
         show(chat:CanUsersDirectChatAsync(1, {2, 99, 3}))
         show(chat:CanUsersDirectChatAsync(2, {1, 1}))
-        show(chat:CanUsersDirectChatAsync(1, {}))
         local function check(f) local ok, err = pcall(f); print(ok, err) end
         check(function() chat:CanUsersDirectChatAsync(99, {1}) end)
         check(function() chat:CanUsersDirectChatAsync(nil, {1}) end)
@@ -64,7 +63,6 @@ fn direct_chat_lists_only_users_in_the_server() {
         [
             "2 3",
             "1 1",
-            "",
             "false TextChatService:CanUsersDirectChatAsync: user 99 is not in this server",
             "false Argument 1 missing or nil",
             "false Unable to cast string to Array",
@@ -72,23 +70,6 @@ fn direct_chat_lists_only_users_in_the_server() {
             "2",
             "false Unable to cast Dictionary to Array",
         ]
-    );
-}
-
-#[test]
-fn direct_chat_is_server_only() {
-    let (rt, _) = runtime(true, &[("Alice", 1)]);
-    let out = run_in(
-        &rt,
-        r##"
-        local chat = game:GetService("TextChatService")
-        local ok, err = pcall(function() return chat:CanUsersDirectChatAsync(1, {1}) end)
-        print(ok, err)
-        "##,
-    );
-    assert_eq!(
-        out,
-        ["false TextChatService:CanUsersDirectChatAsync can only be called on the server"]
     );
 }
 
@@ -187,46 +168,29 @@ fn display_bubble_argument_errors() {
 }
 
 #[test]
-fn chat_groups_are_unavailable_offline() {
-    let (rt, _) = runtime(false, &[("Alice", 1)]);
-    let out = run_in(
-        &rt,
-        r##"
-        local chat = game:GetService("TextChatService")
-        local alice = game:GetService("Players"):FindFirstChild("Alice")
-        local function check(f) local ok, err = pcall(f); print(ok, err) end
-        check(function() return chat:GetChatGroupsAsync({alice}) end)
-        check(function() return chat:GetChatGroupsAsync({}) end)
-        check(function() return chat:GetChatGroupsAsync("nope") end)
-        check(function() return chat:GetChatGroupsAsync({5}) end)
-        "##,
-    );
-    assert_eq!(
-        out,
-        [
-            "false TextChatService:GetChatGroupsAsync requires Roblox web services and is not available offline",
-            "false TextChatService:GetChatGroupsAsync requires Roblox web services and is not available offline",
-            "false Expected table argument, got string",
-            "false Unable to cast value to Object",
-        ]
-    );
-}
-
-#[test]
-fn chat_groups_are_server_only() {
-    let (rt, _) = runtime(true, &[("Alice", 1)]);
-    let out = run_in(
-        &rt,
-        r##"
-        local chat = game:GetService("TextChatService")
-        local ok, err = pcall(function() return chat:GetChatGroupsAsync({}) end)
-        print(ok, err)
-        "##,
-    );
-    assert_eq!(
-        out,
-        ["false TextChatService:GetChatGroupsAsync can only be called on the server"]
-    );
+fn chat_calls_answer_alike_on_both_sides() {
+    for server in [true, false] {
+        let (rt, _) = runtime(server, &[("Alice", 1)]);
+        let out = run_in(
+            &rt,
+            r##"
+            local chat = game:GetService("TextChatService")
+            print(pcall(chat.CanUsersDirectChatAsync, chat, 0, {}))
+            print(pcall(chat.CanUsersDirectChatAsync, chat, {"x"}, {1}))
+            print(pcall(chat.GetChatGroupsAsync, chat, {}))
+            print(pcall(chat.GetChatGroupsAsync, chat, 5))
+            "##,
+        );
+        assert_eq!(
+            out,
+            [
+                "false At least one user ID must be provided",
+                "false Unable to cast Array to User",
+                "false TextChatService:GetChatGroupsAsync is disabled.",
+                "false Unable to cast value to Objects",
+            ]
+        );
+    }
 }
 
 #[test]

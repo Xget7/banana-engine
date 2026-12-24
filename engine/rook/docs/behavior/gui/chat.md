@@ -151,7 +151,7 @@ In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the def
 
 ## TextChatService methods
 
-- `CanUsersDirectChatAsync(requesterUserId, userIds)` is a server method.
+- `CanUsersDirectChatAsync(requesterUserId, userIds)` answers on both sides, and an empty list raises `At least one user ID must be provided` (measured).
   The requester must be a player in the server, or it raises; ids not in
   the server are ignored, and the result is the requested ids that are in
   it, in the order given.
@@ -169,12 +169,8 @@ In the harness set `studio-queue-3/newer-members`, `chat_commands` reads the def
   and the part first; then `BubbleDisplayed` fires with the part and the
   message, before the call returns.
   Nothing draws the bubble yet.
-- `GetChatGroupsAsync(players)` is a server method that needs Roblox's
-  chat-group backend and the Chat & Voice Groups setting (in Studio only
-  with Team Test).
-  Offline it raises `TextChatService:GetChatGroupsAsync
-  requires Roblox web services and is not available offline` after
-  checking the players array; it invents no group ids.
+- `GetChatGroupsAsync(players)` raises `TextChatService:GetChatGroupsAsync is disabled.` on both sides, as Studio does without the Chat & Voice Groups setting (measured).
+  It invents no group ids.
 - `CanUserChatAsync` and `CanUsersChatAsync` stay true: everyone may chat
   in a local server.
 

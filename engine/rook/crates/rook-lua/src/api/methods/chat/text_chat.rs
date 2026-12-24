@@ -60,7 +60,7 @@ fn user_id(a: &Args, i: usize) -> ApiResult<i64> {
         LuaValue::Nil => Err(a.missing(i)),
         v => number_of(v)
             .map(|n| n as i64)
-            .ok_or_else(|| a.cast_error(i, "int64")),
+            .ok_or_else(|| a.cast_error(i, "User")),
     }
 }
 
@@ -115,7 +115,9 @@ fn message_id(lua: &Lua) -> mlua::Result<String> {
 fn can_users_direct_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let requester = user_id(a, 0)?;
     let requested = user_ids(a, 1)?;
-    require_server(lua, "TextChatService:CanUsersDirectChatAsync")?;
+    if requested.is_empty() {
+        return Err(ScriptError("At least one user ID must be provided".into()));
+    }
     if player_with_id(lua, requester).is_none() {
         return Err(ScriptError(format!(
             "TextChatService:CanUsersDirectChatAsync: user {requester} is not in this server"
@@ -128,12 +130,14 @@ fn can_users_direct_chat(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
     Outcome::ret(lua, eligible)
 }
 
-fn get_chat_groups(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    a.instances(0)?;
-    require_server(lua, "TextChatService:GetChatGroupsAsync")?;
+fn get_chat_groups(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    match a.get(0) {
+        LuaValue::Nil => return Err(a.missing(0)),
+        LuaValue::Table(_) => a.instances(0)?,
+        _ => return Err(ScriptError("Unable to cast value to Objects".into())),
+    };
     Err(ScriptError(
-        "TextChatService:GetChatGroupsAsync requires Roblox web services and is not available offline"
-            .into(),
+        "TextChatService:GetChatGroupsAsync is disabled.".into(),
     ))
 }
 
