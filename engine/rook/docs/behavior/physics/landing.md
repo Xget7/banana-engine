@@ -48,6 +48,12 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 - A cube sunk into the top of filled terrain stays where it is.
   Sunk into its side, it was thrown 2 studs from 0.2 deep and stayed from 1 deep.
 - MeshParts were not measured.
+- Under a later load (2-stud cubes, a floor, a part 1, 10 or 100 times as heavy set on top without speed), a cube made 0.04 or 0.2 into the floor stays 0.042 or 0.050 deep for 300 frames.
+  A cube that fell 2 studs rests 0.050 deep too, and one made exactly on the floor 0.005.
+- Sliding without friction, a cube left deep doesn't keep that depth: it reads 0.03 at 10 studs/s, and 0.00 to 0.05 at 40, which differs between sessions.
+  At 10 studs/s it crosses onto a second floor flush with the first without tilting, and tips 2 to 3 degrees onto one 0.03 higher.
+  At 40 studs/s the sessions disagree: a cube passes flat in one and tumbles in another.
+- Tipped onto another face by a force, cubes made 0, 0.04 and 0.2 into the floor all come to rest 0.02 to 0.044 deep.
 
 ## In Rook
 
@@ -58,12 +64,15 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Approximation: Rapier's push within that step still moves it up to 0.02 studs first.
   Each pair it leaves more than 0.01 studs deep keeps that depth until it comes apart: the contact hook tells Rapier the two faces meet there, so Rapier's push doesn't take them further out.
   The speed and spin the first two steps added are taken back, the second for the impulse Rapier carries over.
-  Approximation: a pair left that way stays that deep under any later load or slide, which wasn't measured past a hop.
+  Approximation: a pair left that way stays that deep while it slides or tips, where Studio lets it rise part of the way, by no single rule.
+  Under a load it matches Studio's depth at equal mass, and sinks 0.01 to 0.015 further under 10 times its mass, as any Rook contact does.
   A stack that sags under its load is not pushed apart.
 - Approximation: assemblies held by a joint or constraint, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push.
   Characters are parted like parts, as is a union or mesh whose saved collision is one hull.
   Approximation: the two-cube bar `UnionAsync` makes offline is not one, so it keeps Rapier's push where Studio parts it like a part.
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
+- Approximation: a part sliding without friction from one anchored part onto another flush with it bounces back at 10 studs/s and tumbles at 40, though one long part carries it cleanly.
+- Approximation: a cube 100 times as heavy set on a 2-stud cube sinks right through it, where Studio holds it.
 
 - Rapier solves bounce after the step, one pass over a contact's points in
   turn, which can't be configured. The first points turn the body and the
