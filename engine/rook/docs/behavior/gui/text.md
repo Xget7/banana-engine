@@ -89,6 +89,7 @@ glyph masks and distance fields) and `draw/objects/text.rs`; the glyph atlas in
 - Text over heads, Hints and Messages still use whole-pixel advances from
   skrifa's automatic hinter.
 
+- `TextBounds` of a text object outside a `LayerCollector` is 0, 0 (measured).
 - `TextBounds` counts spaces at the end of a line (`"a   "` is 45 wide
   at Legacy 24, 18 for the `a`).
 

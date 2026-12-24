@@ -235,6 +235,9 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     {
         return Some(v);
     }
+    if name == "TextBounds" && is_text_object(w, id) && !under_screen(w, id) {
+        return Some(Value::Vector2(Default::default()));
+    }
     if (is_text_object(w, id) || dom.is_a(id, "GetTextBoundsParams"))
         && let Some(v) = text::get(w, id, name)
     {
@@ -735,4 +738,9 @@ pub(crate) fn changes_with(dom: &Dom, id: InstanceId, property: PropertyId) -> O
     (dom.is_a(id, class))
         .then(|| dom.property_id(id, view))
         .flatten()
+}
+
+fn under_screen(w: &World, id: InstanceId) -> bool {
+    std::iter::successors(w.dom.parent(id), |&parent| w.dom.parent(parent))
+        .any(|parent| w.dom.is_a(parent, "LayerCollector"))
 }

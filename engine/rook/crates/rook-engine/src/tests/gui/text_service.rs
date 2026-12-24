@@ -240,3 +240,33 @@ fn family_info_of_an_unknown_family_fails_to_read() {
         .unwrap();
     assert_eq!(lines(&client), ["false Temp read failed."]);
 }
+
+#[test]
+fn text_bounds_are_zero_outside_a_screen() {
+    let url = "rbxasset://fonts/families/SourceSansPro.json";
+    let family = rook_content::ContentRef::parse(url).unwrap();
+    if crate::settings::local_content()
+        .locate_local(&family)
+        .is_none()
+    {
+        assert_ne!(std::env::var("ROOK_TEST_FONTS").as_deref(), Ok("required"));
+        return;
+    }
+    let mut server = Server::new(&Options::default()).unwrap();
+    server
+        .run_extra_script(
+            r#"
+            local screen = Instance.new("ScreenGui", game:GetService("StarterGui"))
+            for _, class in { "TextLabel", "TextButton", "TextBox" } do
+                local text = Instance.new(class)
+                text.Text, text.Size = "Label", UDim2.fromOffset(200, 50)
+                local detached = text.TextBounds
+                text.Parent = screen
+                print(detached == Vector2.zero, text.TextBounds.X > 0)
+            end
+            "#,
+        )
+        .unwrap();
+    server.run_for(0.15);
+    assert_eq!(lines(&server), ["true true"; 3]);
+}
