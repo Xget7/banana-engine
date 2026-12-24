@@ -96,6 +96,7 @@ impl DataModel {
         index: usize,
         down: bool,
         pos: (f32, f32),
+        delta: (f32, f32),
     ) -> Option<InstanceId> {
         let state = if down {
             UserInputState::Begin
@@ -123,6 +124,11 @@ impl DataModel {
             )?,
         };
         self.input.mouse_buttons[index] = Some(id);
+        self.set_property(
+            id,
+            "Delta",
+            Value::Vector3(Vector3::new(delta.0, delta.1, 0.0)),
+        );
         self.runtime.world_mut().input.note_modifiers(id);
         Some(id)
     }

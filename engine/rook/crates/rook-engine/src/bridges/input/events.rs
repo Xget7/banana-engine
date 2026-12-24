@@ -140,7 +140,10 @@ impl DataModel {
             InputEvent::MouseButton { button, down } => {
                 self.mouse_button(button, down, &mut clicks)
             }
-            InputEvent::MouseMove { x, y } => self.mouse_move(x, y, &mut clicks),
+            InputEvent::MouseMove { x, y } => {
+                self.input.virtual_cursor = false;
+                self.mouse_move(x, y, true, &mut clicks)
+            }
             InputEvent::MouseMotion { dx, dy } => self.mouse_motion(dx, dy),
             InputEvent::Wheel { delta } => self.wheel(delta),
         };
@@ -151,7 +154,13 @@ impl DataModel {
     /// InputChanged `Delta` and `GetMouseDelta` are zero then; only a held
     /// mouse ([`InputEvent::MouseMotion`]) moves by deltas, which the
     /// default camera turns by.
-    pub(super) fn mouse_move(&mut self, x: f32, y: f32, clicks: &mut Vec<ClickEvent>) -> bool {
+    pub(super) fn mouse_move(
+        &mut self,
+        x: f32,
+        y: f32,
+        heard: bool,
+        clicks: &mut Vec<ClickEvent>,
+    ) -> bool {
         self.note_input_type(UserInputType::MouseMovement, None);
         {
             let mut w = self.runtime.world_mut();
@@ -162,7 +171,7 @@ impl DataModel {
         let obj =
             self.changed_input_object(UserInputType::MouseMovement, (gx, gy, 0.0), (0.0, 0.0));
         let mut processed = self.gui_move(obj);
-        if let Some(obj) = obj {
+        if let Some(obj) = obj.filter(|_| heard) {
             processed = self.deliver("InputChanged", obj, processed);
         }
         self.refresh_mouse(clicks);
@@ -258,7 +267,8 @@ impl DataModel {
             if events.is_empty() {
                 break;
             }
-            for event in events {
+            let mut events = events.into_iter().peekable();
+            while let Some(event) = events.next() {
                 let clicks = match event {
                     rook_lua::VirtualInputEvent::Key { code, down } => {
                         self.ensure_mouse();
@@ -273,7 +283,11 @@ impl DataModel {
                         self.input(InputEvent::Text { text })
                     }
                     rook_lua::VirtualInputEvent::MouseMove { x, y } => {
-                        self.input(InputEvent::MouseMove { x, y })
+                        let jump = matches!(
+                            events.peek(),
+                            Some(rook_lua::VirtualInputEvent::MouseButton { .. })
+                        );
+                        self.virtual_move(x, y, jump)
                     }
                     rook_lua::VirtualInputEvent::MouseMotion { dx, dy } => {
                         self.input(InputEvent::MouseMotion { dx, dy })
@@ -307,6 +321,22 @@ impl DataModel {
         }
     }
 
+    fn virtual_move(&mut self, x: f32, y: f32, jump: bool) -> Vec<ClickEvent> {
+        self.ensure_mouse();
+        let mut clicks = Vec::new();
+        if jump {
+            let from = self
+                .input
+                .virtual_button_at
+                .unwrap_or_else(|| self.mouse_position());
+            self.input.button_delta = (x - from.0, y - from.1);
+            self.input.virtual_button_at = Some((x, y));
+        }
+        self.input.virtual_cursor = true;
+        self.input.processed = self.mouse_move(x, y, !jump, &mut clicks);
+        clicks
+    }
+
     pub(super) fn mouse_button(
         &mut self,
         button: u8,
@@ -326,7 +356,8 @@ impl DataModel {
             w.input.buttons[index] = down;
             gui_point(w.input.mouse)
         };
-        let obj = self.mouse_button_object(index, down, pos);
+        let delta = std::mem::take(&mut self.input.button_delta);
+        let obj = self.mouse_button_object(index, down, pos, delta);
         // GUI hears of it first (measured).
         let gui_took = match (button, down) {
             (3, _) => self.gui_covers_active(),

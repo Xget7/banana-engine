@@ -239,6 +239,9 @@ pub(crate) struct InputTracker {
     /// ClickDetector interactions virtual input queued for the client host
     /// to fire and send to the server.
     virtual_clicks: Vec<ClickEvent>,
+    virtual_cursor: bool,
+    virtual_button_at: Option<(f32, f32)>,
+    button_delta: (f32, f32),
     /// The DragDetector drag the local cursor is holding.
     drag: Option<ClientDrag>,
     /// DragDetector input to send to the server (RunLocally false).

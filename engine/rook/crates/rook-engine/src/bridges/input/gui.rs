@@ -185,13 +185,17 @@ impl DataModel {
             if self.runtime.world().dom.is_destroyed(id) {
                 continue;
             }
-            self.fire(id, "MouseLeave", at);
+            if !self.input.virtual_cursor {
+                self.fire(id, "MouseLeave", at);
+            }
             self.fire_object_input(id, "InputEnded", obj);
             self.update_gui_state(id);
         }
         for &id in &hits {
             if !old.contains(&id) {
-                self.fire(id, "MouseEnter", at);
+                if !self.input.virtual_cursor {
+                    self.fire(id, "MouseEnter", at);
+                }
                 self.fire_object_input(id, "InputBegan", obj);
                 self.update_gui_state(id);
             } else if moved {
@@ -313,6 +317,12 @@ impl DataModel {
         } else {
             ("MouseButton2Click", "MouseButton2Up")
         };
+        let shown = pressed.filter(|&p| self.on_screen(p));
+        let released_outside =
+            shown.filter(|_| self.input.virtual_cursor && button == 1 && over.is_none());
+        if let Some(t) = released_outside {
+            self.fire(t, click, ());
+        }
         if let Some(t) = over {
             let clicked = pressed == Some(t);
             if clicked {
@@ -338,7 +348,20 @@ impl DataModel {
             false
         };
         let dragged = drag_ended || (button == 1 && self.input.gui.drag.take().is_some());
-        dragged || pressed.is_some() || self.any_active(&hits)
+        let held = if self.input.virtual_cursor {
+            shown
+        } else {
+            pressed
+        };
+        dragged || held.is_some() || self.any_active(&hits)
+    }
+
+    fn on_screen(&self, id: InstanceId) -> bool {
+        let w = self.runtime.world();
+        std::iter::successors(Some(id), |&at| w.dom.parent(at)).all(|at| {
+            w.dom.bool_property(at, "Visible") != Some(false)
+                && w.dom.bool_property(at, "Enabled") != Some(false)
+        })
     }
 
     pub(super) fn leave_text_box(&self, target: Option<InstanceId>, obj: Option<InstanceId>) {

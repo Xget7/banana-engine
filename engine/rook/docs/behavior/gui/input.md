@@ -84,6 +84,20 @@ hover images in `draw/objects/frame.rs` and `draw/objects/image.rs`, the caret i
   `MouseLeave`, `InputEnded` (MouseMovement) and Idle; moving over it
   fires `MouseMoved` and `InputChanged`.
 
+## Virtual input
+
+Measured with `UserInputService:CreateVirtualInput` in Studio
+0.751.0.7511598 Play on 2026-12-24 (probe set `interface-input/input2`).
+Real-mouse hover was not measured, so the pointer above keeps it.
+
+- A virtual cursor fires no `MouseEnter` or `MouseLeave`.
+- A button sent away from the cursor jumps there: nothing hears
+  `InputChanged`, and the button's InputObject carries the way from the
+  last virtual button (from the cursor, for the first) as its `Delta`.
+- A release over no button fires the pressed button's
+  `MouseButton1Click`.
+- A button hidden while pressed leaves the release unprocessed.
+
 ## The world behind
 
 - **gameProcessedEvent** is true for a mouse event when a button (even

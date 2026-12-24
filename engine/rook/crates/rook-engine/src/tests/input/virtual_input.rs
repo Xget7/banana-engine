@@ -101,9 +101,7 @@ fn virtual_input_injects_events_into_the_client_pipeline() {
             "after bs hell",
             "move 0 0",
             "mouse loc 40, 50",
-            "move 0 0",
             "mouse begin MouseButton1 40 -8",
-            "move 0 0",
             "mouse end MouseButton1",
             "unlocked delta false Mouse cursor must be locked to send mouse delta",
             "move 3 -2",
@@ -296,6 +294,28 @@ fn virtual_input_measures_positions_from_its_screen_insets() {
             "done",
         ]
     );
+}
+
+#[test]
+fn a_virtual_button_jumps_in_its_delta_and_never_hovers() {
+    let out = touch_session(
+        r#"
+        uis.InputChanged:Connect(function() print("moved") end)
+        for _, name in { "MouseEnter", "MouseLeave", "MouseButton1Click", "MouseButton1Up", "Activated" } do
+            button[name]:Connect(function() print(name) end)
+        end
+        uis.InputBegan:Connect(function(input) print("began", input.Delta.X, input.Delta.Y) end)
+        local inside, outside = Vector2.new(120, 130), Vector2.new(120, 330)
+        local function press(at, down)
+            vi:SendMouseButton(at, Enum.UserInputType.MouseButton1, down)
+            task.wait(0.05)
+        end
+        press(inside, true)
+        press(outside, false)
+        press(inside, true)
+        "#,
+    );
+    assert_eq!(out, ["began 120 188", "MouseButton1Click", "began 0 -200"]);
 }
 
 const TOUCH: &str = r#"
