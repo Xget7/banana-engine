@@ -111,7 +111,9 @@ fn recompute(lua: &Lua, id: InstanceId) -> ApiResult<bool> {
             pose: parent_pose(w, id),
             search: search(w, id),
         };
-        w.sensor_samples.insert(id, sample);
+        if !w.dom.is_destroyed(id) {
+            w.sensor_samples.insert(id, sample);
+        }
         let start = w.dom.journal().end();
         let mut changed = false;
         for (name, value) in outputs_of(w, id).iter().zip(values) {

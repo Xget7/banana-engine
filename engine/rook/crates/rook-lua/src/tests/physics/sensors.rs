@@ -346,3 +346,26 @@ fn a_fluid_sensor_reads_zero_until_its_first_physics_step() {
     }
     assert_eq!(crate::tests::finish(&rt, 1), ["0", "true"]);
 }
+
+#[test]
+fn a_destroyed_sensor_leaves_no_sample() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local p = Instance.new("Part")
+        p.Parent = workspace
+        for _, destroyed in { "sensor", "part" } do
+            local sensor = Instance.new("FluidForceSensor", p)
+            sensor:Sense()
+            if destroyed == "part" then p:Destroy() else sensor:Destroy() end
+            local _ = sensor.Force
+            sensor:Sense()
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(crate::tests::finish(&rt, 0), Vec::<String>::new());
+    assert!(rt.world_mut().sensor_samples.is_empty());
+}

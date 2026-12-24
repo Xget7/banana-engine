@@ -832,6 +832,7 @@ impl World {
         self.localization.remove(&id);
         self.translators.remove(&id);
         self.movement_modes.retain(|(m, _), _| *m != id);
+        self.sensor_samples.remove(&id);
         self.sounds.remove(&id);
         self.audio.spectra.remove(&id);
         self.audio.waveforms.remove(&id);

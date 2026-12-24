@@ -232,6 +232,7 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             for id in destroyed {
                 w.signals.disconnect_instance(id);
                 w.actors.forget(id);
+                w.sensor_samples.remove(&id);
                 w.player_focus.forget(id);
             }
         });
