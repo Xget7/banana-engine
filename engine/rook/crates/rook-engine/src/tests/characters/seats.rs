@@ -100,8 +100,7 @@ fn a_seat_takes_who_touches_it_and_a_jump_leaves_it() {
 }
 
 /// A seat its sitter just left refuses it for 3 seconds (creator-docs
-/// Seat), a disabled one takes nobody, and an occupied one warns
-/// (measured).
+/// Seat), and an occupied one warns (measured).
 #[test]
 fn seats_refuse_as_roblox_does() {
     let setup = r#"local function seat(name, x)
@@ -119,10 +118,6 @@ fn seats_refuse_as_roblox_does() {
         c.Archivable = true
         local other = c:Clone()
         other.Parent = workspace
-        b.Disabled = true
-        b:Sit(h)
-        print("disabled", b.Occupant)
-        b.Disabled = false
         a:Sit(h)
         print("sat", a.Occupant == h, h.SeatPart == a, h.Sit)
         a:Sit(other.Humanoid)
@@ -138,7 +133,6 @@ fn seats_refuse_as_roblox_does() {
         print("later", b.Occupant == h)"#;
     let (server, _) = play(setup, "", 5.0);
     for line in [
-        "disabled nil",
         "sat true true true",
         "second true nil",
         "moved nil nil false",
@@ -152,6 +146,45 @@ fn seats_refuse_as_roblox_does() {
         server.iter().any(|l| l == "Sit : This Seat is occupied"),
         "{server:?}"
     );
+}
+
+#[test]
+fn a_disabled_seat_takes_only_who_is_told_to_sit() {
+    for class in ["Seat", "VehicleSeat"] {
+        for caller in ["server", "client"] {
+            let setup = format!(
+                r#"local s = Instance.new("{class}")
+                s.Name = "Bench"
+                s.Anchored = true
+                s.Disabled = true
+                s.Size = Vector3.new(4, 1, 4)
+                s.Position = Vector3.new(10, 0.5, 0)
+                s.Parent = workspace
+                s.Touched:Connect(function(part)
+                    if part.Parent:FindFirstChild("Humanoid") then s:SetAttribute("Touched", true) end
+                end)
+                task.wait(3)
+                print("touched", s:GetAttribute("Touched"), s.Occupant)
+                local h = game.Players:GetPlayers()[1].Character.Humanoid
+                if "{caller}" == "server" then
+                    s:Sit(h)
+                else
+                    s:SetAttribute("Ask", true)
+                    task.wait(0.5)
+                end
+                print("told", s.Occupant == h, h.SeatPart == s, s.Disabled)"#
+            );
+            let local = r#"local s = workspace:WaitForChild("Bench")
+                s:GetAttributeChangedSignal("Ask"):Connect(function() s:Sit(h) end)
+                c:PivotTo(CFrame.new(10, 5, 0))"#;
+            let (server, client) = play(&setup, local, 4.0);
+            assert_eq!(
+                server,
+                ["touched true nil", "told true true true"],
+                "{class} {caller}: {client:?}"
+            );
+        }
+    }
 }
 
 /// A loose VehicleSeat carries its driver: the driver's client simulates

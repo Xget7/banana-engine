@@ -454,7 +454,7 @@ fn sit(seat: InstanceId) -> ToServer {
 fn a_client_cant_sit_on_what_is_no_free_seat() {
     let mut host = host_with(SEATS, &Options::default());
     assert_eq!(welds(&host), ["Taken B"]);
-    for name in ["Plain", "Off", "Taken"] {
+    for name in ["Plain", "Taken"] {
         let seat = find(&host, "Workspace", name);
         let (changed, said) = changes(&mut host, sit(seat));
         assert!(
@@ -466,6 +466,14 @@ fn a_client_cant_sit_on_what_is_no_free_seat() {
     let free = find(&host, "Workspace", "Free");
     host.deliver(0, sit(free));
     assert_eq!(welds(&host), ["Free A, Taken B"]);
+}
+
+#[test]
+fn a_client_can_ask_for_a_disabled_seat() {
+    let mut host = host_with(SEATS, &Options::default());
+    let off = find(&host, "Workspace", "Off");
+    host.deliver(0, sit(off));
+    assert_eq!(welds(&host), ["Off A, Taken B"]);
 }
 
 #[test]

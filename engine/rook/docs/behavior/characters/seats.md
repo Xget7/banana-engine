@@ -21,12 +21,14 @@ A seat holds a character by a `Weld` named `SeatWeld`, parented to the seat, wit
 ## Sitting down
 
 - `Seat:Sit(humanoid)` and `VehicleSeat:Sit(humanoid)` seat it at once.
-  A disabled seat does nothing, an occupied one warns, and a Humanoid sitting elsewhere leaves that seat without being taken by this one.
+  An occupied seat warns, and a Humanoid sitting elsewhere leaves that seat without being taken by this one.
 - A client's `Sit` on a seat that client made does nothing, whether the seat is anchored, loose or inside the character (measured, `studio-queue-18/vehicles`).
 - A client's `Sit` for its own character on a seat that came from the server changes nothing at once: the server makes the weld, and `Sit`, `Occupant`, `SeatPart` and `SeatWeld` follow when it replicates (measured, `studio-queue-19/player`).
 - The character goes to the seat, and the joined assembly keeps the seat's place and motion, not the character's (measured in Studio with `Seat:Sit` on a loose seat).
 - A character that touches an enabled, free seat is seated (creator-docs, Seat).
   The server makes the weld.
+- `Disabled = true` stops only seating by touch: an explicit `Sit` still seats the Humanoid, from the server or from a client for its own character.
+  Inferred from library vehicles, which disable every seat and call `Sit` from a `ProximityPrompt` (Police Car `6418230807`), and not measured on its own.
 - `Humanoid.Seated` fires with `true` and the seat, which the control scripts that drive a `VehicleSeat` count on.
 
 ## Getting up

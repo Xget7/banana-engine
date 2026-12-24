@@ -339,19 +339,15 @@ fn vacate(lua: &Lua, weld: InstanceId, s: Sitting) {
     }
 }
 
-/// Whether `seat` would take `humanoid` now: enabled and free, the
-/// Humanoid alive, not sitting, and not within [`COOLDOWN`] of leaving
-/// this seat.
+/// Whether `seat` would take `humanoid` now: free, the Humanoid alive, not
+/// sitting, and not within [`COOLDOWN`] of leaving this seat. `Disabled`
+/// is for [`touched`] alone.
 fn takes(w: &World, seat: InstanceId, humanoid: InstanceId) -> bool {
     let dom = &w.dom;
     let taken = (w.seats.sitting.values()).any(|s| s.seat == seat || s.humanoid == humanoid);
     let cooling =
         (w.seats.left.get(&(humanoid, seat))).is_some_and(|&at| w.scheduler.now() - at < COOLDOWN);
-    dom.bool_property(seat, "Disabled") != Some(true)
-        && !taken
-        && !cooling
-        && living(dom, humanoid)
-        && dom.bool_property(humanoid, "Sit") != Some(true)
+    !taken && !cooling && living(dom, humanoid) && dom.bool_property(humanoid, "Sit") != Some(true)
 }
 
 /// On the server, `part` began touching `other`: a seat takes the
@@ -360,7 +356,7 @@ fn takes(w: &World, seat: InstanceId, humanoid: InstanceId) -> bool {
 pub(crate) fn touched(lua: &Lua, part: InstanceId, other: InstanceId) {
     let humanoid = with_world(lua, |w| {
         let dom = &w.dom;
-        if !is_seat(dom, part) {
+        if !is_seat(dom, part) || dom.bool_property(part, "Disabled") == Some(true) {
             return None;
         }
         let humanoid = dom
@@ -373,9 +369,10 @@ pub(crate) fn touched(lua: &Lua, part: InstanceId, other: InstanceId) {
     }
 }
 
-/// `Seat:Sit(humanoid)` and `VehicleSeat:Sit(humanoid)` (measured): a
-/// disabled seat does nothing, an occupied one warns, and a Humanoid
-/// sitting elsewhere leaves that seat without being taken by this one.
+/// `Seat:Sit(humanoid)` and `VehicleSeat:Sit(humanoid)`: a disabled seat
+/// still takes the Humanoid, as `Disabled` stops only [`touched`]. An
+/// occupied one warns, and a Humanoid sitting elsewhere leaves that seat
+/// without being taken by this one (measured).
 pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let humanoid = a.instance(0)?;
     enum Does {
@@ -387,10 +384,7 @@ pub(super) fn sit(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     }
     let does = with_world(lua, |w| {
         let own = w.is_client && w.dom.get(this).is_some_and(|i| !i.is_replicated());
-        if own
-            || !w.dom.is_a(humanoid, "Humanoid")
-            || w.dom.bool_property(this, "Disabled") == Some(true)
-        {
+        if own || !w.dom.is_a(humanoid, "Humanoid") {
             Does::Nothing
         } else if w.seats.held(|s| s.seat == this).is_some() {
             w.push_log(MessageType::Warning, "Sit : This Seat is occupied".into());
