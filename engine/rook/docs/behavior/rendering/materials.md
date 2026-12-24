@@ -173,12 +173,24 @@ Against Studio 0.743's pictures, straight down (2026-12-23), as the mean differe
 
 - **Ten-stud slab means don't compare directly** (2026-12-23). Studio starts each part's textures at a random place (below), so a picture from 10 studs shows other texels than ours. After shifting ours to match (correlation 0.92 to 0.98) and allowing for the tone curve's difference on flat parts (about 3 levels darker in Studio below 135), Fabric, Pavement and Pebble agree within 1 level, and DiamondPlate within 3.3. Granite's speckle doesn't match at 10 studs; at 90 it agrees within 3. The sky table (`brdfLUT`) can't account for a difference in these pictures, since `EnvironmentSpecularScale` is 0 in them.
 - **Grass is the exception** (not explained). The white Grass slab on the material board drew (128, 128, 121) before and draws (122, 122, 114), where Studio's is (130, 130, 123). `DefaultUnifiedWangFS` reads and squares its color map as the plain path does, so the shader does not explain it.
-- **Terrain's CrackedLava** draws darker than Studio's in red. Studio's pack also names an emissive map, which Rook does not draw; that this is the cause is an Inference.
+- **CrackedLava glows** (below).
 - **The 2022 set is unconfirmed**: Studio refuses `MaterialService.Use2022Materials` to scripts, so no pictures of it were taken. It is converted the same way.
 
 - So a brick's mortar keeps its own pale color under any Color, and CorrodedMetal keeps its orange patches on a red part (Studio and Rook side by side, 2026-11-05).
 - **Glass** says 2 too but its alpha doesn't mask: Studio draws a red Glass block solid red, where the mask would leave it white. Rook leaves Glass's alpha unused, as Studio's default Glass shaders do.
 - The switch's source is an Inference: `<alphamode>` agreed with what Studio shows on the seven materials compared, Glass aside.
+
+### Emissive maps
+
+Among the built-in packs read, CrackedLava's (legacy, parts and terrain) name an `<emissive>` mask (2026-12-23).
+Studio's surface shaders add an emissive color times the mask to the light on the surface, before the multiplication by the squared albedo (`DefaultUnifiedTiledFS` and `SmoothClusterFSUnified`, permutations flagged `10000000`).
+The color is a uniform the program sets, so it is fitted to pictures of CrackedLava with every light at 0.
+On a white part it is gray 1.91, and the fit matches the picture's pixels at the 50th to 99.9th percentile within 5 levels.
+On terrain it is (1.71, 1.56, 1.35), fitted with the three texture layers blended: red matches within 5 levels, green and blue up to the 95th percentile, and their brightest 1% comes out too bright (Approximation).
+
+Rook packs the mask upside down into the roughness-metalness map's blue, where a map still loading reads as no glow, and takes it from built-in packs only (`PART_GLOW` and `TERRAIN_GLOW` in `parts.wgsl`).
+It costs no further texture read.
+Surfaces far enough to skip their roughness maps don't glow.
 
 ### Normal maps
 

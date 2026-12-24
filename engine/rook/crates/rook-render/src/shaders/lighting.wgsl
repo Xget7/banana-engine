@@ -394,6 +394,7 @@ fn shade_pbr(
     roughness: f32,
     metalness: f32,
     reflectance: f32,
+    glow: vec3<f32>,
 ) -> vec3<f32> {
     let n = normalize(normal);
     let v = normalize(g.camera_pos.xyz - world);
@@ -423,7 +424,7 @@ fn shade_pbr(
     let a = ambient_color();
     let surface = mix(albedo, sky, reflectance);
     let fill = fill_light(world, n, false);
-    let diffuse = surface * (a * a + sky_diffuse + local_light(world, n) + sun * sun_kept + fill);
+    let diffuse = surface * (a * a + sky_diffuse + local_light(world, n) + sun * sun_kept + fill + glow);
     let reflected = mix(covered, sky, open) * sky_f * environment;
     return fog_units(diffuse + highlight + reflected, world);
 }

@@ -226,6 +226,9 @@ fn faded_normal(t: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
     return vec3(t.xy * clamp(1.0 - depth / NORMAL_FADE_STUDS, 0.0, 1.0), t.z);
 }
 
+const PART_GLOW: vec3<f32> = vec3(1.91);
+const TERRAIN_GLOW: vec3<f32> = vec3(1.71, 1.56, 1.35);
+
 fn material_color(in: VertexOut, taps: Taps, dx: vec2<f32>, dy: vec2<f32>) -> vec4<f32> {
     let whole = floor(in.material.w);
     let halvings = floor(whole / 16.0) % 4.0;
@@ -496,8 +499,14 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
             albedo *= c.rgb;
         }
     }
+    var glow = vec3(0.0);
     if mapped && !distant {
-        roughness *= sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y).g;
+        let packed_maps = sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y);
+        roughness *= packed_maps.g;
+        let built_in = select(!on_uv && in.material.w != 0.0, (surface_bits(in) & 3u) != 0u, terrain);
+        if built_in {
+            glow = select(PART_GLOW, TERRAIN_GLOW, terrain) * (1.0 - packed_maps.b);
+        }
         metalness *= sample_taps(in.images, METALNESS_MAP, taps, duv_x, duv_y).r;
         var t = normal_taps(in.images, taps, duv_x, duv_y);
         if !terrain && !on_uv {
@@ -538,7 +547,9 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
         if !general && alpha == 0.0 { return vec4(0.0); }
         return vec4(frame(distant_light(albedo_units(albedo), in.world, normal)), alpha);
     }
-    let lit = shade_pbr(albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x);
+    let lit = shade_pbr(
+        albedo_units(albedo), in.world, normal, roughness, metalness, in.material.x, glow,
+    );
     var out = frame(lit);
     if terrain && (in.face >> TERRAIN_DRAWN_SHIFT) != 0u {
         out *= terrain_share(in);
@@ -589,7 +600,9 @@ fn fs_mapless(in: MaplessOut, @builtin(front_facing) front: bool) -> @location(0
     if alpha == 0.0 { return vec4(0.0); }
     let albedo = in.color.rgb * image.rgb;
     let normal = select(-in.normal, in.normal, front);
-    let lit = shade_pbr(albedo_units(albedo), in.world, normal, in.material.y, in.material.z, in.material.x);
+    let lit = shade_pbr(
+        albedo_units(albedo), in.world, normal, in.material.y, in.material.z, in.material.x, vec3(0.0),
+    );
     return vec4(frame(lit), alpha);
 }
 

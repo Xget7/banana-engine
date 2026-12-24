@@ -138,6 +138,7 @@ pub struct TexturePack {
     pub normal: Option<u64>,
     pub metalness: Option<u64>,
     pub roughness: Option<u64>,
+    pub emissive: Option<u64>,
     /// `<alphamode>` 2: the color map's alpha marks where the surface's
     /// color tints it (a brick's mortar keeps its own). Other packs' alpha
     /// means nothing to Studio's shaders.
@@ -148,8 +149,7 @@ impl TexturePack {
     /// Read a TexturePack asset: `<roblox>` holding `<color>`, `<normal>`,
     /// `<metalness>` and `<roughness>` image ids and `<alphamode>` (and
     /// what Rook doesn't use: `<height>`, which terrain's packs name but
-    /// Studio's terrain doesn't draw, `<usage>`, `<tiling>`,
-    /// `<emissive...>`).
+    /// Studio's terrain doesn't draw, `<usage>`, `<tiling>`).
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         let text = std::str::from_utf8(bytes).ok()?;
         if !text.trim_start().starts_with("<roblox") {
@@ -166,6 +166,7 @@ impl TexturePack {
             normal: id("normal"),
             metalness: id("metalness"),
             roughness: id("roughness"),
+            emissive: id("emissive"),
             tint_mask: id("alphamode") == Some(2),
         })
     }
@@ -203,9 +204,10 @@ pub fn build(
     map: MaterialMap,
     main: &[u8],
     metalness: Option<&[u8]>,
+    emissive: Option<&[u8]>,
     tint_mask: bool,
 ) -> Result<Image, ImageError> {
-    let (mut rgba, format) = packed(map, main, metalness)?;
+    let (mut rgba, format) = packed(map, main, metalness, emissive)?;
     let color = matches!(map, MaterialMap::Color | MaterialMap::TerrainColor);
     if color {
         let kept: [u8; 256] = std::array::from_fn(gamma2);
@@ -242,27 +244,29 @@ pub fn build(
 
 /// A material map's pixels: the color or normal map as it is (normals
 /// are ordinary RGB normal maps), or roughness (into green), metalness
-/// (into red, 0 when the pack has none) packed into one, with an opaque
-/// alpha so mips aren't weighted by it.
+/// (into red, 0 when the pack has none) and the emissive mask (into blue,
+/// upside down: 255 glows nothing, as a map still loading reads) packed
+/// into one, with an opaque alpha so mips aren't weighted by it.
 fn packed(
     map: MaterialMap,
     main: &[u8],
     metalness: Option<&[u8]>,
+    emissive: Option<&[u8]>,
 ) -> Result<(::image::RgbaImage, ImageFormat), ImageError> {
     let (mut rgba, format) = crate::decode::image::decode_rgba(main)?;
     if map == MaterialMap::RoughnessMetalness {
-        let metal = match metalness {
-            Some(bytes) => {
-                let (m, _) = crate::decode::image::decode_rgba(bytes)?;
-                let (w, h) = rgba.dimensions();
-                let filter = ::image::imageops::FilterType::Triangle;
-                Some(::image::imageops::resize(&m, w, h, filter))
-            }
-            None => None,
+        let size = rgba.dimensions();
+        let beside = |bytes: Option<&[u8]>| -> Result<_, ImageError> {
+            let Some(bytes) = bytes else { return Ok(None) };
+            let (m, _) = crate::decode::image::decode_rgba(bytes)?;
+            let filter = ::image::imageops::FilterType::Triangle;
+            Ok(Some(::image::imageops::resize(&m, size.0, size.1, filter)))
         };
+        let (metal, glow) = (beside(metalness)?, beside(emissive)?);
         for (x, y, p) in rgba.enumerate_pixels_mut() {
             let m = metal.as_ref().map_or(0, |m| m.get_pixel(x, y)[0]);
-            p.0 = [m, p[0], 0, 255];
+            let e = glow.as_ref().map_or(0, |e| e.get_pixel(x, y)[0]);
+            p.0 = [m, p[0], 255 - e, 255];
         }
     }
     Ok((rgba, format))
@@ -291,6 +295,7 @@ mod tests {
                 normal: Some(11498586912),
                 metalness: Some(11498586281),
                 roughness: Some(11498587586),
+                emissive: None,
                 tint_mask: false,
             })
         );
@@ -359,12 +364,24 @@ mod tests {
             .unwrap();
             out
         };
-        let (rm, _) = packed(MaterialMap::RoughnessMetalness, &png(200), Some(&png(30))).unwrap();
-        assert_eq!(rm.get_pixel(0, 0).0, [30, 200, 0, 255]);
-        let (r, _) = packed(MaterialMap::RoughnessMetalness, &png(90), None).unwrap();
-        assert_eq!(r.get_pixel(0, 0).0, [0, 90, 0, 255]);
+        let (rm, _) = packed(
+            MaterialMap::RoughnessMetalness,
+            &png(200),
+            Some(&png(30)),
+            None,
+        )
+        .unwrap();
+        assert_eq!(rm.get_pixel(0, 0).0, [30, 200, 255, 255]);
+        let (r, _) = packed(
+            MaterialMap::RoughnessMetalness,
+            &png(90),
+            None,
+            Some(&png(40)),
+        )
+        .unwrap();
+        assert_eq!(r.get_pixel(0, 0).0, [0, 90, 215, 255]);
         // Built, it's BC7.
-        let built = build(MaterialMap::RoughnessMetalness, &png(90), None, false).unwrap();
+        let built = build(MaterialMap::RoughnessMetalness, &png(90), None, None, false).unwrap();
         assert_eq!(built.encoding, Encoding::Bc7);
     }
 
@@ -378,7 +395,7 @@ mod tests {
             ::image::ImageFormat::Png,
         )
         .unwrap();
-        let built = build(MaterialMap::Color, &png, None, true).unwrap();
+        let built = build(MaterialMap::Color, &png, None, None, true).unwrap();
         let kept = built.decompressed(4).mips[0][..4].to_vec();
         assert!(kept[0].abs_diff(118) <= 4 && kept[3].abs_diff(90) <= 4);
         assert!(built.stored_values);
@@ -399,7 +416,7 @@ mod tests {
             ::image::ImageFormat::Png,
         )
         .unwrap();
-        let built = build(MaterialMap::Color, &png, None, true).unwrap();
+        let built = build(MaterialMap::Color, &png, None, None, true).unwrap();
         let small = built.decompressed(4).mips[0][..4].to_vec();
         assert!(small[0].abs_diff(128) <= 8 && small[3].abs_diff(128) <= 8);
     }
@@ -413,10 +430,10 @@ mod tests {
             ::image::ImageFormat::Png,
         )
         .unwrap();
-        let masked = build(MaterialMap::Color, &png, None, true).unwrap();
+        let masked = build(MaterialMap::Color, &png, None, None, true).unwrap();
         assert!(masked.translucent);
         assert_eq!(masked.encoding, Encoding::Bc3);
-        let opaque = build(MaterialMap::Color, &png, None, false).unwrap();
+        let opaque = build(MaterialMap::Color, &png, None, None, false).unwrap();
         assert!(!opaque.translucent);
         assert_eq!(opaque.encoding, Encoding::Bc1);
     }

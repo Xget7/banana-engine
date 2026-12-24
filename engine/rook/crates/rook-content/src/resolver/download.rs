@@ -64,6 +64,7 @@ impl Resolver {
             _ => Ok(None),
         };
         let metalness = extra(pack.metalness)?;
+        let emissive = extra(pack.emissive)?;
         #[cfg(target_os = "emscripten")]
         if _want == Want::Image && web::asynchronous() {
             let mut pending = image;
@@ -72,6 +73,7 @@ impl Resolver {
                 pack.tint_mask,
                 &pending.bytes,
                 metalness.as_ref().map(|m| &*m.bytes),
+                emissive.as_ref().map(|e| &*e.bytes),
             )
             .into();
             pending.material = Some((pack_id, map));
@@ -81,6 +83,7 @@ impl Resolver {
             map,
             &image.bytes,
             metalness.as_ref().map(|m| &*m.bytes),
+            emissive.as_ref().map(|e| &*e.bytes),
             pack.tint_mask,
         )
         .map_err(|e| Failure::new(FailureKind::Invalid, e.to_string()))?;

@@ -2,32 +2,43 @@
 //! decoder so that packing, tint, compression and mips have a single owner.
 use super::*;
 
-pub(crate) fn recipe(map: MaterialMap, tint: bool, main: &[u8], metal: Option<&[u8]>) -> Vec<u8> {
-    let mut out = Vec::with_capacity(7 + main.len() + metal.map_or(0, <[u8]>::len));
-    out.extend_from_slice(&[map as u8, u8::from(tint), u8::from(metal.is_some())]);
-    out.extend_from_slice(&(main.len() as u32).to_le_bytes());
-    out.extend_from_slice(main);
-    if let Some(bytes) = metal {
-        out.extend_from_slice(bytes);
+pub(crate) fn recipe(
+    map: MaterialMap,
+    tint: bool,
+    main: &[u8],
+    metal: Option<&[u8]>,
+    emissive: Option<&[u8]>,
+) -> Vec<u8> {
+    let parts = [Some(main), metal, emissive].map(Option::unwrap_or_default);
+    let mut out = vec![map as u8, u8::from(tint)];
+    for part in parts {
+        out.extend_from_slice(&(part.len() as u32).to_le_bytes());
+    }
+    for part in parts {
+        out.extend_from_slice(part);
     }
     out
 }
 
 pub fn build_recipe(bytes: &[u8]) -> Result<Image, ImageError> {
-    let (header, images) = bytes.split_at_checked(7).ok_or(ImageError::NotAnImage)?;
+    let (header, mut images) = bytes.split_at_checked(14).ok_or(ImageError::NotAnImage)?;
     let map = *MaterialMap::ALL
         .get(usize::from(header[0]))
         .ok_or(ImageError::NotAnImage)?;
-    let len = u32::from_le_bytes(
-        header[3..7]
-            .try_into()
-            .map_err(|_| ImageError::NotAnImage)?,
-    ) as usize;
-    let (main, extra) = images.split_at_checked(len).ok_or(ImageError::NotAnImage)?;
-    if header[1] > 1 || header[2] > 1 || (header[2] == 0 && !extra.is_empty()) {
+    let mut parts = [None; 3];
+    for (part, len) in parts.iter_mut().zip(header[2..].as_chunks::<4>().0) {
+        let len = u32::from_le_bytes(*len) as usize;
+        let (first, rest) = images.split_at_checked(len).ok_or(ImageError::NotAnImage)?;
+        *part = (len > 0).then_some(first);
+        images = rest;
+    }
+    let [Some(main), metal, emissive] = parts else {
+        return Err(ImageError::NotAnImage);
+    };
+    if header[1] > 1 || !images.is_empty() {
         return Err(ImageError::NotAnImage);
     }
-    build(map, main, (header[2] == 1).then_some(extra), header[1] == 1)
+    build(map, main, metal, emissive, header[1] == 1)
 }
 
 #[cfg(test)]
@@ -43,11 +54,11 @@ mod tests {
         for map in MaterialMap::ALL {
             let metal = (map == MaterialMap::RoughnessMetalness).then_some(png.as_slice());
             for tint in [true, false] {
-                let input = recipe(map, tint, &png, metal);
+                let input = recipe(map, tint, &png, metal, metal);
                 let worker = build_recipe(&input).unwrap();
-                let local = build(map, &png, metal, tint).unwrap();
+                let local = build(map, &png, metal, metal, tint).unwrap();
                 assert_eq!(worker, local);
-                assert!(build_recipe(&input[..8]).is_err());
+                assert!(build_recipe(&input[..15]).is_err());
             }
         }
     }
