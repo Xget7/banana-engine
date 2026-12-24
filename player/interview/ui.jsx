@@ -1473,8 +1473,20 @@ function Activity({ job, message, asker, nameOf, workers = [] }) {
   return (
     <div className={job ? 'build-message' : 'pending-message'} data-state={job?.state}>
       <span className="chat-author">
-        <Robot role={lead} />
-        {helper ? <Robot role={helper.role} /> : job?.kind && <Icon name={job.kind} />}
+        {busy && !helper ? (
+          <span className="chat-lead">
+            <Portrait />
+          </span>
+        ) : (
+          <Robot role={lead} />
+        )}
+        {busy && !helper ? (
+          <Robot role={lead} />
+        ) : helper ? (
+          <Robot role={helper.role} />
+        ) : (
+          job?.kind && <Icon name={job.kind} />
+        )}
       </span>
       <p role="status">
         {busy ? (
