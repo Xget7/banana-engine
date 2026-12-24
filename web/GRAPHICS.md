@@ -478,3 +478,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Bodies are no longer held to 400 studs per second, and a rigid aligner still is.
   `Seat:Sit` seats a Humanoid on a disabled seat.
   Tests of the changed crates, all 23 correct-tier checks and all 4 timed checks pass.
+- Service, sound and mesh fixes, 2026-12-24: simulation `5889d064920dbfbe` and renderer `1680fcb1bada99ba` installed together, both built from 564f946.
+  The previous files are in `graphics-before-services`.
+  The simulation carries every engine commit since 99ae0c7.
+  Tests of nine crates, clippy, docs, all 23 correct-tier checks and all 4 timed checks pass, and two bikes drive.
+  Playback and loop regions of a Sound have no Studio capture yet.
