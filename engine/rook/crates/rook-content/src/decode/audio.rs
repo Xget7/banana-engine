@@ -349,7 +349,11 @@ impl Waveform {
     }
 
     fn push(&mut self, at: usize, frame: &[f32]) {
-        let sum: f32 = frame.iter().map(|s| s.clamp(-1.0, 1.0)).sum();
+        let sum: f32 = frame
+            .iter()
+            .map(|s| (s * 32768.0).round().clamp(-32767.0, 32767.0) + 0.0)
+            .map(|s| s / 32767.0)
+            .sum();
         let value = sum / frame.len() as f32;
         while let Some(position) = self.positions.next_if(|&p| p <= at as f64) {
             let back = (at as f64 - position) as f32;

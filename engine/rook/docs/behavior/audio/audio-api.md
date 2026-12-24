@@ -80,7 +80,7 @@ A string given as the range raises that text too, not a cast error (measured).
 The values are point samples of the file, measured on three of Studio's own sounds (probe `waveform_values`, studio-queue-15, 2026-12-23).
 The range is clamped to the clip and each end is taken down to a whole frame in single precision.
 Value `i` of `n` is read at `start + (end - start) * i / n` frames, interpolated linearly between the two frames around it.
-The values come from a floating-point decode of compressed files, not from the 16-bit mixing samples: Studio prints `-0.000` where 16-bit truncation gave `0.000` (measured). One near-silent value of `volume_slider.ogg` still differs in the sign of zero.
+Each value is made of 16-bit samples, rounded to the nearest one and divided by 32767: every measured value times 32767 is a whole number, or half of one between two samples (studio-queue-15 `waveform_values`, decoded again on 2026-12-24).
 A position past the last frame is left out, so 8192 samples of a 7327-frame clip give 8191.
 `n` is the sample count rounded to the nearest whole number, at most 8192.
 Stereo is averaged to one value (inferred: the measured stereo files have equal sides).
