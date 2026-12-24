@@ -244,6 +244,7 @@ mod input;
 mod lighting;
 mod meshes;
 mod physics;
+mod provided;
 mod rendering;
 mod replication;
 mod scripting;

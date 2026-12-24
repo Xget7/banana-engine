@@ -348,7 +348,7 @@ fn shown_to(server: &Dom, id: InstanceId, parent: Option<InstanceId>) -> Audienc
     let flags = server.database().class(inst.class).flags;
     // The API dump marks Chat NotReplicated, but Roblox's chat
     // window waits for what it holds on clients.
-    if flags.not_replicated && server.class_name(id) != "Chat" {
+    if server.is_provided(id) || (flags.not_replicated && server.class_name(id) != "Chat") {
         return Audience::Nobody;
     }
     match parent {

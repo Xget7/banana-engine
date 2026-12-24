@@ -53,6 +53,9 @@ impl DataModel {
                 tracing::warn!("no {service}: {e}");
             }
         }
+        if let Err(e) = crate::provided::provide(&mut dom, role) {
+            tracing::warn!("providing Studio's instances: {e}");
+        }
         ensure_camera(&mut dom, role);
         // Roblox's client names its build here; the menu's version label shows it.
         if let Some(rs) = dom.find_service("RunService") {

@@ -1,3 +1,9 @@
+use mlua::Lua;
+use rook_dom::InstanceId;
+
+use crate::api::methods::script_context;
+use crate::runtime::world::World;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum On {
     Neither,
@@ -231,3 +237,9 @@ const HIDDEN: &[Hidden] = &[
     row("WindowProtocolService", On::Both, On::Neither),
     row("WrapContentProvider", On::Both, On::Neither),
 ];
+
+pub(crate) fn concealed(lua: &Lua, w: &World, id: InstanceId) -> bool {
+    w.dom.parent(id) == Some(w.dom.root())
+        && reads_nil(w.dom.class_name(id), w.is_client)
+        && !script_context::may_use_capability(lua)
+}

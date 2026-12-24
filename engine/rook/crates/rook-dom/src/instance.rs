@@ -55,6 +55,7 @@ pub struct Instance {
     pub(crate) parent: Option<InstanceId>,
     pub(crate) children: Children,
     pub(crate) parent_locked: bool,
+    pub(crate) provided: bool,
     pub(crate) destroyed: bool,
     /// Explicitly set properties. Missing ones read the class default.
     /// Written only through [`crate::Dom`], which indexes references.
@@ -118,6 +119,7 @@ impl Instance {
             parent: None,
             children: Children::default(),
             parent_locked: false,
+            provided: false,
             destroyed: false,
             properties: Properties::default(),
             unknown_properties: Vec::new(),

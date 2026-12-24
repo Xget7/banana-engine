@@ -429,6 +429,44 @@ impl Dom {
         new
     }
 
+    pub fn provide(
+        &mut self,
+        parent: InstanceId,
+        class: &str,
+        name: &str,
+    ) -> Result<InstanceId, DomError> {
+        if let Some(found) = self.find_first_child(parent, name, false) {
+            return Ok(found);
+        }
+        let id = if parent == self.root && self.find_service(class).is_none() {
+            self.get_service(class)?
+        } else if parent == self.root {
+            return self.get_service(class);
+        } else {
+            let id = self.create_by_name(class)?;
+            self.set_name(id, name.to_owned())?;
+            self.set_parent(id, Some(parent))?;
+            id
+        };
+        self.instances[id].provided = true;
+        Ok(id)
+    }
+
+    pub fn is_provided(&self, id: InstanceId) -> bool {
+        self.slot(id).is_some_and(|i| i.provided)
+    }
+
+    pub fn only_provided(&self, id: InstanceId) -> bool {
+        self.slot(id).is_some_and(|i| {
+            i.provided
+                && i.tags.is_empty()
+                && i.attributes == Attributes::default()
+                && i.unknown_properties.is_empty()
+                && i.properties.iter().next().is_none()
+                && i.children.as_slice().iter().all(|&c| self.only_provided(c))
+        })
+    }
+
     fn archivable(&self, id: InstanceId) -> bool {
         !matches!(
             self.property_by_name(id, "Archivable"),

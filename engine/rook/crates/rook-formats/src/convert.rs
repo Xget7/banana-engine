@@ -417,6 +417,9 @@ fn build_rec(
     map: &mut FxHashMap<InstanceId, Ref>,
     order: &mut Vec<(InstanceId, Ref)>,
 ) {
+    if dom.only_provided(id) {
+        return;
+    }
     let builder = InstanceBuilder::new(dom.class_name(id)).with_name(dom.name(id));
     let r = weak.insert(parent, builder);
     map.insert(id, r);

@@ -1,4 +1,5 @@
 use super::*;
+use crate::api::methods::instances::internal_services;
 use crate::api::sandbox;
 use crate::runtime::ctx::args::Prepared;
 
@@ -160,7 +161,7 @@ pub(super) fn fast_method(
 ) -> mlua::Result<Function> {
     let c = ctx(lua);
     let fast = lua.create_function(
-        move |_, (key, arg, flag): (Key, Option<String>, LuaValue)| {
+        move |lua, (key, arg, flag): (Key, Option<String>, LuaValue)| {
             let found = core(
                 &c.world.borrow(),
                 id_of(key),
@@ -169,10 +170,12 @@ pub(super) fn fast_method(
             );
             Ok(match found {
                 methods::instances::tree::Found::Bool(b) => (LuaValue::Boolean(b), None),
-                methods::instances::tree::Found::Instance(Some(id)) => {
+                methods::instances::tree::Found::Instance(Some(id))
+                    if !internal_services::concealed(lua, &c.world.borrow(), id) =>
+                {
                     (key_of(id).value(), Some(1))
                 }
-                methods::instances::tree::Found::Instance(None) => (LuaValue::Nil, None),
+                methods::instances::tree::Found::Instance(_) => (LuaValue::Nil, None),
             })
         },
     )?;
@@ -190,11 +193,13 @@ pub(super) fn kept_children(lua: &Lua, general: Function) -> mlua::Result<Functi
     let fast = lua.create_function(move |lua, (key, kept): (Key, Option<u64>)| {
         let w = c.world.borrow();
         let id = id_of(key);
-        let version = w.dom.children_version(id);
+        let version = w.dom.children_version(id).filter(|_| id != w.dom.root());
         if version.is_some() && version == kept {
             return Ok((LuaValue::Nil, version));
         }
-        let keys = lua.create_sequence_from(w.dom.children(id).iter().map(|&c| key_of(c)))?;
+        let shown = w.dom.children(id).iter().copied();
+        let shown = shown.filter(|&c| !internal_services::concealed(lua, &w, c));
+        let keys = lua.create_sequence_from(shown.map(key_of))?;
         Ok((LuaValue::Table(keys), version))
     })?;
     let wrap: Function = lua.named_registry_value("rook.instance.kept_children")?;

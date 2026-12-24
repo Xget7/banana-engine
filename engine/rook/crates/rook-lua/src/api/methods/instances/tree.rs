@@ -1,3 +1,4 @@
+use super::internal_services;
 use mlua::Lua;
 use rook_dom::{DomError, InstanceId};
 
@@ -116,10 +117,15 @@ fn find_first_child_core(w: &World, this: InstanceId, name: &str, recursive: boo
 pub(super) fn find_first_child(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let recursive = a.truthy(1);
-    ret_found(
-        lua,
-        with_world(lua, |w| find_first_child_core(w, this, &name, recursive)),
-    )
+    let found = with_world(lua, |w| {
+        match find_first_child_core(w, this, &name, recursive) {
+            Found::Instance(Some(id)) if internal_services::concealed(lua, w, id) => {
+                Found::Instance(None)
+            }
+            found => found,
+        }
+    });
+    ret_found(lua, found)
 }
 
 fn find_child_by(
@@ -130,10 +136,11 @@ fn find_child_by(
 ) -> ApiResult<Outcome> {
     let found = with_world(lua, |w| {
         let w = &*w;
+        let shown = |c| !internal_services::concealed(lua, w, c) && pred(w, c);
         if recursive {
-            w.dom.find_descendant(this, &|c| pred(w, c))
+            w.dom.find_descendant(this, &shown)
         } else {
-            w.dom.children(this).iter().copied().find(|c| pred(w, *c))
+            w.dom.children(this).iter().copied().find(|c| shown(*c))
         }
     });
     ret_instance(lua, found)
@@ -145,10 +152,12 @@ pub(super) fn find_first_child_of_class(
     a: &Args,
 ) -> ApiResult<Outcome> {
     let class = a.string(0)?;
-    ret_instance(
-        lua,
-        with_world(lua, |w| w.dom.find_first_child_of_class(this, &class)),
-    )
+    let found = with_world(lua, |w| {
+        w.dom
+            .find_first_child_of_class(this, &class)
+            .filter(|&child| !internal_services::concealed(lua, w, child))
+    });
+    ret_instance(lua, found)
 }
 
 pub(super) fn find_first_child_which_is_a(
@@ -204,11 +213,31 @@ pub(super) fn find_first_ancestor_which_is_a(
 }
 
 pub(super) fn get_children(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ret_instances(lua, &with_world(lua, |w| w.dom.children(this).to_vec()))
+    let children = with_world(lua, |w| {
+        let children = w.dom.children(this).iter().copied();
+        children
+            .filter(|&c| !internal_services::concealed(lua, w, c))
+            .collect::<Vec<_>>()
+    });
+    ret_instances(lua, &children)
 }
 
 pub(super) fn get_descendants(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    ret_instances(lua, &with_world(lua, |w| w.dom.descendants(this)))
+    let descendants = with_world(lua, |w| {
+        let mut descendants = w.dom.descendants(this);
+        if this == w.dom.root() {
+            let hidden: Vec<_> = (w.dom.children(this).iter().copied())
+                .filter(|&c| internal_services::concealed(lua, w, c))
+                .collect();
+            descendants.retain(|&d| {
+                !hidden
+                    .iter()
+                    .any(|&h| d == h || w.dom.ancestors(d).any(|a| a == h))
+            });
+        }
+        descendants
+    });
+    ret_instances(lua, &descendants)
 }
 
 /// Everything descends from nil: `IsDescendantOf(nil)` is true and

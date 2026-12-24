@@ -1,5 +1,5 @@
 use mlua::Lua;
-use rook_dom::{Dom, DomError, InstanceId};
+use rook_dom::InstanceId;
 use rook_reflection::database;
 
 use super::internal_services;
@@ -32,7 +32,6 @@ pub(super) fn get_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             if name == "ControllerService" {
                 crate::api::methods::controller::ensure_humanoid_controller(w, id)?;
             }
-            provide(&mut w.dom, id, &name, is_client)?;
             return Ok(id);
         }
         if let Some(found) = w.dom.find_first_child_of_class(this, &name) {
@@ -88,52 +87,6 @@ fn refuse_service(lua: &Lua, name: &str, is_client: bool) -> ApiResult<()> {
 
 fn not_a_service(name: &str) -> ScriptError {
     ScriptError(format!("'{name}' is not a valid Service name"))
-}
-
-type Provided = (&'static str, &'static [&'static str], &'static str, bool);
-
-#[rustfmt::skip]
-const PROVIDED: &[Provided] = &[
-    ("GuiService", &["ScreenshotHud"], "ScreenshotHud", false),
-    ("MemStorageService", &["MemStorageConnection"], "MemStorageConnection", false),
-    ("Stats", &["PerformanceStats"], "StatsItem", false),
-    ("Stats", &["ChangeHistory"], "StatsItem", false),
-    ("Stats", &["FrameRateManager"], "StatsItem", true),
-    ("Stats", &["Luau"], "StatsItem", false),
-    ("Stats", &["Network", "ServerStatsItem", "Data Ping"], "RunningAverageItemInt", false),
-    ("Stats", &["Network", "ServerStatsItem", "Sent Data Packets", "New Items Per Sec"], "TotalCountTimeIntervalItem", false),
-    ("Stats", &["Network", "ServerStatsItem", "Received Stream Data", "AvgReadTimePerItem"], "RunningAverageItemDouble", true),
-    ("Stats", &["Render"], "StatsItem", true),
-    ("Stats", &["RenderBreakdown"], "StatsItem", false),
-    ("Stats", &["Sound"], "StatsItem", false),
-    ("Stats", &["Workspace"], "StatsItem", false),
-];
-
-fn provide(
-    dom: &mut Dom,
-    service: InstanceId,
-    name: &str,
-    is_client: bool,
-) -> Result<(), DomError> {
-    for &(of, path, class, client_only) in PROVIDED {
-        if of != name || (client_only && !is_client) {
-            continue;
-        }
-        let mut parent = service;
-        for (depth, &child) in path.iter().enumerate() {
-            parent = match dom.find_first_child(parent, child, false) {
-                Some(found) => found,
-                None => {
-                    let leaf = depth + 1 == path.len();
-                    let id = dom.create_by_name(if leaf { class } else { "StatsItem" })?;
-                    dom.set_name(id, child.to_owned())?;
-                    dom.set_parent(id, Some(parent))?;
-                    id
-                }
-            };
-        }
-    }
-    Ok(())
 }
 
 pub(super) fn find_service(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {

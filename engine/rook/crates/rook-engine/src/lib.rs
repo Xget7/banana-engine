@@ -14,6 +14,7 @@ pub mod core_scripts;
 pub mod data_folder;
 mod frame;
 pub mod logging;
+mod provided;
 mod rigs;
 mod scripts;
 pub mod session;

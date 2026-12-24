@@ -608,7 +608,11 @@ pub(crate) fn get_member(
             )))
         }
         None => {
-            let child = with_world(lua, |w| w.dom.find_first_child(id, key, false));
+            let child = with_world(lua, |w| {
+                w.dom
+                    .find_first_child(id, key, false)
+                    .filter(|&child| !internal_services::concealed(lua, w, child))
+            });
             match child {
                 Some(child) => Ok(LuaValue::UserData(push_instance(lua, child)?)),
                 // Not cached as a member: a child of this spelling on

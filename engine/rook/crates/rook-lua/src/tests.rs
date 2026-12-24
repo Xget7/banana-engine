@@ -40,7 +40,7 @@ pub(crate) fn run_with_player(is_client: bool, source: &str, frames: u32) -> Vec
     finish(&rt, frames)
 }
 
-fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
+pub(crate) fn finish(rt: &Runtime, frames: u32) -> Vec<String> {
     // The scripts count as started from a Heartbeat handler, so that frame
     // still delivers what they logged.
     if frames > 0 {

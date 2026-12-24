@@ -60,12 +60,8 @@ fn services_and_classes_refuse_as_studio_does() {
         for _, class in { "Player", "Noise", "CSGDictionaryService", "AuroraScript", "TestService", "ValueCurve", "GeneratedFolder" } do
             try(function() return Instance.new(class) end)
         end
-        for _, spec in { { "GuiService", "ScreenshotHud" }, { "Stats", "StatsItem" }, { "MemStorageService", "MemStorageConnection" } } do
-            try(function() return game:GetService(spec[1]):FindFirstChildOfClass(spec[2]) end)
-        end
         try(function() return workspace:FindFirstDescendant("Terrain") end)
         try(function() return workspace:FindFirstDescendant() end)
-        try(function() return game:GetService("Stats").Network.ServerStatsItem["Data Ping"].ClassName end)
         "#,
         0,
         &[
@@ -79,12 +75,8 @@ fn services_and_classes_refuse_as_studio_does() {
             "TestService TestService",
             "ValueCurve Instance",
             "GeneratedFolder Folder",
-            "ScreenshotHud ScreenshotHud",
-            "StatsItem PerformanceStats",
-            "MemStorageConnection MemStorageConnection",
             "FindFirstDescendant is not enabled",
             "Argument 1 missing or nil",
-            "RunningAverageItemInt",
         ],
     );
 }
@@ -165,4 +157,30 @@ fn a_member_refuses_its_declared_arguments_in_order_before_it_runs() {
             "ok",
         ],
     );
+}
+
+#[test]
+fn a_hidden_service_a_place_holds_is_no_child_to_a_game_script() {
+    let rt = Runtime::new(Dom::new(), Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+    rt.run_source_in(
+        "CommandBar",
+        "CommandBar",
+        r#"game:GetService("CSGDictionaryService")"#,
+    )
+    .unwrap();
+    rt.run_source(
+        "Workspace.Script",
+        r#"
+        local name = "CSGDictionaryService"
+        print(game:FindFirstChild(name), game:FindFirstChildOfClass(name), game[name])
+        for _, child in game:GetChildren() do
+            if child.ClassName == name then
+                print("listed")
+            end
+        end
+        "#,
+        None,
+    )
+    .unwrap();
+    assert_eq!(crate::tests::finish(&rt, 0), ["nil nil nil"]);
 }
