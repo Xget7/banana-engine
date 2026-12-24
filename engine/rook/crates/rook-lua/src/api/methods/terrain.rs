@@ -17,7 +17,7 @@ use rook_reflection::database;
 
 use crate::api::methods::RawMethod;
 use crate::runtime::ctx::args::Args;
-use crate::runtime::ctx::{ApiResult, ScriptError, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::LCFrame;
 use crate::types::{LRegion3, LRegion3int16, enums};
 
@@ -166,6 +166,10 @@ fn region16_bounds(r: Region3int16) -> Option<Bounds> {
     min.cmple(max).all().then_some(Bounds { min, max })
 }
 
+fn beta_voxels(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Err(ScriptError("Beta is not enabled".into()))
+}
+
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     Some(match (owner, name) {
         ("Terrain", "FillBlock") => fill_block,
@@ -176,6 +180,14 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Terrain", "ReplaceMaterial") => replace_material,
         ("Terrain", "ReadVoxelChannels") => channels::read_channels,
         ("Terrain", "WriteVoxelChannels") => channels::write_channels,
+        (
+            "Terrain",
+            "ReadVoxelsAsync_beta"
+            | "WriteVoxelsAsync_beta"
+            | "ModifyVoxelsAsync_beta"
+            | "IterateVoxelsAsync_beta"
+            | "ClearVoxelsAsync_beta",
+        ) => beta_voxels,
         ("Terrain", "ReadVoxels") => read_voxels,
         ("Terrain", "WriteVoxels") => write_voxels,
         ("Terrain", "Clear") => terrain_clear,

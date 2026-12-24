@@ -12,6 +12,7 @@ use crate::api::methods::terrain::read;
 use crate::api::methods::terrain::region_arg;
 use crate::api::methods::terrain::voxel_material;
 use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::errors::script_line;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError};
 use crate::types::{LRegion3, enums};
 
@@ -25,6 +26,9 @@ pub(in crate::api::methods) fn read_voxels(
 ) -> ApiResult<Outcome> {
     if !matches!(a.get(0), LuaValue::UserData(region) if region.is::<LRegion3>()) {
         return Err(a.missing(0));
+    }
+    if !matches!(a.get(1), LuaValue::Integer(_) | LuaValue::Number(_)) {
+        return Err(a.missing(1));
     }
     let (min, size) = region_arg(a, 0)?;
     let size = checked_size(size)?;
@@ -135,8 +139,14 @@ pub(in crate::api::methods) fn write_voxels(
     this: InstanceId,
     a: &Args,
 ) -> ApiResult<Outcome> {
+    if !matches!(a.get(0), LuaValue::UserData(region) if region.is::<LRegion3>()) {
+        return Err(a.missing(0));
+    }
     let (min, size) = region_arg(a, 0)?;
     let size = checked_size(size)?;
+    if a.get(3).is_nil() {
+        return Err(a.missing(3));
+    }
     let material_enum = enum_id("Material");
     let materials = voxel_array(
         a.get(2),
@@ -152,7 +162,13 @@ pub(in crate::api::methods) fn write_voxels(
             _ => None,
         },
         "Enum.Material",
-    )?;
+    )
+    .map_err(|error| match script_line(lua) {
+        Some((source, line)) if error.0.contains("expected, got") => {
+            ScriptError(format!("{source}:{line}: {}", error.0))
+        }
+        _ => error,
+    })?;
     let occupancies = voxel_array(
         a.get(3),
         "WriteVoxels",
@@ -168,11 +184,10 @@ pub(in crate::api::methods) fn write_voxels(
         .into_iter()
         .zip(occupancies)
         .map(|(m, o)| {
-            let byte = (o.clamp(0.0, 1.0) * 256.0).round() - 1.0;
-            if byte < 0.0 {
-                Voxel::AIR
+            if o.is_finite() && o > 0.0 {
+                Voxel::new(m, ((o.min(1.0) * 256.0).round() - 1.0).max(0.0) as u8)
             } else {
-                Voxel::new(m, byte as u8)
+                Voxel::AIR
             }
         })
         .collect();

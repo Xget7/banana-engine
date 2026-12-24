@@ -1,4 +1,4 @@
-use mlua::Lua;
+use mlua::{Lua, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_terrain::TerrainMaterial;
 use rook_types::Value;
@@ -6,7 +6,7 @@ use rook_types::{MaterialSet, TerrainMaterials};
 
 use crate::api::methods::mutate;
 use crate::api::methods::terrain::material_arg;
-use crate::runtime::ctx::args::Args;
+use crate::runtime::ctx::args::{Args, cast_error};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::types::LColor3;
 
@@ -44,7 +44,14 @@ pub(in crate::api::methods) fn set_material_color(
     this: InstanceId,
     a: &Args,
 ) -> ApiResult<Outcome> {
-    let (_, key) = color_key(lua, a)?;
+    let material = a.get(0);
+    if material.is_nil() {
+        return Err(a.missing(0));
+    }
+    let (_, key) = color_key(lua, a).map_err(|error| match material {
+        LuaValue::String(_) => cast_error(material, "Material"),
+        _ => error,
+    })?;
     let color = a.userdata::<LColor3>(1, "Color3")?.0;
     mutate(lua, |w| {
         let mut colors = material_colors(&w.dom, this).unwrap_or_default();

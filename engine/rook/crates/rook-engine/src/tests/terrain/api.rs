@@ -226,3 +226,49 @@ fn a_dragger_meets_terrain_at_its_voxels() {
     .unwrap();
     assert_eq!(lines(&s), ["rests true", "blocked -90, 40, 100"]);
 }
+
+#[test]
+fn voxel_calls_answer_as_studio_does() {
+    let mut s = Server::new(&Options::default()).unwrap();
+    s.start();
+    s.run_extra_script(
+        r#"
+        local T = workspace.Terrain
+        local one = Region3.new(Vector3.zero, Vector3.new(4, 4, 4))
+        local rock, full = {{{Enum.Material.Rock}}}, {{{1}}}
+        for _, occupancy in {1e-9, 0/0, math.huge} do
+            T:WriteVoxels(one, 4, rock, {{{occupancy}}})
+            local m, o = T:ReadVoxels(one, 4)
+            print(m[1][1][1].Name, o[1][1][1])
+        end
+        for _, call in {
+            function() T:WriteVoxels("x", 4, rock, full) end,
+            function() T:WriteVoxels(one, 4, rock) end,
+            function() T:ReadVoxels(one, "4") end,
+            function() T:SetMaterialColor() end,
+            function() T:SetMaterialColor("x", Color3.new()) end,
+            function() T:ReadVoxelsAsync_beta() end,
+            function() T:ClearVoxelsAsync_beta(one) end,
+        } do
+            local _, why = pcall(call)
+            print(why)
+        end
+        "#,
+    )
+    .unwrap();
+    assert_eq!(
+        lines(&s),
+        [
+            "Rock 0.00390625",
+            "Air 0",
+            "Air 0",
+            "Argument 1 missing or nil",
+            "Argument 4 missing or nil",
+            "Argument 2 missing or nil",
+            "Argument 1 missing or nil",
+            "Unable to cast string to Material",
+            "Beta is not enabled",
+            "Beta is not enabled",
+        ]
+    );
+}
