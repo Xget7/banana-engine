@@ -268,6 +268,39 @@ fn image_drawing_clips_transforms_and_clears() {
 }
 
 #[test]
+fn combine_modes_match_studio_bytes() {
+    let opaque = ([200, 60, 120, 255], [40, 180, 90, 128]);
+    let faint = ([200, 60, 120, 64], [40, 180, 90, 192]);
+    let clear_source = ([200, 60, 120, 128], [40, 180, 90, 0]);
+    let low_alpha = ([10, 240, 130, 200], [250, 20, 150, 77]);
+    for (mode, (canvas, source), expected) in [
+        (1, opaque, [119, 120, 104, 255]),
+        (1, faint, [52, 170, 92, 207]),
+        (2, clear_source, [40, 180, 90, 0]),
+        (3, faint, [230, 195, 187, 255]),
+        (4, opaque, [32, 43, 43, 128]),
+        (4, low_alpha, [10, 19, 77, 61]),
+        (5, opaque, [119, 120, 104, 191]),
+        (6, opaque, [86, 91, 13, 191]),
+        (7, opaque, [180, 0, 75, 127]),
+        (7, low_alpha, [0, 234, 85, 123]),
+        (8, opaque, [120, 60, 105, 128]),
+        (8, clear_source, [200, 60, 120, 128]),
+        (9, faint, [200, 150, 120, 192]),
+        (10, opaque, [204, 129, 144, 255]),
+        (11, opaque, [182, 72, 102, 255]),
+        (12, opaque, [185, 73, 111, 255]),
+        (13, opaque, [131, 100, 102, 255]),
+        (14, opaque, [180, 90, 75, 127]),
+        (14, clear_source, [200, 60, 120, 128]),
+    ] {
+        let mut image = solid(1, 1, canvas);
+        image.draw_image(Vec2::ZERO, &solid(1, 1, source), mode, 1);
+        assert_eq!(pixel(&image, 0, 0), expected, "mode {mode} on {canvas:?}");
+    }
+}
+
+#[test]
 fn draw_image_transformed_matches_studio_pixel_grid() {
     let mut src = EditableImage::blank(2, 2).unwrap();
     src.write_pixels(
@@ -756,6 +789,47 @@ fn projected_draw_maps_decal_through_mesh_uv() {
         .unwrap();
     assert_eq!(from_original.pixels(), from_transformed.pixels());
     assert_eq!(from_transformed.pixels(), decal.pixels());
+
+    let projector = Projector::new(
+        Vec3::new(0.5, 0.5, 1.0),
+        Vec3::NEG_Z,
+        Vec3::Y,
+        Vec3::new(1.0, 1.0, 4.0),
+    )
+    .unwrap();
+    let black = solid(1, 1, [0, 0, 0, 255]);
+    for (tilt, fade, grey) in [(20.0_f32, 0.0, 15), (50.0, 30.0, 65), (50.0, 60.0, 0)] {
+        let (sin, cos) = tilt.to_radians().sin_cos();
+        let corner = |x: f32, y: f32| Vec3::new(0.5 + (x - 0.5) * cos, y, -(x - 0.5) * sin);
+        let mut tilted = EditableMesh::new(false);
+        add_quad(
+            &mut tilted,
+            [
+                corner(0.0, 0.0),
+                corner(1.0, 0.0),
+                corner(1.0, 1.0),
+                corner(0.0, 1.0),
+            ],
+            [
+                Vec2::new(0.0, 1.0),
+                Vec2::new(1.0, 1.0),
+                Vec2::new(1.0, 0.0),
+                Vec2::new(0.0, 0.0),
+            ],
+        );
+        let mut brush = draw_brush();
+        brush.color_combine = 2;
+        brush.fade_angle_degrees = fade;
+        let mut canvas = solid(4, 4, [255, 255, 255, 255]);
+        canvas
+            .draw_image_projected(&tilted, projector, brush, &black)
+            .unwrap();
+        assert_eq!(
+            canvas.pixel(1, 1),
+            [grey, grey, grey, 255],
+            "tilt {tilt} fade {fade}"
+        );
+    }
 }
 
 #[test]

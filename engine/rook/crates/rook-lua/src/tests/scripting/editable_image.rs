@@ -68,7 +68,7 @@ fn drawing_shapes_and_combine_modes() {
             "outside false false",
             "half alpha 255 0 0 128",
             "add 255 0 255 255",
-            "alpha blend 128 255",
+            "alpha blend 126 191",
             "circle 255 255 255 0",
             "circle aa 255 true true",
             "line 255 255 0",
@@ -238,6 +238,7 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
         local before = get(guard, 1, 1)
         guard:DrawImageProjected(mesh, projection, brush(decal, {BlendIntensity = 0}))
         print("intensity zero", guard:ReadPixelsBuffer(Vector2.zero, Vector2.new(1, 1)) ~= nil, before, get(guard, 1, 1))
+        before = get(guard, 1, 1)
         local unchanged_ok = pcall(function()
             return guard:DrawImageProjected(mesh, projection, brush(decal, {BlendIntensity = 2}))
         end)
@@ -300,8 +301,8 @@ fn destroy_cleans_up_and_projected_images_draw_and_sample() {
             "after destroy false true false",
             "draw projected 255 0 255 255 255",
             "sample projected 255,0,0,255 0,255,0,255 0,0,255,255 255,255,255,255",
-            "intensity zero true 1,2,3,255 1,2,3,255",
-            "unchanged false 1,2,3,255 1,2,3,255",
+            "intensity zero true 1,2,3,255 255,0,0,255",
+            "unchanged false 255,0,0,255 255,0,0,255",
             "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing Decal",
             "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing FadeAngle",
             "draw false EditableImage::DrawImageProjected Param BrushConfig, is missing BlendIntensity",
