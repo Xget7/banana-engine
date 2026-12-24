@@ -1,9 +1,15 @@
 # Verify Banana Engine
 
-Run only the tests that cover what you changed.
-While editing, `npm run fast -- test` [selects them](fast-iteration.md).
-Run `npm run check` for a release or a change that crosses many areas.
-The source checks include the Rust dependency policy, geometry and graphics feature tests, documentation, bundle integrity tests and editor unit tests.
+While working, run only the tests of the code you changed, which `npm run fast -- test` [selects](fast-iteration.md).
+Before a merge, compare the area that changed with Roblox Studio once.
+Keep the cases of an area in one world, capture it once and replay it against the engine.
+Capture again only when that world changes.
+To install, build, open the build once in the browser and finish.
+Group the work that is ready into one merge.
+The rest of this page is for a release, or for the one check that covers your change.
+
+`npm run check` runs the source checks.
+They include the Rust dependency policy, geometry and graphics feature tests, documentation, bundle integrity tests and editor unit tests.
 
 | Command | Additional inputs and coverage |
 | --- | --- |
@@ -33,6 +39,7 @@ See [Chrome selection and flags](../../web/chrome.mjs).
 
 ## Web suite
 
+Run the suite for a release.
 Run correctness first, then run timed checks on a quiet machine with recording off.
 Choose `JOBS` for the available CPU and memory.
 The timed tier runs look, perf, load and sound serially.

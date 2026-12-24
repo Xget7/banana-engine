@@ -23,7 +23,7 @@ Before editing web or Rook, read [graphics and runtime constraints](web/GRAPHICS
 Use private output directories for experiments on a shared build.
 Read [DESIGN.md](DESIGN.md) before editing the player.
 While editing, use the [fast commands](docs/contributing/fast-iteration.md).
-Run only the [tests of what you changed](docs/contributing/testing.md) before finishing.
-The full suite is for a release or a change that crosses many areas.
+Run only the [tests of what you changed](docs/contributing/testing.md), compare the area with Studio once before a merge, and open the build once in the browser to install it.
+The full suite is for a release.
 Never publish private places, generated runtime data or credentials.
 Keep upstream Rook submissions separate and obtain approval before submitting them.

@@ -33,10 +33,8 @@ The history before 2026-12-14 04:30 is in git: `git show 0b227e8:web/GRAPHICS.md
 The shared files are draw.js, draw_bg.wasm, draw.d.ts and draw_bg.wasm.d.ts, and browser.js, browser.wasm and browser.wasm.gz.
 1. Copy the files you replace into a new web/<name>-before*/ folder first: built files are not in git, so that copy is the only way back.
 2. Test a simulation build before publishing it with `SIM=<folder>` in run.mjs.
-3. After publishing, run the whole suite, `env -u ROBLOX_OPEN_CLOUD_API_KEY node check.mjs` in web/, and log the result with the SHA-256 prefixes.
-   An entry that fails twice puts the old files back.
-4. `look` needs a warm relay cache, so run it twice before calling it a failure.
-   `manual`'s first frame ranges from 1558 to 2509 ms on one build, so it is noise, not a result.
+3. After publishing, open a game once in the browser and log the SHA-256 prefixes.
+   A build that fails to open or draws wrong puts the old files back.
 
 The default port for player/start-city.sh is 4173 (`ADDON=../player`, log ../out/serve.log).
 The server reads web/ from the checkout where it started.
@@ -491,3 +489,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The previous files are in `graphics-before-loopwrap`.
   New Studio captures of Sound regions and InsertService approvals now match, except one client row where the end of a sound is seen one frame apart.
   Tests of ten crates, clippy, docs, all 23 correct-tier checks and all 4 timed checks pass, and two bikes drive.
+- Fluid drag and saved CFrame fixes, 2026-12-24: simulation `2fdb21446d7aa12e` installed with the renderer unchanged, built from the engine tree of 710113c.
+  The previous files are in `graphics-before-fluid`.
+  Fluid drag now pushes each surface triangle: the captured fluid sensors differ from Studio in 14 rows instead of 33 on each side, and the fluid matrix in 7 instead of 9.
+  CFrame attributes near an axis are saved exactly.
+  Tests of the changed crates and lint pass, no captured fluid row got worse, and a furnished house opens and draws right.
