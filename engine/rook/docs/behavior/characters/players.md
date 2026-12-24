@@ -216,7 +216,7 @@ stored per-player state to clean up on leave or rejoin; a reconnected
 client reads its own current camera.
 Client camera state, LocalPlayer
 restriction, two-client isolation, leave and rejoin are covered by
-`rook-engine` test `get_camera_state_returns_local_camera_on_clients_and_denies_server_and_other_players`
+`rook-engine` test `get_camera_state_returns_local_camera_on_clients_and_answers_the_server_and_denies_other_players`
 and `rook-lua` tests `player_get_camera_state_returns_local_camera_state_and_denies_other_players`
 and `player_get_camera_state_requires_server_authority_and_a_server_reads_a_table`.
 

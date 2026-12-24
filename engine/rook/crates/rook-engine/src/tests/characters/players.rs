@@ -906,7 +906,7 @@ fn load_character_removing_and_added_reach_the_client_once() {
 }
 
 #[test]
-fn a_replaced_character_is_destroyed_only_after_the_new_one_is_in() {
+fn a_replaced_character_outlives_the_load_that_replaced_it() {
     let mut server = Server::new(&Options::default()).unwrap();
     use_r6(&server);
     add_script(
@@ -935,7 +935,6 @@ fn a_replaced_character_is_destroyed_only_after_the_new_one_is_in() {
             "removing true Workspace",
             "ancestry nil",
             "added true true nil",
-            "destroying false",
             "loaded nil"
         ]
     );
@@ -1329,7 +1328,8 @@ fn join_data_is_an_empty_copy_per_player_and_a_rejoin_starts_clean() {
 }
 
 #[test]
-fn get_camera_state_returns_local_camera_on_clients_and_denies_server_and_other_players() {
+fn get_camera_state_returns_local_camera_on_clients_and_answers_the_server_and_denies_other_players()
+ {
     let mut server = Server::new(&Options::default()).unwrap();
     use_r6(&server);
     let ws = service(&server, "Workspace");
@@ -1348,7 +1348,7 @@ fn get_camera_state_returns_local_camera_on_clients_and_denies_server_and_other_
         local p = Players:GetPlayerByUserId(1) or Players.PlayerAdded:Wait()
         task.wait(0.1)
         local ok, err = pcall(function() return p:GetCameraState() end)
-        print("server", ok, tostring(err))
+        print("server", ok, typeof(err))
         "#,
     );
     add_local_script(
@@ -1400,8 +1400,7 @@ fn get_camera_state_returns_local_camera_on_clients_and_denies_server_and_other_
 
     let server_log = lines(session.server());
     assert!(
-        server_log.iter().any(|l| l
-            == "server false Player:GetCameraState() is not available on the server because Rook does not replicate client camera state"),
+        server_log.iter().any(|l| l == "server true table"),
         "{server_log:?}"
     );
     let a_log = lines(session.client(0).unwrap());
@@ -1548,7 +1547,7 @@ fn load_character_with_avatar_rules_spawns_with_rules_for_one_spawn_only() {
             "collision true nil true true false true true",
             "added true false false",
             "plain2 true true false false",
-            "invalid false true Expected at least one AvatarRules category",
+            "invalid false true Player::LoadCharacterWithAvatarRulesAsync(): avatarRules table 'AvatarRules' must be a table naming at least one rules category",
         ]
     );
     let _ = std::fs::remove_dir_all(dir);

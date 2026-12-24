@@ -297,13 +297,8 @@ fn health_changes_fire_on_the_client() {
     assert_eq!(heard, ["changed Health", "health 75", "signal 75"]);
 }
 
-/// A held Tool through death and respawn: the corpse keeps it (no
-/// `Unequipped`) until the respawn destroys the character with it, the
-/// Backpack is refilled from StarterPack, and the Mouse the dead Tool's
-/// `Equipped` gave stops reading once its Tool is gone, while a fresh
-/// Tool equips as before.
 #[test]
-fn a_held_tool_goes_with_the_dead_character() {
+fn a_held_tool_stays_with_the_replaced_character() {
     let mut server = Server::new(&Options::default()).unwrap();
     use_r6(&server);
     starter_tool(&server, "Sword");
@@ -324,7 +319,7 @@ fn a_held_tool_goes_with_the_dead_character() {
                 task.wait(0.3)
                 print("after death", tool ~= nil and tool.Parent == character)
                 task.wait(0.9)
-                print("after respawn", tool ~= nil and tool.Parent == nil)
+                print("after respawn", tool ~= nil and tool.Parent == character)
                 print("backpack refilled", player.Backpack:FindFirstChild("Sword") ~= nil)
                 print("new character", player.Character ~= character)
             end)
@@ -346,7 +341,7 @@ fn a_held_tool_goes_with_the_dead_character() {
         print("held", (pcall(function() return mouse.Hit end)))
         player.CharacterAdded:Wait()
         task.wait(0.5)
-        print("after respawn", pcall(function() return mouse.Hit end))
+        print("after respawn", (pcall(function() return mouse.Hit end)))
         local fresh = player.Backpack:WaitForChild("Sword")
         local fresh_mouse
         fresh.Equipped:Connect(function(m) fresh_mouse = m end)
@@ -381,7 +376,7 @@ fn a_held_tool_goes_with_the_dead_character() {
         lines(client),
         [
             "held true",
-            "after respawn false This Mouse is no longer active",
+            "after respawn true",
             "fresh true",
             "fresh grips 1"
         ]

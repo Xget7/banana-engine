@@ -46,6 +46,9 @@ impl SpawnRules {
     }
 
     pub(super) fn dress(&self, assets: &mut Vec<(Slot, i64)>, r15: bool) {
+        for slot in self.clothing.stripped(r15) {
+            assets.retain(|&(worn, _)| worn != slot);
+        }
         for (slot, id) in self.overrides(r15) {
             assets.retain(|&(worn, _)| worn != slot);
             if id > 0 {
