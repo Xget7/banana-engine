@@ -244,18 +244,23 @@ beacon.Event:Connect(function(id)
   local high = Instance.new("Attachment")
   high.Position = Vector3.new(0, 400, 0)
   high.Parent = anchor
-  local lines = {
-    { column(anchor, low, high, Color3.fromRGB(176, 232, 60), 0.18), 32 },
-    { column(anchor, low, high, Color3.fromRGB(214, 255, 72), 0.6), 14 },
-    { column(anchor, low, high, Color3.fromRGB(255, 255, 250), 1), 6 },
-  }
-  local rings = {}
-  for index, ring in { { white, 22 }, { Color3.fromRGB(70, 74, 84), 16 }, { white, 10 } } do
-    local part = disk("Ring", ring[1])
-    part.CFrame = frame * CFrame.new(0.02 * index, 0, 0)
-    part.Parent = model
-    rings[index] = { part, ring[2] }
+  low.CFrame = CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, -Vector3.xAxis)
+  local glow = Color3.fromRGB(172, 255, 20)
+  local lines = {}
+  for _, layer in { { 21, 0.03 }, { 17, 0.04 }, { 13, 0.07 }, { 9, 0.17 } } do
+    table.insert(lines, { column(anchor, low, high, glow, layer[2]), layer[1] })
   end
+  table.insert(lines, { column(anchor, low, high, Color3.fromRGB(255, 255, 250), 1), 6 })
+  local function round(color, pixels, clear)
+    local part = disk("Ring", color)
+    part.Transparency = clear
+    part.Parent = model
+    return { part, pixels }
+  end
+  local plate = round(Color3.fromRGB(150, 153, 158), 25, 0.15)
+  plate[1].CFrame = frame * CFrame.new(0.02, 0, 0)
+  local halo = round(Color3.fromRGB(56, 60, 70), 16, 0.45)
+  local dot = round(Color3.fromRGB(150, 152, 158), 10, 0)
   model.Parent = workspace
   shown = model
   local said
@@ -266,15 +271,28 @@ beacon.Event:Connect(function(id)
       * (camera.CFrame.Position - frame.Position).Magnitude
     local look = camera.CFrame.LookVector
     local depth = math.max((frame.Position - camera.CFrame.Position):Dot(look), 0.1)
-    local height = look.Y < 0 and math.min(400, depth * 0.9 / -look.Y) or 400
-    local taper = math.clamp((depth + height * look.Y) / depth, 0.05, 3)
-    high.Position = Vector3.new(0, height, 0)
+    local reach = look.Y < 0 and math.min(400, depth * 0.9 / -look.Y) or 400
+    local height = reach - 7 * pixel
+    local taper = math.clamp((depth + reach * look.Y) / depth, 0.05, 3)
+    high.CFrame = CFrame.fromMatrix(Vector3.new(0, reach, 0), Vector3.yAxis, -Vector3.xAxis)
+    local forward = math.min(11 * pixel, depth * taper / 2)
+    low.Position = Vector3.new(0, 7 * pixel, 0)
     for _, line in lines do
-      line[1].Width0 = line[2] * pixel
-      line[1].Width1 = line[2] * pixel * taper
+      line[1].CurveSize0 = height / 3
+      line[1].CurveSize1 = height / 3
+      line[1].Width0 = line[2] * pixel * (1 - forward / depth)
+      line[1].Width1 = line[2] * pixel * (taper - forward / depth)
+      line[1].ZOffset = forward
     end
-    for _, ring in rings do
-      ring[1].Size = Vector3.new(0.03, ring[2] * pixel, ring[2] * pixel)
+    plate[1].Size = Vector3.new(0.03, plate[2] * pixel, plate[2] * pixel)
+    local toward = camera.CFrame.Position - frame.Position
+    for index, ring in { halo, dot } do
+      local facing = math.max(toward.Unit:Dot(frame.XVector), 0.25)
+      local lift = math.min(math.max(13 + index, 9 / facing + index) * pixel, toward.Magnitude / 2)
+      local size = ring[2] * pixel * (1 - lift / toward.Magnitude)
+      ring[1].Size = Vector3.new(0.03, size, size)
+      ring[1].CFrame = CFrame.lookAt(frame.Position + toward.Unit * lift, camera.CFrame.Position)
+        * CFrame.Angles(0, math.pi / 2, 0)
     end
     local point = camera:WorldToViewportPoint(frame.Position)
     local seen = point.Z > 0 and string.format("%.0f %.0f", point.X, point.Y)
