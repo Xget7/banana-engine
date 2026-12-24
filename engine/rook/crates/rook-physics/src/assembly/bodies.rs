@@ -281,6 +281,10 @@ impl Physics {
                 .angvel(vector(props.angular_velocity))
                 .angular_damping(ANGULAR_DAMPING)
                 .allow_fast_rotation(true)
+                .soft_ccd_prediction(crate::step::look_ahead(
+                    vector(props.linear_velocity).length(),
+                    self.world.integration_parameters.dt,
+                ))
         };
         let handle = self.world.insert_body(builder.pose(pose_of(&root_cf)));
         let activation = self.world.bodies[handle].activation_mut();

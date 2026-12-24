@@ -326,6 +326,7 @@ impl Physics {
         // thin one, and Rapier's sweeps cost ~19 ms a frame on 60k-part
         // places.
         world.integration_parameters.max_ccd_substeps = 0;
+        world.integration_parameters.normalized_max_linear_velocity = f32::MAX;
         world.narrow_phase.set_query_dispatcher(contacts::Rolling);
         // At the origin, so a static part's place on it is its CFrame.
         let shared = world.insert_body(RigidBodyBuilder::fixed());

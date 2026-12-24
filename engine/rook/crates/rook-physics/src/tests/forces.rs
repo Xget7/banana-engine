@@ -306,3 +306,49 @@ fn impulses_reach_the_simulated_assembly() {
     run(&mut physics, &mut dom, 0.1);
     assert!((velocity(&dom, p) - Vec3::X * 2.0).length() < 0.01);
 }
+
+#[test]
+fn a_falling_part_keeps_gaining_speed_past_400() {
+    let mut dom = Dom::new();
+    let brick = block(&mut dom, Vec3::new(0.0, 2000.0, 0.0), false);
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 3.05);
+    let v = dom
+        .vector3_property(brick, "AssemblyLinearVelocity")
+        .unwrap();
+    assert!((v.y + 598.0).abs() < 4.0, "{v}");
+}
+
+#[test]
+fn a_thrown_part_keeps_its_speed_past_400() {
+    let mut dom = Dom::new();
+    let ws = dom.get_service("Workspace").unwrap();
+    set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+    let p = cube(&mut dom, 0.0);
+    set(&mut dom, p, "AssemblyLinearVelocity", v3(1000.0, 0.0, 0.0));
+    let mut physics = Physics::new();
+    run(&mut physics, &mut dom, 1.0);
+    assert!((velocity(&dom, p).x - 1000.0).abs() < 0.1);
+    assert!((position(&dom, p).x - 1000.0).abs() < 1.0);
+}
+
+#[test]
+fn a_part_past_400_stops_at_a_thin_wall() {
+    for speed in [600.0, 1000.0, 3000.0] {
+        let mut dom = Dom::new();
+        let ws = dom.get_service("Workspace").unwrap();
+        set(&mut dom, ws, "Gravity", Value::Float32(0.0));
+        part(
+            &mut dom,
+            Vec3::new(0.0, 1000.0, 0.0),
+            Vec3::new(0.2, 40.0, 40.0),
+            true,
+        );
+        let p = cube(&mut dom, -20.0);
+        set(&mut dom, p, "AssemblyLinearVelocity", v3(speed, 0.0, 0.0));
+        let mut physics = Physics::new();
+        run(&mut physics, &mut dom, 0.5);
+        let x = position(&dom, p).x;
+        assert!(x < 0.0, "{speed} {x}");
+    }
+}

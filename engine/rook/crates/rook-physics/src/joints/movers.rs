@@ -685,6 +685,8 @@ fn gyro_accel(err: Vec3, w: Vec3, p: f32, d: f32, h: f32) -> Vec3 {
     spring_accel(err, w, p / 4.0, d / 4.0, h, Vec3::ZERO)
 }
 
+const RIGID_SPEED: f32 = 400.0;
+
 /// What a mover adds to a body this step.
 #[derive(Default)]
 struct Push {
@@ -807,10 +809,15 @@ pub(crate) fn apply<'a>(
         // A sleeping body left asleep isn't stepped, and would keep the
         // velocity given.
         if wake || !rb.is_sleeping() {
+            let fastest = rb.linvel().length().max(RIGID_SPEED);
+            let rigid = push.sudden != Vec3::ZERO || !push.sudden_at.is_empty();
             rb.apply_impulse(push.sudden, wake);
             rb.apply_torque_impulse(push.sudden_turn, wake);
             for (j, p) in push.sudden_at {
                 rb.apply_impulse_at_point(j, p, wake);
+            }
+            if rigid && rb.linvel().length() > fastest {
+                rb.set_linvel(rb.linvel().normalize() * fastest, false);
             }
         }
         forced.push(b);

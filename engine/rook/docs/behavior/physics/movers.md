@@ -107,7 +107,7 @@ Approximation, Rook's reading where the documentation is silent:
   It asks for no more speed than that force can stop within the gap left, so a high `Responsiveness` with a weak force neither overshoots nor arrives after a low one.
   AlignOrientation does the same with `MaxTorque`.
 - A rigid aligner gives the whole velocity at once, as an impulse, and arrives in one step.
-  Nothing in Rook moves faster than 400 studs a second or turns more than an eighth of a turn in a step (the physics library's limits), so a farther goal takes more steps, and the assembly stops dead on arriving.
+  A rigid aligner takes its assembly to no more than 400 studs a second, and nothing in Rook turns more than an eighth of a turn in a step (the physics library's limit), so a farther goal takes more steps, and the assembly stops dead on arriving.
 - Relative to another assembly, an aligner follows that assembly's velocity as well as its place, so it doesn't trail behind a moving goal.
 - Parallel means the same direction, not the opposite one.
 - AlignOrientation's legacy `PrimaryAxisOnly` reads as PrimaryAxisParallel.

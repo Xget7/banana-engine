@@ -324,7 +324,7 @@ fn align_position_pulls_at_its_attachment_unless_told_the_center() {
 #[test]
 fn a_rigid_align_position_arrives_at_once() {
     // Pulled at its center the cube goes as fast as anything does here,
-    // 400 studs a second (the physics library's limit), so its 10 studs
+    // 400 studs a second (Approximation: a rigid pull gives no more), so its 10 studs
     // take six steps, and it stops there dead, whatever MaxForce says.
     // Pulled off center the pull turns it as well, and its attachment
     // stays at the goal while it swings.

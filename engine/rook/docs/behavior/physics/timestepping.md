@@ -121,3 +121,10 @@ Every assembly steps at 240 Hz (`rook-physics/src/lib.rs`, `STEP_HZ`), as
 `App::update` and the bench), near the client's measured 0.12 s, so a long
 frame costs the next one at most 24 steps. Adaptive is deferred: see [physics design](../../design/architecture/physics.md)
 (*Adaptive timestepping*).
+
+## Falling speed
+
+Nothing caps a part's speed at 400 studs/s, as Rapier would by default.
+Studio's falling car read 597.6 studs/s after about 3 s and 630.3 when it was destroyed (`studio-queue-21/seatopen`, the `real_air` car).
+A part going faster than 400 studs/s asks Rapier for contacts as far ahead as it goes in a step, so it stops at a thin wall instead of jumping it.
+At 400 studs/s and below nothing is looked ahead, and a thin part can still be passed through.

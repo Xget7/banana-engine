@@ -16,6 +16,12 @@ pub(crate) enum Quarantined {
     Collider,
 }
 
+const SWEPT_PAST: f32 = 400.0;
+
+pub(crate) fn look_ahead(speed: f32, h: f32) -> f32 {
+    if speed > SWEPT_PAST { speed * h } else { 0.0 }
+}
+
 impl Physics {
     /// Advance the simulation by `dt` seconds in whole 240 Hz steps, the
     /// rest carried to the next call: the standard fixed-timestep loop, so
@@ -90,6 +96,7 @@ impl Physics {
                 let rb = &self.world.bodies[handle];
                 self.before_step.push((handle, rb.linvel(), rb.angvel()));
             }
+            self.look_ahead_of_fast_bodies(h);
             self.touch.summaries.advance(f64::from(h));
             let recording = self.touch.summaries.recording();
             if recording {
@@ -140,6 +147,17 @@ impl Physics {
         let parts = &self.parts;
         self.touch
             .record(events.take(), &self.colliders, |p| parts.contains_key(&p));
+    }
+
+    fn look_ahead_of_fast_bodies(&mut self, h: f32) {
+        for &(handle, linear, _) in &self.before_step {
+            let reach = look_ahead(linear.length(), h);
+            if self.world.bodies[handle].soft_ccd_prediction() != reach
+                && let Some(rb) = self.world.bodies.get_mut(handle)
+            {
+                rb.set_soft_ccd_prediction(reach);
+            }
+        }
     }
 
     fn notice_quarantine(&mut self) {
