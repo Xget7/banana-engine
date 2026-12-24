@@ -317,6 +317,7 @@ pub struct World {
     pub outbox: Vec<(u64, crate::net::RemoteMessage)>,
     pub(crate) outbox_bytes: usize,
     pub(crate) telling_error: bool,
+    pub(crate) present_tags: rustc_hash::FxHashSet<String>,
     pub(crate) queued_events:
         Option<std::sync::Arc<std::sync::Mutex<dyn crate::net::QueuedEvents>>>,
     pub message_limit: usize,
@@ -576,6 +577,7 @@ impl World {
             outbox: Vec::new(),
             queued_events: None,
             outbox_bytes: 0,
+            present_tags: Default::default(),
             telling_error: false,
             message_limit: crate::net::MESSAGE_LIMIT,
             unreliable_limit: crate::net::UNRELIABLE_LIMIT,

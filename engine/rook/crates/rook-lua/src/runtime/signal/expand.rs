@@ -19,6 +19,7 @@ pub(crate) enum FireArgs {
     /// `Changed(property)`. ValueBase objects pass the new value instead;
     /// the Lua layer handles that.
     Property(PropertyId),
+    Tag(String),
     Attribute(String),
     /// `Humanoid.HealthChanged(health)`, for a change of this property,
     /// which only applies when it's the health.

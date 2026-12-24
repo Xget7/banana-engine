@@ -563,3 +563,24 @@ fn script_context_error_reports_uncaught_errors_only() {
         .collect();
     assert_eq!(printed, ["spawned false Instance", "level true Instance"]);
 }
+
+#[test]
+fn tag_added_and_removed_fire_for_the_first_and_last_instance_in_the_data_model() {
+    expect(
+        r#"
+        local tags = game:GetService("CollectionService")
+        tags.TagAdded:Connect(function(tag) print("added", tag) end)
+        tags.TagRemoved:Connect(function(tag) print("removed", tag) end)
+        local loose, a, b = Instance.new("Folder"), Instance.new("Folder"), Instance.new("Folder")
+        a.Parent, b.Parent = workspace, workspace
+        loose:AddTag("T")
+        a:AddTag("T")
+        b:AddTag("T")
+        b:RemoveTag("T")
+        a.Parent = nil
+        a.Parent = workspace
+        "#,
+        1,
+        &["added T", "removed T", "added T"],
+    );
+}

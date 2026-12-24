@@ -141,6 +141,17 @@ fn connect(lua: &Lua, args: MultiValue, name: &'static str, once: bool) -> ApiRe
         ));
     }
     check_side(lua, &sig)?;
+    if matches!(sig.kind, SignalKind::Event("TagAdded" | "TagRemoved")) {
+        with_world(lua, |w| {
+            let heard = ["TagAdded", "TagRemoved"].iter().any(|name| {
+                w.signals
+                    .has_connections(&SignalKey::event(sig.instance, name))
+            });
+            if !heard {
+                w.present_tags = w.dom.all_tags().into_iter().collect();
+            }
+        });
+    }
     let func = match v.first() {
         None | Some(LuaValue::Nil | LuaValue::Integer(_) | LuaValue::Number(_)) => lua
             .create_function(|_, _: MultiValue| Ok(()))

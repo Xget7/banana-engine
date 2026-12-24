@@ -165,13 +165,16 @@ fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
             if starts.is_empty() && (quiet || w.signals.is_empty() && !has_collections) {
                 return None;
             }
-            Some(crate::runtime::signal::expand(
-                change,
+            let edge = tag_edge(w, pos);
+            let mut steps = crate::runtime::signal::expand(
+                w.dom.journal().get(pos)?,
                 &starts,
                 &w.signals,
                 &w.collections,
                 &w.dom,
-            ))
+            );
+            steps.extend(edge);
+            Some(steps)
         });
         if let Some(id) = moved {
             with_world(lua, |w| crate::api::methods::tools::retire_mice(w, id));
@@ -313,7 +316,9 @@ fn firing_args(lua: &Lua, firing: &Firing) -> Option<Vec<LuaValue>> {
             inst(*child)?,
             parent.and_then(inst).unwrap_or(LuaValue::Nil),
         ],
-        FireArgs::Attribute(name) => vec![LuaValue::String(lua.create_string(name).ok()?)],
+        FireArgs::Attribute(name) | FireArgs::Tag(name) => {
+            vec![LuaValue::String(lua.create_string(name).ok()?)]
+        }
         FireArgs::Health(pid) => {
             // `Health` reads the stored `Health_XML`.
             if with_world(lua, |w| w.dom.database().property(*pid).name) != "Health_XML" {
@@ -345,5 +350,27 @@ fn firing_args(lua: &Lua, firing: &Firing) -> Option<Vec<LuaValue>> {
                 vec![LuaValue::String(lua.create_string(name).ok()?)]
             }
         }
+    })
+}
+
+fn tag_edge(w: &mut crate::runtime::world::World, pos: u64) -> Option<Step> {
+    let Change::TagPresence { tag, .. } = w.dom.journal().get(pos)? else {
+        return None;
+    };
+    let tag = tag.clone();
+    let present = !w.dom.tagged(&tag).is_empty();
+    let changed = if present {
+        w.present_tags.insert(tag.clone())
+    } else {
+        w.present_tags.remove(&tag)
+    };
+    let service = w.dom.find_service("CollectionService")?;
+    let event = if present { "TagAdded" } else { "TagRemoved" };
+    let key = crate::runtime::signal::SignalKey::event(service, event);
+    (changed && w.signals.has_connections(&key)).then(|| {
+        Step::Fire(Firing {
+            key,
+            args: FireArgs::Tag(tag),
+        })
     })
 }
