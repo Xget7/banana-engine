@@ -433,7 +433,14 @@ fn set_derives(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 /// is unset, so styles may set it again: React clears a hover color this
 /// way, and the row's StyleSheet value must come back at once.
 fn reset_property(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let name = a.string(0)?;
+    let name = crate::api::methods::instances::attributes::name_argument(a, 0)?;
+    let member = crate::api::instance::find_member(lua, this, &name, true).0;
+    if !matches!(member, Some(crate::api::instance::Member::Property(_))) {
+        let class = with_world(lua, |w| w.dom.class_name(this).to_owned());
+        return Err(ScriptError(format!(
+            "Invalid argument to ResetPropertyToDefault(): Class {class} has no property named `{name}`"
+        )));
+    }
     let (canonical, stored) = crate::api::instance::reset_target(lua, this, &name)?;
     match canonical {
         "Parent" => crate::runtime::removal::set_parent(lua, this, None)?,

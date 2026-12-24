@@ -10,7 +10,7 @@ use crate::runtime::ctx::convert::to_lua;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::signal::SignalKind;
 
-pub(super) fn name_argument(a: &Args, i: usize) -> ApiResult<String> {
+pub(crate) fn name_argument(a: &Args, i: usize) -> ApiResult<String> {
     if crate::runtime::ctx::args::type_name(a.get(i)) == "userdata" {
         return Ok("nil".into());
     }

@@ -1019,3 +1019,21 @@ fn a_rule_kept_by_set_style_rules_stays_a_child_and_stops_applying() {
         &["2 2 0 1 20 1", "0 2 1 0 0 0", "0 2 1 3 0 1", "1 2 1 3 10 2"],
     );
 }
+
+#[test]
+fn resetting_a_property_an_instance_does_not_have_names_the_class() {
+    expect(
+        r#"
+        local folder = Instance.new("Folder")
+        for _, name in { newproxy(), "Nope" } do
+            local ok, message = pcall(function() folder:ResetPropertyToDefault(name) end)
+            print((string.gsub(message, "^[^%s]+:%d+: ", "")))
+        end
+        "#,
+        0,
+        &[
+            "Invalid argument to ResetPropertyToDefault(): Class Folder has no property named `nil`",
+            "Invalid argument to ResetPropertyToDefault(): Class Folder has no property named `Nope`",
+        ],
+    );
+}
