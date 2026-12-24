@@ -98,6 +98,15 @@ impl Runtime {
         self.guarded(|| crate::runtime::threads::dispatch(&self.lua, start));
     }
 
+    pub fn record_dispatches(&self) {
+        self.world_mut().dispatched = Some(Vec::new());
+    }
+
+    pub fn dispatch_unrecorded(&self, start: u64) {
+        profiling::scope!("dispatch_since");
+        self.guarded(|| crate::runtime::threads::dispatch_unrecorded(&self.lua, start));
+    }
+
     pub fn dispatch_replicated(&self, start: u64) {
         let (pending, end) = {
             let w = self.world();

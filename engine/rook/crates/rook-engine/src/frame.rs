@@ -141,6 +141,7 @@ impl DataModel {
     /// finished is delivered (PreloadAsync callbacks, sounds' `Loaded`).
     fn update_content(&mut self) {
         let start = self.runtime.world().dom.journal().end();
+        self.runtime.record_dispatches();
         let mut events = Vec::new();
         let sound_files = self.apply_sound_changes(&mut events);
         for (r, outcome) in self.run_loader(sound_files) {

@@ -271,10 +271,7 @@ impl DataModel {
     /// events: Studio fires `Changed` for `IsLoaded` and `TimeLength`
     /// before `Loaded`.
     pub(crate) fn fire_sound_events(&self, start: u64, events: Vec<SoundEvent>) {
-        if events.is_empty() && self.runtime.world().dom.journal().end() == start {
-            return;
-        }
-        self.runtime.dispatch_since(start);
+        self.runtime.dispatch_unrecorded(start);
         for (id, event, sound_id, count) in events {
             match (sound_id, count) {
                 (Some(s), Some(n)) => self.runtime.fire_event(id, event, (s, n)),

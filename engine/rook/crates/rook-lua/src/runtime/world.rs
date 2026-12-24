@@ -415,6 +415,7 @@ pub struct World {
     /// Set while StyleSheets style a frame: their property writes are
     /// dispatched once when the restyle finishes, not as each writes.
     pub(crate) suppress_signals: bool,
+    pub(crate) dispatched: Option<Vec<std::ops::Range<u64>>>,
     /// Running scripts and the environment each runs in, so they don't
     /// start twice and stopping one can find its threads.
     pub(crate) started: FxHashMap<InstanceId, Table>,
@@ -606,6 +607,7 @@ impl World {
             movement_modes: FxHashMap::default(),
             styles: Default::default(),
             suppress_signals: false,
+            dispatched: None,
             started: FxHashMap::default(),
             runs_scripts: false,
             starting: FxHashSet::default(),

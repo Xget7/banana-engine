@@ -1,6 +1,8 @@
 //! Firing signals: each handler now or deferred, and the signals every
 //! journal entry fires.
 
+use std::ops::Range;
+
 use super::*;
 use crate::runtime::scheduler::Queue;
 use crate::runtime::signal::{SignalKind, Step};
@@ -65,16 +67,68 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
         });
         return;
     }
-    let end = with_world(lua, |w| w.dom.journal().end());
-    rook_types::count!(JournalReadSignals, end.saturating_sub(start));
-    let mut destroyed: Vec<InstanceId> = Vec::new();
-    let (has_collections, edited_rule_lists) = with_world(lua, |w| {
+    let end = with_world(lua, |w| {
+        let end = w.dom.journal().end();
+        if let Some(seen) = &mut w.dispatched {
+            match seen.last_mut() {
+                Some(last) if last.start <= start && start <= last.end => {
+                    last.end = last.end.max(end);
+                }
+                _ => seen.push(start..end),
+            }
+        }
+        end
+    });
+    fire_entries(lua, std::slice::from_ref(&(start..end)));
+}
+
+pub(crate) fn dispatch_unrecorded(lua: &Lua, start: u64) {
+    let (mut seen, end) = with_world(lua, |w| {
         (
-            !w.collections.states.is_empty(),
-            w.styles.edited_rule_lists(&w.dom, start, end),
+            w.dispatched.take().unwrap_or_default(),
+            w.dom.journal().end(),
         )
     });
-    for pos in start..end {
+    seen.sort_unstable_by_key(|range| range.start);
+    let mut unseen = Vec::new();
+    let mut next = start;
+    for range in seen {
+        if next < range.start.min(end) {
+            unseen.push(next..range.start.min(end));
+        }
+        next = next.max(range.end);
+    }
+    if next < end {
+        unseen.push(next..end);
+    }
+    if !unseen.is_empty() {
+        fire_entries(lua, &unseen);
+    }
+}
+
+fn fire_entries(lua: &Lua, ranges: &[Range<u64>]) {
+    let positions = || ranges.iter().cloned().flatten();
+    let end = ranges.last().map_or(0, |range| range.end);
+    rook_types::count!(
+        JournalReadSignals,
+        ranges
+            .iter()
+            .map(|r| r.end.saturating_sub(r.start))
+            .sum::<u64>()
+    );
+    let mut destroyed: Vec<InstanceId> = Vec::new();
+    let (has_collections, edited_rule_lists) = with_world(lua, |w| {
+        let mut edited = Vec::new();
+        for range in ranges {
+            for base in w.styles.edited_rule_lists(&w.dom, range.start, range.end) {
+                if !edited.contains(&base) {
+                    edited.push(base);
+                }
+            }
+        }
+        (!w.collections.states.is_empty(), edited)
+    });
+    for pos in positions() {
         let quiet = with_world(lua, |w| w.styles.is_quiet(pos));
         let mut moved_focus = None;
         let mut moved = None;
@@ -152,7 +206,7 @@ pub(crate) fn dispatch(lua: &Lua, start: u64) {
         fire(lua, &SignalKey::event(base, "StyleRulesChanged"), &[]);
     }
     let wiring = with_world(lua, |w| {
-        let touched = (start..end).any(|pos| {
+        let touched = positions().any(|pos| {
             w.dom
                 .journal()
                 .get(pos)

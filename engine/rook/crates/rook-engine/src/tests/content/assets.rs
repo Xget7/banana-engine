@@ -142,6 +142,29 @@ fn require_and_load_asset() {
     );
 }
 
+#[test]
+fn what_a_resumed_script_changes_fires_once() {
+    let mut s = Server::new(&asset_options("fires-once")).unwrap();
+    s.run_extra_script(
+        r#"
+        local added, renamed = 0, 0
+        workspace.ChildAdded:Connect(function(child)
+            if child.ClassName == "Model" then added += 1 end
+        end)
+        local model = game:GetService("InsertService"):LoadAsset(100)
+        model:GetPropertyChangedSignal("Name"):Connect(function() renamed += 1 end)
+        model.Parent = workspace
+        model.Name = "Moved"
+        task.wait()
+        task.wait()
+        print("fired", added, renamed)
+        "#,
+    )
+    .unwrap();
+    let out = step_until(&mut s, |out| out.iter().any(|l| l.starts_with("fired")));
+    assert_eq!(out.last().unwrap(), "fired 1 1");
+}
+
 /// A model too big to put in within one frame's budget goes in over
 /// several, and its script gets it whole, references and all.
 #[test]
