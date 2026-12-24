@@ -347,14 +347,15 @@ const tests = {
         .join('')
     );
   },
-  // A bare baseplate under the default sky is as bright as Rook's own window draws it: gray 102 there
-  // (../out/skin/repro_default.png). A canvas drawn without its sRGB view comes out at 35.
+  // The starter world's ground keeps the brightness of its own sun, sky and haze.
+  // A canvas drawn without its sRGB view comes out much darker.
   light() {
     const r = run('light', 'play-paced-look-shot&steps=200', { WORLD: here + 'baseplate.rbxlx' });
-    for (const channel of r.pixels.strip)
+    const ground = [139, 148, 166];
+    for (const [i, channel] of r.pixels.strip.entries())
       assert(
-        Math.abs(channel - 102) <= 6,
-        'the ground is drawn at ' + r.pixels.strip + ', not near 102',
+        Math.abs(channel - ground[i]) <= 6,
+        'the ground is drawn at ' + r.pixels.strip + ', not near ' + ground,
       );
     return 'ground at ' + r.pixels.strip;
   },

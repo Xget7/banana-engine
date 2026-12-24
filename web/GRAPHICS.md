@@ -498,3 +498,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The previous files are in `graphics-before-sort`.
   A layout keeps its last custom order when its sort function raises, as the Studio capture `studio-queue-5/input` shows.
   The short check passes and a furnished house opens and draws right.
+- Realistic lamps, sky light, sun and haze, 2026-12-24: simulation `7dbb7cceadbe8f73` and renderer `d09a1f00e1ca12f9` installed together, built from 2b354e9.
+  The previous files are in `graphics-before-light`.
+  With `LightingStyle` Realistic, lamps that cast no shadows light each pixel with a highlight and leave faces turned away dark.
+  Mean error against Studio's pictures of the lamp house, out of 255: porch 3.45 instead of 14.32, inside 3.68 instead of 19.56, above 2.90 instead of 4.22, shadow 2.42 instead of 5.00.
+  The lamp formula is fitted to those pictures, and spot and surface lights have none yet.
+  Lamps that cast shadows still use the voxels, and a wide panel inside the plain house is lighter than Studio's.
+  The starter world now has the sun, sky, haze, bloom and Realistic style of that house.
