@@ -387,9 +387,10 @@ pub(super) fn is_verified(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outco
     if !a.get(0).is_nil() {
         a.enum_value(lua, 0, "VerifiedLevel")?;
     }
-    Err(ScriptError(if with_world(lua, |w| w.is_client) {
-        "isVerified() can only be called by the backend server".into()
-    } else {
-        "Player:IsVerified is not implemented in Rook yet".into()
-    }))
+    if with_world(lua, |w| w.is_client) {
+        return Err(ScriptError(
+            "isVerified() can only be called by the backend server".into(),
+        ));
+    }
+    Outcome::ret(lua, false)
 }

@@ -576,6 +576,8 @@ fn is_verified_refuses_a_bad_level_and_any_client_call() {
             if game:GetService("RunService"):IsClient() then
                 print(select(2, pcall(function() return a:IsVerified() end)))
                 print(select(2, pcall(function() return a:IsVerified(Enum.VerifiedLevel.Low) end)))
+            else
+                print(typeof(a:IsVerified()))
             end
             "#,
             None,
@@ -589,6 +591,8 @@ fn is_verified_refuses_a_bad_level_and_any_client_call() {
         ];
         if client {
             expected.extend(["isVerified() can only be called by the backend server"; 2]);
+        } else {
+            expected.push("boolean");
         }
         let out = finish(&rt, 0);
         let out: Vec<&str> = out
