@@ -61,7 +61,8 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   Approximation: a pair left that way stays that deep under any later load or slide, which wasn't measured past a hop.
   A stack that sags under its load is not pushed apart.
 - Approximation: assemblies held by a joint or constraint, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push.
-  Characters and one-piece unions are parted like parts.
+  Characters are parted like parts, as is a union or mesh whose saved collision is one hull.
+  Approximation: the two-cube bar `UnionAsync` makes offline is not one, so it keeps Rapier's push where Studio parts it like a part.
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
 
 - Rapier solves bounce after the step, one pass over a contact's points in
