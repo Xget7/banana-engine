@@ -523,3 +523,5 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A winch slows down near its target by its responsiveness, and a GroundController lifts, holds, grips and balances its root as measured.
   Studio's adaptive stepping still makes its winch and its catch of a fast fall differ, and a root rising faster than 10 studs a second is left free.
   No ticket got worse over 98 saved Studio sets, and the house picture is identical.
+- Text density, 2026-12-24: `play.js` sends the display's own pixel ratio, so a player area with a fraction of a CSS pixel no longer changes the width of text.
+  The simulation and renderer stay the same, and the previous `play.js` is in `graphics-before-winch`.
