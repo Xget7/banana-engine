@@ -101,6 +101,12 @@ Real-mouse hover was not measured, so the pointer above keeps it.
   included, unlike the mouse's own. Inference: a real keyboard does the
   same.
 
+With a TextBox focused, `SendTextInput` fires `InputChanged` with a processed
+`TextInput` object, and a single-line box takes a newline as a space.
+`SendPointerAction` scrolls the wheel by `Wheel`, else by `Pan.Y`; a `Wheel`
+or `Pinch` that is not a number is taken as zero, and a `Pan` that is not a
+Vector2 is `Variant cast failed` (measured, BE-297).
+
 ## The world behind
 
 - **gameProcessedEvent** is true for a mouse event when a button (even

@@ -216,7 +216,7 @@ impl DataModel {
 
     pub(super) fn wheel(&mut self, delta: f32) -> bool {
         let (x, y) = self.runtime.world().input.mouse;
-        self.wheel_at(x, y, delta, (0.0, 0.0), 0.0)
+        self.wheel_at(x, y, delta, (delta, (0.0, 0.0), 0.0))
     }
 
     /// The wheel (and any virtual trackpad pan or pinch) at a window
@@ -227,8 +227,7 @@ impl DataModel {
         x: f32,
         y: f32,
         delta: f32,
-        pan: (f32, f32),
-        pinch: f32,
+        (wheel, pan, pinch): (f32, (f32, f32), f32),
     ) -> bool {
         self.note_input_type(UserInputType::MouseWheel, None);
         self.runtime.world_mut().input.mouse = (x, y);
@@ -241,7 +240,7 @@ impl DataModel {
             processed = self.deliver("InputChanged", obj, processed);
         }
         // Inference: after InputChanged, as Roblox's camera reads both.
-        self.runtime.pointer_action(delta, pan, pinch, processed);
+        self.runtime.pointer_action(wheel, pan, pinch, processed);
         if delta != 0.0 {
             self.fire_mice(if delta > 0.0 {
                 "WheelForward"
@@ -250,6 +249,23 @@ impl DataModel {
             });
         }
         processed
+    }
+
+    fn virtual_text(&mut self, text: String) -> Vec<ClickEvent> {
+        let typing = self.focused_text_box().is_some();
+        let clicks = self.input(InputEvent::Text { text });
+        if typing
+            && let Some(obj) = self.new_input_object(
+                0,
+                UserInputType::TextInput,
+                UserInputState::Change,
+                (0.0, 0.0),
+                (0.0, 0.0),
+            )
+        {
+            self.deliver("InputChanged", obj, true);
+        }
+        clicks
     }
 
     /// ClickDetector interactions virtual input produced in this frame's
@@ -279,9 +295,7 @@ impl DataModel {
                         self.repeated_key(&code);
                         Vec::new()
                     }
-                    rook_lua::VirtualInputEvent::Text { text } => {
-                        self.input(InputEvent::Text { text })
-                    }
+                    rook_lua::VirtualInputEvent::Text { text } => self.virtual_text(text),
                     rook_lua::VirtualInputEvent::MouseMove { x, y } => {
                         let jump = matches!(
                             events.peek(),
@@ -302,8 +316,9 @@ impl DataModel {
                         pan,
                         pinch,
                     } => {
-                        if wheel != 0.0 {
-                            self.wheel_at(x, y, wheel, pan, pinch);
+                        let scroll = if wheel != 0.0 { wheel } else { pan.1 };
+                        if scroll != 0.0 {
+                            self.wheel_at(x, y, scroll, (wheel, pan, pinch));
                         } else {
                             self.runtime.pointer_action(0.0, pan, pinch, false);
                         }

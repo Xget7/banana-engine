@@ -154,7 +154,13 @@ impl DataModel {
         let Some(id) = self.focused_text_box() else {
             return false;
         };
-        let typed: String = text.chars().filter(|c| !c.is_control()).collect();
+        let multi_line = self.runtime.world().dom.bool_property(id, "MultiLine") == Some(true);
+        let lines = if multi_line {
+            text.to_owned()
+        } else {
+            text.replace("\r\n", " ").replace('\n', " ")
+        };
+        let typed: String = lines.chars().filter(|c| !c.is_control()).collect();
         if typed.is_empty() || !self.editable(id) {
             return true;
         }

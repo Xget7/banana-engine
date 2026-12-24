@@ -77,6 +77,7 @@ roblox_enum! {
         Gamepad6 = 17,
         Gamepad7 = 18,
         Gamepad8 = 19,
+        TextInput = 20,
         None = 22,
     }
 }

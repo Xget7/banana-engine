@@ -358,7 +358,7 @@ pub(super) fn send_mouse_delta(lua: &Lua, this: InstanceId, a: &Args) -> ApiResu
     });
     if !locked {
         return Err(ScriptError(
-            "Mouse cursor must be locked to send mouse delta".into(),
+            "VirtualInput::SendMouseDelta: cursor is not locked.".into(),
         ));
     }
     queue(
@@ -428,11 +428,7 @@ pub(super) fn send_mouse_button(lua: &Lua, this: InstanceId, a: &Args) -> ApiRes
 
 fn pointer_number(table: &Table, key: &str) -> ApiResult<f64> {
     let value: LuaValue = table.raw_get(key)?;
-    if value.is_nil() {
-        return Ok(0.0);
-    }
-    let n = number_of(&value)
-        .ok_or_else(|| ScriptError(format!("pointerAction.{key} must be a number")))?;
+    let n = number_of(&value).unwrap_or(0.0);
     if !n.is_finite() {
         return Err(ScriptError(format!("pointerAction.{key} must be finite")));
     }
@@ -449,7 +445,12 @@ pub(super) fn send_pointer_action(lua: &Lua, this: InstanceId, a: &Args) -> ApiR
     let wheel = pointer_number(action, "Wheel")?;
     let pinch = pointer_number(action, "Pinch")?;
     let pan_value: LuaValue = action.raw_get("Pan")?;
-    let pan = vector2_value(&pan_value, "pointerAction.Pan")?;
+    let pan = vector2_value(&pan_value, "pointerAction.Pan").map_err(|e| {
+        match pan_value.as_userdata() {
+            Some(_) => e,
+            None => ScriptError("Variant cast failed".into()),
+        }
+    })?;
     if wheel == 0.0 && pan.x() == 0.0 && pan.y() == 0.0 && pinch == 0.0 {
         return Outcome::ret(lua, ());
     }

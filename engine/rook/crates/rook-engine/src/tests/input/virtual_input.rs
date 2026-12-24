@@ -42,6 +42,11 @@ fn virtual_input_injects_events_into_the_client_pipeline() {
                 print("wheel", input.Position.Z)
             end
         end)
+        uis.InputChanged:Connect(function(input, processed)
+            if input.UserInputType == Enum.UserInputType.TextInput then
+                print("typed", processed)
+            end
+        end)
         uis.PointerAction:Connect(function(wheel, pan, pinch)
             print("pointer", wheel, pan.X, pan.Y, pinch)
         end)
@@ -55,7 +60,7 @@ fn virtual_input_injects_events_into_the_client_pipeline() {
         task.wait(0.05)
         box:CaptureFocus()
         task.wait(0.05)
-        vi:SendTextInput("hello")
+        vi:SendTextInput("hel\nlo")
         task.wait(0.05)
         print("text", box.Text)
         vi:SendKey(true, Enum.KeyCode.Backspace)
@@ -95,18 +100,20 @@ fn virtual_input_injects_events_into_the_client_pipeline() {
             "key begin Q true",
             "bound End",
             "key end Q true",
-            "text hello",
+            "typed true",
+            "text hel lo",
             "key begin Backspace true",
             "key end Backspace true",
-            "after bs hell",
+            "after bs hel l",
             "move 0 0",
             "mouse loc 40, 50",
             "mouse begin MouseButton1 40 -8",
             "mouse end MouseButton1",
-            "unlocked delta false Mouse cursor must be locked to send mouse delta",
+            "unlocked delta false VirtualInput::SendMouseDelta: cursor is not locked.",
             "move 3 -2",
             "wheel 1",
             "pointer 1 0 0 0",
+            "wheel 3",
             "pointer 0 2 3 0.5",
         ]
     );
@@ -170,6 +177,9 @@ fn virtual_input_rejects_invalid_arguments_and_states() {
         check("pointer-pan", function()
             vi:SendPointerAction(Vector2.new(1, 1), { Pan = 3 })
         end)
+        check("pointer-wheel-text", function()
+            vi:SendPointerAction(Vector2.new(1, 1), { Wheel = "x", Pinch = "x" })
+        end)
         check("text-type", function() vi:SendTextInput({}) end)
         local target = Instance.new("ScreenGui")
         target.Parent = game.Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -199,7 +209,8 @@ fn virtual_input_rejects_invalid_arguments_and_states() {
             "mouse-up true nil",
             "mouse-up-again false Mouse button is not pressed",
             "pointer-type false Unable to cast bool to Dictionary",
-            "pointer-pan false pointerAction.Pan must be a Vector2",
+            "pointer-pan false Variant cast failed",
+            "pointer-wheel-text true nil",
             "text-type true nil",
             "target-destroyed false VirtualInput target has been destroyed",
             "done",
