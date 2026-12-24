@@ -379,6 +379,9 @@ function tween.create(count, instance, info, goals)
 	if count < 1 then
 		error("Argument 1 missing or nil", 0)
 	end
+	if count < 2 then
+		error("Argument 2 missing or nil", 0)
+	end
 	if instance ~= nil and typeof(instance) ~= "Instance" then
 		error("Unable to cast value to Object", 0)
 	end

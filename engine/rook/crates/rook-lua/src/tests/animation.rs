@@ -1874,3 +1874,15 @@ fn a_track_with_no_length_keeps_a_written_time_position() {
         &["1", "1"],
     );
 }
+
+#[test]
+fn tween_create_counts_its_arguments_before_reading_them() {
+    expect(
+        r#"
+            local tweens = game:GetService("TweenService")
+            print(select(2, pcall(tweens.Create, tweens, newproxy())))
+        "#,
+        1,
+        &["Argument 2 missing or nil"],
+    );
+}
