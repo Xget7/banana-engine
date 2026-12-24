@@ -291,6 +291,7 @@ impl Physics {
         activation.normalized_linear_threshold = SLEEP_SPEED / 2.0;
         activation.time_until_sleep = SLEEP_AFTER;
         self.stale.insert(handle);
+        self.placed.insert(handle);
         let mut colliders = Vec::with_capacity(asm.members.len());
         for (i, m) in asm.members.iter().enumerate() {
             self.parts.insert(m.part, Home::Body(handle));
@@ -668,6 +669,7 @@ impl Physics {
         // The velocity a script gives it is where it starts from, not a
         // change it made.
         self.steady.remove(&h);
+        self.placed.insert(h);
         let rb = &mut self.world.bodies[h];
         rb.set_position(pose_of(&root), true);
         if rb.is_dynamic() {

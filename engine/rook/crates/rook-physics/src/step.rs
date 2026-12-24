@@ -57,6 +57,7 @@ impl Physics {
         let dt = f64::from(steps) / STEP_HZ;
         let h = self.world.integration_parameters.dt;
         if !self.simulates_anything() {
+            self.placed.clear();
             self.play_only(steps, h);
             return;
         }
@@ -103,6 +104,7 @@ impl Physics {
             if recording {
                 self.prepare_collision_summaries();
             }
+            let placed = self.take_placed();
             let mixer = contacts::Mixer {
                 flying: &self.flying,
                 passing: &self.passing,
@@ -111,6 +113,7 @@ impl Physics {
             let before = clock.map(|t| t.elapsed());
             self.world.step_with_events(&mixer, &events);
             self.notice_quarantine();
+            self.part_sunk_bodies(&placed);
             let clock = staged.then(Instant::now);
             if recording {
                 self.record_collision_summaries();

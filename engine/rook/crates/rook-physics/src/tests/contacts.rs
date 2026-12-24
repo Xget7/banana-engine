@@ -807,3 +807,26 @@ fn free_wheels_stay_still_on_a_long_floor() {
         .map_or(0.0, Vec3::length);
     assert!(speed < 0.0005, "{speed}");
 }
+
+#[test]
+fn a_deep_overlap_ends_within_a_frame_and_a_shallow_one_stays() {
+    for (edge, depth, left, both_free) in [
+        (2.0, 1.9, 0.05, false),
+        (2.0, 0.5, 0.05, false),
+        (2.0, 0.03, 0.03, false),
+        (8.0, 2.0, 0.05, true),
+    ] {
+        let mut dom = Dom::new();
+        super::aligners::weightless(&mut dom);
+        let size = Vec3::splat(edge);
+        let at = Vec3::new(0.0, 50.0, 0.0);
+        let held = part(&mut dom, at, size, !both_free);
+        let free = part(&mut dom, at + Vec3::X * (edge - depth), size, false);
+        let mut physics = Physics::new();
+        super::run(&mut physics, &mut dom, 1.0 / 60.0);
+        let now = edge - (position(&dom, free).x - position(&dom, held).x);
+        let speed = super::movers::velocity(&dom, free).length();
+        assert!((now - left).abs() < 0.015, "{edge} {depth}: {now}");
+        assert!(speed < 0.5, "{edge} {depth}: {speed}");
+    }
+}

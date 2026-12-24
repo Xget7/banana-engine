@@ -268,6 +268,7 @@ pub struct Physics {
     /// Bodies added or moved since the last step, whose colliders queries
     /// must put in place first (Rapier does that when it steps).
     stale: FxHashSet<RigidBodyHandle>,
+    placed: FxHashSet<RigidBodyHandle>,
     /// The same for [`Static`]s added or moved.
     stale_statics: FxHashSet<InstanceId>,
     /// Every part's `Size` box, for the queries that find parts by it.
@@ -380,6 +381,7 @@ impl Physics {
             readings: BTreeMap::new(),
             drives: FxHashMap::default(),
             stale: FxHashSet::default(),
+            placed: FxHashSet::default(),
             stale_statics: FxHashSet::default(),
             bounds: query::bounds::PartBounds::default(),
             world_models: Default::default(),

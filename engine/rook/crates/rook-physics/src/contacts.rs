@@ -5,6 +5,7 @@ mod passing;
 mod rolling;
 mod summaries;
 mod touches;
+mod unsinking;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Mutex;

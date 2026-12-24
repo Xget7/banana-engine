@@ -24,7 +24,22 @@ amount, server-owned.
   center drops as the sphere's would pivoting on the edge), so edges
   aren't ignored, only shallow brushes in passing.
 
+## Parts that overlap
+
+Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored while overlapping, one of them anchored or both free.
+
+- Anything deeper than 0.05 studs is gone after the first frame, leaving 0.05 and no velocity.
+  This held for depths of 0.06 to 16 studs, parts of 0.2 to 32 studs, densities of 0.01 to 100, balls, a part resting on top under gravity, and two free parts.
+- Depths of 0.02 and 0.04 stay as they are.
+
 ## In Rook
+
+- On the first step after a body is made or moved by a script, parts more than 0.05 studs into another are moved apart to 0.05, shared by mass, and the speed that step added between them is taken away.
+  A moved part was not measured; only unanchoring into an overlap was (Inference).
+  Later steps leave contacts to Rapier, so a stack that sags under its load is not pushed apart.
+  Rapier then goes on easing the rest out, so they end about 0.045 to 0.05 deep, not 0.0508, and can keep up to 0.3 studs/s.
+- Approximation: assemblies held by a joint or constraint, characters, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push; none of them was measured.
+  A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
 
 - Rapier solves bounce after the step, one pass over a contact's points in
   turn, which can't be configured. The first points turn the body and the
