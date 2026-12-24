@@ -1,5 +1,5 @@
 use rbx_dom_weak::WeakDom;
-use rbx_types::{CFrame, Matrix3, Variant, Vector3};
+use rbx_types::{Attributes, CFrame, Matrix3, Variant, Vector3};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::chunks::{HEADER, Reader, chunks};
@@ -109,6 +109,38 @@ impl ExactRotations {
         }
         Ok(marked)
     }
+}
+
+pub(crate) fn exact_attributes(attributes: &Attributes) -> Result<Option<Vec<u8>>, String> {
+    let lossy = |value: &Variant| match value {
+        Variant::CFrame(value) if loses_bits(&value.orientation) => Some(*value),
+        _ => None,
+    };
+    if !attributes.iter().any(|(_, value)| lossy(value).is_some()) {
+        return Ok(None);
+    }
+    let count = u32::try_from(attributes.len()).map_err(|error| error.to_string())?;
+    let mut out = count.to_le_bytes().to_vec();
+    for (name, value) in attributes.iter() {
+        let exact = lossy(value);
+        let written = exact.map_or_else(
+            || value.clone(),
+            |value| {
+                let zero = Vector3::new(0.0, 0.0, 0.0);
+                Variant::CFrame(CFrame::new(value.position, Matrix3::new(zero, zero, zero)))
+            },
+        );
+        let mut entry = Vec::new();
+        (Attributes::new().with(name.as_str(), written))
+            .to_writer(&mut entry)
+            .map_err(|error| error.to_string())?;
+        if let Some(value) = exact {
+            let at = entry.len() - ROTATION;
+            entry[at..].copy_from_slice(&stored(&value.orientation));
+        }
+        out.extend_from_slice(&entry[size_of::<u32>()..]);
+    }
+    Ok(Some(out))
 }
 
 fn loses_bits(rotation: &Matrix3) -> bool {

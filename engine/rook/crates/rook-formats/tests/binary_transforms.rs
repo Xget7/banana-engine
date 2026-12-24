@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use rbx_dom_weak::{Instance, InstanceBuilder, WeakDom};
-use rbx_types::{BinaryString, CFrame, Matrix3, Variant, Vector3};
+use rbx_types::{Attributes, BinaryString, CFrame, Matrix3, Variant, Vector3};
 use rook_dom::Dom;
 use rook_formats::{Format, compare, copy_into_dom, from_dom, load, save, save_with_report};
 
@@ -288,6 +288,101 @@ fn strict_comparison_rejects_the_shortened_encoding() {
         assert_eq!(compare(&dom, &shortened).len(), count);
         assert_ne!(transforms(&dom), transforms(&shortened));
     }
+}
+
+fn attribute_holder(class: &str, name: &str, rotations: &[Matrix3]) -> InstanceBuilder {
+    let mut attributes = Attributes::new().with("Label", BinaryString::from(b"kept".to_vec()));
+    for (index, rotation) in rotations.iter().enumerate() {
+        attributes.insert(format!("Frame{index}"), Variant::CFrame(at(*rotation)));
+    }
+    InstanceBuilder::new(class)
+        .with_name(name)
+        .with_property("Attributes", attributes)
+}
+
+fn known_holders() -> InstanceBuilder {
+    let identity = Matrix3::identity();
+    InstanceBuilder::new("DataModel")
+        .with_child(attribute_holder(
+            "Folder",
+            "Lossy",
+            &[grip(), identity, face()],
+        ))
+        .with_child(attribute_holder("Folder", "Basic", &[identity]))
+        .with_child(InstanceBuilder::new("Folder").with_name("Bare"))
+        .with_child(attribute_holder("Part", "Brick", &[face()]))
+}
+
+fn holders() -> WeakDom {
+    let future = attribute_holder("FutureClass", "Future", &[grip()]);
+    WeakDom::new(known_holders().with_child(future))
+}
+
+fn attribute_transforms(dom: &WeakDom) -> Vec<(String, String, [u32; 12])> {
+    let mut out: Vec<_> = (dom.descendants())
+        .filter_map(
+            |instance| match instance.properties.get(&"Attributes".into()) {
+                Some(Variant::Attributes(attributes)) => Some((instance, attributes)),
+                _ => None,
+            },
+        )
+        .flat_map(|(instance, attributes)| {
+            (attributes.iter()).filter_map(|(name, value)| match value {
+                Variant::CFrame(value) => Some((instance.name.clone(), name.clone(), bits(value))),
+                _ => None,
+            })
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn assert_exact_attributes(from: &WeakDom, to: &WeakDom) {
+    assert_exact(from, to);
+    assert_eq!(attribute_transforms(from), attribute_transforms(to));
+}
+
+#[test]
+fn near_axis_attribute_cframes_survive_binary() {
+    let dom = holders();
+    assert_eq!(attribute_transforms(&dom).len(), 6);
+    assert_exact_attributes(&dom, &saved_and_loaded(&dom));
+}
+
+#[test]
+fn near_axis_attribute_cframes_survive_the_runtime_dom() {
+    let dom = holders();
+    let runtime = through_runtime(&dom);
+    assert_eq!(attribute_transforms(&runtime), attribute_transforms(&dom));
+    assert_exact_attributes(&runtime, &saved_and_loaded(&runtime));
+}
+
+#[test]
+fn strict_comparison_rejects_shortened_attribute_cframes() {
+    let dom = WeakDom::new(known_holders());
+    let shortened = load(&upstream(&dom)).unwrap().dom;
+    assert_ne!(attribute_transforms(&dom), attribute_transforms(&shortened));
+    let differences = compare(&dom, &shortened);
+    assert_eq!(differences.len(), 2, "{differences:#?}");
+}
+
+#[test]
+fn near_axis_attribute_cframes_survive_xml() {
+    let dom = holders();
+    let loaded = load(&save(&dom, Format::Xml).unwrap()).unwrap().dom;
+    assert_eq!(attribute_transforms(&loaded), attribute_transforms(&dom));
+}
+
+#[test]
+fn exact_attribute_rotations_keep_the_short_encoding() {
+    let rotations = basic_rotations();
+    let dom = WeakDom::new(
+        InstanceBuilder::new("DataModel")
+            .with_child(attribute_holder("Folder", "Basic", &rotations)),
+    );
+    let saved = save(&dom, Format::Binary).unwrap();
+    assert_eq!(saved, upstream(&dom));
+    assert_exact_attributes(&dom, &load(&saved).unwrap().dom);
 }
 
 #[test]

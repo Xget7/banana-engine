@@ -23,7 +23,7 @@ use crate::binary_types::{has_observed_grid, is_observed_content_map, only_terra
 use crate::property_types::{
     OBSERVED_CONTENT_MAP_TEXT, OmittedProperty, is_content_map, is_empty_content_map,
 };
-use crate::transforms::ExactRotations;
+use crate::transforms::{ExactRotations, exact_attributes};
 use crate::{Format, SaveError};
 
 type PropertyEdits = (Vec<Ustr>, Vec<(Ustr, Variant)>);
@@ -213,9 +213,8 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
                 Variant::Ref(target) if target.is_some() && !reachable.contains(target) => {
                     changed.push((*name, Variant::Ref(Ref::none())));
                 }
-                Variant::Attributes(attributes) if !known_attributes => {
-                    let mut buffer = Vec::new();
-                    attributes.to_writer(&mut buffer).map_err(|error| {
+                Variant::Attributes(attributes) => {
+                    let failed = |error: String| {
                         let message = format!(
                             "Attributes on {}.{} could not be encoded: {error}",
                             instance.class, name
@@ -224,15 +223,26 @@ pub(crate) fn before_save(dom: &WeakDom, format: Format) -> Result<Prepared, Sav
                             Format::Binary => SaveError::Binary(message),
                             Format::Xml => SaveError::Xml(message),
                         }
-                    })?;
-                    if class.is_none() && name.as_str() == "Attributes" {
-                        removed.push(*name);
-                        changed.push((
-                            "AttributesSerialize".into(),
-                            Variant::BinaryString(BinaryString::from(buffer)),
-                        ));
+                    };
+                    let exact = exact_attributes(attributes).map_err(failed)?;
+                    if known_attributes && exact.is_none() {
+                        continue;
+                    }
+                    let buffer = if let Some(buffer) = exact {
+                        buffer
                     } else {
-                        changed.push((*name, Variant::BinaryString(BinaryString::from(buffer))));
+                        let mut buffer = Vec::new();
+                        attributes
+                            .to_writer(&mut buffer)
+                            .map_err(|error| failed(error.to_string()))?;
+                        buffer
+                    };
+                    let value = Variant::BinaryString(BinaryString::from(buffer));
+                    if (class.is_none() || known_attributes) && name.as_str() == "Attributes" {
+                        removed.push(*name);
+                        changed.push(("AttributesSerialize".into(), value));
+                    } else {
+                        changed.push((*name, value));
                     }
                 }
                 _ => {}

@@ -52,9 +52,14 @@ These fixes were found by the synthetic round trips on 2026-12-18.
   On 2026-12-21, an independent decoder found that all 1,146 transforms in the binary round trip of `Mobile.rbxl` matched.
   This check excludes transforms embedded in attributes.
 
+- **Attribute transforms** (`transforms.rs`): `rbx_types` writes a near-axis CFrame attribute as a compact rotation id and drops the small terms.
+  Rook writes the full matrix for those in binary and XML, and files without one keep the same bytes.
+  Synthetic tests cover this, and no Studio file with such an attribute has been compared.
+
 - **Comparison rules** (`compare.rs`): `Difference` is re-exported alongside `compare`.
   `MaterialColors` is compared by its 69-byte canonical encoding, since a file always stores all 21 materials and an implicit default equals the stored default.
   `Attributes` is compared by its canonical encoded bytes, since attribute text of type 0x02 is decoded as `BinaryString` and both encode to the same bytes.
+  Its CFrame values are also compared like CFrame properties, because the encoded bytes hide the small terms of a near-axis rotation.
   Float tolerance covers `UDim`, `UDim2`, `Ray` and `PhysicalProperties` as well as the all-float types; integer offsets and integer fields in those types stay exact.
 
 ## Lossy conversions and deliberate limits

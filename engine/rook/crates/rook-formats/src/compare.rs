@@ -190,7 +190,14 @@ fn values_match(
         (Variant::MaterialColors(x), Variant::MaterialColors(y)) => x.encode() == y.encode(),
         (Variant::Attributes(x), Variant::Attributes(y)) => {
             let (mut bx, mut by) = (Vec::new(), Vec::new());
-            x.to_writer(&mut bx).is_ok() && y.to_writer(&mut by).is_ok() && bx == by
+            x.to_writer(&mut bx).is_ok()
+                && y.to_writer(&mut by).is_ok()
+                && bx == by
+                && x.iter().all(|(name, value)| {
+                    !matches!(value, Variant::CFrame(_))
+                        || (y.get(name.as_str()))
+                            .is_some_and(|other| values_match(value, other, ref_map, options))
+                })
         }
         // Derived float equality treats NaN != NaN, but a NaN that survives a
         // round trip unchanged is a match. Comparing debug output handles NaN
