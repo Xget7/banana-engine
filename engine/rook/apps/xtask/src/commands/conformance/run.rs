@@ -6,6 +6,7 @@ use anyhow::Context;
 use rook_dom::InstanceId;
 use rook_engine::session::Session;
 use rook_engine::{DataModel, Options, Server};
+use rook_formats::Format;
 use rook_types::Value;
 
 use super::*;
@@ -71,13 +72,9 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
         rook_lua::SignalBehavior::Immediate
     };
     let options = options();
-    let server = Server::new(&options)?;
+    let server = place(&options, &case.settings).with_context(|| case.id.clone())?;
     server.runtime().world_mut().signal_behavior = behavior;
     server.runtime().world_mut().runs_scripts = true;
-    for setting in &case.settings {
-        apply_setting(&mut server.runtime().world_mut().dom, setting)
-            .with_context(|| case.id.clone())?;
-    }
     let mut session = Session::new(server, options);
     for name in &case.players {
         session.join(name, case.user_id(name))?;
@@ -180,6 +177,19 @@ fn options() -> Options {
         content: Some(Arc::new(rook_content::Resolver::new(config))),
         ..Options::default()
     }
+}
+
+fn place(options: &Options, settings: &[Setting]) -> anyhow::Result<Server> {
+    if settings.is_empty() {
+        return Ok(Server::new(options)?);
+    }
+    let mut dom = rook_dom::Dom::new();
+    for setting in settings {
+        apply_setting(&mut dom, setting)?;
+    }
+    let services = dom.children(dom.root()).to_vec();
+    let saved = rook_formats::save(&rook_formats::from_dom(&dom, &services), Format::Xml)?;
+    Ok(Server::load_place(&saved, options)?)
 }
 
 fn apply_setting(dom: &mut rook_dom::Dom, setting: &Setting) -> anyhow::Result<()> {
@@ -509,6 +519,22 @@ fn a_set_carries_its_place_settings_and_player() {
     )
     .unwrap();
     assert_eq!(observed(), "1 true");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_place_setting_is_in_place_before_the_engine_sets_it_up() {
+    let root = std::env::temp_dir().join(format!("rook-setup-{}", std::process::id()));
+    let case = root.join("cases/server/probes/check.luau");
+    std::fs::create_dir_all(case.parent().unwrap()).unwrap();
+    std::fs::write(
+        &case,
+        "--! set TextChatService.ChatVersion TextChatService\nlog(game.TextChatService:FindFirstChild(\"TextChannels\") ~= nil)",
+    )
+    .unwrap();
+    run(&root, None, true, false).unwrap();
+    let trace = std::fs::read_to_string(observed_path(&root, "server/probes/check")).unwrap();
+    assert_eq!(trace.lines().last(), Some("true"));
     std::fs::remove_dir_all(&root).unwrap();
 }
 
