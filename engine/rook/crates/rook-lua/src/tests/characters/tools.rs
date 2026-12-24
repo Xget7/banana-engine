@@ -168,7 +168,7 @@ fn r15_grip_comes_from_the_attachment() {
 fn requires_handle_decides_holding() {
     expect_npc(
         r#"
-        local m, h = npc(Enum.HumanoidRigType.R6)
+        local m, h, _, hand = npc(Enum.HumanoidRigType.R6)
         for _, needs in {true, false} do
             local t = tool(tostring(needs), false)
             t.RequiresHandle = needs
@@ -179,12 +179,18 @@ fn requires_handle_decides_holding() {
             t:Activate()
             t.Parent = workspace
         end
+        hand:Destroy()
+        local armless = tool("armless", true)
+        armless.Equipped:Connect(function() print("equipped armless") end)
+        h:EquipTool(armless)
+        print(armless.Parent == m)
         "#,
         &[
             "WARN Tool:Activate() called from script when tool is not equipped. Tool will not be activated.",
             "equipped false",
             "activated false",
             "unequipped false",
+            "true",
         ],
     );
 }

@@ -38,7 +38,7 @@ const LET_GO: Vec3 = Vec3::new(0.0, 4.0, -8.0);
 /// The hand holding a character's tools: `RightHand` on an R15 Humanoid,
 /// `Right Arm` otherwise, by name (measured: a renamed hand gets no grip),
 /// with the grip's `C0`.
-fn hand(dom: &Dom, character: InstanceId) -> Option<(InstanceId, CFrame)> {
+pub(super) fn hand(dom: &Dom, character: InstanceId) -> Option<(InstanceId, CFrame)> {
     let humanoid = dom.find_first_child_of_class(character, "Humanoid")?;
     let r15 = dom.enum_item_property(humanoid, "RigType") == Some("R15");
     let name = if r15 { "RightHand" } else { "Right Arm" };

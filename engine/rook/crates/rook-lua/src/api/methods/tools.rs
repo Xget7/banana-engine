@@ -60,8 +60,8 @@ pub(crate) fn holder_at(dom: &Dom, tool: InstanceId, parent: InstanceId) -> Opti
     if !dom.is_a(tool, "Tool") || !is_character(dom, parent) {
         return None;
     }
-    let held =
-        handle(dom, tool).is_some() || dom.bool_property(tool, "RequiresHandle") == Some(false);
+    let held = dom.bool_property(tool, "RequiresHandle") == Some(false)
+        || (handle(dom, tool).is_some() && grip::hand(dom, parent).is_some());
     held.then_some(parent)
 }
 
