@@ -546,4 +546,10 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   With `LightingStyle` Realistic, the 8 lamps with `Shadows` on nearest the camera cast shadows with a hard edge, as Studio's PointLight does.
   Mean error against Studio's two pictures of a PointLight beside a post, out of 255: 4.7 instead of 50.2 and 2.0 instead of 32.5.
   A shadowed SpotLight or SurfaceLight has no Studio picture yet, and the limit of 8 is Rook's own choice.
-  The house with 8 such lamps and a room of many parts with 8 lamps and turning casters stay at 58 to 60 frames a second, and a house without them draws the identical picture.
+  The house with 8 such lamps stays at 59 frames a second or more, and a house without them draws the identical picture.
+  With 8 casters turning, the house ran at 60 frames a second in two runs, and a room of 4,900 parts at 60 in four runs and 53 in one.
+- Loading many parts, 2026-12-24: simulation `b9fe9341d2c47974` and renderer `e3925cdd132fd895` installed, built from the engine tree of 071987e.
+  The previous files are in `graphics-before-join-load`.
+  A place that joins its parts on load no longer reads every earlier joint again for each new one: 10,000 parts close together start in 2.3 seconds instead of 31, and 20,000 in 2.7.
+  A SurfaceGui or BillboardGui takes the light of a lamp added after it.
+  No ticket got worse over 111 saved Studio sets, and the house picture is identical.
