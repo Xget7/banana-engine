@@ -258,14 +258,14 @@ Real-mouse hover was not measured, so the pointer above keeps it.
 
 ## UI drag detectors
 
-Not yet checked against Studio: written on 2026-12-19 from creator-docs
-UIDragDetector and Rook's tests.
+Measured 2026-12-24 in Studio with a virtual mouse (BE-282).
 
 `UIDragDetector:GetReferencePosition()` returns the `Position` of the live
-`ReferenceUIInstance` when it is set to a GuiObject, otherwise the immediate
-parent GuiObject's `Position`, otherwise the default `UDim2` (a detector has
-no Position property of its own). `UIDragDetector:GetReferenceRotation()` returns
-that same reference element's `Rotation` as a number (0 when absent).
+`ReferenceUIInstance` when it is set to a GuiObject, otherwise that of the
+GuiObject holding the dragged one, otherwise the default `UDim2`.
+`UIDragDetector:GetReferenceRotation()` returns that same element's `Rotation`
+(0 when absent). What a detector under a ScreenGui's own child returns is
+unmeasured.
 `UIDragDetector:SetDragStyleFunction(function)` stores the scriptable drag
 function, rejecting a missing or non-function argument with the standard
 `Argument 1 missing or nil` or `Unable to cast <kind> to Function` errors.
@@ -281,30 +281,25 @@ Calling any of them on another class is `<name> is not a valid member of Frame
 
 On a left press over a hit GuiObject with a direct enabled `UIDragDetector`
 child, the client starts a drag: it resets the detector's `DragUDim2` to zero
-and `DragRotation` to 0 and fires `DragStart(inputPosition)` with the window
-pointer position.
-While the button is held, mouse moves propose motion by
-`DragStyle`: `Scriptable` calls the function set by `SetDragStyleFunction`
-with a `Vector2` window position and reads its returned `UDim2` position and
-number rotation (returning `nil` leaves the object unmoved); `TranslatePlane`
-uses the pointer delta as offsets; `TranslateLine` projects the delta onto
-`DragAxis`; `Rotate` returns the angle change around the parent's absolute
-center (with the top-bar inset).
-Registered constraints run in ascending
-priority order (ties in registration order), each receiving the current
-`UDim2` and rotation and returning a replacement, followed by translation
-limits from `MinDragTranslation`/`MaxDragTranslation` when a max component is
-greater than its min and angle limits when `MaxDragAngle > MinDragAngle`.
-The results are written to `DragUDim2`/`DragRotation`, and for non-custom
-`ResponseStyle` values the parent moves from its drag-start `Position` by the
-proposed offsets (`Offset`) or scales (`Scale`) and turns from its drag-start
-`Rotation`; `CustomOffset` and `CustomScale` leave the parent still.
-Each
-move fires `DragContinue(inputPosition)`; releasing button 1 fires
-`DragEnd(inputPosition)` and keeps the final motion/properties.
-Clicks over a
-drag detector mark the input processed and release an unfocused TextBox as a
-click elsewhere does.
+and `DragRotation` to 0 and fires `DragStart`. The three events give the
+pointer in the ScreenGui's own space, under the top bar's inset unless
+`IgnoreGuiInset`. A move proposes the drag by `DragStyle`: `TranslatePlane`
+follows the pointer, `TranslateLine` its projection on `DragAxis`, `Rotate`
+turns by the angle around the object's center, and `Scriptable` calls the
+function set by `SetDragStyleFunction` with the window pointer position.
+
+Under the default `DragRelativity`, `Absolute`, what `TranslatePlane` and
+`TranslateLine` propose, what the style function returns and what constraints
+receive and return is the object's top left in its parent. Under `Relative`
+they are the change since the drag started (unmeasured). Constraints run in
+ascending priority order (ties in registration order), then the translation
+limits apply when a max component is greater than its min, and the angle
+limits when `MaxDragAngle > MinDragAngle`. `DragUDim2` is the translation,
+in scale of the parent under `Scale` and `CustomScale`, and `Position` moves
+from where the drag started by it; `CustomOffset` and `CustomScale` leave
+the object still. Each move fires `DragContinue`; releasing fires `DragEnd`
+alone. Clicks over a drag detector mark the input processed and release an
+unfocused TextBox as a click elsewhere does.
 
 Code: `rook-lua`'s `api/methods/gui/drag.rs` (methods, callbacks and drag
 state), `calls/gui_drag.rs` (Runtime entry points),

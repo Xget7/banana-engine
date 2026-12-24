@@ -138,13 +138,95 @@ fn uidrag_detector_scriptable_drag_constraints_and_focus_on_two_viewports() {
     assert_eq!(
         small_lines,
         [
-            "ref true 0 50,50 80,40",
+            "ref false 0 50,50 80,40",
             "override true 30",
-            "start 90 128",
-            "end 110 138",
-            "done 4 4 low,high,low,high 0 50 0 10 0 100,60 80,40 true false false",
-            "hidden false 100,60 80,40 true true",
+            "start 90 70",
+            "end 110 80",
+            "done 4 4 low,high,low,high 0 50 0 68 0 100,118 80,40 true false false",
+            "hidden false 100,118 80,40 true true",
         ]
     );
     assert_eq!(large_lines, small_lines);
+}
+
+/// Studio's drag of a panel 60 by 40 anchored at its middle, at (80, 60) in
+/// a holder at (400, 150), by (40, 20).
+#[test]
+fn a_drag_places_the_object_in_its_parent() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    use_r6(&server);
+    let starter = service(&server, "StarterPlayer");
+    let scripts = add_under(
+        &server,
+        starter,
+        "StarterPlayerScripts",
+        "StarterPlayerScripts",
+        "",
+    );
+    add_under(
+        &server,
+        scripts,
+        "LocalScript",
+        "DragProbe",
+        r#"
+        local gui = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+        local screen = Instance.new("ScreenGui", gui)
+        local holder = Instance.new("Frame", screen)
+        holder.Position, holder.Size = UDim2.fromOffset(400, 150), UDim2.fromOffset(300, 250)
+        local panel = Instance.new("Frame", holder)
+        panel.AnchorPoint = Vector2.new(0.5, 0.5)
+        panel.Size = UDim2.fromOffset(60, 40)
+        local function v(u)
+            return string.format("%.2f,%d,%.2f,%d", u.X.Scale, u.X.Offset, u.Y.Scale, u.Y.Offset)
+        end
+        local cases = {
+            offset = function() end,
+            scale = function(d) d.ResponseStyle = Enum.UIDragDetectorResponseStyle.Scale end,
+            constraint = function(d)
+                d:AddConstraintFunction(1, function(at, turn)
+                    print("in", v(at))
+                    return UDim2.fromOffset(100, 90), turn
+                end)
+            end,
+            style = function(d)
+                d.DragStyle = Enum.UIDragDetectorDragStyle.Scriptable
+                d:SetDragStyleFunction(function() return UDim2.fromOffset(7, 9), 0 end)
+            end,
+        }
+        for _, name in { "offset", "scale", "constraint", "style" } do
+            panel.Position = UDim2.fromOffset(80, 60)
+            local detector = Instance.new("UIDragDetector", panel)
+            cases[name](detector)
+            local at = detector.DragEnd:Wait()
+            print(name, v(panel.Position), v(detector.DragUDim2), at.X, at.Y, v(detector:GetReferencePosition()))
+            detector:Destroy()
+        end
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let player = session.join("Small", 1).unwrap();
+    session.client_mut(player).unwrap().set_viewport(1280, 720);
+    session.run_for(0.3);
+    for _ in 0..4 {
+        session.run_for(0.1);
+        session.input(player, InputEvent::MouseMove { x: 460.0, y: 258.0 });
+        let button = |down| InputEvent::MouseButton { button: 1, down };
+        session.input(player, button(true));
+        session.input(player, InputEvent::MouseMove { x: 500.0, y: 278.0 });
+        session.input(player, button(false));
+        session.run_for(0.1);
+    }
+    let seen = lines(session.client(player).unwrap());
+    let end = "500 220 0.00,400,0.00,150";
+    assert_eq!(
+        seen,
+        [
+            format!("offset 0.00,120,0.00,80 0.00,40,0.00,20 {end}"),
+            format!("scale 0.13,80,0.08,60 0.13,0,0.08,0 {end}"),
+            "in 0.00,90,0.00,60".to_owned(),
+            format!("constraint 0.00,130,0.00,110 0.00,50,0.00,50 {end}"),
+            format!("style 0.00,37,0.00,29 0.00,-43,0.00,-31 {end}"),
+        ]
+    );
 }

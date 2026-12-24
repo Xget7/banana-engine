@@ -6,6 +6,7 @@
 //! DragStart/DragContinue/DragEnd. BoundingUI and the third/fourth return
 //! overrides (relativity/space) are not applied yet.
 
+use glam::Vec2;
 use mlua::{Function, IntoLua, Lua, MultiValue, Value as LuaValue};
 use rook_dom::InstanceId;
 use rook_gui::GUI_INSET;
@@ -33,6 +34,8 @@ struct ActiveDrag {
     detector: InstanceId,
     target: InstanceId,
     start_input: (f32, f32),
+    last_input: (f32, f32),
+    start_place: Vec2,
     start_position: UDim2,
     start_rotation: f32,
 }
@@ -111,7 +114,8 @@ fn live(dom: &rook_dom::Dom, id: InstanceId) -> bool {
     dom.get(id).is_some() && !dom.is_destroyed(id)
 }
 
-/// The GuiObject whose Position/Rotation the reference getters read.
+/// The GuiObject whose Position/Rotation the reference getters read:
+/// `ReferenceUIInstance`, else the GuiObject holding the dragged one.
 fn reference(dom: &rook_dom::Dom, this: InstanceId) -> InstanceId {
     if let Some(target) = dom.ref_property(this, "ReferenceUIInstance")
         && live(dom, target)
@@ -119,7 +123,7 @@ fn reference(dom: &rook_dom::Dom, this: InstanceId) -> InstanceId {
     {
         return target;
     }
-    if let Some(parent) = dom.parent(this)
+    if let Some(parent) = dom.parent(this).and_then(|target| dom.parent(target))
         && live(dom, parent)
         && dom.is_a(parent, "GuiObject")
     {
@@ -144,8 +148,43 @@ fn get_reference_rotation(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Ou
     Outcome::ret(lua, f64::from(rotation))
 }
 
-fn input_value(lua: &Lua, at: (f32, f32)) -> mlua::Result<LuaValue> {
-    LVector2(Vector2::new(at.0, at.1)).into_lua(lua)
+/// Where `target`'s top left is in its parent, and the parent's size.
+fn in_parent(dom: &rook_dom::Dom, target: InstanceId) -> (Vec2, Vec2) {
+    let read = |id, name| dom.vector2_property(id, name).map_or(Vec2::ZERO, |v| v.0);
+    let at = read(target, "AbsolutePosition");
+    let Some(parent) = dom.parent(target) else {
+        return (at, Vec2::ZERO);
+    };
+    let origin = if dom.is_a(parent, "GuiObject") {
+        read(parent, "AbsolutePosition")
+    } else {
+        Vec2::ZERO
+    };
+    (at - origin, read(parent, "AbsoluteSize"))
+}
+
+/// A window point in `target`'s ScreenGui.
+fn input_value(lua: &Lua, target: InstanceId, at: (f32, f32)) -> mlua::Result<LuaValue> {
+    let inset = with_world(lua, |w| {
+        let ignored = std::iter::successors(Some(target), |&id| w.dom.parent(id))
+            .find(|&id| w.dom.is_a(id, "ScreenGui"))
+            .and_then(|screen| w.dom.bool_property(screen, "IgnoreGuiInset"));
+        if ignored == Some(true) {
+            0.0
+        } else {
+            GUI_INSET
+        }
+    });
+    LVector2(Vector2::new(at.0, at.1 - inset)).into_lua(lua)
+}
+
+fn udim2_sum(a: UDim2, b: UDim2, sign: f32) -> UDim2 {
+    let axis =
+        |a: UDim, b: UDim| UDim::new(a.scale + sign * b.scale, a.offset + sign as i32 * b.offset);
+    UDim2 {
+        x: axis(a.x, b.x),
+        y: axis(a.y, b.y),
+    }
 }
 
 fn parse_udim2(value: &LuaValue) -> Option<UDim2> {
@@ -175,12 +214,15 @@ pub(crate) fn press(lua: &Lua, hits: &[InstanceId], at: (f32, f32)) -> bool {
             let Some(detector) = detector else {
                 continue;
             };
+            w.gui.sync_for(&mut w.dom, hit);
             let start_position = w.dom.udim2_property(hit, "Position").unwrap_or_default();
             let start_rotation = w.dom.float_property(hit, "Rotation").unwrap_or(0.0);
             w.drag_detectors.drag = Some(ActiveDrag {
                 detector,
                 target: hit,
                 start_input: at,
+                last_input: at,
+                start_place: in_parent(&w.dom, hit).0,
                 start_position,
                 start_rotation,
             });
@@ -190,14 +232,14 @@ pub(crate) fn press(lua: &Lua, hits: &[InstanceId], at: (f32, f32)) -> bool {
             let _ = w
                 .dom
                 .set_property_by_name(detector, "DragRotation", Value::Float32(0.0));
-            return Some(detector);
+            return Some((detector, hit));
         }
         None
     });
-    let Some(detector) = started else {
+    let Some((detector, target)) = started else {
         return false;
     };
-    let Ok(position) = input_value(lua, at) else {
+    let Ok(position) = input_value(lua, target, at) else {
         return true;
     };
     fire(lua, &SignalKey::event(detector, "DragStart"), &[position]);
@@ -232,7 +274,10 @@ fn angle(from: (f32, f32), at: (f32, f32), center: (f32, f32)) -> f32 {
 /// Move the active drag to `at`; returns whether a drag is active.
 pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
     let snapshot = with_world(lua, |w| {
-        let active = w.drag_detectors.drag.clone()?;
+        let active = w.drag_detectors.drag.as_mut()?;
+        let moved = active.last_input != at;
+        active.last_input = at;
+        let active = active.clone();
         if !live(&w.dom, active.detector) || !live(&w.dom, active.target) {
             w.drag_detectors.drag = None;
             return None;
@@ -249,7 +294,7 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
         let relativity = w
             .dom
             .enum_item_property(active.detector, "DragRelativity")
-            .unwrap_or("Relative")
+            .unwrap_or("Absolute")
             .to_owned();
         let response = w
             .dom
@@ -296,6 +341,7 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
             })
             .unwrap_or((0.0, 0.0));
         Some((
+            moved,
             active,
             style,
             relativity,
@@ -311,6 +357,7 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
         ))
     });
     let Some((
+        moved,
         active,
         style,
         relativity,
@@ -326,6 +373,16 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
     )) = snapshot
     else {
         return false;
+    };
+    if !moved {
+        return true;
+    }
+    let placed = relativity == "Absolute";
+    let base = if placed {
+        let at = active.start_place.round();
+        UDim2::from_offset(at.x as i32, at.y as i32)
+    } else {
+        UDim2::default()
     };
     let dx = at.0 - active.start_input.0;
     let dy = at.1 - active.start_input.1;
@@ -361,19 +418,17 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
             } else {
                 (0.0, 0.0)
             };
-            Some((
-                UDim2::from_offset(px.round() as i32, py.round() as i32),
-                0.0,
-            ))
+            let along = UDim2::from_offset(px.round() as i32, py.round() as i32);
+            Some((udim2_sum(base, along, 1.0), 0.0))
         }
         "Rotate" => {
             let radians = angle(active.start_input, at, center);
-            Some((UDim2::default(), radians.to_degrees()))
+            Some((base, radians.to_degrees()))
         }
-        _ => Some((
-            UDim2::from_offset(dx.round() as i32, dy.round() as i32),
-            0.0,
-        )),
+        _ => {
+            let by = UDim2::from_offset(dx.round() as i32, dy.round() as i32);
+            Some((udim2_sum(base, by, 1.0), 0.0))
+        }
     };
     if let Some((mut position, mut rotation)) = proposed {
         for constraint in &constraints {
@@ -396,15 +451,24 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
                 }),
             }
         }
+        position = udim2_sum(position, base, -1.0);
         position = clamp_udim2(position, min_translation, max_translation);
         if max_angle > min_angle {
             rotation = rotation.clamp(min_angle, max_angle);
         }
         proposed = Some((position, rotation));
     }
-    if let Some((position, rotation)) = proposed {
-        let absolute = relativity == "Absolute";
+    if let Some((mut position, rotation)) = proposed {
         with_world(lua, |w| {
+            if matches!(response.as_str(), "Scale" | "CustomScale") {
+                let size = in_parent(&w.dom, active.target).1.max(Vec2::ONE);
+                let scaled =
+                    |axis: UDim, size: f32| UDim::new(axis.scale + axis.offset as f32 / size, 0);
+                position = UDim2 {
+                    x: scaled(position.x, size.x),
+                    y: scaled(position.y, size.y),
+                };
+            }
             let _ =
                 w.dom
                     .set_property_by_name(active.detector, "DragUDim2", Value::UDim2(position));
@@ -413,25 +477,8 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
                 "DragRotation",
                 Value::Float32(rotation),
             );
-            let custom = matches!(response.as_str(), "CustomOffset" | "CustomScale");
-            if !custom {
-                let moved = if absolute {
-                    position
-                } else if response == "Scale" {
-                    UDim2::new(
-                        active.start_position.x.scale + position.x.scale,
-                        active.start_position.x.offset,
-                        active.start_position.y.scale + position.y.scale,
-                        active.start_position.y.offset,
-                    )
-                } else {
-                    UDim2::new(
-                        active.start_position.x.scale,
-                        active.start_position.x.offset + position.x.offset,
-                        active.start_position.y.scale,
-                        active.start_position.y.offset + position.y.offset,
-                    )
-                };
+            if !matches!(response.as_str(), "CustomOffset" | "CustomScale") {
+                let moved = udim2_sum(active.start_position, position, 1.0);
                 let _ = w
                     .dom
                     .set_property_by_name(active.target, "Position", Value::UDim2(moved));
@@ -443,7 +490,7 @@ pub(crate) fn move_to(lua: &Lua, at: (f32, f32)) -> bool {
             }
         });
     }
-    if let Ok(position) = input_value(lua, at) {
+    if let Ok(position) = input_value(lua, active.target, at) {
         fire(
             lua,
             &SignalKey::event(active.detector, "DragContinue"),
@@ -458,7 +505,7 @@ pub(crate) fn release(lua: &Lua, at: (f32, f32)) -> bool {
     let Some(active) = with_world(lua, |w| w.drag_detectors.drag.take()) else {
         return false;
     };
-    if let Ok(position) = input_value(lua, at) {
+    if let Ok(position) = input_value(lua, active.target, at) {
         fire(
             lua,
             &SignalKey::event(active.detector, "DragEnd"),

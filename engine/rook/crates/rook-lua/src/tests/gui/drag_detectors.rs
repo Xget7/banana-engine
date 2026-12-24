@@ -4,9 +4,11 @@ use crate::tests::*;
 fn uidrag_detector_reference_getters_and_callback_registration() {
     expect(
         r#"
-        local panel = Instance.new("Frame")
-        panel.Position = UDim2.fromOffset(12, 34)
-        panel.Rotation = 45
+        local holder = Instance.new("Frame")
+        holder.Position = UDim2.fromOffset(12, 34)
+        holder.Rotation = 45
+        local panel = Instance.new("Frame", holder)
+        panel.Position = UDim2.fromOffset(5, 6)
         local det = Instance.new("UIDragDetector")
         det.Parent = panel
         local function attempt(label, f)
@@ -15,7 +17,7 @@ fn uidrag_detector_reference_getters_and_callback_registration() {
         end
         local function pos(p) return string.format("%g,%g,%g,%g", p.X.Scale, p.X.Offset, p.Y.Scale, p.Y.Offset) end
         local p0 = det:GetReferencePosition()
-        print("parent", p0 == panel.Position, pos(p0), det:GetReferenceRotation())
+        print("holder", p0 == holder.Position, pos(p0), det:GetReferenceRotation())
         local ref = Instance.new("Frame")
         ref.Position = UDim2.fromScale(0.25, 0.5)
         ref.Rotation = 90
@@ -24,7 +26,7 @@ fn uidrag_detector_reference_getters_and_callback_registration() {
         print("ref", p1 == ref.Position, pos(p1), det:GetReferenceRotation())
         det.ReferenceUIInstance = nil
         local p2 = det:GetReferencePosition()
-        print("back", p2 == panel.Position, det:GetReferenceRotation())
+        print("back", p2 == holder.Position, det:GetReferenceRotation())
         local seen = {}
         local c1 = det:AddConstraintFunction(1, function(p, r)
             table.insert(seen, "high")
@@ -56,7 +58,7 @@ fn uidrag_detector_reference_getters_and_callback_registration() {
         "#,
         2,
         &[
-            "parent true 0,12,0,34 45",
+            "holder true 0,12,0,34 45",
             "ref true 0.25,0,0.5,0 90",
             "back true 45",
             "connections RBXScriptConnection true true true",
@@ -69,9 +71,9 @@ fn uidrag_detector_reference_getters_and_callback_registration() {
             "missing priority Argument 1 missing or nil",
             "missing function Argument 2 missing or nil",
             "bad function Unable to cast double to Function",
-            "wrong get GetReferencePosition is not a valid member of Frame \"Frame\"",
-            "wrong add AddConstraintFunction is not a valid member of Frame \"Frame\"",
-            "wrong style SetDragStyleFunction is not a valid member of Frame \"Frame\"",
+            "wrong get GetReferencePosition is not a valid member of Frame \"Frame.Frame\"",
+            "wrong add AddConstraintFunction is not a valid member of Frame \"Frame.Frame\"",
+            "wrong style SetDragStyleFunction is not a valid member of Frame \"Frame.Frame\"",
             "dot Expected ':' not '.' calling member function GetReferenceRotation",
             "destroyed false",
         ],
