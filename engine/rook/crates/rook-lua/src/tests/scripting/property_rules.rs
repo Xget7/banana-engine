@@ -453,11 +453,13 @@ fn writes_are_bounded_dropped_or_refused_as_studio_probes_show() {
         take("InputBinding", "ReleasedThreshold", 1, -1)
         take("Decal", "Shiny", -1, "x", 0.5)
         take("Pose", "MaskWeight", 1)
+        take("Sound", "MinDistance", 11, -1, math.huge)
         take("Frame", "AnchorPoint", Vector2.new(-2, 3))
         take("UIDragDetector", "DragAxis", Vector2.new(0, 2), Vector2.zero)
         take("Camera", "OrthographicSize", 2)
         take("HumanoidDescription", "HatAccessory", " 7 ,-2,1.5,x,7")
         take("Accessory", "AttachmentForward", Vector3.new(0, 5, 0), Vector3.zero)
+        take("TextLabel", "TextColor", BrickColor.new("Bright blue"))
         take("CompressorSoundEffect", "SideChain", Instance.new("Folder"), Instance.new("Sound"))
         take("BillboardGui", "PlayerToHideFrom", Instance.new("Folder"))
         take("Humanoid", "LeftLeg", Instance.new("Part"))
@@ -479,11 +481,13 @@ fn writes_are_bounded_dropped_or_refused_as_studio_probes_show() {
             "ReleasedThreshold 0.5 0",
             "Shiny 20 20 0.5",
             "MaskWeight 0",
+            "MinDistance 11 0 3.40282e+38",
             "AnchorPoint 0, 1",
             "DragAxis 0, 1 1, 0",
             "OrthographicSize 35",
             "HatAccessory 7,1",
             "AttachmentForward 0, 1, 0 1, 0, 0",
+            "TextColor Bright blue",
             "SideChain nil Sound",
             "PlayerToHideFrom HideFromPlayer can only be of type Player",
             "LeftLeg nil",

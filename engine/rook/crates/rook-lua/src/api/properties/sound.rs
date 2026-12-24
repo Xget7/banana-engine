@@ -32,13 +32,18 @@ pub(super) fn set_sound(
         // Observed: a negative RollOffMinDistance reads 0; a minimum past
         // the maximum is kept as it is. A negative maximum is taken to be
         // 0 the same way (Inference).
-        ("RollOffMinDistance" | "EmitterSize" | "RollOffMaxDistance" | "MaxDistance", Some(v)) => {
+        (
+            "RollOffMinDistance" | "EmitterSize" | "MinDistance" | "RollOffMaxDistance"
+            | "MaxDistance",
+            Some(v),
+        ) => {
             let target = if name.contains("Max") {
                 "RollOffMaxDistance"
             } else {
                 "RollOffMinDistance"
             };
-            Some(set_named(w, id, target, Value::Float32(v.max(0.0) as f32)))
+            let bounded = v.max(0.0).min(f64::from(f32::MAX)) as f32;
+            Some(set_named(w, id, target, Value::Float32(bounded)))
         }
         ("TimePosition", Some(t)) => {
             w.sounds.entry(id).or_default().start = t;

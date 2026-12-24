@@ -21,6 +21,7 @@ pub(super) const SAME_AS: &[(&str, &str, &str)] = &[
     // RollOffMaxDistance (EmitterSize is RollOffMinDistance's alias in the
     // database already).
     ("Sound", "MaxDistance", "RollOffMaxDistance"),
+    ("Sound", "MinDistance", "RollOffMinDistance"),
     ("GuiObject", "Transparency", "BackgroundTransparency"),
     ("GuiBase2d", "Localize", "AutoLocalize"),
     (
@@ -56,6 +57,9 @@ pub(super) const BRICK_COLOR_OF: &[(&str, &str, &str)] = &[
     ("GuiObject", "BackgroundColor", "BackgroundColor3"),
     ("GuiObject", "BorderColor", "BorderColor3"),
     ("GuiBase3d", "Color", "Color3"),
+    ("TextBox", "TextColor", "TextColor3"),
+    ("TextButton", "TextColor", "TextColor3"),
+    ("TextLabel", "TextColor", "TextColor3"),
 ];
 
 /// The `Content` property a legacy string content property is a view of:
