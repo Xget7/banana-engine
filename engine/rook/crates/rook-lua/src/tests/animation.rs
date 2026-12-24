@@ -1814,3 +1814,28 @@ fn track_target_members_check_their_arguments_then_refuse_as_studio_does() {
         ],
     );
 }
+
+#[test]
+fn load_animation_checks_its_argument_before_its_holder_as_in_studio() {
+    expect(
+        r#"
+            for _, class in { "Animator", "AnimationController", "Humanoid" } do
+                local holder = Instance.new(class)
+                print(select(2, pcall(holder.LoadAnimation, holder)))
+                print(select(2, pcall(holder.LoadAnimation, holder, newproxy())))
+            end
+            local provider = game:GetService("KeyframeSequenceProvider")
+            print(select(2, pcall(provider.RegisterActiveKeyframeSequence, provider, newproxy())))
+        "#,
+        1,
+        &[
+            "Argument 1 missing or nil",
+            "LoadAnimation requires an Animation object",
+            "Argument 1 missing or nil",
+            "LoadAnimation requires an Animation object",
+            "Argument 1 missing or nil",
+            "LoadAnimation requires an Animation object",
+            "Usage error: RegisterActiveKeyframeSequence can only be used in Solo mode.",
+        ],
+    );
+}

@@ -16,6 +16,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("Animator", "LoadAnimation") => load_animation,
         ("Humanoid", "LoadAnimation" | "loadAnimation")
         | ("AnimationController", "LoadAnimation") => |lua, this, a| {
+            animation_argument(lua, a)?;
             let animator = holder_animator(lua, this)?;
             load_animation(lua, animator, a)
         },
@@ -90,14 +91,15 @@ pub(super) fn holder_animator(lua: &Lua, holder: InstanceId) -> ApiResult<Instan
     Ok(animator_of(lua, holder, true)?.expect("made when missing"))
 }
 
+fn animation_argument(lua: &Lua, a: &Args) -> ApiResult<InstanceId> {
+    a.object_of(lua, 0, "Animation")?
+        .ok_or_else(|| ScriptError("LoadAnimation requires an Animation object".into()))
+}
+
 /// `LoadAnimation(animation)`: a new AnimationTrack, named as the
 /// Animation (Inference), with no parent. Its clip starts loading now.
 fn load_animation(lua: &Lua, animator: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let Ok(Some(animation)) = a.object_of(lua, 0, "Animation") else {
-        return Err(ScriptError(
-            "LoadAnimation requires an Animation object".into(),
-        ));
-    };
+    let animation = animation_argument(lua, a)?;
     let track = load_track(lua, animator, animation)?;
     ret_instance(lua, Some(track))
 }
@@ -237,9 +239,9 @@ fn hold_animation_clip(lua: &Lua, id: &str, clip: InstanceId) -> ApiResult<()> {
 }
 
 fn refuse_active(lua: &Lua, a: &Args, class: &str) -> ApiResult<Outcome> {
-    let Some(_clip) = a.object_of(lua, 0, class)? else {
+    if a.object(0)?.is_some() && a.object_of(lua, 0, class)?.is_none() {
         return Err(ScriptError("Unable to cast value to Object".into()));
-    };
+    }
     Err(ScriptError(
         "Usage error: RegisterActiveKeyframeSequence can only be used in Solo mode.".into(),
     ))
