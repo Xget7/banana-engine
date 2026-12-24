@@ -199,7 +199,7 @@ fn a_controller_stands_its_root_up() {
         [
             "GroundController 0 25 40 0",
             "AirController 0 25 40 0",
-            "SwimController 55 65 65 90",
+            "SwimController 55 60 65 90",
         ]
     );
 }
@@ -283,6 +283,19 @@ fn a_swim_controller_moves_and_turns_in_every_direction() {
         rigged(source, 1.5),
         ["0 10 0 5 0 0", "0 -0.8 -0.6000000000000001 0 0 -1"]
     );
+}
+
+#[test]
+fn a_swim_controller_without_roll_torque_pitches_about_its_own_right() {
+    let source = r##"
+        local r = rig("SwimController", { tilt = 40, floats = true, floor = false, manager = { BaseTurnSpeed = 8 }, controller = { RollMaxTorque = 0 } })
+        task.wait(0.2)
+        local up = r.root.CFrame.UpVector
+        print(near(up.X, 0.1), near(up.Y, 0.1))
+        task.wait(0.8)
+        print(near3(r.root.CFrame.UpVector, 0.1))
+    "##;
+    assert_eq!(rigged(source, 1.5), ["-0.30000000000000004 0.4", "0 0 -1"]);
 }
 
 #[test]

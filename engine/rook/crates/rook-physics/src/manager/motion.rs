@@ -9,6 +9,7 @@ const HELD_SHARE: f32 = 0.01;
 const HELD_SLACK: f32 = 1e-3;
 const BALANCE_RATE: f32 = 24.4;
 const TURN_RATE: f32 = 85.0;
+const SWIM_RATE: f32 = 10.4;
 const LEAST_FACING: f32 = 0.01;
 const LEAST_ANGLE: f32 = 1e-6;
 
@@ -51,6 +52,22 @@ impl Moved {
         let closing = angle * (1.0 - (-TURN_RATE * self.h).exp()) / self.h;
         let slowing = torque / axis.dot(self.is.torque_for(axis));
         axis * closing.min(most).min(stoppable(slowing, angle, self.h))
+    }
+
+    fn swinging(&self, err: Vec3, most: f32, torque: f32) -> Vec3 {
+        let angle = err.length();
+        if angle < LEAST_ANGLE {
+            return Vec3::ZERO;
+        }
+        let axis = err / angle;
+        let along = self.is.w.dot(axis);
+        let gap = along - SWIM_RATE * angle;
+        let next = (along - SWIM_RATE * gap * self.h) * (-SWIM_RATE * self.h).exp();
+        let slowing = torque / axis.dot(self.is.torque_for(axis));
+        axis * next
+            .min(most)
+            .min(stoppable(slowing, angle, self.h))
+            .max(-most)
     }
 
     fn turning(&self, err: Vec3, spin: Vec3, balance: &Balance) -> Vec3 {
@@ -314,12 +331,12 @@ impl Moved {
         let pitch = (pitch + PI).rem_euclid(TAU) - PI;
         let mut wanted = Vec3::ZERO;
         let mut most = torques;
-        for (i, axis, angle) in [(0, upward * heading.x_axis, pitch), (2, r.z_axis, roll)] {
+        for (i, axis, angle) in [(0, r.x_axis, pitch), (2, r.z_axis, roll)] {
             if rigid {
                 wanted += axis * (angle / self.h);
                 most[i] = f32::INFINITY;
             } else {
-                wanted += self.spin(axis * angle, speeds[i], torques[i]);
+                wanted += self.swinging(axis * angle, speeds[i], torques[i]);
             }
         }
         let torque = r.transpose() * (self.is.torque_for(wanted - self.is.w) / self.h);
