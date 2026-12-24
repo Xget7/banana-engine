@@ -566,3 +566,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A sliding part no longer catches on the seam between two level floors, and animation tracks, services, characters and platform calls answer as Studio does in more cases.
   A change a script makes in `CharacterAdded` is announced once.
   No ticket got worse over 114 saved Studio sets, the porch picture is identical and `check.mjs --tier correct` passes 23 of 23.
+- Studio batch 11, 2026-12-24: simulation `2c9ee39a9ff5354f` installed, built from the engine tree of e7f78be0.
+  The renderer stays `e3925cdd132fd895`, and the previous files are in `graphics-before-batch11`.
+  Events queued for a remote arrive inside `Connect`, remote tables are copied as Studio copies them and a cyclic one is refused, and chat, asset, editable and service calls answer as Studio does in more cases.
+  No ticket got worse over 117 saved Studio sets, the porch picture is identical and `check.mjs --tier correct` passes 23 of 23.
