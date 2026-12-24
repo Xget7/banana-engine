@@ -82,6 +82,11 @@ profiling = { path = "shims/profiling" }
 # keeps its broad-phase leaf, so an animated character does not cost a refit of the whole tree each step.
 rapier3d = { path = "../vendor/rapier3d" }
 
+[profile.fast]
+inherits = "release"
+incremental = true
+codegen-units = 256
+
 [[bin]]
 name = "browser"
 path = "../browser.rs"

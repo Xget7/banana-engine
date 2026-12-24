@@ -15,9 +15,19 @@ if [ "${O1:-$L}" = "$L" ] && [[ "${SPATIAL_LOADING:-0}" = 1 || "${OFFLINE_GEOMET
   echo "Use a private output directory for experimental simulation builds" >&2
   exit 1
 fi
-cargo rustc --offline --release --target wasm32-unknown-emscripten --features "$features" --bin browser -- -C linker="${LINKER:-$L/link.py}"
+profile=release
+level=9
+if [ "${FAST:-0}" = 1 ]; then
+  if [ "${O1:-$L}" = "$L" ]; then
+    echo "Use a private output directory for fast simulation builds" >&2
+    exit 1
+  fi
+  profile=fast
+  level=1
+fi
+cargo rustc --offline --profile "$profile" --target wasm32-unknown-emscripten --features "$features" --bin browser -- -C linker="${LINKER:-$L/link.py}"
 # The build lands in the folder named as the first argument (run.mjs serves it with SIM=<folder>), or here.
 O=${O1:-$L}
-cp target/wasm32-unknown-emscripten/release/browser.{js,wasm} "$O"
-gzip -9cn "$O/browser.wasm" >"$O/browser.wasm.gz"
+cp "${CARGO_TARGET_DIR:-target}/wasm32-unknown-emscripten/$profile"/browser.{js,wasm} "$O"
+gzip "-${level}cn" "$O/browser.wasm" >"$O/browser.wasm.gz"
 wc -c "$O"/browser.*

@@ -9,7 +9,7 @@ args = [a for a in sys.argv[1:] if "NODERAWFS" not in a and "EXIT_RUNTIME" not i
 # additional package manager or runtime fetch.
 opt = here + "/vendor/meshoptimizer/"
 args += [
-    "-O3",
+    "-O1" if os.environ.get("FAST") == "1" else "-O3",
     "-DNDEBUG",
     opt + "simplifier.cpp",
     opt + "vcacheoptimizer.cpp",
