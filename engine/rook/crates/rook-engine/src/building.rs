@@ -104,9 +104,9 @@ impl DataModel {
                     error,
                 })?;
             }
-            runtime.world_mut().rigs = Some(rigs::source(content.clone()));
             runtime.world_mut().animate = Some(animate::source(content.clone()));
         }
+        runtime.world_mut().rigs = Some(rigs::source(content.clone()));
         runtime.world_mut().gui.set_content(content);
         runtime.set_endpoints(
             options

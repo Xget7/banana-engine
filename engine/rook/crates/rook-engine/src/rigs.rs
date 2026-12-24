@@ -12,7 +12,7 @@ use rook_lua::{RigSource, RigType};
 
 const R15: &str = "rbxasset://avatar/characterR15DynamicHeadV2.rbxm";
 
-/// Bodies for a server, read through `resolver`.
+/// Default bodies for a server and its clients, read through `resolver`.
 pub(crate) fn source(resolver: Arc<rook_content::Resolver>) -> RigSource {
     let file: Arc<OnceLock<Option<WeakDom>>> = Arc::default();
     RigSource(Arc::new(move |dom, rig| {

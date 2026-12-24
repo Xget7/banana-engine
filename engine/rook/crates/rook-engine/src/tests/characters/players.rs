@@ -2161,3 +2161,25 @@ fn a_player_is_loading_until_their_client_has_loaded() {
         ]
     );
 }
+
+#[test]
+fn a_client_builds_its_r15_rigs_from_the_rig_file() {
+    let (options, dir) = r15_options("client-r15-rig");
+    let mut server = Server::new(&options).unwrap();
+    add_local_script(
+        &server,
+        "Rig",
+        r#"
+        local rig = game:GetService("Players"):CreateHumanoidModelFromDescriptionAsync(
+            Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+        print("rig", rig.Humanoid.RigType.Name, rig:FindFirstChild("UpperTorso") ~= nil)"#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.join("Ada", 1).unwrap();
+    session.run_for(0.5);
+    let client = session.client_mut(0).unwrap();
+    let out = step_until(client, |out| out.iter().any(|l| l.starts_with("rig")));
+    assert!(out.contains(&"rig R15 true".to_owned()), "{out:?}");
+    let _ = std::fs::remove_dir_all(dir);
+}
