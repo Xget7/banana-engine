@@ -570,3 +570,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The renderer stays `e3925cdd132fd895`, and the previous files are in `graphics-before-batch11`.
   Events queued for a remote arrive inside `Connect`, remote tables are copied as Studio copies them and a cyclic one is refused, and chat, asset, editable and service calls answer as Studio does in more cases.
   No ticket got worse over 117 saved Studio sets, the porch picture is identical and `check.mjs --tier correct` passes 23 of 23.
+- Studio batch 12, 2026-12-24: simulation `bdfa365a0428fe44` installed, built from the engine tree of b82397d7.
+  The renderer stays `e3925cdd132fd895`, and the previous files are in `graphics-before-batch12`.
+  A moving and spinning cylinder is pushed and slowed by air as in Studio, a layout's custom sort asks its function in Studio's order, a server lays out its GUI only when a script reads it, and `ScriptContext.Error`, `ItemChanged`, `TagAdded` and `TagRemoved` fire.
+  No ticket got worse over 120 saved Studio sets, the porch picture is identical and `check.mjs --tier correct` passes 23 of 23.
