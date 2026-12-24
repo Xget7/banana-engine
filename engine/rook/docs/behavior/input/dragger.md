@@ -62,7 +62,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
   Without a `DraggerService` in the place the increment is 1 stud and snapping is on (Inference).
 - A surface facing down takes no drop: the parts stay where the drag started and `AxisRotate` does nothing (measured on a flat ceiling, Inference for tilted ones).
 - A group moves rigidly by the same displacement.
-  Studio's first move of a group does not see a surface that was created in the same step and never queried or stepped (measured, `studio-queue-14/closing`, `dragger_group_fresh`); Rook sees it, so `dragger_group`, `dragger_group_why` and `dragger_group_first` are declared differences.
+  Studio's first move of a group does not see a surface that was created in the same step and never queried or stepped (measured, `studio-queue-14/closing`, `dragger_group_fresh`); Rook sees it, so `dragger_group`, `dragger_group_why`, `dragger_group_first` and the two-part drag of `dragger_wall` are declared differences.
   Its third move at heights 0 and 5 lifts the group to y 11 because the captured place already held two walls there (`studio-queue-17`, `dragger_group_third`); with them Rook answers the same.
 - Parts that would overlap others are lifted until they clear: a single part by 0.1 along the surface normal, a group by a grid step in Y (measured).
   If 64 steps don't clear them, the parts stay where they were (Inference).
@@ -75,7 +75,7 @@ Walls, ceilings and slopes were compared with the `dragger_wall` probe of `studi
 - The optional `Axis` argument is `X` (default), `Y` or `Z`, and turns the parts 90 degrees.
 - A single part turns about its center, in the frame of the face it rests on: `Z` about the normal, `Y` about the face's back direction and `X` about their cross product (measured).
   The back direction is the surface part's +Z on its top and bottom and its +Y on its sides.
-- A group turns about the world axis named, through the center of the parts' combined bounds (measured).
+- A group turns about world X, world Y or world −Z for `Z`, through the center of the parts' combined bounds (measured, `studio-queue-5/input`, `dragger_wall`).
 - The surface the parts rest on never refuses a turn (measured).
   A turn that would overlap any other part leaves the parts as they were (Inference).
 - After a turn the new poses become the base of later moves.

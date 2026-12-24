@@ -1647,7 +1647,7 @@ fn dragger_axis_rotate(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outco
         } else {
             let axis = match axis {
                 "Y" => Vec3::Y,
-                "Z" => Vec3::Z,
+                "Z" => Vec3::NEG_Z,
                 _ => Vec3::X,
             };
             let (min, max) = current

@@ -341,6 +341,13 @@ fn single_parts_turn_in_the_surface_frame_and_groups_about_their_center() {
         print("second", pose(second))
         move("group wall", down(20, 0))
         print("second", pose(second))
+        dragger:MouseUp()
+        part.CFrame = CFrame.new(-20, 1001, -20)
+        second.CFrame = CFrame.new(-16, 1001, -20)
+        dragger:MouseDown(part, V(0, 0, 0), { part, second })
+        move("group again", down(-10, 10))
+        turn("group z", Enum.Axis.Z)
+        print("second", pose(second))
         "#
     );
     expect(
@@ -358,6 +365,9 @@ fn single_parts_turn_in_the_surface_frame_and_groups_about_their_center() {
             "second -8,1001,8 0,90,0",
             "group wall 20,1007,0 0,90,0",
             "second 20,1007,-4 0,90,0",
+            "group again -10,1001,10 0,0,0",
+            "group z -8,1003,10 0,0,-90",
+            "second -8,999,10 0,0,-90",
         ],
     );
 }
@@ -465,5 +475,45 @@ fn an_empty_terrain_does_not_stop_a_drag() {
             "#
         ),
         ["0, 21, 0"]
+    );
+}
+
+#[test]
+fn a_group_comes_to_rest_on_top_of_a_wall_under_the_ray() {
+    expect(
+        r#"
+        local function block(size, position)
+            local part = Instance.new("Part")
+            part.Anchored = true
+            part.Size = size
+            part.Position = position
+            part.Parent = workspace
+            return part
+        end
+        block(Vector3.new(34, 10, 1), Vector3.new(-23, 5, -6))
+        block(Vector3.new(12, 10, 1), Vector3.new(0, 5, -6))
+        for _, height in { 0, 5 } do
+            local floor = block(Vector3.new(60, 2, 60), Vector3.new(0, height - 1, 0))
+            local a = block(Vector3.new(2, 2, 2), Vector3.new(8, height + 1, 8))
+            local b = block(Vector3.new(2, 2, 2), Vector3.new(12, height + 1, 8))
+            local d = Instance.new("Dragger")
+            d:MouseDown(a, Vector3.zero, { a, b })
+            for _, at in { Vector3.new(-10, 40, -10), Vector3.new(-12, 40, -6) } do
+                d:MouseMove(Ray.new(at + Vector3.new(0, height, 0), Vector3.new(0, -100, 0)))
+                print(a.Position.X, a.Position.Y, a.Position.Z, b.Position.X, b.Position.Y)
+            end
+            d:MouseUp()
+            floor:Destroy()
+            a:Destroy()
+            b:Destroy()
+        end
+        "#,
+        1,
+        &[
+            "-10 1 -10 -6 1",
+            "-12 11 -6 -8 11",
+            "-10 6 -10 -6 6",
+            "-12 11 -6 -8 11",
+        ],
     );
 }
