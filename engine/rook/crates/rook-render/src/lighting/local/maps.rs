@@ -3,9 +3,9 @@ use glam::{Mat3, Mat4, Vec4};
 use super::*;
 use crate::{Aabb, Frustum};
 
-pub(crate) const SLOTS: usize = 8;
+pub(crate) const SLOTS: usize = 32;
 pub(crate) const FACES: usize = 6;
-pub(crate) const MAP_SIZE: u32 = 512;
+pub(crate) const MAP_SIZE: u32 = 256;
 const NEAR: f32 = 0.1;
 const FADE_SECONDS: f32 = 0.25;
 const KEPT_NEARER: f32 = 0.9;

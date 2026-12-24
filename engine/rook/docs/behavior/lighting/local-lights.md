@@ -125,15 +125,18 @@ Under the porch roof, what differed between the two pictures were the lamps: wit
 ## Realistic lamps with Shadows
 
 Studio's Realistic picture of a PointLight with `Shadows` beside a post draws a shadow with a hard edge, on the floor and up the wall (Observed, `point-shadows`, 2026-12-24).
-Rook lights such a lamp per pixel as above and shadows it with a map: six square faces of 512 texels around the lamp, one comparison sample each pixel.
+Rook lights such a lamp per pixel as above and shadows it with a map: six square faces of 256 texels around the lamp, each pixel a filter 5 texels wide.
 With it, the mean error on the two views of that scene fell from 50.2 to 4.7 and from 32.5 to 2.0 levels of 255.
 
-Studio's shader pack says nothing about these maps, and no picture shows which lamps get one.
+Studio's shader pack says nothing about these maps, so the number of maps and their size are not Studio's.
+Studio lights and shadows every lamp in view per pixel in a town of 21 shadowed lamps, near and far, with soft shadow edges (Observed, 2026-12-24, three views).
+With 8 maps the far lamps there had no highlight and lit through walls; with 32 maps and the filter, the mean error on the three views fell from 9, 12 and 11 levels of 255 to 7, 10 and 7.
+A filter 3 texels wide still showed steps on those edges, 5 does not.
 The following are Rook's own choices:
 
-- At most 8 lamps have a map, those nearest the camera first.
+- At most 32 lamps have a map, those nearest the camera first.
 A lamp that holds a map counts as a tenth nearer, so that two lamps at nearly one distance don't trade it back and forth.
-- A lamp past the 8 is lit by the voxels, as in Soft: a soft shadow and no highlight.
+- A lamp past the 32 is lit by the voxels, as in Soft: a soft shadow and no highlight.
 A lamp that gains or loses its map changes over 0.25 seconds, its light moving between the voxels and the pixels.
 A place shows its first frame with the maps already in.
 - A map's face is drawn again when the lamp moves, turns or changes shape, or when a caster the face sees moves, appears or goes.
@@ -142,7 +145,7 @@ A mesh that arrives draws every face again.
 Terrain casts none, as Studio's voxel shadows of these lamps have none (measured below, in the voxels).
 - A face turned away from the lamp casts nothing, so a lamp inside its part still shines, as measured below for the voxels.
 A lamp inside a `DoubleSided` mesh is shut in.
-- The sample is taken 1.5 texels off the surface along its normal, and the pass slopes its depth as the sun's does.
+- The samples are taken 1.5 texels off the surface along its normal, and the pass slopes its depth as the sun's does.
 
 The maps take about 50 MB of GPU memory, and only while a Realistic place has a lamp with `Shadows`.
 

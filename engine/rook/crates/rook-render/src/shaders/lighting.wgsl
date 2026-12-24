@@ -43,7 +43,7 @@ struct LightVolume {
 @group(3) @binding(13) var lamp_compare: sampler_comparison;
 
 const LAMPS_PER_PIXEL: u32 = 64u;
-const LAMP_MAP_SIZE: f32 = 512.0;
+const LAMP_BLUR_TEXELS: f32 = 5.0;
 const LAMP_NEAR: f32 = 0.1;
 const LAMP_MAP_OFFSET: f32 = 1.5;
 const SPOT_GAIN: f32 = 0.395;
@@ -64,7 +64,8 @@ fn near_side(half: vec3<f32>, out: vec3<f32>) -> vec3<f32> {
 fn lamp_seen(light: Light, world: vec3<f32>, n: vec3<f32>) -> f32 {
     let offset = world - light.position.xyz;
     let reach = max(abs(offset.x), max(abs(offset.y), abs(offset.z)));
-    let p = offset + n * (2.0 * reach / LAMP_MAP_SIZE * LAMP_MAP_OFFSET);
+    let size = f32(textureDimensions(lamp_maps).x);
+    let p = offset + n * (2.0 * reach / size * LAMP_MAP_OFFSET);
     let a = abs(p);
     var face = 0u;
     var right = vec3(0.0, 0.0, sign(p.x));
@@ -88,7 +89,22 @@ fn lamp_seen(light: Light, world: vec3<f32>, n: vec3<f32>) -> f32 {
     let far = max(max(light.position.w, light.kind.w + sides), 2.0 * LAMP_NEAR);
     let depth = LAMP_NEAR / (far - LAMP_NEAR) * (far / deep - 1.0);
     let layer = u32(light.part_max.w) * 6u + face;
-    return textureSampleCompareLevel(lamp_maps, lamp_compare, uv, layer, depth);
+    let low = uv * size - 0.5 * LAMP_BLUR_TEXELS;
+    let x = taps_across(low.x, LAMP_BLUR_TEXELS, size);
+    let y = taps_across(low.y, LAMP_BLUR_TEXELS, size);
+    return dot(y.weight, vec3(
+        lamp_row(layer, x, y.at.x, depth),
+        lamp_row(layer, x, y.at.y, depth),
+        lamp_row(layer, x, y.at.z, depth),
+    ));
+}
+
+fn lamp_row(layer: u32, x: Taps, y: f32, depth: f32) -> f32 {
+    return dot(x.weight, vec3(
+        textureSampleCompareLevel(lamp_maps, lamp_compare, vec2(x.at.x, y), layer, depth),
+        textureSampleCompareLevel(lamp_maps, lamp_compare, vec2(x.at.y, y), layer, depth),
+        textureSampleCompareLevel(lamp_maps, lamp_compare, vec2(x.at.z, y), layer, depth),
+    ));
 }
 
 fn lamps_at(
