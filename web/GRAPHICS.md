@@ -582,3 +582,9 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   A camera that a script holds still is drawn where the script put it.
   Glasswake with its lamps on runs at 60 fps, and Clearview over 240 steps, three alternating runs each, at 23.5 fps on average against 24.7, inside the spread between runs.
   No ticket got worse over 125 saved Studio sets, and `check.mjs --tier correct` passes 23 of 23.
+- Light by the hour and Studio batch 13, 2026-12-24: simulation `04566bcdcac0b76d` and renderer `17c63c12a31572e2` installed, built from the engine tree of 016a864f.
+  The previous files are in `graphics-before-batch14`.
+  The sun's and the moon's light follow Studio's table of colors by the hour, whatever the latitude; at 17:40 it is nearly white and a fifth of what Rook drew.
+  With `LightingStyle` Realistic, the ground stops the light that comes from below the horizon.
+  An AnimationConstraint holds its parts, DataStore budgets start and refill as in Studio, a path end moves off a refused material, and GUI, text, localization and catalog calls answer as Studio does in more cases.
+  No ticket got worse over 132 saved Studio sets, `check.mjs --tier correct` passes 23 of 23, Glasswake and the porch run at 60 fps, and Clearview at 24.2 fps in two runs, as before.
