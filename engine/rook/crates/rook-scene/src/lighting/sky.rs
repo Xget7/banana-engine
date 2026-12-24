@@ -73,14 +73,6 @@ pub(super) fn has_plain_default_sky(dom: &Dom, lighting: InstanceId) -> bool {
     !atmosphere && !has_own_sky(dom, lighting)
 }
 
-fn at_hour<const N: usize>(table: &[(f32, [f32; N])], hours: f32) -> [f32; N] {
-    let h = hours.rem_euclid(24.0);
-    let next = table.partition_point(|&(at, _)| at <= h);
-    let ((h0, a), (h1, b)) = (table[next - 1], table[next]);
-    let t = (h - h0) / (h1 - h0);
-    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
-}
-
 const DUSK_END: f32 = 18.0 + 1.0 / 3.0;
 
 pub(super) fn sky_tint(hours: f32) -> SkyTint {

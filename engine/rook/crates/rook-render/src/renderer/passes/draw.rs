@@ -161,8 +161,8 @@ impl Renderer {
         self.gui
             .set_density(&self.device, height.max(1) as f32 / gui_size.1 as f32);
         let sun = l.sun_direction.normalize_or(Vec3::Y);
-        let shadow = (l.global_shadows && l.sun_shadow_maps && sun.y > 0.0)
-            .then(|| cascades::fit(camera, aspect, sun));
+        let shadow =
+            (l.global_shadows && l.sun_shadow_maps).then(|| cascades::fit(camera, aspect, sun));
         if shadow.is_some() {
             self.allocate_shadow_map();
         }

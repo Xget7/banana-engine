@@ -8,7 +8,15 @@ pub(crate) use post::post_effects;
 
 use super::*;
 use sky::{air, has_plain_default_sky, sky_tint};
-use sun::{fill_light, shift_tint, sun_and_moon};
+use sun::{fill_light, light_at, light_direction, shift_tint};
+
+fn at_hour<const N: usize>(table: &[(f32, [f32; N])], hours: f32) -> [f32; N] {
+    let h = hours.rem_euclid(24.0);
+    let next = table.partition_point(|&(at, _)| at <= h);
+    let ((h0, a), (h1, b)) = (table[next - 1], table[next]);
+    let t = (h - h0) / (h1 - h0);
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
 
 pub(super) fn lighting(dom: &Dom) -> Lighting {
     let mut l = Lighting::default();
@@ -17,7 +25,10 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
     };
     let sun = dom.sun_direction(id);
     let brightness = dom.float_property(id, "Brightness").unwrap_or(1.98);
-    (l.sun_direction, l.sun_color) = sun_and_moon(sun, brightness);
+    let hours = dom.clock(id).hours() as f32;
+    let light = light_at(hours).map(|c| c * brightness);
+    l.sun_direction = light_direction(sun);
+    l.sun_color = light;
     let shift = |name| {
         dom.color3_property(id, name)
             .map_or([0.0; 3], Color3::to_array)
@@ -26,7 +37,7 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
         let tint = shift_tint(shift("ColorShift_Top"));
         l.sun_color = std::array::from_fn(|i| l.sun_color[i] * tint[i]);
     }
-    l.fill_color = fill_light(sun, brightness, shift("ColorShift_Bottom"));
+    l.fill_color = fill_light(light, shift("ColorShift_Bottom"));
     if let Some(c) = dom.color3_property(id, "Ambient").map(Color3::to_array) {
         l.ambient = c;
     }
@@ -83,7 +94,6 @@ pub(super) fn lighting(dom: &Dom) -> Lighting {
         .unwrap_or(0.0)
         .exp2();
     l.tonemapper = tonemapper(dom, id);
-    let hours = dom.clock(id).hours() as f32;
     l.sky_tint = sky_tint(hours);
     l.sky_haze = f32::from(u8::from(has_plain_default_sky(dom, id)));
     l.sky_bottom = l.sky_horizon;

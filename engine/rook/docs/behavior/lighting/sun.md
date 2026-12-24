@@ -33,21 +33,13 @@ plus a highlight that takes no albedo:
 - **`EnvironmentSpecularScale`** scales metalness in these shaders (a
   metal at scale 0 shades as a plastic), and takes F × scale × (1 −
   metalness) of the sun's diffuse light away for the highlight.
-- **Time of day** colors the sun only near the horizon (at latitude 0;
-  the sun's height y is the sine of its elevation): white from about
-  y = 0.15, then (0.91, 0.92, 0.51) × 0.5 per Brightness at y = 0.096,
-  (0.70, 0.70, 0.03) at 0.048, (0.40, 0.40, 0) at 0.024, and nothing at
-  the horizon.
-- **At night the moon lights** from `GetMoonDirection()`: 0.031 units per
-  Brightness, white, with the moon 66° up (only height measured).
+- **Time of day** colors the light ([below](#the-light-by-the-hour)).
 - **`ColorShift_Top`** tints the sun (below).
 
 Rook (`sun_light` and `shade_pbr` in `shaders/lighting.wgsl`;
-`sun_color` in `crates/rook-scene/src/lighting.rs`) adds the sun and
+`light_at` in `rook-scene/src/lighting/sun.rs`) adds the sun and
 its highlight in light units as above: `Lighting::sun_color` is
-0.5 × Brightness, yellowed near the horizon (1 − e^(−y/0.04) on red and
-green, a smoothstep from y = 0.045 to 0.15 on blue; fitted), or the
-moon's 0.031 × Brightness while the sun is down. Albedos are the sRGB
+the hour's color times `Brightness` ([below](#the-light-by-the-hour)). Albedos are the sRGB
 color squared (`albedo_units` in `shaders/tone.wgsl`). SmoothPlastic and
 Plastic take the fitted roughness. The sky's reflection is Studio's (see
 [materials](../rendering/materials.md#reflections)).
@@ -62,6 +54,36 @@ by 3.4. Sunlit faces of white and gray land within 5, red and blue
 within 5 in their bright channels. Left: the dim channels of red read 5
 to 7 high (15 high in blue on the face square to the sun), and black
 faces away from the highlight 5 to 10 high, from the sky's reflection.
+
+## The light by the hour
+
+Measured in Studio on 2026-12-24 with white and black SmoothPlastic cubes 2,000 studs up, a face square to the light, every ambient at 0, `Brightness` 1 to 20 (Confirmed by 151 pictures).
+
+- One lamp lights the place, and **its color depends on the hour alone**.
+  Latitudes 0, 42 and 50 gave the same pixels at 6:12, 6:20, 17:36, 17:40 and 0:00, and `LightingStyle` Soft gave the same as Realistic.
+- Its square root runs in straight lines between these hours, as the sky's colors do.
+  The square times 0.5 is the light in units per `Brightness`.
+
+| Hour | Red | Green | Blue |
+| --- | --- | --- | --- |
+| 0:00 | 0.27 | 0.27 | 0.27 |
+| 3:00 | 0.187 | 0.187 | 0.187 |
+| 5:00 | 0.135 | 0.135 | 0.135 |
+| 6:00 | 0 | 0 | 0 |
+| 6:07:30 | 0.8 | 0.8 | 0 |
+| 6:30 to 17:30 | 1 | 1 | 1 |
+| 17:45 | 0.133 | 0.137 | 0.1 |
+| 18:00 | 0.133 | 0.068 | 0.066 |
+| 18:30 | 0.134 | 0.134 | 0.134 |
+
+- **It comes from the sun until the sun is 0.3 below the horizon** (the sine of its height), and from the moon past that, with no step in brightness.
+  At latitude 42 that is 19:12 to 19:15 and 4:45 to 4:48; at latitude 80 it still came from the sun at 20:00.
+- **From below the horizon, the shadow map lets the ground stop it**: with Realistic a cube on a slab drew black at 18:48.
+  With Soft the slab let it through and the cube was fully lit.
+- The second lamp ([below](#faces-turned-away-from-the-sun)) dims and colors with it at 6:12 to 6:31 and 17:29 to 17:42.
+
+**Rook** (`light_at` and `light_direction` in `rook-scene/src/lighting/sun.rs`) uses that table and that height.
+Whether `ColorShift_Top` tints the light after sunset is not measured; Rook stops it at the horizon.
 
 ## Faces turned away from the sun
 
@@ -82,9 +104,8 @@ from a white cube with all ambient at 0 (Studio 0.750, 2026-12-23, Inference):
   earlier orange shift, within 0.15).
 
 **Rook** (`fill_light` in `rook-scene/src/lighting/sun.rs` and in
-`shaders/lighting.wgsl`) gives the second lamp the sun's color by height before
-its own tint, so it dims near the horizon with the sun (not measured there),
-and none at night.
+`shaders/lighting.wgsl`) gives the second lamp 0.4 of the light's color by the
+hour before its own tint.
 
 ## Shadows
 

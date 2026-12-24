@@ -41,7 +41,7 @@ impl Camera {
         use crate::{Aabb, Frustum};
         let view = Frustum::of(self.view_projection(aspect));
         let sun = lighting.sun_direction.normalize_or(Vec3::Y);
-        let shadow = (lighting.global_shadows && lighting.sun_shadow_maps && sun.y > 0.)
+        let shadow = (lighting.global_shadows && lighting.sun_shadow_maps)
             .then(|| Frustum::of(cascades::whole(self, aspect, sun).view_proj));
         let focus = self.focus();
         move |min, max| {

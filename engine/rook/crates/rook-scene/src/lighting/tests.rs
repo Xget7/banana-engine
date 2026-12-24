@@ -74,6 +74,64 @@ fn color_shifts_tint_the_sun_and_the_fill_as_studio_does() {
 }
 
 #[test]
+fn the_sun_is_colored_by_the_hour_and_gives_way_to_the_moon_as_in_studio() {
+    let studio = [
+        (4.0, 41.7, [0.013, 0.013, 0.013]),
+        (5.5, 41.7, [0.0023, 0.0023, 0.0023]),
+        (6.1, 41.7, [0.21, 0.206, 0.0]),
+        (6.333, 0.0, [0.4, 0.416, 0.153]),
+        (12.5, 41.7, [0.503, 0.503, 0.503]),
+        (17.6, 50.0, [0.217, 0.217, 0.208]),
+        (17.667, 0.0, [0.09, 0.09, 0.081]),
+        (17.9, 41.7, [0.009, 0.0043, 0.0035]),
+        (18.4, 41.7, [0.0089, 0.0073, 0.0072]),
+        (19.5, 41.7, [0.0126, 0.0126, 0.0126]),
+        (0.0, 0.0, [0.0363, 0.0363, 0.0363]),
+    ];
+    let lit = |hours: f32, latitude: f32| {
+        let mut dom = Dom::new();
+        let id = dom.get_service("Lighting").unwrap();
+        let seconds = (hours * 3600.0).round() as u32;
+        let time = format!(
+            "{:02}:{:02}:{:02}",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        );
+        dom.set_property_by_name(id, "TimeOfDay", Value::String(time.into()))
+            .unwrap();
+        dom.set_property_by_name(id, "GeographicLatitude", Value::Float32(latitude))
+            .unwrap();
+        dom.set_property_by_name(id, "Brightness", Value::Float32(1.0))
+            .unwrap();
+        let sun = dom.sun_direction(id);
+        (sun, lighting(&dom))
+    };
+    for (hours, latitude, expected) in studio {
+        let light = lit(hours, latitude).1.sun_color;
+        for (ours, theirs) in light.into_iter().zip(expected) {
+            let off = (ours.sqrt() - f32::sqrt(theirs)).abs();
+            assert!(off < 0.02, "{hours}: {light:?} {expected:?}");
+        }
+    }
+    for (hours, latitude, moon) in [
+        (4.75, 41.7, true),
+        (4.8, 41.7, false),
+        (19.2, 41.7, false),
+        (19.25, 41.7, true),
+        (20.0, 80.0, false),
+    ] {
+        let (sun, l) = lit(hours, latitude);
+        let expected = if moon {
+            rook_types::moon_direction(sun)
+        } else {
+            sun
+        };
+        assert!(l.sun_direction.distance(expected) < 1e-3, "{hours}");
+    }
+}
+
+#[test]
 fn only_the_default_sky_without_atmosphere_is_hazed() {
     let haze = |child: Option<(&str, Option<&str>)>| {
         let mut dom = Dom::new();
