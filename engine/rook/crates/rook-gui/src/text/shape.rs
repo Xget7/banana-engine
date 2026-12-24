@@ -95,7 +95,8 @@ impl Metrics {
 
     fn em(self, face: &Face, px: f32) -> f64 {
         let line = (f64::from(px) * self.density).floor() + 1.0;
-        nearest(line * f64::from(face.upm) * SUBPIXELS / f64::from(face.line))
+        let em = line * f64::from(face.upm) * SUBPIXELS / f64::from(face.line);
+        if face.line_gap > 0.0 { nearest(em) } else { em }
     }
 
     pub(crate) fn measure(self, start: f64, end: f64) -> f32 {

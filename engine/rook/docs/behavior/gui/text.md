@@ -63,7 +63,10 @@ glyph masks and distance fields) and `draw/objects/text.rs`; the glyph atlas in
   - The line is `L = floor(Size x scale x d)` display pixels tall,
     `scale` being 1.5 for Legacy.
     The height reported is `ceil(L / d)`.
-  - The em is `(L + 1) x unitsPerEm / hhea line`, rounded to 1/64 pixel.
+  - The em is `(L + 1) x unitsPerEm / hhea line`.
+    A face with an hhea line gap, such as Arimo, rounds it to 1/64 pixel; one without, such as Source Sans, does not.
+    Studio's widths of 200 repeated letters fix each advance, and Source Sans fits the unrounded em at all seven sizes tried (measured, set `interface-input/textem`).
+    The line gap only tells the two measured fonts apart (Inference): for Arimo neither rounding fits every row.
   - Each advance, and each kerning adjustment, rounds to 1/64 pixel.
   - The pen runs on through the whole text, across line ends.
     A line is `ceil((round(end) - round(start)) / d)` wide.
@@ -114,8 +117,9 @@ Their traces print the 797 by 661 viewport or nothing, and none records a densit
 
 Remaining differences are one pixel, on rows whose sum lands near a half
 pixel or carries kerning: 16 of 848 distinct single-line widths.
-Inference: Studio rounds kerning down to 1/64 pixel and uses an em up to 0.007 pixel below the exact one.
-With both, some em fits every width of each font, density and line height, but no rule found gives that em, so Rook keeps the steps above.
+Inference: Studio rounds kerning down to 1/64 pixel.
+For Arimo (Arial and Legacy) the same set shows an em below the exact one, by up to 0.028 pixel: each line height has one em that gives the advances of `H`, `i`, `a` and `m`, but no rule found gives it.
+It is not linear in the line height, not a whole number of 1/64 pixels, and not the sum of unrounded advances.
 Glasswake in Gotham Bold 20 is one: Studio's client gave 93 and its server 95, and Rook gives 94 at a density of 2 and 96 at 1 (harness `out/relay-coverage/world-batches/ui-runtime-play`, probe `text_bounds`).
 `GetFamilyInfoAsync` with an unknown family raises `Temp read failed.` (measured in the same probe).
 Studio's server gave both 58 and 70 for eight H glyphs at Arial 13.25 in

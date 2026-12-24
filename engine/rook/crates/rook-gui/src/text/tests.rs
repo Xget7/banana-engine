@@ -322,6 +322,25 @@ fn service_measure(
 }
 
 #[test]
+fn long_runs_take_each_advance_from_the_unrounded_em() {
+    let mut f = need_fonts!();
+    for (glyph, size, width) in [("i", 19.0, 784.0), ("m", 31.0, 4222.0), ("1", 40.0, 3241.0)] {
+        let text = glyph.repeat(200);
+        let measured = service_measure(
+            &mut f,
+            &text,
+            "SourceSans",
+            size,
+            false,
+            false,
+            false,
+            100000.0,
+        );
+        assert_eq!(measured.0, width, "{glyph} {size}");
+    }
+}
+
+#[test]
 fn text_service_metrics_match_measured_host_scales() {
     let mut f = need_fonts!();
     // Rows from out/relay-coverage/be117-scale-analysis/native1 and
