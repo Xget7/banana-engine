@@ -4,6 +4,7 @@
 //! creator-docs datatype pages.
 
 pub(crate) mod capabilities;
+pub(crate) mod catalog;
 pub(crate) mod color;
 pub(crate) mod content;
 pub(crate) mod datetime;
@@ -58,6 +59,7 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     gui::font::install(lua)?;
     content::install(lua)?;
     capabilities::install(lua)?;
+    catalog::install(lua)?;
     opaque::install(lua)?;
     tween_info::install(lua)?;
     random::install(lua)?;

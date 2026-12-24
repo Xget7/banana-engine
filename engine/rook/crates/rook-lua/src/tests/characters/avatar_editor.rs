@@ -18,7 +18,7 @@ fn avatar_editor_methods_answer_a_bad_and_a_good_call_on_both_sides() {
             {"GetOutfits", {true}, {}},
             {"GetRecommendedAssets", {true}, {Enum.AvatarAssetType.Hat}},
             {"GetRecommendedBundles", {}, {1}},
-            {"SearchCatalog", {true}, false},
+            {"SearchCatalog", {true}, {CatalogSearchParams.new()}},
             {"PromptCreateOutfit", {}, {description, rig, {}, "Avatar"}},
             {"PromptDeleteOutfit", {}, {1}},
             {"PromptRenameOutfit", {}, {1}},
@@ -36,7 +36,7 @@ fn avatar_editor_methods_answer_a_bad_and_a_good_call_on_both_sides() {
                         return (string.gsub(tostring(err), spelling, name))
                     end
                     local refused = if bad then answer(Editor, bad) else answer(part, {})
-                    answers[if good then refused .. " | " .. answer(Editor, good) else refused] = true
+                    answers[refused .. " | " .. answer(Editor, good)] = true
                 end
             end
             for line in answers do
@@ -95,13 +95,34 @@ fn avatar_editor_methods_answer_a_bad_and_a_good_call_on_both_sides() {
             let answer = answer.map(str::to_owned).unwrap_or_else(|| {
                 format!("AvatarEditorService:{name} is not implemented in Rook yet")
             });
-            if name == "SearchCatalog" {
-                format!("{name}: {refused}")
-            } else {
-                format!("{name}: {refused} | {answer}")
-            }
+            format!("{name}: {refused} | {answer}")
         })
         .collect();
         assert_eq!(finish(&rt, 0), expected, "client {client}");
     }
+}
+
+#[test]
+fn catalog_search_params_hold_studio_defaults_and_refuse_bad_writes() {
+    expect(
+        r#"
+        local params = CatalogSearchParams.new()
+        print(typeof(params), tostring(params))
+        print(params.MinPrice, params.MaxPrice, #params.AssetTypes, params.SortType)
+        print(select(2, pcall(function() return params.Missing end)))
+        print(select(2, pcall(function() params.MinPrice = "x" end)))
+        print(params == CatalogSearchParams.new())
+        params.SearchKeyword = "hat"
+        print(params.SearchKeyword, params == CatalogSearchParams.new())
+        "#,
+        0,
+        &[
+            "CatalogSearchParams CatalogSearchParams{SearchKeyword=, CategoryFilter=None, SortType=Relevance, SortAggregation=AllTime, SalesTypeFilter=All, CreatorName=, Limit=30, CreatorType=All, BundleTypes=, AssetTypes=, IncludeOffSale=false}",
+            "0 2147483647 0 Enum.CatalogSortType.Relevance",
+            "'Missing' is not a valid member of CatalogSearchParams",
+            "invalid argument #3 (number expected, got string)",
+            "true",
+            "hat false",
+        ],
+    );
 }
