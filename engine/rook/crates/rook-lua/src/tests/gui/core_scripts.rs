@@ -60,17 +60,14 @@ fn starter_gui_core_calls() {
         r#"
         local sg = game:GetService("StarterGui")
         print(pcall(sg.SetCore, sg, "ResetButtonCallback", false))
+        print(sg:GetCore("PointsNotificationsActive"))
         sg:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
         print(sg:GetCoreGuiEnabled(Enum.CoreGuiType.Backpack), sg:GetCoreGuiEnabled(Enum.CoreGuiType.All))
         sg:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
         print(sg:GetCoreGuiEnabled(Enum.CoreGuiType.Backpack))
         "#,
         1,
-        &[
-            "false SetCore: ResetButtonCallback has not been registered by the CoreScripts",
-            "false false",
-            "true",
-        ],
+        &["true", "true", "false false", "true"],
     );
 }
 

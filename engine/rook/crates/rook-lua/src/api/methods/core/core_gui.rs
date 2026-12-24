@@ -57,6 +57,9 @@ fn register_get_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn set_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let Some(f) = registered(lua, "set_core")?.raw_get::<Option<Function>>(name.as_str())? else {
+        if name == "ResetButtonCallback" {
+            return Outcome::ret(lua, ());
+        }
         return Err(ScriptError(format!(
             "SetCore: {name} has not been registered by the CoreScripts"
         )));
@@ -70,6 +73,9 @@ fn set_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 fn get_core(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let name = a.string(0)?;
     let Some(f) = registered(lua, "get_core")?.raw_get::<Option<Function>>(name.as_str())? else {
+        if name == "PointsNotificationsActive" {
+            return Outcome::ret(lua, true);
+        }
         return Err(ScriptError(format!(
             "GetCore: {name} has not been registered by the CoreScripts"
         )));
