@@ -507,3 +507,28 @@ fn floor_velocity_tracks_a_conveyor_and_survives_losing_support() {
     physics.drive_humanoids(Vec::new());
     assert_eq!(measured(&physics), Vec3::ZERO);
 }
+
+#[test]
+fn a_character_moved_into_a_wall_is_parted_like_a_part() {
+    let mut dom = Dom::new();
+    let mut physics = Physics::new();
+    let drive = standing(&mut dom, &mut physics);
+    let face = 4.0;
+    part(
+        &mut dom,
+        Vec3::new(face + 1.0, 3.5, 0.0),
+        Vec3::splat(6.0).with_x(2.0),
+        true,
+    );
+    let height = position(&dom, drive.root).y;
+    let sunk = Vec3::new(face - 0.5, height, 0.0);
+    set(
+        &mut dom,
+        drive.root,
+        "CFrame",
+        Value::CFrame(CFrame::from_position(sunk)),
+    );
+    frames(&mut dom, &mut physics, &drive, 2);
+    let depth = position(&dom, drive.root).x + 1.0 - face;
+    assert!((depth - 0.05).abs() < 0.02, "{depth}");
+}

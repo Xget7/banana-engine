@@ -1,7 +1,7 @@
 use rapier3d::prelude::{
     Collider, ColliderHandle, ContactPair, RigidBody, RigidBodyHandle, SolverFlags, Vector,
 };
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use crate::Physics;
 
@@ -117,12 +117,11 @@ impl Physics {
                 }
             }
         }
-        let walkers: FxHashSet<RigidBodyHandle> = self.humanoid_bodies().collect();
         let mut bodies = Vec::new();
         let mut index = FxHashMap::default();
         let mut contacts = Vec::new();
         for pair in self.pairs_of(placed) {
-            let Some(overlap) = self.overlap(pair, placed, &walkers) else {
+            let Some(overlap) = self.overlap(pair, placed) else {
                 continue;
             };
             let Overlap {
@@ -293,7 +292,6 @@ impl Physics {
         &self,
         pair: &ContactPair,
         placed: &FxHashMap<RigidBodyHandle, Vector>,
-        walkers: &FxHashSet<RigidBodyHandle>,
     ) -> Option<Overlap> {
         let co1 = self.world.colliders.get(pair.collider1)?;
         let co2 = self.world.colliders.get(pair.collider2)?;
@@ -309,7 +307,7 @@ impl Physics {
         let held = handles
             .iter()
             .flatten()
-            .any(|&b| walkers.contains(&b) || joints.attached_joints(b).next().is_some());
+            .any(|&b| joints.attached_joints(b).next().is_some());
         if terrain || held || !plain(co1) || !plain(co2) {
             return None;
         }

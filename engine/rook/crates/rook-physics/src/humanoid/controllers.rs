@@ -86,12 +86,6 @@ impl Physics {
         }
     }
 
-    pub(crate) fn humanoid_bodies(&self) -> impl Iterator<Item = RigidBodyHandle> {
-        self.controllers
-            .values()
-            .filter_map(|c| self.body_of(c.drive.root))
-    }
-
     /// The root body of `root`, when this world simulates it.
     pub(crate) fn rooted(&self, root: InstanceId) -> Option<Rooted> {
         let body = self.body_of(root)?;

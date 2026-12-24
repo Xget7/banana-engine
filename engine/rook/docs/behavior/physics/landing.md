@@ -39,6 +39,15 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
 - A free part that has been asleep (60 and 180 frames at rest) stays where it is, and the other takes the whole move, whether its `CFrame` is set into it, it is created into it or it is unanchored into it.
 - A `CFrame` move into a part that rested only 2 to 30 frames has no single answer: in some sessions it splits like unanchoring, in others the resting part also falls by one step's gravity, as a part waking does, and takes less (37% against an equal one).
 - Every contact of a part is resolved together, not added up: a block sunk into four floor tiles and a welded row sunk into one floor rise by the depth less 0.05, a stack of two sunk parts ends with both contacts 0.05 deep, and a part sunk 0.5 and 0.2 into two facing walls ends equally deep in both.
+- A character's root and head, welded with a Humanoid, separate like parts, from a wall or a floor, and take 72% of the move against a free part of 25 times their mass, as the masses give.
+- A union that is one convex piece (two cubes in a row, or `CollisionFidelity` Box or Hull) separates like a part, along the shortest way out of that piece.
+- A union of several pieces (an L with `CollisionFidelity` Default or PreciseConvexDecomposition) has no single depth left: a cube in its end face stops 0.05 deep, while one on its arm, touching the upright, comes all the way out, even from 0.02.
+  The two sides still split the move by their masses.
+- A cube on a slack rope, or on a prismatic constraint along the overlap, separates like a free one, and one on a prismatic constraint across it stays.
+  One held by a ball socket swings out instead, 0.199 studs from 0.2 deep and 1.205 from 1 deep.
+- A cube sunk into the top of filled terrain stays where it is.
+  Sunk into its side, it was thrown 2 studs from 0.2 deep and stayed from 1 deep.
+- MeshParts were not measured.
 
 ## In Rook
 
@@ -51,7 +60,8 @@ Measured in Studio 0.751 on 2026-12-24: pairs of server-owned parts unanchored w
   The speed and spin the first two steps added are taken back, the second for the impulse Rapier carries over.
   Approximation: a pair left that way stays that deep under any later load or slide, which wasn't measured past a hop.
   A stack that sags under its load is not pushed apart.
-- Approximation: assemblies held by a joint or constraint, characters, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push; none of them was measured.
+- Approximation: assemblies held by a joint or constraint, terrain and shapes made of several pieces (meshes, unions) keep Rapier's slow push.
+  Characters and one-piece unions are parted like parts.
   A ball whose center sits exactly on a face is left where it is, where Studio pushes it out.
 
 - Rapier solves bounce after the step, one pass over a contact's points in
