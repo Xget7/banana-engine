@@ -16,6 +16,7 @@
 local std = ...
 local fire, set_internal, pages, turn_pages = std.fire, std.set_internal, std.pages, std.turn_pages
 local ease, heartbeat = std.tween.ease, std.heartbeat
+local error, select, tonumber, typeof = std.error, std.select, std.tonumber, std.typeof
 local setmetatable, math = std.setmetatable, std.math
 
 -- layout -> { from, to, elapsed, conn }
@@ -77,7 +78,15 @@ end
 
 local pageLayout = {}
 
-function pageLayout.jumpToIndex(layout, index)
+function pageLayout.jumpToIndex(layout, given)
+	if given == nil then
+		error("Argument 1 missing or nil", 0)
+	end
+	local index = tonumber(given)
+	if not index then
+		local kind = typeof(given)
+		error("Unable to cast " .. (if kind == "userdata" then "null" else kind) .. " to int", 0)
+	end
 	local list = pages(layout)
 	if index < 0 or index >= #list then
 		return
@@ -85,7 +94,11 @@ function pageLayout.jumpToIndex(layout, index)
 	turnTo(layout, list, index)
 end
 
-function pageLayout.jumpTo(layout, page)
+function pageLayout.jumpTo(layout, ...)
+	if select("#", ...) == 0 then
+		error("Argument 1 missing or nil", 0)
+	end
+	local page = ...
 	local list = pages(layout)
 	local index = indexOf(list, page)
 	if index then

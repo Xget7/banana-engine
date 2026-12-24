@@ -30,7 +30,7 @@ pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {
 pub(super) fn luau_source(owner: &str, name: &str) -> Option<&'static str> {
     Some(match (owner, name) {
         ("UIPageLayout", "JumpTo") => {
-            "local p = (...).page_layout return function(self, page) p.jumpTo(self, page) end"
+            "local p = (...).page_layout return function(self, ...) p.jumpTo(self, ...) end"
         }
         ("UIPageLayout", "JumpToIndex") => {
             "local p = (...).page_layout return function(self, index) p.jumpToIndex(self, index) end"
@@ -340,6 +340,7 @@ mod tests {
             local gs = game:GetService("GuiService")
             local ts = game:GetService("TextService")
             local box = Instance.new("TextBox")
+            local pages = Instance.new("UIPageLayout")
             for _, row in {
                 { "area", function() return gs:GetInsetArea() end },
                 { "area cast", function() return gs:GetInsetArea(newproxy()) end },
@@ -347,6 +348,9 @@ mod tests {
                 { "release", function() return box:ReleaseFocus("sweep") end },
                 { "offset", function() return ts:GetTextSizeOffsetAsync() end },
                 { "offset cast", function() return ts:GetTextSizeOffsetAsync(newproxy()) end },
+                { "page", function() return pages:JumpTo() end },
+                { "index", function() return pages:JumpToIndex() end },
+                { "index cast", function() return pages:JumpToIndex(newproxy()) end },
                 { "topbar", function() return workspace.PlayerGui:GetTopbarTransparency() end },
             } do
                 print(row[1], select(2, pcall(row[2])))
@@ -375,6 +379,9 @@ mod tests {
                     "release Unable to cast string to bool",
                     "offset Argument 1 missing or nil",
                     "offset cast Unable to cast null to int",
+                    "page Argument 1 missing or nil",
+                    "index Argument 1 missing or nil",
+                    "index cast Unable to cast null to int",
                     topbar.as_str(),
                 ]
             );

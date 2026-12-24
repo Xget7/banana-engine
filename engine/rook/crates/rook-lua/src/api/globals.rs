@@ -337,6 +337,7 @@ fn install_engine_helpers(lua: &Lua) -> mlua::Result<()> {
         "math",
         "string",
         "tostring",
+        "tonumber",
         "game",
     ] {
         std.set(name, g.get::<LuaValue>(name)?)?;
