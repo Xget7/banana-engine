@@ -433,13 +433,11 @@ fn a_link_end_away_from_the_floor_does_not_connect() {
         end
         assert(works())
         near.WorldPosition = at(-24, 0, 0.5)
-        assert(works())
-        near.WorldPosition = at(-15, 0, 0.5)
         assert(not works())
         near.WorldPosition = at(-30, 4, 0.5)
-        assert(works())
-        near.WorldPosition = at(-30, 12, 0.5)
         assert(not works())
+        near.WorldPosition = at(-30, 0, 0.5)
+        assert(works())
         "#,
     );
 }

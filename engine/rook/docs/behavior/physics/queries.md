@@ -464,6 +464,7 @@ In the same set Studio finds no path through a `PassThrough` wall where Rook fin
 - A link joins its two attachments, one way when `IsBidirectional` is off.
 - A link costs its label's entry in `Costs`, and `math.huge` closes it.
 - A path over a link has a waypoint with the `Custom` action and the link's label.
+- A link connects only when each end is on a floor. Rook allows half a stud past the floor's edge and 1 stud above it (measured, `links` probe: no path with an end 1 stud beside the floor, 2 or 4 studs above it or 3 below).
 - A path with a waypoint more than 65,536 studs above or below the origin has no route.
 - An area squared with the world reaches the whole studs it touches along each horizontal axis, low face in and high face out, however its part is turned (measured, `studio-queue-17`, `area_faces`; its paths along the other axis of a half-stud offset, and at 45 degrees, stay unexplained).
 
@@ -486,7 +487,6 @@ The Creator Hub leaves these open, so each is an Inference:
 | Start or goal inside a closed area | The path uses the nearest open floor |
 | Which waypoint carries `Custom` | The one at the far end of the link |
 | Cost of a link | Its length times the label's entry, plus 0.01 |
-| How far a link's end may be from the floor | `AgentRadius` across and `AgentHeight` up or down |
 | Cost of the `Jump` label | It multiplies the cost of a jump, and `math.huge` forbids jumps |
 | Obstacle across a link | Never reported by `Blocked` or `CheckOcclusionAsync` |
 | Change to a modifier or link | The next computed path uses it |

@@ -18,6 +18,8 @@ const USE_COST: f32 = 0.01;
 const JUMP_COST: f32 = 4.0;
 const END_SLACK: f32 = 0.01;
 const SNAP_REACH: f32 = 66.0;
+const END_BESIDE: f32 = 0.5;
+const END_ABOVE: f32 = 1.0;
 
 #[derive(Clone, Debug)]
 pub(super) struct Link {
@@ -145,7 +147,7 @@ pub(super) fn find_route(
     for (link, known) in snapshot.links().iter().enumerate() {
         let [from, to] = known.ends;
         let toll = from.distance(to) * agent.rate(&known.label) + USE_COST;
-        if !toll.is_finite() {
+        if !toll.is_finite() || !known.ends.iter().all(|&end| stands(snapshot, end)) {
             continue;
         }
         let ways = if known.returns { 2 } else { 1 };
@@ -227,6 +229,18 @@ fn survey(
         .into_iter()
         .filter(|goal| matches!(goal, Goal::Crossing(_)) && is_open(goal));
     std::iter::once(Goal::Finish).chain(onward).collect()
+}
+
+fn stands(snapshot: &NavSnapshot, end: Vec3) -> bool {
+    snapshot.parts().iter().any(|part| {
+        part.boxed().is_some_and(|(lo, hi)| {
+            let low = if part.is_level() { hi.y } else { lo.y };
+            (lo.xz() - END_BESIDE).cmple(end.xz()).all()
+                && end.xz().cmple(hi.xz() + END_BESIDE).all()
+                && low - END_ABOVE <= end.y
+                && end.y <= hi.y + END_ABOVE
+        })
+    })
 }
 
 fn near(point: Vec3, end: Vec3, agent: &Agent) -> bool {
@@ -429,40 +443,58 @@ mod tests {
         id
     }
 
-    #[test]
-    fn a_finish_on_a_link_end_follows_the_custom_waypoint_with_a_walk() {
-        let mut dom = Dom::new();
+    fn floor(dom: &mut Dom, center: Vec3, size: Vec3) -> InstanceId {
         let workspace = dom.get_service("Workspace").unwrap();
-        super::track(&mut dom);
+        let id = create(dom, "Part", workspace, center);
+        dom.set_property_by_name(id, "Size", Value::Vector3(Vector3(size)))
+            .unwrap();
+        dom.set_property_by_name(id, "Anchored", Value::Bool(true))
+            .unwrap();
+        id
+    }
+
+    fn link(dom: &mut Dom, ends: [(InstanceId, Vec3); 2]) {
+        super::track(dom);
+        let workspace = dom.get_service("Workspace").unwrap();
         let link = dom.create_by_name("PathfindingLink").unwrap();
-        for (x, name) in [(-40.0, "Attachment0"), (40.0, "Attachment1")] {
-            let floor = create(&mut dom, "Part", workspace, Vec3::new(x, -1.0, 0.0));
-            let size = Value::Vector3(Vector3(Vec3::new(30.0, 2.0, 24.0)));
-            dom.set_property_by_name(floor, "Size", size).unwrap();
-            dom.set_property_by_name(floor, "Anchored", Value::Bool(true))
-                .unwrap();
-            let offset = Vec3::new(-x / 4.0, 1.0, 0.5);
-            let end = create(&mut dom, "Attachment", floor, offset);
+        for ((part, offset), name) in ends.into_iter().zip(["Attachment0", "Attachment1"]) {
+            let end = create(dom, "Attachment", part, offset);
             dom.set_property_by_name(link, name, Value::Ref(Some(end.to_ref())))
                 .unwrap();
         }
         dom.set_parent(link, Some(workspace)).unwrap();
-        let agent = Agent {
+    }
+
+    fn islands(near: Vec3) -> Dom {
+        let mut dom = Dom::new();
+        let size = Vec3::new(30.0, 2.0, 24.0);
+        let left = floor(&mut dom, Vec3::new(-40.0, -1.0, 0.0), size);
+        let right = floor(&mut dom, Vec3::new(40.0, -1.0, 0.0), size);
+        let ends = [(left, near), (right, Vec3::new(-10.0, 1.0, 0.5))];
+        link(&mut dom, ends);
+        dom
+    }
+
+    fn agent() -> Agent {
+        Agent {
             can_jump: false,
             waypoint_spacing: 8.0,
             ..Agent::default()
-        };
-        let (start, finish) = (Vec3::new(-50.0, 0.0, 0.5), Vec3::new(30.0, 0.0, 0.5));
-        let route =
-            search::find_path(&dom, &mut Physics::new(), start, finish, &agent).expect("a route");
-        let found: Vec<_> = route
-            .points
-            .iter()
-            .map(|point| point.x)
-            .zip(route.actions.iter().map(|a| matches!(a, Action::Custom(_))))
-            .collect();
+        }
+    }
+
+    fn crossing(dom: &Dom, finish: f32) -> Option<Vec<(f32, bool)>> {
+        let (start, finish) = (Vec3::new(-50.0, 0.0, 0.5), Vec3::new(finish, 0.0, 0.5));
+        let route = search::find_path(dom, &mut Physics::new(), start, finish, &agent())?;
+        let custom = route.actions.iter().map(|a| matches!(a, Action::Custom(_)));
+        Some(route.points.iter().map(|p| p.x).zip(custom).collect())
+    }
+
+    #[test]
+    fn a_finish_on_a_link_end_follows_the_custom_waypoint_with_a_walk() {
+        let found = crossing(&islands(Vec3::new(10.0, 1.0, 0.5)), 30.0);
         let walk = |x| (x, false);
-        let expected = [
+        let expected = vec![
             walk(-50.0),
             walk(-42.0),
             walk(-34.0),
@@ -470,6 +502,18 @@ mod tests {
             (30.0, true),
             walk(30.0),
         ];
-        assert_eq!(found, expected);
+        assert_eq!(found, Some(expected));
+    }
+
+    #[test]
+    fn a_link_end_off_the_floor_does_not_connect() {
+        for (end, connects) in [
+            (Vec3::new(10.0, 1.0, 0.5), true),
+            (Vec3::new(16.0, 1.0, 0.5), false),
+            (Vec3::new(10.0, 3.0, 0.5), false),
+            (Vec3::new(10.0, -2.0, 0.5), false),
+        ] {
+            assert_eq!(crossing(&islands(end), 50.0).is_some(), connects, "{end}");
+        }
     }
 }
