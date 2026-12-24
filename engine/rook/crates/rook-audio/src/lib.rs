@@ -9,12 +9,14 @@ pub mod graph;
 mod mixer;
 #[cfg(feature = "output")]
 mod output;
+mod region;
 pub mod spatial;
 mod voice;
 
 pub use mixer::{Group, Mix, Mixer, Play, SAMPLE_RATE};
 #[cfg(feature = "output")]
 pub use output::{Output, output_devices};
+pub use region::Region;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Device {

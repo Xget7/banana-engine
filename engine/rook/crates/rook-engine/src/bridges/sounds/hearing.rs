@@ -17,7 +17,7 @@ use rook_types::CFrame;
 
 use super::effects::{effects, group, parent_group};
 use super::graph::effect as graph_effect;
-use super::playback::{Listener, PlayingSound, emitter};
+use super::playback::{Listener, PlayingSound, emitter, region};
 use super::*;
 
 /// The classes whose changes the cache follows, resolved once: it looks at
@@ -455,6 +455,7 @@ fn heard(dom: &Dom, sounds: &Sounds, id: InstanceId) -> Option<(PlayingSound, Op
         volume: dom.float_property(id, "Volume").unwrap_or(0.5),
         speed: dom.float_property(id, "PlaybackSpeed").unwrap_or(1.0),
         looped: dom.bool_property(id, "Looped").unwrap_or(false),
+        region: region(dom, id, audio.seconds()),
         generation: sounds.generation(id),
         emitter: emitter(dom, id),
         effects: effects(dom, id),
@@ -493,6 +494,7 @@ fn play(s: &PlayingSound) -> Play<InstanceId> {
         gains: [s.volume; 2],
         speed: s.speed,
         looped: s.looped,
+        region: Some(s.region),
         generation: s.generation,
         effects: s.effects.clone(),
         group: s.group,

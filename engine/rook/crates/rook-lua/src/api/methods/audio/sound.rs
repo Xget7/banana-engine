@@ -27,6 +27,16 @@ pub(crate) fn sound_id(w: &World, id: InstanceId) -> String {
         .unwrap_or_default()
 }
 
+fn region_start(w: &World, id: InstanceId) -> f64 {
+    if w.dom.bool_property(id, "PlaybackRegionsEnabled") != Some(true) {
+        return 0.0;
+    }
+    w.dom
+        .number_range_property(id, "PlaybackRegion")
+        .filter(|r| r.min != r.max)
+        .map_or(0.0, |r| f64::from(r.min).max(0.0))
+}
+
 fn playing(w: &World, id: InstanceId) -> bool {
     w.dom.bool_property(id, "Playing") == Some(true)
 }
@@ -58,6 +68,7 @@ pub(super) fn sound_play(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Out
         let control = w.sounds.entry(this).or_default();
         control.loops = 0;
         let start = control.start;
+        let start = start.max(region_start(w, this));
         w.dom
             .set_property_by_name(this, "TimePosition", Value::Float64(start))?;
         w.dom

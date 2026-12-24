@@ -36,7 +36,9 @@ pub(crate) fn set_up(dom: &mut Dom) {
     }
     // Confirmed: creator-docs TextChatService.CreateDefaultTextChannels
     // (a TextChannels folder with RBXGeneral and RBXSystem).
-    if dom.bool_property(chat, "CreateDefaultTextChannels") != Some(false)
+    let legacy = dom.enum_item_property(chat, "ChatVersion") == Some("LegacyChatService");
+    if !legacy
+        && dom.bool_property(chat, "CreateDefaultTextChannels") != Some(false)
         && dom.find_first_child(chat, "TextChannels", false).is_none()
         && let Some(folder) = child(dom, "Folder", "TextChannels", chat)
     {

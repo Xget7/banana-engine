@@ -28,13 +28,14 @@ TextChatService and TextChannel members that read the world in
   does to a local one; its value at the identities Studio's tools run at
   couldn't be read).
 - With `CreateDefaultTextChannels` (Confirmed: creator-docs
-  TextChatService), a `TextChannels` folder holds `RBXGeneral` and
+  TextChatService) on a place that isn't on the legacy chat, a
+  `TextChannels` folder holds `RBXGeneral` and
   `RBXSystem`, and each joining player gets a TextSource in both, named
   after them, with their `UserId` and `CanSend`.
   A player who leaves takes their TextSources with them (Inference).
 - `SendAsync` and `DisplaySystemMessage` on a channel outside TextChatService raise `SendAsync error: TextChannel not a descendant of TextChatService` and its `DisplaySystemMessage` form, on either side (Studio, probe `chat_send`, harness `out/relay-coverage/studio-queue-3`, set `newer-members`).
 - On a LegacyChatService place `DisplaySystemMessage` raises `TextChatService is not enabled. Check TextChatService.ChatVersion and make sure it is not set as ChatVersion.LegacyChatService.` (same set, probe `chat_timestamp`).
-  Studio's legacy place also had no `TextChannels` folder, where Rook still makes one.
+  A LegacyChatService place has no `TextChannels` folder on either side (same set, probe `chat_send`, Studio).
 - Translating needs Roblox's servers, so each client's
   `ChatTranslationEnabled` is off and the chat window's translation tip
   counts as seen.

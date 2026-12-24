@@ -338,3 +338,58 @@ fn an_unheard_server_keeps_nothing_stale() {
     let _ = s.mix();
     assert_eq!(s.sounds.hearing.borrow().stale_count(), 0, "all read");
 }
+
+#[test]
+fn playback_and_loop_regions_bound_the_clock() {
+    let options = tone_options("sound-regions");
+    let mut server = DataModel::new(&options).unwrap();
+    add_script(
+        &server,
+        "ServerScriptService",
+        "Regions",
+        r#"
+        local function new(name, looped, loop)
+            local s = Instance.new('Sound') s.Name = name s.SoundId = 'rbxasset://sounds/tone.wav'
+            s.PlaybackRegionsEnabled = true s.PlaybackRegion = NumberRange.new(0.25, 0.75)
+            s.LoopRegion = loop or NumberRange.new(0) s.Looped = looped s.Parent = workspace return s
+        end
+        local once = new('Once', false)
+        local loop = new('Loop', true, NumberRange.new(0.5, 0.625))
+        task.wait(0.2)
+        once:Play()
+        loop:Play()
+        print('start', once.TimePosition, loop.TimePosition)
+        once.Ended:Connect(function() print('ended', once.TimePosition, once.Playing) end)
+        loop.DidLoop:Connect(function(_, count)
+            if count < 3 then
+                print('loop', count, loop.TimePosition >= 0.5 and loop.TimePosition < 0.625)
+            end
+        end)
+        "#,
+    );
+    server.start();
+    let mut session = Session::new(server, options);
+    session.run_for(1.5);
+    let mut out = lines(session.server());
+    out.sort();
+    assert_eq!(
+        out,
+        [
+            "ended 0 false",
+            "loop 1 true",
+            "loop 2 true",
+            "start 0.25 0.25"
+        ]
+    );
+    let playing = session.server().playing_sounds();
+    assert_eq!(playing.len(), 1);
+    assert_eq!(
+        playing[0].region,
+        rook_audio::Region {
+            start: 0.25,
+            end: 0.75,
+            loop_start: 0.5,
+            loop_end: 0.625
+        }
+    );
+}

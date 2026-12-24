@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use rook_content::decode::audio::{Audio, Reader};
 
+use crate::Region;
 use crate::effects::{Chain, Frame};
 
 #[derive(Debug)]
@@ -15,6 +16,7 @@ pub(crate) struct Voice<K> {
     pub(crate) target: [f32; 2],
     pub(crate) speed: f32,
     pub(crate) looped: bool,
+    pub(crate) region: Option<Region>,
     pub(crate) generation: u32,
     /// Played to its end (not looped): silent until the engine plays it
     /// again, however far behind the engine's clock is.
@@ -32,6 +34,7 @@ impl<K> Voice<K> {
             target: gains,
             speed: 1.0,
             looped: false,
+            region: None,
             generation: u32::MAX,
             ended: false,
             effects: Chain::new(rate),
@@ -86,19 +89,29 @@ impl<K> Voice<K> {
         // and fine for the archive's mostly 8-48 kHz effects
         // (Approximation).
         let step = f64::from(audio.sample_rate) * f64::from(self.speed.max(0.0)) / rate;
+        let region = self.region.map_or(Region::whole(frames as f64), |r| {
+            r.scaled(f64::from(audio.sample_rate))
+        });
+        let end = region.end.min(frames as f64);
+        if region.start >= end {
+            return false;
+        }
+        let wraps = self.looped && step > 0.0;
+        self.cursor = self.cursor.max(region.start);
         for frame in out.iter_mut() {
-            if self.cursor >= frames as f64 {
-                if self.looped && step > 0.0 {
-                    self.cursor %= frames as f64;
-                } else {
+            let mut bound = region.boundary(self.cursor, self.looped).min(end);
+            if self.cursor >= bound {
+                let Some(back) = region.wrap(self.cursor, bound).filter(|_| wraps) else {
                     return false;
-                }
+                };
+                self.cursor = back;
+                bound = region.boundary(back, true).min(end);
             }
             let i = self.cursor as usize;
-            let next = if i + 1 < frames {
+            let next = if ((i + 1) as f64) < bound {
                 i + 1
             } else if self.looped {
-                0
+                region.loop_start as usize
             } else {
                 i
             };
@@ -110,6 +123,12 @@ impl<K> Voice<K> {
                 *s = (a[c] + (b[c] - a[c]) * t) / 32768.0;
             }
             self.cursor += step;
+            if wraps
+                && self.cursor >= bound
+                && let Some(back) = region.wrap(self.cursor, bound)
+            {
+                self.cursor = back;
+            }
         }
         true
     }

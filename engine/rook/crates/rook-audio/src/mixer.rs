@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use rook_content::decode::audio::Audio;
 
+use crate::Region;
 use crate::effects::{Chain, Effect, Frame, Reverb};
 use crate::graph::{Graph, Runner};
 use crate::voice::{self, Voice};
@@ -41,6 +42,7 @@ pub struct Play<K> {
     /// 1 is the sound's own rate.
     pub speed: f32,
     pub looped: bool,
+    pub region: Option<Region>,
     /// Changes when the sound is played again: the mixer then starts it
     /// over at `position`, however close it already was.
     pub generation: u32,
@@ -184,6 +186,7 @@ impl<K: Hash + Eq + Copy> Mixer<K> {
             voice.target = p.gains;
             voice.speed = p.speed;
             voice.looped = p.looped;
+            voice.region = p.region;
             voice.group = p.group;
             voice.effects.sync(&p.effects);
         }

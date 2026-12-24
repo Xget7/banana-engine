@@ -16,6 +16,7 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         return None;
     }
     Some(match name {
+        "ApproveAssetId" | "ApproveAssetVersionId" => approve,
         "CreateMeshPartAsync" => create_mesh_part_async,
         "GetBaseCategories" => get_base_categories,
         "GetBaseSets" => get_base_sets,
@@ -41,6 +42,20 @@ fn offline(name: &str) -> ScriptError {
     ScriptError(format!(
         "InsertService:{name} requires Roblox web services and is not available offline"
     ))
+}
+
+fn int64_arg(a: &Args, i: usize) -> ApiResult<i64> {
+    match a.get(i) {
+        LuaValue::Nil => Err(a.missing(i)),
+        v => number_of(v)
+            .map(asset_id)
+            .ok_or_else(|| a.cast_error(i, "int64")),
+    }
+}
+
+fn approve(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    int64_arg(a, 0)?;
+    Outcome::ret(lua, ())
 }
 
 fn insert(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -140,12 +155,7 @@ fn version_helper(lua: &Lua) -> ApiResult<Function> {
 }
 
 fn load_asset_version(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let id = match a.get(0) {
-        LuaValue::Nil => return Err(ScriptError("Argument 1 missing or nil".into())),
-        v => number_of(v)
-            .map(asset_id)
-            .ok_or_else(|| a.cast_error(0, "int64"))?,
-    };
+    let id = int64_arg(a, 0)?;
     if with_world(lua, |w| w.is_client) {
         return Err(ScriptError(
             "InsertService cannot be used to load assets from the client".into(),
@@ -429,6 +439,26 @@ mod tests {
             ["false InsertService cannot be used to load assets from the client"]
         );
         assert!(rt.take_asset_version_requests().is_empty());
+    }
+
+    #[test]
+    fn approvals_check_the_id_and_change_nothing() {
+        let out = run(r##"
+            local insert = game:GetService("InsertService")
+            for _, name in { "ApproveAssetId", "ApproveAssetVersionId" } do
+                print(select("#", insert[name](insert, 5)), pcall(insert[name], insert, "7"))
+                print(pcall(insert[name], insert))
+                print(pcall(insert[name], insert, "x"))
+                print(pcall(insert[name], insert, {}))
+            end
+            "##);
+        let one = [
+            "0 true",
+            "false Argument 1 missing or nil",
+            "false Unable to cast string to int64",
+            "false Unable to cast Array to int64",
+        ];
+        assert_eq!(out, [one, one].concat());
     }
 
     #[test]

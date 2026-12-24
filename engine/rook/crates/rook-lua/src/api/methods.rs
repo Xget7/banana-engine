@@ -73,9 +73,6 @@ const INERT: &[(&str, &str)] = &[
     ("AnimationPlayer", "Pause"),
     ("AnimationPlayer", "Play"),
     ("AnimationPlayer", "Stop"),
-    // Pre-approves an asset for LoadAsset, which doesn't check approvals.
-    ("InsertService", "ApproveAssetId"),
-    ("InsertService", "ApproveAssetVersionId"),
 ];
 
 pub(crate) fn native(owner: &str, name: &str) -> Option<RawMethod> {

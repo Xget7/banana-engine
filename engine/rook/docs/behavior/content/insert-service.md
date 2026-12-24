@@ -42,7 +42,8 @@ Offline they validate their arguments and then raise
 `InsertService:<name> requires Roblox web services and is not available offline`.
 Rook returns no invented catalog page, set list or version number.
 
-`ApproveAssetId` and `ApproveAssetVersionId` stay inert (see [stubs](../guide/stubs.md)): loading checks no approvals.
+`ApproveAssetId` and `ApproveAssetVersionId` take an int64 and change nothing: the Creator Hub deprecates both and says calling them has no effect.
+A missing id or one that isn't a number raises, as `LoadAssetVersion` does (Inference).
 
 ## Limits
 

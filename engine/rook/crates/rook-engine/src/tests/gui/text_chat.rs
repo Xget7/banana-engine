@@ -1,13 +1,44 @@
 //! TextChatService messages as a client sees them.
 
 use crate::tests::*;
+use rook_types::Value;
+
+fn text_chat_server() -> Server {
+    let mut dom = rook_dom::Dom::new();
+    let chat = dom.get_service("TextChatService").unwrap();
+    let version = dom.database().enum_by_name("ChatVersion").unwrap();
+    let item = version.items.iter().find(|i| i.0 == "TextChatService");
+    let value = Value::Enum(item.unwrap().1);
+    dom.set_property_by_name(chat, "ChatVersion", value)
+        .unwrap();
+    crate::ensure_terrain(&mut dom);
+    Server::with_dom(dom, &Options::default(), crate::Role::Server).unwrap()
+}
+
+#[test]
+fn a_legacy_chat_place_has_no_channels_on_either_side() {
+    let mut server = Server::new(&Options::default()).unwrap();
+    server.start();
+    let mut session = Session::new(server, Options::default());
+    let index = session.join("Player1", 1).unwrap();
+    session.run_for(0.1);
+    for data_model in [session.server(), session.client(index).unwrap()] {
+        let w = data_model.runtime().world();
+        let chat = w.dom.find_service("TextChatService").unwrap();
+        assert!(
+            w.dom
+                .find_first_child(chat, "TextChannels", false)
+                .is_none()
+        );
+    }
+}
 
 /// A game colors names in `OnIncomingMessage`. The sender's own copy is
 /// colored before `SendAsync` returns, the chat window's first look at it,
 /// with the service's callback before the channel's, as in Studio 0.747.
 #[test]
 fn the_senders_own_message_is_restyled_before_it_shows() {
-    let server = Server::new(&Options::default()).unwrap();
+    let server = text_chat_server();
     let sp = service(&server, "StarterPlayer");
     let scripts = add_under(
         &server,
@@ -82,7 +113,7 @@ fn the_local_player_may_chat() {
 /// the first two see either message.
 #[test]
 fn a_whisper_channel_delivers_only_to_its_sources() {
-    let server = Server::new(&Options::default()).unwrap();
+    let server = text_chat_server();
     add_under(
         &server,
         service(&server, "ServerScriptService"),
@@ -142,7 +173,7 @@ fn a_whisper_channel_delivers_only_to_its_sources() {
 /// without it takes none.
 #[test]
 fn add_players_on_join_adds_each_joining_player() {
-    let server = Server::new(&Options::default()).unwrap();
+    let server = text_chat_server();
     add_under(
         &server,
         service(&server, "ServerScriptService"),
@@ -212,7 +243,7 @@ const COMMANDS: &str = r#"
 "#;
 
 fn say(messages: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
-    let server = Server::new(&Options::default()).unwrap();
+    let server = text_chat_server();
     add_under(
         &server,
         service(&server, "ServerScriptService"),

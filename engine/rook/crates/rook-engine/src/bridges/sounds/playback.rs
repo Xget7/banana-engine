@@ -1,3 +1,4 @@
+use rook_audio::Region;
 use rook_types::{CFrame, RollOffMode};
 
 use super::*;
@@ -13,6 +14,7 @@ pub struct PlayingSound {
     pub volume: f32,
     pub speed: f32,
     pub looped: bool,
+    pub region: Region,
     /// Changes with every `Play`, so the mixer restarts the sound even
     /// when it was near the start already.
     pub generation: u32,
@@ -88,11 +90,13 @@ impl OneShot {
         audio: Arc<Audio>,
         emitter: Option<Emitter>,
     ) -> Self {
+        let region = region(dom, id, audio.seconds());
         Self {
             sound: PlayingSound {
                 id,
                 audio,
-                position: 0.0,
+                position: region.start,
+                region,
                 volume: dom.float_property(id, "Volume").unwrap_or(0.5),
                 speed: dom.float_property(id, "PlaybackSpeed").unwrap_or(1.0),
                 looped: false,
@@ -103,6 +107,17 @@ impl OneShot {
             },
         }
     }
+}
+
+pub(super) fn region(dom: &Dom, id: InstanceId, length: f64) -> Region {
+    if dom.bool_property(id, "PlaybackRegionsEnabled") != Some(true) {
+        return Region::whole(length);
+    }
+    let range = |name| {
+        dom.number_range_property(id, name)
+            .map_or((0.0, 0.0), |r| (f64::from(r.min), f64::from(r.max)))
+    };
+    Region::new(length, range("PlaybackRegion"), range("LoopRegion"))
 }
 
 /// The sound's level, as `PlaybackLoudness` reads it: the root mean
@@ -133,7 +148,7 @@ impl DataModel {
         self.sounds.one_shots.retain_mut(|o| {
             let s = &mut o.sound;
             s.position += dt * f64::from(s.speed.max(0.0));
-            s.position < s.audio.seconds()
+            s.position < s.region.end
         });
         if self.sounds.tracked.is_empty() {
             return;
@@ -189,10 +204,13 @@ impl DataModel {
                     .number_property(id, "PlaybackSpeed")
                     .unwrap_or(1.0)
                     .max(0.0);
+                let region = region(dom, id, length);
+                let looped = dom.bool_property(id, "Looped").unwrap_or(false);
                 let before = dom
                     .number_property(id, "TimePosition")
                     .unwrap_or(0.0)
-                    .max(0.0);
+                    .max(region.start);
+                let bound = region.boundary(before, looped);
                 let mut t = before + dt * speed;
                 if client {
                     let hearing = self.sounds.hearing.borrow();
@@ -214,20 +232,21 @@ impl DataModel {
                     }
                     let level = if list.is_empty() {
                         self.sounds.loudness.remove(&id);
-                        loudness(reader, before, t.min(length))
+                        loudness(reader, before, t.min(bound))
                     } else {
                         let chain =
                             self.sounds.loudness.entry(id).or_insert_with(|| {
                                 rook_audio::effects::Chain::new(audio.sample_rate)
                             });
                         chain.sync(list);
-                        effects::loudness_through(reader, before, t.min(length), chain)
+                        effects::loudness_through(reader, before, t.min(bound), chain)
                     };
                     set(dom, "PlaybackLoudness", Value::Float64(level));
                 }
-                if t >= length {
-                    if dom.bool_property(id, "Looped").unwrap_or(false) && length > 0.0 {
-                        t %= length;
+                if t >= bound {
+                    let back = region.wrap(t, bound).filter(|_| looped && length > 0.0);
+                    if let Some(back) = back {
+                        t = back;
                         let control = w.sounds.entry(id).or_default();
                         control.loops += 1;
                         events.push((id, "DidLoop", Some(sound_id(dom, id)), Some(control.loops)));

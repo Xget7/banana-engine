@@ -108,6 +108,13 @@ legacy sounds are those assets' current versions (Approximation).
 - Changing `SoundId` makes the sound unloaded until the new file arrives
   (Inference).
 
+*Regions*: with `PlaybackRegionsEnabled`, a Sound plays only inside `PlaybackRegion` and a `Looped` one repeats `LoopRegion` (Creator Hub).
+
+- `Play` starts no earlier than `PlaybackRegion.Min`, and the sound ends at `Max` or at `TimeLength`, whichever is first.
+- `LoopRegion` is kept inside `PlaybackRegion`. A region whose two ends are equal is inactive.
+- The first pass runs from the start of `PlaybackRegion` to the end of `LoopRegion`, and a seek past `LoopRegion` runs to the end of `PlaybackRegion` before looping; `DidLoop` counts each wrap (Inference).
+- AudioPlayer's two regions don't change playback yet.
+
 *Time* (Rook): `TimePosition` moves by the frame's time times
 `PlaybackSpeed` on every DataModel, so scripts see time pass in headless
 runs too. It isn't recorded as a change, so it fires no `Changed` each

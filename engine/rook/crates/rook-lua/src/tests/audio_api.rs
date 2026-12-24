@@ -229,3 +229,26 @@ fn wires_changed_during_a_suppressed_restyle_update_the_wiring() {
     let removed = suppressed(&|dom| dom.set_parent(wire, None).unwrap());
     assert_eq!(removed, []);
 }
+
+#[test]
+fn sound_play_starts_inside_an_enabled_playback_region() {
+    expect(
+        r#"
+        local s = Instance.new("Sound")
+        s.PlaybackRegion = NumberRange.new(2, 8)
+        s.LoopRegion = NumberRange.new(3, 4)
+        print(s.PlaybackRegion, s.LoopRegion, s.PlaybackRegionsEnabled)
+        s:Play()
+        print(s.TimePosition)
+        s:Stop()
+        s.PlaybackRegionsEnabled = true
+        s:Play()
+        print(s.TimePosition)
+        s.TimePosition = 5
+        s:Play()
+        print(s.TimePosition)
+        "#,
+        0,
+        &["2 8  3 4  false", "0", "2", "5"],
+    );
+}

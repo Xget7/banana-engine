@@ -18,6 +18,7 @@ fn play(audio: &Arc<Audio>, position: f64) -> Play<u32> {
         gains: [1.0, 1.0],
         speed: 1.0,
         looped: false,
+        region: None,
         generation: 0,
         effects: Vec::new(),
         group: None,
@@ -264,4 +265,32 @@ fn the_same_version_moves_only_gains() {
     m.sync(&mix);
     assert_eq!(m.voices[&1].target, [0.25, 0.75]);
     assert_eq!(m.voices[&1].speed, 1.0);
+}
+
+#[test]
+fn a_region_bounds_play_and_a_loop_region_repeats() {
+    let audio = audio(100, &[0, 100, 200, 300, 400, 500, 600, 700, 800, 900]);
+    let heard = |region, looped| {
+        let mut m = Mixer::new(100);
+        m.sync(&only(vec![Play {
+            region: Some(region),
+            looped,
+            ..play(&audio, 0.0)
+        }]));
+        let mut out = [0.0; 20];
+        m.mix(&mut out, 2);
+        out.chunks(2)
+            .map(|f| (f[0] * 32768.0).round() as i32)
+            .collect::<Vec<_>>()
+    };
+    let region = Region::new(0.1, (0.02, 0.08), (0.0, 0.0));
+    assert_eq!(
+        heard(region, false),
+        [200, 300, 400, 500, 600, 700, 0, 0, 0, 0]
+    );
+    let region = Region::new(0.1, (0.01, 0.08), (0.03, 0.05));
+    assert_eq!(
+        heard(region, true),
+        [100, 200, 300, 400, 300, 400, 300, 400, 300, 400]
+    );
 }

@@ -377,3 +377,4 @@ The rules below also explain every row of `path_shapes` in `out/relay-coverage/s
 
 Two rows of `path2d_curve` in `out/relay-coverage/studio-queue/interface-server` still differ in the third decimal: the arc-length tangent at t = 1 is (-50.036, 5.407) in Studio and (-50.038, 5.406) in Rook, and one component at 0.75 is 428.405 against 428.406.
 The parameter there differs by about 1e-6, which a rounding step inside Studio's single-precision arithmetic would give, and no variant tried reproduces it.
+Single-precision steps over a length halved until two chords add no more than 0.001 reproduce both rows, but that tolerance loses the turn of the measured near-cusp section (250 rather than 260), so it isn't Studio's rule.
