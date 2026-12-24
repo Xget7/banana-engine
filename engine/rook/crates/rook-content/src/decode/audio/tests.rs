@@ -118,6 +118,10 @@ fn waveform_takes_interpolated_point_samples() {
         &[100.0, 105.5, 111.0, 116.5],
     );
     near(audio.waveform(0.25, 0.5, 2), &[250.0, 375.0]);
+    for (end, step, count) in [(0.116, 1.0, 15), (0.108, 0.5, 14)] {
+        let at: Vec<f64> = (0..count).map(|i| 100.0 + step * f64::from(i)).collect();
+        near(audio.waveform(0.1, end, 16), &at);
+    }
     assert!(audio.waveform(2.0, 3.0, 4).is_empty());
     assert!(audio.waveform(0.5, 0.5, 4).is_empty());
     assert!(audio.waveform(0.0, 1.0, 0).is_empty());

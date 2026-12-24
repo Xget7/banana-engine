@@ -253,7 +253,7 @@ impl Audio {
         if end <= start {
             return Vec::new();
         }
-        let mut out = Waveform::new(self.frames, start, end, samples);
+        let mut out = Waveform::new(start, end, samples);
         let channels = usize::from(self.channels);
         let file = match &self.data {
             Data::Pcm(_) => self.compressed.as_ref(),
@@ -329,13 +329,13 @@ struct Waveform {
 }
 
 impl Waveform {
-    fn new(frames: usize, start: usize, end: usize, samples: usize) -> Self {
+    fn new(start: usize, end: usize, samples: usize) -> Self {
         let step = (end - start) as f64 / samples as f64;
-        let last = (frames - 1) as f64;
+        let last = (end - 1) as f64;
         let positions: Box<dyn Iterator<Item = f64>> = Box::new(
             (0..samples)
                 .map(move |i| start as f64 + step * i as f64)
-                .take_while(move |&at| at <= last),
+                .take_while(move |&at| at < last),
         );
         Self {
             positions: positions.peekable(),
