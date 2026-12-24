@@ -35,7 +35,9 @@ GUI pass in `rook-render/src/renderer/gui.rs`.
   still works on a client. It stores the number clamped to 0 to 1
   (`GetTopbarTransparency` is 0.5 at first, 1 after setting 5) and fires
   `TopbarTransparencyChangedSignal` with it; a string errors "Unable to
-  cast string to float". Nothing is drawn from it yet.
+  cast string to float". Nothing is drawn from it yet. A server's
+  `GetTopbarTransparency` errors that only a local script may call it
+  (measured, BE-405).
 - Rook draws no top bar yet ([CoreGui](../../roadmap/m8-gui.md)), so the strip
   shows the world.
 

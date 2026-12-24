@@ -38,7 +38,8 @@ fn get_text_size(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 /// How far a font's text sits from where its line starts; Rook's fonts
 /// place text at the line's start.
-fn get_text_size_offset(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+fn get_text_size_offset(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.number(0)?;
     Outcome::ret(lua, 0.0)
 }
 

@@ -32,8 +32,9 @@ fn capture_focus(lua: &Lua, id: InstanceId, _: &Args) -> ApiResult<Outcome> {
 
 /// Measured: `FocusLost` gets `submitted` and no InputObject.
 fn release_focus(lua: &Lua, id: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    let submitted = a.bool_or(0, false)?;
     if focused(lua) == Some(id) {
-        release(lua, a.truthy(0), LuaValue::Nil, false)?;
+        release(lua, submitted, LuaValue::Nil, false)?;
     }
     Outcome::ret(lua, ())
 }

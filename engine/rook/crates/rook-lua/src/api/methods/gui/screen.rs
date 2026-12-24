@@ -82,7 +82,8 @@ fn get_hardware_safe_viewport(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<O
 
 /// The screen below the top bar, for any `Enum.ScreenInsets` (Inference:
 /// the top bar is the only inset a desktop has).
-fn get_inset_area(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+fn get_inset_area(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.enum_value(lua, 0, "ScreenInsets")?;
     let size = viewport_size(lua);
     let area = rbx_types::Rect::new(
         rbx_types::Vector2::new(0.0, gui_inset(lua)),
@@ -97,7 +98,11 @@ fn get_inset_area(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
 /// there), `SelectedObject` for a game's. With nothing to pick the
 /// selection stays (Inference).
 fn select(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let parent = a.instance(0)?;
+    let Some(parent) = a.object(0)? else {
+        return Err(crate::runtime::ctx::ScriptError(
+            "GuiService:Select() called with a nil value".into(),
+        ));
+    };
     super::layouts::refresh(lua, None, false);
     let picked = with_world(lua, |w| {
         w.gui.sync_for(&mut w.dom, parent);
@@ -117,6 +122,11 @@ fn select(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 /// Measured: 0.5 until a script sets it.
 fn get_topbar_transparency(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    if !with_world(lua, |w| w.is_client) {
+        return Err(crate::runtime::ctx::ScriptError(
+            "PlayerGui:GetTopbarTransparency should only be accessed from a local script.".into(),
+        ));
+    }
     let t = with_world(lua, |w| w.topbar_transparency.get(&this).copied());
     Outcome::ret(lua, t.unwrap_or(0.5))
 }
@@ -322,5 +332,52 @@ mod tests {
             "#,
         );
         assert_eq!(out, ["1 1 1 1", "true true"]);
+    }
+
+    #[test]
+    fn gui_methods_check_their_arguments_as_studio_does() {
+        let calls = r#"
+            local gs = game:GetService("GuiService")
+            local ts = game:GetService("TextService")
+            local box = Instance.new("TextBox")
+            for _, row in {
+                { "area", function() return gs:GetInsetArea() end },
+                { "area cast", function() return gs:GetInsetArea(newproxy()) end },
+                { "select", function() return gs:Select(newproxy()) end },
+                { "release", function() return box:ReleaseFocus("sweep") end },
+                { "offset", function() return ts:GetTextSizeOffsetAsync() end },
+                { "offset cast", function() return ts:GetTextSizeOffsetAsync(newproxy()) end },
+                { "topbar", function() return workspace.PlayerGui:GetTopbarTransparency() end },
+            } do
+                print(row[1], select(2, pcall(row[2])))
+            end
+        "#;
+        for (is_client, topbar) in [
+            (true, "0.5"),
+            (
+                false,
+                "PlayerGui:GetTopbarTransparency should only be accessed from a local script.",
+            ),
+        ] {
+            let mut dom = Dom::new();
+            let workspace = dom.get_service("Workspace").unwrap();
+            let gui = dom.create_by_name("PlayerGui").unwrap();
+            dom.set_parent(gui, Some(workspace)).unwrap();
+            let rt = Runtime::new(dom, Clock::Fixed { step: 1.0 / 60.0 }).unwrap();
+            rt.world_mut().is_client = is_client;
+            let topbar = format!("topbar {topbar}");
+            assert_eq!(
+                run(&rt, calls),
+                [
+                    "area Argument 1 missing or nil",
+                    "area cast Unable to cast null to ScreenInsets",
+                    "select GuiService:Select() called with a nil value",
+                    "release Unable to cast string to bool",
+                    "offset Argument 1 missing or nil",
+                    "offset cast Unable to cast null to int",
+                    topbar.as_str(),
+                ]
+            );
+        }
     }
 }
