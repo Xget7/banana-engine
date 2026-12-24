@@ -56,13 +56,12 @@ pub(crate) fn blend(mut contributions: Vec<Contribution>) -> CFrame {
     if parts.is_empty() {
         return CFrame::IDENTITY;
     }
-    if left > 0.0 {
-        parts.push((left, Turned::REST));
-    }
-    average(&parts)
+    average(&parts, left.max(0.0))
 }
 
-fn average(parts: &[(f64, Turned)]) -> CFrame {
+/// The tracks' rotations averaged among themselves, then turned from rest
+/// by their total weight, `1 - left`.
+fn average(parts: &[(f64, Turned)], left: f64) -> CFrame {
     let first = parts[0].1.rotation;
     let mut rotation = Quat::from_xyzw(0.0, 0.0, 0.0, 0.0);
     let mut position = Vec3::ZERO;
@@ -77,7 +76,13 @@ fn average(parts: &[(f64, Turned)]) -> CFrame {
         position += pose.position * w;
     }
     let turn = if rotation.length_squared() > 0.0 {
-        unit_turn(rotation)
+        let tracks = unit_turn(rotation);
+        if left > 0.0 {
+            let tracks = if tracks.w < 0.0 { -tracks } else { tracks };
+            unit_turn(Quat::IDENTITY * left as f32 + tracks * (1.0 - left) as f32)
+        } else {
+            tracks
+        }
     } else {
         Quat::IDENTITY
     };

@@ -142,7 +142,7 @@ fn a_control_with_no_weight_and_no_track_rests() {
         bend(90)
         local ik = control(0, 1)
         frames(20)
-        for _, track in animator:GetPlayingAnimationTracks() do track:Stop(0) end
+        for _, track in animator:GetPlayingAnimationTracks() do track:Stop() end
         ik.Weight = 0
         frames(20)
         print(at(parts.Hand.CFrame))

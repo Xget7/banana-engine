@@ -43,10 +43,10 @@ fn with_track<R>(lua: &Lua, this: InstanceId, f: impl FnOnce(&mut Track) -> R) -
     with_world(lua, |w| w.animation.tracks.get_mut(&this).map(f))
 }
 
-/// `Play(fadeTime, weight, speed)`, with the API dump's defaults. A track
-/// that starts fires `AnimationPlayed` on its Animator and on the
-/// Humanoid or AnimationController holding it (Inference: the deprecated
-/// events fire with the Animator's).
+/// `Play(fadeTime, weight, speed)`, with the API dump's defaults. It fires
+/// `AnimationPlayed` on the track's Animator and on the Humanoid or
+/// AnimationController holding it (Inference: the deprecated events fire
+/// with the Animator's).
 fn play(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let fade = a.number_or(0, DEFAULT_FADE)?;
     let weight = a.number_or(1, 1.0)?;
@@ -63,9 +63,10 @@ pub(super) fn start(
     speed: f64,
 ) -> ApiResult<bool> {
     let started = with_track(lua, this, |t| {
-        t.play(fade, weight, speed).then_some(t.animator)
+        t.play(fade, weight, speed);
+        t.animator
     });
-    if let Some(Some(animator)) = started {
+    if let Some(animator) = started {
         let holder = with_world(lua, |w| w.dom.parent(animator));
         let track = LuaValue::UserData(push_instance(lua, this)?);
         for target in std::iter::once(animator).chain(holder) {
@@ -76,7 +77,7 @@ pub(super) fn start(
             );
         }
     }
-    Ok(started.flatten().is_some())
+    Ok(started.is_some())
 }
 
 /// `Stop(fadeTime)`: `Stopped` fires now; `Ended` once the weight has
@@ -123,9 +124,9 @@ fn time_of_keyframe(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome>
     let time = with_world(lua, |w| w.animation.track_clip(this)?.time_of(&name));
     match time {
         Some(t) => Outcome::ret(lua, t),
-        None => Err(ScriptError(format!(
-            "Could not find a keyframe by that name: {name}"
-        ))),
+        None => Err(ScriptError(
+            "Could not find a keyframe by that name!".into(),
+        )),
     }
 }
 

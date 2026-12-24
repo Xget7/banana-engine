@@ -36,7 +36,7 @@ Without them characters don't animate, and the log says so once.
   `KeyframeSequenceProvider` has the same two methods, and on either service a user id of 0 or less raises `<Class>:GetAnimations userId is not a positive number!`, the Async one naming `GetAnimations` too (Studio 0.751.0.7511598 Play, harness `out/relay-coverage/provider-play`).
 - `GetPlayingAnimationTracks` on an Animator, Humanoid or AnimationController lists the active tracks, in load order, including ones fading out after `Stop` and not depending on `IsPlaying`; a track leaves the list once its weight reaches zero (Confirmed: creator-docs Animator).
 - `GetTrackByAnimationId(animationId)` returns the first loaded track on this Animator that is running and whose Animation had that id when loaded, or nil; it never creates a track.
-  A track is found as soon as `Play` is called, and not before it, after it has stopped or once it is destroyed (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `animation_id`).
+  A track is found as soon as `Play` is called, and not before it, after it has stopped or once it is destroyed while stopped (measured, harness `out/relay-coverage/studio-queue/avatar-audio`, probe `animation_id`).
   The id is kept at load, so later AnimationId changes and destroying the Animation do not relabel the track (Inference).
 - `StepAnimations(deltaTime)` advances only this Animator's tracks with the same evaluator as the frame step, poses its rig and fires the keyframes, markers, loops and ended events they reach (Confirmed: creator-docs Animator for advancing and posing; event firing follows the evaluator).
   It requires plugin or command bar permission; ordinary game scripts are denied with `The current thread cannot call 'StepAnimations' (lacking capability PluginOrOpenCloud)` (measured in Studio 0.751.0.7511598 Play, harness `out/relay-coverage/world-batches/motion-play`, probe `animator_tracks`).
@@ -52,13 +52,18 @@ Without them characters don't animate, and the log says so once.
 
 - `Play(fadeTime, weight, speed)` and `Stop(fadeTime)` fade the weight linearly over `fadeTime` (Inference: linear), with the API dump's defaults of 0.1 seconds, weight 1 and speed 1 (Confirmed: API dump).
   `AdjustWeight(weight, fadeTime)` fades the same way; `AdjustSpeed(speed)` changes `Speed` at once.
-- A stopped track starts over when played again; one still playing keeps its place (Inference).
-- `AnimationPlayed` fires on the Animator, and on the Humanoid or AnimationController holding it, when a track starts (Inference for the holder's: the deprecated event is still fired).
+- `Play` starts a track over, playing or not, and fires `AnimationPlayed` on the Animator, and on the Humanoid or AnimationController holding it (measured 0.751, probe `anim_tracks`; Inference for the holder's: the deprecated event is still fired).
+- A track whose weight gets to 0 stops: `AdjustWeight(0)` and `Play` with weight 0 fire `Stopped` and `Ended` (measured, probe `anim_blend`).
+- A joint no track poses keeps its `Transform`. After a fade it is posed at rest once more; after `Stop(0)` or `AdjustWeight(0, 0)` it keeps the pose, and `WeightCurrent` keeps the weight `Stop(0)` took away (measured, probes `anim_blend` and `anim_rig`).
+- Destroying a track or its Animator, or unparenting the rig, stops nothing: `IsPlaying` stays true (measured, probe `anim_tracks`).
 - `Stopped` fires at once when `Stop` is called on a playing track, and `Ended` once its weight has faded to 0 and it moves nothing (Confirmed: creator-docs AnimationTrack.Stopped and AnimationTrack.Ended).
 - A track that isn't looped stops at its end: `Stopped` fires and its weight fades out over its `Play` fade time, then `Ended` fires (Inference).
+  Set to its end at speed 0 it fires `Stopped` alone and keeps its pose (measured).
+  Studio also fired `DidLoop` between `Stopped` and `Ended` in two of three measured ends; Rook doesn't, no rule being known.
 - `Looped` and `Priority` start as the sequence's, and setting them on the track overrides it.
 - `TimePosition` can be set; it is kept within the clip (Inference).
-- `GetTimeOfKeyframe(name)` returns the earliest keyframe of that name, and errors with `Could not find a keyframe by that name: <name>` otherwise (Inference: the wording).
+- `GetTimeOfKeyframe(name)` returns the earliest keyframe of that name, and errors with `Could not find a keyframe by that name!` otherwise (measured).
+- A detached Animator loads tracks; `LoadAnimation` given anything but an Animation raises `LoadAnimation requires an Animation object` (measured).
 - `GetParameter(key)` returns the value last set with `SetParameter(key, value)`, or nil, and `GetParameterDefaults()` is empty because Rook reads KeyframeSequences, never animation graphs (Confirmed: creator-docs AnimationTrack:GetParameter, GetParameterDefaults and SetParameter).
   On 2026-12-20, Studio 0.751.0.7511598 retained the value across
   `Play` and `Stop`.
@@ -102,7 +107,7 @@ A Pose's name is the part its joint moves (`Part1` of the Motor6D), and its pare
 - `KeyframeSequence.Priority` defaults to Action, the class default in the API dump.
 - `KeyframeReached` fires for keyframes whose name isn't the default `Keyframe` (Confirmed: creator-docs AnimationTrack.KeyframeReached).
 - `GetMarkerReachedSignal(name)` fires with the marker's `Value` as a KeyframeMarker of that name is passed.
-  A keyframe's name fires before its markers (Inference).
+  A keyframe's markers fire before its name, and what lies at time 0 fires once the track moves (measured, probe `anim_tracks`).
 - Keyframes, markers and `DidLoop` fire in the order play passes them, backward at a negative speed; a loop that passes the end reaches the keyframes at the start again (Inference).
 - A Pose of `Weight` 0 keys nothing: it only holds the poses under it, which key their joints, and its own joint goes on between the keyframes that key it (Confirmed: DevForum announcement "Animation Bug Fix", 2018, poses "with a weight of zero be ignored when the animation plays").
   Roblox's own R15 idle variant has such placeholders for its arms, head and torsos on two keyframes of three (Observed).
@@ -127,8 +132,8 @@ The packing reproduces every measured digit; the threshold is Inference from two
 Each frame, a joint's `Transform` is made from every track that poses it.
 Tracks are taken from the highest priority down while their weights add up to less than 1; tracks of one priority share in proportion to their weights, normalized when those pass 1 (Confirmed: creator-docs AnimationTrack.Priority and AnimationPriority, Core the lowest).
 
-- What the weights leave goes to the joint's rest pose, the identity, so a track at half weight moves its joints half way (Inference).
-- Rotations are summed by weight as quaternions and normalized once, and positions are averaged linearly (Approximation: a Studio recording of two tracks at partial weights would settle it).
+- What the weights leave goes to the joint's rest pose, the identity, so a track at half weight moves its joints half way (measured).
+- The tracks' rotations are summed by weight as quaternions and normalized, then turned from rest by their total weight; positions are averaged linearly (measured, probes `anim_tracks` and `anim_blend`).
 - A joint no track poses any longer goes back to the identity once, then is left alone, so scripts that set `Transform` themselves keep working when nothing plays.
 
 ## The frame

@@ -64,9 +64,9 @@ pub(crate) struct Animations {
     /// taken when it was registered.
     pub(crate) registered_clips: FxHashMap<String, InstanceId>,
     pub(crate) length_from: FxHashMap<ClipKey, u64>,
-    /// The joints each Animator posed at its last step, which go back to
-    /// rest when no track poses them any more.
-    pub(crate) posed: FxHashMap<InstanceId, animator::Posed>,
+    /// The joints each Animator's IKControls solved at its last step, which
+    /// go back to rest when let go of.
+    pub(crate) solved: FxHashMap<InstanceId, Vec<InstanceId>>,
     pub(crate) ik: FxHashMap<InstanceId, crate::api::methods::characters::ik::Control>,
 }
 
@@ -82,11 +82,14 @@ impl Animations {
         self.clip(self.tracks.get(&track)?.clip)
     }
 
-    /// The tracks of `animator` a script can still reach, in load order.
+    /// The tracks of `animator` a script can still reach, and destroyed
+    /// ones still playing, in load order.
     pub(crate) fn tracks_of(&self, dom: &Dom, animator: InstanceId) -> Vec<InstanceId> {
         (self.animators.get(&animator).into_iter().flatten())
             .copied()
-            .filter(|&t| !dom.is_destroyed(t))
+            .filter(|&t| {
+                !dom.is_destroyed(t) || self.tracks.get(&t).is_some_and(track::Track::poses)
+            })
             .collect()
     }
 
@@ -103,7 +106,7 @@ impl Animations {
             }
         }
         self.registered_clips.retain(|_, &mut clip| clip != id);
-        self.posed.remove(&id);
+        self.solved.remove(&id);
         self.ik.remove(&id);
     }
 }

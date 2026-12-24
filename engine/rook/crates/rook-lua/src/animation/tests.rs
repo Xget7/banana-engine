@@ -176,7 +176,7 @@ fn play_fades_the_weight_in_over_its_fade_time() {
     let clip = clip(&mut Dom::new(), true);
     let mut t = track();
     assert_eq!(t.weight_current(), 0.0);
-    assert!(t.play(0.2, 1.0, 1.0));
+    t.play(0.2, 1.0, 1.0);
     assert_eq!(t.weight_target(), 1.0);
     t.advance(0.1, Some(&clip));
     assert!((t.weight_current() - 0.5).abs() < 1e-9);
@@ -254,7 +254,7 @@ fn adjust_weight_fades_to_the_new_weight() {
     t.adjust_weight(0.0, 0.5);
     t.advance(0.25, Some(&clip));
     assert!((t.weight_current() - 0.5).abs() < 1e-9);
-    assert!(t.playing, "a weight of 0 doesn't stop the track");
+    assert!(t.playing);
 }
 
 #[test]
@@ -282,6 +282,20 @@ fn keyframe_reached_fires_for_named_keyframes_only() {
                 value: "loud".into()
             },
             Event::DidLoop
+        ]
+    );
+    let first = keyframe(&mut dom, s, "Start", 0.0, 0.0, "Linear");
+    add(&mut dom, Some(first), "KeyframeMarker", "Go");
+    let clip = Clip::read(&dom, s);
+    t.play(0.0, 1.0, 1.0);
+    assert_eq!(
+        t.advance(0.1, Some(&clip)),
+        [
+            Event::Marker {
+                name: "Go".into(),
+                value: String::new()
+            },
+            Event::KeyframeReached("Start".into())
         ]
     );
 }
@@ -343,6 +357,24 @@ fn rotations_blend_halfway() {
     ]);
     let eighth = CFrame::angles(0.0, std::f32::consts::FRAC_PI_4, 0.0);
     assert!(out.fuzzy_eq(&eighth, 1e-4), "{out:?}");
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let out = blend(
+        [
+            CFrame::angles(0.0, quarter, 0.0),
+            CFrame::angles(quarter, 0.0, 0.0),
+        ]
+        .map(|turn| Contribution {
+            priority: ACTION,
+            weight: 0.25,
+            pose: Turned::packed(turn),
+        })
+        .to_vec(),
+    );
+    let (x, y, z) = glam::Quat::from_mat3(&out.rotation).to_euler(glam::EulerRot::YXZ);
+    let studio = [24.095_f32, 26.565, 5.768];
+    for (got, expected) in [y, x, z].map(f32::to_degrees).into_iter().zip(studio) {
+        assert!((got - expected).abs() < 0.01, "{got} {expected}");
+    }
 }
 
 /// A model with a HumanoidRootPart and a LowerTorso joined by a Motor6D,
@@ -379,30 +411,9 @@ fn an_animator_poses_its_rigs_joint_and_puts_it_back_at_rest() {
     a.animators.insert(animator, vec![t]);
     step(&mut dom, &mut a, 0.5);
     assert!((transform(&dom, joint) - 5.0).abs() < 1e-5);
-    a.tracks.get_mut(&t).unwrap().stop(0.0);
+    a.tracks.get_mut(&t).unwrap().stop(0.05);
     assert_eq!(step(&mut dom, &mut a, 0.1), [(t, Event::Ended)]);
     assert_eq!(transform(&dom, joint), 0.0);
-}
-
-#[test]
-fn a_destroyed_track_stops_posing() {
-    let mut dom = Dom::new();
-    let (animator, joint) = rig(&mut dom);
-    let s = ramp(&mut dom, true);
-    let mut a = Animations::default();
-    let clip = Clip::read(&dom, s);
-    a.clips
-        .insert(ClipKey::Asset(1), ClipState::Ready(Arc::new(clip)));
-    let t = add(&mut dom, None, "AnimationTrack", "Ramp");
-    let mut track = Track::new(animator, animator, String::new(), Some(ClipKey::Asset(1)));
-    track.play(0.0, 1.0, 1.0);
-    a.tracks.insert(t, track);
-    a.animators.insert(animator, vec![t]);
-    step(&mut dom, &mut a, 0.5);
-    dom.destroy(t).unwrap();
-    step(&mut dom, &mut a, 0.1);
-    assert_eq!(transform(&dom, joint), 0.0);
-    assert!(a.tracks.is_empty());
 }
 
 #[test]

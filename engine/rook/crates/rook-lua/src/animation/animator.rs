@@ -4,7 +4,7 @@
 use rook_dom::{Dom, InstanceId};
 use rook_types::{CFrame, Value};
 
-use super::track::Event;
+use super::track::{Event, Track};
 use super::{Animations, blend};
 use crate::api::methods::characters::ik;
 
@@ -34,12 +34,12 @@ pub(crate) fn step_animator(
 ) -> Vec<(InstanceId, Event)> {
     let mut events = Vec::new();
     if dom.is_destroyed(animator) {
-        a.forget(animator);
         return events;
     }
     let tracks = a.animators.get(&animator).cloned().unwrap_or_default();
     for t in tracks {
-        if dom.is_destroyed(t) {
+        // A destroyed track plays on until it stops.
+        if dom.is_destroyed(t) && !a.tracks.get(&t).is_some_and(Track::poses) {
             a.forget(t);
             continue;
         }
@@ -76,10 +76,9 @@ pub(crate) fn joint_pose(
     let (part0_name, part1_name) = (dom.name(part0), dom.name(part1));
     let contributions: Vec<blend::Contribution> =
         (a.animators.get(&animator).into_iter().flatten())
-            .filter(|t| !dom.is_destroyed(**t))
             .filter_map(|t| {
                 let track = a.tracks.get(t)?;
-                if !track.active {
+                if !track.poses() {
                     return None;
                 }
                 let clip = a.clip(track.clip)?;
@@ -100,30 +99,23 @@ pub(crate) fn joint_pose(
     (!contributions.is_empty()).then(|| blend::blend(contributions))
 }
 
-#[derive(Debug, Default)]
-pub(crate) struct Posed {
-    tracked: Vec<InstanceId>,
-    solved: Vec<InstanceId>,
-}
-
 /// Write the `Transform` of each joint of `animator`'s rig that a track
-/// poses; ones posed last step and not now go back to rest.
+/// poses; the others keep theirs, but for one an IKControl let go of.
 fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
     let Some(model) = dom.parent(animator).and_then(|holder| dom.parent(holder)) else {
         return;
     };
-    let posed_before = a.posed.remove(&animator).unwrap_or_default();
-    let mut posed = Posed::default();
+    let solved_before = a.solved.remove(&animator).unwrap_or_default();
+    let mut solved = Vec::new();
     let mut writes: Vec<(InstanceId, CFrame)> = Vec::new();
-    let has_active = a.animators.get(&animator).is_some_and(|tracks| {
+    let has_pose = a.animators.get(&animator).is_some_and(|tracks| {
         tracks.iter().any(|t| {
-            !dom.is_destroyed(*t)
-                && a.tracks
-                    .get(t)
-                    .is_some_and(|track| track.active && a.clip(track.clip).is_some())
+            a.tracks
+                .get(t)
+                .is_some_and(|track| track.poses() && a.clip(track.clip).is_some())
         })
     });
-    if has_active {
+    if has_pose {
         for joint in dom.descendants(model) {
             if dom.class_name(joint) != "Motor6D" {
                 continue;
@@ -137,23 +129,16 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
             let Some(transform) = joint_pose(dom, a, animator, p0, p1, 0.0) else {
                 continue;
             };
-            posed.tracked.push(joint);
             writes.push((joint, transform));
         }
     }
-    let resting = (posed_before.tracked.iter())
-        .filter(|joint| !posed.tracked.contains(joint))
-        .map(|&joint| (joint, CFrame::IDENTITY));
-    let animated = || resting.chain(writes.iter().copied()).collect();
+    let animated = || writes.iter().copied().collect();
     for (joint, transform) in ik::solve(dom, a, animator, dt, animated) {
-        posed.solved.push(joint);
+        solved.push(joint);
         writes.push((joint, transform));
     }
-    for joint in posed_before.tracked.into_iter().chain(posed_before.solved) {
-        if !posed.tracked.contains(&joint)
-            && !posed.solved.contains(&joint)
-            && !dom.is_destroyed(joint)
-        {
+    for joint in solved_before {
+        if !writes.iter().any(|(posed, _)| *posed == joint) && !dom.is_destroyed(joint) {
             writes.push((joint, CFrame::IDENTITY));
         }
     }
@@ -166,7 +151,7 @@ fn pose(dom: &mut Dom, a: &mut Animations, animator: InstanceId, dt: f64) {
             ));
         }
     }
-    if !(posed.tracked.is_empty() && posed.solved.is_empty()) {
-        a.posed.insert(animator, posed);
+    if !solved.is_empty() {
+        a.solved.insert(animator, solved);
     }
 }

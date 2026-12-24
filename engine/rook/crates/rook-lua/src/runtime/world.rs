@@ -785,6 +785,9 @@ impl World {
             .chain(self.input.mouse_object)
             .chain(self.audio.scheduled.iter().map(|s| s.player))
             .chain(self.local_sounds.iter().copied())
+            .chain(self.animation.tracks.iter().filter_map(|(&id, t)| {
+                (t.poses() && !self.dom.is_destroyed(t.animator)).then_some(id)
+            }))
             .chain(self.effect_calls.iter().map(|(id, _)| *id))
             .chain(self.input.tool_mice.iter().map(|&(_, mouse)| mouse))
             .chain(

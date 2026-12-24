@@ -68,7 +68,8 @@ fn animator_of(lua: &Lua, holder: InstanceId, make: bool) -> ApiResult<Option<In
     Ok(Some(animator))
 }
 
-/// Tracks load only for objects in the DataModel. Inference: the wording
+/// A Humanoid or AnimationController loads only in the DataModel; an
+/// Animator loads anywhere. Inference: the wording
 /// developers quote from Roblox, with the receiver's class and full name.
 fn in_game(lua: &Lua, this: InstanceId) -> ApiResult<()> {
     let outside = with_world(lua, |w| {
@@ -92,8 +93,10 @@ pub(super) fn holder_animator(lua: &Lua, holder: InstanceId) -> ApiResult<Instan
 /// `LoadAnimation(animation)`: a new AnimationTrack, named as the
 /// Animation (Inference), with no parent. Its clip starts loading now.
 fn load_animation(lua: &Lua, animator: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let Some(animation) = a.object_of(lua, 0, "Animation")? else {
-        return Err(ScriptError("Unable to cast value to Object".into()));
+    let Ok(Some(animation)) = a.object_of(lua, 0, "Animation") else {
+        return Err(ScriptError(
+            "LoadAnimation requires an Animation object".into(),
+        ));
     };
     let track = load_track(lua, animator, animation)?;
     ret_instance(lua, Some(track))
@@ -104,7 +107,6 @@ pub(super) fn load_track(
     animator: InstanceId,
     animation: InstanceId,
 ) -> ApiResult<InstanceId> {
-    in_game(lua, animator)?;
     with_world(lua, |w| -> Result<InstanceId, rook_dom::DomError> {
         let track = w.dom.create_by_name("AnimationTrack")?;
         let name = w.dom.name(animation).to_owned();

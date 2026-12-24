@@ -114,7 +114,7 @@ fn a_playing_track_poses_its_rigs_joint() {
             print(track.IsPlaying, x())
         "#),
         40,
-        &["true 1 0", "5 true", "false 0"],
+        &["true 1 0", "5 true", "false 5"],
     );
 }
 
@@ -123,6 +123,7 @@ fn play_fades_the_weight_in() {
     expect(
         &rig(r#"
             local track = humanoid:LoadAnimation(sequence(true))
+            print(track.WeightCurrent, track.WeightTarget)
             track:Play()
             print(track.WeightCurrent, track.WeightTarget)
             frames(3)
@@ -131,7 +132,7 @@ fn play_fades_the_weight_in() {
             print(track.WeightCurrent)
         "#),
         12,
-        &["0 1", "true", "1"],
+        &["0 0", "0 1", "true", "1"],
     );
 }
 
@@ -203,6 +204,8 @@ fn animation_played_fires_on_the_animator_and_the_humanoid() {
         "#),
         10,
         &[
+            "animator true",
+            "humanoid true",
             "animator true",
             "humanoid true",
             "1 1",
@@ -315,21 +318,62 @@ fn a_pose_of_weight_zero_keys_nothing() {
     );
 }
 
+/// Rows of the Studio probes `anim_tracks` and `anim_blend`.
 #[test]
-fn a_destroyed_track_lets_its_joint_rest() {
-    expect(
-        &rig(r#"
+fn a_track_stops_keeps_and_restarts_as_in_studio() {
+    let rows = [
+        (
+            "track:Play(0) frames(30) track:Stop(0) frames(1)",
+            "false 1 0 5",
+            "Stopped,Ended",
+        ),
+        (
+            "track:Play(0) frames(30) track:AdjustWeight(0, 0) frames(1)",
+            "false 0 0 5",
+            "Stopped,Ended",
+        ),
+        (
+            "track:Play(0) frames(30) track:AdjustWeight(0, 0.1) frames(12)",
+            "false 0 0 0",
+            "Stopped,Ended",
+        ),
+        ("track:Play(0, 0) frames(1)", "false 0 0 0", "Stopped,Ended"),
+        (
+            "track:Play(0) frames(30) track:Play(0, 1, 0) frames(1)",
+            "true 1 1 0",
+            "",
+        ),
+        (
+            "track.Looped = false track:Play(0, 1, 0) track.TimePosition = 1 frames(12)",
+            "false 1 1 10",
+            "Stopped",
+        ),
+        (
+            "track:Play(0, 1, 0) track.TimePosition = 0.5 frames(1) track:Destroy() frames(12)",
+            "true 1 1 5",
+            "",
+        ),
+        (
+            "track:Play(0, 1, 0) track.TimePosition = 0.5 frames(1) rig.Parent = nil frames(12)",
+            "true 1 1 5",
+            "",
+        ),
+    ];
+    for (steps, state, events) in rows {
+        let body = format!(
+            r#"
             local track = humanoid:LoadAnimation(sequence(true))
-            track:Play(0)
-            frames(30)
-            print(x())
-            track:Destroy()
-            frames(1)
-            print(x())
-        "#),
-        40,
-        &["5", "0"],
-    );
+            local events = {{}}
+            for _, name in {{ "Stopped", "Ended" }} do
+                track[name]:Connect(function() table.insert(events, name) end)
+            end
+            {steps}
+            print(track.IsPlaying, track.WeightCurrent, track.WeightTarget, math.floor(x() + 0.5))
+            print("[" .. table.concat(events, ",") .. "]")
+        "#
+        );
+        expect(&rig(&body), 90, &[state, &format!("[{events}]")]);
+    }
 }
 
 #[test]
@@ -1424,7 +1468,7 @@ fn registered_animation_clips_play_on_a_track() {
             print(x())
         "#),
         70,
-        &["1 true 5", "0"],
+        &["1 true 5", "5"],
     );
 }
 
@@ -1664,7 +1708,7 @@ fn get_playing_animation_tracks_core_script_enumerates_tracks_for_core_identity(
             "fading 2 false true",
             "mid-fade 2",
             "ended 1 true false",
-            "destroyed 0",
+            "destroyed 1",
         ]
     );
 }

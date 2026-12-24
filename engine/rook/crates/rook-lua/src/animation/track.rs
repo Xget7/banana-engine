@@ -97,6 +97,14 @@ pub(crate) struct Track {
     pub(crate) moved: bool,
     pub(crate) stepped: bool,
     weight: Fade,
+    /// Set by a change with no fade that takes the weight to nothing: the
+    /// joints keep their pose and `WeightCurrent` then reads this.
+    keeps: Option<f64>,
+    held: f64,
+    /// Faded out this step: its joints are posed at rest once more.
+    settling: bool,
+    /// Played and not moved since: what lies at time 0 is still to reach.
+    fresh: bool,
     /// The fade `Play` was given, which an unlooped end fades out over.
     play_fade: f64,
     /// Values a script set with `SetParameter`, read back by
@@ -127,18 +135,31 @@ impl Track {
             stepped: false,
             weight: Fade {
                 from: 0.0,
-                to: 1.0,
+                to: 0.0,
                 time: 0.0,
                 elapsed: 0.0,
             },
+            keeps: None,
+            held: 0.0,
+            settling: false,
+            fresh: false,
             play_fade: DEFAULT_FADE,
             parameters: FxHashMap::default(),
         }
     }
 
-    /// `WeightCurrent`: 0 unless the track moves something.
+    /// `WeightCurrent`.
     pub(crate) fn weight_current(&self) -> f64 {
-        if self.active { self.weight.now() } else { 0.0 }
+        if self.active {
+            self.weight.now()
+        } else {
+            self.held
+        }
+    }
+
+    /// Whether this track has a say over its joints this step.
+    pub(crate) fn poses(&self) -> bool {
+        self.active || self.settling
     }
 
     pub(crate) fn weight_target(&self) -> f64 {
@@ -165,24 +186,21 @@ impl Track {
         };
     }
 
-    /// `Play(fadeTime, weight, speed)`. A stopped track starts over; one
-    /// still playing keeps its place (Inference). Returns whether it
-    /// started, which fires `AnimationPlayed`.
-    pub(crate) fn play(&mut self, fade: f64, weight: f64, speed: f64) -> bool {
-        let started = !self.playing;
+    /// `Play(fadeTime, weight, speed)`. Starts over, playing or not.
+    pub(crate) fn play(&mut self, fade: f64, weight: f64, speed: f64) {
+        if !self.active {
+            self.held = 0.0;
+            self.moved = false;
+        }
         // From the weight it has now: 0 for a track that moved nothing.
         self.fade_to(weight, fade);
-        if started {
-            if !self.active {
-                self.time = 0.0;
-                self.moved = false;
-            }
-            self.playing = true;
-            self.active = true;
-        }
+        self.keeps = (weight <= 0.0).then_some(0.0);
+        self.time = 0.0;
+        self.fresh = true;
+        self.playing = true;
+        self.active = true;
         self.speed = speed;
         self.play_fade = fade;
-        started
     }
 
     /// `Stop(fadeTime)`: no longer playing; moves on while its weight
@@ -191,6 +209,7 @@ impl Track {
         let was = self.playing;
         self.playing = false;
         if self.active {
+            self.keeps = (fade <= 0.0).then(|| self.weight_current());
             self.fade_to(0.0, fade);
         }
         was
@@ -200,7 +219,9 @@ impl Track {
         self.playing || (self.active && self.moved)
     }
 
+    /// `AdjustWeight`: a track whose weight gets to 0 stops.
     pub(crate) fn adjust_weight(&mut self, weight: f64, fade: f64) {
+        self.keeps = (fade <= 0.0 && weight <= 0.0).then_some(0.0);
         self.fade_to(weight, fade);
     }
 
@@ -215,6 +236,7 @@ impl Track {
     /// Set `TimePosition`, kept within the clip (Inference).
     pub(crate) fn seek(&mut self, time: f64, clip: Option<&Clip>) {
         let length = clip.map_or(0.0, |c| c.length);
+        self.fresh = false;
         self.time = time.clamp(0.0, length);
     }
 
@@ -225,6 +247,7 @@ impl Track {
     pub(crate) fn advance(&mut self, dt: f64, clip: Option<&Clip>) -> Vec<Event> {
         let mut events = Vec::new();
         self.stepped = true;
+        self.settling = false;
         if !self.active {
             return events;
         }
@@ -232,9 +255,28 @@ impl Track {
         self.weight.elapsed += dt;
         if let Some(clip) = clip {
             self.move_time(dt * self.speed, clip, &mut events);
+            // Held at its end with no speed to get there, it stops and
+            // keeps its pose.
+            if self.playing
+                && self.speed == 0.0
+                && clip.length > 0.0
+                && self.time >= clip.length
+                && !self.looped(Some(clip))
+            {
+                self.playing = false;
+                events.push(Event::Stopped);
+            }
         }
-        if !self.playing && self.weight.done() && self.weight.to <= 0.0 {
+        if self.weight.done() && self.weight.to <= 0.0 {
+            if self.playing {
+                self.playing = false;
+                events.push(Event::Stopped);
+            }
             self.active = false;
+            match self.keeps.take() {
+                Some(weight) => self.held = weight,
+                None => self.settling = true,
+            }
             events.push(Event::Ended);
         }
         events
@@ -255,6 +297,14 @@ impl Track {
         let from = self.time;
         let to = from + step;
         if step > 0.0 {
+            let fresh = std::mem::take(&mut self.fresh) && from == 0.0;
+            let reach = |clip: &Clip, from: f64, to: f64, events: &mut Vec<Event>| {
+                if fresh {
+                    reach_from_start(clip, to, events);
+                } else {
+                    reach(clip, from, to, events);
+                }
+            };
             if to < length || (to == length && !looped) {
                 reach(clip, from, to, events);
                 self.time = to;
@@ -317,6 +367,7 @@ impl Track {
     /// (Inference).
     fn finish(&mut self, events: &mut Vec<Event>) {
         self.playing = false;
+        self.keeps = None;
         let fade = self.play_fade;
         self.fade_to(0.0, fade);
         events.push(Event::Stopped);
@@ -339,7 +390,7 @@ fn reach_back(clip: &Clip, to: f64, from: f64, events: &mut Vec<Event>) {
 }
 
 /// Named keyframes and markers whose time `within` takes, in the order
-/// play meets them; a keyframe's markers come after its name (Inference).
+/// play meets them; a keyframe's markers come before its name.
 fn push_reached(
     clip: &Clip,
     within: impl Fn(f64) -> bool,
@@ -348,13 +399,13 @@ fn push_reached(
 ) {
     let mut found: Vec<(f64, u8, Event)> = (clip.reached.iter())
         .filter(|k| within(k.time))
-        .map(|k| (k.time, 0, Event::KeyframeReached(k.name.clone())))
+        .map(|k| (k.time, 1, Event::KeyframeReached(k.name.clone())))
         .chain((clip.markers.iter()).filter(|m| within(m.time)).map(|m| {
             let event = Event::Marker {
                 name: m.name.clone(),
                 value: m.value.clone(),
             };
-            (m.time, 1, event)
+            (m.time, 0, event)
         }))
         .collect();
     found.sort_by(|a, b| {
