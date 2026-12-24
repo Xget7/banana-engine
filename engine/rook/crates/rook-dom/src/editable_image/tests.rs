@@ -1190,6 +1190,50 @@ fn projected_bounds_uv_and_degenerate_triangles_are_clipped() {
 }
 
 #[test]
+fn projected_draw_clears_what_a_flat_triangle_covers() {
+    let spread = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(1.0, 0.0),
+        Vec2::new(0.0, 1.0),
+    ];
+    let line = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(0.5, 0.5),
+        Vec2::new(1.0, 1.0),
+    ];
+    let dot = [Vec2::new(0.5, 0.5); 3];
+    let corner = [Vec3::ZERO, Vec3::X, Vec3::Y];
+    let collinear = [
+        Vec3::ZERO,
+        Vec3::new(0.5, 0.5, 0.0),
+        Vec3::new(1.0, 1.0, 0.0),
+    ];
+    type Cleared = fn(i64, i64) -> bool;
+    let cases: [(&str, [Vec3; 3], [Vec2; 3], Cleared); 3] = [
+        ("collinear points", collinear, spread, |x, y| x + y <= 7),
+        ("flat uv", corner, line, |x, y| x == y),
+        ("one uv", corner, dot, |x, y| x == 4 && y == 4),
+    ];
+    let white = [255, 255, 255, 255];
+    for (name, positions, uvs, cleared) in cases {
+        let mut mesh = EditableMesh::new(false);
+        add_triangle(&mut mesh, positions, uvs);
+        let mut brush = draw_brush();
+        brush.color_combine = 2;
+        let mut canvas = solid(8, 8, white);
+        canvas
+            .draw_image_projected(&mesh, identity_projector(), brush, &solid(1, 1, white))
+            .unwrap();
+        for y in 0..8 {
+            for x in 0..8 {
+                let expected = if cleared(x, y) { [0; 4] } else { white };
+                assert_eq!(canvas.pixel(x, y), expected, "{name} at ({x}, {y})");
+            }
+        }
+    }
+}
+
+#[test]
 fn projected_validation_rejects_bad_inputs_without_changes() {
     assert!(Projector::new(Vec3::ZERO, Vec3::ZERO, Vec3::Y, Vec3::ONE).is_err());
     assert!(Projector::new(Vec3::ZERO, Vec3::NEG_Z, Vec3::Z, Vec3::ONE).is_err());

@@ -231,6 +231,26 @@ fn projected_triangles(triangles: Vec<Triangle>, projector: &Projector) -> Vec<P
     out
 }
 
+fn on_flat_shape(point: Vec2, corners: [Vec2; 3]) -> bool {
+    let [a, b, c] = corners;
+    let (from, to) = [(a, b), (b, c), (c, a)]
+        .into_iter()
+        .max_by(|l, r| {
+            l.0.distance_squared(l.1)
+                .total_cmp(&r.0.distance_squared(r.1))
+        })
+        .unwrap_or((a, b));
+    let along = to - from;
+    let length = along.length_squared();
+    let t = if length > 0.0 {
+        ((point - from).dot(along) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let away = point - (from + along * t);
+    away.x > -0.5 && away.x <= 0.5 && away.y > -0.5 && away.y <= 0.5
+}
+
 /// The texel that holds the normalized position, clamped to the image.
 fn texel(image: &EditableImage, x: f32, y: f32) -> [u8; 4] {
     let index = |n: f32, size: u32| {
@@ -257,13 +277,11 @@ impl EditableImage {
                 "Projection BlendIntensity must be a finite number between 0 and 1".into(),
             ));
         }
+        let cleared = self.clear_flat_triangles(mesh, &projector, brush);
         let triangles = projected_triangles(
             front_facing_triangles(mesh, projector.direction),
             &projector,
         );
-        if triangles.is_empty() {
-            return Ok(());
-        }
         let epsilon = projector.tolerance();
         let half = projector.half_extents();
         let width = self.width;
@@ -274,7 +292,7 @@ impl EditableImage {
         // destination texel is composited once per call so shared edges do
         // not double-blend semi-transparent decals.
         let mut covered = vec![false; width as usize * height as usize];
-        let mut changed = false;
+        let mut changed = cleared;
 
         for projected in &triangles {
             let triangle = &projected.triangle;
@@ -375,6 +393,67 @@ impl EditableImage {
             self.touched();
         }
         Ok(())
+    }
+
+    fn clear_flat_triangles(
+        &mut self,
+        mesh: &EditableMesh,
+        projector: &Projector,
+        brush: DrawProjectionBrush,
+    ) -> bool {
+        if brush.color_combine >= 8 {
+            return false;
+        }
+        let size = Vec2::new(self.width as f32, self.height as f32);
+        let half = projector.half_extents() + Vec2::splat(projector.tolerance());
+        let mut changed = false;
+        for triangle in mesh.triangles() {
+            let inside_projector = triangle.positions.iter().all(|&position| {
+                let (h, v, depth) = projector.local(position);
+                projector.covers_depth(depth) && h.abs() <= half.x && v.abs() <= half.y
+            });
+            if !inside_projector || !triangle.uvs.iter().all(|uv| uv.is_finite()) {
+                continue;
+            }
+            let [a, b, c] = triangle.positions;
+            let normal = (b - a).cross(c - a);
+            let collapsed = normal.length() <= 1e-12;
+            let pixels = triangle.uvs.map(|uv| uv * size - Vec2::splat(0.5));
+            let flat = (pixels[1] - pixels[0])
+                .perp_dot(pixels[2] - pixels[0])
+                .abs()
+                <= 1e-10;
+            let faces_away = !collapsed && normal.normalize().dot(projector.direction) >= -1e-6;
+            if !(collapsed || flat) || faces_away {
+                continue;
+            }
+            let low = pixels[0].min(pixels[1]).min(pixels[2]).floor();
+            let high = pixels[0].max(pixels[1]).max(pixels[2]).ceil();
+            let low = low.max(Vec2::ZERO);
+            let high = high.min(size - Vec2::ONE);
+            for y in low.y as i64..=high.y as i64 {
+                for x in low.x as i64..=high.x as i64 {
+                    let point = Vec2::new(x as f32, y as f32);
+                    let hit = if flat {
+                        on_flat_shape(point, pixels)
+                    } else {
+                        barycentric(point, pixels[0], pixels[1], pixels[2])
+                            .is_some_and(|weights| inside(weights, 1e-4))
+                    };
+                    if hit {
+                        changed |= self.composite_pixel(
+                            x,
+                            y,
+                            [0; 4],
+                            1.0,
+                            brush.color_combine,
+                            brush.alpha_mode,
+                        );
+                    }
+                }
+            }
+        }
+        changed
     }
 
     /// `SampleImageProjected`: cast one orthographic ray per pixel of this

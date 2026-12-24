@@ -127,8 +127,12 @@ Quads split along their `v0-v2` diagonal like `EditableMesh:Triangulate`
 when the mesh exposes its triangles.
 Each triangle's geometric winding normal decides whether it faces the
 projector (`normal dot Direction < 0`); back-facing, edge-on, collinear,
-zero-area, zero-UV-area (for drawing) and non-finite triangles are
+zero-area and non-finite triangles are
 skipped without changing the image.
+The exception is `DrawImageProjected` with a zero-area triangle, in space or
+in UV, inside the projector: it composites a transparent source over the pixels
+the UVs touch, and Darken to Difference leave them (measured, `assets_rules`;
+the other blend modes and back-facing cases are unmeasured).
 Per-corner mesh normals are not interpolated: facing and fade use the
 triangle's geometric normal.
 
