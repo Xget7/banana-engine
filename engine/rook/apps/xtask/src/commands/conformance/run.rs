@@ -72,6 +72,7 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
     let options = options();
     let server = Server::new(&options)?;
     server.runtime().world_mut().signal_behavior = behavior;
+    server.runtime().world_mut().runs_scripts = true;
     for setting in &case.settings {
         apply_setting(&mut server.runtime().world_mut().dom, setting)
             .with_context(|| case.id.clone())?;
@@ -91,6 +92,7 @@ fn run_in_rook(case: &Case, deferred: bool, display: Display) -> anyhow::Result<
             client.set_viewport(display.0, display.1);
             client.set_density(display.2);
             client.runtime().world_mut().signal_behavior = behavior;
+            client.runtime().world_mut().runs_scripts = true;
             wait_for_character(&mut session, 0)?;
             Some(0)
         }
@@ -448,7 +450,10 @@ fn a_case_runs_as_the_script_studio_plays_it_as() {
 fn a_client_case_can_start_its_server_case_in_the_same_session() {
     let root = std::env::temp_dir().join(format!("rook-pair-{}", std::process::id()));
     for (side, source) in [
-        ("server", "workspace:SetAttribute(\"Helper\", script.Name)"),
+        (
+            "server",
+            "if script.Name == \"Other\" then workspace:SetAttribute(\"Helper\", script.Name) return end\nlocal other = script:Clone()\nother.Name = \"Other\"\nother.Parent = script.Parent",
+        ),
         (
             "client",
             "--! client\n--! with server\nwhile not workspace:GetAttribute(\"Helper\") do task.wait() end\nlog(workspace:GetAttribute(\"Helper\"))",
@@ -460,7 +465,7 @@ fn a_client_case_can_start_its_server_case_in_the_same_session() {
     }
     run(&root, None, true, false).unwrap();
     let trace = std::fs::read_to_string(observed_path(&root, "client/probes/check")).unwrap();
-    assert_eq!(trace.lines().last(), Some("Conformance"));
+    assert_eq!(trace.lines().last(), Some("Other"));
     std::fs::remove_dir_all(&root).unwrap();
 }
 
