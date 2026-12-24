@@ -114,7 +114,7 @@ local function castName(value)
 		return "bool"
 	elseif kind == "function" then
 		return "Function"
-	elseif kind == "thread" then
+	elseif kind == "thread" or kind == "userdata" then
 		return "null"
 	elseif kind == "CFrame" then
 		return "CoordinateFrame"

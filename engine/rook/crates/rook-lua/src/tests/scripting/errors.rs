@@ -433,3 +433,23 @@ fn members_with_their_own_text_keep_it() {
         ],
     );
 }
+
+#[test]
+fn a_bare_userdata_is_null_to_the_casts_written_outside_the_argument_reader() {
+    expect(
+        r#"
+        local tweens = game:GetService("TweenService")
+        print(select(2, pcall(tweens.GetValue, tweens, newproxy(), Enum.EasingStyle.Linear, Enum.EasingDirection.In)))
+        local camera = workspace.CurrentCamera or Instance.new("Camera")
+        print(select(2, pcall(camera.GetPartsObscuringTarget, camera, newproxy(), {})))
+        local frame = Instance.new("Frame")
+        print(select(2, pcall(frame.TweenPosition, frame, newproxy())))
+        "#,
+        0,
+        &[
+            "Unable to cast null to float",
+            "Unable to cast null to Array",
+            "Unable to cast null to UDim2",
+        ],
+    );
+}

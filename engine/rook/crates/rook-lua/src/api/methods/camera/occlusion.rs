@@ -11,7 +11,7 @@ use rustc_hash::FxHashSet;
 
 use super::RawMethod;
 use super::rays::{Lens, near_plane};
-use crate::runtime::ctx::args::{Args, type_name};
+use crate::runtime::ctx::args::{Args, cast_error, type_name};
 use crate::runtime::ctx::convert::from_lua_vector;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 
@@ -116,15 +116,7 @@ fn parts_obscuring_target(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Ou
             })
             .collect::<Result<_, _>>()?,
         LuaValue::Nil => return Err(a.missing(0)),
-        LuaValue::Integer(_) | LuaValue::Number(_) => {
-            return Err(ScriptError("Unable to cast double to Array".into()));
-        }
-        v => {
-            return Err(ScriptError(format!(
-                "Unable to cast {} to Array",
-                type_name(v)
-            )));
-        }
+        v => return Err(cast_error(v, "Array")),
     };
     let filter = Filter::legacy_ray(ignore_list(a, 1)?, false);
     let parts = with_world(lua, |w| {
