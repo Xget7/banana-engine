@@ -216,6 +216,7 @@ redundant_closure_for_method_calls = "warn"
 # slower to rebuild; `cargo xtask drift` checks every member is listed.
 [profile.dev]
 opt-level = 3
+debug = "line-tables-only"
 
 [profile.dev.build-override]
 opt-level = 0

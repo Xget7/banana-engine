@@ -2,7 +2,7 @@
   "name": "banana-engine",
   "private": true,
   "scripts": {
-    "check": "node scripts/quality/run.mjs check && npm run check:docs && npm run test:quality && npm run test:bundle && npm run test:checkout && npm run test:editor",
+    "check": "node scripts/quality/run.mjs check && npm run check:docs && npm run test:quality && npm run test:bundle && npm run test:checkout && npm run test:fast && npm run test:editor",
     "check:engine": "node scripts/quality/run.mjs check --scope=engine && sh scripts/quality/engine.sh",
     "check:photos": "node --test web/photos/tests/*.test.mjs",
     "check:editor": "node scripts/quality/run.mjs check --scope=editor && npm --prefix player test",
@@ -12,6 +12,8 @@
     "test:quality": "node --test scripts/quality/*.test.mjs",
     "test:bundle": "node --test scripts/bundle.test.mjs",
     "test:checkout": "node --test scripts/checkout.test.mjs",
+    "test:fast": "node --test scripts/fast.test.mjs",
+    "fast": "node scripts/fast.mjs",
     "build:sim": "bash web/build.sh",
     "build:draw": "bash web/draw.sh",
     "build": "npm run build:sim && npm run build:draw && cargo build --locked --manifest-path player/model-inspect/Cargo.toml",

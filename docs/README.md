@@ -12,6 +12,7 @@ Start with the [editor](../README.md), [build setup](contributing/setup.md) or [
 | Place a module or change an import | [Architecture](architecture.md) |
 | Reuse a helper or decode external data | [Quality rules](quality.md) |
 | Reproduce a bug | [Regression workflow](agent-workflow.md) or [capture a browser failure](contributing/evidence.md) |
+| Test and rebuild quickly while editing | [Fast iteration](contributing/fast-iteration.md) |
 | Choose verification by module | [Verification by domain](contributing/testing.md) |
 | Review runtime regressions | [Shared engine verification](tickets/BE-514.md) and [TweenService SmoothDamp](tickets/BE-516.md) |
 | Troubleshoot automatic edits | [Git and agent hooks](contributing/hooks.md) |
