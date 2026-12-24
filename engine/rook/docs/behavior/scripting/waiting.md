@@ -24,6 +24,8 @@ All four captures fit one order, and `Runtime::step_heartbeat` holds the part ar
 4. Work the resumed `task` threads deferred runs after the `Heartbeat` handlers.
 5. `LogService.MessageOut` handlers hear the messages logged so far, see [MessageOut timing](log-service.md#messageout-timing).
 
+The order among legacy `wait`, `delay` and `spawn` threads is an exception: Rook resumes them at one point, and Studio's order varies between runs (compared 2026-12-22).
+
 A `Heartbeat:Wait()` called right after `task.wait()` therefore returns in the same frame.
 Threads due in the same frame all resume before any work they defer, for `task.wait`, `task.delay`, `wait`, `delay` and `spawn` alike.
 A `task.wait()` called in `PreAnimation`, `Stepped`, `PreSimulation` or `PostSimulation` returns in the same frame, and one called in `Heartbeat` returns in the next.

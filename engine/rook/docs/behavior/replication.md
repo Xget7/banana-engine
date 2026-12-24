@@ -208,6 +208,7 @@ reference tests.
 - `FireAllClients` reaches the players connected when it was called, not one that joins before the next frame goes out (Inference).
 - An `InvokeClient` is answered only by the client it was sent to.
 - Offline co-op coverage added 2026-12-21: `tests/replication/coop_world.rs` plays one map with two clients through ownership, isolation, regrouping, destruction, a leave while an invoke waits, and a third player's late join.
+  Two exceptions vary between Studio runs of that world: whether a joiner's character exists at the first remote exchange (rows 13, 20 and 110), and two other rows, one solo and one in take B.
 - Clients tell the server the time of the newest updates they applied (`ToServer::Heard`).
   Until a client has heard of a move the server made to a part that client simulates, the server ignores its poses for that part (Inference, not compared with Studio).
   Before, a pose already on its way undid the move, for good when a remote call that made the server move the part arrived together with it.

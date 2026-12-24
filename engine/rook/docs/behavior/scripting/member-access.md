@@ -24,6 +24,9 @@ One a script may use keeps its value in the Lua state: `Tween.TweenInfo` and `Te
 `GetPropertyChangedSignal` does not know them, and writing one fires no `Changed`.
 A property the dump marks `NotScriptable` is `not a valid member`, `Instance.IsInSandbox` included.
 
+Three `Instance` properties are exceptions to DataModel parity (Studio is not measured for them):
+`IsInSandbox` and `PredictionMode` are `not a valid member` in Rook, and `Capabilities` holds its value but is enforced only as [Sandboxed scripts](#sandboxed-scripts) lists.
+
 The generated `rook-reflection/data/members.json` holds the capabilities.
 Members newer than the pin are in `rook-reflection/src/supplement.rs`.
 
