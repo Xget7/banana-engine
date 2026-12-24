@@ -218,6 +218,7 @@ export const paths = {
   fire: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-4 2.5-5 0 2 1 3 2 3 1-3 0-6 1.5-9Z',
   tower: 'M7 21 9 9h6l2 12M7 9h10M8 9V4h8v5M10 15h4',
   bloom: 'M12 4v16M5 8l14 8M19 8 5 16',
+  chevron: 'M6 15l6-6 6 6',
   pin: 'M12 22S4 14 4 9a8 8 0 0 1 16 0c0 5-8 13-8 13zm0-10a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
 };
 const mark = '<img src="./banana.svg" alt="" width="22" height="22" draggable="false">';

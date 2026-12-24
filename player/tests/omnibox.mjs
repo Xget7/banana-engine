@@ -305,7 +305,8 @@ try {
   );
   assert.deepEqual(shine, ['visuals-shine', 'none']);
   assert.equal(await read("el('.prompt textarea').placeholder"), 'Ask Banana anything');
-  assert.equal(await read("el('.worker-toggle span').innerText"), '');
+  assert.equal(await read("el('.worker-toggle span').innerText"), '0');
+  assert.equal(await read("els('.team-tabs button').length"), 1, 'no friends to count');
   assert.equal(await read("el('.chat-model').innerText.replace(/\\s+/g,' ')"), 'Opus 5.6 Medium');
   assert.deepEqual(await team(), []);
   assert.equal(await read("el('aside .tickets').innerText.trim()"), 'To-do');

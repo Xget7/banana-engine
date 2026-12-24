@@ -2028,3 +2028,161 @@ body.immersive #planner .point-card {
     opacity: 1;
   }
 }
+#planner aside {
+  background: #2f3135f7;
+}
+#planner .project-card,
+#planner .workers,
+#planner aside .profile-row {
+  border: 1px solid #ffffff14;
+  border-radius: 14px;
+  background: #393b3f;
+}
+#planner .project-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 5px;
+}
+#planner .project-card > a {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  color: #c2c3c7;
+  font: var(--type-tag);
+  text-decoration: none;
+}
+#planner .project-card > a:hover {
+  color: white;
+  background: #ffffff14;
+}
+#planner .project-card > a svg {
+  width: 13px;
+  height: 13px;
+}
+#planner .project-card .versions {
+  max-height: 160px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+#planner .project-card .versions li[hidden],
+#planner .version-zero[hidden] {
+  display: none;
+}
+#planner .project-card .versions li,
+#planner .version-zero {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 31px;
+  padding: 0 8px;
+  color: #b9bbc0;
+}
+#planner .project-card .versions li:first-child {
+  border-radius: 10px;
+  background: #2e3034;
+  color: white;
+}
+#planner .project-card :is(.versions small, .version-zero small) {
+  flex: none;
+  min-width: 24px;
+  color: #999ca2;
+  text-align: center;
+  font: var(--type-meta);
+}
+#planner .project-card .versions li:first-child small {
+  padding: 2px 0;
+  border-radius: 6px;
+  background: #ffffff17;
+  color: white;
+  font-weight: 700;
+}
+#planner .project-card :is(.versions b, .version-zero b) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--type-meta);
+}
+#planner .versions time {
+  flex: none;
+  color: #8d9097;
+  font: var(--type-meta);
+}
+#planner .versions [data-state="live"] {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+#planner .versions li > button:not(.version-fold) {
+  display: none;
+}
+#planner .versions li:is(:hover, :focus-within) > button {
+  display: inline-flex;
+}
+#planner .versions .version-fold {
+  padding: 3px;
+  background: none;
+  color: #c2c3c7;
+}
+#planner .versions .version-fold svg {
+  width: 13px;
+  height: 13px;
+}
+#planner .versions .version-fold[aria-expanded="false"] svg {
+  transform: rotate(180deg);
+}
+#planner .workers {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}
+#planner .team-tabs {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 3px;
+  border-radius: 10px;
+  background: #2e3034;
+}
+#planner .team-tabs .worker-toggle {
+  min-height: 28px;
+  border-radius: 8px;
+  background: #4b4d52;
+}
+#planner .team-tabs .worker-toggle span {
+  margin-left: 2px;
+  color: #a8abb1;
+}
+#planner aside footer {
+  border-top: 0;
+}
+#planner aside .profile-row {
+  height: 48px;
+}
+#planner .profile-row .pause {
+  margin-left: auto;
+}
+#planner .profile-row .pause ~ .sound,
+#planner .profile-row .pause + .sign-out {
+  margin-left: 0;
+}
+@media (min-width: 921px) {
+  #planner.folded .workers,
+  #planner.folded aside .profile-row {
+    border: 0;
+    background: none;
+  }
+  #planner.folded aside .profile-row {
+    height: auto;
+  }
+  #planner.folded .profile-row .pause {
+    margin: 0;
+  }
+}

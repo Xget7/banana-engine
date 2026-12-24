@@ -448,11 +448,8 @@ function Workers({ activity, robots, nameOf, crew: everyone, stuck, review, retr
         >
           Robots{' '}
           <span>
-            {robots ? team.length || '' : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
+            {robots ? team.length : 1 + jobs.reduce((sum, job) => sum + job.tasks.length, 0)}
           </span>
-        </button>
-        <button type="button" disabled>
-          Friends
         </button>
       </div>
       <button type="button" className="rail-link interviewer" data-do="interview" hidden={!!robots}>
@@ -527,7 +524,19 @@ const failures = {
   failed: ({ reason }) => reason,
   cancelled: () => 'Cancelled',
 };
-function LiveWork({ work, refresh, accept, discard, revert, activity, units, revise, drawing }) {
+function LiveWork({
+  work,
+  refresh,
+  accept,
+  discard,
+  revert,
+  activity,
+  units,
+  revise,
+  drawing,
+  localWorld,
+}) {
+  const [folded, setFolded] = useState(false);
   const uncovered = work.hud ? [] : work.reviews;
   const [mounted, setMounted] = useState(new Map());
   const [busy, setBusy] = useState(false);
@@ -564,6 +573,7 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
   const latest = work.units.findLast(({ job }) => job === work.undo)?.id;
   return (
     <div className="live-work">
+      {card()}
       {status && (
         <p
           role="status"
@@ -615,41 +625,70 @@ function LiveWork({ work, refresh, accept, discard, revert, activity, units, rev
           </button>
         </LiveItem>
       ))}
-      {work.units.length > 0 && (
-        <ol className="versions" aria-label="Versions" reversed>
-          {work.units.toReversed().map((unit) => {
-            const state = mounted.get(unit.id) || 'adding';
-            return (
-              <li key={unit.id}>
-                <small>v{versions.indexOf(unit.job) + 1}</small>
-                <b dir="auto" title={unit.label}>
-                  {unit.label}
-                </b>
-                {(state !== 'live' || unit.job === versions.at(-1)) && (
-                  <span data-state={state}>{itemStates[state]}</span>
-                )}
-                {state === 'failed' && (
-                  <button type="button" onClick={() => units.retry(unit.id)}>
-                    Retry
-                  </button>
-                )}
-                {unit.path && (
-                  <button type="button" disabled={busy || drawing} onClick={() => revise(unit)}>
-                    Revise
-                  </button>
-                )}
-                {work.undo === unit.job && unit.id === latest && (
-                  <button type="button" disabled={busy} onClick={() => act(revert)}>
-                    Undo
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      )}
     </div>
   );
+  function card() {
+    const age = (at) => at && <time>{elapsed(at, Date.now())}</time>;
+    return (
+      <section className="project-card" aria-label="Project">
+        {localWorld && (
+          <a href="/world" download title="Original place">
+            <Icon name="download" />
+            {work.units.length ? 'Download original' : 'Download'}
+          </a>
+        )}
+        {work.units.length > 0 && (
+          <ol className="versions" aria-label="Versions" reversed>
+            {work.units.toReversed().map((unit, index) => {
+              const state = mounted.get(unit.id) || 'adding';
+              return (
+                <li key={unit.id} hidden={folded && index > 0}>
+                  <small>v{versions.indexOf(unit.job) + 1}</small>
+                  <b dir="auto" title={unit.label}>
+                    {unit.label}
+                  </b>
+                  {(state !== 'live' || unit.job === versions.at(-1)) && (
+                    <span data-state={state}>{itemStates[state]}</span>
+                  )}
+                  {index > 0 && age(unit.at)}
+                  {state === 'failed' && (
+                    <button type="button" onClick={() => units.retry(unit.id)}>
+                      Retry
+                    </button>
+                  )}
+                  {unit.path && (
+                    <button type="button" disabled={busy || drawing} onClick={() => revise(unit)}>
+                      Revise
+                    </button>
+                  )}
+                  {work.undo === unit.job && unit.id === latest && (
+                    <button type="button" disabled={busy} onClick={() => act(revert)}>
+                      Undo
+                    </button>
+                  )}
+                  {index === 0 && (
+                    <button
+                      type="button"
+                      className="version-fold"
+                      aria-label="Older versions"
+                      aria-expanded={!folded}
+                      onClick={() => setFolded(!folded)}
+                    >
+                      <Icon name="chevron" />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <div className="version-zero" hidden={folded && work.units.length > 0}>
+          <small>v0</small>
+          <b>Starting place</b>
+        </div>
+      </section>
+    );
+  }
 }
 
 function useLiveWork() {
@@ -833,10 +872,18 @@ function useLiveWork() {
   };
 }
 
-function Workflow({ project, units, revise, retry, review, drawing }) {
+function Workflow({ project, units, revise, retry, review, drawing, localWorld }) {
   return (
     <section className="workflow" aria-label="Workflow">
-      {project.work && <LiveWork {...project} units={units} revise={revise} drawing={drawing} />}
+      {project.work && (
+        <LiveWork
+          {...project}
+          units={units}
+          revise={revise}
+          drawing={drawing}
+          localWorld={localWorld}
+        />
+      )}
       <Workers
         activity={project.activity}
         robots={project.work?.hud?.robots}
@@ -1043,6 +1090,16 @@ function ProjectRail({
           {account.problem && <p role="alert">{account.problem}</p>}
           <div className="profile-row">
             <Profile player={player || account.player} />
+            <button
+              type="button"
+              className="pause"
+              aria-label="Pause game"
+              title="Pause game"
+              aria-pressed={frozen}
+              onClick={() => document.querySelector('#planner .freeze').click()}
+            >
+              <Icon name={frozen ? 'play' : 'pause'} />
+            </button>
             {account.player && (
               <button
                 type="button"
@@ -3526,6 +3583,7 @@ function Workspace({ player, composer, beforeOpen, freeze, localWorld, units }) 
             project={project}
             units={units}
             drawing={drawing || busy}
+            localWorld={localWorld}
             revise={(item) => composer.current.revise(item)}
             retry={(job, name) => composer.current.retry(job, name)}
             review={world.show}
