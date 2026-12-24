@@ -487,3 +487,7 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   The previous files are in `graphics-before-spawnfall`.
   Against Studio captures of avatar states, physics, services, meshes and sounds, no row got worse: limb collision states differ in 7 rows instead of 9 on each side, and waveforms in 2 instead of 5.
   Tests of nine crates, clippy, docs, all 23 correct-tier checks and all 4 timed checks pass, and two bikes drive.
+- Loop region and approval fixes, 2026-12-24: simulation `cf25bc325cefd17a` installed with the renderer unchanged, built from 54fdf21.
+  The previous files are in `graphics-before-loopwrap`.
+  New Studio captures of Sound regions and InsertService approvals now match, except one client row where the end of a sound is seen one frame apart.
+  Tests of ten crates, clippy, docs, all 23 correct-tier checks and all 4 timed checks pass, and two bikes drive.
