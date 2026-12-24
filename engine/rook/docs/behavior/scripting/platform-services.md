@@ -1,35 +1,33 @@
 # Platform services
 
-Written on 2026-12-22 from Creator Hub (snapshot 2026-12-18), the pinned 0.744 API dump and offline tests.
-No Studio session has measured these members.
+The members come from Creator Hub (snapshot 2026-12-18) and the pinned 0.744 API dump.
+The side, argument and state refusals below were measured in Studio 0.751 on 2026-12-24.
 Ads, analytics, badges, captures, commerce, generation, groups, purchases, moderation, recommendations and social features need Roblox's servers or an account, and Rook has neither.
 The code is `api/methods/web/platform.rs`.
 
 ## Order of checks
 
 A call checks its arguments, then the side it may run on, then answers.
-The side and offline texts are the shared ones in [services Rook cannot reach](offline-services.md).
-A side comes only from a Creator Hub page that names it.
-A member whose page names no side is accepted on both.
+A side refusal has the text Studio gives for that member (`SIDE_TEXTS` in `api/methods/offline.rs`); a member without one raises the shared text in [services Rook cannot reach](offline-services.md).
 
 ## Members that raise the offline error
 
 | Service | Server only | Client only | Either side |
 |---|---|---|---|
 | AdService | | `RegisterDisclosureButton`, `RegisterImpressionSource` | `GetCampaignEligibilityAsync` |
-| BadgeService | `AwardBadge`, `AwardBadgeAsync` | | `CheckUserBadgesAsync`, `GetBadgeInfoAsync`, `GetUserBadgesAsync`, `IsDisabled` |
+| BadgeService | | | `AwardBadge`, `AwardBadgeAsync` (on a client they return `false`), `CheckUserBadgesAsync`, `GetBadgeInfoAsync`, `GetUserBadgesAsync`, `IsDisabled` |
 | CaptureService | | `CheckUploadCaptureStatusAsync` | |
 | CommerceService | | | `GetCommerceProductInfoAsync`, `PromptCommerceProductPurchase`, `PromptRealWorldCommerceBrowser`, `UserEligibleForRealWorldCommerceAsync` |
 | ExperienceNotificationService | | `CanPromptOptInAsync`, `PromptOptIn` | |
 | GamePassService | | | `PlayerHasPass` |
 | GenerationService | `GenerateMeshAsync` | `LoadGeneratedMeshAsync` | `GenerateModelAsync`, `SegmentMeshAsync` |
 | GroupService | | | `GetAlliesAsync`, `GetEnemiesAsync`, `GetGroupInfoAsync`, `GetGroupsAsync`, `GetRolesInGroupAsync`, `PromptJoinAsync` |
-| MLService | | | `CreateSessionAsync` |
 | MarketplaceService | `GetUserSubscriptionDetailsAsync`, `GetUserSubscriptionPaymentHistoryAsync`, `PromptBulkPurchase`, `PromptRobuxTransferAsync` | `GetSubscriptionProductInfoAsync` | `GetDeveloperProductsAsync`, `GetProductInfo`, `GetProductInfoAsync`, `GetRobloxSubscriptionDetailsAsync`, `GetUserSubscriptionStatusAsync`, `GetUsersPriceLevelsAsync`, `OpenShop`, `PlayerOwnsBundle`, `PlayerOwnsBundleAsync`, `RankProductsAsync`, `RecommendTopProductsAsync` and the other `Prompt` methods |
 | ModerationService | `CreateReviewableContentAsync` | | |
 | OpenCloudService | `InvokeAsync` | | |
 | PointsService | | | `AwardPoints`, `GetAwardablePoints`, `GetGamePointBalance`, `GetPointBalance` |
 | PolicyService | `CanViewBrandProjectAsync` | | |
+| TeleportService | `GetPlayerPlaceInstanceAsync`, `ReserveServer`, `ReserveServerAsync`, `TeleportAsync`, `TeleportPartyAsync`, `TeleportToPrivateServer` for a place id other than 0 | | `PromptExperienceDetailsAsync`, `Teleport`, `TeleportToPlaceInstance`, `TeleportToSpawnByName` for a place id other than 0 |
 | RecommendationService | `GetRecommendationItemAsync`, `RegisterItemAsync`, `UpdateItemAsync` | | `GenerateItemListAsync`, `RemoveItemAsync` |
 | SocialService | `PromptLinkSharing`, `PromptLinkSharingAsync` | | `CanSendCallInviteAsync`, `CanSendGameInviteAsync`, `GetEventRsvpStatusAsync`, `GetExperienceEventAsync`, `GetPartyAsync`, `GetUpcomingExperienceEventsAsync`, `PromptFeedbackSubmissionAsync`, `PromptGameInvite`, `PromptPhoneBook`, `PromptRsvpToEventAsync` |
 | UserService | `GetUserFromGlobalUserIdAsync` | | |
@@ -41,41 +39,48 @@ A refused prompt fires none of its finished events.
 | Member | Rook's answer | Source |
 |---|---|---|
 | `AdService:CreateAdRewardFromDevProductId` | An `AdReward` that holds nothing a script can read, equal to another for the same product | Creator Hub, Studio |
+| `MLService:CreateSessionAsync` | Raises `MLService is not enabled` | Studio |
+| `CommerceService:GetCommerceProductInfoAsync` with a table or an object | Raises `Invalid commerceProductId` | Studio |
+| `CaptureService:CheckUploadCaptureStatusAsync` on the server | Raises `CheckUploadCaptureStatusAsync: Unexpected status code` | Studio, measured with an empty token |
+| `CaptureService:StartVideoCaptureAsync` on the server | Never returns | Studio |
+| `CaptureService:TakeScreenshotCaptureAsync` on the server | Returns, and the callback never runs | Studio |
+| `TeleportService` with place id 0 | On a client, or for the methods a server cannot use it with, the text Studio raises; on the server `Teleport` and `TeleportToSpawnByName` return, and `ReserveServer` gives a new code and an empty private server id | Studio |
+| `SocialService:CanSendCallInviteAsync`, `CanSendGameInviteAsync`, `PromptGameInvite` | A client may name only the local player, or any Player for the prompt; a server cannot ask `CanSendGameInviteAsync` | Studio |
 | `AdService:GetAdAvailabilityNowAsync` | On a client, `AdAvailabilityResult` is `NoFill` | Inference: the item for no ad to show |
 | `AdService:ShowRewardedVideoAdAsync` | On the server, `ShowAdResult.AdNotReady` | Inference from the item's description |
 | `AnalyticsService:GetPlayerSegmentsAsync` | On the server, `HasData` is false and every segment is `Unknown` | Creator Hub |
 | `BadgeService:IsLegal` | `true` | Creator Hub |
 | `BadgeService:UserHasBadge`, `MarketplaceService:PlayerOwnsAssetAsync` | The same answer as `UserHasBadgeAsync` and `PlayerOwnsAsset` ([web endpoints](../../design/web-endpoints.md)) | Deprecated and renamed spellings |
-| `CaptureService:ReadCapturesFromGalleryAsync`, `StartUploadCaptureAsync`, `UploadCaptureAsync` | On a client, `NeedPermission` and nil | Creator Hub: the player has granted no permission |
+| `CaptureService:ReadCapturesFromGalleryAsync` | `NeedPermission` and nil | Creator Hub, Studio |
+| `CaptureService:StartUploadCaptureAsync`, `UploadCaptureAsync` | On a client, `NeedPermission` and nil | Creator Hub: the player has granted no permission |
 | `CaptureService:StartVideoCaptureAsync` | On a client, `VideoCaptureStartedResult.NoDeviceSupport` | Inference |
-| `CaptureService:TakeScreenshotCaptureAsync` | On a client, the callback gets `ScreenshotCaptureResult.NoDeviceSupport` and nil | Inference |
+| `CaptureService:TakeScreenshotCaptureAsync` | On a client, the callback gets `ScreenshotCaptureResult.NoDeviceSupport` and nil. Studio answers `Success` with a `ScreenshotCapture` | Rook has no screen capture |
 | `OpenCloudService:GetApiV1` | Raises `API is not enabled` | Creator Hub |
 | `SocialService:GetPlayersByPartyId` | On the server, the connected players whose `PartyId` is the given text, and nobody for an empty text | Creator Hub, Studio |
 
 `CaptureScreenshot`, `PromptCaptureGalleryPermissionAsync`, `PromptSaveCapturesToGallery` and `PromptShareCapture` raise `<Class>:<method> needs Roblox's screen capture, which Rook does not have` on a client.
+On a server `StopVideoCapture` returns.
 
 ## Handlers a script can bind
 
 `MarketplaceService:BindReceiptHandler` returns a connection.
-Creator Hub refuses a second handler for the same receipt type and product, and a second one without a filter for the same type.
+Only a server can bind one.
+It refuses a second handler for the same receipt type and product, a second one without a filter for the same type, and a filter for the two Robux transfer types, with Studio's texts.
 A handler with a filter and one without can both be bound, and `Disconnect` frees the place.
-A filter is refused for the two Robux transfer types.
-The texts of these refusals are Rook's own.
 No receipt ever arrives, so no handler runs.
 
 `ModerationService:BindReviewableContentEventProcessor` returns a connection on the server, and no event ever arrives.
-`CreateReviewableContentKey` always raises that the content is not a capture, because no capture exists.
+`CreateReviewableContentKey` always raises `Unsupported content format`, because no capture exists.
 
 ## Calls that are dropped
 
 These check their arguments and side, return nothing and send nothing.
 Runs count them under "Accepted but ignored".
 
-- `AnalyticsService` `Log` methods, on the server only: Creator Hub says events come only from the server and only in published games.
-- `AnalyticsService` `Fire` methods.
-- `RecommendationService:LogActionEvent`, `LogImpressionEvent` and `LogPreferenceEvent`, on a client only: Creator Hub says they have no effect in Studio.
+- `AnalyticsService` `Log` and `Fire` methods, on both sides.
+- `RecommendationService:LogActionEvent`, `LogImpressionEvent` and `LogPreferenceEvent`, on a client only: Creator Hub says they have no effect in Studio. The first two refuse an item id that is not a UUID.
 - `AdService:RegisterAdOpportunityAsync` on a client, `UnregisterAdOpportunity` and `ShowVideoAd`.
-- `CaptureService:StopVideoCapture` on a client.
+- `CaptureService:StopVideoCapture`.
 - `SocialService:HideSelfView` and `ShowSelfView`.
 
 Roblox's own scripts get nil from every member in the offline and dropped lists.
@@ -90,10 +95,12 @@ Rook has no secrets store.
 `CreateWebStreamClient` checks the options, then the URL, then permission.
 SSE and RawStream take `http` and `https` and refuse a private address.
 WebSocket takes `ws` and `wss`, private addresses and `HttpEnabled` off included.
-Studio returns a `WebStreamClient` there; Rook raises that the method is not implemented (BE-193).
+Both return a `WebStreamClient` in `Connecting`.
+Rook opens no socket: the client then fires `Error` with status 400 and `Closed`, as Studio does for a port nothing listens on, and `Send` and `Close` return.
+Studio may open one for a server that answers; Rook does not.
 
 `RequestAsync` shares the option and private address checks.
-Rook's text for its refusal of permission, and for `GetAsync` and `PostAsync`, is unmeasured.
+It refuses permission as `GetAsync` and `PostAsync` do: `Http requests can only be executed by game server` on a client, and `HTTP requests are not enabled. Enable via Experience Settings` on a server.
 
 Unmeasured, so Inference: private addresses other than `127.0.0.1`, header values that are numbers, and a `Body` with no `Method`.
 
@@ -104,14 +111,16 @@ Unmeasured, so Inference: private addresses other than `127.0.0.1`, header value
 `Capture`, `MLSession`, `OpenCloudApiV1`, `TextFilterTranslatedResult` and `WebStreamClient` cannot be created.
 `TextService:FilterAndTranslateStringAsync(text, fromUserId, targetLocales, textContext)` returns a `TextFilterTranslatedResult`; nothing in Rook returns the others.
 Its `SourceText` is the text as `FilterStringAsync` would filter it: unchanged offline, or the `textfilter` endpoint's answer when one is configured (see [web endpoints](../../design/web-endpoints.md)).
-Rook has no translator, so `GetTranslationForLocale(locale)` and `GetTranslations()` give that same text for each requested locale, and `GetTranslationForLocale` is nil for any other.
-Argument errors, the nil for an unrequested locale and the offline pass-through are Inference; none of this is compared with Studio.
+Only a server can call it.
+With no endpoint, `SourceLanguage` is `en-us` and there is no translation, as in Studio with an unpublished place.
+With an endpoint, `GetTranslationForLocale(locale)` and `GetTranslations()` give that same text for each requested locale (Inference).
 `Capture.CaptureTime` is newer than the dump and is missing.
 `IntegrityService` is newer than the dump too: `GetService` answers it under the name `Instance`, with no members (measured).
 
 ## Not measured
 
-- The texts of the side, offline, duplicate handler and filter refusals.
-- Whether `BindReceiptHandler` is refused on a client.
+- The side refusal of `CanSendCallInviteAsync` on a server.
+- The offline texts: Studio reaches Roblox for those calls.
+- The message `Error` carries, and whether `Close` fires `Closed` on an open stream.
 - Whether `RegisterAdOpportunityAsync` raises for an instance that is not a GuiButton.
 - Whether `UserHasBadge` and `PlayerOwnsAssetAsync` should raise offline: Creator Hub says a failed query throws, and Rook answers `false`.

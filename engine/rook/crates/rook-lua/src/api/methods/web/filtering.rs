@@ -13,8 +13,9 @@ use serde_json::json;
 use super::RawMethod;
 use super::requests::{self as web, WebRequest};
 use crate::api::instance::push_instance;
+use crate::api::scripts::caller_is_core;
 use crate::runtime::ctx::args::{Args, cast_error};
-use crate::runtime::ctx::{ApiResult, Outcome, with_world};
+use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::World;
 
 /// A text as filtered for chat between users, and for everyone.
@@ -104,6 +105,7 @@ fn filter_and_translate(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
     a.check_declared(lua)?;
     let text = a.string(0)?;
     let user = a.number(1)? as i64;
+    let published = web::url(lua, "textfilter", "/v1/filter-text").is_some();
     let LuaValue::Table(list) = a.get(2) else {
         return Err(a.wrong(2, "table"));
     };
@@ -113,6 +115,14 @@ fn filter_and_translate(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
             LuaValue::String(locale) => locales.push(locale.to_string_lossy()),
             other => return Err(cast_error(&other, "string")),
         }
+    }
+    if !caller_is_core(lua) && with_world(lua, |w| w.is_client) {
+        return Err(ScriptError(
+            "Must only be called from server scripts".into(),
+        ));
+    }
+    if !published {
+        locales.clear();
     }
     let context =
         crate::types::enums::item_name(lua, a.get(3), "TextFilterContext").unwrap_or("PrivateChat");
@@ -126,6 +136,11 @@ fn filter_and_translate(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
             w.dom
                 .set_property_by_name(id, "SourceText", Value::Ref(Some(source.to_ref())))
                 .map_err(|e| mlua::Error::runtime(e.to_string()))?;
+            if !published {
+                w.dom
+                    .set_property_by_name(id, "SourceLanguage", Value::String("en-us".into()))
+                    .map_err(|e| mlua::Error::runtime(e.to_string()))?;
+            }
             let translated = Translated {
                 source,
                 filtered,

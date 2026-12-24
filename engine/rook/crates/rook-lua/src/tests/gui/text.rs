@@ -222,15 +222,9 @@ fn filter_and_translate_passes_text_through_offline() {
         r#"
         local text = game:GetService("TextService")
         local result = text:FilterAndTranslateStringAsync("hello", 5, { "fr-fr", "ja-jp" })
-        print(result.ClassName, result.SourceText:GetNonChatStringForBroadcastAsync())
-        print(result:GetTranslationForLocale("fr-fr"):GetNonChatStringForUserAsync(6))
-        print(result:GetTranslationForLocale("de-de"))
-        local locales = {}
-        for locale, translation in result:GetTranslations() do
-            table.insert(locales, locale .. "=" .. translation:GetNonChatStringForBroadcastAsync())
-        end
-        table.sort(locales)
-        print(table.concat(locales, " "))
+        print(result.ClassName, result.SourceLanguage, result.SourceText:GetNonChatStringForBroadcastAsync())
+        print(result:GetTranslationForLocale("fr-fr"))
+        print(next(result:GetTranslations()))
         for _, call in {
             function() text:FilterAndTranslateStringAsync() end,
             function() text:FilterAndTranslateStringAsync("hello") end,
@@ -244,10 +238,9 @@ fn filter_and_translate_passes_text_through_offline() {
         "#,
         1,
         &[
-            "TextFilterTranslatedResult hello",
-            "hello",
+            "TextFilterTranslatedResult en-us hello",
             "nil",
-            "fr-fr=hello ja-jp=hello",
+            "nil",
             "Argument 1 missing or nil",
             "Argument 2 missing or nil",
             "Argument 3 missing or nil",

@@ -161,33 +161,25 @@ const VOICE: &str = r#"
 
 #[test]
 fn voice_chat_answers_nothing_it_cannot_know() {
-    let groups = "Expected table argument, got string".to_owned();
+    let disabled = "VoiceChatService:GetChatGroupsAsync is disabled.".to_owned();
+    let groups = "Unable to cast value to Objects".to_owned();
     let enabled = format!("VoiceChatService:IsVoiceEnabledForUserIdAsync {OFFLINE}");
     let missing = "Argument 1 missing or nil".to_owned();
     assert_eq!(
         run_as(false, VOICE),
         [
-            format!("VoiceChatService:GetChatGroupsAsync {OFFLINE}"),
+            disabled.clone(),
             groups.clone(),
             enabled.clone(),
             enabled.clone(),
-            "VoiceChatService:IsVoiceEnabledForUserIdAsync: user 99 is not in this server".into(),
+            "VoiceChatService:IsVoiceEnabledForUserIdAsync() the player must be connected to the current server".into(),
             missing.clone(),
         ]
     );
-    let local = |id| {
-        format!("VoiceChatService:IsVoiceEnabledForUserIdAsync: user {id} is not the local player")
-    };
+    let other = "VoiceChatService:IsVoiceEnabledForUserIdAsync() cannot access eligibility info for other users".to_owned();
     assert_eq!(
         run_as(true, VOICE),
-        [
-            "VoiceChatService:GetChatGroupsAsync can only be called on the server".into(),
-            groups,
-            enabled,
-            local(2),
-            local(99),
-            missing,
-        ]
+        [disabled, groups, enabled, other.clone(), other, missing,]
     );
 }
 

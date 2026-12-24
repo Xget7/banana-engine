@@ -4,15 +4,20 @@
 //! the domain has an endpoint ([`super::requests`]), and fail as offline
 //! otherwise, which the CoreScripts handle.
 
-use mlua::{IntoLuaMulti, Lua, MultiValue, Table, Value as LuaValue};
+use mlua::{AnyUserData, IntoLuaMulti, Lua, MultiValue, Table, Value as LuaValue};
 use rook_dom::InstanceId;
+use rook_types::Value;
 
 use super::RawMethod;
 use super::http_options::{checked_options, has_scheme, refuse_private_address};
 use super::requests::{self as web, WebAnswer, WebRequest};
+use crate::api::instance::push_instance;
+use crate::api::methods::create_instance;
 use crate::runtime::ctx::args::Args;
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, api_fn, with_world};
 use crate::runtime::scheduler::Queue;
+use crate::runtime::signal::SignalKey;
+use crate::runtime::threads::fire;
 use crate::runtime::world::{Job, WaitKind};
 use crate::types::enums::item_name;
 
@@ -34,6 +39,8 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("HttpService", "RequestAsync") => request_async,
         ("HttpService", "GetSecret") => get_secret,
         ("HttpService", "CreateWebStreamClient") => create_web_stream_client,
+        ("WebStreamClient", "Send") => send_to_stream,
+        ("WebStreamClient", "Close") => close_stream,
         ("HttpRbxApiService", "GetAsync") => |l, _, a| {
             let url = api_url(l, &a.string(0)?);
             rbx_api(l, "GET", url, None)
@@ -227,23 +234,7 @@ fn response(lua: &Lua, answer: WebAnswer) -> mlua::Result<MultiValue> {
 /// boolean: `GenerateGUID("x")` raises `Unable to cast string to bool`).
 fn generate_guid(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let braces = a.bool_or(0, true)?;
-    let math: Table = lua.globals().get("math")?;
-    let random: mlua::Function = math.get("random")?;
-    let mut bytes = [0u8; 16];
-    for b in &mut bytes {
-        *b = random.call::<u8>((0, 255))?;
-    }
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    let guid = format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    );
+    let guid = random_uuid(lua)?;
     Outcome::ret(lua, if braces { format!("{{{guid}}}") } else { guid })
 }
 
@@ -281,11 +272,38 @@ fn resume_next(lua: &Lua, value: impl IntoLuaMulti) -> ApiResult<Outcome> {
     Ok(Outcome::Yield)
 }
 
-/// Scripts' HTTP requests are refused, as in a place that hasn't enabled
-/// them.
-fn http_disabled(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    Err(ScriptError(
-        "Http requests are not enabled. Enable via game settings".into(),
+fn http_disabled(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Err(refused(lua))
+}
+
+fn refused(lua: &Lua) -> ScriptError {
+    ScriptError(
+        if with_world(lua, |w| w.is_client) {
+            "Http requests can only be executed by game server"
+        } else {
+            "HTTP requests are not enabled. Enable via Experience Settings"
+        }
+        .into(),
+    )
+}
+
+pub(super) fn random_uuid(lua: &Lua) -> ApiResult<String> {
+    let math: Table = lua.globals().get("math")?;
+    let random: mlua::Function = math.get("random")?;
+    let mut bytes = [0u8; 16];
+    for b in &mut bytes {
+        *b = random.call::<u8>((0, 255))?;
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
     ))
 }
 
@@ -314,9 +332,7 @@ fn create_web_stream_client(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Out
         if !has_scheme(&url, &["ws", "wss"]) {
             return Err(ScriptError("URL must be ws".into()));
         }
-        return Err(ScriptError(
-            "HttpService:CreateWebStreamClient is not implemented in Rook yet".into(),
-        ));
+        return unconnected_client(lua);
     }
     if url.is_empty() {
         return Err(ScriptError("Empty URL".into()));
@@ -325,12 +341,69 @@ fn create_web_stream_client(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Out
         return Err(ScriptError("URL must be http".into()));
     }
     refuse_private_address(&url)?;
-    Err(ScriptError(
-        if with_world(lua, |w| w.is_client) {
-            "Http requests can only be executed by game server"
-        } else {
-            "HTTP requests are not enabled. Enable via Experience Settings"
+    Err(refused(lua))
+}
+
+fn set_state(lua: &Lua, client: InstanceId, state: &str) -> ApiResult<()> {
+    let value = rook_reflection::database()
+        .enum_by_name("WebStreamClientState")
+        .and_then(|e| e.items.iter().find(|(name, _)| *name == state))
+        .map(|(_, value)| *value)
+        .ok_or_else(|| ScriptError(format!("Unknown item Enum.WebStreamClientState.{state}")))?;
+    with_world(lua, |w| {
+        w.dom
+            .set_property_by_name(client, "ConnectionState", Value::Enum(value))
+    })
+    .map_err(ScriptError::from)
+}
+
+fn is_closed(lua: &Lua, client: InstanceId) -> bool {
+    let closed = rook_reflection::database()
+        .enum_by_name("WebStreamClientState")
+        .and_then(|e| e.items.iter().find(|(name, _)| *name == "Closed"))
+        .map(|(_, value)| *value);
+    with_world(lua, |w| {
+        !matches!(
+            w.dom.property_by_name(client, "ConnectionState"),
+            Some(Value::Enum(state)) if Some(state) != closed
+        )
+    })
+}
+
+fn unconnected_client(lua: &Lua) -> ApiResult<Outcome> {
+    let client = create_instance(lua, "WebStreamClient", "WebStreamClient")?;
+    set_state(lua, client, "Connecting")?;
+    let handle = push_instance(lua, client)?;
+    let fail = lua.create_function(move |lua, _: AnyUserData| {
+        if is_closed(lua, client) {
+            return Ok(());
         }
-        .into(),
-    ))
+        set_state(lua, client, "Closed").map_err(|e| mlua::Error::runtime(e.0))?;
+        let status = LuaValue::Integer(400);
+        let message = LuaValue::String(lua.create_string("HttpError: ConnectFail")?);
+        fire(lua, &SignalKey::event(client, "Error"), &[status, message]);
+        fire(lua, &SignalKey::event(client, "Closed"), &[]);
+        Ok(())
+    })?;
+    let args = vec![LuaValue::UserData(handle.clone())];
+    with_world(lua, |w| {
+        w.scheduler.defer(Job::Call {
+            func: fail,
+            args,
+            legacy_since: None,
+        });
+    });
+    Outcome::ret(lua, handle)
+}
+
+fn send_to_stream(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if a.get(0).is_nil() {
+        return Err(a.missing(0));
+    }
+    Outcome::ret(lua, ())
+}
+
+fn close_stream(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    set_state(lua, this, "Closed")?;
+    Outcome::ret(lua, ())
 }

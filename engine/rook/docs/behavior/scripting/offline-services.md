@@ -1,6 +1,6 @@
 # Services Rook cannot reach
 
-Not yet checked against Studio: written on 2026-12-22 from Creator Hub and the pinned 0.744 dump.
+Written on 2026-12-22 from Creator Hub and the pinned 0.744 dump.
 Each section names the harness probe that asks Studio the open questions.
 
 These members are open to game scripts but need Roblox's servers, an account, a voice connection, a video decoder or a generation backend.
@@ -9,6 +9,7 @@ None returns invented content.
 
 The order is always the same: arguments by their declared types, then the side the documentation names, then the refusal.
 The texts are `<Class>:<method> can only be called on the <side>` and `<Class>:<method> requires Roblox web services and is not available offline`, in Rook's own wording.
+Members whose side refusal was measured in Studio raise that text instead ([platform services](platform-services.md)).
 The code is `api/methods/offline.rs`.
 
 ## AvatarCreationService
@@ -53,9 +54,9 @@ Probe: `studio-queue-3/creation/text_generator`.
 
 ## VoiceChatService
 
-`GetChatGroupsAsync` belongs to the server and raises the refusal.
+`GetChatGroupsAsync` raises `VoiceChatService:GetChatGroupsAsync is disabled.` on both sides, and `Unable to cast value to Objects` for a value that is not a table (measured).
 `IsVoiceEnabledForUserIdAsync` takes the local player's id on a client and the id of a player in the server on a server (Creator Hub).
-Another id is refused by name, and a valid one raises the refusal, because only Roblox knows the answer.
+Another id is refused with Studio's text, and a valid one raises the refusal, because only Roblox knows the answer.
 Rook opens no voice connection and never answers `true` or `false`.
 
 Probe: `studio-queue-3/audio-video/voice_chat`.

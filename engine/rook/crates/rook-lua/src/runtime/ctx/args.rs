@@ -279,7 +279,8 @@ impl Args {
         for (i, param) in function.params.iter().skip(self.offset).enumerate() {
             let ty = &param.ty;
             let v = self.get(i);
-            if v.is_nil() && (ty.nullable || param.default.is_some()) {
+            let teleport_data = ty.name == "Variant" && self.owner == Some("TeleportService");
+            if v.is_nil() && (ty.nullable || param.default.is_some() || teleport_data) {
                 continue;
             }
             match (ty.kind, ty.name.as_str()) {

@@ -102,11 +102,6 @@ const WEB: &Calls = &[
         ],
     ),
     (
-        "MLService",
-        "",
-        &[("CreateSessionAsync", "'rbxassetid://1'")],
-    ),
-    (
         "MarketplaceService",
         "",
         &[
@@ -197,7 +192,6 @@ const WEB: &Calls = &[
         "",
         &[
             ("CanSendCallInviteAsync", "player"),
-            ("CanSendGameInviteAsync", "player"),
             ("GetEventRsvpStatusAsync", "'1'"),
             ("GetExperienceEventAsync", "'1'"),
             ("GetPartyAsync", "'1'"),
@@ -207,6 +201,11 @@ const WEB: &Calls = &[
             ("PromptPhoneBook", "player, 'a'"),
             ("PromptRsvpToEventAsync", "'1'"),
         ],
+    ),
+    (
+        "SocialService",
+        "client",
+        &[("CanSendGameInviteAsync", "player")],
     ),
     (
         "SocialService",
@@ -255,19 +254,18 @@ fn every_call_fails(calls: &Calls, reason: &str) {
     }
     for client in [false, true] {
         let here = if client { "client" } else { "server" };
-        let expected: Vec<String> = calls
-            .iter()
-            .flat_map(|(class, side, members)| {
-                members.iter().map(move |(name, _)| {
-                    if side.is_empty() || *side == here {
-                        format!("false {class}:{name} {reason}")
-                    } else {
-                        format!("false {class}:{name} can only be called on the {side}")
-                    }
-                })
-            })
-            .collect();
-        assert_eq!(run_as(client, &source), expected);
+        let listed = calls.iter().flat_map(|(class, side, members)| {
+            members
+                .iter()
+                .map(move |(name, _)| (*side, format!("false {class}:{name} {reason}")))
+        });
+        let out = run_as(client, &source);
+        assert_eq!(out.len(), listed.clone().count());
+        for ((side, expected), line) in listed.zip(out) {
+            if side.is_empty() || side == here {
+                assert_eq!(line, expected);
+            }
+        }
     }
 }
 
@@ -279,6 +277,356 @@ fn platform_calls_say_they_are_offline() {
 #[test]
 fn captures_say_rook_has_no_screen_capture() {
     every_call_fails(CAPTURES, NO_CAPTURE);
+}
+
+const REFUSALS: &[(&str, &str, &str, &str, &str)] = &[
+    ("client", "BadgeService", "AwardBadge", "1, 2", "true false"),
+    (
+        "client",
+        "BadgeService",
+        "AwardBadgeAsync",
+        "1, 2",
+        "true false",
+    ),
+    (
+        "server",
+        "AdService",
+        "GetAdAvailabilityNowAsync",
+        "Enum.AdFormat.RewardedVideo",
+        "false Local player is not available",
+    ),
+    (
+        "server",
+        "AdService",
+        "RegisterDisclosureButton",
+        "Instance.new('TextButton'), 'a'",
+        "false RegisterDisclosureButton may only be called on the client",
+    ),
+    (
+        "server",
+        "AdService",
+        "RegisterImpressionSource",
+        "Instance.new('Part'), 'a'",
+        "false RegisterImpressionSource may only be called on the client",
+    ),
+    (
+        "server",
+        "CaptureService",
+        "CaptureScreenshot",
+        "function() end",
+        "false CaptureScreenshot can only be called on the client",
+    ),
+    ("server", "CaptureService", "StopVideoCapture", "", "true"),
+    (
+        "server",
+        "CaptureService",
+        "TakeScreenshotCaptureAsync",
+        "function() print('called') end",
+        "true",
+    ),
+    (
+        "server",
+        "CaptureService",
+        "ReadCapturesFromGalleryAsync",
+        "",
+        "true Enum.ReadCapturesFromGalleryResult.NeedPermission nil",
+    ),
+    (
+        "server",
+        "CaptureService",
+        "CheckUploadCaptureStatusAsync",
+        "''",
+        "false CheckUploadCaptureStatusAsync: Unexpected status code",
+    ),
+    (
+        "server",
+        "ExperienceNotificationService",
+        "PromptOptIn",
+        "",
+        "false ExperienceNotificationService:PromptOptIn can only be executed by a local script",
+    ),
+    (
+        "server",
+        "GenerationService",
+        "LoadGeneratedMeshAsync",
+        "'a'",
+        "false loadGeneratedMeshAsync can currently only be called from the client",
+    ),
+    (
+        "server",
+        "MarketplaceService",
+        "GetSubscriptionProductInfoAsync",
+        "'EXP-1'",
+        "false Can only call GetSubscriptionProductInfoAsync from Script with RunContext = Client",
+    ),
+    (
+        "client",
+        "ModerationService",
+        "CreateReviewableContentAsync",
+        "{}",
+        "false CreateReviewableContentAsync() can only be called on the server",
+    ),
+    (
+        "client",
+        "OpenCloudService",
+        "InvokeAsync",
+        "'v2', 'Method', {}",
+        "false InvokeAsync should only be called from the server.",
+    ),
+    (
+        "client",
+        "PolicyService",
+        "CanViewBrandProjectAsync",
+        "player, 'a'",
+        "false PolicyService:CanViewBrandProjectAsync can only be called on the server",
+    ),
+    (
+        "client",
+        "RecommendationService",
+        "RegisterItemAsync",
+        "player, {}",
+        "false RegisterItemAsync must run as Server Script.",
+    ),
+    (
+        "client",
+        "UserService",
+        "GetUserFromGlobalUserIdAsync",
+        "1",
+        "false UserService: GetUserFromGlobalUserIdAsync can only be called from the server",
+    ),
+    (
+        "server",
+        "SocialService",
+        "CanSendGameInviteAsync",
+        "Instance.new('Folder')",
+        "false SocialService:CanSendGameInviteAsync Must be called from a local script.",
+    ),
+    (
+        "client",
+        "SocialService",
+        "CanSendGameInviteAsync",
+        "Instance.new('Folder')",
+        "false SocialService:CanSendGameInviteAsync Must prompt the LocalPlayer when called from a local script.",
+    ),
+    (
+        "client",
+        "SocialService",
+        "CanSendCallInviteAsync",
+        "game:GetService('Players').Bob",
+        "false SocialService:CanSendCallInviteAsync Must prompt the LocalPlayer when called from a local script.",
+    ),
+    (
+        "client",
+        "SocialService",
+        "PromptGameInvite",
+        "Instance.new('Folder')",
+        "false SocialService:PromptGameInvite First argument should be a Player instance.",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "Teleport",
+        "0",
+        "false Cannot teleport to invalid place id. Aborting teleport.",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "TeleportToSpawnByName",
+        "0, 'a'",
+        "false Cannot teleport to invalid place id. Aborting teleport.",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "TeleportToPlaceInstance",
+        "0, ''",
+        "false Cannot teleport to empty instance id. Aborting teleport.",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "TeleportAsync",
+        "0, {}",
+        "false TeleportUnknown must be called from a Server",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "TeleportPartyAsync",
+        "0, {}",
+        "false TeleportPartyAsync must be called from a Server",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "TeleportToPrivateServer",
+        "0, 'a', {}",
+        "false TeleportToPrivateServer can only be called from the server",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "ReserveServer",
+        "0",
+        "false TeleportService:ReserveServer can only be called by the server.",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "ReserveServerAsync",
+        "0",
+        "false TeleportService:ReserveServer can only be called by the server.",
+    ),
+    (
+        "client",
+        "TeleportService",
+        "GetPlayerPlaceInstanceAsync",
+        "1",
+        "false TeleportService::GetPlayerPlaceInstanceAsync can only be called from the server.",
+    ),
+    ("server", "TeleportService", "Teleport", "0", "true"),
+    (
+        "server",
+        "TeleportService",
+        "TeleportToSpawnByName",
+        "0, 'a'",
+        "true",
+    ),
+    (
+        "server",
+        "TeleportService",
+        "TeleportAsync",
+        "0, {}",
+        "false Invalid placeId.",
+    ),
+    (
+        "server",
+        "TeleportService",
+        "TeleportPartyAsync",
+        "0, {}",
+        "false Invalid placeId.",
+    ),
+    (
+        "server",
+        "TeleportService",
+        "TeleportToPrivateServer",
+        "0, 'a', {}",
+        "false Invalid placeId.",
+    ),
+    (
+        "server",
+        "CommerceService",
+        "GetCommerceProductInfoAsync",
+        "{ 1 }",
+        "false Invalid commerceProductId",
+    ),
+    (
+        "server",
+        "CommerceService",
+        "GetCommerceProductInfoAsync",
+        "Instance.new('Part')",
+        "false Invalid commerceProductId",
+    ),
+    (
+        "server",
+        "MLService",
+        "CreateSessionAsync",
+        "'rbxassetid://1'",
+        "false MLService is not enabled",
+    ),
+    (
+        "client",
+        "TextService",
+        "FilterAndTranslateStringAsync",
+        "'a', 1, {}",
+        "false Must only be called from server scripts",
+    ),
+    (
+        "client",
+        "MarketplaceService",
+        "BindReceiptHandler",
+        "Enum.ReceiptType.DeveloperProduct, function() end",
+        "false BindReceiptHandler can only be called from the server",
+    ),
+    (
+        "client",
+        "VoiceChatService",
+        "GetChatGroupsAsync",
+        "{}",
+        "false VoiceChatService:GetChatGroupsAsync is disabled.",
+    ),
+    (
+        "server",
+        "VoiceChatService",
+        "GetChatGroupsAsync",
+        "5",
+        "false Unable to cast value to Objects",
+    ),
+];
+
+#[test]
+fn a_platform_call_answers_each_side_as_studio_does() {
+    for client in [false, true] {
+        let here = if client { "client" } else { "server" };
+        let rows = REFUSALS.iter().filter(|row| row.0 == here);
+        let mut source = String::from("local player = game:GetService('Players').Alice\n");
+        for (_, class, name, args, _) in rows.clone() {
+            let comma = if args.is_empty() { "" } else { ", " };
+            source.push_str(&format!(
+                "do local s = game:GetService('{class}') print(pcall(s.{name}, s{comma}{args})) end\n"
+            ));
+        }
+        let expected: Vec<&str> = rows.map(|row| row.4).collect();
+        assert_eq!(run_as(client, &source), expected);
+    }
+}
+
+#[test]
+fn a_server_reserves_no_place_with_a_fresh_code() {
+    let out = run_as(
+        false,
+        r#"
+        local code, id = game:GetService("TeleportService"):ReserveServer(0)
+        print(#code, id == "")
+        "#,
+    );
+    assert_eq!(out, ["36 true"]);
+}
+
+#[test]
+fn a_web_stream_to_a_closed_port_fails_then_closes() {
+    expect(
+        r#"
+        local http = game:GetService("HttpService")
+        local c = http:CreateWebStreamClient(Enum.WebStreamClientType.WebSocket, { Url = "ws://127.0.0.1:9" })
+        local events = {}
+        c.Error:Connect(function(code) table.insert(events, "Error:" .. code) end)
+        c.Closed:Connect(function() table.insert(events, "Closed") end)
+        print(typeof(c), c.ClassName, c:IsA("Object"), c.ConnectionState)
+        print(pcall(function() return c.Name end))
+        print(pcall(c.Send, c))
+        print(pcall(c.Send, c, {}))
+        print(pcall(c.Send, workspace, "a"))
+        task.wait()
+        print(table.concat(events, " "), c.ConnectionState)
+        print(pcall(c.Send, c, "a"))
+        print(pcall(c.Close, c))
+        print(pcall(c.Close, c))
+        "#,
+        2,
+        &[
+            "Object WebStreamClient true Enum.WebStreamClientState.Connecting",
+            "false Name is not a valid member of WebStreamClient",
+            "false Argument 1 missing or nil",
+            "true",
+            "false Expected ':' not '.' calling member function Send",
+            "Error:400 Closed Enum.WebStreamClientState.Closed",
+            "true",
+            "true",
+            "true",
+        ],
+    );
 }
 
 #[test]
@@ -339,17 +687,13 @@ const LOGS: [&str; 9] = [
 ];
 
 #[test]
-fn analytics_events_go_nowhere_and_only_from_the_server() {
-    assert_eq!(
-        run_as(false, ANALYTICS),
-        LOGS.map(|name| format!("{name} true"))
-    );
-    assert_eq!(
-        run_as(true, ANALYTICS),
-        LOGS.map(|name| format!(
-            "{name} false AnalyticsService:{name} can only be called on the server"
-        ))
-    );
+fn analytics_events_go_nowhere_on_both_sides() {
+    for client in [false, true] {
+        assert_eq!(
+            run_as(client, ANALYTICS),
+            LOGS.map(|name| format!("{name} true"))
+        );
+    }
 }
 
 #[test]
@@ -411,15 +755,13 @@ const ADS: &str = r#"
 
 #[test]
 fn no_ad_is_ever_available_or_shown() {
-    let client_only =
-        |name: &str| format!("false AdService:{name} can only be called on the client");
     assert_eq!(
         run_as(false, ADS),
         [
             "AdReward".to_owned(),
-            client_only("GetAdAvailabilityNowAsync"),
+            "false Local player is not available".into(),
             "true Enum.ShowAdResult.AdNotReady".into(),
-            client_only("RegisterAdOpportunityAsync"),
+            "false RegisterAdOpportunityAsync can only be called from the client.".into(),
             "true".into(),
             "true".into(),
         ]
@@ -532,18 +874,19 @@ fn receipt_handlers_bind_once_for_each_product() {
         "#,
     );
     let bound = "true RBXScriptConnection";
-    let taken = "false MarketplaceService:BindReceiptHandler: a handler is already bound for";
+    let refused = "false BindReceiptHandler:";
+    let taken =
+        format!("{refused} a handler is already registered for this ReceiptType and ProductId");
     assert_eq!(
         out,
         [
             bound.to_owned(),
-            format!("{taken} DeveloperProduct"),
+            format!("{refused} a catch-all handler is already registered for this ReceiptType"),
             bound.into(),
             bound.into(),
-            format!("{taken} DeveloperProduct 2"),
+            taken,
             bound.into(),
-            "false MarketplaceService:BindReceiptHandler: RobuxTransferReceiver takes no filter"
-                .into(),
+            format!("{refused} filters are not supported for RobuxTransfer receipt types"),
             "false false".into(),
             bound.into(),
             bound.into(),
@@ -575,7 +918,7 @@ fn review_processors_bind_on_the_server_and_other_content_has_no_key() {
             "RBXScriptConnection true",
             "false",
             "false Argument 2 missing or nil",
-            "false ModerationService:CreateReviewableContentKey: the content is not a capture",
+            "false Unsupported content format",
         ]
     );
     assert_eq!(
@@ -595,8 +938,8 @@ fn the_retired_open_cloud_api_is_not_enabled() {
 
 const RECOMMENDATIONS: &str = r#"
     local service = game:GetService("RecommendationService")
-    print(pcall(service.LogActionEvent, service, Enum.RecommendationActionType.Play, "a", "b"))
-    print(pcall(service.LogImpressionEvent, service, Enum.RecommendationImpressionType.View, "a", "b", { Duration = 1 }))
+    print(pcall(service.LogActionEvent, service, Enum.RecommendationActionType.Play, "00000000-0000-4000-8000-000000000000", "b"))
+    print(pcall(service.LogImpressionEvent, service, Enum.RecommendationImpressionType.View, "00000000-0000-4000-8000-000000000000", "b", { Duration = 1 }))
     print(pcall(service.LogPreferenceEvent, service, Enum.RecommendationPreferenceType:GetEnumItems()[1],
         Enum.RecommendationPreferenceTargetType:GetEnumItems()[1], "a"))
 "#;
@@ -606,9 +949,21 @@ fn recommendation_events_go_nowhere_and_only_from_a_client() {
     assert_eq!(run_as(true, RECOMMENDATIONS), ["true"; 3]);
     assert_eq!(
         run_as(false, RECOMMENDATIONS),
-        ["LogActionEvent", "LogImpressionEvent", "LogPreferenceEvent"].map(|name| format!(
-            "false RecommendationService:{name} can only be called on the client"
-        ))
+        [
+            "LogImpressionEvent",
+            "LogImpressionEvent",
+            "LogPreferenceEvent"
+        ]
+        .map(|name| format!("false {name} should only be called with Client Run Context"))
+    );
+    let not_a_uuid = "false itemId is not a UUID, please provide the itemId returned from \
+                      RegisterItemAsync or GenerateItemListAsync";
+    assert_eq!(
+        run_as(
+            true,
+            "print(pcall(function() game:GetService('RecommendationService'):LogActionEvent(Enum.RecommendationActionType.Play, 'a', 'b') end))"
+        ),
+        [not_a_uuid]
     );
 }
 
@@ -819,31 +1174,6 @@ fn uploading_a_capture_checks_its_argument() {
     );
 }
 
-#[test]
-fn a_server_cannot_read_the_gallery_or_capture() {
-    let out = run_as(
-        false,
-        r#"
-        local service = game:GetService("CaptureService")
-        local function show(name, ...) print(name, pcall(service[name], service, ...)) end
-        show("ReadCapturesFromGalleryAsync")
-        show("StartVideoCaptureAsync", function() print("called") end)
-        show("StopVideoCapture")
-        show("TakeScreenshotCaptureAsync", function() print("called") end)
-        "#,
-    );
-    assert_eq!(
-        out,
-        [
-            "ReadCapturesFromGalleryAsync",
-            "StartVideoCaptureAsync",
-            "StopVideoCapture",
-            "TakeScreenshotCaptureAsync",
-        ]
-        .map(|name| format!("{name} false CaptureService:{name} can only be called on the client"))
-    );
-}
-
 const SECRETS: &str = r#"
     local http = game:GetService("HttpService")
     for _, key in { "missing", "", {}, 5, true, workspace } do
@@ -921,7 +1251,7 @@ fn a_web_stream_checks_options_then_url_then_permission() {
             expected.extend([permission; 3]);
         }
         expected.extend(["URL must be ws"; 6]);
-        expected.extend(["HttpService:CreateWebStreamClient is not implemented in Rook yet"; 3]);
+        expected.extend(["WebStreamClient"; 3]);
         expected.extend([
             "Invalid request options",
             "Variant cast failed",
@@ -959,7 +1289,11 @@ fn a_request_checks_its_options_and_address() {
             [
                 "Request to private/reserved IP addresses is not allowed",
                 "Invalid request options",
-                "Http requests are not enabled. Enable via game settings",
+                if client {
+                    "Http requests can only be executed by game server"
+                } else {
+                    "HTTP requests are not enabled. Enable via Experience Settings"
+                },
             ]
         );
     }

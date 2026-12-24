@@ -6,6 +6,7 @@ use mlua::{
 };
 use rook_dom::InstanceId;
 
+use super::http::random_uuid;
 use super::storage_connection::SignalConnection;
 use crate::api::methods::characters::players_of;
 use crate::api::methods::offline::{Side, require_side, unavailable};
@@ -14,7 +15,7 @@ use crate::api::scripts::caller_is_core;
 use crate::runtime::ctx::args::{Args, cast_error, number_of};
 use crate::runtime::ctx::{ApiResult, Outcome, ScriptError, with_world};
 use crate::runtime::world::Job;
-use crate::types::enums::{enum_item, item_name};
+use crate::types::enums::enum_item;
 use crate::types::members::{Wording, add_unknown, not_a_member};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,9 +57,14 @@ const METHODS: &[Group] = &[
     ),
     (
         "AnalyticsService",
-        Server,
+        Either,
         Dropped,
         &[
+            "FireCustomEvent",
+            "FireEvent",
+            "FireInGameEconomyEvent",
+            "FireLogEvent",
+            "FirePlayerProgressionEvent",
             "LogCustomEvent",
             "LogEconomyEvent",
             "LogFunnelStepEvent",
@@ -71,28 +77,12 @@ const METHODS: &[Group] = &[
         ],
     ),
     (
-        "AnalyticsService",
-        Either,
-        Dropped,
-        &[
-            "FireCustomEvent",
-            "FireEvent",
-            "FireInGameEconomyEvent",
-            "FireLogEvent",
-            "FirePlayerProgressionEvent",
-        ],
-    ),
-    (
-        "BadgeService",
-        Server,
-        Unavailable,
-        &["AwardBadge", "AwardBadgeAsync"],
-    ),
-    (
         "BadgeService",
         Either,
         Unavailable,
         &[
+            "AwardBadge",
+            "AwardBadgeAsync",
             "CheckUserBadgesAsync",
             "GetBadgeInfoAsync",
             "GetUserBadgesAsync",
@@ -116,7 +106,7 @@ const METHODS: &[Group] = &[
         Unavailable,
         &["CheckUploadCaptureStatusAsync"],
     ),
-    ("CaptureService", Client, Dropped, &["StopVideoCapture"]),
+    ("CaptureService", Either, Dropped, &["StopVideoCapture"]),
     (
         "CommerceService",
         Either,
@@ -291,16 +281,23 @@ const METHODS: &[Group] = &[
         Either,
         Unavailable,
         &[
-            "GetPlayerPlaceInstanceAsync",
             "PromptExperienceDetailsAsync",
+            "Teleport",
+            "TeleportToPlaceInstance",
+            "TeleportToSpawnByName",
+        ],
+    ),
+    (
+        "TeleportService",
+        Server,
+        Unavailable,
+        &[
+            "GetPlayerPlaceInstanceAsync",
             "ReserveServer",
             "ReserveServerAsync",
-            "Teleport",
             "TeleportAsync",
             "TeleportPartyAsync",
-            "TeleportToPlaceInstance",
             "TeleportToPrivateServer",
-            "TeleportToSpawnByName",
         ],
     ),
     (
@@ -317,12 +314,25 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("AdService", "GetAdAvailabilityNowAsync") => ad_availability,
         ("AdService", "ShowRewardedVideoAdAsync") => show_rewarded_ad,
         ("AnalyticsService", "GetPlayerSegmentsAsync") => player_segments,
+        ("BadgeService", "AwardBadge" | "AwardBadgeAsync") => award_badge,
+        ("CaptureService", "CheckUploadCaptureStatusAsync") => upload_status,
+        ("CommerceService", "GetCommerceProductInfoAsync") => commerce_product,
+        ("MLService", "CreateSessionAsync") => ml_session,
+        ("RecommendationService", "LogActionEvent" | "LogImpressionEvent") => item_event,
+        ("SocialService", "CanSendCallInviteAsync" | "CanSendGameInviteAsync") => can_invite,
+        ("SocialService", "PromptGameInvite") => prompt_game_invite,
+        ("TeleportService", "Teleport" | "TeleportToSpawnByName") => teleport,
+        ("TeleportService", "TeleportToPlaceInstance") => teleport_to_instance,
+        ("TeleportService", "TeleportAsync" | "TeleportPartyAsync" | "TeleportToPrivateServer") => {
+            teleport_from_server
+        }
+        ("TeleportService", "ReserveServer" | "ReserveServerAsync") => reserve_server,
         ("BadgeService", "IsLegal") => is_legal,
         ("CaptureService", "ReadCapturesFromGalleryAsync") => {
-            |l, _, a| gallery_needs_permission(l, a, "ReadCapturesFromGalleryResult")
+            |l, _, a| gallery_needs_permission(l, a, Either, "ReadCapturesFromGalleryResult")
         }
         ("CaptureService", "StartUploadCaptureAsync" | "UploadCaptureAsync") => {
-            |l, _, a| gallery_needs_permission(l, a, "UploadCaptureResult")
+            |l, _, a| gallery_needs_permission(l, a, Client, "UploadCaptureResult")
         }
         ("CaptureService", "StartVideoCaptureAsync") => start_video_capture,
         ("CaptureService", "TakeScreenshotCaptureAsync") => take_screenshot,
@@ -351,14 +361,16 @@ fn check(lua: &Lua, a: &Args, side: Side) -> ApiResult<()> {
     require_side(lua, side, &member(a))
 }
 
+fn ignore(lua: &Lua, a: &Args) -> ApiResult<Outcome> {
+    let (owner, name) = a.member();
+    with_world(lua, |w| w.count_inert(format!("{owner}.{name}")));
+    Outcome::ret(lua, ())
+}
+
 fn answer(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let (owner, name) = a.member();
-    let ignore = || {
-        with_world(lua, |w| w.count_inert(format!("{owner}.{name}")));
-        Outcome::ret(lua, ())
-    };
     if caller_is_core(lua) {
-        return ignore();
+        return ignore(lua, a);
     }
     let &(_, side, answer, _) = group(owner, name).expect("a listed method");
     check(lua, a, side)?;
@@ -368,8 +380,155 @@ fn answer(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
             "{} needs Roblox's screen capture, which Rook does not have",
             member(a)
         ))),
-        Dropped => ignore(),
+        Dropped => ignore(lua, a),
     }
+}
+
+fn award_badge(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if caller_is_core(lua) || !on_client(lua) {
+        return answer(lua, this, a);
+    }
+    a.check_declared(lua)?;
+    Outcome::ret(lua, false)
+}
+
+fn upload_status(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if caller_is_core(lua) || on_client(lua) {
+        return answer(lua, this, a);
+    }
+    a.check_declared(lua)?;
+    Err(ScriptError(
+        "CheckUploadCaptureStatusAsync: Unexpected status code".into(),
+    ))
+}
+
+fn commerce_product(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if matches!(a.get(0), LuaValue::Table(_) | LuaValue::UserData(_)) {
+        return Err(ScriptError("Invalid commerceProductId".into()));
+    }
+    answer(lua, this, a)
+}
+
+fn ml_session(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    a.check_declared(lua)?;
+    Err(ScriptError("MLService is not enabled".into()))
+}
+
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(i, b)| match i {
+            8 | 13 | 18 | 23 => b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        })
+}
+
+fn item_event(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !caller_is_core(lua) {
+        check(lua, a, Client)?;
+        if !is_uuid(&a.string(1)?) {
+            return Err(ScriptError(
+                "itemId is not a UUID, please provide the itemId returned from \
+                 RegisterItemAsync or GenerateItemListAsync"
+                    .into(),
+            ));
+        }
+    }
+    answer(lua, this, a)
+}
+
+fn is_local_player(lua: &Lua, id: InstanceId) -> bool {
+    with_world(lua, |w| {
+        w.dom
+            .find_service("Players")
+            .and_then(|players| w.dom.ref_property(players, "LocalPlayer"))
+            == Some(id)
+    })
+}
+
+fn can_invite(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if caller_is_core(lua) {
+        return ignore(lua, a);
+    }
+    a.check_declared(lua)?;
+    if on_client(lua) {
+        if a.object(0)?.is_some_and(|who| !is_local_player(lua, who)) {
+            return Err(ScriptError(format!(
+                "{} Must prompt the LocalPlayer when called from a local script.",
+                member(a)
+            )));
+        }
+    } else if a.member().1 == "CanSendGameInviteAsync" {
+        return Err(ScriptError(format!(
+            "{} Must be called from a local script.",
+            member(a)
+        )));
+    }
+    answer(lua, this, a)
+}
+
+fn prompt_game_invite(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !caller_is_core(lua) && on_client(lua) {
+        a.check_declared(lua)?;
+        let not_a_player = a
+            .object(0)?
+            .is_some_and(|who| !with_world(lua, |w| w.dom.is_a(who, "Player")));
+        if not_a_player {
+            return Err(ScriptError(format!(
+                "{} First argument should be a Player instance.",
+                member(a)
+            )));
+        }
+    }
+    answer(lua, this, a)
+}
+
+const INVALID_PLACE: &str = "Cannot teleport to invalid place id. Aborting teleport.";
+
+fn teleport(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if caller_is_core(lua) {
+        return ignore(lua, a);
+    }
+    a.check_declared(lua)?;
+    if a.number(0)? != 0.0 {
+        return answer(lua, this, a);
+    }
+    if on_client(lua) {
+        return Err(ScriptError(INVALID_PLACE.into()));
+    }
+    ignore(lua, a)
+}
+
+fn teleport_to_instance(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !caller_is_core(lua) {
+        a.check_declared(lua)?;
+        if a.string(1)?.is_empty() {
+            return Err(ScriptError(
+                "Cannot teleport to empty instance id. Aborting teleport.".into(),
+            ));
+        }
+    }
+    answer(lua, this, a)
+}
+
+fn teleport_from_server(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if !caller_is_core(lua) {
+        check(lua, a, Server)?;
+        if a.number(0)? == 0.0 {
+            return Err(ScriptError("Invalid placeId.".into()));
+        }
+    }
+    answer(lua, this, a)
+}
+
+fn reserve_server(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    if caller_is_core(lua) {
+        return ignore(lua, a);
+    }
+    check(lua, a, Server)?;
+    if a.number(0)? != 0.0 {
+        return answer(lua, this, a);
+    }
+    Outcome::ret(lua, (random_uuid(lua)?, ""))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -454,16 +613,23 @@ fn is_legal(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, true)
 }
 
-fn gallery_needs_permission(lua: &Lua, a: &Args, result: &str) -> ApiResult<Outcome> {
-    check(lua, a, Client)?;
+fn gallery_needs_permission(lua: &Lua, a: &Args, side: Side, result: &str) -> ApiResult<Outcome> {
+    check(lua, a, side)?;
     Outcome::ret(
         lua,
         (named_item(lua, result, "NeedPermission")?, LuaValue::Nil),
     )
 }
 
+fn on_client(lua: &Lua) -> bool {
+    with_world(lua, |w| w.is_client)
+}
+
 fn start_video_capture(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    check(lua, a, Client)?;
+    a.check_declared(lua)?;
+    if !on_client(lua) {
+        return Ok(Outcome::Yield);
+    }
     Outcome::ret(
         lua,
         named_item(lua, "VideoCaptureStartedResult", "NoDeviceSupport")?,
@@ -471,8 +637,11 @@ fn start_video_capture(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome>
 }
 
 fn take_screenshot(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    check(lua, a, Client)?;
+    a.check_declared(lua)?;
     let func = a.function(0)?;
+    if !on_client(lua) {
+        return Outcome::ret(lua, ());
+    }
     let result = named_item(lua, "ScreenshotCaptureResult", "NoDeviceSupport")?;
     with_world(lua, |w| {
         w.scheduler.defer(Job::Call {
@@ -516,8 +685,10 @@ fn connection(lua: &Lua, active: Rc<Cell<bool>>) -> ApiResult<Outcome> {
 fn bind_receipt_handler(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     a.check_declared(lua)?;
     let kind = a.enum_value(lua, 0, "ReceiptType")?;
-    let kind_name = item_name(lua, a.get(0), "ReceiptType").unwrap_or_default();
-    let refuse = |why: String| ScriptError(format!("{}: {why}", member(a)));
+    if !caller_is_core(lua) {
+        require_side(lua, Server, &member(a))?;
+    }
+    let refuse = |why: &str| ScriptError(format!("BindReceiptHandler: {why}"));
     let products = match a.get(2) {
         LuaValue::Table(filter) => Some(
             filter
@@ -533,18 +704,25 @@ fn bind_receipt_handler(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
         _ => None,
     };
     if products.is_some() && kind != DEVELOPER_PRODUCT {
-        return Err(refuse(format!("{kind_name} takes no filter")));
+        return Err(refuse(
+            "filters are not supported for RobuxTransfer receipt types",
+        ));
     }
     let handlers = receipt_handlers(lua)?;
     let mut handlers = handlers.0.borrow_mut();
     handlers.retain(|h| h.active.get());
     for bound in handlers.iter().filter(|h| h.kind == kind) {
-        let taken = format!("a handler is already bound for {kind_name}");
         match (&bound.products, &products) {
-            (None, None) => return Err(refuse(taken)),
+            (None, None) => {
+                return Err(refuse(
+                    "a catch-all handler is already registered for this ReceiptType",
+                ));
+            }
             (Some(theirs), Some(ours)) => {
-                if let Some(id) = ours.iter().find(|id| theirs.contains(id)) {
-                    return Err(refuse(format!("{taken} {id}")));
+                if ours.iter().any(|id| theirs.contains(id)) {
+                    return Err(refuse(
+                        "a handler is already registered for this ReceiptType and ProductId",
+                    ));
                 }
             }
             _ => {}
@@ -566,10 +744,7 @@ fn bind_review_processor(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcom
 
 fn reviewable_content_key(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     a.check_declared(lua)?;
-    Err(ScriptError(format!(
-        "{}: the content is not a capture",
-        member(a)
-    )))
+    Err(ScriptError("Unsupported content format".into()))
 }
 
 fn players_by_party(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {

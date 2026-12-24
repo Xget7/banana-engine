@@ -1,4 +1,4 @@
-use mlua::Lua;
+use mlua::{Lua, Value as LuaValue};
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::Value;
 
@@ -13,7 +13,122 @@ pub(super) enum Side {
     Client,
 }
 
-const METHODS: [(&str, &str, Side); 17] = [
+const SIDE_TEXTS: &[(&str, &str)] = &[
+    (
+        "AdService:GetAdAvailabilityNowAsync",
+        "Local player is not available",
+    ),
+    (
+        "AdService:RegisterAdOpportunityAsync",
+        "RegisterAdOpportunityAsync can only be called from the client.",
+    ),
+    (
+        "AdService:RegisterDisclosureButton",
+        "RegisterDisclosureButton may only be called on the client",
+    ),
+    (
+        "AdService:RegisterImpressionSource",
+        "RegisterImpressionSource may only be called on the client",
+    ),
+    (
+        "CaptureService:CaptureScreenshot",
+        "CaptureScreenshot can only be called on the client",
+    ),
+    (
+        "CaptureService:PromptCaptureGalleryPermissionAsync",
+        "PromptCaptureGalleryPermissionAsync can only be called on the client",
+    ),
+    (
+        "CaptureService:PromptSaveCapturesToGallery",
+        "PromptSaveCapturesToGallery can only be called on the client",
+    ),
+    (
+        "CaptureService:PromptShareCapture",
+        "PromptShareCapture can only be called on the client",
+    ),
+    (
+        "ExperienceNotificationService:CanPromptOptInAsync",
+        "ExperienceNotificationService:CanPromptOptInAsync can only be executed by a local script",
+    ),
+    (
+        "ExperienceNotificationService:PromptOptIn",
+        "ExperienceNotificationService:PromptOptIn can only be executed by a local script",
+    ),
+    (
+        "GenerationService:LoadGeneratedMeshAsync",
+        "loadGeneratedMeshAsync can currently only be called from the client",
+    ),
+    (
+        "MarketplaceService:BindReceiptHandler",
+        "BindReceiptHandler can only be called from the server",
+    ),
+    (
+        "MarketplaceService:GetSubscriptionProductInfoAsync",
+        "Can only call GetSubscriptionProductInfoAsync from Script with RunContext = Client",
+    ),
+    (
+        "ModerationService:CreateReviewableContentAsync",
+        "CreateReviewableContentAsync() can only be called on the server",
+    ),
+    (
+        "OpenCloudService:InvokeAsync",
+        "InvokeAsync should only be called from the server.",
+    ),
+    (
+        "RecommendationService:GetRecommendationItemAsync",
+        "GetRecommendationItemAsync must run as Server Script.",
+    ),
+    (
+        "RecommendationService:RegisterItemAsync",
+        "RegisterItemAsync must run as Server Script.",
+    ),
+    (
+        "RecommendationService:UpdateItemAsync",
+        "UpdateItemAsync must run as Server Script.",
+    ),
+    (
+        "RecommendationService:LogActionEvent",
+        "LogImpressionEvent should only be called with Client Run Context",
+    ),
+    (
+        "RecommendationService:LogImpressionEvent",
+        "LogImpressionEvent should only be called with Client Run Context",
+    ),
+    (
+        "RecommendationService:LogPreferenceEvent",
+        "LogPreferenceEvent should only be called with Client Run Context",
+    ),
+    (
+        "TeleportService:GetPlayerPlaceInstanceAsync",
+        "TeleportService::GetPlayerPlaceInstanceAsync can only be called from the server.",
+    ),
+    (
+        "TeleportService:ReserveServer",
+        "TeleportService:ReserveServer can only be called by the server.",
+    ),
+    (
+        "TeleportService:ReserveServerAsync",
+        "TeleportService:ReserveServer can only be called by the server.",
+    ),
+    (
+        "TeleportService:TeleportAsync",
+        "TeleportUnknown must be called from a Server",
+    ),
+    (
+        "TeleportService:TeleportPartyAsync",
+        "TeleportPartyAsync must be called from a Server",
+    ),
+    (
+        "TeleportService:TeleportToPrivateServer",
+        "TeleportToPrivateServer can only be called from the server",
+    ),
+    (
+        "UserService:GetUserFromGlobalUserIdAsync",
+        "UserService: GetUserFromGlobalUserIdAsync can only be called from the server",
+    ),
+];
+
+const METHODS: [(&str, &str, Side); 16] = [
     (
         "AvatarCreationService",
         "AutoSetupAvatarAsync",
@@ -82,7 +197,6 @@ const METHODS: [(&str, &str, Side); 17] = [
         Side::Either,
     ),
     ("TextGenerator", "GenerateTextAsync", Side::Either),
-    ("VoiceChatService", "GetChatGroupsAsync", Side::Server),
 ];
 
 pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
@@ -91,6 +205,9 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
     }
     if (owner, name) == ("VoiceChatService", "IsVoiceEnabledForUserIdAsync") {
         return Some(is_voice_enabled);
+    }
+    if (owner, name) == ("VoiceChatService", "GetChatGroupsAsync") {
+        return Some(chat_groups);
     }
     METHODS
         .iter()
@@ -105,9 +222,15 @@ pub(super) fn require_side(lua: &Lua, side: Side, member: &str) -> ApiResult<()>
         Side::Client if !is_client => "client",
         _ => return Ok(()),
     };
-    Err(ScriptError(format!(
-        "{member} can only be called on the {wanted}"
-    )))
+    Err(ScriptError(
+        SIDE_TEXTS
+            .iter()
+            .find(|&&(listed, _)| listed == member)
+            .map_or_else(
+                || format!("{member} can only be called on the {wanted}"),
+                |&(_, text)| text.to_owned(),
+            ),
+    ))
 }
 
 pub(super) fn unavailable(member: &str) -> ScriptError {
@@ -126,6 +249,16 @@ fn web_service(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
         .map_or(Side::Either, |&(.., side)| side);
     require_side(lua, side, &member)?;
     Err(unavailable(&member))
+}
+
+fn chat_groups(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
+    match a.get(0) {
+        LuaValue::Nil => Err(a.missing(0)),
+        LuaValue::Table(_) => Err(ScriptError(
+            "VoiceChatService:GetChatGroupsAsync is disabled.".into(),
+        )),
+        _ => Err(ScriptError("Unable to cast value to Objects".into())),
+    }
 }
 
 fn prepare_avatar(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
@@ -215,20 +348,23 @@ fn separate_parts(dom: &mut Dom, model: InstanceId) -> Result<(), DomError> {
 fn is_voice_enabled(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
     let user_id = a.user_id(0)?;
     let member = "VoiceChatService:IsVoiceEnabledForUserIdAsync";
-    let (known, whose) = with_world(lua, |w| {
+    let (known, why) = with_world(lua, |w| {
         let dom = &w.dom;
         let players = dom.find_service("Players");
         let is_user = |id| dom.number_property(id, "UserId").map(|n| n as i64) == Some(user_id);
         if w.is_client {
             let local = players.and_then(|p| dom.ref_property(p, "LocalPlayer"));
-            (local.is_some_and(is_user), "not the local player")
+            (
+                local.is_some_and(is_user),
+                "cannot access eligibility info for other users",
+            )
         } else {
             let here = players.is_some_and(|p| dom.children(p).iter().copied().any(is_user));
-            (here, "not in this server")
+            (here, "the player must be connected to the current server")
         }
     });
     if !known {
-        return Err(ScriptError(format!("{member}: user {user_id} is {whose}")));
+        return Err(ScriptError(format!("{member}() {why}")));
     }
     Err(unavailable(member))
 }
