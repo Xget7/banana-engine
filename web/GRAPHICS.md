@@ -518,3 +518,8 @@ Send Fable any model that loads and then misbehaves (its path here, never its co
   Beams are still darker than Studio's, the near ground is about 4 levels darker in far views, and the light under the middle of a roof 60 studs up fell to 0.06 where Studio measures 0.14.
   A client keeps its copy of an instance that leaves its view, a key's InputObject has the mouse position, and a ScreenGui lists its objects by their visibility at the last layout.
   No ticket got worse over 98 saved Studio sets.
+- Winches and ground controllers as in Studio, 2026-12-24: simulation `bd443c50cc50bc9a` installed, built from the engine tree of 726d9d4.
+  The renderer stays `55215a8a6c914911`, and the previous files are in `graphics-before-winch`.
+  A winch slows down near its target by its responsiveness, and a GroundController lifts, holds, grips and balances its root as measured.
+  Studio's adaptive stepping still makes its winch and its catch of a fast fall differ, and a root rising faster than 10 studs a second is left free.
+  No ticket got worse over 98 saved Studio sets, and the house picture is identical.
