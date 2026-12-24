@@ -138,6 +138,7 @@ out to 600 studs, fading from 480.
 A place that saves neither property takes them from `Technology` (Inference).
 The filter is `0.15 + 0.5 * sqrt(ShadowSoftness)` studs wide, held to 1 to 5
 texels of the cascade.
+At `ShadowSoftness` 0.2, Studio's pictures of 2026-12-24 show the same edges as Rook's: 18 and 16 pixels across the spawn plate's shadow on the Baseplate, 13 and 17 on its far side, and 2 on a leg's shadow on the plate (Confirmed at this one setting).
 With both off, no
 shadow pass: the light volume also holds how much of the sun reaches
 each voxel, swept a layer at a time from the top and along each row away
