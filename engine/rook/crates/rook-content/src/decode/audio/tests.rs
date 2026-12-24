@@ -139,6 +139,22 @@ fn waveform_takes_interpolated_point_samples() {
 }
 
 #[test]
+fn waveform_reads_compressed_sounds_finer_than_16_bits() {
+    let bytes = include_bytes!("tone.ogg");
+    for kept in [0, usize::MAX] {
+        let audio = Audio::decode_keeping(bytes, kept).unwrap();
+        let values = audio.waveform(0.0, 0.1, 50);
+        assert_eq!(values.len(), 50);
+        assert!(
+            values.iter().any(|v| (v * 32768.0).fract() != 0.0),
+            "{values:?}"
+        );
+        let moved = Audio::from_prepared(&bytes.as_slice().into(), &audio.prepared().unwrap());
+        assert_eq!(moved.unwrap().waveform(0.0, 0.1, 50), values);
+    }
+}
+
+#[test]
 fn sniffs_formats() {
     assert_eq!(AudioFormat::sniff(b"OggS\0\x02"), Some(AudioFormat::Ogg));
     assert_eq!(AudioFormat::sniff(b"ID3\x03\0"), Some(AudioFormat::Mp3));

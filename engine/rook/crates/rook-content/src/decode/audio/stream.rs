@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{CODEC_TYPE_NULL, Decoder, DecoderOptions};
+use symphonia::core::conv::ConvertibleSample;
 use symphonia::core::errors::Error as SymphoniaError;
 use symphonia::core::formats::{FormatOptions, FormatReader};
 use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
@@ -32,19 +33,19 @@ impl AsRef<[u8]> for Bytes {
     }
 }
 
-pub(super) struct Stream {
+pub(super) struct Stream<S: ConvertibleSample = i16> {
     format: AudioFormat,
     reader: Box<dyn FormatReader>,
     decoder: Box<dyn Decoder>,
     track: u32,
     /// Set by the first packet decoded, or given when the sound is known.
     pub layout: Option<Layout>,
-    buffer: Option<SampleBuffer<i16>>,
+    buffer: Option<SampleBuffer<S>>,
     /// Whether a packet has decoded since the stream opened.
     decoded_any: bool,
 }
 
-impl std::fmt::Debug for Stream {
+impl<S: ConvertibleSample> std::fmt::Debug for Stream<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Stream")
             .field("format", &self.format)
@@ -53,7 +54,7 @@ impl std::fmt::Debug for Stream {
     }
 }
 
-impl Stream {
+impl<S: ConvertibleSample> Stream<S> {
     /// Open `file` at its start. `layout` is the sound's when it's known,
     /// so packets in another rate are skipped from the first on.
     pub(super) fn open(
@@ -100,7 +101,7 @@ impl Stream {
     /// kept layout; false at the end: the file's end, or damage after
     /// something decoded (a cut-off file keeps what came before, as players
     /// do). A packet that decodes to nothing is passed over.
-    pub(super) fn next(&mut self, out: &mut Vec<i16>) -> Result<bool, AudioError> {
+    pub(super) fn next(&mut self, out: &mut Vec<S>) -> Result<bool, AudioError> {
         let damaged =
             |e: &dyn std::fmt::Display| AudioError::Damaged(self.format.name(), e.to_string());
         out.clear();
@@ -155,7 +156,7 @@ impl Stream {
 
 /// Append interleaved frames of `channels`, folding more than two channels
 /// into the first two and keeping a mono or stereo layout as it is.
-fn fold(out: &mut Vec<i16>, samples: &[i16], channels: usize, keep: usize) {
+fn fold<S: Copy>(out: &mut Vec<S>, samples: &[S], channels: usize, keep: usize) {
     if channels == keep {
         out.extend_from_slice(samples);
         return;

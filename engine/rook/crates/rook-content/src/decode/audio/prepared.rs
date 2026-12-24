@@ -43,6 +43,7 @@ impl Audio {
             .copied()
             .map(i16::from_le_bytes)
             .collect();
+        let compressed = (format != AudioFormat::Wav && info[10] == 0).then(|| file.clone());
         let data = if info[10] == 0 {
             Data::Pcm(samples)
         } else {
@@ -58,6 +59,7 @@ impl Audio {
             channels,
             frames,
             data,
+            compressed,
         })
     }
 }

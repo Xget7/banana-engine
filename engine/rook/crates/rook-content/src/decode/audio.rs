@@ -88,6 +88,7 @@ pub struct Audio {
     pub channels: u16,
     frames: usize,
     data: Data,
+    compressed: Option<Arc<[u8]>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -141,6 +142,7 @@ impl Audio {
             channels,
             frames: samples.len() / usize::from(channels),
             data: Data::Pcm(samples),
+            compressed: None,
         }
     }
 
@@ -165,7 +167,9 @@ impl Audio {
     /// Bytes its samples or its file take.
     pub fn byte_len(&self) -> usize {
         match &self.data {
-            Data::Pcm(samples) => samples.len() * 2,
+            Data::Pcm(samples) => {
+                samples.len() * 2 + self.compressed.as_ref().map_or(0, |file| file.len())
+            }
             Data::Encoded(e) => e.file.len() + e.head.len() * 2,
         }
     }
@@ -202,6 +206,7 @@ impl Audio {
             // agrees: `docs/behavior/audio/playback.md`).
             frames = frames.min(end);
         }
+        let compressed = (format != AudioFormat::Wav && samples.is_some()).then(|| file.clone());
         if frames == 0 {
             return Err(AudioError::Damaged(format.name(), "no audio".into()));
         }
@@ -226,6 +231,7 @@ impl Audio {
             channels: layout.channels,
             frames,
             data,
+            compressed,
         })
     }
 
@@ -249,16 +255,12 @@ impl Audio {
         }
         let mut out = Waveform::new(self.frames, start, end, samples);
         let channels = usize::from(self.channels);
-        match &self.data {
-            Data::Pcm(pcm) => {
-                for i in start..self.frames {
-                    if out.is_full() {
-                        break;
-                    }
-                    out.push(i, &pcm[i * channels..(i + 1) * channels]);
-                }
-            }
-            Data::Encoded(encoded) => {
+        let file = match &self.data {
+            Data::Pcm(_) => self.compressed.as_ref(),
+            Data::Encoded(encoded) => Some(&encoded.file),
+        };
+        match (&self.data, file) {
+            (_, Some(file)) => {
                 let Some(format) = self.format else {
                     return Vec::new();
                 };
@@ -266,8 +268,7 @@ impl Audio {
                     rate: self.sample_rate,
                     channels: self.channels,
                 };
-                let Ok(mut stream) = Stream::open(format, encoded.file.clone(), Some(layout))
-                else {
+                let Ok(mut stream) = Stream::<f32>::open(format, file.clone(), Some(layout)) else {
                     return Vec::new();
                 };
                 let mut chunk = Vec::new();
@@ -279,6 +280,20 @@ impl Audio {
                     }
                 }
             }
+            (Data::Pcm(pcm), None) => {
+                for i in start..self.frames {
+                    if out.is_full() {
+                        break;
+                    }
+                    let mut frame = [0.0; 2];
+                    for (to, &from) in frame.iter_mut().zip(&pcm[i * channels..(i + 1) * channels])
+                    {
+                        *to = f32::from(from) / 32768.0;
+                    }
+                    out.push(i, &frame[..channels]);
+                }
+            }
+            (Data::Encoded(_), None) => {}
         }
         out.values
     }
@@ -333,9 +348,9 @@ impl Waveform {
         self.positions.peek().is_none()
     }
 
-    fn push(&mut self, at: usize, frame: &[i16]) {
-        let sum: i32 = frame.iter().map(|&s| i32::from(s)).sum();
-        let value = sum as f32 / (frame.len() as f32 * 32768.0);
+    fn push(&mut self, at: usize, frame: &[f32]) {
+        let sum: f32 = frame.iter().map(|s| s.clamp(-1.0, 1.0)).sum();
+        let value = sum / frame.len() as f32;
         while let Some(position) = self.positions.next_if(|&p| p <= at as f64) {
             let back = (at as f64 - position) as f32;
             self.values.push(value + (self.previous - value) * back);
