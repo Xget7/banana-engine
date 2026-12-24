@@ -317,6 +317,11 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("BadgeService", "AwardBadge" | "AwardBadgeAsync") => award_badge,
         ("CaptureService", "CheckUploadCaptureStatusAsync") => upload_status,
         ("CommerceService", "GetCommerceProductInfoAsync") => commerce_product,
+        ("CommerceService", "UserEligibleForRealWorldCommerceAsync") => |_, _, _| {
+            Err(ScriptError(
+                "UserEligibleForRealWorldCommerceAsync is not enabled".into(),
+            ))
+        },
         ("MLService", "CreateSessionAsync") => ml_session,
         ("RecommendationService", "LogActionEvent" | "LogImpressionEvent") => item_event,
         ("SocialService", "CanSendCallInviteAsync" | "CanSendGameInviteAsync") => can_invite,
@@ -552,6 +557,12 @@ impl UserData for AdReward {
             },
         );
         add_unknown(m, "AdReward", Wording::Quoted);
+        m.add_meta_method(MetaMethod::ToString, |_, this, ()| {
+            Ok(format!(
+                "AdReward {{ type = DevProduct, productId = {} }}",
+                this.0
+            ))
+        });
     }
 }
 
@@ -615,10 +626,11 @@ fn is_legal(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 
 fn gallery_needs_permission(lua: &Lua, a: &Args, side: Side, result: &str) -> ApiResult<Outcome> {
     check(lua, a, side)?;
-    Outcome::ret(
-        lua,
-        (named_item(lua, result, "NeedPermission")?, LuaValue::Nil),
-    )
+    let refused = named_item(lua, result, "NeedPermission")?;
+    if !on_client(lua) {
+        return Outcome::ret(lua, refused);
+    }
+    Outcome::ret(lua, (refused, LuaValue::Nil))
 }
 
 fn on_client(lua: &Lua) -> bool {
@@ -718,12 +730,10 @@ fn bind_receipt_handler(lua: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome
                     "a catch-all handler is already registered for this ReceiptType",
                 ));
             }
-            (Some(theirs), Some(ours)) => {
-                if ours.iter().any(|id| theirs.contains(id)) {
-                    return Err(refuse(
-                        "a handler is already registered for this ReceiptType and ProductId",
-                    ));
-                }
+            (Some(theirs), Some(ours)) if ours.iter().any(|id| theirs.contains(id)) => {
+                return Err(refuse(
+                    "a handler is already registered for this ReceiptType and ProductId",
+                ));
             }
             _ => {}
         }

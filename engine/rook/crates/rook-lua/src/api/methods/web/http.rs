@@ -358,15 +358,10 @@ fn set_state(lua: &Lua, client: InstanceId, state: &str) -> ApiResult<()> {
 }
 
 fn is_closed(lua: &Lua, client: InstanceId) -> bool {
-    let closed = rook_reflection::database()
-        .enum_by_name("WebStreamClientState")
-        .and_then(|e| e.items.iter().find(|(name, _)| *name == "Closed"))
-        .map(|(_, value)| *value);
     with_world(lua, |w| {
-        !matches!(
-            w.dom.property_by_name(client, "ConnectionState"),
-            Some(Value::Enum(state)) if Some(state) != closed
-        )
+        w.dom
+            .enum_item_property(client, "ConnectionState")
+            .is_none_or(|state| state == "Closed")
     })
 }
 

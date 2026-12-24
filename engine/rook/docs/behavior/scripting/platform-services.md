@@ -17,7 +17,7 @@ A side refusal has the text Studio gives for that member (`SIDE_TEXTS` in `api/m
 | AdService | | `RegisterDisclosureButton`, `RegisterImpressionSource` | `GetCampaignEligibilityAsync` |
 | BadgeService | | | `AwardBadge`, `AwardBadgeAsync` (on a client they return `false`), `CheckUserBadgesAsync`, `GetBadgeInfoAsync`, `GetUserBadgesAsync`, `IsDisabled` |
 | CaptureService | | `CheckUploadCaptureStatusAsync` | |
-| CommerceService | | | `GetCommerceProductInfoAsync`, `PromptCommerceProductPurchase`, `PromptRealWorldCommerceBrowser`, `UserEligibleForRealWorldCommerceAsync` |
+| CommerceService | | | `GetCommerceProductInfoAsync`, `PromptCommerceProductPurchase`, `PromptRealWorldCommerceBrowser` |
 | ExperienceNotificationService | | `CanPromptOptInAsync`, `PromptOptIn` | |
 | GamePassService | | | `PlayerHasPass` |
 | GenerationService | `GenerateMeshAsync` | `LoadGeneratedMeshAsync` | `GenerateModelAsync`, `SegmentMeshAsync` |
@@ -38,7 +38,8 @@ A refused prompt fires none of its finished events.
 
 | Member | Rook's answer | Source |
 |---|---|---|
-| `AdService:CreateAdRewardFromDevProductId` | An `AdReward` that holds nothing a script can read, equal to another for the same product | Creator Hub, Studio |
+| `AdService:CreateAdRewardFromDevProductId` | An `AdReward` that holds nothing a script can read, equal to another for the same product, printed as Studio prints it | Creator Hub, Studio |
+| `CommerceService:UserEligibleForRealWorldCommerceAsync` | Raises `UserEligibleForRealWorldCommerceAsync is not enabled` | Studio, on a server |
 | `MLService:CreateSessionAsync` | Raises `MLService is not enabled` | Studio |
 | `CommerceService:GetCommerceProductInfoAsync` with a table or an object | Raises `Invalid commerceProductId` | Studio |
 | `CaptureService:CheckUploadCaptureStatusAsync` on the server | Raises `CheckUploadCaptureStatusAsync: Unexpected status code` | Studio, measured with an empty token |
@@ -51,7 +52,7 @@ A refused prompt fires none of its finished events.
 | `AnalyticsService:GetPlayerSegmentsAsync` | On the server, `HasData` is false and every segment is `Unknown` | Creator Hub |
 | `BadgeService:IsLegal` | `true` | Creator Hub |
 | `BadgeService:UserHasBadge`, `MarketplaceService:PlayerOwnsAssetAsync` | The same answer as `UserHasBadgeAsync` and `PlayerOwnsAsset` ([web endpoints](../../design/web-endpoints.md)) | Deprecated and renamed spellings |
-| `CaptureService:ReadCapturesFromGalleryAsync` | `NeedPermission` and nil | Creator Hub, Studio |
+| `CaptureService:ReadCapturesFromGalleryAsync` | `NeedPermission`, and nil after it on a client | Creator Hub, Studio |
 | `CaptureService:StartUploadCaptureAsync`, `UploadCaptureAsync` | On a client, `NeedPermission` and nil | Creator Hub: the player has granted no permission |
 | `CaptureService:StartVideoCaptureAsync` | On a client, `VideoCaptureStartedResult.NoDeviceSupport` | Inference |
 | `CaptureService:TakeScreenshotCaptureAsync` | On a client, the callback gets `ScreenshotCaptureResult.NoDeviceSupport` and nil. Studio answers `Success` with a `ScreenshotCapture` | Rook has no screen capture |

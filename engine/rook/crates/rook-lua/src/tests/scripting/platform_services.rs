@@ -56,7 +56,6 @@ const WEB: &Calls = &[
             ("GetCommerceProductInfoAsync", "'a'"),
             ("PromptCommerceProductPurchase", "player, 'a'"),
             ("PromptRealWorldCommerceBrowser", "player, 'a'"),
-            ("UserEligibleForRealWorldCommerceAsync", ""),
         ],
     ),
     (
@@ -329,7 +328,7 @@ const REFUSALS: &[(&str, &str, &str, &str, &str)] = &[
         "CaptureService",
         "ReadCapturesFromGalleryAsync",
         "",
-        "true Enum.ReadCapturesFromGalleryResult.NeedPermission nil",
+        "true Enum.ReadCapturesFromGalleryResult.NeedPermission",
     ),
     (
         "server",
@@ -527,6 +526,13 @@ const REFUSALS: &[(&str, &str, &str, &str, &str)] = &[
         "GetCommerceProductInfoAsync",
         "Instance.new('Part')",
         "false Invalid commerceProductId",
+    ),
+    (
+        "server",
+        "CommerceService",
+        "UserEligibleForRealWorldCommerceAsync",
+        "",
+        "false UserEligibleForRealWorldCommerceAsync is not enabled",
     ),
     (
         "server",
@@ -1070,6 +1076,7 @@ fn ad_rewards_compare_by_product_and_hold_no_member() {
         local service = game:GetService("AdService")
         local reward = service:CreateAdRewardFromDevProductId(1)
         print(reward == service:CreateAdRewardFromDevProductId(1), reward == service:CreateAdRewardFromDevProductId(2))
+        print(reward)
         print(pcall(function() return reward.Name end))
         print(pcall(function() reward.ProductId = 2 end))
         local integrity = game:GetService("IntegrityService")
@@ -1078,6 +1085,7 @@ fn ad_rewards_compare_by_product_and_hold_no_member() {
         0,
         &[
             "true false",
+            "AdReward { type = DevProduct, productId = 1 }",
             "false 'Name' is not a valid member of AdReward",
             "false ProductId is not a valid member of AdReward",
             "IntegrityService Instance",
