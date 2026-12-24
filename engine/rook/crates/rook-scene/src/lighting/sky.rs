@@ -1,4 +1,5 @@
 use super::*;
+use rook_render::SKYBOX_FACES;
 
 /// The skybox images of a Sky, in the order Up, Back, Front, Left, Right,
 /// Down (`rook_render::SKYBOX_FACES`): (`Content` property, legacy name).
@@ -85,11 +86,34 @@ pub(super) fn sky_tint(hours: f32) -> [f32; 3] {
 }
 
 enum Faces {
-    /// All loaded: their images and average colors.
-    Ready(Vec<ImageHash>, Vec<[f32; 3]>),
+    /// All loaded: their images, average colors and light.
+    Ready(Vec<ImageHash>, Vec<[f32; 3]>, Vec<[[f32; 3]; 5]>),
     Loading,
     /// One will never load.
     Failed,
+}
+
+fn irradiance(lobes: &[[[f32; 3]; 5]]) -> [[f32; 3]; 6] {
+    let axes = [
+        Vec3::X,
+        Vec3::NEG_X,
+        Vec3::Y,
+        Vec3::NEG_Y,
+        Vec3::Z,
+        Vec3::NEG_Z,
+    ];
+    axes.map(|axis| {
+        let mut light = [0.0; 3];
+        for (lobes, (facing, right, up)) in lobes.iter().zip(SKYBOX_FACES) {
+            let towards = [facing, right, -right, up, -up];
+            if let Some(i) = towards.iter().position(|&t| t.dot(axis) > 0.5) {
+                for (sum, c) in light.iter_mut().zip(lobes[i]) {
+                    *sum += c;
+                }
+            }
+        }
+        light
+    })
 }
 
 impl SceneCache {
@@ -114,7 +138,7 @@ impl SceneCache {
             Some(ready @ Faces::Ready(..)) => (ready, true),
             _ => (self.sky_faces(&DEFAULT_SKYBOX.map(str::to_owned)), false),
         };
-        let Faces::Ready(hashes, averages) = faces else {
+        let Faces::Ready(hashes, averages, lobes) = faces else {
             return;
         };
         let mean = |faces: &[[f32; 3]]| {
@@ -124,12 +148,14 @@ impl SceneCache {
         l.sky_top = averages[0];
         l.sky_horizon = mean(&averages[1..5]);
         l.sky_bottom = averages[5];
+        l.sky_irradiance = Some(irradiance(&lobes));
         l.skybox = hashes.try_into().ok();
         l.own_sky = own && lighting.is_some_and(|id| has_own_sky(dom, id));
     }
 
     fn sky_faces(&mut self, urls: &[String; 6]) -> Faces {
         let mut averages = Vec::new();
+        let mut lobes = Vec::new();
         let mut hashes = Vec::new();
         let mut loading = false;
         for url in urls {
@@ -146,6 +172,7 @@ impl SceneCache {
                         continue;
                     };
                     averages.push(image.average);
+                    lobes.push(image.lobes);
                     hashes.push(ImageHash(hash));
                 }
                 FileState::Loading => {
@@ -159,7 +186,7 @@ impl SceneCache {
         if loading {
             Faces::Loading
         } else {
-            Faces::Ready(hashes, averages)
+            Faces::Ready(hashes, averages, lobes)
         }
     }
 }
@@ -254,6 +281,10 @@ mod tests {
         let (dom, mut cache) = place_with_sky("whole", &FACES);
         assert!((settled_gray(&dom, &mut cache) - 100.0 / 255.0).abs() < 0.01);
         assert!(cache.scene.lighting.own_sky);
+        let light = (100.0_f32 / 255.0).powi(2);
+        for side in cache.scene.lighting.sky_irradiance.unwrap() {
+            assert!((side[0] - light).abs() < 0.02 * light);
+        }
     }
 
     /// Measured in Studio: one image that won't load gives the default sky

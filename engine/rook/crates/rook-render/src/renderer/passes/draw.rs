@@ -397,6 +397,10 @@ impl Renderer {
             sky_horizon: rgb(l.sky_horizon, l.environment_specular),
             sky_bottom: rgb(l.sky_bottom, f32::from(u8::from(l.own_sky))),
             sky_tint: rgb(l.sky_tint, l.sky_haze),
+            sky_irradiance: l
+                .sky_irradiance
+                .unwrap_or_else(|| flat_irradiance(l.sky_top, l.sky_horizon, l.sky_bottom))
+                .map(|c| rgb(c, 0.0)),
             sky_images,
             ..self.view_globals(camera, aspect)
         };
@@ -990,4 +994,21 @@ impl Renderer {
             }
         }
     }
+}
+
+fn flat_irradiance(top: [f32; 3], horizon: [f32; 3], bottom: [f32; 3]) -> [[f32; 3]; 6] {
+    let mix = |t: f32, h: f32, b: f32| {
+        std::array::from_fn(|i| {
+            t * top[i] * top[i] + h * horizon[i] * horizon[i] + b * bottom[i] * bottom[i]
+        })
+    };
+    let side = mix(0.125, 0.75, 0.125);
+    [
+        side,
+        side,
+        mix(0.58, 0.42, 0.0),
+        mix(0.0, 0.42, 0.58),
+        side,
+        side,
+    ]
 }

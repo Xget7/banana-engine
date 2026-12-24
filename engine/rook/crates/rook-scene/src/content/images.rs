@@ -1,13 +1,13 @@
 //! The images the scene loaded. Their pixels go to the renderer at the
 //! next hand-over ([`LoadedImages::take_fresh`]), which drops them once they're
 //! uploaded; the scene keeps only what it reads itself: an image's size
-//! (GUI layout, the cursor) and its average color (the sky's ambient). A
+//! (GUI layout, the cursor), its average color and its light as a skybox face. A
 //! place's images once stayed in memory as a second copy for good, which
 //! was gigabytes in a place with thousands of textures.
 
 use std::sync::Arc;
 
-use rook_content::decode::image::Image;
+use rook_content::decode::image::{Encoding, Image};
 use rook_render::ImageHash;
 use rustc_hash::FxHashMap;
 
@@ -17,6 +17,10 @@ pub(crate) struct ImageInfo {
     pub height: u32,
     /// The 1 × 1 level's color, 0 to 1.
     pub average: [f32; 3],
+    /// What the image, as a skybox face, lights a surface facing the face,
+    /// its right, left, top and bottom with: its texels squared, weighted
+    /// by the cosine and the solid angle they cover, over pi.
+    pub lobes: [[f32; 3]; 5],
 }
 
 impl ImageInfo {
@@ -27,9 +31,44 @@ impl ImageInfo {
         Self {
             width: image.gui_size.0,
             height: image.gui_size.1,
+            lobes: lobes(image),
             average: [r, g, b].map(|c| f32::from(c) / 255.0),
         }
     }
+}
+
+const LOBE_SIDE: u32 = 32;
+
+fn lobes(image: &Image) -> [[f32; 3]; 5] {
+    let level = (0..image.mips.len()).find(|&l| (image.width >> l).max(1) <= LOBE_SIDE);
+    let pixels = level
+        .filter(|_| image.encoding == Encoding::Rgba8 && image.width == image.height)
+        .map(|l| ((image.width >> l).max(1), &image.mips[l]));
+    let average = image.average().map(|c| f32::from(c) / 255.0);
+    let flat = [average[0], average[1], average[2]].map(|c| c * c);
+    let (side, pixels) = match pixels {
+        Some((side, pixels)) if side >= 8 => (side, Some(pixels)),
+        _ => (LOBE_SIDE, None),
+    };
+    let area = (2.0 / side as f32).powi(2) / std::f32::consts::PI;
+    let mut lobes = [[0.0; 3]; 5];
+    for row in 0..side {
+        for column in 0..side {
+            let a = 2.0 * (column as f32 + 0.5) / side as f32 - 1.0;
+            let b = 1.0 - 2.0 * (row as f32 + 0.5) / side as f32;
+            let at = 4 * (row * side + column) as usize;
+            let light = pixels.map_or(flat, |p| {
+                [p[at], p[at + 1], p[at + 2]].map(|c| (f32::from(c) / 255.0).powi(2))
+            });
+            let weight = area / (1.0 + a * a + b * b).powi(2);
+            for (lobe, towards) in lobes.iter_mut().zip([1.0, a, -a, b, -b]) {
+                for (sum, c) in lobe.iter_mut().zip(light) {
+                    *sum += c * weight * towards.max(0.0);
+                }
+            }
+        }
+    }
+    lobes
 }
 
 #[derive(Debug, Default)]

@@ -255,24 +255,17 @@ fn ambient_color() -> vec3<f32> {
 // without; it scales with the property).
 const SKY_COVERED: f32 = 0.04;
 
-// The sky's diffuse light on a surface facing `n`, in light units (color
-// squared), as Studio lights with EnvironmentDiffuseScale (`g.sky_top.w`)
-// and the time of day's tint (`g.sky_tint`): the skybox's average colors overhead,
-// around the horizon and below, weighted by how far the surface faces up
-// or down. A side face takes 3/4 of the horizon and 1/8 each of the top
-// and bottom, an upward face 0.58 of the top and 0.42 of the horizon
-// (measured in Studio 0.742 with a red top, blue sides and black bottom;
-// docs/behavior/rendering/materials.md, "The sky's diffuse light"), before roofs
-// and walls block it (`sky_visibility`).
+// The sky's diffuse light on a surface facing `n`, as Studio lights with
+// EnvironmentDiffuseScale (`g.sky_top.w`) and the time of day's tint
+// (`g.sky_tint`): six irradiances, one per axis, blended by the normal's
+// squares as the ambient cube in Studio's part shaders is.
 fn sky_light(n: vec3<f32>) -> vec3<f32> {
-    let y = n.y;
-    let top = 0.125 + 0.29 * y + 0.165 * y * y;
-    let bottom = 0.125 - 0.29 * y + 0.165 * y * y;
-    let t = g.sky_top.rgb;
-    let h = g.sky_horizon.rgb;
-    let b = g.sky_bottom.rgb;
-    let light = top * t * t + (1.0 - top - bottom) * h * h + bottom * b * b;
-    return light * g.sky_top.w * g.sky_tint.rgb;
+    let u = normalize(n);
+    let w = u * u;
+    let x = g.sky_irradiance[select(1u, 0u, u.x >= 0.0)].rgb;
+    let y = g.sky_irradiance[select(3u, 2u, u.y >= 0.0)].rgb;
+    let z = g.sky_irradiance[select(5u, 4u, u.z >= 0.0)].rgb;
+    return (x * w.x + y * w.y + z * w.z) * g.sky_top.w * g.sky_tint.rgb;
 }
 
 // The sky's light left where none of it reaches (`SKY_COVERED`).

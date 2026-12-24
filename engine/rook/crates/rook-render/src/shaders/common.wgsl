@@ -39,6 +39,7 @@ struct Globals {
     sky_top: vec4<f32>,
     sky_horizon: vec4<f32>,
     sky_bottom: vec4<f32>,
+    sky_irradiance: array<vec4<f32>, 6>,
     // The time of day's tint on the sky, per channel of light units
     // (`Lighting::sky_tint`): the sky is drawn at it, reflected at its
     // square.
