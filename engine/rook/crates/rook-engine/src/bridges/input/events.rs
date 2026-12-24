@@ -257,13 +257,18 @@ impl DataModel {
         // The wheel amount is in Position.Z (creator-docs InputObject).
         let obj =
             self.changed_input_object(UserInputType::MouseWheel, (pos.0, pos.1, delta), (0.0, 0.0));
-        let mut processed = self.gui_wheel(delta, obj);
+        let turned = wheel != 0.0 || pan.1 != 0.0;
+        let mut processed = if turned {
+            self.gui_wheel(delta, obj)
+        } else {
+            self.gui_covers_active()
+        };
         if let Some(obj) = obj {
             processed = self.deliver("InputChanged", obj, processed);
         }
         // Inference: after InputChanged, as Roblox's camera reads both.
         self.runtime.pointer_action(wheel, pan, pinch, processed);
-        if delta != 0.0 {
+        if turned {
             self.fire_mice(if delta > 0.0 {
                 "WheelForward"
             } else {
@@ -340,7 +345,10 @@ impl DataModel {
                         pan,
                         pinch,
                     } => {
-                        let scroll = if wheel != 0.0 { wheel } else { pan.1 };
+                        let scroll = [wheel, pan.1, pinch]
+                            .into_iter()
+                            .find(|&amount| amount != 0.0)
+                            .unwrap_or(0.0);
                         if scroll != 0.0 {
                             self.wheel_at(x, y, scroll, (wheel, pan, pinch));
                         } else {

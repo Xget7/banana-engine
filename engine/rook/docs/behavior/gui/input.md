@@ -111,7 +111,9 @@ Real-mouse hover was not measured, so the pointer above keeps it.
 
 With a TextBox focused, `SendTextInput` fires `InputChanged` with a processed
 `TextInput` object, and a single-line box takes a newline as a space.
-`SendPointerAction` scrolls the wheel by `Wheel`, else by `Pan.Y`; a `Wheel`
+`SendPointerAction` scrolls the wheel by `Wheel`, else by `Pan.Y`; a `Pinch`
+alone is a `MouseWheel` InputObject too (measured), and Rook turns no wheel
+for it (Inference). A `Wheel`
 or `Pinch` that is not a number is taken as zero, and a `Pan` that is not a
 Vector2 is `Variant cast failed` (measured, BE-297).
 

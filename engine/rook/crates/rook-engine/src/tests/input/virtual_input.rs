@@ -400,6 +400,22 @@ fn a_locked_virtual_mouse_reports_the_center() {
 }
 
 #[test]
+fn a_virtual_pinch_is_a_wheel_input() {
+    let out = touch_session(
+        r#"
+        uis.InputChanged:Connect(function(input)
+            print(input.UserInputType.Name, input.Position.Z)
+        end)
+        for _, pinch in { 1.5, 0 } do
+            vi:SendPointerAction(Vector2.new(120, 130), { Pinch = pinch })
+            task.wait(0.05)
+        end
+        "#,
+    );
+    assert_eq!(out, ["MouseWheel 1.5"]);
+}
+
+#[test]
 fn a_keys_input_object_is_at_the_mouse_in_window_coordinates() {
     let out = touch_session(
         r#"
