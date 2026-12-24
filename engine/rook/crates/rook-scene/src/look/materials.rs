@@ -71,6 +71,8 @@ impl SceneCache {
             let [color, normal, roughness, metalness] = self.map_images(dom, id, variant);
             part.maps = MaterialMaps {
                 color,
+                stored_color: true,
+                uploaded_color: true,
                 normal,
                 roughness,
                 metalness,
@@ -97,12 +99,14 @@ impl SceneCache {
         part: InstanceId,
         owner: InstanceId,
     ) -> [Option<ImageHash>; 4] {
+        let mut wants = [Want::ColorMap, Want::Image, Want::Image, Want::Image].into_iter();
         MAP_PROPERTIES.map(|names| {
+            let want = wants.next().unwrap_or(Want::Image);
             let url = content_url(dom, owner, &names);
             if url.is_empty() {
                 return None;
             }
-            match self.file_state(part, &url, Want::Image) {
+            match self.file_state(part, &url, want) {
                 FileState::Loaded(hash) => Some(ImageHash(hash)),
                 FileState::Loading | FileState::Failed => None,
             }

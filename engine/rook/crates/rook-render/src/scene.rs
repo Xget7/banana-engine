@@ -104,6 +104,7 @@ pub struct MaterialMaps {
     /// Multiplies the part's color (sRGB).
     pub color: Option<ImageHash>,
     pub stored_color: bool,
+    pub uploaded_color: bool,
     /// Tangent-space normals: X in red, Y (up the image) in green.
     pub normal: Option<ImageHash>,
     /// Roughness, in green.
@@ -154,6 +155,7 @@ impl MaterialMaps {
     pub const NONE: Self = Self {
         color: None,
         stored_color: false,
+        uploaded_color: false,
         normal: None,
         roughness: None,
         metalness: None,

@@ -226,6 +226,7 @@ fn faded_normal(t: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
     return vec3(t.xy * clamp(1.0 - depth / NORMAL_FADE_STUDS, 0.0, 1.0), t.z);
 }
 
+const UPLOADED: f32 = -2.0;
 const PART_GLOW: vec3<f32> = vec3(1.91);
 const TERRAIN_GLOW: vec3<f32> = vec3(1.71, 1.56, 1.35);
 
@@ -471,7 +472,7 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
     }
     if on_uv {
         let c = sample_map(in.images, COLOR_MAP, uv, duv_x, duv_y);
-        let a = surface_appearance(in, c);
+        let a = surface_appearance(in, vec4(srgb_to_linear(c.rgb), c.a));
         albedo = a.rgb;
         alpha *= a.a;
     } else if terrain && mapped && (surface_bits(in) & 3u) == TERRAIN_RECOLOR {
@@ -503,7 +504,7 @@ fn shade_surface(in: VertexOut, front: bool, pattern_hint: u32, allow_terrain: b
     if mapped && !distant {
         let packed_maps = sample_taps(in.images, ROUGHNESS_MAP, taps, duv_x, duv_y);
         roughness *= packed_maps.g;
-        let built_in = select(!on_uv && in.material.w != 0.0, (surface_bits(in) & 3u) != 0u, terrain);
+        let built_in = select(!on_uv && in.material.w != 0.0 && in.material.w != UPLOADED, (surface_bits(in) & 3u) != 0u, terrain);
         if built_in {
             glow = select(PART_GLOW, TERRAIN_GLOW, terrain) * (1.0 - packed_maps.b);
         }

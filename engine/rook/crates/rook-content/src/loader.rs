@@ -115,6 +115,7 @@ pub enum Want {
     /// as it grows on screen; where there is no transcode, as uploaded.
     /// Decoded into [`Fetched::image`] like [`Want::Image`], in blocks.
     Texture(u8),
+    ColorMap,
     /// A sound: the worker decodes it to 16-bit PCM into
     /// [`Fetched::audio`] and frees the file, leaving [`Fetched::bytes`]
     /// empty; bytes that aren't a WAV, Ogg or MP3 sound fail with

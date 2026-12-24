@@ -172,7 +172,7 @@ impl TexturePack {
     }
 }
 
-fn gamma2(srgb: usize) -> u8 {
+pub(crate) fn gamma2(srgb: usize) -> u8 {
     let v = srgb as f32 / 255.0;
     let linear = if v <= 0.04045 {
         v / 12.92

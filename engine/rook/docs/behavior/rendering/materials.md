@@ -162,7 +162,7 @@ It is the same rule for every material and there is no factor per material.
 It darkens a map by about 8% around mid gray and by 1 to 3% near white, so it shows on Ground, Granite, Fabric, CrackedLava and CorrodedMetal far more than on Concrete or Sand, and not at all on a material without a map.
 The converted values are kept in a format the GPU does not decode, so mips and filtering work on them and the shader squares the result, as Studio's does (the far sample, terrain's recolor and tint, and the blend of detiled copies included).
 Their mips are plain averages: the alpha of a color map is a tint mask, not coverage, so it does not weigh the color (Inference: CrackedLava's slab at 90 studs drew (51, 57, 60) with weighted mips and (44, 46, 48) without, and Studio's draws (43, 45, 48)).
-A MaterialVariant's and a SurfaceAppearance's color maps are still read as sRGB; how Studio keeps those was not checked.
+A MaterialVariant's and a SurfaceAppearance's color maps are converted the same way ([overrides](#materialvariant-and-materialservice-overrides)).
 
 Against Studio 0.743's pictures, straight down (2026-12-23), as the mean difference of the pictures' central color in levels:
 
@@ -280,11 +280,11 @@ argument messages), `rook-physics`'s `contacts/materials.rs`
 (`base_material_override`, `find_variant`) and the tests in
 `rook-lua/src/tests/scripting/materials.rs`.
 
-**Whether an uploaded color map is converted to gamma 2.0 is open** (2026-12-23).
-A white Concrete part with a variant whose only map is the legacy Granite color image (`rbxassetid://7547164400`, `StudsPerTile` 10) was seen straight down from 10 studs under the board's lighting.
-Studio drew a mean of 78.3 over the picture; Rook, which squares the image's own values, draws 87.4.
-Either Studio converts the image first, or it keeps the values and draws less of the sun's highlight than Rook does on a part with no roughness map: the two explain the picture about equally well.
-A picture of the same part at `Brightness` 0, which has no highlight, would separate them: under `Ambient` white the image's values give a mean near 103 and converted ones near 92.
+**An uploaded color map is converted to gamma 2.0** (Confirmed for a MaterialVariant, 2026-12-23).
+A white Concrete part with a variant whose only map is the legacy Granite color image (`rbxassetid://7547164400`, `StudsPerTile` 10) was seen straight down from 10 studs at `Brightness` 0, white `Ambient` and `OutdoorAmbient` and both environment scales 0, so the pixels are the filtered color through the tone curve.
+Studio drew a mean of 90.5 over the picture, where the converted image predicts 92 and the image's own values 103.
+So Rook converts a variant's color map as it does a built-in one (`Image::decode_color_map` in `rook-content`), and a SurfaceAppearance's the same way (Inference from the variant; no picture of one).
+An `EditableImage` is not converted: its pixels go to the shader as they are (not checked).
 
 ## SurfaceAppearance
 

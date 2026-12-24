@@ -166,6 +166,20 @@ impl Image {
         Ok(image)
     }
 
+    pub fn decode_color_map(bytes: &[u8]) -> Result<Self, ImageError> {
+        let mut image = Self::decode_gui(bytes)?;
+        let kept: [u8; 256] = std::array::from_fn(crate::materials::gamma2);
+        let mut level0 = image.mips.swap_remove(0);
+        for p in level0.as_chunks_mut::<4>().0 {
+            for value in &mut p[..3] {
+                *value = kept[usize::from(*value)];
+            }
+        }
+        image.mips = mips(level0, image.width, image.height);
+        image.stored_values = true;
+        Ok(image)
+    }
+
     /// A KTX2 texture holding every level (Roblox's transcode, its packs
     /// joined), kept in its blocks; `None` when the file isn't one.
     fn from_ktx2_chain(bytes: &[u8]) -> Result<Option<Self>, ImageError> {
@@ -324,3 +338,25 @@ pub(crate) fn decode_rgba(bytes: &[u8]) -> Result<(::image::RgbaImage, ImageForm
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod color_map_tests {
+    use super::*;
+
+    #[test]
+    fn uploaded_color_maps_are_kept_in_gamma_2() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        ::image::RgbaImage::from_pixel(2, 2, ::image::Rgba([64, 128, 207, 190]))
+            .write_to(&mut png, ::image::ImageFormat::Png)
+            .unwrap();
+        let png = png.into_inner();
+        let kept = Image::decode_color_map(&png).unwrap();
+        assert!(kept.stored_values);
+        assert_eq!(kept.mips[0][..4], [58, 118, 201, 190]);
+        assert_eq!(kept.mips[1], [58, 118, 201, 190]);
+        assert_eq!(
+            Image::decode_gui(&png).unwrap().mips[0][..4],
+            [64, 128, 207, 190]
+        );
+    }
+}

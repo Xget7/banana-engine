@@ -349,6 +349,10 @@ impl Files {
                     Want::Image | Want::Texture(_) => {
                         f.image.map(|i| Loaded::Image(ImageHash(hash), i))
                     }
+                    Want::ColorMap => {
+                        let kept = *blake3::hash(&[&hash[..], b"color map"].concat()).as_bytes();
+                        f.image.map(|i| Loaded::Image(ImageHash(kept), i))
+                    }
                     Want::Bytes | Want::Audio | Want::Model => None,
                 };
                 loaded.ok_or_else(|| Failure::new(FailureKind::Invalid, "not a mesh or an image"))

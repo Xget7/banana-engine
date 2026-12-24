@@ -50,6 +50,8 @@ impl SceneCache {
             let [color_map, normal, roughness, metalness] = self.map_images(dom, terrain, variant);
             let maps = MaterialMaps {
                 color: color_map,
+                stored_color: true,
+                uploaded_color: true,
                 normal,
                 roughness,
                 metalness,

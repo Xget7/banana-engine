@@ -18,6 +18,7 @@ const TEXTURE: u32 = 3;
 const AUDIO: u32 = 4;
 const MODEL: u32 = 5;
 const MATERIAL: u32 = 6;
+const COLOR_MAP: u32 = 7;
 
 pub(super) fn install() {
     rook_content::set_async_decoder(AsyncDecoder {
@@ -28,6 +29,7 @@ pub(super) fn install() {
                 Want::Image if file.is_material_recipe() => MATERIAL,
                 Want::Image => IMAGE,
                 Want::Texture(_) => TEXTURE,
+                Want::ColorMap => COLOR_MAP,
                 Want::Audio => AUDIO,
                 Want::Model => MODEL,
                 _ => return Poll::Ready(None),
@@ -65,7 +67,7 @@ fn poll(id: u32, want: Want, file: &mut Fetched) -> Poll<bool> {
                 file.mesh = rmp_serde::from_slice(bytes).ok().map(Arc::new);
                 file.mesh.is_some()
             }
-            Want::Image | Want::Texture(_) => {
+            Want::Image | Want::Texture(_) | Want::ColorMap => {
                 file.image = rmp_serde::from_slice(bytes).ok().map(Arc::new);
                 file.image.is_some()
             }
@@ -97,6 +99,9 @@ pub(super) fn decode_asset(kind: u32) -> usize {
                 .ok()
                 .and_then(|v| rmp_serde::to_vec(&v).ok()),
             TEXTURE => Image::decode_texture(&s.input)
+                .ok()
+                .and_then(|v| rmp_serde::to_vec(&v).ok()),
+            COLOR_MAP => Image::decode_color_map(&s.input)
                 .ok()
                 .and_then(|v| rmp_serde::to_vec(&v).ok()),
             AUDIO => Audio::decode(&s.input)

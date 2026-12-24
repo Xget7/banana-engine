@@ -214,7 +214,7 @@ impl Resolver {
                 .insert(r.clone(), f.clone());
         }
         let file = result?;
-        if matches!(want, Want::Texture(_) | Want::Image)
+        if matches!(want, Want::Texture(_) | Want::Image | Want::ColorMap)
             && matches!(r, ContentRef::Asset { .. })
             && let Some(target) = decal_image(&file.bytes)
             && target != *r

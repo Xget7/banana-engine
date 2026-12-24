@@ -180,7 +180,7 @@ impl Instance {
                         material[3] = maps.detail.repeats + far + maps.detail.strength * 0.5;
                     }
                     if maps.stored_color && maps.alpha != MapAlpha::TintMask {
-                        material[3] = -1.0;
+                        material[3] = if maps.uploaded_color { -2.0 } else { -1.0 };
                     }
                     if matches!(
                         p.shape,
