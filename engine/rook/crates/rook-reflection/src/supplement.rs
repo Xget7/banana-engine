@@ -81,8 +81,9 @@ const SERVICE: ClassFlags = ClassFlags {
     ..PLAIN
 };
 
-const OVERRIDE_CLASSES: [&str; 3] = [
+const OVERRIDE_CLASSES: [&str; 4] = [
     "AvatarAccessoryRules",
+    "AvatarAnimationRules",
     "AvatarBodyRules",
     "AvatarClothingRules",
 ];
@@ -684,7 +685,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(count, 26);
+        assert_eq!(count, 36);
     }
 
     #[test]
