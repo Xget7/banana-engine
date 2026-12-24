@@ -142,8 +142,8 @@ fn get_chat_groups(_: &Lua, _: InstanceId, a: &Args) -> ApiResult<Outcome> {
 }
 
 fn display_bubble(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<Outcome> {
-    let text = a.string(1)?;
     let adornee = a.instance(0)?;
+    let text = a.string(1)?;
     bubble_target(lua, adornee)?;
     if text.is_empty() {
         return Err(ScriptError("message must be non-empty".into()));

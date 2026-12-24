@@ -150,6 +150,7 @@ fn display_bubble_argument_errors() {
         r##"
         local chat = game:GetService("TextChatService")
         local function check(f) local ok, err = pcall(f); print(ok, err) end
+        check(function() chat:DisplayBubble() end)
         check(function() chat:DisplayBubble(nil, "x") end)
         check(function() chat:DisplayBubble(workspace) end)
         check(function() chat:DisplayBubble(Instance.new("Part", workspace), {}) end)
@@ -159,6 +160,7 @@ fn display_bubble_argument_errors() {
     assert_eq!(
         out,
         [
+            "false Argument 1 missing or nil",
             "false Argument 1 missing or nil",
             "false Argument 2 missing or nil",
             "true nil",
