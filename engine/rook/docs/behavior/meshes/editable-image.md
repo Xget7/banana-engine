@@ -134,9 +134,9 @@ triangle's geometric normal.
 
 - `DrawImageProjected` rasterizes each front-facing triangle into this
   image using its UVs, interpolates the projector-plane coordinates and
-  depth, checks the projection box, rejects points occluded by a closer
-  front-facing triangle along the projector ray, samples `BrushConfig.Decal`
+  depth, checks the projection box, samples `BrushConfig.Decal`
   bilinearly and composites it.
+  A surface behind another one is painted too (measured, `rendering_geometry`, `occlusion` rows).
   `BrushConfig` requires `Decal` as a live `EditableImage`, `FadeAngle` and `BlendIntensity`.
   `AlphaBlendType` and `ColorBlendType` may be left out (measured, `world-batches/uncaptured-meshes-collections-fluid`, `image_projection_fields`; Inference for the defaults, `Default` and `BlendSourceOver`).
   A projection config missing a key raises `EditableImage::DrawImageProjected Param ProjectionParams, is missing <field>` for both methods (measured, same probe; which key is named when several are missing is inferred).

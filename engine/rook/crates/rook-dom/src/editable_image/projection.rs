@@ -202,7 +202,7 @@ fn front_facing_triangles(mesh: &EditableMesh, direction: Vec3) -> Vec<Triangle>
 }
 
 /// A front-facing triangle projected into projector `(h, v, depth)` space,
-/// including the bounds and depths used to test occlusion.
+/// with its bounds on the image plane.
 struct ProjectedTriangle {
     triangle: Triangle,
     plane: [(f32, f32, f32); 3],
@@ -210,7 +210,6 @@ struct ProjectedTriangle {
     max_h: f32,
     min_v: f32,
     max_v: f32,
-    min_depth: f32,
 }
 
 fn projected_triangles(triangles: Vec<Triangle>, projector: &Projector) -> Vec<ProjectedTriangle> {
@@ -219,7 +218,6 @@ fn projected_triangles(triangles: Vec<Triangle>, projector: &Projector) -> Vec<P
         let mut plane = [(0.0, 0.0, 0.0); 3];
         let (mut min_h, mut max_h) = (f32::INFINITY, f32::NEG_INFINITY);
         let (mut min_v, mut max_v) = (f32::INFINITY, f32::NEG_INFINITY);
-        let mut min_depth = f32::INFINITY;
         for (index, &position) in triangle.positions.iter().enumerate() {
             let (h, v, depth) = projector.local(position);
             plane[index] = (h, v, depth);
@@ -227,7 +225,6 @@ fn projected_triangles(triangles: Vec<Triangle>, projector: &Projector) -> Vec<P
             max_h = max_h.max(h);
             min_v = min_v.min(v);
             max_v = max_v.max(v);
-            min_depth = min_depth.min(depth);
         }
         out.push(ProjectedTriangle {
             triangle,
@@ -236,44 +233,9 @@ fn projected_triangles(triangles: Vec<Triangle>, projector: &Projector) -> Vec<P
             max_h,
             min_v,
             max_v,
-            min_depth,
         });
     }
     out
-}
-
-fn occluded(triangles: &[ProjectedTriangle], h: f32, v: f32, depth: f32, epsilon: f32) -> bool {
-    let point = Vec2::new(h, v);
-    for triangle in triangles {
-        if triangle.min_depth >= depth - epsilon {
-            continue;
-        }
-        if h < triangle.min_h - epsilon
-            || h > triangle.max_h + epsilon
-            || v < triangle.min_v - epsilon
-            || v > triangle.max_v + epsilon
-        {
-            continue;
-        }
-        let a = Vec2::new(triangle.plane[0].0, triangle.plane[0].1);
-        let b = Vec2::new(triangle.plane[1].0, triangle.plane[1].1);
-        let c = Vec2::new(triangle.plane[2].0, triangle.plane[2].1);
-        let Some(weights) = barycentric(point, a, b, c) else {
-            continue;
-        };
-        if !inside(weights, 1e-5) {
-            continue;
-        }
-        let depths = [
-            triangle.plane[0].2,
-            triangle.plane[1].2,
-            triangle.plane[2].2,
-        ];
-        if interpolate3(depths, weights) < depth - epsilon {
-            return true;
-        }
-    }
-    false
 }
 
 /// Clamp continuous pixel coordinates to the centers of `size` texels.
@@ -284,8 +246,8 @@ fn texel_coordinate(normalized: f32, size: u32) -> f32 {
 impl EditableImage {
     /// `DrawImageProjected`: project `decal` through `projector` onto the
     /// mesh's front-facing triangles and composite into this image at each
-    /// triangle's UV coordinates. Closer front-facing surfaces occlude
-    /// farther ones along the projector ray.
+    /// triangle's UV coordinates. Surfaces behind others are painted too, as
+    /// Studio does.
     pub fn draw_image_projected(
         &mut self,
         mesh: &EditableMesh,
@@ -402,9 +364,6 @@ impl EditableImage {
                         || h.abs() > half.x + epsilon
                         || v.abs() > half.y + epsilon
                     {
-                        continue;
-                    }
-                    if occluded(&triangles, h, v, depth, epsilon) {
                         continue;
                     }
                     let pixel_index = y as usize * width as usize + x as usize;

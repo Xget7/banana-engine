@@ -786,7 +786,7 @@ fn projected_sample_inverts_projection_and_handles_transforms() {
 }
 
 #[test]
-fn projected_occlusion_and_facing_choose_the_nearest_front_surface() {
+fn projected_facing_and_nearest_sample_surface() {
     let red = solid(1, 1, [255, 0, 0, 255]);
     let left_uvs = [
         Vec2::new(0.0, 1.0),
@@ -829,7 +829,7 @@ fn projected_occlusion_and_facing_choose_the_nearest_front_surface() {
             assert_eq!(destination.pixel(x, y), [255, 0, 0, 255], "near ({x}, {y})");
         }
         for x in 2..4 {
-            assert_eq!(destination.pixel(x, y), [0, 0, 0, 0], "far ({x}, {y})");
+            assert_eq!(destination.pixel(x, y), [255, 0, 0, 255], "far ({x}, {y})");
         }
     }
 
