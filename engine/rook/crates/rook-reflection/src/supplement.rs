@@ -38,7 +38,7 @@ pub(crate) const ENUMS: [(&str, &[(&str, u32)]); 5] = [
     ),
 ];
 
-pub(crate) const ENUM_ITEMS: [(&str, &str, u32); 8] = [
+pub(crate) const ENUM_ITEMS: [(&str, &str, u32); 9] = [
     ("AnimationNodeType", "CompositeNode", 15),
     ("ImageCombineType", "Darken", 8),
     ("ImageCombineType", "Lighten", 9),
@@ -47,6 +47,7 @@ pub(crate) const ENUM_ITEMS: [(&str, &str, u32); 8] = [
     ("ImageCombineType", "SoftLight", 12),
     ("ImageCombineType", "HardLight", 13),
     ("ImageCombineType", "Difference", 14),
+    ("PartType", "Capsule", 5),
 ];
 
 pub(crate) const CLASSES: [(&str, ClassFlags); 5] = [

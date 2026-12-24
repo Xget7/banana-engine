@@ -5,6 +5,13 @@ Checked against Studio 0.746 on 2026-11-06.
 What parts collide and are queried as, and weigh, beyond their primitive
 shapes ([M15](../../roadmap/m15-physics-completeness.md) step 1).
 
+## Capsule parts
+
+*Measured in Studio 0.751 (2026-12-24).* `Enum.PartType.Capsule` is 5, and a
+`Part` with it behaves as a Block: any `Size`, the box's mass, rays and touches
+on the flat faces of the box, and resting at half of `Size.Y`. How Studio draws
+one is not measured, and Rook draws a block.
+
 ## MeshParts
 
 A MeshPart works as a union does, from a `CSGPHS` blob saved in its

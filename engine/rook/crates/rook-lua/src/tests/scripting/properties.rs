@@ -390,3 +390,20 @@ fn a_fresh_player_gui_follows_the_sensor_in_landscape() {
     .unwrap();
     assert_eq!(finish(&rt, 0), ["LandscapeSensor LandscapeLeft"]);
 }
+
+#[test]
+fn a_capsule_part_keeps_its_shape_and_counts_as_a_block() {
+    expect(
+        r#"
+        local part = Instance.new("Part")
+        part.Shape = Enum.PartType.Capsule
+        part.Size = Vector3.new(8, 4, 4)
+        part.Anchored = true
+        part.Parent = workspace
+        local hit = workspace:Raycast(Vector3.new(3.6, 30, 1.8), Vector3.new(0, -60, 0))
+        print(part.Shape.Name, part.Size, math.floor(part:GetMass() * 10 + 0.5) / 10, hit.Position.Y)
+        "#,
+        0,
+        &["Capsule 8, 4, 4 89.6 2"],
+    );
+}
