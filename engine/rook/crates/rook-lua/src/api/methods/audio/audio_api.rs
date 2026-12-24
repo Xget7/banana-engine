@@ -17,7 +17,8 @@ use crate::runtime::world::Scheduled;
 /// `Play(atTime)` and `Stop(atTime)`: at once without a time, from where
 /// `TimePosition` is (`Stop` keeps it; `Play` on a playing player does
 /// nothing). With one, scheduled against `SoundService:GetMixerTime`,
-/// returning an id for `Cancel`; servers refuse that.
+/// returning an id for `Cancel`; servers refuse that. A `Play` whose time
+/// has come already plays in the call.
 fn play_or_stop(lua: &Lua, this: InstanceId, a: &Args, play: bool) -> ApiResult<Outcome> {
     let Some(at) = a.opt_number(0)? else {
         mutate(lua, |w| audio_api::set_playing(w, this, play))?;
@@ -32,15 +33,20 @@ fn play_or_stop(lua: &Lua, this: InstanceId, a: &Args, play: bool) -> ApiResult<
     }
     let id = with_world(lua, |w| {
         w.audio.next_action += 1;
-        let id = w.audio.next_action;
-        w.audio.scheduled.push(Scheduled {
-            id,
-            player: this,
-            play,
-            at,
-        });
-        id
+        w.audio.next_action
     });
+    if play && at <= with_world(lua, |w| w.scheduler.now()) {
+        mutate(lua, |w| audio_api::set_playing(w, this, true))?;
+    } else {
+        with_world(lua, |w| {
+            w.audio.scheduled.push(Scheduled {
+                id,
+                player: this,
+                play,
+                at,
+            })
+        });
+    }
     Outcome::ret(lua, id)
 }
 
@@ -128,6 +134,11 @@ fn set_curve(lua: &Lua, this: InstanceId, a: &Args, method: &str) -> ApiResult<O
                 .ok_or_else(|| ScriptError(format!("{class}:{method}: numeric key expected.")))?;
             let value = crate::runtime::ctx::args::number_of(&v)
                 .ok_or_else(|| ScriptError(format!("{class}:{method}: numeric value expected.")))?;
+            let key = if method == "SetDistanceAttenuation" {
+                key.max(0.0)
+            } else {
+                key
+            };
             points.push((key as f32, value as f32));
         }
     }
@@ -227,8 +238,8 @@ const MAX_WAVEFORM_SAMPLES: usize = 8192;
 /// `AudioPlayer:GetWaveformAsync(timeRange, samples)` and
 /// `AudioTextToSpeech:GetWaveformAsync(timeRange, samples)`: `samples`
 /// values in -1 to 1 from the loaded asset's waveform over `timeRange`, or
-/// an empty table when it isn't loaded or the range misses it
-/// (creator-docs; `docs/behavior/audio/audio-api.md`). The waveform is
+/// an empty table when it isn't loaded, the range misses it, or on a
+/// server (measured; `docs/behavior/audio/audio-api.md`). The waveform is
 /// read at once from the engine's loaded audio; text-to-speech audio is
 /// never generated in Rook, so its table is always empty. Measured: outside
 /// the DataModel it raises, once the arguments are cast; a string passes for
@@ -250,7 +261,8 @@ pub(super) fn get_waveform(lua: &Lua, this: InstanceId, a: &Args) -> ApiResult<O
         )))
     })?;
     let range = range?.0;
-    let values = if !samples.is_finite() || samples < 0.5 {
+    let server = !with_world(lua, |w| w.is_client);
+    let values = if server || !samples.is_finite() || samples < 0.5 {
         Vec::new()
     } else {
         let count = (samples.round() as usize).min(MAX_WAVEFORM_SAMPLES);
@@ -308,14 +320,10 @@ pub(super) fn tts_unload(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Out
     Outcome::ret(lua, ())
 }
 
-/// `VideoPlayer:LoadAsync`: fetching and decoding video needs a media
-/// pipeline, which Rook has no part of, so the content cannot load and
-/// this returns `Enum.AssetFetchStatus.Failure` (creator-docs: a failure
-/// status when the content could not be fetched). Nothing is fetched or
-/// decoded and `IsLoaded` stays false.
-pub(super) fn video_load(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    let status = crate::types::enums::named_item(lua, "AssetFetchStatus", "Failure")?;
-    Outcome::ret(lua, status)
+/// `VideoPlayer:LoadAsync` raises, as it did in Studio 0.751. Rook decodes
+/// no video.
+pub(super) fn video_load(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+    Err(ScriptError("VideoPlayer:loadAsync is not enabled".into()))
 }
 
 /// `VideoPlayer:Play`: plays from `TimePosition`. Rook decodes no video,
@@ -341,16 +349,14 @@ pub(super) fn video_pause(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Ou
     Outcome::ret(lua, ())
 }
 
-/// `VideoPlayer:Unload`: frees the content: `IsLoaded` and `IsPlaying`
-/// become false and `TimePosition` resets to 0 (creator-docs).
+/// `VideoPlayer:Unload`: `IsLoaded` and `IsPlaying` become false. A player
+/// that never loaded, as every one of Rook's, keeps its `TimePosition`.
 pub(super) fn video_unload(lua: &Lua, this: InstanceId, _: &Args) -> ApiResult<Outcome> {
     mutate(lua, |w| {
         w.dom
             .set_property_by_name(this, "IsPlaying", rook_types::Value::Bool(false))?;
         w.dom
-            .set_property_by_name(this, "IsLoaded", rook_types::Value::Bool(false))?;
-        w.dom
-            .set_property_by_name(this, "TimePosition", rook_types::Value::Float64(0.0))
+            .set_property_by_name(this, "IsLoaded", rook_types::Value::Bool(false))
     })?;
     Outcome::ret(lua, ())
 }
@@ -416,12 +422,6 @@ pub(super) fn recorder_can_record(lua: &Lua, _: InstanceId, _: &Args) -> ApiResu
     Outcome::ret(lua, false)
 }
 
-pub(super) fn recorder_record(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
-    Err(ScriptError(
-        "AudioRecorder:RecordAsync cannot record audio in Rook".into(),
-    ))
-}
-
 pub(super) fn recorder_stop(lua: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Outcome::ret(lua, ())
 }
@@ -437,7 +437,7 @@ pub(super) fn recorder_temporary_content(lua: &Lua, _: InstanceId, _: &Args) -> 
     )
 }
 
-pub(super) fn recorder_unrecordable(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
+pub(super) fn recorder_disabled(_: &Lua, _: InstanceId, _: &Args) -> ApiResult<Outcome> {
     Err(ScriptError("AudioRecorder is not enabled yet".into()))
 }
 
@@ -487,11 +487,10 @@ pub(super) fn native(owner: &str, name: &str) -> Option<RawMethod> {
         ("AudioDeviceInput", "GetUserIdAccessList") => get_user_id_access_list,
         ("AudioDeviceInput", "SetUserIdAccessList") => set_user_id_access_list,
         ("AudioRecorder", "CanRecordAsync") => recorder_can_record,
-        ("AudioRecorder", "RecordAsync") => recorder_record,
+        ("AudioRecorder", "RecordAsync" | "GetUnrecordableInstancesAsync") => recorder_disabled,
         ("AudioRecorder", "Stop") => recorder_stop,
         ("AudioRecorder", "Clear") => recorder_clear,
         ("AudioRecorder", "GetTemporaryContent") => recorder_temporary_content,
-        ("AudioRecorder", "GetUnrecordableInstancesAsync") => recorder_unrecordable,
         (c, "GetInputPins") if crate::audio_api::pins(c).is_some() => get_input_pins,
         (c, "GetOutputPins") if crate::audio_api::pins(c).is_some() => get_output_pins,
         (c, "GetConnectedWires") if crate::audio_api::pins(c).is_some() => get_connected_wires,

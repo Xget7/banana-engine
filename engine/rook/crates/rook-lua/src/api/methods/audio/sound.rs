@@ -42,7 +42,8 @@ fn playing(w: &World, id: InstanceId) -> bool {
 }
 
 /// Fire `event` with the sound's id, then apply `change`: Studio fires the
-/// method's event before `Changed` for `Playing`.
+/// method's event before `Changed` for `Playing`. A sound with no
+/// `SoundId` fires none.
 fn fire_then(
     lua: &Lua,
     this: InstanceId,
@@ -50,11 +51,13 @@ fn fire_then(
     change: impl FnOnce(&mut World) -> Result<(), DomError>,
 ) -> ApiResult<Outcome> {
     let id = with_world(lua, |w| sound_id(w, this));
-    fire(
-        lua,
-        &SignalKey::event(this, event),
-        &[LuaValue::String(lua.create_string(&id)?)],
-    );
+    if !id.is_empty() {
+        fire(
+            lua,
+            &SignalKey::event(this, event),
+            &[LuaValue::String(lua.create_string(&id)?)],
+        );
+    }
     mutate(lua, change)?;
     Outcome::ret(lua, ())
 }

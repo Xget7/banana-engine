@@ -171,8 +171,9 @@ fn autoplay_starts_a_player_that_enters_the_data_model_with_it_set() {
 }
 
 /// `AudioPlayer:GetWaveformAsync`: a loaded clip's waveform sampled over a
-/// `NumberRange`, on a server and a client; unloaded or failed clips give
-/// an empty table, and bad arguments or a player outside the DataModel raise.
+/// `NumberRange` on a client, and nothing on a server; unloaded or failed
+/// clips give an empty table, and bad arguments or a player outside the
+/// DataModel raise.
 #[test]
 fn waveform_samples_a_loaded_clip() {
     let options = tone_options("audio-waveform");
@@ -181,6 +182,22 @@ fn waveform_samples_a_loaded_clip() {
     add_script(
         &server,
         "ServerScriptService",
+        "WaveServer",
+        r#"
+        local p = Instance.new('AudioPlayer')
+        p.Asset = 'rbxasset://sounds/tone.wav'
+        p.Parent = workspace
+        for _ = 1, 100 do
+            if p.IsReady then break end
+            task.wait(0.05)
+        end
+        print('server', p.IsReady, #p:GetWaveformAsync(NumberRange.new(0, 1), 8))
+        "#,
+    );
+    add_under(
+        &server,
+        first,
+        "LocalScript",
         "Wave",
         r#"
         local p = Instance.new('AudioPlayer')
@@ -194,7 +211,7 @@ fn waveform_samples_a_loaded_clip() {
         local w = p:GetWaveformAsync(NumberRange.new(0.00475, 1), 8)
         local lo, hi = math.huge, -math.huge
         for _, v in w do lo = math.min(lo, v); hi = math.max(hi, v) end
-        print('server', p.IsReady, #w, lo >= -1 and hi <= 1, hi > 0.55 and hi < 0.61)
+        print('values', p.IsReady, #w, lo >= -1 and hi <= 1, hi > 0.55 and hi < 0.61)
         print('zero', #p:GetWaveformAsync(NumberRange.new(0, 1), 0))
         print('counts', #p:GetWaveformAsync(NumberRange.new(0, 1), 2.7), #p:GetWaveformAsync(NumberRange.new(0, 0.5), 100000))
         local okBack, backErr = pcall(function() return p:GetWaveformAsync(NumberRange.new(1, 0), 4) end)
@@ -232,62 +249,50 @@ fn waveform_samples_a_loaded_clip() {
         print('late after', late.IsReady, #late:GetWaveformAsync(NumberRange.new(0, 1), 4))
         "#,
     );
-    add_under(
-        &server,
-        first,
-        "LocalScript",
-        "WaveClient",
-        r#"
-        local p = Instance.new('AudioPlayer')
-        p.Asset = 'rbxasset://sounds/tone.wav'
-        p.Parent = workspace
-        for _ = 1, 100 do
-            if p.IsReady then break end
-            task.wait(0.05)
-        end
-        local w = p:GetWaveformAsync(NumberRange.new(0.00475, 0.5), 4)
-        print('client', p.IsReady, #w, w[1] > 0.55)
-        "#,
-    );
     server.start();
     let mut session = Session::new(server, options);
     let index = session.join("Player1", 1).unwrap();
     session.run_for(1.2);
     let server_log = lines(session.server());
     assert!(
-        server_log.contains(&"server true 8 true true".to_owned()),
+        server_log.contains(&"server true 0".to_owned()),
         "{server_log:?}"
     );
-    assert!(server_log.contains(&"zero 0".to_owned()), "{server_log:?}");
+    let client_log = lines(session.client(index).unwrap());
     assert!(
-        server_log.contains(&"counts 3 8192".to_owned()),
-        "{server_log:?}"
+        client_log.contains(&"values true 8 true true".to_owned()),
+        "{client_log:?}"
+    );
+    assert!(client_log.contains(&"zero 0".to_owned()), "{client_log:?}");
+    assert!(
+        client_log.contains(&"counts 3 8192".to_owned()),
+        "{client_log:?}"
     );
     assert!(
-        server_log.contains(&"backwards false NumberRange: invalid range".to_owned()),
-        "{server_log:?}"
+        client_log.contains(&"backwards false NumberRange: invalid range".to_owned()),
+        "{client_log:?}"
     );
     assert!(
-        server_log.contains(&"outside clip 0".to_owned()),
-        "{server_log:?}"
+        client_log.contains(&"outside clip 0".to_owned()),
+        "{client_log:?}"
     );
     assert!(
-        server_log.iter().any(|l| l.starts_with("bad range false")),
-        "{server_log:?}"
+        client_log.iter().any(|l| l.starts_with("bad range false")),
+        "{client_log:?}"
     );
     assert!(
-        server_log
+        client_log
             .iter()
             .any(|l| l.starts_with("bad samples false")),
-        "{server_log:?}"
+        "{client_log:?}"
     );
     assert!(
-        server_log.contains(&"failed false 0".to_owned()),
-        "{server_log:?}"
+        client_log.contains(&"failed false 0".to_owned()),
+        "{client_log:?}"
     );
     assert!(
-        server_log.contains(&"loaded again true 4".to_owned()),
-        "{server_log:?}"
+        client_log.contains(&"loaded again true 4".to_owned()),
+        "{client_log:?}"
     );
     for line in [
         "outside false GetWaveformAsync cannot be called on AudioPlayers that are not in a DataModel",
@@ -296,22 +301,16 @@ fn waveform_samples_a_loaded_clip() {
         "left tree samples false Unable to cast string to int",
     ] {
         assert!(
-            server_log.contains(&line.to_owned()),
-            "{line}: {server_log:?}"
+            client_log.contains(&line.to_owned()),
+            "{line}: {client_log:?}"
         );
     }
     assert!(
-        server_log.contains(&"late before false 0".to_owned()),
-        "{server_log:?}"
+        client_log.contains(&"late before false 0".to_owned()),
+        "{client_log:?}"
     );
     assert!(
-        server_log.contains(&"late after true 4".to_owned()),
-        "{server_log:?}"
-    );
-    let client = session.client(index).unwrap();
-    let client_log = lines(client);
-    assert!(
-        client_log.contains(&"client true 4 true".to_owned()),
+        client_log.contains(&"late after true 4".to_owned()),
         "{client_log:?}"
     );
 }
@@ -1952,7 +1951,7 @@ fn audio_recorder_api() {
         "wires missing false Argument 1 missing or nil",
         "wires table true 0",
         "can record false",
-        "record false AudioRecorder:RecordAsync cannot record audio in Rook",
+        "record false AudioRecorder is not enabled yet",
         "after record false 0",
         "stop nil false 0",
         "clear nil false 0",

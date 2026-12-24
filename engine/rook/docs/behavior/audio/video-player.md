@@ -18,10 +18,10 @@ Creator Hub documents the members below; the pinned reflection database (`member
 | `GetInputPins()` | Empty list: a VideoPlayer receives no Wires (Measured). |
 | `GetOutputPins()` | `{"Output"}` (Measured). |
 | `GetConnectedWires(pin)` | The connected Wires on `pin`, or an empty list for a pin that does not exist (Measured with no Wires). |
-| `LoadAsync()` | Yields; returns an `AssetFetchStatus`. No media can load in Rook, so it returns `Failure`. |
+| `LoadAsync()` | Raises `VideoPlayer:loadAsync is not enabled` (Measured 0.751). |
 | `Play()` | Plays from `TimePosition`. |
 | `Pause()` | Pauses where `TimePosition` is. |
-| `Unload()` | Sets `IsLoaded` false, stops playing and resets `TimePosition` to 0. |
+| `Unload()` | Sets `IsLoaded` false and stops playing; a player that never loaded keeps `TimePosition` (Measured). |
 | `DidEnd`, `DidLoop`, `PlayFailed`, `WiringChanged` | Events. `WiringChanged` fires for each connection or disconnection on a pin. |
 | `IsLoaded`, `IsPlaying` | Read-only to scripts. `IsLoaded` is true once the content is ready; `IsPlaying` says whether it plays. |
 | `Looping`, `PlaybackSpeed`, `Volume`, `VideoContent`, `TimePosition` | Read-write. `PlaybackSpeed` is 0 to 1 and `Volume` 0 to 3 (creator-docs). |
@@ -34,7 +34,7 @@ Creator Hub documents the members below; the pinned reflection database (`member
 Creator Hub describes the members as operating on loaded media.
 Rook has no decoder and makes no network request, so the state machine is the honest subset (Inference where Studio is unmeasured):
 
-- `LoadAsync` returns `Enum.AssetFetchStatus.Failure` and leaves `IsLoaded` false.
+- `LoadAsync` raises, as in Studio, and leaves `IsLoaded` false.
   Nothing is fetched or decoded, and no success is faked.
 - `Play` sets `IsPlaying` true only when `IsLoaded` is true.
   Rook never loads content, so in practice `Play` changes nothing and `IsPlaying` stays false.
@@ -66,7 +66,7 @@ VideoPlayer follows the audio graph's general Wire rules (`audio-api.md`): both 
 
 - No playback, decoding or remote media is implemented or simulated.
 - The Studio comparison covers the pins, `GetConnectedWires` on an unwired player and the default state of `IsPlaying`, `IsLoaded`, `TimeLength` and `TimePosition`.
-  Studio's `Play`, `Pause`, `Unload`, `LoadAsync`, range clamping, invalid-pin Wires and property denials are unmeasured.
+  Studio's `Play`, `Pause` and `Unload` of loaded media, range clamping, invalid-pin Wires and property denials are unmeasured.
 
 ## Evidence
 

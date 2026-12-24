@@ -212,6 +212,11 @@ fn in_tree(dom: &Dom, id: InstanceId) -> bool {
     dom.get(id).is_some() && dom.is_ancestor_of(dom.root(), id)
 }
 
+/// A destroyed VideoDisplay leaves its Wires connected (measured).
+fn in_tree_or_destroyed_display(dom: &Dom, id: InstanceId) -> bool {
+    in_tree(dom, id) || (dom.is_destroyed(id) && dom.class_name(id) == "VideoDisplay")
+}
+
 /// What `wire` would connect, before loops are looked at: both ends set,
 /// the wire and both ends in the DataModel, pins that exist on the ends
 /// (names are case-sensitive), and not an instance to itself.
@@ -221,7 +226,7 @@ fn ends(dom: &Dom, wire: InstanceId) -> Option<Connection> {
     }
     let from = dom.ref_property(wire, "SourceInstance")?;
     let to = dom.ref_property(wire, "TargetInstance")?;
-    if from == to || !in_tree(dom, from) || !in_tree(dom, to) {
+    if from == to || !in_tree(dom, from) || !in_tree_or_destroyed_display(dom, to) {
         return None;
     }
     let source = dom.string_property(wire, "SourceName").unwrap_or_default();
@@ -384,18 +389,24 @@ impl Hearer {
     }
 
     /// The left and right gains this listener, at `l`, hears `emitter`, at
-    /// `e`, at: its audibility, panned by direction from the listener as a
-    /// Sound is (Inference: Studio's listener output, split to stereo, gave
-    /// the same levels as a Sound's at 30 and 60 degrees; nearer than about
-    /// 8 studs Studio also spreads a sound over more speakers, which Rook
-    /// doesn't, Approximation).
+    /// `e`, at: its audibility, panned by the emitter's azimuth `a` on the
+    /// listener's level plane, height aside, as `sqrt(1 -+ x)` with
+    /// `x = sin a * sqrt(1 + cos^2 a)` (measured 0.751 at 4, 8 and 20
+    /// studs, to 0.001 from 8 studs on).
     pub fn heard(&self, l: CFrame, emitter: &Hearer, e: CFrame) -> Option<[f32; 2]> {
         let level = self.audibility(l, emitter, e);
         if level <= 0.0 {
             return None;
         }
         let local = l.rotation.transpose() * (e.position - l.position);
-        Some(rook_audio::spatial::pan(local).map(|g| g * level))
+        let flat = local.x.hypot(local.z);
+        let side = if flat < 1e-4 {
+            0.0
+        } else {
+            let (sin, cos) = (local.x / flat, local.z / flat);
+            sin * (1.0 + cos * cos).sqrt()
+        };
+        Some([-side, side].map(|s| (1.0 + s).max(0.0).sqrt() * level))
     }
 }
 
@@ -413,7 +424,7 @@ pub fn interacting(dom: &Dom, emitter: InstanceId, listener: InstanceId) -> bool
 /// a move gives the old one; Rook's is always current (Approximation).
 pub fn audibility(w: &World, emitter: InstanceId, listener: InstanceId) -> f32 {
     let dom = &w.dom;
-    if !interacting(dom, emitter, listener) {
+    if !in_tree(dom, emitter) || !in_tree(dom, listener) || !interacting(dom, emitter, listener) {
         return 0.0;
     }
     let (Some(e), Some(l)) = (place(w, emitter), place(w, listener)) else {
@@ -426,6 +437,9 @@ pub fn audibility(w: &World, emitter: InstanceId, listener: InstanceId) -> f32 {
 /// with: those of the other kind in its `AudioInteractionGroup`.
 pub(crate) fn interacting_with(w: &World, id: InstanceId, class: &str) -> Vec<InstanceId> {
     let dom = &w.dom;
+    if !in_tree(dom, id) {
+        return Vec::new();
+    }
     let mut found = w.audio.graph.borrow_mut().of_class(dom, class);
     found.retain(|&i| interacting(dom, i, id));
     found
@@ -439,5 +453,38 @@ mod tests {
     fn audio_recorder_has_one_input_pin() {
         assert_eq!(pins("AudioRecorder"), Some((&["Input"][..], &[][..])));
         assert!(in_graph("AudioRecorder"));
+    }
+
+    #[test]
+    fn a_listener_pans_by_azimuth_as_in_studio() {
+        let dom = Dom::new();
+        let mut ear = Hearer::read(&dom, dom.root());
+        ear.mode = None;
+        ear.distance = vec![(0.0, 1.0), (1000.0, 1.0)];
+        let rows = [
+            (0.0, 0.0, [1.0, 1.0]),
+            (15.0, 0.0, [0.800, 1.166]),
+            (45.0, 0.0, [0.366, 1.366]),
+            (90.0, 0.0, [0.0, 1.414]),
+            (135.0, 0.0, [0.366, 1.366]),
+            (180.0, 0.0, [1.0, 1.0]),
+            (270.0, 0.0, [1.414, 0.0]),
+            (90.0, 45.0, [0.0, 1.414]),
+        ];
+        for (azimuth, height, studio) in rows {
+            let (azimuth, height): (f32, f32) = (azimuth, height);
+            let (sin, cos) = azimuth.to_radians().sin_cos();
+            let (up, flat) = height.to_radians().sin_cos();
+            let from = glam::Vec3::new(sin * flat, up, -cos * flat) * 4.0;
+            let heard = ear
+                .heard(CFrame::IDENTITY, &ear, CFrame::from_position(from))
+                .unwrap();
+            for (got, expected) in heard.into_iter().zip(studio) {
+                assert!(
+                    (got - expected).abs() < 0.001,
+                    "{azimuth} {height} {heard:?}"
+                );
+            }
+        }
     }
 }

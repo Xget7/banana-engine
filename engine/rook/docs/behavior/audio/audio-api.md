@@ -71,7 +71,8 @@ AudioDistortion at `Level` 1 (about 0.967 rms).
 *`GetWaveformAsync`* (creator-docs; compared 2026-12-22 with Studio
 0.751.0.7511598 Play outside the DataModel only): `GetWaveformAsync(timeRange, samples)` returns
 `samples` numbers in -1 to 1 from the loaded asset, or an empty table
-when the asset isn't loaded or the range misses the clip.
+when the asset isn't loaded or the range misses the clip, and always on
+a server (measured 0.751, set `graphics`).
 Outside the DataModel it raises `GetWaveformAsync cannot be called on
 AudioPlayers that are not in a DataModel` once the arguments are cast, and
 AudioTextToSpeech raises the same text with its own class name (measured,
@@ -96,6 +97,7 @@ false until it re-enters and loads again.
 pins exist (names are case-sensitive), both ends and the wire are in the
 DataModel (ServerStorage is fine), the wire doesn't join an instance to
 itself, and it doesn't close a loop.
+Destroying the VideoDisplay a wire targets leaves it connected (measured 0.751).
 Of two wires making a loop, the
 second reads false (Inference for longer loops: the ones made first
 win).
@@ -222,7 +224,7 @@ pin; `GetInputPins` returns `Input`, `GetOutputPins` is empty, and
 `Layout` reads and writes an `Enum.AudioChannelLayout` and starts as `Stereo` (creator-docs; the pinned 0.744 reflection predates it).
 Creator-docs also declare `TimeLength` ReadWrite, while the pinned reflection marks it read only, which Rook keeps.
 `CanRecordAsync` returns false, `RecordAsync` raises
-`AudioRecorder:RecordAsync cannot record audio in Rook` and leaves
+`AudioRecorder is not enabled yet` (measured 0.751 with a bad or missing callback) and leaves
 `IsRecording` false, `Stop` and `Clear` return nil without changing state,
 and `GetTemporaryContent` returns `Content.none` (SourceType None).
 No
@@ -270,16 +272,14 @@ harness `out/relay-coverage/world-batches/sound-net-play`, probe
   (none is 1).
   Angle curves multiply too (creator-docs); by default
   direction changes nothing.
-- A listener's output is half the audibility times the source, in every
-  direction.
-  Split to stereo it pans as a Sound does (60 degrees to the
-  right at 4 studs: right 1.71, left 0, as Sound's panner gives).
-  Rook
-  pans a listener's output the same way (Inference).
-  Nearer than about
-  8 studs Studio also spreads a sound over more speakers (1.04 at 8
-  studs ahead, 1.14 at 4, 1.61 on top of the listener); Rook doesn't
-  (Approximation).
+- A listener hears each side at the audibility times the source when the
+  emitter is ahead or behind, panned by its azimuth `a` on the listener's
+  level plane, height aside, as `sqrt(1 -+ x)` with
+  `x = sin a * sqrt(1 + cos^2 a)` (measured 0.751 at 4, 8 and 20 studs,
+  set `media-animation`, probe `audio_pan`; to 0.001 from 8 studs on).
+- An emitter or listener outside the DataModel hears nothing and interacts
+  with nothing, and a negative distance in a curve is kept as 0
+  (measured 0.751, probe `audio_space`).
 - Curves are kept in the `DistanceAttenuation` and `AngleAttenuation`
   properties so they replicate.
   Studio's encoding of them isn't known,

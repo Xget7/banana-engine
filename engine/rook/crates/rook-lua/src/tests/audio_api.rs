@@ -69,7 +69,7 @@ fn video_player_pins_wiring_lifecycle_and_state() {
         p.Volume = -1
         print("clamped", p.PlaybackSpeed, p.Volume)
 
-        print("load", p:LoadAsync().Name, p.IsLoaded)
+        print("load", try(function() return p:LoadAsync() end), p.IsLoaded)
         p.TimePosition = 5
         print("seek", p.TimePosition)
         print("play", p:Play(), p.IsPlaying)
@@ -80,7 +80,7 @@ fn video_player_pins_wiring_lifecycle_and_state() {
         p.DidEnd:Connect(function() ended += 1 end)
         p.DidLoop:Connect(function() looped += 1 end)
         p.PlayFailed:Connect(function() failed += 1 end)
-        p:LoadAsync()
+        pcall(p.LoadAsync, p)
         p:Play()
         p:Pause()
         p:Unload()
@@ -135,14 +135,14 @@ fn video_player_pins_wiring_lifecycle_and_state() {
             "auto false AutoLoadInStudio is not a valid member of VideoPlayer \"VideoPlayer\" false AutoPlayInStudio is not a valid member of VideoPlayer \"VideoPlayer\"",
             "read only false Unable to assign property IsPlaying. Property is read only false Unable to assign property IsLoaded. Property is read only false Unable to assign property TimeLength. Property is read only false Unable to assign property Resolution. Property is read only",
             "clamped 1 0",
-            "load Failure false",
+            "load false VideoPlayer:loadAsync is not enabled false",
             "seek 5",
             "play nil false",
             "pause nil false",
-            "unload nil false false 0",
+            "unload nil false false 5",
             "media events 0 0 0",
             "connected true 1 true:Output:Feed:Out 1",
-            "isolation 0 1 0 2",
+            "isolation 0 1 5 2",
             "invalid pin false 2 true:Output:Feed:Out|false:Output:Feed:Out",
             "rewired true 3 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out",
             "unparented 4 true:Output:Feed:Out|false:Output:Feed:Out|true:Output:Feed:Out|false:Output:Feed:Out",
