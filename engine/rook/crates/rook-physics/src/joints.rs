@@ -18,6 +18,7 @@ pub(crate) mod vehicle;
 
 use rook_dom::{Dom, DomError, InstanceId};
 use rook_types::{CFrame, Value};
+use rustc_hash::FxHashSet;
 
 use crate::shape::is_part;
 
@@ -196,16 +197,12 @@ pub fn idle_torsion_angle(dom: &Dom, id: InstanceId) -> Option<f32> {
 
 /// Active joints attached to `part`, in the order they were attached.
 pub fn part_joints(dom: &Dom, part: InstanceId) -> Vec<Joint> {
-    let mut out: Vec<Joint> = Vec::new();
-    for &(holder, _) in dom.referrers(part) {
-        if out.iter().any(|j| j.id == holder) {
-            continue;
-        }
-        if let Some(j) = active_joint(dom, holder) {
-            out.push(j);
-        }
-    }
-    out
+    let mut seen = FxHashSet::default();
+    dom.referrers(part)
+        .iter()
+        .filter(|(holder, _)| seen.insert(*holder))
+        .filter_map(|&(holder, _)| active_joint(dom, holder))
+        .collect()
 }
 
 pub(crate) fn links(dom: &Dom, part: InstanceId) -> Vec<Joint> {

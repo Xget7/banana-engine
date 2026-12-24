@@ -2,7 +2,7 @@
 //! surface types. The rules, observed in Studio 0.741, are in
 //! `docs/behavior/physics/joints.md`.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use glam::{Mat3, Vec3};
 use rook_dom::{Dom, DomError, InstanceId};
@@ -281,16 +281,19 @@ fn join_callers(
     for (_, i) in callers {
         let me = &world[i];
         neighbors[i].sort_unstable();
+        let mut joined: FxHashSet<InstanceId> = part_joints(dom, me.id)
+            .iter()
+            .map(|jt| jt.other(me.id))
+            .collect();
         for &j in &neighbors[i] {
             let other = &world[j];
-            if part_joints(dom, me.id)
-                .iter()
-                .any(|jt| jt.other(me.id) == other.id)
-            {
+            if joined.contains(&other.id) {
                 continue;
             }
-            if let Some((fa, fb)) = touching_faces(dom, me, other) {
-                let _ = join(dom, me, fa, other, fb)?;
+            if let Some((fa, fb)) = touching_faces(dom, me, other)
+                && join(dom, me, fa, other, fb)?.is_some()
+            {
+                joined.insert(other.id);
             }
         }
     }

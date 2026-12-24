@@ -425,3 +425,21 @@ fn surface_type_numbers_match_the_database() {
         assert_eq!(value(name), i as u32 + 1, "{name}");
     }
 }
+
+#[test]
+fn many_parts_on_one_ground_join_in_time() {
+    let mut dom = Dom::new();
+    let ground = part(&mut dom, Vec3::ZERO, Vec3::new(400.0, 1.0, 400.0), true);
+    surfaces(&mut dom, ground, "Studs");
+    for i in 0..3000 {
+        let (x, z) = ((i % 60) as f32, (i / 60) as f32);
+        let at = Vec3::new(x * 3.0 - 90.0, 1.0, z * 3.0 - 75.0);
+        let block = part(&mut dom, at, Vec3::ONE, true);
+        surfaces(&mut dom, block, "Inlet");
+    }
+    let start = std::time::Instant::now();
+    joints::surfaces::make_joints_on_load(&mut dom).unwrap();
+    let took = start.elapsed().as_secs_f32();
+    assert_eq!(joints::part_joints(&dom, ground).len(), 3000);
+    assert!(took < 2.0, "{took} s");
+}
