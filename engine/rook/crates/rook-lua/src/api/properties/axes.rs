@@ -61,7 +61,7 @@ pub(super) fn set(w: &mut World, id: InstanceId, name: &str, to: Vec3) -> Result
             None => unit(to),
         };
         return match kept {
-            Some(kept) => set_named(w, id, name, Value::Vector3(Vector3(kept))),
+            Some(kept) => set_named(w, id, name, Value::Vector3(Vector3(kept + Vec3::ZERO))),
             None => Ok(()),
         };
     }

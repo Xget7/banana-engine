@@ -457,6 +457,7 @@ fn writes_are_bounded_dropped_or_refused_as_studio_probes_show() {
         take("UIDragDetector", "DragAxis", Vector2.new(0, 2), Vector2.zero)
         take("Camera", "OrthographicSize", 2)
         take("HumanoidDescription", "HatAccessory", " 7 ,-2,1.5,x,7")
+        take("Accessory", "AttachmentForward", Vector3.new(0, 5, 0), Vector3.zero)
         take("CompressorSoundEffect", "SideChain", Instance.new("Folder"), Instance.new("Sound"))
         take("BillboardGui", "PlayerToHideFrom", Instance.new("Folder"))
         take("Humanoid", "LeftLeg", Instance.new("Part"))
@@ -480,6 +481,7 @@ fn writes_are_bounded_dropped_or_refused_as_studio_probes_show() {
             "DragAxis 0, 1 1, 0",
             "OrthographicSize 35",
             "HatAccessory 7,1",
+            "AttachmentForward 0, 1, 0 1, 0, 0",
             "SideChain nil Sound",
             "PlayerToHideFrom HideFromPlayer can only be of type Player",
             "LeftLeg nil",

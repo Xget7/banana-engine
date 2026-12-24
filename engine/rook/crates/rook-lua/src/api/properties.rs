@@ -185,6 +185,11 @@ pub(crate) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     {
         return Some(v);
     }
+    if dom.is_a(id, "Accoutrement")
+        && let Some(v) = attachment::point_axis(w, id, name)
+    {
+        return Some(v);
+    }
     if name == "OrthographicSize" && dom.class_name(id) == "Camera" {
         return Some(Value::Float32(35.0));
     }
@@ -472,6 +477,11 @@ pub(crate) fn set(
     }
     if w.dom.is_a(id, "Attachment")
         && let Some(done) = attachment::set(w, id, name, value)
+    {
+        return Some(done);
+    }
+    if w.dom.is_a(id, "Accoutrement")
+        && let Some(done) = attachment::set_point_axis(w, id, name, value)
     {
         return Some(done);
     }

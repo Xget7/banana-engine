@@ -59,13 +59,61 @@ pub(super) fn get(w: &World, id: InstanceId, name: &str) -> Option<Value> {
     let v = |v: glam::Vec3| Some(Value::Vector3(Vector3(v)));
     match view {
         "Position" => v(c.position),
-        "Orientation" => Some(Value::Vector3(orientation(&c))),
-        "Rotation" => Some(Value::Vector3(rotation(&c))),
+        "Orientation" => Some(Value::Vector3(signed(orientation(&c), &c, false))),
+        "Rotation" => Some(Value::Vector3(signed(rotation(&c), &c, true))),
         "Axis" => v(c.rotation.x_axis),
         "SecondaryAxis" => v(c.rotation.y_axis),
         "CFrame" if name == "WorldCFrame" => Some(Value::CFrame(c)),
         _ => None,
     }
+}
+
+fn signed(seen: Vector3, c: &CFrame, rotation: bool) -> Vector3 {
+    let [.., r01, _, _, _, r12, _, _, _] = c.components();
+    let of = |angle: f32, element: f32| {
+        if angle == 0.0 && element == 0.0 {
+            -element
+        } else {
+            angle
+        }
+    };
+    let z = if rotation {
+        of(seen.z(), r01)
+    } else {
+        seen.z()
+    };
+    Vector3::new(of(seen.x(), r12), seen.y(), z)
+}
+
+fn column(name: &str) -> Option<(usize, f32)> {
+    match name {
+        "AttachmentRight" => Some((0, 1.0)),
+        "AttachmentUp" => Some((1, 1.0)),
+        "AttachmentForward" => Some((2, -1.0)),
+        _ => None,
+    }
+}
+
+pub(super) fn point_axis(w: &World, id: InstanceId, name: &str) -> Option<Value> {
+    let (at, sign) = column(name)?;
+    let point = w.dom.cframe_property(id, "AttachmentPoint");
+    let rotation = point.unwrap_or(CFrame::IDENTITY).rotation;
+    Some(Value::Vector3(Vector3(rotation.col(at) * sign)))
+}
+
+pub(super) fn set_point_axis(
+    w: &mut World,
+    id: InstanceId,
+    name: &str,
+    value: &Value,
+) -> Option<Result<(), DomError>> {
+    let ((at, sign), Value::Vector3(v)) = (column(name)?, value) else {
+        return None;
+    };
+    let point = w.dom.cframe_property(id, "AttachmentPoint");
+    let mut point = point.unwrap_or(CFrame::IDENTITY);
+    *point.rotation.col_mut(at) = unit(v.0).unwrap_or(glam::Vec3::X) * sign;
+    Some(set_named(w, id, "AttachmentPoint", Value::CFrame(point)))
 }
 
 pub(crate) fn set(
