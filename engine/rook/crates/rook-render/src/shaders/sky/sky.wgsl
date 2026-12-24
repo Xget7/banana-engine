@@ -1,6 +1,7 @@
 // The skybox: a full-screen triangle per image (the instance is the image),
 // at the far plane.
 
+import package::atmosphere::hazed_air;
 import package::common::g;
 import package::tone::{albedo_units, frame, light_units3, linear_to_srgb, srgb_to_linear};
 import package::images::{sample_sky, sky_uv};
@@ -77,7 +78,7 @@ fn fs_sky(in: SkyOut) -> @location(0) vec4<f32> {
         }
         units = light_units3(light);
     }
-    return vec4(frame(units * g.fog_range.z * g.sky_tint.rgb), 1.0);
+    return vec4(frame(hazed_air(d, units * g.sky_tint.rgb) * g.fog_range.z), 1.0);
 }
 
 // The plain sky, before the skybox's images are up (or without any): its

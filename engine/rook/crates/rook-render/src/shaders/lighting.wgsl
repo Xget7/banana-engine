@@ -4,6 +4,7 @@
 // in Studio's light units, added up before the tone curve as Studio adds
 // them (`tone.wgsl`).
 
+import package::atmosphere::hazed_air;
 import package::common::{g, sky_cube, brdf_table, image_sampler};
 
 import package::voxels::lights::VOXEL;
@@ -484,7 +485,7 @@ fn fog_amount(world: vec3<f32>) -> f32 {
 fn fog_light(world: vec3<f32>) -> vec3<f32> {
     if g.fog_color.w > 0.0 {
         let towards = normalize(world - g.camera_pos.xyz);
-        return sky_reflected(towards, 5.0 * (1.0 - fog_amount(world)));
+        return hazed_air(towards, sky_reflected(towards, 5.0 * (1.0 - fog_amount(world))));
     }
     return g.fog_color.rgb * g.fog_color.rgb;
 }

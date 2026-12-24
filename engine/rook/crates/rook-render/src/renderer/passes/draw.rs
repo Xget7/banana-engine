@@ -384,7 +384,10 @@ impl Renderer {
             },
             ambient: rgb(l.ambient, 0.0),
             outdoor_ambient: rgb(l.outdoor_ambient, 0.0),
-            fog_color: rgb(l.fog_color, l.air.map_or(0.0, |air| air.extinction())),
+            fog_color: l.air.map_or_else(
+                || rgb(l.fog_color, 0.0),
+                |air| rgb(air.color.map(|c| c * c), air.extinction()),
+            ),
             fog_range: [
                 l.fog_start,
                 l.fog_end,
@@ -402,10 +405,15 @@ impl Renderer {
             sky_horizon: rgb(l.sky_horizon, l.environment_specular),
             sky_bottom: rgb(l.sky_bottom, f32::from(u8::from(l.own_sky))),
             sky_tint: rgb(l.sky_tint, l.sky_haze),
-            sky_irradiance: l
-                .sky_irradiance
-                .unwrap_or_else(|| flat_irradiance(l.sky_top, l.sky_horizon, l.sky_bottom))
-                .map(|c| rgb(c, 0.0)),
+            sky_irradiance: {
+                let mut light = l
+                    .sky_irradiance
+                    .unwrap_or_else(|| flat_irradiance(l.sky_top, l.sky_horizon, l.sky_bottom))
+                    .map(|c| rgb(c, 0.0));
+                light[0][3] = l.air.map_or(0.0, |air| air.sky_extinction());
+                light[1][3] = l.air.map_or(0.0, |air| air.glare);
+                light
+            },
             sky_images,
             ..self.view_globals(camera, aspect)
         };

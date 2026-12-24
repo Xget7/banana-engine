@@ -88,7 +88,12 @@ pub struct Air {
 impl Air {
     pub(crate) fn extinction(&self) -> f32 {
         let denser = 0.000946 * (self.density / 0.3).powf(3.65);
-        denser * (1.0 - 0.48 * ((self.offset - 0.25) / 0.75).clamp(0.0, 1.0))
+        let offset = 1.0 - 0.48 * ((self.offset - 0.25) / 0.75).clamp(0.0, 1.0);
+        (denser * offset).max(1e-9)
+    }
+
+    pub(crate) fn sky_extinction(&self) -> f32 {
+        0.0018 * self.haze.powi(4)
     }
 }
 
