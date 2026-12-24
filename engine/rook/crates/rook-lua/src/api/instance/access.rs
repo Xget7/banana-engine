@@ -372,6 +372,9 @@ fn write(
         .ok_or_else(|| format!("{name} is not a property"))?;
     let converted = match convert(lua, id, name, written, value) {
         Ok(converted) => converted,
+        Err(Refused::Type(e)) if name == "Parent" => {
+            return Ok(Err(ScriptError(format!("invalid argument #3 ({e})"))));
+        }
         Err(Refused::Type(e)) => return Err(e),
         Err(Refused::Value(e)) => return Ok(Err(ScriptError(e))),
     };

@@ -277,7 +277,7 @@ pub(crate) fn variant_name(vt: VariantType) -> &'static str {
         VariantType::NumberSequence => "NumberSequence",
         VariantType::ColorSequence => "ColorSequence",
         VariantType::Ray => "Ray",
-        VariantType::Rect => "Rect",
+        VariantType::Rect => "Rect2D",
         VariantType::Region3 => "Region3",
         VariantType::Region3int16 => "Region3int16",
         VariantType::Faces => "Faces",

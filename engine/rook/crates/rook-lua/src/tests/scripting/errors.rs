@@ -453,3 +453,19 @@ fn a_bare_userdata_is_null_to_the_casts_written_outside_the_argument_reader() {
         ],
     );
 }
+
+#[test]
+fn a_wrong_type_names_a_rect_and_a_parent_as_studio_does() {
+    expect(
+        r#"
+        local function try(f) print(select(2, pcall(f))) end
+        try(function() Instance.new("ImageLabel").SliceCenter = "x" end)
+        try(function() Instance.new("Folder").Parent = 5 end)
+        "#,
+        0,
+        &[
+            "Unable to assign property SliceCenter. Rect2D expected, got string",
+            "invalid argument #3 (Instance expected, got number)",
+        ],
+    );
+}
