@@ -95,7 +95,11 @@ Rook implements the aerodynamic approximation in
 - A triangle with more than 9.5% of the shape's surface is also cut into four at its edge midpoints, and its push is `F4 + (F4 - F1) / 3`.
   A triangle whose longest edge squared is at least 12 times its area is not cut.
   Both thresholds are fitted: captures put the area share between 8.7% and 10%, and only the 8 by 1 by 1 box bounds the sliver limit.
-- A ball is pushed along its relative velocity, and its spin is ignored.
+- A ball of radius `r` takes no triangles.
+  With `v` and `ω` in its own axes, `s = length(v)`, `m = length(ω) * r` and `T = (1, -1, 0)`, its force is
+  `-2.06054 * density * r^2 * (s + 0.8058 m) * v + 0.0017577 * density * r^3 * (m + 0.607 s) * T * ω`,
+  and its torque is `-0.007944 * density * r^4 * (m + 1.129 s) * ω + 0.001067 * density * r^3 * (s + 0.8058 m) * T * v`.
+  Balls of 1 to 16 studs follow the same powers of `r`.
 - Studio reported `Workspace.AirDensity` of 0.0012 and zero global wind
   in the test world.
   Rook reads the property including its reflection
@@ -163,8 +167,7 @@ It matches the block, wedge and corner wedge rows to their printed digits.
 These still differ:
 
 - A cylinder that moves and spins at once: Studio's force along the axis is up to 45% larger.
-- A spinning ball: Studio's force grows with the spin, by about 1.8 times in the captured rows, and its torque reads about 0.01.
-- A ball moving along X or Y reports a large pressure center from a residual torque.
+- A ball moving along X or Y, or spinning about the axis it moves along, reports a large pressure center from a residual torque across its force.
 - Studio's automatic outputs read zero before the part's first physics step and after a same-frame velocity write (`studio-queue/sensors-fluid` `sense_moving`), and Rook computes them at once.
 
 An orphan returned three zero vectors.

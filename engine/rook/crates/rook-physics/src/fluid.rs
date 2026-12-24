@@ -16,6 +16,20 @@ const CYLINDER_SIDES: u32 = 23;
 
 const BALL_DRAG: f32 = 2.060_54;
 
+const BALL_SPIN_DRAG: f32 = 0.805_8;
+
+const BALL_SPIN_TORQUE: f32 = 0.007_944;
+
+const BALL_TORQUE_DRAG: f32 = 1.129;
+
+const BALL_TWIST_TORQUE: f32 = 0.001_067;
+
+const BALL_TWIST_FORCE: f32 = 0.001_757_7;
+
+const BALL_TWIST_DRAG: f32 = 0.607;
+
+const BALL_TWIST: Vec3 = Vec3::new(1.0, -1.0, 0.0);
+
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct FluidForce {
     pub force: Vec3,
@@ -202,12 +216,12 @@ fn drag(
         return (Vec3::ZERO, Vec3::ZERO);
     }
     let local = cframe.rotation.transpose() * velocity;
+    let spin = cframe.rotation.transpose() * angular;
     if shape == PartShape::Ball {
         let radius = shape.extent(size).x * 0.5;
-        let force = local * (BALL_DRAG * radius * radius) * (-density * velocity.length());
-        return (cframe.rotation * force, Vec3::ZERO);
+        let (force, torque) = ball_drag(radius, local, spin, density);
+        return (cframe.rotation * force, cframe.rotation * torque);
     }
-    let spin = cframe.rotation.transpose() * angular;
     let center = size * centroid(shape);
     let triangles = triangles(shape, size);
     let surface: f32 = triangles
@@ -238,6 +252,20 @@ fn drag(
         torque += part_torque;
     }
     (cframe.rotation * force, cframe.rotation * torque)
+}
+
+fn ball_drag(radius: f32, velocity: Vec3, spin: Vec3, density: f32) -> (Vec3, Vec3) {
+    let (speed, rim) = (velocity.length(), spin.length() * radius);
+    let swept = speed + BALL_SPIN_DRAG * rim;
+    let dragged = density * radius * radius;
+    let force = velocity * (-BALL_DRAG * dragged * swept)
+        + BALL_TWIST
+            * spin
+            * (BALL_TWIST_FORCE * dragged * radius * (rim + BALL_TWIST_DRAG * speed));
+    let torque = spin
+        * (-BALL_SPIN_TORQUE * dragged * radius * radius * (rim + BALL_TORQUE_DRAG * speed))
+        + BALL_TWIST * velocity * (BALL_TWIST_TORQUE * dragged * radius * swept);
+    (force, torque)
 }
 
 fn fluid_forces_enabled(dom: &Dom) -> bool {
@@ -788,6 +816,58 @@ mod tests {
         let got = evaluate_part(&dom, part, Vec3::ZERO, Vec3::X * 5.0, CFrame::IDENTITY);
         assert!(
             got.torque.abs_diff_eq(Vec3::new(-0.02, 0.0, 0.0), 0.006),
+            "{got:?}"
+        );
+    }
+
+    #[test]
+    fn spinning_ball_matches_the_studio_fluid_capture() {
+        let (dom, part) = shaped(0, "Part", Vec3::splat(4.0));
+        let (x, y, z) = (Vec3::X, Vec3::Y, Vec3::Z);
+        let rows = [
+            (Vec3::ZERO, x * 20.0, x * 0.013, x * -0.122),
+            (Vec3::ZERO, y * 20.0, y * -0.013, y * -0.122),
+            (x * 20.0, x * 5.0, x * -5.548, x * -0.019),
+            (
+                x * 5.0,
+                y * 5.0,
+                Vec3::new(-0.646, -0.001, 0.0),
+                Vec3::new(0.001, -0.012, 0.0),
+            ),
+            (
+                x * 20.0,
+                y * 5.0,
+                Vec3::new(-5.55, -0.002, 0.0),
+                Vec3::new(0.006, -0.025, 0.0),
+            ),
+            (
+                x * 10.0 + z * 5.0,
+                y * 5.0 + z * 2.0,
+                Vec3::new(-1.96, 0.0, -0.98),
+                Vec3::new(0.0, -0.02, -0.01),
+            ),
+        ];
+        for (linear, angular, force, torque) in rows {
+            let got = evaluate_part(&dom, part, linear, angular, CFrame::IDENTITY);
+            let close = if linear.z == 0.0 { 0.0006 } else { 0.006 };
+            assert!(
+                got.force.abs_diff_eq(force, close) && got.torque.abs_diff_eq(torque, close),
+                "{linear} {angular} {got:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ball_fluid_torque_and_force_scale_with_radius_as_in_studio() {
+        let (dom, part) = shaped(0, "Part", Vec3::splat(16.0));
+        let (linear, angular) = (Vec3::X * 20.0, Vec3::Y * 5.0);
+        let got = evaluate_part(&dom, part, linear, angular, CFrame::IDENTITY);
+        assert!(
+            got.force
+                .abs_diff_eq(Vec3::new(-165.3098, -0.2815, 0.0), 0.01)
+                && got
+                    .torque
+                    .abs_diff_eq(Vec3::new(0.6846, -12.217, 0.0), 0.005),
             "{got:?}"
         );
     }
