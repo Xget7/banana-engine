@@ -130,10 +130,10 @@ fn changes_follow_the_server() {
     let crs = client.find_service("ReplicatedStorage").unwrap();
     assert_eq!(client.parent(cm), Some(crs));
 
-    // Leaving the replicated tree removes it on the client.
+    // Leaving the replicated tree removes it from the client's.
     server.set_parent(model, Some(ss)).unwrap();
     r.sync(&server, &mut client);
-    assert!(client.is_destroyed(cm));
+    assert_eq!(client.parent(cm), None);
     assert_eq!(r.client_id(model), None);
 }
 
@@ -217,243 +217,53 @@ fn references_wait_for_their_target() {
     );
 }
 
-/// A reference to an instance that leaves what the client sees becomes
-/// nil, as it does when the referenced object is out of scope or hasn't
-/// streamed in yet (creator-docs ObjectValue.Value), and points at the new
-/// client copy when the target comes back.
 #[test]
-fn references_clear_while_the_target_is_out_of_scope_and_rebind_when_it_returns() {
+fn a_copy_kept_out_of_sight_holds_its_references_until_it_returns_or_is_destroyed() {
     let (mut server, mut client, mut r) = setup();
     let ws = server.find_service("Workspace").unwrap();
     let ss = server.find_service("ServerStorage").unwrap();
-    r.initial(&server, &mut client);
-    let v = server.create_by_name("ObjectValue").unwrap();
-    server.set_parent(v, Some(ws)).unwrap();
     let target = part(&mut server, "Target", ws);
+    let link = server.create_by_name("ObjectValue").unwrap();
+    server.set_parent(link, Some(ws)).unwrap();
     server
-        .set_property_by_name(v, "Value", Value::Ref(Some(target.to_ref())))
+        .set_property_by_name(link, "Value", Value::Ref(Some(target.to_ref())))
         .unwrap();
-    r.sync(&server, &mut client);
-    let cv = r.client_id(v).unwrap();
-    let first = r.client_id(target).unwrap();
-    assert_eq!(
-        client.property_by_name(cv, "Value"),
-        Some(Value::Ref(Some(first.to_ref())))
-    );
+    r.initial(&server, &mut client);
+    let copy = r.client_id(target).unwrap();
+    let holder = r.client_id(link).unwrap();
+    client
+        .set_attribute(copy, "Mine", Some(Value::Bool(true)))
+        .unwrap();
+    client
+        .set_property_by_name(copy, "Transparency", Value::Float32(0.5))
+        .unwrap();
+    let mine = client.create_by_name("Folder").unwrap();
+    client.set_parent(mine, Some(copy)).unwrap();
 
     server.set_parent(target, Some(ss)).unwrap();
     r.sync(&server, &mut client);
-    assert_eq!(client.property_by_name(cv, "Value"), Some(Value::Ref(None)));
-    assert!(client.is_destroyed(first));
+    assert_eq!(r.client_id(target), None);
+    assert_eq!(client.parent(copy), None);
+    assert_eq!(client.ref_property(holder, "Value"), Some(copy));
+    assert_eq!(client.parent(mine), Some(copy));
 
     server.set_parent(target, Some(ws)).unwrap();
     r.sync(&server, &mut client);
-    let second = r.client_id(target).unwrap();
-    assert_ne!(second, first);
+    assert_eq!(r.client_id(target), Some(copy));
+    assert_eq!(client.ref_property(holder, "Value"), Some(copy));
+    assert_eq!(client.parent(mine), Some(copy));
+    assert_eq!(client.attribute(copy, "Mine"), None);
     assert_eq!(
-        client.property_by_name(cv, "Value"),
-        Some(Value::Ref(Some(second.to_ref())))
+        client.property_by_name(copy, "Transparency"),
+        Some(Value::Float32(0.0))
     );
-
-    server.destroy(target).unwrap();
-    r.sync(&server, &mut client);
-    assert!(client.is_destroyed(second));
-    assert_eq!(client.ref_property(cv, "Value"), Some(second));
-}
-
-#[test]
-fn hidden_target_reparent_and_destroy_clear_references_for_good() {
-    let (mut server, mut client, mut r) = setup();
-    let ws = server.find_service("Workspace").unwrap();
-    let ss = server.find_service("ServerStorage").unwrap();
-    let rs = server.find_service("ReplicatedStorage").unwrap();
-    r.initial(&server, &mut client);
-    let holder = server.create_by_name("ObjectValue").unwrap();
-    server.set_parent(holder, Some(ws)).unwrap();
-    let model = server.create_by_name("Model").unwrap();
-    server.set_parent(model, Some(ws)).unwrap();
-    let inner = part(&mut server, "Inner", model);
-    server
-        .set_property_by_name(holder, "Value", Value::Ref(Some(inner.to_ref())))
-        .unwrap();
-    r.sync(&server, &mut client);
-    let ch = r.client_id(holder).unwrap();
-    let first_inner = r.client_id(inner).unwrap();
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(first_inner.to_ref())))
-    );
-
-    // Hide model; inner's reference should clear but be remembered.
-    server.set_parent(model, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
-
-    // Reparent hidden model within hidden container, then show in another visible container.
-    let hidden_folder = server.create_by_name("Folder").unwrap();
-    server.set_parent(hidden_folder, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    server.set_parent(model, Some(hidden_folder)).unwrap();
-    r.sync(&server, &mut client);
-    server.set_parent(model, Some(rs)).unwrap();
-    r.sync(&server, &mut client);
-    let second_inner = r.client_id(inner).unwrap();
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(second_inner.to_ref())))
-    );
-
-    // Hide again, then destroy while hidden; reference clears for good.
-    server.set_parent(model, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
-    server.destroy(model).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
-
-    // A new model later must not bind to the destroyed target's reference.
-    let replacement = server.create_by_name("Model").unwrap();
-    let fresh = part(&mut server, "Fresh", replacement);
-    server.set_parent(replacement, Some(ws)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
-    let _ = fresh;
-}
-
-#[test]
-fn local_reference_edits_survive_hidden_target_reparent_and_destroy() {
-    let (mut server, mut client, mut r) = setup();
-    let ws = server.find_service("Workspace").unwrap();
-    let ss = server.find_service("ServerStorage").unwrap();
-    r.initial(&server, &mut client);
-    let holder = server.create_by_name("ObjectValue").unwrap();
-    server.set_parent(holder, Some(ws)).unwrap();
-    let target = part(&mut server, "Target", ws);
-    let other = part(&mut server, "Other", ws);
-    server
-        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
-        .unwrap();
-    r.sync(&server, &mut client);
-    let ch = r.client_id(holder).unwrap();
-    let co = r.client_id(other).unwrap();
-    client
-        .set_property_by_name(ch, "Value", Value::Ref(Some(co.to_ref())))
-        .unwrap();
-    server.set_parent(target, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(co.to_ref()))),
-        "local edit survives target hiding"
-    );
-    server.set_parent(target, Some(ws)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(co.to_ref()))),
-        "local edit survives target returning"
-    );
-    server.set_parent(target, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    server.destroy(target).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(co.to_ref()))),
-        "local edit survives target destroyed while hidden"
-    );
-    // Server changing the holder does overwrite the local edit.
-    let replacement = part(&mut server, "Replacement", ws);
-    server
-        .set_property_by_name(holder, "Value", Value::Ref(Some(replacement.to_ref())))
-        .unwrap();
-    r.sync(&server, &mut client);
-    let cr = r.client_id(replacement).unwrap();
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(cr.to_ref())))
-    );
-    // A local edit made while the target is hidden also survives its return.
-    server.set_parent(replacement, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
-    client
-        .set_property_by_name(ch, "Value", Value::Ref(Some(co.to_ref())))
-        .unwrap();
-    server.set_parent(replacement, Some(ws)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(co.to_ref()))),
-        "local edit made while target was hidden survives its return"
-    );
-}
-
-/// A client's local override stays put through repeated target hide/show
-/// cycles while another holder that still follows the server clears and
-/// rebinds to each new client copy.
-#[test]
-fn local_reference_edits_survive_repeated_hide_show_cycles_while_followers_rebind() {
-    let (mut server, mut client, mut r) = setup();
-    let ws = server.find_service("Workspace").unwrap();
-    let ss = server.find_service("ServerStorage").unwrap();
-    r.initial(&server, &mut client);
-    let target = part(&mut server, "Target", ws);
-    let other = part(&mut server, "Other", ws);
-    let local = server.create_by_name("ObjectValue").unwrap();
-    server.set_name(local, "Local".into()).unwrap();
-    server.set_parent(local, Some(ws)).unwrap();
-    let follower = server.create_by_name("ObjectValue").unwrap();
-    server.set_name(follower, "Follower".into()).unwrap();
-    server.set_parent(follower, Some(ws)).unwrap();
-    server
-        .set_property_by_name(local, "Value", Value::Ref(Some(target.to_ref())))
-        .unwrap();
-    server
-        .set_property_by_name(follower, "Value", Value::Ref(Some(target.to_ref())))
-        .unwrap();
-    r.sync(&server, &mut client);
-    let cl = r.client_id(local).unwrap();
-    let cf = r.client_id(follower).unwrap();
-    let co = r.client_id(other).unwrap();
-    client
-        .set_property_by_name(cl, "Value", Value::Ref(Some(co.to_ref())))
-        .unwrap();
-    let mut previous = r.client_id(target).unwrap();
-    for _ in 0..2 {
-        server.set_parent(target, Some(ss)).unwrap();
-        r.sync(&server, &mut client);
-        assert_eq!(
-            client.property_by_name(cl, "Value"),
-            Some(Value::Ref(Some(co.to_ref())))
-        );
-        assert_eq!(client.property_by_name(cf, "Value"), Some(Value::Ref(None)));
-        assert!(client.is_destroyed(previous));
-
-        server.set_parent(target, Some(ws)).unwrap();
-        r.sync(&server, &mut client);
-        let current = r.client_id(target).unwrap();
-        assert_ne!(current, previous);
-        assert_eq!(
-            client.property_by_name(cl, "Value"),
-            Some(Value::Ref(Some(co.to_ref())))
-        );
-        assert_eq!(
-            client.property_by_name(cf, "Value"),
-            Some(Value::Ref(Some(current.to_ref())))
-        );
-        previous = current;
-    }
 
     server.set_parent(target, Some(ss)).unwrap();
     r.sync(&server, &mut client);
     server.destroy(target).unwrap();
     r.sync(&server, &mut client);
-    assert_eq!(
-        client.property_by_name(cl, "Value"),
-        Some(Value::Ref(Some(co.to_ref())))
-    );
-    assert_eq!(client.property_by_name(cf, "Value"), Some(Value::Ref(None)));
+    assert!(client.is_destroyed(copy));
+    assert_eq!(client.ref_property(holder, "Value"), Some(copy));
 }
 
 /// A local override made while the target is hidden survives its return and
@@ -493,58 +303,6 @@ fn local_reference_edit_made_while_target_hidden_survives_repeated_cycles() {
             Some(Value::Ref(Some(co.to_ref())))
         );
     }
-}
-
-/// A local override survives a server hide and show of the target in one
-/// sync, while a holder following the server rebinds to the new copy.
-#[test]
-fn local_reference_edit_survives_same_frame_target_hide_and_show() {
-    let (mut server, mut client, mut r) = setup();
-    let ws = server.find_service("Workspace").unwrap();
-    let ss = server.find_service("ServerStorage").unwrap();
-    r.initial(&server, &mut client);
-    let target = part(&mut server, "Target", ws);
-    let other = part(&mut server, "Other", ws);
-    let local = server.create_by_name("ObjectValue").unwrap();
-    server.set_name(local, "Local".into()).unwrap();
-    server.set_parent(local, Some(ws)).unwrap();
-    let follower = server.create_by_name("ObjectValue").unwrap();
-    server.set_name(follower, "Follower".into()).unwrap();
-    server.set_parent(follower, Some(ws)).unwrap();
-    server
-        .set_property_by_name(local, "Value", Value::Ref(Some(target.to_ref())))
-        .unwrap();
-    server
-        .set_property_by_name(follower, "Value", Value::Ref(Some(target.to_ref())))
-        .unwrap();
-    r.sync(&server, &mut client);
-    let cl = r.client_id(local).unwrap();
-    let cf = r.client_id(follower).unwrap();
-    let co = r.client_id(other).unwrap();
-    client
-        .set_property_by_name(cl, "Value", Value::Ref(Some(co.to_ref())))
-        .unwrap();
-
-    server.set_parent(target, Some(ss)).unwrap();
-    server.set_parent(target, Some(ws)).unwrap();
-    r.sync(&server, &mut client);
-    let current = r.client_id(target).unwrap();
-    assert_eq!(
-        client.property_by_name(cl, "Value"),
-        Some(Value::Ref(Some(co.to_ref())))
-    );
-    assert_eq!(
-        client.property_by_name(cf, "Value"),
-        Some(Value::Ref(Some(current.to_ref())))
-    );
-
-    server.set_parent(target, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(
-        client.property_by_name(cl, "Value"),
-        Some(Value::Ref(Some(co.to_ref())))
-    );
-    assert_eq!(client.property_by_name(cf, "Value"), Some(Value::Ref(None)));
 }
 
 /// A server write and a target arrival in the same sync resolve whether the
@@ -630,45 +388,6 @@ fn transient_same_frame_arrival_keeps_reference_for_a_later_return() {
     );
 }
 
-/// A visible target hidden, shown and hidden again in one server frame keeps
-/// the reference remembered the same way.
-#[test]
-fn same_frame_hide_show_hide_keeps_reference_for_a_later_return() {
-    let (mut server, mut client, mut r) = setup();
-    let ws = server.find_service("Workspace").unwrap();
-    let ss = server.find_service("ServerStorage").unwrap();
-    r.initial(&server, &mut client);
-    let holder = server.create_by_name("ObjectValue").unwrap();
-    server.set_name(holder, "Holder".into()).unwrap();
-    server.set_parent(holder, Some(ws)).unwrap();
-    let target = part(&mut server, "Target", ws);
-    server
-        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
-        .unwrap();
-    r.sync(&server, &mut client);
-    let ch = r.client_id(holder).unwrap();
-    let first = r.client_id(target).unwrap();
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(first.to_ref())))
-    );
-
-    server.set_parent(target, Some(ss)).unwrap();
-    server.set_parent(target, Some(ws)).unwrap();
-    server.set_parent(target, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    assert_eq!(client.property_by_name(ch, "Value"), Some(Value::Ref(None)));
-
-    server.set_parent(target, Some(ws)).unwrap();
-    r.sync(&server, &mut client);
-    let second = r.client_id(target).unwrap();
-    assert_ne!(second, first);
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(Some(second.to_ref())))
-    );
-}
-
 /// Destroying the server's replacement target leaves a following holder on
 /// the destroyed copy and a local override alone.
 #[test]
@@ -738,35 +457,6 @@ fn chat_service_children_reach_clients() {
         client
             .find_first_child(chat, "ClientChatModules", false)
             .is_some()
-    );
-}
-
-#[test]
-fn local_reference_to_replicated_target_clears_when_target_hides() {
-    let (mut server, mut client, mut r) = setup();
-    let ws = server.find_service("Workspace").unwrap();
-    let ss = server.find_service("ServerStorage").unwrap();
-    r.initial(&server, &mut client);
-    let target = part(&mut server, "Target", ws);
-    let other = part(&mut server, "Other", ws);
-    let holder = server.create_by_name("ObjectValue").unwrap();
-    server.set_parent(holder, Some(ws)).unwrap();
-    server
-        .set_property_by_name(holder, "Value", Value::Ref(Some(target.to_ref())))
-        .unwrap();
-    r.sync(&server, &mut client);
-    let ch = r.client_id(holder).unwrap();
-    let co = r.client_id(other).unwrap();
-    client
-        .set_property_by_name(ch, "Value", Value::Ref(Some(co.to_ref())))
-        .unwrap();
-    server.set_parent(other, Some(ss)).unwrap();
-    r.sync(&server, &mut client);
-    assert!(client.is_destroyed(co));
-    assert_eq!(
-        client.property_by_name(ch, "Value"),
-        Some(Value::Ref(None)),
-        "a local reference must not keep a destroyed client copy"
     );
 }
 
@@ -1191,7 +881,7 @@ fn a_copy_taken_out_of_a_model_that_stays_hidden_is_kept() {
     c.server.set_parent(model, None).unwrap();
     c.server.set_parent(c.crate_, Some(c.ws)).unwrap();
     c.sync();
-    assert!(c.client.is_destroyed(shell));
+    assert_eq!(c.client.parent(shell), None);
     assert_eq!(c.r.client_id(c.crate_), Some(copy));
     assert_eq!(c.client.parent(lid), Some(copy));
     assert_eq!(crossings(&c.client, start, copy).0, 2);

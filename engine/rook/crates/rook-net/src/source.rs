@@ -320,6 +320,10 @@ fn shown_to(server: &Dom, id: InstanceId, parent: Option<InstanceId>) -> Audienc
     }
 }
 
+pub(super) fn always_sent(property: PropertyId) -> bool {
+    rule(property) == Rule::Sent
+}
+
 /// A property's value as a client receives it, or `None` if it's withheld.
 fn replicated_value(server: &Dom, id: InstanceId, property: PropertyId) -> Option<Value> {
     if withheld(server, id, property) {

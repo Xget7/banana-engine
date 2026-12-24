@@ -174,12 +174,13 @@ Remote events and ClickDetector clicks also reach the server.
   Play Solo read 0.124 s on 2026-11-22).
 - Payloads, rates and queues are limited as listed in [hosting](hosting.md#limits).
 - Events sent before a handler connects wait for it, on both sides, in their order (Creator Hub).
-- An event naming an instance made in the same frame arrives with nil in its place on a client, because a frame's remote messages are applied before its instance changes.
-  Open: Studio has not been asked which comes first.
+- Studio delivers remote events between instance changes in the order the server made them, so an event naming an instance made earlier in the same frame arrives with it (measured in Studio 0.751, 2026-12-23, set `runtime-network-pair`, rows `BE-008 same frame 1`-`8`, `burst count` and `burst 1`-`10`).
+  Rook differs: it applies a frame's remote messages before its instance changes, so that argument arrives as nil.
+  Matching it needs the journal position recorded when a script fires the remote.
 
 ## Multiple clients and out-of-scope references
 
-Offline regression coverage added 2026-12-19 (not measured in Studio):
+Offline regression coverage added 2026-12-19 (not measured in Studio unless a row is named):
 `rook-engine`'s `tests/replication/two_clients.rs` and `rook-net`'s
 reference tests.
 
@@ -193,19 +194,14 @@ reference tests.
 - A `Model` moved out of and straight back into Workspace in one server
   frame keeps its client copies, with the server's final state.
   The copies leave and return on the client too: `AncestryChanged` fires for both crossings, tags are removed and added again, and attributes only the client set are gone (measured in two Studio runs, 2026-12-21, with crates parented to a new Model before that Model entered Workspace).
-  A local change to a property the server sends is replaced as well, and children only the client added stay (Inference).
-  A local change to a property the server never set is kept (Approximation, not measured).
+  A local change to a property the server sends, set or not, is replaced as well, and children only the client added stay (rows `BE-008 blink local never-set property` and `blink local child`).
 - Instances that move between parents a client sees never leave, so their local changes stay (Inference).
-- A reference property (`ObjectValue.Value` and the like) points at nil
-  while its server target is out of what the client sees or hasn't
-  arrived yet (creator-docs `ObjectValue.Value`: nil until the referenced
-  object streams in), points at the target's new client copy when it
-  returns, and its `Changed` signal fires each time.
-  Its target server id
-  is kept in the client sink while the target is out of scope, instead of
-  the stale client id (`rook_net::Sink`).
+- An instance that leaves what a client sees keeps its client copy, parented to nil, with the children only that client added.
+  The same object comes back, and a reference to it is not cleared and its `Changed` signal stays silent (measured in Studio 0.751, 2026-12-23, set `runtime-network-pair`, rows `BE-008 hide events` and `hide event 1`-`6`, `hidden parent`, `hidden reference`, `hidden found`, `hidden copy attribute`, `hidden copy child`, `show events` and `show event 1`-`6`, `returned is old copy`, `returned reference`, `returned local child`).
+  Until it returns the copy receives nothing: no property, attribute, tag or child of the original, a remote argument naming it arrives as nil in both directions, and a reference the server writes to it while it is out of view reads nil.
+  A reference property whose target hasn't arrived yet points at nil until it does (creator-docs `ObjectValue.Value`), through the server id kept in `rook_net::Sink`.
   Destroying a target changes no property that points at it, so a client that saw the target keeps its destroyed copy there and `Changed` stays silent, while a client that joins later reads nil (measured in two Studio runs, 2026-12-21).
-  A target destroyed while it was out of sight leaves nil for good (Inference).
+  A target destroyed while it was out of sight is destroyed on the client too, and the reference keeps that destroyed copy (Inference).
 - Instances regrouped under a new parent keep their client copies, whether the parent enters Workspace before or after they move into it, and also when their old parent is destroyed in the same frame.
   Before, the client built second copies and left the first ones orphaned, so held references and tags pointed at parts the server no longer updated.
 - A client that simulated a part is sent the server's return to a pose that client once sent, after the server has moved the part elsewhere or hidden it.

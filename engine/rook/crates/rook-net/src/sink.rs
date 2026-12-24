@@ -7,13 +7,12 @@ use super::*;
 pub struct Sink {
     to_client: FxHashMap<InstanceId, InstanceId>,
     to_server: FxHashMap<InstanceId, InstanceId>,
+    hidden: FxHashMap<InstanceId, InstanceId>,
+    hidden_copies: FxHashMap<InstanceId, InstanceId>,
     /// Server targets of reference properties, by the client property
-    /// holding them. Kept while a target leaves what the client sees, so
-    /// the property becomes nil then and points at the new client copy if
-    /// the target returns (ObjectValue.Value: nil until the referenced
-    /// object streams in). A script may also set a reference before
-    /// parenting its target (`Player.Character` is set before the
-    /// character enters Workspace); that one is nil until it arrives too.
+    /// holding them. A script may set a reference before parenting its
+    /// target (`Player.Character` is set before the character enters
+    /// Workspace): that one is nil until the target arrives.
     refs: FxHashMap<(InstanceId, PropertyId), InstanceId>,
     /// The same references by server target.
     refs_for: FxHashMap<InstanceId, FxHashSet<(InstanceId, PropertyId)>>,
@@ -129,40 +128,6 @@ impl Sink {
         }
     }
 
-    fn keeps_destroyed_reference(client: &Dom, id: InstanceId, property: PropertyId) -> bool {
-        client.is_a(id, "Camera") && client.database().property(property).name == "CameraSubject"
-    }
-
-    /// References to server `target` from holders that remain on the
-    /// client become nil when `target` leaves what the client sees. One the
-    /// client still followed is remembered for when the target returns; a
-    /// locally changed one is left alone and forgotten.
-    fn clear_refs_to(&mut self, client: &mut Dom, target: InstanceId, client_target: InstanceId) {
-        let keys: Vec<(InstanceId, PropertyId)> = (self.refs_for.get(&target))
-            .into_iter()
-            .flatten()
-            .copied()
-            .collect();
-        for key @ (cid, property) in keys {
-            if Self::keeps_destroyed_reference(client, cid, property) {
-                self.unregister_ref(key);
-                continue;
-            }
-            let follows = !client.is_destroyed(cid)
-                && client.property(cid, property) == Some(Value::Ref(Some(client_target.to_ref())));
-            if follows {
-                warn_failed(
-                    client.set_property(cid, property, Value::Ref(None)),
-                    client,
-                    cid,
-                    "clearing a reference",
-                );
-            } else {
-                self.unregister_ref(key);
-            }
-        }
-    }
-
     fn drop_refs_to(&mut self, target: InstanceId) {
         for key in self.refs_for.remove(&target).into_iter().flatten() {
             self.refs.remove(&key);
@@ -175,51 +140,80 @@ impl Sink {
     /// at it are dropped.
     pub fn forget(&mut self, freed: InstanceId) {
         self.offered.remove(&freed);
+        if let Some(server) = self.hidden_copies.remove(&freed) {
+            self.hidden.remove(&server);
+            self.drop_refs_to(server);
+        }
         let server = self.to_server.remove(&freed);
         if let Some(s) = &server {
             self.to_client.remove(s);
         }
-        let held: Vec<_> = self
-            .refs
-            .keys()
-            .filter(|(cid, _)| *cid == freed)
-            .copied()
-            .collect();
-        for key in held {
-            self.unregister_ref(key);
-        }
+        self.drop_held(&FxHashSet::from_iter([freed]));
         if let Some(server) = server {
             self.drop_refs_to(server);
         }
     }
 
-    fn unmap_subtree(&mut self, client: &mut Dom, root: InstanceId, destroyed: bool) {
-        let mut ids = vec![root];
-        ids.extend(client.descendants(root));
-        let gone: FxHashSet<InstanceId> = ids.iter().copied().collect();
-        let mut removed = Vec::new();
-        for &c in &ids {
-            if let Some(s) = self.to_server.remove(&c) {
-                self.to_client.remove(&s);
-                removed.push((s, c));
-            }
-        }
-        // A reference held by a removed instance goes with it.
+    fn drop_held(&mut self, holders: &FxHashSet<InstanceId>) {
         let held: Vec<_> = self
             .refs
             .keys()
-            .filter(|(cid, _)| gone.contains(cid))
+            .filter(|(cid, _)| holders.contains(cid))
             .copied()
             .collect();
         for key in held {
             self.unregister_ref(key);
         }
-        for (server, client_target) in removed {
-            if destroyed {
-                self.drop_refs_to(server);
-            } else {
-                self.clear_refs_to(client, server, client_target);
+    }
+
+    fn unmap_subtree(&mut self, client: &Dom, root: InstanceId) {
+        let mut gone = FxHashSet::from_iter(client.descendants(root));
+        gone.insert(root);
+        for &c in &gone {
+            if let Some(s) = self.to_server.remove(&c) {
+                self.to_client.remove(&s);
+                self.drop_refs_to(s);
             }
+            if let Some(s) = self.hidden_copies.remove(&c) {
+                self.hidden.remove(&s);
+                self.drop_refs_to(s);
+            }
+        }
+        self.drop_held(&gone);
+    }
+
+    fn hide_subtree(&mut self, client: &Dom, root: InstanceId) {
+        let mut gone = FxHashSet::from_iter(client.descendants(root));
+        gone.insert(root);
+        for &c in &gone {
+            if let Some(s) = self.to_server.remove(&c) {
+                self.to_client.remove(&s);
+                self.hidden.insert(s, c);
+                self.hidden_copies.insert(c, s);
+            }
+        }
+        self.drop_held(&gone);
+    }
+
+    fn recall(&mut self, client: &Dom, server: InstanceId) -> Option<InstanceId> {
+        let c = self.hidden.remove(&server)?;
+        self.hidden_copies.remove(&c);
+        if client.is_destroyed(c) {
+            return None;
+        }
+        self.map(server, c);
+        Some(c)
+    }
+
+    fn destroy_hidden(&mut self, client: &mut Dom, server: InstanceId) {
+        self.drop_refs_to(server);
+        let Some(c) = self.hidden.remove(&server) else {
+            return;
+        };
+        self.hidden_copies.remove(&c);
+        if !client.is_destroyed(c) && client.parent(c).is_none() {
+            self.unmap_subtree(client, c);
+            warn_failed(client.destroy(c), client, c, "destroying");
         }
     }
 
@@ -290,6 +284,9 @@ impl Sink {
                     let c = if let Some(c) = known {
                         self.send_again(tree, client, c, &mut placing);
                         c
+                    } else if let Some(c) = self.recall(client, tree.id) {
+                        self.refresh(tree, client, c, &mut placing);
+                        c
                     } else {
                         self.build(tree, client, &mut placing)
                     };
@@ -305,6 +302,9 @@ impl Sink {
                         && self.server_id(*c).is_none()
                         && self.client_id(*server).is_none();
                     if free {
+                        if let Some(old) = self.hidden.remove(server) {
+                            self.hidden_copies.remove(&old);
+                        }
                         mark_replicated(client, *c);
                         self.map(*server, *c);
                     }
@@ -321,22 +321,24 @@ impl Sink {
                 Update::Hide(id) => {
                     if let Some(c) = self.client_id(*id) {
                         detach_from(client, c, &awaiting_parent);
-                        self.unmap_subtree(client, c, false);
                         // The client may have destroyed its copy itself.
-                        if !client.is_destroyed(c) {
-                            warn_failed(client.destroy(c), client, c, "destroying");
+                        if client.is_destroyed(c) {
+                            self.unmap_subtree(client, c);
+                        } else {
+                            self.hide_subtree(client, c);
+                            warn_failed(client.set_parent(c, None), client, c, "detaching");
                         }
                     }
                 }
                 Update::Destroying(id) => {
                     if let Some(c) = self.client_id(*id) {
                         detach_from(client, c, &awaiting_parent);
-                        self.unmap_subtree(client, c, true);
+                        self.unmap_subtree(client, c);
                         if !client.is_destroyed(c) {
                             warn_failed(client.destroy(c), client, c, "destroying");
                         }
                     } else {
-                        self.drop_refs_to(*id);
+                        self.destroy_hidden(client, *id);
                     }
                 }
                 Update::Name { id, name } => {
@@ -403,6 +405,11 @@ impl Sink {
                 }
                 continue;
             }
+            if let Some(kept) = self.recall(client, child.id) {
+                self.refresh(child, client, kept, placing);
+                placing.moves.push((kept, cid));
+                continue;
+            }
             let c = self.build(child, client, placing);
             // Detached parent: no one is listening yet.
             warn_failed(client.set_parent(c, Some(cid)), client, c, "parenting");
@@ -433,8 +440,22 @@ impl Sink {
             }
             return;
         }
+        self.refresh(node, client, cid, placing);
+    }
+
+    fn refresh(&mut self, node: &Node, client: &mut Dom, cid: InstanceId, placing: &mut Placing) {
         let result = client.set_name(cid, node.name.clone());
         warn_failed(result, client, cid, "renaming");
+        let unsent: Vec<PropertyId> = (client.get(cid).into_iter())
+            .flat_map(|i| i.properties().ids())
+            .filter(|p| source::always_sent(*p))
+            .filter(|p| node.properties.iter().all(|(sent, _)| sent != p))
+            .collect();
+        for property in unsent {
+            self.unregister_ref((cid, property));
+            let result = client.reset_property(cid, property);
+            warn_failed(result, client, cid, "resetting a property");
+        }
         for (property, value) in &node.properties {
             self.store(client, cid, *property, value, true);
         }
@@ -449,10 +470,34 @@ impl Sink {
             warn_failed(result, client, cid, "setting an attribute");
         }
         let _ = client.set_tags(cid, node.tags.clone());
+        let stale: Vec<InstanceId> = (client.children(cid).iter().copied())
+            .filter(|c| {
+                matches!(client.get(*c), Some(i) if i.is_replicated())
+                    && !self.to_server.contains_key(c)
+            })
+            .filter(|c| {
+                self.hidden_copies
+                    .get(c)
+                    .is_none_or(|s| node.children.iter().all(|child| child.id != *s))
+            })
+            .collect();
+        for c in stale {
+            let result = if self.hidden_copies.contains_key(&c) {
+                client.set_parent(c, None)
+            } else {
+                client.destroy(c)
+            };
+            warn_failed(result, client, c, "removing");
+        }
         for child in &node.children {
             if let Some(c) = self.client_id(child.id) {
                 self.send_again(child, client, c, placing);
                 if client.parent(c) != Some(cid) && !client.is_destroyed(c) {
+                    placing.moves.push((c, cid));
+                }
+            } else if let Some(c) = self.recall(client, child.id) {
+                self.refresh(child, client, c, placing);
+                if client.parent(c) != Some(cid) {
                     placing.moves.push((c, cid));
                 }
             } else {
